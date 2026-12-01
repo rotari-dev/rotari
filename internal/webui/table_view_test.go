@@ -773,6 +773,52 @@ func TestTableViewOpensFilesInPanesInBrowser(t *testing.T) {
 `)
 }
 
+func TestTableViewEqualizesPaneSizesInBrowser(t *testing.T) {
+	f := newArtifactFixture(t)
+	wav, err := os.ReadFile(filepath.Join("..", "tableview", "testdata", "media", "pcm16.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(f.work, "eval", "u1.wav"), string(wav))
+	runTableViewScript(t, testOptions(f.baseDir, false), f, "wd", "#pattern=eval%2F*.wav&expanded=eval", `
+  await until('files', () => document.querySelectorAll('#tv-table a.tv-media-path').length === 1);
+  document.querySelector('#tv-table a.tv-media-path').click();
+  const paneList = () => [...document.querySelectorAll('.tv-pane')];
+  const equal = () => [...document.querySelectorAll('#tv-pane-toolbar button')].find(button => button.textContent === 'Equal sizes');
+  const split = (pane, way) => pane.querySelector('button[aria-label="Split ' + way + '"]').click();
+  // shares lists the grow factors of a split's children, nested splits as arrays.
+  const shares = box => [...box.children].filter(child => !child.classList.contains('tv-split-handle')).map(child =>
+    child.classList.contains('tv-split') ? [child.style.flexGrow, shares(child)] : child.style.flexGrow);
+  const layout = () => JSON.stringify(shares(document.getElementById('tv-pane-root').firstElementChild));
+
+  // One pane has nothing to share out.
+  if (!equal() || !equal().disabled) fail('enabled with one pane');
+
+  // Splitting a pane halves its share, so three panes in a row are uneven.
+  split(paneList()[0], 'right');
+  split(paneList()[1], 'right');
+  if (equal().disabled) fail('disabled with a split');
+  if (layout() !== '["1","0.5","0.5"]') fail('uneven row', layout());
+  equal().click();
+  if (layout() !== '["1","1","1"]') fail('equal row', layout());
+
+  // A row nested in a row counts its panes: closing the pane above it
+  // leaves [A, [B, C], D] in one direction, and each pane gets a quarter.
+  split(paneList()[1], 'down');
+  split(paneList()[2], 'right');
+  paneList()[1].querySelector('button[aria-label="Close pane"]').click();
+  if (paneList().length !== 4) fail('panes', paneList().length);
+  equal().click();
+  if (layout() !== '["1",["2",["1","1"]],"1"]') fail('nested row', layout());
+
+  // Across, a split takes its widest child's share.
+  split(paneList()[0], 'down');
+  split(paneList()[1], 'right');
+  equal().click();
+  if (layout() !== '[["2",["1",["1",["1","1"]]]],["2",["1","1"]],"1"]') fail('across', layout());
+`)
+}
+
 // rowNavigationHelpers are what the row navigation scripts share.
 const rowNavigationHelpers = `
   const press = (key, init) => {

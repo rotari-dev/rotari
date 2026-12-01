@@ -320,6 +320,25 @@ function insertBeside(pane, created, dir, before) {
   }
 }
 
+// paneSpan counts the panes a node lays side by side in a direction: a
+// split that way adds up its children's, and one across takes its widest.
+function paneSpan(node, dir) {
+  if (node.type === "pane") return 1;
+  const spans = node.children.map((child) => paneSpan(child, dir));
+  return node.dir === dir
+    ? spans.reduce((sum, span) => sum + span, 0)
+    : Math.max(...spans);
+}
+
+// equalizeSizes gives the panes equal shares of the space: each split
+// shares out by the panes its children lay its way, so a split nested the
+// same way does not halve its panes.
+function equalizeSizes(node) {
+  if (!node || node.type === "pane") return;
+  node.sizes = node.children.map((child) => paneSpan(child, node.dir));
+  node.children.forEach(equalizeSizes);
+}
+
 // splitPane opens a new pane beside one, with its current file, and makes
 // it active, so the next file clicked opens beside the first.
 function splitPane(pane, dir) {
@@ -1987,6 +2006,19 @@ function renderPaneToolbar() {
   setChildren(
     toolbar,
     typeof linkToggle === "function" ? linkToggle() : null,
+    el(
+      "button",
+      {
+        type: "button",
+        title: "Give every pane the same share of the space",
+        disabled: !panes.layout || panes.layout.type === "pane",
+        onclick: () => {
+          equalizeSizes(panes.layout);
+          renderPanes();
+        },
+      },
+      "Equal sizes",
+    ),
     el("span", { className: "tv-spacer" }),
     el("span", { className: "tv-muted" }, "Zoom"),
     el(

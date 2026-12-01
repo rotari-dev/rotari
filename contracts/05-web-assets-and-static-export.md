@@ -1146,7 +1146,8 @@ table row APIs refuse to treat it as a delimited table. The
 page opens a cell's media in tabs of the active pane of panes
 above the table, which keeps the height of the page below its header, so
 open panes scroll the page rather than shrink the table; panes
-split right or down, one pane always active; tabs move between panes by
+split right or down, one pane always active, and Equal sizes gives every
+pane the same share, a split nested the same way counting its panes; tabs move between panes by
 drag and drop, a drop near an edge splitting that pane; audio shows a
 waveform and a spectrogram the browser computes from the decoded samples, each
 with a grid at round times that the time axis labels, and a vertical scale of
