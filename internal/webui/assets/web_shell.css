@@ -1629,8 +1629,18 @@ html.terminal-open .output-panel.terminal-overview {
   color: var(--muted);
   text-align: right;
 }
+/* Room for the action buttons laid over the card's top line: each is 20px wide with
+   2px between them, and 4px from the edge, plus a little space before its words.
+   The editor's button is there only while Settings chose an editor. */
+.terminal-overview-item {
+  --overview-actions: 5;
+}
+html:not([data-editor-hidden])
+  .terminal-overview-item:has(.terminal-overview-actions .editor-action) {
+  --overview-actions: 6;
+}
 .terminal-overview-item .terminal-overview-top {
-  padding-right: 112px;
+  padding-right: calc(var(--overview-actions) * 22px + 8px);
 }
 .terminal-overview-actions {
   position: absolute;
