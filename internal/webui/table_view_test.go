@@ -2254,6 +2254,58 @@ func TestTableViewShowsTextFilesInBrowser(t *testing.T) {
 `)
 }
 
+func TestTableViewShowsDelimitedFilesAsCellsInBrowser(t *testing.T) {
+	f := newArtifactFixture(t)
+	var long strings.Builder
+	long.WriteString("n,word\n")
+	for row := 1; row <= 12000; row++ {
+		fmt.Fprintf(&long, "%d,abcdefgh\n", row)
+	}
+	write(t, filepath.Join(f.work, "notes", "data.csv"), "name,note\r\na,\"x, y\"\r\nb,\"two\nlines\",extra\r\nc\r\n")
+	write(t, filepath.Join(f.work, "notes", "data.tsv"), "k\tv\n1\t<b>one</b>\n")
+	write(t, filepath.Join(f.work, "notes", "long.csv"), long.String())
+	runTableViewScript(t, testOptions(f.baseDir, false), f, "wd", "#pattern=notes%2F*&expanded=notes", `
+  await until('files', () => document.querySelectorAll('#tv-table .tv-text-file').length === 3);
+  const open = name => [...document.querySelectorAll('#tv-table .tv-text-file')].find(button => button.textContent === 'notes/' + name).click();
+  const view = () => document.querySelector('.tv-pane-active .tv-tab-view');
+  const shown = async (what, check) => { await until(what, () => view() && check(view())); return view(); };
+  const grid = v => JSON.stringify([...v.querySelectorAll('.tv-cells-table tr')].map(row => [...row.children].map(cell => cell.tagName + ':' + cell.textContent)));
+
+  // A CSV file shows as cells, its first row the header: quotes keep a
+  // separator or a line break in a cell, and a short row is padded.
+  open('data.csv');
+  let v = await shown('csv', v => v.querySelector('.tv-cells-table td'));
+  const want = '[["TH:name","TH:note","TH:"],["TD:a","TD:x, y","TD:"],["TD:b","TD:two\\nlines","TD:extra"],["TD:c","TD:","TD:"]]';
+  if (grid(v) !== want) fail('csv cells', grid(v));
+  const source = v.querySelector('.tv-source');
+  if (!source.hidden) fail('cells show their source');
+  const toggle = () => [...view().querySelectorAll('.tv-tab-title button')][0];
+  toggle().click();
+  if (source.hidden || !v.querySelector('.tv-cells').hidden || toggle().textContent !== 'Show as table') fail('source toggle');
+  if (!v.querySelector('.tv-text').textContent.startsWith('name,note')) fail('source text');
+  toggle().click();
+  if (!source.hidden || v.querySelector('.tv-cells').hidden || toggle().textContent !== 'Show source') fail('table toggle');
+
+  // TSV splits at tabs, and cells are text, not markup.
+  open('data.tsv');
+  v = await shown('tsv', v => v.querySelector('.tv-cells-table td'));
+  if (grid(v) !== '[["TH:k","TH:v"],["TD:1","TD:<b>one</b>"]]' || v.querySelector('.tv-cells-table b')) fail('tsv cells', grid(v));
+
+  // Loading more adds rows, completing one the first page cut short.
+  open('long.csv');
+  v = await shown('long', v => v.querySelector('.tv-cells-table td'));
+  const more = [...v.querySelectorAll('button')].find(button => button.textContent === 'Load more');
+  if (!more || more.hidden) fail('one page only');
+  for (let pages = 2; !more.hidden && pages < 10; pages++) {
+    more.click();
+    await until('page ' + pages, () => !more.disabled);
+  }
+  if (!more.hidden) fail('pages never end');
+  const rows = [...v.querySelectorAll('.tv-cells-table tbody tr')];
+  if (rows.length !== 12000 || rows[11999].textContent !== '12000abcdefgh' || rows.some(row => row.children[1].textContent !== 'abcdefgh')) fail('all rows', rows.length);
+`)
+}
+
 // A file of more than one channel offers its channels and their mix for the
 // plots; jsdom cannot decode audio, so the page gets a stand-in decoder.
 func TestTableViewChoosesAChannelInBrowser(t *testing.T) {

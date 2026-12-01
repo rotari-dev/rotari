@@ -428,7 +428,8 @@ cell that names an image, audio, video, or PDF file opens it in a pane. Try the
 - **Audio and video:** **Channel** picks one channel to draw and play; **Mix**
   draws their mean and plays the file as it is.
 - **Panes:** split each pane right or down; **Equal sizes** gives every pane
-  the same share of the space.
+  the same share of the space. A `.csv` or `.tsv` file opens as a table of
+  cells; **Show source** shows its text.
 - **Sharing:** the URL keeps the view.
 - **Another screen:** drag a tab out of the window; allow pop-ups if the browser
   blocks it.

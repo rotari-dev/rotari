@@ -320,6 +320,14 @@ function insertBeside(pane, created, dir, before) {
   }
 }
 
+// delimiterOf is the separator of a CSV or TSV file by its name, or "" for
+// any other file.
+function delimiterOf(ref) {
+  if (/\.csv$/i.test(ref)) return ",";
+  if (/\.tsv$/i.test(ref)) return "\t";
+  return "";
+}
+
 // paneSpan counts the panes a node lays side by side in a direction: a
 // split that way adds up its children's, and one across takes its widest.
 function paneSpan(node, dir) {
@@ -1109,13 +1117,15 @@ class TabView {
   }
 
   // showText shows a file a page at a time with its line numbers, rendering
-  // Markdown and highlighting source by its extension.
+  // Markdown, CSV and TSV as a table, and highlighting source by its
+  // extension.
   showText() {
     const markdown =
       this.media.kind === "markdown" ||
       /\.(md|markdown)$/i.test(this.media.ref);
+    const delimiter = markdown ? "" : delimiterOf(this.media.ref);
     const language =
-      typeof scriptLanguage === "function"
+      !delimiter && typeof scriptLanguage === "function"
         ? scriptLanguage(this.media.ref)
         : "";
     const pre = el("pre", { className: "tv-text" });
@@ -1130,7 +1140,8 @@ class TabView {
       end: 0,
       content: "",
       markdown,
-      rendered: markdown,
+      delimiter,
+      rendered: markdown || !!delimiter,
       language,
     };
     if (language) {
@@ -1152,6 +1163,26 @@ class TabView {
               : "Render Markdown";
             text.toggle.setAttribute("aria-pressed", String(text.rendered));
             this.updateMarkdownPane(text);
+          },
+        },
+        "Show source",
+      );
+    }
+    if (delimiter) {
+      text.preview = el("div", { className: "tv-cells" });
+      text.source.hidden = true;
+      text.toggle = el(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": "true",
+          onclick: () => {
+            text.rendered = !text.rendered;
+            text.toggle.textContent = text.rendered
+              ? "Show source"
+              : "Show as table";
+            text.toggle.setAttribute("aria-pressed", String(text.rendered));
+            this.updateCellsPane(text);
           },
         },
         "Show source",
@@ -1194,6 +1225,37 @@ class TabView {
     }
   }
 
+  // updateCellsPane shows the CSV or TSV rows read so far as a table, its
+  // first row as the header, or the source as text. A row the pages read so
+  // far cut short is shown as far as it goes.
+  updateCellsPane(text) {
+    text.preview.hidden = !text.rendered;
+    text.source.hidden = text.rendered;
+    if (!text.rendered) return;
+    const [head, ...body] = parseDelimited(text.content, text.delimiter);
+    const width = Math.max(
+      head ? head.length : 0,
+      ...body.map((row) => row.length),
+    );
+    const cells = (row, tag) =>
+      Array.from({ length: width }, (_, index) =>
+        el(tag, {}, row[index] === undefined ? "" : row[index]),
+      );
+    setChildren(
+      text.preview,
+      el(
+        "table",
+        { className: "tv-cells-table" },
+        el("thead", {}, el("tr", {}, cells(head || [], "th"))),
+        el(
+          "tbody",
+          {},
+          body.map((row) => el("tr", {}, cells(row, "td"))),
+        ),
+      ),
+    );
+  }
+
   // numberLines numbers the lines on show. It counts them in the element, not
   // in the pages read: a page may end inside a line, and markup turns a
   // carriage return into a line break.
@@ -1234,6 +1296,10 @@ class TabView {
           text.toggle.textContent = "Markdown preview limit reached";
         }
         this.updateMarkdownPane(text);
+      } else if (text.delimiter) {
+        text.content += page.text;
+        text.pre.append(page.text);
+        this.updateCellsPane(text);
       } else if (text.language) {
         text.content += page.text;
         if (page.end > highlightPreviewByteLimit) {

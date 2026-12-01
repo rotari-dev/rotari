@@ -1135,8 +1135,9 @@ directory's for a file, rather than ignored.
 `/tableview/api/info` names the file or directory, a file's size, download,
 and the separator its extension suggests, and the bases; a JSON Lines file
 names its format, and text documents name their preview. The page renders
-Markdown with a source toggle and safely highlights supported source/config
-languages from the local Highlight.js bundle in text panes; rendering and
+Markdown with a source toggle, shows a `.csv` or `.tsv` file as a table of
+text cells, its first row the header, with a source toggle, and safely highlights supported source/config
+languages from the local Highlight.js bundle in text panes; Markdown rendering and
 highlighting are limited to the first 2 MiB, after which
 the source is shown. Text panes, highlighted or not, and Markdown source number their
 lines from 1 across the pages loaded, in an element apart from the text that a

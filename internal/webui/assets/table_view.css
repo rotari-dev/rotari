@@ -376,6 +376,33 @@ a:hover {
 .tv-highlighted {
   font-family: inherit;
 }
+.tv-cells {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.tv-cells[hidden] {
+  display: none;
+}
+.tv-cells-table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.tv-cells-table th,
+.tv-cells-table td {
+  padding: 4px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line-soft);
+  white-space: pre-wrap;
+}
+.tv-cells-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
 .tv-markdown {
   flex: 1;
   min-height: 0;
