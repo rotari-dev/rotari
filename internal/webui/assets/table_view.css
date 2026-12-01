@@ -944,3 +944,7 @@ a:hover {
     padding: 0 16px 12px;
   }
 }
+.tv-open-column {
+  margin: 0 6px 0 0;
+  vertical-align: middle;
+}

@@ -430,16 +430,19 @@ cell that names an image, audio, video, or PDF file opens it in a pane. Try the
 - **Panes:** split each pane right or down; **Equal sizes** gives every pane
   the same share of the space. A `.csv` or `.tsv` file opens as a table of
   cells; **Show source** shows its text.
+- **Open row** opens a row's files, one pane each, to compare them; `↑` `↓`
+  then change all of them to the next row's. The checkboxes in the column
+  headers choose which columns open.
 - **Sharing:** the URL keeps the view.
 - **Another screen:** drag a tab out of the window; allow pop-ups if the browser
   blocks it.
 
 | Key | |
 | --- | --- |
-| `↑` `↓` | Move between rows; the active pane changes to the new row's file |
+| `↑` `↓` | Move between rows; the active pane, and the panes of an opened row, change to the new row's files |
 | `←` `→` | Move between the row's cells |
 | `Enter` | Open the framed file, or the directory |
-| `Shift+Enter` | Open all of the row's files side by side |
+| `Shift+Enter` | Open the row's files side by side, as **Open row** does |
 | `Space` | Play or pause |
 | `Alt+↑` | Go up one directory |
 

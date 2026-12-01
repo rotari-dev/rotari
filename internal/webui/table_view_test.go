@@ -819,6 +819,75 @@ func TestTableViewEqualizesPaneSizesInBrowser(t *testing.T) {
 `)
 }
 
+// A table naming files in several columns opens a row's files together, in
+// the columns chosen, and they all follow the row.
+func TestTableViewOpensARowInBrowser(t *testing.T) {
+	f := newArtifactFixture(t)
+	wav, err := os.ReadFile(filepath.Join("..", "tableview", "testdata", "media", "pcm16.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table strings.Builder
+	table.WriteString("id,a,b,c,d,note\n")
+	for row := 1; row <= 3; row++ {
+		for _, column := range []string{"a", "b", "c", "d"} {
+			write(t, filepath.Join(f.work, column, fmt.Sprintf("u%d.wav", row)), string(wav))
+		}
+		fmt.Fprintf(&table, "u%d,a/u%[1]d.wav,b/u%[1]d.wav,c/u%[1]d.wav,d/u%[1]d.wav,text\n", row)
+	}
+	write(t, filepath.Join(f.work, "data.csv"), table.String())
+	options := testOptions(f.baseDir, false)
+	runTableViewScript(t, options, f, "data.csv", "#base=wd", rowNavigationHelpers+`
+  await until('rows', () => document.querySelectorAll('#tv-table tbody tr').length === 3);
+  const boxes = () => [...document.querySelectorAll('#tv-table thead input.tv-open-column')];
+  if (!same(boxes().map(box => box.getAttribute('aria-label') + ':' + box.checked), ['Open a with the row:true', 'Open b with the row:true', 'Open c with the row:true', 'Open d with the row:true'])) fail('column boxes', boxes().map(box => box.outerHTML));
+  const openRow = number => document.querySelector('#tv-table tr[data-number="' + number + '"] .tv-open-row').click();
+  const toolbar = () => document.getElementById('tv-pane-toolbar').textContent;
+  // splits names the layout: a split's direction and its children.
+  const splits = node => node.classList.contains('tv-pane') ? 'pane' : (node.classList.contains('tv-split-row') ? 'row' : 'column') + '(' + [...node.children].filter(child => !child.classList.contains('tv-split-handle')).map(splits).join(',') + ')';
+  const layout = () => splits(document.getElementById('tv-pane-root').firstElementChild);
+
+  // Four files make a grid, in reading order.
+  openRow(1);
+  await untilShown('a/u1.wav', 'b/u1.wav', 'c/u1.wav', 'd/u1.wav');
+  if (layout() !== 'column(row(pane,pane),row(pane,pane))') fail('grid', layout());
+  if (current() !== '1' || !toolbar().includes('Row 1 · ↑↓ change every pane of the row')) fail('row 1', current(), toolbar());
+
+  // Every pane follows the row, not only the active one.
+  press('ArrowDown');
+  await untilShown('a/u2.wav', 'b/u2.wav', 'c/u2.wav', 'd/u2.wav');
+  if (!toolbar().includes('Row 2 ·')) fail('row 2', toolbar());
+
+  // A file opened by itself in the active pane follows as before, and the
+  // row's other panes go on following beside it.
+  link('b/u2.wav').click();
+  await untilShown('b/u2.wav', 'b/u2.wav', 'c/u2.wav', 'd/u2.wav');
+  press('ArrowDown');
+  await untilShown('b/u3.wav', 'b/u3.wav', 'c/u3.wav', 'd/u3.wav');
+
+  // Unchecked, a column stays closed, and the choice is kept in the URL.
+  boxes()[2].click();
+  if (fragment().get('open_cols') !== '1,2,4') fail('open_cols', window.location.hash);
+  if (boxes()[2].checked || !boxes()[3].checked) fail('boxes after the change');
+  if (document.activeElement.closest('#tv-table')) fail('focus stayed on the box');
+  openRow(1);
+  await untilShown('a/u1.wav', 'b/u1.wav', 'd/u1.wav');
+  if (layout() !== 'row(pane,pane,pane)') fail('three in a row', layout());
+  if (!press('Enter', { shiftKey: true })) fail('Shift+Enter');
+  await untilShown('a/u1.wav', 'b/u1.wav', 'd/u1.wav');
+`)
+	// The URL brings the choice back; with one column, a row opens one pane.
+	runTableViewScript(t, options, f, "data.csv", "#base=wd&open_cols=3", rowNavigationHelpers+`
+  await until('rows', () => document.querySelectorAll('#tv-table tbody tr').length === 3);
+  const checked = [...document.querySelectorAll('#tv-table thead input.tv-open-column')].map(box => box.checked);
+  if (!same(checked, [false, false, true, false])) fail('boxes from the URL', checked);
+  document.querySelector('#tv-table tr[data-number="2"] .tv-open-row').click();
+  await untilShown('c/u2.wav');
+  press('ArrowDown');
+  await untilShown('c/u3.wav');
+`)
+}
+
 // rowNavigationHelpers are what the row navigation scripts share.
 const rowNavigationHelpers = `
   const press = (key, init) => {
@@ -1029,7 +1098,7 @@ func TestTableViewMovesBetweenRowsInBrowser(t *testing.T) {
   // A click on a row's own text moves as a key does; a click on its controls
   // does not.
   const rowOf = number => document.querySelector('#tv-table tr[data-number="' + number + '"]');
-  rowOf(30).children[1].click();
+  rowOf(30).querySelector('td[data-column="0"]').click();
   if (current() !== '30' || framed() !== '30:0') fail('row click', current(), framed());
   await untilShown('ref/u5.wav', 'ref/u30.wav');
 
@@ -1060,16 +1129,16 @@ func TestTableViewMovesBetweenRowsInBrowser(t *testing.T) {
   // with the file, so ascending id shows the file backwards.
   const sortBy = name => [...document.querySelectorAll('.tv-sort')].find(button => button.textContent.startsWith(name)).click();
   sortBy('id');
-  await until('sorted', () => cells()[0][1] === '0');
+  await until('sorted', () => cells()[0][2] === '0');
   if (fragment().get('row') !== '1' || current() !== '') fail('row off the page after a sort', current(), window.location.hash);
   press('ArrowDown');
   if (current() !== '52') fail('off-page row moves to the first shown', current());
   press('ArrowDown');
   if (current() !== '51') fail('sorted move', current());
   sortBy('id');
-  await until('descending', () => cells()[0][1] === '51');
+  await until('descending', () => cells()[0][2] === '51');
   sortBy('id');
-  await until('file order', () => cells()[0][1] === '51' && fragment().get('sort') === null);
+  await until('file order', () => cells()[0][2] === '51' && fragment().get('sort') === null);
 
   // Another separator changes what numbers mean, so the row is forgotten and
   // tabs stop following.
@@ -1192,13 +1261,13 @@ func TestTableViewRowKeysRespectControlsInBrowser(t *testing.T) {
   await untilShown('ref/u3.wav');
   if (playing.playing || !same(played, ['pause ref/u2.wav'])) fail('moved while playing', played);
 
-  // Shift+Enter opens every file the row names, side by side, and only the
-  // active pane's follows.
+  // Shift+Enter opens every file the row names, side by side, and all of
+  // them follow; a column without a file there says so.
   press('ArrowUp');
   if (!press('Enter', { shiftKey: true })) fail('Shift+Enter not handled');
   await untilShown('ref/u2.wav', 'hyp/u2.wav');
   press('ArrowDown');
-  await untilShown('ref/u3.wav', 'hyp/u2.wav');
+  await untilShown('ref/u3.wav', 'Row 3 has no file in hyp.');
 
   // A refused start is reported.
   press('ArrowUp');
@@ -1281,8 +1350,9 @@ func TestTableViewMovesBetweenDirectoryRowsInBrowser(t *testing.T) {
   await until('stems', () => document.querySelector('.tv-open-row'));
   document.querySelector('.tv-open-row').click();
   await untilShown('pair/hyp/u1.wav', 'pair/ref/u1.wav');
+  // Both panes follow the row, and the one whose group lacks the stem says so.
   press('ArrowDown');
-  await until('missing member', () => shown()[1] === 'pair/ref/u1.wav' && shown()[0].startsWith('Row 2 has no file in '));
+  await until('missing member', () => shown()[1] === 'pair/ref/u2.wav' && shown()[0].startsWith('Row 2 has no file in '));
 `)
 }
 

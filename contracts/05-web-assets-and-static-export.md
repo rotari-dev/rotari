@@ -1233,7 +1233,7 @@ on the clicked control, so the keys below keep working.
 One cell of the current row is framed: the one clicked, or at first the row's
 first file (or first column). The frame keeps its column as the row moves. `←` and
 `→` move it along the row, stopping at either end, and open nothing. `Enter` opens
-the framed file, and `Shift+Enter` every file the row names, side by side. On a
+the framed file, and `Shift+Enter`, like a row's **Open row**, the row's files side by side. On a
 directory row, `Enter` shows that directory in the same window, as its **→** does,
 whichever cell is framed; a held `Enter` goes no further, and a tab that has not yet
 followed to the row keeps its file. `Space`
@@ -1246,10 +1246,22 @@ Opening Describe scrolls the page to the table and the table to its head. Openin
 a file with a click, **Open row**, `Enter`, or `Shift+Enter`, or a histogram, scrolls
 the page to the panes; a file following a row move or opened by `Space` does not.
 
-About 150 ms after moves stop, the active pane's current tab, if it was opened from
+**Open row** is offered on each row of a table whose page names files in more than
+one column, and of a stems view, for a row with a file in a column it opens. A
+checkbox in each such column's header chooses whether the column opens with the
+row; at first those naming an image, audio, video, or PDF file on the page do.
+The choice is kept in the URL fragment as `open_cols`, the chosen columns'
+positions joined by commas, and is dropped when the separator or the listing
+changes. Opening a row replaces the panes with one per chosen column, in column
+order: up to three side by side, more in rows of about as many panes as there
+are rows. A chosen column without a file in that row gets a pane saying so.
+
+About 150 ms after moves stop, the active pane's current tab, and every pane's
+current tab that opened with its row, if it was opened from
 a row of this table, shows its column of the new row, keeping the layout and
 resetting the file's time range, playback position, and channel. Other panes and
-hidden tabs stay as they are. Moves scroll only the table to keep the row in view,
+hidden tabs stay as they are. While a pane shows a tab opened with its row, the
+panes' toolbar names that row. Moves scroll only the table to keep the row in view,
 and the page only as far as the table cannot: when the part of the table in view has no
 room for a row, or for a row near the table's end, which the page cuts off however far
 the table scrolls. Only the last row is loaded after a held key. If the new row has no file there (a blank cell, a directory row, or a

@@ -82,6 +82,9 @@ const view = {
   describe: false,
   // row is the current row's number, or null.
   row: null,
+  // openCols are the columns whose files open with the row, by position, or
+  // null for those that name media.
+  openCols: null,
 };
 // defaultView is the view a source starts with when the fragment sets
 // nothing.
@@ -226,6 +229,15 @@ function readView() {
   view.describe = fragment.get("describe") === "1";
   const row = Number(fragment.get("row"));
   if (Number.isInteger(row) && row > 0) view.row = row;
+  if (fragment.has("open_cols")) {
+    const value = fragment.get("open_cols");
+    view.openCols = value
+      ? value
+          .split(",")
+          .map(Number)
+          .filter((column) => Number.isInteger(column) && column >= 0)
+      : [];
+  }
 }
 
 function writeView() {
@@ -258,6 +270,7 @@ function writeView() {
   }
   if (view.describe) fragment.set("describe", "1");
   if (view.row) fragment.set("row", String(view.row));
+  if (view.openCols) fragment.set("open_cols", view.openCols.join(","));
   history.replaceState(null, "", "#" + fragment);
 }
 
@@ -449,12 +462,14 @@ function describeToggle() {
 }
 
 // changeListing applies a change to how a directory is listed, which makes
-// other columns: filters and sort name them by position.
+// other columns: filters, sort, and the columns opened with a row name them
+// by position.
 function changeListing(change) {
   Object.assign(view, change);
   view.page = 1;
   view.filters = [];
   view.sort = null;
+  view.openCols = null;
   renderToolbar();
   return loadRows();
 }
@@ -679,10 +694,11 @@ function changeSeparator(value) {
   }
   view.sep = value;
   view.page = 1;
-  // Another separator makes other columns: filters and sort name them by
-  // position.
+  // Another separator makes other columns: filters, sort, and the columns
+  // opened with a row name them by position.
   view.filters = [];
   view.sort = null;
+  view.openCols = null;
   renderToolbar();
   loadRows();
 }
@@ -946,8 +962,11 @@ function renderTable() {
     table.replaceChildren();
     return;
   }
-  // A stems view's rows open all their files side by side.
-  const rowActions = info.kind === "directory" && view.listing === "stems";
+  // A table whose rows name files in more than one column, or a stems
+  // view's, opens a row's files side by side.
+  const files = fileColumns();
+  const rowActions =
+    files.length > 1 || (info.kind === "directory" && view.listing === "stems");
   const head = el(
     "thead",
     {},
@@ -966,6 +985,9 @@ function renderTable() {
         return el(
           "th",
           { scope: "col", "aria-sort": order },
+          rowActions && files.includes(index)
+            ? openColumnBox(column, index)
+            : null,
           el(
             "button",
             {
@@ -1308,13 +1330,6 @@ function rowFile(row, index) {
   };
 }
 
-// rowFiles is every file a row names, in column order.
-function rowFiles(row) {
-  return (rows ? rows.columns : [])
-    .map((_, index) => rowFile(row, index))
-    .filter((media) => media.kind !== "notice");
-}
-
 // openRowFile opens one cell's file in the active pane; the row becomes current.
 function openRowFile(row, index) {
   finishFollow();
@@ -1413,7 +1428,7 @@ function rowKey(event) {
     const row = currentRow();
     if (!row) return;
     if (openRow) {
-      const files = rowFiles(row);
+      const files = rowOpenFiles(row);
       if (!files.length) return;
       event.preventDefault();
       if (!event.repeat) openWholeRow(row, files);
@@ -1454,9 +1469,61 @@ function rowKey(event) {
   }
 }
 
+// fileColumns are the columns that name a file in a row of this page.
+function fileColumns() {
+  if (!rows) return [];
+  return rows.columns
+    .map((_, index) => index)
+    .filter((index) =>
+      rows.rows.some((row) => rowFile(row, index).kind !== "notice"),
+    );
+}
+
+// opensWithRow says whether a column's files open with the row: those
+// chosen, or at first each column naming media on this page.
+function opensWithRow(index) {
+  if (view.openCols) return view.openCols.includes(index);
+  return rows.rows.some((row) => {
+    const kind = rowFile(row, index).kind;
+    return kind !== "notice" && kind !== "text";
+  });
+}
+
+// openColumnBox chooses whether a column's files open with the row.
+function openColumnBox(column, index) {
+  return el("input", {
+    type: "checkbox",
+    className: "tv-open-column",
+    checked: opensWithRow(index),
+    title: "Open this column's files with the row",
+    "aria-label": "Open " + column.name + " with the row",
+    onchange: (event) => {
+      const chosen = fileColumns().filter((other) =>
+        other === index ? event.target.checked : opensWithRow(other),
+      );
+      view.openCols = chosen;
+      writeView();
+      renderTable();
+    },
+  });
+}
+
+// rowOpenFiles is what opening a row shows: its files in the columns that
+// open with the row, and where such a column has none, a notice, so that
+// each column keeps its pane as the row moves. A row with no file there
+// opens nothing.
+function rowOpenFiles(row) {
+  if (!rows) return [];
+  const media = rows.columns
+    .map((_, index) => index)
+    .filter(opensWithRow)
+    .map((index) => rowFile(row, index));
+  return media.some((file) => file.kind !== "notice") ? media : [];
+}
+
 // openRowButton opens a row's files in panes side by side, to compare them.
 function openRowButton(row) {
-  const media = rowFiles(row).filter((media) => media.kind !== "text");
+  const media = rowOpenFiles(row);
   return media.length
     ? el(
         "button",

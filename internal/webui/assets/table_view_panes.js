@@ -42,8 +42,10 @@ function newPane(tabs) {
   };
 }
 
-function newTab(media) {
-  return { id: "t" + panes.nextID++, media };
+// newTab holds a file. withRow marks one opened with its whole row, which
+// follows row moves whichever pane is active.
+function newTab(media, withRow) {
+  return { id: "t" + panes.nextID++, media, withRow: !!withRow };
 }
 
 // eachPane visits the panes of a layout in order.
@@ -117,25 +119,42 @@ function showPanes() {
     area.getBoundingClientRect().top - page.getBoundingClientRect().top;
 }
 
-// followActiveTab replaces the active pane's current tab, if it was opened from
-// a row of this table, with the file fileOf gives for its column in another row.
-// The layout and every other tab stay. The time range and playback position start
-// over, as the new file has its own length.
+// followActiveTab replaces the active pane's current tab, and every pane's
+// current tab opened with its whole row, if it was opened from a row of this
+// table, with the file fileOf gives for its column in another row. The layout
+// and every other tab stay. The time range and playback position start over,
+// as the new file has its own length.
 function followActiveTab(table, row, fileOf) {
-  const pane = activePane();
-  const tab = pane && pane.tabs.find((tab) => tab.id === pane.current);
-  const origin = tab && tab.media.origin;
-  if (!origin || origin.table !== table || origin.row === row) return;
-  const view = tabViews.get(tab.id);
-  if (view) {
-    view.dispose();
-    tabViews.delete(tab.id);
-  }
-  tab.media = placeMedia(fileOf(origin.column));
-  pane.range = null;
+  const active = activePane();
+  let moved = false;
+  allPanes().forEach((pane) => {
+    const tab = pane.tabs.find((tab) => tab.id === pane.current);
+    if (!tab || (pane !== active && !tab.withRow)) return;
+    const origin = tab.media.origin;
+    if (!origin || origin.table !== table || origin.row === row) return;
+    const view = tabViews.get(tab.id);
+    if (view) {
+      view.dispose();
+      tabViews.delete(tab.id);
+    }
+    tab.media = placeMedia(fileOf(origin.column));
+    pane.range = null;
+    moved = true;
+  });
+  if (!moved) return;
   link.range = null;
   link.time = 0;
   renderPanes();
+}
+
+// rowFollowed is the row the panes opened with a whole row show, or null when
+// no pane shows one.
+function rowFollowed() {
+  for (const pane of allPanes()) {
+    const tab = pane.tabs.find((tab) => tab.id === pane.current);
+    if (tab && tab.withRow && tab.media.origin) return tab.media.origin.row;
+  }
+  return null;
 }
 
 function playerOfView(view) {
@@ -208,25 +227,45 @@ function toggleActivePlayer() {
   return true;
 }
 
-// openMediaRow lays out files side by side, one pane each, replacing what
-// was open: a stems view's row, to compare its groups.
+// openMediaRow lays out a row's files, one pane each, replacing what was
+// open, to compare them: up to three side by side, more in a grid. Their
+// tabs follow row moves together.
 function openMediaRow(list) {
   if (!list.length) return;
   tabViews.forEach((tabView) => tabView.dispose());
   tabViews.clear();
-  const row = list.map((media) => newPane([newTab(placeMedia(media))]));
-  panes.layout =
-    row.length === 1
-      ? row[0]
+  const opened = list.map((media) =>
+    newPane([newTab(placeMedia(media), true)]),
+  );
+  panes.layout = gridLayout(opened);
+  panes.active = opened[0].id;
+  if (typeof setLinked === "function") setLinked(true);
+  renderPanes();
+}
+
+// gridLayout lays panes out in reading order: one row of up to three, or
+// rows of about as many panes as there are rows.
+function gridLayout(list) {
+  const across = list.length <= 3 ? list.length : Math.ceil(Math.sqrt(list.length));
+  const line = (members) =>
+    members.length === 1
+      ? members[0]
       : {
           type: "split",
           dir: "row",
-          children: row,
-          sizes: row.map(() => 1),
+          children: members,
+          sizes: members.map(() => 1),
         };
-  panes.active = row[0].id;
-  if (typeof setLinked === "function") setLinked(true);
-  renderPanes();
+  const lines = [];
+  for (let start = 0; start < list.length; start += across)
+    lines.push(line(list.slice(start, start + across)));
+  if (lines.length === 1) return lines[0];
+  return {
+    type: "split",
+    dir: "column",
+    children: lines,
+    sizes: lines.map(() => 1),
+  };
 }
 
 function selectTab(pane, tabID) {
@@ -2069,6 +2108,7 @@ function renderPaneToolbar() {
   const view = pane && tabViews.get(pane.current);
   const audio = view && view.player;
   const range = audio ? view.range() : null;
+  const followed = rowFollowed();
   setChildren(
     toolbar,
     typeof linkToggle === "function" ? linkToggle() : null,
@@ -2085,6 +2125,13 @@ function renderPaneToolbar() {
       },
       "Equal sizes",
     ),
+    followed === null
+      ? null
+      : el(
+          "span",
+          { className: "tv-muted tv-row-followed" },
+          "Row " + followed.toLocaleString("en-US") + " · ↑↓ change every pane of the row",
+        ),
     el("span", { className: "tv-spacer" }),
     el("span", { className: "tv-muted" }, "Zoom"),
     el(
