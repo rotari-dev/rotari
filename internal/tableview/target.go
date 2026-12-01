@@ -15,11 +15,16 @@ import (
 
 // Target is what a viewer shows: a table or document file, or a directory,
 // by absolute path, under one of Roots. Every file the viewer reads, the
-// target and the media its cells name, is opened through os.Root under a
-// root that lexically contains it, so a symlink cannot leave the roots.
+// target and the media its cells name, must be lexically under a root, and
+// is opened through os.Root under it, so a symlink cannot leave the roots,
+// unless FollowLinks is set.
 type Target struct {
 	Path  string
 	Roots []string
+	// FollowLinks opens paths, still lexically under a root, with symbolic
+	// links followed wherever they lead: for a reader who could read the
+	// files anyway, such as one with the Web terminal.
+	FollowLinks bool
 	// Bases are directories a relative media path in a file's cells may be
 	// resolved from, the first being the default; the file's own directory
 	// (FileBase) is added after them. A directory's paths are relative to
@@ -56,11 +61,15 @@ func RootOf(path string, roots []string) (string, string, bool) {
 	return "", "", false
 }
 
-// open opens path through the root that contains it.
+// open opens path through the root that contains it, or, with FollowLinks,
+// as it is once a root contains it.
 func (target Target) open(path string) (*os.File, error) {
 	rootPath, relative, ok := RootOf(path, target.Roots)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrOutsideRoots, path)
+	}
+	if target.FollowLinks {
+		return os.Open(filepath.Join(rootPath, relative)) // NOSONAR: only a reader who could read any file is given FollowLinks.
 	}
 	root, err := os.OpenRoot(rootPath)
 	if err != nil {

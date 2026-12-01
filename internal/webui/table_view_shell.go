@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -157,9 +156,9 @@ func (s site) registerShellTableViewRoutes(mux *http.ServeMux) {
 // serveExplorerTableView pins what the terminal's Explorer names: a directory, or a
 // file's directory with the file as its child. Whoever can use the terminal can read
 // anything there, so it needs the terminal on and the connection the terminal itself
-// needs. Symbolic links are followed first, as a shell would, since the viewer opens
-// files through os.Root, which refuses a link to an absolute path; the viewer then reads
-// under /, so that the media a file names are found wherever they are.
+// needs. Symbolic links are followed first, as a shell would, so the trail names the
+// real directory; the viewer then reads under /, following links (followsLinks), so
+// that the media a file names are found wherever they are.
 func (s site) serveExplorerTableView(writer http.ResponseWriter, request *http.Request, body shellTableViewRequest) {
 	if body.Shell != "" {
 		writeLaunchError(writer, http.StatusBadRequest, webLaunchError{Error: "name either a running shell or a path, not both"})
@@ -195,15 +194,18 @@ func (s site) serveExplorerTableView(writer http.ResponseWriter, request *http.R
 	writeWebJSON(writer, shellTableViewSource{Source: s.shellTableViews.add(source), Dir: dir, Child: child})
 }
 
-// tableViewSourceOf resolves a /tableview/ query: a shell's pinned source by
-// source, with only child beside it, or else an artifact.
-func (s site) tableViewSourceOf(baseDir string, query url.Values) (tableViewSource, error) {
+// tableViewSourceOf resolves a /tableview/ request: a shell's pinned source by
+// source, with only child beside it, or else an artifact. Either is read with
+// symbolic links followed when followsLinks allows the request.
+func (s site) tableViewSourceOf(baseDir string, request *http.Request) (tableViewSource, error) {
+	query := request.URL.Query()
+	follow := s.followsLinks(request)
 	id := query.Get("source")
 	if id == "" {
 		if query.Has("source") {
 			return tableViewSource{}, errors.New("source is empty")
 		}
-		return s.artifactTableView(baseDir, query)
+		return s.artifactTableView(baseDir, query, follow)
 	}
 	for _, key := range []string{"project_name", "run_id", "job_id", "attempt_id", "entry"} {
 		if query.Has(key) {
@@ -217,6 +219,7 @@ func (s site) tableViewSourceOf(baseDir string, query url.Values) (tableViewSour
 	if err != nil {
 		return tableViewSource{}, err
 	}
+	source.target.FollowLinks = follow
 	child, err := source.child(query.Get("child"))
 	if err != nil {
 		return tableViewSource{}, err

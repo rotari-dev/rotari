@@ -762,7 +762,14 @@ directory, never a free path; (b) the path is under an
 `rotari web --artifact-root DIR`, or, when no other user could have chosen
 the listing's paths, under the job's recorded working directory or the
 directory holding its basedir (never `/`); and (c) opening it through
-`os.Root` does not leave that root, including through a symlink. No other
+`os.Root` does not leave that root, including through a symlink. With
+`--allow-terminal`, on a connection the terminal accepts (HTTPS or a direct
+loopback connection), (c) does not apply: the path, still under a root by
+(a) and (b), is opened with symlinks followed, as whoever makes that request
+could read the target from a shell; the previews, the Table viewer (WEB-19),
+its shell and Explorer sources, launches, and editor targets all follow them.
+A static export, `rotari tableview` (WEB-20), and any other server or
+connection never follow a symlink out of a root. No other
 user could have chosen the paths when the basedir, its `projects`
 directory, the project's directory, `queue.json`, `meta.json`, `runs`, and the
 run's directory are each owned by the Web server's user or root and not
@@ -816,6 +823,10 @@ The Table viewer (WEB-19) also serves, inline with the same headers, the
 image, audio, video, and PDF files a served table's cells name, and any such
 file as text pages, only under the same roots; the ownership rule is `artifactRecordsTrust` in
 [internal/webui/artifact_trust.go](../internal/webui/artifact_trust.go).
+Whether a request follows symlinks is `followsLinks` in
+[internal/webui/artifact_files.go](../internal/webui/artifact_files.go), passed
+to `servedArtifact` and to `tableview.Target.FollowLinks`; the terminal case is
+covered by the same conformance test.
 Opening an entry, including a directory child, scrolls to the rendered preview
 below the listing; loading additional pages does not scroll it. This browser
 behavior is checked by `TestWebArtifactPreviewInBrowser` in
@@ -1021,7 +1032,8 @@ Covered by `TestWebShowsAndGeneratesLauncherConfig` in
 
 **WEB-19** The live server's Table viewer reads an artifact named as WEB-6
 names one, under the same roots and with the same refusals (403 outside
-them or through an escaping symlink, 404 when missing), at
+them or through an escaping symlink, except where WEB-6 follows symlinks
+with the terminal, 404 when missing), at
 `/tableview/?<the content request's query>`. Each artifact row and preview
 title line offers it, as a link that opens in a new tab, for every directory and for files whose names
 match `*.csv`, `*.tsv`, `*.tab`, `*.psv`, `*.txt`, `*.scp`, `*.lst`,

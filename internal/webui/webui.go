@@ -764,7 +764,7 @@ func (s site) baseHandler() http.Handler {
 	})
 	s.registerLaunchRoutes(mux, baseDir)
 	mux.Handle("/tableview/", http.StripPrefix("/tableview", tableView{
-		resolve:     func(query url.Values) (tableViewSource, error) { return s.tableViewSourceOf(baseDir, query) },
+		resolve:     func(request *http.Request) (tableViewSource, error) { return s.tableViewSourceOf(baseDir, request) },
 		stylesheets: []string{"/web_fonts.css", "/web_tokens.css", "/web_app_highlight.css"},
 	}.handler()))
 	s.registerShellTableViewRoutes(mux)

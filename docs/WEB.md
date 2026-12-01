@@ -344,7 +344,10 @@ store. Markdown rendering and syntax highlighting stop at 2 MiB.
 
 Only files under the job's working directory or the directory holding the
 basedir are served, and only when no other user can write the project's
-state; `--artifact-root DIR` allows more. See
+state; `--artifact-root DIR` allows more. A symbolic link out of those
+directories is refused, except with `--allow-terminal` over HTTPS or
+localhost, where it is followed, since you could read its target from the
+shell anyway. See
 [Security model](SECURITY.md#artifact-files-and-static-exports).
 
 ### Launching commands

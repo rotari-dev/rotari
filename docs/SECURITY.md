@@ -117,7 +117,11 @@ for a basedir another user can write (group-writable, or owned by someone
 else), neither the working directory nor the basedir's parent is served; only
 `--artifact-root` is served. Paths outside the allowed roots, and symlinks
 leading out of them, are not served unless `rotari web --artifact-root DIR`
-allows them. Keep such roots narrow. SVG files are shown only as images, so
+allows them. Keep such roots narrow. With `--allow-terminal`, over HTTPS or a
+direct loopback connection, symlinks are followed wherever they lead, since
+whoever can make such a request could read the target from a shell; which
+recorded paths can be named does not change, and a static export never
+follows them. SVG files are shown only as images, so
 their scripts do not run.
 
 A static export contains only paths unless it is made with

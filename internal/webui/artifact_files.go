@@ -132,6 +132,8 @@ func listingEntry(listing jobstatus.ArtifactListing, name string) (jobstatus.Art
 type servedArtifact struct {
 	root     string
 	relative string
+	// followLinks opens it with symbolic links followed (followsLinks).
+	followLinks bool
 }
 
 func (served servedArtifact) name() string {
@@ -139,8 +141,12 @@ func (served servedArtifact) name() string {
 }
 
 // open opens the artifact through os.Root, which refuses a path that
-// leaves the root, including through a symlink.
+// leaves the root, including through a symlink; with followLinks, it opens
+// the path, which is lexically under the root, following symlinks.
 func (served servedArtifact) open() (*os.File, error) {
+	if served.followLinks {
+		return os.Open(filepath.Join(served.root, served.relative)) // NOSONAR: followsLinks gives this only to a reader with the Web terminal, who can read any file anyway.
+	}
 	root, err := os.OpenRoot(served.root)
 	if err != nil {
 		return nil, err
@@ -151,13 +157,22 @@ func (served servedArtifact) open() (*os.File, error) {
 
 var errNotServed = errors.New("not served")
 
+// followsLinks reports whether a request may read the files it names with
+// symbolic links followed, even out of the allowed roots: with the Web
+// terminal on and a connection the terminal accepts, whoever makes it could
+// read them from a shell anyway. The roots still bound which paths a request
+// may name.
+func (s site) followsLinks(request *http.Request) bool {
+	return s.Terminal != nil && allowsBrowserSession(request)
+}
+
 // resolveArtifact finds what a content request names: an entry of the
 // attempt's recorded listing, by index, or its recorded working directory,
 // and optionally a child path inside a listed directory. There is no path
 // parameter, so only recorded paths and their children can be requested,
-// and only under an allowed root.
-func (s site) resolveArtifact(baseDir string, query url.Values) (servedArtifact, error) {
-	resolved, err := s.resolveArtifactRequest(baseDir, query)
+// and only under an allowed root. follow is followsLinks for the request.
+func (s site) resolveArtifact(baseDir string, query url.Values, follow bool) (servedArtifact, error) {
+	resolved, err := s.resolveArtifactRequest(baseDir, query, follow)
 	return resolved.servedArtifact, err
 }
 
@@ -170,7 +185,7 @@ type resolvedArtifact struct {
 	roots   []string
 }
 
-func (s site) resolveArtifactRequest(baseDir string, query url.Values) (resolvedArtifact, error) {
+func (s site) resolveArtifactRequest(baseDir string, query url.Values, follow bool) (resolvedArtifact, error) {
 	var listing jobstatus.ArtifactListing
 	var entry jobstatus.ArtifactEntry
 	var err error
@@ -199,7 +214,7 @@ func (s site) resolveArtifactRequest(baseDir string, query url.Values) (resolved
 		}
 		relative = filepath.Join(relative, child)
 	}
-	return resolvedArtifact{servedArtifact: servedArtifact{root: root, relative: relative}, listing: listing, entry: entry, roots: roots}, nil
+	return resolvedArtifact{servedArtifact: servedArtifact{root: root, relative: relative, followLinks: follow}, listing: listing, entry: entry, roots: roots}, nil
 }
 
 // checkChild refuses a child path that is not a clean relative path inside
@@ -247,7 +262,7 @@ func noStore(writer http.ResponseWriter) {
 // with range requests so media can seek; anything else, or any file with
 // download=1, as an attachment.
 func (s site) serveArtifactFile(baseDir string, writer http.ResponseWriter, request *http.Request) {
-	served, err := s.resolveArtifact(baseDir, request.URL.Query())
+	served, err := s.resolveArtifact(baseDir, request.URL.Query(), s.followsLinks(request))
 	if err != nil {
 		writeArtifactError(writer, err)
 		return
@@ -293,7 +308,7 @@ type artifactText struct {
 // default). A file with a NUL byte is binary and is not shown as text.
 func (s site) serveArtifactText(baseDir string, writer http.ResponseWriter, request *http.Request) {
 	query := request.URL.Query()
-	served, err := s.resolveArtifact(baseDir, query)
+	served, err := s.resolveArtifact(baseDir, query, s.followsLinks(request))
 	if err != nil {
 		writeArtifactError(writer, err)
 		return
@@ -390,7 +405,7 @@ type artifactDirectory struct {
 // artifactDirectoryScan; size and time only for the page.
 func (s site) serveArtifactDirectory(baseDir string, writer http.ResponseWriter, request *http.Request) {
 	query := request.URL.Query()
-	served, err := s.resolveArtifact(baseDir, query)
+	served, err := s.resolveArtifact(baseDir, query, s.followsLinks(request))
 	if err != nil {
 		writeArtifactError(writer, err)
 		return

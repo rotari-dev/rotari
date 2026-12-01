@@ -50,7 +50,7 @@ type artifactArrays struct {
 // serveArtifactArray describes a .npy file, or each array of a .npz file,
 // read from the file's headers; nothing is unpickled or executed.
 func (s site) serveArtifactArray(baseDir string, writer http.ResponseWriter, request *http.Request) {
-	served, err := s.resolveArtifact(baseDir, request.URL.Query())
+	served, err := s.resolveArtifact(baseDir, request.URL.Query(), s.followsLinks(request))
 	if err != nil {
 		writeArtifactError(writer, err)
 		return

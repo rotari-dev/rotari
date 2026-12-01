@@ -393,7 +393,7 @@ func (s site) registerLaunchRoutes(mux *http.ServeMux, baseDir string) {
 		if explorerLaunchRefused(writer, request, launch.Path) {
 			return
 		}
-		s.startLaunch(writer, baseDir, launch)
+		s.startLaunch(writer, baseDir, launch, s.followsLinks(request))
 	})
 	mux.HandleFunc("/api/launch-preview", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodGet {
@@ -406,7 +406,7 @@ func (s site) registerLaunchRoutes(mux *http.ServeMux, baseDir string) {
 		if explorerLaunchRefused(writer, request, request.URL.Query().Get("path")) {
 			return
 		}
-		s.previewLaunch(writer, baseDir, request.URL.Query())
+		s.previewLaunch(writer, baseDir, request.URL.Query(), s.followsLinks(request))
 	})
 	mux.HandleFunc("/api/launches", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodGet {
@@ -455,8 +455,8 @@ func (s site) registerLaunchRoutes(mux *http.ServeMux, baseDir string) {
 // launchStart resolves a launch request into what the manager starts:
 // the registered command, and the artifact resolved like the previews
 // resolve it. Preview and start share it, so the dialog shows exactly what
-// a start would run.
-func (s site) launchStart(baseDir string, request webLaunchRequest) (launcher.StartRequest, error) {
+// a start would run. follow is followsLinks for the HTTP request.
+func (s site) launchStart(baseDir string, request webLaunchRequest, follow bool) (launcher.StartRequest, error) {
 	command, ok := s.Launches.Registry.Lookup(request.Name)
 	if !ok {
 		return launcher.StartRequest{}, fmt.Errorf("no command named %q is registered in %s", request.Name, s.Launches.Registry.Path)
@@ -479,7 +479,7 @@ func (s site) launchStart(baseDir string, request webLaunchRequest) (launcher.St
 	served, err := s.resolveArtifact(baseDir, url.Values{
 		"project_name": {request.ProjectName}, "run_id": {request.RunID}, "job_id": {request.JobID},
 		"attempt_id": {request.AttemptID}, "entry": {string(request.Entry)}, "child": {request.Child},
-	})
+	}, follow)
 	if err != nil {
 		return launcher.StartRequest{}, err
 	}
@@ -584,8 +584,8 @@ func explorerLaunchRefused(writer http.ResponseWriter, request *http.Request, pa
 	return true
 }
 
-func (s site) startLaunch(writer http.ResponseWriter, baseDir string, request webLaunchRequest) {
-	start, err := s.launchStart(baseDir, request)
+func (s site) startLaunch(writer http.ResponseWriter, baseDir string, request webLaunchRequest, follow bool) {
+	start, err := s.launchStart(baseDir, request, follow)
 	if err != nil {
 		writeLaunchError(writer, http.StatusBadRequest, webLaunchError{Error: err.Error()})
 		return
@@ -616,10 +616,10 @@ type webLaunchPreview struct {
 	Labels  map[string]string   `json:"labels"`
 }
 
-func (s site) previewLaunch(writer http.ResponseWriter, baseDir string, query url.Values) {
+func (s site) previewLaunch(writer http.ResponseWriter, baseDir string, query url.Values, follow bool) {
 	request := webLaunchRequest{Shell: query.Get("shell"), Path: query.Get("path"), ProjectName: query.Get("project_name"), RunID: query.Get("run_id"), JobID: query.Get("job_id"),
 		AttemptID: query.Get("attempt_id"), Entry: webLaunchEntry(query.Get("entry")), Child: query.Get("child"), Name: query.Get("name")}
-	start, err := s.launchStart(baseDir, request)
+	start, err := s.launchStart(baseDir, request, follow)
 	if err != nil {
 		writeLaunchError(writer, http.StatusBadRequest, webLaunchError{Error: err.Error()})
 		return
@@ -633,8 +633,8 @@ func (s site) previewLaunch(writer http.ResponseWriter, baseDir string, query ur
 }
 
 // artifactKind reports whether the resolved artifact is a file or a
-// directory, looking through os.Root so a symlink leaving the root is
-// refused. The target must exist on this host: a path recorded on another
+// directory, opening it as the previews do, so a symlink leaving the root is
+// refused unless the request follows links. The target must exist on this host: a path recorded on another
 // node is not evidence that it does.
 func artifactKind(served servedArtifact) (launcher.TargetKind, error) {
 	file, err := served.open()

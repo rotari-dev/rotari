@@ -68,7 +68,9 @@ func newStaticArtifactCollector(s site, baseDir string) *staticArtifactCollector
 func (c *staticArtifactCollector) collect(projectName, runID, jobID, attemptID string, listing *webArtifactListing) {
 	collect := func(entry string) bool {
 		query := url.Values{"project_name": {projectName}, "run_id": {runID}, "job_id": {jobID}, "attempt_id": {attemptID}, "entry": {entry}}
-		served, err := c.site.resolveArtifact(c.baseDir, query)
+		// A static export never follows a symlink out of a root: what it
+		// copies goes wherever the export is put.
+		served, err := c.site.resolveArtifact(c.baseDir, query, false)
 		return err == nil && c.collectEntry(staticArtifactEntryKey(projectName, runID, jobID, attemptID, entry), served)
 	}
 	listing.Previewable = make([]bool, len(listing.Entries))

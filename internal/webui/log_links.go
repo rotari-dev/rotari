@@ -158,7 +158,7 @@ func (s site) serveLogLinks(baseDir string, writer http.ResponseWriter, request 
 		return record.WorkingDirectory
 	}
 	stat := os.Stat
-	if s.Terminal == nil || !allowsBrowserSession(request) {
+	if !s.followsLinks(request) {
 		roots, _ := s.artifactRoots(jobstatus.ArtifactListing{WorkingDirectory: record.WorkingDirectory}, baseDir, asked.ProjectName, asked.RunID)
 		stat = func(path string) (os.FileInfo, error) { return statUnder(path, roots) }
 	}

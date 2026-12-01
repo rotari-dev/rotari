@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -193,6 +194,45 @@ func TestWebPreviewsArtifactsUnderAllowedRoots(t *testing.T) {
 	}
 	if r := e.Rotari("web", "--artifact-root", filepath.Join(outside, "secret.txt"), "--port", "0"); r.Code != 1 || !strings.Contains(r.Stderr, "is not a directory") {
 		t.Fatalf("--artifact-root of a file = %s", r)
+	}
+
+	// With the terminal, whoever may use it could read the link's target from a
+	// shell, so a symlink out of the roots is followed, in the previews and the
+	// Table viewer; which paths may be named does not change.
+	e.Setenv("ROTARI_WEB_AUTH_TOKEN", launchToken)
+	e.Setenv("SHELL", "/bin/sh")
+	terminal := e.StartWeb("--allow-terminal")
+	headers := map[string]string{"X-Rotari-Token": launchToken}
+	getAs := func(route, entry string, extra url.Values) support.HTTPResult {
+		query := url.Values{"project_name": {"pv"}, "run_id": {shown.RunID}, "job_id": {jobID}, "entry": {entry}}
+		for key, values := range extra {
+			query[key] = values
+		}
+		return e.HTTPDo(http.MethodGet, terminal+route+"?"+query.Encode(), headers, "")
+	}
+	link := strconv.Itoa(entries["link.txt"])
+	for name, request := range map[string]struct {
+		route, entry string
+		extra        url.Values
+	}{
+		"a file link":                     {"/api/artifact-file", link, url.Values{"download": {"1"}}},
+		"a link in the working directory": {"/api/artifact-file", "wd", url.Values{"child": {"link.txt"}, "download": {"1"}}},
+		"a link in the Table viewer":      {"/tableview/api/rows", link, url.Values{"sep": {","}}},
+	} {
+		if r := getAs(request.route, request.entry, request.extra); r.Status != 200 || !strings.Contains(r.Body, "secret") {
+			t.Errorf("%s with the terminal = (%d, %q)", name, r.Status, r.Body)
+		}
+	}
+	for name, request := range map[string]struct {
+		entry string
+		extra url.Values
+	}{
+		"outside every allowed root":      {strconv.Itoa(entries["secret.txt"]), nil},
+		"a child path leaving its folder": {strconv.Itoa(entries["d"]), url.Values{"child": {"../plot.png"}}},
+	} {
+		if r := getAs("/api/artifact-file", request.entry, request.extra); r.Status == 200 {
+			t.Errorf("%s with the terminal was served: %s", name, r.Body)
+		}
 	}
 }
 

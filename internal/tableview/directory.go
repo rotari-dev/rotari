@@ -228,18 +228,23 @@ func matchParts(pattern, name []string) bool {
 }
 
 // listDirectory reads the target and explicitly expanded directories,
-// without following directory symlinks. Patterns select files, not folders.
+// without following directory symlinks while walking. Patterns select files,
+// not folders. With FollowLinks, a symlink on the way to the target is
+// followed; one inside it is still listed as itself.
 func listDirectory(target Target, patterns, expanded []string) (*directoryListing, error) {
 	rootPath, relative, ok := RootOf(target.Path, target.Roots)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrOutsideRoots, target.Path)
+	}
+	start := path.Clean(strings.ReplaceAll(relative, string(os.PathSeparator), "/"))
+	if target.FollowLinks {
+		return scanDirectory(os.DirFS(rootPath), start, patterns, expanded) // NOSONAR: only a reader who could read any file is given FollowLinks.
 	}
 	root, err := os.OpenRoot(rootPath)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	start := path.Clean(strings.ReplaceAll(relative, string(os.PathSeparator), "/"))
 	return scanDirectory(root.FS(), start, patterns, expanded)
 }
 

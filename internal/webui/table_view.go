@@ -61,7 +61,7 @@ type tableViewSource struct {
 
 // tableView serves the viewer for the sources resolve finds.
 type tableView struct {
-	resolve func(url.Values) (tableViewSource, error)
+	resolve func(*http.Request) (tableViewSource, error)
 	// stylesheets are linked before the viewer's own styles: the fonts and
 	// design tokens the rest of the Web UI uses.
 	stylesheets []string
@@ -70,7 +70,7 @@ type tableView struct {
 func (view tableView) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(writer http.ResponseWriter, request *http.Request) {
-		if _, err := view.resolve(request.URL.Query()); err != nil {
+		if _, err := view.resolve(request); err != nil {
 			writeArtifactError(writer, err)
 			return
 		}
@@ -119,7 +119,7 @@ func (view tableView) handler() http.Handler {
 		_, _ = writer.Write([]byte(tableViewCSS))
 	})
 	mux.HandleFunc("GET /api/info", func(writer http.ResponseWriter, request *http.Request) {
-		source, err := view.resolve(request.URL.Query())
+		source, err := view.resolve(request)
 		if err != nil {
 			writeArtifactError(writer, err)
 			return
@@ -134,7 +134,7 @@ func (view tableView) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/rows", func(writer http.ResponseWriter, request *http.Request) {
 		query := request.URL.Query()
-		source, err := view.resolve(query)
+		source, err := view.resolve(request)
 		if err != nil {
 			writeArtifactError(writer, err)
 			return
@@ -154,7 +154,7 @@ func (view tableView) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/export", func(writer http.ResponseWriter, request *http.Request) {
 		query := request.URL.Query()
-		source, err := view.resolve(query)
+		source, err := view.resolve(request)
 		if err != nil {
 			writeArtifactError(writer, err)
 			return
@@ -182,7 +182,7 @@ func (view tableView) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/media", func(writer http.ResponseWriter, request *http.Request) {
 		query := request.URL.Query()
-		source, err := view.resolve(query)
+		source, err := view.resolve(request)
 		if err != nil {
 			writeArtifactError(writer, err)
 			return
@@ -191,7 +191,7 @@ func (view tableView) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/download", func(writer http.ResponseWriter, request *http.Request) {
 		query := request.URL.Query()
-		source, err := view.resolve(query)
+		source, err := view.resolve(request)
 		if err != nil {
 			writeArtifactError(writer, err)
 			return
@@ -200,7 +200,7 @@ func (view tableView) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/text", func(writer http.ResponseWriter, request *http.Request) {
 		query := request.URL.Query()
-		source, err := view.resolve(query)
+		source, err := view.resolve(request)
 		if err != nil {
 			writeArtifactError(writer, err)
 			return
@@ -209,7 +209,7 @@ func (view tableView) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/describe", func(writer http.ResponseWriter, request *http.Request) {
 		query := request.URL.Query()
-		source, err := view.resolve(query)
+		source, err := view.resolve(request)
 		if err != nil {
 			writeArtifactError(writer, err)
 			return
@@ -538,13 +538,14 @@ func intParam(query url.Values, name string) int {
 
 // artifactTableView resolves a viewer request for an artifact: the query
 // names it as a content request does. Media paths in its cells resolve
-// from the basedir by default, or the job's working directory.
-func (s site) artifactTableView(baseDir string, query url.Values) (tableViewSource, error) {
-	resolved, err := s.resolveArtifactRequest(baseDir, query)
+// from the basedir by default, or the job's working directory. follow is
+// followsLinks for the request.
+func (s site) artifactTableView(baseDir string, query url.Values, follow bool) (tableViewSource, error) {
+	resolved, err := s.resolveArtifactRequest(baseDir, query, follow)
 	if err != nil {
 		return tableViewSource{}, err
 	}
-	target := tableview.Target{Path: filepath.Join(resolved.root, resolved.relative), Roots: resolved.roots}
+	target := tableview.Target{Path: filepath.Join(resolved.root, resolved.relative), Roots: resolved.roots, FollowLinks: follow}
 	if absolute, err := filepath.Abs(baseDir); err == nil {
 		target.Bases = append(target.Bases, tableview.Base{ID: "basedir", Label: "basedir", Path: absolute})
 	}
@@ -589,7 +590,9 @@ func TableViewHandler(path string) (http.Handler, error) {
 		return nil, err
 	}
 	view := tableView{
-		resolve:     func(query url.Values) (tableViewSource, error) { return source.child(query.Get("child")) },
+		resolve: func(request *http.Request) (tableViewSource, error) {
+			return source.child(request.URL.Query().Get("child"))
+		},
 		stylesheets: []string{"/web_fonts.css", "/web_tokens.css", "/web_app_highlight.css"},
 	}
 	mux := http.NewServeMux()
@@ -640,7 +643,7 @@ func (source tableViewSource) child(child string) (tableViewSource, error) {
 	if err := checkChild(child); err != nil {
 		return tableViewSource{}, err
 	}
-	target := tableview.Target{Path: filepath.Join(source.target.Path, child), Roots: source.target.Roots}
+	target := tableview.Target{Path: filepath.Join(source.target.Path, child), Roots: source.target.Roots, FollowLinks: source.target.FollowLinks}
 	info, err := target.Stat()
 	if err != nil {
 		return tableViewSource{}, err

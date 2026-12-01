@@ -71,7 +71,7 @@ type editorTarget struct {
 // serveEditorTarget answers where an artifact is, for the browser to open. It resolves the
 // artifact as its content requests do, so it names nothing they would not serve.
 func (s site) serveEditorTarget(baseDir string, writer http.ResponseWriter, request *http.Request) {
-	served, err := s.resolveArtifact(baseDir, request.URL.Query())
+	served, err := s.resolveArtifact(baseDir, request.URL.Query(), s.followsLinks(request))
 	if err != nil {
 		writeArtifactError(writer, err)
 		return
