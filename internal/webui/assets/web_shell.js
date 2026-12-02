@@ -3685,6 +3685,16 @@ function shellWord(value) {
       open(pane, takeOver);
     });
   };
+  // resetTerm resets a terminal and gives its viewport back its row height at once.
+  // xterm.js 5's viewport reset sets the row height to 0 until its next frame, and it
+  // reads a scroll as scrollTop / row height: a scroll at the top in between comes out
+  // as NaN lines, which leaves the view's line NaN for good and the screen blank, as
+  // CI's TestTerminalFoldInBrowser showed after an unfold. Syncing the scroll area now
+  // does what that frame would.
+  const resetTerm = (term) => {
+    term.reset();
+    term._core?.viewport?.syncScrollArea?.(true);
+  };
   const open = (pane, takeOver) => {
     const { term } = pane;
     // Replay brings the screen back, so what is here would appear twice, and its blocks.
@@ -3692,7 +3702,7 @@ function shellWord(value) {
     pane.blocksLive = false;
     pane.answered = false;
     resetRecord(pane);
-    term.reset();
+    resetTerm(term);
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
     const current = new WebSocket(
       scheme +
@@ -4212,7 +4222,7 @@ function shellWord(value) {
           dropBlocks(pane);
           pane.blocksLive = false;
           resetRecord(pane);
-          pane.term.reset();
+          resetTerm(pane.term);
           showBlockGutter(pane, false);
         });
       }
@@ -7823,7 +7833,7 @@ function shellWord(value) {
         pane.marksLost = false;
         pane.scan = { state: 0, begin: 0, data: "" };
         pane.blocksLive = false;
-        term.reset();
+        resetTerm(term);
         pane.answered = true;
         const { start, end } = pane.record;
         const folds = [...pane.folds.values()]
