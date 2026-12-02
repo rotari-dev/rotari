@@ -103,3 +103,28 @@
 - **Validation:** `TestTerminalPanel` passes (its folds were already awaited); the browser test's script passes `node
   --check`; CI to confirm.
 - **Remaining:** CI's run of `TestTerminalFoldInBrowser`.
+
+## 2026-12-02 16:50 +09:00 — CI: the empty screen after unfolding, again
+
+- **Commits:** 2026-12-02 16:50:40 `3c30d1fa`.
+- **Change:** `web_shell.js` gets `resetTerm`, which resets a terminal and then calls xterm.js's
+  `viewport.syncScrollArea(true)`; the replay on connect, the reset after a group change, and `rewrite` use it in place of
+  `term.reset()`.
+- **Reason:** `TestTerminalFoldInBrowser` failed again in the pbs job of Scheduler integration for `v0.1.34`
+  (`09606efa`), which passed it in Go CI and in Scheduler integration for the same commit's `main` push. The state report
+  added on 2026-11-17 showed the unfolded output in the buffer (`length` 42, `baseY` 26), sixteen empty rows, and
+  `viewportY` `null`, which is how JSON writes `NaN`. In the vendored xterm.js, `Viewport.reset()` sets
+  `_currentRowHeight` to 0 until its next animation frame, and `_handleScroll` scrolls by
+  `Math.round(scrollTop / _currentRowHeight) - ydisp` lines: a scroll event at `scrollTop` 0 in between gives `NaN`, and
+  `scrollLines` keeps `ydisp` `NaN` from then on (`max(min(NaN, ybase), 0)`), so nothing scrolls it back. The folded
+  output fits the screen, so its `scrollTop` is 0, and the unfold's reset opens that window. The 2026-11-17 change, a
+  task of its own for the rewrite, did not touch this. `syncScrollArea(true)` runs the viewport's `_innerRefresh` at
+  once, which sets the row height as that frame would. It uses xterm.js's internals (`term._core.viewport`), pinned by
+  the vendored file, with optional chaining so a later xterm.js without them only loses the fix.
+- **Plan impact:** none.
+- **Validation:** `TestTerminal*` in `internal/webui` and the non-browser `TestTerminal*` in `conformance/05-web`
+  passed; the browser tests, this one included, skip here for lack of Chrome. That the window is the cause is inferred
+  from the reported state and the vendored code; it was not reproduced. A pass in CI says little for a failure seen once
+  in several runs.
+- **Remaining:** Watching `TestTerminalFoldInBrowser` in later CI runs; if it fails again, the report says whether
+  `viewportY` is still `NaN`.
