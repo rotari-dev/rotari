@@ -26,7 +26,8 @@ file's own format, so another tool or a later job can read them.
   can be cut from the export with other tools; add this later if it is missed.
 - Saving on the server, or any write to the project or the job's directory.
 - Exports from static snapshots. See Decisions.
-- Hiding columns from the export. There is no column selection in the viewer.
+- Hiding columns from the export. The column layout added later is display
+  only ([column layout](../2026-12-02-table-viewer-column-layout/plan.md)).
 - Excel, Parquet, or other formats.
 - Neutralizing spreadsheet formulas in cells. The export reproduces the data.
 

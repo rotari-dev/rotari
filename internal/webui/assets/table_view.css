@@ -948,3 +948,90 @@ a:hover {
   margin: 0 6px 0 0;
   vertical-align: middle;
 }
+/* A column header is dragged to move the column; the mark shows where it lands. */
+.tv-table thead tr:first-child th[data-column] {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.tv-table thead th.tv-column-dragged {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+.tv-table thead th[data-drop="before"] {
+  box-shadow: inset 3px 0 0 var(--link);
+}
+.tv-table thead th[data-drop="after"] {
+  box-shadow: inset -3px 0 0 var(--link);
+}
+.tv-hide-column {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+  visibility: hidden;
+}
+.tv-hide-column::before {
+  content: "×";
+}
+.tv-table thead th:hover .tv-hide-column,
+.tv-hide-column:focus-visible {
+  visibility: visible;
+}
+.tv-hide-column:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+.tv-hide-column:disabled {
+  display: none;
+}
+.tv-columns {
+  position: relative;
+}
+.tv-columns > summary {
+  cursor: pointer;
+}
+.tv-columns-menu {
+  position: absolute;
+  right: 0;
+  z-index: 5;
+  min-width: 16em;
+  max-height: 60vh;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+.tv-columns-menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-columns-menu li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+.tv-columns-menu li label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.tv-columns-menu li button {
+  padding: 0 6px;
+}
+.tv-columns-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+}

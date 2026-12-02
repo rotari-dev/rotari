@@ -85,6 +85,10 @@ const view = {
   // openCols are the columns whose files open with the row, by position, or
   // null for those that name media.
   openCols: null,
+  // cols are the columns the table shows, by position, in the order shown,
+  // or null for every column in the source's order. Display only: filters,
+  // sort, and export still see every column.
+  cols: null,
 };
 // defaultView is the view a source starts with when the fragment sets
 // nothing.
@@ -238,6 +242,14 @@ function readView() {
           .filter((column) => Number.isInteger(column) && column >= 0)
       : [];
   }
+  if (fragment.has("cols")) {
+    const cols = fragment
+      .get("cols")
+      .split(",")
+      .map(Number)
+      .filter((column) => Number.isInteger(column) && column >= 0);
+    view.cols = cols.length ? [...new Set(cols)] : null;
+  }
 }
 
 function writeView() {
@@ -271,6 +283,7 @@ function writeView() {
   if (view.describe) fragment.set("describe", "1");
   if (view.row) fragment.set("row", String(view.row));
   if (view.openCols) fragment.set("open_cols", view.openCols.join(","));
+  if (view.cols) fragment.set("cols", view.cols.join(","));
   history.replaceState(null, "", "#" + fragment);
 }
 
@@ -462,14 +475,15 @@ function describeToggle() {
 }
 
 // changeListing applies a change to how a directory is listed, which makes
-// other columns: filters, sort, and the columns opened with a row name them
-// by position.
+// other columns: filters, sort, the columns opened with a row, and the
+// columns shown name them by position.
 function changeListing(change) {
   Object.assign(view, change);
   view.page = 1;
   view.filters = [];
   view.sort = null;
   view.openCols = null;
+  view.cols = null;
   renderToolbar();
   return loadRows();
 }
@@ -558,6 +572,7 @@ function renderDirectoryToolbar(toolbar) {
         )
       : null,
     el("span", { className: "tv-spacer" }),
+    columnsSlot(),
     describeToggle(),
   );
 }
@@ -602,6 +617,7 @@ function renderToolbar() {
         ? el("label", {}, el("span", {}, "Resolve media paths from"), base)
         : null,
       el("span", { className: "tv-spacer" }),
+      columnsSlot(),
       describeToggle(),
     );
     return;
@@ -673,6 +689,7 @@ function renderToolbar() {
       ? el("label", {}, el("span", {}, "Resolve media paths from"), base)
       : null,
     el("span", { className: "tv-spacer" }),
+    columnsSlot(),
     describeToggle(),
   );
 }
@@ -694,11 +711,12 @@ function changeSeparator(value) {
   }
   view.sep = value;
   view.page = 1;
-  // Another separator makes other columns: filters, sort, and the columns
-  // opened with a row name them by position.
+  // Another separator makes other columns: filters, sort, the columns opened
+  // with a row, and the columns shown name them by position.
   view.filters = [];
   view.sort = null;
   view.openCols = null;
+  view.cols = null;
   renderToolbar();
   loadRows();
 }
@@ -956,15 +974,301 @@ function toggleSort(column) {
   loadRows();
 }
 
+// shownColumns lists the columns the table shows, by position, in the order
+// shown. Positions past the last column are left out, and a layout naming no
+// column that exists shows them all.
+function shownColumns() {
+  if (!rows) return [];
+  const all = rows.columns.map((_, index) => index);
+  if (!view.cols) return all;
+  const shown = view.cols.filter((index) => index < all.length);
+  return shown.length ? shown : all;
+}
+
+// setColumns shows the given columns in the given order and keeps the layout
+// in the fragment. Every column in the source's order is the default, which
+// the fragment leaves out.
+function setColumns(cols) {
+  const plain =
+    cols.length === rows.columns.length &&
+    cols.every((index, at) => index === at);
+  view.cols = plain ? null : cols;
+  writeView();
+  renderTable();
+}
+
+// hideColumn hides a column; the last one shown stays.
+function hideColumn(index) {
+  const shown = shownColumns();
+  if (shown.length < 2) return;
+  setColumns(shown.filter((other) => other !== index));
+}
+
+// withColumn adds a hidden column to a layout before the first shown column
+// that follows it in the source, so that it comes back near where it was.
+function withColumn(shown, index) {
+  if (shown.includes(index)) return shown;
+  const at = shown.findIndex((other) => other > index);
+  const result = shown.slice();
+  result.splice(at < 0 ? result.length : at, 0, index);
+  return result;
+}
+
+function showColumn(index) {
+  setColumns(withColumn(shownColumns(), index));
+}
+
+// showAllColumns brings back every hidden column and keeps the order of the
+// shown ones.
+function showAllColumns() {
+  setColumns(
+    rows.columns.reduce(
+      (shown, _, index) => withColumn(shown, index),
+      shownColumns(),
+    ),
+  );
+}
+
+// placeColumn moves a shown column to a place among the other shown columns,
+// counted from 0.
+function placeColumn(index, at) {
+  const others = shownColumns().filter((other) => other !== index);
+  others.splice(Math.max(0, Math.min(at, others.length)), 0, index);
+  setColumns(others);
+}
+
+// swallowClick stops the click that ends a drag, so that dropping a header
+// does not also sort by it.
+function swallowClick(event) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+// dragColumn moves a column to where its header is dropped, marking the
+// place while it is dragged. It uses pointer events, not HTML drag and drop,
+// so that panes, which take dropped tabs, never take a column. A press that
+// moves less than 4 px is a click, left to the header's controls.
+function dragColumn(event, index) {
+  if (event.button !== 0) return;
+  if (event.target.closest("input, .tv-hide-column")) return;
+  const header = event.currentTarget;
+  const row = header.closest("tr");
+  const startX = event.clientX;
+  let at = null;
+  const unmark = () =>
+    row
+      .querySelectorAll("th[data-drop]")
+      .forEach((cell) => cell.removeAttribute("data-drop"));
+  const move = (moved) => {
+    if (at === null && Math.abs(moved.clientX - startX) < 4) return;
+    const others = [...row.querySelectorAll("th[data-column]")].filter(
+      (cell) => cell !== header,
+    );
+    at = others.filter((cell) => {
+      const box = cell.getBoundingClientRect();
+      return box.left + box.width / 2 < moved.clientX;
+    }).length;
+    header.classList.add("tv-column-dragged");
+    unmark();
+    if (at < others.length) others[at].dataset.drop = "before";
+    else if (others.length) others[others.length - 1].dataset.drop = "after";
+  };
+  const finish = (released) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", finish);
+    window.removeEventListener("pointercancel", finish);
+    header.classList.remove("tv-column-dragged");
+    unmark();
+    if (at === null || released.type === "pointercancel") return;
+    window.addEventListener("click", swallowClick, {
+      capture: true,
+      once: true,
+    });
+    setTimeout(() => window.removeEventListener("click", swallowClick, true));
+    placeColumn(index, at);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("pointercancel", finish);
+}
+
+// columnsMenuOpen keeps the Columns menu open while the table renders again.
+let columnsMenuOpen = false;
+
+// columnsSlot holds the Columns menu in a toolbar; the menu fills in once
+// rows have loaded and follows each render of the table.
+function columnsSlot() {
+  const slot = el("span", { id: "tv-columns" });
+  fillColumnsMenu(slot);
+  return slot;
+}
+
+function renderColumnsMenu() {
+  const slot = document.getElementById("tv-columns");
+  if (slot) fillColumnsMenu(slot);
+}
+
+// fillColumnsMenu lists the shown columns in the order shown, with buttons to
+// move them, then the hidden ones, each with a box to show or hide it.
+function fillColumnsMenu(slot) {
+  if (!rows || rows.columns.length < 2) {
+    setChildren(slot);
+    return;
+  }
+  const shown = shownColumns();
+  const hidden = rows.columns
+    .map((_, index) => index)
+    .filter((index) => !shown.includes(index));
+  const active = document.activeElement;
+  const focused =
+    active && slot.contains(active) ? active.dataset.focus : undefined;
+  const entry = (index) => {
+    const column = rows.columns[index];
+    const at = shown.indexOf(index);
+    const sorted =
+      view.sort && view.sort.column === index
+        ? view.sort.desc
+          ? " ▼"
+          : " ▲"
+        : "";
+    return el(
+      "li",
+      {},
+      el(
+        "label",
+        {},
+        el("input", {
+          type: "checkbox",
+          checked: at >= 0,
+          disabled: at >= 0 && shown.length < 2,
+          "data-focus": "show-" + index,
+          onchange: (event) =>
+            event.target.checked ? showColumn(index) : hideColumn(index),
+        }),
+        el("span", {}, column.name + sorted),
+      ),
+      at >= 0
+        ? el(
+            "span",
+            { className: "tv-segmented" },
+            el(
+              "button",
+              {
+                type: "button",
+                title: "Move earlier",
+                "aria-label": "Move " + column.name + " earlier",
+                disabled: at === 0,
+                "data-focus": "earlier-" + index,
+                onclick: () => placeColumn(index, at - 1),
+              },
+              "↑",
+            ),
+            el(
+              "button",
+              {
+                type: "button",
+                title: "Move later",
+                "aria-label": "Move " + column.name + " later",
+                disabled: at === shown.length - 1,
+                "data-focus": "later-" + index,
+                onclick: () => placeColumn(index, at + 1),
+              },
+              "↓",
+            ),
+          )
+        : null,
+    );
+  };
+  const menu = el(
+    "details",
+    {
+      className: "tv-columns",
+      open: columnsMenuOpen,
+      ontoggle: (event) => {
+        columnsMenuOpen = event.target.open;
+      },
+    },
+    el(
+      "summary",
+      {},
+      "Columns",
+      hidden.length
+        ? el(
+            "span",
+            { className: "tv-muted" },
+            " · " + hidden.length + " hidden",
+          )
+        : null,
+    ),
+    el(
+      "div",
+      { className: "tv-columns-menu" },
+      el("ul", {}, [...shown, ...hidden].map(entry)),
+      el(
+        "div",
+        { className: "tv-columns-actions" },
+        el(
+          "button",
+          {
+            type: "button",
+            disabled: !hidden.length,
+            "data-focus": "show-all",
+            onclick: showAllColumns,
+          },
+          "Show all",
+        ),
+        el(
+          "button",
+          {
+            type: "button",
+            title: "Show every column in the file's order",
+            disabled: !view.cols,
+            "data-focus": "reset",
+            onclick: () => setColumns(rows.columns.map((_, index) => index)),
+          },
+          "Reset",
+        ),
+      ),
+    ),
+  );
+  setChildren(slot, menu);
+  if (focused === undefined) return;
+  // Keep the focus on the control that changed the layout, or near it when
+  // it no longer applies, so that keys can go on moving a column.
+  const index = focused.replace(/^[a-z-]+-/, "");
+  const target = [
+    focused,
+    "earlier-" + index,
+    "later-" + index,
+    "show-" + index,
+  ]
+    .map((key) => slot.querySelector('[data-focus="' + key + '"]'))
+    .find((control) => control && !control.disabled);
+  if (target) target.focus();
+  else menu.querySelector("summary").focus();
+}
+
+// Clicking outside the Columns menu closes it. A click on one of its controls
+// renders the menu again before it gets here, so its target is gone.
+document.addEventListener("click", (event) => {
+  const menu = document.querySelector("#tv-columns details[open]");
+  if (menu && event.target.isConnected && !menu.contains(event.target)) {
+    menu.open = false;
+    columnsMenuOpen = false;
+  }
+});
+
 function renderTable() {
   const table = document.getElementById("tv-table");
   if (!rows) {
     table.replaceChildren();
+    renderColumnsMenu();
     return;
   }
-  // A table whose rows name files in more than one column, or a stems
+  const shown = shownColumns();
+  // A table whose rows name files in more than one shown column, or a stems
   // view's, opens a row's files side by side.
-  const files = fileColumns();
+  const files = fileColumns().filter((index) => shown.includes(index));
   const rowActions =
     files.length > 1 || (info.kind === "directory" && view.listing === "stems");
   const head = el(
@@ -975,7 +1279,8 @@ function renderTable() {
       {},
       el("th", { className: "tv-number", scope: "col" }, "#"),
       rowActions ? el("th", { scope: "col" }, "") : null,
-      rows.columns.map((column, index) => {
+      shown.map((index) => {
+        const column = rows.columns[index];
         const sorted = view.sort && view.sort.column === index;
         const order = sorted
           ? view.sort.desc
@@ -984,7 +1289,13 @@ function renderTable() {
           : "none";
         return el(
           "th",
-          { scope: "col", "aria-sort": order },
+          {
+            scope: "col",
+            "aria-sort": order,
+            "data-column": index,
+            title: "Drag to move this column",
+            onpointerdown: (event) => dragColumn(event, index),
+          },
           rowActions && files.includes(index)
             ? openColumnBox(column, index)
             : null,
@@ -999,10 +1310,23 @@ function renderTable() {
             column.name,
             sorted ? (view.sort.desc ? " ▼" : " ▲") : "",
           ),
+          el(
+            "button",
+            {
+              type: "button",
+              className: "tv-hide-column",
+              title: "Hide this column",
+              "aria-label": "Hide " + column.name,
+              disabled: shown.length < 2,
+              onclick: () => hideColumn(index),
+            },
+            // The stylesheet draws the ×, so the header's text stays the
+            // column's name.
+          ),
         );
       }),
     ),
-    describeHead(rowActions),
+    describeHead(rowActions, shown),
   );
   const body = el(
     "tbody",
@@ -1025,7 +1349,7 @@ function renderTable() {
         },
         el("td", { className: "tv-number" }, formatCount(row.number)),
         rowActions ? el("td", {}, openRowButton(row)) : null,
-        rows.columns.map((_, index) =>
+        shown.map((index) =>
           el("td", { "data-column": index }, tableCell(row, index)),
         ),
       ),
@@ -1033,6 +1357,7 @@ function renderTable() {
   );
   table.replaceChildren(head, body);
   markCurrentRow();
+  renderColumnsMenu();
   if (!rows.rows.length) {
     body.append(
       el(
@@ -1042,7 +1367,7 @@ function renderTable() {
           "td",
           {
             className: "tv-empty",
-            colSpan: rows.columns.length + (rowActions ? 2 : 1),
+            colSpan: shown.length + (rowActions ? 2 : 1),
           },
           "No rows.",
         ),
@@ -1181,18 +1506,22 @@ function currentRow() {
   return rows ? rows.rows.find((row) => row.number === view.row) : undefined;
 }
 
-// firstFileColumn is where the frame starts in a row: its first file, so that
-// Enter and Space have something to act on, or its first column.
+// firstFileColumn is where the frame starts in a row: its first shown file, so
+// that Enter and Space have something to act on, or its first shown column.
 function firstFileColumn(row) {
-  const index = rows.columns.findIndex(
-    (_, index) => rowFile(row, index).kind !== "notice",
-  );
-  return Math.max(index, 0);
+  const shown = shownColumns();
+  const index = shown.find((index) => rowFile(row, index).kind !== "notice");
+  return index ?? shown[0] ?? 0;
 }
 
 function markCurrentRow() {
   const row = currentRow();
-  if (row && currentColumn === null) currentColumn = firstFileColumn(row);
+  // A frame in a column that was hidden starts again in the row.
+  if (
+    row &&
+    (currentColumn === null || !shownColumns().includes(currentColumn))
+  )
+    currentColumn = firstFileColumn(row);
   document
     .querySelectorAll("#tv-table tbody tr[data-number]")
     .forEach((element) => {
@@ -1385,8 +1714,10 @@ function moveColumn(delta) {
     moveRow(delta);
     return;
   }
-  const column = (currentColumn ?? 0) + delta;
-  if (column < 0 || column >= rows.columns.length) return;
+  const shown = shownColumns();
+  const at = shown.indexOf(currentColumn);
+  const column = at < 0 ? shown[0] : shown[at + delta];
+  if (column === undefined) return;
   currentColumn = column;
   markCurrentRow();
   scrollCurrentRow();
@@ -1508,14 +1839,13 @@ function openColumnBox(column, index) {
   });
 }
 
-// rowOpenFiles is what opening a row shows: its files in the columns that
-// open with the row, and where such a column has none, a notice, so that
-// each column keeps its pane as the row moves. A row with no file there
-// opens nothing.
+// rowOpenFiles is what opening a row shows: its files in the shown columns
+// that open with the row, in the order shown, and where such a column has
+// none, a notice, so that each column keeps its pane as the row moves. A row
+// with no file there opens nothing.
 function rowOpenFiles(row) {
   if (!rows) return [];
-  const media = rows.columns
-    .map((_, index) => index)
+  const media = shownColumns()
     .filter(opensWithRow)
     .map((index) => rowFile(row, index));
   return media.some((file) => file.kind !== "notice") ? media : [];
@@ -1820,7 +2150,7 @@ function topValuesCell(stats, column) {
 }
 
 // describeHead is the Describe rows, under the column names.
-function describeHead(rowActions) {
+function describeHead(rowActions, shown) {
   if (!view.describe || !description) return null;
   const note = description.distribution_over
     ? el(
@@ -1830,7 +2160,7 @@ function describeHead(rowActions) {
           "td",
           {
             className: "tv-muted",
-            colSpan: rows.columns.length + (rowActions ? 2 : 1),
+            colSpan: shown.length + (rowActions ? 2 : 1),
           },
           "Too many numbers for quartiles and histograms; add a filter to see them.",
         ),
@@ -1842,7 +2172,7 @@ function describeHead(rowActions) {
       { className: "tv-describe" },
       el("th", { className: "tv-number", scope: "row" }, name),
       rowActions ? el("td", {}) : null,
-      rows.columns.map((_, index) => {
+      shown.map((index) => {
         const stats = description.columns[index];
         return el("td", {}, stats ? show(stats, rows.columns[index]) : "–");
       }),

@@ -42,9 +42,16 @@ func TestStaticTableViewInBrowser(t *testing.T) {
   await until('rows', () => cells().length === 3);
   if (JSON.stringify(headings()) !== '["#","id","score","audio","note"]') fail('headings', headings());
   if (!document.querySelector('.tv-static-note') || document.querySelector('.tv-filter-form')) fail('filter bar', document.getElementById('tv-filterbar').innerHTML);
-  for (const control of document.querySelectorAll('.tv-toolbar select, .tv-toolbar input')) {
+  // The snapshot fixes how the file is read; the column layout, which is
+  // display only, still changes.
+  for (const control of document.querySelectorAll('.tv-toolbar select, .tv-toolbar input:not(#tv-columns input)')) {
     if (!control.disabled) fail('enabled control', control.outerHTML);
   }
+  document.querySelector('#tv-table th[data-column="3"] .tv-hide-column').click();
+  if (JSON.stringify(headings()) !== '["#","id","score","audio"]') fail('hidden column', headings());
+  if (new window.URLSearchParams(window.location.hash.slice(1)).get('cols') !== '0,1,2') fail('cols', window.location.hash);
+  document.querySelector('#tv-columns button[data-focus="reset"]').click();
+  if (JSON.stringify(headings()) !== '["#","id","score","audio","note"]') fail('reset', headings());
   if (!document.querySelector('.tv-pager').textContent.includes('long cells are shortened')) fail('cut', document.querySelector('.tv-pager').textContent);
 
   // Sorting reads the snapshot's orders: numbers by value, both ways.

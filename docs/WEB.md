@@ -430,6 +430,9 @@ cell that names an image, audio, video, or PDF file opens it in a pane. Try the
   `value` column. Malformed records are shown as errors.
 - **Audio and video:** **Channel** picks one channel to draw and play; **Mix**
   draws their mean and plays the file as it is.
+- **Columns:** drag a header to move its column, and its `×` hides it.
+  **Columns** brings hidden columns back, and **Reset** restores the file's
+  order. **Export rows** still writes every column.
 - **Panes:** split each pane right or down; **Equal sizes** gives every pane
   the same share of the space. A `.csv` or `.tsv` file opens as a table of
   cells; **Show source** shows its text.

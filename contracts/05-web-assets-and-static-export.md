@@ -1243,7 +1243,7 @@ current and opens the file. Focus does not stay
 on the clicked control, so the keys below keep working.
 
 One cell of the current row is framed: the one clicked, or at first the row's
-first file (or first column). The frame keeps its column as the row moves. `←` and
+first shown file (or first shown column, WEB-66). The frame keeps its column as the row moves. `←` and
 `→` move it along the row, stopping at either end, and open nothing. `Enter` opens
 the framed file, and `Shift+Enter`, like a row's **Open row**, the row's files side by side. On a
 directory row, `Enter` shows that directory in the same window, as its **→** does,
@@ -1312,6 +1312,31 @@ file. Implemented in
 covered by `TestTableViewerMovesTabsToWindows` in
 [conformance/05-web/table_view_rows_test.go](../conformance/05-web/table_view_rows_test.go),
 which cannot use real windows or drags.
+
+**WEB-66** The Table viewer's columns can be hidden and reordered for display.
+A header's `×` hides its column. The **Columns** menu lists the shown columns in
+the order shown, each with buttons to move it earlier or later, then the hidden
+ones, each with a box to show or hide it, and offers **Show all** and **Reset**,
+which shows every column in the source's order. Dragging a header moves its
+column, with a mark where it will land; a press that moves less than 4 px is a
+click, so the header still sorts, and a drop does not. The last shown column
+cannot be hidden. A column shown again goes before the first shown column that
+follows it in the source, or last. The fragment keeps the layout as `cols`, the
+shown columns' positions, counted from 0, in the order shown, and leaves it out
+for every column in the source's order; positions that are not whole numbers,
+repeat, or are past the last column are left out, and a layout naming none that
+exists shows every column. A new separator or directory listing forgets it.
+`←` and `→` move through the shown columns in the order shown, and a frame in a
+column that is hidden starts again on the row's first shown file (WEB-30).
+Describe's rows follow the layout. **Open row** opens the files of shown columns
+only, in the order shown, and is offered when more than one shown column names
+files; a hidden column keeps its choice for when it is shown again. Filters, the
+sort, and **Export rows** (WEB-31) see every column in the source's order. A
+static snapshot (WEB-22) changes the layout as a live page does. Implemented in
+[internal/webui/assets/table_view.js](../internal/webui/assets/table_view.js);
+covered by `TestTableViewerArrangesColumns` in
+[conformance/05-web/table_view_columns_test.go](../conformance/05-web/table_view_columns_test.go),
+which cannot lay out headers, so its drag points at boxes it sets.
 
 **WEB-31** `/tableview/api/export`, with the parameters of `/tableview/api/rows`
 except `offset`, `limit`, and `base`, which are refused, downloads every row the

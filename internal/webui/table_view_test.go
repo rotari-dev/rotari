@@ -888,6 +888,169 @@ func TestTableViewOpensARowInBrowser(t *testing.T) {
 `)
 }
 
+// TestTableViewArrangesColumnsInBrowser hides and moves columns. The layout is
+// display only: the URL keeps it, the frame, Describe, and Open row follow it,
+// and Export rows and the sort do not.
+func TestTableViewArrangesColumnsInBrowser(t *testing.T) {
+	f := newArtifactFixture(t)
+	wav, err := os.ReadFile(filepath.Join("..", "tableview", "testdata", "media", "pcm16.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table strings.Builder
+	table.WriteString("id,ref,hyp,score\n")
+	for row := 1; row <= 3; row++ {
+		write(t, filepath.Join(f.work, "ref", fmt.Sprintf("u%d.wav", row)), string(wav))
+		write(t, filepath.Join(f.work, "hyp", fmt.Sprintf("u%d.wav", row)), string(wav))
+		fmt.Fprintf(&table, "u%d,ref/u%[1]d.wav,hyp/u%[1]d.wav,0.%[1]d\n", row)
+	}
+	write(t, filepath.Join(f.work, "data.csv"), table.String())
+	options := testOptions(f.baseDir, false)
+	runTableViewScript(t, options, f, "data.csv", "#base=wd", rowNavigationHelpers+columnLayoutHelpers+`
+  await until('rows', () => document.querySelectorAll('#tv-table tbody tr').length === 3);
+  if (!same(headers(), ['id', 'ref', 'hyp', 'score'])) fail('headers', headers());
+  if (fragment().has('cols')) fail('a default layout in the URL', window.location.hash);
+
+  // × hides a column; the menu counts it, and the cells follow.
+  hideButton('id').click();
+  if (!same(headers(), ['ref', 'hyp', 'score'])) fail('hidden id', headers());
+  if (fragment().get('cols') !== '1,2,3') fail('cols after hiding', window.location.hash);
+  if (!summary().includes('1 hidden')) fail('menu summary', summary());
+  if (!same(rowColumns(1), ['1', '2', '3'])) fail('cells after hiding', rowColumns(1));
+
+  // Dragging a header moves its column, and dropping it does not sort.
+  drag('score', 10);
+  if (!same(headers(), ['score', 'ref', 'hyp'])) fail('dragged', headers());
+  if (fragment().get('cols') !== '3,1,2') fail('cols after the drag', window.location.hash);
+  await wait(20);
+  if (fragment().has('sort')) fail('a drag sorted', window.location.hash);
+  if (!same(rowColumns(1), ['3', '1', '2'])) fail('cells after the drag', rowColumns(1));
+  drag('ref', 1000);
+  if (!same(headers(), ['score', 'hyp', 'ref'])) fail('dragged to the end', headers());
+
+  // A press that barely moves is a click: it sorts.
+  const before = sortButton('score');
+  pointer(before, 'pointerdown', 0);
+  pointer(window, 'pointermove', 2);
+  pointer(window, 'pointerup', 2);
+  before.click();
+  await until('sorted by score', () => fragment().get('sort') === '3');
+  if (!same(headers(), ['score', 'hyp', 'ref'])) fail('headers after sorting', headers());
+
+  // ← and → walk the columns as shown.
+  press('ArrowDown');
+  if (framed() !== '2') fail('frame starts on the first shown file', framed());
+  press('ArrowLeft');
+  if (framed() !== '3') fail('ArrowLeft', framed());
+  press('ArrowRight');
+  press('ArrowRight');
+  if (framed() !== '1') fail('ArrowRight', framed());
+  press('ArrowRight');
+  if (framed() !== '1') fail('past the last shown column', framed());
+
+  // Hiding the framed column moves the frame to a shown one.
+  menuBox('ref').click();
+  if (!same(headers(), ['score', 'hyp'])) fail('hidden from the menu', headers());
+  if (framed() !== '2') fail('frame after hiding its column', framed());
+  // One file column left: no row to open.
+  if (document.querySelector('#tv-table .tv-open-row')) fail('Open row with one file column');
+
+  // The menu brings a column back before the first shown column that follows
+  // it in the file, and moves columns.
+  menuBox('ref').click();
+  if (!same(headers(), ['ref', 'score', 'hyp'])) fail('shown again', headers());
+  // The menu stays open while it is used, and a click outside closes it.
+  document.querySelector('#tv-columns details').open = true;
+  await until('menu open', () => document.querySelector('#tv-columns details').open);
+  await wait(20);
+  // A keyboard user's focus stays on the button that moved the column.
+  menuButton('Move hyp earlier').focus();
+  menuButton('Move hyp earlier').click();
+  if (!same(headers(), ['ref', 'hyp', 'score'])) fail('moved earlier', headers());
+  if (document.activeElement !== menuButton('Move hyp earlier')) fail('focus after moving', document.activeElement.outerHTML);
+  menuButton('Move ref later').click();
+  if (!same(headers(), ['hyp', 'ref', 'score'])) fail('moved later', headers());
+  if (!document.querySelector('#tv-columns details').open) fail('menu closed by its own button');
+  document.querySelector('#tv-table tbody td[data-column="3"]').click();
+  if (document.querySelector('#tv-columns details').open) fail('menu open after a click outside');
+
+  // Open row lays out the shown file columns in the order shown.
+  document.querySelector('#tv-table tr[data-number="1"] .tv-open-row').click();
+  await untilShown('hyp/u1.wav', 'ref/u1.wav');
+
+  // Describe's rows line up with the shown columns.
+  document.querySelector('.tv-describe-toggle').click();
+  await until('describe', () => document.querySelector('#tv-table tr.tv-describe'));
+  const width = document.querySelector('#tv-table thead tr').children.length;
+  for (const line of document.querySelectorAll('#tv-table tr.tv-describe:not(:first-child)'))
+    if (line.children.length !== width) fail('describe width', line.outerHTML);
+
+  // Export rows writes every column whatever is shown.
+  const exported = document.querySelector('a.tv-export');
+  if (!exported || new URL(exported.href).searchParams.has('cols')) fail('export link', exported && exported.href);
+
+  // The last shown column cannot be hidden.
+  menuBox('hyp').click();
+  menuBox('ref').click();
+  if (!same(headers(), ['score'])) fail('one column', headers());
+  if (!menuBox('score').disabled || !hideButton('score').disabled) fail('last column can be hidden');
+
+  // Show all keeps the order of the shown columns; Reset restores the file's.
+  menuBox('ref').click();
+  menuButton('Move ref later').click();
+  if (!same(headers(), ['score', 'ref'])) fail('before show all', headers());
+  menuButton('Show all').click();
+  if (!same(headers(), ['id', 'hyp', 'score', 'ref'])) fail('show all', headers());
+  menuButton('Reset').click();
+  if (!same(headers(), ['id', 'ref', 'hyp', 'score'])) fail('reset', headers());
+  if (fragment().has('cols')) fail('cols after reset', window.location.hash);
+
+  // Another separator makes other columns and forgets the layout.
+  hideButton('score').click();
+  const separator = document.querySelector('select[aria-label="Separator"]');
+  separator.value = ';';
+  separator.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await until('one column', () => headers().length === 1);
+  if (fragment().has('cols')) fail('cols after a new separator', window.location.hash);
+`)
+	// The URL brings a layout back, leaving out what does not fit.
+	runTableViewScript(t, options, f, "data.csv", "#base=wd&cols=3,9,1,3,x", rowNavigationHelpers+columnLayoutHelpers+`
+  await until('rows', () => document.querySelectorAll('#tv-table tbody tr').length === 3);
+  if (!same(headers(), ['score', 'ref'])) fail('headers from the URL', headers());
+  if (!summary().includes('2 hidden')) fail('summary from the URL', summary());
+`)
+}
+
+// columnLayoutHelpers find a Table viewer's column headers and the Columns
+// menu, and drag headers. jsdom lays nothing out, so each header reports a
+// box 100 px wide in the order shown.
+const columnLayoutHelpers = `
+  const headerCells = () => [...document.querySelectorAll('#tv-table thead tr:first-child th[data-column]')];
+  const headers = () => headerCells().map(cell => cell.querySelector('.tv-sort').textContent.replace(/ [▲▼]$/, ''));
+  const header = name => headerCells().find(cell => cell.querySelector('.tv-sort').textContent.replace(/ [▲▼]$/, '') === name);
+  const sortButton = name => header(name).querySelector('.tv-sort');
+  const hideButton = name => header(name).querySelector('.tv-hide-column');
+  const rowColumns = number => [...document.querySelectorAll('#tv-table tr[data-number="' + number + '"] td[data-column]')].map(cell => cell.dataset.column);
+  const framed = () => { const cell = document.querySelector('#tv-table td.tv-cell-current'); return cell ? cell.dataset.column : ''; };
+  const summary = () => document.querySelector('#tv-columns summary').textContent;
+  const menuBox = name => [...document.querySelectorAll('#tv-columns li')].find(item => item.querySelector('label span').textContent.replace(/ [▲▼]$/, '') === name).querySelector('input');
+  const menuButton = label => [...document.querySelectorAll('#tv-columns button')].find(button => (button.getAttribute('aria-label') || button.textContent) === label);
+  window.HTMLTableCellElement.prototype.getBoundingClientRect = function () {
+    const at = headerCells().indexOf(this);
+    return { left: at * 100, right: at * 100 + 100, width: 100, top: 0, bottom: 20, height: 20 };
+  };
+  const pointer = (target, type, clientX) => target.dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX }));
+  // drag drops a header at clientX, then clicks it, as a browser does.
+  const drag = (name, clientX) => {
+    const at = headerCells().indexOf(header(name)) * 100 + 50;
+    pointer(sortButton(name), 'pointerdown', at);
+    pointer(window, 'pointermove', clientX);
+    if (!document.querySelector('#tv-table th[data-drop]')) fail('no drop mark', name);
+    pointer(window, 'pointerup', clientX);
+    sortButton(name).click();
+  };
+`
+
 // rowNavigationHelpers are what the row navigation scripts share.
 const rowNavigationHelpers = `
   const press = (key, init) => {
