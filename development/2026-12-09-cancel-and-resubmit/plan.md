@@ -1,7 +1,7 @@
 # Plan: Stop an Attempt and Resubmit It
 
 Created: 2026-12-09
-Status: Proposed; implementation not started
+Status: Design decided 2026-12-09 (the user accepted the proposed interface and decisions); implementation not started
 
 Fourth of the six plans from the 2026-12-09 Slurm GPU feedback; see
 [array concurrency](../2026-12-09-array-concurrency/plan.md) for the list.
@@ -41,7 +41,7 @@ options for the new attempts.
   are passed as executor options, as elsewhere.
 - Changing what a plain `cancel` does.
 
-## Proposed interface
+## Interface (decided)
 
 ```sh
 rotari cancel --resubmit -j JOB_ID [--executor-option="--exclude=gpu12"]
@@ -56,6 +56,19 @@ rotari cancel --resubmit --filter-host gpu12 --yes
   remaining attempts of this job in this run. The queue is not changed; the
   CLI prints a hint to `rotari change --executor-option` if the user wants
   the next run to keep them.
+- No other `add` option is accepted with `--resubmit` (decided 2026-12-09).
+  The command, name, working directory, executor, stage, dependencies,
+  array, matrix, log and output settings define the job or the run's graph;
+  changing them mid-run would make the attempts different jobs, so they
+  stay queue edits for the next run (`rotari change`). Retry settings do not
+  apply, since a resubmit uses no retries. `--timeout` (stop the new attempt
+  automatically if it hangs again) and `--env` (such as `NCCL_DEBUG=INFO`
+  for diagnosis) are deferred: they can be added later without changing
+  this design.
+- Appending rather than replacing is deliberate: replacing would make the
+  user repeat `--partition`, `--gres`, and the rest just to add
+  `--exclude=...`. When an appended option repeats one already present, the
+  scheduler's own rule applies (for `sbatch`, the later one wins).
 - Web: a "Stop and resubmit" action beside Cancel on running jobs, with an
   optional executor options field; the same server endpoint as the CLI.
 - Python client: through the generated CLI; check whether the client has a
@@ -65,9 +78,11 @@ Alternative considered: a separate `rotari resubmit` command. It would
 duplicate cancel's selectors, confirmation, cross-host checks (COORD-1/2),
 and record; an option keeps one path.
 
-## Decisions to make
+## Decisions
 
-1. **Retry budget.** Proposed: a resubmit does not consume `--retry`
+Decided 2026-12-09: the user accepted each item as proposed.
+
+1. **Retry budget.** Decided: a resubmit does not consume `--retry`
    attempts; it is a user request, like a cancel. The attempt number still
    increases, and the attempt table shows the attempt as `resubmitted`.
 2. **Recorded result of the stopped attempt.** A new, non-final outcome
