@@ -277,6 +277,39 @@ rotari add --retry 4 --retry-delay 30s --retry-backoff 2 \
 The delay settings apply to run-level and job-level retries. Cancelling the
 run stops pending retries.
 
+### Retrying only some failures
+
+By default every failure is retried while the limit allows. When some
+failures will fail the same way again (bad input, a missing file, a bug),
+say which to retry and which to stop on:
+
+```sh
+# The script exits 3 for bad input: do not retry that.
+rotari add --retry 2 --no-retry-on exit:3 ./asr.sh
+# Retry only node trouble and timeouts.
+rotari run --retry 1 --retry-on kind:signal --retry-on kind:timeout \
+  --retry-on cause:cuda-error
+```
+
+A condition is `exit:N[,N...]`, `kind:KIND`, or `cause:NAME`, with the
+values of `--filter-exit-code`, `--filter-failure-kind`, and
+`--filter-failure-cause` (see `rotari show --help`). A failure matching a
+`--no-retry-on` condition is never retried; with `--retry-on`, only a failure
+matching one of its conditions is. Both are repeatable; `--no-retry-on` is
+checked first. Conditions on a job (`add`, `change`, or manifest
+`retry_on` / `no_retry_on`) replace the run's for that job;
+`change --clear-retry-on` removes them.
+
+Prefer exit codes your job sets on purpose: they are deterministic. Kinds
+and causes may come from rotari's log diagnosis, a heuristic whose rules can
+change between rotari versions; when the log cannot be read, such a
+condition cannot be checked, and rotari says so instead of guessing.
+
+A failure a condition stopped is final at once: `show JOB` says
+`Retry skipped: no-retry-on exit:3`, `show --json` and the Web API carry it as
+`retry_skipped`, and jobs waiting with `--depends-on-finished` start without
+waiting for a retry.
+
 ## Job timeouts
 
 Set a timeout when adding or changing a job:

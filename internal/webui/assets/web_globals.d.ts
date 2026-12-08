@@ -41,6 +41,7 @@ interface WebJobResult {
   exit_code: number;
   error?: string;
   hosts?: string[];
+  retry_skipped?: string;
 }
 interface WebJob {
   id: string;

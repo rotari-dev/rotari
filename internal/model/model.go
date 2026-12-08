@@ -111,11 +111,16 @@ type QueuedCommand struct {
 	Retry *int `json:"retry,omitempty"`
 	// RetryDelay, RetryBackoff, and RetryMaxDelay space out the job's retries;
 	// see JobSpec.RetryDelayFor.
-	RetryDelay    string     `json:"retry_delay,omitempty"`
-	RetryBackoff  float64    `json:"retry_backoff,omitempty"`
-	RetryMaxDelay string     `json:"retry_max_delay,omitempty"`
-	Origin        *JobOrigin `json:"origin,omitempty"`
-	Array         *ArraySpec `json:"array,omitempty"`
+	RetryDelay    string  `json:"retry_delay,omitempty"`
+	RetryBackoff  float64 `json:"retry_backoff,omitempty"`
+	RetryMaxDelay string  `json:"retry_max_delay,omitempty"`
+	// RetryOn and NoRetryOn gate the job's retries by the failure's exit
+	// code, kind, or cause (exit:N[,N...], kind:KIND, cause:NAME); see
+	// jobfilter.RetryRule. Either list replaces the run's lists.
+	RetryOn   []string   `json:"retry_on,omitempty"`
+	NoRetryOn []string   `json:"no_retry_on,omitempty"`
+	Origin    *JobOrigin `json:"origin,omitempty"`
+	Array     *ArraySpec `json:"array,omitempty"`
 	// ArrayConcurrency limits how many tasks of the array run at once; 0
 	// means no limit of its own. It requires Array.
 	ArrayConcurrency int                   `json:"array_concurrency,omitempty"`
@@ -569,11 +574,14 @@ type JobSpec struct {
 	RetryDelay    string  `json:"retry_delay,omitempty"`
 	RetryBackoff  float64 `json:"retry_backoff,omitempty"`
 	RetryMaxDelay string  `json:"retry_max_delay,omitempty"`
-	ArrayGroup    string  `json:"array_group,omitempty"`
-	ArrayTaskID   *int    `json:"array_task_id,omitempty"`
-	ArrayFirst    int     `json:"array_first,omitempty"`
-	ArrayLast     int     `json:"array_last,omitempty"`
-	ArraySize     int     `json:"array_size,omitempty"`
+	// RetryOn and NoRetryOn are the job's own retry conditions.
+	RetryOn     []string `json:"retry_on,omitempty"`
+	NoRetryOn   []string `json:"no_retry_on,omitempty"`
+	ArrayGroup  string   `json:"array_group,omitempty"`
+	ArrayTaskID *int     `json:"array_task_id,omitempty"`
+	ArrayFirst  int      `json:"array_first,omitempty"`
+	ArrayLast   int      `json:"array_last,omitempty"`
+	ArraySize   int      `json:"array_size,omitempty"`
 	// ArrayConcurrency is the array's limit on tasks running at once; see
 	// QueuedCommand.ArrayConcurrency.
 	ArrayConcurrency int      `json:"array_concurrency,omitempty"`
@@ -637,6 +645,10 @@ type JobResult struct {
 	DiagnosisNote   string          `json:"diagnosis_note,omitempty"`
 	DiagnosisRules  string          `json:"diagnosis_rules,omitempty"`
 	LastOutputLine  string          `json:"last_output_line,omitempty"`
+	// RetrySkipped says which retry condition stopped a failed job from
+	// being retried while its retry limit allowed another attempt, such as
+	// "no-retry-on exit:3".
+	RetrySkipped string `json:"retry_skipped,omitempty"`
 }
 
 // Rule-based analysis outcomes saved in JobResult.DiagnosisStatus.
@@ -871,6 +883,7 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 		Executor: queued.Executor, ExecutorOptions: queued.ExecutorOptions, Environment: queued.Environment, Stage: queued.Stage, DependsOn: queued.DependsOn,
 		DependsOnFinished: queued.DependsOnFinished, Timeout: queued.Timeout, Retry: queued.Retry,
 		RetryDelay: queued.RetryDelay, RetryBackoff: queued.RetryBackoff, RetryMaxDelay: queued.RetryMaxDelay,
+		RetryOn: queued.RetryOn, NoRetryOn: queued.NoRetryOn,
 		Output: queued.Output, Error: queued.Error, Artifacts: queued.Artifacts, LogMode: queued.LogMode,
 		OpenMode: queued.OpenMode,
 	}
@@ -986,9 +999,10 @@ func (job JobSpec) RetryDelayFor(retryNumber int) time.Duration {
 }
 
 // FormatRetryPolicy describes a job's own retry settings, such as
-// "3 (delay 30s, backoff x2, max 10m)", or "" when it has none.
+// "3 (delay 30s, backoff x2, max 10m, no-retry-on exit:3)", or "" when it
+// has none.
 func FormatRetryPolicy(job JobSpec) string {
-	parts := make([]string, 0, 3)
+	parts := make([]string, 0, 5)
 	if job.RetryDelay != "" {
 		parts = append(parts, "delay "+job.RetryDelay)
 	}
@@ -998,6 +1012,7 @@ func FormatRetryPolicy(job JobSpec) string {
 	if job.RetryMaxDelay != "" {
 		parts = append(parts, "max "+job.RetryMaxDelay)
 	}
+	parts = append(parts, FormatRetryConditions(job.RetryOn, job.NoRetryOn)...)
 	limit := FormatRetry(job.Retry)
 	if len(parts) == 0 {
 		return limit
@@ -1006,6 +1021,19 @@ func FormatRetryPolicy(job JobSpec) string {
 		limit = "run limit"
 	}
 	return limit + " (" + strings.Join(parts, ", ") + ")"
+}
+
+// FormatRetryConditions lists retry conditions as "retry-on C" and
+// "no-retry-on C", the stopping ones first, as they are checked first.
+func FormatRetryConditions(retryOn, noRetryOn []string) []string {
+	parts := make([]string, 0, len(retryOn)+len(noRetryOn))
+	for _, condition := range noRetryOn {
+		parts = append(parts, "no-retry-on "+condition)
+	}
+	for _, condition := range retryOn {
+		parts = append(parts, "retry-on "+condition)
+	}
+	return parts
 }
 
 // FormatRetry formats an optional per-job retry limit, or "" when unset.

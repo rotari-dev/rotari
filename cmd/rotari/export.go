@@ -32,6 +32,9 @@ jobs:
     # retry_delay: 30s
     # retry_backoff: 2
     # retry_max_delay: 5m
+    # Retry only these failures, and never these: exit:N, kind:KIND, cause:NAME.
+    # retry_on: ["kind:signal", "kind:timeout"]
+    # no_retry_on: ["exit:3"]
     # executor: slurm
     # executor_options: ["--partition=gpu", "--gres=gpu:1"]
     # Or use a mapping for options with values:
@@ -75,6 +78,9 @@ command = ["echo", "hello"]
 # retry_delay = "30s"
 # retry_backoff = 2
 # retry_max_delay = "5m"
+# Retry only these failures, and never these: exit:N, kind:KIND, cause:NAME.
+# retry_on = ["kind:signal", "kind:timeout"]
+# no_retry_on = ["exit:3"]
 # executor = "slurm"
 # executor_options = ["--partition=gpu", "--gres=gpu:1"]
 # working_directory = "./work"

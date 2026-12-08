@@ -934,6 +934,32 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DURATION",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "replace the job's retry-on conditions: retry "
+                    "only failures matching one of them "
+                    "(exit:N[,N...], kind:KIND, or cause:NAME); "
+                    "may be repeated",
+                    "name": "retry-on",
+                    "repeated": True,
+                    "value_name": "CONDITION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "replace the job's no-retry-on conditions: "
+                    "never retry failures matching one of them "
+                    "(exit:N[,N...], kind:KIND, or cause:NAME); "
+                    "may be repeated",
+                    "name": "no-retry-on",
+                    "repeated": True,
+                    "value_name": "CONDITION",
+                },
+                {
+                    "description": "remove the job's retry-on and no-retry-on "
+                    "conditions, so the run's apply again",
+                    "environment": "ROTARI_CHANGE_CLEAR_RETRY_ON",
+                    "name": "clear-retry-on",
+                },
+                {
                     "description": "replace the array's limit on tasks running at once",
                     "environment": "ROTARI_CHANGE_ARRAY_CONCURRENCY",
                     "name": "array-concurrency",
@@ -2206,6 +2232,27 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DURATION",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "retry only failures matching one of these "
+                    "conditions: exit:N[,N...], kind:KIND, or "
+                    "cause:NAME; replaces the run's conditions "
+                    "for this job; may be repeated",
+                    "name": "retry-on",
+                    "repeated": True,
+                    "value_name": "CONDITION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "never retry failures matching one of these "
+                    "conditions, checked before --retry-on: "
+                    "exit:N[,N...], kind:KIND, or cause:NAME; "
+                    "replaces the run's conditions for this job; "
+                    "may be repeated",
+                    "name": "no-retry-on",
+                    "repeated": True,
+                    "value_name": "CONDITION",
+                },
+                {
                     "description": "create an array job range or selected tasks",
                     "environment": "ROTARI_ARRAY_RANGE",
                     "name": "array",
@@ -2587,6 +2634,26 @@ CLI_SCHEMA: dict[str, Any] = {
                     "environment": "ROTARI_RUN_RETRY",
                     "name": "retry",
                     "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "retry only failures matching one of these "
+                    "conditions: exit:N[,N...], kind:KIND, or "
+                    "cause:NAME; jobs with their own conditions "
+                    "keep them; may be repeated",
+                    "name": "retry-on",
+                    "repeated": True,
+                    "value_name": "CONDITION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "never retry failures matching one of these "
+                    "conditions, checked before --retry-on; jobs "
+                    "with their own conditions keep them; may be "
+                    "repeated",
+                    "name": "no-retry-on",
+                    "repeated": True,
+                    "value_name": "CONDITION",
                 },
                 {
                     "description": "short form of --filter-failed; only execute "
@@ -3065,6 +3132,26 @@ CLI_SCHEMA: dict[str, Any] = {
                     "environment": "ROTARI_RUN_RETRY",
                     "name": "retry",
                     "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "retry only failures matching one of these "
+                    "conditions: exit:N[,N...], kind:KIND, or "
+                    "cause:NAME; jobs with their own conditions "
+                    "keep them; may be repeated",
+                    "name": "retry-on",
+                    "repeated": True,
+                    "value_name": "CONDITION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "never retry failures matching one of these "
+                    "conditions, checked before --retry-on; jobs "
+                    "with their own conditions keep them; may be "
+                    "repeated",
+                    "name": "no-retry-on",
+                    "repeated": True,
+                    "value_name": "CONDITION",
                 },
                 {
                     "description": "only execute failed jobs, instead of failed "
@@ -4515,6 +4602,13 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari change --retry-max-delay.",
             "job": False,
             "name": "ROTARI_CHANGE_RETRY_MAX_DELAY",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari change --clear-retry-on.",
+            "job": False,
+            "name": "ROTARI_CHANGE_CLEAR_RETRY_ON",
         },
         {
             "array": False,

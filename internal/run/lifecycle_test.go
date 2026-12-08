@@ -349,3 +349,67 @@ func TestPerJobRetryOverridesRunRetry(t *testing.T) {
 		t.Fatalf("default ran %d times, want the run's single retry", runs["default"])
 	}
 }
+
+// TestShouldRetryKeepsTheResultItDecidedOn checks that a failure the
+// ShouldRetry hook refuses is final at once with the hook's enriched result,
+// which FinalResult receives, so a --depends-on-finished dependent starts
+// without waiting for a retry that never happens, and that the hook is not
+// asked once the retry limit is spent.
+func TestShouldRetryKeepsTheResultItDecidedOn(t *testing.T) {
+	jobs := []model.JobSpec{
+		{ID: "bad-input", Name: "bad-input"},
+		{ID: "flaky", Name: "flaky"},
+		{ID: "collect", Name: "collect", DependsOnFinished: []string{"bad-input"}},
+	}
+	byName := map[string]model.JobSpec{}
+	for _, job := range jobs {
+		byName[job.Name] = job
+	}
+	results := map[string]model.JobResult{}
+	var mu sync.Mutex
+	runs := map[string]int{}
+	asked := map[string]int{}
+	finals := map[string]model.JobResult{}
+	pending := ExecuteJobs(jobs, byName, results, EngineOptions{
+		RunRetry: 2,
+		Start: func(ready []model.JobSpec, done func(model.JobResult)) {
+			go func() {
+				for _, job := range ready {
+					mu.Lock()
+					runs[job.ID]++
+					exitCode := 0
+					switch job.ID {
+					case "bad-input":
+						exitCode = 3
+					case "flaky":
+						exitCode = 1
+					}
+					mu.Unlock()
+					done(model.JobResult{ID: job.ID, ExitCode: exitCode})
+				}
+			}()
+		},
+		ShouldRetry: func(job model.JobSpec, result model.JobResult) (model.JobResult, bool) {
+			asked[job.ID]++
+			if result.ExitCode == 3 {
+				result.RetrySkipped = "no-retry-on exit:3"
+				return result, false
+			}
+			return result, true
+		},
+		FinalResult: func(job model.JobSpec, result model.JobResult) model.JobResult {
+			finals[job.ID] = result
+			return result
+		},
+	})
+	FinalizePendingResults(pending, results)
+	if runs["bad-input"] != 1 || finals["bad-input"].RetrySkipped != "no-retry-on exit:3" || results["bad-input"].RetrySkipped != "no-retry-on exit:3" {
+		t.Fatalf("bad-input ran %d times with final %#v, want one run whose final result says why", runs["bad-input"], finals["bad-input"])
+	}
+	if runs["collect"] != 1 || results["collect"].ExitCode != 0 {
+		t.Fatalf("collect ran %d times with %#v, want it to run once bad-input was final", runs["collect"], results["collect"])
+	}
+	if runs["flaky"] != 3 || asked["flaky"] != 2 || finals["flaky"].RetrySkipped != "" {
+		t.Fatalf("flaky ran %d times, hook asked %d times, final %#v; want 3 runs, 2 questions, no skip reason", runs["flaky"], asked["flaky"], finals["flaky"])
+	}
+}

@@ -2267,6 +2267,11 @@ function runJobCells(q, run, runID, j) {
         (result ? esc(result.exit_code) : "-") +
         (result && result.error
           ? '<div class="error">' + esc(result.error) + "</div>"
+          : "") +
+        (result && result.retry_skipped
+          ? '<div class="meta">not retried: ' +
+            esc(result.retry_skipped) +
+            "</div>"
           : ""),
     },
     attempt: {

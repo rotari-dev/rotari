@@ -77,7 +77,9 @@ jobs:
 - `depends_on` and `depends_on_finished` map to `add --depends-on` and
   `add --depends-on-finished`.
 - `timeout`, `retry`, `retry_delay`, `retry_backoff`, and `retry_max_delay` map
-  to the `add` options with the same names.
+  to the `add` options with the same names; `retry_on` and `no_retry_on` are
+  lists of `add --retry-on` and `--no-retry-on` conditions, such as
+  `no_retry_on: ["exit:3"]`.
 - `env` accepts a name-to-value mapping or a `KEY=VALUE` sequence, for example
   `env: ["EPOCHS=20", "DATA_ROOT=./data"]`. YAML `environment` remains an
   accepted alias. YAML export uses a mapping when variable names are unique;

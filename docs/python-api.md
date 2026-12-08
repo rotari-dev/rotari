@@ -49,6 +49,8 @@ Add a command to a queue.
 | `retry_delay` | `str` | wait this long before the job's first retry, such as 30s; retries are immediate by default |
 | `retry_backoff` | `str` | multiply the retry delay by this factor for each further retry, such as 2 |
 | `retry_max_delay` | `str` | upper limit of the retry delay, such as 10m |
+| `retry_on` | `Sequence[str]` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; replaces the run's conditions for this job; may be repeated |
+| `no_retry_on` | `Sequence[str]` | never retry failures matching one of these conditions, checked before --retry-on: exit:N[,N...], kind:KIND, or cause:NAME; replaces the run's conditions for this job; may be repeated |
 | `array` | `str` | create an array job range or selected tasks |
 | `array_concurrency` | `str` | run at most N tasks of the array at once, on every executor; requires --array |
 | `matrix` | `Sequence[str]` | expand a command into jobs from KEY=VALUE[,VALUE...] dimensions; may be repeated |
@@ -76,6 +78,8 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `local_concurrency` | `str` | local worker concurrency |
 | `batch_concurrency` | `str` | scheduler job concurrency (Slurm/PBS/LSF/SGE) |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
+| `retry_on` | `Sequence[str]` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
+| `no_retry_on` | `Sequence[str]` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
 | `failed` | `bool` | short form of --filter-failed; only execute failed jobs, others carry forward their previous result |
 | `unfinished` | `bool` | short form of --filter-unfinished; only execute unfinished jobs, others carry forward their previous result |
 | `success` | `bool` | short form of --filter-success; only execute successful jobs, others carry forward their previous result |
@@ -152,6 +156,8 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `local_concurrency` | `str` | local worker concurrency |
 | `batch_concurrency` | `str` | scheduler job concurrency (Slurm/PBS/LSF/SGE) |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
+| `retry_on` | `Sequence[str]` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
+| `no_retry_on` | `Sequence[str]` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
 | `failed` | `bool` | only execute failed jobs, instead of failed and unfinished jobs; others carry forward their previous result |
 | `unfinished` | `bool` | only execute unfinished jobs, instead of failed and unfinished jobs; others carry forward their previous result |
 | `success` | `bool` | only execute successful jobs, instead of failed and unfinished jobs; others carry forward their previous result |

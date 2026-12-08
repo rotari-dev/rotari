@@ -434,3 +434,29 @@ func TestArrayConcurrencyRoundTripsThroughManifests(t *testing.T) {
 		}
 	}
 }
+
+func TestRetryConditionsRoundTripThroughManifests(t *testing.T) {
+	queue := compileFormatFixture(t, "yaml", "version: 1\njobs:\n  - name: asr\n    command: [./asr.sh]\n    retry: 2\n    retry_on: [\"kind:signal\", \"exit: 2, 5\"]\n    no_retry_on: [\"exit:3\"]\n")
+	if len(queue.Commands) != 1 || !reflect.DeepEqual(queue.Commands[0].RetryOn, []string{"kind:signal", "exit:2,5"}) || !reflect.DeepEqual(queue.Commands[0].NoRetryOn, []string{"exit:3"}) {
+		t.Fatalf("compiled queue = %#v, want canonical retry conditions", queue.Commands)
+	}
+	manifest, err := FromQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(manifest.Jobs[0].RetryOn, []string{"kind:signal", "exit:2,5"}) || !reflect.DeepEqual(manifest.Jobs[0].NoRetryOn, []string{"exit:3"}) {
+		t.Fatalf("exported job = %#v, want the retry conditions", manifest.Jobs[0])
+	}
+	for _, input := range []string{
+		"version: 1\njobs:\n  - name: asr\n    command: [./asr.sh]\n    retry_on: [\"kind:bogus\"]\n",
+		"version: 1\njobs:\n  - name: asr\n    command: [./asr.sh]\n    no_retry_on: [\"exit\"]\n",
+	} {
+		decoded, err := Decode(strings.NewReader(input), "yaml")
+		if err == nil {
+			_, err = Compile(decoded, func() string { return "id" })
+		}
+		if err == nil || !strings.Contains(err.Error(), "retry-on") {
+			t.Fatalf("manifest %q error = %v, want a retry condition refusal", input, err)
+		}
+	}
+}

@@ -45,6 +45,11 @@ type Mutation struct {
 	RetryDelay    string
 	RetryBackoff  float64
 	RetryMaxDelay string
+	// RetryOn and NoRetryOn replace their lists when non-empty;
+	// ClearRetryOn removes both.
+	RetryOn      []string
+	NoRetryOn    []string
+	ClearRetryOn bool
 	// ArrayConcurrency replaces the array's limit on tasks running at once
 	// when positive; ClearArrayConcurrency removes it.
 	ArrayConcurrency      int
@@ -245,6 +250,15 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	}
 	if mutation.RetryMaxDelay != "" {
 		changed.RetryMaxDelay = mutation.RetryMaxDelay
+	}
+	if mutation.ClearRetryOn {
+		changed.RetryOn, changed.NoRetryOn = nil, nil
+	}
+	if len(mutation.RetryOn) > 0 {
+		changed.RetryOn = append([]string(nil), mutation.RetryOn...)
+	}
+	if len(mutation.NoRetryOn) > 0 {
+		changed.NoRetryOn = append([]string(nil), mutation.NoRetryOn...)
 	}
 	if mutation.ArrayConcurrency > 0 || mutation.ClearArrayConcurrency {
 		if mutation.ArrayConcurrency > 0 && changed.Array == nil {

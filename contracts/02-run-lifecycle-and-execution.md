@@ -314,6 +314,40 @@
   `TestArrayConcurrencyLimitsRunningTasks` in
   [conformance/02-lifecycle/array_concurrency_test.go](../conformance/02-lifecycle/array_concurrency_test.go).
 
+- **RUN-21** `--retry-on CONDITION` and `--no-retry-on CONDITION` (on
+  `add`, `change`, `run`, and `retry`; manifests `retry_on` and
+  `no_retry_on`; `change --clear-retry-on`) gate a failed job's retries
+  while its retry limit allows another attempt. A condition is
+  `exit:N[,N...]`, `kind:KIND`, or `cause:NAME`, checked as
+  `--filter-exit-code`, `--filter-failure-kind`, and
+  `--filter-failure-cause` check theirs and matched by the same code
+  (`jobfilter.RetryRule`, built on the filter's result matching), so a
+  retry and a selection cannot disagree about a failure; an invalid
+  condition is an error at `add`, `change`, import, and run start. A
+  failure matching a `--no-retry-on` condition is not retried; with
+  `--retry-on` conditions, only a failure matching one of them is. A job
+  with conditions of its own uses only those; otherwise the run's apply.
+  Kind and cause conditions read the failure's diagnosis, so a failure is
+  diagnosed before the decision, and that diagnosis is the one its final
+  result keeps. When the log could not be read, a kind or cause condition
+  the recorded facts do not match is undecided: it neither stops nor
+  allows a retry; a retry that no condition then allows says so in
+  `retry_skipped`, and a retry that proceeds is noted in the run log. A
+  stopped failure is final at once: its result carries `retry_skipped`
+  (such as `no-retry-on exit:3`), shown by `show JOB` as `Retry skipped:`,
+  in `show --json`, `summary.json`, and `/api/run`, and on the Web run
+  page; `--depends-on-finished` dependents start, `--depends-on`
+  dependents are blocked, and `wait --until-failure` returns. Explicit
+  cancellations stay unretried (CAN-4), without `retry_skipped`.
+  Implemented by [retry_rule.go](../internal/jobfilter/retry_rule.go) and
+  `Runner.decideRetry` in
+  [execute.go](../internal/projectrun/execute.go); covered by
+  [retry_rule_test.go](../internal/jobfilter/retry_rule_test.go),
+  `TestShouldRetryKeepsTheResultItDecidedOn` in
+  [lifecycle_test.go](../internal/run/lifecycle_test.go), and through the
+  binary by `TestRetryConditionsGateRetries` in
+  [conformance/02-lifecycle/retry_conditions_test.go](../conformance/02-lifecycle/retry_conditions_test.go).
+
 - A queue, a run's command snapshot, and an exported workflow hold the command
   layer only: each job's command, its own `--env` and `--working-directory`,
   and its scheduling fields. The working directory and environment a run uses

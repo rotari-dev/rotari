@@ -434,6 +434,9 @@ func TestRetryDelayForAppliesBackoffAndCap(t *testing.T) {
 	if got := FormatRetryPolicy(JobSpec{Retry: &three, RetryDelay: "10s", RetryBackoff: 2, RetryMaxDelay: "1m"}); got != "3 (delay 10s, backoff x2, max 1m)" {
 		t.Fatalf("FormatRetryPolicy = %q", got)
 	}
+	if got := FormatRetryPolicy(JobSpec{RetryOn: []string{"kind:signal"}, NoRetryOn: []string{"exit:3"}}); got != "run limit (no-retry-on exit:3, retry-on kind:signal)" {
+		t.Fatalf("FormatRetryPolicy with conditions = %q", got)
+	}
 	for _, invalid := range [][]any{{"soon", 0.0, ""}, {"", 0.5, ""}, {"", 0.0, "-1s"}} {
 		if err := ValidateRetryBackoff(invalid[0].(string), invalid[1].(float64), invalid[2].(string)); err == nil {
 			t.Fatalf("ValidateRetryBackoff(%v) accepted an invalid value", invalid)

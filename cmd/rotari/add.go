@@ -44,6 +44,9 @@ func cmdAdd(args []string) int {
 	retryDelay := cliString(fs, "retry-delay", "")
 	retryBackoffText := cliString(fs, "retry-backoff", "")
 	retryMaxDelay := cliString(fs, "retry-max-delay", "")
+	var retryOn, noRetryOn retryConditionFlag
+	cliValue(fs, &retryOn, "retry-on")
+	cliValue(fs, &noRetryOn, "no-retry-on")
 	arrayRange := cliString(fs, "array", "")
 	arrayConcurrency := cliInt(fs, "array-concurrency", 0)
 	var matrixValues stringSliceFlag
@@ -163,6 +166,8 @@ func cmdAdd(args []string) int {
 		commands[index].RetryDelay = *retryDelay
 		commands[index].RetryBackoff = retryBackoff
 		commands[index].RetryMaxDelay = *retryMaxDelay
+		commands[index].RetryOn = append([]string(nil), retryOn...)
+		commands[index].NoRetryOn = append([]string(nil), noRetryOn...)
 		commands[index].ArrayConcurrency = *arrayConcurrency
 	}
 	editor := guard.editor()

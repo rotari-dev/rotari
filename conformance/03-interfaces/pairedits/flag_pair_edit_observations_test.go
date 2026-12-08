@@ -143,6 +143,7 @@ func TestCLIFlagPairAddObservability(t *testing.T) {
 		"working-directory": "working_directory", "executor": "executor", "executor-option": "executor_options",
 		"depends-on": "depends_on", "depends-on-finished": "depends_on_finished", "timeout": "timeout", "retry": "retry",
 		"retry-delay": "retry_delay", "retry-backoff": "retry_backoff", "retry-max-delay": "retry_max_delay",
+		"retry-on": "retry_on", "no-retry-on": "no_retry_on",
 	}
 	for _, command := range readPairSchema(t, f.E) {
 		if command.Name != "add" {

@@ -1660,6 +1660,9 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	if status, ok := jobAttemptStatusText(resolved); ok {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Status:"), status)
 	}
+	if resolved.HasSummary && resolved.Summary.RetrySkipped != "" {
+		fmt.Fprintf(writer, "%s %s\n", cyan("Retry skipped:"), resolved.Summary.RetrySkipped)
+	}
 	command := readJSONCommand(filepath.Join(jobDir, commandJSONName))
 	if neverRan {
 		command = strings.Join(jobSpec.Command, " ")

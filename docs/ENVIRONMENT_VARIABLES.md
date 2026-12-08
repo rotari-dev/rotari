@@ -127,6 +127,7 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_CHANGE_RETRY_DELAY` | yes | no | no | Default for rotari change --retry-delay. |
 | `ROTARI_CHANGE_RETRY_BACKOFF` | yes | no | no | Default for rotari change --retry-backoff. |
 | `ROTARI_CHANGE_RETRY_MAX_DELAY` | yes | no | no | Default for rotari change --retry-max-delay. |
+| `ROTARI_CHANGE_CLEAR_RETRY_ON` | yes | no | no | Default for rotari change --clear-retry-on. |
 | `ROTARI_CHANGE_ARRAY_CONCURRENCY` | yes | no | no | Default for rotari change --array-concurrency. |
 | `ROTARI_CHANGE_CLEAR_ARRAY_CONCURRENCY` | yes | no | no | Default for rotari change --clear-array-concurrency. |
 | `ROTARI_CHANGE_CLEAR_STATUS` | yes | no | no | Default for rotari change --clear-status. |

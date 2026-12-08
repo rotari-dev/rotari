@@ -6,7 +6,7 @@ The shared fixture and NFS-aware restore are in
 [conformance/support/pairs.go](../../support/pairs.go).
 
 The suite is a separate Go package, with no cases excluded in short or race
-mode. Its 1,890 flag pairs each run in both orders; under full-repository
+mode. Its 2,076 flag pairs each run in both orders; under full-repository
 load, the package can exceed Go's default ten-minute timeout. The repository
 check and CI use a 15-minute timeout for their normal and race tests for this
 reason. To run the

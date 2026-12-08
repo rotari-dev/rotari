@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"gopkg.in/yaml.v3"
 )
@@ -42,9 +43,12 @@ type Job struct {
 	Retry *int `json:"retry,omitempty" yaml:"retry,omitempty" toml:"retry,omitempty"`
 	// RetryDelay, RetryBackoff, and RetryMaxDelay match add --retry-delay,
 	// --retry-backoff, and --retry-max-delay.
-	RetryDelay      string   `json:"retry_delay,omitempty" yaml:"retry_delay,omitempty" toml:"retry_delay,omitempty"`
-	RetryBackoff    float64  `json:"retry_backoff,omitempty" yaml:"retry_backoff,omitempty" toml:"retry_backoff,omitempty"`
-	RetryMaxDelay   string   `json:"retry_max_delay,omitempty" yaml:"retry_max_delay,omitempty" toml:"retry_max_delay,omitempty"`
+	RetryDelay    string  `json:"retry_delay,omitempty" yaml:"retry_delay,omitempty" toml:"retry_delay,omitempty"`
+	RetryBackoff  float64 `json:"retry_backoff,omitempty" yaml:"retry_backoff,omitempty" toml:"retry_backoff,omitempty"`
+	RetryMaxDelay string  `json:"retry_max_delay,omitempty" yaml:"retry_max_delay,omitempty" toml:"retry_max_delay,omitempty"`
+	// RetryOn and NoRetryOn match add --retry-on and --no-retry-on.
+	RetryOn         []string `json:"retry_on,omitempty" yaml:"retry_on,omitempty" toml:"retry_on,omitempty"`
+	NoRetryOn       []string `json:"no_retry_on,omitempty" yaml:"no_retry_on,omitempty" toml:"no_retry_on,omitempty"`
 	Executor        string   `json:"executor,omitempty" yaml:"executor,omitempty" toml:"executor,omitempty"`
 	ExecutorOptions []string `json:"executor_options,omitempty" yaml:"executor_options,omitempty" toml:"executor_options,omitempty"`
 	Output          []string `json:"output,omitempty" yaml:"output,omitempty" toml:"output,omitempty"`
@@ -485,6 +489,9 @@ func validateJob(job Job, index int, hasSource bool, seenNames map[string]bool) 
 	if _, err := parseExpansion(job); err != nil {
 		return fmt.Errorf("%s: %w", label, err)
 	}
+	if err := jobfilter.ValidateRetryConditions(job.RetryOn, job.NoRetryOn); err != nil {
+		return fmt.Errorf("%s: %w", label, err)
+	}
 	if job.ArrayConcurrency < 0 || job.ArrayConcurrency > 0 && job.Array == "" {
 		return fmt.Errorf("%s: array_concurrency must be positive and needs array", label)
 	}
@@ -554,6 +561,7 @@ func Compile(manifest Manifest, nextID func() string) (model.Queue, error) {
 				Stage: job.Stage, DependsOn: append([]string(nil), job.DependsOn...),
 				DependsOnFinished: append([]string(nil), job.DependsOnFinished...), Timeout: job.Timeout, Retry: cloneRetry(job.Retry),
 				RetryDelay: job.RetryDelay, RetryBackoff: job.RetryBackoff, RetryMaxDelay: job.RetryMaxDelay,
+				RetryOn: canonicalRetryConditions(job.RetryOn), NoRetryOn: canonicalRetryConditions(job.NoRetryOn),
 				Executor: job.Executor, ExecutorOptions: append([]string(nil), job.ExecutorOptions...),
 				Output: append([]string(nil), job.Output...), Error: append([]string(nil), job.Error...), Artifacts: append([]string(nil), job.Artifacts...),
 				LogMode: job.LogMode, OpenMode: job.OpenMode,
@@ -637,6 +645,22 @@ func cloneArray(array *model.ArraySpec) *model.ArraySpec {
 	cloned := *array
 	cloned.Tasks = append([]int(nil), array.Tasks...)
 	return &cloned
+}
+
+// canonicalRetryConditions returns validated retry conditions in the form
+// add --retry-on stores them.
+func canonicalRetryConditions(conditions []string) []string {
+	if len(conditions) == 0 {
+		return nil
+	}
+	canonical := make([]string, len(conditions))
+	for index, condition := range conditions {
+		canonical[index] = condition
+		if parsed, err := jobfilter.ParseRetryCondition(condition); err == nil {
+			canonical[index] = parsed
+		}
+	}
+	return canonical
 }
 
 func cloneRetry(retry *int) *int {

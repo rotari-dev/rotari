@@ -58,6 +58,9 @@ func runJobs(args []string, defaultSelection string) int {
 	batchConcurrency := cliInt(fs, "batch-concurrency", 8)
 	executorSettings := cliExecutorRunSettings(fs)
 	retry := cliInt(fs, "retry", 0)
+	var retryOn, noRetryOn retryConditionFlag
+	cliValue(fs, &retryOn, "retry-on")
+	cliValue(fs, &noRetryOn, "no-retry-on")
 	filterOptions := cliJobFilterOptions(fs, queueRunJobFilters)
 	var jobIDs stringSliceFlag
 	cliValue(fs, &jobIDs, "job-id")
@@ -340,7 +343,7 @@ func runJobs(args []string, defaultSelection string) int {
 	}
 	defer client.Close()
 	request := serverinternal.Request{
-		Op: serverinternal.OpRun, QueueName: destination, LocalConcurrency: *localConcurrency, BatchMaxActive: *batchConcurrency, ExecutorSettings: executorSettings(), Retry: *retry, Async: *async, DisconnectAction: *disconnectAction, Quiet: *quiet,
+		Op: serverinternal.OpRun, QueueName: destination, LocalConcurrency: *localConcurrency, BatchMaxActive: *batchConcurrency, ExecutorSettings: executorSettings(), Retry: *retry, RetryOn: retryOn, NoRetryOn: noRetryOn, Async: *async, DisconnectAction: *disconnectAction, Quiet: *quiet,
 		RunName: *runName, Note: note, Executor: *executor, ExecutorOptions: executorOptions, EnvMode: *envMode, CWD: cwd, ConfigPath: cliConfigPath, FileConfig: fileConfig,
 		Selection: selection, JobIDs: jobIDs, ScopeStage: scope.Stage, ScopeMatrix: scope.Matrix, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: string(sourcePolicy), SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,

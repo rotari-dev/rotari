@@ -254,6 +254,16 @@ registered and run; at most 25 run at once, on every executor. Slurm and LSF
 get the limit as the native array's `%25`; `--batch-concurrency` does not
 limit native arrays. See [Array and matrix jobs](RUNNING.md#array-and-matrix-jobs).
 
+### How do I avoid retrying failures that will fail again?
+
+Name them: `rotari add --retry 2 --no-retry-on exit:3 ./job.sh` never retries
+exit code 3, and `rotari run --retry 1 --retry-on kind:signal` retries only
+jobs killed by a signal. Conditions are `exit:N`, `kind:KIND`, or
+`cause:NAME`, as the `--filter-*` result options take them. Exit codes your
+job chooses are the most reliable. The job's result then records which rule
+stopped the retry. See
+[Retrying only some failures](RUNNING.md#retrying-only-some-failures).
+
 ### I ran `rotari retry` — which jobs actually rerun?
 
 Failed and unfinished jobs rerun, while successful jobs carry their results forward. Add `--success` to rerun successful jobs too.

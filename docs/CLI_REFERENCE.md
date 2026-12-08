@@ -260,6 +260,9 @@ Usage: `rotari change <command ...>`
 | `--retry-delay` | `DURATION` | `ROTARI_CHANGE_RETRY_DELAY` | replace the wait before the job's first retry, such as 30s |
 | `--retry-backoff` | `FACTOR` | `ROTARI_CHANGE_RETRY_BACKOFF` | replace the factor applied to the retry delay for each further retry |
 | `--retry-max-delay` | `DURATION` | `ROTARI_CHANGE_RETRY_MAX_DELAY` | replace the upper limit of the retry delay |
+| `--retry-on` | `CONDITION (repeatable)` | `CLI only` | replace the job's retry-on conditions: retry only failures matching one of them (exit:N[,N...], kind:KIND, or cause:NAME); may be repeated |
+| `--no-retry-on` | `CONDITION (repeatable)` | `CLI only` | replace the job's no-retry-on conditions: never retry failures matching one of them (exit:N[,N...], kind:KIND, or cause:NAME); may be repeated |
+| `--clear-retry-on` | `` | `ROTARI_CHANGE_CLEAR_RETRY_ON` | remove the job's retry-on and no-retry-on conditions, so the run's apply again |
 | `--array-concurrency` | `N` | `ROTARI_CHANGE_ARRAY_CONCURRENCY` | replace the array's limit on tasks running at once |
 | `--clear-array-concurrency` | `` | `ROTARI_CHANGE_CLEAR_ARRAY_CONCURRENCY` | remove the array's limit on tasks running at once |
 | `--status` | `STATUS` | `CLI only` | mark the job with a status that result filters of the next run read in place of its recorded result (choices: success, failed, cancelled, unfinished) |
@@ -562,6 +565,8 @@ Usage: `rotari add <command ...>`
 | `--retry-delay` | `DURATION` | `ROTARI_ADD_RETRY_DELAY` | wait this long before the job's first retry, such as 30s; retries are immediate by default |
 | `--retry-backoff` | `FACTOR` | `ROTARI_ADD_RETRY_BACKOFF` | multiply the retry delay by this factor for each further retry, such as 2 |
 | `--retry-max-delay` | `DURATION` | `ROTARI_ADD_RETRY_MAX_DELAY` | upper limit of the retry delay, such as 10m |
+| `--retry-on` | `CONDITION (repeatable)` | `CLI only` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; replaces the run's conditions for this job; may be repeated |
+| `--no-retry-on` | `CONDITION (repeatable)` | `CLI only` | never retry failures matching one of these conditions, checked before --retry-on: exit:N[,N...], kind:KIND, or cause:NAME; replaces the run's conditions for this job; may be repeated |
 | `--array` | `FIRST-LAST\|TASK[,TASK...]` | `ROTARI_ARRAY_RANGE` | create an array job range or selected tasks |
 | `--array-concurrency` | `N` | `ROTARI_ADD_ARRAY_CONCURRENCY` | run at most N tasks of the array at once, on every executor; requires --array |
 | `--matrix` | `KEY=VALUE[,VALUE...] (repeatable)` | `ROTARI_ADD_MATRIX` | expand a command into jobs from KEY=VALUE[,VALUE...] dimensions; may be repeated |
@@ -634,6 +639,8 @@ Usage: `rotari run [RUN_ID]`
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | local worker concurrency |
 | `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | scheduler job concurrency (Slurm/PBS/LSF/SGE) |
 | `--retry` | `N` | `ROTARI_RUN_RETRY` | retry failed jobs up to N times; explicit cancellations are not retried |
+| `--retry-on` | `CONDITION (repeatable)` | `CLI only` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
+| `--no-retry-on` | `CONDITION (repeatable)` | `CLI only` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
 | `--failed` | `` | `ROTARI_RUN_FAILED` | short form of --filter-failed; only execute failed jobs, others carry forward their previous result |
 | `--unfinished` | `` | `ROTARI_RUN_UNFINISHED` | short form of --filter-unfinished; only execute unfinished jobs, others carry forward their previous result |
 | `--success` | `` | `ROTARI_RUN_SUCCESS` | short form of --filter-success; only execute successful jobs, others carry forward their previous result |
@@ -710,6 +717,8 @@ Usage: `rotari retry [RUN_ID]`
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | local worker concurrency |
 | `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | scheduler job concurrency (Slurm/PBS/LSF/SGE) |
 | `--retry` | `N` | `ROTARI_RUN_RETRY` | retry failed jobs up to N times; explicit cancellations are not retried |
+| `--retry-on` | `CONDITION (repeatable)` | `CLI only` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
+| `--no-retry-on` | `CONDITION (repeatable)` | `CLI only` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
 | `--failed` | `` | `ROTARI_RUN_FAILED` | only execute failed jobs, instead of failed and unfinished jobs; others carry forward their previous result |
 | `--unfinished` | `` | `ROTARI_RUN_UNFINISHED` | only execute unfinished jobs, instead of failed and unfinished jobs; others carry forward their previous result |
 | `--success` | `` | `ROTARI_RUN_SUCCESS` | only execute successful jobs, instead of failed and unfinished jobs; others carry forward their previous result |

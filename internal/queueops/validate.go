@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -72,6 +73,9 @@ func ValidateJobs(queue model.Queue) error {
 			return fmt.Errorf("job %q has a negative retry limit", command.ID)
 		}
 		if err := model.ValidateRetryBackoff(command.RetryDelay, command.RetryBackoff, command.RetryMaxDelay); err != nil {
+			return fmt.Errorf("job %q: %w", command.ID, err)
+		}
+		if err := jobfilter.ValidateRetryConditions(command.RetryOn, command.NoRetryOn); err != nil {
 			return fmt.Errorf("job %q: %w", command.ID, err)
 		}
 		if command.Array != nil {

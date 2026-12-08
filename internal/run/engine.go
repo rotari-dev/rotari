@@ -19,8 +19,12 @@ type EngineOptions struct {
 	// numbered from 0 for each job.
 	AssignAttemptID func(job *model.JobSpec, attempt int)
 	// ShouldRetry reports whether a failed result may be retried at all, for
-	// example false for an explicit cancellation.
-	ShouldRetry func(job model.JobSpec, result model.JobResult) bool
+	// example false for an explicit cancellation or a failure a retry
+	// condition stops. It is called only while the retry limit allows
+	// another attempt, and returns the result to keep: it may enrich it,
+	// with a diagnosis or the reason a retry was skipped, and the enriched
+	// result is the one FinalResult receives when no retry follows.
+	ShouldRetry func(job model.JobSpec, result model.JobResult) (model.JobResult, bool)
 	// Stopped reports that the run is being cancelled: no new retries start,
 	// and jobs that have not started are recorded as cancelled.
 	Stopped  func() bool
@@ -188,8 +192,11 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		results[job.ID] = result
 		used := attempts[job.ID]
 		limit := job.RetryLimit(options.RunRetry)
-		retrying := result.ExitCode != 0 && (limit < 0 || used <= limit) && !stopped() &&
-			(options.ShouldRetry == nil || options.ShouldRetry(job, result))
+		retrying := result.ExitCode != 0 && (limit < 0 || used <= limit) && !stopped()
+		if retrying && options.ShouldRetry != nil {
+			result, retrying = options.ShouldRetry(job, result)
+			results[job.ID] = result
+		}
 		if retrying {
 			progress(model.JobResult{ID: job.ID, Command: job.Command, Error: fmt.Sprintf("retry:%d", used)})
 			progress(result)

@@ -20,7 +20,11 @@ type Request struct {
 	BatchMaxActive   int                     `json:"batch_max_active,omitempty"`
 	ExecutorSettings executor.RunSettingsMap `json:"executor_settings,omitempty"`
 	Retry            int                     `json:"retry,omitempty"`
-	RunName          string                  `json:"run_name,omitempty"`
+	// RetryOn and NoRetryOn are the run's retry conditions for jobs
+	// without their own; see jobfilter.RetryRule.
+	RetryOn   []string `json:"retry_on,omitempty"`
+	NoRetryOn []string `json:"no_retry_on,omitempty"`
+	RunName   string   `json:"run_name,omitempty"`
 	// Note is why the run is made, recorded as its first note.
 	Note             string                    `json:"note,omitempty"`
 	CWD              string                    `json:"cwd,omitempty"`

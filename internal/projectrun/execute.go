@@ -22,6 +22,10 @@ type Options struct {
 	LocalConcurrency int
 	BatchMaxActive   int
 	Retry            int
+	// RetryOn and NoRetryOn are the run's retry conditions for jobs without
+	// their own.
+	RetryOn   []string
+	NoRetryOn []string
 	// Executor overrides the queue's default executor for jobs without one.
 	Executor        string
 	ExecutorOptions []string
@@ -230,8 +234,11 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 			*job = attempts[0]
 			artifacts.prepare(*job)
 		},
-		ShouldRetry: func(job model.JobSpec, result model.JobResult) bool {
-			return !runner.WasExplicitlyCancelled(runDir, job.ID, result)
+		ShouldRetry: func(job model.JobSpec, result model.JobResult) (model.JobResult, bool) {
+			if runner.WasExplicitlyCancelled(runDir, job.ID, result) {
+				return result, false
+			}
+			return runner.decideRetry(runDir, job, result, jobfilter.RetryRuleFor(job, options.RetryOn, options.NoRetryOn))
 		},
 		Stopped: cancelling,
 		Progress: func(result model.JobResult, completed, total, succeeded, failed int) {
@@ -308,6 +315,30 @@ func ClassifyDefinitions(paths state.ProjectPaths, queue model.Queue, filter job
 	}
 	filter.ChangedIDs, filter.NewIDs = model.ClassifyFingerprintJobs(currentJobs, sourceJobs, mode)
 	return filter, nil
+}
+
+// decideRetry applies a job's retry rule to a failed result. A rule that
+// reads a kind or cause needs the attempt's diagnosis, so the result is
+// diagnosed first; FinalResult keeps that diagnosis rather than computing
+// another. A retry the rule stops is recorded in RetrySkipped; a condition
+// that could not be checked because the log could not be read is said in
+// the run log when the rule still allows the retry.
+func (runner Runner) decideRetry(runDir string, job model.JobSpec, result model.JobResult, rule jobfilter.RetryRule) (model.JobResult, bool) {
+	if rule.Empty() {
+		return result, true
+	}
+	if rule.NeedsDiagnosis() && runner.Diagnose != nil {
+		result = runner.Diagnose(runDir, result)
+	}
+	decision := rule.Decide(result)
+	if !decision.Allowed {
+		result.RetrySkipped = decision.Skipped
+		return result, false
+	}
+	if len(decision.Undecided) > 0 {
+		runner.logf("WARNING: job %s: %s could not be checked: the job's log could not be read; retrying", job.ID, strings.Join(decision.Undecided, ", "))
+	}
+	return result, true
 }
 
 // WasExplicitlyCancelled reports whether a job's latest attempt was cancelled

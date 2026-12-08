@@ -11,6 +11,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/attachment"
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
+	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/projectrun"
@@ -213,6 +214,9 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	if request.LocalConcurrency < 1 {
 		return preparedRun{}, errors.New("local concurrency must be >= 1")
 	}
+	if err := jobfilter.ValidateRetryConditions(request.RetryOn, request.NoRetryOn); err != nil {
+		return preparedRun{}, err
+	}
 	paths, err := state.ResolveProjectPaths(ops.BaseDir, request.QueueName)
 	if err != nil {
 		return preparedRun{}, err
@@ -330,7 +334,7 @@ func runRequestOptions(request server.Request, runID string) projectrun.Options 
 	}
 	return projectrun.Options{
 		RunID: runID, RunName: request.RunName,
-		LocalConcurrency: request.LocalConcurrency, BatchMaxActive: request.BatchMaxActive, Retry: request.Retry,
+		LocalConcurrency: request.LocalConcurrency, BatchMaxActive: request.BatchMaxActive, Retry: request.Retry, RetryOn: request.RetryOn, NoRetryOn: request.NoRetryOn,
 		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
 		EnvMode:   envMode,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,

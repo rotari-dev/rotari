@@ -123,6 +123,7 @@ func pairEditSample(t *testing.T, f pairMutationFixture, command string, flag pa
 		"artifact":   "results/pair-artifact.csv",
 		"depends-on": "ok", "depends-on-finished": "ok", "timeout": "17m", "retry": "2",
 		"retry-delay": "5s", "retry-backoff": "2", "retry-max-delay": "1m",
+		"retry-on": "kind:signal", "no-retry-on": "exit:3",
 		"array": "4-6", "array-concurrency": "2", "set-job-name": "renamed-pair", "status": "failed",
 		"format": "json", "run-name": "pair-copy", "overwrite": "true", "partial-array": "false",
 		"filter-exit-code": "3", "filter-failure-kind": "error", "filter-failure-cause": "error", "filter-failed": "",

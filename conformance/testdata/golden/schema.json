@@ -598,6 +598,17 @@
           "value_name": "DURATION"
         },
         {
+          "name": "retry-on",
+          "value_name": "CONDITION"
+        },
+        {
+          "name": "no-retry-on",
+          "value_name": "CONDITION"
+        },
+        {
+          "name": "clear-retry-on"
+        },
+        {
           "name": "array-concurrency",
           "value_name": "N"
         },
@@ -1398,6 +1409,14 @@
           "value_name": "DURATION"
         },
         {
+          "name": "retry-on",
+          "value_name": "CONDITION"
+        },
+        {
+          "name": "no-retry-on",
+          "value_name": "CONDITION"
+        },
+        {
           "name": "array",
           "value_name": "FIRST-LAST|TASK[,TASK...]"
         },
@@ -1625,6 +1644,14 @@
         {
           "name": "retry",
           "value_name": "N"
+        },
+        {
+          "name": "retry-on",
+          "value_name": "CONDITION"
+        },
+        {
+          "name": "no-retry-on",
+          "value_name": "CONDITION"
         },
         {
           "name": "failed"
@@ -1920,6 +1947,14 @@
         {
           "name": "retry",
           "value_name": "N"
+        },
+        {
+          "name": "retry-on",
+          "value_name": "CONDITION"
+        },
+        {
+          "name": "no-retry-on",
+          "value_name": "CONDITION"
         },
         {
           "name": "failed"
