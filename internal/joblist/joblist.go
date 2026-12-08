@@ -88,6 +88,9 @@ type Row struct {
 	FullCommand string
 	StartedAt   time.Time
 	FinishedAt  time.Time
+	// Hosts are the hosts of the attempt the row shows, or of the attempt
+	// that produced a carried result.
+	Hosts []string
 	jobstatus.RunTime
 }
 
@@ -324,7 +327,7 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, activ
 			finished = time.Time{}
 		}
 		runTime := jobstatus.MeasureRunTime(jobDir, startedAt, finished, statusOK, now)
-		rows = append(rows, Row{State: jobState, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: job.ID, AttemptID: attemptID, JobName: jobName, Command: command, FullCommand: fullCommand, StartedAt: startedAt, FinishedAt: finishedAt, RunTime: runTime})
+		rows = append(rows, Row{State: jobState, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: job.ID, AttemptID: attemptID, JobName: jobName, Command: command, FullCommand: fullCommand, StartedAt: startedAt, FinishedAt: finishedAt, Hosts: resolved.Hosts(), RunTime: runTime})
 	}
 	return rows, true, false, nil
 }

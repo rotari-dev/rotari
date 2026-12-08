@@ -1465,7 +1465,7 @@ func TestShowJobOlderAttemptIgnoresLatestSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	firstDir := filepath.Join(runDir, "job-a", "attempts", first)
-	if err := writeJSON(filepath.Join(firstDir, "status.json"), executor.WrapperStatus{Phase: "running"}); err != nil {
+	if err := writeJSON(filepath.Join(firstDir, "status.json"), executor.WrapperStatus{Phase: "running", Hosts: []string{"older-host"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(firstDir, "submitted_at"), []byte("2026-09-25T01:00:00Z\n"), 0o644); err != nil {
@@ -1493,14 +1493,28 @@ func TestShowJobOlderAttemptIgnoresLatestSummary(t *testing.T) {
 	if code := showJobAttempt(&older, paths, runID, "job-a", first, 0, false); code != 0 {
 		t.Fatalf("showJobAttempt(older) code=%d output=%q", code, older.String())
 	}
+	// The attempt table lists every attempt with its own facts; the details
+	// after it belong to the selected attempt alone.
 	text := older.String()
-	for _, unwanted := range []string{"latest-host", "latest-diagnosis", "Hosts:", model.FormatDisplayTimestamp("2026-09-25T02:00:00Z")} {
-		if strings.Contains(text, unwanted) {
-			t.Fatalf("older attempt output contains %q from the latest attempt: %q", unwanted, text)
+	table, details, ok := strings.Cut(text, "Executor:")
+	if !ok {
+		t.Fatalf("older attempt output has no details: %q", text)
+	}
+	for _, unwanted := range []string{"latest-host", "latest-diagnosis", model.FormatDisplayTimestamp("2026-09-25T02:00:00Z")} {
+		if strings.Contains(details, unwanted) {
+			t.Fatalf("older attempt details contain %q from the latest attempt: %q", unwanted, details)
 		}
 	}
-	if !strings.Contains(text, "running (exit code 0)") || !strings.Contains(text, model.FormatDisplayTimestamp("2026-09-25T01:00:00Z")) {
-		t.Fatalf("older attempt output = %q, want its own phase and timestamp", text)
+	if !strings.Contains(details, "running (exit code 0)") || !strings.Contains(details, model.FormatDisplayTimestamp("2026-09-25T01:00:00Z")) || !strings.Contains(details, "Hosts: older-host") {
+		t.Fatalf("older attempt details = %q, want its own phase, timestamp, and hosts", details)
+	}
+	if strings.Contains(table, "latest-host") {
+		t.Fatalf("attempt table borrows the latest summary's hosts: %q", table)
+	}
+	for _, row := range []string{first + " (selected)  older-host", second + " (latest)"} {
+		if !strings.Contains(table, row) {
+			t.Fatalf("attempt table = %q, want a row with %q", table, row)
+		}
 	}
 
 	var latest bytes.Buffer

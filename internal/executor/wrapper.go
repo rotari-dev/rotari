@@ -144,12 +144,15 @@ write_status() {
     error=${3:-}
     tmp="${status_path}.tmp.$$"
     now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    # The finished record keeps the start, so each attempt's start time
+    # outlives its running record.
     if [ "$phase" = "running" ]; then
+	started_at=$now
 	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"}\n' "$hostname" "$now" > "$tmp"
     elif [ -n "$error" ]; then
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","finished_at":"%s"}\n' "$phase" "$hostname" "$code" "$error" "$now" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"}\n' "$phase" "$hostname" "$code" "$error" "${started_at:-}" "$now" > "$tmp"
     else
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"finished_at":"%s"}\n' "$phase" "$hostname" "$code" "$now" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"}\n' "$phase" "$hostname" "$code" "${started_at:-}" "$now" > "$tmp"
     fi
     mv -f "$tmp" "$status_path"
 }

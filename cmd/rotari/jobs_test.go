@@ -201,11 +201,11 @@ func TestCmdJobsFoldsSharedProjectUnlessWide(t *testing.T) {
 }
 
 func TestParseJobsFormat(t *testing.T) {
-	columns, err := parseJobsFormat("%s %.12b %p %.24a %n %.20c %t %f %e")
+	columns, err := parseJobsFormat("%s %.12b %p %.24a %n %.20c %t %f %e %h")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(columns) != 9 || columns[1].code != 'b' || columns[1].width != 12 || columns[5].code != 'c' || columns[5].width != 20 || columns[7].code != 'f' {
+	if len(columns) != 10 || columns[9].code != 'h' || columns[1].code != 'b' || columns[1].width != 12 || columns[5].code != 'c' || columns[5].width != 20 || columns[7].code != 'f' {
 		t.Fatalf("parsed columns = %#v", columns)
 	}
 	for _, format := range []string{"", "state", "%x", "%.0p", "%2p"} {
@@ -337,6 +337,15 @@ func TestJobsColumnShowsDashForJobWithoutAttempt(t *testing.T) {
 	row := joblist.Row{State: "pending", JobID: "job-1", RunTime: jobstatus.RunTime{Elapsed: -1, Quiet: -1}}
 	if got := jobsColumnValue('a', row, false, false); got != "-" {
 		t.Fatalf("attempt column = %q, want -", got)
+	}
+}
+
+func TestJobsHostsColumn(t *testing.T) {
+	if got := jobsColumnValue('h', joblist.Row{Hosts: []string{"gpu12", "gpu13"}}, false, false); got != "gpu12,gpu13" {
+		t.Fatalf("hosts column = %q, want gpu12,gpu13", got)
+	}
+	if got := jobsColumnValue('h', joblist.Row{}, false, false); got != "-" {
+		t.Fatalf("hosts column without hosts = %q, want -", got)
 	}
 }
 

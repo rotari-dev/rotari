@@ -141,7 +141,7 @@ displayed fields, use `--format`; see the
 [CLI reference](CLI_REFERENCE.md#rotari-jobs). For scripts, `jobs --json` and
 `runs --json` print the same rows as JSON arrays. Each job has its `state`,
 IDs, command, start and finish times, `elapsed_seconds` (`null` when
-unknown), and, for a running job that has written output, `quiet_seconds`; `--json` cannot be combined with `--format`. Each run has its
+unknown), `hosts` once the job has started, and, for a running job that has written output, `quiet_seconds`; `--json` cannot be combined with `--format`. `--format %h` adds a `HOSTS` column, the hosts of the attempt each row shows. Each run has its
 `lifecycle`, `client_status`, exit code (`null` until the run finishes),
 recorded start and finish times, the working directory (`cwd`) and `host` it
 ran from, the recorded source revisions (`sources`), and the number of notes on
@@ -333,8 +333,27 @@ preserve stdout and stderr independently. Repeat `add --output FILE` and
 `add --error FILE` to add external destinations independently. If `--error` is
 omitted, stderr follows the `--output` destinations too. Destinations append
 by default; `--open-mode truncate` truncates them before execution.
-The run's saved hosts and diagnoses belong to the latest attempt, so they are
-not shown for an older one.
+An older attempt's `Hosts:` line comes from that attempt's own status file.
+The run's saved diagnoses belong to the latest attempt, so they are not
+shown for an older one.
+
+`show JOB` lists every attempt of the job in the run, oldest first, with the
+hosts and the start and finish times its own status file records, and its
+status, with the exit code and failure kinds of a failed attempt:
+
+```text
+Attempts:
+  #  ATTEMPT                     HOSTS  STARTED              FINISHED             STATUS
+  1  att_..._a19ca805c-0         gpu12  2026-12-09 10:00:05  2026-12-09 10:10:00  failed (exit 3, error)
+  2  att_..._a19ca805c-1 (latest) gpu07  2026-12-09 10:11:04  2026-12-09 10:20:31  success
+```
+
+So a retry that moved a task off a bad node leaves that node in view. An
+attempt that never started has `-` for its hosts; so has the start of an
+attempt recorded before rotari kept the start in a finished attempt's
+status file. `show --json` gives the same rows as `attempts` (with
+`attempt_number`, `hosts`, `started_at`, and `finished_at`), and `/api/run`
+gives them newest first.
 
 ### JSON and reports
 

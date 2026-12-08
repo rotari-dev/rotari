@@ -2228,7 +2228,15 @@ function runJobCells(q, run, runID, j) {
               ) +
               ">" +
               (index === 0 ? "Latest: " : "") +
+              (attempt.attempt_number
+                ? "#" + attempt.attempt_number + " "
+                : "") +
               esc(attempt.id) +
+              ((attempt.hosts || []).length
+                ? ' <span class="meta">on ' +
+                  esc(attempt.hosts.join(",")) +
+                  "</span>"
+                : "") +
               "</button>",
           )
           .join("") +

@@ -23,6 +23,36 @@ type showJSONJob struct {
 	// Artifacts are the candidates of the attempt that produced the job's
 	// result, as `show -j JOB --artifacts` lists them.
 	Artifacts jobstatus.ArtifactListing `json:"artifacts"`
+	// Attempts lists the job's attempts in this run, oldest first, each
+	// with its own hosts and times.
+	Attempts []showJSONAttempt `json:"attempts,omitempty"`
+}
+
+// showJSONAttempt is one attempt of a job, as jobstatus.ListAttempts reads
+// it.
+type showJSONAttempt struct {
+	ID           string           `json:"id"`
+	Number       int              `json:"attempt_number"`
+	Status       string           `json:"status"`
+	Hosts        []string         `json:"hosts,omitempty"`
+	SubmittedAt  string           `json:"submitted_at,omitempty"`
+	StartedAt    string           `json:"started_at,omitempty"`
+	FinishedAt   string           `json:"finished_at,omitempty"`
+	FailureKinds []string         `json:"failure_kinds,omitempty"`
+	Result       *model.JobResult `json:"result,omitempty"`
+}
+
+func showJSONAttempts(runDir string, spec model.JobSpec) []showJSONAttempt {
+	facts := jobstatus.ListAttempts(jsonStore(), runDir, spec)
+	attempts := make([]showJSONAttempt, 0, len(facts))
+	for _, fact := range facts {
+		attempt := showJSONAttempt{ID: fact.ID, Number: fact.Number, Status: fact.Status, Hosts: fact.Hosts, SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, Result: fact.Result}
+		if fact.Result != nil && fact.Result.ExitCode != 0 {
+			attempt.FailureKinds = model.FailureKinds(*fact.Result)
+		}
+		attempts = append(attempts, attempt)
+	}
+	return attempts
 }
 
 // showRunJobJSON resolves each expanded job through the same status fallback
@@ -150,6 +180,7 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 		if result, ok := resolved.Result(spec); ok {
 			item.Result = &result
 		}
+		item.Attempts = showJSONAttempts(runDir, spec)
 		entries = append(entries, item)
 	}
 	return entries, nil

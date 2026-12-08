@@ -17,16 +17,44 @@ type FailureGroup struct {
 	Kind string `json:"kind"`
 	// Cause names the diagnosis rule for FailureKindDiagnosis, and repeats
 	// Kind otherwise.
-	Cause      string          `json:"cause"`
-	Suggestion string          `json:"suggestion,omitempty"`
-	Count      int             `json:"count"`
-	Carried    int             `json:"carried,omitempty"`
-	ExitCodes  []int           `json:"exit_codes"`
-	Example    FailureExample  `json:"example"`
-	Jobs       []FailureMember `json:"jobs"`
+	Cause      string         `json:"cause"`
+	Suggestion string         `json:"suggestion,omitempty"`
+	Count      int            `json:"count"`
+	Carried    int            `json:"carried,omitempty"`
+	ExitCodes  []int          `json:"exit_codes"`
+	Example    FailureExample `json:"example"`
+	// Hosts counts the group's failures by the hosts of the attempts that
+	// produced them, most first, so a cause concentrated on some nodes
+	// shows. Jobs that never ran, such as blocked ones, have no host.
+	Hosts []HostCount     `json:"hosts,omitempty"`
+	Jobs  []FailureMember `json:"jobs"`
 	// JobsOmitted counts the members a presentation left out of Jobs; see
 	// LimitMembers.
 	JobsOmitted int `json:"jobs_omitted,omitempty"`
+}
+
+// HostCount is how many of a failure group's jobs ran on one host.
+type HostCount struct {
+	Host  string `json:"host"`
+	Count int    `json:"count"`
+}
+
+// addHosts counts each distinct host of hosts once.
+func addHosts(counts []HostCount, hosts []string) []HostCount {
+	seen := make(map[string]bool, len(hosts))
+	for _, host := range hosts {
+		if host == "" || seen[host] {
+			continue
+		}
+		seen[host] = true
+		index := slices.IndexFunc(counts, func(count HostCount) bool { return count.Host == host })
+		if index < 0 {
+			counts = append(counts, HostCount{Host: host})
+			index = len(counts) - 1
+		}
+		counts[index].Count++
+	}
+	return counts
 }
 
 // LimitMembers keeps the first limit members of each group in Jobs and
@@ -87,9 +115,14 @@ func FailureGroups(run Run) []FailureGroup {
 			group.ExitCodes = append(group.ExitCodes, job.Result.ExitCode)
 		}
 		group.Jobs = append(group.Jobs, FailureMember{ID: job.Spec.ID, Name: job.Spec.Name, ArrayTaskID: job.Spec.ArrayTaskID, Carried: job.Carried})
+		group.Hosts = addHosts(group.Hosts, job.Result.Hosts)
 	}
 	for index := range groups {
 		slices.Sort(groups[index].ExitCodes)
+		sort.SliceStable(groups[index].Hosts, func(i, j int) bool {
+			left, right := groups[index].Hosts[i], groups[index].Hosts[j]
+			return left.Count > right.Count || left.Count == right.Count && left.Host < right.Host
+		})
 	}
 	sort.SliceStable(groups, func(i, j int) bool { return groups[i].Count > groups[j].Count })
 	return groups

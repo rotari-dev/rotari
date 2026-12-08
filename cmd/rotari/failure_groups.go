@@ -58,6 +58,9 @@ func writeFailureGroups(writer io.Writer, groups []runlineage.FailureGroup, retr
 			exitCodes = append(exitCodes, strconv.Itoa(code))
 		}
 		fmt.Fprintf(writer, "  %s %s (exit %s): %s\n", count, red(group.Cause), strings.Join(exitCodes, ","), failureMemberLabels(group.Jobs, failureMemberLimit))
+		if hosts := failureHostsText(group.Hosts); hosts != "" {
+			fmt.Fprintf(writer, "    hosts: %s\n", hosts)
+		}
 		if group.Example.Evidence != "" {
 			fmt.Fprintf(writer, "    e.g. %s\n", truncateText(group.Example.Evidence, failureEvidenceLimit))
 		}
@@ -73,6 +76,23 @@ func writeFailureGroups(writer io.Writer, groups []runlineage.FailureGroup, retr
 			}
 		}
 	}
+}
+
+// failureHostLimit caps the hosts listed for one cause.
+const failureHostLimit = 5
+
+// failureHostsText lists a group's hosts with their failure counts, such as
+// "gpu12 ×5, gpu07 ×1", and counts the hosts beyond failureHostLimit.
+func failureHostsText(hosts []runlineage.HostCount) string {
+	parts := make([]string, 0, min(len(hosts), failureHostLimit)+1)
+	for index, host := range hosts {
+		if index == failureHostLimit {
+			parts = append(parts, fmt.Sprintf("+%d more", len(hosts)-failureHostLimit))
+			break
+		}
+		parts = append(parts, fmt.Sprintf("%s ×%d", host.Host, host.Count))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // failureMemberLabels lists up to limit jobs, joining consecutive tasks of

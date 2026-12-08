@@ -161,6 +161,25 @@ Implementation: [model.go](../internal/model/model.go),
 [unit](../internal/model/origin_test.go) and
 [built-binary conformance](../conformance/01-resolution/task_origin_test.go).
 
+**RES-31** Each attempt's facts are read from that attempt's own files by
+`jobstatus.ListAttempts`: its number in the run, the hosts and start time
+its wrapper's `status.json` records, its `submitted_at` and `finished_at`,
+and its own result. The run's summary belongs to the latest attempt and is
+never lent to an older one, so an attempt that a retry moved off a host
+still names that host. `show JOB` lists the attempts in a table (number,
+attempt ID, hosts, start, finish, status with a failure's exit code and
+kinds) and prints `Hosts:` for an older attempt from its own status file;
+`show --json` gives `attempts` oldest first and `/api/run` newest first,
+both with `attempt_number`, `hosts`, and the times. `jobs --format %h` and
+`jobs --json` give the hosts of the attempt the row shows (the producing
+attempt for a carried job). Failure groups count each group's jobs by the
+distinct hosts of the attempts that produced them, most first, in `show`,
+`show --json`, and the Web run page; a job that never ran has no host.
+Implementation: [attempt_facts.go](../internal/jobstatus/attempt_facts.go),
+[failures.go](../internal/runlineage/failures.go); tests:
+[unit](../internal/jobstatus/attempt_test.go) and
+[built-binary conformance](../conformance/01-resolution/attempt_hosts_test.go).
+
 **RES-28** A basedir that does not exist is told apart from one that exists
 without projects, once, by `state.ProjectNames`; each reader decides what a
 missing basedir means for it:

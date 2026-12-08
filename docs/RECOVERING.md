@@ -137,6 +137,30 @@ other selection is given; `run` without one executes the whole queue.
 To guard a rerun against concurrent edits, see
 [Previewing and guarding changes](#previewing-and-guarding-changes).
 
+## Finding a faulty node
+
+When the same failure keeps coming back, check whether it comes from one
+host. Each failure group in `show` counts its jobs by host:
+
+```text
+  6 jobs CUDA/GPU memory exhausted (exit 1): asr[3,7,11,12,15,18]
+    hosts: gpu12 ×5, gpu07 ×1
+```
+
+`show JOB` lists every attempt with its own hosts, so a task that failed on
+`gpu12` and then succeeded elsewhere still shows `gpu12`. To rerun the jobs
+that failed there while keeping the scheduler away from that node, select
+them by host and add an executor option, such as Slurm's `--exclude`:
+
+```sh
+rotari show -p asr --filter-host gpu12 --failed
+rotari change -p asr --failed --filter-host gpu12 --executor-option=--exclude=gpu12
+rotari retry -p asr
+```
+
+`rotari jobs --format '%n %s %h'` gives the host of each job across
+projects.
+
 ## How results carry forward
 
 Each job in the queue that came from an earlier run records an `Origin`: the

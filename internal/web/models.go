@@ -91,13 +91,18 @@ type Job struct {
 }
 
 type Attempt struct {
-	ID              string           `json:"id"`
+	ID string `json:"id"`
+	// Number counts the job's attempts in the run from 1.
+	Number          int              `json:"attempt_number"`
 	Result          *model.JobResult `json:"result,omitempty"`
 	ExecutionStatus string           `json:"execution_status"`
-	SubmittedAt     string           `json:"submitted_at,omitempty"`
-	FinishedAt      string           `json:"finished_at,omitempty"`
-	Elapsed         string           `json:"elapsed,omitempty"`
-	SchedulerState  string           `json:"scheduler_state,omitempty"`
+	// Hosts are the hosts this attempt ran on, from its own status file.
+	Hosts          []string `json:"hosts,omitempty"`
+	StartedAt      string   `json:"started_at,omitempty"`
+	SubmittedAt    string   `json:"submitted_at,omitempty"`
+	FinishedAt     string   `json:"finished_at,omitempty"`
+	Elapsed        string   `json:"elapsed,omitempty"`
+	SchedulerState string   `json:"scheduler_state,omitempty"`
 }
 
 type QueueState struct {

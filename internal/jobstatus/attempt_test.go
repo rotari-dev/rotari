@@ -115,3 +115,36 @@ func TestWrapperTerminalUsesFinishedAtMarker(t *testing.T) {
 		t.Fatal("running status without finished_at was treated as terminal")
 	}
 }
+
+// TestListAttemptsReadsEachAttemptsOwnHostsAndTimes checks that every
+// attempt reports the hosts and times of its own status files, oldest
+// first and numbered from 1, so a retry that moved to another host leaves
+// the first host visible.
+func TestListAttemptsReadsEachAttemptsOwnHostsAndTimes(t *testing.T) {
+	runDir := t.TempDir()
+	runID := "20261209-120000-abcdef12"
+	job := model.JobSpec{ID: "job-a", Command: []string{"true"}}
+	first := state.MakeAttemptID(runID, job.ID, 0)
+	second := state.MakeAttemptID(runID, job.ID, 1)
+	firstDir := filepath.Join(runDir, job.ID, "attempts", first)
+	writeFile(t, filepath.Join(firstDir, "submitted_at"), "2026-12-09T03:00:00Z\n")
+	writeFile(t, filepath.Join(firstDir, "status.json"), `{"phase":"finished","exit_code":7,"hosts":["gpu12"],"started_at":"2026-12-09T03:00:05Z","finished_at":"2026-12-09T03:10:00Z"}`)
+	secondDir := filepath.Join(runDir, job.ID, "attempts", second)
+	writeFile(t, filepath.Join(secondDir, "submitted_at"), "2026-12-09T03:11:00Z\n")
+	writeFile(t, filepath.Join(secondDir, "status.json"), `{"phase":"running","hosts":["gpu07"],"started_at":"2026-12-09T03:11:04Z"}`)
+
+	got := ListAttempts(testStore(), runDir, job)
+	if len(got) != 2 {
+		t.Fatalf("ListAttempts() = %+v, want two attempts", got)
+	}
+	older, latest := got[0], got[1]
+	if older.ID != first || older.Number != 1 || !reflect.DeepEqual(older.Hosts, []string{"gpu12"}) || older.StartedAt != "2026-12-09T03:00:05Z" || older.FinishedAt != "2026-12-09T03:10:00Z" {
+		t.Fatalf("older attempt = %+v", older)
+	}
+	if older.Result == nil || older.Result.ExitCode != 7 || older.Result.AttemptID != first {
+		t.Fatalf("older attempt result = %+v, want exit 7 of %s", older.Result, first)
+	}
+	if latest.ID != second || latest.Number != 2 || !reflect.DeepEqual(latest.Hosts, []string{"gpu07"}) || latest.StartedAt != "2026-12-09T03:11:04Z" || latest.FinishedAt != "" || latest.Result != nil {
+		t.Fatalf("latest attempt = %+v, want a running attempt on gpu07", latest)
+	}
+}

@@ -751,6 +751,15 @@ function failureCausesSection(run, runID, latest) {
     if ((group.exit_codes || []).length)
       facts.push("exit " + group.exit_codes.join(","));
     if (group.carried) facts.push(group.carried + " carried");
+    if ((group.hosts || []).length)
+      facts.push(
+        "on " +
+          group.hosts
+            .slice(0, 5)
+            .map((host) => host.host + " ×" + host.count)
+            .join(", ") +
+          (group.hosts.length > 5 ? " +" + (group.hosts.length - 5) : ""),
+      );
     head.append(count, cause);
     if (facts.length) head.append(graphicNote(facts.join(" · ")));
     const select = document.createElement("button");

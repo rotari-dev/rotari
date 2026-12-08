@@ -70,6 +70,42 @@ func (f unreadableFactsFixture) write(path, content string) {
 	}
 }
 
+// damageStart replaces the start time an attempt's status.json records
+// with one that does not parse, and returns the file's path. Without
+// started, it removes the start, as attempts recorded before the wrapper
+// kept it have none, and damages submitted_at instead.
+func (f unreadableFactsFixture) damageStart(run, job string, started bool) string {
+	f.e.t.Helper()
+	path := f.attemptFile(run, job, "status.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		f.e.t.Fatal(err)
+	}
+	var status map[string]any
+	if err := json.Unmarshal(data, &status); err != nil {
+		f.e.t.Fatal(err)
+	}
+	if _, ok := status["started_at"]; !ok {
+		f.e.t.Fatalf("%s records no start: %s", path, data)
+	}
+	if !started {
+		delete(status, "started_at")
+	} else {
+		status["started_at"] = "garbage"
+	}
+	data, err = json.Marshal(status)
+	if err != nil {
+		f.e.t.Fatal(err)
+	}
+	f.write(path, string(data))
+	if started {
+		return path
+	}
+	submitted := f.attemptFile(run, job, "submitted_at")
+	f.write(submitted, "garbage")
+	return submitted
+}
+
 // unreadable puts a directory where a file is read, which fails to read
 // whoever runs the test.
 func (f unreadableFactsFixture) unreadable(path string) {
@@ -96,9 +132,7 @@ func TestFiltersFailOnFactsTheyCannotRead(t *testing.T) {
 		{
 			name: "show of a carried job's damaged start time",
 			damage: func(f unreadableFactsFixture) string {
-				path := f.attemptFile(f.first, f.ok, "submitted_at")
-				f.write(path, "garbage")
-				return path
+				return f.damageStart(f.first, f.ok, true)
 			},
 			args: func(f unreadableFactsFixture) []string {
 				return []string{"show", "-p", "p", "--filter-started-after", "2000-01-01"}
@@ -127,11 +161,9 @@ func TestFiltersFailOnFactsTheyCannotRead(t *testing.T) {
 			},
 		},
 		{
-			name: "copy of a damaged start time",
+			name: "copy of a damaged submission time without a recorded start",
 			damage: func(f unreadableFactsFixture) string {
-				path := f.attemptFile(f.first, f.ok, "submitted_at")
-				f.write(path, "garbage")
-				return path
+				return f.damageStart(f.first, f.ok, false)
 			},
 			args: func(f unreadableFactsFixture) []string {
 				return []string{"copy", "-p", "p", "--run-id", f.first, "--filter-started-after", "2000-01-01", "--quiet"}
@@ -140,9 +172,7 @@ func TestFiltersFailOnFactsTheyCannotRead(t *testing.T) {
 		{
 			name: "run of a carried job's damaged start time",
 			damage: func(f unreadableFactsFixture) string {
-				path := f.attemptFile(f.first, f.ok, "submitted_at")
-				f.write(path, "garbage")
-				return path
+				return f.damageStart(f.first, f.ok, true)
 			},
 			args: func(f unreadableFactsFixture) []string {
 				return []string{"run", "-p", "p", "--filter-started-after", "2000-01-01", "--quiet"}
@@ -151,7 +181,7 @@ func TestFiltersFailOnFactsTheyCannotRead(t *testing.T) {
 		{
 			name: "a job the result filter excludes is not read",
 			damage: func(f unreadableFactsFixture) string {
-				f.write(f.attemptFile(f.first, f.ok, "submitted_at"), "garbage")
+				f.damageStart(f.first, f.ok, true)
 				return ""
 			},
 			args: func(f unreadableFactsFixture) []string {

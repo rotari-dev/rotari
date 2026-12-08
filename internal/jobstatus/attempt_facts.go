@@ -1,0 +1,58 @@
+package jobstatus
+
+import (
+	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
+)
+
+// AttemptFacts is what one attempt of a job records about where and when it
+// ran and how it ended, read from that attempt's own files only: the run's
+// summary belongs to the latest attempt and is not used.
+type AttemptFacts struct {
+	ID string
+	// Number counts the job's attempts in the run from 1.
+	Number int
+	// Hosts are the hosts the attempt's wrapper recorded, empty until it
+	// started.
+	Hosts       []string
+	SubmittedAt string
+	StartedAt   string
+	FinishedAt  string
+	// Status is the attempt's display status, as an older attempt shows it.
+	Status string
+	// Result is the attempt's own outcome once it finished.
+	Result  *model.JobResult
+	Outcome Attempt
+}
+
+// ListAttempts reads every attempt of job in runDir, oldest first.
+func ListAttempts(store state.Store, runDir string, job model.JobSpec) []AttemptFacts {
+	ids := state.ListAttemptIDs(runDir, job.ID)
+	facts := make([]AttemptFacts, 0, len(ids))
+	for _, id := range ids {
+		jobDir, err := state.SpecificAttemptJobDir(runDir, job.ID, id)
+		if err != nil {
+			continue
+		}
+		outcome := ReadAttempt(store, jobDir)
+		fact := AttemptFacts{
+			ID: id, Number: len(facts) + 1, Outcome: outcome,
+			SubmittedAt: state.ReadAttemptTimestamp(jobDir, "submitted_at"),
+			FinishedAt:  state.ReadAttemptTimestamp(jobDir, "finished_at"),
+			Status:      ResolveJob(outcome, model.JobResult{}, false).DisplayStatus(job),
+		}
+		if outcome.HasWrapper {
+			fact.Hosts = outcome.Wrapper.Hosts
+			fact.StartedAt = outcome.Wrapper.StartedAt
+			if fact.FinishedAt == "" && outcome.Finished() {
+				fact.FinishedAt = outcome.Wrapper.FinishedAt
+			}
+		}
+		if result, ok := outcome.Result(job); ok {
+			result.AttemptID = id
+			fact.Result = &result
+		}
+		facts = append(facts, fact)
+	}
+	return facts
+}

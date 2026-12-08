@@ -1599,22 +1599,9 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	if selectedAttemptID != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Attempt ID:"), selectedAttemptID)
 	}
-	if attempts := state.ListAttemptIDs(runDir, jobID); len(attempts) > 0 {
+	if attempts := jobstatus.ListAttempts(jsonStore(), runDir, jobSpec); len(attempts) > 0 {
 		fmt.Fprintln(writer, cyan("Attempts:"))
-		for _, listedAttemptID := range attempts {
-			labels := make([]string, 0, 2)
-			if listedAttemptID == latestAttemptID {
-				labels = append(labels, "latest")
-			}
-			if listedAttemptID == selectedAttemptID && attemptID != "" {
-				labels = append(labels, "selected")
-			}
-			if len(labels) > 0 {
-				fmt.Fprintf(writer, "  %s (%s)\n", listedAttemptID, strings.Join(labels, ", "))
-			} else {
-				fmt.Fprintf(writer, "  %s\n", listedAttemptID)
-			}
-		}
+		writeAttemptTable(writer, attempts, latestAttemptID, selectedAttemptID, attemptID != "")
 	}
 	name := state.ReadJobName(jobDir)
 	if name == "" {
@@ -1661,8 +1648,10 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	if !neverRan {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Elapsed:"), showJobElapsed(submittedAt, finishedAt, resolved.Finished(), jobDir, time.Now()))
 	}
-	if resolved.HasSummary {
-		hosts := strings.Join(resolved.Summary.Hosts, ",")
+	// An older attempt has no summary result; its own status file names its
+	// hosts.
+	if resolved.HasSummary || resolved.Attempt.HasWrapper {
+		hosts := strings.Join(resolved.Hosts(), ",")
 		if hosts == "" {
 			hosts = "-"
 		}
@@ -2149,6 +2138,60 @@ func showJobElapsed(submittedAt, finishedAt string, finished bool, jobDir string
 		return parsed
 	}
 	return joblist.FormatRunTime(jobstatus.MeasureRunTime(jobDir, parse(submittedAt), parse(finishedAt), finished, now))
+}
+
+// writeAttemptTable lists a job's attempts, one row each: number, attempt
+// ID with the latest and selected marks, hosts, start and finish times, and
+// status with the failure kinds of a failed attempt. Each attempt's facts
+// are its own, so an attempt that a retry moved off a host still names it.
+func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, latestAttemptID, selectedAttemptID string, selected bool) {
+	table := textTable{wide: true, rowNoun: "attempts", columns: []tableColumn{
+		{header: "#"}, {header: "ATTEMPT"}, {header: "HOSTS"}, {header: "STARTED"}, {header: "FINISHED"}, {header: "STATUS", color: colorShowJobStatus},
+	}}
+	for _, attempt := range attempts {
+		label := attempt.ID
+		marks := make([]string, 0, 2)
+		if attempt.ID == latestAttemptID {
+			marks = append(marks, "latest")
+		}
+		if selected && attempt.ID == selectedAttemptID {
+			marks = append(marks, "selected")
+		}
+		if len(marks) > 0 {
+			label += " (" + strings.Join(marks, ", ") + ")"
+		}
+		hosts := strings.Join(attempt.Hosts, ",")
+		if hosts == "" {
+			hosts = "-"
+		}
+		// Attempts recorded before the wrapper kept its start in the
+		// finished record have none: "-", not the submission time.
+		started := attempt.StartedAt
+		status := attempt.Status
+		if attempt.Result != nil && attempt.Result.ExitCode != 0 {
+			status = fmt.Sprintf("%s (exit %d", status, attempt.Result.ExitCode)
+			if kinds := model.FailureKinds(*attempt.Result); len(kinds) > 0 {
+				status += ", " + strings.Join(kinds, ",")
+			}
+			status += ")"
+		}
+		table.rows = append(table.rows, []string{strconv.Itoa(attempt.Number), label, hosts, displayTimestampOrDash(started), displayTimestampOrDash(attempt.FinishedAt), status})
+	}
+	var buffer strings.Builder
+	table.write(&buffer)
+	for _, line := range strings.SplitAfter(buffer.String(), "\n") {
+		if line != "" {
+			fmt.Fprint(writer, "  "+line)
+		}
+	}
+}
+
+// displayTimestampOrDash formats a recorded timestamp, or "-" for none.
+func displayTimestampOrDash(value string) string {
+	if value == "" {
+		return "-"
+	}
+	return model.FormatDisplayTimestamp(value)
 }
 
 // runJobTable returns the run table's columns, in the order of a row's

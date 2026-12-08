@@ -23,6 +23,11 @@ type failureGroupsView []struct {
 	Example   struct {
 		Evidence string `json:"evidence"`
 	} `json:"example"`
+	// Hosts counts the group's failures by host.
+	Hosts []struct {
+		Host  string `json:"host"`
+		Count int    `json:"count"`
+	} `json:"hosts"`
 	Jobs []struct {
 		ID string `json:"id"`
 	} `json:"jobs"`
@@ -82,6 +87,12 @@ esac`)
 	}
 	if nan := shown.Failures[3]; nan.Example.Evidence != "loss became NaN at step 2" {
 		t.Fatalf("error group example = %q, want the job's last output line", nan.Example.Evidence)
+	}
+	// The local executor runs every job on this host.
+	if host, err := os.Hostname(); err != nil {
+		t.Fatal(err)
+	} else if oom := shown.Failures[0]; len(oom.Hosts) != 1 || oom.Hosts[0].Host != host || oom.Hosts[0].Count != 2 {
+		t.Errorf("OOM group hosts = %+v, want %s ×2", oom.Hosts, host)
 	}
 	if !reflect.DeepEqual(lineage.Failures, shown.Failures) {
 		t.Errorf("lineage --json failures differ from show --json:\nlineage %+v\nshow    %+v", lineage.Failures, shown.Failures)

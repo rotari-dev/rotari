@@ -184,12 +184,13 @@ type jobsJSON struct {
 	FinishedAt     string   `json:"finished_at,omitempty"`
 	ElapsedSeconds *float64 `json:"elapsed_seconds"`
 	QuietSeconds   *float64 `json:"quiet_seconds,omitempty"`
+	Hosts          []string `json:"hosts,omitempty"`
 }
 
 func printJobsJSON(rows []joblist.Row) int {
 	jobs := make([]jobsJSON, 0, len(rows))
 	for _, row := range rows {
-		job := jobsJSON{BaseDir: row.BaseDir, Project: row.Project, RunID: row.RunID, JobID: row.JobID, AttemptID: row.AttemptID, State: row.State, Command: row.FullCommand}
+		job := jobsJSON{BaseDir: row.BaseDir, Project: row.Project, RunID: row.RunID, JobID: row.JobID, AttemptID: row.AttemptID, State: row.State, Command: row.FullCommand, Hosts: row.Hosts}
 		if row.JobName != "-" {
 			job.JobName = row.JobName
 		}
@@ -292,7 +293,7 @@ func parseJobsFormat(format string) ([]jobsColumn, error) {
 			return nil, fmt.Errorf("invalid field %q", field)
 		}
 		code := field[position]
-		header := map[byte]string{'s': "STATE", 'b': "BASEDIR", 'p': "PROJECT", 'a': "ATTEMPT_ID", 'n': "JOB_NAME", 'c': "COMMAND", 't': "STARTED", 'f': "FINISHED", 'e': "ELAPSED"}[code]
+		header := map[byte]string{'s': "STATE", 'b': "BASEDIR", 'p': "PROJECT", 'a': "ATTEMPT_ID", 'n': "JOB_NAME", 'c': "COMMAND", 't': "STARTED", 'f': "FINISHED", 'e': "ELAPSED", 'h': "HOSTS"}[code]
 		if header == "" {
 			return nil, fmt.Errorf("unknown field %q", field)
 		}
@@ -335,6 +336,11 @@ func jobsColumnValue(code byte, row joblist.Row, wide, compact bool) string {
 		return jobsTimestamp(row.FinishedAt, compact)
 	case 'e':
 		return joblist.FormatRunTime(row.RunTime)
+	case 'h':
+		if len(row.Hosts) == 0 {
+			return "-"
+		}
+		return strings.Join(row.Hosts, ",")
 	default:
 		return ""
 	}

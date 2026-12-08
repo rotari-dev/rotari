@@ -294,7 +294,10 @@ does not promise to detect a lost remote client.
   its group does not advise `change --timeout`. Groups
   list the most frequent cause first. A group's example line is its first
   job's matched diagnosis line, else its recorded error, else its saved
-  `last_output_line`. In text, each group of the project's last
+  `last_output_line`. Each group counts its jobs by the distinct hosts of
+  the attempts that produced their results, most first (`hosts` in JSON,
+  `hosts: gpu12 ×5, gpu07 ×1` in text, the five most frequent and a count of
+  the rest; RES-31); a job that never ran adds no host. In text, each group of the project's last
   finished run also prints a `retry:` command that previews a rerun of only
   that group's jobs, by `--filter-failure-cause` (SEL-11), which classifies
   each job as the groups do; it works as printed, also when the jobs of one

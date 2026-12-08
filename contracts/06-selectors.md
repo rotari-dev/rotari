@@ -270,7 +270,10 @@ and specifying both dimensions narrows by both. Annotations such as
   matching the `path.Match` glob; repeated patterns combine with OR.
 - `--filter-started-after`, `--filter-started-before`,
   `--filter-finished-after`, and `--filter-finished-before` compare the latest
-  attempt's timestamps. `after` is inclusive and `before` is exclusive.
+  attempt's timestamps: its start is the `started_at` its `status.json`
+  records, running or finished, or its `submitted_at` when there is none
+  (an attempt not started yet, or one recorded before the finished status
+  kept the start). `after` is inclusive and `before` is exclusive.
 - For a job whose result was carried into the run, the host, time, and
   diagnosis conditions read the attempt that produced the result, in the run
   it was carried from.

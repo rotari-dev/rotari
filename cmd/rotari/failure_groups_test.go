@@ -158,3 +158,13 @@ func TestDiffCause(t *testing.T) {
 		}
 	}
 }
+
+func TestFailureHostsTextListsTheMostFrequentHosts(t *testing.T) {
+	hosts := []runlineage.HostCount{{Host: "gpu12", Count: 5}, {Host: "a", Count: 1}, {Host: "b", Count: 1}, {Host: "c", Count: 1}, {Host: "d", Count: 1}, {Host: "e", Count: 1}, {Host: "f", Count: 1}}
+	if got, want := failureHostsText(hosts), "gpu12 ×5, a ×1, b ×1, c ×1, d ×1, +2 more"; got != want {
+		t.Fatalf("failureHostsText() = %q, want %q", got, want)
+	}
+	if got := failureHostsText(nil); got != "" {
+		t.Fatalf("failureHostsText(nil) = %q, want empty", got)
+	}
+}

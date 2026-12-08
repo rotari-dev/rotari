@@ -1850,7 +1850,7 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "output fields; use %s %b %p %a %n %c %t %f "
-                    "%e (%f is finished time)",
+                    "%e %h (%f is finished time, %h the hosts)",
                     "environment": "ROTARI_JOBS_FORMAT",
                     "name": "format",
                     "value_name": "FORMAT",

@@ -259,28 +259,20 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 	return jobs, nil
 }
 
+// loadAttempts lists a job's attempts newest first, each with its own
+// hosts and times (jobstatus.ListAttempts).
 func loadAttempts(store state.Store, runDir string, jobSpec model.JobSpec) []Attempt {
-	ids := state.ListAttemptIDs(runDir, jobSpec.ID)
-	if len(ids) == 0 {
+	facts := jobstatus.ListAttempts(store, runDir, jobSpec)
+	if len(facts) == 0 {
 		return nil
 	}
-	attempts := make([]Attempt, 0, len(ids))
-	for index := len(ids) - 1; index >= 0; index-- {
-		attemptID := ids[index]
-		jobDir, err := state.SpecificAttemptJobDir(runDir, jobSpec.ID, attemptID)
-		if err != nil {
-			continue
-		}
-		outcome := jobstatus.ReadAttempt(store, jobDir)
-		attempt := Attempt{ID: attemptID, ExecutionStatus: jobstatus.ResolveJob(outcome, model.JobResult{}, false).DisplayStatus(jobSpec), SubmittedAt: state.ReadAttemptTimestamp(jobDir, "submitted_at"), FinishedAt: state.ReadAttemptTimestamp(jobDir, "finished_at"), SchedulerState: outcome.SchedulerState}
-		if result, ok := outcome.Result(jobSpec); ok {
-			result.AttemptID = attemptID
-			attempt.Result = &result
-			if attempt.FinishedAt == "" && outcome.HasWrapper {
-				attempt.FinishedAt = outcome.Wrapper.FinishedAt
-			}
-		}
-		attempts = append(attempts, attempt)
+	attempts := make([]Attempt, 0, len(facts))
+	for index := len(facts) - 1; index >= 0; index-- {
+		fact := facts[index]
+		attempts = append(attempts, Attempt{
+			ID: fact.ID, Number: fact.Number, Result: fact.Result, ExecutionStatus: fact.Status, Hosts: fact.Hosts,
+			SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, SchedulerState: fact.Outcome.SchedulerState,
+		})
 	}
 	return attempts
 }

@@ -78,6 +78,7 @@ interface WebFailureGroup {
   carried?: number;
   exit_codes: number[];
   example: { job_id: string; attempt_id?: string; evidence?: string };
+  hosts?: { host: string; count: number }[];
   jobs: { id: string; name?: string; array_task_id?: number; carried?: boolean }[];
 }
 interface WebRun {

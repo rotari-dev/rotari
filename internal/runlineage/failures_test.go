@@ -317,3 +317,29 @@ func TestFailureCauseFilterSelectsEachGroupExactly(t *testing.T) {
 		}
 	}
 }
+
+// TestFailureGroupsCountHostsOfEachCause checks that a group counts its
+// failures by host, most first, each job once per distinct host, so a cause
+// that one faulty node produces stands out.
+func TestFailureGroupsCountHostsOfEachCause(t *testing.T) {
+	oom := func(hosts ...string) model.JobResult {
+		result := diagnosed(1, "CUDA/GPU memory exhausted", "OOM", "Reduce batch size.")
+		result.Hosts = hosts
+		return result
+	}
+	run := Run{Jobs: []Job{
+		failedTask(1, StatusFailed, oom("gpu12")),
+		failedTask(2, StatusFailed, oom("gpu07")),
+		failedTask(3, StatusFailed, oom("gpu12", "gpu12")),
+		failedTask(4, StatusFailed, oom("gpu12", "gpu03")),
+		failedTask(5, StatusFailed, oom()),
+	}}
+	got := FailureGroups(run)
+	if len(got) != 1 {
+		t.Fatalf("FailureGroups() = %+v, want one group", got)
+	}
+	want := []HostCount{{Host: "gpu12", Count: 3}, {Host: "gpu03", Count: 1}, {Host: "gpu07", Count: 1}}
+	if !reflect.DeepEqual(got[0].Hosts, want) {
+		t.Fatalf("group hosts = %+v, want %+v", got[0].Hosts, want)
+	}
+}
