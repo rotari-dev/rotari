@@ -1,7 +1,7 @@
 # Plan: Conditional Retries
 
 Created: 2026-12-09
-Status: Design decided 2026-12-09 (the user accepted the proposed interface and every proposed decision); implementation not started
+Status: Implemented 2026-12-09 (`b6b4599a`); design decided 2026-12-09 (the user accepted the proposed interface and every proposed decision). See [work-log.md](work-log.md).
 
 Third of the six plans from the 2026-12-09 Slurm GPU feedback; see
 [array concurrency](../2026-12-09-array-concurrency/plan.md) for the list.
