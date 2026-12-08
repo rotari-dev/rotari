@@ -111,13 +111,16 @@ type QueuedCommand struct {
 	Retry *int `json:"retry,omitempty"`
 	// RetryDelay, RetryBackoff, and RetryMaxDelay space out the job's retries;
 	// see JobSpec.RetryDelayFor.
-	RetryDelay    string                `json:"retry_delay,omitempty"`
-	RetryBackoff  float64               `json:"retry_backoff,omitempty"`
-	RetryMaxDelay string                `json:"retry_max_delay,omitempty"`
-	Origin        *JobOrigin            `json:"origin,omitempty"`
-	Array         *ArraySpec            `json:"array,omitempty"`
-	TaskOrigins   map[string]*JobOrigin `json:"task_origins,omitempty"`
-	Matrix        *MatrixSpec           `json:"matrix,omitempty"`
+	RetryDelay    string     `json:"retry_delay,omitempty"`
+	RetryBackoff  float64    `json:"retry_backoff,omitempty"`
+	RetryMaxDelay string     `json:"retry_max_delay,omitempty"`
+	Origin        *JobOrigin `json:"origin,omitempty"`
+	Array         *ArraySpec `json:"array,omitempty"`
+	// ArrayConcurrency limits how many tasks of the array run at once; 0
+	// means no limit of its own. It requires Array.
+	ArrayConcurrency int                   `json:"array_concurrency,omitempty"`
+	TaskOrigins      map[string]*JobOrigin `json:"task_origins,omitempty"`
+	Matrix           *MatrixSpec           `json:"matrix,omitempty"`
 	// MarkedStatus and TaskMarkedStatus hold a status the user gave the
 	// command, or tasks of it, with change --status or a workflow manifest.
 	// A filtered run reads it in place of the recorded result's status; see
@@ -436,6 +439,18 @@ func ParseArrayRange(value string) (ArraySpec, error) {
 	return array, nil
 }
 
+// ValidateArrayConcurrency checks a job's limit on tasks running at once:
+// it must not be negative, and a positive limit needs an array.
+func ValidateArrayConcurrency(array *ArraySpec, concurrency int) error {
+	if concurrency < 0 {
+		return errors.New("array concurrency must be a positive number")
+	}
+	if concurrency > 0 && array == nil {
+		return errors.New("array concurrency requires an array job (--array)")
+	}
+	return nil
+}
+
 func ValidateArraySpec(array *ArraySpec) error {
 	if array.First < 0 || array.Last < 0 {
 		return errors.New("task indexes must not be negative")
@@ -551,15 +566,18 @@ type JobSpec struct {
 	// Retry overrides the run's --retry limit for this job when set.
 	Retry *int `json:"retry,omitempty"`
 	// RetryDelay, RetryBackoff, and RetryMaxDelay space out the job's retries.
-	RetryDelay    string   `json:"retry_delay,omitempty"`
-	RetryBackoff  float64  `json:"retry_backoff,omitempty"`
-	RetryMaxDelay string   `json:"retry_max_delay,omitempty"`
-	ArrayGroup    string   `json:"array_group,omitempty"`
-	ArrayTaskID   *int     `json:"array_task_id,omitempty"`
-	ArrayFirst    int      `json:"array_first,omitempty"`
-	ArrayLast     int      `json:"array_last,omitempty"`
-	ArraySize     int      `json:"array_size,omitempty"`
-	Environment   []string `json:"environment,omitempty"`
+	RetryDelay    string  `json:"retry_delay,omitempty"`
+	RetryBackoff  float64 `json:"retry_backoff,omitempty"`
+	RetryMaxDelay string  `json:"retry_max_delay,omitempty"`
+	ArrayGroup    string  `json:"array_group,omitempty"`
+	ArrayTaskID   *int    `json:"array_task_id,omitempty"`
+	ArrayFirst    int     `json:"array_first,omitempty"`
+	ArrayLast     int     `json:"array_last,omitempty"`
+	ArraySize     int     `json:"array_size,omitempty"`
+	// ArrayConcurrency is the array's limit on tasks running at once; see
+	// QueuedCommand.ArrayConcurrency.
+	ArrayConcurrency int      `json:"array_concurrency,omitempty"`
+	Environment      []string `json:"environment,omitempty"`
 	// InheritedEnvironment carries run-scoped caller values to executor adapters
 	// without persisting them in per-attempt command snapshots.
 	InheritedEnvironment []string `json:"-"`
@@ -862,6 +880,7 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 		job.ArrayFirst = queued.Array.First
 		job.ArrayLast = queued.Array.Last
 		job.ArraySize = len(ArrayTaskIDs(queued.Array))
+		job.ArrayConcurrency = queued.ArrayConcurrency
 	}
 	return job
 }

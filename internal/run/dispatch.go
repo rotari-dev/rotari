@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -31,8 +32,18 @@ type BatchLaneCallbacks struct {
 	// cancel reached it after the pre-start check. That cancel found the job
 	// not submitted and could only record the request.
 	CancelSubmitted func(job model.JobSpec, canceller executor.Canceller)
-	Logf            func(string, ...any)
+	// TaskStarted reports whether a task of a native scheduler array has
+	// started running. A per-array limit counts started native tasks, which
+	// the scheduler starts on its own, besides the tasks rotari submitted
+	// one by one. Without it, every unfinished native task counts.
+	TaskStarted func(job model.JobSpec) bool
+	Logf        func(string, ...any)
 }
+
+// arrayRecheckInterval is how often a lane looks again at the native tasks
+// of an array whose limit holds back a task, since the scheduler starts
+// them without telling rotari.
+var arrayRecheckInterval = 2 * time.Second
 
 // Dispatcher runs jobs on one lane per executor for the whole run. Each lane
 // starts queued jobs in the order they became ready, up to its concurrency,
@@ -60,30 +71,163 @@ type lane struct {
 	// lastSubmitted closes once the most recently started job has been
 	// submitted; the next job waits for it, so submissions keep queue order.
 	lastSubmitted chan struct{}
+	// arrays holds the per-array limits of the lane's array jobs, by array
+	// group.
+	arrays map[string]*arrayGate
+	// taskStarted is BatchLaneCallbacks.TaskStarted.
+	taskStarted func(job model.JobSpec) bool
+	// recheck is set while a timer to look at native tasks again is pending.
+	recheck bool
+}
+
+// arrayGate counts the running tasks of one array that has a limit
+// (model.JobSpec.ArrayConcurrency): tasks rotari submitted one by one, and
+// tasks of a native scheduler array, which the scheduler starts by itself
+// and which count once started. The scheduler limits the native array on
+// its own, so the count can exceed the limit only when a task submitted one
+// by one, such as a retry, starts just before the scheduler starts another
+// native task.
+type arrayGate struct {
+	limit  int
+	single int
+	native map[string]model.JobSpec
+}
+
+// running counts the gate's running tasks. The caller holds the lane's mu.
+func (selected *lane) running(gate *arrayGate) int {
+	count := gate.single
+	for _, job := range gate.native {
+		if selected.taskStarted == nil || selected.taskStarted(job) {
+			count++
+		}
+	}
+	return count
+}
+
+// gate returns the limit of job's array, or nil when it has none. The
+// caller holds mu.
+func (selected *lane) gate(job model.JobSpec) *arrayGate {
+	if job.ArrayGroup == "" || job.ArrayConcurrency <= 0 {
+		return nil
+	}
+	if selected.arrays == nil {
+		selected.arrays = make(map[string]*arrayGate)
+	}
+	existing, ok := selected.arrays[job.ArrayGroup]
+	if !ok {
+		existing = &arrayGate{limit: job.ArrayConcurrency, native: make(map[string]model.JobSpec)}
+		selected.arrays[job.ArrayGroup] = existing
+	}
+	return existing
 }
 
 // laneTask runs one queued job and returns its result; done reports it.
 // run submits the job, calls submitted once it has been submitted (or has
 // ended without a submission), and waits for its result.
 type laneTask struct {
+	job  model.JobSpec
 	run  func(submitted func()) model.JobResult
 	done func(model.JobResult)
 }
 
-// enqueue queues a job; it starts once a slot is free, in queue order.
-func (selected *lane) enqueue(run func(submitted func()) model.JobResult, done func(model.JobResult)) {
+// enqueue queues a job; it starts once a slot is free, in queue order, and,
+// for a task of an array with a limit, once the array has room.
+func (selected *lane) enqueue(job model.JobSpec, run func(submitted func()) model.JobResult, done func(model.JobResult)) {
 	selected.mu.Lock()
-	selected.queue = append(selected.queue, laneTask{run: run, done: done})
+	selected.queue = append(selected.queue, laneTask{job: job, run: run, done: done})
 	selected.startQueued()
 	selected.mu.Unlock()
 }
 
+// counting reports whether other tasks of the tasks' array than these are
+// already counted against its limit.
+func (selected *lane) counting(tasks []model.JobSpec) bool {
+	selected.mu.Lock()
+	defer selected.mu.Unlock()
+	gate := selected.gate(tasks[0])
+	if gate == nil {
+		return false
+	}
+	if gate.single > 0 {
+		return true
+	}
+	own := make(map[string]bool, len(tasks))
+	for _, task := range tasks {
+		own[task.ID] = true
+	}
+	for id := range gate.native {
+		if !own[id] {
+			return true
+		}
+	}
+	return false
+}
+
+// addNative counts tasks submitted as one native array against their
+// array's limit until each reports its result.
+func (selected *lane) addNative(tasks []model.JobSpec) {
+	selected.mu.Lock()
+	defer selected.mu.Unlock()
+	for _, task := range tasks {
+		if gate := selected.gate(task); gate != nil {
+			gate.native[task.ID] = task
+		}
+	}
+}
+
+// removeNative stops counting a native task and starts queued jobs its
+// slot lets through.
+func (selected *lane) removeNative(task model.JobSpec) {
+	selected.mu.Lock()
+	defer selected.mu.Unlock()
+	if gate := selected.gate(task); gate != nil {
+		delete(gate.native, task.ID)
+	}
+	selected.startQueued()
+}
+
+// next removes and returns the first queued task that may start: the lane
+// has a free slot and the task's array, if limited, has room. A task held
+// back by its array does not hold back later tasks. The caller holds mu.
+func (selected *lane) next() (laneTask, *arrayGate, bool) {
+	if selected.active >= selected.capacity {
+		return laneTask{}, nil, false
+	}
+	waitingOnNative := false
+	for index, task := range selected.queue {
+		gate := selected.gate(task.job)
+		if gate != nil && selected.running(gate) >= gate.limit {
+			if len(gate.native) > 0 {
+				waitingOnNative = true
+			}
+			continue
+		}
+		selected.queue = append(selected.queue[:index:index], selected.queue[index+1:]...)
+		return task, gate, true
+	}
+	if waitingOnNative && !selected.recheck {
+		selected.recheck = true
+		time.AfterFunc(arrayRecheckInterval, func() {
+			selected.mu.Lock()
+			selected.recheck = false
+			selected.startQueued()
+			selected.mu.Unlock()
+		})
+	}
+	return laneTask{}, nil, false
+}
+
 // startQueued starts queued jobs while slots are free. The caller holds mu.
 func (selected *lane) startQueued() {
-	for selected.active < selected.capacity && len(selected.queue) > 0 {
-		task := selected.queue[0]
-		selected.queue = selected.queue[1:]
+	for {
+		task, gate, ok := selected.next()
+		if !ok {
+			return
+		}
 		selected.active++
+		if gate != nil {
+			gate.single++
+		}
 		previous := selected.lastSubmitted
 		submitted := make(chan struct{})
 		selected.lastSubmitted = submitted
@@ -103,6 +247,9 @@ func (selected *lane) startQueued() {
 			// while the result is being handled.
 			selected.mu.Lock()
 			selected.active--
+			if gate != nil {
+				gate.single--
+			}
 			selected.startQueued()
 			selected.mu.Unlock()
 			task.done(result)
@@ -133,7 +280,7 @@ func (dispatcher *Dispatcher) lane(name string) (*lane, bool) {
 	if !ok {
 		return nil, false
 	}
-	created := &lane{executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name]), local: name == "local"}
+	created := &lane{executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name]), local: name == "local", taskStarted: dispatcher.options.Callbacks.TaskStarted}
 	concurrency := dispatcher.options.Settings.Concurrency(name, dispatcher.options.BatchMaxActive)
 	if created.local {
 		concurrency = dispatcher.options.Settings.Concurrency(name, dispatcher.options.LocalConcurrency)
@@ -177,7 +324,7 @@ func (dispatcher *Dispatcher) Start(jobs []model.JobSpec, done func(model.JobRes
 		if selected.local {
 			for _, job := range executorJobs {
 				job := job
-				selected.enqueue(func(submitted func()) model.JobResult { return dispatcher.runLocal(selected, job, submitted) }, done)
+				selected.enqueue(job, func(submitted func()) model.JobResult { return dispatcher.runLocal(selected, job, submitted) }, done)
 			}
 			continue
 		}
@@ -239,13 +386,17 @@ func (dispatcher *Dispatcher) startBatch(selected *lane, jobs []model.JobSpec, d
 				end++
 			}
 			if dispatcher.canSubmitArray(selected, jobs[start:end]) {
+				// Count the tasks against their array's limit before
+				// submitting, so tasks of the array that start meanwhile
+				// see them.
+				selected.addNative(jobs[start:end])
 				go dispatcher.runArray(selected, jobs[start:end], done)
 				start = end
 				continue
 			}
 		}
 		job := jobs[start]
-		selected.enqueue(func(submitted func()) model.JobResult { return dispatcher.runBatchJob(selected, job, submitted) }, done)
+		selected.enqueue(job, func(submitted func()) model.JobResult { return dispatcher.runBatchJob(selected, job, submitted) }, done)
 		start++
 	}
 }
@@ -253,6 +404,17 @@ func (dispatcher *Dispatcher) startBatch(selected *lane, jobs []model.JobSpec, d
 func (dispatcher *Dispatcher) canSubmitArray(selected *lane, tasks []model.JobSpec) bool {
 	if _, ok := selected.executor.(executor.ArraySubmitter); !ok {
 		return false
+	}
+	// A limited array goes to the scheduler as one array only when the
+	// scheduler can enforce the limit; otherwise its tasks are submitted one
+	// by one through the lane, which enforces it.
+	// A scheduler's limit covers one native array, so tasks that join an
+	// array with tasks already counted, such as retries, go one by one too.
+	if tasks[0].ArrayConcurrency > 0 {
+		throttler, ok := selected.executor.(executor.ArrayThrottler)
+		if !ok || !throttler.SupportsArrayThrottle() || selected.counting(tasks) {
+			return false
+		}
 	}
 	if CompleteArrayGroup(tasks, tasks[0].ArrayFirst, tasks[0].ArrayLast) {
 		return true
@@ -272,13 +434,17 @@ func (dispatcher *Dispatcher) jobOptions(selected *lane, job model.JobSpec) []st
 }
 
 // runArray submits tasks as one native array. Like before, an array does not
-// take concurrency slots; the scheduler limits its tasks.
+// take concurrency slots; the scheduler limits its tasks, and an array's own
+// limit (ArrayConcurrency) is passed to the scheduler, which enforces it.
+// Its tasks still count against that limit for tasks of the same array
+// submitted one by one later, such as retries.
 func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, done func(model.JobResult)) {
 	// Cancelled tasks are left out of the native array. The rest are
 	// submitted one by one if the array they leave cannot be submitted.
 	remaining := tasks[:0:0]
 	for _, task := range tasks {
 		if result, stopped := dispatcher.cancelledBeforeStart(task); stopped {
+			selected.removeNative(task)
 			dispatcher.logFailure(result)
 			done(result)
 			continue
@@ -291,7 +457,8 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 	if len(remaining) < len(tasks) && !dispatcher.canSubmitArray(selected, remaining) {
 		for _, job := range remaining {
 			job := job
-			selected.enqueue(func(submitted func()) model.JobResult { return dispatcher.runBatchJob(selected, job, submitted) }, done)
+			selected.removeNative(job)
+			selected.enqueue(job, func(submitted func()) model.JobResult { return dispatcher.runBatchJob(selected, job, submitted) }, done)
 		}
 		return
 	}
@@ -300,6 +467,7 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 	handles, err := submitter.SubmitArray(dispatcher.runDir, tasks, dispatcher.jobOptions(selected, tasks[0]))
 	if err != nil {
 		for _, job := range tasks {
+			selected.removeNative(job)
 			done(model.JobResult{ID: job.ID, AttemptID: job.AttemptID, Command: job.Command, ExitCode: 1, Error: err.Error()})
 		}
 		return
@@ -315,6 +483,7 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 			result := selected.executor.Wait(dispatcher.runDir, handle)
 			result.AttemptID = handle.Job.AttemptID
 			dispatcher.logFailure(result)
+			selected.removeNative(handle.Job)
 			done(result)
 		}(handle)
 	}

@@ -203,6 +203,16 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 					runner.logf("WARNING: failed to cancel job %s, cancelled while it was submitted: %v", job.ID, err)
 				}
 			},
+			// A native array task has started once its wrapper wrote a
+			// status; until then the scheduler still holds it.
+			TaskStarted: func(job model.JobSpec) bool {
+				attemptDir, err := state.AttemptJobDir(runDir, job)
+				if err != nil {
+					return true
+				}
+				_, started := executor.LoadWrapperStatus(runner.Store, filepath.Join(attemptDir, "status.json"))
+				return started
+			},
 			Logf: runner.logf,
 		},
 	}, func(job model.JobSpec) {

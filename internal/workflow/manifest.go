@@ -50,12 +50,14 @@ type Job struct {
 	Output          []string `json:"output,omitempty" yaml:"output,omitempty" toml:"output,omitempty"`
 	Error           []string `json:"error,omitempty" yaml:"error,omitempty" toml:"error,omitempty"`
 	// Artifacts matches add --artifact.
-	Artifacts        []string            `json:"artifacts,omitempty" yaml:"artifacts,omitempty" toml:"artifacts,omitempty"`
-	LogMode          string              `json:"log_mode,omitempty" yaml:"log_mode,omitempty" toml:"log_mode,omitempty"`
-	OpenMode         string              `json:"open_mode,omitempty" yaml:"open_mode,omitempty" toml:"open_mode,omitempty"`
-	WorkingDirectory string              `json:"working_directory,omitempty" yaml:"working_directory,omitempty" toml:"working_directory,omitempty"`
-	Environment      []string            `json:"environment,omitempty" yaml:"env,omitempty" toml:"environment,omitempty"`
-	Array            string              `json:"array,omitempty" yaml:"array,omitempty" toml:"array,omitempty"`
+	Artifacts        []string `json:"artifacts,omitempty" yaml:"artifacts,omitempty" toml:"artifacts,omitempty"`
+	LogMode          string   `json:"log_mode,omitempty" yaml:"log_mode,omitempty" toml:"log_mode,omitempty"`
+	OpenMode         string   `json:"open_mode,omitempty" yaml:"open_mode,omitempty" toml:"open_mode,omitempty"`
+	WorkingDirectory string   `json:"working_directory,omitempty" yaml:"working_directory,omitempty" toml:"working_directory,omitempty"`
+	Environment      []string `json:"environment,omitempty" yaml:"env,omitempty" toml:"environment,omitempty"`
+	Array            string   `json:"array,omitempty" yaml:"array,omitempty" toml:"array,omitempty"`
+	// ArrayConcurrency matches add --array-concurrency.
+	ArrayConcurrency int                 `json:"array_concurrency,omitempty" yaml:"array_concurrency,omitempty" toml:"array_concurrency,omitempty"`
 	Matrix           []string            `json:"matrix,omitempty" yaml:"matrix,omitempty" toml:"matrix,omitempty"`
 	MatrixExclude    []map[string]string `json:"matrix_exclude,omitempty" yaml:"matrix_exclude,omitempty" toml:"matrix_exclude,omitempty"`
 	Status           string              `json:"status,omitempty" yaml:"status,omitempty" toml:"status,omitempty"`
@@ -483,6 +485,9 @@ func validateJob(job Job, index int, hasSource bool, seenNames map[string]bool) 
 	if _, err := parseExpansion(job); err != nil {
 		return fmt.Errorf("%s: %w", label, err)
 	}
+	if job.ArrayConcurrency < 0 || job.ArrayConcurrency > 0 && job.Array == "" {
+		return fmt.Errorf("%s: array_concurrency must be positive and needs array", label)
+	}
 	if !validStatus(job.Status) {
 		return fmt.Errorf("%s has invalid status %q", label, job.Status)
 	}
@@ -553,6 +558,7 @@ func Compile(manifest Manifest, nextID func() string) (model.Queue, error) {
 				Output: append([]string(nil), job.Output...), Error: append([]string(nil), job.Error...), Artifacts: append([]string(nil), job.Artifacts...),
 				LogMode: job.LogMode, OpenMode: job.OpenMode,
 				WorkingDirectory: job.WorkingDirectory, Environment: environment, Array: cloneArray(array),
+				ArrayConcurrency: job.ArrayConcurrency,
 			}
 			if matrixGroupID != "" {
 				command.Matrix = &model.MatrixSpec{

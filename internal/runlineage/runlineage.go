@@ -6,6 +6,7 @@ package runlineage
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -369,7 +370,16 @@ func SpecChanges(from, to model.JobSpec) []Change {
 	list("depends_on_finished", from.DependsOnFinished, to.DependsOnFinished)
 	scalar("timeout", from.Timeout, to.Timeout)
 	scalar("retry", model.FormatRetryPolicy(from), model.FormatRetryPolicy(to))
+	scalar("array_concurrency", formatLimit(from.ArrayConcurrency), formatLimit(to.ArrayConcurrency))
 	return changes
+}
+
+// formatLimit shows a positive limit, and no limit as empty.
+func formatLimit(limit int) string {
+	if limit <= 0 {
+		return ""
+	}
+	return strconv.Itoa(limit)
 }
 
 // shellJoin joins arguments for display, single-quoting those that a shell

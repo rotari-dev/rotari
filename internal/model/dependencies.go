@@ -165,7 +165,7 @@ func equalMatrixCommandBase(left, right QueuedCommand) bool {
 		equalStrings(left.Output, right.Output) && equalStrings(left.Error, right.Error) && equalStrings(left.Artifacts, right.Artifacts) && left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
 		left.Stage == right.Stage && equalStrings(left.DependsOn, right.DependsOn) &&
 		equalStrings(left.DependsOnFinished, right.DependsOnFinished) && left.Timeout == right.Timeout && equalRetry(left.Retry, right.Retry) &&
-		left.RetryDelay == right.RetryDelay && left.RetryBackoff == right.RetryBackoff && left.RetryMaxDelay == right.RetryMaxDelay && equalArraySpec(left.Array, right.Array)
+		left.RetryDelay == right.RetryDelay && left.RetryBackoff == right.RetryBackoff && left.RetryMaxDelay == right.RetryMaxDelay && equalArraySpec(left.Array, right.Array) && left.ArrayConcurrency == right.ArrayConcurrency
 }
 
 func equalArraySpec(left, right *ArraySpec) bool {

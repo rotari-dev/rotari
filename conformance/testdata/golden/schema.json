@@ -598,6 +598,13 @@
           "value_name": "DURATION"
         },
         {
+          "name": "array-concurrency",
+          "value_name": "N"
+        },
+        {
+          "name": "clear-array-concurrency"
+        },
+        {
           "name": "status",
           "value_name": "STATUS",
           "values": [
@@ -1393,6 +1400,10 @@
         {
           "name": "array",
           "value_name": "FIRST-LAST|TASK[,TASK...]"
+        },
+        {
+          "name": "array-concurrency",
+          "value_name": "N"
         },
         {
           "name": "matrix",

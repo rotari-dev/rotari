@@ -26,7 +26,7 @@ func EquivalentCommand(left, right model.QueuedCommand) bool {
 		reflect.DeepEqual(left.DependsOn, right.DependsOn) &&
 		sameNames(left.DependsOnFinished, right.DependsOnFinished) && left.Timeout == right.Timeout && reflect.DeepEqual(left.Retry, right.Retry) &&
 		left.RetryDelay == right.RetryDelay && left.RetryBackoff == right.RetryBackoff && left.RetryMaxDelay == right.RetryMaxDelay &&
-		reflect.DeepEqual(left.Array, right.Array) && equivalentMatrix(left.Matrix, right.Matrix)
+		reflect.DeepEqual(left.Array, right.Array) && left.ArrayConcurrency == right.ArrayConcurrency && equivalentMatrix(left.Matrix, right.Matrix)
 }
 
 // sameNames compares name lists, treating nil and empty as equal.
@@ -125,6 +125,7 @@ func exportJob(command model.QueuedCommand, matrixBase bool) Job {
 		Artifacts: append([]string(nil), command.Artifacts...),
 		LogMode:   command.LogMode, OpenMode: command.OpenMode, WorkingDirectory: command.WorkingDirectory,
 		Environment: append([]string(nil), environment...), Array: formatArray(command.Array),
+		ArrayConcurrency: command.ArrayConcurrency,
 	}
 }
 

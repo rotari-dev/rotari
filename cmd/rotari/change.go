@@ -47,6 +47,8 @@ func cmdChange(args []string) int {
 	retryDelay := cliString(fs, "retry-delay", "")
 	retryBackoffText := cliString(fs, "retry-backoff", "")
 	retryMaxDelay := cliString(fs, "retry-max-delay", "")
+	arrayConcurrency := cliInt(fs, "array-concurrency", 0)
+	clearArrayConcurrency := cliBool(fs, "clear-array-concurrency", false)
 	status := cliString(fs, "status", "")
 	clearStatus := cliBool(fs, "clear-status", false)
 	quiet := cliBool(fs, "quiet", false)
@@ -72,7 +74,7 @@ func cmdChange(args []string) int {
 	if selector.Kinds() != 1 ||
 		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && !*clearExecutorOptions && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && !*clearEnvironment &&
 			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished && len(artifacts) == 0 && !*clearArtifacts && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
-			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && *status == "" && !*clearStatus) ||
+			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && !cliOptionSet(fs, "array-concurrency") && !*clearArrayConcurrency && *status == "" && !*clearStatus) ||
 		(*executor != "" && !executorRegistry.Known(*executor)) {
 		printError("usage: " + cliUsage("change"))
 		return 1
@@ -87,6 +89,14 @@ func cmdChange(args []string) int {
 	}
 	if err := model.ValidateArtifacts(artifacts); err != nil {
 		printErrorf("invalid --artifact: %v", err)
+		return 1
+	}
+	if cliOptionSet(fs, "array-concurrency") && *arrayConcurrency < 1 {
+		printError("invalid --array-concurrency: must be 1 or more")
+		return 1
+	}
+	if cliOptionSet(fs, "array-concurrency") && *clearArrayConcurrency {
+		printError("--array-concurrency and --clear-array-concurrency cannot be combined")
 		return 1
 	}
 	filter := filterOptions.filter()
@@ -125,6 +135,7 @@ func cmdChange(args []string) int {
 		Artifacts: artifacts, ClearArtifacts: *clearArtifacts,
 		Timeout: *timeout, ClearTimeout: *clearTimeout, Retry: optionalRetry(fs, *retry), ClearRetry: *clearRetry,
 		RetryDelay: *retryDelay, RetryBackoff: retryBackoff, RetryMaxDelay: *retryMaxDelay,
+		ArrayConcurrency: *arrayConcurrency, ClearArrayConcurrency: *clearArrayConcurrency,
 		Status: *status, ClearStatus: *clearStatus,
 		Command: fs.Args(),
 	})

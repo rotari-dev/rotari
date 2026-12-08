@@ -50,6 +50,7 @@ Add a command to a queue.
 | `retry_backoff` | `str` | multiply the retry delay by this factor for each further retry, such as 2 |
 | `retry_max_delay` | `str` | upper limit of the retry delay, such as 10m |
 | `array` | `str` | create an array job range or selected tasks |
+| `array_concurrency` | `str` | run at most N tasks of the array at once, on every executor; requires --array |
 | `matrix` | `Sequence[str]` | expand a command into jobs from KEY=VALUE[,VALUE...] dimensions; may be repeated |
 | `matrix_exclude` | `Sequence[str]` | exclude matrix combinations matching KEY=VALUE[,KEY=VALUE...]; requires --matrix and may be repeated |
 | `quiet` | `bool` | suppress success output |

@@ -1320,6 +1320,9 @@ func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int
 		if job.ArrayTaskID != nil {
 			fmt.Printf("%s %d (range %d-%d)\n", cyan("Array task:"), *job.ArrayTaskID, job.ArrayFirst, job.ArrayLast)
 		}
+		if job.ArrayConcurrency > 0 {
+			fmt.Printf("%s %d tasks at once\n", cyan("Array concurrency:"), job.ArrayConcurrency)
+		}
 		fmt.Printf("%s %s\n", cyan("Executor:"), queueExecutorText(queue, job))
 		if dependencies := model.FormatDependencies(job.DependsOn, job.DependsOnFinished, ", "); dependencies != "" {
 			fmt.Printf("%s %s\n", cyan("Depends on:"), dependencies)
@@ -1636,6 +1639,9 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	}
 	if timeout := jobSpec.Timeout; timeout != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Timeout:"), timeout)
+	}
+	if jobSpec.ArrayConcurrency > 0 {
+		fmt.Fprintf(writer, "%s %d tasks at once\n", cyan("Array concurrency:"), jobSpec.ArrayConcurrency)
 	}
 	if retry := model.FormatRetryPolicy(jobSpec); retry != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Retry:"), retry)

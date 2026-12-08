@@ -260,6 +260,8 @@ Usage: `rotari change <command ...>`
 | `--retry-delay` | `DURATION` | `ROTARI_CHANGE_RETRY_DELAY` | replace the wait before the job's first retry, such as 30s |
 | `--retry-backoff` | `FACTOR` | `ROTARI_CHANGE_RETRY_BACKOFF` | replace the factor applied to the retry delay for each further retry |
 | `--retry-max-delay` | `DURATION` | `ROTARI_CHANGE_RETRY_MAX_DELAY` | replace the upper limit of the retry delay |
+| `--array-concurrency` | `N` | `ROTARI_CHANGE_ARRAY_CONCURRENCY` | replace the array's limit on tasks running at once |
+| `--clear-array-concurrency` | `` | `ROTARI_CHANGE_CLEAR_ARRAY_CONCURRENCY` | remove the array's limit on tasks running at once |
 | `--status` | `STATUS` | `CLI only` | mark the job with a status that result filters of the next run read in place of its recorded result (choices: success, failed, cancelled, unfinished) |
 | `--clear-status` | `` | `ROTARI_CHANGE_CLEAR_STATUS` | remove the job's status mark |
 | `--quiet` | `` | `ROTARI_CHANGE_QUIET` | suppress success output |
@@ -561,6 +563,7 @@ Usage: `rotari add <command ...>`
 | `--retry-backoff` | `FACTOR` | `ROTARI_ADD_RETRY_BACKOFF` | multiply the retry delay by this factor for each further retry, such as 2 |
 | `--retry-max-delay` | `DURATION` | `ROTARI_ADD_RETRY_MAX_DELAY` | upper limit of the retry delay, such as 10m |
 | `--array` | `FIRST-LAST\|TASK[,TASK...]` | `ROTARI_ARRAY_RANGE` | create an array job range or selected tasks |
+| `--array-concurrency` | `N` | `ROTARI_ADD_ARRAY_CONCURRENCY` | run at most N tasks of the array at once, on every executor; requires --array |
 | `--matrix` | `KEY=VALUE[,VALUE...] (repeatable)` | `ROTARI_ADD_MATRIX` | expand a command into jobs from KEY=VALUE[,VALUE...] dimensions; may be repeated |
 | `--matrix-exclude` | `KEY=VALUE[,KEY=VALUE...] (repeatable)` | `CLI only` | exclude matrix combinations matching KEY=VALUE[,KEY=VALUE...]; requires --matrix and may be repeated |
 | `--quiet` | `` | `ROTARI_ADD_QUIET` | suppress success output |

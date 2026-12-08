@@ -246,6 +246,14 @@ Yes. Use `--array 1,3,4`; ranges such as `1-10` are also supported. Slurm
 uses its native sparse array for selected task IDs; PBS, LSF, and SGE submit
 those tasks independently.
 
+### How do I run only 25 of 150 array tasks at a time?
+
+Add the array with `--array 0-149 --array-concurrency 25`, or set it later
+with `rotari change --job-name NAME --array-concurrency 25`. All 150 tasks are
+registered and run; at most 25 run at once, on every executor. Slurm and LSF
+get the limit as the native array's `%25`; `--batch-concurrency` does not
+limit native arrays. See [Array and matrix jobs](RUNNING.md#array-and-matrix-jobs).
+
 ### I ran `rotari retry` — which jobs actually rerun?
 
 Failed and unfinished jobs rerun, while successful jobs carry their results forward. Add `--success` to rerun successful jobs too.

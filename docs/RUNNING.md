@@ -156,6 +156,26 @@ where native arrays are not applicable. Array tasks receive:
 Native scheduler arrays map their index variables into these values, such as
 `SLURM_ARRAY_TASK_ID`, `PBS_ARRAY_INDEX`, or `LSB_JOBINDEX`.
 
+Registering many tasks and running them all at once are separate choices.
+Add `--array-concurrency N` to run at most N tasks of the array at a time;
+the others wait and start as running tasks finish:
+
+```sh
+rotari add --job-name gss --array 0-149 --array-concurrency 25 -e slurm ./gss.sh
+rotari change --job-name gss --array-concurrency 10      # or --clear-array-concurrency
+```
+
+The limit holds on every executor. Slurm and LSF receive it with the native
+array (`--array=0-149%25`, `rotari[0-149]%25`) and start the waiting tasks
+themselves. Local, SSH, SGE, and PBS jobs, and arrays that are not submitted as
+one native array, get their tasks one at a time from rotari, which holds each
+task until the array has room; other jobs do not wait behind them. A retried
+task is submitted on its own and counts against the same limit; it may start
+just before the scheduler starts another task of the native array, so with
+retries the count can briefly exceed N. The limit is separate from
+`--batch-concurrency` and `--<executor>-concurrency`, which do not count native
+arrays (see [Concurrency and scheduler load](EXECUTORS.md#concurrency-and-scheduler-load)).
+
 Register a matrix as independent jobs by repeating `--matrix`:
 
 ```sh

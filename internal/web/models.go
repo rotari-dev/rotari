@@ -44,21 +44,23 @@ type Run struct {
 }
 
 type Job struct {
-	ID                string    `json:"id"`
-	AttemptID         string    `json:"attempt_id,omitempty"`
-	Attempts          []Attempt `json:"attempts,omitempty"`
-	ArrayTaskID       *int      `json:"array_task_id,omitempty"`
-	ArrayFirst        int       `json:"array_first,omitempty"`
-	ArrayLast         int       `json:"array_last,omitempty"`
-	Name              string    `json:"name,omitempty"`
-	Stage             string    `json:"stage,omitempty"`
-	Command           []string  `json:"command"`
-	WorkingDirectory  string    `json:"working_directory,omitempty"`
-	Executor          string    `json:"executor,omitempty"`
-	ExecutorOptions   []string  `json:"executor_options,omitempty"`
-	LogMode           string    `json:"log_mode,omitempty"`
-	DependsOn         []string  `json:"depends_on,omitempty"`
-	DependsOnFinished []string  `json:"depends_on_finished,omitempty"`
+	ID          string    `json:"id"`
+	AttemptID   string    `json:"attempt_id,omitempty"`
+	Attempts    []Attempt `json:"attempts,omitempty"`
+	ArrayTaskID *int      `json:"array_task_id,omitempty"`
+	ArrayFirst  int       `json:"array_first,omitempty"`
+	ArrayLast   int       `json:"array_last,omitempty"`
+	// ArrayConcurrency is the array's limit on tasks running at once.
+	ArrayConcurrency  int      `json:"array_concurrency,omitempty"`
+	Name              string   `json:"name,omitempty"`
+	Stage             string   `json:"stage,omitempty"`
+	Command           []string `json:"command"`
+	WorkingDirectory  string   `json:"working_directory,omitempty"`
+	Executor          string   `json:"executor,omitempty"`
+	ExecutorOptions   []string `json:"executor_options,omitempty"`
+	LogMode           string   `json:"log_mode,omitempty"`
+	DependsOn         []string `json:"depends_on,omitempty"`
+	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
 	// Matrix places a matrix member in its group's grid.
 	Matrix          *Matrix          `json:"matrix,omitempty"`
 	Result          *model.JobResult `json:"result,omitempty"`

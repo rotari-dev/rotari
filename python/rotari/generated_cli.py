@@ -934,6 +934,17 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DURATION",
                 },
                 {
+                    "description": "replace the array's limit on tasks running at once",
+                    "environment": "ROTARI_CHANGE_ARRAY_CONCURRENCY",
+                    "name": "array-concurrency",
+                    "value_name": "N",
+                },
+                {
+                    "description": "remove the array's limit on tasks running at once",
+                    "environment": "ROTARI_CHANGE_CLEAR_ARRAY_CONCURRENCY",
+                    "name": "clear-array-concurrency",
+                },
+                {
                     "command_line_only": True,
                     "description": "mark the job with a status that result "
                     "filters of the next run read in place of its "
@@ -2199,6 +2210,13 @@ CLI_SCHEMA: dict[str, Any] = {
                     "environment": "ROTARI_ARRAY_RANGE",
                     "name": "array",
                     "value_name": "FIRST-LAST|TASK[,TASK...]",
+                },
+                {
+                    "description": "run at most N tasks of the array at once, on "
+                    "every executor; requires --array",
+                    "environment": "ROTARI_ADD_ARRAY_CONCURRENCY",
+                    "name": "array-concurrency",
+                    "value_name": "N",
                 },
                 {
                     "description": "expand a command into jobs from "
@@ -4501,6 +4519,20 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "array": False,
             "cli_default": True,
+            "description": "Default for rotari change --array-concurrency.",
+            "job": False,
+            "name": "ROTARI_CHANGE_ARRAY_CONCURRENCY",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari change --clear-array-concurrency.",
+            "job": False,
+            "name": "ROTARI_CHANGE_CLEAR_ARRAY_CONCURRENCY",
+        },
+        {
+            "array": False,
+            "cli_default": True,
             "description": "Default for rotari change --clear-status.",
             "job": False,
             "name": "ROTARI_CHANGE_CLEAR_STATUS",
@@ -4819,6 +4851,13 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari add --retry-max-delay.",
             "job": False,
             "name": "ROTARI_ADD_RETRY_MAX_DELAY",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari add --array-concurrency.",
+            "job": False,
+            "name": "ROTARI_ADD_ARRAY_CONCURRENCY",
         },
         {
             "array": False,

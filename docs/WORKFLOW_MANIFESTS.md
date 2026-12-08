@@ -84,6 +84,8 @@ jobs:
   JSON and TOML use the `environment` sequence field.
 - `array` accepts a range string, such as `array: "1-10"`, or a task list, such
   as `array: [1, 2, 4]`. JSON and TOML use the string form.
+- `array_concurrency` matches `add --array-concurrency`: the most tasks of the
+  array that run at once. It must be positive and requires `array`.
 - `executor_options` accepts a string sequence or an option-to-value mapping.
   For example, `--partition: gpu` becomes `--partition=gpu`. YAML export keeps
   this field as a sequence; JSON and TOML use the `executor_options` sequence

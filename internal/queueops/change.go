@@ -45,6 +45,10 @@ type Mutation struct {
 	RetryDelay    string
 	RetryBackoff  float64
 	RetryMaxDelay string
+	// ArrayConcurrency replaces the array's limit on tasks running at once
+	// when positive; ClearArrayConcurrency removes it.
+	ArrayConcurrency      int
+	ClearArrayConcurrency bool
 	// Status marks the job with a status in place of its recorded result's
 	// when set; ClearStatus removes the mark. See model.MarkResult.
 	Status      string
@@ -241,6 +245,12 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	}
 	if mutation.RetryMaxDelay != "" {
 		changed.RetryMaxDelay = mutation.RetryMaxDelay
+	}
+	if mutation.ArrayConcurrency > 0 || mutation.ClearArrayConcurrency {
+		if mutation.ArrayConcurrency > 0 && changed.Array == nil {
+			return fmt.Errorf("job %q is not an array job; --array-concurrency needs one", changed.ID)
+		}
+		changed.ArrayConcurrency = mutation.ArrayConcurrency
 	}
 	return nil
 }

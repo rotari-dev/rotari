@@ -66,6 +66,10 @@ func (lsf LSF) SubmitArray(runDir string, jobs []model.JobSpec, options []string
 	return submitLSFArrayWithPolicies(lsf.Store, lsf.Logf, runDir, jobs, options, lsf.SubmissionRetry, lsf.SubmissionSpacing, lsf.SubmissionInterval)
 }
 
+// SupportsArrayThrottle reports that LSF limits a native array's running
+// tasks with NAME[FIRST-LAST]%N.
+func (LSF) SupportsArrayThrottle() bool { return true }
+
 func (lsf LSF) Wait(runDir string, handle JobHandle) model.JobResult {
 	metadata := lsfJobMetadata{
 		Executor:  "lsf",
@@ -218,7 +222,7 @@ func submitLSFArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"bsub", "-J", fmt.Sprintf("rotari[%d-%d]", first, last)}
+	args := []string{"bsub", "-J", fmt.Sprintf("rotari[%d-%d]", first, last) + arrayThrottleSuffix(jobs)}
 	args = append(args, expandedOptions...)
 	if jobs[0].EnvMode == model.EnvModeNone {
 		args = append(args, "-env", "none")

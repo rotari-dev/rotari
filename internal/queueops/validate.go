@@ -79,6 +79,9 @@ func ValidateJobs(queue model.Queue) error {
 				return fmt.Errorf("job %q has invalid array: %w", command.ID, err)
 			}
 		}
+		if err := model.ValidateArrayConcurrency(command.Array, command.ArrayConcurrency); err != nil {
+			return fmt.Errorf("job %q: %w", command.ID, err)
+		}
 		jobIDs := []string{command.ID}
 		if command.Array != nil {
 			jobIDs = make([]string, 0, len(model.ArrayTaskIDs(command.Array)))

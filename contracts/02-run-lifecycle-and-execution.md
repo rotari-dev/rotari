@@ -291,6 +291,28 @@
   `TestPlanRunFromAnotherProjectAppliesTheSelectionToTheSource`, and
   through the binary by `TestRetryInAnotherProject` in
   [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go).
+- **RUN-20** `add --array-concurrency N` (manifest `array_concurrency`,
+  `change --array-concurrency` / `--clear-array-concurrency`) limits how many
+  tasks of one array run at once, on every executor, apart from the run's
+  `--local-concurrency` and `--<executor>-concurrency`, which still do not
+  count native scheduler arrays. It requires an array and a positive N. When
+  the executor can limit a native array (`executor.ArrayThrottler`: Slurm
+  `--array=...%N`, LSF `NAME[...]%N`), the tasks go to the scheduler as one
+  array with the limit; otherwise (local, SSH, SGE, PBS) they are submitted
+  one by one and the dispatcher's per-array gate holds each until the array
+  has room, without holding back other jobs. Tasks submitted on their own
+  while tasks of the same array are counted, such as retries, also go
+  through the gate, which counts a native task once its wrapper has written a
+  status; such a task can start just before the scheduler starts another
+  native task, so with retries the count may briefly exceed N. Implemented by
+  `lane.next` and `canSubmitArray` in
+  [internal/run/dispatch.go](../internal/run/dispatch.go); covered by
+  `TestArrayConcurrencyLimitsTasksSubmittedOneByOne`,
+  `TestArrayConcurrencyCountsStartedNativeTasksForRetries` in
+  [internal/run/array_concurrency_test.go](../internal/run/array_concurrency_test.go),
+  the executor argument tests, and through the binary by
+  `TestArrayConcurrencyLimitsRunningTasks` in
+  [conformance/02-lifecycle/array_concurrency_test.go](../conformance/02-lifecycle/array_concurrency_test.go).
 
 - A queue, a run's command snapshot, and an exported workflow hold the command
   layer only: each job's command, its own `--env` and `--working-directory`,

@@ -58,9 +58,16 @@ func (f pairMutationFixture) editArgs(t *testing.T, command string, flags []pair
 		if pairHasFlag(flags, "matrix-exclude") && !pairHasFlag(flags, "matrix") {
 			args = append(args, "--matrix", "SEED=4,6")
 		}
+		if pairHasFlag(flags, "array-concurrency") && !pairHasFlag(flags, "array") {
+			args = append(args, "--array", "4-6")
+		}
 		args = append(args, "--", "true")
 	case "change":
-		if !selector {
+		// --array-concurrency needs array jobs, so it selects the fixture's
+		// array rather than every job.
+		if !selector && pairHasFlag(flags, "array-concurrency") {
+			args = append(args, "--job-name", "array")
+		} else if !selector {
 			args = append(args, "--all")
 		}
 		if !modified {
@@ -116,7 +123,7 @@ func pairEditSample(t *testing.T, f pairMutationFixture, command string, flag pa
 		"artifact":   "results/pair-artifact.csv",
 		"depends-on": "ok", "depends-on-finished": "ok", "timeout": "17m", "retry": "2",
 		"retry-delay": "5s", "retry-backoff": "2", "retry-max-delay": "1m",
-		"array": "4-6", "set-job-name": "renamed-pair", "status": "failed",
+		"array": "4-6", "array-concurrency": "2", "set-job-name": "renamed-pair", "status": "failed",
 		"format": "json", "run-name": "pair-copy", "overwrite": "true", "partial-array": "false",
 		"filter-exit-code": "3", "filter-failure-kind": "error", "filter-failure-cause": "error", "filter-failed": "",
 		"filter-diagnosis": "CUDA/GPU memory exhausted", "filter-host": "*",
@@ -231,6 +238,7 @@ func assertPairEditOutcome(t *testing.T, command string, flags []pairFlag, r sup
 		"cannot be combined",
 		"depends on itself", "dependency cycle", "both depends_on and depends_on_finished",
 		"a new command or --set-job-name needs a single job",
+		"is not an array job; --array-concurrency needs one",
 		"invalid dependencies: duplicate job name:", "invalid dependencies: duplicate matrix name:",
 	} {
 		if strings.Contains(message, expected) {

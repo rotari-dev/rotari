@@ -531,3 +531,41 @@ func TestParseSlurmExitCode(t *testing.T) {
 		}
 	}
 }
+
+func TestSubmitSlurmArrayPassesArrayConcurrency(t *testing.T) {
+	binDir := t.TempDir()
+	argumentsPath := filepath.Join(t.TempDir(), "sbatch-throttled-array-args")
+	writeExecutable(t, binDir, "sbatch", fmt.Sprintf(`#!/bin/sh
+printf '%%s\n' "$@" > %q
+printf '54321;fake-host\n'
+`, argumentsPath))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	runDir := filepath.Join(t.TempDir(), "runs", "run-1")
+	for _, test := range []struct {
+		tasks []int
+		want  string
+	}{
+		{tasks: []int{0, 1, 2}, want: "--array=0-2%2\n"},
+		{tasks: []int{0, 2}, want: "--array=0,2%2\n"},
+	} {
+		jobs := make([]model.JobSpec, 0, len(test.tasks))
+		for _, task := range test.tasks {
+			task := task
+			jobs = append(jobs, model.JobSpec{ID: fmt.Sprintf("array-%d", task), ArrayGroup: "array", ArrayTaskID: &task, ArrayFirst: 0, ArrayLast: 2, ArrayConcurrency: 2, Command: []string{"true"}})
+		}
+		if _, err := submitSlurmArray(testStore(), testLogf, runDir, jobs, nil); err != nil {
+			t.Fatal(err)
+		}
+		arguments, err := os.ReadFile(argumentsPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(arguments), test.want) {
+			t.Fatalf("sbatch arguments = %q, want %q", arguments, test.want)
+		}
+	}
+	if !(Slurm{}).SupportsArrayThrottle() {
+		t.Fatal("Slurm must report that it limits native arrays")
+	}
+}

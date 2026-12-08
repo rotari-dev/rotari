@@ -45,6 +45,7 @@ func cmdAdd(args []string) int {
 	retryBackoffText := cliString(fs, "retry-backoff", "")
 	retryMaxDelay := cliString(fs, "retry-max-delay", "")
 	arrayRange := cliString(fs, "array", "")
+	arrayConcurrency := cliInt(fs, "array-concurrency", 0)
 	var matrixValues stringSliceFlag
 	cliValue(fs, &matrixValues, "matrix")
 	var matrixExclusionValues stringSliceFlag
@@ -67,6 +68,16 @@ func cmdAdd(args []string) int {
 			return 1
 		}
 		array = &parsed
+	}
+	if cliOptionSet(fs, "array-concurrency") {
+		if *arrayConcurrency < 1 {
+			printError("invalid --array-concurrency: must be 1 or more")
+			return 1
+		}
+		if array == nil {
+			printError("--array-concurrency requires --array")
+			return 1
+		}
 	}
 	matrix, err := parseAddMatrix(matrixValues, matrixExclusionValues)
 	if err != nil {
@@ -152,6 +163,7 @@ func cmdAdd(args []string) int {
 		commands[index].RetryDelay = *retryDelay
 		commands[index].RetryBackoff = retryBackoff
 		commands[index].RetryMaxDelay = *retryMaxDelay
+		commands[index].ArrayConcurrency = *arrayConcurrency
 	}
 	editor := guard.editor()
 	editor.Warn = func(message string) { printWarningf("%s", message) }

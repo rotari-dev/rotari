@@ -47,6 +47,8 @@ jobs:
     # array: "1-10"
     # array: "1,3,4"
     # Or list task IDs: array: [1, 3, 4]
+    # Run at most this many of the array's tasks at once.
+    # array_concurrency: 25
 
     # Cartesian expansion across dimensions.
     # matrix:
@@ -78,6 +80,7 @@ command = ["echo", "hello"]
 # working_directory = "./work"
 # environment = ["EPOCHS=20", "DATA_ROOT=./data"]
 # array = "1-10"
+# array_concurrency = 25
 # matrix = ["SEED=1,2,3", "MODEL=small,large"]
 `
 

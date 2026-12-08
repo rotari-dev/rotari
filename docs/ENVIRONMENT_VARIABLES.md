@@ -127,6 +127,8 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_CHANGE_RETRY_DELAY` | yes | no | no | Default for rotari change --retry-delay. |
 | `ROTARI_CHANGE_RETRY_BACKOFF` | yes | no | no | Default for rotari change --retry-backoff. |
 | `ROTARI_CHANGE_RETRY_MAX_DELAY` | yes | no | no | Default for rotari change --retry-max-delay. |
+| `ROTARI_CHANGE_ARRAY_CONCURRENCY` | yes | no | no | Default for rotari change --array-concurrency. |
+| `ROTARI_CHANGE_CLEAR_ARRAY_CONCURRENCY` | yes | no | no | Default for rotari change --clear-array-concurrency. |
 | `ROTARI_CHANGE_CLEAR_STATUS` | yes | no | no | Default for rotari change --clear-status. |
 | `ROTARI_EXPORT_FORMAT` | yes | no | no | Default for rotari export --format. |
 | `ROTARI_EXPORT_TEMPLATE` | yes | no | no | Default for rotari export --template. |
@@ -173,6 +175,7 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_ADD_RETRY_DELAY` | yes | no | no | Default for rotari add --retry-delay. |
 | `ROTARI_ADD_RETRY_BACKOFF` | yes | no | no | Default for rotari add --retry-backoff. |
 | `ROTARI_ADD_RETRY_MAX_DELAY` | yes | no | no | Default for rotari add --retry-max-delay. |
+| `ROTARI_ADD_ARRAY_CONCURRENCY` | yes | no | no | Default for rotari add --array-concurrency. |
 | `ROTARI_ADD_MATRIX` | yes | no | no | Default for rotari add --matrix. |
 | `ROTARI_COPY_FAILED` | yes | no | no | Default for rotari copy --failed. |
 | `ROTARI_COPY_UNFINISHED` | yes | no | no | Default for rotari copy --unfinished. |

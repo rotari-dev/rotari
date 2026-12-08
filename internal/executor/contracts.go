@@ -35,6 +35,15 @@ type SparseArraySupporter interface {
 	SupportsSparseArray() bool
 }
 
+// ArrayThrottler is an ArraySubmitter whose scheduler can limit how many
+// tasks of one native array run at once. SubmitArray then passes the tasks'
+// shared model.JobSpec.ArrayConcurrency to the scheduler. An executor
+// without it gets the tasks of a limited array one by one, and rotari
+// enforces the limit.
+type ArrayThrottler interface {
+	SupportsArrayThrottle() bool
+}
+
 type Suspender interface {
 	Suspend(jobDir string) error
 	Resume(jobDir string) error

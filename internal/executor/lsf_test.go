@@ -428,3 +428,33 @@ printf 'Job <123> is submitted to default queue.\n'
 		t.Fatalf("bsub arguments = %q, want %q", arguments, want)
 	}
 }
+
+func TestSubmitLSFArrayPassesArrayConcurrency(t *testing.T) {
+	binDir := t.TempDir()
+	argumentsPath := filepath.Join(t.TempDir(), "bsub-throttled-array-args")
+	writeExecutable(t, binDir, "bsub", fmt.Sprintf(`#!/bin/sh
+cat > /dev/null
+printf 'Job <123> is submitted to default queue.\n'
+printf '%%s\n' "$@" > %q
+`, argumentsPath))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	runDir := t.TempDir()
+	taskOne, taskTwo := 1, 2
+	jobs := []model.JobSpec{
+		{ID: "array-1", ArrayGroup: "array", ArrayTaskID: &taskOne, ArrayFirst: 1, ArrayLast: 2, ArrayConcurrency: 1, Command: []string{"true"}},
+		{ID: "array-2", ArrayGroup: "array", ArrayTaskID: &taskTwo, ArrayFirst: 1, ArrayLast: 2, ArrayConcurrency: 1, Command: []string{"true"}},
+	}
+	if _, err := submitLSFArray(testStore(), testLogf, runDir, jobs, nil); err != nil {
+		t.Fatal(err)
+	}
+	arguments, err := os.ReadFile(argumentsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(arguments), "-J\nrotari[1-2]%1\n") {
+		t.Fatalf("bsub arguments = %q, want the array limit after the range", arguments)
+	}
+	if !(LSF{}).SupportsArrayThrottle() {
+		t.Fatal("LSF must report that it limits native arrays")
+	}
+}

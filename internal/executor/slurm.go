@@ -70,6 +70,10 @@ func (slurm Slurm) SubmitArray(runDir string, jobs []model.JobSpec, options []st
 
 func (Slurm) SupportsSparseArray() bool { return true }
 
+// SupportsArrayThrottle reports that Slurm limits a native array's running
+// tasks with --array=...%N.
+func (Slurm) SupportsArrayThrottle() bool { return true }
+
 func (slurm Slurm) Wait(runDir string, handle JobHandle) model.JobResult {
 	metadata := slurmJobMetadata{
 		Executor:   "slurm",
@@ -264,6 +268,10 @@ func submitSlurmArrayWithPolicies(store state.Store, logf func(string, ...any), 
 }
 
 func slurmArrayOption(jobs []model.JobSpec, first, last int) string {
+	return slurmTaskList(jobs, first, last) + arrayThrottleSuffix(jobs)
+}
+
+func slurmTaskList(jobs []model.JobSpec, first, last int) string {
 	if completeTaskRange(jobs, first, last) {
 		return fmt.Sprintf("%d-%d", first, last)
 	}
@@ -272,6 +280,16 @@ func slurmArrayOption(jobs []model.JobSpec, first, last int) string {
 		tasks = append(tasks, strconv.Itoa(*job.ArrayTaskID))
 	}
 	return strings.Join(tasks, ",")
+}
+
+// arrayThrottleSuffix is the "%N" that Slurm and LSF append to an array's
+// index list to run at most N tasks at once, or "" for an array without a
+// limit.
+func arrayThrottleSuffix(jobs []model.JobSpec) string {
+	if len(jobs) == 0 || jobs[0].ArrayConcurrency <= 0 {
+		return ""
+	}
+	return "%" + strconv.Itoa(jobs[0].ArrayConcurrency)
 }
 
 func completeTaskRange(jobs []model.JobSpec, first, last int) bool {

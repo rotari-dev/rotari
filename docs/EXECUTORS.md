@@ -115,6 +115,14 @@ ready job is submitted immediately. rotari checks each job's own status file
 and spaces its `squeue`, `qstat`, `bjobs`, and accounting queries at least
 200ms apart, so waiting on many jobs does not flood the scheduler.
 
+A native scheduler array (Slurm, PBS, LSF) does not count against
+`--batch-concurrency`: the scheduler starts its tasks as resources allow. To
+run only some tasks of an array at a time, give the array its own limit with
+`add --array-concurrency N`; Slurm and LSF receive it as the array's `%N`. See
+[Array and matrix jobs](RUNNING.md#array-and-matrix-jobs). Do not put
+`--array` (or PBS/LSF `-J`) in executor options; rotari sets the array range
+itself and rejects them.
+
 ### Job timeouts
 
 `add --timeout` is enforced by rotari's job wrapper on the node that runs the

@@ -408,3 +408,29 @@ func compileFormatError(t *testing.T, format, input string) error {
 	_, err = Compile(manifest, func() string { return "job" })
 	return err
 }
+
+func TestArrayConcurrencyRoundTripsThroughManifests(t *testing.T) {
+	queue := compileFormatFixture(t, "yaml", "version: 1\njobs:\n  - name: gss\n    command: [./gss.sh]\n    array: \"0-149\"\n    array_concurrency: 25\n")
+	if len(queue.Commands) != 1 || queue.Commands[0].ArrayConcurrency != 25 {
+		t.Fatalf("compiled queue = %#v, want array_concurrency 25", queue.Commands)
+	}
+	manifest, err := FromQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Jobs[0].ArrayConcurrency != 25 {
+		t.Fatalf("exported job = %#v, want array_concurrency 25", manifest.Jobs[0])
+	}
+	for _, input := range []string{
+		"version: 1\njobs:\n  - name: merge\n    command: [./merge.sh]\n    array_concurrency: 2\n",
+		"version: 1\njobs:\n  - name: gss\n    command: [./gss.sh]\n    array: \"0-3\"\n    array_concurrency: -1\n",
+	} {
+		decoded, err := Decode(strings.NewReader(input), "yaml")
+		if err == nil {
+			_, err = Compile(decoded, func() string { return "id" })
+		}
+		if err == nil || !strings.Contains(err.Error(), "array_concurrency") {
+			t.Fatalf("manifest %q error = %v, want an array_concurrency refusal", input, err)
+		}
+	}
+}
