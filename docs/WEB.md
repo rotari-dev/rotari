@@ -125,6 +125,14 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   `rotari run` executes. **Recover…** on an interrupted run does what
   `rotari unlock` does; see
   [Operations](OPERATIONS.md#shared-filesystem-use).
+- **Job control on a running run:** select jobs on the run page to cancel,
+  suspend, or resume them, or to resubmit them. **Resubmit selected**, or a
+  job row's **Resubmit** button, opens a dialog. It lists which jobs will be
+  resubmitted and which are skipped, and why. It also takes executor options
+  (one per line) and has a **Stop running jobs first** checkbox, which
+  changes the button to **Stop and resubmit**. It does what
+  [`rotari resubmit`](RECOVERING.md#resubmit-jobs-of-the-active-run) does,
+  and needs a server started with job control.
 - **Files:** [artifacts](#artifacts), [tables](#viewing-tables), and
   [your editor](#opening-files-in-your-editor).
 - **Config:** see [Configuration](CONFIGURATION.md).

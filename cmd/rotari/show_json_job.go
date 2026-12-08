@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -26,6 +27,9 @@ type showJSONJob struct {
 	// Attempts lists the job's attempts in this run, oldest first, each
 	// with its own hosts and times.
 	Attempts []showJSONAttempt `json:"attempts,omitempty"`
+	// ResubmitExecutorOptions are the executor options resubmit requests
+	// added to the job's later attempts in this run.
+	ResubmitExecutorOptions []string `json:"resubmit_executor_options,omitempty"`
 }
 
 // showJSONAttempt is one attempt of a job, as jobstatus.ListAttempts reads
@@ -158,6 +162,10 @@ func selectRunJSONJobs(queue model.Queue, jobID string) []model.JobSpec {
 
 func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[string]*model.JobOrigin, files state.RunSnapshot, attemptID string) ([]showJSONJob, error) {
 	results := jobstatus.RecordedResults(files)
+	resubmitOptions, err := jsonStore().LoadResubmitOptions(runDir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read resubmit options: %w", err)
+	}
 	entries := make([]showJSONJob, 0, len(selected))
 	for _, spec := range selected {
 		latestAttemptID, jobDir, err := state.LatestAttempt(runDir, spec.ID)
@@ -181,6 +189,7 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 			item.Result = &result
 		}
 		item.Attempts = showJSONAttempts(runDir, spec)
+		item.ResubmitExecutorOptions = resubmitOptions[spec.ID]
 		entries = append(entries, item)
 	}
 	return entries, nil

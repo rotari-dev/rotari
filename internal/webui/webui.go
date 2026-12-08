@@ -131,6 +131,31 @@ type webJobControlRequest struct {
 	JobIDs    []string `json:"job_ids,omitempty"`
 }
 
+type webResubmitRequest struct {
+	QueueName       string   `json:"project_name"`
+	RunID           string   `json:"run_id"`
+	JobIDs          []string `json:"job_ids"`
+	Cancel          bool     `json:"cancel,omitempty"`
+	ExecutorOptions []string `json:"executor_options,omitempty"`
+}
+
+// webExecutorOptionLimit caps one executor option a Web request may add.
+const webExecutorOptionLimit = 1024
+
+// checkWebExecutorOptions refuses executor options with control characters
+// or an excessive length, which no scheduler option needs.
+func checkWebExecutorOptions(options []string) error {
+	for _, option := range options {
+		if len(option) > webExecutorOptionLimit {
+			return fmt.Errorf("executor option is longer than %d bytes", webExecutorOptionLimit)
+		}
+		if strings.ContainsFunc(option, func(r rune) bool { return r < 0x20 || r == 0x7f || r >= 0x80 && r < 0xa0 }) {
+			return fmt.Errorf("executor option %q has a control character", option)
+		}
+	}
+	return nil
+}
+
 type webCancelRunRequest struct {
 	QueueName string `json:"project_name"`
 	RunID     string `json:"run_id"`
@@ -1090,6 +1115,38 @@ func (s site) baseHandler() http.Handler {
 			return
 		}
 		writeWebJSON(writer, map[string]string{"message": message})
+	})
+	mux.HandleFunc("/api/resubmit", func(writer http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPost {
+			methodNotAllowed(writer)
+			return
+		}
+		if !allowControl {
+			forbiddenReadOnly(writer)
+			return
+		}
+		var resubmit webResubmitRequest
+		if err := json.NewDecoder(request.Body).Decode(&resubmit); err != nil {
+			writeWebError(writer, err)
+			return
+		}
+		jobIDs, err := webJobIDs("", resubmit.JobIDs)
+		if err == nil && (!stateinternal.IsValidPathElement(resubmit.QueueName) || !stateinternal.IsValidPathElement(resubmit.RunID)) {
+			err = fmt.Errorf("project_name and run_id are required")
+		}
+		if err == nil {
+			err = checkWebExecutorOptions(resubmit.ExecutorOptions)
+		}
+		if err != nil {
+			writeWebError(writer, err)
+			return
+		}
+		message, targets, err := s.Controller.Resubmit(baseDir, resubmit.QueueName, resubmit.RunID, jobIDs, resubmit.Cancel, resubmit.ExecutorOptions, jobcontrol.CancelFromWeb)
+		if err != nil {
+			writeWebJSONStatus(writer, http.StatusBadRequest, map[string]any{"error": err.Error(), "message": message, "targets": targets})
+			return
+		}
+		writeWebJSON(writer, map[string]any{"message": message, "targets": targets})
 	})
 	mux.HandleFunc("/api/suspend-job", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
@@ -2211,6 +2268,13 @@ func formatWebQueueDisplayTimes(state *webprojection.QueueState) {
 
 func writeWebJSON(writer http.ResponseWriter, value any) {
 	writer.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(writer).Encode(value)
+}
+
+// writeWebJSONStatus writes value as JSON with status.
+func writeWebJSONStatus(writer http.ResponseWriter, status int, value any) {
+	writer.Header().Set("Content-Type", "application/json")
+	writer.WriteHeader(status)
 	_ = json.NewEncoder(writer).Encode(value)
 }
 

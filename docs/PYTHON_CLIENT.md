@@ -134,14 +134,19 @@ project.suspend(train)                 # or train.suspend(): running job
 project.suspend([train, evaluate])
 project.resume(train)                  # or train.resume(): suspended job
 project.resume([train, evaluate])
+project.resubmit(train)                # or train.resubmit(): failed or cancelled job
+project.resubmit(train, cancel=True, executor_options=["--exclude=gpu12"])
 ```
 
 Control methods return `CommandResult`. A job ID string can be passed instead
 of `Job`; a job without an ID cannot be selected. A job list must refer to
 the same active run and project. Mixed runs and jobs, multiple run targets,
 and cross-project objects are not accepted. `wait=True` applies only when
-cancelling a whole run, not a job. `suspend()` and `resume()` select jobs, not
-whole runs. `cancel()` without a target needs a project-bound `Rotari` client.
+cancelling a whole run, not a job. `suspend()`, `resume()`, and `resubmit()`
+select jobs, not whole runs. `resubmit()` runs the jobs again in the same
+active run, as
+[`rotari resubmit`](RECOVERING.md#resubmit-jobs-of-the-active-run) does, and
+raises `RotariError` when nothing was resubmitted. `cancel()` without a target needs a project-bound `Rotari` client.
 
 The Python client intentionally does not port every CLI command. Searching
 for jobs or runs by name or command, listing a project's runs or a run's

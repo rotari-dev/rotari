@@ -247,6 +247,101 @@
           "value_name": "NAME"
         },
         {
+          "name": "cancel"
+        },
+        {
+          "name": "executor-option",
+          "value_name": "OPTION"
+        },
+        {
+          "name": "yes"
+        },
+        {
+          "name": "filter-state",
+          "value_name": "STATE",
+          "values": [
+            "running",
+            "pending",
+            "finished"
+          ]
+        },
+        {
+          "name": "filter-host",
+          "value_name": "PATTERN"
+        },
+        {
+          "name": "filter-started-after",
+          "value_name": "TIME"
+        },
+        {
+          "name": "filter-started-before",
+          "value_name": "TIME"
+        },
+        {
+          "name": "filter-longer-than",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "filter-shorter-than",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "filter-command",
+          "value_name": "RE"
+        },
+        {
+          "name": "filter-stage",
+          "value_name": "NAME"
+        },
+        {
+          "name": "filter-not-stage",
+          "value_name": "NAME"
+        },
+        {
+          "name": "filter-matrix",
+          "value_name": "NAME"
+        },
+        {
+          "name": "filter-not-matrix",
+          "value_name": "NAME"
+        }
+      ],
+      "name": "resubmit"
+    },
+    {
+      "flags": [
+        {
+          "name": "config",
+          "value_name": "FILE"
+        },
+        {
+          "name": "basedir",
+          "short": "b",
+          "value_name": "DIR"
+        },
+        {
+          "name": "project-name",
+          "short": "p",
+          "value_name": "NAME"
+        },
+        {
+          "name": "job-id",
+          "short": "j",
+          "value_name": "ID"
+        },
+        {
+          "name": "job-name",
+          "value_name": "NAME"
+        },
+        {
+          "name": "stage",
+          "value_name": "STAGE"
+        },
+        {
+          "name": "matrix",
+          "value_name": "NAME"
+        },
+        {
           "name": "yes"
         },
         {

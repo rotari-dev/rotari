@@ -2,6 +2,7 @@ package run
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,9 @@ type DispatchOptions struct {
 	Settings          executor.RunSettingsMap
 	ResolveExecutor   func(name string) (executor.JobExecutor, bool)
 	Callbacks         BatchLaneCallbacks
+	// ExtraExecutorOptions returns options appended to a job's effective
+	// executor options, such as those resubmit requests added. Optional.
+	ExtraExecutorOptions func(jobID string) []string
 }
 
 // BatchLaneCallbacks lets scheduler lanes check and record cancellation of
@@ -405,6 +409,14 @@ func (dispatcher *Dispatcher) canSubmitArray(selected *lane, tasks []model.JobSp
 	if _, ok := selected.executor.(executor.ArraySubmitter); !ok {
 		return false
 	}
+	// A native array takes one set of options, so tasks a resubmit gave
+	// options of their own go one by one.
+	options := dispatcher.jobOptions(selected, tasks[0])
+	for _, task := range tasks[1:] {
+		if !slices.Equal(dispatcher.jobOptions(selected, task), options) {
+			return false
+		}
+	}
 	// A limited array goes to the scheduler as one array only when the
 	// scheduler can enforce the limit; otherwise its tasks are submitted one
 	// by one through the lane, which enforces it.
@@ -424,13 +436,23 @@ func (dispatcher *Dispatcher) canSubmitArray(selected *lane, tasks []model.JobSp
 }
 
 func (dispatcher *Dispatcher) jobOptions(selected *lane, job model.JobSpec) []string {
+	options := dispatcher.queue.DefaultExecutorOptions
 	if len(job.ExecutorOptions) > 0 {
-		return job.ExecutorOptions
+		options = job.ExecutorOptions
+	} else if len(selected.options) > 0 {
+		options = selected.options
 	}
-	if len(selected.options) > 0 {
-		return selected.options
+	if dispatcher.options.ExtraExecutorOptions != nil {
+		if extra := dispatcher.options.ExtraExecutorOptions(job.ID); len(extra) > 0 {
+			return append(append([]string(nil), options...), extra...)
+		}
 	}
-	return dispatcher.queue.DefaultExecutorOptions
+	return options
+}
+
+// DefaultExecutor is the executor of jobs that name none.
+func (dispatcher *Dispatcher) DefaultExecutor() string {
+	return dispatcher.defaultExecutor
 }
 
 // runArray submits tasks as one native array. Like before, an array does not

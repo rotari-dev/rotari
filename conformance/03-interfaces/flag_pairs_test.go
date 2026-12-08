@@ -28,6 +28,7 @@ var pairInventory = map[string]struct {
 	"cancel":        {20, "65aeaf4b54d48db3"},
 	"suspend":       {19, "4b2e628041f2b2eb"},
 	"resume":        {19, "4b2e628041f2b2eb"},
+	"resubmit":      {21, "d1211604fe729a10"},
 	"delete":        {8, "a85d5ef2735f5ffd"},
 	"basedirs":      {1, "9c7ab83027410026"},
 	"projects":      {2, "264d74c73d80792f"},

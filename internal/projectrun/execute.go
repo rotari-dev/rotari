@@ -177,8 +177,25 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 		meta, err := state.LoadMeta(paths.MetaFile)
 		return err == nil && meta.Phase == "cancelling"
 	}
-	dispatcher := run.NewDispatcher(runDir, queue, run.DispatchOptions{
-		LocalConcurrency: options.LocalConcurrency, BatchMaxActive: options.BatchMaxActive,
+	// Resubmit requests reach the engine through the service; the job's
+	// executor decides whether extra executor options can apply.
+	var dispatcher *run.Dispatcher
+	jobsByID := make(map[string]model.JobSpec, len(jobs))
+	for _, job := range jobs {
+		jobsByID[job.ID] = job
+	}
+	resubmits, err := runner.startResubmits(runDir, func(jobID string) string {
+		if name := jobsByID[jobID].Executor; name != "" {
+			return name
+		}
+		return dispatcher.DefaultExecutor()
+	})
+	if err != nil {
+		return 1, err
+	}
+	dispatcher = run.NewDispatcher(runDir, queue, run.DispatchOptions{
+		ExtraExecutorOptions: resubmits.extraOptions,
+		LocalConcurrency:     options.LocalConcurrency, BatchMaxActive: options.BatchMaxActive,
 		RequestedExecutor: options.Executor, ExecutorOptions: options.ExecutorOptions,
 		Settings: options.Settings, ResolveExecutor: runner.Executors.Lookup,
 		Callbacks: run.BatchLaneCallbacks{
@@ -240,7 +257,10 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 			}
 			return runner.decideRetry(runDir, job, result, jobfilter.RetryRuleFor(job, options.RetryOn, options.NoRetryOn))
 		},
-		Stopped: cancelling,
+		Stopped:      cancelling,
+		Resubmits:    resubmits.requests,
+		Resubmitting: resubmits.resubmitting,
+		StopEnded:    resubmits.stopEnded,
 		Progress: func(result model.JobResult, completed, total, succeeded, failed int) {
 			if observer.Progress != nil {
 				observer.Progress(result, completed, total, succeeded, failed)
@@ -269,6 +289,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 			return result
 		},
 	})
+	resubmits.close(runID)
 	run.FinalizePendingResults(pending, finalResults)
 
 	// A cancellation of the whole run marks the project cancelling; one of

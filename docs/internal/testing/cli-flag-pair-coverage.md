@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 9,330 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 9,540 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -210,14 +210,15 @@ only robustness/order coverage; they do not claim a semantic ignore oracle.
 
 ## Deferred command adapters
 
-Every pair is inventoried, and twenty-eight of the thirty commands with
-at least two advertised flags have adapters; only `bug-report`'s and
-`tableview`'s pairs are deferred.
+Every pair is inventoried, and twenty-eight of the thirty-one commands with
+at least two advertised flags have adapters; only `bug-report`'s,
+`tableview`'s, and `resubmit`'s pairs are deferred.
 
 | Commands | Pairs | Required next work |
 | --- | ---: | --- |
 | `bug-report` | 36 | An adapter that normalizes the collection time, the basedir clock probe, and the host's scheduler commands before comparing the two orders |
 | `tableview` | 6 | An adapter that starts the server on a temporary file in each order of `--host`, `--port`, and `--auth-token` and compares the pages it serves, and checks that each of them paired with `--static-dir` is refused the same way in both orders |
+| `resubmit` | 210 | An adapter on the job-control fixture's live run that resets each selected job to a final failure (or keeps it running for `--cancel`) before every invocation, and compares the jobs each order resubmitted and the options their next attempts received |
 | `schema`, `completion`, `guide`, `version`, `env`, `init` | 0 | Fewer than two advertised flags; subcommand/positional coverage is separate |
 
 The 8,527 executed pairs consist of 1,428 read-only, 42 file-output, 179

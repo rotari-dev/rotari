@@ -34,6 +34,30 @@ type EngineOptions struct {
 	FinalResult func(job model.JobSpec, result model.JobResult) model.JobResult
 	// After runs f after d; it defaults to time.AfterFunc.
 	After func(d time.Duration, f func())
+	// Resubmits delivers resubmit requests: each runs selected jobs of the
+	// run again, as new attempts that do not use their retry limit. A
+	// request is answered on its Reply channel once the engine has decided
+	// what to do with each job. Optional.
+	Resubmits <-chan ResubmitRequest
+	// Resubmitting is called for each job a request accepts, with the
+	// model.Resubmit* action, before its next attempt is assigned, so the
+	// caller can record the request's executor options. Optional.
+	Resubmitting func(jobID, action string, request ResubmitRequest)
+	// StopEnded is called when an attempt a request asked to stop has
+	// ended: resubmitted reports whether the job runs again, which it does
+	// unless the attempt succeeded before the stop. Optional.
+	StopEnded func(job model.JobSpec, result model.JobResult, resubmitted bool)
+}
+
+// ResubmitRequest asks ExecuteJobs to run jobs again within the run.
+type ResubmitRequest struct {
+	JobIDs []string
+	// Cancel lets the request take running or pending jobs: they run again
+	// once their current attempt ends, which the caller then stops.
+	Cancel bool
+	// ExecutorOptions are carried for the Resubmitting hook.
+	ExecutorOptions []string
+	Reply           chan<- []model.ResubmitTarget
 }
 
 // cancelledBeforeStart is the result of a job the run never started because
@@ -75,6 +99,16 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		}
 	}
 	attempts := make(map[string]int, len(pending))
+	// resubmitted counts the attempts of each job that resubmit requests
+	// started, which do not use its retry limit.
+	resubmitted := make(map[string]int, len(pending))
+	// inFlight holds jobs with an attempt started and not ended.
+	inFlight := make(map[string]bool, len(pending))
+	// stopping holds jobs a request asked to resubmit once the stop of their
+	// current attempt ends it; rerun holds jobs to run again after their
+	// current attempt, because a job they depend on was reopened.
+	stopping := make(map[string]bool)
+	rerun := make(map[string]bool)
 	waiting := append([]model.JobSpec(nil), pending...)
 	events := make(chan engineEvent)
 	running, delayed := 0, 0
@@ -158,6 +192,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 					}
 					attempts[job.ID]++
 					running++
+					inFlight[job.ID] = true
 					ready = append(ready, attempt)
 				default:
 					next = append(next, job)
@@ -173,9 +208,119 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		}
 	}
 
+	isWaiting := func(id string) bool {
+		for _, job := range waiting {
+			if job.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	// dependents returns the jobs of the run that depend on id, directly or
+	// through other dependents, by either kind of dependency.
+	dependents := func(id string) []string {
+		names := make(map[string]string, len(jobsByName))
+		for name, job := range jobsByName {
+			names[name] = job.ID
+		}
+		found := map[string]bool{id: true}
+		queue := []string{id}
+		var order []string
+		for len(queue) > 0 {
+			current := queue[0]
+			queue = queue[1:]
+			for _, job := range pending {
+				if found[job.ID] {
+					continue
+				}
+				for _, dependency := range append(append([]string(nil), job.DependsOn...), job.DependsOnFinished...) {
+					if names[dependency] == current {
+						found[job.ID] = true
+						queue = append(queue, job.ID)
+						order = append(order, job.ID)
+						break
+					}
+				}
+			}
+		}
+		return order
+	}
+	// reopen makes a job with a final result run again: it waits for its
+	// dependencies as any job does, and every job depending on it waits for
+	// its new result, running again if it had already run.
+	reopen := func(job model.JobSpec) {
+		delete(final, job.ID)
+		resubmitted[job.ID]++
+		if !isWaiting(job.ID) {
+			waiting = append(waiting, job)
+		}
+		for _, id := range dependents(job.ID) {
+			switch {
+			case final[id]:
+				delete(final, id)
+				resubmitted[id]++
+				if !isWaiting(id) {
+					waiting = append(waiting, jobsByID[id])
+				}
+			case inFlight[id]:
+				rerun[id] = true
+			}
+		}
+	}
+	// resubmit decides a request's effect on each job; see ResubmitRequest.
+	resubmit := func(request ResubmitRequest) []model.ResubmitTarget {
+		targets := make([]model.ResubmitTarget, 0, len(request.JobIDs))
+		skip := func(id, reason string) {
+			targets = append(targets, model.ResubmitTarget{JobID: id, Action: model.ResubmitSkipped, Reason: reason})
+		}
+		accept := func(id, action string) {
+			targets = append(targets, model.ResubmitTarget{JobID: id, Action: action})
+			if options.Resubmitting != nil {
+				options.Resubmitting(id, action, request)
+			}
+		}
+		for _, id := range request.JobIDs {
+			job, executes := jobsByID[id]
+			switch {
+			case !executes && final[id]:
+				skip(id, "it carries its result from an earlier run")
+			case !executes:
+				skip(id, "it is not a job of this run")
+			case stopped():
+				skip(id, "the run is being cancelled")
+			case stopping[id]:
+				skip(id, "an earlier request is already resubmitting it")
+			case final[id] && results[id].ExitCode == 0:
+				skip(id, "it succeeded")
+			case final[id] && model.IsBlockedResult(results[id]):
+				skip(id, "it is blocked by a failed dependency; resubmit that job instead")
+			case final[id]:
+				accept(id, model.ResubmitReopened)
+				reopen(job)
+			case !request.Cancel && inFlight[id]:
+				skip(id, "it is running; add --cancel to stop and resubmit it")
+			case !request.Cancel:
+				skip(id, "it has not started its next attempt; add --cancel to give it the new options")
+			case inFlight[id]:
+				stopping[id] = true
+				accept(id, model.ResubmitStopping)
+			default:
+				accept(id, model.ResubmitWaiting)
+			}
+		}
+		return targets
+	}
+
 	schedule()
 	for running > 0 || delayed > 0 {
-		event := <-events
+		var event engineEvent
+		select {
+		case event = <-events:
+		case request := <-options.Resubmits:
+			request.Reply <- resubmit(request)
+			schedule()
+			continue
+		}
 		if event.retry != nil {
 			delayed--
 			if stopped() {
@@ -190,7 +335,33 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		result := event.result
 		job := jobsByID[result.ID]
 		results[job.ID] = result
-		used := attempts[job.ID]
+		delete(inFlight, job.ID)
+		if stopping[job.ID] {
+			delete(stopping, job.ID)
+			again := result.ExitCode != 0 && !stopped()
+			if options.StopEnded != nil {
+				options.StopEnded(job, result, again)
+			}
+			if again {
+				resubmitted[job.ID]++
+				delete(rerun, job.ID)
+				waiting = append(waiting, job)
+				schedule()
+				continue
+			}
+		}
+		if rerun[job.ID] {
+			// A job it depends on was reopened while this attempt ran: run
+			// again after that job's new result, without using a retry.
+			delete(rerun, job.ID)
+			if !stopped() {
+				resubmitted[job.ID]++
+				waiting = append(waiting, job)
+				schedule()
+				continue
+			}
+		}
+		used := attempts[job.ID] - resubmitted[job.ID]
 		limit := job.RetryLimit(options.RunRetry)
 		retrying := result.ExitCode != 0 && (limit < 0 || used <= limit) && !stopped()
 		if retrying && options.ShouldRetry != nil {

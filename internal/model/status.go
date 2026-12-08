@@ -11,6 +11,9 @@ const (
 	StatusFailed     = "failed"
 	StatusCancelled  = "cancelled"
 	StatusUnfinished = "unfinished"
+	// StatusResubmitted names an attempt that a resubmit request stopped:
+	// its job ran again in the same run, so the attempt is history only.
+	StatusResubmitted = "resubmitted"
 )
 
 // Errors that MarkResult records on a result marked failed or cancelled. The

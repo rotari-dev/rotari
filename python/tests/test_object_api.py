@@ -187,6 +187,12 @@ def test_control_run_jobs_and_object_shortcuts():
         (lambda: job.suspend(), "suspend", ["job-1"]),
         (lambda: client.suspend([job, other]), "suspend", ["job-1", "job-2"]),
         (lambda: job.resume(), "resume", ["job-1"]),
+        (lambda: job.resubmit(), "resubmit", ["job-1"]),
+        (
+            lambda: client.resubmit([job, other], cancel=True),
+            "resubmit",
+            ["--cancel", "job-1", "job-2"],
+        ),
         (lambda: client.resume([job, other]), "resume", ["job-1", "job-2"]),
         (lambda: run.note("why"), "note", ["run-1", "why"]),
         (
@@ -208,6 +214,13 @@ def test_control_run_jobs_and_object_shortcuts():
     with patch("subprocess.run", return_value=response("ok")) as invoke:
         client.suspend(stage="train", yes=True)
     assert invoke.call_args.args[0][-3:] == ["--stage", "train", "--yes"]
+    with patch("subprocess.run", return_value=response("ok")) as invoke:
+        client.resubmit(job, executor_options=["--exclude=node12"])
+    assert invoke.call_args.args[0][-3:] == [
+        "--executor-option",
+        "--exclude=node12",
+        "job-1",
+    ]
 
 
 def test_invalid_targets_never_invoke_cli():
@@ -234,6 +247,8 @@ def test_invalid_targets_never_invoke_cli():
         (ValueError, lambda: client.cancel(missing)),
         (ValueError, lambda: client.cancel([])),
         (ValueError, lambda: client.suspend()),
+        (ValueError, lambda: client.resubmit()),
+        (ValueError, lambda: client.resubmit(cast(Any, run))),
         (TypeError, lambda: client.suspend(cast(Any, [job, run]))),
         (TypeError, lambda: client.resume(cast(Any, [run, job]))),
         (ValueError, lambda: client.resume(cast(Any, run))),
@@ -255,7 +270,13 @@ def test_invalid_targets_never_invoke_cli():
 
 
 def test_signatures_expose_target_and_cli_flags():
-    for method in (Rotari.cancel, Rotari.suspend, Rotari.resume, Rotari.show):
+    for method in (
+        Rotari.cancel,
+        Rotari.resubmit,
+        Rotari.suspend,
+        Rotari.resume,
+        Rotari.show,
+    ):
         assert "target" in inspect.signature(method).parameters
     assert "run" in inspect.signature(Rotari.show).parameters
     assert "basedirs" not in inspect.signature(Rotari.show).parameters

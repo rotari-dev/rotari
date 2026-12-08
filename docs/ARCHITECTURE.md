@@ -184,6 +184,13 @@ flowchart LR
 - **Jobs and wrappers.** Local jobs are child processes of the supervisor.
   Scheduler jobs run elsewhere through a generated wrapper script that writes
   the attempt's `status.json`, which the supervisor polls.
+  `rotari resubmit` and `/api/resubmit` reach the running engine through
+  files: `jobcontrol.Controller.Resubmit` writes a request under the run's
+  `resubmit/requests/`, the run's resubmit service
+  ([internal/projectrun/resubmit.go](../internal/projectrun/resubmit.go))
+  hands it to the engine (`run.EngineOptions.Resubmits`), which decides per
+  job, and writes the answer under `resubmit/responses/` and a line in
+  `resubmits.jsonl`.
 
 ### Sync and async runs
 

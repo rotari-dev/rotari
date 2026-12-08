@@ -1068,7 +1068,8 @@ the request, on the host that owns the run.
 - **CAN-4** Cancelling one job (`rotari cancel JOB_ID`, or the Web UI's
   cancel-job) stops only that job. The rest of the run keeps running and
   finishes normally, and the run's `--retry` does not start the cancelled job
-  again. `TestCLIFlagPairCancel` also checks selected matrix and array jobs.
+  again: a cancel is final unless the job is resubmitted (CAN-10).
+  `TestCLIFlagPairCancel` also checks selected matrix and array jobs.
 - **CAN-5** A job that a cancel stopped, whether the whole run's or its own,
   records a cancelled result: its error is `cancelled`, keeping an earlier
   error in parentheses. `--filter-failure-kind cancelled` selects it, and
@@ -1140,6 +1141,59 @@ the request, on the host that owns the run.
 Whole-run and job cancel go through `jobcontrol.Controller`
 ([internal/jobcontrol/jobcontrol.go](../internal/jobcontrol/jobcontrol.go)).
 Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle/cancel_test.go).
+
+### Resubmitting jobs of the active run
+
+- **CAN-10** `rotari resubmit JOB_ID ...` (and the Web UI's Resubmit, through
+  `/api/resubmit`) runs selected jobs of the project's active run again as
+  new attempts in the same run. A job whose result is final and failed,
+  including a cancelled one, is reopened: its jobs blocked by it wait for
+  its new result instead of staying blocked, and the run's status and exit
+  code follow the new results. A resubmitted attempt does not use up a
+  retry: the job keeps its full `--retry` for its later attempts. Array job
+  IDs stand for their tasks, and attempt IDs of the run for their jobs.
+  Decided by the engine's `resubmit` in
+  [internal/run/engine.go](../internal/run/engine.go); covered by
+  `TestResubmitUnblocksTheDependentsOfAFailedJob` and
+  `TestResubmitStopsAndRerunsARunningJob`.
+- **CAN-11** A selected job that is running or has not started is skipped
+  unless `--cancel` (the dialog's "Stop running jobs first") is given; with
+  it, a running job is stopped and then runs again, and its stopped attempt
+  reads as `resubmitted`, not `cancelled`, in `show`, `jobs`, and the Web
+  UI; one that succeeds before the stop keeps its success. A job that
+  succeeded, a job blocked by a failed dependency, and a job carried from
+  an earlier run are skipped, each with its reason. A request that
+  resubmitted nothing exits 1. Covered by
+  `TestResubmitStopsAndRerunsARunningJob` and
+  `TestResubmitUnblocksTheDependentsOfAFailedJob`.
+- **CAN-12** `--executor-option` (repeated) is appended to the job's own
+  executor options for its later attempts in this run only: the queue and
+  the run's job definitions keep the job's own, which `retry` starts from,
+  and the output names the `rotari change` command that keeps them. The
+  added options are kept in the run's `resubmit-options.json` and shown as
+  `Resubmit options:` by `show JOB`, `resubmit_executor_options` in
+  `show --json` and the Web API, and in the run page's options column. A
+  job on the local executor is skipped when options are given. Tasks with
+  different effective options are never submitted in one native array.
+  Covered by `TestResubmitOptionsApplyToLaterAttemptsInTheRun` and
+  `TestResubmitOptionsKeepTasksOutOfASharedNativeArray`.
+- **CAN-13** `resubmit` acts only on the active run, and never starts a
+  run. Without one, or when the run ends before it answers, it fails, naming
+  the `rotari retry` command (and `rotari change` for the options) that does
+  the same after the run; the Web API answers the same error. Implemented by
+  `jobcontrol.Controller.Resubmit` in
+  [internal/jobcontrol/resubmit.go](../internal/jobcontrol/resubmit.go) and
+  the run's resubmit service in
+  [internal/projectrun/resubmit.go](../internal/projectrun/resubmit.go),
+  which refuses requests left when the run ends; covered by
+  `TestResubmitNeedsTheActiveRun`.
+- **CAN-14** Every resubmit request the run handles is appended as one JSON
+  line to the run's `resubmits.jsonl`: when, its request ID and source
+  (`cli` or `web`), the IDs it requested, `cancel`, its executor options,
+  what it did to each job with the reason for each skip, and its error. A
+  stop it asked for adds a line, with `stop`, once the stopped attempt has
+  ended. Covered by `TestResubmitStopsAndRerunsARunningJob` and
+  `TestResubmitOptionsApplyToLaterAttemptsInTheRun`.
 
 ## Validation and readiness
 

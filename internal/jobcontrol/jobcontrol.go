@@ -437,6 +437,9 @@ func (controller Controller) cancelSubmitted(runDir, jobDir, jobID string) (bool
 const (
 	StateRunning = "running"
 	StatePending = "pending"
+	// StateFinished is a job whose latest attempt has ended; only resubmit
+	// selects such jobs.
+	StateFinished = "finished"
 )
 
 // States are the job states each operation acts on: cancel reaches pending
@@ -445,6 +448,9 @@ var States = map[string][]string{
 	"cancel":  {StateRunning, StatePending},
 	"suspend": {StateRunning},
 	"resume":  {StateRunning},
+	// resubmit reaches finished jobs too: cancelled and failed ones run
+	// again, and running or pending ones only with --cancel.
+	"resubmit": {StateRunning, StatePending, StateFinished},
 }
 
 // Selection chooses unfinished jobs of a run by job name or by filters. Names
@@ -526,11 +532,13 @@ func (controller Controller) selectJobs(runDir string, selection Selection, now 
 			if err != nil {
 				return nil, err
 			}
-			if controller.jobFinished(jobDir) {
-				continue
-			}
 			jobState := StatePending
-			if _, err := controller.Executors.Owner(controller.Store, jobDir); err == nil {
+			if controller.jobFinished(jobDir) {
+				if !slices.Contains(selection.States, StateFinished) {
+					continue
+				}
+				jobState = StateFinished
+			} else if _, err := controller.Executors.Owner(controller.Store, jobDir); err == nil {
 				jobState = StateRunning
 			}
 			if len(selection.States) > 0 && !slices.Contains(selection.States, jobState) {
@@ -555,6 +563,9 @@ func (controller Controller) selectJobs(runDir string, selection Selection, now 
 		}
 	}
 	if len(jobIDs) == 0 {
+		if slices.Contains(selection.States, StateFinished) {
+			return nil, errors.New("no jobs match the selection")
+		}
 		return nil, errors.New("no unfinished jobs match the selection")
 	}
 	sort.Strings(jobIDs)

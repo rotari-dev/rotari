@@ -1,0 +1,351 @@
+package lifecycle
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+// resubmitStatuses reads the status of each job of project's latest run
+// from `show --json`, by job ID.
+func resubmitStatuses(t *testing.T, e *support.Env, project string) (string, map[string]string) {
+	t.Helper()
+	var shown struct {
+		RunID string `json:"run_id"`
+		Jobs  []struct {
+			Job struct {
+				ID string `json:"id"`
+			} `json:"job"`
+			Status string `json:"status"`
+		} `json:"jobs"`
+	}
+	r := e.Rotari("show", "-p", project, "--json")
+	if err := json.Unmarshal([]byte(r.Stdout), &shown); err != nil {
+		return "", nil
+	}
+	statuses := map[string]string{}
+	for _, job := range shown.Jobs {
+		statuses[job.Job.ID] = job.Status
+	}
+	return shown.RunID, statuses
+}
+
+// waitForStatuses waits until each job of want has its status in project's
+// latest run, and returns the run's ID.
+func waitForStatuses(t *testing.T, e *support.Env, project string, want map[string]string) string {
+	t.Helper()
+	var runID string
+	support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+		var statuses map[string]string
+		runID, statuses = resubmitStatuses(t, e, project)
+		for id, status := range want {
+			if !strings.HasPrefix(statuses[id], status) {
+				return false, fmt.Sprintf("statuses = %v, want %v", statuses, want)
+			}
+		}
+		return runID != "", ""
+	})
+	return runID
+}
+
+// resubmitRecords reads the run's resubmits.jsonl.
+func resubmitRecords(t *testing.T, e *support.Env, project, runID string) []map[string]any {
+	t.Helper()
+	file, err := os.Open(filepath.Join(e.Base, "projects", project, "runs", runID, "resubmits.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	var records []map[string]any
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		var record map[string]any
+		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
+			t.Fatalf("resubmits.jsonl line %q: %v", scanner.Text(), err)
+		}
+		records = append(records, record)
+	}
+	return records
+}
+
+// TestResubmitStopsAndRerunsARunningJob resubmits a running job from the
+// CLI and the Web API: without --cancel it is skipped and keeps running;
+// with it, the job is stopped and runs again in the same run, without a
+// --retry, its stopped attempt reads as resubmitted rather than cancelled,
+// its dependent runs after it, and the run succeeds (CAN-10, CAN-11). Each
+// request is recorded in resubmits.jsonl with its source (CAN-14).
+func TestResubmitStopsAndRerunsARunningJob(t *testing.T) {
+	covers(t, "CAN-10", "CAN-11", "CAN-14")
+	for _, web := range []bool{false, true} {
+		t.Run(fmt.Sprintf("web=%t", web), func(t *testing.T) {
+			e := support.NewEnv(t)
+			const project = "stuck"
+			mark := filepath.Join(e.Root, "second-attempt")
+			flaky := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "flaky", "--",
+				"sh", "-c", fmt.Sprintf("if [ -f %q ]; then exit 0; fi; touch %q; exec sleep 300", mark, mark)))
+			next := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "next", "--depends-on", "flaky", "--", "true"))
+			e.MustRotari("run", "-p", project, "--quiet", "--async")
+			t.Cleanup(func() { _ = e.Rotari("cancel", "-p", project, "--wait") })
+			runID := waitForStatuses(t, e, project, map[string]string{flaky: "running"})
+
+			if !web {
+				skipped := e.Rotari("resubmit", "-p", project, flaky)
+				if skipped.Code == 0 || !strings.Contains(skipped.Stdout+skipped.Stderr, "add --cancel") {
+					t.Fatalf("resubmit of a running job without --cancel: %s", skipped)
+				}
+				if _, statuses := resubmitStatuses(t, e, project); !strings.HasPrefix(statuses[flaky], "running") {
+					t.Fatalf("a skipped resubmit changed the job: %v", statuses)
+				}
+				e.MustRotari("resubmit", "-p", project, "--cancel", flaky)
+			} else {
+				got := e.HTTPPostJSON(e.StartWeb()+"/api/resubmit", map[string]any{
+					"project_name": project, "run_id": runID, "job_ids": []string{flaky}, "cancel": true,
+				})
+				var answer struct {
+					Targets []struct {
+						JobID  string `json:"job_id"`
+						Action string `json:"action"`
+					} `json:"targets"`
+				}
+				if got.Status != 200 || json.Unmarshal([]byte(got.Body), &answer) != nil || len(answer.Targets) != 1 || answer.Targets[0].Action != "stopping" {
+					t.Fatalf("/api/resubmit: status %d: %s", got.Status, got.Body)
+				}
+			}
+			if r := e.Rotari("wait", "-p", project, "--timeout", "60s"); r.Code != 0 {
+				t.Fatalf("the run did not succeed after the resubmit: %s", r)
+			}
+			_, statuses := resubmitStatuses(t, e, project)
+			if !strings.HasPrefix(statuses[flaky], "success") || !strings.HasPrefix(statuses[next], "success") {
+				t.Fatalf("statuses after the resubmit = %v", statuses)
+			}
+			shown := e.MustRotari("show", "-p", project, "--run-id", runID, "--job-id", flaky).Stdout
+			if !strings.Contains(shown, "resubmitted") || strings.Contains(shown, "cancelled") {
+				t.Fatalf("the stopped attempt does not read as resubmitted:\n%s", shown)
+			}
+			attempts, err := filepath.Glob(filepath.Join(e.Base, "projects", project, "runs", runID, flaky, "attempts", "*"))
+			if err != nil || len(attempts) != 2 {
+				t.Fatalf("attempts = %v, %v; want 2", attempts, err)
+			}
+			records := resubmitRecords(t, e, project, runID)
+			source := map[bool]string{false: "cli", true: "web"}[web]
+			found := false
+			for _, record := range records {
+				if record["source"] == source && record["cancel"] == true {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("no %s request with cancel in resubmits.jsonl: %v", source, records)
+			}
+		})
+	}
+}
+
+// TestResubmitUnblocksTheDependentsOfAFailedJob resubmits a failed job
+// while the run is still active: its blocked dependent runs once it
+// succeeds, and the run succeeds. A succeeded job and a blocked one are
+// skipped with their reasons, and a request that resubmits nothing exits
+// 1 (CAN-10, CAN-11).
+func TestResubmitUnblocksTheDependentsOfAFailedJob(t *testing.T) {
+	covers(t, "CAN-10", "CAN-11")
+	e := support.NewEnv(t)
+	const project = "blocked"
+	mark, done := filepath.Join(e.Root, "second-attempt"), filepath.Join(e.Root, "done")
+	add := func(name string, args ...string) string {
+		return support.AddedJobID(t, e.MustRotari(append([]string{"add", "-p", project, "--job-name", name}, args...)...))
+	}
+	fails := add("fails", "--", "sh", "-c", fmt.Sprintf("if [ -f %q ]; then exit 0; fi; touch %q; exit 3", mark, mark))
+	next := add("next", "--depends-on", "fails", "--", "true")
+	ok := add("ok", "--", "true")
+	add("hold", "--", "sh", "-c", fmt.Sprintf("while [ ! -f %q ]; do sleep 0.1; done", done))
+	e.MustRotari("run", "-p", project, "--quiet", "--async")
+	t.Cleanup(func() {
+		_ = os.WriteFile(done, nil, 0o600)
+		_ = e.Rotari("cancel", "-p", project, "--wait")
+	})
+	runID := waitForStatuses(t, e, project, map[string]string{fails: "failed", ok: "success"})
+
+	if r := e.Rotari("resubmit", "-p", project, ok); r.Code == 0 || !strings.Contains(r.Stdout+r.Stderr, "it succeeded") {
+		t.Fatalf("resubmit of a succeeded job: %s", r)
+	}
+	// The run blocks the dependent once it has handled the failure, which
+	// show may report first.
+	support.WaitUntil(t, 30*time.Second, func() (bool, string) {
+		r := e.Rotari("resubmit", "-p", project, next)
+		if r.Code == 0 {
+			t.Fatalf("resubmit of a blocked job succeeded: %s", r)
+		}
+		return strings.Contains(r.Stdout+r.Stderr, "blocked by a failed dependency"), r.String()
+	})
+	e.MustRotari("resubmit", "-p", project, fails)
+	waitForStatuses(t, e, project, map[string]string{fails: "success", next: "success"})
+	if err := os.WriteFile(done, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.Rotari("wait", "-p", project, "--timeout", "60s"); r.Code != 0 {
+		t.Fatalf("the run did not succeed after the resubmit: %s", r)
+	}
+	if _, statuses := resubmitStatuses(t, e, project); !strings.HasPrefix(statuses[next], "success") {
+		t.Fatalf("statuses = %v", statuses)
+	}
+	if records := resubmitRecords(t, e, project, runID); len(records) < 3 {
+		t.Fatalf("resubmits.jsonl has %d records, want one per request: %v", len(records), records)
+	}
+}
+
+// fakeSlurm puts sbatch, squeue, and sacct on PATH that record each
+// submission's arguments under dir and report the first job as failed and
+// later ones as completed, without running anything.
+func fakeSlurm(t *testing.T, dir string) string {
+	t.Helper()
+	bin := filepath.Join(dir, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	scripts := map[string]string{
+		"sbatch": fmt.Sprintf(`#!/bin/sh
+n=$(ls %[1]q | grep -c '^sbatch-' || true)
+n=$((n + 1))
+printf '%%s\n' "$@" > %[1]q/sbatch-$n
+echo $((100000 + n))
+`, dir),
+		"squeue": "#!/bin/sh\n",
+		"sacct": `#!/bin/sh
+case "$*" in
+*100001*) echo 'FAILED|3:0' ;;
+*) echo 'COMPLETED|0:0' ;;
+esac
+`,
+	}
+	for name, script := range scripts {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return bin
+}
+
+// TestResubmitOptionsApplyToLaterAttemptsInTheRun resubmits a failed Slurm
+// job with an executor option: its next submission carries the job's own
+// options and the added one, `show` and `show --json` list it, and the
+// queue keeps only the job's own. A local job is skipped when options are
+// given, since its executor takes none (CAN-12).
+func TestResubmitOptionsApplyToLaterAttemptsInTheRun(t *testing.T) {
+	covers(t, "CAN-12", "CAN-14")
+	dir := t.TempDir()
+	bin := fakeSlurm(t, dir)
+	e := support.NewEnv(t).WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "options"
+	done := filepath.Join(e.Root, "done")
+	gpu := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "gpu", "-e", "slurm", "--executor-option=--partition=gpu", "--", "true"))
+	hold := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "hold", "--", "sh", "-c", fmt.Sprintf("while [ ! -f %q ]; do sleep 0.1; done", done)))
+	e.MustRotari("run", "-p", project, "--quiet", "--async")
+	t.Cleanup(func() {
+		_ = os.WriteFile(done, nil, 0o600)
+		_ = e.Rotari("cancel", "-p", project, "--wait")
+	})
+	runID := waitForStatuses(t, e, project, map[string]string{gpu: "failed", hold: "running"})
+
+	if r := e.Rotari("resubmit", "-p", project, "--cancel", "--executor-option=--mem=8G", hold); r.Code == 0 || !strings.Contains(r.Stdout+r.Stderr, "local executor takes no executor options") {
+		t.Fatalf("resubmit of a local job with options: %s", r)
+	}
+	r := e.MustRotari("resubmit", "-p", project, "--executor-option=--exclude=node12", gpu)
+	if !strings.Contains(r.Stdout+r.Stderr, "rotari change") {
+		t.Fatalf("resubmit with options does not say how to keep them: %s", r)
+	}
+	waitForStatuses(t, e, project, map[string]string{gpu: "success"})
+	second, err := os.ReadFile(filepath.Join(dir, "sbatch-2"))
+	if err != nil {
+		t.Fatalf("the resubmitted job was not submitted again: %v", err)
+	}
+	if args := string(second); !strings.Contains(args, "--partition=gpu") || !strings.Contains(args, "--exclude=node12") {
+		t.Fatalf("second submission lacks the job's or the added option:\n%s", args)
+	}
+	if first, err := os.ReadFile(filepath.Join(dir, "sbatch-1")); err != nil || strings.Contains(string(first), "--exclude=node12") {
+		t.Fatalf("first submission = %q, %v", first, err)
+	}
+	if shown := e.MustRotari("show", "-p", project, "--run-id", runID, "--job-id", gpu).Stdout; !strings.Contains(shown, "Resubmit options: --exclude=node12") {
+		t.Fatalf("show lacks the resubmit options:\n%s", shown)
+	}
+	var shownJSON struct {
+		Jobs []struct {
+			Job struct {
+				ID              string   `json:"id"`
+				ExecutorOptions []string `json:"executor_options"`
+			} `json:"job"`
+			ResubmitExecutorOptions []string `json:"resubmit_executor_options"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--run-id", runID, "--json").Stdout), &shownJSON); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, job := range shownJSON.Jobs {
+		if job.Job.ID == gpu {
+			found = strings.Join(job.ResubmitExecutorOptions, " ") == "--exclude=node12" && strings.Join(job.Job.ExecutorOptions, " ") == "--partition=gpu"
+		}
+	}
+	if !found {
+		t.Fatalf("show --json does not list the job's and the added options apart: %+v", shownJSON.Jobs)
+	}
+	// The run's copy of the queue keeps the job's definition; `retry`
+	// starts from it.
+	if snapshot, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "runs", runID, "commands.json")); err != nil || strings.Contains(string(snapshot), "node12") || !strings.Contains(string(snapshot), "--partition=gpu") {
+		t.Fatalf("the run's job definitions should keep only the job's own options: %s, %v", snapshot, err)
+	}
+	if err := os.WriteFile(done, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.Rotari("wait", "-p", project, "--timeout", "60s"); r.Code != 0 {
+		t.Fatalf("the run did not succeed: %s", r)
+	}
+	options := false
+	for _, record := range resubmitRecords(t, e, project, runID) {
+		if fmt.Sprint(record["executor_options"]) == "[--exclude=node12]" {
+			options = true
+		}
+	}
+	if !options {
+		t.Fatal("resubmits.jsonl lacks the request's executor options")
+	}
+}
+
+// TestResubmitNeedsTheActiveRun asks to resubmit a job of a finished run
+// from the CLI and the Web API: both fail, naming rotari retry, and
+// rotari change for the options, and no run starts (CAN-13).
+func TestResubmitNeedsTheActiveRun(t *testing.T) {
+	covers(t, "CAN-13")
+	e := support.NewEnv(t)
+	const project = "finished"
+	failed := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "failed", "--", "sh", "-c", "exit 3"))
+	if r := e.RotariRun("run", "-p", project, "--quiet"); r.Code == 0 {
+		t.Fatalf("run with a failing job succeeded: %s", r)
+	}
+	runs := func() []string {
+		dirs, err := filepath.Glob(filepath.Join(e.Base, "projects", project, "runs", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dirs
+	}
+	before := len(runs())
+	r := e.Rotari("resubmit", "-p", project, "--executor-option=--exclude=node12", failed)
+	if r.Code == 0 || !strings.Contains(r.Stderr, "rotari retry") || !strings.Contains(r.Stderr, "rotari change") {
+		t.Fatalf("resubmit after the run: %s", r)
+	}
+	runID, _ := resubmitStatuses(t, e, project)
+	got := e.HTTPPostJSON(e.StartWeb()+"/api/resubmit", map[string]any{"project_name": project, "run_id": runID, "job_ids": []string{failed}})
+	if got.Status == 200 || !strings.Contains(got.Body, "rotari retry") {
+		t.Fatalf("/api/resubmit after the run: status %d: %s", got.Status, got.Body)
+	}
+	if after := len(runs()); after != before {
+		t.Fatalf("a resubmit started a run: %d runs, want %d", after, before)
+	}
+}

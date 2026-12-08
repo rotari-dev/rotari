@@ -12,6 +12,12 @@ function selectedRunJobIDs() {
   );
 }
 function selectedRunJobs() {
+  const selected = new Set(selectedRunJobIDs());
+  return runJobItems().filter((item) => selected.has(item.job.id));
+}
+// runJobItems are the jobs of the run the page shows, with their displayed
+// status, run, and project.
+function runJobItems() {
   const parts = pageParts();
   if (parts[0] !== "project" || parts[2] !== "run") return [];
   const project = state.projects.find(
@@ -21,15 +27,12 @@ function selectedRunJobs() {
     project &&
     project.runs.find((item) => item.run_id === decodeURIComponent(parts[3]));
   if (!run) return [];
-  const selected = new Set(selectedRunJobIDs());
-  return (run.jobs || [])
-    .filter((job) => selected.has(job.id))
-    .map((job) => ({
-      job,
-      status: jobDisplayStatus(job, run),
-      run,
-      project,
-    }));
+  return (run.jobs || []).map((job) => ({
+    job,
+    status: jobDisplayStatus(job, run),
+    run,
+    project,
+  }));
 }
 function updateSelectedRunControlButtons() {
   const selected = selectedRunJobs();
@@ -38,6 +41,15 @@ function updateSelectedRunControlButtons() {
   const cancel = document.querySelector(".cancel-selected-jobs");
   const suspendResume = document.querySelector(".suspend-resume-selected-jobs");
   if (cancel) cancel.disabled = runJobControlBusy || !hasRunning;
+  const resubmit = document.querySelector(".resubmit-selected-jobs");
+  if (resubmit) {
+    const live = selected.length > 0 && selected[0].run.running;
+    resubmit.disabled = runJobControlBusy || !live;
+    resubmit.title =
+      live || !selected.length
+        ? "Run the selected jobs again in this run, optionally with other executor options"
+        : "The run has ended: rerun these jobs with rotari retry";
+  }
   if (suspendResume) {
     suspendResume.disabled =
       runJobControlBusy || (!hasRunning && !hasSuspended);
@@ -93,6 +105,185 @@ async function controlSelectedRunJobs(operation) {
   } finally {
     runJobControlBusy = false;
     updateSelectedRunControlButtons();
+  }
+}
+// resubmitPreview says what a resubmit request is expected to do with a
+// selected job, from the status the page shows. The server decides; its
+// answer replaces this preview once the request is sent.
+function resubmitPreview(item, stopFirst) {
+  const status = item.status;
+  if (status.startsWith("success"))
+    return { resubmit: false, reason: "it succeeded" };
+  if (status === "blocked")
+    return {
+      resubmit: false,
+      reason: "it is blocked by a failed dependency; resubmit that job instead",
+    };
+  if (["running", "pending", "suspended"].includes(status) && !stopFirst)
+    return {
+      resubmit: false,
+      reason: "it is " + status + "; check \u201cStop running jobs first\u201d",
+    };
+  return {
+    resubmit: true,
+    reason: ["running", "suspended"].includes(status)
+      ? "stopped, then resubmitted"
+      : "",
+  };
+}
+// resubmitDialog is the open resubmit dialog's state: the selected jobs
+// and the run they belong to.
+let resubmitDialog = null;
+function resubmitSelectedRunJobs() {
+  openResubmitDialog(selectedRunJobs());
+}
+// resubmitRunJob opens the dialog for one job from its row's button.
+function resubmitRunJob(jobID) {
+  openResubmitDialog(runJobItems().filter((item) => item.job.id === jobID));
+}
+function openResubmitDialog(selected) {
+  if (runJobControlBusy || !selected.length) return;
+  closeResubmitDialog();
+  const dialog = document.createElement("dialog");
+  dialog.id = "resubmit-dialog";
+  dialog.className = "resubmit-dialog";
+  dialog.innerHTML =
+    '<form method="dialog">' +
+    "<strong>Resubmit jobs</strong>" +
+    '<p class="resubmit-note">Run these jobs again in this run. A stopped or resubmitted attempt does not use up a retry.</p>' +
+    '<div class="resubmit-preview"></div>' +
+    '<label class="resubmit-options">Executor options <span class="resubmit-hint">(one per line, added to the job\u2019s own; empty keeps them)</span>' +
+    '<textarea rows="3" spellcheck="false" placeholder="--exclude=node12"></textarea></label>' +
+    '<label class="resubmit-stop"><input type="checkbox" data-change-action="updateResubmitPreview"> Stop running jobs first</label>' +
+    '<div class="resubmit-error" role="alert"></div>' +
+    '<div class="toolbar">' +
+    '<button type="button" class="resubmit-confirm" data-action="confirmResubmit">Resubmit</button>' +
+    '<button type="button" data-action="closeResubmitDialog">Cancel</button>' +
+    "</div></form>";
+  document.body.append(dialog);
+  // Escape closes the dialog without a click on Cancel.
+  dialog.addEventListener("close", () => {
+    if (resubmitDialog?.dialog === dialog) closeResubmitDialog();
+  });
+  resubmitDialog = { dialog, selected };
+  updateResubmitPreview();
+  dialog.showModal();
+}
+function closeResubmitDialog() {
+  if (!resubmitDialog) return;
+  const { dialog } = resubmitDialog;
+  resubmitDialog = null;
+  if (dialog.open) dialog.close();
+  dialog.remove();
+}
+function resubmitStopFirst() {
+  return resubmitDialog.dialog.querySelector(".resubmit-stop input").checked;
+}
+function renderResubmitTargets(rows) {
+  const list = (resubmit) =>
+    rows
+      .filter((row) => row.resubmit === resubmit)
+      .map(
+        (row) =>
+          "<li><code>" +
+          esc(row.id) +
+          "</code>" +
+          (row.reason ? " \u2014 " + esc(row.reason) : "") +
+          "</li>",
+      )
+      .join("");
+  const will = list(true);
+  const skip = list(false);
+  resubmitDialog.dialog.querySelector(".resubmit-preview").innerHTML =
+    (will ? "<p>Will resubmit:</p><ul>" + will + "</ul>" : "") +
+    (skip ? "<p>Skipped:</p><ul>" + skip + "</ul>" : "");
+}
+function updateResubmitPreview() {
+  if (!resubmitDialog) return;
+  const stopFirst = resubmitStopFirst();
+  const rows = resubmitDialog.selected.map((item) => ({
+    id: item.job.id,
+    ...resubmitPreview(item, stopFirst),
+  }));
+  renderResubmitTargets(rows);
+  const confirmButton =
+    resubmitDialog.dialog.querySelector(".resubmit-confirm");
+  confirmButton.textContent = stopFirst ? "Stop and resubmit" : "Resubmit";
+  confirmButton.disabled = !rows.some((row) => row.resubmit);
+}
+// resubmitTargetRows turns the server's answer into the dialog's rows. Its
+// reasons name the CLI flag; the dialog names its own checkbox.
+function resubmitTargetRows(targets) {
+  return (targets || []).map((target) => ({
+    id: target.job_id,
+    resubmit: target.action !== "skipped",
+    reason:
+      target.action === "skipped"
+        ? (target.reason || "").replace(
+            /add --cancel/,
+            "check \u201cStop running jobs first\u201d",
+          )
+        : target.action === "resubmitted"
+          ? ""
+          : target.action,
+  }));
+}
+async function confirmResubmit() {
+  if (!resubmitDialog || runJobControlBusy) return;
+  const { dialog, selected } = resubmitDialog;
+  const { project, run } = selected[0];
+  const options = dialog
+    .querySelector(".resubmit-options textarea")
+    .value.split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line);
+  const error = dialog.querySelector(".resubmit-error");
+  error.textContent = "";
+  runJobControlBusy = true;
+  updateSelectedRunControlButtons();
+  dialog
+    .querySelectorAll("button")
+    .forEach((button) => (button.disabled = true));
+  try {
+    const response = await fetch("/api/resubmit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project_name: project.project_name,
+        run_id: run.run_id,
+        job_ids: selected.map((item) => item.job.id),
+        cancel: resubmitStopFirst(),
+        executor_options: options,
+      }),
+    });
+    const text = await response.text();
+    let body = {};
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = { error: text };
+    }
+    if (!response.ok) {
+      if (body.targets) renderResubmitTargets(resubmitTargetRows(body.targets));
+      error.textContent = body.error || text;
+      return;
+    }
+    if ((body.targets || []).some((target) => target.action === "skipped")) {
+      renderResubmitTargets(resubmitTargetRows(body.targets));
+      dialog.querySelector(".resubmit-confirm").hidden = true;
+      error.textContent = "Sent. The skipped jobs were left as they were.";
+      await refresh();
+      return;
+    }
+    closeResubmitDialog();
+    await refresh();
+  } finally {
+    runJobControlBusy = false;
+    updateSelectedRunControlButtons();
+    if (resubmitDialog)
+      dialog
+        .querySelectorAll("button")
+        .forEach((button) => (button.disabled = false));
   }
 }
 function restoreSelectedRunJobs() {

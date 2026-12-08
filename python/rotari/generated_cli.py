@@ -329,6 +329,158 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[JOB_ID|ATTEMPT_ID|RUN_ID ...]",
         },
         {
+            "description": "run selected cancelled or failed jobs of the active run "
+            "again in the same run, and with --cancel stop running "
+            "ones and run them again",
+            "flags": [
+                {
+                    "command_line_only": True,
+                    "description": "config file to use",
+                    "name": "config",
+                    "value_name": "FILE",
+                },
+                {
+                    "description": "state directory",
+                    "environment": "ROTARI_BASEDIR",
+                    "name": "basedir",
+                    "short": "b",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "project name",
+                    "environment": "ROTARI_PROJECT_NAME",
+                    "name": "project-name",
+                    "short": "p",
+                    "value_name": "NAME",
+                },
+                {
+                    "description": "resubmit this job; may be repeated",
+                    "environment": "ROTARI_JOB_ID",
+                    "name": "job-id",
+                    "repeated": True,
+                    "short": "j",
+                    "value_name": "ID",
+                },
+                {
+                    "description": "resubmit the jobs with this name; may be repeated",
+                    "environment": "ROTARI_JOB_NAME",
+                    "name": "job-name",
+                    "repeated": True,
+                    "value_name": "NAME",
+                },
+                {
+                    "description": "resubmit the jobs of this stage",
+                    "environment": "ROTARI_RESUBMIT_STAGE",
+                    "name": "stage",
+                    "value_name": "STAGE",
+                },
+                {
+                    "description": "resubmit the jobs of this matrix",
+                    "environment": "ROTARI_RESUBMIT_MATRIX",
+                    "name": "matrix",
+                    "value_name": "NAME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "stop selected running or pending jobs first, "
+                    "then run them again; without it they are "
+                    "skipped",
+                    "name": "cancel",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "append this executor option to the jobs' "
+                    "later attempts in this run; may be repeated; "
+                    "the queue is not changed",
+                    "name": "executor-option",
+                    "repeated": True,
+                    "value_name": "OPTION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "resubmit the jobs that filters select "
+                    "without asking",
+                    "name": "yes",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs in this state; may be repeated",
+                    "name": "filter-state",
+                    "repeated": True,
+                    "value_name": "STATE",
+                    "values": ["running", "pending", "finished"],
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs run on a matching host; may be "
+                    "repeated",
+                    "name": "filter-host",
+                    "repeated": True,
+                    "value_name": "PATTERN",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs started at or after this time",
+                    "name": "filter-started-after",
+                    "value_name": "TIME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs started before this time",
+                    "name": "filter-started-before",
+                    "value_name": "TIME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs running at least this long",
+                    "name": "filter-longer-than",
+                    "value_name": "DURATION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs running less than this long",
+                    "name": "filter-shorter-than",
+                    "value_name": "DURATION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs whose argv matches this Go regexp",
+                    "name": "filter-command",
+                    "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs in this stage; same as --stage",
+                    "name": "filter-stage",
+                    "value_name": "NAME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "exclude jobs in this stage; may be repeated",
+                    "name": "filter-not-stage",
+                    "repeated": True,
+                    "value_name": "NAME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs of this matrix, named by its "
+                    "base job name; same as --matrix",
+                    "name": "filter-matrix",
+                    "value_name": "NAME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "exclude jobs of this matrix, named by its "
+                    "base job name; may be repeated",
+                    "name": "filter-not-matrix",
+                    "repeated": True,
+                    "value_name": "NAME",
+                },
+            ],
+            "name": "resubmit",
+            "positional": "[JOB_ID|ATTEMPT_ID|RUN_ID ...]",
+        },
+        {
             "description": "suspend running jobs",
             "flags": [
                 {
@@ -4448,6 +4600,20 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari cancel --wait.",
             "job": False,
             "name": "ROTARI_CANCEL_WAIT",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari resubmit --stage.",
+            "job": False,
+            "name": "ROTARI_RESUBMIT_STAGE",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari resubmit --matrix.",
+            "job": False,
+            "name": "ROTARI_RESUBMIT_MATRIX",
         },
         {
             "array": False,

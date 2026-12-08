@@ -475,6 +475,16 @@ the `rotari wait` command that follows it. To wait in such a terminal, run
 
 Yes. With no selector, it finds a running project and lists candidates when multiple projects are running.
 
+### A job is stuck or cancelled, and the run is still going. Must I wait for it to end?
+
+No. `rotari resubmit JOB_ID` runs a failed or cancelled job again in the same
+run, and the jobs it blocked wait for its new result. `--cancel` first stops
+a job that is still running, and `--executor-option` sends the new attempt
+elsewhere, such as `--executor-option=--exclude=gpu12`. A resubmitted
+attempt does not count against `--retry`. After the run has ended, use
+`rotari retry` instead. See
+[Resubmit jobs of the active run](RECOVERING.md#resubmit-jobs-of-the-active-run).
+
 ### How does rotari actually stop a running job on Ctrl-C or `rotari cancel`?
 
 Local and SSH jobs receive `SIGTERM` through their process groups. Slurm, PBS, LSF, and SGE use their native cancellation commands. Rotari does not automatically escalate to `SIGKILL`.

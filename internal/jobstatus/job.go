@@ -89,6 +89,9 @@ func (job Job) DisplayStatus(spec model.JobSpec) string {
 		return "blocked"
 	}
 	phase, schedulerState := job.recordedPhases()
+	if job.Finished() && job.ExitCode != 0 && job.Attempt.Resubmitted {
+		return model.StatusResubmitted
+	}
 	if job.Finished() {
 		status := job.terminalStatus(spec, schedulerState)
 		if job.ExitCode != 0 && status != model.StatusSuccess && job.recordedCancellation(phase, schedulerState) {

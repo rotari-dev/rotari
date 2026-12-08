@@ -1621,6 +1621,11 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	if len(options) > 0 {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Executor options:"), strings.Join(options, " "))
 	}
+	if added, err := jsonStore().LoadResubmitOptions(runDir); err != nil {
+		fmt.Fprintf(writer, "%s unreadable (%v)\n", cyan("Resubmit options:"), err)
+	} else if len(added[jobSpec.ID]) > 0 {
+		fmt.Fprintf(writer, "%s %s\n", cyan("Resubmit options:"), strings.Join(added[jobSpec.ID], " "))
+	}
 	if dependencies := model.FormatDependencies(jobSpec.DependsOn, jobSpec.DependsOnFinished, ", "); dependencies != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Depends on:"), dependencies)
 	}

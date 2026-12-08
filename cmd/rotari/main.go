@@ -89,6 +89,8 @@ func dispatch(args []string) int {
 		return cmdReset(args[1:])
 	case "cancel":
 		return cmdCancel(args[1:])
+	case "resubmit":
+		return cmdResubmit(args[1:])
 	case "suspend":
 		return cmdJobSignal(args[1:], "suspend")
 	case "resume":

@@ -2092,6 +2092,9 @@ function runActionsHTML(q, run, runID) {
     ' data-action="showRunReport">Report</button>' +
     '<button type="button" class="cancel-selected-jobs" disabled data-action="controlSelectedRunJobs" data-args="[&quot;cancel&quot;]">Cancel selected</button>' +
     '<button type="button" class="suspend-resume-selected-jobs" disabled data-action="controlSelectedRunJobs" data-args="[&quot;suspend-resume&quot;]">Suspend selected</button>' +
+    (typeof window.__ROTARI_STATIC_STATE__ === "undefined"
+      ? '<button type="button" class="resubmit-selected-jobs" disabled data-action="resubmitSelectedRunJobs" title="Run the selected jobs again in this run, optionally with other executor options">Resubmit selected</button>'
+      : "") +
     '<span class="toolbar-gap"></span>' +
     filesButton +
     '<button type="button" class="run-config-snapshot" data-action="showConfig" data-args="[true]"' +
@@ -2293,7 +2296,16 @@ function runJobCells(q, run, runID, j) {
     },
     hosts: plain(hosts.join(","), "hosts"),
     executor: plain(j.executor || "default"),
-    options: plain((j.executor_options || []).join(" "), "executor options"),
+    // Options a resubmit added follow the job's own, marked as such.
+    options: plain(
+      [
+        ...(j.executor_options || []),
+        ...(j.resubmit_executor_options?.length
+          ? ["(resubmit: " + j.resubmit_executor_options.join(" ") + ")"]
+          : []),
+      ].join(" "),
+      "executor options",
+    ),
     stage: plain(j.stage, "stage name"),
     depends: plain(formatDependencies(j)),
     working_directory: plain(j.working_directory, "working directory"),
@@ -2401,6 +2413,7 @@ function runJobActions(q, run, runID, j) {
     '<button class="job-ai" title="Prepare job report"' +
       jobData +
       ' data-action="showJobReport">Report</button>',
+    resubmitJobButton(run, j),
     pathButton(
       state.base_dir +
         "/projects/" +
@@ -2411,6 +2424,23 @@ function runJobActions(q, run, runID, j) {
         j.id,
     ),
   ]);
+}
+// resubmitJobButton opens the resubmit dialog for one job of a run that is
+// still running and that the job has not succeeded in; a finished run's
+// jobs are rerun with rotari retry instead.
+// A static export cannot send requests, so it shows none.
+function resubmitJobButton(run, j) {
+  if (
+    typeof window.__ROTARI_STATIC_STATE__ !== "undefined" ||
+    !run.running ||
+    jobDisplayStatus(j, run).startsWith("success")
+  )
+    return "";
+  return (
+    '<button class="resubmit-job" ' +
+    actionAttributes("resubmitRunJob", j.id) +
+    ' title="Run this job again in this run, optionally with other executor options">Resubmit</button>'
+  );
 }
 // startedByLabel shows how a run was started as model.StartedBy.Label
 // does: "cli", or "cli · claude-code" with an actor.

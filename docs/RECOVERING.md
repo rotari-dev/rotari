@@ -10,7 +10,9 @@ want to run that script again instead, see
 
 Automatic retries within a run are a separate feature: `run --retry N` and
 `add --retry N` make additional attempts before that run finishes; see
-[Automatic retries](RUNNING.md#automatic-retries).
+[Automatic retries](RUNNING.md#automatic-retries). To run a job again while
+its run is still going, such as one stuck on a bad node, see
+[Resubmit jobs of the active run](#resubmit-jobs-of-the-active-run).
 
 ## Rerun failed jobs
 
@@ -59,6 +61,46 @@ is not accepted by `run` or `retry`.
 
 For a reviewable edit kept in a file, export the run as a
 [workflow manifest](WORKFLOW_MANIFESTS.md), edit it, and import it.
+
+## Resubmit jobs of the active run
+
+`retry` waits until the run has finished. To run some of its jobs again
+right away, in the same run, resubmit them:
+
+```sh
+rotari resubmit -p sweep JOB_ID                 # a failed or cancelled job
+rotari resubmit -p sweep --cancel JOB_ID        # stop a running job, then run it again
+rotari resubmit -p sweep --cancel --executor-option=--exclude=gpu12 JOB_ID
+```
+
+Each resubmitted job gets a new attempt in the same run:
+
+- A failed or cancelled job runs again, and the jobs it blocked wait for
+  its new result instead of staying blocked. The run's result follows the
+  new attempt.
+- A running job, or one that has not started yet, is skipped unless you
+  pass `--cancel`. With it, the job is stopped and runs again. Its stopped
+  attempt reads as `resubmitted`, not `cancelled`. A job that succeeds
+  before the stop reaches it keeps its success.
+- A resubmitted attempt does not count against `--retry`.
+- `--executor-option` adds options to the job's later attempts in this run
+  only. `show JOB` lists them as `Resubmit options:`. The queue keeps the
+  job's own options, and `resubmit` prints the `rotari change` command
+  that keeps them for the next run too. Jobs on the local executor take no
+  executor options and are skipped when options are given.
+
+`resubmit` selects jobs like `cancel` does: job, attempt, or array IDs,
+`--job-name`, `--stage`, `--matrix`, and `--filter-*` options. Skipped jobs
+are listed with the reason, such as a job that succeeded, or one blocked by
+a failed dependency, where you resubmit the failed dependency instead.
+When nothing was resubmitted, it exits 1.
+
+`resubmit` acts only on the project's active run. Once that run has ended,
+it fails and prints the `rotari retry` command to use instead. Each
+request, and what it did to each job, is recorded in the run's
+`resubmits.jsonl`. In the Web UI, select jobs on the run page and choose
+**Resubmit selected**, or use a job row's **Resubmit** button (see
+[Web UI](WEB.md#what-you-can-do)).
 
 ## Rerun failed jobs while the project is running
 
@@ -160,6 +202,15 @@ rotari retry -p asr
 
 `rotari jobs --format '%n %s %h'` gives the host of each job across
 projects.
+
+When a job is stuck on a bad node while its run is still going, stop it and
+send it elsewhere without waiting for the run to end:
+
+```sh
+rotari resubmit -p asr --cancel --executor-option=--exclude=gpu12 JOB_ID
+```
+
+See [Resubmit jobs of the active run](#resubmit-jobs-of-the-active-run).
 
 ## How results carry forward
 

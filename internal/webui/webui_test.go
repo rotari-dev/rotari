@@ -1718,6 +1718,117 @@ setTimeout(async () => {
 	}
 }
 
+// The resubmit dialog previews which selected jobs it will resubmit and
+// which it skips, stops running jobs only when asked, and sends the
+// executor options one per line.
+func TestRunResubmitDialogSendsTheSelectedJobs(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	pagePath := filepath.Join(t.TempDir(), "index.html")
+	statePath := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(pagePath, []byte(testSite().webHTML()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := webprojection.State{Queues: []webprojection.QueueState{{
+		QueueName: "demo",
+		Runs: []webprojection.Run{{
+			RunSummary: model.RunSummary{RunID: "run-1", Status: "running"},
+			Running:    true,
+			Jobs: []webprojection.Job{
+				{ID: "running-1", Name: "active", SchedulerState: "running"},
+				{ID: "failed-1", Name: "broken", Result: &model.JobResult{ExitCode: 1}, ResubmitExecutorOptions: []string{"--mem=8G"}},
+				{ID: "done-1", Name: "done", Result: &model.JobResult{ExitCode: 0}},
+			},
+		}},
+	}}}
+	data, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const html = fs.readFileSync(process.argv[1], 'utf8');
+const state = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const requests = [];
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+const dom = new JSDOM(html, {
+	runScripts: 'dangerously',
+	url: 'http://127.0.0.1/project/demo/run/run-1',
+	virtualConsole,
+	beforeParse(window) {
+		window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+		window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+		window.fetch = async (url, options = {}) => {
+			if (url === '/api/state') return {ok: true, json: async () => state};
+			requests.push({url, body: JSON.parse(options.body)});
+			return {ok: true, text: async () => JSON.stringify({message: 'ok', targets: [
+				{job_id: 'running-1', action: 'stopping'},
+				{job_id: 'failed-1', action: 'resubmitted'},
+				{job_id: 'done-1', action: 'skipped', reason: 'it succeeded'},
+			]})};
+		};
+		window.alert = message => { throw new Error(String(message)); };
+		window.setInterval = () => 1;
+	},
+});
+setTimeout(async () => {
+	const assert = (condition, message) => { if (!condition) throw new Error(message); };
+	const document = dom.window.document;
+	const select = id => {
+		const input = document.querySelector('tr[data-job-id="' + id + '"] .job-selection');
+		input.checked = true;
+		input.dispatchEvent(new dom.window.Event('change', {bubbles: true}));
+	};
+	try {
+		const bulk = document.querySelector('.resubmit-selected-jobs');
+		assert(bulk && bulk.disabled, 'Resubmit selected should start disabled');
+		assert(document.querySelector('tr[data-job-id="failed-1"] .resubmit-job'), 'a failed job of a running run lacks its Resubmit button');
+		assert(!document.querySelector('tr[data-job-id="done-1"] .resubmit-job'), 'a succeeded job has a Resubmit button');
+		assert(document.querySelector('tr[data-job-id="failed-1"]').textContent.includes('(resubmit: --mem=8G)'), 'the options a resubmit added are not shown');
+		['running-1', 'failed-1', 'done-1'].forEach(select);
+		assert(!bulk.disabled, 'Resubmit selected stays disabled with selected jobs of a running run');
+		bulk.click();
+		const dialog = document.getElementById('resubmit-dialog');
+		assert(dialog && dialog.hasAttribute('open'), 'the resubmit dialog did not open');
+		const preview = () => dialog.querySelector('.resubmit-preview').textContent;
+		const confirmButton = dialog.querySelector('.resubmit-confirm');
+		assert(/Will resubmit:\s*failed-1/.test(preview()) && preview().includes('done-1 \u2014 it succeeded') && preview().includes('running-1 \u2014 it is running'), 'unexpected preview: ' + preview());
+		assert(confirmButton.textContent === 'Resubmit', 'confirm label without stopping: ' + confirmButton.textContent);
+		const stop = dialog.querySelector('.resubmit-stop input');
+		stop.checked = true;
+		stop.dispatchEvent(new dom.window.Event('change', {bubbles: true}));
+		assert(confirmButton.textContent === 'Stop and resubmit', 'confirm label with stopping: ' + confirmButton.textContent);
+		assert(preview().includes('running-1 \u2014 stopped, then resubmitted'), 'stopping preview: ' + preview());
+		dialog.querySelector('.resubmit-options textarea').value = ' --exclude=node12 \n\n--mem=16G';
+		confirmButton.click();
+		await new Promise(resolve => setTimeout(resolve, 20));
+		assert(requests.length === 1 && requests[0].url === '/api/resubmit', 'requests: ' + JSON.stringify(requests));
+		const body = requests[0].body;
+		assert(body.project_name === 'demo' && body.run_id === 'run-1' && body.cancel === true, 'request: ' + JSON.stringify(body));
+		assert(body.job_ids.join() === 'running-1,failed-1,done-1', 'job IDs: ' + body.job_ids);
+		assert(body.executor_options.join('|') === '--exclude=node12|--mem=16G', 'options: ' + body.executor_options);
+		assert(dialog.hasAttribute('open') && dialog.querySelector('.resubmit-error').textContent.includes('skipped'), 'a partly skipped resubmit should keep the dialog open with the answer');
+		assert(dialog.querySelector('.resubmit-confirm').hidden, 'the confirm button stays after the request was sent');
+		if (errors.length) throw new Error(errors.join('\n'));
+	} catch (error) {
+		console.error(error.stack || String(error));
+		process.exit(1);
+	}
+	process.exit(0);
+}, 50);
+`
+	if output, err := exec.Command("node", "-e", script, pagePath, statePath).CombinedOutput(); err != nil {
+		t.Fatalf("resubmit dialog check failed: %v\n%s", err, output)
+	}
+}
+
 func TestWebRunGuidanceUsesRunIDOnly(t *testing.T) {
 	html := testSite().webHTML()
 	if !webContains(html, `" --project-name " + shellQuote(queue.project_name)`) {
@@ -2562,6 +2673,7 @@ func TestWebReadOnlyControlEndpointsRejectMutations(t *testing.T) {
 		path string
 	}{
 		{name: "cancel-job", path: "/api/cancel-job", body: `{"project_name":"demo","run_id":"run-1","job_id":"job-1"}`},
+		{name: "resubmit", path: "/api/resubmit", body: `{"project_name":"demo","run_id":"run-1","job_ids":["job-1"]}`},
 		{name: "remove", path: "/api/remove", body: `{"project_name":"demo","job_id":"job-1"}`},
 		{name: "clear-run", path: "/api/clear-run", body: `{"project_name":"demo","run_id":"run-1"}`},
 		{name: "delete-project", path: "/api/delete-project", body: `{"project_name":"demo"}`},
@@ -2667,6 +2779,42 @@ func TestWebJobControlRejectsStaleRunID(t *testing.T) {
 				t.Fatalf("status = %d, body = %q; want run_id to be required", recorder.Code, recorder.Body.String())
 			}
 		})
+	}
+}
+
+// The resubmit endpoint checks the request before asking the run: it needs
+// the active run's ID, job IDs, and executor options without control
+// characters or excessive length.
+func TestWebResubmitValidatesRequest(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := stateinternal.ResolveProjectPaths(baseDir, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stateinternal.WriteJSON(paths.LockFile, model.LockInfo{RunID: "run-current", PID: os.Getpid()}); err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range []struct {
+		body, want string
+	}{
+		{`{"project_name":"default","run_id":"run-old","job_ids":["job-1"]}`, "is not running; the active run"},
+		{`{"project_name":"default","job_ids":["job-1"]}`, "run_id"},
+		{`{"project_name":"default","run_id":"run-current"}`, "job"},
+		{`{"project_name":"default","run_id":"run-current","job_ids":["job-1"],"executor_options":["--exclude=a\nb"]}`, "control character"},
+		{`{"project_name":"default","run_id":"run-current","job_ids":["job-1"],"executor_options":["` + strings.Repeat("x", 1025) + `"]}`, "longer than"},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/api/resubmit", strings.NewReader(check.body))
+		recorder := httptest.NewRecorder()
+		Handler(testOptions(baseDir, true)).ServeHTTP(recorder, request)
+		if recorder.Code == http.StatusOK || !strings.Contains(recorder.Body.String(), check.want) {
+			t.Fatalf("body %.80s: status = %d, body = %q; want rejection naming %q", check.body, recorder.Code, recorder.Body.String(), check.want)
+		}
+	}
+	request := httptest.NewRequest(http.MethodGet, "/api/resubmit", nil)
+	recorder := httptest.NewRecorder()
+	Handler(testOptions(baseDir, true)).ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET status = %d, want %d", recorder.Code, http.StatusMethodNotAllowed)
 	}
 }
 
@@ -4141,7 +4289,7 @@ func TestWebControlEndpointsRejectedWhenControlDisabled(t *testing.T) {
 	if _, err := stateinternal.ResolveProjectPaths(baseDir, "default"); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/api/copy", "/api/change", "/api/remove", "/api/clear-run", "/api/delete-project", "/api/cancel-job", "/api/cancel-run"} {
+	for _, path := range []string{"/api/copy", "/api/change", "/api/remove", "/api/clear-run", "/api/delete-project", "/api/cancel-job", "/api/cancel-run", "/api/resubmit"} {
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"project_name":"default"}`))
 		recorder := httptest.NewRecorder()
 		Handler(testOptions(baseDir, false)).ServeHTTP(recorder, request)

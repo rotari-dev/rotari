@@ -105,6 +105,8 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_CANCEL_STAGE` | yes | no | no | Default for rotari cancel --stage. |
 | `ROTARI_CANCEL_MATRIX` | yes | no | no | Default for rotari cancel --matrix. |
 | `ROTARI_CANCEL_WAIT` | yes | no | no | Default for rotari cancel --wait. |
+| `ROTARI_RESUBMIT_STAGE` | yes | no | no | Default for rotari resubmit --stage. |
+| `ROTARI_RESUBMIT_MATRIX` | yes | no | no | Default for rotari resubmit --matrix. |
 | `ROTARI_SUSPEND_STAGE` | yes | no | no | Default for rotari suspend --stage. |
 | `ROTARI_SUSPEND_MATRIX` | yes | no | no | Default for rotari suspend --matrix. |
 | `ROTARI_RESUME_STAGE` | yes | no | no | Default for rotari resume --stage. |

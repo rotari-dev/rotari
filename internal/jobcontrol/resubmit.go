@@ -1,0 +1,230 @@
+package jobcontrol
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
+)
+
+// resubmitAnswerTimeout bounds the wait for the run's answer while the run
+// is still active; a run that ends meanwhile refuses the request instead.
+var resubmitAnswerTimeout = 2 * time.Minute
+
+// resubmitPoll is how often Resubmit looks for the answer.
+var resubmitPoll = 100 * time.Millisecond
+
+// Resubmit asks project's active run, which must be runID when runID is not
+// empty, to run jobIDs again as new attempts in the same run, appending
+// executorOptions to their later attempts. Array job IDs stand for their
+// tasks and attempt IDs for their jobs. With cancel, running and pending
+// jobs are stopped and then run again; without it they are skipped. It
+// returns what the run did to each job; it fails when the run refused the
+// request, has finished, or resubmitted nothing.
+func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []string, cancel bool, executorOptions []string, source CancelSource) (string, []model.ResubmitTarget, error) {
+	if len(jobIDs) == 0 {
+		return "", nil, errors.New("resubmit needs a job selection: job IDs, --job-name, --stage, --matrix, or --filter-* options")
+	}
+	paths, err := state.ResolveProjectPaths(baseDir, project)
+	if err != nil {
+		return "", nil, err
+	}
+	lock, err := activeLock(paths, project, runID)
+	if err != nil {
+		return "", nil, fmt.Errorf("%w\n%s", err, finishedRunHint(paths, jobIDs, executorOptions))
+	}
+	runDir, err := runDirectory(paths, lock)
+	if err != nil {
+		return "", nil, err
+	}
+	targets, err := controller.resubmitTargets(runDir, lock.RunID, jobIDs)
+	if err != nil {
+		return "", nil, err
+	}
+	request := model.ResubmitRequest{
+		ID: resubmitRequestID(), At: now(), Source: string(source),
+		JobIDs: targets, Cancel: cancel, ExecutorOptions: executorOptions,
+	}
+	if err := controller.Store.WriteResubmitRequest(runDir, request); err != nil {
+		return "", nil, fmt.Errorf("failed to write the resubmit request: %w", err)
+	}
+	response, err := controller.awaitResubmit(paths, runDir, lock.RunID, request.ID)
+	if err != nil {
+		return "", nil, fmt.Errorf("%w\n%s", err, finishedRunHint(paths, jobIDs, executorOptions))
+	}
+	if response.Error != "" {
+		return "", response.Targets, fmt.Errorf("%s\n%s", response.Error, finishedRunHint(paths, jobIDs, executorOptions))
+	}
+	var stops []string
+	acted := 0
+	for _, target := range response.Targets {
+		switch target.Action {
+		case model.ResubmitStopping:
+			stops = append(stops, target.JobID)
+			acted++
+		case model.ResubmitReopened, model.ResubmitWaiting:
+			acted++
+		}
+	}
+	message := resubmitMessage(project, lock.RunID, response.Targets)
+	if len(stops) > 0 {
+		if _, err := controller.CancelJobs(runDir, project, lock.RunID, stops, source); err != nil {
+			return message, response.Targets, fmt.Errorf("the run will resubmit %s once stopped, but stopping failed: %w", strings.Join(stops, ", "), err)
+		}
+	}
+	if acted == 0 {
+		return message, response.Targets, errors.New("no selected job was resubmitted")
+	}
+	if len(executorOptions) > 0 {
+		message += "\n  The queue keeps its executor options; to use these in the next run too:\n    rotari change " + projectHint(paths) + " --job-id JOB_ID --executor-option=" + quoteOption(strings.Join(executorOptions, " "))
+	}
+	return message, response.Targets, nil
+}
+
+// resubmitTargets checks that each ID names a job of the run, replacing
+// attempt IDs with their jobs and array jobs with their tasks.
+func (controller Controller) resubmitTargets(runDir, runID string, jobIDs []string) ([]string, error) {
+	snapshot, err := loadCommandSnapshot(runDir)
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	arrays := map[string][]string{}
+	for _, command := range snapshot.Commands {
+		for _, job := range model.QueueToJobs([]model.QueuedCommand{command}) {
+			known[job.ID] = true
+			if command.Array != nil {
+				arrays[command.ID] = append(arrays[command.ID], job.ID)
+			}
+		}
+	}
+	seen := map[string]bool{}
+	var targets []string
+	add := func(id string) {
+		if !seen[id] {
+			seen[id] = true
+			targets = append(targets, id)
+		}
+	}
+	for _, id := range jobIDs {
+		if strings.HasPrefix(id, "att_") {
+			payload, err := state.DecodeAttemptID(id)
+			if err != nil {
+				return nil, err
+			}
+			if payload.RunID != runID {
+				return nil, fmt.Errorf("attempt %q belongs to run %q, not the active run %q", id, payload.RunID, runID)
+			}
+			id = payload.JobID
+		}
+		if tasks, ok := arrays[id]; ok {
+			for _, task := range tasks {
+				add(task)
+			}
+			continue
+		}
+		if !state.IsValidPathElement(id) || !known[id] {
+			return nil, fmt.Errorf("job %q is not a job of run %s", id, runID)
+		}
+		add(id)
+	}
+	return targets, nil
+}
+
+// awaitResubmit waits for the run's answer to requestID. A run that is no
+// longer the active one answers every request it had left; one that ended
+// without answering is an error, never taken as success.
+func (controller Controller) awaitResubmit(paths state.ProjectPaths, runDir, runID, requestID string) (model.ResubmitResponse, error) {
+	deadline := time.Now().Add(resubmitAnswerTimeout)
+	for {
+		response, ok, err := controller.Store.LoadResubmitResponse(runDir, requestID)
+		if err != nil {
+			return response, fmt.Errorf("failed to read the run's answer: %w", err)
+		}
+		if ok {
+			return response, nil
+		}
+		lock, lockErr := state.LoadLock(paths.LockFile)
+		if lockErr != nil || lock.RunID != runID {
+			// The run may have answered just before it ended.
+			if response, ok, err := controller.Store.LoadResubmitResponse(runDir, requestID); err == nil && ok {
+				return response, nil
+			}
+			return model.ResubmitResponse{}, fmt.Errorf("run %s has finished; resubmit acts only on the active run", runID)
+		}
+		if time.Now().After(deadline) {
+			return model.ResubmitResponse{}, fmt.Errorf("run %s did not answer the resubmit request within %s; its coordinator may be from an older rotari or not responding", runID, resubmitAnswerTimeout)
+		}
+		time.Sleep(resubmitPoll)
+	}
+}
+
+func resubmitRequestID() string {
+	return time.Now().UTC().Format("20060102-150405.000000000") + "-" + strconv.Itoa(os.Getpid())
+}
+
+func resubmitMessage(project, runID string, targets []model.ResubmitTarget) string {
+	var builder strings.Builder
+	fmt.Fprintf(&builder, "Resubmit requested\n  Project: %s\n  Run: %s", project, runID)
+	for _, target := range targets {
+		line := target.Action
+		switch target.Action {
+		case model.ResubmitStopping:
+			line = "stopping, then resubmitting"
+		case model.ResubmitWaiting:
+			line = "not started yet; its next attempt takes the new options"
+		}
+		if target.Reason != "" {
+			line += ": " + target.Reason
+		}
+		fmt.Fprintf(&builder, "\n  %s: %s", target.JobID, line)
+	}
+	return builder.String()
+}
+
+// ResubmitNotRunningHint is the hint Resubmit adds when project has no
+// active run, for callers that found it out first, such as a selection.
+func ResubmitNotRunningHint(baseDir, project string, jobIDs, executorOptions []string) string {
+	paths, err := state.ResolveProjectPaths(baseDir, project)
+	if err != nil {
+		return ""
+	}
+	return finishedRunHint(paths, jobIDs, executorOptions)
+}
+
+// finishedRunHint names the commands that do what resubmit cannot once the
+// run has finished.
+func finishedRunHint(paths state.ProjectPaths, jobIDs []string, executorOptions []string) string {
+	var hint strings.Builder
+	hint.WriteString("To run failed jobs again after the run, start a retry:")
+	if len(executorOptions) > 0 {
+		fmt.Fprintf(&hint, "\n  rotari change %s --job-id JOB_ID --executor-option=%s", projectHint(paths), quoteOption(strings.Join(executorOptions, " ")))
+	}
+	command := "\n  rotari retry " + projectHint(paths)
+	for _, id := range jobIDs {
+		if state.IsValidPathElement(id) && !strings.HasPrefix(id, "att_") {
+			command += " -j " + id
+		}
+	}
+	hint.WriteString(command)
+	return hint.String()
+}
+
+func projectHint(paths state.ProjectPaths) string {
+	return "-b " + quoteOption(paths.BaseDir) + " -p " + quoteOption(paths.ProjectName)
+}
+
+// quoteOption quotes a value for a POSIX shell when it needs it.
+func quoteOption(value string) string {
+	if value != "" && strings.IndexFunc(value, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=:,+@%", r))
+	}) < 0 {
+		return value
+	}
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}

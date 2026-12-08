@@ -163,11 +163,67 @@ func cmdCancel(args []string) int {
 	return 0
 }
 
+// cmdResubmit runs selected jobs of the active run again in the same run.
+func cmdResubmit(args []string) int {
+	fs := flag.NewFlagSet("resubmit", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	basedir := cliString(fs, "basedir", "")
+	queueNameOption := cliString(fs, "project-name", "")
+	var jobIDs stringSliceFlag
+	cliValue(fs, &jobIDs, "job-id")
+	cancel := cliBool(fs, "cancel", false)
+	var executorOptions stringSliceFlag
+	cliValue(fs, &executorOptions, "executor-option")
+	control := cliJobControlOptions(fs, resubmitStates)
+	if err := cliParse(fs, args); err != nil {
+		return 1
+	}
+	if len(fs.Args()) > 0 && len(jobIDs) > 0 {
+		printError("usage: " + cliUsage("resubmit"))
+		return 1
+	}
+	if len(fs.Args()) > 0 {
+		jobIDs = append(jobIDs, fs.Args()...)
+	}
+	selected, err := control.selected()
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	target, err := resolveCLIJobSelection(cliScope(fs, *basedir), *queueNameOption, jobIDs)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	if !selected && len(target.JobIDs) == 0 {
+		printError("resubmit needs a job selection: job IDs, --job-name, --stage, --matrix, or --filter-* options")
+		return 1
+	}
+	target, err = resolveJobControl(target, control, resubmitStates, "resubmit")
+	if err != nil {
+		if strings.Contains(err.Error(), "is not running") {
+			err = fmt.Errorf("%w\n%s", err, jobcontrol.ResubmitNotRunningHint(target.BaseDir, target.ProjectName, nil, executorOptions))
+		}
+		printError(err)
+		return 1
+	}
+	message, _, err := jobController().Resubmit(target.BaseDir, target.ProjectName, target.RunID, target.JobIDs, *cancel, executorOptions, jobcontrol.CancelFromCLI)
+	if message != "" {
+		fmt.Println(message)
+	}
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	return 0
+}
+
 // cancelStates are the job states cancel selects; suspend and resume act on
 // running jobs only. See jobcontrol.States.
 var (
-	cancelStates = jobcontrol.States["cancel"]
-	signalStates = jobcontrol.States["suspend"]
+	cancelStates   = jobcontrol.States["cancel"]
+	signalStates   = jobcontrol.States["suspend"]
+	resubmitStates = jobcontrol.States["resubmit"]
 )
 
 // cmdJobSignal suspends or resumes selected running jobs.

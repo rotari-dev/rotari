@@ -363,6 +363,47 @@ section {
   padding: 18px;
   box-shadow: var(--shadow-pop);
 }
+/* The resubmit dialog lists the jobs it will resubmit and skip, takes
+   executor options, and offers to stop running jobs first. */
+.resubmit-dialog {
+  width: min(640px, 92vw);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 18px;
+  box-shadow: var(--shadow-pop);
+}
+.resubmit-dialog::backdrop {
+  background: var(--overlay);
+}
+.resubmit-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.resubmit-note,
+.resubmit-hint {
+  color: var(--text-2);
+}
+.resubmit-preview {
+  max-height: 40vh;
+  overflow: auto;
+}
+.resubmit-preview p,
+.resubmit-preview ul {
+  margin: 4px 0;
+}
+.resubmit-options {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.resubmit-options textarea {
+  font-family: var(--font-mono);
+}
+.resubmit-error:empty {
+  display: none;
+}
 .output-panel.compact {
   width: min(900px, 92vw);
   height: auto;

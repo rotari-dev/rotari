@@ -124,7 +124,15 @@ def _signature_positionals(command: str) -> list[inspect.Parameter]:
         parameters.append(
             inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD)
         )
-    elif command in {"wait", "show", "cancel", "suspend", "resume", "export"}:
+    elif command in {
+        "wait",
+        "show",
+        "cancel",
+        "resubmit",
+        "suspend",
+        "resume",
+        "export",
+    }:
         name = "selector" if command == "wait" else "target"
         parameters.append(
             inspect.Parameter(
@@ -201,6 +209,9 @@ class Job(CommandResult):
 
     def suspend(self) -> CommandResult:
         return self._project().suspend(self)
+
+    def resubmit(self, **options: object) -> CommandResult:
+        return self._project().resubmit(self, **options)
 
     def resume(self) -> CommandResult:
         return self._project().resume(self)
@@ -645,6 +656,18 @@ class Rotari:
         if not target_id:
             raise ValueError("a run or attempt ID is required")
         return self.command("note", target_id, text)
+
+    def resubmit(
+        self, target: Job | str | Sequence[Job | str] | None = None, **options: object
+    ) -> CommandResult:
+        """Run selected jobs of the active run again in the same run.
+
+        Cancelled and failed jobs are resubmitted; pass ``cancel=True`` to stop
+        running ones first, and ``executor_options`` to add options to their
+        later attempts in this run.
+        """
+
+        return self._control("resubmit", target, options)
 
     def suspend(
         self, target: Job | str | Sequence[Job | str] | None = None, **options: object

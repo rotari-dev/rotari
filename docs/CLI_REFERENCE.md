@@ -121,6 +121,36 @@ Usage: `rotari cancel [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `--filter-not-matrix` | `NAME (repeatable)` | `CLI only` | exclude jobs of this matrix, named by its base job name; may be repeated |
 
+### `rotari resubmit`
+
+run selected cancelled or failed jobs of the active run again in the same run, and with --cancel stop running ones and run them again
+
+Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--config` | `FILE` | `CLI only` | config file to use |
+| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
+| `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
+| `-j` / `--job-id` | `ID (repeatable)` | `ROTARI_JOB_ID` | resubmit this job; may be repeated |
+| `--job-name` | `NAME (repeatable)` | `ROTARI_JOB_NAME` | resubmit the jobs with this name; may be repeated |
+| `--stage` | `STAGE` | `ROTARI_RESUBMIT_STAGE` | resubmit the jobs of this stage |
+| `--matrix` | `NAME` | `ROTARI_RESUBMIT_MATRIX` | resubmit the jobs of this matrix |
+| `--cancel` | `` | `CLI only` | stop selected running or pending jobs first, then run them again; without it they are skipped |
+| `--executor-option` | `OPTION (repeatable)` | `CLI only` | append this executor option to the jobs' later attempts in this run; may be repeated; the queue is not changed |
+| `--yes` | `` | `CLI only` | resubmit the jobs that filters select without asking |
+| `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running, pending, finished) |
+| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
+| `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
+| `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
+| `--filter-shorter-than` | `DURATION` | `CLI only` | select jobs running less than this long |
+| `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
+| `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
+| `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
+| `--filter-not-matrix` | `NAME (repeatable)` | `CLI only` | exclude jobs of this matrix, named by its base job name; may be repeated |
+
 ### `rotari suspend`
 
 suspend running jobs

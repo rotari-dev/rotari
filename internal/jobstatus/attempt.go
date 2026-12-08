@@ -47,6 +47,9 @@ type Attempt struct {
 	Wrapper        executor.WrapperStatus
 	HasWrapper     bool
 	SchedulerState string
+	// Resubmitted marks a failed attempt that a resubmit request stopped;
+	// its job ran again in the same run.
+	Resubmitted bool
 }
 
 // Finished reports whether the attempt has a terminal exit code.
@@ -91,8 +94,19 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 	} else if exitCode, ok := executor.SchedulerStateExitCode(attempt.SchedulerState); ok {
 		attempt.ExitCode, attempt.Source = exitCode, SourceScheduler
 	}
+	// Only a failed attempt can have been stopped by a resubmit request.
+	if attempt.HasAttempt && attempt.Finished() && attempt.ExitCode != 0 {
+		// codeql[go/path-injection]: jobDir is a validated attempt directory and the name is fixed.
+		if _, err := os.Stat(filepath.Join(jobDir, ResubmittedMarkerName)); err == nil {
+			attempt.Resubmitted = true
+		}
+	}
 	return attempt
 }
+
+// ResubmittedMarkerName is the file a run writes into an attempt that a
+// resubmit request stopped.
+const ResubmittedMarkerName = "resubmitted"
 
 // undispatched reports whether jobDir, a job's base directory in an existing
 // run directory, shows no dispatch: it is missing, or it holds nothing but
