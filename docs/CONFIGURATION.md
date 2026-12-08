@@ -141,6 +141,13 @@ environment variables can override it. It does not change the working
 directory in which jobs execute; see
 [Workflow and execution environment](CONCEPTS.md#workflow-and-execution-environment).
 
+Coding agents that follow `rotari guide` ask before their first `add` whether
+to run `rotari init` in the project root, unless a basedir is already chosen
+(by `--basedir`, `ROTARI_BASEDIR`, a config file, or an existing
+`./.rotari-state`). An agent that cannot ask uses the default location and
+reports where the state went. `init` does not edit `.gitignore`; the agent
+suggests adding `.rotari-state` there.
+
 ### Project defaults and listings
 
 The location defaults created by `rotari init` select the preferred storage

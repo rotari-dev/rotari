@@ -83,6 +83,15 @@ func TestAgentGuideRecommendsAsyncRunWithWait(t *testing.T) {
 	}
 }
 
+func TestAgentGuideAsksBeforeWorkspaceInit(t *testing.T) {
+	guide := agentGuide()
+	for _, want := range []string{"ask the user whether to run `rotari init`", "rotari config --list", "./.rotari-state", ".gitignore", "never its parents", "do not run `init`"} {
+		if !strings.Contains(guide, want) {
+			t.Fatalf("guide does not mention %q", want)
+		}
+	}
+}
+
 func TestCmdGuidePrintsGuideAndRejectsArguments(t *testing.T) {
 	var output bytes.Buffer
 	if code := captureShowStdout(t, &output, func() int { return run([]string{"guide"}) }); code != 0 {

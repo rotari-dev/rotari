@@ -6,6 +6,17 @@ successful results are carried forward.
 
 ## Workspace configuration
 
+Before the first `rotari add` in a project, check whether a state directory
+(basedir) has been chosen: `--basedir`, `ROTARI_BASEDIR`, a `basedir` in a
+file `rotari config --list` shows, or an existing `./.rotari-state`. If none
+has, ask the user whether to run `rotari init` in the project root instead of
+using the shared default location. Tell them that state (queue, logs,
+results) will be kept in `./.rotari-state`, which usually belongs in
+`.gitignore`, and that `.rotari.toml` is read only from the current
+directory, never its parents, so later commands must run from there. If you
+cannot ask, do not run `init`: use the default location and report where the
+state went.
+
 `rotari init [BASEDIR [PROJECT]]` writes cwd `.rotari.toml` only; it does not
 create state or overwrite existing settings. BASEDIR must be relative.
 Workspace files are not inherited from parents. Ordinary command config merges
