@@ -1,7 +1,7 @@
 # Plan: Hosts and Times per Attempt
 
 Created: 2026-12-09
-Status: Design decided 2026-12-09 (the user accepted all four proposed changes); implementation not started
+Status: Implemented 2026-12-09 (`90a09e4f`); design decided 2026-12-09 (the user accepted all four proposed changes). See [work-log.md](work-log.md).
 
 Second of the six plans from the 2026-12-09 Slurm GPU feedback; see
 [array concurrency](../2026-12-09-array-concurrency/plan.md) for the list.
