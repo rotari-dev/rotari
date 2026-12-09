@@ -1511,7 +1511,9 @@ function shellWord(value) {
     if (!response.ok) return response;
     const next = await response.json();
     if (serial !== groupSerial) return null;
+    const moved = next.dir !== here.dir;
     here = next;
+    if (moved) explorerSoon(0);
     if (add) add.title = "New shell in " + here.dir;
     if (inWindow) document.title = projectName(here) + " - Terminal - rotari";
     return null;
@@ -4538,7 +4540,8 @@ function shellWord(value) {
     };
     return handle;
   };
-  // The Explorer: a tree of the files where the focused pane's shell is, in a column at the
+  // The Explorer: a tree of the files where the focused pane's shell is (with none, where a
+  // new shell would start, while following), in a column at the
   // left of the panel's body, beside the panes wherever the panel is. It is open unless
   // someone closed it, which the browser remembers. While
   // Follow is on, its root is the shell's directory, looked up on the server; Up shows the
@@ -4710,10 +4713,14 @@ function shellWord(value) {
     explorer.problem = "";
     if (!shell) {
       explorer.shellDir = "";
+      // With no shell to follow, Follow shows where a new shell would start.
       if (explorer.follow) {
-        explorer.problem = "This pane shows no shell.";
-        renderExplorer();
-        return;
+        if (!here.dir) {
+          explorer.problem = "This pane shows no shell.";
+          renderExplorer();
+          return;
+        }
+        if (here.dir !== explorer.root) moveExplorerRoot(here.dir);
       }
     } else if (explorer.follow) {
       const listed = await listDirectory(
@@ -4740,7 +4747,7 @@ function shellWord(value) {
       if (serial !== explorer.serial) return;
       explorer.shellDir = preview?.cwd || "";
     }
-    const wanted = (explorer.follow ? [] : [explorer.root]).concat(
+    const wanted = (explorer.follow && shell ? [] : [explorer.root]).concat(
       [...explorer.expanded].filter((path) => under(path, explorer.root)),
     );
     const answers = await Promise.all(
@@ -6355,7 +6362,12 @@ function shellWord(value) {
       (rowOf(explorer.selected) || first)?.focus({ preventScroll: true });
     explorer.footer.replaceChildren();
     if (explorer.busy) showExplorerBusy(explorer.busy, explorer.progress);
-    else if (!shell) explorer.footer.append("This pane shows no shell.");
+    else if (!shell)
+      explorer.footer.append(
+        explorer.follow && explorer.root === here.dir
+          ? "This pane shows no shell · a new one starts here"
+          : "This pane shows no shell.",
+      );
     else if (explorer.follow) explorer.footer.append("Following " + label);
     else {
       explorer.footer.append(

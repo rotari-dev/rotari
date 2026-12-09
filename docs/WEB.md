@@ -198,7 +198,9 @@ shell ends.
 
 ### Explorer
 
-The tree follows the shell's directory while **Follow** is on.
+The tree follows the shell's directory while **Follow** is on. In a pane with
+no shell, it shows where a new shell would start, as in the table above, and
+moves with the pages you visit.
 
 - Nothing overwrites a file or folder of the same name.
 - Delete cannot be undone.

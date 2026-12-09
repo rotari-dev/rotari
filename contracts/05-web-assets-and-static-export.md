@@ -2096,7 +2096,9 @@ focused pane's shell is: a column at the left of the panel's body wherever the p
 at least 200 pixels however far its edge is dragged. It is open unless closed with the first button of the bar, and
 the browser remembers that and its width.
 While **Follow** is on, its root is the directory of the shell's current shell (WEB-52), looked up on the server and listed again with the panel's
-shells, shortly after Enter is typed in that pane, when another shell is shown there, and on **Refresh**; **Up**
+shells, shortly after Enter is typed in that pane, when another shell is shown there, and on **Refresh**. In a pane
+showing no shell, its root while following is where a new shell would start for the page (`GET /_terminal/here`,
+WEB-34), listed with `?path=` and moving with the page; **Up**
 shows the parent and turns Follow off, and nothing limits how far up or down it goes. `GET
 /_terminal/files?shell=ID` lists the directory a running shell is in now (404 for a shell not running), and
 `?path=/ABS` any directory; one of the two, and the path absolute and valid UTF-8 without NUL (400 otherwise). It is

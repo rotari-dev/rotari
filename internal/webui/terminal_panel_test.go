@@ -694,6 +694,8 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   assert.equal(next.sockets.length, 0, 'a page opened with the panel left open started a shell');
   assert.deepEqual(next.requests, ['GET /_terminal/here?', 'GET /_terminal/shells']);
   assert.match(next.document.querySelector('.terminal-status').textContent, /No shell here yet/);
+  // A page of no project has its Explorer in the home directory, where its shells start.
+  assert.ok((next.server.fileRequests || []).includes('GET /_terminal/files?path=%2Fhome%2Fu'), (next.server.fileRequests || []).join(', '));
   assert.equal(next.document.getElementById('terminal-panel').classList.contains('terminal-empty'), true, 'an empty terminal showed with no shell');
   next.document.querySelector('.terminal-action').click();
   await wait(20);
@@ -857,7 +859,13 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
 
   // Moving to a project with no shell starts none, even with the panel open.
   const quiet = load(process.argv[1], { stored: '1', path: '/project/p3', shells: mixed() });
+  quiet.server.files = { '/w/p3': [{ name: 'train.py', kind: 'file' }] };
   await wait(50);
+  // Its Explorer, following, shows where a new shell would start there.
+  assert.ok((quiet.server.fileRequests || []).includes('GET /_terminal/files?path=%2Fw%2Fp3'), (quiet.server.fileRequests || []).join(', '));
+  assert.equal(quiet.document.querySelector('.terminal-explorer-where').textContent, '/w/p3');
+  assert.deepEqual([...quiet.document.querySelectorAll('.terminal-explorer-name')].map((name) => name.textContent), ['train.py']);
+  assert.equal(quiet.document.querySelector('.terminal-explorer-footer').textContent, 'This pane shows no shell · a new one starts here');
   assert.equal(quiet.sockets.length, 0, 'visiting a project connected to another project\'s shell');
   assert.equal(quiet.requests.some((request) => request.startsWith('POST')), false, 'visiting a project started a shell');
   assert.equal(tabsOf(quiet), '');
@@ -865,10 +873,15 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   // Opening the panel there does start one, in the project.
   const closed = load(process.argv[1], { path: '/project/p3', shells: mixed() });
   await wait(30);
+  closed.server.cwds = { 101: '/w/p3/sub' };
+  closed.server.files = { '/w/p3/sub': [{ name: 'log.txt', kind: 'file' }] };
   closed.document.getElementById('terminal-button').click();
   await wait(30);
   assert.match(closed.requests.at(-1), /^POST .*project=p3$/);
   assert.equal(closed.sockets.length, 1);
+  // Once there is a shell, the Explorer follows it instead.
+  await wait(30);
+  assert.equal(closed.document.querySelector('.terminal-explorer-where').textContent, '/w/p3/sub');
 
   // A run page asks for its run, and a mounted basedir for its basedir. Opening the
   // panel with a shell running shows it; the run's own button starts a new one.
