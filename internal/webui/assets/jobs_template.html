@@ -670,13 +670,11 @@
             JSON.stringify([...selected]),
           );
         }
+        // Until a bell is switched in this rotari web session, every
+        // basedir is selected.
         jobsNotificationCheckboxes().forEach((checkbox) => {
           checkbox.checked =
-            selected === null
-              ? checkbox
-                  .closest(".basedir-entry")
-                  .classList.contains("expanded")
-              : selected.has(checkbox.dataset.basedirId);
+            selected === null || selected.has(checkbox.dataset.basedirId);
           updateJobsNotificationTooltip(checkbox);
         });
         updateAllJobsNotificationToggle();

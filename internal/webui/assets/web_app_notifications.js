@@ -41,7 +41,7 @@ async function toggleRunNotifications() {
 // on.
 function notificationBasedirIDs() {
   const registered = new Set(registeredBasedirs.map((entry) => entry.id));
-  const ids = [...(selectedNotificationBasedirIDs() || [])].filter((id) =>
+  const ids = [...selectedNotificationBasedirIDs()].filter((id) =>
     registered.has(id),
   );
   const own =

@@ -403,27 +403,29 @@ const remoteProjectsByBasedir = {};
 const notificationBasedirsKey =
   "rotari-notification-basedirs:" + "__ROTARI_NOTIFICATION_SESSION__";
 let selectedNotificationBasedirIDsState;
+// selectedNotificationBasedirIDs is the set of basedirs whose bell is on.
+// Until a bell is switched in this rotari web session, every registered
+// basedir is selected, including one registered after the page opened.
 function selectedNotificationBasedirIDs() {
   if (selectedNotificationBasedirIDsState)
     return selectedNotificationBasedirIDsState;
-  try {
-    const stored = localStorage.getItem(notificationBasedirsKey);
-    selectedNotificationBasedirIDsState =
-      stored === null ? null : new Set(JSON.parse(stored));
-  } catch (error) {
-    selectedNotificationBasedirIDsState = null;
+  const stored = localStorage.getItem(notificationBasedirsKey);
+  if (stored !== null) {
+    try {
+      selectedNotificationBasedirIDsState = new Set(JSON.parse(stored));
+      return selectedNotificationBasedirIDsState;
+    } catch (error) {
+      console.warn("ignoring unreadable notification basedirs", error);
+    }
   }
-  return selectedNotificationBasedirIDsState;
+  return new Set(registeredBasedirs.map((entry) => entry.id));
 }
 function restoreNotificationBasedirs() {
   const selected = selectedNotificationBasedirIDs();
   document
     .querySelectorAll(".basedir-notification-toggle")
     .forEach((checkbox) => {
-      checkbox.checked =
-        selected === null
-          ? checkbox.closest(".basedir-entry").classList.contains("expanded")
-          : selected.has(checkbox.dataset.basedirId);
+      checkbox.checked = selected.has(checkbox.dataset.basedirId);
       updateNotificationTooltip(checkbox);
     });
   updateAllNotificationToggle();
@@ -446,7 +448,7 @@ function updateAllNotificationToggle() {
     : "Enable notifications for all basedirs";
 }
 function toggleAllNotificationBasedirs(all) {
-  const selected = selectedNotificationBasedirIDs() || new Set();
+  const selected = selectedNotificationBasedirIDs();
   document
     .querySelectorAll(".basedir-notification-toggle")
     .forEach((checkbox) => {
@@ -468,13 +470,7 @@ function updateNotificationTooltip(checkbox) {
   if (bell) bell.title = text;
 }
 function toggleNotificationBasedir(checkbox) {
-  const selected =
-    selectedNotificationBasedirIDs() ||
-    new Set(
-      [...document.querySelectorAll(".basedir-notification-toggle")]
-        .filter((item) => item.checked)
-        .map((item) => item.dataset.basedirId),
-    );
+  const selected = selectedNotificationBasedirIDs();
   if (checkbox.checked) selected.add(checkbox.dataset.basedirId);
   else selected.delete(checkbox.dataset.basedirId);
   selectedNotificationBasedirIDsState = selected;

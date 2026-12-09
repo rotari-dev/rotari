@@ -2147,7 +2147,7 @@ setTimeout(async () => {
 		const rootSelector = '#sidebar-basedirs > [data-basedir-id="' + rootID + '"]';
 		let root = dom.window.document.querySelector(rootSelector);
 		assert(root && !root.querySelector(':scope > .basedir-contents').hidden, 'startup basedir should start expanded');
-		assert(root.querySelector('.basedir-notification-toggle')?.checked, 'startup basedir should be monitored by default');
+		assert(dom.window.document.querySelectorAll('.basedir-notification-toggle:not(:checked)').length === 0, 'every basedir should be monitored by default');
 		assert(root.querySelector('.basedir-bell')?.title === 'Disable notifications', 'enabled basedir bell should explain how to disable notifications');
 		const activeNotificationToggle = root.querySelector('.basedir-notification-toggle');
 		activeNotificationToggle.click();
@@ -2161,6 +2161,7 @@ setTimeout(async () => {
 		const allToggle = () => dom.window.document.querySelector('.basedir-notification-all');
 		const basedirToggles = () => [...dom.window.document.querySelectorAll('.basedir-notification-toggle')];
 		assert(allToggle() && !allToggle().closest('.basedir-bell').hidden, 'all-basedirs notification bell is missing');
+		dom.window.document.querySelector('#sidebar-basedirs > [data-basedir-id="' + process.argv[3] + '"] .basedir-notification-toggle').click();
 		assert(allToggle().indeterminate && !allToggle().checked, 'all-basedirs bell should be mixed while only some basedirs are monitored');
 		allToggle().click();
 		assert(basedirToggles().every(toggle => toggle.checked), 'all-basedirs bell did not turn on every basedir bell');
@@ -2276,11 +2277,13 @@ setTimeout(async () => {
 		const toggles = [...document.querySelectorAll('.basedir-notification-toggle')];
 		assert(toggles.length === 2, 'Recent jobs does not show both basedir bells');
 		assert(all && !all.closest('.basedir-bell').hidden, 'all-basedirs bell is missing');
-		assert(toggles.filter(toggle => toggle.checked).length === 1 && all.indeterminate, 'all-basedirs bell should be mixed while only the current basedir is monitored');
+		assert(toggles.every(toggle => toggle.checked) && all.checked && !all.indeterminate, 'every basedir should be monitored by default');
+		const other = toggles.find(toggle => !toggle.closest('.basedir-entry').classList.contains('expanded'));
+		other.click();
+		assert(all.indeterminate, 'all-basedirs bell should be mixed while only the current basedir is monitored');
 		all.click();
 		await new Promise(resolve => setTimeout(resolve, 0));
 		assert(toggles.every(toggle => toggle.checked) && all.checked && !all.indeterminate, 'all-basedirs bell did not turn on every basedir bell');
-		const other = toggles.find(toggle => !toggle.closest('.basedir-entry').classList.contains('expanded'));
 		const inboxReads = requests.filter(url => url.startsWith('/api/notifications?')).map(url => new URLSearchParams(url.split('?')[1]).get('basedirs').split(','));
 		assert(inboxReads.some(ids => ids.includes(other.dataset.basedirId)), 'newly monitored basedir was not read into the inbox');
 		const key = Object.keys(dom.window.localStorage).find(name => name.startsWith('rotari-notification-basedirs:'));

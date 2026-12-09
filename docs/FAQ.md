@@ -720,7 +720,7 @@ Yes. Runs record their job results and completion, and the live Web UI shows the
 
 ### What do the bell icons next to the basedirs do?
 
-A bell selects a basedir for the Inbox and desktop notifications; it does not change what is recorded. Every run records its notifications whatever the bells say, so turning a bell on shows that basedir's recorded entries, including older unread ones, without popping them up. The main Web UI always includes the basedir it shows, plus the basedirs whose bell is on; Recent jobs shows only the basedirs whose bell is on. The bell beside **Registered basedirs** turns all of them on or off. Only the current basedir starts selected, and the selection lasts until `rotari web` restarts. Webhooks and `rotari notifications` ignore the bells.
+A bell selects a basedir for the Inbox and desktop notifications; it does not change what is recorded. Every run records its notifications whatever the bells say, so turning a bell on shows that basedir's recorded entries, including older unread ones, without popping them up. The main Web UI always includes the basedir it shows, plus the basedirs whose bell is on; Recent jobs shows only the basedirs whose bell is on. The bell beside **Registered basedirs** turns all of them on or off. Every registered basedir starts selected, and the selection lasts until `rotari web` restarts. Webhooks and `rotari notifications` ignore the bells.
 
 ### Why did an entry appear in the Inbox without a desktop notification?
 
