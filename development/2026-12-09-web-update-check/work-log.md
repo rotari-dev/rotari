@@ -87,3 +87,30 @@
 - **Validation:** `go vet ./conformance/05-web`; the browser test itself
   runs only in CI.
 - **Remaining:** CI on this commit.
+
+## 2026-12-09 17:03 — `1ea05c97d9a1` Name a network's sign-in page when checking for updates
+
+- **Change:** `internal/updatecheck` follows redirects only within the
+  endpoint's scheme and host (at most five); a redirect elsewhere fails with
+  `HOST redirected the request to SCHEME://HOST/PATH; a network sign-in page
+  or proxy may be answering in its place`, the target cut to 200 bytes,
+  without its query and control characters. A `text/html` or
+  `application/xhtml+xml` answer fails as `HOST answered with text/html, not
+  a release in JSON; ...`. Test `TestCheckNamesASignInPage`; WEB-67 note and
+  docs/WEB.md say so.
+- **Reason:** the user's Check for updates said `the answer from
+  api.github.com is not a release: invalid character '<' looking for
+  beginning of value`. On this network `https_proxy` (lowercase,
+  `proxy.ds...`) gets a 302 from a firewall to its sign-in page
+  (`https://10.53.240.81:6082/php/uid.php?...&token=...`), whose HTML the
+  client followed and tried to read as JSON; `HTTPS_PROXY` (uppercase,
+  `proxy-k...`), which Go prefers, reaches GitHub. The redirect's query
+  holds a token, so it is never shown.
+- **Plan impact:** none; the failure is still an error, now naming its
+  cause.
+- **Validation:** `go test -race ./internal/updatecheck`; a release build
+  (`-X main.version=v0.1.33`) of `rotari web` answered `update_available`
+  through `HTTPS_PROXY`, and with `HTTPS_PROXY`/`HTTP_PROXY` unset answered
+  502 `api.github.com redirected the request to
+  https://10.53.240.81:6082/php/uid.php; ...`.
+- **Remaining:** none.
