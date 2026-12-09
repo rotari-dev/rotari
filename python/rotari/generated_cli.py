@@ -1058,6 +1058,36 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "clear-depends-on-finished",
                 },
                 {
+                    "description": "replace the arrays or matrices whose "
+                    "counterpart tasks must succeed first (see "
+                    "add --depends-on-task); may be repeated",
+                    "environment": "ROTARI_CHANGE_DEPENDS_ON_TASK",
+                    "name": "depends-on-task",
+                    "repeated": True,
+                    "value_name": "NAME",
+                },
+                {
+                    "description": "clear task dependencies whose counterparts "
+                    "must succeed",
+                    "environment": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK",
+                    "name": "clear-depends-on-task",
+                },
+                {
+                    "description": "replace the arrays or matrices whose "
+                    "counterpart tasks must finish first, "
+                    "whatever their result; may be repeated",
+                    "environment": "ROTARI_CHANGE_DEPENDS_ON_TASK_FINISHED",
+                    "name": "depends-on-task-finished",
+                    "repeated": True,
+                    "value_name": "NAME",
+                },
+                {
+                    "description": "clear task dependencies whose counterparts "
+                    "only need to finish",
+                    "environment": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK_FINISHED",
+                    "name": "clear-depends-on-task-finished",
+                },
+                {
                     "command_line_only": True,
                     "description": "replace the declared artifact paths (see add "
                     "--artifact); may be repeated",
@@ -2383,6 +2413,26 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "NAME",
                 },
                 {
+                    "description": "name of an array or matrix: each task of "
+                    "this array, or member of this matrix, waits "
+                    "only for its counterparts there to succeed "
+                    "(the same task ID, the same values of shared "
+                    "matrix keys); may be repeated",
+                    "environment": "ROTARI_ADD_DEPENDS_ON_TASK",
+                    "name": "depends-on-task",
+                    "repeated": True,
+                    "value_name": "NAME",
+                },
+                {
+                    "description": "like --depends-on-task, but the counterparts "
+                    "only need to finish, whatever their result; "
+                    "may be repeated",
+                    "environment": "ROTARI_ADD_DEPENDS_ON_TASK_FINISHED",
+                    "name": "depends-on-task-finished",
+                    "repeated": True,
+                    "value_name": "NAME",
+                },
+                {
                     "command_line_only": True,
                     "description": "stop the job this long after it starts, such "
                     "as 90m or 2h; it then fails with exit code "
@@ -2873,10 +2923,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "only execute this job and the jobs that "
-                    "depend on it, through --depends-on or "
-                    "--depends-on-finished; may be repeated; not "
-                    "with a result filter; others carry forward "
-                    "their previous result",
+                    "depend on it, through --depends-on, "
+                    "--depends-on-finished, or --depends-on-task; "
+                    "may be repeated; not with a result filter; "
+                    "others carry forward their previous result",
                     "environment": "ROTARI_JOB_ID",
                     "name": "job-id",
                     "repeated": True,
@@ -3378,9 +3428,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "only execute this job and the jobs that "
-                    "depend on it, through --depends-on or "
-                    "--depends-on-finished, instead of failed and "
-                    "unfinished jobs; may be repeated",
+                    "depend on it, through --depends-on, "
+                    "--depends-on-finished, or --depends-on-task, "
+                    "instead of failed and unfinished jobs; may "
+                    "be repeated",
                     "environment": "ROTARI_JOB_ID",
                     "name": "job-id",
                     "repeated": True,
@@ -4795,6 +4846,35 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "array": False,
             "cli_default": True,
+            "description": "Default for rotari change --depends-on-task.",
+            "job": False,
+            "name": "ROTARI_CHANGE_DEPENDS_ON_TASK",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari change --clear-depends-on-task.",
+            "job": False,
+            "name": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari change --depends-on-task-finished.",
+            "job": False,
+            "name": "ROTARI_CHANGE_DEPENDS_ON_TASK_FINISHED",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari change "
+            "--clear-depends-on-task-finished.",
+            "job": False,
+            "name": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK_FINISHED",
+        },
+        {
+            "array": False,
+            "cli_default": True,
             "description": "Default for rotari change --clear-artifacts.",
             "job": False,
             "name": "ROTARI_CHANGE_CLEAR_ARTIFACTS",
@@ -5155,6 +5235,20 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari add --depends-on-finished.",
             "job": False,
             "name": "ROTARI_ADD_DEPENDS_ON_FINISHED",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari add --depends-on-task.",
+            "job": False,
+            "name": "ROTARI_ADD_DEPENDS_ON_TASK",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari add --depends-on-task-finished.",
+            "job": False,
+            "name": "ROTARI_ADD_DEPENDS_ON_TASK_FINISHED",
         },
         {
             "array": False,

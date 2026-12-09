@@ -39,8 +39,15 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 		if err := model.ValidateReservedNames(commands); err != nil {
 			return err
 		}
-		if err := ValidateJobs(model.Queue{Commands: append(append([]model.QueuedCommand(nil), queue.Commands...), commands...)}); err != nil {
+		combined := append(append([]model.QueuedCommand(nil), queue.Commands...), commands...)
+		if err := ValidateJobs(model.Queue{Commands: combined}); err != nil {
 			return err
+		}
+		// A task dependency on a job already queued must match it now; one on
+		// a job added later is checked when that job is added and when the
+		// run starts.
+		if err := model.ValidateTaskDependencies(combined, true); err != nil {
+			return fmt.Errorf("invalid dependencies: %w", err)
 		}
 		// Dependencies may refer to jobs added later, so only duplicate names are checked here.
 		for _, command := range commands {

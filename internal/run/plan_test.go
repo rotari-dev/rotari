@@ -448,3 +448,21 @@ func TestPlanRerunNamesTheDependencyThatMakesAJobExecute(t *testing.T) {
 		t.Fatalf("rerun dependencies = %v, execute = %v; want %v", plan.RerunDependencies, plan.Execute, want)
 	}
 }
+
+func TestPlanRerunExecutesOnlyTheTasksThatDependOnARerunTask(t *testing.T) {
+	queue := model.Queue{Commands: []model.QueuedCommand{
+		{ID: "gss", Name: "gss", Command: []string{"gss"}, Array: &model.ArraySpec{First: 0, Last: 1}},
+		{ID: "asr", Name: "asr", Command: []string{"asr"}, Array: &model.ArraySpec{First: 0, Last: 1}, DependsOnTask: []string{"gss"}},
+	}}
+	source := &fakeOriginResults{runs: map[string]map[string]model.JobResult{"run-1": {
+		"gss-0": {ID: "gss-0", AttemptID: "a"}, "gss-1": {ID: "gss-1", ExitCode: 1, AttemptID: "b"},
+		"asr-0": {ID: "asr-0", AttemptID: "c"}, "asr-1": {ID: "asr-1", AttemptID: "d"},
+	}}}
+	plan, err := PlanRerun(queue, "failed", []string{}, model.CommandSelector{}, jobfilter.Filter{}, "run-1", true, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !plan.Execute["gss-1"] || !plan.Execute["asr-1"] || plan.Execute["gss-0"] || plan.Execute["asr-0"] {
+		t.Fatalf("plan executes %v, want gss[1] and asr[1] only", plan.Execute)
+	}
+}

@@ -24,6 +24,8 @@ jobs:
     # depends_on: [other-job, prepare]
     # Start after these finish, whatever their result.
     # depends_on_finished: [sweep]
+    # Each array task or matrix member waits only for its counterparts here.
+    # depends_on_task: [gss]
     # Stop the job this long after it starts; it then fails with exit code 124.
     # timeout: 2h
     # Retry this job up to N times when it fails, instead of run --retry.
@@ -70,6 +72,8 @@ command = ["echo", "hello"]
 # depends_on = ["other-job", "prepare"]
 # Start after these finish, whatever their result.
 # depends_on_finished = ["sweep"]
+# Each array task or matrix member waits only for its counterparts here.
+# depends_on_task = ["gss"]
 # Stop the job this long after it starts; it then fails with exit code 124.
 # timeout = "2h"
 # Retry this job up to N times when it fails, instead of run --retry.

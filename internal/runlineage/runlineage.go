@@ -373,6 +373,8 @@ func SpecChanges(from, to model.JobSpec) []Change {
 	scalar("stage", from.Stage, to.Stage)
 	list("depends_on", from.DependsOn, to.DependsOn)
 	list("depends_on_finished", from.DependsOnFinished, to.DependsOnFinished)
+	list("depends_on_task", from.DependsOnTask, to.DependsOnTask)
+	list("depends_on_task_finished", from.DependsOnTaskFinished, to.DependsOnTaskFinished)
 	scalar("timeout", from.Timeout, to.Timeout)
 	scalar("retry", model.FormatRetryPolicy(from), model.FormatRetryPolicy(to))
 	scalar("array_concurrency", formatLimit(from.ArrayConcurrency), formatLimit(to.ArrayConcurrency))

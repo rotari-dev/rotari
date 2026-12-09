@@ -30,6 +30,12 @@ type Mutation struct {
 	// DependsOnFinished replaces DependsOnFinished when non-empty.
 	DependsOnFinished      []string
 	ClearDependsOnFinished bool
+	// DependsOnTask and DependsOnTaskFinished replace the task dependencies
+	// when non-empty.
+	DependsOnTask              []string
+	ClearDependsOnTask         bool
+	DependsOnTaskFinished      []string
+	ClearDependsOnTaskFinished bool
 	// Artifacts replaces the declared artifact paths when non-empty.
 	Artifacts      []string
 	ClearArtifacts bool
@@ -163,8 +169,14 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 // commandSpec returns the definition of command that a run compares: an
 // array's first task stands for the array, whose tasks share it.
 func commandSpec(command model.QueuedCommand) model.JobSpec {
-	if jobs := model.QueueToJobs([]model.QueuedCommand{command}); len(jobs) > 0 {
-		return jobs[0]
+	// Alone, a command's task dependencies have no counterparts to resolve
+	// to; the definition compares them as written.
+	alone := command
+	alone.DependsOnTask, alone.DependsOnTaskFinished = nil, nil
+	if jobs := model.QueueToJobs([]model.QueuedCommand{alone}); len(jobs) > 0 {
+		spec := jobs[0]
+		spec.DependsOnTask, spec.DependsOnTaskFinished = command.DependsOnTask, command.DependsOnTaskFinished
+		return spec
 	}
 	return model.JobSpec{}
 }
@@ -230,6 +242,12 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	if len(mutation.DependsOnFinished) > 0 || mutation.ClearDependsOnFinished {
 		changed.DependsOnFinished = append([]string(nil), mutation.DependsOnFinished...)
 	}
+	if len(mutation.DependsOnTask) > 0 || mutation.ClearDependsOnTask {
+		changed.DependsOnTask = append([]string(nil), mutation.DependsOnTask...)
+	}
+	if len(mutation.DependsOnTaskFinished) > 0 || mutation.ClearDependsOnTaskFinished {
+		changed.DependsOnTaskFinished = append([]string(nil), mutation.DependsOnTaskFinished...)
+	}
 	if len(mutation.Artifacts) > 0 || mutation.ClearArtifacts {
 		changed.Artifacts = append([]string(nil), mutation.Artifacts...)
 	}
@@ -285,7 +303,7 @@ func validateRename(queue model.Queue, jobIndex int, newName string) error {
 		if index == jobIndex {
 			continue
 		}
-		for _, dependency := range command.AllDependencies() {
+		for _, dependency := range append(command.AllDependencies(), command.AllTaskDependencies()...) {
 			if dependency == oldName {
 				return fmt.Errorf("job %q is referenced by dependency; rename is not allowed", oldName)
 			}

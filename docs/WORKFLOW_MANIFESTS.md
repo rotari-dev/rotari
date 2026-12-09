@@ -75,7 +75,9 @@ jobs:
 ## Job options and values
 
 - `depends_on` and `depends_on_finished` map to `add --depends-on` and
-  `add --depends-on-finished`.
+  `add --depends-on-finished`; `depends_on_task` and
+  `depends_on_task_finished` map to `add --depends-on-task` and
+  `add --depends-on-task-finished`.
 - `timeout`, `retry`, `retry_delay`, `retry_backoff`, and `retry_max_delay` map
   to the `add` options with the same names; `retry_on` and `no_retry_on` are
   lists of `add --retry-on` and `--no-retry-on` conditions, such as

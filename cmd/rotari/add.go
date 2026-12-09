@@ -39,6 +39,9 @@ func cmdAdd(args []string) int {
 	cliValue(fs, &dependsOn, "depends-on")
 	var dependsOnFinished stringSliceFlag
 	cliValue(fs, &dependsOnFinished, "depends-on-finished")
+	var dependsOnTask, dependsOnTaskFinished stringSliceFlag
+	cliValue(fs, &dependsOnTask, "depends-on-task")
+	cliValue(fs, &dependsOnTaskFinished, "depends-on-task-finished")
 	timeout := cliString(fs, "timeout", "")
 	retry := cliInt(fs, "retry", 0)
 	retryDelay := cliString(fs, "retry-delay", "")
@@ -161,6 +164,8 @@ func cmdAdd(args []string) int {
 			commands[index].OpenMode = *openMode
 		}
 		commands[index].DependsOnFinished = dependsOnFinished
+		commands[index].DependsOnTask = append([]string(nil), dependsOnTask...)
+		commands[index].DependsOnTaskFinished = append([]string(nil), dependsOnTaskFinished...)
 		commands[index].Timeout = *timeout
 		commands[index].Retry = jobRetry
 		commands[index].RetryDelay = *retryDelay

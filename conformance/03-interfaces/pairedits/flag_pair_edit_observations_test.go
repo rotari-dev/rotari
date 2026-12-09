@@ -142,6 +142,7 @@ func TestCLIFlagPairAddObservability(t *testing.T) {
 		"env": "environment", "output": "output", "error": "error", "artifact": "artifacts", "log-mode": "log_mode", "open-mode": "open_mode",
 		"working-directory": "working_directory", "executor": "executor", "executor-option": "executor_options",
 		"depends-on": "depends_on", "depends-on-finished": "depends_on_finished", "timeout": "timeout", "retry": "retry",
+		"depends-on-task": "depends_on_task", "depends-on-task-finished": "depends_on_task_finished",
 		"retry-delay": "retry_delay", "retry-backoff": "retry_backoff", "retry-max-delay": "retry_max_delay",
 		"retry-on": "retry_on", "no-retry-on": "no_retry_on",
 	}

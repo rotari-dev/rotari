@@ -3,6 +3,7 @@ package queueedit
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -141,7 +142,14 @@ func Copy(destination model.Queue, project string, source Run, request CopyReque
 	if len(destination.Commands) > 0 && !request.Append && !request.Overwrite {
 		return model.Queue{}, 0, fmt.Errorf("project %q has queued jobs; use --append or --overwrite", project)
 	}
+	taskPlans, err := planTaskDependencies(source, selected)
+	if err != nil {
+		return model.Queue{}, 0, err
+	}
 	model.ClearIncompleteMatrixGroups(selected)
+	if err := applyTaskDependencyPlans(source, selected, taskPlans); err != nil {
+		return model.Queue{}, 0, err
+	}
 	renameMatrixGroups(selected, newID)
 	existingIDs := make(map[string]bool)
 	if request.Append {
@@ -468,4 +476,167 @@ func commandTimestamps(source Run, id string, array *model.ArraySpec) (string, s
 		}
 	}
 	return submittedAt, finishedAt
+}
+
+// taskDependencyPlan is what a copied command's task dependency on name
+// needs: the copied counterparts of each of its copied jobs.
+type taskDependencyPlan struct {
+	commandIndex int
+	name         string
+	finished     bool
+	counterparts map[string][]string
+}
+
+// planTaskDependencies checks the task dependencies of the copied commands
+// against the source run: a counterpart that is not copied must have
+// succeeded (finished, for --depends-on-task-finished), as an omitted
+// prerequisite must. It returns, for each dependency with copied
+// counterparts, which counterparts each copied job keeps.
+func planTaskDependencies(source Run, selected []model.QueuedCommand) ([]taskDependencyPlan, error) {
+	sourceJobs := model.QueueToJobs(source.Snapshot.Commands)
+	jobIDs := make(map[string]string, len(sourceJobs))
+	for _, job := range sourceJobs {
+		if job.Name != "" {
+			jobIDs[job.Name] = job.ID
+		}
+	}
+	copied := make(map[string]bool)
+	for _, command := range selected {
+		for _, job := range copiedJobs(command) {
+			if job.Name != "" {
+				copied[job.Name] = true
+			}
+		}
+	}
+	var plans []taskDependencyPlan
+	for index, command := range selected {
+		for _, dependency := range taskDependencies(command) {
+			counterparts, err := model.TaskDependencyCounterparts(source.Snapshot.Commands, command.ID, dependency.name)
+			if err != nil {
+				return nil, fmt.Errorf("cannot copy job %q: %w", commandLabel(command), err)
+			}
+			plan := taskDependencyPlan{commandIndex: index, name: dependency.name, finished: dependency.finished, counterparts: map[string][]string{}}
+			anyCopied := false
+			for _, job := range copiedJobs(command) {
+				for _, counterpart := range counterparts[job.ID] {
+					if copied[counterpart] {
+						plan.counterparts[job.ID] = append(plan.counterparts[job.ID], counterpart)
+						anyCopied = true
+						continue
+					}
+					result, finished := source.Results[jobIDs[counterpart]]
+					if !finished || (!dependency.finished && result.ExitCode != 0) {
+						outcome := "succeed"
+						if dependency.finished {
+							outcome = "finish"
+						}
+						return nil, fmt.Errorf("cannot copy job %q: excluded dependency %q did not %s in run %s", job.Name, counterpart, outcome, source.ID)
+					}
+				}
+			}
+			if anyCopied {
+				plans = append(plans, plan)
+			}
+		}
+		// A dependency whose counterparts are all omitted, and done, is
+		// dropped, as an omitted prerequisite is; the plans add back the
+		// others.
+		selected[index].DependsOnTask, selected[index].DependsOnTaskFinished = nil, nil
+	}
+	return plans, nil
+}
+
+// applyTaskDependencyPlans gives each copied command back the task
+// dependencies whose counterparts are copied. When the copy still matches
+// them task by task, the dependency stays as written; a matrix member no
+// longer in a complete matrix waits for its copied counterparts by name; an
+// array whose copied tasks no longer match is an error rather than a
+// dependency that waits for the wrong tasks.
+func applyTaskDependencyPlans(source Run, selected []model.QueuedCommand, plans []taskDependencyPlan) error {
+	for _, plan := range plans {
+		command := &selected[plan.commandIndex]
+		if plan.finished {
+			command.DependsOnTaskFinished = append(command.DependsOnTaskFinished, plan.name)
+		} else {
+			command.DependsOnTask = append(command.DependsOnTask, plan.name)
+		}
+		counterparts, err := model.TaskDependencyCounterparts(selected, command.ID, plan.name)
+		if err == nil && sameCounterparts(counterparts, plan.counterparts) {
+			continue
+		}
+		if plan.finished {
+			command.DependsOnTaskFinished = withoutLast(command.DependsOnTaskFinished)
+		} else {
+			command.DependsOnTask = withoutLast(command.DependsOnTask)
+		}
+		if command.Array != nil {
+			return fmt.Errorf("cannot copy job %q: its tasks no longer match those of %q copied from run %s; copy the same tasks of both, or use --depends-on %s", commandLabel(*command), plan.name, source.ID, plan.name)
+		}
+		for _, names := range plan.counterparts {
+			for _, name := range names {
+				if plan.finished {
+					command.DependsOnFinished = appendName(command.DependsOnFinished, name)
+				} else {
+					command.DependsOn = appendName(command.DependsOn, name)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+type taskDependency struct {
+	name     string
+	finished bool
+}
+
+func taskDependencies(command model.QueuedCommand) []taskDependency {
+	dependencies := make([]taskDependency, 0, len(command.DependsOnTask)+len(command.DependsOnTaskFinished))
+	for _, name := range command.DependsOnTask {
+		dependencies = append(dependencies, taskDependency{name: name})
+	}
+	for _, name := range command.DependsOnTaskFinished {
+		dependencies = append(dependencies, taskDependency{name: name, finished: true})
+	}
+	return dependencies
+}
+
+// copiedJobs expands one copied command, without its dependencies.
+func copiedJobs(command model.QueuedCommand) []model.JobSpec {
+	command.DependsOnTask, command.DependsOnTaskFinished = nil, nil
+	return model.QueueToJobs([]model.QueuedCommand{command})
+}
+
+func sameCounterparts(left, right map[string][]string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for jobID, names := range left {
+		if !slices.Equal(names, right[jobID]) {
+			return false
+		}
+	}
+	return true
+}
+
+func appendName(names []string, name string) []string {
+	if slices.Contains(names, name) {
+		return names
+	}
+	return append(names, name)
+}
+
+func commandLabel(command model.QueuedCommand) string {
+	if command.Name != "" {
+		return command.Name
+	}
+	return command.ID
+}
+
+// withoutLast drops the last name, leaving nil rather than an empty list.
+func withoutLast(names []string) []string {
+	if len(names) <= 1 {
+		return nil
+	}
+	return names[:len(names)-1]
 }

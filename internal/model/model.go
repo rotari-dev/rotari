@@ -103,6 +103,12 @@ type QueuedCommand struct {
 	// DependsOnFinished names prerequisites that must finish, whatever their
 	// result, before the job starts (Slurm's afterany).
 	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
+	// DependsOnTask names arrays or matrices whose counterpart tasks must
+	// succeed before each task of this job starts, and
+	// DependsOnTaskFinished those whose counterparts must only finish; see
+	// task_dependencies.go for the matching rules.
+	DependsOnTask         []string `json:"depends_on_task,omitempty"`
+	DependsOnTaskFinished []string `json:"depends_on_task_finished,omitempty"`
 	// Timeout limits how long the job may run once it starts, as a Go
 	// duration such as "2h"; empty means no limit.
 	Timeout string `json:"timeout,omitempty"`
@@ -576,6 +582,11 @@ type JobSpec struct {
 	// DependsOnFinished names prerequisites that must finish, whatever their
 	// result, before the job starts.
 	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
+	// DependsOnTask and DependsOnTaskFinished are the command's task
+	// dependencies as written; the counterparts they resolve to are in
+	// DependsOn and DependsOnFinished.
+	DependsOnTask         []string `json:"depends_on_task,omitempty"`
+	DependsOnTaskFinished []string `json:"depends_on_task_finished,omitempty"`
 	// Timeout limits how long the job may run once it starts.
 	Timeout string `json:"timeout,omitempty"`
 	// Retry overrides the run's --retry limit for this job when set.
@@ -860,6 +871,7 @@ func QueueToJobs(commands []QueuedCommand) []JobSpec {
 	expandStageDependencies(jobs, stageJobs)
 	expandStageDependencies(jobs, matrixJobs)
 	expandStageDependencies(jobs, arrayJobs)
+	applyTaskDependencies(commands, jobs)
 	return jobs
 }
 
@@ -891,7 +903,8 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 	job := JobSpec{
 		ID: id, Command: queued.Command, WorkingDirectory: queued.WorkingDirectory, Name: name,
 		Executor: queued.Executor, ExecutorOptions: queued.ExecutorOptions, Environment: queued.Environment, Stage: queued.Stage, DependsOn: queued.DependsOn,
-		DependsOnFinished: queued.DependsOnFinished, Timeout: queued.Timeout, Retry: queued.Retry,
+		DependsOnFinished: queued.DependsOnFinished, DependsOnTask: queued.DependsOnTask, DependsOnTaskFinished: queued.DependsOnTaskFinished,
+		Timeout: queued.Timeout, Retry: queued.Retry,
 		RetryDelay: queued.RetryDelay, RetryBackoff: queued.RetryBackoff, RetryMaxDelay: queued.RetryMaxDelay,
 		RetryOn: queued.RetryOn, NoRetryOn: queued.NoRetryOn,
 		Output: queued.Output, Error: queued.Error, Artifacts: queued.Artifacts, LogMode: queued.LogMode,
@@ -1064,13 +1077,29 @@ func FormatDependencies(dependsOn, dependsOnFinished []string, separator string)
 	return strings.Join(names, separator)
 }
 
+// FormatDeclaredDependencies prints a command's dependencies as written,
+// task dependencies as "task:NAME" and "finished:task:NAME".
+func FormatDeclaredDependencies(queued QueuedCommand, separator string) string {
+	names := []string{}
+	if text := FormatDependencies(queued.DependsOn, queued.DependsOnFinished, separator); text != "" {
+		names = append(names, text)
+	}
+	for _, name := range queued.DependsOnTask {
+		names = append(names, TaskDependencyPrefix+name)
+	}
+	for _, name := range queued.DependsOnTaskFinished {
+		names = append(names, "finished:"+TaskDependencyPrefix+name)
+	}
+	return strings.Join(names, separator)
+}
+
 // DeclaredDependencies maps each job of commands to its command's
 // dependencies as FormatDependencies prints them, as written: a stage,
 // matrix, or array name is not expanded to its members.
 func DeclaredDependencies(commands []QueuedCommand, separator string) map[string]string {
 	declared := make(map[string]string)
 	for _, queued := range commands {
-		text := FormatDependencies(queued.DependsOn, queued.DependsOnFinished, separator)
+		text := FormatDeclaredDependencies(queued, separator)
 		for _, job := range queueCommandToJobs(queued) {
 			declared[job.ID] = text
 		}

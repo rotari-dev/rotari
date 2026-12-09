@@ -37,6 +37,11 @@ func cmdChange(args []string) int {
 	var dependsOnFinished stringSliceFlag
 	cliValue(fs, &dependsOnFinished, "depends-on-finished")
 	clearDependsOnFinished := cliBool(fs, "clear-depends-on-finished", false)
+	var dependsOnTask, dependsOnTaskFinished stringSliceFlag
+	cliValue(fs, &dependsOnTask, "depends-on-task")
+	clearDependsOnTask := cliBool(fs, "clear-depends-on-task", false)
+	cliValue(fs, &dependsOnTaskFinished, "depends-on-task-finished")
+	clearDependsOnTaskFinished := cliBool(fs, "clear-depends-on-task-finished", false)
 	var artifacts stringSliceFlag
 	cliValue(fs, &artifacts, "artifact")
 	clearArtifacts := cliBool(fs, "clear-artifacts", false)
@@ -77,7 +82,8 @@ func cmdChange(args []string) int {
 	}
 	if selector.Kinds() != 1 ||
 		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && !*clearExecutorOptions && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && !*clearEnvironment &&
-			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished && len(artifacts) == 0 && !*clearArtifacts && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
+			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished &&
+			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
 			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && len(retryOn) == 0 && len(noRetryOn) == 0 && !*clearRetryOn && !cliOptionSet(fs, "array-concurrency") && !*clearArrayConcurrency && *status == "" && !*clearStatus) ||
 		(*executor != "" && !executorRegistry.Known(*executor)) {
 		printError("usage: " + cliUsage("change"))
@@ -140,6 +146,8 @@ func cmdChange(args []string) int {
 		WorkingDirectory: *workingDirectory, ClearWorkingDirectory: *clearWorkingDirectory, SetJobName: *setJobName,
 		DependsOn: dependsOn, ClearDependsOn: *clearDependsOn,
 		DependsOnFinished: dependsOnFinished, ClearDependsOnFinished: *clearDependsOnFinished,
+		DependsOnTask: dependsOnTask, ClearDependsOnTask: *clearDependsOnTask,
+		DependsOnTaskFinished: dependsOnTaskFinished, ClearDependsOnTaskFinished: *clearDependsOnTaskFinished,
 		Artifacts: artifacts, ClearArtifacts: *clearArtifacts,
 		Timeout: *timeout, ClearTimeout: *clearTimeout, Retry: optionalRetry(fs, *retry), ClearRetry: *clearRetry,
 		RetryDelay: *retryDelay, RetryBackoff: retryBackoff, RetryMaxDelay: *retryMaxDelay,

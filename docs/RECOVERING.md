@@ -165,7 +165,14 @@ lists every filter under "Filters", and
 full rules.
 
 For an array job, only the matching tasks rerun; `--partial-array=false`
-reruns every task of an array when any task matches.
+reruns every task of an array when any task matches. With
+[`--depends-on-task`](RUNNING.md#task-to-task-dependencies), a rerun task
+reruns only the tasks that depend on it, and a carried counterpart satisfies
+its dependents. `copy` keeps a task dependency when it copies the same tasks
+of both jobs; it drops one whose counterparts are all left out (they must
+have succeeded, or finished for `--depends-on-task-finished`); a matrix
+member left without its matrix waits for its copied counterparts by name;
+and arrays whose copied tasks no longer match are refused.
 
 `-r RUN_ID` starts from a saved run instead of the latest one. It uses that
 run's snapshot directly and leaves the next queue untouched. The same applies

@@ -44,6 +44,8 @@ Add a command to a queue.
 | `stage` | `str` | stage that contains the job |
 | `depends_on` | `Sequence[str]` | name of a prerequisite job or stage; may be repeated |
 | `depends_on_finished` | `Sequence[str]` | name of a prerequisite job or stage that must finish, whatever its result; may be repeated |
+| `depends_on_task` | `Sequence[str]` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
+| `depends_on_task_finished` | `Sequence[str]` | like --depends-on-task, but the counterparts only need to finish, whatever their result; may be repeated |
 | `timeout` | `str` | stop the job this long after it starts, such as 90m or 2h; it then fails with exit code 124 |
 | `retry` | `str` | retry the job up to N times when it fails, instead of the run's --retry; 0 disables retries |
 | `retry_delay` | `str` | wait this long before the job's first retry, such as 30s; retries are immediate by default |
@@ -83,7 +85,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `failed` | `bool` | short form of --filter-failed; only execute failed jobs, others carry forward their previous result |
 | `unfinished` | `bool` | short form of --filter-unfinished; only execute unfinished jobs, others carry forward their previous result |
 | `success` | `bool` | short form of --filter-success; only execute successful jobs, others carry forward their previous result |
-| `job_ids` | `Sequence[str]` | only execute this job and the jobs that depend on it, through --depends-on or --depends-on-finished; may be repeated; not with a result filter; others carry forward their previous result |
+| `job_ids` | `Sequence[str]` | only execute this job and the jobs that depend on it, through --depends-on, --depends-on-finished, or --depends-on-task; may be repeated; not with a result filter; others carry forward their previous result |
 | `job_name` | `str` | only execute this job by name |
 | `stage` | `str` | only execute jobs in this stage, narrowed by any result filter; others carry forward their previous result |
 | `matrix` | `str` | only execute jobs of this matrix, named by its base job name, narrowed by any result filter; others carry forward their previous result |
@@ -162,7 +164,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `failed` | `bool` | only execute failed jobs, instead of failed and unfinished jobs; others carry forward their previous result |
 | `unfinished` | `bool` | only execute unfinished jobs, instead of failed and unfinished jobs; others carry forward their previous result |
 | `success` | `bool` | only execute successful jobs, instead of failed and unfinished jobs; others carry forward their previous result |
-| `job_ids` | `Sequence[str]` | only execute this job and the jobs that depend on it, through --depends-on or --depends-on-finished, instead of failed and unfinished jobs; may be repeated |
+| `job_ids` | `Sequence[str]` | only execute this job and the jobs that depend on it, through --depends-on, --depends-on-finished, or --depends-on-task, instead of failed and unfinished jobs; may be repeated |
 | `job_name` | `str` | only execute this job by name |
 | `stage` | `str` | only retry jobs in this stage |
 | `matrix` | `str` | only retry jobs of this matrix, named by its base job name |

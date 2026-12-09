@@ -404,6 +404,14 @@ Add them with `--timeout DURATION`, for example `rotari add --timeout 2h python 
 
 Yes. Use `--depends-on-finished NAME` instead of `--depends-on NAME`. The job starts once every listed job or stage member has a final result, including failed, blocked, or cancelled ones, which suits collecting partial sweep results or cleanup. A prerequisite that will still be retried by `run --retry` is not final yet. See [Dependencies and stages](RUNNING.md#dependencies-and-stages).
 
+### How do I make eval-lr0.1 wait only for train-lr0.1?
+
+Add `eval` with `--depends-on-task train` instead of `--depends-on train`.
+Each matrix member then waits only for the members of `train` with the same
+values of the keys both matrices have; for two arrays with the same task IDs,
+task `i` waits for task `i`. See
+[Task-to-task dependencies](RUNNING.md#task-to-task-dependencies).
+
 ### Can jobs wait for a whole stage instead of listing every prerequisite?
 
 Yes. Give related jobs the same `--stage NAME`, then use `--depends-on NAME`. Stage jobs run in parallel and dependents wait for all of them to succeed. Stage and job names cannot overlap.

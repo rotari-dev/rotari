@@ -106,6 +106,12 @@ type webChangeRequest struct {
 	// --depends-on-finished and --clear-depends-on-finished.
 	DependsOnFinished      []string `json:"depends_on_finished,omitempty"`
 	ClearDependsOnFinished bool     `json:"clear_depends_on_finished"`
+	// DependsOnTask, DependsOnTaskFinished, and their Clear fields mirror
+	// change --depends-on-task and --depends-on-task-finished.
+	DependsOnTask              []string `json:"depends_on_task,omitempty"`
+	ClearDependsOnTask         bool     `json:"clear_depends_on_task"`
+	DependsOnTaskFinished      []string `json:"depends_on_task_finished,omitempty"`
+	ClearDependsOnTaskFinished bool     `json:"clear_depends_on_task_finished"`
 	// Artifacts and ClearArtifacts mirror change --artifact and
 	// --clear-artifacts.
 	Artifacts      []string `json:"artifacts,omitempty"`
@@ -1002,6 +1008,8 @@ func (s site) baseHandler() http.Handler {
 			WorkingDirectory: change.WorkingDirectory, ClearWorkingDirectory: change.ClearWorkingDirectory, SetJobName: change.SetJobName,
 			DependsOn: change.DependsOn, ClearDependsOn: change.ClearDependsOn,
 			DependsOnFinished: change.DependsOnFinished, ClearDependsOnFinished: change.ClearDependsOnFinished,
+			DependsOnTask: change.DependsOnTask, ClearDependsOnTask: change.ClearDependsOnTask,
+			DependsOnTaskFinished: change.DependsOnTaskFinished, ClearDependsOnTaskFinished: change.ClearDependsOnTaskFinished,
 			Artifacts: change.Artifacts, ClearArtifacts: change.ClearArtifacts, Command: change.Command,
 		})
 		if err != nil {

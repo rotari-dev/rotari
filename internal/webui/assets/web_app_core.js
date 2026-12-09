@@ -2826,7 +2826,10 @@ function queueJobCells(j, executorOptions, input) {
         esc(j.stage || "-") +
         (j.stage ? copyIconForValue(j.stage, "stage name") : ""),
     },
-    depends: { same: depends, html: input("depends-input", depends) },
+    depends: {
+      same: depends,
+      html: input("depends-input", depends) + taskDependenciesMeta(j),
+    },
     working_directory: {
       same: j.working_directory || "",
       html: input(
@@ -2931,6 +2934,18 @@ function renderQueueCommands(queue) {
     });
   });
   return section;
+}
+// taskDependenciesMeta notes a queued job's task dependencies (task:NAME,
+// finished:task:NAME), which the dependency field does not edit.
+function taskDependenciesMeta(j) {
+  const names = (j.depends_on_task || [])
+    .map((name) => "task:" + name)
+    .concat(
+      (j.depends_on_task_finished || []).map((name) => "finished:task:" + name),
+    );
+  return names.length
+    ? '<div class="meta task-dependencies">' + esc(names.join(", ")) + "</div>"
+    : "";
 }
 // formatDependencies lists a job's prerequisites, marking those that only
 // need to finish (depends_on_finished) with a "finished:" prefix, like the CLI.

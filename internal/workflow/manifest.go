@@ -37,6 +37,10 @@ type Job struct {
 	DependsOn []string `json:"depends_on,omitempty" yaml:"depends_on,omitempty" toml:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that only need to finish.
 	DependsOnFinished []string `json:"depends_on_finished,omitempty" yaml:"depends_on_finished,omitempty" toml:"depends_on_finished,omitempty"`
+	// DependsOnTask and DependsOnTaskFinished match add --depends-on-task
+	// and --depends-on-task-finished.
+	DependsOnTask         []string `json:"depends_on_task,omitempty" yaml:"depends_on_task,omitempty" toml:"depends_on_task,omitempty"`
+	DependsOnTaskFinished []string `json:"depends_on_task_finished,omitempty" yaml:"depends_on_task_finished,omitempty" toml:"depends_on_task_finished,omitempty"`
 	// Timeout matches add --timeout, such as "2h".
 	Timeout string `json:"timeout,omitempty" yaml:"timeout,omitempty" toml:"timeout,omitempty"`
 	// Retry matches add --retry.
@@ -559,7 +563,9 @@ func Compile(manifest Manifest, nextID func() string) (model.Queue, error) {
 			command := model.QueuedCommand{
 				ID: nextID(), Command: append([]string(nil), job.Command...), Name: name,
 				Stage: job.Stage, DependsOn: append([]string(nil), job.DependsOn...),
-				DependsOnFinished: append([]string(nil), job.DependsOnFinished...), Timeout: job.Timeout, Retry: cloneRetry(job.Retry),
+				DependsOnFinished: append([]string(nil), job.DependsOnFinished...),
+				DependsOnTask:     append([]string(nil), job.DependsOnTask...), DependsOnTaskFinished: append([]string(nil), job.DependsOnTaskFinished...),
+				Timeout: job.Timeout, Retry: cloneRetry(job.Retry),
 				RetryDelay: job.RetryDelay, RetryBackoff: job.RetryBackoff, RetryMaxDelay: job.RetryMaxDelay,
 				RetryOn: canonicalRetryConditions(job.RetryOn), NoRetryOn: canonicalRetryConditions(job.NoRetryOn),
 				Executor: job.Executor, ExecutorOptions: append([]string(nil), job.ExecutorOptions...),

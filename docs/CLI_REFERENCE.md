@@ -285,6 +285,10 @@ Usage: `rotari change <command ...>`
 | `--clear-depends-on` | `` | `ROTARI_CHANGE_CLEAR_DEPENDS_ON` | clear prerequisites |
 | `--depends-on-finished` | `NAME (repeatable)` | `ROTARI_CHANGE_DEPENDS_ON_FINISHED` | replace prerequisites that only need to finish, whatever their result; may be repeated |
 | `--clear-depends-on-finished` | `` | `ROTARI_CHANGE_CLEAR_DEPENDS_ON_FINISHED` | clear prerequisites that only need to finish |
+| `--depends-on-task` | `NAME (repeatable)` | `ROTARI_CHANGE_DEPENDS_ON_TASK` | replace the arrays or matrices whose counterpart tasks must succeed first (see add --depends-on-task); may be repeated |
+| `--clear-depends-on-task` | `` | `ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK` | clear task dependencies whose counterparts must succeed |
+| `--depends-on-task-finished` | `NAME (repeatable)` | `ROTARI_CHANGE_DEPENDS_ON_TASK_FINISHED` | replace the arrays or matrices whose counterpart tasks must finish first, whatever their result; may be repeated |
+| `--clear-depends-on-task-finished` | `` | `ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK_FINISHED` | clear task dependencies whose counterparts only need to finish |
 | `--artifact` | `PATH (repeatable)` | `CLI only` | replace the declared artifact paths (see add --artifact); may be repeated |
 | `--clear-artifacts` | `` | `ROTARI_CHANGE_CLEAR_ARTIFACTS` | clear the declared artifact paths |
 | `--timeout` | `DURATION` | `CLI only` | replace the job timeout, such as 90m or 2h |
@@ -595,6 +599,8 @@ Usage: `rotari add <command ...>`
 | `--stage` | `NAME` | `ROTARI_ADD_STAGE` | stage that contains the job |
 | `--depends-on` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON` | name of a prerequisite job or stage; may be repeated |
 | `--depends-on-finished` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_FINISHED` | name of a prerequisite job or stage that must finish, whatever its result; may be repeated |
+| `--depends-on-task` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
+| `--depends-on-task-finished` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK_FINISHED` | like --depends-on-task, but the counterparts only need to finish, whatever their result; may be repeated |
 | `--timeout` | `DURATION` | `CLI only` | stop the job this long after it starts, such as 90m or 2h; it then fails with exit code 124 |
 | `--retry` | `N` | `CLI only` | retry the job up to N times when it fails, instead of the run's --retry; 0 disables retries |
 | `--retry-delay` | `DURATION` | `ROTARI_ADD_RETRY_DELAY` | wait this long before the job's first retry, such as 30s; retries are immediate by default |
@@ -680,7 +686,7 @@ Usage: `rotari run [RUN_ID]`
 | `--failed` | `` | `ROTARI_RUN_FAILED` | short form of --filter-failed; only execute failed jobs, others carry forward their previous result |
 | `--unfinished` | `` | `ROTARI_RUN_UNFINISHED` | short form of --filter-unfinished; only execute unfinished jobs, others carry forward their previous result |
 | `--success` | `` | `ROTARI_RUN_SUCCESS` | short form of --filter-success; only execute successful jobs, others carry forward their previous result |
-| `-j` / `--job-id` | `ID (repeatable)` | `ROTARI_JOB_ID` | only execute this job and the jobs that depend on it, through --depends-on or --depends-on-finished; may be repeated; not with a result filter; others carry forward their previous result |
+| `-j` / `--job-id` | `ID (repeatable)` | `ROTARI_JOB_ID` | only execute this job and the jobs that depend on it, through --depends-on, --depends-on-finished, or --depends-on-task; may be repeated; not with a result filter; others carry forward their previous result |
 | `--job-name` | `NAME` | `ROTARI_JOB_NAME` | only execute this job by name |
 | `--stage` | `STAGE` | `ROTARI_RUN_STAGE` | only execute jobs in this stage, narrowed by any result filter; others carry forward their previous result |
 | `--matrix` | `NAME` | `ROTARI_RUN_MATRIX` | only execute jobs of this matrix, named by its base job name, narrowed by any result filter; others carry forward their previous result |
@@ -759,7 +765,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--failed` | `` | `ROTARI_RUN_FAILED` | only execute failed jobs, instead of failed and unfinished jobs; others carry forward their previous result |
 | `--unfinished` | `` | `ROTARI_RUN_UNFINISHED` | only execute unfinished jobs, instead of failed and unfinished jobs; others carry forward their previous result |
 | `--success` | `` | `ROTARI_RUN_SUCCESS` | only execute successful jobs, instead of failed and unfinished jobs; others carry forward their previous result |
-| `-j` / `--job-id` | `ID (repeatable)` | `ROTARI_JOB_ID` | only execute this job and the jobs that depend on it, through --depends-on or --depends-on-finished, instead of failed and unfinished jobs; may be repeated |
+| `-j` / `--job-id` | `ID (repeatable)` | `ROTARI_JOB_ID` | only execute this job and the jobs that depend on it, through --depends-on, --depends-on-finished, or --depends-on-task, instead of failed and unfinished jobs; may be repeated |
 | `--job-name` | `NAME` | `ROTARI_JOB_NAME` | only execute this job by name |
 | `--stage` | `STAGE` | `ROTARI_RUN_STAGE` | only retry jobs in this stage |
 | `--matrix` | `NAME` | `ROTARI_RUN_MATRIX` | only retry jobs of this matrix, named by its base job name |

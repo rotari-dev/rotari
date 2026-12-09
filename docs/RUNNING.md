@@ -260,6 +260,52 @@ in both dependency options. `show` lists these prerequisites as
 `finished:NAME`; use `change --depends-on-finished` or
 `--clear-depends-on-finished` to edit them.
 
+### Task-to-task dependencies
+
+`--depends-on NAME` on an array or matrix waits for all of NAME. When two
+arrays split the work the same way, or two matrices share a parameter, use
+`--depends-on-task NAME` instead: each task waits only for its counterpart.
+
+```sh
+# asr[i] waits for gss[i] only.
+rotari add --job-name gss --array 0-149 ./gss.sh
+rotari add --job-name asr --array 0-149 --depends-on-task gss ./asr.sh
+
+# eval-lr0.1 waits for train-lr0.1 only.
+rotari add --job-name train --matrix lr=0.1,0.01 ./train.sh
+rotari add --job-name eval  --matrix lr=0.1,0.01 --depends-on-task train ./eval.sh
+```
+
+| This job | NAME | Each task waits for |
+| --- | --- | --- |
+| array | array with the same task IDs | the task with the same ID |
+| matrix | matrix sharing at least one key | every member with the same values of the shared keys |
+| matrix of arrays | matrix of arrays, as both rules above | the same values and the same task ID |
+
+So if `train` is `lr × seed` and `eval` is `lr` only, `eval-lr0.1` waits for
+both `lr=0.1` members of `train`. Anything else is refused when the job is
+added or changed (if NAME is already queued) and again when a run starts: a
+single job on either side, arrays with different task IDs, matrices with no
+shared key, a member with no counterpart (for example one left out by
+`--matrix-exclude`), or an array against a matrix without arrays. The error
+suggests `--depends-on NAME`, which waits for all of NAME.
+
+A failed counterpart blocks only the tasks that depend on it; the other tasks
+go on. `--depends-on-task-finished NAME` waits for the counterparts to finish,
+whatever their result. Both may be repeated and combined with `--depends-on`
+and stages, but one name cannot be both a task and a whole-job dependency.
+`show` lists the dependency as `task:NAME` (`finished:task:NAME`) on the
+queue, and each task's counterparts, such as `gss[7]`, in `show --wide`,
+`show JOB`, `show --json`, and `/api/run`. Edit them with
+`change --depends-on-task`, `--clear-depends-on-task`, and the `-finished`
+pair. A rerun that re-executes a counterpart re-executes its dependent tasks
+too; see [Choosing which jobs rerun](RECOVERING.md#choosing-which-jobs-rerun).
+
+Dependent tasks become ready one at a time, so on Slurm, PBS, and LSF they are
+submitted as separate jobs rather than one native array;
+`--batch-concurrency` and the submission spacing still limit the load on the
+scheduler.
+
 Select one stage or matrix with `show --stage NAME` or `show --matrix NAME`.
 The same selectors work with `change`, `remove`, `copy`, `run`, and `retry`.
 

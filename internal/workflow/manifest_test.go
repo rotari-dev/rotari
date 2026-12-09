@@ -460,3 +460,36 @@ func TestRetryConditionsRoundTripThroughManifests(t *testing.T) {
 		}
 	}
 }
+
+func TestManifestRoundTripsTaskDependencies(t *testing.T) {
+	input := "version: 1\njobs:\n  - name: gss\n    command: [gss]\n    array: 0-1\n  - name: asr\n    command: [asr]\n    array: 0-1\n    depends_on_task: [gss]\n  - name: train\n    command: [train]\n    matrix: [\"lr=a,b\"]\n  - name: eval\n    command: [eval]\n    matrix: [\"lr=a,b\"]\n    depends_on_task_finished: [train]\n"
+	queue := compileFormatFixture(t, "yaml", input)
+	if got := queue.Commands[1].DependsOnTask; !reflect.DeepEqual(got, []string{"gss"}) {
+		t.Fatalf("depends_on_task = %v, want [gss]", got)
+	}
+	manifest, err := FromQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := Encode(manifest, "yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(encoded), "depends_on_task:") || !strings.Contains(string(encoded), "depends_on_task_finished:") {
+		t.Fatalf("Encode dropped task dependencies:\n%s", encoded)
+	}
+	again := compileFormatFixture(t, "yaml", string(encoded))
+	for index := range queue.Commands {
+		if !EquivalentCommand(again.Commands[index], queue.Commands[index]) {
+			t.Fatalf("round trip changed %s: %#v, want %#v", queue.Commands[index].Name, again.Commands[index], queue.Commands[index])
+		}
+	}
+	bad := "version: 1\njobs:\n  - name: gss\n    command: [gss]\n  - name: asr\n    command: [asr]\n    array: 0-1\n    depends_on_task: [gss]\n"
+	decoded, err := Decode(strings.NewReader(bad), "yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Compile(decoded, func() string { return fmt.Sprintf("id-%d", len(bad)) }); err == nil || !strings.Contains(err.Error(), "single job") {
+		t.Fatalf("Compile accepted a task dependency on a single job: %v", err)
+	}
+}

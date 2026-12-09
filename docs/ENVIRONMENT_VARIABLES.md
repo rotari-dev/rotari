@@ -124,6 +124,10 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_CHANGE_CLEAR_DEPENDS_ON` | yes | no | no | Default for rotari change --clear-depends-on. |
 | `ROTARI_CHANGE_DEPENDS_ON_FINISHED` | yes | no | no | Default for rotari change --depends-on-finished. |
 | `ROTARI_CHANGE_CLEAR_DEPENDS_ON_FINISHED` | yes | no | no | Default for rotari change --clear-depends-on-finished. |
+| `ROTARI_CHANGE_DEPENDS_ON_TASK` | yes | no | no | Default for rotari change --depends-on-task. |
+| `ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK` | yes | no | no | Default for rotari change --clear-depends-on-task. |
+| `ROTARI_CHANGE_DEPENDS_ON_TASK_FINISHED` | yes | no | no | Default for rotari change --depends-on-task-finished. |
+| `ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK_FINISHED` | yes | no | no | Default for rotari change --clear-depends-on-task-finished. |
 | `ROTARI_CHANGE_CLEAR_ARTIFACTS` | yes | no | no | Default for rotari change --clear-artifacts. |
 | `ROTARI_CHANGE_CLEAR_TIMEOUT` | yes | no | no | Default for rotari change --clear-timeout. |
 | `ROTARI_CHANGE_CLEAR_RETRY` | yes | no | no | Default for rotari change --clear-retry. |
@@ -176,6 +180,8 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_ADD_STAGE` | yes | no | no | Default for rotari add --stage. |
 | `ROTARI_ADD_DEPENDS_ON` | yes | no | no | Default for rotari add --depends-on. |
 | `ROTARI_ADD_DEPENDS_ON_FINISHED` | yes | no | no | Default for rotari add --depends-on-finished. |
+| `ROTARI_ADD_DEPENDS_ON_TASK` | yes | no | no | Default for rotari add --depends-on-task. |
+| `ROTARI_ADD_DEPENDS_ON_TASK_FINISHED` | yes | no | no | Default for rotari add --depends-on-task-finished. |
 | `ROTARI_ADD_RETRY_DELAY` | yes | no | no | Default for rotari add --retry-delay. |
 | `ROTARI_ADD_RETRY_BACKOFF` | yes | no | no | Default for rotari add --retry-backoff. |
 | `ROTARI_ADD_RETRY_MAX_DELAY` | yes | no | no | Default for rotari add --retry-max-delay. |

@@ -99,6 +99,26 @@
   [internal/model/model.go](../internal/model/model.go); covered by
   `TestArrayNameDependsOnEveryTask` in
   [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go).
+- **RUN-22** With `--depends-on-task NAME` (and
+  `--depends-on-task-finished NAME`), an array task waits only for the task of
+  NAME with the same ID, and a matrix member only for the members of NAME with
+  the same values of the keys both matrices have (both, for matrices of
+  arrays). The rules are in
+  [internal/model/task_dependencies.go](../internal/model/task_dependencies.go):
+  `QueueToJobs` adds each job's counterparts to its `DependsOn` /
+  `DependsOnFinished`, so the engine blocks only the tasks whose counterpart
+  failed, and a rerun that re-executes a counterpart re-executes its
+  dependents. Jobs that do not match (a single job on either side, different
+  task IDs, no shared matrix key, a member without a counterpart, an array
+  against a matrix without arrays, a stage) are refused by `add` and `change`
+  when NAME is queued, by a manifest, and by every run start, with a message
+  suggesting `--depends-on`; if the rules fail where nothing reports it, the
+  job gets a dependency no job satisfies, never none. `copy` keeps, drops,
+  rewrites, or refuses a task dependency as
+  [docs/RECOVERING.md](../docs/RECOVERING.md#choosing-which-jobs-rerun)
+  describes. Covered by `TestTaskDependenciesWaitOnlyForCounterparts` and
+  `TestTaskDependencyFailureBlocksOnlyItsCounterparts` in
+  [conformance/02-lifecycle/task_dependencies_test.go](../conformance/02-lifecycle/task_dependencies_test.go).
 - **RUN-8** A workflow manifest's `matrix_exclude` and `rotari add`'s
   `--matrix-exclude` omit each Cartesian combination matching all assignments
   in any exclusion rule. The CLI option requires `--matrix`; supplying it

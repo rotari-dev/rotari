@@ -158,12 +158,18 @@ func filterRunJSONJobs(paths state.ProjectPaths, runID string, jobs []showJSONJo
 }
 
 func selectRunJSONJobs(queue model.Queue, jobID string) []model.JobSpec {
-	for _, command := range queue.Commands {
-		if command.ID == jobID {
-			return model.QueueToJobs([]model.QueuedCommand{command})
+	// Expand the whole queue, so task dependencies resolve to counterparts.
+	jobs := model.QueueToJobs(queue.Commands)
+	var tasks []model.JobSpec
+	for _, job := range jobs {
+		if job.ArrayGroup == jobID {
+			tasks = append(tasks, job)
 		}
 	}
-	for _, job := range model.QueueToJobs(queue.Commands) {
+	if len(tasks) > 0 {
+		return tasks
+	}
+	for _, job := range jobs {
 		if job.ID == jobID {
 			return []model.JobSpec{job}
 		}

@@ -14,6 +14,9 @@ func ValidateQueueDependencies(commands []QueuedCommand) error {
 	if err := ValidateStageNames(commands); err != nil {
 		return err
 	}
+	if err := ValidateTaskDependencies(commands, false); err != nil {
+		return err
+	}
 	return ValidateDependencies(QueueToJobs(commands))
 }
 
@@ -54,6 +57,16 @@ func validateCommandNamespace(command QueuedCommand, stages, matrixGroups map[st
 	for _, name := range command.DependsOnFinished {
 		if containsString(command.DependsOn, name) {
 			return fmt.Errorf("job %q lists %q in both depends_on and depends_on_finished", commandLabel(command), name)
+		}
+	}
+	for _, name := range command.DependsOnTaskFinished {
+		if containsString(command.DependsOnTask, name) {
+			return fmt.Errorf("job %q lists %q in both depends_on_task and depends_on_task_finished", commandLabel(command), name)
+		}
+	}
+	for _, name := range command.AllTaskDependencies() {
+		if containsString(command.AllDependencies(), name) {
+			return fmt.Errorf("job %q lists %q both as a task dependency and as a whole-job dependency", commandLabel(command), name)
 		}
 	}
 	return nil
@@ -164,7 +177,8 @@ func equalMatrixCommandBase(left, right QueuedCommand) bool {
 		left.Executor == right.Executor && equalStrings(left.ExecutorOptions, right.ExecutorOptions) &&
 		equalStrings(left.Output, right.Output) && equalStrings(left.Error, right.Error) && equalStrings(left.Artifacts, right.Artifacts) && left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
 		left.Stage == right.Stage && equalStrings(left.DependsOn, right.DependsOn) &&
-		equalStrings(left.DependsOnFinished, right.DependsOnFinished) && left.Timeout == right.Timeout && equalRetry(left.Retry, right.Retry) &&
+		equalStrings(left.DependsOnFinished, right.DependsOnFinished) &&
+		equalStrings(left.DependsOnTask, right.DependsOnTask) && equalStrings(left.DependsOnTaskFinished, right.DependsOnTaskFinished) && left.Timeout == right.Timeout && equalRetry(left.Retry, right.Retry) &&
 		left.RetryDelay == right.RetryDelay && left.RetryBackoff == right.RetryBackoff && left.RetryMaxDelay == right.RetryMaxDelay &&
 		equalStrings(left.RetryOn, right.RetryOn) && equalStrings(left.NoRetryOn, right.NoRetryOn) && equalArraySpec(left.Array, right.Array) && left.ArrayConcurrency == right.ArrayConcurrency
 }

@@ -61,6 +61,10 @@ func (f pairMutationFixture) editArgs(t *testing.T, command string, flags []pair
 		if pairHasFlag(flags, "array-concurrency") && !pairHasFlag(flags, "array") {
 			args = append(args, "--array", "4-6")
 		}
+		// A task dependency on the fixture's array needs the same tasks.
+		if (pairHasFlag(flags, "depends-on-task") || pairHasFlag(flags, "depends-on-task-finished")) && !pairHasFlag(flags, "array") && !pairHasFlag(flags, "array-concurrency") {
+			args = append(args, "--array", "1-3")
+		}
 		args = append(args, "--", "true")
 	case "change":
 		// --array-concurrency needs array jobs, so it selects the fixture's
@@ -122,6 +126,7 @@ func pairEditSample(t *testing.T, f pairMutationFixture, command string, flag pa
 		"error": filepath.Join(f.E.Root, "job-stderr.log"), "log-mode": "separate", "open-mode": "truncate",
 		"artifact":   "results/pair-artifact.csv",
 		"depends-on": "ok", "depends-on-finished": "ok", "timeout": "17m", "retry": "2",
+		"depends-on-task": "array", "depends-on-task-finished": "array",
 		"retry-delay": "5s", "retry-backoff": "2", "retry-max-delay": "1m",
 		"retry-on": "kind:signal", "no-retry-on": "exit:3",
 		"array": "4-6", "array-concurrency": "2", "set-job-name": "renamed-pair", "status": "failed",
@@ -237,10 +242,12 @@ func assertPairEditOutcome(t *testing.T, command string, flags []pairFlag, r sup
 	}
 	for _, expected := range []string{
 		"cannot be combined",
-		"depends on itself", "dependency cycle", "both depends_on and depends_on_finished",
+		"depends on itself", "dependency cycle", "both depends_on and depends_on_finished", "both depends_on_task and depends_on_task_finished",
 		"a new command or --set-job-name needs a single job",
 		"is not an array job; --array-concurrency needs one",
 		"invalid dependencies: duplicate job name:", "invalid dependencies: duplicate matrix name:",
+		// A task dependency on jobs it does not match (RUN-22).
+		"to wait for all of it", "depends on its own tasks",
 	} {
 		if strings.Contains(message, expected) {
 			return

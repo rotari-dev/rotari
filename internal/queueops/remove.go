@@ -66,7 +66,7 @@ func (editor Editor) RemoveWithFilter(baseDir, projectName, requestedRunID strin
 			if selected[index] {
 				continue
 			}
-			for _, dependency := range job.AllDependencies() {
+			for _, dependency := range append(job.AllDependencies(), job.AllTaskDependencies()...) {
 				if removedNames[dependency] {
 					return fmt.Errorf("job %q is referenced by dependency; remove is not allowed", dependency)
 				}

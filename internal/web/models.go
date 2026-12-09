@@ -69,6 +69,11 @@ type Job struct {
 	LogMode           string   `json:"log_mode,omitempty"`
 	DependsOn         []string `json:"depends_on,omitempty"`
 	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
+	// DependsOnTask and DependsOnTaskFinished are the job's task
+	// dependencies as written; DependsOn and DependsOnFinished hold the
+	// counterparts they resolved to.
+	DependsOnTask         []string `json:"depends_on_task,omitempty"`
+	DependsOnTaskFinished []string `json:"depends_on_task_finished,omitempty"`
 	// Matrix places a matrix member in its group's grid.
 	Matrix          *Matrix          `json:"matrix,omitempty"`
 	Result          *model.JobResult `json:"result,omitempty"`
