@@ -1,7 +1,7 @@
 # Plan: Task-to-Task Dependencies for Arrays and Matrices
 
 Created: 2026-12-09
-Status: Design decided 2026-12-09; implementation not started
+Status: Implemented 2026-12-09 (`d2146ef0`); see [work-log.md](work-log.md)
 
 Last of the six plans from the 2026-12-09 Slurm GPU feedback; see
 [array concurrency](../2026-12-09-array-concurrency/plan.md) for the list.
