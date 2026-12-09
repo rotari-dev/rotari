@@ -4050,8 +4050,8 @@ CLI_SCHEMA: dict[str, Any] = {
         },
         {
             "description": "view a delimited or JSON Lines table, a Markdown or "
-            "script file, a PDF, an image, audio, or video file, or a "
-            "directory's files in the Web UI's Table viewer",
+            "script file, a PDF, an image, audio, or video file, or "
+            "a directory's files in the Web UI's Table viewer",
             "flags": [
                 {
                     "command_line_only": True,
