@@ -108,6 +108,11 @@ var boundaryRules = []boundaryRule{
 		forbidden: []string{"net/http"},
 	},
 	{
+		pkg:     "internal/updatecheck",
+		reason:  "updatecheck asks for the latest release and compares versions, knowing nothing of jobs, runs, or the Web UI",
+		allowed: []string{},
+	},
+	{
 		pkg:    "conformance",
 		reason: "conformance checks the binary and Web API from outside the code",
 		// conformance/support is the conformance packages' own harness,

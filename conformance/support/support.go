@@ -110,6 +110,8 @@ type Env struct {
 	vars   []string
 	// dir is the working directory of commands; empty means Root.
 	dir string
+	// bin is the rotari binary commands run; empty means the one TestMain built.
+	bin string
 	// transcript records the commands of e and its copies; it is kept with
 	// the state directory when the test fails (KeepOnFailure).
 	transcript *Transcript
@@ -133,11 +135,29 @@ func Run(m *testing.M) int {
 // BuildRotari builds cmd/rotari at path for a conformance test binary.
 // Commands that run the binary must call TrackBuildInputs.
 func BuildRotari(path string) error {
-	build := exec.Command("go", "build", "-o", path, "github.com/rotari-dev/rotari/cmd/rotari")
+	return buildRotari(path)
+}
+
+// BuildReleaseRotari builds cmd/rotari at path reporting version, as a release build's
+// -X main.version does, for a test of behavior that depends on the release version.
+// Run it from e.UseBinary.
+func BuildReleaseRotari(path, version string) error {
+	return buildRotari(path, "-ldflags=-X main.version="+version)
+}
+
+func buildRotari(path string, flags ...string) error {
+	args := append(append([]string{"build"}, flags...), "-o", path, "github.com/rotari-dev/rotari/cmd/rotari")
+	build := exec.Command("go", args...)
 	if output, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("build rotari: %w\n%s", err, output)
 	}
 	return nil
+}
+
+// UseBinary makes e's later commands run path, such as one BuildReleaseRotari built,
+// instead of the binary TestMain built.
+func (e *Env) UseBinary(path string) {
+	e.bin = path
 }
 
 var trackBuildInputs = sync.OnceValue(statBuildInputs)
@@ -252,7 +272,11 @@ func CommandEnv(vars []string, dir string) []string {
 
 func (e *Env) command(args ...string) *exec.Cmd {
 	TrackBuildInputs(e.T)
-	cmd := exec.Command(binary, args...)
+	path := binary
+	if e.bin != "" {
+		path = e.bin
+	}
+	cmd := exec.Command(path, args...)
 	cmd.Dir = e.Root
 	if e.dir != "" {
 		cmd.Dir = e.dir

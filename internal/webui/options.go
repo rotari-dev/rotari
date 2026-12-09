@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"context"
 	"net/http"
 	"os"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/terminal"
+	"github.com/rotari-dev/rotari/internal/updatecheck"
 	"github.com/rotari-dev/rotari/internal/web"
 )
 
@@ -52,6 +54,10 @@ type Options struct {
 	// Settings menu's Stop server call it when job control is on. Nil for a static
 	// export, which has neither.
 	Shutdown func()
+	// UpdateCheck compares this rotari with the latest release when the Settings menu's
+	// Check for updates asks, through GET /_server/update-check. Nil for a static
+	// export, which offers neither.
+	UpdateCheck func(context.Context) (updatecheck.Result, error)
 	// About says which rotari serves the pages, in their Settings menu; empty for a
 	// static export and when nothing says.
 	About About

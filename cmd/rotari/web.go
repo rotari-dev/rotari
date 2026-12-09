@@ -21,6 +21,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/runwatch"
 	stateinternal "github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/updatecheck"
 	"github.com/rotari-dev/rotari/internal/webdetach"
 	"github.com/rotari-dev/rotari/internal/weblog"
 	"github.com/rotari-dev/rotari/internal/webui"
@@ -59,6 +60,14 @@ func cmdWeb(args []string) int {
 		}
 		return generateStaticWeb(flags.staticDir, options)
 	}
+	// Check for updates asks only when clicked; a bad address is refused here, not at
+	// the first click.
+	checker, err := updatecheck.New(version, os.Getenv(envUpdateCheckURL))
+	if err != nil {
+		printErrorf("%s: %v", envUpdateCheckURL, err)
+		return 1
+	}
+	options.UpdateCheck = checker.Check
 	mode := takeWebChildMode()
 	switch {
 	case mode == webChildDetached:

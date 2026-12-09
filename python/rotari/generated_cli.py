@@ -4648,6 +4648,15 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "array": False,
             "cli_default": False,
+            "description": "Latest-release address the Web UI's Check for "
+            "updates asks (default: GitHub's, for "
+            "rotari-dev/rotari).",
+            "job": False,
+            "name": "ROTARI_UPDATE_CHECK_URL",
+        },
+        {
+            "array": False,
+            "cli_default": False,
             "description": "set to true for 0700/0600 state directory "
             "permissions instead of the default 0755/0644 "
             "(shared state).",

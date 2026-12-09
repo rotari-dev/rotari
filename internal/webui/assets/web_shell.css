@@ -605,6 +605,34 @@ main {
   stroke-width: 2;
   pointer-events: none;
 }
+/* Check for updates, and its answer as text with a link to a newer release. */
+.settings-update {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.settings-menu .settings-panel .settings-about .settings-update button {
+  min-height: 0;
+  margin: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.settings-menu
+  .settings-panel
+  .settings-about
+  .settings-update
+  button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.settings-update-status:empty {
+  display: none;
+}
 .settings-about-unknown {
   color: var(--muted);
   font-style: italic;

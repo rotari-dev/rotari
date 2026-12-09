@@ -20,7 +20,7 @@ func TestTerminalPanel(t *testing.T) {
 	dir := t.TempDir()
 	withTerminal := filepath.Join(dir, "with.html")
 	without := filepath.Join(dir, "without.html")
-	if err := os.WriteFile(withTerminal, []byte(composeWebPage(livePage{nonce: "page-nonce", terminal: true, about: About{Version: "rotari v9", Executable: "/opt/rotari bin/rotari"}, stoppable: true}, nil, false, "", "")), 0o600); err != nil {
+	if err := os.WriteFile(withTerminal, []byte(composeWebPage(livePage{nonce: "page-nonce", terminal: true, about: About{Version: "rotari v9", Executable: "/opt/rotari bin/rotari"}, stoppable: true, updateCheck: true}, nil, false, "", "")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(without, []byte(composeWebPage(livePage{nonce: "page-nonce", stoppable: true}, nil, false, "", "")), 0o600); err != nil {
@@ -162,6 +162,12 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
           requests.push(init.method + ' ' + address + ' ' + (init.headers || {})['Content-Type'] + ' ' + init.body);
           const code = server.shutdownStatus || 202;
           return Promise.resolve({ ok: code < 300, status: code, text: async () => (code === 202 ? '{}' : 'refused') });
+        }
+        if (address === '/_server/update-check') {
+          requests.push('GET ' + address);
+          if (server.updateAnswer === 'unreachable') return Promise.reject(new TypeError('Failed to fetch'));
+          const answer = server.updateAnswer || { status: 200, body: { outcome: 'up_to_date', current: 'v9.0.0', latest: 'v9.0.0', url: 'https://github.com/r/releases/tag/v9.0.0' } };
+          return Promise.resolve({ ok: answer.status < 300, status: answer.status, json: async () => { if (answer.body === undefined) throw new SyntaxError('not JSON'); return answer.body; } });
         }
         if (address === '/_terminal/alive') {
           alive.push(init.method);
@@ -1225,6 +1231,37 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   assert.deepEqual(plainAsked, ['Stop the rotari web server? This page will lose its connection.']);
   assert.equal(plainStop.requests.filter((request) => request.startsWith('GET /_terminal')).length, 0, 'a page without the terminal listed shells');
   assert.deepEqual(plainStop.requests.filter((request) => request.includes('/_server/')), ['POST /_server/shutdown application/json {}']);
+
+  // Check for updates asks only when clicked, and says the answer beside the button as
+  // text, with a link to a newer release's page that opens in a new tab; a failure says
+  // why, and the button stays usable. A page whose server offers no check has no button.
+  const updating = load(process.argv[1]);
+  await wait(50);
+  const updateRequests = () => updating.requests.filter((request) => request.includes('update-check'));
+  assert.deepEqual(updateRequests(), [], 'opening the page checked for updates');
+  const updateButton = updating.document.getElementById('update-check-button');
+  assert.ok(updateButton, 'no Check for updates button');
+  const updateStatus = updating.document.getElementById('update-check-status');
+  const clickUpdate = async (answer) => {
+    updating.server.updateAnswer = answer;
+    updateButton.click();
+    assert.equal(updateButton.disabled, true);
+    assert.equal(updateStatus.textContent, 'Checking…');
+    await wait(30);
+    assert.equal(updateButton.disabled, false);
+    return updateStatus.textContent;
+  };
+  assert.equal(await clickUpdate({ status: 200, body: { outcome: 'update_available', current: 'v9.0.0', latest: 'v9.1.0<b>', url: 'https://github.com/r/releases/tag/v9.1.0' } }), 'rotari v9.1.0<b> is available. Release notes');
+  const releaseLink = updateStatus.querySelector('a');
+  assert.deepEqual([releaseLink.href, releaseLink.target, releaseLink.rel], ['https://github.com/r/releases/tag/v9.1.0', '_blank', 'noopener noreferrer']);
+  assert.equal(updateStatus.querySelector('b'), null, 'the version became markup');
+  assert.equal(await clickUpdate(undefined), 'This is the latest release (v9.0.0).');
+  assert.equal(await clickUpdate({ status: 200, body: { outcome: 'unknown_current', current: 'dev', latest: 'v9.0.0', url: 'https://github.com/r' } }), 'This is a development build; the latest release is v9.0.0.');
+  assert.equal(await clickUpdate({ status: 502, body: { error: 'asking api.github.com: no answer within 10s' } }), 'Could not check for updates: asking api.github.com: no answer within 10s');
+  assert.equal(await clickUpdate({ status: 500 }), 'Could not check for updates: status 500');
+  assert.equal(await clickUpdate('unreachable'), 'Could not check for updates: the server did not answer.');
+  assert.equal(updateRequests().length, 6);
+  assert.equal(plainStop.document.getElementById('update-check-button'), null, 'a page without the check offers it');
 
   // A card says when its shell started and how long it has been idle, by the server's clock,
   // and a tab's tooltip says so as the pointer reaches it.

@@ -41,6 +41,13 @@ binary than theirs: `Note: run R is managed by rotari v0.1.15 (/opt/old/rotari),
 Restart the Web server (`rotari web --shutdown`, then start it again) to use the new binary. A run picks it up with
 its next `rotari run` or `retry`.
 
+### How do I know a new rotari has been released?
+
+In the Web UI, open **Settings** and click **Check for updates**. The server asks GitHub for the latest release then,
+and only then, and says whether it is newer than the running `rotari`, with a link to its release notes. A host
+without a route to GitHub says why the check failed. You can also watch releases on the
+[GitHub Releases](https://github.com/rotari-dev/rotari/releases) page.
+
 ### Can rotari manage jobs for multiple users like Slurm?
 
 No. Rotari has no accounts, permissions, quotas, or fair-share scheduling. Use a separate `--basedir` per user and do not share writable state or Web UI tokens between untrusted users. Slurm, PBS, LSF, or SGE remains responsible for scheduler-side identity and resource policy.

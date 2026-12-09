@@ -257,6 +257,7 @@ func (s site) handler() http.Handler {
 	mux.HandleFunc(launchProxyPrefix, s.serveLaunchProxy)
 	mux.HandleFunc(terminalPrefix, s.serveTerminal)
 	mux.HandleFunc(serverShutdownPath, s.serveShutdown)
+	mux.HandleFunc(serverUpdateCheckPath, s.serveUpdateCheck)
 	mux.Handle("/", s.baseHandler())
 	return mux
 }
@@ -402,7 +403,7 @@ func (s site) baseHandler() http.Handler {
 		_ = s.reloadBaseDirs()
 		nonce := setPagePolicy(writer)
 		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
-		_, _ = writer.Write([]byte(s.webPage(livePage{nonce: nonce, terminal: s.Terminal != nil, about: s.About, stoppable: s.AllowControl && s.Shutdown != nil, editor: currentEditorConnection()}, "")))
+		_, _ = writer.Write([]byte(s.webPage(livePage{nonce: nonce, terminal: s.Terminal != nil, about: s.About, stoppable: s.AllowControl && s.Shutdown != nil, updateCheck: s.UpdateCheck != nil, editor: currentEditorConnection()}, "")))
 	})
 	mux.HandleFunc("/fonts/", serveWebFont)
 	mux.HandleFunc("/web_fonts.css", func(writer http.ResponseWriter, request *http.Request) {
@@ -454,7 +455,7 @@ func (s site) baseHandler() http.Handler {
 		_ = s.reloadBaseDirs()
 		nonce := setPagePolicy(writer)
 		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
-		_, _ = writer.Write([]byte(jobsPage(livePage{nonce: nonce, terminal: s.Terminal != nil, about: s.About, stoppable: s.AllowControl && s.Shutdown != nil, editor: currentEditorConnection(), logout: s.AuthEnabled}, s.currentBasePrefix()+"/", projects, rows, selection, true, s.Notifications, s.notificationSession, s.basedirEntries())))
+		_, _ = writer.Write([]byte(jobsPage(livePage{nonce: nonce, terminal: s.Terminal != nil, about: s.About, stoppable: s.AllowControl && s.Shutdown != nil, updateCheck: s.UpdateCheck != nil, editor: currentEditorConnection(), logout: s.AuthEnabled}, s.currentBasePrefix()+"/", projects, rows, selection, true, s.Notifications, s.notificationSession, s.basedirEntries())))
 	})
 	mux.HandleFunc("/jobs", func(writer http.ResponseWriter, request *http.Request) {
 		http.Redirect(writer, request, s.currentBasePrefix()+"/jobs/", http.StatusMovedPermanently)

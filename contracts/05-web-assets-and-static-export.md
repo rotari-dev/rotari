@@ -2221,6 +2221,27 @@ neither. Implemented by `webAbout` in `cmd/rotari/web.go` and `aboutSection` in
 [`TestSettingsSayWhichRotariServes`](../conformance/05-web/about_test.go), and by
 the unit test of that name and `TestTerminalPanel`.
 
+**WEB-67** The About section of a live page's Settings menu offers **Check for
+updates**. Only a click makes the server ask for the latest release: opening or
+refreshing a page does not, and nothing does on a timer. `GET
+/_server/update-check` answers `update_available` when the latest release is
+newer than the version the binary was built as, `up_to_date` when it is not,
+and `unknown_current` for a build without a release version (`dev`), each with
+the latest release's tag and page; the page shows these as text, with a link to
+a newer release's page. The latest release comes from GitHub's
+`releases/latest` endpoint for `rotari-dev/rotari`, or from
+`ROTARI_UPDATE_CHECK_URL`, which must be an http or https address or
+`rotari web` does not start. A failure to reach it, a non-200 status, or a reply
+without a `vMAJOR.MINOR.PATCH` tag and an http or https page answers 502 with
+the cause, never an outcome. Successful answers are kept for ten minutes and
+concurrent checks share one request; failures are not kept. Read-only servers
+answer as well, other methods get 405, and a static export offers no check.
+Implemented by `internal/updatecheck` and `serveUpdateCheck` in
+`internal/webui/update_check.go`; covered by
+[`TestWebUpdateCheck`](../conformance/05-web/update_check_test.go), and by the
+unit tests `TestUpdateCheckRoute`, `TestTerminalPanel`, and those of
+`internal/updatecheck`.
+
 **WEB-36** `--allow-terminal`, `--allow-exec`, `--allowed-host`, and the `--terminal-*` options of `rotari web` have
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other
 options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`

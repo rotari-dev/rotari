@@ -175,6 +175,8 @@ type livePage struct {
 	about About
 	// stoppable offers Stop server in the Settings menu.
 	stoppable bool
+	// updateCheck offers Check for updates in the About section.
+	updateCheck bool
 	// editor offers Open in EDITOR.
 	editor *editorConnection
 	// logout offers Sign out, when the server requires a sign-in.
@@ -205,7 +207,8 @@ func (page livePage) stopServerControl() string {
 
 // aboutSection says, at the foot of the Settings menu, which rotari serves the page: its
 // version, and its binary's path with a button to copy it, which web_shell.js gives a
-// button to send it beside. A page with nothing to say has nothing there.
+// button to send it beside, then Check for updates on a live server that offers it. A
+// page with nothing to say has nothing there.
 func (page livePage) aboutSection() string {
 	if page.about.Version == "" {
 		return ""
@@ -226,9 +229,17 @@ func (page livePage) aboutSection() string {
 		builder.WriteString(html.EscapeString(page.about.ExecutableError))
 		builder.WriteString(`</span>`)
 	}
-	builder.WriteString(`</div></div>`)
+	builder.WriteString(`</div>`)
+	if page.updateCheck {
+		builder.WriteString(updateCheckHTML)
+	}
+	builder.WriteString(`</div>`)
 	return builder.String()
 }
+
+// updateCheckHTML is the About section's Check for updates, which web_shell.js sends to
+// GET /_server/update-check, saying the answer beside it.
+const updateCheckHTML = `<div class="settings-update"><button id="update-check-button" type="button">Check for updates</button><span id="update-check-status" class="settings-update-status" role="status"></span></div>`
 
 // terminalControl is the top bar's button, whose presence tells web_shell.js the
 // terminal is available.

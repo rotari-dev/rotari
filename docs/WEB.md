@@ -145,7 +145,13 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   read-only server cannot change them, and a static export has none.
   `rotari stickies` lists them from the command line.
 - **Settings:** theme, editor, **Stop server** (with job control), and the
-  version and path of the running `rotari`.
+  version and path of the running `rotari`, with **Check for updates**.
+  The check asks GitHub for the latest release only when you click it, and
+  says whether a newer one exists, with a link to its release notes. It does
+  not download or install anything. The server makes the request, so it needs
+  a route out (proxies follow `HTTPS_PROXY`); when it has none, the button
+  says why the check failed. `ROTARI_UPDATE_CHECK_URL` points it at another
+  latest-release address in GitHub's format.
 
 ## Terminal
 

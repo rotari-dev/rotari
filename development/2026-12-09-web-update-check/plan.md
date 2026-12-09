@@ -1,7 +1,7 @@
 # Plan: Web UI Update Check
 
 Created: 2026-12-09
-Status: Proposed
+Status: Implemented 2026-12-09; see [work-log.md](work-log.md)
 
 ## Problem
 
@@ -50,8 +50,8 @@ tell them so with a link to it.
 
 ### Server
 
-New endpoint `GET /api/update-check` on the live server, server-wide (not
-under a basedir mount), registered next to the other server routes in
+New endpoint `GET /_server/update-check` on the live server, server-wide (not
+under a basedir mount, beside `/_server/shutdown`), registered next to the other server routes in
 [internal/webui/webui.go](../../internal/webui/webui.go).
 
 - The server requests
@@ -60,7 +60,7 @@ under a basedir mount), registered next to the other server routes in
   handling (`HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`), a 10-second timeout,
   and a generic `User-Agent` (`rotari/VERSION`), no credentials.
 - It reads only `tag_name` and `html_url`. The tag must look like a release
-  version (`vMAJOR.MINOR.PATCH`) and the URL must be an `https://github.com/`
+  version (`vMAJOR.MINOR.PATCH`) and the URL must be an http or https
   URL; anything else is an error, not a result. The response body is read up
   to a fixed limit (1 MiB).
 - The answer is cached in memory for 10 minutes, and concurrent requests
@@ -109,10 +109,9 @@ No CSP change is needed: the page talks only to its own server.
   request, reports a newer release, the latest release, or a development
   build from GitHub's latest release, and answers fetch or validation
   failures as errors; static exports offer none. Conformance test
-  `TestWebUpdateCheck` against a local fake release server (the release URL
-  overridable only for tests, e.g. through an unexported hook or
-  environment variable used by the conformance harness; decide during
-  implementation and note it in the contract).
+  `TestWebUpdateCheck` against a local fake release server, reached through
+  `ROTARI_UPDATE_CHECK_URL`, with a binary built as a release version
+  (`support.BuildReleaseRotari`).
 - Status table row in [contracts/README.md](../../contracts/README.md) and
   the note in [contracts/05-web-assets-and-static-export.md](../../contracts/05-web-assets-and-static-export.md)
   or the server/interfaces note, whichever holds the About section.
@@ -131,8 +130,16 @@ No CSP change is needed: the page talks only to its own server.
   `*InBrowser` tests use): clicking the button shows each
   result line and the link, and the link's text stays text.
 
-## Open questions
+## Decided during implementation (2026-12-09)
 
-- Whether a server with `--host` other than loopback should also offer the
-  button, given that anyone with access can make it fetch (it is bounded by
-  the cache; proposed: offer it everywhere).
+- Every live server offers the button, also with `--host` other than
+  loopback (accepted with the plan): anyone who can reach the page can make
+  the server ask, at most once in ten minutes once a check succeeds.
+- The route is `/_server/update-check`, beside `/_server/shutdown`, not
+  `/api/update-check`, since `/api/` routes also answer under each basedir's
+  mount.
+- `ROTARI_UPDATE_CHECK_URL` is a documented environment variable (listed by
+  `rotari env`), not a test-only hook; a value that is not an http or https
+  address stops `rotari web` before it serves. Because it may name any
+  server, the release page link is accepted when it is an http or https
+  address, not only a `https://github.com/` one.

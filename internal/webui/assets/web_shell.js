@@ -9550,6 +9550,55 @@ function shellWord(value) {
       banner.textContent =
         "rotari web was stopped from this page. Start it again and reload to continue.";
   };
+  // Check for updates asks the server, which asks where releases are published, only
+  // when clicked, and says the answer beside the button as text, with a link to a newer
+  // release's page.
+  const checkForUpdates = async (button) => {
+    const status = document.getElementById("update-check-status");
+    if (!status) return;
+    const say = (text) => status.replaceChildren(text);
+    button.disabled = true;
+    say("Checking…");
+    try {
+      const response = await serverFetch("/_server/update-check");
+      let answer = null;
+      try {
+        answer = await response.json();
+      } catch {}
+      if (!response.ok || !answer) {
+        say(
+          "Could not check for updates: " +
+            ((answer && answer.error) || "status " + response.status),
+        );
+        return;
+      }
+      if (answer.outcome === "update_available") {
+        const link = document.createElement("a");
+        link.href = answer.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Release notes";
+        status.replaceChildren(
+          "rotari " + answer.latest + " is available. ",
+          link,
+        );
+      } else if (answer.outcome === "up_to_date") {
+        say("This is the latest release (" + answer.latest + ").");
+      } else if (answer.outcome === "unknown_current") {
+        say(
+          "This is a development build; the latest release is " +
+            answer.latest +
+            ".",
+        );
+      } else {
+        say("Could not check for updates: an unknown answer.");
+      }
+    } catch {
+      say("Could not check for updates: the server did not answer.");
+    } finally {
+      button.disabled = false;
+    }
+  };
   const guardSignOut = () =>
     document.addEventListener(
       "submit",
@@ -9573,6 +9622,11 @@ function shellWord(value) {
   };
   document.addEventListener("DOMContentLoaded", () => {
     const offered = inWindow || document.getElementById("terminal-button");
+    const updateButton = document.getElementById("update-check-button");
+    if (updateButton)
+      updateButton.addEventListener("click", () =>
+        checkForUpdates(updateButton),
+      );
     const stopButton = document.getElementById("stop-server-button");
     if (stopButton)
       stopButton.addEventListener("click", () =>

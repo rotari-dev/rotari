@@ -1,0 +1,222 @@
+package updatecheck
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func releaseServer(t *testing.T, status int, body string, requests *atomic.Int32) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if requests != nil {
+			requests.Add(1)
+		}
+		if got := request.Header.Get("User-Agent"); !strings.HasPrefix(got, "rotari/") {
+			t.Errorf("User-Agent = %q, want rotari/...", got)
+		}
+		writer.WriteHeader(status)
+		_, _ = writer.Write([]byte(body))
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func newChecker(t *testing.T, current, releaseURL string) *Checker {
+	t.Helper()
+	checker, err := New(current, releaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return checker
+}
+
+const latestRelease = `{"tag_name":"v0.1.34","html_url":"https://github.com/rotari-dev/rotari/releases/tag/v0.1.34","body":"ignored"}`
+
+func TestCheckComparesWithTheLatestRelease(t *testing.T) {
+	server := releaseServer(t, http.StatusOK, latestRelease, nil)
+	for _, test := range []struct {
+		current string
+		want    Outcome
+	}{
+		{"v0.1.33", UpdateAvailable},
+		{"v0.0.99", UpdateAvailable},
+		{"v0.1.34-rc1", UpdateAvailable},
+		{"v0.1.34", UpToDate},
+		{"0.1.34", UpToDate},
+		{"v0.1.35", UpToDate},
+		{"v0.2.0", UpToDate},
+		{"v1.0.0", UpToDate},
+		{"dev", UnknownCurrent},
+		{"", UnknownCurrent},
+		{"v0.1", UnknownCurrent},
+		{"v0.1.34+local", UnknownCurrent},
+	} {
+		t.Run(test.current, func(t *testing.T) {
+			result, err := newChecker(t, test.current, server.URL).Check(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := Result{Outcome: test.want, Current: test.current, Latest: "v0.1.34", URL: "https://github.com/rotari-dev/rotari/releases/tag/v0.1.34"}
+			if result != want {
+				t.Fatalf("Check() = %+v, want %+v", result, want)
+			}
+		})
+	}
+}
+
+func TestCheckReportsFailuresAsErrors(t *testing.T) {
+	big := `{"tag_name":"v0.1.34","html_url":"https://github.com/x","pad":"` + strings.Repeat("x", maxBody) + `"}`
+	for _, test := range []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{"not found", http.StatusNotFound, `{}`, "404"},
+		{"server error", http.StatusBadGateway, ``, "502"},
+		{"not JSON", http.StatusOK, `<html>`, "not a release"},
+		{"no tag", http.StatusOK, `{"html_url":"https://github.com/x"}`, "no release version"},
+		{"bad tag", http.StatusOK, `{"tag_name":"nightly","html_url":"https://github.com/x"}`, `tag "nightly"`},
+		{"tag without v", http.StatusOK, `{"tag_name":"0.1.34","html_url":"https://github.com/x"}`, "no release version"},
+		{"long tag", http.StatusOK, `{"tag_name":"v1.2.3-` + strings.Repeat("a", 80) + `","html_url":"https://github.com/x"}`, "..."},
+		{"script URL", http.StatusOK, `{"tag_name":"v0.1.34","html_url":"javascript:alert(1)"}`, "unusable page address"},
+		{"relative URL", http.StatusOK, `{"tag_name":"v0.1.34","html_url":"/releases"}`, "unusable page address"},
+		{"too large", http.StatusOK, big, "larger than"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := releaseServer(t, test.status, test.body, nil)
+			result, err := newChecker(t, "v0.1.33", server.URL).Check(context.Background())
+			if err == nil {
+				t.Fatalf("Check() = %+v, want an error", result)
+			}
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("error %q does not contain %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestCheckNamesARateLimit(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("X-RateLimit-Remaining", "0")
+		writer.WriteHeader(http.StatusForbidden)
+	}))
+	defer server.Close()
+	_, err := newChecker(t, "v0.1.33", server.URL).Check(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "request limit reached") {
+		t.Fatalf("error = %v, want one naming the request limit", err)
+	}
+}
+
+func TestCheckReportsAnUnreachableHost(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	address := server.URL
+	server.Close()
+	_, err := newChecker(t, "v0.1.33", address).Check(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "asking ") {
+		t.Fatalf("error = %v, want one saying the host could not be asked", err)
+	}
+}
+
+func TestCheckTimesOut(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	defer server.Close()
+	defer close(release)
+	checker := newChecker(t, "v0.1.33", server.URL)
+	checker.client.Timeout = 50 * time.Millisecond
+	_, err := checker.Check(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "no answer within") {
+		t.Fatalf("error = %v, want a timeout", err)
+	}
+}
+
+func TestCheckKeepsAnswersButNotFailures(t *testing.T) {
+	var requests atomic.Int32
+	status := http.StatusInternalServerError
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		writer.WriteHeader(status)
+		_, _ = writer.Write([]byte(latestRelease))
+	}))
+	defer server.Close()
+	checker := newChecker(t, "v0.1.33", server.URL)
+	now := time.Unix(1000, 0)
+	checker.now = func() time.Time { return now }
+
+	if _, err := checker.Check(context.Background()); err == nil {
+		t.Fatal("first Check() succeeded, want the server's error")
+	}
+	status = http.StatusOK
+	if _, err := checker.Check(context.Background()); err != nil {
+		t.Fatalf("Check() after a failure = %v, want a new fetch", err)
+	}
+	if _, err := checker.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := requests.Load(); got != 2 {
+		t.Fatalf("requests = %d, want 2 (the failure is not kept, the answer is)", got)
+	}
+	now = now.Add(cacheFor)
+	if _, err := checker.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := requests.Load(); got != 3 {
+		t.Fatalf("requests = %d after the answer expired, want 3", got)
+	}
+}
+
+func TestConcurrentChecksShareOneFetch(t *testing.T) {
+	var requests atomic.Int32
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		<-release
+		_, _ = writer.Write([]byte(latestRelease))
+	}))
+	defer server.Close()
+	checker := newChecker(t, "v0.1.33", server.URL)
+	var group sync.WaitGroup
+	errs := make(chan error, 5)
+	for range 5 {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			_, err := checker.Check(context.Background())
+			errs <- err
+		}()
+	}
+	for requests.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	group.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := requests.Load(); got != 1 {
+		t.Fatalf("requests = %d, want 1", got)
+	}
+}
+
+func TestNewRejectsAnUnusableURL(t *testing.T) {
+	for _, address := range []string{"ftp://example.com/x", "example.com/x", "file:///etc/passwd"} {
+		if _, err := New("v0.1.33", address); err == nil {
+			t.Errorf("New(%q) succeeded, want an error", address)
+		}
+	}
+	checker, err := New("v0.1.33", "")
+	if err != nil || checker.url != DefaultURL {
+		t.Fatalf("New with no URL = %v, %v; want DefaultURL", checker, err)
+	}
+}

@@ -63,6 +63,7 @@ const (
 	envWebDisconnectAction      = "ROTARI_WEB_DISCONNECT_ACTION"
 	envWebNotifications         = "ROTARI_WEB_NOTIFICATIONS"
 	envWebhookURL               = "ROTARI_WEBHOOK_URL"
+	envUpdateCheckURL           = "ROTARI_UPDATE_CHECK_URL"
 	envPrivateState             = "ROTARI_PRIVATE_STATE"
 	envBin                      = "ROTARI_BIN"
 	envRunDir                   = "ROTARI_RUN_DIR"
@@ -148,6 +149,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envWebAuthToken, CLIDefault: true, Description: "--auth-token default for web and tableview; never exposed by the Web UI."},
 		{Name: envWebNotifications, CLIDefault: true, Description: "--notifications default for web."},
 		{Name: envWebhookURL, Description: "Webhook URL; overrides webhook.url in notifications.toml."},
+		{Name: envUpdateCheckURL, Description: "Latest-release address the Web UI's Check for updates asks (default: GitHub's, for rotari-dev/rotari)."},
 		{Name: envPrivateState, Description: "set to true for 0700/0600 state directory permissions instead of the default 0755/0644 (shared state)."},
 	}
 	seen := make(map[string]bool, len(definitions))
