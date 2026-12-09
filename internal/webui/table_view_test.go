@@ -526,6 +526,65 @@ func TestTableViewOpensAMediaFileInBrowser(t *testing.T) {
 `)
 }
 
+// An image fits its pane, zooms with the Zoom buttons and with Ctrl+wheel about
+// the pointer, moves by a drag only as far as its edges, and fits again. jsdom
+// lays nothing out and loads no images, so the image and pane get sizes: a
+// 400×200 image in a 200×200 pane.
+func TestTableViewZoomsAnImageInBrowser(t *testing.T) {
+	f := newArtifactFixture(t)
+	runTableViewScript(t, testOptions(f.baseDir, false), f, "plot.png", "", `
+  await until('image', () => document.querySelector('.tv-pane img.tv-image'));
+  const image = document.querySelector('.tv-pane img.tv-image');
+  const view = image.parentElement;
+  const button = (label) => [...document.querySelectorAll('#tv-pane-toolbar button')].find(item => item.getAttribute('aria-label') === label || item.textContent === label);
+  if (!button('Zoom in').disabled) fail('zoom before the image loads');
+  Object.defineProperty(image, 'naturalWidth', { value: 400 });
+  Object.defineProperty(image, 'naturalHeight', { value: 200 });
+  Object.defineProperty(image, 'complete', { value: true });
+  Object.defineProperty(view, 'clientWidth', { value: 200 });
+  Object.defineProperty(view, 'clientHeight', { value: 200 });
+  view.getBoundingClientRect = () => ({ left: 10, top: 20, width: 200, height: 200 });
+  image.dispatchEvent(new window.Event('load'));
+  const scale = () => document.querySelector('#tv-pane-toolbar [aria-label="Image scale"]')?.textContent;
+  const placed = () => [image.style.width, image.style.height, image.style.transform].join(' ');
+  if (scale() !== '50%' || placed() !== '200px 100px translate(0px, 50px)') fail('fit', scale() + ' ' + placed());
+  if (button('Zoom in').disabled) fail('zoom disabled once loaded');
+
+  // The buttons zoom about the middle, by half again.
+  button('Zoom in').click();
+  if (scale() !== '75%' || placed() !== '300px 150px translate(-50px, 25px)') fail('zoom in', scale() + ' ' + placed());
+
+  // A plain wheel is left to the page; Ctrl+wheel keeps the point under the
+  // pointer, here the image's left edge at x 10, in place.
+  const wheel = (init) => {
+    const event = new window.WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 10, clientY: 120, ...init });
+    view.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  if (wheel({ deltaY: -100 }) || scale() !== '75%') fail('plain wheel', scale());
+  if (!wheel({ deltaY: -100, ctrlKey: true })) fail('ctrl wheel not taken');
+  const zoomed = Math.round(75 * Math.exp(0.2));
+  if (scale() !== zoomed + '%' || !image.style.transform.startsWith('translate(-' + (50 * Math.exp(0.2)).toFixed(0))) fail('wheel', scale() + ' ' + placed());
+
+  // A drag moves the image, but never past its edges.
+  const pointer = (type, x, target) => (target || window).dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 100 }));
+  const before = parseFloat(image.style.transform.slice('translate('.length));
+  pointer('pointerdown', 100, view);
+  pointer('pointermove', 90);
+  if (parseFloat(image.style.transform.slice('translate('.length)) !== before - 10) fail('drag', before + ' ' + placed());
+  pointer('pointermove', 1000);
+  pointer('pointerup', 1000);
+  if (!image.style.transform.startsWith('translate(0px')) fail('drag past the edge', placed());
+  pointer('pointermove', 0);
+  if (!image.style.transform.startsWith('translate(0px')) fail('moved after the drag', placed());
+
+  button('Fit').click();
+  if (scale() !== '50%' || placed() !== '200px 100px translate(0px, 50px)') fail('fit again', scale() + ' ' + placed());
+  button('Zoom out').click();
+  if (scale() !== '33%' || !document.querySelector('#tv-pane-toolbar .tv-hint').textContent.includes('Ctrl+wheel')) fail('zoom out', scale());
+`)
+}
+
 func TestTableViewListsADirectory(t *testing.T) {
 	f := newArtifactFixture(t)
 	options := testOptions(f.baseDir, false)

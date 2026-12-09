@@ -442,6 +442,9 @@ pane too. Try the
   `value` column. Malformed records are shown as errors.
 - **Audio and video:** **Channel** picks one channel to draw and play; **Mix**
   draws their mean and plays the file as it is.
+- **Images** open fitted to the pane. **Zoom** `+` and `−` zoom about the
+  middle, Ctrl+wheel (or a pinch) zooms about the pointer, a drag moves a
+  zoomed image, and **Fit** shows all of it again; 100% is its actual size.
 - **Columns:** drag a header to move its column, and its `×` hides it.
   **Columns** brings hidden columns back, and **Reset** restores the file's
   order. **Export rows** still writes every column.

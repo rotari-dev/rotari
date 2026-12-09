@@ -485,12 +485,32 @@ a:hover {
   color: var(--text-2);
   font-size: 12px;
 }
-.tv-image,
 .tv-video {
   flex: 1;
   min-height: 0;
   max-width: 100%;
   object-fit: contain;
+}
+/* ImageZoom sizes and places the image itself. */
+.tv-image-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  touch-action: none;
+}
+.tv-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  user-select: none;
+}
+.tv-image-movable {
+  cursor: grab;
+}
+.tv-image-dragging {
+  cursor: grabbing;
 }
 .tv-audio-controls {
   display: flex;

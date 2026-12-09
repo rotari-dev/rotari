@@ -1031,6 +1031,168 @@ const maxChannelButtons = 8;
 
 // TabView is one open file's elements: its title line, the image, video, or
 // audio player, and for audio the waveform and spectrogram.
+// The scales an image may be shown at, against its own pixels, and the step
+// the Zoom buttons take.
+const imageScaleMin = 0.01;
+const imageScaleMax = 32;
+const imageZoomStep = 1.5;
+
+// ImageZoom shows an image fitted to its pane, then zoomed and moved: Ctrl+wheel
+// (and a trackpad pinch, which browsers send as one) zooms about the pointer,
+// a drag moves it, and the toolbar's buttons zoom about the middle or fit it
+// again. Scale counts screen pixels per image pixel, so 1 is its actual size.
+class ImageZoom {
+  constructor(url, alt) {
+    this.scale = 1;
+    this.x = 0;
+    this.y = 0;
+    // fitted keeps the image fitted as the pane changes size, until it is zoomed.
+    this.fitted = true;
+    this.image = el("img", { className: "tv-image", src: url, alt });
+    this.root = el(
+      "div",
+      {
+        className: "tv-image-view",
+        title: "Ctrl+wheel to zoom · drag to move",
+      },
+      this.image,
+    );
+    this.image.addEventListener("load", () => {
+      this.fit();
+      // The Zoom buttons work once the image's size is known.
+      this.changed();
+    });
+    this.image.draggable = false;
+    this.root.addEventListener("wheel", (event) => this.wheel(event), {
+      passive: false,
+    });
+    this.root.addEventListener("pointerdown", (event) => this.drag(event));
+    this.resizer =
+      typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => (this.fitted ? this.fit() : this.place()))
+        : null;
+    if (this.resizer) this.resizer.observe(this.root);
+  }
+
+  // size is the image's own size; an SVG without one takes the pane's.
+  size() {
+    const view = this.view();
+    return {
+      width: this.image.naturalWidth || view.width,
+      height: this.image.naturalHeight || view.height,
+    };
+  }
+
+  view() {
+    return { width: this.root.clientWidth, height: this.root.clientHeight };
+  }
+
+  loaded() {
+    return this.image.complete && this.size().width > 0;
+  }
+
+  // fit shows the whole image as large as the pane allows.
+  fit() {
+    const size = this.size();
+    const view = this.view();
+    if (!size.width || !size.height || !view.width || !view.height) return;
+    this.fitted = true;
+    this.scale = Math.min(view.width / size.width, view.height / size.height);
+    this.place();
+  }
+
+  // zoomAt scales by factor keeping the image point under (cx, cy), in the
+  // pane's pixels, where it is; without a point, about the pane's middle.
+  zoomAt(factor, cx, cy) {
+    if (!this.loaded()) return;
+    const view = this.view();
+    if (cx === undefined) {
+      cx = view.width / 2;
+      cy = view.height / 2;
+    }
+    const scale = Math.min(
+      imageScaleMax,
+      Math.max(imageScaleMin, this.scale * factor),
+    );
+    this.x = cx - ((cx - this.x) * scale) / this.scale;
+    this.y = cy - ((cy - this.y) * scale) / this.scale;
+    this.scale = scale;
+    this.fitted = false;
+    this.place();
+  }
+
+  // place keeps the image in view: centered along an axis it fits in,
+  // otherwise with no gap at either edge, and draws it there.
+  place() {
+    const size = this.size();
+    const view = this.view();
+    const width = size.width * this.scale;
+    const height = size.height * this.scale;
+    const clamp = (offset, length, room) =>
+      length <= room
+        ? (room - length) / 2
+        : Math.min(0, Math.max(room - length, offset));
+    this.x = clamp(this.x, width, view.width);
+    this.y = clamp(this.y, height, view.height);
+    this.image.style.width = width + "px";
+    this.image.style.height = height + "px";
+    this.image.style.transform =
+      "translate(" + this.x + "px, " + this.y + "px)";
+    this.root.classList.toggle(
+      "tv-image-movable",
+      width > view.width || height > view.height,
+    );
+    this.changed();
+  }
+
+  // changed lets the toolbar show the new scale when this is the file it acts on.
+  changed() {
+    if (typeof renderPaneToolbar !== "function") return;
+    const pane = activePane();
+    if (pane && tabViews.get(pane.current)?.image === this) renderPaneToolbar();
+  }
+
+  wheel(event) {
+    if (!event.ctrlKey || !this.loaded()) return;
+    event.preventDefault();
+    const box = this.root.getBoundingClientRect();
+    this.zoomAt(
+      Math.exp(-event.deltaY * 0.002),
+      event.clientX - box.left,
+      event.clientY - box.top,
+    );
+  }
+
+  drag(event) {
+    if (event.button !== 0 || !this.loaded()) return;
+    event.preventDefault();
+    const start = {
+      x: event.clientX,
+      y: event.clientY,
+      left: this.x,
+      top: this.y,
+    };
+    this.root.classList.add("tv-image-dragging");
+    const move = (moved) => {
+      this.x = start.left + moved.clientX - start.x;
+      this.y = start.top + moved.clientY - start.y;
+      this.fitted = false;
+      this.place();
+    };
+    const up = () => {
+      this.root.classList.remove("tv-image-dragging");
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  dispose() {
+    if (this.resizer) this.resizer.disconnect();
+  }
+}
+
 class TabView {
   constructor(media) {
     this.media = media;
@@ -1077,9 +1239,8 @@ class TabView {
     );
     this.root.append(title);
     if (media.kind === "image") {
-      this.root.append(
-        el("img", { className: "tv-image", src: this.url, alt: media.ref }),
-      );
+      this.image = new ImageZoom(this.url, media.ref);
+      this.root.append(this.image.root);
       return;
     }
     if (media.kind === "pdf") {
@@ -2064,6 +2225,7 @@ class TabView {
   }
 
   dispose() {
+    if (this.image) this.image.dispose();
     if (this.player && !this.player.paused) this.player.pause();
     if (this.resizer) this.resizer.disconnect();
     if (this.wave) clearTimeout(this.wave.timer);
@@ -2108,6 +2270,8 @@ function renderPaneToolbar() {
   const view = pane && tabViews.get(pane.current);
   const audio = view && view.player;
   const range = audio ? view.range() : null;
+  const image = view && view.image && view.image.loaded() ? view.image : null;
+  const zoomable = Boolean(audio || image);
   const followed = rowFollowed();
   setChildren(
     toolbar,
@@ -2130,7 +2294,9 @@ function renderPaneToolbar() {
       : el(
           "span",
           { className: "tv-muted tv-row-followed" },
-          "Row " + followed.toLocaleString("en-US") + " · ↑↓ change every pane of the row",
+          "Row " +
+            followed.toLocaleString("en-US") +
+            " · ↑↓ change every pane of the row",
         ),
     el("span", { className: "tv-spacer" }),
     el("span", { className: "tv-muted" }, "Zoom"),
@@ -2142,7 +2308,7 @@ function renderPaneToolbar() {
         {
           type: "button",
           "aria-label": "Zoom out",
-          disabled: !audio,
+          disabled: !zoomable,
           onclick: () => zoomActive(2),
         },
         "−",
@@ -2152,14 +2318,14 @@ function renderPaneToolbar() {
         {
           type: "button",
           "aria-label": "Zoom in",
-          disabled: !audio,
+          disabled: !zoomable,
           onclick: () => zoomActive(0.5),
         },
         "+",
       ),
       el(
         "button",
-        { type: "button", disabled: !audio, onclick: () => zoomActive(0) },
+        { type: "button", disabled: !zoomable, onclick: () => zoomActive(0) },
         "Fit",
       ),
     ),
@@ -2170,10 +2336,19 @@ function renderPaneToolbar() {
           range.start.toFixed(2) + " – " + range.end.toFixed(2) + " s",
         )
       : null,
+    image
+      ? el(
+          "span",
+          { className: "tv-range", "aria-label": "Image scale" },
+          Math.round(image.scale * 100) + "%",
+        )
+      : null,
     el(
       "span",
       { className: "tv-muted tv-hint" },
-      "drag on a plot to zoom to a range · Shift+wheel to scroll · click to seek",
+      image
+        ? "Ctrl+wheel to zoom at the pointer · drag to move"
+        : "drag on a plot to zoom to a range · Shift+wheel to scroll · click to seek",
     ),
   );
 }
@@ -2183,6 +2358,14 @@ function renderPaneToolbar() {
 function zoomActive(factor) {
   const pane = activePane();
   const view = pane && tabViews.get(pane.current);
+  // An image zooms on its own, never with linked panes.
+  if (view && view.image) {
+    if (factor)
+      view.image.zoomAt(factor < 1 ? imageZoomStep : 1 / imageZoomStep);
+    else view.image.fit();
+    renderPaneToolbar();
+    return;
+  }
   if (!view || !view.player) return;
   if (factor) {
     view.zoom(factor);
