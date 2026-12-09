@@ -85,9 +85,11 @@ Each resubmitted job gets a new attempt in the same run:
 - A resubmitted attempt does not count against `--retry`.
 - `--executor-option` adds options to the job's later attempts in this run
   only. `show JOB` lists them as `Resubmit options:`. The queue keeps the
-  job's own options, and `resubmit` prints the `rotari change` command
-  that keeps them for the next run too. Jobs on the local executor take no
-  executor options and are skipped when options are given.
+  job's own options, and `resubmit` prints the `rotari change` commands
+  that keep them for the next run too: one for each resubmitted job, or
+  for an array rather than each of its tasks. Since the run consumed the
+  queue, the first one restores the run with `--run-id`. Jobs on the local
+  executor take no executor options and are skipped when options are given.
 
 `resubmit` selects jobs like `cancel` does: job, attempt, or array IDs,
 `--job-name`, `--stage`, `--matrix`, and `--filter-*` options. Skipped jobs

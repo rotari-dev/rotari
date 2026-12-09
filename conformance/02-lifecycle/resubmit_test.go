@@ -13,6 +13,32 @@ import (
 	"github.com/rotari-dev/rotari/conformance/support"
 )
 
+// runPrintedChanges runs the rotari change commands output names for keeping
+// resubmit options, which must name jobID rather than a placeholder, and
+// checks that they give the queued job option.
+func runPrintedChanges(t *testing.T, e *support.Env, project, output, jobID, option string) {
+	t.Helper()
+	ran := 0
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "rotari change ") {
+			continue
+		}
+		if !strings.Contains(line, "--job-id "+jobID+" ") {
+			t.Fatalf("the change command does not name job %s: %s", jobID, line)
+		}
+		e.MustRotari(strings.Fields(line)[1:]...)
+		ran++
+	}
+	if ran == 0 {
+		t.Fatalf("no rotari change command in:\n%s", output)
+	}
+	queue, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "queue.json"))
+	if err != nil || !strings.Contains(string(queue), option) {
+		t.Fatalf("the printed change did not give the queue %s: %s, %v", option, queue, err)
+	}
+}
+
 // resubmitStatuses reads the status of each job of project's latest run
 // from `show --json`, by job ID.
 func resubmitStatuses(t *testing.T, e *support.Env, project string) (string, map[string]string) {
@@ -257,9 +283,7 @@ func TestResubmitOptionsApplyToLaterAttemptsInTheRun(t *testing.T) {
 		t.Fatalf("resubmit of a local job with options: %s", r)
 	}
 	r := e.MustRotari("resubmit", "-p", project, "--executor-option=--exclude=node12", gpu)
-	if !strings.Contains(r.Stdout+r.Stderr, "rotari change") {
-		t.Fatalf("resubmit with options does not say how to keep them: %s", r)
-	}
+	keep := r.Stdout + r.Stderr
 	waitForStatuses(t, e, project, map[string]string{gpu: "success"})
 	second, err := os.ReadFile(filepath.Join(dir, "sbatch-2"))
 	if err != nil {
@@ -315,6 +339,9 @@ func TestResubmitOptionsApplyToLaterAttemptsInTheRun(t *testing.T) {
 	if !options {
 		t.Fatal("resubmits.jsonl lacks the request's executor options")
 	}
+	// The run consumed the queue; the printed command restores it and keeps
+	// the options for the next run.
+	runPrintedChanges(t, e, project, keep, gpu, "--exclude=node12")
 }
 
 // TestResubmitNeedsTheActiveRun asks to resubmit a job of a finished run
@@ -337,10 +364,11 @@ func TestResubmitNeedsTheActiveRun(t *testing.T) {
 	}
 	before := len(runs())
 	r := e.Rotari("resubmit", "-p", project, "--executor-option=--exclude=node12", failed)
-	if r.Code == 0 || !strings.Contains(r.Stderr, "rotari retry") || !strings.Contains(r.Stderr, "rotari change") {
+	if r.Code == 0 || !strings.Contains(r.Stderr, "rotari retry") {
 		t.Fatalf("resubmit after the run: %s", r)
 	}
 	runID, _ := resubmitStatuses(t, e, project)
+	defer runPrintedChanges(t, e, project, r.Stderr, failed, "--exclude=node12")
 	got := e.HTTPPostJSON(e.StartWeb()+"/api/resubmit", map[string]any{"project_name": project, "run_id": runID, "job_ids": []string{failed}})
 	if got.Status == 200 || !strings.Contains(got.Body, "rotari retry") {
 		t.Fatalf("/api/resubmit after the run: status %d: %s", got.Status, got.Body)

@@ -164,3 +164,78 @@ func TestResubmitWithoutAnActiveRunNamesRetry(t *testing.T) {
 		t.Fatal("Resubmit accepted an empty selection")
 	}
 }
+
+// changeLines returns the lines of text that are rotari change commands.
+func changeLines(text string) []string {
+	var lines []string
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "rotari change ") {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// TestResubmitNamesTheChangeForEachResubmittedCommand checks the commands
+// that keep resubmit options for the next run: one rotari change per queued
+// command, since change takes one job ID, naming an array rather than its
+// tasks, and only for jobs the run resubmits. The run consumed the queue,
+// so the first restores the run with --run-id; a later one would replace
+// the first's change.
+func TestResubmitNamesTheChangeForEachResubmittedCommand(t *testing.T) {
+	fastResubmitPolling(t)
+	fixture := newActiveRunFixture(t)
+	answerResubmits(t, fixture.controller.Store, fixture.runDir, func(request model.ResubmitRequest) model.ResubmitResponse {
+		return model.ResubmitResponse{Targets: []model.ResubmitTarget{
+			{JobID: "grid-1", Action: model.ResubmitReopened},
+			{JobID: "grid-3", Action: model.ResubmitWaiting},
+			{JobID: "on-pbs", Action: model.ResubmitReopened},
+			{JobID: "done", Action: model.ResubmitSkipped, Reason: "it succeeded"},
+		}}
+	})
+	message, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"grid", "on-pbs", "done"}, false, []string{"--exclude=node12"}, CancelFromCLI)
+	if err != nil {
+		t.Fatalf("Resubmit: %v", err)
+	}
+	project := "-b " + fixture.baseDir + " -p demo"
+	want := []string{
+		"rotari change " + project + " --run-id " + testRunID + " --job-id grid --executor-option=--exclude=node12",
+		"rotari change " + project + " --job-id on-pbs --executor-option=--exclude=node12",
+	}
+	if got := changeLines(message); !reflect.DeepEqual(got, want) {
+		t.Fatalf("change commands = %q, want %q\n%s", got, want, message)
+	}
+}
+
+// TestResubmitAfterTheRunNamesTheChangeForItsJobs checks the hint for a
+// run that has finished: its change commands name the requested jobs'
+// queued commands, restoring the latest run when the queue is empty and
+// editing the queue as it is otherwise.
+func TestResubmitAfterTheRunNamesTheChangeForItsJobs(t *testing.T) {
+	fixture := newActiveRunFixture(t)
+	if err := os.Remove(fixture.paths.LockFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(fixture.paths.MetaFile, model.Meta{Phase: "finished", LastRunID: testRunID}); err != nil {
+		t.Fatal(err)
+	}
+	project := "-b " + fixture.baseDir + " -p demo"
+	attempt := state.MakeAttemptID(testRunID, "on-slurm", 0)
+	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"grid-2", attempt}, false, []string{"--exclude=node12"}, CancelFromCLI)
+	want := []string{
+		"rotari change " + project + " --run-id " + testRunID + " --job-id grid --executor-option=--exclude=node12",
+		"rotari change " + project + " --job-id on-slurm --executor-option=--exclude=node12",
+	}
+	if err == nil || !reflect.DeepEqual(changeLines(err.Error()), want) {
+		t.Fatalf("Resubmit error = %v, want change commands %q", err, want)
+	}
+
+	if err := state.WriteJSON(fixture.paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "grid", Command: []string{"true"}, Array: &model.ArraySpec{First: 1, Last: 3}}}}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"grid-2"}, false, []string{"--exclude=node12"}, CancelFromCLI)
+	want = []string{"rotari change " + project + " --job-id grid --executor-option=--exclude=node12"}
+	if err == nil || !reflect.DeepEqual(changeLines(err.Error()), want) {
+		t.Fatalf("Resubmit error with a queue = %v, want change commands %q", err, want)
+	}
+}

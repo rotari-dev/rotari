@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -36,7 +37,7 @@ func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []s
 	}
 	lock, err := activeLock(paths, project, runID)
 	if err != nil {
-		return "", nil, fmt.Errorf("%w\n%s", err, finishedRunHint(paths, jobIDs, executorOptions))
+		return "", nil, fmt.Errorf("%w\n%s", err, finishedRunHint(paths, runID, jobIDs, executorOptions))
 	}
 	runDir, err := runDirectory(paths, lock)
 	if err != nil {
@@ -55,20 +56,19 @@ func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []s
 	}
 	response, err := controller.awaitResubmit(paths, runDir, lock.RunID, request.ID)
 	if err != nil {
-		return "", nil, fmt.Errorf("%w\n%s", err, finishedRunHint(paths, jobIDs, executorOptions))
+		return "", nil, fmt.Errorf("%w\n%s", err, finishedRunHint(paths, lock.RunID, jobIDs, executorOptions))
 	}
 	if response.Error != "" {
-		return "", response.Targets, fmt.Errorf("%s\n%s", response.Error, finishedRunHint(paths, jobIDs, executorOptions))
+		return "", response.Targets, fmt.Errorf("%s\n%s", response.Error, finishedRunHint(paths, lock.RunID, jobIDs, executorOptions))
 	}
-	var stops []string
-	acted := 0
+	var stops, acted []string
 	for _, target := range response.Targets {
 		switch target.Action {
 		case model.ResubmitStopping:
 			stops = append(stops, target.JobID)
-			acted++
+			acted = append(acted, target.JobID)
 		case model.ResubmitReopened, model.ResubmitWaiting:
-			acted++
+			acted = append(acted, target.JobID)
 		}
 	}
 	message := resubmitMessage(project, lock.RunID, response.Targets)
@@ -77,11 +77,14 @@ func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []s
 			return message, response.Targets, fmt.Errorf("the run will resubmit %s once stopped, but stopping failed: %w", strings.Join(stops, ", "), err)
 		}
 	}
-	if acted == 0 {
+	if len(acted) == 0 {
 		return message, response.Targets, errors.New("no selected job was resubmitted")
 	}
 	if len(executorOptions) > 0 {
-		message += "\n  The queue keeps its executor options; to use these in the next run too:\n    rotari change " + projectHint(paths) + " --job-id JOB_ID --executor-option=" + quoteOption(strings.Join(executorOptions, " "))
+		message += "\n  The queue keeps its executor options; to use these in the next run too:"
+		for _, command := range keepOptionsCommands(paths, lock.RunID, acted, executorOptions) {
+			message += "\n    " + command
+		}
 	}
 	return message, response.Targets, nil
 }
@@ -194,16 +197,24 @@ func ResubmitNotRunningHint(baseDir, project string, jobIDs, executorOptions []s
 	if err != nil {
 		return ""
 	}
-	return finishedRunHint(paths, jobIDs, executorOptions)
+	return finishedRunHint(paths, "", jobIDs, executorOptions)
 }
 
 // finishedRunHint names the commands that do what resubmit cannot once the
-// run has finished.
-func finishedRunHint(paths state.ProjectPaths, jobIDs []string, executorOptions []string) string {
+// run has finished. runID is the run jobIDs belong to; empty means the
+// latest settled run, which retry starts from.
+func finishedRunHint(paths state.ProjectPaths, runID string, jobIDs []string, executorOptions []string) string {
 	var hint strings.Builder
 	hint.WriteString("To run failed jobs again after the run, start a retry:")
 	if len(executorOptions) > 0 {
-		fmt.Fprintf(&hint, "\n  rotari change %s --job-id JOB_ID --executor-option=%s", projectHint(paths), quoteOption(strings.Join(executorOptions, " ")))
+		if runID == "" {
+			// Without a settled run there is nothing to restore; the
+			// commands then name the IDs as given.
+			runID, _ = resolve.RunID(paths, model.Latest)
+		}
+		for _, command := range keepOptionsCommands(paths, runID, jobIDs, executorOptions) {
+			hint.WriteString("\n  " + command)
+		}
 	}
 	command := "\n  rotari retry " + projectHint(paths)
 	for _, id := range jobIDs {
@@ -213,6 +224,60 @@ func finishedRunHint(paths state.ProjectPaths, jobIDs []string, executorOptions 
 	}
 	hint.WriteString(command)
 	return hint.String()
+}
+
+// keepOptionsCommands returns the rotari change commands that give the
+// queue executorOptions for jobIDs, jobs or attempts of runID. change takes
+// one job ID, and an array's tasks share their queued command, so there is
+// one command per queued command, naming the array for its tasks. When the
+// queue is empty, as after a run consumed it, the first command restores
+// runID with --run-id; the later ones edit what it restored. Only when no
+// job is known does a command name JOB_ID for the user to fill in.
+func keepOptionsCommands(paths state.ProjectPaths, runID string, jobIDs, executorOptions []string) []string {
+	option := " --executor-option=" + quoteOption(strings.Join(executorOptions, " "))
+	commandOf := map[string]string{}
+	if state.IsValidPathElement(runID) {
+		if runDir, err := state.SafeJoin(paths.RunsDir, runID); err == nil {
+			if snapshot, err := loadCommandSnapshot(runDir); err == nil {
+				for _, command := range snapshot.Commands {
+					for _, job := range model.QueueToJobs([]model.QueuedCommand{command}) {
+						commandOf[job.ID] = command.ID
+					}
+					commandOf[command.ID] = command.ID
+				}
+			}
+		}
+	}
+	seen := map[string]bool{}
+	var ids []string
+	for _, id := range jobIDs {
+		if payload, err := state.DecodeAttemptID(id); err == nil {
+			id = payload.JobID
+		}
+		if command, ok := commandOf[id]; ok {
+			id = command
+		}
+		// IDs come from the user; leave out any that could not be a job
+		// or would read as an option.
+		if !state.IsValidPathElement(id) || strings.HasPrefix(id, "-") || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return []string{"rotari change " + projectHint(paths) + " --job-id JOB_ID" + option}
+	}
+	restore := ""
+	if queue, err := state.LoadQueue(paths.QueueFile); err == nil && len(queue.Commands) == 0 && len(commandOf) > 0 {
+		restore = " --run-id " + quoteOption(runID)
+	}
+	commands := make([]string, 0, len(ids))
+	for _, id := range ids {
+		commands = append(commands, "rotari change "+projectHint(paths)+restore+" --job-id "+quoteOption(id)+option)
+		restore = ""
+	}
+	return commands
 }
 
 func projectHint(paths state.ProjectPaths) string {

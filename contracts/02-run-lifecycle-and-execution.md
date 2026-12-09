@@ -1189,7 +1189,11 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
 - **CAN-12** `--executor-option` (repeated) is appended to the job's own
   executor options for its later attempts in this run only: the queue and
   the run's job definitions keep the job's own, which `retry` starts from,
-  and the output names the `rotari change` command that keeps them. The
+  and the output names the `rotari change` commands that keep them: one per
+  resubmitted queued command, naming an array rather than its tasks since
+  `change` takes one job ID, the first with `--run-id` restoring the run
+  when the queue is empty (CAN-13's hint names the requested jobs the same
+  way). Running them gives the queue the options. The
   added options are kept in the run's `resubmit-options.json` and shown as
   `Resubmit options:` by `show JOB`, `resubmit_executor_options` in
   `show --json` and the Web API, and in the run page's options column. A
