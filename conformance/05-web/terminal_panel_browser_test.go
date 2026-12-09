@@ -379,8 +379,9 @@ await withPage(cdp, base + '/_auth/login?next=/', { width: 1280, height: 900, se
   await collect();
 
   // The Settings menu's copy and send buttons beside the path of this rotari show their pictures.
+  // Check for updates, below them, is text and is not counted.
   await page.evaluate('document.getElementById("settings-button").click()');
-  const aboutIcons = JSON.parse(await page.evaluate('JSON.stringify([...document.querySelectorAll(".settings-about button")].map((button) => { const icon = button.querySelector("svg").getBoundingClientRect(); return [button.getAttribute("aria-label"), Math.round(icon.width), Math.round(icon.height)]; }))'));
+  const aboutIcons = JSON.parse(await page.evaluate('JSON.stringify([...document.querySelectorAll(".settings-about-path button")].map((button) => { const icon = button.querySelector("svg").getBoundingClientRect(); return [button.getAttribute("aria-label"), Math.round(icon.width), Math.round(icon.height)]; }))'));
   if (aboutIcons.length !== 2 || aboutIcons.some(([, width, height]) => width < 10 || height < 10)) throw new Error('the Settings menu\'s path buttons show no picture: ' + JSON.stringify(aboutIcons));
   await page.evaluate('document.getElementById("settings-button").click()');
 
