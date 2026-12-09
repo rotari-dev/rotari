@@ -92,6 +92,26 @@ type Row struct {
 	// that produced a carried result.
 	Hosts []string
 	jobstatus.RunTime
+	// labelSource locates the attempt whose label Label reads.
+	labelSource labelSource
+}
+
+// labelSource is what Row.Label needs to find the attempt the row shows.
+type labelSource struct {
+	runsDir, jobDir string
+	origin          *model.JobOrigin
+	carried         bool
+}
+
+// Label reads the label of the attempt the row shows, or of the attempt
+// that produced a carried result; see jobstatus.ShownLabel. It reads the
+// label file only when called.
+func (row Row) Label() (string, error) {
+	source := row.labelSource
+	if source.jobDir == "" {
+		return "", nil
+	}
+	return jobstatus.ShownLabel(source.runsDir, source.jobDir, source.origin, source.carried)
 }
 
 // ParseSince parses a listing window: a Go duration such as "24h" or "90m",
@@ -327,7 +347,8 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, activ
 			finished = time.Time{}
 		}
 		runTime := jobstatus.MeasureRunTime(jobDir, startedAt, finished, statusOK, now)
-		rows = append(rows, Row{State: jobState, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: job.ID, AttemptID: attemptID, JobName: jobName, Command: command, FullCommand: fullCommand, StartedAt: startedAt, FinishedAt: finishedAt, Hosts: resolved.Hosts(), RunTime: runTime})
+		rows = append(rows, Row{State: jobState, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: job.ID, AttemptID: attemptID, JobName: jobName, Command: command, FullCommand: fullCommand, StartedAt: startedAt, FinishedAt: finishedAt, Hosts: resolved.Hosts(), RunTime: runTime,
+			labelSource: labelSource{runsDir: paths.RunsDir, jobDir: jobDir, origin: origin, carried: carried}})
 	}
 	return rows, true, false, nil
 }

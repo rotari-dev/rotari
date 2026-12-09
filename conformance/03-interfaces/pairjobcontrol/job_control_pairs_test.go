@@ -97,7 +97,7 @@ func (r controlRun) sample(t *testing.T, flag pairFlag) []string {
 		"job-id": r.ids["idle"], "job-name": "idle",
 		"stage": "single", "filter-stage": "single", "filter-not-stage": "batch",
 		"matrix": "grid", "filter-matrix": "grid", "filter-not-matrix": "grid",
-		"filter-state": "running", "filter-host": "*", "filter-command": "sleep",
+		"filter-state": "running", "filter-host": "*", "filter-label": ".*", "filter-command": "sleep",
 		"filter-started-after": "2000-01-01T00:00:00Z", "filter-started-before": "2099-01-01T00:00:00Z",
 		"filter-longer-than": "1ns", "filter-shorter-than": "8760h",
 	}

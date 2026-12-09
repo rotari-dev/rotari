@@ -48,6 +48,11 @@ type Job struct {
 	// Carried reports that the run reused an earlier result instead of
 	// executing the job.
 	Carried bool
+	// Label is the label of the attempt that produced a failed job's
+	// result, and LabelError why its file cannot be read; failure groups
+	// list them with their members.
+	Label      string
+	LabelError string
 }
 
 // Run is a loaded run to compare.

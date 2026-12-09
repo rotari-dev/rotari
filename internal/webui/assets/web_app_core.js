@@ -2240,6 +2240,11 @@ function runJobCells(q, run, runID, j) {
                   esc(attempt.hosts.join(",")) +
                   "</span>"
                 : "") +
+              (attempt.label
+                ? ' <span class="meta job-label">' +
+                  esc(attempt.label) +
+                  "</span>"
+                : "") +
               "</button>",
           )
           .join("") +
@@ -2256,6 +2261,17 @@ function runJobCells(q, run, runID, j) {
         "</strong>" +
         (j.name ? copyButtonHTML(j.name, "job name") : "") +
         "</div>" +
+        // The label the job wrote for the attempt shown; text only.
+        (j.label
+          ? '<div class="meta job-label" title="Label written to $ROTARI_LABEL_FILE">' +
+            esc(j.label) +
+            copyButtonHTML(j.label, "label") +
+            "</div>"
+          : j.label_error
+            ? '<div class="error job-label">label unreadable: ' +
+              esc(j.label_error) +
+              "</div>"
+            : "") +
         (carried
           ? '<div class="meta">carried from ' + esc(j.origin.run_id) + "</div>"
           : "") +

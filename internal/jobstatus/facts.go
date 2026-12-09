@@ -91,8 +91,8 @@ func FilterJob(store state.Store, runsDir string, origin model.JobOrigin, id str
 	}
 }
 
-// AttemptAttributes reads the hosts and times an attempt directory records:
-// the wrapper's start, or the submission when it has not started. A file
+// AttemptAttributes reads the hosts, times, and label an attempt directory
+// records: the wrapper's start, or the submission when it has not started. A file
 // that does not exist records nothing; one that cannot be read or decoded is
 // an error naming it.
 func AttemptAttributes(store state.Store, attemptDir string, now time.Time) (jobfilter.Attributes, error) {
@@ -123,6 +123,9 @@ func AttemptAttributes(store state.Store, attemptDir string, now time.Time) (job
 		}
 	}
 	if attributes.FinishedAt, err = loadAttemptTime(attemptDir, "finished_at"); err != nil {
+		return attributes, err
+	}
+	if attributes.Label, err = ReadLabel(attemptDir); err != nil {
 		return attributes, err
 	}
 	return attributes, nil

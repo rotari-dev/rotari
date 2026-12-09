@@ -33,6 +33,33 @@ func schedulerJobName(job model.JobSpec) string {
 	return prefix + " (" + truncateUTF8(command, commandBytes) + "...)"
 }
 
+// schedulerArrayName names a native array after its project and array job,
+// "rotari:PROJECT/JOB_NAME", so scheduler listings can be matched to rotari.
+// JOB_NAME is the array's --job-name, or its job ID when it has none.
+func schedulerArrayName(job model.JobSpec) string {
+	name := arrayJobName(job)
+	if job.ProjectName != "" {
+		name = job.ProjectName + "/" + name
+	}
+	return truncateSchedulerJobName("rotari:" + name)
+}
+
+// arrayJobName is the name of the array job a task belongs to: its name
+// without the "[N]" task suffix, or the array's job ID when it has none.
+func arrayJobName(job model.JobSpec) string {
+	name := job.Name
+	if job.ArrayTaskID != nil {
+		name = strings.TrimSuffix(name, fmt.Sprintf("[%d]", *job.ArrayTaskID))
+	}
+	if name == "" || name == job.ID {
+		if job.ArrayGroup != "" {
+			return job.ArrayGroup
+		}
+		return job.ID
+	}
+	return name
+}
+
 func truncateSchedulerJobName(value string) string {
 	if len(value) <= schedulerMaxJobNameBytes {
 		return value

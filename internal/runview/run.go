@@ -96,10 +96,19 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 		finalResult.ExitCode = result.ExitCode
 		result = finalResult
 	}
-	return runlineage.Job{
+	job := runlineage.Job{
 		Spec: spec, Status: status, Origin: origin, Carried: carried,
 		DiagnosisStatus: summaryResult.DiagnosisStatus, Diagnoses: diagnoses, Result: result, Final: final,
-	}, nil
+	}
+	// Only failure groups list labels, so only a failed job's is read.
+	if status == runlineage.StatusFailed {
+		label, err := jobstatus.ShownLabel(filepath.Dir(runDir), jobDir, origin, carried)
+		job.Label = label
+		if err != nil {
+			job.LabelError = err.Error()
+		}
+	}
+	return job, nil
 }
 
 // LineageStatus classifies a resolved job for run lineage summaries, which

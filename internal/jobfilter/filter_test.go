@@ -234,3 +234,31 @@ func TestFilterMatchesExecutionAttributes(t *testing.T) {
 func timePtr(value time.Time) *time.Time {
 	return &value
 }
+
+func TestLabelFilterMatchesTheAttemptLabel(t *testing.T) {
+	filter := Filter{Label: `^session=S0[3-4] `}
+	if filter.Empty() || !filter.HasRunConditions() {
+		t.Fatal("a label condition is not a run condition")
+	}
+	for _, test := range []struct {
+		label string
+		want  bool
+	}{
+		{"session=S03 spk=P09", true},
+		{"session=S05 spk=P09", false},
+		{"", false},
+	} {
+		loads := 0
+		job := Job{ID: "a", Finished: true, LoadAttributes: func() (Attributes, error) {
+			loads++
+			return Attributes{Label: test.label}, nil
+		}}
+		if got, err := filter.Selects("", job); err != nil || got != test.want || loads != 1 {
+			t.Fatalf("label %q: selected = %t, %v (loads %d), want %t", test.label, got, err, loads, test.want)
+		}
+	}
+	failing := Job{ID: "a", LoadAttributes: func() (Attributes, error) { return Attributes{}, errors.New("label unreadable") }}
+	if _, err := filter.Selects("", failing); err == nil {
+		t.Fatal("an unreadable label was taken as a non-match")
+	}
+}

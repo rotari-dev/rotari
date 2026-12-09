@@ -195,6 +195,9 @@ printf '54321;fake-host\n'
 	if !strings.Contains(string(arguments), "--array=1-2\n") {
 		t.Fatalf("sbatch arguments = %q, want native array range", arguments)
 	}
+	if !strings.Contains(string(arguments), "--job-name=rotari:array\n") {
+		t.Fatalf("sbatch arguments = %q, want the array named after its job", arguments)
+	}
 	if !strings.Contains(string(arguments), "--export=ALL\n") {
 		t.Fatalf("sbatch arguments = %q, want array default --export=ALL", arguments)
 	}

@@ -246,6 +246,11 @@ func writeJobAIReport(builder *strings.Builder, paths state.ProjectPaths, run we
 	if job.AttemptID != "" {
 		fmt.Fprintf(builder, "- Attempt ID: `%s`\n", job.AttemptID)
 	}
+	if job.Label != "" {
+		fmt.Fprintf(builder, "- Label: %s\n", job.Label)
+	} else if job.LabelError != "" {
+		fmt.Fprintf(builder, "- Label: unreadable (%s)\n", job.LabelError)
+	}
 	fmt.Fprintf(builder, "- Dependencies: %s\n- Working directory: `%s`\n- Started: %s\n- Finished: %s\n", reportValue(model.FormatDependencies(job.DependsOn, job.DependsOnFinished, ", ")), reportValue(firstNonEmpty(job.WorkingDirectory, run.CWD)), reportValue(model.FormatDisplayTimestamp(job.SubmittedAt)), reportValue(model.FormatDisplayTimestamp(job.FinishedAt)))
 	if result == nil {
 		fmt.Fprintln(builder, "- Exit code: -")

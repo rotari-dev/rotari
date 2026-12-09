@@ -131,6 +131,9 @@ printf '123[].server\n'
 	if !strings.Contains(string(arguments), "-J\n1-2\n") {
 		t.Fatalf("qsub arguments = %q", arguments)
 	}
+	if !strings.Contains(string(arguments), "-N\nrotari-array\n") {
+		t.Fatalf("qsub arguments = %q, want the array named after its job", arguments)
+	}
 	if !strings.Contains(string(arguments), "-V\n") {
 		t.Fatalf("qsub arguments = %q, want array default -V", arguments)
 	}

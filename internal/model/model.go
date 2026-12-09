@@ -552,8 +552,18 @@ type RunClientStatus struct {
 // with cmd/rotari's envJobDir constant.
 const EnvJobDir = "ROTARI_JOB_DIR"
 
+// EnvLabelFile names the file, in each attempt's directory, that the job
+// may write one line to; rotari shows it as the attempt's label.
+const EnvLabelFile = "ROTARI_LABEL_FILE"
+
+// AttemptLabelFileName is the label file's name in an attempt directory.
+const AttemptLabelFileName = "label"
+
 type JobSpec struct {
-	ID               string   `json:"id"`
+	ID string `json:"id"`
+	// ProjectName is the project of the run that executes the job, set when
+	// the run prepares it; scheduler array names show it. It is not saved.
+	ProjectName      string   `json:"-"`
 	AttemptID        string   `json:"attempt_id,omitempty"`
 	EnvMode          string   `json:"env_mode,omitempty"`
 	Command          []string `json:"command"`

@@ -134,6 +134,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envBin, Job: true, Array: true, Description: "Absolute path to the rotari binary."},
 		{Name: envRunDir, Job: true, Array: true, Description: "Current run directory."},
 		{Name: envJobDir, Job: true, Array: true, Description: "Current job directory."},
+		{Name: model.EnvLabelFile, Job: true, Array: true, Description: "File the job may write one line to; rotari shows it as the attempt's label."},
 		{Name: envCWD, Job: true, Array: true, Description: "Working directory from which the run started."},
 		{Name: envArrayTaskID, Array: true, Description: "Current array task number."},
 		{Name: envArrayFirst, Array: true, Description: "First array task number."},

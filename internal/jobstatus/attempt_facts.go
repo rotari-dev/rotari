@@ -23,6 +23,10 @@ type AttemptFacts struct {
 	// Result is the attempt's own outcome once it finished.
 	Result  *model.JobResult
 	Outcome Attempt
+	// Label is the attempt's own label (ReadLabel), and LabelErr why its
+	// label file cannot be read.
+	Label    string
+	LabelErr error
 }
 
 // ListAttempts reads every attempt of job in runDir, oldest first.
@@ -41,6 +45,7 @@ func ListAttempts(store state.Store, runDir string, job model.JobSpec) []Attempt
 			FinishedAt:  state.ReadAttemptTimestamp(jobDir, "finished_at"),
 			Status:      ResolveJob(outcome, model.JobResult{}, false).DisplayStatus(job),
 		}
+		fact.Label, fact.LabelErr = ReadLabel(jobDir)
 		if outcome.HasWrapper {
 			fact.Hosts = outcome.Wrapper.Hosts
 			fact.StartedAt = outcome.Wrapper.StartedAt

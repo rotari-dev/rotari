@@ -110,7 +110,7 @@ printf '%%s\n' "$@" > %q
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(arguments), "-J\nrotari[1-2]\n") {
+	if !strings.Contains(string(arguments), "-J\nrotari:array[1-2]\n") {
 		t.Fatalf("bsub arguments = %q", arguments)
 	}
 	if !strings.Contains(string(arguments), "-env\nall\n") {
@@ -451,7 +451,7 @@ printf '%%s\n' "$@" > %q
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(arguments), "-J\nrotari[1-2]%1\n") {
+	if !strings.Contains(string(arguments), "-J\nrotari:array[1-2]%1\n") {
 		t.Fatalf("bsub arguments = %q, want the array limit after the range", arguments)
 	}
 	if !(LSF{}).SupportsArrayThrottle() {

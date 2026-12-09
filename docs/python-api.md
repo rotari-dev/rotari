@@ -123,6 +123,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
 | `filter_new` | `bool` | select queued jobs with no matching job in the reference run |
 | `filter_host` | `Sequence[str]` | select jobs run on a matching host; may be repeated |
+| `filter_label` | `str` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `filter_started_after` | `str` | select jobs started at or after this time |
 | `filter_started_before` | `str` | select jobs started before this time |
 | `filter_finished_after` | `str` | select jobs finished at or after this time |
@@ -201,6 +202,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
 | `filter_new` | `bool` | select queued jobs with no matching job in the reference run |
 | `filter_host` | `Sequence[str]` | select jobs run on a matching host; may be repeated |
+| `filter_label` | `str` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `filter_started_after` | `str` | select jobs started at or after this time |
 | `filter_started_before` | `str` | select jobs started before this time |
 | `filter_finished_after` | `str` | select jobs finished at or after this time |
@@ -288,6 +290,7 @@ Show details for a project, run, job, or attempt.
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
 | `filter_new` | `bool` | select queued jobs with no matching job in the reference run |
 | `filter_host` | `Sequence[str]` | select jobs run on a matching host; may be repeated |
+| `filter_label` | `str` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `filter_started_after` | `str` | select jobs started at or after this time |
 | `filter_started_before` | `str` | select jobs started before this time |
 | `filter_finished_after` | `str` | select jobs finished at or after this time |

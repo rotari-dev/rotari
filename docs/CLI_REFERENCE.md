@@ -111,6 +111,7 @@ Usage: `rotari cancel [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--yes` | `` | `CLI only` | cancel the jobs that filters select without asking |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running, pending) |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
@@ -141,6 +142,7 @@ Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--yes` | `` | `CLI only` | resubmit the jobs that filters select without asking |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running, pending, finished) |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
@@ -169,6 +171,7 @@ Usage: `rotari suspend [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--yes` | `` | `CLI only` | suspend the jobs that filters select without asking |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running) |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
@@ -197,6 +200,7 @@ Usage: `rotari resume [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--yes` | `` | `CLI only` | resume the jobs that filters select without asking |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running) |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
@@ -465,6 +469,7 @@ Usage: `rotari show [SELECTOR]`
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
 | `--filter-new` | `` | `CLI only` | select queued jobs with no matching job in the reference run |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
 | `--filter-finished-after` | `TIME` | `CLI only` | select jobs finished at or after this time |
@@ -526,7 +531,7 @@ Usage: `rotari jobs [PROJECT]`
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
 | `--masterdir` | `DIR` | `ROTARI_MASTERDIR` | master registry directory |
-| `--format` | `FORMAT` | `ROTARI_JOBS_FORMAT` | output fields; use %s %b %p %a %n %c %t %f %e %h (%f is finished time, %h the hosts) |
+| `--format` | `FORMAT` | `ROTARI_JOBS_FORMAT` | output fields; use %s %b %p %a %n %c %t %f %e %h %l (%f is finished time, %h the hosts, %l the attempt label) |
 | `--since` | `DURATION` | `ROTARI_JOBS_SINCE` | include jobs finished within this duration (default 1d), such as 24h or 7d; unfinished jobs are always included |
 | `--json` | `` | `ROTARI_JOBS_JSON` | print machine-readable JSON; not with --format |
 | `--wide` | `` | `ROTARI_JOBS_WIDE` | add job names and elapsed times to the default fields, keep the time zone, (recorded), and the project and state directory columns even when every job shares them, and print whole state directories and commands; not with --format or --json |
@@ -636,6 +641,7 @@ Usage: `rotari copy [RUN_ID]`
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
 | `--filter-finished-after` | `TIME` | `CLI only` | select jobs finished at or after this time |
@@ -714,6 +720,7 @@ Usage: `rotari run [RUN_ID]`
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
 | `--filter-new` | `` | `CLI only` | select queued jobs with no matching job in the reference run |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
 | `--filter-finished-after` | `TIME` | `CLI only` | select jobs finished at or after this time |
@@ -792,6 +799,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
 | `--filter-new` | `` | `CLI only` | select queued jobs with no matching job in the reference run |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
 | `--filter-finished-after` | `TIME` | `CLI only` | select jobs finished at or after this time |

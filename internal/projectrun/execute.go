@@ -444,5 +444,7 @@ func (runner Runner) AssignAttemptIDs(jobs []model.JobSpec, runID string, attemp
 	run.AssignAttemptIDs(jobs, runID, attempt, run.AttemptIDCallbacks{
 		MakeAttemptID: state.MakeAttemptID, AttemptJobDir: state.AttemptJobDir,
 		AttemptIDName: runner.AttemptIDName, RunDirName: runner.Environment.RunDir, JobDirName: runner.Environment.JobDir,
+		LabelFileName: model.EnvLabelFile,
+		LabelFile:     func(jobDir string) string { return filepath.Join(jobDir, model.AttemptLabelFileName) },
 	})
 }

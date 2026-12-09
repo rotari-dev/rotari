@@ -134,6 +134,7 @@ func buildLineageSummary(summary model.RunSummary, jobs []Job) runlineage.RunSum
 			Spec: model.JobSpec{ID: job.ID, Name: job.Name, ArrayTaskID: job.ArrayTaskID, Command: job.Command, WorkingDirectory: job.WorkingDirectory,
 				Executor: job.Executor, ExecutorOptions: job.ExecutorOptions, Stage: job.Stage, DependsOn: job.DependsOn, DependsOnFinished: job.DependsOnFinished},
 			Status: status, Origin: job.Origin, DiagnosisStatus: diagnosisStatus, Diagnoses: diagnoses, Result: result, Carried: job.Carried,
+			Label: job.Label, LabelError: job.LabelError,
 		})
 	}
 	return runlineage.RunSummary{Run: runlineage.Info(run), Counts: runlineage.Summarize(run), Diagnoses: runlineage.SummarizeDiagnoses(run), Failures: runlineage.FailureGroups(run), Origins: runlineage.SummarizeOrigins(run)}
@@ -216,6 +217,11 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 		}
 		resolved := jobstatus.ResolveAttempt(attempt, latest, summaryResult, hasSummary)
 		job.Carried = runlineage.IsCarried(origin, latestAttemptID, resolved.Blocked(), hasSummary)
+		if label, err := jobstatus.ShownLabel(filepath.Dir(runDir), jobDir, origin, job.Carried && !selected); err != nil {
+			job.LabelError = err.Error()
+		} else {
+			job.Label = label
+		}
 		if selected {
 			job.SubmittedAt = state.ResolveAttemptTimestamp(jobDir, "submitted_at")
 			job.FinishedAt = state.ResolveAttemptTimestamp(jobDir, "finished_at")
@@ -274,10 +280,15 @@ func loadAttempts(store state.Store, runDir string, jobSpec model.JobSpec) []Att
 	attempts := make([]Attempt, 0, len(facts))
 	for index := len(facts) - 1; index >= 0; index-- {
 		fact := facts[index]
-		attempts = append(attempts, Attempt{
+		attempt := Attempt{
 			ID: fact.ID, Number: fact.Number, Result: fact.Result, ExecutionStatus: fact.Status, Hosts: fact.Hosts,
 			SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, SchedulerState: fact.Outcome.SchedulerState,
-		})
+			Label: fact.Label,
+		}
+		if fact.LabelErr != nil {
+			attempt.LabelError = fact.LabelErr.Error()
+		}
+		attempts = append(attempts, attempt)
 	}
 	return attempts
 }

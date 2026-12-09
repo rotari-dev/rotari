@@ -30,6 +30,11 @@ type showJSONJob struct {
 	// ResubmitExecutorOptions are the executor options resubmit requests
 	// added to the job's later attempts in this run.
 	ResubmitExecutorOptions []string `json:"resubmit_executor_options,omitempty"`
+	// Label is the label of the attempt the job shows (the one that
+	// produced a carried result), and LabelError why its file cannot be
+	// read.
+	Label      string `json:"label,omitempty"`
+	LabelError string `json:"label_error,omitempty"`
 }
 
 // showJSONAttempt is one attempt of a job, as jobstatus.ListAttempts reads
@@ -44,6 +49,8 @@ type showJSONAttempt struct {
 	FinishedAt   string           `json:"finished_at,omitempty"`
 	FailureKinds []string         `json:"failure_kinds,omitempty"`
 	Result       *model.JobResult `json:"result,omitempty"`
+	Label        string           `json:"label,omitempty"`
+	LabelError   string           `json:"label_error,omitempty"`
 }
 
 func showJSONAttempts(runDir string, spec model.JobSpec) []showJSONAttempt {
@@ -53,6 +60,10 @@ func showJSONAttempts(runDir string, spec model.JobSpec) []showJSONAttempt {
 		attempt := showJSONAttempt{ID: fact.ID, Number: fact.Number, Status: fact.Status, Hosts: fact.Hosts, SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, Result: fact.Result}
 		if fact.Result != nil && fact.Result.ExitCode != 0 {
 			attempt.FailureKinds = model.FailureKinds(*fact.Result)
+		}
+		attempt.Label = fact.Label
+		if fact.LabelErr != nil {
+			attempt.LabelError = fact.LabelErr.Error()
 		}
 		attempts = append(attempts, attempt)
 	}
@@ -190,6 +201,11 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 		}
 		item.Attempts = showJSONAttempts(runDir, spec)
 		item.ResubmitExecutorOptions = resubmitOptions[spec.ID]
+		var labelErr error
+		item.Label, labelErr = jobstatus.ShownLabel(filepath.Dir(runDir), jobDir, origins[spec.ID], carried)
+		if labelErr != nil {
+			item.LabelError = labelErr.Error()
+		}
 		entries = append(entries, item)
 	}
 	return entries, nil

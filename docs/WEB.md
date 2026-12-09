@@ -118,6 +118,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
 
 - **Runs and jobs:** state, attempts, logs, and reports. A report is never
   [sent anywhere](FAQ.md#does-the-web-ui-send-run-details-to-an-ai-service).
+  A job's [label](RUNNING.md#array-and-matrix-jobs) appears under its name,
+  with a copy button, and each attempt's in the attempt menu.
 - **Several projects and state directories:** switch from the sidebar, or look
   across them with **Activity**, **Recent jobs**, and **History search** (live
   server only). `rotari gc` unregisters a state directory marked **missing**.

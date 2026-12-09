@@ -127,7 +127,7 @@ func pairEditSample(t *testing.T, f pairMutationFixture, command string, flag pa
 		"array": "4-6", "array-concurrency": "2", "set-job-name": "renamed-pair", "status": "failed",
 		"format": "json", "run-name": "pair-copy", "overwrite": "true", "partial-array": "false",
 		"filter-exit-code": "3", "filter-failure-kind": "error", "filter-failure-cause": "error", "filter-failed": "",
-		"filter-diagnosis": "CUDA/GPU memory exhausted", "filter-host": "*",
+		"filter-diagnosis": "CUDA/GPU memory exhausted", "filter-host": "*", "filter-label": ".*",
 		"filter-started-after": "2000-01-01T00:00:00Z", "filter-started-before": "2000-01-01T00:00:00Z",
 		"filter-finished-after": "2000-01-01T00:00:00Z", "filter-finished-before": "2000-01-01T00:00:00Z",
 		"filter-longer-than": "1h", "filter-shorter-than": "1h",

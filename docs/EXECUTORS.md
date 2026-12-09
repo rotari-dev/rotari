@@ -84,7 +84,12 @@ SGE keeps only ASCII letters, digits, `_`, `-`, and `.` in the name and replaces
 every other character with `_`, because Grid Engine rejects names with `/`,
 spaces, or parentheses. LSF replaces `[` and `]` with `(` and `)`, because bsub
 reads a name containing them as a job array.
-Native Slurm arrays keep the shared name `rotari-array`.
+Native arrays are named after their array job: `rotari:PROJECT/JOB_NAME` on
+Slurm and LSF (LSF with brackets replaced, followed by the range), and
+`rotari-` and the first 8 characters of the job name on PBS, which takes 15
+bytes, with characters other than letters and digits turned into `-`. JOB_NAME is the array's `--job-name`, or its job ID
+when it has none. Earlier versions named every Slurm array `rotari-array`;
+update scripts that look for it, such as `squeue --name=rotari-array`.
 
 Use `--env KEY=VALUE` with `add` to save environment variables on a job. They
 are exported for every executor, including local, SSH, Slurm, PBS, LSF, and SGE, and

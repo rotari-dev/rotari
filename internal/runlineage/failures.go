@@ -83,6 +83,9 @@ type FailureMember struct {
 	Name        string `json:"name,omitempty"`
 	ArrayTaskID *int   `json:"array_task_id,omitempty"`
 	Carried     bool   `json:"carried,omitempty"`
+	// Label is the label of the attempt that produced the failure.
+	Label      string `json:"label,omitempty"`
+	LabelError string `json:"label_error,omitempty"`
 }
 
 // FailureGroups groups a run's failed and blocked jobs by cause, largest
@@ -114,7 +117,7 @@ func FailureGroups(run Run) []FailureGroup {
 		if !slices.Contains(group.ExitCodes, job.Result.ExitCode) {
 			group.ExitCodes = append(group.ExitCodes, job.Result.ExitCode)
 		}
-		group.Jobs = append(group.Jobs, FailureMember{ID: job.Spec.ID, Name: job.Spec.Name, ArrayTaskID: job.Spec.ArrayTaskID, Carried: job.Carried})
+		group.Jobs = append(group.Jobs, FailureMember{ID: job.Spec.ID, Name: job.Spec.Name, ArrayTaskID: job.Spec.ArrayTaskID, Carried: job.Carried, Label: job.Label, LabelError: job.LabelError})
 		group.Hosts = addHosts(group.Hosts, job.Result.Hosts)
 	}
 	for index := range groups {

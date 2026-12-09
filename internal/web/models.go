@@ -51,16 +51,21 @@ type Job struct {
 	ArrayFirst  int       `json:"array_first,omitempty"`
 	ArrayLast   int       `json:"array_last,omitempty"`
 	// ArrayConcurrency is the array's limit on tasks running at once.
-	ArrayConcurrency  int      `json:"array_concurrency,omitempty"`
-	Name              string   `json:"name,omitempty"`
-	Stage             string   `json:"stage,omitempty"`
-	Command           []string `json:"command"`
-	WorkingDirectory  string   `json:"working_directory,omitempty"`
-	Executor          string   `json:"executor,omitempty"`
-	ExecutorOptions   []string `json:"executor_options,omitempty"`
+	ArrayConcurrency int      `json:"array_concurrency,omitempty"`
+	Name             string   `json:"name,omitempty"`
+	Stage            string   `json:"stage,omitempty"`
+	Command          []string `json:"command"`
+	WorkingDirectory string   `json:"working_directory,omitempty"`
+	Executor         string   `json:"executor,omitempty"`
+	ExecutorOptions  []string `json:"executor_options,omitempty"`
 	// ResubmitExecutorOptions are the executor options resubmit requests
 	// added to the job's later attempts in this run.
 	ResubmitExecutorOptions []string `json:"resubmit_executor_options,omitempty"`
+	// Label is the label of the attempt the job shows (the one that
+	// produced a carried result), and LabelError why its file cannot be
+	// read.
+	Label             string   `json:"label,omitempty"`
+	LabelError        string   `json:"label_error,omitempty"`
 	LogMode           string   `json:"log_mode,omitempty"`
 	DependsOn         []string `json:"depends_on,omitempty"`
 	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
@@ -106,6 +111,10 @@ type Attempt struct {
 	FinishedAt     string   `json:"finished_at,omitempty"`
 	Elapsed        string   `json:"elapsed,omitempty"`
 	SchedulerState string   `json:"scheduler_state,omitempty"`
+	// Label is the attempt's own label, and LabelError why its file
+	// cannot be read.
+	Label      string `json:"label,omitempty"`
+	LabelError string `json:"label_error,omitempty"`
 }
 
 type QueueState struct {

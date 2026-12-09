@@ -50,6 +50,10 @@ values. Notifications select one project/basedir/global file without merging.
   --report`, the Web `Report` button) renders notes as Markdown beside its
   own table of jobs. `rotari lineage -p PROJECT` lists each run's first note
   and whether its code changed.
+- Label array tasks and sweep members: have each write its parameters to
+  the label file, `echo "lr=$LR seed=$SEED" > "$ROTARI_LABEL_FILE"`, so
+  `show`, failure groups, and `show --filter-label RE` tell tasks apart
+  without reading their logs.
 - Read summaries before logs. `rotari lineage RUN_ID` prints a run's counts
   and its failures grouped by cause, each with the jobs, an example line, the
   command that shows one job, and a suggested fix. It stays short however

@@ -61,6 +61,9 @@ func writeFailureGroups(writer io.Writer, groups []runlineage.FailureGroup, retr
 		if hosts := failureHostsText(group.Hosts); hosts != "" {
 			fmt.Fprintf(writer, "    hosts: %s\n", hosts)
 		}
+		if labels := failureLabelsText(group.Jobs); labels != "" {
+			fmt.Fprintf(writer, "    labels: %s\n", labels)
+		}
 		if group.Example.Evidence != "" {
 			fmt.Fprintf(writer, "    e.g. %s\n", truncateText(group.Example.Evidence, failureEvidenceLimit))
 		}
@@ -160,4 +163,33 @@ func failureRetryHints(paths state.ProjectPaths, runID string) func(runlineage.F
 	return func(group runlineage.FailureGroup) string {
 		return fmt.Sprintf("%s --filter-failure-cause %s --dry-run", target, executor.ShellQuote(group.Cause))
 	}
+}
+
+// failureLabelLimit caps the labeled members listed for one cause.
+const failureLabelLimit = 3
+
+// failureLabelsText lists the labels of a group's labeled members, each
+// after the member it belongs to, such as "asr[18] session=S03 group=18",
+// and counts the labeled members beyond failureLabelLimit.
+func failureLabelsText(members []runlineage.FailureMember) string {
+	parts := make([]string, 0, failureLabelLimit+1)
+	labeled := 0
+	for _, member := range members {
+		label := member.Label
+		if member.LabelError != "" {
+			label = "(unreadable)"
+		}
+		if label == "" {
+			continue
+		}
+		labeled++
+		if labeled > failureLabelLimit {
+			continue
+		}
+		parts = append(parts, failureMemberLabels([]runlineage.FailureMember{member}, 1)+" "+label)
+	}
+	if labeled > failureLabelLimit {
+		parts = append(parts, fmt.Sprintf("+%d more", labeled-failureLabelLimit))
+	}
+	return strings.Join(parts, "; ")
 }

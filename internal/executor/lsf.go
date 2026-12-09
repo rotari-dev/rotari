@@ -128,6 +128,12 @@ func readLSFMetadata(store state.Store, jobDir string) (lsfJobMetadata, error) {
 // lsfJobName is schedulerJobName with [ and ] replaced by ( and ): bsub reads
 // a job name containing [ ] as a job array specification, so a command preview
 // such as `[ "$X" = 2 ]` made LSF refuse the job with "Bad job name".
+// lsfArrayName is schedulerArrayName with [ and ] replaced, as lsfJobName
+// does, so only the array specification that follows has brackets.
+func lsfArrayName(job model.JobSpec) string {
+	return strings.NewReplacer("[", "(", "]", ")").Replace(schedulerArrayName(job))
+}
+
 func lsfJobName(job model.JobSpec) string {
 	return strings.NewReplacer("[", "(", "]", ")").Replace(schedulerJobName(job))
 }
@@ -222,7 +228,7 @@ func submitLSFArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"bsub", "-J", fmt.Sprintf("rotari[%d-%d]", first, last) + arrayThrottleSuffix(jobs)}
+	args := []string{"bsub", "-J", lsfArrayName(jobs[0]) + fmt.Sprintf("[%d-%d]", first, last) + arrayThrottleSuffix(jobs)}
 	args = append(args, expandedOptions...)
 	if jobs[0].EnvMode == model.EnvModeNone {
 		args = append(args, "-env", "none")

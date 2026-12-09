@@ -235,7 +235,11 @@ func TestAssignAttemptIDsUpdatesAttemptEnvironment(t *testing.T) {
 		},
 		AttemptJobDir: func(runDir string, job model.JobSpec) (string, error) { return runDir + "/" + job.AttemptID, nil },
 		AttemptIDName: "ROTARI_ATTEMPT_ID", RunDirName: "ROTARI_RUN_DIR", JobDirName: "ROTARI_JOB_DIR",
+		LabelFileName: "ROTARI_LABEL_FILE", LabelFile: func(jobDir string) string { return jobDir + "/label" },
 	})
+	if value, ok := EnvironmentEntry(jobs[0].Environment, "ROTARI_LABEL_FILE"); !ok || value != "ROTARI_LABEL_FILE=/runs/run-1/job-1/2/label" {
+		t.Fatalf("label file environment = %q, %t", value, ok)
+	}
 	if jobs[0].AttemptID != "run-1/job-1/2" {
 		t.Fatalf("attempt ID = %q", jobs[0].AttemptID)
 	}

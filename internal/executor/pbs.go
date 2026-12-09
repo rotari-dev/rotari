@@ -20,11 +20,23 @@ const pbsCommandTimeout = 30 * time.Second
 const pbsMaxJobNameBytes = 15
 
 func pbsJobName(job model.JobSpec) string {
+	return pbsName(job.ID)
+}
+
+// pbsArrayName names a native PBS array after its array job's name: PBS
+// takes only 15 letters, digits, and hyphens, so the project does not fit.
+func pbsArrayName(job model.JobSpec) string {
+	return pbsName(arrayJobName(job))
+}
+
+// pbsName is "rotari-" and text with characters PBS refuses replaced by
+// "-", within PBS's 15-byte limit.
+func pbsName(text string) string {
 	const prefix = "rotari-"
 	const suffixBytes = pbsMaxJobNameBytes - len(prefix)
 
 	var suffix strings.Builder
-	for _, r := range job.ID {
+	for _, r := range text {
 		if suffix.Len() == suffixBytes {
 			break
 		}
@@ -233,7 +245,7 @@ func submitPBSArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 	if err != nil {
 		return nil, err
 	}
-	args := []string{"-j", "oe", "-o", "/dev/null", "-J", fmt.Sprintf("%d-%d", first, last)}
+	args := []string{"-N", pbsArrayName(jobs[0]), "-j", "oe", "-o", "/dev/null", "-J", fmt.Sprintf("%d-%d", first, last)}
 	args = append(args, expandedOptions...)
 	if jobs[0].EnvMode != model.EnvModeNone {
 		args = append(args, "-V")

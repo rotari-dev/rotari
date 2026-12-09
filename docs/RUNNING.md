@@ -156,6 +156,28 @@ where native arrays are not applicable. Array tasks receive:
 Native scheduler arrays map their index variables into these values, such as
 `SLURM_ARRAY_TASK_ID`, `PBS_ARRAY_INDEX`, or `LSB_JOBINDEX`.
 
+A task number says little about what the task does. A job can say it in a
+label: write one short line to the file `$ROTARI_LABEL_FILE` names, at any
+time, and rewrite it as the job goes on:
+
+```sh
+# train.sh, run as: rotari add --array 0-149 -e slurm ./train.sh
+set -- $(sed -n "$((ROTARI_ARRAY_TASK_ID + 1))p" params.txt)
+echo "lr=$1 seed=$2" > "$ROTARI_LABEL_FILE"
+python train.py --lr "$1" --seed "$2"
+```
+
+`show` lists the label in a LABEL column, `show JOB` prints `Label:`, and
+`jobs --format %l`, the JSON outputs, the Web run page, and failure groups
+show it too; `show --filter-label 'lr=0\.1'` selects jobs by it. Each attempt
+has its own label, so a retried task can say something else; a carried job
+shows the label of the attempt that produced it. Rotari shows only the first
+line, without control characters or escape sequences, and at most 200 bytes.
+With SSH, a label is seen only when the remote host shares the state
+directory: elsewhere the file's directory does not exist there, so write it
+as `echo ... > "$ROTARI_LABEL_FILE" 2>/dev/null || true` in a script that may
+run on such a host.
+
 Registering many tasks and running them all at once are separate choices.
 Add `--array-concurrency N` to run at most N tasks of the array at a time;
 the others wait and start as running tasks finish:

@@ -268,6 +268,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs whose attempt label, written to "
+                    "$ROTARI_LABEL_FILE, matches this Go regexp",
+                    "name": "filter-label",
+                    "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs started at or after this time",
                     "name": "filter-started-after",
                     "value_name": "TIME",
@@ -420,6 +427,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs whose attempt label, written to "
+                    "$ROTARI_LABEL_FILE, matches this Go regexp",
+                    "name": "filter-label",
+                    "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs started at or after this time",
                     "name": "filter-started-after",
                     "value_name": "TIME",
@@ -555,6 +569,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs whose attempt label, written to "
+                    "$ROTARI_LABEL_FILE, matches this Go regexp",
+                    "name": "filter-label",
+                    "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs started at or after this time",
                     "name": "filter-started-after",
                     "value_name": "TIME",
@@ -686,6 +707,13 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs whose attempt label, written to "
+                    "$ROTARI_LABEL_FILE, matches this Go regexp",
+                    "name": "filter-label",
+                    "value_name": "RE",
                 },
                 {
                     "command_line_only": True,
@@ -1826,6 +1854,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs whose attempt label, written to "
+                    "$ROTARI_LABEL_FILE, matches this Go regexp",
+                    "name": "filter-label",
+                    "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs started at or after this time",
                     "name": "filter-started-after",
                     "value_name": "TIME",
@@ -2028,7 +2063,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "output fields; use %s %b %p %a %n %c %t %f "
-                    "%e %h (%f is finished time, %h the hosts)",
+                    "%e %h %l (%f is finished time, %h the hosts, "
+                    "%l the attempt label)",
                     "environment": "ROTARI_JOBS_FORMAT",
                     "name": "format",
                     "value_name": "FORMAT",
@@ -2616,6 +2652,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs whose attempt label, written to "
+                    "$ROTARI_LABEL_FILE, matches this Go regexp",
+                    "name": "filter-label",
+                    "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs started at or after this time",
                     "name": "filter-started-after",
                     "value_name": "TIME",
@@ -3115,6 +3158,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs whose attempt label, written to "
+                    "$ROTARI_LABEL_FILE, matches this Go regexp",
+                    "name": "filter-label",
+                    "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs started at or after this time",
                     "name": "filter-started-after",
                     "value_name": "TIME",
@@ -3605,6 +3655,13 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs whose attempt label, written to "
+                    "$ROTARI_LABEL_FILE, matches this Go regexp",
+                    "name": "filter-label",
+                    "value_name": "RE",
                 },
                 {
                     "command_line_only": True,
@@ -4436,6 +4493,14 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Current job directory.",
             "job": True,
             "name": "ROTARI_JOB_DIR",
+        },
+        {
+            "array": True,
+            "cli_default": False,
+            "description": "File the job may write one line to; rotari shows it "
+            "as the attempt's label.",
+            "job": True,
+            "name": "ROTARI_LABEL_FILE",
         },
         {
             "array": True,

@@ -10,9 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/diagnose"
@@ -1077,7 +1079,8 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		elapsed := showJobElapsed(submittedAt, finishedAt, statusOK, jobDir, now)
 		row.shown = true
 		row.changeHint = statusOK && status != 0
-		row.cells = []string{jobID, latestAttemptLabel, name, stage, dependsOn, statusText, executorText,
+		label, labelErr := jobstatus.ShownLabel(paths.RunsDir, jobDir, origin, carried)
+		row.cells = []string{jobID, latestAttemptLabel, name, labelCell(label, labelErr, wide), stage, dependsOn, statusText, executorText,
 			model.FormatDisplayTimestamp(submittedAt), model.FormatDisplayTimestamp(finishedAt), elapsed, hosts, command}
 		rows[index] = row
 	})
@@ -1665,6 +1668,13 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	if status, ok := jobAttemptStatusText(resolved); ok {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Status:"), status)
 	}
+	if !neverRan {
+		if label, err := jobstatus.ReadLabel(jobDir); err != nil {
+			fmt.Fprintf(writer, "%s unreadable (%v)\n", cyan("Label:"), err)
+		} else if label != "" {
+			fmt.Fprintf(writer, "%s %s\n", cyan("Label:"), label)
+		}
+	}
 	if resolved.HasSummary && resolved.Summary.RetrySkipped != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Retry skipped:"), resolved.Summary.RetrySkipped)
 	}
@@ -2156,6 +2166,11 @@ func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, late
 	table := textTable{wide: true, rowNoun: "attempts", columns: []tableColumn{
 		{header: "#"}, {header: "ATTEMPT"}, {header: "HOSTS"}, {header: "STARTED"}, {header: "FINISHED"}, {header: "STATUS", color: colorShowJobStatus},
 	}}
+	// Each attempt keeps its own label; the column appears once one has.
+	labeled := slices.ContainsFunc(attempts, func(attempt jobstatus.AttemptFacts) bool { return attempt.Label != "" || attempt.LabelErr != nil })
+	if labeled {
+		table.columns = append(table.columns, tableColumn{header: "LABEL"})
+	}
 	for _, attempt := range attempts {
 		label := attempt.ID
 		marks := make([]string, 0, 2)
@@ -2183,7 +2198,11 @@ func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, late
 			}
 			status += ")"
 		}
-		table.rows = append(table.rows, []string{strconv.Itoa(attempt.Number), label, hosts, displayTimestampOrDash(started), displayTimestampOrDash(attempt.FinishedAt), status})
+		row := []string{strconv.Itoa(attempt.Number), label, hosts, displayTimestampOrDash(started), displayTimestampOrDash(attempt.FinishedAt), status}
+		if labeled {
+			row = append(row, labelCell(attempt.Label, attempt.LabelErr, true))
+		}
+		table.rows = append(table.rows, row)
 	}
 	var buffer strings.Builder
 	table.write(&buffer)
@@ -2209,6 +2228,7 @@ func runJobTable(wide bool) textTable {
 		{header: "JOB ID"},
 		{header: "LATEST ATTEMPT", wideOnly: true},
 		{header: "NAME", fold: "Name"},
+		{header: "LABEL", fold: "Label"},
 		{header: "STAGE", fold: "Stage"},
 		{header: "DEPENDS ON", fold: "Depends on"},
 		{header: "STATUS", color: colorShowJobStatus},
@@ -2279,4 +2299,29 @@ func followLogPath(jobDir, stream string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(jobDir, stream), nil
+}
+
+// showLabelWidth is how much of a label the run table shows without --wide.
+const showLabelWidth = 40
+
+// labelCell is a job's label in a table: "-" for none, "(unreadable)" for
+// a label file that cannot be read, and the label shortened unless wide.
+func labelCell(label string, err error, wide bool) string {
+	switch {
+	case err != nil:
+		return "(unreadable)"
+	case label == "":
+		return "-"
+	case wide:
+		return label
+	case len(label) <= showLabelWidth:
+		return label
+	default:
+		// Cut at a character boundary: a label is UTF-8 text.
+		cut := showLabelWidth - len("...")
+		for cut > 0 && !utf8.RuneStart(label[cut]) {
+			cut--
+		}
+		return label[:cut] + "..."
+	}
 }

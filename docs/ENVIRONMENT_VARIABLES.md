@@ -82,6 +82,7 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_BIN` | no | yes | yes | Absolute path to the rotari binary. |
 | `ROTARI_RUN_DIR` | no | yes | yes | Current run directory. |
 | `ROTARI_JOB_DIR` | no | yes | yes | Current job directory. |
+| `ROTARI_LABEL_FILE` | no | yes | yes | File the job may write one line to; rotari shows it as the attempt's label. |
 | `ROTARI_CWD` | no | yes | yes | Working directory from which the run started. |
 | `ROTARI_ARRAY_TASK_ID` | no | no | yes | Current array task number. |
 | `ROTARI_ARRAY_FIRST` | no | no | yes | First array task number. |

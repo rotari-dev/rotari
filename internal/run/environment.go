@@ -82,6 +82,7 @@ func PrepareJobEnvironments(jobs []model.JobSpec, config EnvironmentConfig) {
 				environment = append(environment, name+"="+value)
 			}
 		}
+		job.ProjectName = config.ProjectName
 		job.InheritedEnvironment = nil
 		if job.EnvMode == model.EnvModeAll {
 			for name, value := range config.CallerEnvironment {

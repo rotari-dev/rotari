@@ -37,14 +37,20 @@ type Filter struct {
 	FinishedBefore *time.Time      `json:"finished_before,omitempty"`
 	LongerThan     time.Duration   `json:"longer_than,omitempty"`
 	ShorterThan    time.Duration   `json:"shorter_than,omitempty"`
+	// Label is a Go regexp that the label of the attempt that produced the
+	// job's result, or of its current attempt, must match.
+	Label string `json:"label,omitempty"`
 }
 
-// Attributes are the execution details used by host and time filters.
+// Attributes are the execution details used by host, time, and label
+// filters.
 type Attributes struct {
 	Hosts      []string
 	StartedAt  time.Time
 	FinishedAt time.Time
 	Now        time.Time
+	// Label is the attempt's sanitized label; empty when it has none.
+	Label string
 }
 
 // ParseTimestamp parses the timestamp formats accepted by time filters.
@@ -64,7 +70,7 @@ func ParseTimestamp(value string) (time.Time, error) {
 
 // Empty reports whether no condition is set.
 func (filter Filter) Empty() bool {
-	return len(filter.NotStages) == 0 && len(filter.NotMatrices) == 0 && filter.Command == "" && len(filter.ExitCodes) == 0 && len(filter.FailureKinds) == 0 && len(filter.FailureCauses) == 0 && len(filter.Diagnoses) == 0 && !filter.Changed && !filter.New && len(filter.Hosts) == 0 && filter.StartedAfter == nil && filter.StartedBefore == nil && filter.FinishedAfter == nil && filter.FinishedBefore == nil && filter.LongerThan == 0 && filter.ShorterThan == 0
+	return len(filter.NotStages) == 0 && len(filter.NotMatrices) == 0 && filter.Command == "" && len(filter.ExitCodes) == 0 && len(filter.FailureKinds) == 0 && len(filter.FailureCauses) == 0 && len(filter.Diagnoses) == 0 && !filter.Changed && !filter.New && len(filter.Hosts) == 0 && filter.StartedAfter == nil && filter.StartedBefore == nil && filter.FinishedAfter == nil && filter.FinishedBefore == nil && filter.LongerThan == 0 && filter.ShorterThan == 0 && filter.Label == ""
 }
 
 // MatchesDefinition reports whether an ID satisfies changed/new conditions.
@@ -91,6 +97,12 @@ func (filter Filter) MatchesAttributes(attributes Attributes) bool {
 			}
 		}
 		if !matched {
+			return false
+		}
+	}
+	if filter.Label != "" {
+		pattern, err := regexp.Compile(filter.Label)
+		if err != nil || !pattern.MatchString(attributes.Label) {
 			return false
 		}
 	}
@@ -132,7 +144,7 @@ type Job struct {
 	Finished   bool
 	Attributes Attributes
 	// LoadAttributes, when set, reads Attributes instead. It is called only
-	// for a filter with host or time conditions. An attribute that was never
+	// for a filter with host, time, or label conditions. An attribute that was never
 	// recorded is left zero; one that was recorded but cannot be read is an
 	// error.
 	LoadAttributes func() (Attributes, error)
@@ -154,7 +166,7 @@ func (job Job) ExecutionAttributes() (Attributes, error) {
 
 // hasAttributeConditions reports whether MatchesAttributes reads anything.
 func (filter Filter) hasAttributeConditions() bool {
-	return len(filter.Hosts) > 0 || filter.StartedAfter != nil || filter.StartedBefore != nil || filter.FinishedAfter != nil || filter.FinishedBefore != nil || filter.LongerThan > 0 || filter.ShorterThan > 0
+	return len(filter.Hosts) > 0 || filter.Label != "" || filter.StartedAfter != nil || filter.StartedBefore != nil || filter.FinishedAfter != nil || filter.FinishedBefore != nil || filter.LongerThan > 0 || filter.ShorterThan > 0
 }
 
 // Selects reports whether job is selected by a result selection and every
@@ -225,7 +237,7 @@ func (filter Filter) SelectsArray(selection string, tasks []Job) (bool, error) {
 // HasRunConditions reports whether the filter has a condition on a job's
 // result or execution, which only a run records.
 func (filter Filter) HasRunConditions() bool {
-	return len(filter.ExitCodes) > 0 || len(filter.FailureKinds) > 0 || len(filter.FailureCauses) > 0 || len(filter.Diagnoses) > 0 || len(filter.Hosts) > 0 || filter.StartedAfter != nil || filter.StartedBefore != nil || filter.FinishedAfter != nil || filter.FinishedBefore != nil || filter.LongerThan > 0 || filter.ShorterThan > 0
+	return filter.Label != "" || len(filter.ExitCodes) > 0 || len(filter.FailureKinds) > 0 || len(filter.FailureCauses) > 0 || len(filter.Diagnoses) > 0 || len(filter.Hosts) > 0 || filter.StartedAfter != nil || filter.StartedBefore != nil || filter.FinishedAfter != nil || filter.FinishedBefore != nil || filter.LongerThan > 0 || filter.ShorterThan > 0
 }
 
 // matchesResult reports whether a finished job's result satisfies the value

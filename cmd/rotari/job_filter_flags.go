@@ -34,7 +34,7 @@ func jobResultFilterSpecs() []cliFlagSpec {
 func jobsCommandFlags() []cliFlagSpec {
 	flags := append(commonCLIFlags(),
 		cliFlagSpec{Name: "masterdir", Description: "master registry directory", ValueName: "DIR"},
-		cliFlagSpec{Name: "format", Description: "output fields; use %s %b %p %a %n %c %t %f %e %h (%f is finished time, %h the hosts)", ValueName: "FORMAT"},
+		cliFlagSpec{Name: "format", Description: "output fields; use %s %b %p %a %n %c %t %f %e %h %l (%f is finished time, %h the hosts, %l the attempt label)", ValueName: "FORMAT"},
 		cliFlagSpec{Name: "since", Description: "include jobs finished within this duration (default 1d), such as 24h or 7d; unfinished jobs are always included", ValueName: "DURATION"},
 		cliFlagSpec{Name: "json", Description: "print machine-readable JSON; not with --format"},
 		cliFlagSpec{Name: "wide", Description: "add job names and elapsed times to the default fields, keep the time zone, (recorded), and the project and state directory columns even when every job shares them, and print whole state directories and commands; not with --format or --json"},
@@ -169,6 +169,7 @@ func jobFilterFlagSpecs(set jobFilterSet) []cliFlagSpec {
 	if set.execution() {
 		specs = append(specs,
 			cliFlagSpec{Name: "filter-host", Description: "select jobs run on a matching host; may be repeated", ValueName: "PATTERN", Repeated: true, CommandLineOnly: true},
+			cliFlagSpec{Name: "filter-label", Description: "select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp", ValueName: "RE", CommandLineOnly: true},
 			cliFlagSpec{Name: "filter-started-after", Description: "select jobs started at or after this time", ValueName: "TIME", CommandLineOnly: true},
 			cliFlagSpec{Name: "filter-started-before", Description: "select jobs started before this time", ValueName: "TIME", CommandLineOnly: true},
 		)
@@ -207,6 +208,7 @@ type jobFilterOptions struct {
 	failureCauses                 failureCauseFlag
 	changed, new                  *bool
 	hosts                         stringSliceFlag
+	label                         *string
 	startedAfter, startedBefore   *timeFlag
 	finishedAfter, finishedBefore *timeFlag
 	longerThan, shorterThan       *durationFlag
@@ -232,6 +234,8 @@ func cliJobFilterOptions(fs *flag.FlagSet, set jobFilterSet) *jobFilterOptions {
 	}
 	if set.execution() {
 		cliValue(fs, &options.hosts, "filter-host")
+		options.label = new(string)
+		fs.Var(&regexFlag{value: options.label}, "filter-label", "select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp")
 		options.startedAfter = new(timeFlag)
 		fs.Var(options.startedAfter, "filter-started-after", "select jobs started at or after this time")
 		options.startedBefore = new(timeFlag)
@@ -307,6 +311,9 @@ func (options *jobFilterOptions) filter() jobfilter.Filter {
 		failureKinds = append([]string(nil), (*options.failureKinds)...)
 	}
 	filter := jobfilter.Filter{NotStages: options.notStages, NotMatrices: options.notMatrices, Command: pattern, ExitCodes: exitCodes, FailureKinds: failureKinds, FailureCauses: append([]string(nil), options.failureCauses...), Diagnoses: append([]string(nil), options.diagnoses...), Changed: options.changed != nil && *options.changed, New: options.new != nil && *options.new, Hosts: append([]string(nil), options.hosts...)}
+	if options.label != nil {
+		filter.Label = *options.label
+	}
 	if options.startedAfter != nil && options.startedAfter.set {
 		filter.StartedAfter = &options.startedAfter.value
 	}

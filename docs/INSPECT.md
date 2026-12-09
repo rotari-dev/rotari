@@ -204,7 +204,9 @@ rotari show -p sweep --stage train
 rotari show -p sweep --matrix train
 ```
 
-`--matrix` names the matrix by its base job name. For other result selections
+`--matrix` names the matrix by its base job name. `--filter-label RE` selects
+jobs whose [label](RUNNING.md#array-and-matrix-jobs) matches RE, such as
+`rotari show -p sweep --failed --filter-label 'seed=3'`. For other result selections
 and per-job conditions, see the [CLI reference](CLI_REFERENCE.md#rotari-show).
 
 For a run with failed jobs, `show` prints a `Failure summary:` line before

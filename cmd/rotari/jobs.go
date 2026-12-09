@@ -185,6 +185,10 @@ type jobsJSON struct {
 	ElapsedSeconds *float64 `json:"elapsed_seconds"`
 	QuietSeconds   *float64 `json:"quiet_seconds,omitempty"`
 	Hosts          []string `json:"hosts,omitempty"`
+	// Label is the label of the attempt the row shows, and LabelError why
+	// its file cannot be read.
+	Label      string `json:"label,omitempty"`
+	LabelError string `json:"label_error,omitempty"`
 }
 
 func printJobsJSON(rows []joblist.Row) int {
@@ -193,6 +197,11 @@ func printJobsJSON(rows []joblist.Row) int {
 		job := jobsJSON{BaseDir: row.BaseDir, Project: row.Project, RunID: row.RunID, JobID: row.JobID, AttemptID: row.AttemptID, State: row.State, Command: row.FullCommand, Hosts: row.Hosts}
 		if row.JobName != "-" {
 			job.JobName = row.JobName
+		}
+		if label, err := row.Label(); err != nil {
+			job.LabelError = err.Error()
+		} else {
+			job.Label = label
 		}
 		if !row.StartedAt.IsZero() {
 			job.StartedAt = row.StartedAt.Format(time.RFC3339Nano)
@@ -293,7 +302,7 @@ func parseJobsFormat(format string) ([]jobsColumn, error) {
 			return nil, fmt.Errorf("invalid field %q", field)
 		}
 		code := field[position]
-		header := map[byte]string{'s': "STATE", 'b': "BASEDIR", 'p': "PROJECT", 'a': "ATTEMPT_ID", 'n': "JOB_NAME", 'c': "COMMAND", 't': "STARTED", 'f': "FINISHED", 'e': "ELAPSED", 'h': "HOSTS"}[code]
+		header := map[byte]string{'s': "STATE", 'b': "BASEDIR", 'p': "PROJECT", 'a': "ATTEMPT_ID", 'n': "JOB_NAME", 'c': "COMMAND", 't': "STARTED", 'f': "FINISHED", 'e': "ELAPSED", 'h': "HOSTS", 'l': "LABEL"}[code]
 		if header == "" {
 			return nil, fmt.Errorf("unknown field %q", field)
 		}
@@ -341,6 +350,9 @@ func jobsColumnValue(code byte, row joblist.Row, wide, compact bool) string {
 			return "-"
 		}
 		return strings.Join(row.Hosts, ",")
+	case 'l':
+		label, err := row.Label()
+		return labelCell(label, err, wide)
 	default:
 		return ""
 	}

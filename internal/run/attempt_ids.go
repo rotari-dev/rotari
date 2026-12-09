@@ -13,6 +13,10 @@ type AttemptIDCallbacks struct {
 	AttemptIDName string
 	RunDirName    string
 	JobDirName    string
+	// LabelFileName, when set, names the variable that gives the job the
+	// path LabelFile returns for its attempt directory.
+	LabelFileName string
+	LabelFile     func(jobDir string) string
 }
 
 func AssignAttemptIDs(jobs []model.JobSpec, runID string, attempt int, callbacks AttemptIDCallbacks) {
@@ -24,6 +28,9 @@ func AssignAttemptIDs(jobs []model.JobSpec, runID string, attempt int, callbacks
 			runDir := strings.TrimPrefix(runDirEntry, callbacks.RunDirName+"=")
 			if jobDir, err := callbacks.AttemptJobDir(runDir, *job); err == nil {
 				environment = append(environment, callbacks.JobDirName+"="+jobDir)
+				if callbacks.LabelFileName != "" {
+					environment = append(environment, callbacks.LabelFileName+"="+callbacks.LabelFile(jobDir))
+				}
 			}
 		}
 		job.Environment = executor.MergeEnvironment(job.Environment, environment)

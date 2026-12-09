@@ -246,6 +246,14 @@ Yes. Use `--array 1,3,4`; ranges such as `1-10` are also supported. Slurm
 uses its native sparse array for selected task IDs; PBS, LSF, and SGE submit
 those tasks independently.
 
+### How do I see what each array task was doing?
+
+Have the task write a short line, such as its parameters, to the file
+`$ROTARI_LABEL_FILE` names: `echo "lr=$LR seed=$SEED" > "$ROTARI_LABEL_FILE"`.
+`show`, `jobs --format %l`, the Web UI, and failure groups show it with the
+task, and `show --filter-label RE` selects by it. See
+[Array and matrix jobs](RUNNING.md#array-and-matrix-jobs).
+
 ### How do I run only 25 of 150 array tasks at a time?
 
 Add the array with `--array 0-149 --array-concurrency 25`, or set it later

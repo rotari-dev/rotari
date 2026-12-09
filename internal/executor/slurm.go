@@ -228,7 +228,7 @@ func submitSlurmArrayWithPolicies(store state.Store, logf func(string, ...any), 
 	args := []string{
 		"--parsable",
 		"--array=" + slurmArrayOption(jobs, first, last),
-		"--job-name=rotari-array",
+		"--job-name=" + schedulerArrayName(jobs[0]),
 		"--output=/dev/null",
 		"--error=/dev/null",
 	}

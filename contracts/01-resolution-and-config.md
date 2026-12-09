@@ -180,6 +180,29 @@ Implementation: [attempt_facts.go](../internal/jobstatus/attempt_facts.go),
 [unit](../internal/jobstatus/attempt_test.go) and
 [built-binary conformance](../conformance/01-resolution/attempt_hosts_test.go).
 
+**RES-32** Each attempt may write a short label to the file
+`$ROTARI_LABEL_FILE` names, `label` in its attempt directory.
+`jobstatus.ReadLabel` reads at most 4 KiB of it, and `jobstatus.SanitizeLabel`
+keeps its first line, removes CSI, OSC, and other escape sequences and C0, C1,
+and DEL control characters, turns a tab into a space, replaces invalid UTF-8
+with U+FFFD, trims spaces, and cuts it at a character boundary to 200 bytes
+ending in `…`. A missing file is no label; a file that cannot be read is an
+error naming it, shown as `(unreadable)` in tables, `unreadable (...)` by
+`show JOB`, and `label_error` in JSON, never as no label. `show` (a LABEL
+column, `Label:` and the attempt table of `show JOB`), `show --json` and
+`jobs --json` (`label` on the job and each attempt), `jobs --format %l`,
+`/api/run`, the run report, and failure groups show the label of the attempt
+the job shows: the producing attempt for a carried job. `--filter-label RE`
+selects jobs whose label matches through `jobfilter.Filter`, as the other
+attribute filters do. Native scheduler arrays are named after their array:
+`rotari:PROJECT/JOB_NAME` on Slurm and LSF, and `rotari-` and the job name in
+PBS's 15 bytes.
+Implementation: [label.go](../internal/jobstatus/label.go),
+[filter.go](../internal/jobfilter/filter.go),
+[scheduler_shared.go](../internal/executor/scheduler_shared.go); tests:
+[unit](../internal/jobstatus/label_test.go) and
+[built-binary conformance](../conformance/01-resolution/task_labels_test.go).
+
 **RES-28** A basedir that does not exist is told apart from one that exists
 without projects, once, by `state.ProjectNames`; each reader decides what a
 missing basedir means for it:
