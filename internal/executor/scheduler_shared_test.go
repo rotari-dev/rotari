@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -588,6 +590,39 @@ func TestWaitForSchedulerResultReportsJobThatLeftQueueBeforeStarting(t *testing.
 			})
 			if result.ExitCode != 1 || result.Error != test.want {
 				t.Fatalf("result = %+v, want exit 1 and %q", result, test.want)
+			}
+		})
+	}
+}
+
+// TestWaitForSchedulerResultKeepsTheWrapperStartOverAccounting resolves a job
+// from accounting after its wrapper recorded the start, as when a hung node
+// is killed before the wrapper can finish or when the wrapper recorded a
+// cancel: the persisted status and the result keep the hosts and start the
+// wrapper recorded, so host and start filters still find the attempt.
+func TestWaitForSchedulerResultKeepsTheWrapperStartOverAccounting(t *testing.T) {
+	for _, phase := range []string{"running", "cancelled"} {
+		t.Run(phase, func(t *testing.T) {
+			store := testStore()
+			jobDir := t.TempDir()
+			statusPath := filepath.Join(jobDir, "status.json")
+			if err := store.WriteJSON(statusPath, WrapperStatus{Phase: phase, Hosts: []string{"gpu12"}, StartedAt: "2026-12-09T01:02:03Z"}); err != nil {
+				t.Fatal(err)
+			}
+			result := waitForSchedulerResult(store, jobDir, "job-1", []string{"train"}, schedulerPollingPolicy{
+				AccountingWait: time.Second, PollInterval: time.Millisecond,
+				JobState: func() schedulerQuery { return schedulerQuery{} },
+				Accounting: func() schedulerAccounting {
+					return schedulerAccounting{Status: WrapperStatus{Phase: "finished", ExitCode: 143, Error: "CANCELLED", FinishedAt: "2026-12-09T02:00:00Z"}, Resolved: true}
+				},
+			})
+			if result.ExitCode != 143 || result.Error != "CANCELLED" || !slices.Equal(result.Hosts, []string{"gpu12"}) {
+				t.Fatalf("result = %+v, want the accounting result on gpu12", result)
+			}
+			status, ok := LoadWrapperStatus(store, statusPath)
+			want := WrapperStatus{Phase: "finished", ExitCode: 143, Error: "CANCELLED", Hosts: []string{"gpu12"}, StartedAt: "2026-12-09T01:02:03Z", FinishedAt: "2026-12-09T02:00:00Z"}
+			if !ok || !reflect.DeepEqual(status, want) {
+				t.Fatalf("persisted status = %#v, ok=%v, want %#v", status, ok, want)
 			}
 		})
 	}

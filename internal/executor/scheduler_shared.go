@@ -551,6 +551,18 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 	accounting := policy.Accounting()
 	accountingFailed := accounting.Err != nil
 	if accounting.Resolved {
+		// Accounting names the outcome but not where or when the job
+		// started; keep what the wrapper recorded, such as the running
+		// record a hung node leaves or a cancel record, so host and start
+		// filters still find the attempt.
+		if recorded, ok := LoadWrapperStatus(store, statusPath); ok {
+			if len(accounting.Status.Hosts) == 0 {
+				accounting.Status.Hosts = recorded.Hosts
+			}
+			if accounting.Status.StartedAt == "" {
+				accounting.Status.StartedAt = recorded.StartedAt
+			}
+		}
 		_ = state.WriteJSON(statusPath, accounting.Status)
 		result := jobResultFromStatus(jobID, command, accounting.Status)
 		events.observe("accounting", accounting.Status.Phase, accounting.Err)

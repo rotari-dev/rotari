@@ -85,6 +85,17 @@ Representative implementation and tests:
   called from [internal/queueops/delete.go](../internal/queueops/delete.go);
   checked by `TestDeleteRemovesRunAttachmentState` in
   [conformance/04-coordination](../conformance/04-coordination/).
+- **DUR-10** When a scheduler job leaves the queue without a finished
+  `status.json`, as when its node hangs and the job is killed or its wrapper
+  recorded a cancel, and scheduler accounting supplies its result, the
+  attempt keeps the hosts and `started_at` its wrapper recorded: the
+  `status.json` written from accounting and the attempt's result carry them,
+  so `--filter-host`, the start-time filters, and `show -j` still find where
+  and when it ran. Implemented once for Slurm, PBS, SGE, and LSF in
+  `resolveMissingSchedulerState` in
+  [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go);
+  checked by `TestAccountingResultKeepsTheWrapperStart` in
+  [conformance/04-coordination](../conformance/04-coordination/accounting_start_test.go).
 
 Implementation and tests: the wrapper is built in
 [`internal/executor/wrapper.go`](../internal/executor/wrapper.go), with
