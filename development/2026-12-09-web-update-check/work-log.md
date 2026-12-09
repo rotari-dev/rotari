@@ -55,3 +55,35 @@
 - **Remaining:** the full `go test -race ./...` from `scripts/check.sh` was
   not run (`npm` does not work here, so `check.sh` stops at its typecheck
   step; the steps were run by hand instead).
+
+## 2026-12-09 16:23 — `4acb8562` Format the generated Python CLI metadata as CI's ruff does
+
+- **Change:** rewrapped the `tableview` description in
+  `python/rotari/generated_cli.py` as `ruff format` writes it.
+- **Reason:** the Python workflow's generated-file check failed on
+  `83820e0f`. When regenerating the file for `ROTARI_UPDATE_CHECK_URL`, the
+  local ruff had already produced this wrapping, and it was reverted on the
+  wrong assumption that the committed form was CI's; the description came
+  in with `9e2efb11`, so the check was probably failing before this plan's
+  push (not confirmed: `gh` could not reach GitHub, failing TLS verification).
+- **Plan impact:** none.
+- **Validation:** the workflow's steps run locally (`rotari schema --json`,
+  `generate_python_cli.py`, `ruff check --fix`, `ruff format`, `diff -u`)
+  report no difference; the Python workflow passed on `4acb8562`.
+- **Remaining:** none.
+
+## 2026-12-09 16:54 — `2ba651cf` Count only the path buttons in the Settings menu's picture check
+
+- **Change:** `TestTerminalPanelInBrowser` measures the pictures of the
+  buttons in `.settings-about-path` (copy and send), not of every button in
+  `.settings-about`.
+- **Reason:** CI on `4acb8562` failed `TestTerminalPanelInBrowser` in Go CI
+  (ubuntu, macOS, race), Scheduler integration (sge), and SonarCloud with
+  `Cannot read properties of null (reading 'getBoundingClientRect')`: Check
+  for updates is a text button without an `svg`. The test needs Chrome,
+  which is not installed here, so the local runs skipped it.
+- **Plan impact:** none. Browser tests that select Settings buttons were
+  searched for; this was the only one counting every About button.
+- **Validation:** `go vet ./conformance/05-web`; the browser test itself
+  runs only in CI.
+- **Remaining:** CI on this commit.
