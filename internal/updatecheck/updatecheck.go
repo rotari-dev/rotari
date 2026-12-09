@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -90,7 +91,7 @@ func New(current, releaseURL string) (*Checker, error) {
 	return &Checker{
 		current:   current,
 		url:       releaseURL,
-		client:    &http.Client{Timeout: requestTimeout},
+		client:    &http.Client{Timeout: requestTimeout, CheckRedirect: sameHostRedirect},
 		userAgent: "rotari/" + userAgentVersion(current),
 		now:       time.Now,
 	}, nil
@@ -143,6 +144,10 @@ func (c *Checker) fetch(ctx context.Context) (Result, error) {
 	request.Header.Set("Accept", "application/vnd.github+json")
 	request.Header.Set("User-Agent", c.userAgent)
 	response, err := c.client.Do(request)
+	var elsewhere *redirectedError
+	if errors.As(err, &elsewhere) {
+		return Result{}, fmt.Errorf("%s redirected the request to %s; a network sign-in page or proxy may be answering in its place", hostOf(c.url), elsewhere.target)
+	}
 	if err != nil {
 		return Result{}, fmt.Errorf("asking %s: %w", hostOf(c.url), unwrapURLError(err))
 	}
@@ -160,6 +165,9 @@ func (c *Checker) fetch(ctx context.Context) (Result, error) {
 	var release struct {
 		TagName string `json:"tag_name"`
 		HTMLURL string `json:"html_url"`
+	}
+	if kind := mediaType(response); kind == "text/html" || kind == "application/xhtml+xml" {
+		return Result{}, fmt.Errorf("%s answered with %s, not a release in JSON; a network sign-in page or proxy may be answering in its place", hostOf(c.url), kind)
 	}
 	if err := json.Unmarshal(body, &release); err != nil {
 		return Result{}, fmt.Errorf("the answer from %s is not a release: %w", hostOf(c.url), err)
@@ -217,6 +225,56 @@ func (v version) less(other version) bool {
 		}
 	}
 	return v.prerelease && !other.prerelease
+}
+
+// maxRedirects is how many redirects within the endpoint's host are followed, as a
+// renamed repository's are.
+const maxRedirects = 5
+
+// redirectedError is a redirect to another host than the endpoint's, which a check does
+// not follow: a network's sign-in page answers that way. target is the address without
+// its query, which may hold a token.
+type redirectedError struct {
+	target string
+}
+
+func (e *redirectedError) Error() string { return "redirected to " + e.target }
+
+// sameHostRedirect follows a redirect only to the first request's scheme and host.
+func sameHostRedirect(request *http.Request, via []*http.Request) error {
+	first := via[0].URL
+	if request.URL.Host != first.Host || request.URL.Scheme != first.Scheme {
+		return &redirectedError{target: withoutQuery(request.URL)}
+	}
+	if len(via) > maxRedirects {
+		return fmt.Errorf("more than %d redirects", maxRedirects)
+	}
+	return nil
+}
+
+// withoutQuery is address's scheme, host, and path, cut to a readable length.
+func withoutQuery(address *url.URL) string {
+	text := (&url.URL{Scheme: address.Scheme, Host: address.Host, Path: address.Path}).String()
+	const limit = 200
+	if len(text) > limit {
+		text = text[:limit] + "..."
+	}
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f {
+			return -1
+		}
+		return r
+	}, text)
+}
+
+// mediaType is the reply's Content-Type without parameters, empty when it has none. A
+// page in HTML is what a network's sign-in page or block page answers with.
+func mediaType(response *http.Response) string {
+	kind, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if err != nil {
+		return ""
+	}
+	return kind
 }
 
 // checkWebURL accepts an absolute http or https URL with a host, which is all a link in

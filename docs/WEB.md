@@ -150,7 +150,10 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   says whether a newer one exists, with a link to its release notes. It does
   not download or install anything. The server makes the request, so it needs
   a route out (proxies follow `HTTPS_PROXY`); when it has none, the button
-  says why the check failed. `ROTARI_UPDATE_CHECK_URL` points it at another
+  says why the check failed. A network that sends GitHub's address to a
+  sign-in page is named as a redirect to that page's host: sign in there in
+  a browser, or point `HTTPS_PROXY` of `rotari web` at a proxy that reaches
+  GitHub. `ROTARI_UPDATE_CHECK_URL` points it at another
   latest-release address in GitHub's format.
 
 ## Terminal

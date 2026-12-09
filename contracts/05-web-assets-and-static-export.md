@@ -2231,9 +2231,11 @@ the latest release's tag and page; the page shows these as text, with a link to
 a newer release's page. The latest release comes from GitHub's
 `releases/latest` endpoint for `rotari-dev/rotari`, or from
 `ROTARI_UPDATE_CHECK_URL`, which must be an http or https address or
-`rotari web` does not start. A failure to reach it, a non-200 status, or a reply
-without a `vMAJOR.MINOR.PATCH` tag and an http or https page answers 502 with
-the cause, never an outcome. Successful answers are kept for ten minutes and
+`rotari web` does not start. A failure to reach it, a redirect to another host
+(named by scheme, host, and path, without its query, as a network's sign-in
+page answers), an HTML answer, a non-200 status, or a reply without a
+`vMAJOR.MINOR.PATCH` tag and an http or https page answers 502 with the cause,
+never an outcome; redirects within the endpoint's host are followed. Successful answers are kept for ten minutes and
 concurrent checks share one request; failures are not kept. Read-only servers
 answer as well, other methods get 405, and a static export offers no check.
 Implemented by `internal/updatecheck` and `serveUpdateCheck` in

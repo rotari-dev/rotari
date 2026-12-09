@@ -220,3 +220,48 @@ func TestNewRejectsAnUnusableURL(t *testing.T) {
 		t.Fatalf("New with no URL = %v, %v; want DefaultURL", checker, err)
 	}
 }
+
+// TestCheckNamesASignInPage checks that a redirect to another host is not followed and
+// is named without its query, and that an HTML answer is named as such, as a network's
+// sign-in page answers.
+func TestCheckNamesASignInPage(t *testing.T) {
+	portal := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		t.Error("the redirect to another host was followed")
+		writer.Header().Set("Content-Type", "text/html")
+		_, _ = writer.Write([]byte("<html>sign in</html>"))
+	}))
+	defer portal.Close()
+	redirecting := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		http.Redirect(writer, request, strings.Replace(portal.URL, "127.0.0.1", "localhost", 1)+"/php/uid.php?token=secret", http.StatusFound)
+	}))
+	defer redirecting.Close()
+	_, err := newChecker(t, "v0.1.33", redirecting.URL).Check(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "redirected the request to http://localhost:") || !strings.Contains(err.Error(), "/php/uid.php;") || !strings.Contains(err.Error(), "sign-in page") {
+		t.Fatalf("error = %v, want one naming the other host and path", err)
+	}
+	if strings.Contains(err.Error(), "secret") {
+		t.Fatalf("error %q shows the redirect's query", err)
+	}
+
+	sameHost := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/moved" {
+			http.Redirect(writer, request, "/moved", http.StatusMovedPermanently)
+			return
+		}
+		_, _ = writer.Write([]byte(latestRelease))
+	}))
+	defer sameHost.Close()
+	if result, err := newChecker(t, "v0.1.33", sameHost.URL).Check(context.Background()); err != nil || result.Outcome != UpdateAvailable {
+		t.Fatalf("a redirect within the host: %+v, %v; want it followed", result, err)
+	}
+
+	html := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = writer.Write([]byte("<html>sign in</html>"))
+	}))
+	defer html.Close()
+	_, err = newChecker(t, "v0.1.33", html.URL).Check(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "answered with text/html, not a release in JSON") {
+		t.Fatalf("error = %v, want one naming the HTML answer", err)
+	}
+}
