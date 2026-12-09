@@ -101,6 +101,9 @@ type Job struct {
 	NoteLabels []string `json:"note_labels,omitempty"`
 	// lineageStatus is the job's runview.LineageStatus for the run summary.
 	lineageStatus string
+	// startedAt is when the attempt SubmittedAt names started running
+	// (jobstatus.StartedAt), which Elapsed is measured from.
+	startedAt string
 }
 
 type Attempt struct {

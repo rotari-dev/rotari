@@ -225,8 +225,10 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 		if selected {
 			job.SubmittedAt = state.ResolveAttemptTimestamp(jobDir, "submitted_at")
 			job.FinishedAt = state.ResolveAttemptTimestamp(jobDir, "finished_at")
+			job.startedAt = jobstatus.StartedAt(runDir, attempt, nil, false)
 		} else {
 			job.SubmittedAt, job.FinishedAt = jobstatus.Timestamps(runDir, jobDir, origin, job.Carried)
+			job.startedAt = jobstatus.StartedAt(runDir, attempt, origin, job.Carried)
 		}
 		if result, ok := resolved.Result(jobSpec); ok {
 			if selected {
@@ -265,7 +267,7 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 		// summary alone.
 		resolved := jobstatus.ResolveJob(jobstatus.Attempt{}, resultCopy, true)
 		displayStatus := jobstatus.DisplayLabel(resolved.DisplayStatus(model.JobSpec{ID: result.ID, Command: result.Command}), resolved.Accepted(), false)
-		jobs = append(jobs, Job{ID: result.ID, Command: result.Command, Result: &resultCopy, ExecutionStatus: displayStatus, lineageStatus: runview.LineageStatus(resolved), DiagnosisOutdated: diagnose.Outdated(result), SubmittedAt: state.ReadJobTimestamp(runDir, result.ID, "submitted_at"), FinishedAt: state.ReadJobTimestamp(runDir, result.ID, "finished_at")})
+		jobs = append(jobs, Job{ID: result.ID, Command: result.Command, Result: &resultCopy, ExecutionStatus: displayStatus, lineageStatus: runview.LineageStatus(resolved), DiagnosisOutdated: diagnose.Outdated(result), SubmittedAt: state.ReadJobTimestamp(runDir, result.ID, "submitted_at"), FinishedAt: state.ReadJobTimestamp(runDir, result.ID, "finished_at"), startedAt: state.ReadJobTimestamp(runDir, result.ID, "started_at")})
 	}
 	return jobs, nil
 }

@@ -8,12 +8,13 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 )
 
-// jobElapsed formats how long a job ran from its raw submission and finish
-// times, by the rule `show` and `jobs` measure with; "" when unknown.
-func jobElapsed(submittedAt, finishedAt string, done bool, now time.Time) string {
-	submitted, _ := time.Parse(time.RFC3339Nano, submittedAt)
+// jobElapsed formats how long a job ran from its raw start, submission, and
+// finish times, by the rule `show` and `jobs` measure with
+// (jobstatus.RunStart); "" when unknown.
+func jobElapsed(startedAt, submittedAt, finishedAt string, done bool, now time.Time) string {
+	start, _ := time.Parse(time.RFC3339Nano, jobstatus.RunStart(startedAt, submittedAt))
 	finished, _ := time.Parse(time.RFC3339Nano, finishedAt)
-	elapsed := jobstatus.Elapsed(submitted, finished, done, now)
+	elapsed := jobstatus.Elapsed(start, finished, done, now)
 	if elapsed < 0 {
 		return ""
 	}
@@ -37,7 +38,7 @@ func FormatQueueDisplayTimes(state *QueueState) {
 		run.FinishedAt = model.FormatDisplayTimestamp(run.FinishedAt)
 		for jobIndex := range run.Jobs {
 			job := &run.Jobs[jobIndex]
-			job.Elapsed = jobElapsed(job.SubmittedAt, job.FinishedAt, job.Result != nil, now)
+			job.Elapsed = jobElapsed(job.startedAt, job.SubmittedAt, job.FinishedAt, job.Result != nil, now)
 			job.SubmittedAt = model.FormatDisplayTimestamp(job.SubmittedAt)
 			job.FinishedAt = model.FormatDisplayTimestamp(job.FinishedAt)
 			if job.Origin != nil {
@@ -46,7 +47,7 @@ func FormatQueueDisplayTimes(state *QueueState) {
 			}
 			for attemptIndex := range job.Attempts {
 				attempt := &job.Attempts[attemptIndex]
-				attempt.Elapsed = jobElapsed(attempt.SubmittedAt, attempt.FinishedAt, attempt.Result != nil, now)
+				attempt.Elapsed = jobElapsed(attempt.StartedAt, attempt.SubmittedAt, attempt.FinishedAt, attempt.Result != nil, now)
 				attempt.SubmittedAt = model.FormatDisplayTimestamp(attempt.SubmittedAt)
 				attempt.FinishedAt = model.FormatDisplayTimestamp(attempt.FinishedAt)
 			}

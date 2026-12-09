@@ -223,13 +223,16 @@ type attemptTimestampSource struct {
 	file, field string
 }
 
-// attemptTimestampSources lists where an attempt's submitted_at or
-// finished_at is recorded, in the order they are read: the timestamp file,
-// then the time job.json or status.json records.
+// attemptTimestampSources lists where an attempt's submitted_at,
+// started_at, or finished_at is recorded, in the order they are read: the
+// timestamp file, then the time job.json or status.json records. Only the
+// wrapper's status.json records started_at.
 func attemptTimestampSources(name string) []attemptTimestampSource {
 	switch name {
 	case "submitted_at":
 		return []attemptTimestampSource{{file: "submitted_at"}, {file: "job.json", field: "submitted_at"}}
+	case "started_at":
+		return []attemptTimestampSource{{file: "status.json", field: "started_at"}}
 	case "finished_at":
 		return []attemptTimestampSource{{file: "finished_at"}, {file: "status.json", field: "finished_at"}}
 	}

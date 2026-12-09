@@ -346,7 +346,13 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, activ
 		if finishedErr != nil {
 			finished = time.Time{}
 		}
-		runTime := jobstatus.MeasureRunTime(jobDir, startedAt, finished, statusOK, now)
+		// The STARTED column keeps the submission; the run time starts
+		// when the job did.
+		runStart := startedAt
+		if recorded, err := parseTimestamp(jobstatus.StartedAt(runDir, resolved.Attempt, origin, carried)); err == nil {
+			runStart = recorded
+		}
+		runTime := jobstatus.MeasureRunTime(jobDir, runStart, finished, statusOK, now)
 		rows = append(rows, Row{State: jobState, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: job.ID, AttemptID: attemptID, JobName: jobName, Command: command, FullCommand: fullCommand, StartedAt: startedAt, FinishedAt: finishedAt, Hosts: resolved.Hosts(), RunTime: runTime,
 			labelSource: labelSource{runsDir: paths.RunsDir, jobDir: jobDir, origin: origin, carried: carried}})
 	}

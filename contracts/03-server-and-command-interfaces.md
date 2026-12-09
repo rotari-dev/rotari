@@ -204,16 +204,22 @@ does not promise to detect a lost remote client.
   [`conformance/03-interfaces/refusal_hints_test.go`](../conformance/03-interfaces/refusal_hints_test.go).
 - **CLI-23** The job table of `show` for a run, `show -j`, and `jobs --wide`
   (or a `jobs --format` with `%e`) report
-  each job's elapsed time: from submission to its finish, or for a running
-  job until now, followed by how long ago the job last wrote to its logs
+  each job's elapsed time: from when its attempt started (the `started_at`
+  its wrapper recorded in `status.json`, or its submission when none is
+  recorded) to its finish, or for a running job until now, so time a task
+  waited after submission, such as for its array's concurrency limit in the
+  scheduler, is not counted; a carried job reads the attempt that produced
+  its result. It is followed by how long ago the job last wrote to its logs
   (`quiet DURATION`) or `no output` when it has written none. `jobs --json`
   gives the same as `elapsed_seconds` and `quiet_seconds`. Logs an executor
-  keeps on another host are not seen. The run time is measured once, by
+  keeps on another host are not seen. The start is chosen once, by
+  `jobstatus.RunStart`, and the run time measured once, by
   `jobstatus.MeasureRunTime` in
   [`internal/jobstatus/times.go`](../internal/jobstatus/times.go), and
   formatted by `joblist.FormatRunTime` in
   [`internal/joblist/joblist.go`](../internal/joblist/joblist.go), which the
-  Web jobs page also uses. Covered by
+  Web jobs page also uses; the Web API's `elapsed` for a job and for each
+  attempt starts the same way. Covered by
   [`conformance/03-interfaces/show_elapsed_test.go`](../conformance/03-interfaces/show_elapsed_test.go).
 - **CLI-24** `show --logs` and `--failed-logs` list a run's jobs in the
   order the run defines them, executed and carried alike, so the members of a

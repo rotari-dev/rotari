@@ -25,11 +25,43 @@ func Timestamps(runDir, jobDir string, origin *model.JobOrigin, carried bool) (s
 	})
 }
 
+// StartedAt returns when the attempt Timestamps reads started running: the
+// started_at its wrapper recorded in status.json, or "" when it recorded
+// none. attempt is the job's latest attempt in runDir, already read; a
+// carried result reads the attempt that produced it instead, as FilterJob
+// does.
+func StartedAt(runDir string, attempt Attempt, origin *model.JobOrigin, carried bool) string {
+	if !carried || origin == nil {
+		if !attempt.HasWrapper {
+			return ""
+		}
+		return attempt.Wrapper.StartedAt
+	}
+	dir, err := ResultAttemptDir(filepath.Dir(runDir), *origin)
+	if err != nil || dir == "" {
+		return ""
+	}
+	return state.ResolveAttemptTimestamp(dir, "started_at")
+}
+
+// RunStart returns the time an attempt's run time is measured from: started,
+// the start its wrapper recorded, or submitted when it recorded none, as for
+// an attempt not started yet or one recorded before the finished status kept
+// the start. Time spent waiting after submission, such as for a scheduler or
+// an array's concurrency limit, is not run time. Every view of a job's
+// elapsed time, `show`, `jobs`, and the Web UI, starts it here.
+func RunStart(started, submitted string) string {
+	if started != "" {
+		return started
+	}
+	return submitted
+}
+
 // RunTime is how long a job has run and, while it runs, how long ago it last
 // wrote output.
 type RunTime struct {
-	// Elapsed runs from submission to the finish, or to now while the job
-	// runs. It is negative when either end is unknown.
+	// Elapsed runs from the start (RunStart) to the finish, or to now while
+	// the job runs. It is negative when either end is unknown.
 	Elapsed time.Duration
 	// Running is true for a submitted job that has not finished.
 	Running bool
@@ -38,11 +70,11 @@ type RunTime struct {
 	Quiet time.Duration
 }
 
-// MeasureRunTime measures the attempt in jobDir from its submission and
-// finish times; a zero time is unknown. Every view of a job's run time,
+// MeasureRunTime measures the attempt in jobDir from its start (RunStart)
+// and finish times; a zero time is unknown. Every view of a job's run time,
 // `show` and `jobs` alike, measures through it.
-func MeasureRunTime(jobDir string, submitted, finished time.Time, done bool, now time.Time) RunTime {
-	elapsed := Elapsed(submitted, finished, done, now)
+func MeasureRunTime(jobDir string, start, finished time.Time, done bool, now time.Time) RunTime {
+	elapsed := Elapsed(start, finished, done, now)
 	if elapsed < 0 || done {
 		return RunTime{Elapsed: elapsed, Quiet: -1}
 	}
@@ -53,17 +85,17 @@ func MeasureRunTime(jobDir string, submitted, finished time.Time, done bool, now
 	return runTime
 }
 
-// Elapsed is how long a job has run: from its submission to its finish, or
-// to now while it runs. It is negative when either end is unknown (a zero
-// time).
-func Elapsed(submitted, finished time.Time, done bool, now time.Time) time.Duration {
-	if submitted.IsZero() || (done && finished.IsZero()) {
+// Elapsed is how long a job has run: from its start (RunStart) to its
+// finish, or to now while it runs. It is negative when either end is
+// unknown (a zero time).
+func Elapsed(start, finished time.Time, done bool, now time.Time) time.Duration {
+	if start.IsZero() || (done && finished.IsZero()) {
 		return -1
 	}
 	if done {
-		return finished.Sub(submitted)
+		return finished.Sub(start)
 	}
-	return now.Sub(submitted)
+	return now.Sub(start)
 }
 
 // LastOutputAt returns when the attempt in jobDir last wrote to its output

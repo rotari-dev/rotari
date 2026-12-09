@@ -189,7 +189,9 @@ long commands are shortened. `show -j` prints a job's full command and
 expanded dependencies. `--wide` prints every column in full: the attempt IDs,
 the submit times, the expanded dependencies, the whole commands, and the
 columns every job shares. Its ELAPSED column, also
-printed by `show -j`, gives a finished job's run time. For a running job it
+printed by `show -j`, gives a finished job's run time, from when the job
+started rather than when it was submitted, so a task that waited for a free
+slot, such as under its array's concurrency limit, does not look slower. For a running job it
 gives how long the job has run and how long ago it last wrote to its logs,
 such as `12m 03s, quiet 11m 58s`, or `no output`. The ELAPSED column of
 `jobs --wide` gives the same value. A running job that has been quiet much longer
