@@ -1040,9 +1040,13 @@ match `*.csv`, `*.tsv`, `*.tab`, `*.psv`, `*.txt`, `*.scp`, `*.lst`,
 `*.list`, `*.dat`, or `*.jsonl` (with the corresponding uppercase variants),
 and Markdown, PDF, and source/config files for Python, shell, JavaScript/TypeScript,
 Go, Rust, Java, C/C++, C#, Ruby, PHP, Swift, Kotlin, Lua, Perl, R, SQL,
-JSON/YAML/XML/HTML/CSS/INI/TOML, diff, Dockerfile, and Makefile. Their exact
+JSON/YAML/XML/HTML/CSS/INI/TOML, diff, Dockerfile, and Makefile, and the
+image, audio, and video files WEB-6 serves inline, each of which opens as one
+row with the file open in a pane, as WEB-20 describes. Their exact
 case-sensitive file patterns are `documentPatterns` in
-[internal/tableview/delimited.go](../internal/tableview/delimited.go). The viewer
+[internal/tableview/delimited.go](../internal/tableview/delimited.go) and
+`mediaPatterns` in
+[internal/tableview/media_file.go](../internal/tableview/media_file.go). The viewer
 runs no command, so it needs no
 `--allow-exec` and is listed in `/api/launchers` as `viewers` whether or not
 launching is available. `/tableview/api/rows` splits the file into records

@@ -37,9 +37,10 @@ var documentPatterns = []string{
 }
 
 // ViewerPatterns lists file names that open directly in the Table viewer,
-// as tables or document previews.
+// as tables, document previews, or one row of a media file.
 func ViewerPatterns() []string {
-	return append(slices.Clone(TablePatterns), documentPatterns...)
+	patterns := append(slices.Clone(TablePatterns), documentPatterns...)
+	return append(patterns, mediaPatterns...)
 }
 
 // IsTableFile reports whether a file of base name name is one TablePatterns

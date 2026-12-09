@@ -558,7 +558,7 @@ command. A command whose program is not installed is shown disabled. See
 A command that serves HTTP, such as TensorBoard, opens through the
 `rotari web` port, so it needs no extra SSH port forward. See
 [Services](CONFIGURATION.md#services). A delimited or JSON Lines table,
-Markdown or script file, PDF, or directory opens in the built-in **Table viewer**
+Markdown or script file, PDF, image, audio or video file, or directory opens in the built-in **Table viewer**
 from the same menu even without `--allow-exec`, and `rotari tableview PATH`
 opens one directly; see
 [Viewing tables](WEB.md#viewing-tables).

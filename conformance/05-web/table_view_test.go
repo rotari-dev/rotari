@@ -85,6 +85,11 @@ func TestWebTableViewerReadsArtifacts(t *testing.T) {
 	if r := e.HTTPGet(base + "/api/launchers?kind=directory&name=out"); !strings.Contains(r.Body, `"viewers":[{"name":"Table viewer"`) {
 		t.Fatalf("a directory was not offered the viewer: %s", r.Body)
 	}
+	for _, name := range []string{"plot.png", "a.wav", "CLIP.MP4"} {
+		if r := e.HTTPGet(base + "/api/launchers?" + url.Values{"kind": {"file"}, "name": {name}}.Encode()); !strings.Contains(r.Body, `"viewers":[{"name":"Table viewer"`) {
+			t.Fatalf("media launchers for %s = (%d, %s)", name, r.Status, r.Body)
+		}
+	}
 	if r := e.HTTPGet(base + "/api/launchers?kind=file&name=run.log"); strings.Contains(r.Body, "viewers") {
 		t.Fatalf("a log was offered the viewer: %s", r.Body)
 	}

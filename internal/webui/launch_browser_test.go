@@ -297,6 +297,16 @@ func TestWebLaunchExplainsUnavailableInBrowser(t *testing.T) {
   for (const want of ['Launching is disabled on this server.', 'rotari web --allow-exec', '/cfg/rotari/launchers.toml', 'rotari config --launchers']) {
     if (!note.includes(want)) fail('explanation lacks ' + want, note);
   }
+  // Image, audio, and video files open in the Table viewer too; other files
+  // the viewer does not read have no viewer.
+  const rowNamed = (name) => [...document.querySelectorAll('.artifact-table tbody tr')].find(row => row.children[2].textContent === name);
+  await settle(() => ['plot.png', 'clip.wav', 'clip.mp4'].every(name => rowNamed(name) && launchers(rowNamed(name)).length === 1));
+  for (const name of ['plot.png', 'clip.wav', 'clip.mp4']) {
+    if (JSON.stringify(launchers(rowNamed(name))) !== '["Table viewer"]') fail('media row ' + name, launchers(rowNamed(name)));
+  }
+  const viewer = new URL(rowNamed('plot.png').querySelector('a.launch-viewer').href);
+  if (viewer.pathname !== '/tableview/' || viewer.searchParams.get('entry') !== String(entries['plot.png'])) fail('media viewer link', viewer.href);
+  if (launchers(rowNamed('weights.npy')).length !== 0) fail('npy row', launchers(rowNamed('weights.npy')));
 `)
 	directoryOnly := launchOptions(t, f.baseDir, launchCommand("TensorBoard", "tb", launcher.TargetDirectory))
 	runLaunchBrowserScript(t, directoryOnly, f, `

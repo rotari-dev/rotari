@@ -5,6 +5,15 @@ import (
 	"path/filepath"
 )
 
+// mediaPatterns are the base names of the files IsMediaFile accepts, as
+// TablePatterns are written: each extension in lower and upper case.
+var mediaPatterns = []string{
+	"*.png", "*.PNG", "*.jpg", "*.JPG", "*.jpeg", "*.JPEG", "*.gif", "*.GIF", "*.svg", "*.SVG",
+	"*.wav", "*.WAV", "*.mp3", "*.MP3", "*.flac", "*.FLAC", "*.ogg", "*.OGG", "*.oga", "*.OGA",
+	"*.opus", "*.OPUS", "*.m4a", "*.M4A",
+	"*.mp4", "*.MP4", "*.webm", "*.WEBM", "*.mov", "*.MOV",
+}
+
 // IsMediaFile reports whether a file of name name is an image, audio, or
 // video file the viewer shows on its own as one row: its path and
 // properties, as a directory's Files view lists them.

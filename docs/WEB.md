@@ -422,8 +422,10 @@ one store per job, or a tracking server.
 ### Viewing tables
 
 The **Table viewer** opens tables (`.csv`, `.tsv`, `.jsonl`, `.scp`, and
-similar), Markdown, scripts, PDFs, and directories, without `--allow-exec`. A
-cell that names an image, audio, video, or PDF file opens it in a pane. Try the
+similar), Markdown, scripts, PDFs, images, audio, video, and directories,
+without `--allow-exec`. An image, audio, or video file opens as one row with
+the file open in a pane, and a cell that names one, or a PDF, opens it in a
+pane too. Try the
 [demo](https://rotari-dev.github.io/rotari/tableview/), a static snapshot.
 
 - **Filters** must all match. The regex ones use

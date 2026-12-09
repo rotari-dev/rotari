@@ -1045,6 +1045,16 @@ func TestLaunchAvailabilityForATarget(t *testing.T) {
 	if got, want := strings.Join(matched, " "), "App,Cat|Table viewer Cat|Table viewer Count|Table viewer App,Cat|Table viewer"; got != want {
 		t.Errorf("targets = %s, want %s", got, want)
 	}
+	// Image, audio, and video files open in the Table viewer as one row.
+	media := decodeBody[launchAvailability](t, serveJSON(t, handler, http.MethodGet,
+		"/api/launchers?target=file:plot.png&target=file:CLIP.WAV&target=file:clip.mov&target=file:weights.npy", ""))
+	var offered []string
+	for _, target := range media.Targets {
+		offered = append(offered, fmt.Sprint(len(target.Viewers) == 1 && target.Viewers[0].Name == "Table viewer"))
+	}
+	if got, want := strings.Join(offered, " "), "true true true false"; got != want {
+		t.Errorf("media viewers = %s, want %s", got, want)
+	}
 	for _, query := range []string{"target=file", "target=socket:x", "target=" + strings.Repeat("&target=file:x", maxLaunchTargets)} {
 		if bad := serveJSON(t, handler, http.MethodGet, "/api/launchers?"+query, ""); bad.Code != http.StatusBadRequest {
 			t.Errorf("/api/launchers?%.40s = %d, want 400", query, bad.Code)
