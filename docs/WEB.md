@@ -466,11 +466,14 @@ Arrow keys stay with a player once you click its controls; click elsewhere to
 get them back.
 
 `rotari tableview` opens the same viewer outside any project, and with
-`--static-dir` writes a snapshot of one delimited or JSON Lines file:
+`--static-dir` writes a snapshot of one delimited or JSON Lines file. An image,
+audio, or video file opens as one row, its properties as in a directory's
+file list, with the file already open in a pane:
 
 ```sh
 rotari tableview metadata.csv
 rotari tableview eval/ --port 8090
+rotari tableview eval/wavs/0001.wav
 rotari tableview --static-dir site/eval eval/utterances.csv
 ```
 

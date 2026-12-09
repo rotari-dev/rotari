@@ -109,12 +109,15 @@ func TestStaticTableViewRefuses(t *testing.T) {
 	}
 	tooMany := filepath.Join(t.TempDir(), "many.csv")
 	write(t, tooMany, many.String())
+	image := filepath.Join(t.TempDir(), "plot.png")
+	write(t, image, "\x89PNG-bytes")
 	for _, test := range []struct{ name, path, output, want string }{
 		{"a directory", filepath.Dir(path), t.TempDir(), "is a directory"},
 		{"an output holding the file", path, filepath.Dir(path), "which it would replace"},
 		{"an output above the file", path, filepath.Dir(filepath.Dir(path)), "which it would replace"},
 		{"too many rows", tooMany, filepath.Join(t.TempDir(), "out"), "holds at most 10000"},
 		{"a missing file", filepath.Join(t.TempDir(), "missing.csv"), t.TempDir(), "no such file"},
+		{"an image", image, filepath.Join(t.TempDir(), "out"), "is an image, audio, or video file"},
 	} {
 		_, err := GenerateStaticTableView(test.path, test.output)
 		if err == nil || !strings.Contains(err.Error(), test.want) {

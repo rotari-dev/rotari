@@ -20,8 +20,8 @@ import (
 )
 
 // The Table viewer shows delimited and JSON Lines files as paged tables,
-// Markdown and script text or PDF files as documents, or a directory's files
-// as rows.
+// Markdown and script text or PDF files as documents, an image, audio, or
+// video file as one row with the file open, or a directory's files as rows.
 // rotari web
 // offers it under Launch with for an artifact and serves it under
 // /tableview/. The page's own query names the source, for an artifact as a
@@ -284,6 +284,10 @@ func tableViewInfoOf(source tableViewSource) (tableViewInfo, error) {
 		view.Preview, view.PreviewRef = preview, filepath.Base(source.target.Path)
 	} else if tableview.MediaKind(source.target.Path) == "pdf" {
 		view.Preview, view.PreviewRef = "pdf", filepath.Base(source.target.Path)
+	} else if tableview.IsMediaFile(source.target.Path) {
+		// A media file is one row, which the page shows with the file open.
+		view.Format = "media"
+		view.Preview, view.PreviewRef = tableview.MediaKind(source.target.Path), filepath.Base(source.target.Path)
 	} else if strings.EqualFold(filepath.Ext(source.target.Path), ".jsonl") {
 		view.Format = "jsonl"
 	} else {
@@ -307,7 +311,8 @@ func suggestedSeparator(path string) string {
 
 // openTableView reads a source as its query asks: a directory with view,
 // pattern, expanded, group, suffix_sep, and incomplete; or a delimited file
-// with sep and header. JSON Lines and document files have no extra parameters.
+// with sep and header. JSON Lines and media files have no extra parameters,
+// and documents no rows.
 // Parameters that do not apply are refused, not ignored.
 func openTableView(source tableViewSource, query url.Values) (*tableview.Table, error) {
 	directoryParams, fileParams := []string{"view", "pattern", "expanded", "group", "suffix_sep", "incomplete"}, []string{"sep", "header"}
@@ -339,6 +344,14 @@ func openTableView(source tableViewSource, query url.Values) (*tableview.Table, 
 	}
 	if tableview.MediaKind(source.target.Path) == "pdf" {
 		return nil, fmt.Errorf("%s is a PDF document; it has no table rows", source.name)
+	}
+	if tableview.IsMediaFile(source.target.Path) {
+		for _, name := range fileParams {
+			if query.Has(name) {
+				return nil, fmt.Errorf("%s does not apply to an image, audio, or video file", name)
+			}
+		}
+		return tableview.OpenMediaFile(source.target)
 	}
 	if strings.EqualFold(filepath.Ext(source.target.Path), ".jsonl") {
 		if query.Has("sep") {

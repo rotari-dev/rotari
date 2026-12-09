@@ -87,6 +87,16 @@ func TestTableViewCommandServesOnePath(t *testing.T) {
 	if r := authorized("media", url.Values{"child": {"list.csv"}, "ref": {"wav/a.wav"}}); r.Status != 200 || r.Body != "RIFF" {
 		t.Fatalf("child media = (%d, %q)", r.Status, r.Body)
 	}
+	// An audio file is one row, its name relative to its own directory.
+	if r := authorized("info", url.Values{"child": {"wav/a.wav"}}); r.Status != 200 || !strings.Contains(r.Body, `"format":"media","preview":"audio","preview_ref":"a.wav"`) {
+		t.Fatalf("media child info = (%d, %s)", r.Status, r.Body)
+	}
+	if r := authorized("rows", url.Values{"child": {"wav/a.wav"}, "base": {"file"}}); r.Status != 200 || !strings.Contains(r.Body, `"total":1`) || !strings.Contains(r.Body, `"cells":["a.wav"`) || !strings.Contains(r.Body, `"ref":"a.wav","base":"file"`) {
+		t.Fatalf("media child rows = (%d, %s)", r.Status, r.Body)
+	}
+	if r := authorized("rows", url.Values{"child": {"wav/a.wav"}, "sep": {","}}); r.Status != 400 {
+		t.Fatalf("media child sep = (%d, %s)", r.Status, r.Body)
+	}
 	if err := os.Symlink(filepath.Join(outside, "other.csv"), filepath.Join(data, "link.csv")); err != nil {
 		t.Fatal(err)
 	}

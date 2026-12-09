@@ -454,6 +454,78 @@ func TestTableViewShowsMediaInBrowser(t *testing.T) {
 `)
 }
 
+// An image, audio, or video file is one row, its path relative to its own
+// directory whatever base an artifact's tables default to.
+func TestTableViewShowsAMediaFileAsOneRow(t *testing.T) {
+	f := newArtifactFixture(t)
+	options := testOptions(f.baseDir, false)
+	var info tableViewInfo
+	if recorder := f.viewerGet(t, options, "api/info", "plot.png", nil); recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &info) != nil {
+		t.Fatalf("info = %d %s", recorder.Code, recorder.Body)
+	}
+	if info.Kind != "file" || info.Format != "media" || info.Preview != "image" || info.PreviewRef != "plot.png" || info.Separator != "" {
+		t.Fatalf("info = %+v", info)
+	}
+	recorder := f.viewerGet(t, options, "api/rows", "plot.png", url.Values{"base": {"file"}})
+	var page tableview.Page
+	if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &page) != nil {
+		t.Fatalf("rows = %d %s", recorder.Code, recorder.Body)
+	}
+	if page.Total != 1 || len(page.Rows) != 1 || page.Columns[0].Name != "path" || page.Rows[0].Cells[0] != "plot.png" {
+		t.Fatalf("rows = %+v", page)
+	}
+	media := page.Rows[0].Media[0]
+	if media == nil || media.Kind != "image" || media.Base != "file" || media.Error != "" || media.Properties == nil {
+		t.Fatalf("media = %+v", media)
+	}
+	if recorder := f.viewerGet(t, options, "api/media", "plot.png", url.Values{"base": {media.Base}, "ref": {media.Ref}}); recorder.Code != http.StatusOK || recorder.Body.String() != "\x89PNG-bytes" {
+		t.Fatalf("media = %d %s", recorder.Code, recorder.Body)
+	}
+	for name, extra := range map[string]url.Values{
+		"sep":    {"base": {"file"}, "sep": {","}},
+		"header": {"base": {"file"}, "header": {"1"}},
+		"base":   {"base": {"basedir"}},
+	} {
+		if recorder := f.viewerGet(t, options, "api/rows", "plot.png", extra); recorder.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d %s", name, recorder.Code, recorder.Body)
+		}
+	}
+
+	// Audio carries its properties, as in a directory's Files view.
+	data := t.TempDir()
+	wav, err := os.ReadFile(filepath.Join("..", "tableview", "testdata", "media", "pcm16.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(data, "a.wav"), string(wav))
+	handler, err := TableViewHandler(filepath.Join(data, "a.wav"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/rows?base=file", nil))
+	page = tableview.Page{}
+	if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &page) != nil || len(page.Rows) != 1 {
+		t.Fatalf("audio rows = %d %s", recorder.Code, recorder.Body)
+	}
+	if cells := page.Rows[0].Cells; cells[0] != "a.wav" || cells[1] != "WAV PCM" || cells[3] != "16000" || cells[4] != "1" {
+		t.Fatalf("audio cells = %q", cells)
+	}
+}
+
+// The page shows a media file's one row and opens the file in a pane.
+func TestTableViewOpensAMediaFileInBrowser(t *testing.T) {
+	f := newArtifactFixture(t)
+	runTableViewScript(t, testOptions(f.baseDir, false), f, "plot.png", "", `
+  await until('row and pane', () => cells().length === 1 && document.querySelector('.tv-pane img.tv-image'));
+  if (!cells()[0][1].includes('plot.png') || document.querySelector('.tv-table-area').hidden) fail('row', cells());
+  const image = new URL(document.querySelector('.tv-pane img.tv-image').src);
+  if (image.searchParams.get('ref') !== 'plot.png' || image.searchParams.get('base') !== 'file') fail('image', image.href);
+  if (document.querySelector('#tv-table tr.tv-row-current')?.dataset.number !== '1') fail('current row');
+  if (fragment().has('sep') || fragment().has('header')) fail('fragment', window.location.hash);
+`)
+}
+
 func TestTableViewListsADirectory(t *testing.T) {
 	f := newArtifactFixture(t)
 	options := testOptions(f.baseDir, false)

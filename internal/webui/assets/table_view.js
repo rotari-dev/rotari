@@ -267,7 +267,7 @@ function writeView() {
     }
   } else if (info.format === "jsonl") {
     if (view.base) fragment.set("base", view.base);
-  } else {
+  } else if (info.format !== "media") {
     fragment.set("sep", view.sep);
     if (view.base) fragment.set("base", view.base);
     fragment.set("header", view.header ? "1" : "0");
@@ -579,6 +579,17 @@ function renderDirectoryToolbar(toolbar) {
 
 function renderToolbar() {
   const toolbar = document.getElementById("tv-toolbar");
+  if (info.format === "media") {
+    setChildren(
+      toolbar,
+      el(
+        "span",
+        { className: "tv-format-label" },
+        info.preview.charAt(0).toUpperCase() + info.preview.slice(1),
+      ),
+    );
+    return;
+  }
   if (info.preview) {
     setChildren(toolbar);
     return;
@@ -755,6 +766,8 @@ function tableParams() {
       filters,
     };
   }
+  // A media file's one path is its own name, in its own directory.
+  if (info.format === "media") return { base: "file", filters };
   return {
     base: view.base || undefined,
     sep: view.sep,
@@ -2324,8 +2337,10 @@ async function loadSource() {
   showError("");
   if (!view.sep) view.sep = info.separator || ",";
   renderHeader();
-  document.querySelector(".tv-table-area").hidden = Boolean(info.preview);
-  if (info.preview) {
+  // A document has no rows; a media file has one, shown with the file open.
+  const documentOnly = Boolean(info.preview) && info.format !== "media";
+  document.querySelector(".tv-table-area").hidden = documentOnly;
+  if (documentOnly) {
     renderToolbar();
     openMedia({
       kind: info.preview,
@@ -2339,7 +2354,12 @@ async function loadSource() {
     return;
   }
   renderToolbar();
+  const shown = info;
   await loadRows();
+  // loadRows numbers its own load; another source shown since has its own info.
+  const only =
+    info === shown && info.format === "media" && rows && rows.rows[0];
+  if (only) openRowFile(only, 0);
   scrollCurrentRow();
 }
 

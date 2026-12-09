@@ -1216,13 +1216,17 @@ the page checked by `TestTableViewPagesInBrowser` and
 
 **WEB-20** `rotari tableview PATH` serves the Table viewer (WEB-19) for one
 delimited or JSON Lines table, Markdown or supported source/config text, PDF
-document, or directory outside
+document, image, audio, or video file, or directory outside
 any project: the directory, or the
 file's, is the only root anything is read under and the only base its
 relative media paths resolve from, through `os.Root`, with the same
 refusals. For a directory, `child` names a file or directory inside it to
 view instead, under the same root, so a table or document file it lists opens as
-WEB-19 describes; `child` is refused for a file, and when it is not a
+WEB-19 describes. An image, audio, or video file (the inline types WEB-6 lists
+but PDF) is one row in a directory's Files columns, its `path` the file's name
+relative to its own directory (`base=file`, the only base its rows take;
+`sep` and `header` are refused), and the page shows that row with the file
+open in a pane; `child` is refused for a file, and when it is not a
 clean relative path, leaves the root through a symlink, or is missing. It listens on `--host` (default `127.0.0.1`) and `--port`
 (default 8788, or the next free port when `--port` is not given), prints
 `rotari tableview listening at http://ADDR`, serves the page's fonts and
@@ -1375,7 +1379,7 @@ a request with filters, another delimited separator or header, or another base
 answers 400 with the reason. `--host`, `--port`, and `--auth-token` are
 refused with `--static-dir`; an `auth-token` from `ROTARI_WEB_AUTH_TOKEN` or
 config is ignored with a warning, as for `rotari web` (WEB-3). Also refused are a
-Markdown/script/PDF document, a directory, and an output directory that contains the file, since the export
+Markdown/script/PDF document, an image, audio, or video file, a directory, and an output directory that contains the file, since the export
 replaces it. Implemented by `GenerateStaticTableView` in
 [internal/webui/table_view_static.go](../internal/webui/table_view_static.go)
 and `table_view_static.js`; covered by

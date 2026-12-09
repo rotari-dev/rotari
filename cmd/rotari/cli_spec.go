@@ -522,7 +522,7 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "tableview",
-		Description: "view a delimited or JSON Lines table, a Markdown or script file, a PDF, or a directory's files in the Web UI's Table viewer",
+		Description: "view a delimited or JSON Lines table, a Markdown or script file, a PDF, an image, audio, or video file, or a directory's files in the Web UI's Table viewer",
 		Positional:  "PATH",
 		Flags: []cliFlagSpec{
 			{Name: "host", Description: "HTTP listen host", ValueName: "HOST", CommandLineOnly: true},

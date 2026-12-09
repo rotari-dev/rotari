@@ -77,6 +77,9 @@ func GenerateStaticTableView(path, outputDir string) (StaticTableViewCopy, error
 	if tableview.MediaKind(source.target.Path) == "pdf" {
 		return StaticTableViewCopy{}, fmt.Errorf("%s is a PDF document; a static snapshot takes a table file", path)
 	}
+	if tableview.IsMediaFile(source.target.Path) {
+		return StaticTableViewCopy{}, fmt.Errorf("%s is an image, audio, or video file; a static snapshot takes a table file", path)
+	}
 	output, err := filepath.Abs(outputDir)
 	if err != nil {
 		return StaticTableViewCopy{}, err

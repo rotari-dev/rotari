@@ -868,7 +868,7 @@ serve the web status UI
 
 ### `rotari tableview`
 
-view a delimited or JSON Lines table, a Markdown or script file, a PDF, or a directory's files in the Web UI's Table viewer
+view a delimited or JSON Lines table, a Markdown or script file, a PDF, an image, audio, or video file, or a directory's files in the Web UI's Table viewer
 
 Usage: `rotari tableview PATH`
 
