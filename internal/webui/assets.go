@@ -379,7 +379,14 @@ func jobsPage(page livePage, homePath string, projects []string, rows []joblist.
 	if canFilter {
 		toolbar = `<button id="launches-button" type="button" hidden>Launches</button><button id="refresh-button" type="button" data-action="reloadPage">Refresh</button>`
 		stickiesMenu = stickiesMenuHTML
-		controlsScript = jobsPageControlsJS + "\n" + webAppStickiesJS
+		basedirs := []webBaseDir{}
+		if len(basedirLists) > 0 {
+			basedirs = basedirLists[0]
+		}
+		basedirJSON, _ := json.Marshal(basedirs)
+		// composeInfoHTML does not search the script it inserts, so the
+		// script's own placeholder is filled first.
+		controlsScript = strings.NewReplacer("__ROTARI_BASEDIRS__", string(basedirJSON)).Replace(jobsPageControlsJS) + "\n" + webAppStickiesJS
 	}
 	var crumbs strings.Builder
 	if len(basedirLists) > 0 {

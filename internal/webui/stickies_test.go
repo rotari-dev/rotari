@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -134,7 +135,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
     window.setInterval = () => 1;
     window.fetch = async url => {
       url = String(url);
-      if (url === '/api/stickies') return { ok: true, json: async () => ({ pages }) };
+      if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: [{ id: 'here', path: '/state/here', current: true, parent: 'state', name: 'here', pages }] }) };
       if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: [] }) };
       if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
       return { ok: false, json: async () => ({}), text: async () => '' };
@@ -151,6 +152,7 @@ setTimeout(() => {
   if (!pin(link('beta')) || !pin(link('beta')).classList.contains('sticky-pin-below')) fail('beta has no faint dot for the note below it');
   if (!pin(link('All projects')) || !pin(link('All projects')).classList.contains('sticky-pin-orange')) fail('All projects has no dot');
   if (pin(document.querySelector('.sidebar-brand'))) fail('the logo carries a dot');
+  if (document.getElementById('stickies-button').textContent !== 'Stickies (4)') fail('count: ' + document.getElementById('stickies-button').textContent);
   const settings = document.getElementById('settings-panel');
   const stickies = document.getElementById('stickies-panel');
   document.getElementById('settings-button').click();
@@ -234,7 +236,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
         const text = JSON.stringify({ page: body.page, notes });
         return { ok: true, text: async () => text, json: async () => JSON.parse(text) };
       }
-      if (url === '/api/stickies') return { ok: true, json: async () => ({ pages: [] }) };
+      if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: [] }) };
       if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: [{ id: 'mine', text: 'mine', color: 'yellow', x: 10, y: 90 }] }) };
       if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
       return { ok: false, json: async () => ({}), text: async () => '' };
@@ -266,5 +268,196 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 `
 	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
 		t.Fatalf("browser sticky merge check failed: %v\n%s", err, output)
+	}
+}
+
+// GET /api/stickies?all_basedirs=1 lists the notes of every registered
+// basedir, whichever basedir it is mounted on, narrows them with q, and lists
+// a basedir whose notes cannot be read with its error instead of leaving it
+// out.
+func TestStickiesAPIListsEveryBasedir(t *testing.T) {
+	root, other, broken := t.TempDir(), t.TempDir(), t.TempDir()
+	missing := filepath.Join(t.TempDir(), "gone")
+	if _, err := stickies.Add(root, "/", "root note"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stickies.Add(other, "project/demo", "other note about seeds"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, "stickies.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	options := testOptions(root, true)
+	options.BaseDirs = []string{other, broken, missing}
+	handler := site{Options: options, notificationSession: newNotificationSession()}.handler()
+	list := func(target string) map[string]webBasedirStickies {
+		t.Helper()
+		response := serveWebGet(t, handler, target)
+		var listed struct {
+			Basedirs []webBasedirStickies `json:"basedirs"`
+		}
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &listed) != nil {
+			t.Fatalf("GET %s = (%d, %q)", target, response.Code, response.Body.String())
+		}
+		byPath := map[string]webBasedirStickies{}
+		for _, entry := range listed.Basedirs {
+			byPath[entry.Path] = entry
+		}
+		if len(byPath) != 4 {
+			t.Fatalf("GET %s lists %d basedirs, want 4: %+v", target, len(byPath), listed.Basedirs)
+		}
+		return byPath
+	}
+	notes := func(entry webBasedirStickies) string {
+		var texts []string
+		for _, page := range entry.Pages {
+			for _, note := range page.Notes {
+				texts = append(texts, page.Page+": "+note.Text)
+			}
+		}
+		return strings.Join(texts, ", ")
+	}
+	for _, target := range []string{"/api/stickies?all_basedirs=1", "/_basedir/" + basedirID(other) + "/api/stickies?all_basedirs=true"} {
+		got := list(target)
+		if entry := got[root]; !entry.Current || notes(entry) != "/: root note" || entry.Error != "" {
+			t.Errorf("GET %s: server's basedir = %+v", target, entry)
+		}
+		if entry := got[other]; entry.Current || notes(entry) != "project/demo: other note about seeds" {
+			t.Errorf("GET %s: other basedir = %+v", target, entry)
+		}
+		if entry := got[broken]; entry.Error == "" || len(entry.Pages) != 0 {
+			t.Errorf("GET %s: unreadable basedir = %+v, want its error and no pages", target, entry)
+		}
+		if entry := got[missing]; !entry.Missing || entry.Error != "" || len(entry.Pages) != 0 {
+			t.Errorf("GET %s: missing basedir = %+v, want it missing without notes", target, entry)
+		}
+	}
+	searched := list("/api/stickies?all_basedirs=1&q=SEEDS")
+	if notes(searched[root]) != "" || notes(searched[other]) != "project/demo: other note about seeds" || searched[broken].Error == "" {
+		t.Errorf("search = %+v", searched)
+	}
+	for _, target := range []string{"/api/stickies?all_basedirs=1&page=p", "/api/stickies?all_basedirs=1&q=", "/api/stickies?all_basedirs=maybe"} {
+		if response := serveWebGet(t, handler, target); response.Code != http.StatusBadRequest {
+			t.Errorf("GET %s = %d, want 400", target, response.Code)
+		}
+	}
+	if body := serveWebGet(t, handler, "/api/stickies?all_basedirs=0").Body.String(); !strings.Contains(body, `"pages"`) || strings.Contains(body, `"basedirs"`) || strings.Contains(body, "seeds") {
+		t.Errorf("all_basedirs=0 does not list this basedir alone: %s", body)
+	}
+}
+
+// On a page mounted on another basedir, each sidebar link is marked for the
+// notes of the basedir it opens, a collapsed basedir for the notes on its
+// home page alone; the Stickies button counts and lists the notes of every
+// basedir, says which could not be read, deletes a note in its own basedir,
+// and hides a page's notes in its basedir only.
+func TestStickiesBrowserCoversEveryBasedir(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	state := t.TempDir()
+	here := newWebBaseDir("aaaa", filepath.Join(state, "here"), true)
+	there := newWebBaseDir("bbbb", filepath.Join(state, "there"), false)
+	locked := newWebBaseDir("cccc", filepath.Join(state, "locked"), false)
+	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
+	page := jobsPage(livePage{}, "/_basedir/bbbb/", []string{"alpha"}, nil, jobsSelection{}, true, false, "", []webBaseDir{here, locked, there})
+	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+const note = (id, text, color, created_at) => ({ id, text, color, created_at, x: 10, y: 90, width: 0, height: 0 });
+const basedirs = [
+  { id: 'aaaa', path: '/state/here', parent: 'state', name: 'here', current: true, pages: [
+    { page: '/', notes: [note('home', 'home of here', 'orange', '2026-01-01T00:00:01Z')] },
+    { page: 'project/alpha', notes: [note('alpha-here', 'alpha of here', 'pink', '2026-01-01T00:00:02Z')] },
+  ] },
+  { id: 'cccc', path: '/state/locked', parent: 'state', name: 'locked', current: false, pages: [], error: 'permission denied' },
+  { id: 'bbbb', path: '/state/there', parent: 'state', name: 'there', current: false, pages: [
+    { page: 'jobs', notes: [note('mine', 'on this page', 'yellow', '2026-01-01T00:00:03Z')] },
+    { page: 'project/alpha/run/r1', notes: [note('run', 'run of there', 'green', '2026-01-01T00:00:04Z')] },
+  ] },
+];
+const requests = [];
+const posts = [];
+const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+  url: 'http://localhost/_basedir/bbbb/jobs/',
+  runScripts: 'dangerously',
+  virtualConsole,
+  beforeParse(window) {
+    window.setInterval = () => 1;
+    window.localStorage.setItem('rotari-stickies-hidden', JSON.stringify([['aaaa', 'jobs']]));
+    window.fetch = async (url, options) => {
+      url = String(url);
+      requests.push(url);
+      if (options && options.method === 'POST') {
+        posts.push({ url, body: JSON.parse(options.body) });
+        const text = JSON.stringify({ notes: JSON.parse(options.body).notes });
+        return { ok: true, text: async () => text, json: async () => JSON.parse(text) };
+      }
+      if (url === '/_basedir/bbbb/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs }) };
+      if (url === '/_basedir/bbbb/api/stickies?page=jobs') return { ok: true, json: async () => ({ page: 'jobs', notes: basedirs[2].pages[0].notes }) };
+      if (url === '/_basedir/aaaa/api/stickies?page=project%2Falpha') return { ok: true, json: async () => ({ page: 'project/alpha', notes: basedirs[0].pages[1].notes }) };
+      if (url.includes('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      return { ok: false, json: async () => ({}), text: async () => '' };
+    };
+  },
+});
+const fail = message => { console.error(message); process.exit(1); };
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+(async () => {
+  await wait(100);
+  const window = dom.window;
+  const document = window.document;
+  const pin = href => {
+    const link = [...document.querySelectorAll('.sidebar a')].find(a => a.getAttribute('href') === href);
+    if (!link) fail('no sidebar link to ' + href);
+    const found = link.querySelector('.sticky-pin');
+    return found ? found.className.replace('sticky-pin ', '') : '';
+  };
+  const marks = {
+    '/': 'sticky-pin-orange',
+    '/jobs/': '',
+    '/_basedir/cccc/': '',
+    '/_basedir/bbbb/': '',
+    '/_basedir/bbbb/project/alpha': 'sticky-pin-below',
+    '/_basedir/bbbb/jobs/': 'sticky-pin-yellow',
+  };
+  for (const [href, want] of Object.entries(marks))
+    if (pin(href) !== want) fail(href + ' is marked ' + JSON.stringify(pin(href)) + ', want ' + JSON.stringify(want));
+  const button = document.getElementById('stickies-button');
+  if (button.textContent !== 'Stickies (4+?)') fail('count: ' + button.textContent);
+  if (!button.title.includes('could not be read')) fail('count title: ' + button.title);
+  if (document.getElementById('sticky-layer').hidden) fail('a page hidden in another basedir hides this one');
+  button.click();
+  await wait(50);
+  const rows = [...document.querySelectorAll('#stickies-list .stickies-row')].map(row => [row.querySelector('a').getAttribute('href'), row.querySelector('.stickies-item-page').textContent]);
+  const wantRows = [
+    ['/_basedir/bbbb/project/alpha/run/r1', 'state/there › project/alpha/run/r1'],
+    ['/_basedir/bbbb/jobs', 'state/there › jobs'],
+    ['/project/alpha', 'state/here › project/alpha'],
+    ['/', 'state/here › /'],
+  ];
+  if (JSON.stringify(rows) !== JSON.stringify(wantRows)) fail('list rows: ' + JSON.stringify(rows));
+  const failure = document.querySelector('#stickies-list .stickies-error');
+  if (!failure || !failure.textContent.includes('state/locked') || !failure.textContent.includes('permission denied')) fail('unreadable basedir: ' + (failure && failure.textContent));
+  document.querySelector('#stickies-list .stickies-row[data-sticky-id="alpha-here"] .stickies-item-remove').click();
+  await wait(50);
+  if (posts.length !== 1 || posts[0].url !== '/_basedir/aaaa/api/stickies' || posts[0].body.page !== 'project/alpha' || posts[0].body.notes.length !== 0) fail('delete in another basedir: ' + JSON.stringify(posts));
+  if (pin('/') !== 'sticky-pin-orange' || button.textContent !== 'Stickies (3+?)') fail('after delete: ' + button.textContent);
+  document.getElementById('stickies-toggle').click();
+  const hidden = JSON.parse(window.localStorage.getItem('rotari-stickies-hidden'));
+  if (JSON.stringify(hidden) !== JSON.stringify([['aaaa', 'jobs'], ['bbbb', 'jobs']])) fail('hidden pages: ' + JSON.stringify(hidden));
+  if (!document.getElementById('sticky-layer').hidden) fail('Hide on this page does not hide it');
+  if (errors.length) fail(errors.join('\n'));
+  process.exit(0);
+})();
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
+		t.Fatalf("browser check across basedirs failed: %v\n%s", err, output)
 	}
 }

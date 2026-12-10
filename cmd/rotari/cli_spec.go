@@ -384,6 +384,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			{Name: "project-name", Description: "with add, put the note on the project's page, project/NAME, when --page is not given", ValueName: "NAME"},
 			{Name: "page", Description: "the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /)", ValueName: "PAGE", CommandLineOnly: true},
 			{Name: "search", Description: "with list, list only the notes whose text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
+			{Name: "all-basedirs", Description: "with list, list the notes of every known state directory (the registered ones and the default one), each under its path, as the Web UI's Stickies menu does; cannot be combined with --basedir", CommandLineOnly: true},
 			{Name: "json", Description: "with list, print the pages and notes as JSON"},
 			{Name: "notify", Description: "with add, also put the note in the Web inbox as a notification", CommandLineOnly: true},
 		},

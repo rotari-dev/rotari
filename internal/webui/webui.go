@@ -527,6 +527,17 @@ func (s site) baseHandler() http.Handler {
 		switch request.Method {
 		case http.MethodGet:
 			query := request.URL.Query()
+			if query.Has("all_basedirs") {
+				all, err := strconv.ParseBool(query.Get("all_basedirs"))
+				if err != nil {
+					writeWebError(writer, fmt.Errorf("all_basedirs must be true or false, not %q", query.Get("all_basedirs")))
+					return
+				}
+				if all {
+					s.serveAllBasedirStickies(writer, query)
+					return
+				}
+			}
 			if !query.Has("page") {
 				pages, err := stickies.Pages(baseDir)
 				if err == nil && query.Has("q") {

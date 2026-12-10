@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -243,5 +244,125 @@ func TestCLIStickyNotifyReportsPartialSuccess(t *testing.T) {
 	listed := e.Rotari("stickies", "list", "--basedir", e.Base, "--page", "jobs")
 	if listed.Code != 0 || !strings.Contains(listed.Stdout, "keep the sticky note") {
 		t.Fatalf("sticky note after inbox failure = %d: %s%s", listed.Code, listed.Stdout, listed.Stderr)
+	}
+}
+
+// Sticky notes of every basedir are listed together, whichever basedir a page
+// is mounted on: `GET /api/stickies?all_basedirs=1` from the server's basedir
+// and from another basedir's mount answers the same basedirs, each with its
+// own notes, and `rotari stickies list --all-basedirs` lists the same notes
+// under each basedir's path. A basedir whose notes cannot be read is reported
+// with its error while the others are still listed.
+func TestStickiesOfEveryBasedirAreListedTogether(t *testing.T) {
+	covers(t, "WEB-70")
+	e := support.NewEnv(t)
+	other := filepath.Join(e.Root, "other-state")
+	broken := filepath.Join(e.Root, "broken-state")
+	e.MustRotari("add", "-p", "alpha", "--", "true")
+	e.MustRotari("add", "-b", other, "-p", "beta", "--", "true")
+	e.MustRotari("add", "-b", broken, "-p", "gamma", "--", "true")
+	e.MustRotari("stickies", "add", "-p", "alpha", "note in the server basedir")
+	e.MustRotari("stickies", "add", "-b", other, "note on the other home")
+	if err := os.WriteFile(filepath.Join(broken, "stickies.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	id := func(path string) string {
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.RawURLEncoding.EncodeToString([]byte(filepath.Clean(absolute)))
+	}
+	type listedBasedir struct {
+		ID      string `json:"id"`
+		Path    string `json:"path"`
+		BaseDir string `json:"basedir"`
+		Error   string `json:"error"`
+		Pages   []struct {
+			Page  string `json:"page"`
+			Notes []struct {
+				Text string `json:"text"`
+			} `json:"notes"`
+		} `json:"pages"`
+	}
+	notesByID := func(response support.HTTPResult) map[string][]string {
+		t.Helper()
+		var decoded struct {
+			Basedirs []listedBasedir `json:"basedirs"`
+		}
+		if response.Status != 200 {
+			t.Fatalf("status %d: %s", response.Status, response.Body)
+		}
+		if err := json.Unmarshal([]byte(response.Body), &decoded); err != nil {
+			t.Fatalf("%v: %s", err, response.Body)
+		}
+		found := map[string][]string{}
+		for _, entry := range decoded.Basedirs {
+			found[entry.ID] = []string{}
+			if entry.Error != "" {
+				found[entry.ID] = append(found[entry.ID], "error")
+			}
+			for _, page := range entry.Pages {
+				for _, note := range page.Notes {
+					found[entry.ID] = append(found[entry.ID], page.Page+": "+note.Text)
+				}
+			}
+		}
+		return found
+	}
+	base := e.StartWeb()
+	want := map[string][]string{
+		id(e.Base): {"project/alpha: note in the server basedir"},
+		id(other):  {"/: note on the other home"},
+		id(broken): {"error"},
+	}
+	for _, prefix := range []string{"", "/_basedir/" + id(other)} {
+		found := notesByID(e.HTTPGet(base + prefix + "/api/stickies?all_basedirs=1"))
+		for basedir, notes := range want {
+			if strings.Join(found[basedir], "|") != strings.Join(notes, "|") {
+				t.Errorf("%s/api/stickies?all_basedirs=1: basedir %s has %q, want %q", prefix, basedir, found[basedir], notes)
+			}
+		}
+	}
+	searched := notesByID(e.HTTPGet(base + "/api/stickies?all_basedirs=true&q=OTHER"))
+	if len(searched[id(e.Base)]) != 0 || len(searched[id(other)]) != 1 {
+		t.Errorf("search across basedirs = %q", searched)
+	}
+	if single := e.HTTPGet(base + "/api/stickies?all_basedirs=0"); single.Status != 200 || !strings.Contains(single.Body, "note in the server basedir") || strings.Contains(single.Body, "other home") {
+		t.Errorf("all_basedirs=0 = %d: %s", single.Status, single.Body)
+	}
+	for _, query := range []string{"all_basedirs=1&page=/", "all_basedirs=maybe", "all_basedirs=1&q="} {
+		if response := e.HTTPGet(base + "/api/stickies?" + query); response.Status != 400 {
+			t.Errorf("/api/stickies?%s = %d: %s", query, response.Status, response.Body)
+		}
+	}
+
+	listed := e.Rotari("stickies", "list", "--all-basedirs")
+	if listed.Code != 1 || !strings.Contains(listed.Stderr, broken) ||
+		!strings.Contains(listed.Stdout, "### "+e.Base) || !strings.Contains(listed.Stdout, "note in the server basedir") ||
+		!strings.Contains(listed.Stdout, "### "+other) || !strings.Contains(listed.Stdout, "note on the other home") {
+		t.Errorf("rotari stickies list --all-basedirs = %d:\n%s%s", listed.Code, listed.Stdout, listed.Stderr)
+	}
+	if err := os.Remove(filepath.Join(broken, "stickies.json")); err != nil {
+		t.Fatal(err)
+	}
+	jsonList := e.Rotari("stickies", "list", "--all-basedirs", "--json", "--search", "other")
+	var decoded struct {
+		Basedirs []listedBasedir `json:"basedirs"`
+	}
+	if err := json.Unmarshal([]byte(jsonList.Stdout), &decoded); jsonList.Code != 0 || err != nil {
+		t.Fatalf("rotari stickies list --all-basedirs --json = %d %v: %s%s", jsonList.Code, err, jsonList.Stdout, jsonList.Stderr)
+	}
+	texts := map[string]int{}
+	for _, entry := range decoded.Basedirs {
+		for _, page := range entry.Pages {
+			texts[entry.BaseDir] += len(page.Notes)
+		}
+	}
+	if texts[other] != 1 || texts[e.Base] != 0 {
+		t.Errorf("rotari stickies list --all-basedirs --json --search other = %v: %s", texts, jsonList.Stdout)
+	}
+	if conflict := e.Rotari("stickies", "list", "--all-basedirs", "-b", other); conflict.Code != 1 || !strings.Contains(conflict.Stderr, "--basedir") {
+		t.Errorf("--all-basedirs with -b = %d: %s%s", conflict.Code, conflict.Stdout, conflict.Stderr)
 	}
 }

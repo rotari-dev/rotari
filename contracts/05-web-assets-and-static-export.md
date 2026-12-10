@@ -1876,15 +1876,15 @@ request that breaks a limit is refused with 400, and so is one without a page. W
 serves notes but refuses `POST` with 403. The file is written atomically under `stickies.lock`. The Web UI shows a
 page's notes in draggable cards, saved shortly after an edit. Its top bar has one **Stickies** menu: **+ New sticky**,
 **Hide on this page** / **Show on this page** (which hides the notes in this browser and deletes none), and the list of
-every note, newest first, as its creation time, its first 24 characters, and its page, which choosing one opens, with an `×` that
+every note of every basedir (WEB-70), newest first, as its creation time, its first 24 characters, and its page, which choosing one opens, with an `×` that
 deletes it, above a search box that narrows that list to the notes matching what is typed (a search leaves the
 sidebar's marks as they are); a static export has none. The live Recent jobs page, which has no application script, has the same menu (its page
 key is `jobs`), the top bar's **Sign out** when a sign-in is required, and **Launches** when launching is available;
 that button opens the application page with `?launches=1`, which shows the Launches view and drops the parameter. Its
 static export has none of them. In the sidebar of both pages, the link of a page that has notes carries a dot in the colour
 of its first note, with that note's first characters (and how many more there are) as its title, and the link of each
-parent page of such a page, as a project of a run, carries a faint dot; the marks follow every drawing of the sidebar and
-only links into the basedir the page belongs to get them.
+parent page of such a page, as a project of a run, carries a faint dot; the marks follow every drawing of the sidebar,
+and a link into a basedir gets the marks of that basedir's notes (WEB-70).
 `rotari stickies list` prints each page with its notes and their creation times (or `No sticky notes found.`), `--page` limits it to one page, `--search TEXT` keeps only the notes matching `TEXT` as the API's `q` does (combined with
 `--page` it searches that page; an empty `TEXT` is an error), and `--json` prints `{"basedir", "pages": [{"page", "notes"}]}`; it only reads, and `rotari stickies add` (WEB-68) puts a note. `rotari stickies` without `list` or `add` prints its usage and exits 1. Implemented in `internal/stickies`, the
 handler in `internal/webui/webui.go`, `web_app_stickies.js`, and `cmd/rotari/stickies.go`; covered by
@@ -1912,6 +1912,36 @@ there at the next save or when the page is opened again. Implemented in `stickie
 and [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
 
 **WEB-69** `rotari stickies add --notify` adds the sticky note first, then records a separate inbox message with its page and text, rendered to at most 1000 characters. It appears in the live Web inbox and `rotari notifications`, unread according to the same per-basedir cursor and retained for 10 days; the Web inbox still shows at most its latest 50 entries. The entry is not a run, does not invent a run ID, and is never sent to the Webhook; desktop display follows the browser's existing notification toggle and permission. `-p NAME` associates it with that project for CLI filtering; without a project name it is basedir-level. If recording the message fails after the sticky was saved, the command exits 1 and says the note remains saved. Implemented in `notificationlog.Log.AppendStickyMessage`, `notificationlog.Entries`, and `cmdStickiesAdd`; covered by `TestCLIStickyNotifyAddsUnreadInboxEntry` and `TestCLIStickyNotifyReportsPartialSuccess` in [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go).
+
+**WEB-70** Sticky notes are counted, listed, and marked across basedirs, whichever basedir a page belongs to. `GET
+/api/stickies?all_basedirs=1` answers `{"basedirs": [...]}` with every basedir the sidebar lists (the server's own and
+WEB-34's registered ones, a missing one included with `missing` and no pages), the same from any `/_basedir/ID` mount:
+each has the sidebar's `id`, `path`, `current`, `parent`, and `name`, and `pages` as `GET /api/stickies` gives them, or
+`error` and no pages when its notes cannot be read, which leaves the answer 200. `all_basedirs` takes the values Go's
+`strconv.ParseBool` accepts; a false one is the single-basedir form of WEB-62, and any other value is refused with 400.
+`q` narrows every basedir's notes as in WEB-62 (a `q` without words is 400), and `page` with `all_basedirs` is 400. The
+top bar's **Stickies** button shows the number of notes in all of them, as `Stickies (N)`, `Stickies (N+?)` when some
+basedir's notes could not be read, or `Stickies (?)` when the list could not be loaded; the page reloads the list when
+the window gets focus and every 10 seconds. The menu's list holds every basedir's notes, with the basedir's label (its
+parent directory and name) before the page when more than one basedir is listed, and a row naming each basedir whose
+notes could not be read; choosing a note opens that basedir's page, and its `×` deletes it from that basedir. In the
+sidebar, a link into a basedir, with or without the `/_basedir/ID` prefix, gets the marks (WEB-62) of that basedir's
+notes. A basedir's own row links to its home page `/`, so it carries the dot of the notes on that page; `/` is no
+page's parent, so a collapsed basedir's row has no mark for the notes on its projects and runs. **Hide on this page**
+hides that page's notes of the page's own basedir only; the browser keeps hidden pages by basedir and page, and forgets
+those it kept by page alone. `rotari stickies list --all-basedirs` lists the notes of the registered basedirs and the
+cwd-local/XDG/home default basedir, as `rotari jobs` reads them (`ROTARI_BASEDIR` and a config's `basedir`, RES-1 steps 2
+and 3, are not consulted), under a
+`### PATH` header for each basedir with notes, narrowed by `--page` and `--search` as for one basedir, or prints `No
+sticky notes found.`; with `--json` it prints `{"basedirs": [{"basedir", "pages", "error"}]}` for every basedir read,
+`error` only for a basedir whose notes cannot be read. A registered basedir that is gone is warned about and left out; a
+basedir whose notes cannot be read is reported on stderr with its path, the others are still listed, and the command
+exits 1. `--all-basedirs` with `--basedir` on the command line is an error (exit 1). Implemented in
+`serveAllBasedirStickies` (`internal/webui/stickies.go`), the handler in `internal/webui/webui.go`,
+`web_app_stickies.js`, and `listStickiesOfAllBaseDirs` in `cmd/rotari/stickies.go`; covered by
+`TestStickiesOfEveryBasedirAreListedTogether` in [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go)
+and the unit tests `TestStickiesAPIListsEveryBasedir` and `TestStickiesBrowserCoversEveryBasedir` in
+[internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
 
 **WEB-63** With `rotari web --allow-terminal`, the **Recent directories** and **Commands** dropdowns of a project's
 or a basedir's own shell have two pulldowns under the filter: one of the state directories (basedirs) the server knows

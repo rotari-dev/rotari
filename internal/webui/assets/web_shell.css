@@ -2651,6 +2651,15 @@ html.terminal-open .output-panel.terminal-launch {
   color: var(--text-2);
   font-size: 12px;
 }
+.stickies-error {
+  padding: 6px;
+  color: var(--sticky-error);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.stickies-item-basedir {
+  color: var(--text);
+}
 .stickies-item {
   display: grid;
   grid-template-columns: auto 1fr;

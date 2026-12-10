@@ -1,7 +1,9 @@
 // The Recent jobs page is server-rendered and has no application script, so
 // this gives it the helpers web_app_stickies.js expects (the same as
-// web_app_core.js has, for the mount of a basedir, fetch, and dates) and the
-// Launches button, which opens the application page's Launches view.
+// web_app_core.js has, for the registered basedirs, the mount of a basedir,
+// fetch, and dates) and the Launches button, which opens the application
+// page's Launches view.
+const registeredBasedirs = __ROTARI_BASEDIRS__;
 const mountedBasedirID = (() => {
   const parts = location.pathname.split("/").filter(Boolean);
   return parts[0] === "_basedir" ? parts[1] : "";

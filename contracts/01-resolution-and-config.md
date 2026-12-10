@@ -222,7 +222,8 @@ missing basedir means for it:
   first run; readers find it empty, as they find an existing basedir without
   projects.
 - Commands that read every registered basedir (`jobs`, `runs`,
-  `notifications`, `projects` without `--basedir`) emit one aggregate warning
+  `notifications`, `projects` without `--basedir`, and
+  `stickies list --all-basedirs`) emit one aggregate warning
   on stderr with the number of registered basedirs whose directories are gone,
   pointing to `rotari gc --dry-run` to review their paths and `rotari gc` to
   remove them. They list the other basedirs.

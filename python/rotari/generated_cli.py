@@ -2034,6 +2034,15 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "TEXT",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "with list, list the notes of every known "
+                    "state directory (the registered ones and the "
+                    "default one), each under its path, as the "
+                    "Web UI's Stickies menu does; cannot be "
+                    "combined with --basedir",
+                    "name": "all-basedirs",
+                },
+                {
                     "description": "with list, print the pages and notes as JSON",
                     "environment": "ROTARI_STICKIES_JSON",
                     "name": "json",

@@ -1,8 +1,13 @@
 // Sticky notes: free-form reminders pinned to the Web UI page they were
-// written on, kept by the server in the basedir (/api/stickies).
+// written on, kept by the server in the page's basedir (/api/stickies). The
+// Stickies menu counts and lists the notes of every registered basedir, and
+// the sidebar marks the links into each of them.
 const stickyColors = ["yellow", "pink", "green", "blue", "orange"];
-const stickiesHiddenKey = "rotari-stickies-hidden-pages";
+// [basedir ID, page key] pairs; the key of the old list of page keys alone
+// is not read, since it cannot tell basedirs apart.
+const stickiesHiddenKey = "rotari-stickies-hidden";
 const stickySaveDelayMs = 600;
+const stickyRefreshMs = 10000;
 let stickyPage = "";
 /** @type {{id: string, text: string, color: string, x: number, y: number}[]} */
 let stickyNotes = [];
@@ -13,51 +18,144 @@ let stickyNotes = [];
 let stickySeen = new Set();
 let stickySaveTimer = 0;
 let stickyDragging = false;
-/** @type {Map<string, {text: string, color: string}[]>} */
-let stickyPages = new Map();
-function setStickyPages(entries) {
-  stickyPages = new Map(
-    entries.map((entry) => [entry.page, entry.notes || []]),
+// The notes of every page that has notes, by basedir ID and then page key.
+/** @type {Map<string, Map<string, {text: string, color: string}[]>>} */
+let stickyBasedirs = new Map();
+// The registered basedirs as the last list of every basedir's notes gave
+// them, with their errors; null until it has been read, or when it could not
+// be.
+/** @type {{id: string, path: string, parent: string, name: string, current: boolean, error?: string}[] | null} */
+let stickyBasedirEntries = null;
+// Whether the last attempt to read them failed.
+let stickyBasedirsUnread = false;
+/** The ID of the server's own basedir, which links without a mount open. */
+function stickyCurrentBasedirID() {
+  return (
+    registeredBasedirs.find((item) => item.current)?.id ||
+    stickyBasedirEntries?.find((item) => item.current)?.id ||
+    ""
+  );
+}
+/** The ID of the basedir this page belongs to, which keeps its notes. */
+function stickyHomeBasedirID() {
+  return mountedBasedirID || stickyCurrentBasedirID();
+}
+/** The path of /api/stickies in a basedir, mounted unless it is the page's. */
+function stickiesAPI(basedirID, query = "") {
+  const mount =
+    basedirID === stickyHomeBasedirID()
+      ? ""
+      : "/_basedir/" + encodeURIComponent(basedirID);
+  return mount + "/api/stickies" + query;
+}
+function setStickyBasedirs(entries) {
+  stickyBasedirEntries = entries;
+  stickyBasedirs = new Map(
+    entries.map((entry) => [
+      entry.id,
+      new Map((entry.pages || []).map((page) => [page.page, page.notes || []])),
+    ]),
   );
   markSidebarStickies();
+  updateStickiesCount();
 }
-function setStickyPageNotes(page, notes) {
-  if (notes.length) stickyPages.set(page, notes);
-  else stickyPages.delete(page);
+function setStickyPageNotes(basedirID, page, notes) {
+  let pages = stickyBasedirs.get(basedirID);
+  if (!pages) {
+    pages = new Map();
+    stickyBasedirs.set(basedirID, pages);
+  }
+  if (notes.length) pages.set(page, notes);
+  else pages.delete(page);
   markSidebarStickies();
+  updateStickiesCount();
 }
-/** The page key of a sidebar link, or null for a link into another basedir. */
-function stickySidebarKey(link) {
+// The Stickies button counts the notes of every basedir once their list has
+// been read, and says so when it could not be.
+function updateStickiesCount() {
+  const button = document.getElementById("stickies-button");
+  if (!button) return;
+  if (!stickyBasedirEntries) {
+    if (!stickyBasedirsUnread) return;
+    button.textContent = "Stickies (?)";
+    button.title = "Could not read the sticky notes of the registered basedirs";
+    return;
+  }
+  let count = 0;
+  let basedirs = 0;
+  for (const pages of stickyBasedirs.values()) {
+    let notes = 0;
+    for (const items of pages.values()) notes += items.length;
+    count += notes;
+    if (notes) basedirs++;
+  }
+  const unread = stickyBasedirEntries.filter((entry) => entry.error).length;
+  button.textContent = "Stickies (" + count + (unread ? "+?" : "") + ")";
+  button.title =
+    count +
+    (count === 1 ? " sticky note" : " sticky notes") +
+    " in " +
+    basedirs +
+    (basedirs === 1 ? " basedir" : " basedirs") +
+    (unread
+      ? "; the notes of " +
+        unread +
+        (unread === 1 ? " basedir" : " basedirs") +
+        " could not be read"
+      : "");
+}
+/**
+ * The basedir ID and page key a sidebar link opens. A link with a
+ * /_basedir/ID mount opens that basedir; one without opens the server's own
+ * basedir, except a link of the application page that does not switch
+ * basedirs, which applyBasedirLinks mounts in the page's basedir.
+ */
+function stickySidebarTarget(link) {
   const parts = new URL(link.href, location.origin).pathname
     .split("/")
     .filter(Boolean);
+  let id;
   if (parts[0] === "_basedir") {
-    if (parts[1] !== mountedBasedirID) return null;
+    id = decodeURIComponent(parts[1] || "");
     parts.splice(0, 2);
+  } else if (
+    link.classList.contains("basedir-switch") ||
+    typeof applyBasedirLinks !== "function"
+  ) {
+    id = stickyCurrentBasedirID();
+  } else {
+    id = stickyHomeBasedirID();
   }
-  return parts.join("/") || "/";
+  return { id, key: parts.join("/") || "/" };
 }
-// Marks the sidebar links of pages that have notes with a dot in the colour
-// of the first note, and the links of their parents (a project whose run has
-// a note) with a faint one. The application page draws its sidebar again on
-// each refresh, so it calls this after every render.
+// Marks the sidebar links of pages that have notes, in any basedir, with a
+// dot in the colour of the first note, and the links of their parents (a
+// project whose run has a note) with a faint one. A collapsed basedir shows
+// only its own link, which is marked for the notes on its home page. The
+// application page draws its sidebar again on each refresh, so it calls this
+// after every render.
 function markSidebarStickies() {
   const sidebar = document.querySelector(".sidebar");
   if (!sidebar) return;
-  const parents = new Set();
-  for (const [page, notes] of stickyPages) {
-    const parts = page.split("/");
-    if (notes.length && page !== "/")
-      for (let length = 1; length < parts.length; length++)
-        parents.add(parts.slice(0, length).join("/"));
+  /** @type {Map<string, Set<string>>} */
+  const parents = new Map();
+  for (const [id, pages] of stickyBasedirs) {
+    const below = new Set();
+    for (const [page, notes] of pages) {
+      const parts = page.split("/");
+      if (notes.length && page !== "/")
+        for (let length = 1; length < parts.length; length++)
+          below.add(parts.slice(0, length).join("/"));
+    }
+    parents.set(id, below);
   }
   for (const link of sidebar.querySelectorAll("a[href]")) {
     link.querySelector(".sticky-pin")?.remove();
     // The logo links to the home page, which has its own link below it.
     if (link.classList.contains("sidebar-brand")) continue;
-    const key = stickySidebarKey(link);
-    const notes = key === null ? [] : stickyPages.get(key) || [];
-    if (!notes.length && !parents.has(key)) continue;
+    const { id, key } = stickySidebarTarget(link);
+    const notes = stickyBasedirs.get(id)?.get(key) || [];
+    if (!notes.length && !parents.get(id)?.has(key)) continue;
     const pin = document.createElement("span");
     if (notes.length) {
       pin.className = "sticky-pin sticky-pin-" + notes[0].color;
@@ -71,28 +169,58 @@ function markSidebarStickies() {
     link.appendChild(pin);
   }
 }
-async function loadStickyPages() {
-  const data = await fetchWebJSON("/api/stickies");
-  if (data) setStickyPages(data.pages || []);
+// Reads the notes of every registered basedir for the count, the list, and
+// the sidebar's marks. When they cannot be read, the count says so and the
+// marks stay as they were.
+async function loadStickyBasedirs() {
+  const data = await fetchWebJSON(
+    stickiesAPI(stickyHomeBasedirID(), "?all_basedirs=1"),
+  );
+  if (data) {
+    stickyBasedirsUnread = false;
+    setStickyBasedirs(data.basedirs || []);
+  } else {
+    stickyBasedirsUnread = true;
+    stickyBasedirEntries = null;
+    updateStickiesCount();
+  }
+  return data;
 }
 function stickyPageKey() {
   return pageParts().join("/") || "/";
 }
-/** The pages whose notes this browser has hidden. */
+/** Whether a basedir's page is the one shown, whose notes are on screen. */
+function isShownStickyPage(basedirID, page) {
+  return basedirID === stickyHomeBasedirID() && page === stickyPage;
+}
+/** The [basedir ID, page key] pairs whose notes this browser has hidden. */
 function hiddenStickyPages() {
   try {
     const stored = JSON.parse(localStorage.getItem(stickiesHiddenKey) || "[]");
-    return Array.isArray(stored) ? stored : [];
+    return Array.isArray(stored)
+      ? stored.filter(
+          (item) =>
+            Array.isArray(item) &&
+            item.length === 2 &&
+            item.every((part) => typeof part === "string"),
+        )
+      : [];
   } catch (error) {
     return [];
   }
 }
 function stickiesHidden() {
-  return hiddenStickyPages().includes(stickyPage);
+  const id = stickyHomeBasedirID();
+  return hiddenStickyPages().some(
+    ([basedir, page]) => basedir === id && page === stickyPage,
+  );
 }
 function setStickiesHidden(hidden) {
-  const pages = hiddenStickyPages().filter((page) => page !== stickyPage);
-  if (hidden) pages.push(stickyPage);
+  const id = stickyHomeBasedirID();
+  const pages = hiddenStickyPages().filter(
+    ([basedir, page]) => basedir !== id || page !== stickyPage,
+  );
+  if (hidden) pages.push([id, stickyPage]);
   localStorage.setItem(stickiesHiddenKey, JSON.stringify(pages));
 }
 function stickyLayer() {
@@ -124,22 +252,22 @@ function stickyErrorOn(id, message) {
   element.classList.toggle("sticky-error", message !== "");
   element.title = message;
 }
-async function saveStickies(page, notes, seen) {
+async function saveStickies(basedirID, page, notes, seen) {
   try {
     const sentSeen = new Set([...seen, ...notes.map((note) => note.id)]);
-    const response = await fetch("/api/stickies", {
+    const response = await fetch(stickiesAPI(basedirID), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ page, notes, seen: [...sentSeen] }),
     });
     const text = await response.text();
     const message = response.ok ? "" : "Not saved: " + text.trim();
-    if (page === stickyPage)
+    if (isShownStickyPage(basedirID, page))
       for (const note of notes) stickyErrorOn(note.id, message);
     if (message) return message;
     const saved = JSON.parse(text).notes || [];
-    setStickyPageNotes(page, saved);
-    if (page === stickyPage) {
+    setStickyPageNotes(basedirID, page, saved);
+    if (isShownStickyPage(basedirID, page)) {
       const arrived = saved.filter(
         (note) =>
           !sentSeen.has(note.id) &&
@@ -154,7 +282,7 @@ async function saveStickies(page, notes, seen) {
     return "";
   } catch (error) {
     const message = "Not saved: " + error;
-    if (page === stickyPage)
+    if (isShownStickyPage(basedirID, page))
       for (const note of notes) stickyErrorOn(note.id, message);
     return message;
   }
@@ -164,6 +292,7 @@ function flushStickySave() {
   clearTimeout(stickySaveTimer);
   stickySaveTimer = 0;
   saveStickies(
+    stickyHomeBasedirID(),
     stickyPage,
     stickyNotes.map((note) => ({ ...note })),
     stickySeen,
@@ -317,7 +446,7 @@ async function loadStickies() {
   if (page !== stickyPage || !data) return;
   stickyNotes = data.notes || [];
   stickySeen = new Set(stickyNotes.map((note) => note.id));
-  setStickyPageNotes(page, stickyNotes);
+  setStickyPageNotes(stickyHomeBasedirID(), page, stickyNotes);
   renderStickies();
 }
 function addSticky() {
@@ -359,24 +488,56 @@ function stickySearchText() {
   );
   return input ? input.value.trim() : "";
 }
+/** The label of a basedir in the list of notes: its parent and name. */
+function stickyBasedirLabel(entry) {
+  return entry.parent
+    ? entry.parent + "/" + entry.name
+    : entry.name || entry.path;
+}
+/** The URL of a page of a basedir, as the sidebar links to it. */
+function stickyPageURL(basedirID, page) {
+  const path = page === "/" ? "/" : "/" + page;
+  if (basedirID === stickyHomeBasedirID()) return appURL(path);
+  if (basedirID === stickyCurrentBasedirID()) return path;
+  return "/_basedir/" + encodeURIComponent(basedirID) + path;
+}
 async function renderStickyList() {
   const list = document.getElementById("stickies-list");
   if (!list) return;
   flushStickySave();
   const query = stickySearchText();
-  const data = await fetchWebJSON(
-    "/api/stickies" + (query ? "?q=" + encodeURIComponent(query) : ""),
-  );
+  const data = query
+    ? await fetchWebJSON(
+        stickiesAPI(
+          stickyHomeBasedirID(),
+          "?all_basedirs=1&q=" + encodeURIComponent(query),
+        ),
+      )
+    : await loadStickyBasedirs();
+  // The answer of an older search must not replace that of a newer one.
+  if (query !== stickySearchText()) return;
   list.textContent = "";
-  // A search returns only some notes, which would drop the sidebar's marks.
-  if (data && !query) setStickyPages(data.pages || []);
+  const basedirs = data?.basedirs || [];
   const entries = [];
-  for (const entry of data?.pages || [])
-    for (const note of entry.notes || [])
-      entries.push({ page: entry.page, note });
+  for (const basedir of basedirs)
+    for (const entry of basedir.pages || [])
+      for (const note of entry.notes || [])
+        entries.push({ basedir, page: entry.page, note });
   entries.sort((a, b) =>
     (b.note.created_at || "").localeCompare(a.note.created_at || ""),
   );
+  for (const basedir of basedirs) {
+    if (!basedir.error) continue;
+    const failed = document.createElement("div");
+    failed.className = "stickies-error";
+    failed.title = basedir.path;
+    failed.textContent =
+      "Could not read the notes of " +
+      stickyBasedirLabel(basedir) +
+      ": " +
+      basedir.error;
+    list.appendChild(failed);
+  }
   if (!entries.length) {
     const empty = document.createElement("div");
     empty.className = "stickies-empty";
@@ -388,13 +549,17 @@ async function renderStickyList() {
     list.appendChild(empty);
     return;
   }
-  for (const { page, note } of entries) {
+  // With one basedir, its name on every row would say nothing.
+  const named = basedirs.length > 1;
+  for (const { basedir, page, note } of entries) {
     const row = document.createElement("div");
     row.className = "stickies-row";
     row.dataset.stickyId = note.id;
     const link = document.createElement("a");
-    link.className = "stickies-item";
-    link.href = appURL(page === "/" ? "/" : "/" + page);
+    // applyBasedirLinks must not mount a link into another basedir in this
+    // page's basedir.
+    link.className = "stickies-item basedir-switch";
+    link.href = stickyPageURL(basedir.id, page);
     const when = document.createElement("span");
     when.className = "stickies-item-time";
     when.textContent = note.created_at ? formatDateTime(note.created_at) : "";
@@ -403,7 +568,14 @@ async function renderStickyList() {
     text.textContent = stickySnippet(note.text);
     const where = document.createElement("span");
     where.className = "stickies-item-page";
-    where.textContent = page;
+    if (named) {
+      const label = document.createElement("span");
+      label.className = "stickies-item-basedir";
+      label.title = basedir.path;
+      label.textContent = stickyBasedirLabel(basedir);
+      where.append(label, " › ");
+    }
+    where.append(page);
     link.append(when, text, where);
     const remove = document.createElement("button");
     remove.type = "button";
@@ -411,7 +583,9 @@ async function renderStickyList() {
     remove.title = "Delete sticky note";
     remove.setAttribute("aria-label", "Delete sticky note");
     remove.textContent = "×";
-    remove.addEventListener("click", () => deleteStickyFromList(page, note.id));
+    remove.addEventListener("click", () =>
+      deleteStickyFromList(basedir.id, page, note.id),
+    );
     row.append(link, remove);
     list.appendChild(row);
   }
@@ -429,20 +603,25 @@ function removeStickyRow(id) {
     list.appendChild(empty);
   }
 }
-async function deleteStickyFromList(page, id) {
+async function deleteStickyFromList(basedirID, page, id) {
   removeStickyRow(id);
-  if (page === stickyPage) {
+  if (isShownStickyPage(basedirID, page)) {
     stickyNotes = stickyNotes.filter((item) => item.id !== id);
     renderStickies();
     scheduleStickySave();
     flushStickySave();
   } else {
     const data = await fetchWebJSON(
-      "/api/stickies?page=" + encodeURIComponent(page),
+      stickiesAPI(basedirID, "?page=" + encodeURIComponent(page)),
     );
-    if (!data) return;
+    if (!data) {
+      alert("Not deleted: could not read the notes of " + page);
+      renderStickyList();
+      return;
+    }
     const notes = data.notes || [];
     const message = await saveStickies(
+      basedirID,
       page,
       notes.filter((item) => item.id !== id),
       notes.map((item) => item.id),
@@ -493,8 +672,9 @@ if (typeof rewriteStaticLinks !== "function") {
     if (event.key === "Escape") setStickiesMenuOpen(false);
   });
   window.addEventListener("pagehide", flushStickySave);
-  window.addEventListener("focus", loadStickyPages);
-  loadStickyPages();
+  window.addEventListener("focus", loadStickyBasedirs);
+  loadStickyBasedirs();
   loadStickies();
   setInterval(loadStickies, 1000);
+  setInterval(loadStickyBasedirs, stickyRefreshMs);
 }

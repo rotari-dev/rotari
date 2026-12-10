@@ -1277,6 +1277,9 @@
           "value_name": "TEXT"
         },
         {
+          "name": "all-basedirs"
+        },
+        {
           "name": "json"
         },
         {

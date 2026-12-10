@@ -35,7 +35,8 @@ func cmdStickies(args []string) int {
 }
 
 // cmdStickiesList lists the sticky notes users put on Web UI pages, read from
-// the basedir the Web UI keeps them in. It never changes them.
+// the basedir the Web UI keeps them in, or with --all-basedirs from every
+// known basedir. It never changes them.
 func cmdStickiesList(args []string) int {
 	// The FlagSet is named after the command, so the flags and their
 	// environment variables are the command's.
@@ -44,6 +45,7 @@ func cmdStickiesList(args []string) int {
 	basedir := cliString(fs, "basedir", "")
 	page := cliString(fs, "page", "")
 	search := cliString(fs, "search", "")
+	allBaseDirs := cliBool(fs, "all-basedirs", false)
 	jsonOutput := cliBool(fs, "json", false)
 	if err := cliParse(fs, args); err != nil {
 		return 1
@@ -52,35 +54,50 @@ func cmdStickiesList(args []string) int {
 		printError("usage: rotari stickies list [options]")
 		return 1
 	}
+	if cliOptionSet(fs, "page") && *page == "" {
+		printError("--page must not be empty; the home page is /")
+		return 1
+	}
+	if cliOptionSet(fs, "search") {
+		if _, err := stickies.Search(nil, *search); err != nil {
+			printError("--search: " + err.Error())
+			return 1
+		}
+	}
+	filter := func(pages []stickies.Page) ([]stickies.Page, error) {
+		if cliOptionSet(fs, "page") {
+			filtered := pages[:0]
+			for _, entry := range pages {
+				if entry.Page == *page {
+					filtered = append(filtered, entry)
+				}
+			}
+			pages = filtered
+		}
+		if cliOptionSet(fs, "search") {
+			return stickies.Search(pages, *search)
+		}
+		return pages, nil
+	}
+	if *allBaseDirs {
+		if cliOptionSet(fs, "basedir") {
+			printError("--all-basedirs cannot be combined with --basedir")
+			return 1
+		}
+		return listStickiesOfAllBaseDirs(filter, *jsonOutput)
+	}
 	baseDir, _, err := state.ResolveBaseDir(*basedir)
 	if err != nil {
 		printError(err)
 		return 1
 	}
 	pages, err := stickies.Pages(baseDir)
+	if err == nil {
+		pages, err = filter(pages)
+	}
 	if err != nil {
 		printError(err)
 		return 1
-	}
-	if cliOptionSet(fs, "page") {
-		if *page == "" {
-			printError("--page must not be empty; the home page is /")
-			return 1
-		}
-		filtered := pages[:0]
-		for _, entry := range pages {
-			if entry.Page == *page {
-				filtered = append(filtered, entry)
-			}
-		}
-		pages = filtered
-	}
-	if cliOptionSet(fs, "search") {
-		pages, err = stickies.Search(pages, *search)
-		if err != nil {
-			printError("--search: " + err.Error())
-			return 1
-		}
 	}
 	if *jsonOutput {
 		encoded, err := json.MarshalIndent(map[string]any{"basedir": baseDir, "pages": pages}, "", "  ")
@@ -95,6 +112,79 @@ func cmdStickiesList(args []string) int {
 		fmt.Println("No sticky notes found.")
 		return 0
 	}
+	printStickyPages(pages)
+	return 0
+}
+
+// stickyBaseDirJSON is one basedir in `rotari stickies list --all-basedirs
+// --json`; Error says why its notes could not be read.
+type stickyBaseDirJSON struct {
+	BaseDir string          `json:"basedir"`
+	Pages   []stickies.Page `json:"pages"`
+	Error   string          `json:"error,omitempty"`
+}
+
+// listStickiesOfAllBaseDirs lists the notes of every known basedir, as the
+// Web UI's Stickies menu does: the registered ones and the default one.
+// Registered basedirs that are gone are warned about and left out; one whose
+// notes cannot be read is reported, the others are still listed, and the
+// command fails.
+func listStickiesOfAllBaseDirs(filter func([]stickies.Page) ([]stickies.Page, error), jsonOutput bool) int {
+	baseDirs, missing, err := jobsBaseDirs("", configString("masterdir", ""))
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	warnMissingBaseDirs(missing)
+	listed := make([]stickyBaseDirJSON, 0, len(baseDirs))
+	failed := false
+	for _, baseDir := range baseDirs {
+		entry := stickyBaseDirJSON{BaseDir: baseDir, Pages: []stickies.Page{}}
+		pages, err := stickies.Pages(baseDir)
+		if err == nil {
+			pages, err = filter(pages)
+		}
+		if err != nil {
+			printErrorf("cannot read the sticky notes of %s: %v", baseDir, err)
+			entry.Error = err.Error()
+			failed = true
+		} else if len(pages) > 0 {
+			entry.Pages = pages
+		}
+		listed = append(listed, entry)
+	}
+	exitCode := 0
+	if failed {
+		exitCode = 1
+	}
+	if jsonOutput {
+		encoded, err := json.MarshalIndent(map[string]any{"basedirs": listed}, "", "  ")
+		if err != nil {
+			printError(err)
+			return 1
+		}
+		fmt.Println(string(encoded))
+		return exitCode
+	}
+	printed := false
+	for _, entry := range listed {
+		if len(entry.Pages) == 0 {
+			continue
+		}
+		if printed {
+			fmt.Println()
+		}
+		printed = true
+		fmt.Printf("%s\n", cyan("### "+entry.BaseDir))
+		printStickyPages(entry.Pages)
+	}
+	if !printed {
+		fmt.Println("No sticky notes found.")
+	}
+	return exitCode
+}
+
+func printStickyPages(pages []stickies.Page) {
 	for index, entry := range pages {
 		if index > 0 {
 			fmt.Println()
@@ -108,7 +198,6 @@ func cmdStickiesList(args []string) int {
 			fmt.Printf("[%s] %s  %s\n", note.Color, formatStickyTime(note.CreatedAt), strings.ReplaceAll(text, "\n", "\n      "))
 		}
 	}
-	return 0
 }
 
 func formatStickyTime(value string) string {
