@@ -325,6 +325,40 @@ func TestFinishedDependencyRunsAfterBlockedPrerequisite(t *testing.T) {
 	}
 }
 
+func TestUnknownTrackingCannotRetryOrUnblockDependents(t *testing.T) {
+	for _, tt := range []struct {
+		result   model.JobResult
+		attempts int
+		status   string
+	}{
+		{model.JobResult{ExitCode: 1, OutcomeUnknown: true}, 1, model.StatusUnknown},
+		{model.JobResult{ExitCode: 1, SubmissionFailure: model.SubmissionRejected}, 1, model.StatusFailed},
+		{model.JobResult{ExitCode: 1, SubmissionFailure: model.SubmissionUnavailable}, 2, model.StatusFailed},
+	} {
+		jobs := []model.JobSpec{{ID: "train", Name: "train"}, {ID: "cleanup", DependsOnFinished: []string{"train"}}}
+		results := map[string]model.JobResult{}
+		attempts := 0
+		ExecuteJobs(jobs, map[string]model.JobSpec{"train": jobs[0]}, results, EngineOptions{
+			RunRetry: 1,
+			Start: func(ready []model.JobSpec, done func(model.JobResult)) {
+				for _, job := range ready {
+					result := model.JobResult{}
+					if job.ID == "train" {
+						attempts++
+						result = tt.result
+					}
+					result.ID = job.ID
+					go done(result)
+				}
+			},
+		})
+		summary := BuildRunSummary("run", "", "", jobs, results, false, nil)
+		if attempts != tt.attempts || summary.Status != tt.status || model.IsBlockedResult(results["cleanup"]) != tt.result.OutcomeUnknown {
+			t.Errorf("%+v: attempts=%d summary=%+v", tt.result, attempts, summary)
+		}
+	}
+}
+
 func TestPerJobRetryOverridesRunRetry(t *testing.T) {
 	two, zero := 2, 0
 	jobs := []model.JobSpec{

@@ -93,8 +93,7 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 	var finalResult model.JobResult
 	final := hasSummary || store.ReadJSON(filepath.Join(jobDir, state.FinalResultFileName), &finalResult) == nil
 	if !hasSummary && final {
-		finalResult.ExitCode = result.ExitCode
-		result = finalResult
+		result, _ = jobstatus.ResolveJob(resolved.Attempt, finalResult, true).Result(spec)
 	}
 	job := runlineage.Job{
 		Spec: spec, Status: status, Origin: origin, Carried: carried,
@@ -117,6 +116,8 @@ func LineageStatus(job jobstatus.Job) string {
 	switch {
 	case !job.Finished():
 		return runlineage.StatusUnfinished
+	case job.DisplayStatus(model.JobSpec{}) == model.StatusUnknown:
+		return model.StatusUnknown
 	case job.Accepted() || job.ExitCode == 0:
 		return runlineage.StatusSuccess
 	case job.Blocked():

@@ -14,6 +14,9 @@ func RunStatus(exitCode int) string {
 
 func CountRunResults(results []JobResult) (successCount, failedCount int) {
 	for _, result := range results {
+		if result.OutcomeUnknown {
+			continue
+		}
 		if result.ExitCode == 0 {
 			successCount++
 		} else {
@@ -21,6 +24,24 @@ func CountRunResults(results []JobResult) (successCount, failedCount int) {
 		}
 	}
 	return successCount, failedCount
+}
+
+// SummaryStatus distinguishes a run that lost tracking from one with a
+// confirmed failure. Jobs blocked by another job supply no independent
+// evidence of failure.
+func SummaryStatus(results []JobResult, exitCode int) string {
+	unknown := false
+	for _, result := range results {
+		if result.OutcomeUnknown {
+			unknown = true
+		} else if result.ExitCode != 0 && !IsBlockedResult(result) {
+			return StatusFailed
+		}
+	}
+	if unknown {
+		return StatusUnknown
+	}
+	return RunStatus(exitCode)
 }
 
 func ResultSelection(failed, unfinished, success bool) string {
@@ -98,10 +119,16 @@ func AggregatedJobResult(id string, array *ArraySpec, results map[string]JobResu
 		if !ok {
 			return JobResult{}, false
 		}
-		if result.ExitCode != 0 && aggregate.ExitCode == 0 {
-			aggregate.ExitCode = result.ExitCode
-			aggregate.Error = result.Error
-		}
+		aggregate.IncludeTaskOutcome(result)
 	}
 	return aggregate, true
+}
+
+// IncludeTaskOutcome folds a task into an array result. A proven failure
+// outweighs unknown tracking; tracking loss alone is not a failed array.
+func (aggregate *JobResult) IncludeTaskOutcome(task JobResult) {
+	if task.ExitCode != 0 && (aggregate.ExitCode == 0 || (aggregate.OutcomeUnknown && !task.OutcomeUnknown)) {
+		aggregate.ExitCode, aggregate.Error = task.ExitCode, task.Error
+		aggregate.OutcomeUnknown, aggregate.SubmissionFailure = task.OutcomeUnknown, task.SubmissionFailure
+	}
 }

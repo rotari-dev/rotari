@@ -187,6 +187,17 @@ func (job Job) Result(spec model.JobSpec) (model.JobResult, bool) {
 	if job.HasSummary {
 		result := job.Summary
 		result.ExitCode = job.ExitCode
+		if job.Attempt.Slurm != nil && (result.Slurm == nil || job.Attempt.Slurm.Source != "" || job.Source != SourceSummary) {
+			result.Slurm = job.Attempt.Slurm
+		}
+		if job.Source == SourceScheduler && job.Attempt.SchedulerState == model.StatusUnknown {
+			result.OutcomeUnknown = true
+		} else if job.Summary.OutcomeUnknown && (job.Source == SourceWrapper || job.Source == SourceStatus || job.Source == SourceScheduler) {
+			// A wrapper may report its real outcome after the supervisor gave
+			// up polling. Prefer that proof to the recorded tracking loss.
+			result.OutcomeUnknown, result.SubmissionFailure = false, ""
+			result.Error = job.Attempt.Wrapper.Error
+		}
 		return result, true
 	}
 	return job.Attempt.Result(spec)

@@ -44,20 +44,20 @@ func cmdWait(args []string) int {
 	disconnectAction := cliString(fs, "disconnect-action", serverinternal.DisconnectActionDetach)
 	allRuns := cliBool(fs, "all", false)
 	if err := cliParse(fs, args); err != nil {
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *disconnectAction != serverinternal.DisconnectActionDetach && *disconnectAction != serverinternal.DisconnectActionCancel {
 		printErrorf("invalid disconnect action %q (choose detach or cancel)", *disconnectAction)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *timeout < 0 {
 		printError("--timeout must be >= 0")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	selectors := fs.Args()
 	if *allRuns && (len(selectors) > 0 || len(explicitRunIDs) > 0 || cliOptionSet(fs, "project-name")) {
 		printError("--all cannot be combined with a project, run name, or run ID")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	targets := make([]resolve.Run, 0, len(explicitRunIDs)+len(selectors))
 	for _, runID := range explicitRunIDs {
@@ -282,10 +282,24 @@ func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilF
 			output.stderrLabel = output.label
 		}
 		outputs[index] = output
-		go func(index int, target resolve.Run, output *waitOutput) {
-			result := followRunWithOutput(target.BaseDir, target.ProjectName, target.RunID, deadline, untilFailure, jsonOutput, quiet, output, stop, initial, disconnectAction, reservations[implicitWaitKey(target)])
+		go func(index int, target resolve.Run, output waitOutput) {
+			result := followRunWithOutput(target.BaseDir, target.ProjectName, target.RunID, deadline, untilFailure, jsonOutput, quiet, &output, stop, initial, disconnectAction, reservations[implicitWaitKey(target)])
+			if jsonOutput && result.exitCode != 0 && bufferedJSON.Len() == 0 {
+				result.exitCode = 4
+				err := json.NewEncoder(output.stdoutWriter()).Encode(struct {
+					SchemaVersion int    `json:"schema_version"`
+					RunID         string `json:"run_id"`
+					State         string `json:"state"`
+					ExitCode      *int   `json:"exit_code"`
+					CLIExitCode   int    `json:"cli_exit_code"`
+					Message       string `json:"message"`
+				}{machineSchemaVersion, target.RunID, "unknown", nil, 4, output.lastError})
+				if err != nil {
+					output.error(err)
+				}
+			}
 			results <- indexedResult{index: index, result: result}
-		}(index, target, output)
+		}(index, target, *output)
 	}
 	exitCode := 0
 	timedOut := false
@@ -301,7 +315,10 @@ func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilF
 				<-results
 				completedCount++
 			}
-			flushWaitJSON(outputs, jsonOutput)
+			if err := flushWaitJSON(outputs, jsonOutput); err != nil {
+				printError(err)
+				return waitControlOutcome{exitCode: 4, detached: true}
+			}
 			if !quiet && !jsonOutput {
 				message := "Stopped waiting; runs continue in the background."
 				if initial {
@@ -322,7 +339,9 @@ func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilF
 				<-results
 				completedCount++
 			}
-			flushWaitJSON(outputs, jsonOutput)
+			if err := flushWaitJSON(outputs, jsonOutput); err != nil {
+				printError(err)
+			}
 			if !quiet && !jsonOutput {
 				fmt.Fprintln(os.Stdout, yellow("Cancellation requested; stopping running jobs..."))
 			}
@@ -334,8 +353,11 @@ func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilF
 		}
 		timedOut = timedOut || completed.result.timedOut
 	}
-	flushWaitJSON(outputs, jsonOutput)
-	if timedOut {
+	if err := flushWaitJSON(outputs, jsonOutput); err != nil {
+		printError(err)
+		return waitControlOutcome{exitCode: 4}
+	}
+	if timedOut && !jsonOutput {
 		return waitControlOutcome{exitCode: 1}
 	}
 	return waitControlOutcome{exitCode: exitCode}
@@ -353,15 +375,21 @@ func printDetachedRunHint(target resolve.Run) {
 
 // Completed JSON results survive an explicit detach or cancellation, in
 // selector order. Workers must have stopped before their buffers are read.
-func flushWaitJSON(outputs []*waitOutput, enabled bool) {
+func flushWaitJSON(outputs []*waitOutput, enabled bool) error {
 	if !enabled {
-		return
+		return nil
 	}
 	for _, output := range outputs {
 		if buffer, ok := output.stdout.(*bytes.Buffer); ok {
-			_, _ = os.Stdout.Write(buffer.Bytes())
+			if buffer.Len() > 0 && machineCLI != nil {
+				machineCLI.replied = true
+			}
+			if _, err := os.Stdout.Write(buffer.Bytes()); err != nil {
+				return fmt.Errorf("failed to write wait JSON: %w", err)
+			}
 		}
 	}
+	return nil
 }
 
 func cancelWaitTarget(target resolve.Run, output *waitOutput) {
@@ -388,6 +416,7 @@ func cancelWaitTarget(target resolve.Run, output *waitOutput) {
 }
 
 type waitOutput struct {
+	lastError   string
 	stdout      io.Writer
 	stderr      io.Writer
 	mu          *sync.Mutex
@@ -502,7 +531,7 @@ func (stream waitOutputStream) Write(data []byte) (int, error) {
 func tagWaitOutput(text, label string, color int, file *os.File) string {
 	display := "[" + label + "] "
 	prefix := display
-	if terminalCheck(file) {
+	if machineCLI == nil && terminalCheck(file) {
 		prefix = fmt.Sprintf("\033[38;5;%dm%s\033[0m", color, display)
 	}
 	continuation := strings.Repeat(" ", len(display))
@@ -527,7 +556,9 @@ func (output *waitOutput) stderrWriter() io.Writer {
 }
 
 func (output *waitOutput) errorf(format string, args ...any) {
-	_, _ = fmt.Fprintln(output.stderrWriter(), redError(fmt.Sprintf(format, args...)))
+	message := fmt.Sprintf(format, args...)
+	output.lastError = message
+	_, _ = fmt.Fprintln(output.stderrWriter(), redError(message))
 }
 
 func (output *waitOutput) error(err error) {
@@ -917,7 +948,24 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 			// The supervisor journals them before releasing the run lock.
 			drainProgress()
 			if jsonOutput {
-				_ = json.NewEncoder(output.stdoutWriter()).Encode(summary)
+				run, err := machineRun(paths, runID)
+				if err != nil {
+					output.error(err)
+					return waitResult{exitCode: 4}
+				}
+				cliCode := machineExit(summary)
+				err = json.NewEncoder(output.stdoutWriter()).Encode(struct {
+					model.RunSummary
+					SchemaVersion int              `json:"schema_version"`
+					State         string           `json:"state"`
+					CLIExitCode   int              `json:"cli_exit_code"`
+					Attempts      []machineAttempt `json:"attempts"`
+				}{summary, machineSchemaVersion, run.State, cliCode, run.Attempts})
+				if err != nil {
+					output.error(err)
+					return waitResult{exitCode: 4}
+				}
+				return waitResult{exitCode: cliCode}
 			} else if !quiet {
 				_, _ = io.WriteString(output.stdoutWriter(), formatRunCompletion(paths, runID, summary))
 			}
@@ -1007,15 +1055,19 @@ func finalFailureGroups(paths state.ProjectPaths, runID string) []runlineage.Fai
 // earlyFailureJSON is what wait --until-failure --json prints for a run that
 // is still running when a job has failed.
 type earlyFailureJSON struct {
-	RunID    string                    `json:"run_id"`
-	Status   string                    `json:"status"`
-	Failures []runlineage.FailureGroup `json:"failures"`
+	SchemaVersion int                       `json:"schema_version"`
+	State         string                    `json:"state"`
+	RunID         string                    `json:"run_id"`
+	Status        string                    `json:"status"`
+	Failures      []runlineage.FailureGroup `json:"failures"`
 }
 
 // writeEarlyFailures reports that runID, still running, has failed jobs.
 func writeEarlyFailures(paths state.ProjectPaths, runID string, failures []runlineage.FailureGroup, jsonOutput bool, output *waitOutput) {
 	if jsonOutput {
-		_ = json.NewEncoder(output.stdoutWriter()).Encode(earlyFailureJSON{RunID: runID, Status: "running", Failures: failures})
+		if err := json.NewEncoder(output.stdoutWriter()).Encode(earlyFailureJSON{SchemaVersion: machineSchemaVersion, State: "running", RunID: runID, Status: "running", Failures: failures}); err != nil {
+			output.error(err)
+		}
 		return
 	}
 	var message bytes.Buffer

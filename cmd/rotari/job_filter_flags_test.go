@@ -225,7 +225,7 @@ func TestCmdShowFilterNotStageExcludesRunJobs(t *testing.T) {
 		t.Fatalf("cmdShow --filter-not-stage code=%d output:\n%s", code, text)
 	}
 	output.Reset()
-	if code := captureShowStdout(t, &output, func() int { return cmdShow(append(args, "--filter-not-stage", "prep", "--json")) }); code != 1 {
-		t.Fatalf("cmdShow --filter-not-stage --json exit code = %d, want 1", code)
+	if code := captureShowStdout(t, &output, func() int { return cmdShow(append(args, "--filter-not-stage", "prep", "--json")) }); code != 2 {
+		t.Fatalf("cmdShow --filter-not-stage --json exit code = %d, want 2", code)
 	}
 }

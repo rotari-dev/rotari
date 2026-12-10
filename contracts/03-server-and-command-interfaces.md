@@ -77,11 +77,23 @@ Representative implementation and tests:
   must not implement queue or execution semantics itself.
 - `wait --json` emits one `RunSummary` object per requested run, using NDJSON
   when multiple IDs are supplied.
+- **CLI-32** `add --json` reports the allocated job ID(s) and original argv;
+  `run --async --json` reports the accepted run ID without waiting for a
+  scheduler allocation. `run`, `wait`, `show`, `lineage`, and `status` JSON
+  results include `schema_version: 1` (per row in the existing lineage
+  array). Machine state is `queued`, `running`, `succeeded`, `failed`,
+  `cancelled`, or `unknown`. A missing native ID is null, not an invented
+  allocation. The JSON run/wait client exit codes are 0 for success or
+  acceptance, 1 for confirmed failure/cancellation, 2 for usage, 3 for
+  retryable submission failure, and 4 for an indeterminate outcome.
+  Inspection of a known failed run is a successful read. `status` includes
+  old runs and does not clean up stale locks. See the [CLI projection](../cmd/rotari/machine_json.go)
+  and [binary tests](../conformance/03-interfaces/machine_output_test.go).
 - `wait` polls for the run's `summary.json`. While it is missing, `wait` also
-  inspects the project state, removing a stale lock as every reader does
+  inspects the project state, removing a stale lock
   (SAFE-11); when the run is no longer active (for example, interrupted
   because its supervisor exited), it
-  prints how to inspect and recover the run and exits 1 instead of waiting
+  prints how to inspect and recover the run and exits 1 (4 with `--json`) instead of waiting
   forever. A malformed summary is treated as still being written while its
   run is active; if the run has ended without a valid summary, `wait` reports
   that failure. A summary from a newer state version fails with an upgrade

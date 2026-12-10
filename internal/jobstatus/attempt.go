@@ -27,6 +27,9 @@ const (
 	SourceScheduler
 	// SourceSummary is the job's result in the run's `summary.json`.
 	SourceSummary
+	// SourceFinalResult is a classified submission/tracking failure whose
+	// attempt produced neither a wrapper nor a terminal scheduler state.
+	SourceFinalResult
 )
 
 // Attempt is what one attempt directory records about its outcome.
@@ -47,6 +50,8 @@ type Attempt struct {
 	Wrapper        executor.WrapperStatus
 	HasWrapper     bool
 	SchedulerState string
+	Slurm          *model.SlurmEvidence
+	finalResult    *model.JobResult
 	// Resubmitted marks a failed attempt that a resubmit request stopped;
 	// its job ran again in the same run.
 	Resubmitted bool
@@ -63,7 +68,11 @@ func (attempt Attempt) Result(job model.JobSpec) (model.JobResult, bool) {
 	if !attempt.Finished() {
 		return model.JobResult{}, false
 	}
-	result := model.JobResult{ID: job.ID, Command: job.Command, ExitCode: attempt.ExitCode}
+	if attempt.finalResult != nil {
+		return *attempt.finalResult, true
+	}
+	result := model.JobResult{ID: job.ID, Command: job.Command, ExitCode: attempt.ExitCode, Slurm: attempt.Slurm,
+		OutcomeUnknown: attempt.Source == SourceScheduler && attempt.SchedulerState == model.StatusUnknown}
 	if attempt.HasWrapper {
 		result.Hosts = attempt.Wrapper.Hosts
 		if attempt.Source == SourceWrapper {
@@ -76,7 +85,8 @@ func (attempt Attempt) Result(job model.JobSpec) (model.JobResult, bool) {
 // ReadAttempt resolves an attempt directory's outcome: `status`, then a
 // terminal wrapper `status.json`, then a terminal `scheduler_status.json`.
 func ReadAttempt(store state.Store, jobDir string) Attempt {
-	attempt := Attempt{SchedulerState: executor.LoadSchedulerStatus(store, jobDir)}
+	snapshot := executor.ReadSchedulerSnapshot(store, jobDir)
+	attempt := Attempt{SchedulerState: snapshot.State, Slurm: snapshot.Slurm}
 	if state.ValidateStatePath(jobDir) == nil && filepath.Base(filepath.Dir(jobDir)) == "attempts" {
 		if info, err := os.Stat(jobDir); err == nil && info.IsDir() {
 			attempt.HasAttempt = true
@@ -87,12 +97,24 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 	if path, err := state.ValidatedStateFile(jobDir, "status.json"); err == nil {
 		attempt.Wrapper, attempt.HasWrapper = executor.LoadWrapperStatus(store, path)
 	}
+	if attempt.Slurm != nil && attempt.HasWrapper && attempt.Wrapper.Phase == "finished" {
+		attempt.Slurm.WrapperExitCode = &attempt.Wrapper.ExitCode
+		attempt.Slurm.Source = "wrapper"
+	}
 	if exitCode, ok := ReadStatusFile(jobDir); ok {
 		attempt.ExitCode, attempt.Source = exitCode, SourceStatus
 	} else if attempt.HasWrapper && WrapperTerminal(attempt.Wrapper) {
 		attempt.ExitCode, attempt.Source = attempt.Wrapper.ExitCode, SourceWrapper
 	} else if exitCode, ok := executor.SchedulerStateExitCode(attempt.SchedulerState); ok {
 		attempt.ExitCode, attempt.Source = exitCode, SourceScheduler
+	} else if path, err := state.ValidatedStateFile(jobDir, state.FinalResultFileName); err == nil {
+		var result model.JobResult
+		if store.ReadJSON(path, &result) == nil && (result.OutcomeUnknown || result.SubmissionFailure != "") {
+			attempt.ExitCode, attempt.Source, attempt.finalResult = result.ExitCode, SourceFinalResult, &result
+			if attempt.Slurm == nil {
+				attempt.Slurm = result.Slurm
+			}
+		}
 	}
 	// Only a failed attempt can have been stopped by a resubmit request.
 	if attempt.HasAttempt && attempt.Finished() && attempt.ExitCode != 0 {

@@ -654,18 +654,23 @@ type JobResult struct {
 	ID string `json:"id"`
 	// Name is the job's name, such as train[3], in a run summary; results
 	// written before it was recorded have none.
-	Name            string          `json:"name,omitempty"`
-	AttemptID       string          `json:"attempt_id,omitempty"`
-	ExitCode        int             `json:"exit_code"`
-	Accepted        bool            `json:"accepted,omitempty"`
-	Error           string          `json:"error,omitempty"`
-	Command         []string        `json:"command,omitempty"`
-	Hosts           []string        `json:"hosts,omitempty"`
-	Diagnoses       []RuleDiagnosis `json:"diagnoses,omitempty"`
-	DiagnosisStatus string          `json:"diagnosis_status,omitempty"`
-	DiagnosisNote   string          `json:"diagnosis_note,omitempty"`
-	DiagnosisRules  string          `json:"diagnosis_rules,omitempty"`
-	LastOutputLine  string          `json:"last_output_line,omitempty"`
+	Name      string `json:"name,omitempty"`
+	AttemptID string `json:"attempt_id,omitempty"`
+	ExitCode  int    `json:"exit_code"`
+	// ExitCode remains nonzero for a tracking or submission failure for
+	// compatibility. KnownExitCode distinguishes it from a job exit.
+	OutcomeUnknown    bool            `json:"outcome_unknown,omitempty"`
+	SubmissionFailure string          `json:"submission_failure,omitempty"`
+	Slurm             *SlurmEvidence  `json:"slurm,omitempty"`
+	Accepted          bool            `json:"accepted,omitempty"`
+	Error             string          `json:"error,omitempty"`
+	Command           []string        `json:"command,omitempty"`
+	Hosts             []string        `json:"hosts,omitempty"`
+	Diagnoses         []RuleDiagnosis `json:"diagnoses,omitempty"`
+	DiagnosisStatus   string          `json:"diagnosis_status,omitempty"`
+	DiagnosisNote     string          `json:"diagnosis_note,omitempty"`
+	DiagnosisRules    string          `json:"diagnosis_rules,omitempty"`
+	LastOutputLine    string          `json:"last_output_line,omitempty"`
 	// RetrySkipped says which retry condition stopped a failed job from
 	// being retried while its retry limit allowed another attempt, such as
 	// "no-retry-on exit:3".

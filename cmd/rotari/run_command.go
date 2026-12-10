@@ -48,8 +48,9 @@ func runJobs(args []string, defaultSelection string) int {
 	toProject := cliString(fs, "to-project", "")
 	runIDOption := cliString(fs, "run-id", "")
 	jobNameOption := cliString(fs, "job-name", "")
+	jsonOutput := cliBool(fs, "json", false)
 	if rejectRunOverwrite(args) {
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	runName := cliString(fs, "run-name", "")
 	noteOption := cliString(fs, "note", "")
@@ -75,69 +76,69 @@ func runJobs(args []string, defaultSelection string) int {
 	cliValue(fs, &executorOptions, "executor-option")
 	guard := cliGuardFlags(fs)
 	if err := cliParse(fs, args); err != nil {
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	note := ""
 	if cliOptionSet(fs, "note") {
 		text, err := model.NoteText(*noteOption)
 		if err != nil {
 			printError(err)
-			return 1
+			return usageCode(*jsonOutput)
 		}
 		note = text
 	}
 	actor, err := model.NormalizeActor(*actorOption)
 	if err != nil {
 		printError(err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *async && *guard.dryRun {
 		printError("--async cannot be combined with --dry-run, which starts no run; preview without --async, then start the run with --async --if-revision REVISION, taking REVISION from the preview")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *disconnectAction != serverinternal.DisconnectActionDetach && *disconnectAction != serverinternal.DisconnectActionCancel {
 		printErrorf("invalid disconnect action %q (choose detach or cancel)", *disconnectAction)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *matchBy != model.MatchByJobID && *matchBy != model.MatchByFingerprint && *matchBy != model.MatchByIDAndFingerprint {
 		printErrorf("invalid match mode %q (choose %s, %s, or %s)", *matchBy, model.MatchByJobID, model.MatchByFingerprint, model.MatchByIDAndFingerprint)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	left := fs.Args()
 	selection := filterOptions.resultSelection()
 	if len(left) > 1 || (len(left) == 1 && *runIDOption != "") || *localConcurrency < 1 || *batchConcurrency < 1 || *retry < -1 {
 		printError("usage: " + cliUsage("run"))
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if len(left) == 1 {
 		*runIDOption = left[0]
 	}
 	if *jobNameOption != "" && len(jobIDs) > 0 {
 		printError("--job-name cannot be combined with --job-id")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if err := model.ValidateReservedName("run name", *runName); err != nil {
 		printError(err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	scope, err := filterOptions.scope()
 	if err != nil {
 		printError(err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	filter := filterOptions.filter()
 	directJobs := *jobNameOption != "" || len(jobIDs) > 0
 	if scope.Kinds() > 1 || (scope.Kinds() > 0 && directJobs) {
 		printError("--stage, --matrix, and --job-id or --job-name cannot be combined")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if selection != "" && directJobs {
 		printError(errJobsWithResultFilter)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if !filter.Empty() && directJobs {
 		printError(errJobsWithFilter)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if selection == "" && !directJobs {
 		selection = defaultSelection
@@ -204,11 +205,11 @@ func runJobs(args []string, defaultSelection string) int {
 		payload, decodeErr := state.DecodeAttemptID(jobID)
 		if decodeErr != nil {
 			printError(decodeErr)
-			return 1
+			return usageCode(*jsonOutput)
 		}
 		if *runIDOption != "" && *runIDOption != payload.RunID {
 			printErrorf("attempt %q belongs to run %q, not %q", jobID, payload.RunID, *runIDOption)
-			return 1
+			return usageCode(*jsonOutput)
 		}
 		if !attemptSelection {
 			*runIDOption = payload.RunID
@@ -243,12 +244,12 @@ func runJobs(args []string, defaultSelection string) int {
 	if *toProject != "" && *toProject != queueName {
 		if cliOptionSet(fs, "match-by") {
 			printError("--match-by cannot be combined with --to-project, whose run has no earlier results to match")
-			return 1
+			return usageCode(*jsonOutput)
 		}
 		if !resolve.ProjectExists(baseDir, *toProject) {
 			if err := model.ValidateReservedName("project", *toProject); err != nil {
 				printError(err)
-				return 1
+				return usageCode(*jsonOutput)
 			}
 		}
 		if *runIDOption == "" {
@@ -303,7 +304,7 @@ func runJobs(args []string, defaultSelection string) int {
 		PartialArray: *partialArray, MatchBy: *matchBy,
 	}
 	if *guard.dryRun {
-		return previewRun(paths, nil, planRequest, *guard.ifRevision, *runName, note)
+		return previewRun(paths, nil, planRequest, *guard.ifRevision, *runName, note, *jsonOutput)
 	}
 	if sourceProject != "" {
 		// Starting the run creates the destination, so reject a plan first.
@@ -362,7 +363,7 @@ func runJobs(args []string, defaultSelection string) int {
 	if *async {
 		response, err = client.Send(request)
 	} else {
-		response, err = sendRunRequest(client, request, paths, runSession)
+		response, err = sendRunRequest(client, request, paths, runSession, *jsonOutput)
 	}
 	if err != nil {
 		printErrorf("failed to contact server: %v", err)
@@ -371,6 +372,31 @@ func runJobs(args []string, defaultSelection string) int {
 	if !response.OK {
 		printError(response.Message)
 		return 1
+	}
+	if *jsonOutput {
+		// The synchronous follower prints the completed run. An asynchronous
+		// start instead returns the snapshot available at acceptance; never
+		// wait for an executor to assign an attempt or a scheduler ID.
+		if !*async {
+			return response.ExitCode
+		}
+		if response.RunID == "" {
+			printError("server accepted run without a run ID")
+			return 1
+		}
+		result, err := machineRun(paths, response.RunID)
+		if err != nil {
+			printErrorf("run %s was accepted, but its state could not be read: %v", response.RunID, err)
+			result.State = "unknown"
+			if code := printMachineJSON(struct {
+				machineRunResult
+				Message string `json:"message"`
+			}{result, err.Error()}); code != 0 {
+				return code
+			}
+			return 4
+		}
+		return printMachineJSON(result)
 	}
 	if !*quiet {
 		if response.Message != "" {
@@ -428,7 +454,7 @@ func retryElsewhereHint(paths state.ProjectPaths, runID string) string {
 
 // sendRunRequest sends the startup request, then follows the accepted run
 // through the same filesystem attachment path as wait.
-func sendRunRequest(client *serverinternal.Client, request serverinternal.Request, paths state.ProjectPaths, session *attachment.Session) (serverinternal.Response, error) {
+func sendRunRequest(client *serverinternal.Client, request serverinternal.Request, paths state.ProjectPaths, session *attachment.Session, jsonOutput bool) (serverinternal.Response, error) {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt)
 	defer signal.Stop(signals)
@@ -455,7 +481,7 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 	notice := response.Notice
 	outcome := waitTargetsControlled(
 		[]resolve.Run{{BaseDir: paths.BaseDir, ProjectName: paths.ProjectName, RunID: response.RunID}},
-		time.Time{}, false, false, request.Quiet, signals, detach, true, request.DisconnectAction, nil,
+		time.Time{}, false, jsonOutput, request.Quiet, signals, detach, true, request.DisconnectAction, nil,
 	)
 	if session != nil {
 		reason := "completed"
@@ -474,6 +500,15 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 	}
 	// The follower already printed the detach or cancellation outcome.
 	response.ExitCode = outcome.exitCode
+	if jsonOutput && (outcome.detached || outcome.interrupted) && (machineCLI == nil || !machineCLI.replied) {
+		result, err := machineRun(paths, response.RunID)
+		if err != nil {
+			return response, err
+		}
+		if code := printMachineJSON(result); code != 0 {
+			response.ExitCode = code
+		}
+	}
 	response.Message = ""
 	response.Notice = notice
 	return response, nil
@@ -548,28 +583,61 @@ func (printer *runProgressPrinter) print(response serverinternal.Response) {
 	_, _ = output.Write([]byte(message.String()))
 }
 
+type previewJob struct {
+	JobID          string  `json:"job_id"`
+	JobName        *string `json:"job_name"`
+	DependsOnRerun *string `json:"depends_on_rerun"`
+}
+
+type runPreview struct {
+	SchemaVersion       int          `json:"schema_version"`
+	DryRun              bool         `json:"dry_run"`
+	Project             string       `json:"project"`
+	RunName             *string      `json:"run_name"`
+	Note                *string      `json:"note"`
+	Revision            string       `json:"revision"`
+	Execute             []previewJob `json:"execute"`
+	Jobs                int          `json:"jobs"`
+	Carried             int          `json:"carried"`
+	SourceRunID         *string      `json:"source_run_id"`
+	UsedQueueWithSource bool         `json:"used_queue_with_source"`
+	OmittedSourceJobs   []string     `json:"omitted_source_jobs"`
+}
+
 // previewRun prints what a run of the project would execute, planned with
 // projectrun.Runner.PlanRun as the run itself is, without starting it. queue,
 // when set, is an explicitly supplied replacement queue; saved-run snapshots
 // are prepared by the shared planner without changing queue.json.
-func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun.PlanRequest, ifRevision, runName, note string) int {
+func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun.PlanRequest, ifRevision, runName, note string, jsonOutput bool) int {
 	planned, revision, err := projectRunner().PreviewRun(paths, queue, request, ifRevision)
 	if err != nil {
 		printError(err)
 		return 1
 	}
 	jobs := model.QueueToJobs(planned.Queue.Commands)
-	executed := 0
+	preview := runPreview{
+		SchemaVersion: machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
+		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
+		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
+	}
 	for _, job := range jobs {
 		if planned.Plan.Execute[job.ID] {
-			executed++
+			preview.Execute = append(preview.Execute, previewJob{job.ID, optionalString(job.Name), optionalString(planned.Plan.RerunDependencies[job.ID])})
 		}
 	}
-	fmt.Println(colorKeyValueMessage(fmt.Sprintf("dry run: run project=%s%s would execute %d of %d job(s), carrying %d result(s)", paths.ProjectName, strings.Join(optionalField(" run_name", runName), ""), executed, len(jobs), len(planned.Plan.CarriedResults)), green))
-	for _, job := range jobs {
-		if planned.Plan.Execute[job.ID] {
-			fmt.Printf("  execute job_id=%s%s%s\n", job.ID, strings.Join(optionalField(" job_name", job.Name), ""), strings.Join(optionalField(" depends_on_rerun", planned.Plan.RerunDependencies[job.ID]), ""))
+	if jsonOutput {
+		return printMachineJSON(preview)
+	}
+	fmt.Println(colorKeyValueMessage(fmt.Sprintf("dry run: run project=%s%s would execute %d of %d job(s), carrying %d result(s)", paths.ProjectName, strings.Join(optionalField(" run_name", runName), ""), len(preview.Execute), preview.Jobs, preview.Carried), green))
+	for _, job := range preview.Execute {
+		fmt.Printf("  execute job_id=%s", job.JobID)
+		if job.JobName != nil {
+			fmt.Printf(" job_name=%s", *job.JobName)
 		}
+		if job.DependsOnRerun != nil {
+			fmt.Printf(" depends_on_rerun=%s", *job.DependsOnRerun)
+		}
+		fmt.Println()
 	}
 	if note != "" {
 		fmt.Printf("  note: %s\n", note)

@@ -78,7 +78,7 @@ func assertPairPreviewOutcome(t *testing.T, r support.Result) {
 	if strings.Contains(r.Stderr, "panic:") || strings.Contains(r.Stderr, "fatal error:") || strings.Contains(r.Stderr, "internal error") {
 		t.Fatalf("internal failure: %s", r)
 	}
-	if r.Code != 1 {
+	if r.Code != support.PairUsageCode(r.Args) {
 		t.Fatalf("unexpected preview exit: %s", r)
 	}
 	for _, message := range []string{
@@ -165,10 +165,11 @@ func assertRunPreviewOrder(t *testing.T, f pairMutationFixture, state map[string
 	t.Helper()
 	a := pairRunInvoke(t, f, command, []pairFlag{pair.A, pair.B})
 	b := pairRunInvoke(t, f, command, []pairFlag{pair.B, pair.A})
-	if a.Code < 0 || a.Code > 1 {
-		t.Fatalf("unexpected preview code %d", a.Code)
+	if a.Code == 0 {
+		outcomes[0].Add(1)
+	} else {
+		outcomes[1].Add(1)
 	}
-	outcomes[a.Code].Add(1)
 	if a.Code != b.Code || a.Stdout != b.Stdout || a.Stderr != b.Stderr {
 		t.Fatalf("order-dependent preview:\n%s\n%s", a, b)
 	}

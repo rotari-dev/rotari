@@ -33,7 +33,7 @@ type FlagPair struct{ A, B PairFlag }
 // adapters are deferred explicitly rather than counted as passing tests.
 func PairAdapter(command string) string {
 	switch command {
-	case "show", "basedirs", "projects", "runs", "notifications", "jobs", "check", "info", "lineage":
+	case "show", "basedirs", "projects", "runs", "notifications", "jobs", "check", "info", "lineage", "status":
 		return "read"
 	case "config", "export":
 		return "file"
@@ -206,6 +206,23 @@ func PairInvoke(t *testing.T, e *Env, args ...string) Result {
 	return Result{Args: args, Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
 }
 
+func PairUsageCode(args []string) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "add", "run", "retry", "show", "wait", "lineage", "status":
+			for _, arg := range args[1:] {
+				if arg == "--" {
+					break
+				}
+				if arg == "--json" || arg == "--json=true" {
+					return 2
+				}
+			}
+		}
+	}
+	return 1
+}
+
 func AssertPairOutcome(t *testing.T, r Result) {
 	t.Helper()
 	if strings.Contains(r.Stderr, "panic:") || strings.Contains(r.Stderr, "fatal error:") || strings.Contains(r.Stderr, "internal error") {
@@ -216,7 +233,7 @@ func AssertPairOutcome(t *testing.T, r Result) {
 	}
 	// Recognize only diagnosed option incompatibility, not arbitrary exit 1.
 	text := r.Stderr
-	if r.Code != 1 || (!strings.Contains(text, "cannot be combined") && !strings.Contains(text, "requires --") && !strings.Contains(text, "filter the job table") &&
+	if r.Code != PairUsageCode(r.Args) || (!strings.Contains(text, "cannot be combined") && !strings.Contains(text, "requires --") && !strings.Contains(text, "filter the job table") &&
 		!strings.Contains(text, "--stream requires a job log") && !strings.Contains(text, "--filter-changed and --filter-new apply to the queue view")) {
 		t.Fatalf("unclassified failure (not a usage rejection): %s", r)
 	}

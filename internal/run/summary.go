@@ -25,7 +25,7 @@ func BuildRunSummary(runID, runName, startedAt string, jobs []model.JobSpec, fin
 			summary.ExitCode = 1
 		}
 	}
-	summary.Status = model.RunStatus(summary.ExitCode)
+	summary.Status = model.SummaryStatus(summary.Results, summary.ExitCode)
 	// A cancelled run keeps exit code 1, so callers that read only the exit
 	// code still see it fail; a run whose jobs all succeeded stays finished.
 	if cancelled && summary.ExitCode != 0 {

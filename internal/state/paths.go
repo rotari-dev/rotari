@@ -56,7 +56,7 @@ func SafeJoin(basePath, element string) (string, error) {
 func ValidatedStateFile(basePath, fileName string) (string, error) {
 	switch fileName {
 	case "commands.json", "summary.json", "context.json", RunClientStatusFileName, "output", StdoutFileName, StderrFileName, "scheduler_status.json", SchedulerEventsFileName,
-		"status.json", "status", "submitted_at", "finished_at", "command.json", "job.json",
+		"status.json", "status", "submitted_at", "finished_at", "command.json", "job.json", FinalResultFileName,
 		"pid", "cancelled", "name", "label":
 		return SafeJoin(basePath, fileName)
 	default:

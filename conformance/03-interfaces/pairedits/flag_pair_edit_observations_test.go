@@ -16,14 +16,14 @@ import (
 
 func pairReportedRevision(t *testing.T, command string, flags []pairFlag, r support.Result) string {
 	t.Helper()
-	if command != "import" || !pairHasFlag(flags, "json") {
+	if (command != "import" && command != "add") || !pairHasFlag(flags, "json") {
 		return revisionOf(t, r)
 	}
 	var plan struct {
 		Revision string `json:"revision"`
 	}
 	if err := json.Unmarshal([]byte(r.Stdout), &plan); err != nil || plan.Revision == "" {
-		t.Fatalf("import plan missing revision: %s", r)
+		t.Fatalf("%s receipt missing revision: %s", command, r)
 	}
 	return plan.Revision
 }
@@ -41,7 +41,7 @@ func pairNormalizeEdit(t *testing.T, f pairMutationFixture, r support.Result, af
 	ids := pairTreeIDs(t, after)
 	// A preview does not save its proposed IDs. Add reports its one job_id,
 	// and import reports a structured plan; both are externally observable.
-	for _, match := range regexp.MustCompile(`(?:job_id=|"id"\s*:\s*"|job ")([0-9a-f]{9})`).FindAllStringSubmatch(r.Stdout+r.Stderr, -1) {
+	for _, match := range regexp.MustCompile(`(?:job_id=|"(?:id|job_id)"\s*:\s*"|job ")([0-9a-f]{9})`).FindAllStringSubmatch(r.Stdout+r.Stderr, -1) {
 		ids = append(ids, match[1])
 	}
 	replacements := []string{}

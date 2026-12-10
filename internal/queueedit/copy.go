@@ -417,6 +417,9 @@ func narrowArrayCommand(command *model.QueuedCommand, taskIDs map[string]bool) {
 }
 
 func resultStatus(result model.JobResult) string {
+	if result.OutcomeUnknown {
+		return model.StatusUnknown
+	}
 	if result.ExitCode == 0 {
 		return "success"
 	}

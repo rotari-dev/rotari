@@ -60,6 +60,9 @@ func NewJobEvent(project, runID, runName string, job model.JobSpec, result model
 	if result.ExitCode != 0 {
 		status = "failed"
 	}
+	if result.OutcomeUnknown {
+		status = model.StatusUnknown
+	}
 	return Event{Kind: JobFinished, OccurredAt: occurredAt.UTC().Format(time.RFC3339Nano), Project: project, RunID: runID, RunName: runName, Job: &job, Result: &result, JobStatus: status}
 }
 
@@ -74,13 +77,7 @@ func (event *Event) SetDiagnosisOutdated(outdated bool) {
 
 func NewRunEvent(project string, summary model.RunSummary, occurredAt time.Time) Event {
 	event := Event{Kind: RunFinished, OccurredAt: occurredAt.UTC().Format(time.RFC3339Nano), Project: project, RunID: summary.RunID, RunName: summary.RunName, RunStatus: summary.Status, ExitCode: summary.ExitCode, StartedAt: summary.StartedAt, FinishedAt: summary.FinishedAt}
-	for _, result := range summary.Results {
-		if result.ExitCode == 0 {
-			event.Successes++
-		} else {
-			event.Failures++
-		}
-	}
+	event.Successes, event.Failures = model.CountRunResults(summary.Results)
 	return event
 }
 

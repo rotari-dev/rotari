@@ -181,7 +181,7 @@ func (filter Filter) hasAttributeConditions() bool {
 // earlier condition holds, so a job already excluded is never read. An
 // error reading them is returned, never taken as a non-match.
 func (filter Filter) Selects(selection string, job Job) (bool, error) {
-	if selection != "" && selection != "all" && !model.ResultSelectionMatches(selection, job.Finished, job.Result.ExitCode) {
+	if selection != "" && selection != "all" && (job.Result.OutcomeUnknown || !model.ResultSelectionMatches(selection, job.Finished, job.Result.ExitCode)) {
 		return false, nil
 	}
 	if (len(filter.ExitCodes) > 0 || len(filter.FailureKinds) > 0 || len(filter.FailureCauses) > 0) && !filter.matchesResult(job.Result, job.Finished) {
@@ -217,9 +217,7 @@ func (filter Filter) SelectsArray(selection string, tasks []Job) (bool, error) {
 	whole := Job{Finished: true}
 	for _, task := range tasks {
 		whole.Finished = whole.Finished && task.Finished
-		if whole.Result.ExitCode == 0 {
-			whole.Result.ExitCode = task.Result.ExitCode
-		}
+		whole.Result.IncludeTaskOutcome(task.Result)
 	}
 	// An empty filter reads nothing, so its Selects has no error.
 	if selected, _ := (Filter{}).Selects(selection, whole); !selected {
@@ -250,9 +248,13 @@ func (filter Filter) matchesResult(result model.JobResult, finished bool) bool {
 		return false
 	}
 	if len(filter.ExitCodes) > 0 {
+		code, known := result.KnownExitCode()
+		if !known {
+			return false
+		}
 		matched := false
 		for _, exitCode := range filter.ExitCodes {
-			if result.ExitCode == exitCode {
+			if code == exitCode {
 				matched = true
 				break
 			}

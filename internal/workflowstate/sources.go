@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -15,7 +15,6 @@ import (
 const (
 	submittedAtFileName = "submitted_at"
 	finishedAtFileName  = "finished_at"
-	wrapperStatusName   = "status.json"
 )
 
 // Reconcile matches a queue compiled from manifest to the source runs it was
@@ -79,15 +78,16 @@ func (sources Sources) Attempt(runID, jobID, attemptID string, command []string)
 	if info, err := os.Stat(attemptDir); err != nil || !info.IsDir() {
 		return model.JobResult{}, false, fmt.Errorf("attempt %q not found", attemptID)
 	}
-	if local, ok := state.LoadLocalJobResult(attemptDir, model.JobSpec{ID: jobID, Command: command}); ok {
-		local.AttemptID = attemptID
-		return local, true, nil
+	attempt := jobstatus.ReadAttempt(sources.Store, attemptDir)
+	spec := model.JobSpec{ID: jobID}
+	if attempt.Source == jobstatus.SourceStatus {
+		spec.Command = command
 	}
-	status, ok := executor.LoadWrapperStatus(sources.Store, filepath.Join(attemptDir, wrapperStatusName))
-	if !ok || (status.Phase != "finished" && status.Phase != "failed" && status.Phase != "cancelled") {
-		return model.JobResult{}, false, nil
+	if result, ok := attempt.Result(spec); ok {
+		result.AttemptID = attemptID
+		return result, true, nil
 	}
-	return model.JobResult{ID: jobID, AttemptID: attemptID, ExitCode: status.ExitCode, Error: status.Error, Hosts: status.Hosts}, true, nil
+	return model.JobResult{}, false, nil
 }
 
 // AttemptTimestamps returns when an attempt was submitted and finished.

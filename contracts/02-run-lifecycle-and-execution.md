@@ -1312,7 +1312,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
 - Polling executors also append to the attempt's `scheduler_events.jsonl`
   each change in a queue or accounting query's outcome (state, `missing`, or
   the error with the command's output) and, last, where the result came from
-  (`wrapper`, `accounting`, or `unavailable`). Repeated outcomes add no line,
+  (`wrapper`, `accounting`, `queue`, or `unavailable`). Repeated outcomes add no line,
   and the file stops growing at 256 KiB. It is evidence for diagnosing
   scheduler problems; no reader derives job state from it. Covered by
   `TestSchedulerEventsRecordQueueOutageAndRecovery` and
@@ -1334,8 +1334,11 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   and the like) is a result. A state such as `RUNNING`, `PENDING`, or
   `REQUEUED`, which sacct reports when squeue cannot show the job, for example
   because slurmctld is overloaded, is recorded in `scheduler_status.json` and
-  waiting continues. The accounting wait after which a job without a queue
-  entry, accounting result, or wrapper status fails starts again whenever the
+  waiting continues. If all three sources fail to establish the outcome of
+  a Slurm attempt, it finishes tracking as `unknown`, does not count as a
+  confirmed job failure, and is not automatically retried. The accounting
+  wait for a job without a queue entry, accounting result, or wrapper
+  status starts again whenever the
   queue or accounting shows the job, so it never carries over from an earlier
   query failure, and it starts and ends only on polls where the queue
   answers that it no longer holds the job (DUR-11): a failed queue query

@@ -41,6 +41,27 @@ func TestFilterMatchesCommandPattern(t *testing.T) {
 	}
 }
 
+func TestUnknownOutcomeIsNotSelectedAsAProvenFailure(t *testing.T) {
+	unknown := Job{Finished: true, Result: model.JobResult{ExitCode: 1, OutcomeUnknown: true}}
+	success := Job{Finished: true}
+	for _, f := range []struct {
+		selection string
+		filter    Filter
+	}{
+		{"failed", Filter{}},
+		{"failed,unfinished", Filter{}},
+		{"", Filter{ExitCodes: []int{1}}},
+		{"", Filter{FailureKinds: []string{"error"}}},
+	} {
+		if selected, err := f.filter.Selects(f.selection, unknown); err != nil || selected {
+			t.Errorf("selected unknown job by %q %+v: %v", f.selection, f.filter, err)
+		}
+		if selected, err := f.filter.SelectsArray(f.selection, []Job{success, unknown}); err != nil || selected {
+			t.Errorf("selected unknown array by %q %+v: %v", f.selection, f.filter, err)
+		}
+	}
+}
+
 func TestFilterMatchesExitCodesAndFailureKinds(t *testing.T) {
 	filter := Filter{ExitCodes: []int{124}, FailureKinds: []string{"timeout"}}
 	if !filter.matchesResult(model.JobResult{ExitCode: 124, Error: "timed out after 1s"}, true) {

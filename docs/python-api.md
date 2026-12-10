@@ -57,6 +57,7 @@ Add a command to a queue.
 | `array_concurrency` | `str` | run at most N tasks of the array at once, on every executor; requires --array |
 | `matrix` | `Sequence[str]` | expand a command into jobs from KEY=VALUE[,VALUE...] dimensions; may be repeated |
 | `matrix_exclude` | `Sequence[str]` | exclude matrix combinations matching KEY=VALUE[,KEY=VALUE...]; requires --matrix and may be repeated |
+| `json` | `bool` | print allocated job IDs or the dry-run preview as JSON |
 | `quiet` | `bool` | suppress success output |
 | `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
 | `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
@@ -91,6 +92,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `matrix` | `str` | only execute jobs of this matrix, named by its base job name, narrowed by any result filter; others carry forward their previous result |
 | `partial_array` | `bool` | with a result filter, select array jobs per task instead of all-or-nothing (default true); pass =false to re-execute the whole array when any task matches |
 | `async_` | `bool` | return after starting the run |
+| `json` | `bool` | print the run ID and attempt states, or the dry-run plan, as JSON |
 | `disconnect_action` | `str` | when the client is killed or its terminal closes, detach or cancel (default detach); Ctrl-D or the end of terminal input always detaches (choices: detach, cancel) |
 | `quiet` | `bool` | suppress progress and completion output |
 | `executor` | `str` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |
@@ -170,6 +172,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `matrix` | `str` | only retry jobs of this matrix, named by its base job name |
 | `partial_array` | `bool` | with a result filter, select array jobs per task instead of all-or-nothing (default true); pass =false to re-execute the whole array when any task matches |
 | `async_` | `bool` | return after starting the run |
+| `json` | `bool` | print the run ID and attempt states, or the dry-run plan, as JSON |
 | `disconnect_action` | `str` | when the client is killed or its terminal closes, detach or cancel (default detach); Ctrl-D or the end of terminal input always detaches (choices: detach, cancel) |
 | `quiet` | `bool` | suppress progress and completion output |
 | `executor` | `str` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |

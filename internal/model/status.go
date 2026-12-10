@@ -11,6 +11,7 @@ const (
 	StatusFailed     = "failed"
 	StatusCancelled  = "cancelled"
 	StatusUnfinished = "unfinished"
+	StatusUnknown    = "unknown"
 	// StatusResubmitted names an attempt that a resubmit request stopped:
 	// its job ran again in the same run, so the attempt is history only.
 	StatusResubmitted = "resubmitted"
@@ -58,6 +59,8 @@ func ResultStatus(result JobResult, finished bool) string {
 	switch {
 	case !finished:
 		return StatusUnfinished
+	case result.OutcomeUnknown:
+		return StatusUnknown
 	case result.ExitCode == 0:
 		return StatusSuccess
 	case IsCancelledError(result.Error):
@@ -94,6 +97,8 @@ func MarkResult(id string, result JobResult, finished bool, status string) (JobR
 	}
 	result.ClearDiagnosis()
 	result.Accepted = false
+	result.OutcomeUnknown = false
+	result.SubmissionFailure = ""
 	switch status {
 	case StatusSuccess:
 		result.ExitCode = 0

@@ -28,6 +28,7 @@ Commands:
   show           show details for a project, run, job, or attempt
   note           add a note to a run or to one job attempt: why it was made or what its result showed
   stickies       list the sticky notes put on Web UI pages, read-only
+  status         list every recorded run in this state directory, without modifying state
   lineage        list runs, summarize one run, or compare two runs
   jobs           list running and recently finished jobs across known state directories
   wait           wait for a run by project, run name, or run ID

@@ -3,6 +3,8 @@ package run
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 type testExecutor struct {
@@ -361,12 +364,46 @@ func TestDispatcherHandlesSubmissionAndCancellation(t *testing.T) {
 			return model.JobResult{ID: job.ID, ExitCode: 130, Error: "cancelled"}
 		},
 	}
+
 	dispatcher := NewDispatcher("/runs/run-1", model.Queue{}, DispatchOptions{
 		BatchMaxActive: 2, ResolveExecutor: func(string) (executor.JobExecutor, bool) { return failing, true }, Callbacks: callbacks,
 	}, nil)
 	byID := dispatchAll(t, dispatcher, []model.JobSpec{{ID: "failed-submit", Executor: "slurm"}, {ID: "cancelled", Executor: "slurm"}})
 	if byID["failed-submit"].Error != "submit failed" || byID["cancelled"].Error != "cancelled" {
 		t.Fatalf("results = %#v", byID)
+	}
+}
+
+func TestSlurmSubmissionClassification(t *testing.T) {
+	for _, tt := range []struct{ name, script, kind string }{
+		{"missing tool", "", "unavailable"},
+		{"permanent rejection", "echo 'Invalid partition' >&2; exit 1", "rejected"},
+		{"empty ID", "exit 0", "ambiguous"},
+		{"unparseable receipt", "echo 'submission may have succeeded'", "ambiguous"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			bin := t.TempDir()
+			t.Setenv("PATH", bin)
+			if tt.script != "" {
+				if err := os.WriteFile(filepath.Join(bin, "sbatch"), []byte("#!/bin/sh\n"+tt.script), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			slurm := executor.NewSlurm(state.Store{DirectoryMode: 0o700, ScriptMode: 0o700, FileMode: 0o600}, t.Logf)
+			dispatcher := NewDispatcher(t.TempDir(), model.Queue{}, DispatchOptions{
+				BatchMaxActive: 1, ResolveExecutor: func(string) (executor.JobExecutor, bool) { return slurm, true }, Callbacks: testCallbacks(),
+			}, nil)
+			jobs := []model.JobSpec{{ID: "plain", Executor: "slurm", Command: []string{"true"}}}
+			for i := 1; i <= 2; i++ {
+				jobs = append(jobs, model.JobSpec{ID: fmt.Sprintf("array-%d", i), Executor: "slurm", Command: []string{"true"},
+					ArrayGroup: "array", ArrayTaskID: intPointer(i), ArrayFirst: 1, ArrayLast: 2})
+			}
+			for _, result := range dispatchAll(t, dispatcher, jobs) {
+				if _, ok := result.KnownExitCode(); ok || result.SubmissionFailure != tt.kind {
+					t.Errorf("result = %+v, want %s without a job exit", result, tt.kind)
+				}
+			}
+		})
 	}
 }
 

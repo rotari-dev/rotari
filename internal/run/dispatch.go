@@ -373,7 +373,7 @@ func (dispatcher *Dispatcher) runLocal(selected *lane, job model.JobSpec, submit
 	handle, err := selected.executor.Submit(dispatcher.runDir, job, nil)
 	submitted()
 	if err != nil {
-		result = model.JobResult{ID: job.ID, Command: job.Command, ExitCode: 1, Error: err.Error()}
+		result = executor.SubmissionResult(job, err)
 	} else {
 		dispatcher.afterSubmit(selected, job)
 		result = selected.executor.Wait(dispatcher.runDir, handle)
@@ -490,7 +490,7 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 	if err != nil {
 		for _, job := range tasks {
 			selected.removeNative(job)
-			done(model.JobResult{ID: job.ID, AttemptID: job.AttemptID, Command: job.Command, ExitCode: 1, Error: err.Error()})
+			done(executor.SubmissionResult(job, err))
 		}
 		return
 	}
@@ -526,7 +526,7 @@ func (dispatcher *Dispatcher) submitAndWait(selected *lane, job model.JobSpec, s
 	handle, err := selected.executor.Submit(dispatcher.runDir, job, dispatcher.jobOptions(selected, job))
 	submitted()
 	if err != nil {
-		return model.JobResult{ID: job.ID, Command: job.Command, ExitCode: 1, Error: err.Error()}
+		return executor.SubmissionResult(job, err)
 	}
 	dispatcher.afterSubmit(selected, job)
 	return selected.executor.Wait(dispatcher.runDir, handle)

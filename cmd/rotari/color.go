@@ -19,7 +19,7 @@ const (
 var terminalCheck = isTerminal
 
 func colorText(text, color string, file *os.File) string {
-	if file == nil || !terminalCheck(file) {
+	if file == nil || machineCLI != nil || !terminalCheck(file) {
 		return text
 	}
 	return color + text + ansiReset
@@ -67,12 +67,16 @@ func colorLabeledDetails(details string, failed bool) string {
 
 // printError writes a red-colored error line to stderr.
 func printError(a ...any) {
-	fmt.Fprintln(os.Stderr, redError(fmt.Sprint(a...)))
+	message := fmt.Sprint(a...)
+	if machineCLI != nil {
+		machineCLI.message = message
+	}
+	fmt.Fprintln(os.Stderr, redError(message))
 }
 
 // printErrorf formats and writes a red-colored error line to stderr.
 func printErrorf(format string, a ...any) {
-	fmt.Fprintln(os.Stderr, redError(fmt.Sprintf(format, a...)))
+	printError(fmt.Sprintf(format, a...))
 }
 
 // printWarningf formats and writes a yellow warning line to stderr.

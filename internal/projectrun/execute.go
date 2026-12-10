@@ -267,10 +267,10 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 			}
 		},
 		FinalResult: func(job model.JobSpec, result model.JobResult) model.JobResult {
-			if result.ExitCode != 0 && runner.WasExplicitlyCancelled(runDir, job.ID, result) {
+			if result.ExitCode != 0 && !result.OutcomeUnknown && runner.WasExplicitlyCancelled(runDir, job.ID, result) {
 				result.Error = model.CancelledError(result.Error)
 			}
-			if runner.Diagnose != nil {
+			if runner.Diagnose != nil && !result.OutcomeUnknown {
 				result = runner.Diagnose(runDir, result)
 			}
 			if jobDir, err := state.LatestAttemptJobDir(runDir, job.ID); err == nil {

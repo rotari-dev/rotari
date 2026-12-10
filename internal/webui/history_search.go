@@ -371,8 +371,9 @@ func historySearchJobRecord(base webprojection.HistorySearchRecord, job webproje
 	}
 	var exitCode *int
 	if job.Result != nil {
-		value := job.Result.ExitCode
-		exitCode = &value
+		if code, known := job.Result.KnownExitCode(); known {
+			exitCode = &code
+		}
 	}
 	timestamp := job.FinishedAt
 	if timestamp == "" {

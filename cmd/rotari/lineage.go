@@ -27,7 +27,7 @@ func cmdLineage(args []string) int {
 	projectName := cliString(fs, "project-name", "")
 	jsonOutput := cliBool(fs, "json", false)
 	if err := cliParse(fs, args); err != nil {
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if len(fs.Args()) == 0 {
 		baseDir, _, err := state.ResolveBaseDir(*basedir)
@@ -55,11 +55,8 @@ func cmdLineage(args []string) int {
 			case 1:
 				project = projects[0]
 			default:
-				fmt.Fprintf(os.Stderr, "multiple projects found in %s; choose one with --project-name:\n", baseDir)
-				for _, candidate := range projects {
-					fmt.Fprintf(os.Stderr, "  %s\n", candidate)
-				}
-				return 1
+				printErrorf("multiple projects found in %s; choose one with --project-name:\n  %s", baseDir, strings.Join(projects, "\n  "))
+				return usageCode(*jsonOutput)
 			}
 		}
 		paths, err := state.ResolveProjectPaths(baseDir, project)
@@ -314,7 +311,15 @@ func showLineage(paths state.ProjectPaths, runIDs []string, jsonOutput bool) int
 				return 1
 			}
 			if jsonOutput {
-				return encodeJSON(summary, "run summary")
+				run, err := machineRun(paths, resolvedIDs[0])
+				if err != nil {
+					printError(err)
+					return 1
+				}
+				return encodeJSON(struct {
+					runlineage.RunSummary
+					machineRunResult
+				}{summary, run}, "run summary")
 			}
 			writeRunSummary(os.Stdout, paths, summary)
 			return 0
@@ -341,14 +346,20 @@ func showLineage(paths state.ProjectPaths, runIDs []string, jsonOutput bool) int
 			}
 			grid := runlineage.CompareGrid(runs)
 			if jsonOutput {
-				return encodeJSON(grid, "comparison grid")
+				return encodeJSON(struct {
+					SchemaVersion int `json:"schema_version"`
+					runlineage.GridResult
+				}{machineSchemaVersion, grid}, "comparison grid")
 			}
 			writeRunGrid(os.Stdout, paths, grid)
 			return 0
 		}
 		result := runlineage.Compare(from, to)
 		if jsonOutput {
-			return encodeJSON(result, "comparison")
+			return encodeJSON(struct {
+				SchemaVersion int `json:"schema_version"`
+				runlineage.Result
+			}{machineSchemaVersion, result}, "comparison")
 		}
 		writeRunDiff(os.Stdout, paths, result, false)
 		return 0
@@ -377,7 +388,22 @@ func showLineage(paths state.ProjectPaths, runIDs []string, jsonOutput bool) int
 	}
 	entries := runlineage.Lineage(runs)
 	if jsonOutput {
-		return encodeJSON(entries, "lineage")
+		// The lineage list predates schema_version and is a top-level array.
+		type entry struct {
+			SchemaVersion int    `json:"schema_version"`
+			State         string `json:"state"`
+			runlineage.LineageEntry
+		}
+		rows := make([]entry, 0, len(entries))
+		for _, item := range entries {
+			label, err := runview.RunLifecycleLabel(paths, item.Run.ID)
+			if err != nil {
+				printError(err)
+				return 1
+			}
+			rows = append(rows, entry{machineSchemaVersion, machineState(label), item})
+		}
+		return encodeJSON(rows, "lineage")
 	}
 	writeShowTargetHeaderWithMode(os.Stdout, paths, "lineage")
 	fmt.Println("\n" + cyan("Runs (oldest first):"))

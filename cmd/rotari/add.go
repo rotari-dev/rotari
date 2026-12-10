@@ -1,14 +1,17 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -57,38 +60,45 @@ func cmdAdd(args []string) int {
 	var matrixExclusionValues stringSliceFlag
 	cliValue(fs, &matrixExclusionValues, "matrix-exclude")
 	quiet := cliBool(fs, "quiet", false)
+	jsonOutput := cliBool(fs, "json", false)
 	guard := cliGuardFlags(fs)
+	if machineCLI != nil {
+		fs.SetOutput(io.Discard)
+	}
 	if err := parseLeadingFlags(fs, args); err != nil {
-		return 1
+		if machineCLI != nil && machineCLI.message == "" && !errors.Is(err, flag.ErrHelp) {
+			printError(cliFlagError(err.Error()))
+		}
+		return usageCode(*jsonOutput)
 	}
 	left := fs.Args()
 	if len(left) < 1 {
 		printError("usage: " + cliUsage("add"))
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	var array *model.ArraySpec
 	if *arrayRange != "" {
 		parsed, parseErr := model.ParseArrayRange(*arrayRange)
 		if parseErr != nil {
 			printErrorf("invalid --array: %v", parseErr)
-			return 1
+			return usageCode(*jsonOutput)
 		}
 		array = &parsed
 	}
 	if cliOptionSet(fs, "array-concurrency") {
 		if *arrayConcurrency < 1 {
 			printError("invalid --array-concurrency: must be 1 or more")
-			return 1
+			return usageCode(*jsonOutput)
 		}
 		if array == nil {
 			printError("--array-concurrency requires --array")
-			return 1
+			return usageCode(*jsonOutput)
 		}
 	}
 	matrix, err := parseAddMatrix(matrixValues, matrixExclusionValues)
 	if err != nil {
 		printError(err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	baseDir, _, err := state.ResolveBaseDir(*basedir)
 	if err != nil {
@@ -98,45 +108,45 @@ func cmdAdd(args []string) int {
 	queueName, err := state.ResolveProjectName(baseDir, *queueNameOption)
 	if err != nil {
 		printError(err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if !resolve.ProjectExists(baseDir, queueName) {
 		if err := model.ValidateReservedName("project", queueName); err != nil {
 			printError(err)
-			return 1
+			return usageCode(*jsonOutput)
 		}
 	}
 	if err := model.ValidateEnvironment(environment); err != nil {
 		printErrorf("invalid --env: %v", err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *logMode != model.LogModeMerge && *logMode != model.LogModeSeparate {
 		printError("invalid --log-mode: want merge or separate")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *openMode != model.OpenModeAppend && *openMode != model.OpenModeTruncate {
 		printError("invalid --open-mode: want append or truncate")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if err := validateOutputPaths(outputPaths, errorPaths); err != nil {
 		printError(err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if err := model.ValidateArtifacts(artifacts); err != nil {
 		printErrorf("invalid --artifact: %v", err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *timeout != "" {
 		if _, err := model.ParseTimeout(*timeout); err != nil {
 			printErrorf("invalid --timeout: %v", err)
-			return 1
+			return usageCode(*jsonOutput)
 		}
 	}
 	var jobRetry *int
 	if cliOptionSet(fs, "retry") {
 		if *retry < 0 {
 			printError("invalid --retry: must be 0 or more")
-			return 1
+			return usageCode(*jsonOutput)
 		}
 		jobRetry = retry
 	}
@@ -146,7 +156,7 @@ func cmdAdd(args []string) int {
 	}
 	if err != nil {
 		printError(err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	commands := expandMatrixCommands(left, addCommandOptions{
 		executor: *executor, executorOptions: executorOptions, environment: environment,
@@ -177,13 +187,76 @@ func cmdAdd(args []string) int {
 	}
 	editor := guard.editor()
 	editor.Warn = func(message string) { printWarningf("%s", message) }
-	message, err := editor.Add(baseDir, queueName, commands, array)
+	added, err := editor.Add(baseDir, queueName, commands, array)
 	if err != nil {
 		printError(err)
+		var invalid queueops.AddInputError
+		if errors.As(err, &invalid) {
+			return usageCode(*jsonOutput)
+		}
 		return 1
 	}
-	guard.printResult(message, *quiet)
+	if *jsonOutput {
+		result := machineAddedJobs(queueName, *jobName, added)
+		result.DryRun = *guard.dryRun
+		result.Revision = guard.outcome.NewRevision
+		if result.DryRun {
+			result.Revision = guard.outcome.Revision
+		}
+		return printMachineJSON(result)
+	}
+	guard.printResult(addedMessage(queueName, added), *quiet)
 	return 0
+}
+
+func addedMessage(project string, commands []model.QueuedCommand) string {
+	message := fmt.Sprintf("added project=%s jobs=%d", project, len(commands))
+	if len(commands) == 1 {
+		message = fmt.Sprintf("added project=%s job_id=%s", project, commands[0].ID)
+		if commands[0].Name != "" {
+			message += fmt.Sprintf(" job_name=%s", commands[0].Name)
+		}
+	}
+	return fmt.Sprintf("%s command=%v", message, commands[0].Command)
+}
+
+type machineAddResult struct {
+	SchemaVersion int               `json:"schema_version"`
+	Project       string            `json:"project"`
+	JobName       *string           `json:"job_name"`
+	Command       []string          `json:"command"`
+	JobID         *string           `json:"job_id"`
+	JobIDs        []string          `json:"job_ids"`
+	MatrixGroupID *string           `json:"matrix_group_id"`
+	Jobs          []machineAddedJob `json:"jobs"`
+	DryRun        bool              `json:"dry_run"`
+	Revision      string            `json:"revision"`
+}
+
+type machineAddedJob struct {
+	JobID       string  `json:"job_id"`
+	JobName     *string `json:"job_name"`
+	ArrayGroup  *string `json:"array_group"`
+	ArrayTaskID *int    `json:"array_task_id"`
+}
+
+// JobIDs names the queued commands; Jobs names their executable leaves,
+// which differ for arrays. Both come from this edit, not a second queue read.
+func machineAddedJobs(project, name string, added []model.QueuedCommand) machineAddResult {
+	reply := machineAddResult{SchemaVersion: machineSchemaVersion, Project: project, JobName: optionalString(name), Command: added[0].Command}
+	if len(added) == 1 {
+		reply.JobID = &added[0].ID
+	}
+	if added[0].Matrix != nil {
+		reply.MatrixGroupID = &added[0].Matrix.GroupID
+	}
+	for _, command := range added {
+		reply.JobIDs = append(reply.JobIDs, command.ID)
+	}
+	for _, job := range model.QueueToJobs(added) {
+		reply.Jobs = append(reply.Jobs, machineAddedJob{job.ID, optionalString(job.Name), optionalString(job.ArrayGroup), job.ArrayTaskID})
+	}
+	return reply
 }
 
 func validateOutputPaths(outputPaths, errorPaths []string) error {

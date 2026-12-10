@@ -70,7 +70,11 @@ func TestWaitProgressModes(t *testing.T) {
 				stdout = output
 				return result
 			})
-			if code != 1 {
+			wantCode := 1
+			if strings.Contains(mode, "json") {
+				wantCode = 4
+			}
+			if code != wantCode {
 				t.Fatalf("exit = %d, stdout = %s, stderr = %s", code, stdout, stderr)
 			}
 			if mode == "finished" {
@@ -104,9 +108,14 @@ func TestWaitProgressModes(t *testing.T) {
 				if string(stdout) != "=== Run attached ===\nPress Ctrl-D to stop waiting; Ctrl-C to cancel the run.\n" {
 					t.Fatalf("wait without a journal should only mark the attachment: %s", stdout)
 				}
-			default:
-				if len(stdout) != 0 {
-					t.Fatalf("unexpected progress: %s", stdout)
+			case "json", "quiet-json":
+				var reply struct {
+					State   string `json:"state"`
+					RunID   string `json:"run_id"`
+					Message string `json:"message"`
+				}
+				if err := json.Unmarshal(stdout, &reply); err != nil || reply.State != "unknown" || reply.RunID != "run-1" || !strings.Contains(reply.Message, "timed out") {
+					t.Fatalf("wait JSON after timeout = %s: %v", stdout, err)
 				}
 			}
 		})

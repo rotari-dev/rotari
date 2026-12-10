@@ -2030,6 +2030,39 @@ CLI_SCHEMA: dict[str, Any] = {
             "name": "stickies",
         },
         {
+            "description": "list every recorded run in this state directory, "
+            "without modifying state",
+            "flags": [
+                {
+                    "command_line_only": True,
+                    "description": "config file to use",
+                    "name": "config",
+                    "value_name": "FILE",
+                },
+                {
+                    "description": "state directory",
+                    "environment": "ROTARI_BASEDIR",
+                    "name": "basedir",
+                    "short": "b",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "project name",
+                    "environment": "ROTARI_PROJECT_NAME",
+                    "name": "project-name",
+                    "short": "p",
+                    "value_name": "NAME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "print machine-readable run and attempt states",
+                    "name": "json",
+                },
+            ],
+            "name": "status",
+            "positional": "[PROJECT]",
+        },
+        {
             "description": "list runs, summarize one run, or compare two runs",
             "flags": [
                 {
@@ -2522,6 +2555,12 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "KEY=VALUE[,KEY=VALUE...]",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "print allocated job IDs or the dry-run "
+                    "preview as JSON",
+                    "name": "json",
+                },
+                {
                     "description": "suppress success output",
                     "environment": "ROTARI_ADD_QUIET",
                     "name": "quiet",
@@ -2968,6 +3007,12 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "return after starting the run",
                     "environment": "ROTARI_RUN_ASYNC",
                     "name": "async",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "print the run ID and attempt states, or the "
+                    "dry-run plan, as JSON",
+                    "name": "json",
                 },
                 {
                     "description": "when the client is killed or its terminal "
@@ -3469,6 +3514,12 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "return after starting the run",
                     "environment": "ROTARI_RUN_ASYNC",
                     "name": "async",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "print the run ID and attempt states, or the "
+                    "dry-run plan, as JSON",
+                    "name": "json",
                 },
                 {
                     "description": "when the client is killed or its terminal "

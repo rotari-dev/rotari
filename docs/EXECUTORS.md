@@ -123,11 +123,13 @@ and spaces its `squeue`, `qstat`, `bjobs`, and accounting queries at least
 When those queries fail, as when the controller does not respond or its
 configuration file cannot be read, rotari backs off (up to 30 seconds
 between queries) and keeps waiting; it never fails a job because the
-scheduler could not be asked. A job fails as "accounting result and wrapper
-status are unavailable" only when the queue has said for 60 seconds that it
-no longer holds the job and neither scheduler accounting nor the job's own
-status file gives a result. The attempt's `scheduler_events.jsonl` records
-each query error and where the result came from.
+scheduler could not be asked. When the queue no longer holds a Slurm job
+and neither accounting nor the wrapper can establish its outcome after the
+60-second accounting wait, rotari records `unknown`, not `failed`. It does
+not automatically retry that attempt. A terminal state actually observed by
+`squeue` can establish the outcome without establishing a process exit code.
+The attempt's `scheduler_events.jsonl` records each query error and where
+the result came from.
 
 A native scheduler array (Slurm, PBS, LSF) does not count against
 `--batch-concurrency`: the scheduler starts its tasks as resources allow. To

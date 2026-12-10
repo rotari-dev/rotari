@@ -170,18 +170,18 @@ func submitSlurmJobWithPolicies(store state.Store, logf func(string, ...any), ru
 		return runSlurmCommand("sbatch", args...)
 	})
 	if err != nil {
-		return slurmJobMetadata{}, fmt.Errorf("sbatch: %w: %s", err, strings.TrimSpace(string(output)))
+		return slurmJobMetadata{}, sbatchFailure("sbatch", err, output)
 	}
-	slurmJobID := strings.TrimSpace(strings.SplitN(string(output), ";", 2)[0])
-	if slurmJobID == "" {
-		return slurmJobMetadata{}, errors.New("sbatch returned an empty job id")
+	slurmJobID, err := slurmSubmissionID(output)
+	if err != nil {
+		return slurmJobMetadata{}, err
 	}
 	metadata := slurmJobMetadata{
 		Executor: "slurm", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command,
 		SlurmJobID: slurmJobID, SubmittedAt: nowRFC3339(),
 	}
 	if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), metadata); err != nil {
-		return slurmJobMetadata{}, err
+		return slurmJobMetadata{}, &slurmSubmissionError{cause: err, kind: model.SubmissionAmbiguous, jobID: slurmJobID}
 	}
 	logf("[%s] submit job=%s slurm_job_id=%s command=%s\n", metadata.SubmittedAt, job.ID, slurmJobID, strings.Join(job.Command, " "))
 	return metadata, nil
@@ -244,11 +244,11 @@ func submitSlurmArrayWithPolicies(store state.Store, logf func(string, ...any), 
 		return runSlurmCommand("sbatch", args...)
 	})
 	if err != nil {
-		return nil, fmt.Errorf("sbatch array: %w: %s", err, strings.TrimSpace(string(output)))
+		return nil, sbatchFailure("sbatch array", err, output)
 	}
-	masterID := strings.TrimSpace(strings.SplitN(string(output), ";", 2)[0])
-	if masterID == "" {
-		return nil, errors.New("sbatch returned an empty array job id")
+	masterID, err := slurmSubmissionID(output)
+	if err != nil {
+		return nil, err
 	}
 	handles := make([]JobHandle, 0, len(jobs))
 	for _, job := range jobs {
@@ -260,11 +260,20 @@ func submitSlurmArrayWithPolicies(store state.Store, logf func(string, ...any), 
 			return nil, err
 		}
 		if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), metadata); err != nil {
-			return nil, err
+			return nil, &slurmSubmissionError{cause: err, kind: model.SubmissionAmbiguous, jobID: masterID, array: true}
 		}
 		handles = append(handles, JobHandle{Job: job, Native: nativeID})
 	}
 	return handles, nil
+}
+
+func slurmSubmissionID(output []byte) (string, error) {
+	raw := strings.TrimSpace(string(output))
+	id, _, _ := strings.Cut(raw, ";")
+	if n, err := strconv.ParseUint(id, 10, 64); err != nil || n == 0 {
+		return "", &slurmSubmissionError{cause: fmt.Errorf("sbatch returned no valid job id: %q", limitSchedulerEventText(raw)), kind: model.SubmissionAmbiguous}
+	}
+	return id, nil
 }
 
 func slurmArrayOption(jobs []model.JobSpec, first, last int) string {
@@ -312,11 +321,12 @@ func waitSlurmJob(store state.Store, runDir string, job slurmJobMetadata) model.
 		return model.JobResult{ID: job.JobID, Command: job.Command, ExitCode: 1, Error: err.Error()}
 	}
 	return waitForSchedulerResult(store, jobDir, job.JobID, job.Command, schedulerPollingPolicy{
+		SlurmJobID:     job.SlurmJobID,
 		AccountingWait: slurmAccountingWait, PollInterval: slurmPollInterval,
 		UnavailableError: "Slurm accounting result and wrapper status are unavailable",
 		JobState: func() schedulerQuery {
 			state, err := slurmJobState(job.SlurmJobID)
-			return schedulerQuery{State: state, Err: err}
+			return schedulerQuery{State: state, Err: err, Terminal: slurmTerminalStates[strings.ToUpper(state)]}
 		},
 		Accounting: func() schedulerAccounting {
 			exitCode, state, ok, err := slurmAccounting(job.SlurmJobID)
@@ -393,6 +403,12 @@ func parseSlurmAccounting(output []byte) (int, string, bool, error) {
 			exitCode = 1
 		}
 		return exitCode, strings.ToLower(state), true, nil
+	}
+	if err := scanner.Err(); err != nil {
+		return 0, "", false, err
+	}
+	if text := strings.TrimSpace(string(output)); text != "" {
+		return 0, "", false, fmt.Errorf("unrecognized sacct record: %s", limitSchedulerEventText(text))
 	}
 	return 0, "", false, nil
 }

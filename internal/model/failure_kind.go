@@ -35,7 +35,7 @@ func FailureKindValues() []string {
 // those its saved diagnoses' rules imply, such as oom for a memory rule that
 // matched only the log; error when no other applies; none for a success.
 func FailureKinds(result JobResult) []string {
-	if result.ExitCode == 0 {
+	if result.ExitCode == 0 || result.OutcomeUnknown {
 		return nil
 	}
 	found := map[string]bool{}

@@ -14,6 +14,60 @@ Choose a command by what you want to see:
 | Find objects in a list | `jobs`, `runs`, `projects`, `basedirs` |
 | Inspect a selected object | `show` |
 | Trace execution history or compare runs | `lineage` |
+| Read all runs in this state directory, including old and interrupted runs | `status --json` |
+
+### Using rotari from a script
+
+Read identifiers from stdout, not from progress or diagnostic messages:
+
+```sh
+set -e
+added=$(rotari add -p experiment --json --job-name pilot -- ./submit.sh)
+job_id=$(printf '%s\n' "$added" | jq -er 'select(.schema_version == 1) | .job_id')
+started=$(rotari run -p experiment --async --json)
+run_id=$(printf '%s\n' "$started" | jq -er 'select(.schema_version == 1) | .run_id')
+code=0
+rotari wait "$run_id" --json > outcome.json || code=$?
+rotari show -r "$run_id" -j "$job_id" --json
+```
+
+`--async` acknowledges the **run**, not submission to Slurm. Read
+`attempts[].slurm_job_id` from the receipt when available, or read
+`jobs[].slurm_job_id` from `show --json` later. IDs are strings so that an
+array task ID such as `"19792249_2"` survives unchanged. `null` means no
+ID was recorded; it does not prove that the job failed or stopped.
+
+On a Slurm attempt, `evidence.squeue` and `evidence.sacct` record the last
+observation from each command. `null` means not queried; `{"state":"missing"}`
+means an empty answer; `{"state":"unavailable","error":"..."}` means the
+command failed. `evidence.wrapper_exit` is null until a wrapper exit is known.
+Use `attempts[].exit_code` for an individual job and `cli_exit_code` for the
+completed run's client outcome; the legacy summary's `exit_code` is not a
+substitute for either. A failed submission includes `failure_stage: "submit"`,
+`submission_failure`, and the scheduler's diagnostic in `message`.
+
+Use the versioned `state` field for decisions. Its values are `queued`,
+`running`, `succeeded`, `failed`, `cancelled`, and `unknown`. Existing
+`status` and `lifecycle` fields retain their more detailed meanings. The
+`run --json` and `wait --json` process exit codes are distinct from the
+job's own exit code:
+
+| Code | Action |
+| --- | --- |
+| 0 | Run accepted (async), or completed successfully. |
+| 1 | Inspect the confirmed failure or cancellation. |
+| 2 | Fix the invocation before trying again. |
+| 3 | Resolve the temporary submission problem (for example a missing `sbatch`), then retry the affected jobs. |
+| 4 | The outcome could not be established. Check the recorded evidence or scheduler before resubmitting. |
+
+`status --json` lists the runs of all projects in the resolved basedir
+without attaching, querying a scheduler, or removing stale locks. Each row
+has the run ID, attempts, timestamps, notes, and recorded source revisions.
+Reading a failed run with `status`, `lineage`, or `show` is not itself a
+failed command. For compatibility, `lineage --json` without run selectors
+remains an array (the version is on each row); `wait ID1 ID2 --json`
+returns one JSON object per target, in selector order. Without a target
+to wait for, it emits no rows.
 
 ## Overview: info
 

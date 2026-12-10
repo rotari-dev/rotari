@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -316,13 +317,19 @@ func TestWaitSlurmJobFailureBoundariesWithFakeSlurm(t *testing.T) {
 		sacctCode  int
 		wantCode   int
 		wantError  string
+		wantSource string
 	}{
 		{
-			name:      "accounting and wrapper unavailable",
-			squeue:    "",
-			sacctCode: 1,
-			wantCode:  1,
-			wantError: "Slurm accounting result and wrapper status are unavailable",
+			name:       "accounting and wrapper unavailable",
+			squeue:     "",
+			sacctCode:  1,
+			wantCode:   1,
+			wantError:  "Slurm accounting result and wrapper status are unavailable",
+			wantSource: "unavailable",
+		},
+		{
+			name:   "squeue confirmed node failure before accounting was available",
+			squeue: "NODE_FAIL", sacctCode: 1, wantCode: 1, wantError: "node_fail", wantSource: "squeue",
 		},
 		{
 			name:       "squeue fails like a down slurmctld falls back to accounting",
@@ -395,6 +402,7 @@ func TestWaitSlurmJobFailureBoundariesWithFakeSlurm(t *testing.T) {
 			sacctCode:  1,
 			wantCode:   3,
 			wantError:  "wrapper-failed",
+			wantSource: "wrapper",
 		},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -426,6 +434,33 @@ func TestWaitSlurmJobFailureBoundariesWithFakeSlurm(t *testing.T) {
 			result := waitSlurmJob(store, runDir, job)
 			if result.ExitCode != testCase.wantCode || result.Error != testCase.wantError {
 				t.Fatalf("result = %+v, want exit %d error %q", result, testCase.wantCode, testCase.wantError)
+			}
+			evidence := result.Slurm
+			if evidence == nil || evidence.JobID != job.SlurmJobID || !reflect.DeepEqual(ReadSchedulerSnapshot(store, jobDir).Slurm, evidence) {
+				t.Fatalf("lost Slurm identity/observations: result=%+v, saved=%+v", evidence, ReadSchedulerSnapshot(store, jobDir))
+			}
+			if testCase.wantSource == "wrapper" {
+				if evidence.Squeue != nil || evidence.Sacct != nil || evidence.WrapperExitCode == nil || *evidence.WrapperExitCode != testCase.wantCode {
+					t.Fatalf("unexpected wrapper evidence: %+v", evidence)
+				}
+				return
+			}
+			if evidence.Squeue == nil || evidence.Sacct == nil || evidence.WrapperExitCode != nil {
+				t.Fatalf("unexpected scheduler evidence: %+v", evidence)
+			}
+			switch testCase.wantSource {
+			case "unavailable":
+				if _, known := result.KnownExitCode(); known || model.ResultStatus(result, true) != "unknown" || evidence.Squeue.State != "missing" || evidence.Sacct.State != "unavailable" || evidence.Sacct.Error == "" {
+					t.Fatalf("unproven outcome/evidence: %+v, squeue=%+v, sacct=%+v", result, evidence.Squeue, evidence.Sacct)
+				}
+			case "squeue":
+				if _, known := result.KnownExitCode(); known || model.ResultStatus(result, true) != "failed" || evidence.Squeue.State != testCase.wantError {
+					t.Fatalf("terminal squeue state is proof of failure, not of an exit code: %+v", result)
+				}
+			default:
+				if evidence.Sacct.State != testCase.wantError || evidence.Source != "sacct" || (testCase.squeueCode != 0 && evidence.Squeue.Error == "") {
+					t.Fatalf("accounting result/evidence: %+v, squeue=%+v, sacct=%+v", result, evidence.Squeue, evidence.Sacct)
+				}
 			}
 		})
 	}
