@@ -542,3 +542,155 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 		t.Fatalf("browser sticky update time check failed: %v\n%s", err, output)
 	}
 }
+
+// The browser sends its saves one at a time, each with the update times the
+// server answered the one before it with, so they do not undo each other.
+// When the server keeps a note's text because the browser read the note
+// before `rotari stickies append` changed it, the browser shows the kept
+// text, and its regular refresh shows such changes and notes put on the page
+// since, unless it has a change of its own still to save.
+func TestStickiesBrowserTakesChangesMadeElsewhere(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
+	page := jobsPage(livePage{}, "/", nil, nil, jobsSelection{}, true, false, "")
+	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+// A server that saves as the seen form of POST /api/stickies does.
+let clock = 0;
+const stamp = () => '2026-12-11T00:00:' + String(++clock).padStart(2, '0') + '.000Z';
+const first = stamp();
+let stored = [{ id: 'mine', text: 'mine', color: 'yellow', x: 10, y: 90, width: 0, height: 0, created_at: first, updated_at: first }];
+const copy = () => stored.map(note => ({ ...note }));
+const save = body => {
+  const current = new Map(stored.map(note => [note.id, note]));
+  const known = new Set([...body.seen, ...body.notes.map(note => note.id)]);
+  const merged = body.notes.map(sent => {
+    const note = { ...sent };
+    const old = current.get(note.id);
+    if (old && note.updated_at && note.updated_at !== old.updated_at) {
+      note.text = old.text;
+      note.color = old.color;
+    }
+    if (!old) note.updated_at = note.created_at || stamp();
+    else if (old.text !== note.text || old.color !== note.color) note.updated_at = stamp();
+    else note.updated_at = old.updated_at;
+    return note;
+  });
+  for (const note of stored) if (!known.has(note.id)) merged.push(note);
+  stored = merged;
+};
+const appendOnServer = (id, text) => {
+  const note = stored.find(item => item.id === id);
+  note.text += '\n' + text;
+  note.updated_at = stamp();
+};
+const posts = [];
+let gate = null;
+const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+  url: 'http://localhost/jobs/',
+  runScripts: 'dangerously',
+  virtualConsole,
+  beforeParse(window) {
+    window.setInterval = () => 1;
+    window.fetch = async (url, options) => {
+      url = String(url);
+      if (url === '/api/stickies' && options && options.method === 'POST') {
+        const body = JSON.parse(options.body);
+        posts.push(body);
+        if (gate) await gate;
+        save(body);
+        const text = JSON.stringify({ page: body.page, notes: copy() });
+        return { ok: true, text: async () => text, json: async () => JSON.parse(text) };
+      }
+      if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: [{ id: 'here', path: '/state/here', current: true, parent: 'state', name: 'here', pages: [{ page: 'jobs', notes: copy() }] }] }) };
+      if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: copy() }) };
+      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      return { ok: false, json: async () => ({}), text: async () => '' };
+    };
+  },
+});
+const fail = message => { console.error(message); process.exit(1); };
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+(async () => {
+  await wait(100);
+  const window = dom.window;
+  const document = window.document;
+  const card = id => document.querySelector('.sticky-note[data-sticky-id="' + id + '"]');
+  const shown = id => card(id) && card(id).querySelector('textarea').value;
+  const type = (id, text) => {
+    const body = card(id).querySelector('textarea');
+    body.value = text;
+    body.dispatchEvent(new window.Event('input'));
+  };
+  if (shown('mine') !== 'mine') fail('loaded note: ' + shown('mine'));
+
+  let release;
+  gate = new Promise(resolve => { release = resolve; });
+  type('mine', 'mine, 1');
+  window.flushStickySave();
+  await wait(20);
+  type('mine', 'mine, 2');
+  window.flushStickySave();
+  await wait(20);
+  if (posts.length !== 1) fail('a save was sent before the one before it was answered: ' + JSON.stringify(posts));
+  gate = null;
+  release();
+  await wait(50);
+  if (posts.length !== 2 || stored[0].text !== 'mine, 2') fail('the second save did not keep its text: ' + JSON.stringify({ posts, stored }));
+
+  appendOnServer('mine', 'from the CLI');
+  window.eval('stickyNotes[0].x = 50');
+  window.scheduleStickySave();
+  window.flushStickySave();
+  await wait(50);
+  if (stored[0].text !== 'mine, 2\nfrom the CLI' || stored[0].x !== 50) fail('a move undid the appended line: ' + JSON.stringify(stored));
+  if (shown('mine') !== stored[0].text) fail('the note does not show the kept text: ' + JSON.stringify(shown('mine')));
+
+  appendOnServer('mine', 'and again');
+  stored.push({ id: 'cli', text: 'from rotari stickies add', color: 'pink', x: 320, y: 80, width: 0, height: 0, created_at: stamp(), updated_at: '' });
+  stored.at(-1).updated_at = stored.at(-1).created_at;
+  const savesBefore = posts.length;
+  await window.loadStickyBasedirs();
+  if (shown('mine') !== 'mine, 2\nfrom the CLI\nand again') fail('the refresh did not show the appended line: ' + JSON.stringify(shown('mine')));
+  if (shown('cli') !== 'from rotari stickies add') fail('the refresh did not show the added note');
+  if (posts.length !== savesBefore) fail('the refresh saved: ' + JSON.stringify(posts.slice(savesBefore)));
+
+  type('mine', 'typed');
+  appendOnServer('mine', 'once more');
+  await window.loadStickyBasedirs();
+  if (shown('mine') !== 'typed') fail('the refresh replaced text still to be saved: ' + JSON.stringify(shown('mine')));
+  window.flushStickySave();
+  await wait(50);
+  if (shown('mine') !== stored[0].text) fail('the note and the server disagree: ' + JSON.stringify({ shown: shown('mine'), stored: stored[0].text }));
+
+  // Leaving the page while a save is on its way still saves what was typed after it.
+  gate = new Promise(resolve => { release = resolve; });
+  type('mine', 'leaving 1');
+  window.flushStickySave();
+  await wait(20);
+  type('mine', 'leaving 2');
+  const sentBefore = posts.length;
+  window.dispatchEvent(new window.Event('pagehide'));
+  await wait(20);
+  if (posts.length !== sentBefore + 1) fail('the save waiting when the page went away was not sent');
+  gate = null;
+  release();
+  await wait(50);
+  if (stored[0].text !== 'leaving 2') fail('what was typed before leaving was lost: ' + JSON.stringify(stored[0].text));
+  if (errors.length) fail(errors.join('\n'));
+  process.exit(0);
+})();
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
+		t.Fatalf("browser sticky change check failed: %v\n%s", err, output)
+	}
+}

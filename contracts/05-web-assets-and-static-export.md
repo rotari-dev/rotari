@@ -1872,10 +1872,10 @@ key to its notes, apart from run notes (`rotari note`) and with no effect on a j
 key is the Web UI route without the `/_basedir/ID` prefix, `/` for the home page; it is an arbitrary string and never a
 path. `GET /api/stickies?page=KEY` returns `{"page", "notes"}`, with no notes for a page that has none. `POST
 /api/stickies` with `{"page", "notes"}` replaces that page's notes, and none removes the page; the last save of a page
-wins, and it answers with `{"page", "notes"}` as saved. `created_at` is RFC 3339, set by the browser that made the note and filled in by the server when missing, and a
+wins (a save with `seen` merges instead, WEB-68 and WEB-71), and it answers with `{"page", "notes"}` as saved. `created_at` is RFC 3339, set by the browser that made the note and filled in by the server when missing, and a
 value that is not RFC 3339 is refused. `updated_at` is RFC 3339 and the server's, whatever a save sends: a save that
-changes a note's text or colour sets it to the time of that save, moving or resizing a note keeps it, a note new to the
-page gets its `created_at`, and a note stored without one reads as its `created_at`. `GET /api/stickies` without `page` returns `{"pages": [{"page", "notes"}]}` for
+changes a note's text or colour sets it to the time of that save, with milliseconds and never the same as the time it
+replaces, moving or resizing a note keeps it, a note new to the page gets its `created_at`, and a note stored without one reads as its `created_at`. `GET /api/stickies` without `page` returns `{"pages": [{"page", "notes"}]}` for
 every page that has notes. Either form takes `q=TEXT`, which keeps the notes whose text holds every whitespace-separated
 word of `TEXT`, ignoring case, and drops the pages left with none (a single page then answers with its matching notes,
 possibly none); a `q` without words is refused with 400. A page holds at most 100 notes of at most 4000 characters, each with a unique ID of at most 64 bytes, a color
@@ -1893,8 +1893,8 @@ static export has none of them. In the sidebar of both pages, the link of a page
 of its first note, with that note's first characters (and how many more there are) as its title, and the link of each
 parent page of such a page, as a project of a run, carries a faint dot; the marks follow every drawing of the sidebar,
 and a link into a basedir gets the marks of that basedir's notes (WEB-70).
-`rotari stickies list` prints each page with its notes and their `updated_at` times, the page with the most recently updated note first and each page's notes the most recently updated first (or `No sticky notes found.`), `--page` limits it to one page, `--search TEXT` keeps only the notes matching `TEXT` as the API's `q` does (combined with
-`--page` it searches that page; an empty `TEXT` is an error), and `--json` prints `{"basedir", "pages": [{"page", "notes"}]}` in the same order; it only reads, and `rotari stickies add` (WEB-68) puts a note. `rotari stickies` without `list` or `add` prints its usage and exits 1. Implemented in `internal/stickies`, the
+`rotari stickies list` prints each page with its notes, each with its `updated_at` time and its ID, the page with the most recently updated note first and each page's notes the most recently updated first (or `No sticky notes found.`), `--page` limits it to one page, `--search TEXT` keeps only the notes matching `TEXT` as the API's `q` does (combined with
+`--page` it searches that page; an empty `TEXT` is an error), and `--json` prints `{"basedir", "pages": [{"page", "notes"}]}` in the same order; it only reads; `rotari stickies add` (WEB-68) puts a note, and `rotari stickies append` (WEB-71) adds a line to one. `rotari stickies` without `list`, `add`, or `append` prints its usage and exits 1. Implemented in `internal/stickies`, the
 handler in `internal/webui/webui.go`, `web_app_stickies.js`, and `cmd/rotari/stickies.go`; covered by
 [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go) (`TestWebStickiesAreSearchable` for search, `TestStickyNotesKeepTheirLastUpdateTime` for `updated_at` and the order) and the unit tests in
 [internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go) and
@@ -1913,7 +1913,8 @@ it saves `notes`, then keeps after them every stored note whose ID is neither in
 `{"page", "notes"}` as saved, so a note left out but seen is removed and a note not yet seen is kept. A save without
 `seen` replaces the page's notes as before. The Web UI sends `seen` with every save (the notes it loaded, made, or was
 answered with), and shows the notes it is answered with that it had not seen. A note put while the page is open appears
-there at the next save or when the page is opened again. Implemented in `stickies.Add` and `stickies.SaveSeen`
+there at the next save, at the next reload of every basedir's notes (WEB-70) when the browser has nothing of its own to
+save (WEB-71), or when the page is opened again. Implemented in `stickies.Add` and `stickies.SaveSeen`
 (`internal/stickies`), the handler in `internal/webui/webui.go`, `web_app_stickies.js`, and `cmdSticky` in
 `cmd/rotari/stickies.go`; covered by [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go)
 (`TestCLIStickyIsKeptByWebSaves`) and the unit tests in [internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go)
@@ -1950,6 +1951,38 @@ exits 1. `--all-basedirs` with `--basedir` on the command line is an error (exit
 `TestStickiesOfEveryBasedirAreListedTogether` in [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go)
 and the unit tests `TestStickiesAPIListsEveryBasedir` and `TestStickiesBrowserCoversEveryBasedir` in
 [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
+
+**WEB-71** `rotari stickies append [--page PAGE] ID TEXT` adds `TEXT` on a new line at the end of the note with `ID`, so
+an agent or a script can add to a note rather than put another beside it. More than one word after `ID` are joined with
+spaces. `ID` is a note's `id`, which `rotari stickies list` prints after its time and `--json` gives; it is unique on a
+page, not across pages. Without `--page` the note is looked for on every page of the basedir: an ID on none is an error
+that points at `rotari stickies list`, and one on more than one page is an error that names those pages and asks for
+`--page`; with `--page` it is looked for on that page only. The note's text becomes `TEXT` when it is empty, itself and
+`TEXT` when it ends with a newline, and itself, a newline, and `TEXT` otherwise. The change is made under
+`stickies.lock`, keeps the note's colour, position, size, and place among the page's notes, and sets its `updated_at`
+(WEB-62); the command prints `Appended to sticky note ID on page PAGE.` A missing `ID` or `TEXT`, an empty or blank
+`TEXT`, an empty `PAGE`, text that would be longer than 4000 characters, and the options `append` does not take (`-p`,
+`--notify`, and those of `list`) are errors (exit 1), and nothing is saved.
+
+Because a browser may show a note while it changes, a `POST /api/stickies` with `seen` (WEB-68) reads the `updated_at`
+sent with each note as when the client read it: a note sent with an `updated_at` other than the stored note's keeps its
+stored text and colour and takes the rest of what was sent, such as its position and size, while a note sent with the
+stored `updated_at`, or with none, is saved as sent. The answer has the notes as saved. A save without `seen` replaces
+the page's notes as WEB-62 says. The Web UI sends its saves one at a time, each after the one before it has been
+answered and with the `updated_at` times that answer gave. Where an answer kept a note's stored text or colour, the
+note on screen and the saves still waiting take them, so the stored text replaces an edit made in a browser that read
+the note before it changed, and the browser shows it. When the page is left while a save is on its way, the saves
+waiting are sent at once, each note changed since the save on its way without `updated_at`, so the last edit is kept.
+When every basedir's notes are reloaded (WEB-70) while the
+browser has no change waiting to be saved and no note being dragged or resized, the page's notes whose `updated_at`
+differs from the one shown take the stored text, colour, and `updated_at`, unless the note's last save failed, and the
+notes on the page that the browser had not seen are shown. Implemented in `stickies.Append`, `stickies.PagesWith`, and
+`stickies.SaveSeen` (`internal/stickies`), `cmdStickiesAppend` in `cmd/rotari/stickies.go`, and
+`web_app_stickies.js`; covered by `TestCLIStickyAppendIsKeptByWebSaves` in
+[conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go), the unit tests
+`TestSaveSeenKeepsTextChangedSinceTheClientReadIt` and `TestAppendAddsALineToTheNote` in
+[internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go), and
+`TestStickiesBrowserTakesChangesMadeElsewhere` in [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
 
 **WEB-63** With `rotari web --allow-terminal`, the **Recent directories** and **Commands** dropdowns of a project's
 or a basedir's own shell have two pulldowns under the filter: one of the state directories (basedirs) the server knows

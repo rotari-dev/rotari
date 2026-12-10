@@ -245,3 +245,89 @@ func TestSaveSeenKeepsNotesTheClientHasNotSeen(t *testing.T) {
 		t.Fatalf("a page whose seen notes were all removed is kept: %#v", pages)
 	}
 }
+
+func TestSaveSeenKeepsTextChangedSinceTheClientReadIt(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := Save(dir, "p", []Note{{ID: "a", Text: "first", Color: "yellow"}, {ID: "b", Text: "other", Color: "yellow"}}); err != nil {
+		t.Fatal(err)
+	}
+	read, err := Load(dir, "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Append(dir, "p", "a", "appended"); err != nil {
+		t.Fatal(err)
+	}
+	// The client changes both notes from what it read before the append.
+	read[0].X, read[0].Text, read[0].Color = 300, "first, edited", "pink"
+	read[1].Text = "other, edited"
+	saved, err := SaveSeen(dir, "p", read, []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reloaded, _ := Load(dir, "p")
+	for _, got := range [][]Note{saved, reloaded} {
+		if got[0].Text != "first\nappended" || got[0].Color != "yellow" || got[0].X != 300 || got[1].Text != "other, edited" {
+			t.Fatalf("notes after a save from before the append = %#v", got)
+		}
+	}
+	// A note sent without an update time, as an older client sends it,
+	// replaces the stored one.
+	saved, err = SaveSeen(dir, "p", []Note{{ID: "a", Text: "replaced", Color: "yellow"}}, []string{"a"})
+	if err != nil || saved[0].Text != "replaced" {
+		t.Fatalf("SaveSeen() without updated_at = %#v, %v", saved, err)
+	}
+}
+
+func TestAppendAddsALineToTheNote(t *testing.T) {
+	dir := t.TempDir()
+	const old = "2020-06-15T12:00:00Z"
+	notes := []Note{
+		{ID: "empty", Color: "yellow", CreatedAt: old},
+		{ID: "ended", Text: "ends with a newline\n", Color: "yellow", CreatedAt: old},
+		{ID: "full", Text: strings.Repeat("x", MaxTextRunes-1), Color: "yellow", CreatedAt: old},
+	}
+	if _, err := Save(dir, "p", notes); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Save(dir, "q", []Note{{ID: "empty", Text: "same id", Color: "pink"}}); err != nil {
+		t.Fatal(err)
+	}
+	if pages, err := PagesWith(dir, "empty"); err != nil || strings.Join(pages, ",") != "p,q" {
+		t.Fatalf("PagesWith(empty) = %q, %v", pages, err)
+	}
+	if pages, err := PagesWith(dir, "none"); err != nil || len(pages) != 0 {
+		t.Fatalf("PagesWith(none) = %q, %v", pages, err)
+	}
+	before := time.Now().Add(-time.Second)
+	for id, want := range map[string]string{"empty": "added", "ended": "ends with a newline\nadded"} {
+		note, err := Append(dir, "p", id, "added")
+		if err != nil || note.Text != want {
+			t.Fatalf("Append(%s) = %#v, %v, want text %q", id, note, err, want)
+		}
+		if updated, err := time.Parse(time.RFC3339, note.UpdatedAt); err != nil || updated.Before(before) || note.CreatedAt != old {
+			t.Errorf("Append(%s) times = created %q, updated %q", id, note.CreatedAt, note.UpdatedAt)
+		}
+	}
+	if note, err := Append(dir, "p", "empty", "again"); err != nil || note.Text != "added\nagain" {
+		t.Fatalf("second Append() = %#v, %v", note, err)
+	}
+	for name, test := range map[string]struct{ page, id, text string }{
+		"blank text":   {"p", "empty", " \n"},
+		"unknown id":   {"p", "none", "x"},
+		"unknown page": {"r", "empty", "x"},
+		"too long":     {"p", "full", "xy"},
+	} {
+		if note, err := Append(dir, test.page, test.id, test.text); err == nil {
+			t.Errorf("%s: Append() = %#v, want an error", name, note)
+		}
+	}
+	got, _ := Load(dir, "p")
+	if got[2].Text != notes[2].Text || got[2].UpdatedAt != old {
+		t.Fatalf("a refused Append() changed the note: %#v", got[2])
+	}
+	other, _ := Load(dir, "q")
+	if other[0].Text != "same id" {
+		t.Fatalf("Append() on p changed the note with the same id on q: %#v", other)
+	}
+}

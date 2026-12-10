@@ -224,7 +224,7 @@ func TestWebStickiesAreSearchable(t *testing.T) {
 // note instead of dropping it. Without --page the note goes on the page of
 // the project named by -p or ROTARI_PROJECT_NAME, or else on /. Text and page
 // are required, add takes no list option, list takes no -p, and `rotari stickies`
-// needs list or add.
+// needs a subcommand.
 func TestCLIStickyIsKeptByWebSaves(t *testing.T) {
 	covers(t, "WEB-68")
 	e := support.NewEnv(t)
@@ -274,11 +274,19 @@ func TestCLIStickyIsKeptByWebSaves(t *testing.T) {
 			} `json:"notes"`
 		} `json:"pages"`
 	}
-	if err := json.Unmarshal([]byte(listed.Stdout), &decoded); err != nil || len(decoded.Pages) != 1 || len(decoded.Pages[0].Notes) != 2 ||
-		decoded.Pages[0].Notes[0].X != 200 || decoded.Pages[0].Notes[1].Text != "re-ran seed 2; see the last column" {
+	if err := json.Unmarshal([]byte(listed.Stdout), &decoded); err != nil || len(decoded.Pages) != 1 || len(decoded.Pages[0].Notes) != 2 {
 		t.Fatalf("notes after a save with seen = %v: %s", err, listed.Stdout)
 	}
-	added := decoded.Pages[0].Notes[1].ID
+	added := ""
+	for _, note := range decoded.Pages[0].Notes {
+		switch {
+		case note.ID == "mine" && note.X == 200:
+		case note.ID != "mine" && note.Text == "re-ran seed 2; see the last column":
+			added = note.ID
+		default:
+			t.Fatalf("notes after a save with seen: %s", listed.Stdout)
+		}
+	}
 	if response := e.HTTPPostJSON(base+"/api/stickies", map[string]any{"page": "project/demo", "notes": []any{mine}, "seen": []string{"mine", added}}); response.Status != 200 || strings.Contains(response.Body, "re-ran") {
 		t.Fatalf("POST that removes a seen note = %d: %s", response.Status, response.Body)
 	}
@@ -469,5 +477,105 @@ func TestStickiesOfEveryBasedirAreListedTogether(t *testing.T) {
 	}
 	if conflict := e.Rotari("stickies", "list", "--all-basedirs", "-b", other); conflict.Code != 1 || !strings.Contains(conflict.Stderr, "--basedir") {
 		t.Errorf("--all-basedirs with -b = %d: %s%s", conflict.Code, conflict.Stdout, conflict.Stderr)
+	}
+}
+
+// `rotari stickies append` adds a line to the note with an ID, on whichever
+// page holds it or on --page, and sets its update time; the text list shows
+// the IDs. A Web save that sends a note with an older update time than the
+// stored one keeps the stored text and colour and takes the rest, while one
+// with the stored update time, or with none, replaces them.
+func TestCLIStickyAppendIsKeptByWebSaves(t *testing.T) {
+	covers(t, "WEB-71")
+	e := support.NewEnv(t)
+	base := e.StartWeb()
+	type savedNote struct {
+		ID        string  `json:"id"`
+		Text      string  `json:"text"`
+		Color     string  `json:"color"`
+		X         float64 `json:"x"`
+		UpdatedAt string  `json:"updated_at"`
+	}
+	post := func(page string, body map[string]any) savedNote {
+		t.Helper()
+		body["page"] = page
+		response := e.HTTPPostJSON(base+"/api/stickies", body)
+		var decoded struct {
+			Notes []savedNote `json:"notes"`
+		}
+		if response.Status != 200 || json.Unmarshal([]byte(response.Body), &decoded) != nil || len(decoded.Notes) == 0 {
+			t.Fatalf("POST /api/stickies %v = %d: %s", body, response.Status, response.Body)
+		}
+		return decoded.Notes[0]
+	}
+	stored := func(page string) savedNote {
+		t.Helper()
+		response := e.HTTPGet(base + "/api/stickies?page=" + page)
+		var decoded struct {
+			Notes []savedNote `json:"notes"`
+		}
+		if response.Status != 200 || json.Unmarshal([]byte(response.Body), &decoded) != nil || len(decoded.Notes) == 0 {
+			t.Fatalf("GET /api/stickies?page=%s = %d: %s", page, response.Status, response.Body)
+		}
+		return decoded.Notes[0]
+	}
+	mine := map[string]any{"id": "mine", "text": "look at seed 2", "color": "pink", "x": 40, "y": 60}
+	read := post("project/demo", map[string]any{"notes": []any{mine}})
+	for _, page := range []string{"/", "jobs"} {
+		post(page, map[string]any{"notes": []any{map[string]any{"id": "twice", "text": "on " + page, "color": "blue", "x": 0, "y": 0}}})
+	}
+
+	appended := e.Rotari("stickies", "append", "mine", "re-ran", "it")
+	if appended.Code != 0 || !strings.Contains(appended.Stdout, "Appended to sticky note mine on page project/demo.") {
+		t.Fatalf("rotari stickies append = %d: %s%s", appended.Code, appended.Stdout, appended.Stderr)
+	}
+	after := stored("project/demo")
+	if after.Text != "look at seed 2\nre-ran it" || after.UpdatedAt == read.UpdatedAt {
+		t.Fatalf("note after append = %+v, read before as %+v", after, read)
+	}
+	if listed := e.Rotari("stickies", "list", "--page", "project/demo"); !strings.Contains(listed.Stdout, "  mine  look at seed 2") || !strings.Contains(listed.Stdout, "re-ran it") {
+		t.Fatalf("rotari stickies list does not show the ID and both lines: %s", listed.Stdout)
+	}
+
+	stale := map[string]any{"id": "mine", "text": "look at seed 2", "color": "yellow", "x": 200, "y": 60, "updated_at": read.UpdatedAt}
+	kept := post("project/demo", map[string]any{"notes": []any{stale}, "seen": []string{"mine"}})
+	if kept.Text != after.Text || kept.Color != "pink" || kept.X != 200 || kept.UpdatedAt != after.UpdatedAt {
+		t.Fatalf("a save that read the note before the append = %+v, want its text and colour kept and its position taken", kept)
+	}
+	current := map[string]any{"id": "mine", "text": "rewritten", "color": "pink", "x": 200, "y": 60, "updated_at": after.UpdatedAt}
+	if rewritten := post("project/demo", map[string]any{"notes": []any{current}, "seen": []string{"mine"}}); rewritten.Text != "rewritten" {
+		t.Fatalf("a save with the stored update time = %+v, want its text", rewritten)
+	}
+	older := map[string]any{"id": "mine", "text": "from an older client", "color": "pink", "x": 200, "y": 60}
+	if replaced := post("project/demo", map[string]any{"notes": []any{older}, "seen": []string{"mine"}}); replaced.Text != "from an older client" {
+		t.Fatalf("a save without an update time = %+v, want its text", replaced)
+	}
+
+	ambiguous := e.Rotari("stickies", "append", "twice", "x")
+	if ambiguous.Code == 0 || !strings.Contains(ambiguous.Stderr, "more than one page (/, jobs)") || !strings.Contains(ambiguous.Stderr, "--page") {
+		t.Fatalf("append to an ID on two pages = %d: %s%s", ambiguous.Code, ambiguous.Stdout, ambiguous.Stderr)
+	}
+	if chosen := e.Rotari("stickies", "append", "--page", "jobs", "twice", "chosen"); chosen.Code != 0 || stored("jobs").Text != "on jobs\nchosen" || stored("/").Text != "on /" {
+		t.Fatalf("append --page jobs = %d: %s%s; jobs %+v, / %+v", chosen.Code, chosen.Stdout, chosen.Stderr, stored("jobs"), stored("/"))
+	}
+	if missing := e.Rotari("stickies", "append", "nosuch", "x"); missing.Code == 0 || !strings.Contains(missing.Stderr, "rotari stickies list") {
+		t.Fatalf("append to an unknown ID = %d: %s%s", missing.Code, missing.Stdout, missing.Stderr)
+	}
+	for _, args := range [][]string{
+		{"stickies", "append"},
+		{"stickies", "append", "mine"},
+		{"stickies", "append", "mine", " "},
+		{"stickies", "append", "mine", strings.Repeat("x", 4000)},
+		{"stickies", "append", "--page", "", "mine", "x"},
+		{"stickies", "append", "--page", "/", "mine", "x"},
+		{"stickies", "append", "-p", "demo", "mine", "x"},
+		{"stickies", "append", "--notify", "mine", "x"},
+	} {
+		if refused := e.Rotari(args...); refused.Code == 0 {
+			t.Errorf("rotari %v succeeded: %s", args[:min(len(args), 5)], refused.Stdout)
+		}
+	}
+	if text := stored("project/demo").Text; text != "from an older client" {
+		t.Fatalf("a refused append changed the note: %q", text)
 	}
 }

@@ -1992,8 +1992,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "RUN_ID|ATTEMPT_ID TEXT",
         },
         {
-            "description": "list the sticky notes on Web UI pages, or add one for "
-            "whoever opens the page next",
+            "description": "list the sticky notes on Web UI pages, add one for "
+            "whoever opens the page next, or add a line to one",
             "flags": [
                 {
                     "command_line_only": True,
@@ -2022,7 +2022,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "project/NAME/run/RUN_ID: with list, list "
                     "only its notes; with add, put the note on it "
                     "(without it, the project's page when a "
-                    "project name is given, or else /)",
+                    "project name is given, or else /); with "
+                    "append, look for the note only on it (needed "
+                    "when the ID is on more than one page)",
                     "name": "page",
                     "value_name": "PAGE",
                 },
@@ -2055,7 +2057,7 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
             ],
             "name": "stickies",
-            "positional": "[TEXT]",
+            "positional": "[TEXT | ID TEXT]",
             "subcommands": [
                 {
                     "description": "list the notes of every page, or of "
@@ -2066,6 +2068,12 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "put a note with TEXT on a page, after "
                     "the notes already there",
                     "name": "add",
+                },
+                {
+                    "description": "add TEXT on a new line to the note "
+                    "with ID (list shows the IDs), on "
+                    "whichever page holds it",
+                    "name": "append",
                 },
             ],
         },

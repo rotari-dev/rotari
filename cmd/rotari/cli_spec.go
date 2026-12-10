@@ -377,12 +377,12 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "stickies",
-		Description: "list the sticky notes on Web UI pages, or add one for whoever opens the page next",
+		Description: "list the sticky notes on Web UI pages, add one for whoever opens the page next, or add a line to one",
 		Flags: []cliFlagSpec{
 			{Name: "config", Description: "config file to use", ValueName: "FILE", CommandLineOnly: true},
 			{Name: "basedir", Description: "state directory", ValueName: "DIR"},
 			{Name: "project-name", Description: "with add, put the note on the project's page, project/NAME, when --page is not given", ValueName: "NAME"},
-			{Name: "page", Description: "the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /)", ValueName: "PAGE", CommandLineOnly: true},
+			{Name: "page", Description: "the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /); with append, look for the note only on it (needed when the ID is on more than one page)", ValueName: "PAGE", CommandLineOnly: true},
 			{Name: "search", Description: "with list, list only the notes whose text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
 			{Name: "all-basedirs", Description: "with list, list the notes of every known state directory (the registered ones and the default one), each under its path, as the Web UI's Stickies menu does; cannot be combined with --basedir", CommandLineOnly: true},
 			{Name: "json", Description: "with list, print the pages and notes as JSON"},
@@ -391,8 +391,9 @@ var cliCommandSpecs = []cliCommandSpec{
 		Subcommands: []cliSubcommandSpec{
 			{Name: "list", Description: "list the notes of every page, or of one page, read-only"},
 			{Name: "add", Description: "put a note with TEXT on a page, after the notes already there"},
+			{Name: "append", Description: "add TEXT on a new line to the note with ID (list shows the IDs), on whichever page holds it"},
 		},
-		Positional: "[TEXT]",
+		Positional: "[TEXT | ID TEXT]",
 	},
 	{
 		Name:        "lineage",

@@ -157,9 +157,15 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   updated first (`--all-basedirs` lists those of every state directory), and `rotari
   stickies add -p NAME "TEXT"` puts one on a project's page (`--page` picks
   any page; with neither, the home page), so an agent or a script can leave
-  a word for whoever opens it.
-  A note put while the page is open shows up there with the page's next save
-  or when the page is opened again; saving the page never drops it.
+  a word for whoever opens it. `rotari stickies append ID "TEXT"` adds a line
+  to a note; `rotari stickies list` shows each note's ID (`--page` picks the
+  page when the ID is on more than one).
+  A note put or changed while the page is open shows up there within about
+  10 seconds, once the page has nothing of its own left to save, or with the
+  page's next save; saving the page never drops it, and moving a note does
+  not undo a line added to it since. When the note was edited in the browser
+  at the same time, the text in the state directory wins and the note shows
+  it.
 - **Settings:** theme, editor, **Stop server** (with job control), and the
   version and path of the running `rotari`, with **Check for updates**.
   The check asks GitHub for the latest release only when you click it, and

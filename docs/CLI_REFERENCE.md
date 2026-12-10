@@ -500,21 +500,22 @@ Usage: `rotari note RUN_ID|ATTEMPT_ID TEXT`
 
 ### `rotari stickies`
 
-list the sticky notes on Web UI pages, or add one for whoever opens the page next
+list the sticky notes on Web UI pages, add one for whoever opens the page next, or add a line to one
 
-Usage: `rotari stickies [TEXT]`
+Usage: `rotari stickies [TEXT | ID TEXT]`
 
 | Subcommand | Description |
 | --- | --- |
 | `list` | list the notes of every page, or of one page, read-only |
 | `add` | put a note with TEXT on a page, after the notes already there |
+| `append` | add TEXT on a new line to the note with ID (list shows the IDs), on whichever page holds it |
 
 | Option | Value | Environment | Description |
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | with add, put the note on the project's page, project/NAME, when --page is not given |
-| `--page` | `PAGE` | `CLI only` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /) |
+| `--page` | `PAGE` | `CLI only` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /); with append, look for the note only on it (needed when the ID is on more than one page) |
 | `--search` | `TEXT` | `CLI only` | with list, list only the notes whose text contains every word of TEXT, ignoring case |
 | `--all-basedirs` | `` | `CLI only` | with list, list the notes of every known state directory (the registered ones and the default one), each under its path, as the Web UI's Stickies menu does; cannot be combined with --basedir |
 | `--json` | `` | `ROTARI_STICKIES_JSON` | with list, print the pages and notes as JSON |

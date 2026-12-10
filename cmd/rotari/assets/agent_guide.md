@@ -69,7 +69,9 @@ projects and removed basedirs out of the normal registry. Use
   `--page project/PROJECT/run/RUN_ID` on a run's page; with neither a
   project nor `--page` it goes on the home page. Add `--notify` when the person
   should also see an inbox notification. `rotari stickies list` lists the notes
-  on every page, including those left for you.
+  on every page, with their IDs, including those left for you; to answer or
+  follow up on one, `rotari stickies append ID "..."` adds a line to it rather
+  than a new note beside it.
 - Label array tasks and sweep members: have each write its parameters to
   the label file, `echo "lr=$LR seed=$SEED" > "$ROTARI_LABEL_FILE"`, so
   `show`, failure groups, and `show --filter-label RE` tell tasks apart

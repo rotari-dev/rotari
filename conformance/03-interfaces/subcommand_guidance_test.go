@@ -14,7 +14,7 @@ func TestCommandGroupsGuideMistypedSubcommands(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{args: []string{"stickies", "--json"}, want: []string{"unknown stickies command: --json", "available commands: list, add", "rotari stickies list --json"}},
+		{args: []string{"stickies", "--json"}, want: []string{"unknown stickies command: --json", "available commands: list, add, append", "rotari stickies list --json"}},
 		{args: []string{"server", "--json"}, want: []string{"unknown server command: --json", "available commands: status, list, shutdown"}},
 	} {
 		result := e.Rotari(test.args...)

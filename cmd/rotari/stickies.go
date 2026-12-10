@@ -13,8 +13,8 @@ import (
 	"github.com/rotari-dev/rotari/internal/stickies"
 )
 
-// cmdStickies lists the sticky notes on Web UI pages (`list`) or puts one on a
-// page (`add`).
+// cmdStickies lists the sticky notes on Web UI pages (`list`), puts one on a
+// page (`add`), or adds a line to one (`append`).
 func cmdStickies(args []string) int {
 	if len(args) == 0 {
 		printError("usage: " + cliUsage("stickies"))
@@ -29,6 +29,8 @@ func cmdStickies(args []string) int {
 		return cmdStickiesList(args[1:])
 	case "add":
 		return cmdStickiesAdd(args[1:])
+	case "append":
+		return cmdStickiesAppend(args[1:])
 	default:
 		return printUnknownSubcommand("stickies", args[0])
 	}
@@ -201,7 +203,7 @@ func printStickyPages(pages []stickies.Page) {
 			if text == "" {
 				text = "(empty)"
 			}
-			fmt.Printf("[%s] %s  %s\n", note.Color, formatStickyTime(note.UpdatedAt), strings.ReplaceAll(text, "\n", "\n      "))
+			fmt.Printf("[%s] %s  %s  %s\n", note.Color, formatStickyTime(note.UpdatedAt), note.ID, strings.ReplaceAll(text, "\n", "\n      "))
 		}
 	}
 }
@@ -274,5 +276,54 @@ func cmdStickiesAdd(args []string) int {
 		return 0
 	}
 	fmt.Printf("Put sticky note %s on page %s.\n", note.ID, *page)
+	return 0
+}
+
+// cmdStickiesAppend adds TEXT on a new line to the sticky note with ID, found
+// on whichever page of the basedir holds it, or on --page.
+func cmdStickiesAppend(args []string) int {
+	fs := flag.NewFlagSet("stickies", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	basedir := cliString(fs, "basedir", "")
+	page := cliString(fs, "page", "")
+	if err := cliParse(fs, args); err != nil {
+		return 1
+	}
+	if fs.NArg() < 2 {
+		printError("usage: rotari stickies append [options] ID TEXT")
+		return 1
+	}
+	if cliOptionSet(fs, "page") && *page == "" {
+		printError("--page must not be empty; the home page is /")
+		return 1
+	}
+	baseDir, _, err := state.ResolveBaseDir(*basedir)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	id := fs.Arg(0)
+	if !cliOptionSet(fs, "page") {
+		pages, err := stickies.PagesWith(baseDir, id)
+		if err != nil {
+			printError(err)
+			return 1
+		}
+		switch len(pages) {
+		case 0:
+			printErrorf("no sticky note %s in %s; 'rotari stickies list' shows the notes and their IDs", id, baseDir)
+			return 1
+		case 1:
+			*page = pages[0]
+		default:
+			printErrorf("sticky note %s is on more than one page (%s); choose one with --page", id, strings.Join(pages, ", "))
+			return 1
+		}
+	}
+	if _, err := stickies.Append(baseDir, *page, id, strings.Join(fs.Args()[1:], " ")); err != nil {
+		printError(err)
+		return 1
+	}
+	fmt.Printf("Appended to sticky note %s on page %s.\n", id, *page)
 	return 0
 }

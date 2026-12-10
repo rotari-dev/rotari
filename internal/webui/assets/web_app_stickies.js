@@ -17,6 +17,21 @@ let stickyNotes = [];
 /** @type {Set<string>} */
 let stickySeen = new Set();
 let stickySaveTimer = 0;
+// Saves wait here and go to the server one at a time, in order, so each
+// sends the update times the server gave for the one before it: a save that
+// sends an older update time for a note keeps the note's stored text and
+// colour (see WEB-71). A save with `remove` reads the page's notes when its
+// turn comes and saves them without that note.
+/** @type {{basedirID: string, page: string, notes: {id: string, text: string, color: string, x: number, y: number, width?: number, height?: number, created_at?: string, updated_at?: string}[], seen: Set<string>, remove: string, shown: boolean, done: ((message: string) => void)[]}[]} */
+let stickySaveQueue = [];
+let stickySaving = false;
+/** @type {{notes: {id: string, text: string, color: string}[], basedirID: string, page: string} | null} */
+let stickySaveSending = null;
+// How many saves have been answered, so a refresh read while one was on its
+// way is not taken for newer than what it answered.
+let stickySavesDone = 0;
+// Whether a note is being dragged or resized, which a new rendering of the
+// notes would cut short.
 let stickyDragging = false;
 // The notes of every page that has notes, by basedir ID and then page key.
 /** @type {Map<string, Map<string, {text: string, color: string}[]>>} */
@@ -173,18 +188,66 @@ function markSidebarStickies() {
 // the sidebar's marks. When they cannot be read, the count says so and the
 // marks stay as they were.
 async function loadStickyBasedirs() {
-  const data = await fetchWebJSON(
-    stickiesAPI(stickyHomeBasedirID(), "?all_basedirs=1"),
-  );
+  const basedirID = stickyHomeBasedirID();
+  const page = stickyPage;
+  const savesDone = stickySavesDone;
+  const data = await fetchWebJSON(stickiesAPI(basedirID, "?all_basedirs=1"));
   if (data) {
     stickyBasedirsUnread = false;
     setStickyBasedirs(data.basedirs || []);
+    if (
+      basedirID === stickyHomeBasedirID() &&
+      page === stickyPage &&
+      savesDone === stickySavesDone
+    )
+      refreshShownStickies(data.basedirs || []);
   } else {
     stickyBasedirsUnread = true;
     stickyBasedirEntries = null;
     updateStickiesCount();
   }
   return data;
+}
+// Takes into the notes on screen what changed on the server since this
+// browser read them, such as a line added by `rotari stickies append`, and
+// the notes put on the page since, such as by `rotari stickies add`. While
+// this browser has changes of its own to save, it waits: their save answers
+// with the same.
+function refreshShownStickies(basedirs) {
+  if (
+    stickySaving ||
+    stickySaveQueue.length ||
+    stickySaveTimer ||
+    stickyDragging
+  )
+    return;
+  const entry = basedirs.find((item) => item.id === stickyHomeBasedirID());
+  if (!entry || entry.error) return;
+  const notes =
+    (entry.pages || []).find((item) => item.page === stickyPage)?.notes || [];
+  let arrived = false;
+  for (const note of notes) {
+    const shown = stickyNotes.find((item) => item.id === note.id);
+    if (!shown) {
+      if (stickySeen.has(note.id)) continue;
+      stickyNotes.push(note);
+      stickySeen.add(note.id);
+      arrived = true;
+      continue;
+    }
+    // A note whose save failed keeps what was typed into it.
+    if (
+      !note.updated_at ||
+      note.updated_at === shown.updated_at ||
+      stickyCard(note.id)?.classList.contains("sticky-error")
+    )
+      continue;
+    shown.text = note.text;
+    shown.color = note.color;
+    shown.updated_at = note.updated_at;
+    showStickyCard(shown);
+  }
+  if (arrived) renderStickies();
 }
 function stickyPageKey() {
   return pageParts().join("/") || "/";
@@ -262,15 +325,91 @@ function showStickyTime(element, note) {
       (note.created_at ? ", created " + formatDateTime(note.created_at) : "")
     : "";
 }
+function stickyCard(id) {
+  return document.querySelector('.sticky-note[data-sticky-id="' + id + '"]');
+}
+/** Shows a note's colour, text, and time again on its card, in place, so a
+ * drag or the caret is not lost. */
+function showStickyCard(note) {
+  const element = stickyCard(note.id);
+  if (!element) return;
+  for (const color of stickyColors)
+    element.classList.toggle("sticky-" + color, color === note.color);
+  const body = element.querySelector(".sticky-text");
+  if (body instanceof HTMLTextAreaElement && body.value !== note.text)
+    body.value = note.text;
+  const time = element.querySelector(".sticky-time");
+  if (time instanceof HTMLElement) showStickyTime(time, note);
+}
+/**
+ * Takes into a copy of a note what the server answered for the copy of it a
+ * save sent: its update time and, when the server kept its own text and
+ * colour because the save's copy was older, those. A copy that does not
+ * come from the one sent is left alone.
+ */
+function adoptSavedSticky(note, sent, saved) {
+  if ((note.updated_at || "") !== (sent.updated_at || "")) return false;
+  if (saved.text !== sent.text || saved.color !== sent.color) {
+    note.text = saved.text;
+    note.color = saved.color;
+  }
+  note.updated_at = saved.updated_at;
+  if (saved.created_at) note.created_at = saved.created_at;
+  return true;
+}
 function stickyErrorOn(id, message) {
-  const element = document.querySelector(
-    '.sticky-note[data-sticky-id="' + id + '"]',
-  );
+  const element = stickyCard(id);
   if (!element) return;
   element.classList.toggle("sticky-error", message !== "");
   element.title = message;
 }
-async function saveStickies(basedirID, page, notes, seen) {
+/**
+ * Saves a page's notes as a client that has seen the notes in seen, after
+ * the saves before it; with remove, the page's notes as the server has them
+ * then, without that note. Resolves to an error message, or "" when saved.
+ */
+function saveStickies(basedirID, page, notes, seen, remove = "") {
+  return new Promise((resolve) => {
+    stickySaveQueue.push({
+      basedirID,
+      page,
+      notes,
+      seen: new Set(seen),
+      remove,
+      shown: false,
+      done: [resolve],
+    });
+    runStickySaves();
+  });
+}
+async function runStickySaves() {
+  if (stickySaving) return;
+  stickySaving = true;
+  try {
+    for (let save; (save = stickySaveQueue.shift());) {
+      stickySaveSending = save;
+      const message = await sendStickySave(save);
+      stickySaveSending = null;
+      stickySavesDone++;
+      for (const done of save.done) done(message);
+    }
+  } finally {
+    stickySaving = false;
+    stickySaveSending = null;
+  }
+}
+async function sendStickySave(save) {
+  const { basedirID, page } = save;
+  let { notes, seen } = save;
+  if (save.remove) {
+    const data = await fetchWebJSON(
+      stickiesAPI(basedirID, "?page=" + encodeURIComponent(page)),
+    );
+    if (!data) return "Not deleted: could not read the notes of " + page;
+    const current = data.notes || [];
+    notes = current.filter((item) => item.id !== save.remove);
+    seen = new Set(current.map((item) => item.id));
+  }
   try {
     const sentSeen = new Set([...seen, ...notes.map((note) => note.id)]);
     const response = await fetch(stickiesAPI(basedirID), {
@@ -285,17 +424,25 @@ async function saveStickies(basedirID, page, notes, seen) {
     if (message) return message;
     const saved = JSON.parse(text).notes || [];
     setStickyPageNotes(basedirID, page, saved);
-    if (isShownStickyPage(basedirID, page)) {
-      // The server sets when a note was last updated; show what it says.
-      for (const note of saved) {
-        const shown = stickyNotes.find((item) => item.id === note.id);
-        if (!shown || shown.updated_at === note.updated_at) continue;
-        shown.updated_at = note.updated_at;
-        const time = document.querySelector(
-          '.sticky-note[data-sticky-id="' + note.id + '"] .sticky-time',
-        );
-        if (time) showStickyTime(time, shown);
-      }
+    // The server sets when a note was last updated, and keeps a note's text
+    // and colour when they changed since this browser read it; the notes on
+    // screen and the saves still to send take what it says.
+    const sent = new Map(notes.map((note) => [note.id, note]));
+    const waiting = stickySaveQueue
+      .filter((item) => item.basedirID === basedirID && item.page === page)
+      .flatMap((item) => item.notes);
+    const shownPage = isShownStickyPage(basedirID, page);
+    for (const note of saved) {
+      const before = sent.get(note.id);
+      if (!before) continue;
+      for (const item of waiting)
+        if (item.id === note.id) adoptSavedSticky(item, before, note);
+      const shown = shownPage
+        ? stickyNotes.find((item) => item.id === note.id)
+        : undefined;
+      if (shown && adoptSavedSticky(shown, before, note)) showStickyCard(shown);
+    }
+    if (shownPage) {
       const arrived = saved.filter(
         (note) =>
           !sentSeen.has(note.id) &&
@@ -319,12 +466,45 @@ function flushStickySave() {
   if (!stickySaveTimer) return;
   clearTimeout(stickySaveTimer);
   stickySaveTimer = 0;
-  saveStickies(
-    stickyHomeBasedirID(),
-    stickyPage,
-    stickyNotes.map((note) => ({ ...note })),
-    stickySeen,
-  );
+  const basedirID = stickyHomeBasedirID();
+  const notes = stickyNotes.map((note) => ({ ...note }));
+  // A newer copy of the notes on screen replaces one still waiting.
+  const last = stickySaveQueue.at(-1);
+  if (last?.shown && last.basedirID === basedirID && last.page === stickyPage) {
+    last.notes = notes;
+    for (const id of stickySeen) last.seen.add(id);
+    return;
+  }
+  stickySaveQueue.push({
+    basedirID,
+    page: stickyPage,
+    notes,
+    seen: new Set(stickySeen),
+    remove: "",
+    shown: true,
+    done: [],
+  });
+  runStickySaves();
+}
+// The page is going away and would not see the save on its way answered,
+// so what waits behind it is sent at once. Without that answer, a note
+// changed since that save would carry an update time it moves past, and lose
+// the change, so it goes without one and is saved as sent.
+function flushStickySavesNow() {
+  flushStickySave();
+  const sending = stickySaveSending;
+  if (!sending) return;
+  for (const save of stickySaveQueue.splice(0)) {
+    if (save.basedirID === sending.basedirID && save.page === sending.page)
+      save.notes = save.notes.map((note) => {
+        const before = sending.notes.find((item) => item.id === note.id);
+        return before &&
+          (before.text !== note.text || before.color !== note.color)
+          ? { ...note, updated_at: "" }
+          : note;
+      });
+    sendStickySave(save);
+  }
 }
 function scheduleStickySave() {
   clearTimeout(stickySaveTimer);
@@ -422,6 +602,7 @@ function renderStickies() {
     grip.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       event.preventDefault();
+      stickyDragging = true;
       const startWidth = element.offsetWidth;
       const startHeight = element.offsetHeight;
       const startX = event.clientX;
@@ -448,6 +629,7 @@ function renderStickies() {
         window.removeEventListener("pointermove", move);
         window.removeEventListener("pointerup", end);
         window.removeEventListener("pointercancel", end);
+        stickyDragging = false;
         scheduleStickySave();
       };
       window.addEventListener("pointermove", move);
@@ -645,21 +827,7 @@ async function deleteStickyFromList(basedirID, page, id) {
     scheduleStickySave();
     flushStickySave();
   } else {
-    const data = await fetchWebJSON(
-      stickiesAPI(basedirID, "?page=" + encodeURIComponent(page)),
-    );
-    if (!data) {
-      alert("Not deleted: could not read the notes of " + page);
-      renderStickyList();
-      return;
-    }
-    const notes = data.notes || [];
-    const message = await saveStickies(
-      basedirID,
-      page,
-      notes.filter((item) => item.id !== id),
-      notes.map((item) => item.id),
-    );
+    const message = await saveStickies(basedirID, page, [], [], id);
     if (message) {
       alert(message);
       renderStickyList();
@@ -705,7 +873,7 @@ if (typeof rewriteStaticLinks !== "function") {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") setStickiesMenuOpen(false);
   });
-  window.addEventListener("pagehide", flushStickySave);
+  window.addEventListener("pagehide", flushStickySavesNow);
   window.addEventListener("focus", loadStickyBasedirs);
   loadStickyBasedirs();
   loadStickies();

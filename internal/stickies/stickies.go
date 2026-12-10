@@ -37,6 +37,10 @@ const (
 	MinWidth  = 120
 	MinHeight = 80
 	MaxSize   = 2000
+
+	// timeLayout is RFC 3339 with milliseconds, so two changes of a note in
+	// the same second still leave it with different update times.
+	timeLayout = "2006-01-02T15:04:05.000Z07:00"
 )
 
 // Colors are the colours a note may have; the first is the default.
@@ -59,7 +63,8 @@ type Note struct {
 	// UpdatedAt is when the note's text or colour last changed, RFC 3339.
 	// Saves set it, whatever a caller puts in it: a note new to its page gets
 	// its CreatedAt, and moving or resizing a note keeps it. A note stored
-	// without one reads as its CreatedAt.
+	// without one reads as its CreatedAt. SaveSeen reads the one a client
+	// sends as when the client read the note.
 	UpdatedAt string `json:"updated_at"`
 }
 
@@ -246,7 +251,10 @@ func Save(baseDir, page string, notes []Note) ([]Note, error) {
 // IDs are in seen: it replaces those, and keeps after them every stored note
 // whose ID is neither in seen nor among notes, so a note put on the page
 // since the client loaded it (by `rotari stickies add` or another browser) is not
-// lost. It returns the page's notes as saved.
+// lost. A note sent with an UpdatedAt other than the stored one's was read
+// before its text or colour changed (by `rotari stickies append`, say), so it
+// keeps the stored text and colour and takes only its position and size. It
+// returns the page's notes as saved.
 func SaveSeen(baseDir, page string, notes []Note, seen []string) ([]Note, error) {
 	if err := Validate(page, notes); err != nil {
 		return nil, err
@@ -259,7 +267,17 @@ func SaveSeen(baseDir, page string, notes []Note, seen []string) ([]Note, error)
 		known[note.ID] = true
 	}
 	return update(baseDir, page, func(stored []Note) ([]Note, error) {
+		current := make(map[string]Note, len(stored))
+		for _, note := range stored {
+			current[note.ID] = note
+		}
 		merged := append([]Note(nil), notes...)
+		for index := range merged {
+			note := &merged[index]
+			if old, ok := current[note.ID]; ok && note.UpdatedAt != "" && note.UpdatedAt != old.UpdatedAt {
+				note.Text, note.Color = old.Text, old.Color
+			}
+		}
 		for _, note := range stored {
 			if !known[note.ID] {
 				merged = append(merged, note)
@@ -285,7 +303,7 @@ func Add(baseDir, page, text string) (Note, error) {
 		// Like a note made in the browser: the next colour, and a little
 		// lower and to the right of the previous note.
 		offset := float64(len(stored)%8) * 24
-		now := time.Now().Format(time.RFC3339)
+		now := time.Now().Format(timeLayout)
 		added = Note{
 			ID:        id,
 			Text:      text,
@@ -300,12 +318,86 @@ func Add(baseDir, page, text string) (Note, error) {
 	return added, err
 }
 
+// PagesWith returns the pages, in page key order, that hold a note with id.
+// IDs are unique on a page, not across pages.
+func PagesWith(baseDir, id string) ([]string, error) {
+	pages, err := Pages(baseDir)
+	if err != nil {
+		return nil, err
+	}
+	var found []string
+	for _, entry := range pages {
+		for _, note := range entry.Notes {
+			if note.ID == id {
+				found = append(found, entry.Page)
+				break
+			}
+		}
+	}
+	return found, nil
+}
+
+// Append adds text on a new line at the end of the text of the note with id
+// on page, and returns the note as saved. Like any change of its text, it
+// sets the note's update time.
+func Append(baseDir, page, id, text string) (Note, error) {
+	if strings.TrimSpace(text) == "" {
+		return Note{}, errors.New("sticky note text must not be empty")
+	}
+	notes, err := update(baseDir, page, func(stored []Note) ([]Note, error) {
+		changed := append([]Note(nil), stored...)
+		for index := range changed {
+			if changed[index].ID != id {
+				continue
+			}
+			joined := text
+			switch existing := changed[index].Text; {
+			case existing == "":
+			case strings.HasSuffix(existing, "\n"):
+				joined = existing + text
+			default:
+				joined = existing + "\n" + text
+			}
+			if utf8.RuneCountInString(joined) > MaxTextRunes {
+				return nil, fmt.Errorf("appending would make sticky note %s longer than %d characters", id, MaxTextRunes)
+			}
+			changed[index].Text = joined
+			return changed, nil
+		}
+		return nil, fmt.Errorf("no sticky note %s on page %s", id, page)
+	})
+	if err != nil {
+		return Note{}, err
+	}
+	for _, note := range notes {
+		if note.ID == id {
+			return note, nil
+		}
+	}
+	return Note{}, fmt.Errorf("sticky note %s was not saved on page %s", id, page)
+}
+
 // The position of a note added by Add, before its offset; clear of the Web
 // UI's sidebar and top bar.
 const (
 	addedX = 320
 	addedY = 80
 )
+
+// changedAt is the update time of a note changed at now whose update time was
+// previous: now, or just after previous when that is now as well, so that a
+// client that read the note before the change can tell (see SaveSeen).
+func changedAt(now time.Time, previous string) string {
+	formatted := now.Format(timeLayout)
+	if formatted != previous {
+		return formatted
+	}
+	parsed, err := time.Parse(time.RFC3339, previous)
+	if err != nil {
+		return formatted
+	}
+	return parsed.Add(time.Millisecond).Format(timeLayout)
+}
 
 func newID() (string, error) {
 	var raw [8]byte
@@ -349,7 +441,8 @@ func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([
 		return nil, err
 	}
 	notes = append([]Note{}, notes...)
-	now := time.Now().Format(time.RFC3339)
+	clock := time.Now()
+	now := clock.Format(timeLayout)
 	for index := range notes {
 		note := &notes[index]
 		if note.CreatedAt == "" {
@@ -360,7 +453,7 @@ func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([
 		case !known:
 			note.UpdatedAt = note.CreatedAt
 		case old.Text != note.Text || old.Color != note.Color:
-			note.UpdatedAt = now
+			note.UpdatedAt = changedAt(clock, old.UpdatedAt)
 		default:
 			note.UpdatedAt = old.UpdatedAt
 		}
