@@ -2124,8 +2124,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "output fields; use %s %b %p %a %n %c %t %f "
-                    "%e %h %l (%f is finished time, %h the hosts, "
-                    "%l the attempt label)",
+                    "%e %h %l (%t is submitted time, %f finished "
+                    "time, %h the hosts, %l the attempt label)",
                     "environment": "ROTARI_JOBS_FORMAT",
                     "name": "format",
                     "value_name": "FORMAT",

@@ -82,7 +82,7 @@ func TestShowReportsElapsedAndQuietTime(t *testing.T) {
 // its array's concurrency limit in the scheduler does, and ran five minutes.
 // The run table, show -j, jobs --wide, jobs --json, and the Web API give
 // five minutes, for the run that executed it and for a retry that carried
-// it.
+// it. The time jobs --format %t gives is the submission, and is named so.
 func TestElapsedRunsFromTheRecordedStart(t *testing.T) {
 	covers(t, "CLI-23")
 	e := support.NewEnv(t)
@@ -154,8 +154,12 @@ func TestElapsedRunsFromTheRecordedStart(t *testing.T) {
 	if jobs := e.MustRotari("jobs", project, "--wide", "--since", "7d").Stdout; !regexp.MustCompile(`(?m)\swaited\s.*\s5m 00s$`).MatchString(jobs) {
 		t.Errorf("jobs --wide does not give the job 5m 00s:\n%s", jobs)
 	}
+	if jobs := e.MustRotari("jobs", project, "--format", "%n %t", "--since", "7d").Stdout; !regexp.MustCompile(`(?m)^JOB_NAME\s+SUBMITTED\s*$`).MatchString(jobs) {
+		t.Errorf("jobs --format %%t does not name its time SUBMITTED:\n%s", jobs)
+	}
 	var listed []struct {
 		JobName        string   `json:"job_name"`
+		SubmittedAt    string   `json:"submitted_at"`
 		ElapsedSeconds *float64 `json:"elapsed_seconds"`
 	}
 	output := e.MustRotari("jobs", project, "--json", "--since", "7d").Stdout
@@ -165,6 +169,9 @@ func TestElapsedRunsFromTheRecordedStart(t *testing.T) {
 	for _, job := range listed {
 		if job.JobName == "waited" && (job.ElapsedSeconds == nil || *job.ElapsedSeconds != 300) {
 			t.Errorf("jobs --json does not give the job elapsed_seconds 300:\n%s", output)
+		}
+		if job.JobName == "waited" && job.SubmittedAt != stamp(submitted) {
+			t.Errorf("jobs --json gives submitted_at %q, want %q", job.SubmittedAt, stamp(submitted))
 		}
 	}
 }

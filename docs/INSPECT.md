@@ -140,8 +140,8 @@ directories and commands. To choose its
 displayed fields, use `--format`; see the
 [CLI reference](CLI_REFERENCE.md#rotari-jobs). For scripts, `jobs --json` and
 `runs --json` print the same rows as JSON arrays. Each job has its `state`,
-IDs, command, start and finish times, `elapsed_seconds` (`null` when
-unknown), `hosts` once the job has started, and, for a running job that has written output, `quiet_seconds`; `--json` cannot be combined with `--format`. `--format %h` adds a `HOSTS` column, the hosts of the attempt each row shows. Each run has its
+IDs, command, submit and finish times (`submitted_at`, `finished_at`),
+`elapsed_seconds` (`null` when unknown), `hosts` once the job has started, and, for a running job that has written output, `quiet_seconds`; `--json` cannot be combined with `--format`. `--format %h` adds a `HOSTS` column, the hosts of the attempt each row shows, and `--format %t` a `SUBMITTED` column. A job can wait after it is submitted, so subtracting these times does not give its run time; `elapsed_seconds` does. `started_at` is kept for existing scripts and repeats the submit time when one is recorded. Each run has its
 `lifecycle`, `client_status`, exit code (`null` until the run finishes),
 recorded start and finish times, the working directory (`cwd`) and `host` it
 ran from, the recorded source revisions (`sources`), and the number of notes on

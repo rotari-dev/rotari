@@ -211,7 +211,11 @@ does not promise to detect a lost remote client.
   scheduler, is not counted; a carried job reads the attempt that produced
   its result. It is followed by how long ago the job last wrote to its logs
   (`quiet DURATION`) or `no output` when it has written none. `jobs --json`
-  gives the same as `elapsed_seconds` and `quiet_seconds`. Logs an executor
+  gives the same as `elapsed_seconds` and `quiet_seconds`. The time
+  `jobs --format %t` prints is the attempt's submission, so its column is
+  `SUBMITTED`; `jobs --json` gives it as `submitted_at`, left out when none
+  was recorded, and keeps `started_at`, the same time or, without one, the
+  recorded start of the attempt or run. Logs an executor
   keeps on another host are not seen. The start is chosen once, by
   `jobstatus.RunStart`, and the run time measured once, by
   `jobstatus.MeasureRunTime` in

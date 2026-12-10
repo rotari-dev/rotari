@@ -172,14 +172,18 @@ func normalizedJobsState(value string) string {
 
 // jobsJSON is one job of `jobs --json`, named like `runs --json`.
 type jobsJSON struct {
-	BaseDir        string   `json:"base_dir"`
-	Project        string   `json:"project_name"`
-	RunID          string   `json:"run_id"`
-	JobID          string   `json:"job_id"`
-	AttemptID      string   `json:"attempt_id,omitempty"`
-	JobName        string   `json:"job_name,omitempty"`
-	State          string   `json:"state"`
-	Command        string   `json:"command"`
+	BaseDir   string `json:"base_dir"`
+	Project   string `json:"project_name"`
+	RunID     string `json:"run_id"`
+	JobID     string `json:"job_id"`
+	AttemptID string `json:"attempt_id,omitempty"`
+	JobName   string `json:"job_name,omitempty"`
+	State     string `json:"state"`
+	Command   string `json:"command"`
+	// SubmittedAt is left out when the submission was not recorded.
+	// StartedAt, kept for existing readers, is the submission too and falls
+	// back to a recorded start; it is not when the job began to run.
+	SubmittedAt    string   `json:"submitted_at,omitempty"`
 	StartedAt      string   `json:"started_at,omitempty"`
 	FinishedAt     string   `json:"finished_at,omitempty"`
 	ElapsedSeconds *float64 `json:"elapsed_seconds"`
@@ -202,6 +206,9 @@ func printJobsJSON(rows []joblist.Row) int {
 			job.LabelError = err.Error()
 		} else {
 			job.Label = label
+		}
+		if !row.SubmittedAt.IsZero() {
+			job.SubmittedAt = row.SubmittedAt.Format(time.RFC3339Nano)
 		}
 		if !row.StartedAt.IsZero() {
 			job.StartedAt = row.StartedAt.Format(time.RFC3339Nano)
@@ -302,7 +309,7 @@ func parseJobsFormat(format string) ([]jobsColumn, error) {
 			return nil, fmt.Errorf("invalid field %q", field)
 		}
 		code := field[position]
-		header := map[byte]string{'s': "STATE", 'b': "BASEDIR", 'p': "PROJECT", 'a': "ATTEMPT_ID", 'n': "JOB_NAME", 'c': "COMMAND", 't': "STARTED", 'f': "FINISHED", 'e': "ELAPSED", 'h': "HOSTS", 'l': "LABEL"}[code]
+		header := map[byte]string{'s': "STATE", 'b': "BASEDIR", 'p': "PROJECT", 'a': "ATTEMPT_ID", 'n': "JOB_NAME", 'c': "COMMAND", 't': "SUBMITTED", 'f': "FINISHED", 'e': "ELAPSED", 'h': "HOSTS", 'l': "LABEL"}[code]
 		if header == "" {
 			return nil, fmt.Errorf("unknown field %q", field)
 		}

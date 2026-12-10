@@ -34,7 +34,7 @@ func jobResultFilterSpecs() []cliFlagSpec {
 func jobsCommandFlags() []cliFlagSpec {
 	flags := append(commonCLIFlags(),
 		cliFlagSpec{Name: "masterdir", Description: "master registry directory", ValueName: "DIR"},
-		cliFlagSpec{Name: "format", Description: "output fields; use %s %b %p %a %n %c %t %f %e %h %l (%f is finished time, %h the hosts, %l the attempt label)", ValueName: "FORMAT"},
+		cliFlagSpec{Name: "format", Description: "output fields; use %s %b %p %a %n %c %t %f %e %h %l (%t is submitted time, %f finished time, %h the hosts, %l the attempt label)", ValueName: "FORMAT"},
 		cliFlagSpec{Name: "since", Description: "include jobs finished within this duration (default 1d), such as 24h or 7d; unfinished jobs are always included", ValueName: "DURATION"},
 		cliFlagSpec{Name: "json", Description: "print machine-readable JSON; not with --format"},
 		cliFlagSpec{Name: "wide", Description: "add job names and elapsed times to the default fields, keep the time zone, (recorded), and the project and state directory columns even when every job shares them, and print whole state directories and commands; not with --format or --json"},

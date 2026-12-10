@@ -86,8 +86,13 @@ type Row struct {
 	JobName     string
 	Command     string
 	FullCommand string
-	StartedAt   time.Time
-	FinishedAt  time.Time
+	// SubmittedAt is when the attempt was submitted, zero when that was not
+	// recorded.
+	SubmittedAt time.Time
+	// StartedAt is SubmittedAt or, when that is unknown, the attempt's or the
+	// run's recorded start. RunTime runs from the attempt's own start instead.
+	StartedAt  time.Time
+	FinishedAt time.Time
 	// Hosts are the hosts of the attempt the row shows, or of the attempt
 	// that produced a carried result.
 	Hosts []string
@@ -303,7 +308,11 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, activ
 		jobState := jobstatus.DisplayLabel(displayStatus, resolved.Accepted(), carried)
 		pending := displayStatus == jobstatus.StatusPending
 		submittedText, finishedText := jobstatus.Timestamps(runDir, jobDir, origin, carried)
-		startedAt, err := parseTimestamp(submittedText)
+		submittedAt, err := parseTimestamp(submittedText)
+		if err != nil {
+			submittedAt = time.Time{}
+		}
+		startedAt := submittedAt
 		if err != nil && resolved.Attempt.HasWrapper && resolved.Attempt.Wrapper.StartedAt != "" {
 			startedAt, err = parseTimestamp(resolved.Attempt.Wrapper.StartedAt)
 		}
@@ -346,14 +355,14 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, activ
 		if finishedErr != nil {
 			finished = time.Time{}
 		}
-		// The STARTED column keeps the submission; the run time starts
+		// The SUBMITTED column gives the submission; the run time starts
 		// when the job did.
 		runStart := startedAt
 		if recorded, err := parseTimestamp(jobstatus.StartedAt(runDir, resolved.Attempt, origin, carried)); err == nil {
 			runStart = recorded
 		}
 		runTime := jobstatus.MeasureRunTime(jobDir, runStart, finished, statusOK, now)
-		rows = append(rows, Row{State: jobState, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: job.ID, AttemptID: attemptID, JobName: jobName, Command: command, FullCommand: fullCommand, StartedAt: startedAt, FinishedAt: finishedAt, Hosts: resolved.Hosts(), RunTime: runTime,
+		rows = append(rows, Row{State: jobState, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: job.ID, AttemptID: attemptID, JobName: jobName, Command: command, FullCommand: fullCommand, SubmittedAt: submittedAt, StartedAt: startedAt, FinishedAt: finishedAt, Hosts: resolved.Hosts(), RunTime: runTime,
 			labelSource: labelSource{runsDir: paths.RunsDir, jobDir: jobDir, origin: origin, carried: carried}})
 	}
 	return rows, true, false, nil
