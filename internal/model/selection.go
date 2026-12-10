@@ -14,6 +14,9 @@ func RunStatus(exitCode int) string {
 
 func CountRunResults(results []JobResult) (successCount, failedCount int) {
 	for _, result := range results {
+		if result.OutcomeUnknown {
+			continue
+		}
 		if result.ExitCode == 0 {
 			successCount++
 		} else {
@@ -37,11 +40,11 @@ func ResultSelection(failed, unfinished, success bool) string {
 	return strings.Join(selections, ",")
 }
 
-func ResultSelectionMatches(selection string, finished bool, exitCode int) bool {
+func ResultSelectionMatches(selection string, result JobResult, finished bool) bool {
 	for _, filter := range strings.Split(selection, ",") {
 		switch filter {
 		case "failed":
-			if finished && exitCode != 0 {
+			if finished && !result.OutcomeUnknown && result.ExitCode != 0 {
 				return true
 			}
 		case "unfinished":
@@ -49,7 +52,11 @@ func ResultSelectionMatches(selection string, finished bool, exitCode int) bool 
 				return true
 			}
 		case "success":
-			if finished && exitCode == 0 {
+			if finished && !result.OutcomeUnknown && result.ExitCode == 0 {
+				return true
+			}
+		case "unknown":
+			if finished && result.OutcomeUnknown {
 				return true
 			}
 		}
@@ -93,15 +100,23 @@ func AggregatedJobResult(id string, array *ArraySpec, results map[string]JobResu
 		return result, finished
 	}
 	aggregate := JobResult{ID: id}
+	hasKnownFailure, hasUnknownOutcome := false, false
 	for _, task := range ArrayTaskIDs(array) {
 		result, ok := results[fmt.Sprintf("%s-%d", id, task)]
 		if !ok {
 			return JobResult{}, false
 		}
-		if result.ExitCode != 0 && aggregate.ExitCode == 0 {
+		if !result.OutcomeUnknown && result.ExitCode != 0 && !hasKnownFailure {
 			aggregate.ExitCode = result.ExitCode
 			aggregate.Error = result.Error
+			hasKnownFailure = true
+		} else if result.OutcomeUnknown {
+			hasUnknownOutcome = true
 		}
+	}
+	aggregate.OutcomeUnknown = !hasKnownFailure && hasUnknownOutcome
+	if aggregate.OutcomeUnknown {
+		aggregate.ExitCode = 1
 	}
 	return aggregate, true
 }

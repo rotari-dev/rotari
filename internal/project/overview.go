@@ -90,7 +90,7 @@ func lastRun(paths state.ProjectPaths, runID string) LastRun {
 	if err != nil {
 		return last
 	}
-	succeeded, failed := model.CountRunResults(summary.Results)
-	last.Status, last.Jobs, last.Failed = summary.Status, succeeded+failed, failed
+	_, failed := model.CountRunResults(summary.Results)
+	last.Status, last.Jobs, last.Failed = summary.Status, len(summary.Results), failed
 	return last
 }

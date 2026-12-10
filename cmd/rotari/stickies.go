@@ -30,8 +30,7 @@ func cmdStickies(args []string) int {
 	case "add":
 		return cmdStickiesAdd(args[1:])
 	default:
-		printErrorf("unknown stickies command: %s", args[0])
-		return 1
+		return printUnknownSubcommand("stickies", args[0])
 	}
 }
 

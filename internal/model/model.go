@@ -654,9 +654,12 @@ type JobResult struct {
 	ID string `json:"id"`
 	// Name is the job's name, such as train[3], in a run summary; results
 	// written before it was recorded have none.
-	Name            string          `json:"name,omitempty"`
-	AttemptID       string          `json:"attempt_id,omitempty"`
-	ExitCode        int             `json:"exit_code"`
+	Name      string `json:"name,omitempty"`
+	AttemptID string `json:"attempt_id,omitempty"`
+	ExitCode  int    `json:"exit_code"`
+	// OutcomeUnknown means the executor could not establish the job's
+	// outcome. ExitCode stays non-zero so callers do not treat it as success.
+	OutcomeUnknown  bool            `json:"outcome_unknown,omitempty"`
 	Accepted        bool            `json:"accepted,omitempty"`
 	Error           string          `json:"error,omitempty"`
 	Command         []string        `json:"command,omitempty"`

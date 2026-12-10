@@ -378,7 +378,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		}
 		used := attempts[job.ID] - resubmitted[job.ID]
 		limit := job.RetryLimit(options.RunRetry)
-		retrying := result.ExitCode != 0 && (limit < 0 || used <= limit) && !stopped()
+		retrying := result.ExitCode != 0 && !result.OutcomeUnknown && (limit < 0 || used <= limit) && !stopped()
 		if retrying && options.ShouldRetry != nil {
 			result, retrying = options.ShouldRetry(job, result)
 			results[job.ID] = result

@@ -99,6 +99,92 @@ func TestCLIAndWebAgreeOnJobResults(t *testing.T) {
 	}
 }
 
+func TestUnknownSchedulerOutcomeIsNotReportedAsFailure(t *testing.T) {
+	covers(t, "DUR-12")
+	e := support.NewEnv(t)
+	run := e.CreateFinishedRun()
+	summaryPath := filepath.Join(e.Base, "projects", run.Project, "runs", run.RunID, "summary.json")
+	data, err := os.ReadFile(summaryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var summary model.RunSummary
+	if err := json.Unmarshal(data, &summary); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for index := range summary.Results {
+		if summary.Results[index].ID == run.BadJob {
+			summary.Results[index].OutcomeUnknown = true
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("summary has no result for job %s", run.BadJob)
+	}
+	data, err = json.Marshal(summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(summaryPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var shown struct {
+		Summary struct {
+			Results []model.JobResult `json:"results"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", run.Project, "--run-id", run.RunID, "--json").Stdout), &shown); err != nil {
+		t.Fatal(err)
+	}
+	found = false
+	for _, result := range shown.Summary.Results {
+		if result.ID == run.BadJob {
+			found = true
+			if !result.OutcomeUnknown {
+				t.Error("show --json lost outcome_unknown")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("show --json omitted the unknown result")
+	}
+	var selected struct {
+		Jobs []struct {
+			Status string `json:"status"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", run.Project, "--run-id", run.RunID, "--job-id", run.BadJob, "--json").Stdout), &selected); err != nil {
+		t.Fatal(err)
+	}
+	if len(selected.Jobs) != 1 || selected.Jobs[0].Status != "unknown" {
+		t.Fatalf("show selected job = %+v, want unknown", selected.Jobs)
+	}
+
+	var jobs []struct {
+		JobID string `json:"job_id"`
+		State string `json:"state"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("jobs", run.Project, "--unknown", "--json").Stdout), &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 || jobs[0].JobID != run.BadJob || jobs[0].State != "unknown" {
+		t.Fatalf("jobs --unknown = %+v, want only %s with state unknown", jobs, run.BadJob)
+	}
+	if got := e.MustRotari("jobs", run.Project, "--failed", "--json").Stdout; strings.Contains(got, run.BadJob) {
+		t.Fatalf("jobs --failed selected an unknown outcome: %s", got)
+	}
+	webJobs := loadWebJobs(t, e.HTTPGet(webRunURL(e.StartWeb(), run.Project, run.RunID)).Body, run.Project, run.RunID)
+	if webJobs[run.BadJob].ExecutionStatus != "unknown" {
+		t.Errorf("Web job status = %q, want unknown", webJobs[run.BadJob].ExecutionStatus)
+	}
+	lineage := e.MustRotari("lineage", run.RunID).Stdout
+	if !strings.Contains(lineage, "unknown 1") {
+		t.Errorf("lineage summary omitted unknown count: %s", lineage)
+	}
+}
+
 func webRunURL(base, project, runID string) string {
 	return base + "/api/run?project_name=" + url.QueryEscape(project) + "&run_id=" + url.QueryEscape(runID)
 }

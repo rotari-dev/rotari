@@ -18,6 +18,8 @@ func TestLineageStatusClassifiesResolvedJobs(t *testing.T) {
 		{"success", jobstatus.ResolveJob(jobstatus.Attempt{}, model.JobResult{ExitCode: 0}, true), runlineage.StatusSuccess},
 		{"accepted", jobstatus.ResolveJob(jobstatus.Attempt{}, model.JobResult{ExitCode: 0, Accepted: true}, true), runlineage.StatusSuccess},
 		{"failed", jobstatus.ResolveJob(jobstatus.Attempt{}, model.JobResult{ExitCode: 3}, true), runlineage.StatusFailed},
+		{"unknown summary result", jobstatus.ResolveJob(jobstatus.Attempt{}, model.JobResult{ExitCode: 1, OutcomeUnknown: true}, true), runlineage.StatusUnknown},
+		{"unknown scheduler state", jobstatus.ResolveJob(jobstatus.Attempt{ExitCode: 1, Source: jobstatus.SourceScheduler, SchedulerState: "unknown"}, model.JobResult{}, false), runlineage.StatusUnknown},
 		{"cancelled counts as failed", jobstatus.ResolveJob(jobstatus.Attempt{}, model.JobResult{ExitCode: 130, Error: model.MarkedCancelledError}, true), runlineage.StatusFailed},
 		{"blocked", jobstatus.ResolveJob(jobstatus.Attempt{}, model.JobResult{ExitCode: 1, Error: "blocked by failed dependency"}, true), runlineage.StatusBlocked},
 		{"attempt failure", jobstatus.ResolveJob(jobstatus.Attempt{ExitCode: 2, Source: jobstatus.SourceStatus}, model.JobResult{}, false), runlineage.StatusFailed},

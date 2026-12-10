@@ -19,6 +19,7 @@ const (
 	StatusFailed     = "failed"
 	StatusBlocked    = "blocked"
 	StatusUnfinished = "unfinished"
+	StatusUnknown    = "unknown"
 )
 
 // Transition values describe how a job's result moved between the runs.
@@ -430,6 +431,7 @@ type Counts struct {
 	Failed     int `json:"failed"`
 	Blocked    int `json:"blocked"`
 	Unfinished int `json:"unfinished"`
+	Unknown    int `json:"unknown,omitempty"`
 }
 
 // RunSummary describes one run without comparing it to another run.
@@ -556,6 +558,8 @@ func Summarize(run Run) Counts {
 			counts.Failed++
 		case StatusBlocked:
 			counts.Blocked++
+		case StatusUnknown:
+			counts.Unknown++
 		default:
 			counts.Unfinished++
 		}

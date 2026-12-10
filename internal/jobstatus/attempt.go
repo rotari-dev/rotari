@@ -75,6 +75,7 @@ func (attempt Attempt) Result(job model.JobSpec) (model.JobResult, bool) {
 			result.Error = attempt.Wrapper.Error
 		}
 	}
+	result.OutcomeUnknown = attempt.Source == SourceScheduler && strings.EqualFold(strings.TrimSpace(attempt.SchedulerState), "unknown")
 	return result, true
 }
 

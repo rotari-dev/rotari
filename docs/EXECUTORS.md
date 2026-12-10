@@ -123,11 +123,14 @@ and spaces its `squeue`, `qstat`, `bjobs`, and accounting queries at least
 When those queries fail, as when the controller does not respond or its
 configuration file cannot be read, rotari backs off (up to 30 seconds
 between queries) and keeps waiting; it never fails a job because the
-scheduler could not be asked. A job fails as "accounting result and wrapper
-status are unavailable" only when the queue has said for 60 seconds that it
-no longer holds the job and neither scheduler accounting nor the job's own
-status file gives a result. The attempt's `scheduler_events.jsonl` records
-each query error and where the result came from.
+scheduler could not be asked. A job becomes `unknown` as "accounting result
+and wrapper status are unavailable" only when the queue has said for 60
+seconds that it no longer holds the job and neither scheduler accounting nor
+the job's own status file gives a result. This is not a known failure or
+success, but the run exits non-zero; use `jobs --unknown` to find it, and note
+that automatic retry does not treat it as a known failure. The attempt's
+`scheduler_events.jsonl` records each query error and where the result came
+from.
 
 Submission is retried the same way when it fails for a reason that should
 pass: the controller does not answer, the submit command cannot read the

@@ -804,6 +804,32 @@ func TestWaitForSchedulerResultReportsJobThatLeftQueueBeforeStarting(t *testing.
 	}
 }
 
+func TestWaitForSchedulerResultMarksUnobservableOutcomeUnknown(t *testing.T) {
+	store := testStore()
+	jobDir := t.TempDir()
+	now := time.Date(2026, time.December, 11, 12, 0, 0, 0, time.UTC)
+	result := waitForSchedulerResult(store, jobDir, "job-1", []string{"true"}, schedulerPollingPolicy{
+		AccountingWait: time.Second, PollInterval: time.Millisecond,
+		UnavailableError: "scheduler status is unavailable",
+		JobState:         func() schedulerQuery { return schedulerQuery{} },
+		Accounting:       func() schedulerAccounting { return schedulerAccounting{Err: errors.New("accounting unavailable")} },
+		Timing: schedulerTiming{
+			Now:    func() time.Time { return now },
+			Sleep:  func(delay time.Duration) { now = now.Add(2 * time.Second) },
+			Jitter: func(delay time.Duration) time.Duration { return delay },
+		},
+	})
+	if result.ExitCode != 1 || result.Error != "scheduler status is unavailable" {
+		t.Fatalf("result = %+v, want the unavailable outcome and non-zero exit", result)
+	}
+	if !result.OutcomeUnknown {
+		t.Fatalf("result = %+v, want OutcomeUnknown", result)
+	}
+	if got := model.ResultStatus(result, true); got != "unknown" {
+		t.Fatalf("ResultStatus() = %q, want unknown", got)
+	}
+}
+
 // TestWaitForSchedulerResultKeepsTheWrapperStartOverAccounting resolves a job
 // from accounting after its wrapper recorded the start, as when a hung node
 // is killed before the wrapper can finish or when the wrapper recorded a

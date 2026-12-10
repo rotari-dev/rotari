@@ -2,6 +2,16 @@ package model
 
 import "testing"
 
+func TestResultStatusKeepsUnknownOutcomesSeparateFromFailures(t *testing.T) {
+	result := JobResult{ExitCode: 1, Error: "scheduler result unavailable", OutcomeUnknown: true}
+	if got := ResultStatus(result, true); got != StatusUnknown {
+		t.Fatalf("ResultStatus() = %q, want unknown", got)
+	}
+	if got := ResultStatus(result, false); got != StatusUnfinished {
+		t.Fatalf("unfinished ResultStatus() = %q, want unfinished", got)
+	}
+}
+
 func TestMarkResult(t *testing.T) {
 	failed := JobResult{ID: "job", ExitCode: 2, Error: "boom", AttemptID: "att", DiagnosisStatus: DiagnosisNoMatch}
 	success := JobResult{ID: "job", AttemptID: "att"}
@@ -19,6 +29,7 @@ func TestMarkResult(t *testing.T) {
 		{name: "drop", result: success, finished: true, status: StatusUnfinished, want: StatusUnfinished},
 		{name: "fail success", result: success, finished: true, status: StatusFailed, want: StatusFailed},
 		{name: "cancel failure", result: failed, finished: true, status: StatusCancelled, want: StatusCancelled},
+		{name: "accept unknown", result: JobResult{ID: "job", AttemptID: "att", ExitCode: 1, OutcomeUnknown: true}, finished: true, status: StatusSuccess, want: StatusSuccess, accepted: true},
 		{name: "unfinished stays", status: StatusUnfinished, want: StatusUnfinished},
 	}
 	for _, test := range tests {

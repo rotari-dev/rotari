@@ -24,6 +24,10 @@ Workspace files are not inherited from parents. Ordinary command config merges
 global → workspace → basedir → project, while `--config FILE` replaces that
 discovery. CLI/environment overrides win, but runs snapshot only merged file
 values. Notifications select one project/basedir/global file without merging.
+For disposable trials, set `ROTARI_MASTERDIR` and `XDG_STATE_HOME` to dedicated
+temporary directories for every `rotari` invocation; this keeps scratch
+projects and removed basedirs out of the normal registry. Use
+`rotari gc --dry-run` to inspect stale entries before removing them.
 
 ## Rules
 

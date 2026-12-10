@@ -15,6 +15,7 @@ func TestResultSelectionMatches(t *testing.T) {
 		selection string
 		finished  bool
 		exitCode  int
+		unknown   bool
 		want      bool
 	}{
 		{name: "failed result", selection: "failed", finished: true, exitCode: 1, want: true},
@@ -24,12 +25,13 @@ func TestResultSelectionMatches(t *testing.T) {
 		{name: "combined filters", selection: "failed,unfinished", finished: false, exitCode: 0, want: true},
 		{name: "success result", selection: "success", finished: true, exitCode: 0, want: true},
 		{name: "failed result is not success", selection: "success", finished: true, exitCode: 1, want: false},
+		{name: "unknown is not failed", selection: "failed", finished: true, exitCode: 1, unknown: true, want: false},
 		{name: "combined success and failed", selection: "success,failed", finished: true, exitCode: 0, want: true},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := model.ResultSelectionMatches(test.selection, test.finished, test.exitCode); got != test.want {
+			if got := model.ResultSelectionMatches(test.selection, model.JobResult{ExitCode: test.exitCode, OutcomeUnknown: test.unknown}, test.finished); got != test.want {
 				t.Fatalf("resultSelectionMatches(%q, %t, %d) = %t, want %t", test.selection, test.finished, test.exitCode, got, test.want)
 			}
 		})
@@ -47,13 +49,14 @@ func TestFilteredRunUsesCopiedJobOrigins(t *testing.T) {
 		{ID: "success", Name: "success", Command: []string{"success"}},
 		{ID: "failed", Name: "failed", Command: []string{"failed"}},
 		{ID: "unfinished", Name: "unfinished", Command: []string{"unfinished"}},
+		{ID: "unknown", Name: "unknown", Command: []string{"unknown"}},
 	}}
 	runDir := filepath.Join(paths.RunsDir, runID)
 	if err := writeJSON(filepath.Join(runDir, "commands.json"), queue); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeJSON(filepath.Join(runDir, "summary.json"), model.RunSummary{RunID: runID, Results: []model.JobResult{
-		{ID: "success", ExitCode: 0}, {ID: "failed", ExitCode: 1},
+		{ID: "success", ExitCode: 0}, {ID: "failed", ExitCode: 1}, {ID: "unknown", ExitCode: 1, OutcomeUnknown: true},
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -67,6 +70,7 @@ func TestFilteredRunUsesCopiedJobOrigins(t *testing.T) {
 		{selection: "success", want: map[string]bool{"success": true}},
 		{selection: "failed,unfinished", want: map[string]bool{"failed": true, "unfinished": true}},
 		{selection: "success,failed", want: map[string]bool{"success": true, "failed": true}},
+		{selection: retrySelection, want: map[string]bool{"failed": true, "unfinished": true}},
 	}
 	for _, test := range tests {
 		t.Run(test.selection, func(t *testing.T) {

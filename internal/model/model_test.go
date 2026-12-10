@@ -337,8 +337,12 @@ func TestResultSelectionAndAggregation(t *testing.T) {
 	if got := ResultSelection(true, true, false); got != "failed,unfinished" {
 		t.Fatalf("ResultSelection() = %q", got)
 	}
-	if !ResultSelectionMatches("failed,success", true, 1) || !ResultSelectionMatches("unfinished", false, 0) || ResultSelectionMatches("success", true, 1) {
+	if !ResultSelectionMatches("failed,success", JobResult{ExitCode: 1}, true) || !ResultSelectionMatches("unfinished", JobResult{}, false) || ResultSelectionMatches("success", JobResult{ExitCode: 1}, true) {
 		t.Fatal("ResultSelectionMatches() returned an unexpected result")
+	}
+	unknown := JobResult{ExitCode: 1, OutcomeUnknown: true}
+	if !ResultSelectionMatches("unknown", unknown, true) || ResultSelectionMatches("failed", unknown, true) || ResultSelectionMatches("success", unknown, true) {
+		t.Fatal("unknown result selection matched the wrong status")
 	}
 	array := &ArraySpec{First: 1, Last: 2}
 	result, finished := AggregatedJobResult("array", array, map[string]JobResult{

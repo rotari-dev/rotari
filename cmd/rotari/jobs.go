@@ -477,10 +477,15 @@ func shortenJobsPath(path string) string {
 	return ".../" + filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
 }
 
-// warnMissingBaseDirs reports registered basedirs whose directories are gone.
-// An aggregate command still lists the others.
+// warnMissingBaseDirs reports missing registered basedirs once; gc --dry-run
+// lists the paths without repeating them on every aggregate command.
 func warnMissingBaseDirs(missing []string) {
-	for _, baseDir := range missing {
-		printWarningf("WARNING: registered basedir %s does not exist; 'rotari gc' removes it from the registry", baseDir)
+	if len(missing) == 0 {
+		return
 	}
+	noun, verb := "basedirs", "do"
+	if len(missing) == 1 {
+		noun, verb = "basedir", "does"
+	}
+	printWarningf("WARNING: %d registered %s %s not exist; run 'rotari gc --dry-run' to review stale entries and 'rotari gc' to remove them", len(missing), noun, verb)
 }

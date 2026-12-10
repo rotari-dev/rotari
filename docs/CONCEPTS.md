@@ -100,6 +100,11 @@ run/job/attempt, and **fingerprint matching**, comparing recorded command
 inputs when you add the jobs again with new IDs. Both then use the same result
 selection: `retry` reruns failed and unfinished jobs and carries successes
 forward; an unfiltered `run` executes all queued jobs.
+When a scheduler cannot establish a job's result, rotari records the outcome
+as `unknown`, not as a known failure or success. `jobs --unknown` finds these
+jobs; `--failed` and automatic `retry` do not treat them as known failures.
+A run with an unknown outcome still exits non-zero so callers do not mistake
+uncertainty for success.
 
 A fingerprint describes the command, explicit job environment and working
 directory, matrix values, and array task number. It is not a hash of scripts,
@@ -288,9 +293,11 @@ When a basedir that you name with `--basedir`, `ROTARI_BASEDIR`, or a config
 came from, so a mistyped path does not look like an empty basedir. They
 otherwise treat it as empty, since a basedir exists only after its first
 run; commands that write state, such as `add`, create it. The default
-location reads as empty before your first run, without a warning. Commands that list every registered basedir warn about one
-whose directory was removed and list the rest; `rotari gc` removes it from
-the registry, and the Web UI marks it **missing** until then.
+location reads as empty before your first run, without a warning. Commands
+that list every registered basedir emit one aggregate warning when directories
+were removed, while continuing to list the others. Use `rotari gc --dry-run`
+to review stale entries and `rotari gc` to remove them from the registry; the
+Web UI marks them **missing** until then.
 
 These rules apply consistently to commands that do not identify an existing
 run through its run registry. Use `--basedir/-b` and `--project-name/-p` when a

@@ -222,9 +222,10 @@ missing basedir means for it:
   first run; readers find it empty, as they find an existing basedir without
   projects.
 - Commands that read every registered basedir (`jobs`, `runs`,
-  `notifications`, `projects` without `--basedir`) warn on stderr of each
-  registered basedir whose directory is gone, pointing to `rotari gc`, and
-  list the others.
+  `notifications`, `projects` without `--basedir`) emit one aggregate warning
+  on stderr with the number of registered basedirs whose directories are gone,
+  pointing to `rotari gc --dry-run` to review their paths and `rotari gc` to
+  remove them. They list the other basedirs.
 - The Web UI marks such a basedir `missing` in `/api/basedirs` and in the
   sidebar; `/api/projects` for it answers 404 naming it, and the history
   search reports it as not searched. The server's own basedir before its

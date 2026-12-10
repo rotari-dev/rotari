@@ -696,10 +696,10 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 	if queueAnswered && timing.Now().After(*accountingDeadline) {
 		if _, started := LoadWrapperStatus(store, statusPath); policy.NotStartedError != "" && *onlyPending && !started {
 			events.result("unavailable", 1, policy.NotStartedError)
-			return model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: policy.NotStartedError}, true, accountingFailed
+			return model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: policy.NotStartedError, OutcomeUnknown: true}, true, accountingFailed
 		}
 		events.result("unavailable", 1, policy.UnavailableError)
-		return model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: policy.UnavailableError}, true, accountingFailed
+		return model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: policy.UnavailableError, OutcomeUnknown: true}, true, accountingFailed
 	}
 	return model.JobResult{}, false, accountingFailed
 }

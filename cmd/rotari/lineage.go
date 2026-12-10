@@ -451,8 +451,12 @@ func writeRunSummary(writer io.Writer, paths state.ProjectPaths, summary runline
 	}
 	writeRunNotes(writer, summary.Run.Notes, nil)
 	counts := summary.Counts
-	fmt.Fprintf(writer, "%s jobs %d, succeeded %d, failed %d, blocked %d, unfinished %d\n", cyan("Summary:"),
+	fmt.Fprintf(writer, "%s jobs %d, succeeded %d, failed %d, blocked %d, unfinished %d", cyan("Summary:"),
 		counts.Jobs, counts.Succeeded, counts.Failed, counts.Blocked, counts.Unfinished)
+	if counts.Unknown > 0 {
+		fmt.Fprintf(writer, ", unknown %d", counts.Unknown)
+	}
+	fmt.Fprintln(writer)
 	// no_match only says that no rule applied; the failure groups below
 	// already list those jobs, so the text omits it while JSON keeps it.
 	diagnoses := make([]runlineage.DiagnosisCount, 0, len(summary.Diagnoses))

@@ -526,6 +526,11 @@ does not promise to detect a lost remote client.
   [`cmd/rotari/wait.go`](../cmd/rotari/wait.go); checked by
   `TestWaitAnyReturnsWhenTheFirstRunEnds` in
   [`conformance/03-interfaces/wait_test.go`](../conformance/03-interfaces/wait_test.go).
+- **CLI-33** An unknown command under `stickies` or `server` reports the
+  available subcommands. `stickies --json` additionally points to
+  `stickies list --json`. Implemented in
+  [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go) and checked by
+  [`conformance/03-interfaces/subcommand_guidance_test.go`](../conformance/03-interfaces/subcommand_guidance_test.go).
 - **CLI-15** A single-value CLI option may be specified only once in an
   invocation; a second occurrence is rejected before command effects. Options
   declared repeatable remain repeatable, including short and long aliases of

@@ -1,6 +1,8 @@
 package executor
 
 import (
+	"strings"
+
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -26,5 +28,8 @@ func LoadWrapperStatus(store state.Store, path string) (WrapperStatus, bool) {
 }
 
 func jobResultFromStatus(jobID string, command []string, status WrapperStatus) model.JobResult {
-	return model.JobResult{ID: jobID, Command: command, ExitCode: status.ExitCode, Error: status.Error, Hosts: status.Hosts}
+	return model.JobResult{
+		ID: jobID, Command: command, ExitCode: status.ExitCode, Error: status.Error, Hosts: status.Hosts,
+		OutcomeUnknown: strings.EqualFold(strings.TrimSpace(status.Phase), "unknown"),
+	}
 }

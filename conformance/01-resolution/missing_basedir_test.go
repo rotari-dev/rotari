@@ -92,17 +92,21 @@ func TestRemovedRegisteredBasedirIsReported(t *testing.T) {
 	e := support.NewEnv(t)
 	kept := filepath.Join(e.Root, "kept-state")
 	gone := filepath.Join(e.Root, "gone-state")
-	for _, baseDir := range []string{kept, gone} {
+	goneAlso := filepath.Join(e.Root, "gone-also-state")
+	for _, baseDir := range []string{kept, gone, goneAlso} {
 		e.MustRotari("add", "-b", baseDir, "-p", filepath.Base(baseDir), "--", "true")
 		e.MustRotari("run", "-b", baseDir, "-p", filepath.Base(baseDir), "--quiet")
 	}
-	if err := os.RemoveAll(gone); err != nil {
-		t.Fatal(err)
+	for _, baseDir := range []string{gone, goneAlso} {
+		if err := os.RemoveAll(baseDir); err != nil {
+			t.Fatal(err)
+		}
 	}
 	aggregate := e.Without("ROTARI_BASEDIR")
 	for _, command := range []string{"jobs", "projects", "runs", "notifications"} {
 		got := aggregate.Rotari(command)
-		if got.Code != 0 || !strings.Contains(got.Stderr, "registered basedir "+gone+" does not exist") || !strings.Contains(got.Stderr, "rotari gc") {
+		wantWarning := "WARNING: 2 registered basedirs do not exist; run 'rotari gc --dry-run' to review stale entries and 'rotari gc' to remove them"
+		if got.Code != 0 || strings.TrimSpace(got.Stderr) != wantWarning || strings.Contains(got.Stderr, gone) || strings.Contains(got.Stderr, goneAlso) {
 			t.Errorf("%s with a removed registered basedir: %s", command, got)
 		}
 		if command != "notifications" && !strings.Contains(got.Stdout, "kept-state") {
@@ -127,7 +131,7 @@ func TestRemovedRegisteredBasedirIsReported(t *testing.T) {
 	ids := map[string]string{}
 	for _, entry := range listed.Basedirs {
 		ids[entry.Path] = entry.ID
-		if want := entry.Path == gone; entry.Missing != want {
+		if want := entry.Path == gone || entry.Path == goneAlso; entry.Missing != want {
 			t.Errorf("basedir %s missing = %t, want %t", entry.Path, entry.Missing, want)
 		}
 		if entry.Current {
@@ -136,8 +140,8 @@ func TestRemovedRegisteredBasedirIsReported(t *testing.T) {
 			}
 		}
 	}
-	if ids[gone] == "" || ids[kept] == "" {
-		t.Fatalf("/api/basedirs = %s, want the kept and the removed basedir", response.Body)
+	if ids[gone] == "" || ids[goneAlso] == "" || ids[kept] == "" {
+		t.Fatalf("/api/basedirs = %s, want the kept and both removed basedirs", response.Body)
 	}
 	if got := server.HTTPGet(base + "/api/projects?basedir_id=" + url.QueryEscape(ids[gone])); got.Status != 404 || !strings.Contains(got.Body, "basedir "+gone+" does not exist") {
 		t.Errorf("projects of the removed basedir: %d %s", got.Status, got.Body)

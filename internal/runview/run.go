@@ -114,9 +114,12 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 // LineageStatus classifies a resolved job for run lineage summaries, which
 // count cancellations as failures.
 func LineageStatus(job jobstatus.Job) string {
+	result, hasResult := job.Result(model.JobSpec{})
 	switch {
 	case !job.Finished():
 		return runlineage.StatusUnfinished
+	case hasResult && result.OutcomeUnknown:
+		return runlineage.StatusUnknown
 	case job.Accepted() || job.ExitCode == 0:
 		return runlineage.StatusSuccess
 	case job.Blocked():

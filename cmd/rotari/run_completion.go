@@ -32,8 +32,12 @@ func formatRunCompletion(paths state.ProjectPaths, runID string, summary model.R
 		return colorMessage(header.String())
 	}
 	counts := runlineage.Summarize(run)
-	fmt.Fprintf(&header, "  Summary: jobs %d, succeeded %d, failed %d, blocked %d, unfinished %d\n",
+	fmt.Fprintf(&header, "  Summary: jobs %d, succeeded %d, failed %d, blocked %d, unfinished %d",
 		counts.Jobs, counts.Succeeded, counts.Failed, counts.Blocked, counts.Unfinished)
+	if counts.Unknown > 0 {
+		fmt.Fprintf(&header, ", unknown %d", counts.Unknown)
+	}
+	fmt.Fprintln(&header)
 	carried := 0
 	for _, job := range run.Jobs {
 		if job.Carried {

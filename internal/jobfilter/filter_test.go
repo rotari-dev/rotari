@@ -60,6 +60,21 @@ func TestFilterMatchesExitCodesAndFailureKinds(t *testing.T) {
 	}
 }
 
+func TestUnknownOutcomeIsNotSelectedAsAConfirmedFailure(t *testing.T) {
+	unknown := Job{ID: "unknown", Result: model.JobResult{ExitCode: 1, Error: "scheduler unavailable", OutcomeUnknown: true}, Finished: true}
+	for _, selection := range []string{"failed", "success"} {
+		if selected, err := (Filter{}).Selects(selection, unknown); err != nil || selected {
+			t.Errorf("Selects(%q, unknown) = %t, %v; want false", selection, selected, err)
+		}
+	}
+	if selected, err := (Filter{}).Selects("unknown", unknown); err != nil || !selected {
+		t.Errorf("Selects(unknown) = %t, %v; want true", selected, err)
+	}
+	if selected, err := (Filter{FailureCauses: []string{"error"}}).Selects("", unknown); err != nil || selected {
+		t.Errorf("failure-cause filter selected unknown outcome: %t, %v", selected, err)
+	}
+}
+
 func TestSelectsCombinesSelectionAndEveryJobCondition(t *testing.T) {
 	failed := Job{ID: "a", Result: model.JobResult{ExitCode: 3}, Finished: true, Attributes: Attributes{Hosts: []string{"worker-01"}}}
 	matchDiagnosis := func([]string) (bool, error) { return true, nil }
@@ -116,6 +131,36 @@ func TestSelectsArrayUsesAggregateSelectionAndAnyTaskCondition(t *testing.T) {
 	unfinished := append(tasks[:2:2], Job{ID: "a-3"})
 	if selects(Filter{}, "failed", unfinished) || !selects(Filter{}, "unfinished", unfinished) {
 		t.Fatal("an array with an unfinished task is not unfinished as a whole")
+	}
+}
+
+func TestSelectsArrayKeepsUnknownDistinctUnlessATaskFailed(t *testing.T) {
+	filter := Filter{}
+	for _, test := range []struct {
+		name     string
+		tasks    []Job
+		selector string
+		want     bool
+	}{
+		{name: "unknown aggregate", selector: "unknown", want: true, tasks: []Job{
+			{ID: "a-1", Finished: true, Result: model.JobResult{ExitCode: 1, OutcomeUnknown: true}},
+			{ID: "a-2", Finished: true, Result: model.JobResult{ExitCode: 0}},
+		}},
+		{name: "unknown is not failed", selector: "failed", want: false, tasks: []Job{
+			{ID: "a-1", Finished: true, Result: model.JobResult{ExitCode: 1, OutcomeUnknown: true}},
+			{ID: "a-2", Finished: true, Result: model.JobResult{ExitCode: 0}},
+		}},
+		{name: "known failure wins", selector: "failed", want: true, tasks: []Job{
+			{ID: "a-1", Finished: true, Result: model.JobResult{ExitCode: 1, OutcomeUnknown: true}},
+			{ID: "a-2", Finished: true, Result: model.JobResult{ExitCode: 3}},
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := filter.SelectsArray(test.selector, test.tasks)
+			if err != nil || got != test.want {
+				t.Fatalf("SelectsArray(%q) = %t, %v; want %t", test.selector, got, err, test.want)
+			}
+		})
 	}
 }
 

@@ -181,7 +181,7 @@ func (filter Filter) hasAttributeConditions() bool {
 // earlier condition holds, so a job already excluded is never read. An
 // error reading them is returned, never taken as a non-match.
 func (filter Filter) Selects(selection string, job Job) (bool, error) {
-	if selection != "" && selection != "all" && !model.ResultSelectionMatches(selection, job.Finished, job.Result.ExitCode) {
+	if selection != "" && selection != "all" && !model.ResultSelectionMatches(selection, job.Result, job.Finished) {
 		return false, nil
 	}
 	if (len(filter.ExitCodes) > 0 || len(filter.FailureKinds) > 0 || len(filter.FailureCauses) > 0) && !filter.matchesResult(job.Result, job.Finished) {
@@ -215,11 +215,20 @@ func (filter Filter) Selects(selection string, job Job) (bool, error) {
 // before then is returned.
 func (filter Filter) SelectsArray(selection string, tasks []Job) (bool, error) {
 	whole := Job{Finished: true}
+	hasKnownFailure, hasUnknownOutcome := false, false
 	for _, task := range tasks {
 		whole.Finished = whole.Finished && task.Finished
-		if whole.Result.ExitCode == 0 {
+		if task.Finished && task.Result.OutcomeUnknown {
+			hasUnknownOutcome = true
+		} else if task.Finished && task.Result.ExitCode != 0 && !hasKnownFailure {
 			whole.Result.ExitCode = task.Result.ExitCode
+			whole.Result.Error = task.Result.Error
+			hasKnownFailure = true
 		}
+	}
+	whole.Result.OutcomeUnknown = !hasKnownFailure && hasUnknownOutcome
+	if whole.Result.OutcomeUnknown {
+		whole.Result.ExitCode = 1
 	}
 	// An empty filter reads nothing, so its Selects has no error.
 	if selected, _ := (Filter{}).Selects(selection, whole); !selected {
@@ -247,6 +256,9 @@ func (filter Filter) HasRunConditions() bool {
 // is named by its rule name in any case or by the rule's slug ID.
 func (filter Filter) matchesResult(result model.JobResult, finished bool) bool {
 	if !finished {
+		return false
+	}
+	if result.OutcomeUnknown {
 		return false
 	}
 	if len(filter.ExitCodes) > 0 {

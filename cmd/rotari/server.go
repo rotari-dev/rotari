@@ -42,8 +42,7 @@ func cmdServer(args []string) int {
 	case "list":
 		return cmdServerList(args[1:])
 	default:
-		printErrorf("unknown server command: %s", args[0])
-		return 1
+		return printUnknownSubcommand("server", args[0])
 	}
 }
 

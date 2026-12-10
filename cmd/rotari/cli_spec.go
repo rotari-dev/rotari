@@ -749,6 +749,18 @@ func printSubcommandHelp(name string) {
 	writeCommandHelp(os.Stdout, name, nil)
 }
 
+func printUnknownSubcommand(name, input string) int {
+	printErrorf("unknown %s command: %s", name, input)
+	subcommands := cliSubcommandNames(name)
+	if len(subcommands) > 0 {
+		printErrorf("available commands: %s", strings.Join(subcommands, ", "))
+	}
+	if name == "stickies" && input == "--json" {
+		printError("use 'rotari stickies list --json'")
+	}
+	return 1
+}
+
 // helpShown records that a command printed its help, so run exits 0 although
 // the command returns 1 for the flag.ErrHelp its parse reported.
 var helpShown bool

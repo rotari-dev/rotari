@@ -114,8 +114,9 @@ func TestSummarizeCountsResolvedStatuses(t *testing.T) {
 		job("failed", StatusFailed, "false"),
 		job("blocked", StatusBlocked, "true"),
 		job("unfinished", StatusUnfinished, "true"),
+		job("unknown", StatusUnknown, "true"),
 	}}
-	if got, want := Summarize(run), (Counts{Jobs: 4, Succeeded: 1, Failed: 1, Blocked: 1, Unfinished: 1}); got != want {
+	if got, want := Summarize(run), (Counts{Jobs: 5, Succeeded: 1, Failed: 1, Blocked: 1, Unfinished: 1, Unknown: 1}); got != want {
 		t.Fatalf("summary = %+v, want %+v", got, want)
 	}
 }
