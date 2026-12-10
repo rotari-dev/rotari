@@ -245,6 +245,7 @@ func tableViewPage(stylesheets []string, scripts, nonce string) string {
 	}
 	return strings.NewReplacer(
 		scriptNonceSlot, scriptNonceAttribute(nonce),
+		"__ROTARI_FAVICON_LINKS__", faviconLinks(),
 		"__ROTARI_STYLESHEETS__", links.String(),
 		"__ROTARI_STATIC_SCRIPTS__", scripts,
 	).Replace(tableViewHTML)

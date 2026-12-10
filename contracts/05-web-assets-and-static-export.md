@@ -1033,7 +1033,9 @@ Covered by `TestWebShowsAndGeneratesLauncherConfig` in
 names one, under the same roots and with the same refusals (403 outside
 them or through an escaping symlink, except where WEB-6 follows symlinks
 with the terminal, 404 when missing), at
-`/tableview/?<the content request's query>`. Each artifact row and preview
+`/tableview/?<the content request's query>`. Its tab title starts with
+`rotari Table viewer` followed by the source name, and its favicon matches
+the browser's light or dark color scheme. Each artifact row and preview
 title line offers it, as a link that opens in a new tab, for every directory and for files whose names
 match `*.csv`, `*.tsv`, `*.tab`, `*.psv`, `*.txt`, `*.scp`, `*.lst`,
 `*.list`, `*.dat`, or `*.jsonl` (with the corresponding uppercase variants),
@@ -1223,7 +1225,9 @@ document, image, audio, or video file, or directory outside
 any project: the directory, or the
 file's, is the only root anything is read under and the only base its
 relative media paths resolve from, through `os.Root`, with the same
-refusals. For a directory, `child` names a file or directory inside it to
+refusals. Its tab title starts with `rotari Table viewer` followed by the
+source name, and its favicon matches the browser's light or dark color
+scheme. For a directory, `child` names a file or directory inside it to
 view instead, under the same root, so a table or document file it lists opens as
 WEB-19 describes. An image, audio, or video file (the inline types WEB-6 lists
 but PDF) is one row in a directory's Files columns, its `path` the file's name
@@ -1372,7 +1376,9 @@ uses its record keys as columns. The snapshot embeds every row (at most
 Describe over the whole file, and copies each image, audio, video, or PDF file its cells name
 that the live viewer would show (at most 10 MiB each and 100 MiB in all, or
 the export fails) into `media/`, and prints how many rows and media files,
-and how many bytes of them, it wrote. The page is named by the file's base name,
+and how many bytes of them, it wrote. Its tab title starts with
+`rotari Table viewer` followed by the file's base name, and its favicon is
+the rotari mark. The page is named by the file's base name,
 not its path. `table_view_static.js` answers the page's `api/info`,
 `api/rows` (paging and sorting), and `api/describe` from the snapshot and
 links media cells to their copies; the page disables the separator and header

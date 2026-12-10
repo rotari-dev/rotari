@@ -225,6 +225,11 @@ func TestTableViewPagesInBrowser(t *testing.T) {
 	// The fragment chooses the separator and the page size.
 	runTableViewScript(t, options, f, "data.csv", "#sep=%7C&limit=50", `
   await until('rows', () => cells().length === 50);
+  if (document.title !== 'rotari Table viewer · data.csv') fail('title', document.title);
+  const icons = [...document.querySelectorAll('link[rel="icon"]')];
+  if (icons.length !== 2 || icons.some(icon => !icon.href.startsWith('data:image/svg+xml;base64,')) ||
+      !icons.some(icon => icon.media === '(prefers-color-scheme: light)') ||
+      !icons.some(icon => icon.media === '(prefers-color-scheme: dark)')) fail('favicons', icons.map(icon => [icon.media, icon.href.slice(0, 40)]));
   if (JSON.stringify(headings()) !== '["#","n","text"]') fail('headings', headings());
   if (JSON.stringify(cells()[0]) !== '["1","1","row 1"]') fail('first row', cells()[0]);
   const count = () => document.querySelector('.tv-pager-count').textContent;
@@ -2213,7 +2218,7 @@ func TestTableViewPopsOutATabInBrowser(t *testing.T) {
 	media := url.QueryEscape(fmt.Sprintf(`{"kind":"image","ref":"gone.png","path":"gone.png","base":"wd","source":"project_name=default&run_id=%s&job_id=job-1&entry=wd","time":2}`, f.runID))
 	runTableViewScript(t, options, f, "data.csv", "#home=rotari-main-1&popout="+media, rowNavigationHelpers+`
   await until('pane', () => document.querySelector('.tv-pane .tv-tab-view'));
-  if (!document.body.classList.contains('tv-popout') || shown()[0] !== 'gone.png' || document.title !== 'gone.png · rotari') fail('window', document.title);
+  if (!document.body.classList.contains('tv-popout') || shown()[0] !== 'gone.png' || document.title !== 'rotari Table viewer · gone.png') fail('window', document.title);
   if (document.querySelector('#tv-table tbody tr')) fail('table loaded', cells());
   const posted = [];
   window.__posted = posted;

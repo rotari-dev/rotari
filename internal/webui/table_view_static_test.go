@@ -40,6 +40,7 @@ func TestStaticTableViewInBrowser(t *testing.T) {
 	defer server.Close()
 	runTableViewPage(t, server.URL+"/", `
   await until('rows', () => cells().length === 3);
+  if (document.title !== 'rotari Table viewer · data.csv') fail('title', document.title);
   if (JSON.stringify(headings()) !== '["#","id","score","audio","note"]') fail('headings', headings());
   if (!document.querySelector('.tv-static-note') || document.querySelector('.tv-filter-form')) fail('filter bar', document.getElementById('tv-filterbar').innerHTML);
   // The snapshot fixes how the file is read; the column layout, which is

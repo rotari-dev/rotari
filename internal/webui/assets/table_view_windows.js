@@ -231,7 +231,7 @@ function startPopOut(text, home) {
     showError("This window's file could not be read from its address.");
     return;
   }
-  document.title = media.ref + " · rotari";
+  document.title = "rotari Table viewer · " + media.ref;
   openMedia(media);
   noteActiveWindow();
   const player = activePlayer();

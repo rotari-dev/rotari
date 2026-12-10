@@ -414,7 +414,7 @@ function renderName() {
 }
 
 function renderHeader() {
-  document.title = info.name + " · Table viewer · rotari";
+  document.title = "rotari Table viewer · " + info.name;
   document.getElementById("tv-trail").textContent = (info.trail || [])
     .filter(Boolean)
     .concat("Table viewer")
