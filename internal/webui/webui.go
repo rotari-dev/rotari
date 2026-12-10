@@ -413,6 +413,10 @@ func (s site) baseHandler() http.Handler {
 		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
 		_, _ = writer.Write([]byte(s.webPage(livePage{nonce: nonce, terminal: s.Terminal != nil, about: s.About, stoppable: s.AllowControl && s.Shutdown != nil, updateCheck: s.UpdateCheck != nil, editor: currentEditorConnection()}, "")))
 	})
+	// Without this, "/" would answer an unknown API path with the page.
+	mux.HandleFunc("/api/", func(writer http.ResponseWriter, request *http.Request) {
+		http.Error(writer, "unknown API route", http.StatusNotFound)
+	})
 	mux.HandleFunc("/fonts/", serveWebFont)
 	mux.HandleFunc("/web_fonts.css", func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Content-Type", "text/css; charset=utf-8")
@@ -519,35 +523,6 @@ func (s site) baseHandler() http.Handler {
 	mux.HandleFunc("/api/history-search", s.handleHistorySearch)
 	mux.HandleFunc("/api/history-search-options", s.handleHistorySearchOptions)
 	mux.HandleFunc("/api/history-search-diagnoses", s.handleHistorySearchDiagnoses)
-	mux.HandleFunc("/api/active-runs", func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method != http.MethodGet {
-			methodNotAllowed(writer)
-			return
-		}
-		state, err := s.loadWebActiveRuns(baseDir)
-		if err != nil {
-			writeWebError(writer, err)
-			return
-		}
-		writeWebJSON(writer, state)
-	})
-	mux.HandleFunc("/api/notification-settings", func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method != http.MethodGet {
-			methodNotAllowed(writer)
-			return
-		}
-		projectName := request.URL.Query().Get("project_name")
-		if projectName != "" && !stateinternal.IsValidPathElement(projectName) {
-			writeWebError(writer, fmt.Errorf("invalid project_name %q", projectName))
-			return
-		}
-		loaded, err := notification.Load(baseDir, projectName)
-		if err != nil {
-			writeWebError(writer, err)
-			return
-		}
-		writeWebJSON(writer, loaded.Settings.Browser)
-	})
 	mux.HandleFunc("/api/stickies", func(writer http.ResponseWriter, request *http.Request) {
 		switch request.Method {
 		case http.MethodGet:
@@ -1628,6 +1603,9 @@ func loadLegacyRunConfigFiles(baseDir, projectName string, configPaths []string)
 
 // loadWebIndex returns lightweight project/run metadata plus details for active runs.
 // Project queues and completed run details are fetched separately when needed.
+// The page polls it: the active runs' details update an open run page, and the
+// two latest summaries update a project expanded in the sidebar, whose own
+// data is not polled, also when a new run starts as the previous one ends.
 func (s site) loadWebIndex(baseDir string) (webprojection.State, error) {
 	state := webprojection.State{BaseDir: baseDir, ConfigPath: s.configPath(baseDir, ""), ConfigSources: s.configSources(baseDir, ""), Environments: s.environments(), UpdatedAt: time.Now().UTC().Format(time.RFC3339)}
 	for index := range state.Environments {
@@ -1846,10 +1824,6 @@ func (s site) loadWebRunDetail(baseDir, projectName, runID string) (webprojectio
 	project := webprojection.QueueState{Runs: loaded.Runs}
 	webprojection.FormatQueueDisplayTimes(&project)
 	return project.Runs[0], nil
-}
-
-func (s site) loadWebActiveRuns(baseDir string) (webprojection.State, error) {
-	return s.loadWebIndex(baseDir)
 }
 
 func webProjectRevision(paths stateinternal.ProjectPaths) string {

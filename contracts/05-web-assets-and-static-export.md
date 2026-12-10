@@ -277,14 +277,14 @@ startup `--basedir`) contain projects, and projects contain runs. Other than
 History search, users choose a project from the selected basedir's tree.
 `/api/state` is a lightweight index: it lists project names,
 run counts, the latest and immediately preceding run summaries, and running-lock
-metadata without loading project queues or completed run details. It also
-keeps the preceding summary and full details of currently running runs
-across the selected basedir, which browser notifications used to read before
-they came from recorded notifications (WEB-21). Opening
+metadata without loading project queues or completed run details. The
+preceding summary updates a project expanded in the sidebar when a new run
+starts as the previous one ends, since the poll reloads only the selected
+project. It also has the full details of currently running runs across the
+selected basedir, which update an open run page. Opening
 a project loads its queue and run summaries through `/api/project`; opening a
 completed run loads its jobs, attempts, context, and timeline through `/api/run`.
-`/api/active-runs` exposes the same index for other basedirs; no page reads
-it now. Completed run details are cached in the browser for that
+A path under `/api/` that names no route answers 404, not the page. Completed run details are cached in the browser for that
 session and are not polled again. These API routes are bound to the basedir in
 the URL mount. The cross-basedir `/api/history-search` route is the exception:
 it accepts only basedir IDs from the registered allowlist. The mount identifier resolves
@@ -490,8 +490,7 @@ already recorded, on their next read without restarting the process.
 `browser.job_failure`, `browser.job_success`, `browser.run_failure`, and
 `browser.run_success` select the events, `browser.max_jobs` bounds the failed
 and the succeeded jobs listed per entry, and the body is truncated at 1000
-characters. `rotari web` still validates its basedir's file at startup and
-`/api/notification-settings` serves a project's settings to the editor. The
+characters. `rotari web` still validates its basedir's file at startup. The
 static export has no server to read, save, or reload those files, so it
 offers neither the notification editor nor live notifications.
 

@@ -2131,7 +2131,6 @@ const dom = new JSDOM(html, {
 			requests.push(String(url));
 			if (url === '/api/state') return {ok: true, json: async () => state};
 			if (url === '/api/projects?basedir_id=' + process.argv[3]) return {ok: true, json: async () => ({projects: ['other-project']})};
-			if (url === '/_basedir/' + process.argv[3] + '/api/active-runs') return {ok: true, json: async () => ({queues: []})};
 			throw new Error('unexpected fetch: ' + url);
 		};
 		window.setInterval = () => 1;
@@ -3591,24 +3590,11 @@ func TestWebStateLoadsProjectAndRunDetailsOnDemand(t *testing.T) {
 	if !foundInIndex {
 		t.Fatalf("active run details missing from main index: %#v", liveIndex.Queues)
 	}
-	activeResponse := serveWebGet(t, handler, "/api/active-runs")
-	var active webprojection.State
-	if activeResponse.Code != http.StatusOK || json.Unmarshal(activeResponse.Body.Bytes(), &active) != nil {
-		t.Fatalf("GET /api/active-runs = (%d, %q)", activeResponse.Code, activeResponse.Body.String())
-	}
-	if len(active.Queues) != 2 {
-		t.Fatalf("active runs state = %#v, want both projects checked", active.Queues)
-	}
-	foundActive := false
-	for _, project := range active.Queues {
-		for _, run := range project.Runs {
-			if run.RunID == "run-live" {
-				foundActive = run.Running && len(run.Jobs) == 1 && run.Jobs[0].ID == "active-job"
-			}
+	// A path that names no API route is an error, not the Web page.
+	for _, path := range []string{"/api/active-runs", "/api/notification-settings", "/api/no-such-route"} {
+		if response := serveWebGet(t, handler, path); response.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, response.Code)
 		}
-	}
-	if !foundActive {
-		t.Fatalf("active run details missing from all-project monitor: %#v", active.Queues)
 	}
 
 	for _, path := range []string{

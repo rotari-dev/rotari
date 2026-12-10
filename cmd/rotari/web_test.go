@@ -167,7 +167,6 @@ const dom = new JSDOM(html, {
       const path = new URL(input, window.location.href).pathname;
       if (path.endsWith('/api/project')) return {ok: true, json: async () => state.projects[0]};
       if (path.endsWith('/api/run')) return {ok: true, json: async () => state.projects[0].runs[0]};
-      if (path.endsWith('/api/active-runs')) return {ok: true, json: async () => ({projects: []})};
       return {ok: true, json: async () => state, text: async () => 'log text'};
     };
     window.setInterval = () => 1;
@@ -268,7 +267,6 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
       const path = new URL(input, window.location.href).pathname;
       if (path.endsWith('/api/project')) return {ok: true, json: async () => state.projects[0]};
       if (path.endsWith('/api/run')) return {ok: true, json: async () => state.projects[0].runs[0]};
-      if (path.endsWith('/api/active-runs')) return {ok: true, json: async () => ({projects: []})};
       return {ok: true, json: async () => state, text: async () => ''};
     };
     window.setInterval = () => 1;
