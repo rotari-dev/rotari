@@ -1386,10 +1386,16 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `TestLSFJobStateReadsJobNotFoundAsLeftQueue` in
   [internal/executor/lsf_test.go](../internal/executor/lsf_test.go).
 - Scheduler submission uses the same per-process timing boundary. Explicit
-  controller or transport failures retry at most twice after 1 and 2 seconds;
-  permanent configuration or authorization errors do not retry. Timeouts and
-  submit responses without a usable native job ID are ambiguous and must not be
-  retried automatically because the scheduler may have accepted the job.
+  controller or transport failures, an unreadable scheduler configuration
+  file, and a submit command that `PATH` names but cannot reach retry six
+  times by default, after 1, 2, 4, 8, 16, and 30 seconds (COORD-8); a run's
+  `--<executor>-submit-retry-limit` changes the count. Each retry is logged
+  with the failure that caused it, and a failure that outlasts its retries
+  says how many it had and which option allows more. Permanent
+  configuration or authorization errors, and a submit command that is not
+  installed, do not retry. Timeouts and submit responses without a usable
+  native job ID are ambiguous and must not be retried automatically because
+  the scheduler may have accepted the job.
 - Each scheduler has an independent per-process submit gate with a 100ms
   minimum interval. The gate applies to ordinary submissions, native arrays,
   and retry attempts, but does not coordinate across rotari processes.

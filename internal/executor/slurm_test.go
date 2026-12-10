@@ -160,8 +160,71 @@ func TestSubmitSlurmJobRetriesTransientFailure(t *testing.T) {
 	if !sameDurations(sleeps, []time.Duration{time.Second}) {
 		t.Fatalf("retry sleeps = %v, want [1s]", sleeps)
 	}
-	if len(logs) != 2 || !strings.Contains(logs[0], "retry scheduler=slurm attempt=1 delay=1s") {
+	if len(logs) != 2 || !strings.Contains(logs[0], "retry scheduler=slurm attempt=1/2 delay=1s") || !strings.Contains(logs[0], "controller unavailable") {
 		t.Fatalf("submit logs = %q, want retry progress entry and submission entry", logs)
+	}
+}
+
+// withDefaultSchedulerSubmissionRetries keeps the default retry count and
+// backoff while recording the sleeps instead of taking them.
+func withDefaultSchedulerSubmissionRetries(t *testing.T, sleep func(time.Duration)) {
+	t.Helper()
+	oldRetryPolicy := schedulerSubmissionRetries
+	schedulerSubmissionRetries.Timing = schedulerTiming{
+		Sleep:  sleep,
+		Jitter: func(delay time.Duration) time.Duration { return delay },
+	}
+	t.Cleanup(func() { schedulerSubmissionRetries = oldRetryPolicy })
+}
+
+// TestSubmitSlurmJobOutlastsUnreadableConfiguration retries an sbatch that
+// cannot read slurm.conf for a while, as when its shared mount stalls, by
+// default.
+func TestSubmitSlurmJobOutlastsUnreadableConfiguration(t *testing.T) {
+	var sleeps []time.Duration
+	withDefaultSchedulerSubmissionRetries(t, func(delay time.Duration) { sleeps = append(sleeps, delay) })
+
+	binDir := t.TempDir()
+	callsPath := filepath.Join(t.TempDir(), "sbatch-calls")
+	script := fmt.Sprintf("#!/bin/sh\nprintf x >> %q\nif [ \"$(wc -c < %q)\" -le 5 ]; then\n    echo 'sbatch: error: Invalid user for SlurmUser slurm, ignored' >&2\n    echo 'sbatch: fatal: Unable to process configuration file' >&2\n    exit 1\nfi\nprintf '12345;fake-host\\n'\n", callsPath, callsPath)
+	writeExecutable(t, binDir, "sbatch", script)
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	metadata, err := submitSlurmJob(testStore(), testLogf, t.TempDir(), model.JobSpec{ID: "job-1", Command: []string{"echo", "hello"}}, nil)
+	if err != nil || metadata.SlurmJobID != "12345" {
+		t.Fatalf("submitSlurmJob = %#v, %v; want job ID 12345", metadata, err)
+	}
+	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 16 * time.Second}
+	if !sameDurations(sleeps, want) {
+		t.Fatalf("retry sleeps = %v, want %v", sleeps, want)
+	}
+}
+
+// TestSubmitSlurmJobWaitsForUnreachableSbatch retries while the PATH entry
+// for sbatch is a symlink whose target cannot be reached.
+func TestSubmitSlurmJobWaitsForUnreachableSbatch(t *testing.T) {
+	binDir, slurmDir := t.TempDir(), filepath.Join(t.TempDir(), "slurm-bin")
+	if err := os.Symlink(filepath.Join(slurmDir, "sbatch"), filepath.Join(binDir, "sbatch")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir)
+	var sleeps []time.Duration
+	withDefaultSchedulerSubmissionRetries(t, func(delay time.Duration) {
+		if len(sleeps) == 0 {
+			if err := os.Mkdir(slurmDir, 0o755); err != nil {
+				t.Error(err)
+			}
+			writeExecutable(t, slurmDir, "sbatch", "#!/bin/sh\nprintf '12345;fake-host\\n'\n")
+		}
+		sleeps = append(sleeps, delay)
+	})
+
+	metadata, err := submitSlurmJob(testStore(), testLogf, t.TempDir(), model.JobSpec{ID: "job-1", Command: []string{"echo", "hello"}}, nil)
+	if err != nil || metadata.SlurmJobID != "12345" {
+		t.Fatalf("submitSlurmJob = %#v, %v; want job ID 12345", metadata, err)
+	}
+	if !sameDurations(sleeps, []time.Duration{time.Second}) {
+		t.Fatalf("retry sleeps = %v, want [1s]", sleeps)
 	}
 }
 

@@ -195,6 +195,25 @@ chain is checked across `show`, `jobs`, reports, and the Web API by
   [`internal/server/serve_test.go`](../internal/server/serve_test.go) and
   conformance in
   [`conformance/04-coordination/finishing_supervisor_test.go`](../conformance/04-coordination/finishing_supervisor_test.go).
+- **COORD-8** A scheduler submission that fails transiently is retried, six
+  times by default after 1, 2, 4, 8, 16, and 30 seconds. Transient failures
+  are a controller or transport that does not answer, a configuration file
+  the submit command cannot read, and a submit command that a `PATH` entry
+  names but that cannot be reached, such as a symlink into a mount that has
+  stopped responding. A command no `PATH` entry names is not installed and
+  fails at once (COORD-4). A job whose retries run out fails with the
+  scheduler's error, the number of retries, and the option and environment
+  variable that allow more; `show` reports it, and diagnosis names it a
+  scheduler submission failure. The classification and retries are
+  `classifySchedulerSubmissionFailure` and `schedulerSubmissionRetries`
+  in
+  [`internal/executor/scheduler_shared.go`](../internal/executor/scheduler_shared.go),
+  with unit coverage in
+  [`internal/executor/scheduler_shared_test.go`](../internal/executor/scheduler_shared_test.go)
+  and
+  [`internal/executor/slurm_test.go`](../internal/executor/slurm_test.go),
+  and conformance in
+  [`conformance/04-coordination/submit_retry_test.go`](../conformance/04-coordination/submit_retry_test.go).
 
 Design and implementation notes:
 

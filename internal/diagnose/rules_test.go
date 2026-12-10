@@ -209,6 +209,9 @@ func TestDiagnoseDefaultNormalizesAndMatchesKnownErrors(t *testing.T) {
 		{name: "SGE enforced limit", job: Job{Log: "failed 37 : qmaster enforced h_rt, h_cpu, or h_vmem limit"}, want: "SGE resource limit exceeded"},
 		{name: "SGE memory limit", job: Job{Log: "job 123 exceeds job hard limit \"h_vmem\" of queue \"all.q@node01\""}, want: "SGE resource limit exceeded"},
 		{name: "SGE rejected job", job: Job{Error: "qsub: exit status 1: Unable to run job: job rejected: the requested queue does not exist."}, want: "Scheduler submission failed"},
+		{name: "unreachable sbatch", job: Job{Error: `sbatch: exec: "sbatch": executable file not found in $PATH: `}, want: "Scheduler submission failed"},
+		{name: "unreachable qsub after retries", job: Job{Error: `qsub array: exec: "qsub": executable file not found in $PATH (still failing after 6 retries; allow more with --pbs-submit-retry-limit or ROTARI_RUN_PBS_SUBMIT_RETRY_LIMIT): `}, want: "Scheduler submission failed"},
+		{name: "unreadable Slurm configuration", job: Job{Error: "sbatch: exit status 1: sbatch: fatal: Unable to process configuration file"}, want: "Scheduler submission failed"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -392,6 +395,15 @@ func TestDiagnoseDefaultCitesLatestMatchingLine(t *testing.T) {
 	diagnoses := DiagnoseDefault(Job{Log: "dial tcp 10.0.0.1:80: connection refused\nretrying\ndial tcp 10.0.0.2:80: connection refused"})
 	if len(diagnoses) != 1 || diagnoses[0].Evidence != "dial tcp 10.0.0.2:80: connection refused" {
 		t.Fatalf("DiagnoseDefault() = %#v, want latest matching line as evidence", diagnoses)
+	}
+}
+
+// TestDiagnoseDefaultCitesFatalSchedulerLine cites the line that stopped
+// sbatch, not a warning sbatch printed before it.
+func TestDiagnoseDefaultCitesFatalSchedulerLine(t *testing.T) {
+	diagnoses := DiagnoseDefault(Job{Error: "sbatch: exit status 1: sbatch: error: Invalid user for SlurmUser slurm, ignored\nsbatch: fatal: Unable to process configuration file"})
+	if len(diagnoses) != 1 || diagnoses[0].Evidence != "sbatch: fatal: Unable to process configuration file" {
+		t.Fatalf("DiagnoseDefault() = %#v, want the fatal sbatch line as evidence", diagnoses)
 	}
 }
 

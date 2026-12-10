@@ -129,6 +129,22 @@ no longer holds the job and neither scheduler accounting nor the job's own
 status file gives a result. The attempt's `scheduler_events.jsonl` records
 each query error and where the result came from.
 
+Submission is retried the same way when it fails for a reason that should
+pass: the controller does not answer, the submit command cannot read the
+scheduler's configuration file (`sbatch: fatal: Unable to process
+configuration file`), or a `PATH` entry names the submit command but it
+cannot be reached, as when it is a symlink into a mount that has stopped
+responding. rotari retries six times by default, waiting 1, 2, 4, 8, 16, and
+30 seconds, so a job outlasts about a minute of outage. Raise the count with
+`run --slurm-submit-retry-limit N` (or `--pbs-…`, `--lsf-…`, `--sge-…`,
+or `ROTARI_RUN_SLURM_SUBMIT_RETRY_LIMIT` and its siblings). A submit command
+that is not installed, a rejected option, or a permission error fails at
+once, and a submit that times out is never retried, because the scheduler
+may have accepted the job. A job whose retries run out fails with the
+scheduler's message and says how many retries it had; `show` lists it under
+"Scheduler submission failed". `--<executor>-submit-interval` only spaces
+submissions; it does not retry them.
+
 A native scheduler array (Slurm, PBS, LSF) does not count against
 `--batch-concurrency`: the scheduler starts its tasks as resources allow. To
 run only some tasks of an array at a time, give the array its own limit with

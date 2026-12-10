@@ -78,6 +78,7 @@ func TestClassifySchedulerSubmissionFailure(t *testing.T) {
 	}{
 		{name: "controller unavailable", err: errors.New("exit status 1"), output: "sbatch: error: controller unavailable", want: schedulerSubmissionTransient},
 		{name: "transport refusal", err: errors.New("exit status 1"), output: "qsub: connection refused", want: schedulerSubmissionTransient},
+		{name: "unreadable configuration", err: errors.New("exit status 1"), output: "sbatch: error: Invalid user for SlurmUser slurm, ignored\nsbatch: fatal: Unable to process configuration file", want: schedulerSubmissionTransient},
 		{name: "invalid partition", err: errors.New("exit status 1"), output: "sbatch: error: invalid partition", want: schedulerSubmissionPermanent},
 		{name: "authorization", err: errors.New("exit status 1"), output: "bsub: permission denied", want: schedulerSubmissionPermanent},
 		{name: "missing binary", err: exec.ErrNotFound, want: schedulerSubmissionPermanent},
@@ -90,6 +91,69 @@ func TestClassifySchedulerSubmissionFailure(t *testing.T) {
 				t.Fatalf("classifySchedulerSubmissionFailure(%v, %q) = %d, want %d", testCase.err, testCase.output, got, testCase.want)
 			}
 		})
+	}
+}
+
+// TestClassifySchedulerSubmissionFailureRetriesUnresolvableCommand tells a
+// scheduler command that PATH still names but cannot reach, such as a symlink
+// into a mount that stopped responding, from one that is not installed.
+func TestClassifySchedulerSubmissionFailureRetriesUnresolvableCommand(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink(filepath.Join(dir, "unmounted", "sbatch"), filepath.Join(dir, "sbatch")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "qsub"), []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	for _, testCase := range []struct {
+		command string
+		want    schedulerSubmissionFailureKind
+	}{
+		{command: "sbatch", want: schedulerSubmissionTransient},
+		{command: "qsub", want: schedulerSubmissionPermanent},
+		{command: "bsub", want: schedulerSubmissionPermanent},
+	} {
+		t.Run(testCase.command, func(t *testing.T) {
+			output, err := exec.Command(testCase.command).CombinedOutput()
+			if !errors.Is(err, exec.ErrNotFound) {
+				t.Fatalf("%s error = %v, want exec.ErrNotFound", testCase.command, err)
+			}
+			if got := classifySchedulerSubmissionFailure(err, output); got != testCase.want {
+				t.Fatalf("classifySchedulerSubmissionFailure(%v) = %d, want %d", err, got, testCase.want)
+			}
+		})
+	}
+}
+
+// TestSchedulerSubmissionRetryReportsExhaustedRetries keeps the original
+// error and says how many retries failed and how to allow more, and logs each
+// retry with the failure that caused it.
+func TestSchedulerSubmissionRetryReportsExhaustedRetries(t *testing.T) {
+	failure := errors.New("exit status 1")
+	var logs []string
+	policy := schedulerSubmissionRetryPolicy{
+		RetryLimit: 2, InitialDelay: time.Second, MaxDelay: 30 * time.Second,
+		Timing: schedulerTiming{
+			Sleep:  func(time.Duration) {},
+			Jitter: func(delay time.Duration) time.Duration { return delay },
+		},
+	}
+	calls := 0
+	_, err := policy.submit(func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }, "slurm", func() ([]byte, error) {
+		calls++
+		return []byte("sbatch: error: Batch job submission failed: Unable to contact slurm controller (connect failure)\n"), failure
+	})
+	if calls != 3 || !errors.Is(err, failure) {
+		t.Fatalf("calls/error = %d/%v, want 3 calls and the original error", calls, err)
+	}
+	for _, want := range []string{"still failing after 2 retries", "--slurm-submit-retry-limit", "ROTARI_RUN_SLURM_SUBMIT_RETRY_LIMIT"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %q, want %q", err, want)
+		}
+	}
+	if len(logs) != 2 || !strings.Contains(logs[0], "retry scheduler=slurm attempt=1/2 delay=1s") || !strings.Contains(logs[0], "Unable to contact slurm controller") {
+		t.Fatalf("retry logs = %q, want each retry with its failure", logs)
 	}
 }
 

@@ -3,11 +3,13 @@ package executor
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -215,6 +217,10 @@ const (
 
 func classifySchedulerSubmissionFailure(err error, output []byte) schedulerSubmissionFailureKind {
 	if errors.Is(err, exec.ErrNotFound) {
+		var execErr *exec.Error
+		if errors.As(err, &execErr) && schedulerCommandUnreachable(execErr.Name) {
+			return schedulerSubmissionTransient
+		}
 		return schedulerSubmissionPermanent
 	}
 	message := strings.ToLower(err.Error() + " " + string(output))
@@ -234,12 +240,39 @@ func classifySchedulerSubmissionFailure(err error, output []byte) schedulerSubmi
 		"controller unavailable", "unable to contact", "temporarily unavailable",
 		"try again", "connection refused", "connection reset", "broken pipe",
 		"service unavailable", "server unavailable", "not responding",
+		"unable to process configuration file",
 	} {
 		if strings.Contains(message, pattern) {
 			return schedulerSubmissionTransient
 		}
 	}
 	return schedulerSubmissionPermanent
+}
+
+// schedulerCommandUnreachable reports whether a PATH entry names the command
+// but cannot be followed, as when it is a symlink into a shared mount that has
+// stopped responding. A command no PATH entry names, or one that is there but
+// not executable, is not installed and is not retried.
+func schedulerCommandUnreachable(name string) bool {
+	if strings.ContainsRune(name, filepath.Separator) {
+		return false
+	}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == "" {
+			dir = "."
+		}
+		path := filepath.Join(dir, name)
+		if _, err := os.Lstat(path); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, fs.ErrPermission) && !errors.Is(err, syscall.ENOTDIR) {
+				return true
+			}
+			continue
+		}
+		if _, err := os.Stat(path); err != nil && !errors.Is(err, fs.ErrPermission) {
+			return true
+		}
+	}
+	return false
 }
 
 type schedulerSubmissionRetryPolicy struct {
@@ -249,8 +282,11 @@ type schedulerSubmissionRetryPolicy struct {
 	Timing       schedulerTiming
 }
 
+// schedulerSubmissionRetries outlasts a scheduler controller or shared mount
+// that stops answering for about a minute: retries wait 1, 2, 4, 8, 16, and
+// 30 seconds.
 var schedulerSubmissionRetries = schedulerSubmissionRetryPolicy{
-	RetryLimit: 2, InitialDelay: time.Second, MaxDelay: 30 * time.Second,
+	RetryLimit: 6, InitialDelay: time.Second, MaxDelay: 30 * time.Second,
 }
 
 var schedulerSubmissionSpacing = newSchedulerSubmissionGate(100 * time.Millisecond)
@@ -301,15 +337,30 @@ func (policy schedulerSubmissionRetryPolicy) submit(logf func(string, ...any), s
 	timing := policy.Timing.withDefaults()
 	for retry := 0; ; retry++ {
 		output, err := submit()
-		if err == nil || classifySchedulerSubmissionFailure(err, output) != schedulerSubmissionTransient || retry >= policy.RetryLimit {
+		if err == nil || classifySchedulerSubmissionFailure(err, output) != schedulerSubmissionTransient {
 			return output, err
+		}
+		if retry >= policy.RetryLimit {
+			return output, fmt.Errorf("%w (still failing after %d retries; allow more with --%s-submit-retry-limit or ROTARI_RUN_%s_SUBMIT_RETRY_LIMIT)", err, retry, scheduler, strings.ToUpper(scheduler))
 		}
 		delay := policy.retryDelay(retry, timing)
 		if logf != nil {
-			logf("retry scheduler=%s attempt=%d delay=%s\n", scheduler, retry+1, delay)
+			logf("retry scheduler=%s attempt=%d/%d delay=%s error=%q\n", scheduler, retry+1, policy.RetryLimit, delay, schedulerFailureText(err, output))
 		}
 		timing.Sleep(delay)
 	}
+}
+
+// schedulerFailureText puts a failed scheduler command's error and output on
+// one line.
+func schedulerFailureText(err error, output []byte) string {
+	parts := []string{err.Error()}
+	for _, line := range strings.Split(string(output), "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			parts = append(parts, line)
+		}
+	}
+	return strings.Join(parts, " | ")
 }
 
 func (policy schedulerSubmissionRetryPolicy) retryDelay(retry int, timing schedulerTiming) time.Duration {
