@@ -8797,6 +8797,22 @@ function shellWord(value) {
     term.parser.registerOscHandler(7, (data) => readDirMark(pane, data));
     term.parser.registerOscHandler(52, (data) => readProgramCopy(pane, data));
     term.open(viewport);
+    // A wheel over a pane is the terminal's, never the page's: xterm.js leaves one that its
+    // view cannot follow, past either end of the output, to scroll the page behind the
+    // panel. Over the pane's own lines, such as the sticky one, it scrolls the terminal
+    // under them. Ctrl+wheel still zooms the page.
+    viewport.addEventListener(
+      "wheel",
+      (event) => {
+        if (event.ctrlKey) return;
+        event.preventDefault();
+        if (!term.element.contains(event.target))
+          term.element
+            .querySelector(".xterm-screen")
+            ?.dispatchEvent(new WheelEvent("wheel", event));
+      },
+      { passive: false },
+    );
     viewport.addEventListener("mousemove", (event) => hoverBlock(pane, event));
     viewport.addEventListener("mouseleave", () => hoverBlock(pane, null));
     clickToMove(pane);

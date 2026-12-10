@@ -2342,6 +2342,8 @@ html.terminal-open .output-panel.terminal-launch {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* Scrolled to an end, it does not go on to scroll the page behind the panel. */
+  overscroll-behavior: contain;
   padding: 0 4px 4px;
 }
 .terminal-explorer-tree:focus {

@@ -1782,6 +1782,14 @@ the last item of the pane's right-click menu (WEB-51), turns it off and on for e
 Implemented in [web_shell.js](../internal/webui/assets/web_shell.js); covered by `TestTerminalPanel` and
 [`TestTerminalStickyCommandInBrowser`](../conformance/05-web/terminal_sticky_browser_test.go).
 
+**WEB-74** With `rotari web --allow-terminal`, a mouse wheel without Ctrl over a pane scrolls only its terminal,
+never the page behind the panel: past either end of the pane's output it scrolls nothing, and over the pane's own
+lines and buttons, the sticky line (WEB-59) and a command's buttons shown at the pane's top right (WEB-48), it
+scrolls the terminal under them. The Explorer's tree (WEB-42), scrolled to an end, does not go on to scroll the page
+either. Implemented in [web_shell.js](../internal/webui/assets/web_shell.js) and
+[web_shell.css](../internal/webui/assets/web_shell.css); covered by
+[`TestTerminalWheelStaysInThePanelInBrowser`](../conformance/05-web/terminal_wheel_browser_test.go).
+
 **WEB-58** With `rotari web --allow-terminal`, a finished command's output (WEB-48: a block whose `D` has come) of
 more than 10 lines, counted by line feeds, can be folded, unless the terminal is in the alternate screen or the output
 is no longer all in the bytes the pane keeps: the raw bytes it has written since the connection's replay began (or a
