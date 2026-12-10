@@ -44,7 +44,8 @@ func cmdReset(args []string) int {
 		printError(err)
 		return 1
 	}
-	if !resolve.ProjectExists(baseDir, queueName) {
+	newProject := !resolve.ProjectExists(baseDir, queueName)
+	if newProject {
 		if err := model.ValidateReservedName("project", queueName); err != nil {
 			printError(err)
 			return 1
@@ -59,6 +60,13 @@ func cmdReset(args []string) int {
 	if err != nil {
 		printError(err)
 		return 1
+	}
+	if newProject {
+		given := explicitProjectNameSource(fs)
+		if len(fs.Args()) == 1 {
+			given = "the PROJECT argument"
+		}
+		warnOfUnconfiguredProject("reset", given, baseDir, queueName, *guard.dryRun)
 	}
 	message := fmt.Sprintf("reset project=%s cleared=%d job(s)", queueName, result.Cleared)
 	guard.printResult(message, *quiet)

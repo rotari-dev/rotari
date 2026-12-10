@@ -43,6 +43,10 @@ type EngineOptions struct {
 	// model.Resubmit* action, before its next attempt is assigned, so the
 	// caller can record the request's executor options. Optional.
 	Resubmitting func(jobID, action string, request ResubmitRequest)
+	// Reopened is called for each job whose final result a request discards,
+	// a resubmitted job or one that depends on it, before the job waits to
+	// run again. Optional.
+	Reopened func(jobID string)
 	// StopEnded is called when an attempt a request asked to stop has
 	// ended: resubmitted reports whether the job runs again, which it does
 	// unless the attempt succeeded before the stop. Optional.
@@ -63,6 +67,11 @@ type ResubmitRequest struct {
 // cancelledBeforeStart is the result of a job the run never started because
 // it was cancelled.
 const cancelledBeforeStart = "cancelled before start"
+
+// FinalFailurePrefix starts the Error of a result reported to
+// EngineOptions.Progress for a job that failed with no retry left; the
+// result's own error, which may be empty, follows it.
+const FinalFailurePrefix = "final-failure:"
 
 type engineEvent struct {
 	result model.JobResult
@@ -162,7 +171,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		if reportProgress {
 			reported := result
 			if result.ExitCode != 0 {
-				reported.Error = "final-failure"
+				reported.Error = FinalFailurePrefix + result.Error
 				reported.Name = job.Name
 			}
 			progress(reported)
@@ -248,8 +257,14 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 	// reopen makes a job with a final result run again: it waits for its
 	// dependencies as any job does, and every job depending on it waits for
 	// its new result, running again if it had already run.
+	discard := func(id string) {
+		delete(final, id)
+		if options.Reopened != nil {
+			options.Reopened(id)
+		}
+	}
 	reopen := func(job model.JobSpec) {
-		delete(final, job.ID)
+		discard(job.ID)
 		resubmitted[job.ID]++
 		if !isWaiting(job.ID) {
 			waiting = append(waiting, job)
@@ -257,7 +272,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		for _, id := range dependents(job.ID) {
 			switch {
 			case final[id]:
-				delete(final, id)
+				discard(id)
 				resubmitted[id]++
 				if !isWaiting(id) {
 					waiting = append(waiting, jobsByID[id])

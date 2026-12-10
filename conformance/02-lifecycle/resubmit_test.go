@@ -187,30 +187,31 @@ func TestResubmitUnblocksTheDependentsOfAFailedJob(t *testing.T) {
 	add := func(name string, args ...string) string {
 		return support.AddedJobID(t, e.MustRotari(append([]string{"add", "-p", project, "--job-name", name}, args...)...))
 	}
-	fails := add("fails", "--", "sh", "-c", fmt.Sprintf("if [ -f %q ]; then exit 0; fi; touch %q; exit 3", mark, mark))
+	release := filepath.Join(e.Root, "release")
+	fails := add("fails", "--", "sh", "-c", fmt.Sprintf("if [ -f %q ]; then while [ ! -f %q ]; do sleep 0.1; done; exit 0; fi; touch %q; exit 3", mark, release, mark))
 	next := add("next", "--depends-on", "fails", "--", "true")
 	ok := add("ok", "--", "true")
 	add("hold", "--", "sh", "-c", fmt.Sprintf("while [ ! -f %q ]; do sleep 0.1; done", done))
 	e.MustRotari("run", "-p", project, "--quiet", "--async")
 	t.Cleanup(func() {
+		_ = os.WriteFile(release, nil, 0o600)
 		_ = os.WriteFile(done, nil, 0o600)
 		_ = e.Rotari("cancel", "-p", project, "--wait")
 	})
-	runID := waitForStatuses(t, e, project, map[string]string{fails: "failed", ok: "success"})
+	runID := waitForStatuses(t, e, project, map[string]string{fails: "failed", next: "blocked", ok: "success"})
 
 	if r := e.Rotari("resubmit", "-p", project, ok); r.Code == 0 || !strings.Contains(r.Stdout+r.Stderr, "it succeeded") {
 		t.Fatalf("resubmit of a succeeded job: %s", r)
 	}
-	// The run blocks the dependent once it has handled the failure, which
-	// show may report first.
-	support.WaitUntil(t, 30*time.Second, func() (bool, string) {
-		r := e.Rotari("resubmit", "-p", project, next)
-		if r.Code == 0 {
-			t.Fatalf("resubmit of a blocked job succeeded: %s", r)
-		}
-		return strings.Contains(r.Stdout+r.Stderr, "blocked by a failed dependency"), r.String()
-	})
+	if r := e.Rotari("resubmit", "-p", project, next); r.Code == 0 || !strings.Contains(r.Stdout+r.Stderr, "blocked by a failed dependency") {
+		t.Fatalf("resubmit of a blocked job: %s", r)
+	}
 	e.MustRotari("resubmit", "-p", project, fails)
+	// The dependent waits for the new attempt, so it is no longer blocked.
+	waitForStatuses(t, e, project, map[string]string{fails: "running", next: "pending"})
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	waitForStatuses(t, e, project, map[string]string{fails: "success", next: "success"})
 	if err := os.WriteFile(done, nil, 0o600); err != nil {
 		t.Fatal(err)

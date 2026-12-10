@@ -18,8 +18,12 @@ type Job struct {
 }
 
 // ResolveJob applies the job-level fallback chain to an attempt already read
-// with ReadAttempt and the job's summary result, if any.
+// with ReadAttempt and the job's summary result, if any. Without one, the
+// final result recorded for a job that never had an attempt takes its place.
 func ResolveJob(attempt Attempt, summary model.JobResult, hasSummary bool) Job {
+	if !hasSummary && attempt.neverRan != nil {
+		summary, hasSummary = *attempt.neverRan, true
+	}
 	job := Job{Attempt: attempt, Summary: summary, HasSummary: hasSummary}
 	switch {
 	case attempt.Finished():

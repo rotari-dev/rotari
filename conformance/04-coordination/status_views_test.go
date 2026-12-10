@@ -2,6 +2,7 @@ package coordination
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -462,6 +464,63 @@ func TestNotStartedJobsAgreeAcrossViews(t *testing.T) {
 	}
 	if len(info.ActiveRuns) != 1 || info.ActiveRuns[0].RunID != run.RunID || info.ActiveRuns[0].Jobs.Pending != 2 || info.ActiveRuns[0].Jobs.Alive != 1 {
 		t.Fatalf("info active runs = %+v, want run %s with two pending jobs and one alive", info.ActiveRuns, run.RunID)
+	}
+}
+
+// TestBlockedJobsAgreeAcrossViewsWhileTheRunIsActive checks that show and
+// the Web API report a job blocked by a failed dependency as blocked
+// while another job keeps its run active, before the run has a summary.
+func TestBlockedJobsAgreeAcrossViewsWhileTheRunIsActive(t *testing.T) {
+	covers(t, "DUR-5")
+	e := support.NewEnv(t)
+	project := "blocked-active"
+	e.MustRotari("add", "-p", project, "--job-name", "fails", "--", "false")
+	blocked := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "next", "--depends-on", "fails", "--", "true"))
+	run := e.StartRun(project, 1, true)
+	support.WaitUntil(t, 30*time.Second, func() (bool, string) {
+		_, err := os.Stat(filepath.Join(e.Base, "projects", project, "runs", run.RunID, blocked, "final_result.json"))
+		return err == nil, fmt.Sprintf("the run has not blocked %s: %v", blocked, err)
+	})
+
+	var shown struct {
+		Jobs []struct {
+			Job struct {
+				ID string `json:"id"`
+			} `json:"job"`
+			Status   string `json:"status"`
+			Finished bool   `json:"finished"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--json").Stdout), &shown); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, job := range shown.Jobs {
+		if job.Job.ID == blocked {
+			found = true
+			if job.Status != "blocked" || !job.Finished {
+				t.Errorf("show --json = %+v, want a finished blocked job", job)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("show --json lacks %s: %+v", blocked, shown)
+	}
+	table := ""
+	for _, line := range strings.Split(e.MustRotari("show", "-p", project).Stdout, "\n") {
+		if strings.HasPrefix(line, blocked+" ") {
+			table = line
+		}
+	}
+	if !strings.Contains(table, " blocked ") {
+		t.Errorf("show row = %q, want blocked", table)
+	}
+	if one := e.MustRotari("show", "-p", project, "-r", run.RunID, "-j", blocked).Stdout; !strings.Contains(one, "Execution state: blocked") {
+		t.Errorf("show -j does not report the job as blocked:\n%s", one)
+	}
+	webJobs := loadWebJobs(t, e.HTTPGet(webRunURL(e.StartWeb(), project, run.RunID)).Body, project, run.RunID)
+	if got := webJobs[blocked].ExecutionStatus; got != "blocked" {
+		t.Errorf("Web execution status = %q, want blocked", got)
 	}
 }
 

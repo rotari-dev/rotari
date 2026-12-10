@@ -98,8 +98,10 @@ func TestKeeperKeepsTheLastCommand(t *testing.T) {
 	if _, err := attachment.Write([]byte("sleep 0.2; false\n")); err != nil {
 		t.Fatal(err)
 	}
+	// The times are when the keeper read the marks, not when bash wrote them, so a
+	// start mark read late makes the command look shorter than its sleep.
 	last("false", func(got *LastCommand) bool {
-		return got != nil && got.Command == "sleep 0.2; false" && got.Exit != nil && *got.Exit == 1 && got.Sequence == 1 && got.EndedAt.Sub(got.StartedAt) >= 200*time.Millisecond
+		return got != nil && got.Command == "sleep 0.2; false" && got.Exit != nil && *got.Exit == 1 && got.Sequence == 1 && got.EndedAt.Sub(got.StartedAt) >= 100*time.Millisecond
 	})
 	if _, err := attachment.Write([]byte("true\n")); err != nil {
 		t.Fatal(err)

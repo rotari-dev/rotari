@@ -42,6 +42,11 @@ type Attempt struct {
 	// records before starting a job, so this is positive evidence that no
 	// attempt was dispatched.
 	Undispatched bool
+	// neverRan is the final result the run recorded in the directory of a
+	// job without an attempt, such as one blocked by a failed dependency. It
+	// stands in for the run's result until the run writes its summary; see
+	// ResolveJob.
+	neverRan *model.JobResult
 	// Wrapper is the attempt's `status.json`, valid when HasWrapper is set,
 	// whether or not its phase is terminal.
 	Wrapper        executor.WrapperStatus
@@ -83,6 +88,11 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 		}
 	} else if undispatched(jobDir) {
 		attempt.Undispatched = true
+	} else if path, err := state.ValidatedStateFile(jobDir, state.FinalResultFileName); err == nil {
+		var result model.JobResult
+		if store.ReadJSON(path, &result) == nil {
+			attempt.neverRan = &result
+		}
 	}
 	if path, err := state.ValidatedStateFile(jobDir, "status.json"); err == nil {
 		attempt.Wrapper, attempt.HasWrapper = executor.LoadWrapperStatus(store, path)

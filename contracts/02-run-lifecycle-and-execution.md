@@ -1059,7 +1059,9 @@ the request, on the host that owns the run.
   selection or only the run ID, or the Web UI's cancel-run) stops every job of
   the run that is running, and no job of the run starts afterwards. A job that
   ends between the request and the signal is already stopped, so it does not
-  fail the cancel. A cancelled job's wrapper sends SIGTERM to its command and
+  fail the cancel; nor does a local job still being launched, with no process
+  recorded yet, which the recorded cancel stops
+  (`TestLocalCancelAcceptsAJobBeingLaunched`). A cancelled job's wrapper sends SIGTERM to its command and
   records the job cancelled only once the command has exited, so a command
   may clean up first; a command still running 30 seconds later is recorded
   cancelled and its process group killed. A command that exits sooner is

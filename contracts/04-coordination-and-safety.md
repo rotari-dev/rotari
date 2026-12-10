@@ -34,7 +34,10 @@ Representative implementation and tests:
   `scheduler_status.json`, and finally the run's recorded result, which
   alone decides a job that never ran, such as one blocked by a failed
   dependency. The recorded result is the run's `summary.json` result or,
-  before the run writes its summary, its carried result (DUR-7). A summary result still supplies acceptance, blocked state,
+  before the run writes its summary, its carried result (DUR-7) or, for a job
+  that will not run, the `final_result.json` in its job directory, so a job
+  blocked while its run is active reads as `blocked`; a resubmit that reopens
+  the job (CAN-10) removes that file, and the job is `pending` again. A summary result still supplies acceptance, blocked state,
   hosts, and diagnoses when an attempt file decides the exit code. `show` of a
   run and of a job, `jobs`, reports, and the Web UI all use it, so they never
   disagree about a job; each labels a job as `show` does, through

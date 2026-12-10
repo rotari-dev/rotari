@@ -1,6 +1,7 @@
 package run
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -56,19 +57,19 @@ func TestExecuteJobsRunsDependenciesAndReportsRetries(t *testing.T) {
 				if job.ID == "first" {
 					exitCode = 1
 				}
-				go done(model.JobResult{ID: job.ID, ExitCode: exitCode})
+				go done(model.JobResult{ID: job.ID, ExitCode: exitCode, Error: "submit failed"})
 			}
 		},
 		Progress: func(result model.JobResult, _, _, _, _ int) {
 			mu.Lock()
 			progress = append(progress, result.ID+":"+result.Error)
-			if result.Error == "final-failure" && result.Name != "first" {
+			if strings.HasPrefix(result.Error, FinalFailurePrefix) && result.Name != "first" {
 				t.Errorf("final failure name = %q, want first", result.Name)
 			}
 			mu.Unlock()
 		},
 	})
-	want := []string{"first:retry:1", "first:", "first:final-failure"}
+	want := []string{"first:retry:1", "first:", "first:" + FinalFailurePrefix + "submit failed"}
 	if len(progress) != len(want) || progress[0] != want[0] || progress[2] != want[2] {
 		t.Fatalf("progress = %v, want %v", progress, want)
 	}

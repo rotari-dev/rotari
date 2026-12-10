@@ -260,6 +260,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 		Stopped:      cancelling,
 		Resubmits:    resubmits.requests,
 		Resubmitting: resubmits.resubmitting,
+		Reopened:     resubmits.reopened,
 		StopEnded:    resubmits.stopEnded,
 		Progress: func(result model.JobResult, completed, total, succeeded, failed int) {
 			if observer.Progress != nil {

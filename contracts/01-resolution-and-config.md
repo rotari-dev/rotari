@@ -391,21 +391,24 @@ only active location defaults, creates no basedir/project/queue/registry, and re
 to replace any existing workspace file or symlink, preserving its settings.
 It prints the basedir and project it wrote.
 
-**RES-33** `add` or `import` that creates a project named by
-`--project-name`, `ROTARI_PROJECT_NAME`, or import's PROJECT argument warns
+**RES-33** `add`, `import`, or `reset` that creates a project named by
+`--project-name`, `ROTARI_PROJECT_NAME`, or the PROJECT argument of `import`
+or `reset` warns
 on stderr when a config file sets a different `project-name`, naming the new
 project and its state directory, the configured project, and the file that
 configures it: commands without a project name would not see the new
 project's jobs, so a guessed or mistyped name is caught where it is made.
-`--dry-run` warns that it would create the project. The jobs are still
-written, since naming a new project is how a second project is created.
+`--dry-run` warns that it would create the project. The project is still
+created and its jobs written, since naming a new project is how a second
+project is created, and a script may `reset` before its first `add` (RES-3).
 Writing to an existing project, to the configured one, or with no configured
 project-name does not warn; nor does `copy --to-project`, whose purpose is
 another project. Most other commands given a project that does not exist
 fail and list the state directory's projects; `check` reports it empty. The
 check is `warnOfUnconfiguredProject` in
-[cmd/rotari/add.go](../cmd/rotari/add.go), called by `add` and by `import`
-in [cmd/rotari/import.go](../cmd/rotari/import.go), with conformance in
+[cmd/rotari/add.go](../cmd/rotari/add.go), called by `add`, by `import`
+in [cmd/rotari/import.go](../cmd/rotari/import.go), and by `reset` in
+[cmd/rotari/reset.go](../cmd/rotari/reset.go), with conformance in
 [conformance/01-resolution/workspace_config_test.go](../conformance/01-resolution/workspace_config_test.go).
 
 **RES-25** Every new run saves canonical merged file values as

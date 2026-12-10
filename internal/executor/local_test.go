@@ -32,6 +32,44 @@ func TestLocalCancelAcceptsAnExitedJob(t *testing.T) {
 	}
 }
 
+// A job whose job.json names the local executor but no process yet is being
+// launched: cancel leaves the marker that the launch, or the run once Submit
+// returns, acts on. Suspend has nothing to stop and still fails.
+func TestLocalCancelAcceptsAJobBeingLaunched(t *testing.T) {
+	hostname, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, record string
+		wantErr      bool
+	}{
+		{"being launched", fmt.Sprintf(`{"executor":"local","host":%q,"pid_namespace":%q}`, hostname, state.PIDNamespace()), false},
+		{"being launched on another host", `{"executor":"local","host":"elsewhere.invalid"}`, true},
+		{"no record", "", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			jobDir := t.TempDir()
+			if test.record != "" {
+				if err := os.WriteFile(filepath.Join(jobDir, "job.json"), []byte(test.record), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			local := NewLocal(testStore(), testLogf)
+			if err := local.Suspend(jobDir); err == nil {
+				t.Error("suspended a job without a process")
+			}
+			err := local.Cancel(jobDir)
+			if (err != nil) != test.wantErr {
+				t.Fatalf("Cancel() = %v, want error %v", err, test.wantErr)
+			}
+			if _, err := os.Stat(filepath.Join(jobDir, "cancelled")); (err == nil) == test.wantErr {
+				t.Errorf("cancellation marker: %v", err)
+			}
+		})
+	}
+}
+
 // The run checks for a cancel once Submit returns, so a local job must be
 // cancellable by then.
 func TestLocalSubmitStartsCancellableJob(t *testing.T) {

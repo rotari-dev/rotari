@@ -124,10 +124,10 @@ func TestWorkspaceInitDefaultTemplate(t *testing.T) {
 	})
 }
 
-// TestCreatingAnUnconfiguredProjectWarns adds and imports jobs in a
-// workspace whose project is my-repo. Only add or import that creates a
-// project other than my-repo, named by --project-name, ROTARI_PROJECT_NAME,
-// or import's PROJECT argument, warns, and it still writes the jobs.
+// TestCreatingAnUnconfiguredProjectWarns adds and imports jobs, and resets
+// projects, in a workspace whose project is my-repo. Only a command that
+// creates a project other than my-repo, named by --project-name,
+// ROTARI_PROJECT_NAME, or a PROJECT argument, warns, and it still creates it.
 func TestCreatingAnUnconfiguredProjectWarns(t *testing.T) {
 	covers(t, "RES-33")
 	e := support.NewEnv(t).Without("ROTARI_BASEDIR")
@@ -155,6 +155,12 @@ func TestCreatingAnUnconfiguredProjectWarns(t *testing.T) {
 		{"project imported by argument", in, []string{"import", manifest, "fifth"}, `import created the new project "fifth" in state directory`},
 		{"project imported by option", in, []string{"import", "--dry-run", "-p", "sixth", manifest}, `import would create the new project "sixth"`},
 		{"existing project imported", in, []string{"import", "--overwrite", manifest, "fifth"}, ""},
+		{"configured project reset", in, []string{"reset"}, ""},
+		{"existing project reset", in, []string{"reset", "-p", "fifth"}, ""},
+		{"project reset by option", in, []string{"reset", "-p", "seventh"}, `reset created the new project "seventh"`},
+		{"project reset by argument", in, []string{"reset", "eighth"}, "named by the PROJECT argument"},
+		{"project reset from the environment", in.WithVar("ROTARI_PROJECT_NAME", "ninth"), []string{"reset"}, "named by ROTARI_PROJECT_NAME"},
+		{"previewed reset", in, []string{"reset", "--dry-run", "-p", "tenth"}, `reset would create the new project "tenth"`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			result := test.env.MustRotari(test.args...)
@@ -171,7 +177,7 @@ func TestCreatingAnUnconfiguredProjectWarns(t *testing.T) {
 			}
 		})
 	}
-	for _, project := range []string{"other", "fifth"} {
+	for _, project := range []string{"other", "fifth", "seventh", "eighth", "ninth"} {
 		if !projectCreated(filepath.Join(dir, ".rotari-state"), project) {
 			t.Errorf("the project %q that was warned about was not created", project)
 		}

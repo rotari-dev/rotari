@@ -200,6 +200,26 @@ func (service *resubmitService) clearCancelMarker(jobID string) {
 	}
 }
 
+// reopened removes the final result of a job that never had an attempt, such
+// as one blocked by the resubmitted job, which would otherwise keep reading
+// as blocked while it waits to run, and its directory, whose absence marks a
+// job not dispatched yet. An attempt keeps its own final result.
+func (service *resubmitService) reopened(jobID string) {
+	jobDir, err := state.SafeJoin(service.runDir, jobID)
+	if err != nil {
+		return
+	}
+	// codeql[go/path-injection]: jobDir comes from validated job path helpers.
+	if err := os.Remove(filepath.Join(jobDir, state.FinalResultFileName)); errors.Is(err, os.ErrNotExist) {
+		return
+	} else if err != nil {
+		service.runner.logf("WARNING: failed to discard the result of reopened job %s: %v", jobID, err)
+		return
+	}
+	// A directory that still holds something, such as a cancel marker, stays.
+	_ = os.Remove(jobDir)
+}
+
 // close stops taking requests once the engine has ended and refuses those
 // left: the run has finished, and a resubmit never starts another run.
 func (service *resubmitService) close(runID string) {

@@ -443,7 +443,10 @@ does not promise to detect a lost remote client.
   attachments.
 
   Text followers render job-start, retry, final-failure, and progress-count
-  events from `progress.jsonl`, draining final events before completion. Every
+  events from `progress.jsonl`, draining final events before completion. A
+  final failure's event gives the job's recorded error, such as a rejected
+  submission, on one line cut to 200 bytes (`TestLiveFailureNamesItsError`);
+  a plain non-zero exit has none. Every
   progress count, including the first, is out of the jobs the run executes, not
   the results it carries. `run`
   reads from the run's beginning; `wait` prints `=== Run attached ===` and the

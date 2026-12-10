@@ -46,15 +46,32 @@ func (local Local) Resume(jobDir string) error  { return local.signal(jobDir, sy
 //
 // A job can end between the moment a caller selects it and the signal, so a
 // process group that is already gone is not an error: the recorded
-// cancellation is all that is left to do.
+// cancellation is all that is left to do. Nor is a job still being launched,
+// whose process is not recorded yet: the launch reads the marker before it
+// starts the process, and the run reads it again once Submit has returned.
 func (local Local) Cancel(jobDir string) error {
 	identity, observation, err := local.observe(jobDir)
+	launching := errors.Is(err, errLaunching)
+	if launching {
+		err = state.Elsewhere(identity, state.LocateProcess(identity))
+	}
 	if err != nil {
 		return err
 	}
 	// codeql[go/path-injection]: jobDir is a validated job directory and cancelled is a fixed file name.
 	if err := os.WriteFile(filepath.Join(jobDir, "cancelled"), []byte(nowRFC3339()+"\n"), local.Store.FileMode); err != nil { // NOSONAR: jobDir comes from validated job path helpers.
 		return fmt.Errorf("record job cancellation: %w", err)
+	}
+	if launching {
+		// The process may have been recorded, and the run may have looked for
+		// the marker, before the marker was written.
+		identity, observation, err = local.observe(jobDir)
+		if errors.Is(err, errLaunching) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 	}
 	if observation.Verdict == state.ProcessGone || observation.Verdict == state.ProcessReused {
 		return nil
@@ -89,6 +106,11 @@ func (local Local) observe(jobDir string) (state.ProcessIdentity, state.ProcessO
 	return identity, observation, state.Elsewhere(identity, observation)
 }
 
+// errLaunching is LocalJobIdentity's error for a job whose job.json names the
+// local executor while no process is recorded: startLocalJob writes the
+// location before it starts the process. Only Cancel tells it apart.
+var errLaunching = errors.New("job is not running")
+
 // LocalJobIdentity is the process a local attempt recorded: its host, PID
 // namespace, and start from job.json, and its PID from there or from the pid
 // file. An attempt from an earlier rotari has only the pid file, and its
@@ -103,6 +125,9 @@ func LocalJobIdentity(store state.Store, jobDir string) (state.ProcessIdentity, 
 	if identity.PID <= 0 {
 		// codeql[go/path-injection]: jobDir is a validated job directory and pid is a fixed file name.
 		pidData, err := os.ReadFile(filepath.Join(jobDir, "pid"))
+		if errors.Is(err, os.ErrNotExist) && recorded.Executor == "local" {
+			return identity, errLaunching
+		}
 		if err != nil {
 			return identity, fmt.Errorf("job is not running")
 		}

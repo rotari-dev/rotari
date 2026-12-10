@@ -12,6 +12,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/projectrun"
@@ -393,6 +394,18 @@ func progressJobName(name string) string {
 	return name
 }
 
+// progressError is the line of a progress block that gives a failed job's
+// error, or "" when it has none, as when its command just exited non-zero.
+// The text may quote a scheduler's output, so it is folded onto one line and
+// cleaned and cut like a label; show gives it whole.
+func progressError(text string) string {
+	text = jobstatus.SanitizeLabel([]byte(strings.Join(strings.Fields(text), " ")))
+	if text == "" {
+		return ""
+	}
+	return "\n  Error: " + text
+}
+
 // runObserver turns job starts and results into progress responses.
 func runObserver(request server.Request, runID string, progress func(server.Response)) projectrun.Observer {
 	if progress == nil {
@@ -401,7 +414,7 @@ func runObserver(request server.Request, runID string, progress func(server.Resp
 	return projectrun.Observer{
 		Progress: func(result model.JobResult, completed, total, succeeded, failed int) {
 			message := ""
-			if result.ExitCode != 0 && result.Error == "final-failure" {
+			if failure, final := strings.CutPrefix(result.Error, run.FinalFailurePrefix); final && result.ExitCode != 0 {
 				failureTitle := "Job failed:"
 				if request.Retry > 0 {
 					failureTitle = "Job failed after retry:"
@@ -412,9 +425,9 @@ func runObserver(request server.Request, runID string, progress func(server.Resp
 				if attemptID == "" {
 					attemptID, show = result.ID, fmt.Sprintf("rotari show --run-id %s --job-id %s", runID, result.ID)
 				}
-				message = fmt.Sprintf("%s\n  ID: %s\n  Attempt ID: %s\n  Name: %s\n  Command: %s\n  Show output:\n    %s",
+				message = fmt.Sprintf("%s\n  ID: %s\n  Attempt ID: %s\n  Name: %s\n  Command: %s%s\n  Show output:\n    %s",
 					failureTitle,
-					result.ID, attemptID, progressJobName(result.Name), strings.Join(result.Command, " "), show)
+					result.ID, attemptID, progressJobName(result.Name), strings.Join(result.Command, " "), progressError(failure), show)
 			} else if strings.HasPrefix(result.Error, "retry:") {
 				message = fmt.Sprintf("Retrying job: attempt=%s job=%s command=%v", strings.TrimPrefix(result.Error, "retry:"), result.ID, result.Command)
 			}
