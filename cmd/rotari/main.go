@@ -123,8 +123,6 @@ func dispatch(args []string) int {
 		return cmdNotifications(args[1:])
 	case "stickies":
 		return cmdStickies(args[1:])
-	case "sticky":
-		return cmdSticky(args[1:])
 	case "lineage":
 		return cmdLineage(args[1:])
 	case "jobs":

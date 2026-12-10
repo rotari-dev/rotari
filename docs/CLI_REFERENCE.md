@@ -500,27 +500,23 @@ Usage: `rotari note RUN_ID|ATTEMPT_ID TEXT`
 
 ### `rotari stickies`
 
-list the sticky notes put on Web UI pages, read-only
+list the sticky notes on Web UI pages, or add one for whoever opens the page next
+
+Usage: `rotari stickies [TEXT]`
+
+| Subcommand | Description |
+| --- | --- |
+| `list` | list the notes of every page, or of one page, read-only |
+| `add` | put a note with TEXT on a page, after the notes already there |
 
 | Option | Value | Environment | Description |
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
-| `--page` | `PAGE` | `CLI only` | list only the notes of this Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID |
-| `--search` | `TEXT` | `CLI only` | list only the notes whose text contains every word of TEXT, ignoring case |
-| `--json` | `` | `ROTARI_STICKIES_JSON` | print the pages and notes as JSON |
-
-### `rotari sticky`
-
-put a sticky note on a Web UI page, for whoever opens it next
-
-Usage: `rotari sticky TEXT`
-
-| Option | Value | Environment | Description |
-| --- | --- | --- | --- |
-| `--config` | `FILE` | `CLI only` | config file to use |
-| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
-| `--page` | `PAGE` | `CLI only` | the Web UI page to put the note on, such as /, project/NAME, or project/NAME/run/RUN_ID |
+| `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | with add, put the note on the project's page, project/NAME, when --page is not given |
+| `--page` | `PAGE` | `CLI only` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /) |
+| `--search` | `TEXT` | `CLI only` | with list, list only the notes whose text contains every word of TEXT, ignoring case |
+| `--json` | `` | `ROTARI_STICKIES_JSON` | with list, print the pages and notes as JSON |
 
 ### `rotari lineage`
 

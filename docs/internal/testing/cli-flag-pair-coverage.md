@@ -210,15 +210,14 @@ only robustness/order coverage; they do not claim a semantic ignore oracle.
 
 ## Deferred command adapters
 
-Every pair is inventoried, and every command with at least two advertised
-flags has an adapter except `bug-report`, `tableview`, `resubmit`,
-`stickies`, and `sticky`, whose pairs are deferred.
+Every pair is inventoried, and twenty-eight of the thirty-one commands with
+at least two advertised flags have adapters; only `bug-report`'s,
+`tableview`'s, and `resubmit`'s pairs are deferred.
 
 | Commands | Pairs | Required next work |
 | --- | ---: | --- |
 | `bug-report` | 36 | An adapter that normalizes the collection time, the basedir clock probe, and the host's scheduler commands before comparing the two orders |
 | `tableview` | 6 | An adapter that starts the server on a temporary file in each order of `--host`, `--port`, and `--auth-token` and compares the pages it serves, and checks that each of them paired with `--static-dir` is refused the same way in both orders |
-| `stickies`, `sticky` | 13 | An adapter that seeds notes on two pages and compares each order's listing for `stickies`, and for `sticky` restores the notes file before each order and compares the notes it put, ignoring their IDs and times |
 | `resubmit` | 210 | An adapter on the job-control fixture's live run that resets each selected job to a final failure (or keeps it running for `--cancel`) before every invocation, and compares the jobs each order resubmitted and the options their next attempts received |
 | `schema`, `completion`, `guide`, `version`, `env`, `init` | 0 | Fewer than two advertised flags; subcommand/positional coverage is separate |
 

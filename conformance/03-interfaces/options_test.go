@@ -120,6 +120,9 @@ func precedenceSubcommands(command string) []string {
 	if command == "server" {
 		return []string{"status", "list", "shutdown"}
 	}
+	if command == "stickies" {
+		return []string{"list", "add"}
+	}
 	return []string{""}
 }
 

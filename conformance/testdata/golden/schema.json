@@ -1264,6 +1264,11 @@
           "value_name": "DIR"
         },
         {
+          "name": "project-name",
+          "short": "p",
+          "value_name": "NAME"
+        },
+        {
           "name": "page",
           "value_name": "PAGE"
         },
@@ -1275,25 +1280,15 @@
           "name": "json"
         }
       ],
-      "name": "stickies"
-    },
-    {
-      "flags": [
+      "name": "stickies",
+      "subcommands": [
         {
-          "name": "config",
-          "value_name": "FILE"
+          "name": "list"
         },
         {
-          "name": "basedir",
-          "short": "b",
-          "value_name": "DIR"
-        },
-        {
-          "name": "page",
-          "value_name": "PAGE"
+          "name": "add"
         }
-      ],
-      "name": "sticky"
+      ]
     },
     {
       "flags": [

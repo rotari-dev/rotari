@@ -52,9 +52,10 @@ values. Notifications select one project/basedir/global file without merging.
   and whether its code changed.
 - For a word to the person who opens the Web UI next, rather than a record of
   a run (a question, or what to look at first), put a sticky note on a page:
-  `rotari sticky --page project/PROJECT "..."`, or `project/PROJECT/run/RUN_ID`
-  for a run's page; without `--page` it goes on the home page. `rotari
-  stickies` lists the notes on every page, including those left for you.
+  `rotari stickies add -p PROJECT "..."` puts it on the project's page, and
+  `--page project/PROJECT/run/RUN_ID` on a run's page; with neither a
+  project nor `--page` it goes on the home page. `rotari stickies list` lists the notes on every page,
+  including those left for you.
 - Label array tasks and sweep members: have each write its parameters to
   the label file, `echo "lr=$LR seed=$SEED" > "$ROTARI_LABEL_FILE"`, so
   `show`, failure groups, and `show --filter-label RE` tell tasks apart

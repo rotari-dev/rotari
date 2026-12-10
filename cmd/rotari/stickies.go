@@ -12,9 +12,33 @@ import (
 	"github.com/rotari-dev/rotari/internal/stickies"
 )
 
-// cmdStickies lists the sticky notes users put on Web UI pages, read from the
-// basedir the Web UI keeps them in. It never changes them.
+// cmdStickies lists the sticky notes on Web UI pages (`list`) or puts one on a
+// page (`add`).
 func cmdStickies(args []string) int {
+	if len(args) == 0 {
+		printError("usage: " + cliUsage("stickies"))
+		return 1
+	}
+	if isHelpArgument(args[0]) {
+		printSubcommandHelp("stickies")
+		return 1
+	}
+	switch args[0] {
+	case "list":
+		return cmdStickiesList(args[1:])
+	case "add":
+		return cmdStickiesAdd(args[1:])
+	default:
+		printErrorf("unknown stickies command: %s", args[0])
+		return 1
+	}
+}
+
+// cmdStickiesList lists the sticky notes users put on Web UI pages, read from
+// the basedir the Web UI keeps them in. It never changes them.
+func cmdStickiesList(args []string) int {
+	// The FlagSet is named after the command, so the flags and their
+	// environment variables are the command's.
 	fs := flag.NewFlagSet("stickies", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	basedir := cliString(fs, "basedir", "")
@@ -25,7 +49,7 @@ func cmdStickies(args []string) int {
 		return 1
 	}
 	if fs.NArg() != 0 {
-		printError("usage: " + cliUsage("stickies"))
+		printError("usage: rotari stickies list [options]")
 		return 1
 	}
 	baseDir, _, err := state.ResolveBaseDir(*basedir)
@@ -95,21 +119,34 @@ func formatStickyTime(value string) string {
 	return created.Local().Format("2006-01-02 15:04")
 }
 
-// cmdSticky puts a sticky note on a Web UI page, as `+ New sticky` in the Web
-// UI does, without replacing the notes already there.
-func cmdSticky(args []string) int {
-	fs := flag.NewFlagSet("sticky", flag.ContinueOnError)
+// cmdStickiesAdd puts a sticky note on a Web UI page, as `+ New sticky` in the
+// Web UI does, without replacing the notes already there.
+func cmdStickiesAdd(args []string) int {
+	fs := flag.NewFlagSet("stickies", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	basedir := cliString(fs, "basedir", "")
-	page := cliString(fs, "page", "/")
+	projectName := cliString(fs, "project-name", "")
+	page := cliString(fs, "page", "")
 	if err := cliParse(fs, args); err != nil {
 		return 1
 	}
 	if fs.NArg() == 0 {
-		printError("usage: " + cliUsage("sticky"))
+		printError("usage: rotari stickies add [options] TEXT")
 		return 1
 	}
-	if *page == "" {
+	if !cliOptionSet(fs, "page") {
+		// Only a project name the user gave (-p, ROTARI_PROJECT_NAME, or a
+		// config) picks the page; a basedir's only project is not guessed.
+		switch {
+		case *projectName == "":
+			*page = "/"
+		case !state.IsValidPathElement(*projectName):
+			printErrorf("invalid project name %q", *projectName)
+			return 1
+		default:
+			*page = "project/" + *projectName
+		}
+	} else if *page == "" {
 		printError("--page must not be empty; the home page is /")
 		return 1
 	}

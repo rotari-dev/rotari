@@ -98,6 +98,7 @@ Implemented as planned (WEB-62). Not validated here: the Web UI script and
 jsdom; run `scripts/check.sh` and the browser tests where a current Node is
 available.
 
-Writing a sticky from the CLI (`rotari sticky`, WEB-68) and keeping notes a
+Writing a sticky from the CLI (`rotari stickies add`, WEB-68; listing became
+`rotari stickies list`) and keeping notes a
 browser has not seen when it saves are planned in
 [Put a sticky note from the CLI](../2026-12-11-cli-sticky/plan.md).

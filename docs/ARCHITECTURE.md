@@ -514,7 +514,7 @@ dispatched from `run` in [main.go](../cmd/rotari/main.go).
 | Read-only context, configuration, supervisor, and run overview (`info`) | [info.go](../cmd/rotari/info.go) |
 | Bug report options, run selection, and the `info` and `check` facts it passes to `internal/bugreport` | [bug_report.go](../cmd/rotari/bug_report.go) |
 | `basedirs`, `projects`, and `runs` command flags and dispatch | [lists.go](../cmd/rotari/lists.go) |
-| `stickies` and `sticky` commands and `/api/stickies`: sticky notes listed, put on a page (`sticky`), and saved by the Web UI through `internal/stickies` | [stickies.go](../cmd/rotari/stickies.go) |
+| `stickies list` / `stickies add` commands and `/api/stickies`: sticky notes listed, put on a page (`add`), and saved by the Web UI through `internal/stickies` | [stickies.go](../cmd/rotari/stickies.go) |
 | `notifications` command: recorded notifications rendered by `notificationlog.Entries`, as the Web inbox renders them | [notifications.go](../cmd/rotari/notifications.go) |
 | Project discovery and list rendering (`showProjectsForBaseDirs`) | [projects.go](../cmd/rotari/projects.go) |
 | Registered basedir list rendering | [basedirs.go](../cmd/rotari/basedirs.go) |

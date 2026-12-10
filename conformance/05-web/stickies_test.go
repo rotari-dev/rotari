@@ -9,7 +9,7 @@ import (
 )
 
 // Sticky notes saved through the Web API belong to their page, outlive the
-// server, and are listed by `rotari stickies`; a read-only server shows them
+// server, and are listed by `rotari stickies list`; a read-only server shows them
 // but refuses to change them, and invalid notes are refused.
 func TestWebStickiesAreSharedWithTheCLI(t *testing.T) {
 	covers(t, "WEB-62")
@@ -39,11 +39,11 @@ func TestWebStickiesAreSharedWithTheCLI(t *testing.T) {
 		t.Fatalf("read-only GET = %d: %s", response.Status, response.Body)
 	}
 
-	listed := e.Rotari("stickies")
+	listed := e.Rotari("stickies", "list")
 	if listed.Code != 0 || !strings.Contains(listed.Stdout, "projects/demo") || !strings.Contains(listed.Stdout, "re-run seed 2") {
-		t.Fatalf("rotari stickies = %d: %s%s", listed.Code, listed.Stdout, listed.Stderr)
+		t.Fatalf("rotari stickies list = %d: %s%s", listed.Code, listed.Stdout, listed.Stderr)
 	}
-	jsonList := e.Rotari("stickies", "--json", "--page", "projects/demo")
+	jsonList := e.Rotari("stickies", "list", "--json", "--page", "projects/demo")
 	var decoded struct {
 		Pages []struct {
 			Page  string `json:"page"`
@@ -53,16 +53,16 @@ func TestWebStickiesAreSharedWithTheCLI(t *testing.T) {
 		} `json:"pages"`
 	}
 	if err := json.Unmarshal([]byte(jsonList.Stdout), &decoded); err != nil || len(decoded.Pages) != 1 || decoded.Pages[0].Notes[0].Text != "re-run seed 2" {
-		t.Fatalf("rotari stickies --json = %v: %s", err, jsonList.Stdout)
+		t.Fatalf("rotari stickies list --json = %v: %s", err, jsonList.Stdout)
 	}
-	if none := e.Rotari("stickies", "--page", "projects/none"); none.Code != 0 || !strings.Contains(none.Stdout, "No sticky notes found.") {
-		t.Fatalf("rotari stickies --page of an empty page = %d: %s", none.Code, none.Stdout)
+	if none := e.Rotari("stickies", "list", "--page", "projects/none"); none.Code != 0 || !strings.Contains(none.Stdout, "No sticky notes found.") {
+		t.Fatalf("rotari stickies list --page of an empty page = %d: %s", none.Code, none.Stdout)
 	}
 }
 
 // Searching sticky notes finds the notes whose text holds every word, ignoring
 // case, across pages or within one page, the same way through the Web API and
-// `rotari stickies --search`; an empty search is refused rather than listing
+// `rotari stickies list --search`; an empty search is refused rather than listing
 // everything.
 func TestWebStickiesAreSearchable(t *testing.T) {
 	covers(t, "WEB-62")
@@ -98,21 +98,24 @@ func TestWebStickiesAreSearchable(t *testing.T) {
 		t.Fatalf("empty search = %d: %s", response.Status, response.Body)
 	}
 
-	found := e.Rotari("stickies", "--search", "later")
+	found := e.Rotari("stickies", "list", "--search", "later")
 	if found.Code != 0 || !strings.Contains(found.Stdout, "projects/other") || strings.Contains(found.Stdout, "seed") {
-		t.Fatalf("rotari stickies --search = %d: %s%s", found.Code, found.Stdout, found.Stderr)
+		t.Fatalf("rotari stickies list --search = %d: %s%s", found.Code, found.Stdout, found.Stderr)
 	}
-	if none := e.Rotari("stickies", "--search", "later", "--page", "projects/demo"); none.Code != 0 || !strings.Contains(none.Stdout, "No sticky notes found.") {
-		t.Fatalf("rotari stickies --search with --page = %d: %s", none.Code, none.Stdout)
+	if none := e.Rotari("stickies", "list", "--search", "later", "--page", "projects/demo"); none.Code != 0 || !strings.Contains(none.Stdout, "No sticky notes found.") {
+		t.Fatalf("rotari stickies list --search with --page = %d: %s", none.Code, none.Stdout)
 	}
-	if empty := e.Rotari("stickies", "--search", " "); empty.Code == 0 || !strings.Contains(empty.Stderr, "--search") {
+	if empty := e.Rotari("stickies", "list", "--search", " "); empty.Code == 0 || !strings.Contains(empty.Stderr, "--search") {
 		t.Fatalf("empty --search = %d: %s%s", empty.Code, empty.Stdout, empty.Stderr)
 	}
 }
 
-// `rotari sticky` puts a note on a page next to the notes already there, and
-// the Web UI's save, which says which notes it has seen, keeps that note
-// instead of dropping it; text and page are required.
+// `rotari stickies add` puts a note on a page next to the notes already
+// there, and the Web UI's save, which says which notes it has seen, keeps that
+// note instead of dropping it. Without --page the note goes on the page of
+// the project named by -p or ROTARI_PROJECT_NAME, or else on /. Text and page
+// are required, add takes no list option, list takes no -p, and `rotari stickies`
+// needs list or add.
 func TestCLIStickyIsKeptByWebSaves(t *testing.T) {
 	covers(t, "WEB-68")
 	e := support.NewEnv(t)
@@ -121,16 +124,30 @@ func TestCLIStickyIsKeptByWebSaves(t *testing.T) {
 	if response := e.HTTPPostJSON(base+"/api/stickies", map[string]any{"page": "project/demo", "notes": []any{mine}}); response.Status != 200 {
 		t.Fatalf("POST /api/stickies = %d: %s", response.Status, response.Body)
 	}
-	put := e.Rotari("sticky", "--page", "project/demo", "re-ran seed 2; see the last column")
+	put := e.Rotari("stickies", "add", "--page", "project/demo", "re-ran seed 2; see the last column")
 	if put.Code != 0 || !strings.Contains(put.Stdout, "on page project/demo") {
-		t.Fatalf("rotari sticky = %d: %s%s", put.Code, put.Stdout, put.Stderr)
+		t.Fatalf("rotari stickies add = %d: %s%s", put.Code, put.Stdout, put.Stderr)
 	}
-	home := e.Rotari("sticky", "for", "the", "home", "page")
+	home := e.Rotari("stickies", "add", "for", "the", "home", "page")
 	if home.Code != 0 || !strings.Contains(home.Stdout, "on page /.") {
-		t.Fatalf("rotari sticky without --page = %d: %s%s", home.Code, home.Stdout, home.Stderr)
+		t.Fatalf("rotari stickies add without --page = %d: %s%s", home.Code, home.Stdout, home.Stderr)
 	}
 	if response := e.HTTPGet(base + "/api/stickies?page=/"); !strings.Contains(response.Body, `"text":"for the home page"`) {
 		t.Fatalf("home page notes: %s", response.Body)
+	}
+	for _, project := range []struct {
+		env  *support.Env
+		args []string
+		page string
+	}{
+		{e, []string{"-p", "other"}, "project/other"},
+		{e.WithVar("ROTARI_PROJECT_NAME", "other"), nil, "project/other"},
+		{e, []string{"-p", "other", "--page", "jobs"}, "jobs"},
+	} {
+		args := append(append([]string{"stickies", "add"}, project.args...), "for", "a", "project")
+		if put := project.env.Rotari(args...); put.Code != 0 || !strings.Contains(put.Stdout, "on page "+project.page+".") {
+			t.Errorf("rotari %v = %d: %s%s, want the note on %s", args, put.Code, put.Stdout, put.Stderr, project.page)
+		}
 	}
 
 	mine["x"] = 200
@@ -138,7 +155,7 @@ func TestCLIStickyIsKeptByWebSaves(t *testing.T) {
 	if saved.Status != 200 || !strings.Contains(saved.Body, "re-ran seed 2") {
 		t.Fatalf("POST with seen = %d: %s", saved.Status, saved.Body)
 	}
-	listed := e.Rotari("stickies", "--page", "project/demo", "--json")
+	listed := e.Rotari("stickies", "list", "--page", "project/demo", "--json")
 	var decoded struct {
 		Pages []struct {
 			Notes []struct {
@@ -157,7 +174,7 @@ func TestCLIStickyIsKeptByWebSaves(t *testing.T) {
 		t.Fatalf("POST that removes a seen note = %d: %s", response.Status, response.Body)
 	}
 
-	for _, args := range [][]string{{"sticky"}, {"sticky", " "}, {"sticky", "--page", "", "x"}} {
+	for _, args := range [][]string{{"stickies"}, {"stickies", "add"}, {"stickies", "add", " "}, {"stickies", "add", "--page", "", "x"}, {"stickies", "add", "--json", "x"}, {"stickies", "add", "-p", "../x", "x"}, {"stickies", "list", "-p", "demo"}} {
 		if refused := e.Rotari(args...); refused.Code == 0 {
 			t.Errorf("rotari %v succeeded: %s", args, refused.Stdout)
 		}

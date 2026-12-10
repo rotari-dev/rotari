@@ -170,7 +170,7 @@ setTimeout(() => {
 }
 
 // A save that says which notes the browser has seen keeps a note put on the
-// page since, as by `rotari sticky`, and answers with it; a save without
+// page since, as by `rotari stickies add`, and answers with it; a save without
 // `seen` still replaces the page's notes.
 func TestStickiesAPISaveKeepsNotesTheBrowserHasNotSeen(t *testing.T) {
 	baseDir := t.TempDir()
@@ -218,7 +218,7 @@ const errors = [];
 const virtualConsole = new VirtualConsole();
 virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
 const posts = [];
-const fromCLI = { id: 'cli', text: 'from rotari sticky', color: 'pink', x: 320, y: 80, width: 0, height: 0 };
+const fromCLI = { id: 'cli', text: 'from rotari stickies add', color: 'pink', x: 320, y: 80, width: 0, height: 0 };
 const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
   url: 'http://localhost/jobs/',
   runScripts: 'dangerously',

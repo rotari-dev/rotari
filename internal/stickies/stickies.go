@@ -203,7 +203,7 @@ func Save(baseDir, page string, notes []Note) error {
 // SaveSeen saves notes for a page as a client that has seen the notes whose
 // IDs are in seen: it replaces those, and keeps after them every stored note
 // whose ID is neither in seen nor among notes, so a note put on the page
-// since the client loaded it (by `rotari sticky` or another browser) is not
+// since the client loaded it (by `rotari stickies add` or another browser) is not
 // lost. It returns the page's notes as saved.
 func SaveSeen(baseDir, page string, notes []Note, seen []string) ([]Note, error) {
 	if err := Validate(page, notes); err != nil {
