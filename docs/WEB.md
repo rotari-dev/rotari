@@ -151,6 +151,11 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   every state directory; a collapsed state directory's row is marked only for
   notes on its home page. **Hide on this page** hides the notes of the page
   you are on, in this state directory only.
+  While the menu is open, it stays above the floating notes. Deleting a note
+  in one browser remains deleted even if another open browser still has an
+  older copy; after that browser's next successful save, its page removes the
+  note too. A save that leaves out `created_at` keeps the original time of an
+  existing note.
   `rotari stickies add --notify` also puts an explicit message in the inbox;
   see [Notifications](NOTIFICATIONS.md#sticky-messages-from-the-cli).
   `rotari stickies list` lists them from the command line, the most recently

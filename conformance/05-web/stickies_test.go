@@ -98,6 +98,7 @@ func TestStickyNotesKeepTheirLastUpdateTime(t *testing.T) {
 	}
 	base := e.StartWeb()
 	moved := note("moved", "moved note", "yellow", old)
+	delete(moved, "created_at")
 	moved["x"], moved["width"], moved["updated_at"] = 200, 300, "2030-01-01T00:00:00Z"
 	before := time.Now().Add(-time.Second)
 	response := e.HTTPPostJSON(base+"/api/stickies", map[string]any{"page": "project/zeta", "notes": []any{
@@ -109,6 +110,7 @@ func TestStickyNotesKeepTheirLastUpdateTime(t *testing.T) {
 	var saved struct {
 		Notes []struct {
 			ID        string `json:"id"`
+			CreatedAt string `json:"created_at"`
 			UpdatedAt string `json:"updated_at"`
 		} `json:"notes"`
 	}
@@ -116,11 +118,13 @@ func TestStickyNotesKeepTheirLastUpdateTime(t *testing.T) {
 		t.Fatalf("POST /api/stickies = %d: %s", response.Status, response.Body)
 	}
 	updated := map[string]string{}
+	creation := map[string]string{}
 	for _, entry := range saved.Notes {
 		updated[entry.ID] = entry.UpdatedAt
+		creation[entry.ID] = entry.CreatedAt
 	}
-	if updated["moved"] != old || updated["new"] != created {
-		t.Errorf("moved note updated_at = %q, want %q; new note updated_at = %q, want %q", updated["moved"], old, updated["new"], created)
+	if updated["moved"] != old || updated["new"] != created || creation["moved"] != old {
+		t.Errorf("moved note created_at/updated_at = %q/%q, want %q/%q; new note updated_at = %q, want %q", creation["moved"], updated["moved"], old, old, updated["new"], created)
 	}
 	for _, id := range []string{"edited", "recolored"} {
 		if at, err := time.Parse(time.RFC3339, updated[id]); err != nil || at.Before(before) {
@@ -575,7 +579,74 @@ func TestCLIStickyAppendIsKeptByWebSaves(t *testing.T) {
 			t.Errorf("rotari %v succeeded: %s", args[:min(len(args), 5)], refused.Stdout)
 		}
 	}
+
 	if text := stored("project/demo").Text; text != "from an older client" {
 		t.Fatalf("a refused append changed the note: %q", text)
+	}
+}
+
+func TestStickySavesKeepDeletionAndCreationTime(t *testing.T) {
+	covers(t, "WEB-72")
+	e := support.NewEnv(t)
+	base := e.StartWeb()
+	type savedNote struct {
+		ID        string `json:"id"`
+		CreatedAt string `json:"created_at"`
+	}
+	post := func(body map[string]any) []savedNote {
+		t.Helper()
+		response := e.HTTPPostJSON(base+"/api/stickies", body)
+		var decoded struct {
+			Notes []savedNote `json:"notes"`
+		}
+		if response.Status != 200 || json.Unmarshal([]byte(response.Body), &decoded) != nil {
+			t.Fatalf("POST /api/stickies %v = %d: %s", body, response.Status, response.Body)
+		}
+		return decoded.Notes
+	}
+
+	const createdAt = "2021-06-15T12:00:00Z"
+	a := map[string]any{"id": "a", "text": "first", "color": "yellow", "created_at": createdAt}
+	b := map[string]any{"id": "b", "text": "second", "color": "pink", "created_at": createdAt}
+	c := map[string]any{"id": "c", "text": "third", "color": "blue", "created_at": createdAt}
+	if notes := post(map[string]any{"page": "jobs", "notes": []any{a, b, c}}); len(notes) != 3 {
+		t.Fatalf("initial notes = %#v", notes)
+	}
+	if notes := post(map[string]any{"page": "jobs", "notes": []any{a, c}, "seen": []string{"a", "b", "c"}}); len(notes) != 2 || notes[1].ID != "c" {
+		t.Fatalf("delete b = %#v", notes)
+	}
+	if notes := post(map[string]any{"page": "jobs", "notes": []any{a, b, c}, "seen": []string{"a", "b", "c"}}); len(notes) != 2 || notes[0].ID != "a" || notes[1].ID != "c" {
+		t.Fatalf("stale browser restored a deleted note: %#v", notes)
+	}
+	if notes := post(map[string]any{"page": "jobs", "notes": []any{a}}); len(notes) != 1 {
+		t.Fatalf("full replacement = %#v", notes)
+	}
+	if notes := post(map[string]any{"page": "jobs", "notes": []any{a, c}, "seen": []string{"a", "c"}}); len(notes) != 1 || notes[0].ID != "a" {
+		t.Fatalf("stale browser restored a note omitted by a full replacement: %#v", notes)
+	}
+	if notes := post(map[string]any{"page": "jobs", "notes": []any{a, c}}); len(notes) != 2 || notes[1].ID != "c" {
+		t.Fatalf("full replacement could not explicitly restore a note: %#v", notes)
+	}
+
+	aWithoutCreationTime := map[string]any{"id": "a", "text": "first", "color": "yellow"}
+	notes := post(map[string]any{"page": "jobs", "notes": []any{aWithoutCreationTime}, "seen": []string{"a"}})
+	creation := ""
+	for _, note := range notes {
+		if note.ID == "a" {
+			creation = note.CreatedAt
+		}
+	}
+	if creation != createdAt {
+		t.Fatalf("save without created_at changed the creation time: %#v", notes)
+	}
+}
+
+func TestStickiesMenuLayersAboveFloatingNotes(t *testing.T) {
+	covers(t, "WEB-73")
+	e := support.NewEnv(t)
+	base := e.StartWeb()
+	response := e.HTTPGet(base + "/web_shell.css")
+	if response.Status != 200 || !strings.Contains(response.Body, "html.stickies-menu-open .content > .topbar") {
+		t.Fatalf("GET /web_shell.css = %d: Stickies menu stacking rule missing", response.Status)
 	}
 }

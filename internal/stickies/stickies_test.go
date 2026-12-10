@@ -87,6 +87,62 @@ func TestSaveFillsAndChecksCreationTime(t *testing.T) {
 	}
 }
 
+func TestSaveSeenDoesNotRestoreADeletedNote(t *testing.T) {
+	dir := t.TempDir()
+	initial := []Note{{ID: "a", Color: "yellow"}, {ID: "b", Color: "pink"}}
+	if _, err := Save(dir, "p", initial); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveSeen(dir, "p", initial[:1], []string{"a", "b"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A browser that still has its original copy must not restore b.
+	got, err := SaveSeen(dir, "p", initial, []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "a" {
+		t.Fatalf("stale save restored the deleted note: %#v", got)
+	}
+}
+
+func TestFullReplacementDeletionBlocksStaleSaveAndCanBeRestored(t *testing.T) {
+	dir := t.TempDir()
+	initial := []Note{{ID: "a", Color: "yellow"}, {ID: "b", Color: "pink"}}
+	if _, err := Save(dir, "p", initial); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Save(dir, "p", initial[:1]); err != nil {
+		t.Fatal(err)
+	}
+	got, err := SaveSeen(dir, "p", initial, []string{"a", "b"})
+	if err != nil || len(got) != 1 || got[0].ID != "a" {
+		t.Fatalf("a stale save after a full replacement = %#v, %v", got, err)
+	}
+	got, err = Save(dir, "p", initial)
+	if err != nil || len(got) != 2 || got[1].ID != "b" {
+		t.Fatalf("an explicit full replacement did not restore b: %#v, %v", got, err)
+	}
+}
+
+func TestSaveWithoutCreatedAtKeepsStoredCreationTime(t *testing.T) {
+	dir := t.TempDir()
+	const createdAt = "2021-06-15T12:00:00Z"
+	initial := Note{ID: "a", Text: "original", Color: "yellow", CreatedAt: createdAt}
+	if _, err := Save(dir, "p", []Note{initial}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := SaveSeen(dir, "p", []Note{{ID: "a", Text: "original", Color: "yellow"}}, []string{"a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].CreatedAt != createdAt {
+		t.Fatalf("save without created_at changed the creation time: %#v", got)
+	}
+}
+
 // A save sets a note's update time when its text or colour changes and keeps
 // it when the note is only moved or resized, whatever the caller sends; a
 // note new to the page gets its creation time, and a note stored without an

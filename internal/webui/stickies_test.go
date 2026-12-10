@@ -434,6 +434,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   if (!button.title.includes('could not be read')) fail('count title: ' + button.title);
   if (document.getElementById('sticky-layer').hidden) fail('a page hidden in another basedir hides this one');
   button.click();
+  if (!document.documentElement.classList.contains('stickies-menu-open')) fail('opening Stickies did not raise the top bar above notes');
   await wait(50);
   const rows = [...document.querySelectorAll('#stickies-list .stickies-row')].map(row => [row.querySelector('a').getAttribute('href'), row.querySelector('.stickies-item-page').textContent]);
   const wantRows = [
@@ -450,6 +451,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   if (posts.length !== 1 || posts[0].url !== '/_basedir/aaaa/api/stickies' || posts[0].body.page !== 'project/alpha' || posts[0].body.notes.length !== 0) fail('delete in another basedir: ' + JSON.stringify(posts));
   if (pin('/') !== 'sticky-pin-orange' || button.textContent !== 'Stickies (3+?)') fail('after delete: ' + button.textContent);
   document.getElementById('stickies-toggle').click();
+  if (document.documentElement.classList.contains('stickies-menu-open')) fail('closing Stickies left the top bar raised');
   const hidden = JSON.parse(window.localStorage.getItem('rotari-stickies-hidden'));
   if (JSON.stringify(hidden) !== JSON.stringify([['aaaa', 'jobs'], ['bbbb', 'jobs']])) fail('hidden pages: ' + JSON.stringify(hidden));
   if (!document.getElementById('sticky-layer').hidden) fail('Hide on this page does not hide it');
@@ -569,11 +571,14 @@ let clock = 0;
 const stamp = () => '2026-12-11T00:00:' + String(++clock).padStart(2, '0') + '.000Z';
 const first = stamp();
 let stored = [{ id: 'mine', text: 'mine', color: 'yellow', x: 10, y: 90, width: 0, height: 0, created_at: first, updated_at: first }];
+const deleted = new Set();
 const copy = () => stored.map(note => ({ ...note }));
 const save = body => {
   const current = new Map(stored.map(note => [note.id, note]));
   const known = new Set([...body.seen, ...body.notes.map(note => note.id)]);
-  const merged = body.notes.map(sent => {
+  const sentIDs = new Set(body.notes.map(note => note.id));
+  for (const id of body.seen) if (!sentIDs.has(id)) deleted.add(id);
+  const merged = body.notes.filter(note => !deleted.has(note.id)).map(sent => {
     const note = { ...sent };
     const old = current.get(note.id);
     if (old && note.updated_at && note.updated_at !== old.updated_at) {
@@ -585,7 +590,7 @@ const save = body => {
     else note.updated_at = old.updated_at;
     return note;
   });
-  for (const note of stored) if (!known.has(note.id)) merged.push(note);
+  for (const note of stored) if (!known.has(note.id) && !deleted.has(note.id)) merged.push(note);
   stored = merged;
 };
 const appendOnServer = (id, text) => {
@@ -686,11 +691,79 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   release();
   await wait(50);
   if (stored[0].text !== 'leaving 2') fail('what was typed before leaving was lost: ' + JSON.stringify(stored[0].text));
+
+  // Another browser deletes the note; the next successful stale save confirms that it is gone.
+  save({ notes: [], seen: ['mine'] });
+  window.eval('stickyNotes[0].x += 1');
+  window.scheduleStickySave();
+  window.flushStickySave();
+  await wait(50);
+  if (stored.some(note => note.id === 'mine')) fail('the stale save restored a deleted note');
+  if (card('mine')) fail('the browser kept a note after the server confirmed its deletion');
+
+  stored.push({ id: 'external', text: 'added elsewhere', color: 'pink', x: 20, y: 90, width: 0, height: 0, created_at: stamp(), updated_at: stamp() });
+  await window.loadStickyBasedirs();
+  if (!card('external')) fail('the refresh did not show a new note');
+  save({ notes: [], seen: ['external'] });
+  await window.loadStickyBasedirs();
+  if (card('external')) fail('the refresh kept a note deleted elsewhere');
   if (errors.length) fail(errors.join('\n'));
   process.exit(0);
 })();
 `
 	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
 		t.Fatalf("browser sticky change check failed: %v\n%s", err, output)
+	}
+}
+
+func TestStickiesBrowserRefreshRemovesDeletedNotes(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
+	page := jobsPage(livePage{}, "/", nil, nil, jobsSelection{}, true, false, "")
+	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+let stored = [{ id: 'mine', text: 'mine', color: 'yellow', x: 10, y: 90, width: 0, height: 0, created_at: '2026-12-11T00:00:00Z', updated_at: '2026-12-11T00:00:00Z' }];
+const copy = () => stored.map(note => ({ ...note }));
+const basedirs = () => [{ id: 'here', path: '/state/here', current: true, parent: 'state', name: 'here', pages: stored.length ? [{ page: 'jobs', notes: copy() }] : [] }];
+const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+  url: 'http://localhost/jobs/',
+  runScripts: 'dangerously',
+  virtualConsole,
+  beforeParse(window) {
+    window.setInterval = () => 1;
+    window.fetch = async url => {
+      url = String(url);
+      if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: basedirs() }) };
+      if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: copy() }) };
+      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      return { ok: false, json: async () => ({}) };
+    };
+  },
+});
+const fail = message => { console.error(message); process.exit(1); };
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+(async () => {
+  await wait(100);
+  const window = dom.window;
+  const card = () => window.document.querySelector('.sticky-note[data-sticky-id="mine"]');
+  if (!card()) fail('the initial note was not shown');
+  stored = [];
+  await window.loadStickyBasedirs();
+  if (card()) fail('the refresh kept a note deleted elsewhere');
+  if (errors.length) fail(errors.join('\n'));
+  process.exit(0);
+})();
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
+		t.Fatalf("browser sticky deletion refresh check failed: %v\n%s", err, output)
 	}
 }

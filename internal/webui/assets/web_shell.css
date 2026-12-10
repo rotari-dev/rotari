@@ -460,6 +460,10 @@ main {
   backdrop-filter: blur(8px);
 }
 
+html.stickies-menu-open .content > .topbar {
+  z-index: 45;
+}
+
 .crumbs {
   display: flex;
   flex: 1;

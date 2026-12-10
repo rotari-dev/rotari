@@ -736,6 +736,10 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   // The top bar's menus open over the panel, and a dialog fits above it.
   const stacking = (selector) => Number(new RegExp(selector + ' \\{[^}]*?z-index: (\\d+)').exec(webShellCSS)[1]);
   assert.ok(stacking('#terminal-panel') < stacking('\\.content > \\.topbar'), 'the panel covers the top bar');
+  assert.ok(
+    stacking('html\\.stickies-menu-open \\.content > \\.topbar') > stacking('#sticky-layer'),
+    'a sticky note covers the open Stickies menu',
+  );
   assert.match(webShellCSS, /html\.terminal-open \.output-panel \{\s*height: min\(760px, 100%\);\s*max-height: 100%;/);
 
   // The handle moves by pointer and by keyboard, and the result is kept.

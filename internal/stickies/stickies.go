@@ -2,8 +2,8 @@
 //
 // A basedir holds one file, <basedir>/stickies.json, mapping a page key (the
 // page's route inside the Web UI, an arbitrary string rather than a path) to
-// the notes on that page. Notes are free-form reminders: no job, run, or
-// result depends on them. Knows nothing of HTTP.
+// the notes on that page and its deleted note IDs. Notes are free-form
+// reminders: no job, run, or result depends on them. Knows nothing of HTTP.
 package stickies
 
 import (
@@ -69,7 +69,8 @@ type Note struct {
 }
 
 type file struct {
-	Pages map[string][]Note `json:"pages"`
+	Pages   map[string][]Note          `json:"pages"`
+	Deleted map[string]map[string]bool `json:"deleted,omitempty"`
 }
 
 // Validate reports why notes cannot be saved for a page.
@@ -238,13 +239,26 @@ func Search(pages []Page, query string) ([]Page, error) {
 	return found, nil
 }
 
-// Save replaces the notes on a page; no notes removes the page. It returns the
-// page's notes as saved.
+// Save replaces the notes on a page; no notes removes the page. Omitted stored
+// notes are recorded as deleted, and IDs included in this full replacement
+// clear any matching deletion record. It returns the page's notes as saved.
 func Save(baseDir, page string, notes []Note) ([]Note, error) {
 	if err := Validate(page, notes); err != nil {
 		return nil, err
 	}
-	return update(baseDir, page, func([]Note) ([]Note, error) { return notes, nil })
+	return update(baseDir, page, func(stored []Note, deleted map[string]bool) ([]Note, error) {
+		incoming := make(map[string]bool, len(notes))
+		for _, note := range notes {
+			incoming[note.ID] = true
+			delete(deleted, note.ID)
+		}
+		for _, note := range stored {
+			if !incoming[note.ID] {
+				deleted[note.ID] = true
+			}
+		}
+		return notes, nil
+	})
 }
 
 // SaveSeen saves notes for a page as a client that has seen the notes whose
@@ -254,7 +268,9 @@ func Save(baseDir, page string, notes []Note) ([]Note, error) {
 // lost. A note sent with an UpdatedAt other than the stored one's was read
 // before its text or colour changed (by `rotari stickies append`, say), so it
 // keeps the stored text and colour and takes only its position and size. It
-// returns the page's notes as saved.
+// records stored IDs in seen but omitted from notes as deleted, and cannot
+// restore a deleted ID from a later stale save. It returns the page's notes
+// as saved.
 func SaveSeen(baseDir, page string, notes []Note, seen []string) ([]Note, error) {
 	if err := Validate(page, notes); err != nil {
 		return nil, err
@@ -266,12 +282,26 @@ func SaveSeen(baseDir, page string, notes []Note, seen []string) ([]Note, error)
 	for _, note := range notes {
 		known[note.ID] = true
 	}
-	return update(baseDir, page, func(stored []Note) ([]Note, error) {
+	return update(baseDir, page, func(stored []Note, deleted map[string]bool) ([]Note, error) {
 		current := make(map[string]Note, len(stored))
 		for _, note := range stored {
 			current[note.ID] = note
 		}
-		merged := append([]Note(nil), notes...)
+		incoming := make(map[string]bool, len(notes))
+		for _, note := range notes {
+			incoming[note.ID] = true
+		}
+		for id := range known {
+			if _, storedHere := current[id]; storedHere && !incoming[id] {
+				deleted[id] = true
+			}
+		}
+		merged := make([]Note, 0, len(notes)+len(stored))
+		for _, note := range notes {
+			if !deleted[note.ID] {
+				merged = append(merged, note)
+			}
+		}
 		for index := range merged {
 			note := &merged[index]
 			if old, ok := current[note.ID]; ok && note.UpdatedAt != "" && note.UpdatedAt != old.UpdatedAt {
@@ -279,7 +309,7 @@ func SaveSeen(baseDir, page string, notes []Note, seen []string) ([]Note, error)
 			}
 		}
 		for _, note := range stored {
-			if !known[note.ID] {
+			if !known[note.ID] && !deleted[note.ID] {
 				merged = append(merged, note)
 			}
 		}
@@ -295,7 +325,7 @@ func Add(baseDir, page, text string) (Note, error) {
 		return Note{}, errors.New("sticky note text must not be empty")
 	}
 	var added Note
-	_, err := update(baseDir, page, func(stored []Note) ([]Note, error) {
+	_, err := update(baseDir, page, func(stored []Note, _ map[string]bool) ([]Note, error) {
 		id, err := newID()
 		if err != nil {
 			return nil, err
@@ -344,7 +374,7 @@ func Append(baseDir, page, id, text string) (Note, error) {
 	if strings.TrimSpace(text) == "" {
 		return Note{}, errors.New("sticky note text must not be empty")
 	}
-	notes, err := update(baseDir, page, func(stored []Note) ([]Note, error) {
+	notes, err := update(baseDir, page, func(stored []Note, _ map[string]bool) ([]Note, error) {
 		changed := append([]Note(nil), stored...)
 		for index := range changed {
 			if changed[index].ID != id {
@@ -410,7 +440,7 @@ func newID() (string, error) {
 // update replaces a page's notes with what change makes of the stored ones,
 // under the lock, after checking the result; no notes removes the page. It
 // sets each note's update time from the stored note with the same ID.
-func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([]Note, error) {
+func update(baseDir, page string, change func(stored []Note, deleted map[string]bool) ([]Note, error)) ([]Note, error) {
 	if err := Validate(page, nil); err != nil {
 		return nil, err
 	}
@@ -429,11 +459,19 @@ func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([
 	if stored.Pages == nil {
 		stored.Pages = map[string][]Note{}
 	}
+	if stored.Deleted == nil {
+		stored.Deleted = map[string]map[string]bool{}
+	}
+	deleted := stored.Deleted[page]
+	if deleted == nil {
+		deleted = map[string]bool{}
+		stored.Deleted[page] = deleted
+	}
 	previous := map[string]Note{}
 	for _, note := range stored.Pages[page] {
 		previous[note.ID] = note
 	}
-	notes, err := change(stored.Pages[page])
+	notes, err := change(stored.Pages[page], deleted)
 	if err != nil {
 		return nil, err
 	}
@@ -445,10 +483,14 @@ func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([
 	now := clock.Format(timeLayout)
 	for index := range notes {
 		note := &notes[index]
-		if note.CreatedAt == "" {
-			note.CreatedAt = now
-		}
 		old, known := previous[note.ID]
+		if note.CreatedAt == "" {
+			if known && old.CreatedAt != "" {
+				note.CreatedAt = old.CreatedAt
+			} else {
+				note.CreatedAt = now
+			}
+		}
 		switch {
 		case !known:
 			note.UpdatedAt = note.CreatedAt
@@ -468,6 +510,12 @@ func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([
 			return nil, fmt.Errorf("sticky notes are kept for at most %d pages", MaxPages)
 		}
 		stored.Pages[page] = notes
+	}
+	if len(deleted) == 0 {
+		delete(stored.Deleted, page)
+	}
+	if len(stored.Deleted) == 0 {
+		stored.Deleted = nil
 	}
 	if err := state.NewStore(state.DirectoryMode(), state.FileMode()).WriteJSON(path(baseDir), stored); err != nil {
 		return nil, err

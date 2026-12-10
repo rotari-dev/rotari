@@ -1872,7 +1872,7 @@ key to its notes, apart from run notes (`rotari note`) and with no effect on a j
 key is the Web UI route without the `/_basedir/ID` prefix, `/` for the home page; it is an arbitrary string and never a
 path. `GET /api/stickies?page=KEY` returns `{"page", "notes"}`, with no notes for a page that has none. `POST
 /api/stickies` with `{"page", "notes"}` replaces that page's notes, and none removes the page; the last save of a page
-wins (a save with `seen` merges instead, WEB-68 and WEB-71), and it answers with `{"page", "notes"}` as saved. `created_at` is RFC 3339, set by the browser that made the note and filled in by the server when missing, and a
+wins (a save with `seen` merges instead, WEB-68, WEB-71, and WEB-72), and it answers with `{"page", "notes"}` as saved. `created_at` is RFC 3339, set by the browser that made the note; when omitted, the server keeps the stored value for an existing note and fills it in for a new one, and a
 value that is not RFC 3339 is refused. `updated_at` is RFC 3339 and the server's, whatever a save sends: a save that
 changes a note's text or colour sets it to the time of that save, with milliseconds and never the same as the time it
 replaces, moving or resizing a note keeps it, a note new to the page gets its `created_at`, and a note stored without one reads as its `created_at`. `GET /api/stickies` without `page` returns `{"pages": [{"page", "notes"}]}` for
@@ -1964,6 +1964,21 @@ that points at `rotari stickies list`, and one on more than one page is an error
 `TEXT`, an empty `PAGE`, text that would be longer than 4000 characters, and the options `append` does not take (`-p`,
 `--notify`, and those of `list`) are errors (exit 1), and nothing is saved.
 
+**WEB-72** A save with `seen` marks every stored ID in `seen` omitted from `notes` as deleted on that page. A later save with
+`seen` cannot restore a deleted ID, even if an older browser still sends the note; the server's answer omits it, and
+the open page removes it after that successful answer. A save without `seen` still replaces the page, and records
+omitted stored IDs as deleted so an older browser cannot restore them; a later full replacement that includes an ID
+can explicitly restore it. The deletion records are kept in `<basedir>/stickies.json` alongside the page notes.
+Implemented in `stickies.Save` and `stickies.SaveSeen`; covered by
+[conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go) and
+[internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
+
+**WEB-73** While the **Stickies** menu is open, its top bar is drawn above floating sticky notes so notes cannot cover
+the menu's rows; closing the menu restores the usual stacking order. Implemented in
+`web_app_stickies.js` and `web_shell.css`; covered by
+[conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go) and
+[internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
+
 Because a browser may show a note while it changes, a `POST /api/stickies` with `seen` (WEB-68) reads the `updated_at`
 sent with each note as when the client read it: a note sent with an `updated_at` other than the stored note's keeps its
 stored text and colour and takes the rest of what was sent, such as its position and size, while a note sent with the
@@ -1973,6 +1988,7 @@ answered and with the `updated_at` times that answer gave. Where an answer kept 
 note on screen and the saves still waiting take them, so the stored text replaces an edit made in a browser that read
 the note before it changed, and the browser shows it. When the page is left while a save is on its way, the saves
 waiting are sent at once, each note changed since the save on its way without `updated_at`, so the last edit is kept.
+When a save confirms that a note this page had seen is deleted, it removes that note from the page.
 When every basedir's notes are reloaded (WEB-70) while the
 browser has no change waiting to be saved and no note being dragged or resized, the page's notes whose `updated_at`
 differs from the one shown take the stored text, colour, and `updated_at`, unless the note's last save failed, and the

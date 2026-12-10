@@ -212,7 +212,7 @@ async function loadStickyBasedirs() {
 // browser read them, such as a line added by `rotari stickies append`, and
 // the notes put on the page since, such as by `rotari stickies add`. While
 // this browser has changes of its own to save, it waits: their save answers
-// with the same.
+// with the same. A note whose last save failed stays on screen.
 function refreshShownStickies(basedirs) {
   if (
     stickySaving ||
@@ -225,6 +225,7 @@ function refreshShownStickies(basedirs) {
   if (!entry || entry.error) return;
   const notes =
     (entry.pages || []).find((item) => item.page === stickyPage)?.notes || [];
+  const savedIDs = new Set(notes.map((note) => note.id));
   let arrived = false;
   for (const note of notes) {
     const shown = stickyNotes.find((item) => item.id === note.id);
@@ -247,7 +248,17 @@ function refreshShownStickies(basedirs) {
     shown.updated_at = note.updated_at;
     showStickyCard(shown);
   }
-  if (arrived) renderStickies();
+  const removed = stickyNotes.filter(
+    (note) =>
+      !savedIDs.has(note.id) &&
+      !stickyCard(note.id)?.classList.contains("sticky-error"),
+  );
+  if (removed.length) {
+    const removedIDs = new Set(removed.map((note) => note.id));
+    stickyNotes = stickyNotes.filter((note) => !removedIDs.has(note.id));
+    for (const id of removedIDs) stickySeen.delete(id);
+  }
+  if (arrived || removed.length) renderStickies();
 }
 function stickyPageKey() {
   return pageParts().join("/") || "/";
@@ -424,6 +435,19 @@ async function sendStickySave(save) {
     if (message) return message;
     const saved = JSON.parse(text).notes || [];
     setStickyPageNotes(basedirID, page, saved);
+    const shownPage = isShownStickyPage(basedirID, page);
+    if (shownPage) {
+      const savedIDs = new Set(saved.map((note) => note.id));
+      const removed = stickyNotes.filter(
+        (note) => sentSeen.has(note.id) && !savedIDs.has(note.id),
+      );
+      if (removed.length) {
+        const removedIDs = new Set(removed.map((note) => note.id));
+        stickyNotes = stickyNotes.filter((note) => !removedIDs.has(note.id));
+        for (const id of removedIDs) stickySeen.delete(id);
+        renderStickies();
+      }
+    }
     // The server sets when a note was last updated, and keeps a note's text
     // and colour when they changed since this browser read it; the notes on
     // screen and the saves still to send take what it says.
@@ -431,7 +455,6 @@ async function sendStickySave(save) {
     const waiting = stickySaveQueue
       .filter((item) => item.basedirID === basedirID && item.page === page)
       .flatMap((item) => item.notes);
-    const shownPage = isShownStickyPage(basedirID, page);
     for (const note of saved) {
       const before = sent.get(note.id);
       if (!before) continue;
@@ -839,6 +862,7 @@ function setStickiesMenuOpen(open) {
   const button = document.getElementById("stickies-button");
   if (!panel || !button) return;
   panel.hidden = !open;
+  document.documentElement.classList.toggle("stickies-menu-open", open);
   button.setAttribute("aria-expanded", String(open));
   if (open) renderStickyList();
 }
