@@ -1532,7 +1532,9 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   coordinator's clock, and its host, PID, and PID namespace. The file is
   replaced through a rename, so readers see whole beats; a failed write is
   reported on the coordinator's log when writing starts to fail and when it
-  recovers, and never stops the run. During the passes of NOT-4, `rotari web`
+  recovers, and never stops the run. A run directory removed meanwhile is
+  such a failure, and no beat makes it again
+  (`TestHeartbeatDoesNotMakeARemovedRunDirectoryAgain`). During the passes of NOT-4, `rotari web`
   reads the heartbeat of each active run whose lock names another host or
   PID namespace, and remembers its sequence number and when, by the server's
   own clock, it last saw it change, so clocks that differ between hosts do

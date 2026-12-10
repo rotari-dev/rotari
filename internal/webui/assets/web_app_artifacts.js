@@ -115,6 +115,7 @@ function artifactParams(context, extra) {
 // line as `rotari show -j JOB --artifacts` prints it; the copy button copies
 // this text.
 function formatArtifactListing(listing) {
+  if (listing.error) return "Artifacts: unreadable (" + listing.error + ")";
   if (!listing.recorded) return "Artifacts: (not recorded)";
   const entries = listing.entries || [];
   const lines = [];

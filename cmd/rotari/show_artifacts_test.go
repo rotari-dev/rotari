@@ -26,6 +26,8 @@ func TestWriteArtifactListing(t *testing.T) {
 	}{
 		{name: "not recorded", listing: jobstatus.ArtifactListing{}, limit: shownArtifacts,
 			want: "Artifacts: (not recorded)\n"},
+		{name: "unreadable", listing: jobstatus.ArtifactListing{Error: "artifacts.json: invalid JSON"}, limit: shownArtifacts,
+			want: "Artifacts: unreadable (artifacts.json: invalid JSON)\n"},
 		{name: "none found", listing: jobstatus.ArtifactListing{Recorded: true}, limit: shownArtifacts,
 			want: "Artifacts: none found\n"},
 		{name: "relative to the working directory", listing: jobstatus.ArtifactListing{Recorded: true, WorkingDirectory: "/work", Entries: []jobstatus.ArtifactEntry{

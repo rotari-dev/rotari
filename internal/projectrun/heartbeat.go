@@ -1,6 +1,7 @@
 package projectrun
 
 import (
+	"fmt"
 	"os"
 	"time"
 
@@ -26,7 +27,10 @@ func (runner Runner) startHeartbeat(paths state.ProjectPaths, runID string, inte
 	write := func() {
 		beat.Seq++
 		beat.At = runner.timestampNano()
-		err := runner.Store.WriteHeartbeat(runDir, beat)
+		err := requireRunDir(runDir)
+		if err == nil {
+			err = runner.Store.WriteHeartbeat(runDir, beat)
+		}
 		switch {
 		case err != nil && !failing:
 			runner.errorf("run %s failed to write its heartbeat: %v", runID, err)
@@ -55,4 +59,18 @@ func (runner Runner) startHeartbeat(paths state.ProjectPaths, runID string, inte
 		close(stop)
 		<-done
 	}
+}
+
+// requireRunDir fails when runDir is not there. The periodic writers check it
+// first, since a state write makes its missing parents: a run directory
+// removed while the run is active would come back holding only their files.
+func requireRunDir(runDir string) error {
+	info, err := os.Stat(runDir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a directory", runDir)
+	}
+	return nil
 }

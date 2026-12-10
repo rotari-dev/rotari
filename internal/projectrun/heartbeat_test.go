@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -98,5 +99,35 @@ func TestHeartbeatReportsFailureOnceAndRecovery(t *testing.T) {
 	defer mu.Unlock()
 	if len(messages) != 2 {
 		t.Fatalf("messages = %q, want one failure and one recovery", messages)
+	}
+}
+
+// A run whose directory is removed while it is active does not get it back
+// holding only a heartbeat: the beat reports the missing directory.
+func TestHeartbeatDoesNotMakeARemovedRunDirectoryAgain(t *testing.T) {
+	runner, paths := testRunner(t)
+	reported := make(chan string, 10)
+	runner.Errorf = func(format string, args ...any) { reported <- fmt.Sprintf(format, args...) }
+	runDir := filepath.Join(paths.RunsDir, "run-1")
+	if err := os.MkdirAll(runDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stop := runner.startHeartbeat(paths, "run-1", 5*time.Millisecond)
+	// A rename takes the directory away in one step, between or during beats.
+	if err := os.Rename(runDir, filepath.Join(t.TempDir(), "removed")); err != nil {
+		stop()
+		t.Fatal(err)
+	}
+	select {
+	case message := <-reported:
+		if !strings.Contains(message, runDir) {
+			t.Errorf("report = %q, want it to name %s", message, runDir)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("the missing run directory was not reported")
+	}
+	stop()
+	if _, err := os.Stat(runDir); !os.IsNotExist(err) {
+		t.Errorf("a beat made the removed run directory again: %v", err)
 	}
 }

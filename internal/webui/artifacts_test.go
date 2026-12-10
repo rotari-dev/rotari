@@ -130,6 +130,7 @@ const checks = [
   [context.formatArtifactListing(listing),
    'Artifacts: relative to /work\n  directory  results  (a.yaml: out_dir)\n  missing    /workspace/x.csv  (--in)\nDiscovery notes:\n  /x.yaml: not inspected: no such file\n  limit reached\n'],
   [context.formatArtifactListing({ recorded: false }), 'Artifacts: (not recorded)'],
+  [context.formatArtifactListing({ recorded: false, error: 'bad file' }), 'Artifacts: unreadable (bad file)'],
   [context.formatArtifactListing({ recorded: true }), 'Artifacts: none found\n'],
 ];
 for (const [got, want] of checks) {

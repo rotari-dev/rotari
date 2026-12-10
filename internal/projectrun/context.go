@@ -176,7 +176,7 @@ func (runner Runner) startLoadSampling(paths state.ProjectPaths, runID string) f
 		for {
 			select {
 			case <-ticker.C:
-				if load := readLoadAverage(); load != nil && err == nil {
+				if load := readLoadAverage(); load != nil && err == nil && requireRunDir(runDir) == nil {
 					_ = runner.appendLoadSample(runDir, *load)
 				}
 			case <-stop:

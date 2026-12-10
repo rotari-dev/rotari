@@ -1,6 +1,8 @@
 package jobstatus
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,19 +17,21 @@ import (
 // the attempt that produced its result, as FilterJob reads it. ok is false
 // when that attempt has no record, as in state written before discovery
 // existed or for an attempt that never started: discovery information is
-// unavailable, which does not mean the job had no associated files.
-func Artifacts(store state.Store, runsDir string, origin model.JobOrigin) (artifact.Record, bool) {
-	// An attempt whose carry cannot be read has no discovery information
-	// here, like one without the record; ok says so.
-	attemptDir, _, _ := locateAttempt(runsDir, origin, 0)
-	if attemptDir == "" {
-		return artifact.Record{}, false
+// unavailable, which does not mean the job had no associated files. A record
+// that exists but cannot be read, or a carry that cannot be followed to it,
+// is an error.
+func Artifacts(store state.Store, runsDir string, origin model.JobOrigin) (record artifact.Record, ok bool, err error) {
+	attemptDir, _, err := locateAttempt(runsDir, origin, 0)
+	if err != nil || attemptDir == "" {
+		return artifact.Record{}, false, err
 	}
-	var record artifact.Record
-	if err := store.ReadJSON(filepath.Join(attemptDir, state.ArtifactsFileName), &record); err != nil {
-		return artifact.Record{}, false
+	path := filepath.Join(attemptDir, state.ArtifactsFileName)
+	if err := store.ReadJSON(path, &record); errors.Is(err, os.ErrNotExist) {
+		return artifact.Record{}, false, nil
+	} else if err != nil {
+		return artifact.Record{}, false, fmt.Errorf("%s: %w", path, err)
 	}
-	return record, true
+	return record, true, nil
 }
 
 // Types an ArtifactEntry observes at its path on the viewing host.
@@ -46,7 +50,10 @@ type ArtifactListing struct {
 	// Recorded is false when the attempt has no record: discovery
 	// information is unavailable, unlike a record with no candidates.
 	Recorded bool `json:"recorded"`
-	Version  int  `json:"version,omitempty"`
+	// Error is why the attempt's record could not be read; Recorded is then
+	// false, though the attempt may have one.
+	Error   string `json:"error,omitempty"`
+	Version int    `json:"version,omitempty"`
 	// WorkingDirectory is the directory relative references were resolved
 	// on, when the record names it.
 	WorkingDirectory string `json:"working_directory,omitempty"`
@@ -75,7 +82,10 @@ type ArtifactEntry struct {
 // Artifacts, with each path observed now. It follows symlinks and never
 // opens a path.
 func ListArtifacts(store state.Store, runsDir string, origin model.JobOrigin) ArtifactListing {
-	record, ok := Artifacts(store, runsDir, origin)
+	record, ok, err := Artifacts(store, runsDir, origin)
+	if err != nil {
+		return ArtifactListing{Error: err.Error()}
+	}
 	if !ok {
 		return ArtifactListing{}
 	}

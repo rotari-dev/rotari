@@ -460,6 +460,11 @@ func TestRuntimeDirSweepRemovesOnlyAbandonedDirectories(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A process another test is starting holds a copy of the closed lock from
+	// its fork until its exec, and the sweep rightly keeps a held directory.
+	for deadline := time.Now().Add(10 * time.Second); runtimeDirHeld(abandoned) && time.Now().Before(deadline); {
+		time.Sleep(5 * time.Millisecond)
+	}
 	sweepRuntimeDirs(temp, time.Now())
 	for dir, kept := range map[string]bool{live: true, abandoned: false, unlocked: false, fresh: true, other: true} {
 		_, err := os.Stat(dir)

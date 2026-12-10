@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/rotari-dev/rotari/internal/artifact"
@@ -39,7 +40,10 @@ func TestArtifactsFollowAttemptAndCarriedOrigin(t *testing.T) {
 		"invalid path element": {origin: model.JobOrigin{RunID: "../x", JobID: "job"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			record, ok := Artifacts(testStore(), runsDir, test.origin)
+			record, ok, err := Artifacts(testStore(), runsDir, test.origin)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if test.want == "" {
 				if ok {
 					t.Fatalf("Artifacts = %+v, want no record", record)
@@ -56,13 +60,19 @@ func TestArtifactsFollowAttemptAndCarriedOrigin(t *testing.T) {
 	}
 }
 
-func TestArtifactsIgnoresUnreadableRecord(t *testing.T) {
+// A record that does not decode, and a carry whose run has an unreadable
+// commands.json, are named in the listing, unlike an attempt without a record.
+func TestListArtifactsReportsAnUnreadableRecord(t *testing.T) {
 	runsDir := t.TempDir()
-	const runID = "20260101-000000-aaaaaaaa"
-	attemptDir := filepath.Join(runsDir, runID, "job", "attempts", state.MakeAttemptID(runID, "job", 0))
-	writeFile(t, filepath.Join(attemptDir, state.ArtifactsFileName), "{not json")
-	if record, ok := Artifacts(testStore(), runsDir, model.JobOrigin{RunID: runID, JobID: "job"}); ok {
-		t.Fatalf("Artifacts = %+v, want no record for a corrupt file", record)
+	const executed, carried = "20260101-000000-aaaaaaaa", "20260102-000000-bbbbbbbb"
+	record := filepath.Join(runsDir, executed, "job", "attempts", state.MakeAttemptID(executed, "job", 0), state.ArtifactsFileName)
+	writeFile(t, record, "{not json")
+	writeFile(t, filepath.Join(runsDir, carried, "commands.json"), "{not json")
+	for runID, want := range map[string]string{executed: record, carried: carried} {
+		listing := ListArtifacts(testStore(), runsDir, model.JobOrigin{RunID: runID, JobID: "job"})
+		if listing.Recorded || !strings.Contains(listing.Error, want) {
+			t.Errorf("ListArtifacts(%s) = %+v, want an error naming %s", runID, listing, want)
+		}
 	}
 }
 

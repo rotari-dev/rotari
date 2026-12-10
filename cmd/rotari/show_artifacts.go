@@ -52,6 +52,9 @@ func showJobArtifacts(writer io.Writer, paths state.ProjectPaths, runID, jobID, 
 // one, the discovery diagnostics follow.
 func writeArtifactListing(writer io.Writer, listing jobstatus.ArtifactListing, limit int, more string) {
 	switch {
+	case listing.Error != "":
+		fmt.Fprintf(writer, "%s unreadable (%s)\n", cyan("Artifacts:"), listing.Error)
+		return
 	case !listing.Recorded:
 		fmt.Fprintf(writer, "%s (not recorded)\n", cyan("Artifacts:"))
 		return

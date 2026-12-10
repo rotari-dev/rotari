@@ -529,7 +529,10 @@ does not promise to detect a lost remote client.
   path whose base was never known), the path relative to the job's working
   directory when under it, and where it was found. It lists at most 20 and
   names `show -j ATTEMPT --artifacts` for the rest; an attempt without a
-  record reads `(not recorded)`, unlike `none found`. `--artifacts` lists
+  record reads `(not recorded)`, unlike `none found`, and one whose record
+  cannot be read, or cannot be found because the run that carries it is
+  unreadable, reads `unreadable` with the reason (`error` in JSON and the Web
+  API; `TestListArtifactsReportsAnUnreadableRecord`). `--artifacts` lists
   every candidate and the discovery notes instead of the logs, requires one
   job, and is rejected with log, follow, stream, JSON, report, queue, list,
   and result-filter options. `show -j JOB --json` carries the same listing per

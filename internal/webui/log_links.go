@@ -148,9 +148,13 @@ func (s site) serveLogLinks(baseDir string, writer http.ResponseWriter, request 
 		return
 	}
 	// The record alone: a listing would look at each of the attempt's candidates too.
-	record, _ := jobstatus.Artifacts(s.Store, runsDir, origin)
+	record, _, recordErr := jobstatus.Artifacts(s.Store, runsDir, origin)
 	response := logLinksResponse{Links: []logLink{}}
 	workingDirectory := func() string {
+		if recordErr != nil {
+			response.DirError = "the attempt's artifact record cannot be read: " + recordErr.Error()
+			return ""
+		}
 		if !filepath.IsAbs(record.WorkingDirectory) {
 			response.DirError = "the attempt recorded no working directory"
 			return ""
