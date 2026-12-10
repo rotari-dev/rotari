@@ -215,7 +215,12 @@ does not promise to detect a lost remote client.
   `jobs --format %t` prints is the attempt's submission, so its column is
   `SUBMITTED`; `jobs --json` gives it as `submitted_at`, left out when none
   was recorded, and keeps `started_at`, the same time or, without one, the
-  recorded start of the attempt or run. Logs an executor
+  recorded start of the attempt or run. The last write is a log's
+  modification time, which on NFS is the file server's clock. When the run's
+  `heartbeat.json` shows that clock to be 5 seconds or more off (the beat's
+  own time against the file's modification time, `state.FileClockOffset`),
+  the quiet time is corrected by the difference; a run without a readable
+  heartbeat is not corrected. Logs an executor
   keeps on another host are not seen. The start is chosen once, by
   `jobstatus.RunStart`, and the run time measured once, by
   `jobstatus.MeasureRunTime` in
@@ -224,6 +229,8 @@ does not promise to detect a lost remote client.
   [`internal/joblist/joblist.go`](../internal/joblist/joblist.go), which the
   Web jobs page also uses; the Web API's `elapsed` for a job and for each
   attempt starts the same way. Covered by
+  `TestQuietTimeCorrectsTheFileServersClock` in
+  [`internal/jobstatus/times_test.go`](../internal/jobstatus/times_test.go) and
   [`conformance/03-interfaces/show_elapsed_test.go`](../conformance/03-interfaces/show_elapsed_test.go).
 - **CLI-24** `show --logs` and `--failed-logs` list a run's jobs in the
   order the run defines them, executed and carried alike, so the members of a

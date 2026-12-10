@@ -1954,7 +1954,7 @@ func TestShowJobElapsed(t *testing.T) {
 		{name: "not submitted", submitted: "", jobDir: t.TempDir(), want: "-"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := showJobElapsed(test.submitted, test.finished, test.done, test.jobDir, now); got != test.want {
+			if got := showJobElapsed(test.submitted, test.finished, test.done, t.TempDir(), test.jobDir, now); got != test.want {
 				t.Fatalf("showJobElapsed() = %q, want %q", got, test.want)
 			}
 		})

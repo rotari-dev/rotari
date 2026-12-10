@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 func TestResolveOriginTimestampsUsesOnlyCarriedOriginTimes(t *testing.T) {
@@ -118,8 +119,47 @@ func TestMeasureRunTime(t *testing.T) {
 		{name: "finish unknown", jobDir: quietDir, submitted: submitted, done: true, want: RunTime{Elapsed: -1, Quiet: -1}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := MeasureRunTime(test.jobDir, test.submitted, test.finished, test.done, now); got != test.want {
+			if got := MeasureRunTime(t.TempDir(), test.jobDir, test.submitted, test.finished, test.done, now); got != test.want {
 				t.Fatalf("MeasureRunTime() = %+v, want %+v", got, test.want)
+			}
+		})
+	}
+}
+
+// TestQuietTimeCorrectsTheFileServersClock gives a job output written one
+// minute ago on a file server whose clock is behind, ahead, or in step, as
+// the run's heartbeat shows.
+func TestQuietTimeCorrectsTheFileServersClock(t *testing.T) {
+	now := time.Date(2026, 10, 13, 1, 20, 0, 0, time.UTC)
+	for _, test := range []struct {
+		name      string
+		behind    time.Duration
+		heartbeat bool
+		want      time.Duration
+	}{
+		{name: "behind", behind: 832 * time.Second, heartbeat: true, want: time.Minute},
+		{name: "ahead", behind: -10 * time.Minute, heartbeat: true, want: time.Minute},
+		{name: "in step", heartbeat: true, want: time.Minute},
+		{name: "small difference", behind: 2 * time.Second, heartbeat: true, want: 62 * time.Second},
+		{name: "behind without a heartbeat", behind: 832 * time.Second, want: 892 * time.Second},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			runDir := t.TempDir()
+			jobDir := filepath.Join(runDir, "job-1", "attempts", "a1")
+			stamp := func(path, content string, at time.Time) {
+				writeFile(t, path, content)
+				if err := os.Chtimes(path, at.Add(-test.behind), at.Add(-test.behind)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stamp(filepath.Join(jobDir, "output"), "started\n", now.Add(-time.Minute))
+			if test.heartbeat {
+				beat := now.Add(-20 * time.Second)
+				stamp(filepath.Join(runDir, state.HeartbeatFileName), `{"seq":3,"at":"`+beat.Format(time.RFC3339Nano)+`"}`, beat)
+			}
+			want := RunTime{Elapsed: 2 * time.Minute, Running: true, Quiet: test.want}
+			if got := MeasureRunTime(runDir, jobDir, now.Add(-2*time.Minute), time.Time{}, false, now); got != want {
+				t.Fatalf("MeasureRunTime() = %+v, want %+v", got, want)
 			}
 		})
 	}

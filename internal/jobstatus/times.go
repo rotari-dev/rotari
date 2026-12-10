@@ -70,17 +70,19 @@ type RunTime struct {
 	Quiet time.Duration
 }
 
-// MeasureRunTime measures the attempt in jobDir from its start (RunStart)
-// and finish times; a zero time is unknown. Every view of a job's run time,
-// `show` and `jobs` alike, measures through it.
-func MeasureRunTime(jobDir string, start, finished time.Time, done bool, now time.Time) RunTime {
+// MeasureRunTime measures the attempt in jobDir, of the run in runDir, from
+// its start (RunStart) and finish times; a zero time is unknown. Every view
+// of a job's run time, `show` and `jobs` alike, measures through it. The last
+// output is a file's modification time, so it is corrected for a file server
+// whose clock is off (state.FileClockOffset).
+func MeasureRunTime(runDir, jobDir string, start, finished time.Time, done bool, now time.Time) RunTime {
 	elapsed := Elapsed(start, finished, done, now)
 	if elapsed < 0 || done {
 		return RunTime{Elapsed: elapsed, Quiet: -1}
 	}
 	runTime := RunTime{Elapsed: elapsed, Running: true, Quiet: -1}
 	if lastOutput, ok := LastOutputAt(jobDir); ok {
-		runTime.Quiet = max(now.Sub(lastOutput), 0)
+		runTime.Quiet = max(now.Sub(lastOutput.Add(state.FileClockOffset(runDir))), 0)
 	}
 	return runTime
 }

@@ -1,9 +1,11 @@
 package state
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"time"
 )
@@ -59,4 +61,46 @@ func (s Store) LoadHeartbeat(runDir string) (beat Heartbeat, found bool, err err
 		return Heartbeat{}, false, err
 	}
 	return beat, true, nil
+}
+
+// fileClockTolerance is the least difference FileClockOffset reports. A
+// smaller one may be the time a beat took to reach the file.
+const fileClockTolerance = 5 * time.Second
+
+// FileClockOffset is how far the clock that stamps runDir's files is behind
+// the coordinator's, negative when it is ahead: adding it to a file's
+// modification time gives the coordinator's time. On NFS the server stamps
+// them, and its clock may be minutes off. It compares a beat's own time with
+// its file's modification time, so it writes nothing. It is zero when the
+// clocks agree to within fileClockTolerance, and when the run has no readable
+// heartbeat to compare.
+func FileClockOffset(runDir string) time.Duration {
+	path := filepath.Join(runDir, HeartbeatFileName)
+	if ValidateStatePath(path) != nil {
+		return 0
+	}
+	// codeql[go/path-injection]: path is validated before it reaches the filesystem boundary.
+	file, err := os.Open(path)
+	if err != nil {
+		return 0
+	}
+	defer file.Close()
+	// Both come from the open file: the next beat replaces the path, and
+	// mixing two beats would read as an offset of HeartbeatInterval.
+	info, err := file.Stat()
+	if err != nil {
+		return 0
+	}
+	var beat Heartbeat
+	if err := json.NewDecoder(file).Decode(&beat); err != nil {
+		return 0
+	}
+	at, err := time.Parse(time.RFC3339Nano, beat.At)
+	if err != nil {
+		return 0
+	}
+	if offset := at.Sub(info.ModTime()); offset.Abs() >= fileClockTolerance {
+		return offset
+	}
+	return 0
 }

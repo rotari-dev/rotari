@@ -1076,7 +1076,7 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 			command = joblist.ShortenText(command, showCommandWidth)
 		}
 		statusText := jobstatus.DisplayLabel(resolved.DisplayStatus(jobSpec), resolved.Accepted(), carried)
-		elapsed := showJobElapsed(jobstatus.RunStart(jobstatus.StartedAt(runDir, resolved.Attempt, origin, carried), submittedAt), finishedAt, statusOK, jobDir, now)
+		elapsed := showJobElapsed(jobstatus.RunStart(jobstatus.StartedAt(runDir, resolved.Attempt, origin, carried), submittedAt), finishedAt, statusOK, runDir, jobDir, now)
 		row.shown = true
 		row.changeHint = statusOK && status != 0
 		label, labelErr := jobstatus.ShownLabel(paths.RunsDir, jobDir, origin, carried)
@@ -1655,7 +1655,7 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	fmt.Fprintf(writer, "%s %s\n", cyan("Execution state:"), colorJobStatus(resolved.DisplayStatus(jobSpec)))
 	if !neverRan {
 		startedAt := jobstatus.StartedAt("", resolved.Attempt, nil, false)
-		fmt.Fprintf(writer, "%s %s\n", cyan("Elapsed:"), showJobElapsed(jobstatus.RunStart(startedAt, submittedAt), finishedAt, resolved.Finished(), jobDir, time.Now()))
+		fmt.Fprintf(writer, "%s %s\n", cyan("Elapsed:"), showJobElapsed(jobstatus.RunStart(startedAt, submittedAt), finishedAt, resolved.Finished(), runDir, jobDir, time.Now()))
 	}
 	// An older attempt has no summary result; its own status file names its
 	// hosts.
@@ -2148,7 +2148,7 @@ const showCommandWidth = 60
 // showJobElapsed describes how long a job ran from startAt
 // (jobstatus.RunStart) and, while it runs, how long ago it last wrote
 // output, as `jobs` does. A timestamp that does not parse is unknown.
-func showJobElapsed(startAt, finishedAt string, finished bool, jobDir string, now time.Time) string {
+func showJobElapsed(startAt, finishedAt string, finished bool, runDir, jobDir string, now time.Time) string {
 	parse := func(value string) time.Time {
 		parsed, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(value))
 		if err != nil {
@@ -2156,7 +2156,7 @@ func showJobElapsed(startAt, finishedAt string, finished bool, jobDir string, no
 		}
 		return parsed
 	}
-	return joblist.FormatRunTime(jobstatus.MeasureRunTime(jobDir, parse(startAt), parse(finishedAt), finished, now))
+	return joblist.FormatRunTime(jobstatus.MeasureRunTime(runDir, jobDir, parse(startAt), parse(finishedAt), finished, now))
 }
 
 // writeAttemptTable lists a job's attempts, one row each: number, attempt

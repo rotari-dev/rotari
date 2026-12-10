@@ -195,7 +195,8 @@ slot, such as under its array's concurrency limit, does not look slower. For a r
 gives how long the job has run and how long ago it last wrote to its logs,
 such as `12m 03s, quiet 11m 58s`, or `no output`. The ELAPSED column of
 `jobs --wide` gives the same value. A running job that has been quiet much longer
-than usual may be stuck. Logs that an executor keeps on another host are not
+than usual may be stuck. If the clock of the file server holding the state
+directory is off, the quiet time is corrected for it. Logs that an executor keeps on another host are not
 seen.
 
 ### Filtering jobs and inspecting failures
