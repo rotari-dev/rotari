@@ -57,7 +57,14 @@
     pre-commit hook uses the v4 alpha mirror, and three assets already fail
     3.9.8.
 
-## 2026-12-11 02:24 — Add an optional inbox message for a sticky
+## 2026-12-11 01:55 — `3f6eacd2` Use explicit `stickies list` and `stickies add`
+
+- Replaced the singular write command and the bare list command with two
+  explicit subcommands. `add` defaults to the named project's page, or `/`
+  without a project name. `list` reads the selected basedir, ordered by
+  page key and then by stored order within each page.
+
+## 2026-12-11 02:24 — `4db5d8b6` Add an optional inbox message for a sticky
 
 - **Change:**
   - `rotari stickies add --notify` writes the sticky note, then writes a
@@ -86,3 +93,14 @@
     matching CLI reference row were updated manually.
 - **Remaining:** Run the full suite and checks after the user has tried the
   change; do not move `main` or push without approval.
+
+## 2026-12-11 — Integrate into `main` and verify generated files
+
+- Merged the sticky commits with the intervening scheduler changes at
+  `027cfec2` and pushed `main` at the user's request.
+- Reproduced a byte-for-byte mismatch in the generated Python CLI metadata:
+  the `--notify` description was wrapped differently. Regenerated it from
+  `rotari schema --json` with the generator and Ruff version used by CI. The
+  generated file now matches; the option and its description are unchanged.
+- Python client tests: 66 passed, 2 skipped. The CLI reference, Python API
+  documentation, and README sync checks also passed.

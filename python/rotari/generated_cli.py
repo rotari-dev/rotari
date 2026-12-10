@@ -2040,8 +2040,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "with add, also put the note in the Web inbox as a "
-                    "notification",
+                    "description": "with add, also put the note in the Web inbox "
+                    "as a notification",
                     "name": "notify",
                 },
             ],

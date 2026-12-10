@@ -4,7 +4,7 @@ Created: 2026-12-11, **after implementation**. This records the decisions of
 the work; it was not a plan approved before coding. The command names
 (decision 1) and the defaults of `add` and `list` (decisions 2 and 3) were
 confirmed with the user after a first version had been committed.
-Status: implemented locally, not released. See the [work log](work-log.md)
+Status: integrated into `main`. See the [work log](work-log.md)
 for what was actually tested.
 
 Follows [Sticky notes](../2026-11-18-sticky-notes/plan.md), which made
