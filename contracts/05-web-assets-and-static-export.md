@@ -1867,22 +1867,24 @@ starting, or a lease that cannot be probed, makes it fail rather than start anot
 [conformance/05-web/web_reattach_test.go](../conformance/05-web/web_reattach_test.go) and the unit tests
 `TestLogTailFollowsTruncationAndReplacement` and `TestEnded`.
 
-**WEB-62** A sticky note is `{id, text, color, x, y, width, height, created_at}` on a page, kept in `<basedir>/stickies.json` as a map from the page
+**WEB-62** A sticky note is `{id, text, color, x, y, width, height, created_at, updated_at}` on a page, kept in `<basedir>/stickies.json` as a map from the page
 key to its notes, apart from run notes (`rotari note`) and with no effect on a job, run, status, or selection. The page
 key is the Web UI route without the `/_basedir/ID` prefix, `/` for the home page; it is an arbitrary string and never a
 path. `GET /api/stickies?page=KEY` returns `{"page", "notes"}`, with no notes for a page that has none. `POST
 /api/stickies` with `{"page", "notes"}` replaces that page's notes, and none removes the page; the last save of a page
-wins. `created_at` is RFC 3339, set by the browser that made the note and filled in by the server when missing, and a
-value that is not RFC 3339 is refused. `GET /api/stickies` without `page` returns `{"pages": [{"page", "notes"}]}` for
+wins, and it answers with `{"page", "notes"}` as saved. `created_at` is RFC 3339, set by the browser that made the note and filled in by the server when missing, and a
+value that is not RFC 3339 is refused. `updated_at` is RFC 3339 and the server's, whatever a save sends: a save that
+changes a note's text or colour sets it to the time of that save, moving or resizing a note keeps it, a note new to the
+page gets its `created_at`, and a note stored without one reads as its `created_at`. `GET /api/stickies` without `page` returns `{"pages": [{"page", "notes"}]}` for
 every page that has notes. Either form takes `q=TEXT`, which keeps the notes whose text holds every whitespace-separated
 word of `TEXT`, ignoring case, and drops the pages left with none (a single page then answers with its matching notes,
 possibly none); a `q` without words is refused with 400. A page holds at most 100 notes of at most 4000 characters, each with a unique ID of at most 64 bytes, a color
 among `yellow`, `pink`, `green`, `blue`, and `orange`, a position of 0 to 1000000, and a size of 0 (the default, 220 by 160) or 120 to 2000 pixels wide and 80 to 2000 high; at most 1000 pages hold notes. A
 request that breaks a limit is refused with 400, and so is one without a page. Without `--allow-control`, the server
 serves notes but refuses `POST` with 403. The file is written atomically under `stickies.lock`. The Web UI shows a
-page's notes in draggable cards, saved shortly after an edit. Its top bar has one **Stickies** menu: **+ New sticky**,
+page's notes in draggable cards, each with its `updated_at` as the server last answered it, saved shortly after an edit. Its top bar has one **Stickies** menu: **+ New sticky**,
 **Hide on this page** / **Show on this page** (which hides the notes in this browser and deletes none), and the list of
-every note of every basedir (WEB-70), newest first, as its creation time, its first 24 characters, and its page, which choosing one opens, with an `×` that
+every note of every basedir (WEB-70), the most recently updated first, as its `updated_at`, its first 24 characters, and its page, which choosing one opens, with an `×` that
 deletes it, above a search box that narrows that list to the notes matching what is typed (a search leaves the
 sidebar's marks as they are); a static export has none. The live Recent jobs page, which has no application script, has the same menu (its page
 key is `jobs`), the top bar's **Sign out** when a sign-in is required, and **Launches** when launching is available;
@@ -1891,10 +1893,10 @@ static export has none of them. In the sidebar of both pages, the link of a page
 of its first note, with that note's first characters (and how many more there are) as its title, and the link of each
 parent page of such a page, as a project of a run, carries a faint dot; the marks follow every drawing of the sidebar,
 and a link into a basedir gets the marks of that basedir's notes (WEB-70).
-`rotari stickies list` prints each page with its notes and their creation times (or `No sticky notes found.`), `--page` limits it to one page, `--search TEXT` keeps only the notes matching `TEXT` as the API's `q` does (combined with
-`--page` it searches that page; an empty `TEXT` is an error), and `--json` prints `{"basedir", "pages": [{"page", "notes"}]}`; it only reads, and `rotari stickies add` (WEB-68) puts a note. `rotari stickies` without `list` or `add` prints its usage and exits 1. Implemented in `internal/stickies`, the
+`rotari stickies list` prints each page with its notes and their `updated_at` times, the page with the most recently updated note first and each page's notes the most recently updated first (or `No sticky notes found.`), `--page` limits it to one page, `--search TEXT` keeps only the notes matching `TEXT` as the API's `q` does (combined with
+`--page` it searches that page; an empty `TEXT` is an error), and `--json` prints `{"basedir", "pages": [{"page", "notes"}]}` in the same order; it only reads, and `rotari stickies add` (WEB-68) puts a note. `rotari stickies` without `list` or `add` prints its usage and exits 1. Implemented in `internal/stickies`, the
 handler in `internal/webui/webui.go`, `web_app_stickies.js`, and `cmd/rotari/stickies.go`; covered by
-[conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go) (`TestWebStickiesAreSearchable` for search) and the unit tests in
+[conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go) (`TestWebStickiesAreSearchable` for search, `TestStickyNotesKeepTheirLastUpdateTime` for `updated_at` and the order) and the unit tests in
 [internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go) and
 [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
 
@@ -1904,7 +1906,7 @@ in WEB-62. Without `--page` it is `project/NAME` when a project name is given by
 config (an invalid name is an error; the basedir's only project is not guessed), and `/` otherwise; for example `project/NAME` or `project/NAME/run/RUN_ID`. More than one word after the options
 are joined with spaces. The note goes after the page's notes under `stickies.lock`, so no note on the page is lost, with
 an ID of its own, the colour after the previous note's, a position offset from the previous note, and the current time
-as `created_at`; it prints `Put sticky note ID on page PAGE.` An empty or blank `TEXT`, a missing `TEXT`, an empty
+as `created_at` and `updated_at`; it prints `Put sticky note ID on page PAGE.` An empty or blank `TEXT`, a missing `TEXT`, an empty
 `PAGE`, a `list` option (`--search`, `--json`), `-p` with `list`, and a page already holding 100 notes are errors (exit 1), and nothing is saved. Because a note can be put on a
 page a browser already shows, `POST /api/stickies` takes `seen`, the IDs of the notes the browser has seen on the page:
 it saves `notes`, then keeps after them every stored note whose ID is neither in `seen` nor in `notes`, and answers with

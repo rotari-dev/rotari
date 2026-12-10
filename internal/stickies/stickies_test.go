@@ -1,6 +1,8 @@
 package stickies
 
 import (
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -10,18 +12,21 @@ import (
 func TestSaveLoadRoundTripAndRemoval(t *testing.T) {
 	dir := t.TempDir()
 	notes := []Note{{ID: "a", Text: "check this", Color: "pink", X: 10, Y: 20.5, Width: 300, Height: 200, CreatedAt: "2026-11-18T14:00:00+09:00"}}
-	if err := Save(dir, "projects/demo", notes); err != nil {
+	if _, err := Save(dir, "projects/demo", notes); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Load(dir, "projects/demo")
-	if err != nil || len(got) != 1 || got[0] != notes[0] {
+	// A note new to its page was last updated when it was made.
+	want := notes[0]
+	want.UpdatedAt = want.CreatedAt
+	if err != nil || len(got) != 1 || got[0] != want {
 		t.Fatalf("Load() = %#v, %v", got, err)
 	}
 	other, err := Load(dir, "projects/other")
 	if err != nil || other == nil || len(other) != 0 {
 		t.Fatalf("Load(other) = %#v, %v", other, err)
 	}
-	if err := Save(dir, "projects/demo", nil); err != nil {
+	if _, err := Save(dir, "projects/demo", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := Load(dir, "projects/demo"); len(got) != 0 {
@@ -46,7 +51,7 @@ func TestSaveRejectsInvalidNotes(t *testing.T) {
 		"too many notes": {"p", make([]Note, MaxNotesPerPage+1)},
 		"long page":      {strings.Repeat("p", MaxPageKeyBytes+1), []Note{ok}},
 	} {
-		if err := Save(t.TempDir(), test.page, test.notes); err == nil {
+		if _, err := Save(t.TempDir(), test.page, test.notes); err == nil {
 			t.Errorf("%s: Save() succeeded", name)
 		}
 	}
@@ -58,7 +63,7 @@ func TestPagesListsPagesWithNotesInOrder(t *testing.T) {
 		t.Fatalf("Pages() of an empty basedir = %#v, %v", pages, err)
 	}
 	for _, page := range []string{"projects/b", "/", "projects/a"} {
-		if err := Save(dir, page, []Note{{ID: "n", Color: "yellow", Text: page}}); err != nil {
+		if _, err := Save(dir, page, []Note{{ID: "n", Color: "yellow", Text: page}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -70,15 +75,84 @@ func TestPagesListsPagesWithNotesInOrder(t *testing.T) {
 
 func TestSaveFillsAndChecksCreationTime(t *testing.T) {
 	dir := t.TempDir()
-	if err := Save(dir, "p", []Note{{ID: "a", Color: "yellow"}}); err != nil {
+	if _, err := Save(dir, "p", []Note{{ID: "a", Color: "yellow"}}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := Load(dir, "p")
 	if _, err := time.Parse(time.RFC3339, got[0].CreatedAt); err != nil {
 		t.Fatalf("created_at = %q", got[0].CreatedAt)
 	}
-	if err := Save(dir, "p", []Note{{ID: "a", Color: "yellow", CreatedAt: "yesterday"}}); err == nil {
+	if _, err := Save(dir, "p", []Note{{ID: "a", Color: "yellow", CreatedAt: "yesterday"}}); err == nil {
 		t.Fatal("Save() accepted a created_at that is not RFC 3339")
+	}
+}
+
+// A save sets a note's update time when its text or colour changes and keeps
+// it when the note is only moved or resized, whatever the caller sends; a
+// note new to the page gets its creation time, and a note stored without an
+// update time reads as its creation time.
+func TestSaveSetsUpdateTimeWhenTextOrColorChanges(t *testing.T) {
+	dir := t.TempDir()
+	const old = "2020-06-15T12:00:00Z"
+	stored := `{"pages":{"p":[` +
+		`{"id":"moved","text":"m","color":"yellow","created_at":"` + old + `"},` +
+		`{"id":"edited","text":"e","color":"yellow","created_at":"` + old + `"},` +
+		`{"id":"recolored","text":"r","color":"yellow","created_at":"` + old + `"}]}}`
+	if err := os.WriteFile(filepath.Join(dir, fileName), []byte(stored), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notes, err := Load(dir, "p")
+	if err != nil || len(notes) != 3 || notes[0].UpdatedAt != old {
+		t.Fatalf("Load() of notes without an update time = %#v, %v", notes, err)
+	}
+	notes[0].X, notes[0].Width, notes[0].UpdatedAt = 50, 300, "2030-01-01T00:00:00Z"
+	notes[1].Text = "e, edited"
+	notes[2].Color = "pink"
+	notes = append(notes, Note{ID: "new", Color: "blue", CreatedAt: "2021-06-15T12:00:00Z"})
+	before := time.Now().Add(-time.Second)
+	saved, err := SaveSeen(dir, "p", notes, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reloaded, _ := Load(dir, "p")
+	for _, got := range [][]Note{saved, reloaded} {
+		if got[0].UpdatedAt != old || got[3].UpdatedAt != "2021-06-15T12:00:00Z" {
+			t.Errorf("moved = %q, new = %q", got[0].UpdatedAt, got[3].UpdatedAt)
+		}
+		for _, changed := range got[1:3] {
+			if updated, err := time.Parse(time.RFC3339, changed.UpdatedAt); err != nil || updated.Before(before) {
+				t.Errorf("%s updated_at = %q, want the time of the save", changed.ID, changed.UpdatedAt)
+			}
+		}
+	}
+	added, err := Add(dir, "p", "from an agent")
+	if err != nil || added.UpdatedAt == "" || added.UpdatedAt != added.CreatedAt {
+		t.Fatalf("Add() = %#v, %v", added, err)
+	}
+}
+
+// LatestFirst orders notes, and pages by their newest note, by when they were
+// last updated, comparing times rather than their text, and leaves the pages
+// it is given as they were.
+func TestLatestFirstOrdersByUpdateTime(t *testing.T) {
+	pages := []Page{
+		// a2 is 2020-01-01T15:00Z, after a1 but before b1, though its text
+		// sorts after b1's.
+		{Page: "a", Notes: []Note{{ID: "a1", UpdatedAt: "2020-01-01T00:00:00Z"}, {ID: "a2", UpdatedAt: "2020-01-02T00:00:00+09:00"}}},
+		{Page: "b", Notes: []Note{{ID: "b1", CreatedAt: "2020-01-01T20:00:00Z"}}},
+	}
+	got := LatestFirst(pages)
+	var order []string
+	for _, entry := range got {
+		for _, note := range entry.Notes {
+			order = append(order, entry.Page+":"+note.ID)
+		}
+	}
+	if strings.Join(order, " ") != "b:b1 a:a2 a:a1" {
+		t.Fatalf("LatestFirst() order = %v", order)
+	}
+	if pages[0].Page != "a" || pages[0].Notes[0].ID != "a1" {
+		t.Fatalf("LatestFirst() changed its argument: %#v", pages)
 	}
 }
 
@@ -103,7 +177,7 @@ func TestSearchMatchesEveryWordIgnoringCase(t *testing.T) {
 // colour, and refuses a note without text or beyond a page's limit.
 func TestAddKeepsThePageNotesAndRefusesEmptyText(t *testing.T) {
 	dir := t.TempDir()
-	if err := Save(dir, "p", []Note{{ID: "mine", Text: "kept", Color: "blue", X: 5, Y: 6}}); err != nil {
+	if _, err := Save(dir, "p", []Note{{ID: "mine", Text: "kept", Color: "blue", X: 5, Y: 6}}); err != nil {
 		t.Fatal(err)
 	}
 	first, err := Add(dir, "p", "from an agent")
@@ -133,7 +207,7 @@ func TestAddKeepsThePageNotesAndRefusesEmptyText(t *testing.T) {
 	for index := range full {
 		full[index] = Note{ID: strconv.Itoa(index), Color: "yellow"}
 	}
-	if err := Save(dir, "full", full); err != nil {
+	if _, err := Save(dir, "full", full); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Add(dir, "full", "one too many"); err == nil {
@@ -145,7 +219,7 @@ func TestAddKeepsThePageNotesAndRefusesEmptyText(t *testing.T) {
 // left out, and keeps after them the notes it has not seen.
 func TestSaveSeenKeepsNotesTheClientHasNotSeen(t *testing.T) {
 	dir := t.TempDir()
-	if err := Save(dir, "p", []Note{{ID: "a", Color: "yellow"}, {ID: "b", Color: "yellow"}}); err != nil {
+	if _, err := Save(dir, "p", []Note{{ID: "a", Color: "yellow"}, {ID: "b", Color: "yellow"}}); err != nil {
 		t.Fatal(err)
 	}
 	added, err := Add(dir, "p", "put since the browser loaded the page")

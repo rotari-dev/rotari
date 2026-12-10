@@ -574,12 +574,12 @@ func (s site) baseHandler() http.Handler {
 				writeWebError(writer, err)
 				return
 			}
-			saved := save.Notes
+			var saved []stickies.Note
 			var err error
 			if save.Seen != nil {
 				saved, err = stickies.SaveSeen(baseDir, save.Page, save.Notes, *save.Seen)
 			} else {
-				err = stickies.Save(baseDir, save.Page, save.Notes)
+				saved, err = stickies.Save(baseDir, save.Page, save.Notes)
 			}
 			if err != nil {
 				writeWebError(writer, err)

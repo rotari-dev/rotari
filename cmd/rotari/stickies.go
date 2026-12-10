@@ -64,6 +64,8 @@ func cmdStickiesList(args []string) int {
 			return 1
 		}
 	}
+	// filter keeps the pages and notes the options ask for and orders them as
+	// listed: most recently updated first.
 	filter := func(pages []stickies.Page) ([]stickies.Page, error) {
 		if cliOptionSet(fs, "page") {
 			filtered := pages[:0]
@@ -75,9 +77,13 @@ func cmdStickiesList(args []string) int {
 			pages = filtered
 		}
 		if cliOptionSet(fs, "search") {
-			return stickies.Search(pages, *search)
+			found, err := stickies.Search(pages, *search)
+			if err != nil {
+				return nil, err
+			}
+			pages = found
 		}
-		return pages, nil
+		return stickies.LatestFirst(pages), nil
 	}
 	if *allBaseDirs {
 		if cliOptionSet(fs, "basedir") {
@@ -195,17 +201,17 @@ func printStickyPages(pages []stickies.Page) {
 			if text == "" {
 				text = "(empty)"
 			}
-			fmt.Printf("[%s] %s  %s\n", note.Color, formatStickyTime(note.CreatedAt), strings.ReplaceAll(text, "\n", "\n      "))
+			fmt.Printf("[%s] %s  %s\n", note.Color, formatStickyTime(note.UpdatedAt), strings.ReplaceAll(text, "\n", "\n      "))
 		}
 	}
 }
 
 func formatStickyTime(value string) string {
-	created, err := time.Parse(time.RFC3339, value)
+	updated, err := time.Parse(time.RFC3339, value)
 	if err != nil {
 		return "-"
 	}
-	return created.Local().Format("2006-01-02 15:04")
+	return updated.Local().Format("2006-01-02 15:04")
 }
 
 // cmdStickiesAdd puts a sticky note on a Web UI page, as `+ New sticky` in the

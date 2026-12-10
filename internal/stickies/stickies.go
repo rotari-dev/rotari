@@ -56,6 +56,11 @@ type Note struct {
 	// CreatedAt is when the note was made, RFC 3339; Save fills it in for a
 	// note that has none.
 	CreatedAt string `json:"created_at"`
+	// UpdatedAt is when the note's text or colour last changed, RFC 3339.
+	// Saves set it, whatever a caller puts in it: a note new to its page gets
+	// its CreatedAt, and moving or resizing a note keeps it. A note stored
+	// without one reads as its CreatedAt.
+	UpdatedAt string `json:"updated_at"`
 }
 
 type file struct {
@@ -122,6 +127,13 @@ func read(baseDir string) (file, error) {
 	if err != nil {
 		return file{}, fmt.Errorf("failed to read sticky notes: %w", err)
 	}
+	for _, notes := range stored.Pages {
+		for index := range notes {
+			if notes[index].UpdatedAt == "" {
+				notes[index].UpdatedAt = notes[index].CreatedAt
+			}
+		}
+	}
 	return stored, nil
 }
 
@@ -163,6 +175,36 @@ func Pages(baseDir string) ([]Page, error) {
 	return pages, nil
 }
 
+// LatestFirst returns pages with each page's notes ordered by when they were
+// last updated, newest first, and the pages by their newest note; notes and
+// pages updated at the same time keep their order. It changes nothing it is
+// given.
+func LatestFirst(pages []Page) []Page {
+	ordered := make([]Page, len(pages))
+	newest := make(map[string]time.Time, len(pages))
+	for index, entry := range pages {
+		notes := append([]Note(nil), entry.Notes...)
+		sort.SliceStable(notes, func(i, j int) bool { return updatedTime(notes[i]).After(updatedTime(notes[j])) })
+		ordered[index] = Page{Page: entry.Page, Notes: notes}
+		if len(notes) > 0 {
+			newest[entry.Page] = updatedTime(notes[0])
+		}
+	}
+	sort.SliceStable(ordered, func(i, j int) bool { return newest[ordered[i].Page].After(newest[ordered[j].Page]) })
+	return ordered
+}
+
+// updatedTime is when a note was last updated, or the zero time when that is
+// not known.
+func updatedTime(note Note) time.Time {
+	for _, value := range []string{note.UpdatedAt, note.CreatedAt} {
+		if parsed, err := time.Parse(time.RFC3339, value); err == nil {
+			return parsed
+		}
+	}
+	return time.Time{}
+}
+
 // Search keeps the notes whose text contains every whitespace-separated word of
 // query, ignoring case, and the pages that still have notes. Pages keep their
 // order, notes theirs. A query without words is an error, not "everything".
@@ -191,13 +233,13 @@ func Search(pages []Page, query string) ([]Page, error) {
 	return found, nil
 }
 
-// Save replaces the notes on a page; no notes removes the page.
-func Save(baseDir, page string, notes []Note) error {
+// Save replaces the notes on a page; no notes removes the page. It returns the
+// page's notes as saved.
+func Save(baseDir, page string, notes []Note) ([]Note, error) {
 	if err := Validate(page, notes); err != nil {
-		return err
+		return nil, err
 	}
-	_, err := update(baseDir, page, func([]Note) ([]Note, error) { return notes, nil })
-	return err
+	return update(baseDir, page, func([]Note) ([]Note, error) { return notes, nil })
 }
 
 // SaveSeen saves notes for a page as a client that has seen the notes whose
@@ -228,7 +270,8 @@ func SaveSeen(baseDir, page string, notes []Note, seen []string) ([]Note, error)
 }
 
 // Add puts a new note with text on a page, next to the notes already there,
-// and returns it. It picks the note's ID, colour, position, and creation time.
+// and returns it. It picks the note's ID, colour, position, and creation time,
+// which is also its update time.
 func Add(baseDir, page, text string) (Note, error) {
 	if strings.TrimSpace(text) == "" {
 		return Note{}, errors.New("sticky note text must not be empty")
@@ -242,13 +285,15 @@ func Add(baseDir, page, text string) (Note, error) {
 		// Like a note made in the browser: the next colour, and a little
 		// lower and to the right of the previous note.
 		offset := float64(len(stored)%8) * 24
+		now := time.Now().Format(time.RFC3339)
 		added = Note{
 			ID:        id,
 			Text:      text,
 			Color:     Colors[len(stored)%len(Colors)],
 			X:         addedX + offset,
 			Y:         addedY + offset,
-			CreatedAt: time.Now().Format(time.RFC3339),
+			CreatedAt: now,
+			UpdatedAt: now,
 		}
 		return append(append([]Note(nil), stored...), added), nil
 	})
@@ -271,7 +316,8 @@ func newID() (string, error) {
 }
 
 // update replaces a page's notes with what change makes of the stored ones,
-// under the lock, after checking the result; no notes removes the page.
+// under the lock, after checking the result; no notes removes the page. It
+// sets each note's update time from the stored note with the same ID.
 func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([]Note, error) {
 	if err := Validate(page, nil); err != nil {
 		return nil, err
@@ -291,6 +337,10 @@ func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([
 	if stored.Pages == nil {
 		stored.Pages = map[string][]Note{}
 	}
+	previous := map[string]Note{}
+	for _, note := range stored.Pages[page] {
+		previous[note.ID] = note
+	}
 	notes, err := change(stored.Pages[page])
 	if err != nil {
 		return nil, err
@@ -299,9 +349,23 @@ func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([
 		return nil, err
 	}
 	notes = append([]Note{}, notes...)
+	now := time.Now().Format(time.RFC3339)
 	for index := range notes {
-		if notes[index].CreatedAt == "" {
-			notes[index].CreatedAt = time.Now().Format(time.RFC3339)
+		note := &notes[index]
+		if note.CreatedAt == "" {
+			note.CreatedAt = now
+		}
+		old, known := previous[note.ID]
+		switch {
+		case !known:
+			note.UpdatedAt = note.CreatedAt
+		case old.Text != note.Text || old.Color != note.Color:
+			note.UpdatedAt = now
+		default:
+			note.UpdatedAt = old.UpdatedAt
+		}
+		if note.UpdatedAt == "" {
+			note.UpdatedAt = note.CreatedAt
 		}
 	}
 	if len(notes) == 0 {

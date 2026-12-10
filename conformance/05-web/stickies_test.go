@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
 	"github.com/rotari-dev/rotari/internal/notification"
@@ -61,6 +62,110 @@ func TestWebStickiesAreSharedWithTheCLI(t *testing.T) {
 	}
 	if none := e.Rotari("stickies", "list", "--page", "projects/none"); none.Code != 0 || !strings.Contains(none.Stdout, "No sticky notes found.") {
 		t.Fatalf("rotari stickies list --page of an empty page = %d: %s", none.Code, none.Stdout)
+	}
+}
+
+// A note's last update time is the server's: a save that changes a note's
+// text or colour sets it to the time of the save, moving or resizing a note
+// keeps it whatever the browser sends, a note new to the page gets its
+// creation time, and a note stored without one reads as its creation time.
+// `rotari stickies list` shows it and lists the page with the most recently
+// updated note first and each page's notes most recently updated first, in
+// text and in JSON.
+func TestStickyNotesKeepTheirLastUpdateTime(t *testing.T) {
+	covers(t, "WEB-62")
+	e := support.NewEnv(t)
+	const old, older, created = "2020-06-15T12:00:00Z", "2019-06-15T12:00:00Z", "2021-06-15T12:00:00Z"
+	note := func(id, text, color, createdAt string) map[string]any {
+		return map[string]any{"id": id, "text": text, "color": color, "x": 10, "y": 10, "created_at": createdAt}
+	}
+	stored, err := json.Marshal(map[string]any{"pages": map[string]any{
+		"project/zeta": []any{
+			note("moved", "moved note", "yellow", old),
+			note("edited", "before the edit", "yellow", old),
+			note("recolored", "recolored note", "yellow", old),
+		},
+		"project/alpha": []any{note("untouched", "untouched note", "green", older)},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(e.Base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.Base, "stickies.json"), stored, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := e.StartWeb()
+	moved := note("moved", "moved note", "yellow", old)
+	moved["x"], moved["width"], moved["updated_at"] = 200, 300, "2030-01-01T00:00:00Z"
+	before := time.Now().Add(-time.Second)
+	response := e.HTTPPostJSON(base+"/api/stickies", map[string]any{"page": "project/zeta", "notes": []any{
+		moved,
+		note("edited", "after the edit", "yellow", old),
+		note("recolored", "recolored note", "pink", old),
+		note("new", "new note", "blue", created),
+	}})
+	var saved struct {
+		Notes []struct {
+			ID        string `json:"id"`
+			UpdatedAt string `json:"updated_at"`
+		} `json:"notes"`
+	}
+	if response.Status != 200 || json.Unmarshal([]byte(response.Body), &saved) != nil || len(saved.Notes) != 4 {
+		t.Fatalf("POST /api/stickies = %d: %s", response.Status, response.Body)
+	}
+	updated := map[string]string{}
+	for _, entry := range saved.Notes {
+		updated[entry.ID] = entry.UpdatedAt
+	}
+	if updated["moved"] != old || updated["new"] != created {
+		t.Errorf("moved note updated_at = %q, want %q; new note updated_at = %q, want %q", updated["moved"], old, updated["new"], created)
+	}
+	for _, id := range []string{"edited", "recolored"} {
+		if at, err := time.Parse(time.RFC3339, updated[id]); err != nil || at.Before(before) {
+			t.Errorf("%s note updated_at = %q, want the time of the save", id, updated[id])
+		}
+	}
+	if response := e.HTTPGet(base + "/api/stickies?page=project/alpha"); response.Status != 200 || !strings.Contains(response.Body, `"updated_at":"`+older+`"`) {
+		t.Errorf("a note stored without updated_at = %d: %s", response.Status, response.Body)
+	}
+
+	listed := e.Rotari("stickies", "list")
+	order := []string{"=== project/zeta ===", "after the edit", "recolored note", "new note", "moved note", "=== project/alpha ===", "untouched note"}
+	at := 0
+	for _, want := range order {
+		found := strings.Index(listed.Stdout[at:], want)
+		if found < 0 {
+			t.Fatalf("rotari stickies list = %d: %q not in order %q:\n%s%s", listed.Code, want, order, listed.Stdout, listed.Stderr)
+		}
+		at += found + len(want)
+	}
+	for _, line := range strings.Split(listed.Stdout, "\n") {
+		if strings.Contains(line, "moved note") && !strings.Contains(line, "2020-06-15") || strings.Contains(line, "untouched note") && !strings.Contains(line, "2019-06-15") {
+			t.Errorf("rotari stickies list does not show the last update time: %q", line)
+		}
+	}
+	var decoded struct {
+		Pages []struct {
+			Page  string `json:"page"`
+			Notes []struct {
+				ID string `json:"id"`
+			} `json:"notes"`
+		} `json:"pages"`
+	}
+	jsonList := e.Rotari("stickies", "list", "--json")
+	if err := json.Unmarshal([]byte(jsonList.Stdout), &decoded); err != nil {
+		t.Fatalf("rotari stickies list --json = %v: %s", err, jsonList.Stdout)
+	}
+	var jsonOrder []string
+	for _, entry := range decoded.Pages {
+		for _, listedNote := range entry.Notes {
+			jsonOrder = append(jsonOrder, entry.Page+":"+listedNote.ID)
+		}
+	}
+	if want := "project/zeta:edited project/zeta:recolored project/zeta:new project/zeta:moved project/alpha:untouched"; strings.Join(jsonOrder, " ") != want {
+		t.Errorf("rotari stickies list --json order = %q, want %q", jsonOrder, want)
 	}
 }
 

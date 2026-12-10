@@ -461,3 +461,84 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 		t.Fatalf("browser check across basedirs failed: %v\n%s", err, output)
 	}
 }
+
+// Each note shows when it was last updated, as the server answers a save, and
+// the Stickies list puts the most recently updated note first, comparing
+// times rather than their text.
+func TestStickiesBrowserShowsAndOrdersByLastUpdate(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
+	page := jobsPage(livePage{}, "/", nil, nil, jobsSelection{}, true, false, "")
+	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+const loadedAt = '2020-06-15T12:00:00Z';
+const savedAt = '2026-12-11T04:00:00Z';
+// older was updated at 2020-06-15T15:00Z and newer at 20:00Z, though the text
+// of older's time sorts after newer's.
+const olderAt = '2020-06-16T00:00:00+09:00';
+const newerAt = '2020-06-15T20:00:00Z';
+const pages = [{ page: 'jobs', notes: [
+  { id: 'older', text: 'older edit', color: 'pink', created_at: '2020-01-01T00:00:00Z', updated_at: olderAt },
+  { id: 'newer', text: 'newer edit', color: 'blue', created_at: '2020-01-02T00:00:00Z', updated_at: newerAt },
+] }];
+const posts = [];
+const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+  url: 'http://localhost/jobs/',
+  runScripts: 'dangerously',
+  virtualConsole,
+  beforeParse(window) {
+    window.setInterval = () => 1;
+    window.fetch = async (url, options) => {
+      url = String(url);
+      if (url === '/api/stickies' && options && options.method === 'POST') {
+        const body = JSON.parse(options.body);
+        posts.push(body);
+        const text = JSON.stringify({ page: body.page, notes: body.notes.map(note => ({ ...note, updated_at: savedAt })) });
+        return { ok: true, text: async () => text, json: async () => JSON.parse(text) };
+      }
+      if (url === '/api/stickies?all_basedirs=1') return { ok: true, json: async () => ({ basedirs: [{ id: 'here', path: '/state/here', current: true, parent: 'state', name: 'here', pages }] }) };
+      if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: [{ id: 'mine', text: 'mine', color: 'yellow', x: 10, y: 90, width: 0, height: 0, created_at: loadedAt, updated_at: loadedAt }] }) };
+      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      return { ok: false, json: async () => ({}), text: async () => '' };
+    };
+  },
+});
+const fail = message => { console.error(message); process.exit(1); };
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+(async () => {
+  await wait(100);
+  const window = dom.window;
+  const document = window.document;
+  const time = () => document.querySelector('.sticky-note[data-sticky-id="mine"] .sticky-time');
+  if (!time() || time().textContent !== window.formatDateTime(loadedAt)) fail('time on the note: ' + (time() && time().textContent));
+  if (!time().title.startsWith('Last updated ')) fail('time title: ' + time().title);
+  const body = document.querySelector('.sticky-note[data-sticky-id="mine"] textarea');
+  body.value = 'mine, edited';
+  body.dispatchEvent(new window.Event('input'));
+  window.flushStickySave();
+  await wait(50);
+  if (posts.length !== 1 || posts[0].notes[0].text !== 'mine, edited') fail('save: ' + JSON.stringify(posts));
+  if (time().textContent !== window.formatDateTime(savedAt)) fail('time after the save: ' + time().textContent);
+  document.getElementById('stickies-button').click();
+  await wait(50);
+  const rows = [...document.querySelectorAll('#stickies-list .stickies-row')].map(row =>
+    row.querySelector('.stickies-item-text').textContent + ' @ ' + row.querySelector('.stickies-item-time').textContent);
+  const want = ['newer edit @ ' + window.formatDateTime(newerAt), 'older edit @ ' + window.formatDateTime(olderAt)];
+  if (JSON.stringify(rows) !== JSON.stringify(want)) fail('list rows: ' + JSON.stringify(rows) + ', want ' + JSON.stringify(want));
+  if (errors.length) fail(errors.join('\n'));
+  process.exit(0);
+})();
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
+		t.Fatalf("browser sticky update time check failed: %v\n%s", err, output)
+	}
+}

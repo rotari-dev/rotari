@@ -9,7 +9,7 @@ const stickiesHiddenKey = "rotari-stickies-hidden";
 const stickySaveDelayMs = 600;
 const stickyRefreshMs = 10000;
 let stickyPage = "";
-/** @type {{id: string, text: string, color: string, x: number, y: number}[]} */
+/** @type {{id: string, text: string, color: string, x: number, y: number, width?: number, height?: number, created_at?: string, updated_at?: string}[]} */
 let stickyNotes = [];
 // The IDs of the notes this browser has seen on stickyPage. A save sends them
 // so the server keeps the notes put on the page since (by `rotari sticky` or
@@ -244,6 +244,24 @@ function clampSticky(note) {
   note.x = Math.max(0, Math.min(note.x, window.innerWidth - 60));
   note.y = Math.max(0, Math.min(note.y, window.innerHeight - 40));
 }
+/** When a note's text or colour last changed, as the server last said. */
+function stickyUpdatedAt(note) {
+  return note.updated_at || note.created_at || "";
+}
+/** The same as a number to sort by; times with different offsets compare
+ * right, unlike their text. */
+function stickyUpdatedMs(note) {
+  return Date.parse(stickyUpdatedAt(note)) || 0;
+}
+function showStickyTime(element, note) {
+  const updated = stickyUpdatedAt(note);
+  element.textContent = updated ? formatDateTime(updated) : "";
+  element.title = updated
+    ? "Last updated " +
+      formatDateTime(updated) +
+      (note.created_at ? ", created " + formatDateTime(note.created_at) : "")
+    : "";
+}
 function stickyErrorOn(id, message) {
   const element = document.querySelector(
     '.sticky-note[data-sticky-id="' + id + '"]',
@@ -268,6 +286,16 @@ async function saveStickies(basedirID, page, notes, seen) {
     const saved = JSON.parse(text).notes || [];
     setStickyPageNotes(basedirID, page, saved);
     if (isShownStickyPage(basedirID, page)) {
+      // The server sets when a note was last updated; show what it says.
+      for (const note of saved) {
+        const shown = stickyNotes.find((item) => item.id === note.id);
+        if (!shown || shown.updated_at === note.updated_at) continue;
+        shown.updated_at = note.updated_at;
+        const time = document.querySelector(
+          '.sticky-note[data-sticky-id="' + note.id + '"] .sticky-time',
+        );
+        if (time) showStickyTime(time, shown);
+      }
       const arrived = saved.filter(
         (note) =>
           !sentSeen.has(note.id) &&
@@ -345,7 +373,10 @@ function renderStickies() {
       scheduleStickySave();
       updateStickiesToggle();
     });
-    head.append(color, remove);
+    const time = document.createElement("span");
+    time.className = "sticky-time";
+    showStickyTime(time, note);
+    head.append(color, time, remove);
     const body = document.createElement("textarea");
     body.className = "sticky-text";
     body.value = note.text;
@@ -356,7 +387,12 @@ function renderStickies() {
       scheduleStickySave();
     });
     head.addEventListener("pointerdown", (event) => {
-      if (event.target !== head || event.button !== 0) return;
+      // The time is part of the bar the note is dragged by.
+      if (
+        (event.target !== head && event.target !== time) ||
+        event.button !== 0
+      )
+        return;
       event.preventDefault();
       stickyDragging = true;
       head.setPointerCapture(event.pointerId);
@@ -523,9 +559,7 @@ async function renderStickyList() {
     for (const entry of basedir.pages || [])
       for (const note of entry.notes || [])
         entries.push({ basedir, page: entry.page, note });
-  entries.sort((a, b) =>
-    (b.note.created_at || "").localeCompare(a.note.created_at || ""),
-  );
+  entries.sort((a, b) => stickyUpdatedMs(b.note) - stickyUpdatedMs(a.note));
   for (const basedir of basedirs) {
     if (!basedir.error) continue;
     const failed = document.createElement("div");
@@ -562,7 +596,7 @@ async function renderStickyList() {
     link.href = stickyPageURL(basedir.id, page);
     const when = document.createElement("span");
     when.className = "stickies-item-time";
-    when.textContent = note.created_at ? formatDateTime(note.created_at) : "";
+    showStickyTime(when, note);
     const text = document.createElement("span");
     text.className = "stickies-item-text";
     text.textContent = stickySnippet(note.text);
