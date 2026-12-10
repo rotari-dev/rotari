@@ -73,13 +73,31 @@ func TestWorkspaceInit(t *testing.T) {
 			if normalized != string(template) {
 				t.Fatal("init output differs from the config template beyond location values")
 			}
+			// Besides the file, init creates its empty basedir, and nothing
+			// else.
+			absoluteBase := filepath.Join(dir, base)
+			if projects, err := os.ReadDir(filepath.Join(absoluteBase, "projects")); err != nil || len(projects) != 0 {
+				t.Fatalf("init did not create an empty basedir: %v %v", projects, err)
+			}
+			want := map[string]bool{config.WorkspaceFile: true}
+			if filepath.Dir(absoluteBase) == dir {
+				want[filepath.Base(absoluteBase)] = true
+			}
 			entries, _ := os.ReadDir(dir)
-			if len(entries) != 1 || entries[0].Name() != config.WorkspaceFile {
+			if len(entries) != len(want) {
 				t.Fatalf("init side effects = %v", entries)
+			}
+			for _, entry := range entries {
+				if !want[entry.Name()] {
+					t.Fatalf("init side effects = %v", entries)
+				}
 			}
 			before, _ := os.ReadFile(config.WorkspaceFile)
 			if code := run([]string{"init", "replacement"}); code == 0 {
 				t.Fatal("overwrote workspace")
+			}
+			if _, err := os.Stat("replacement"); !os.IsNotExist(err) {
+				t.Fatalf("a refused init created its basedir: %v", err)
 			}
 			after, _ := os.ReadFile(config.WorkspaceFile)
 			if string(before) != string(after) {

@@ -72,8 +72,9 @@ The per-command view of these rules, with job selectors, is in
 - **RES-7** `unlock` likewise accepts one optional positional project name. It derives
   the run ID from that project's `running.lock`, or from interrupted metadata
   when the lock is already absent; `--run-id` optionally verifies the result.
-- **RES-8** `basedirs` lists state directories known to the run and live-server
-  registries under the resolved master directory; this discovery is not
+- **RES-8** `basedirs` (or `basedirs list`) lists state directories known to
+  the basedir, run, and live-server registries under the resolved master
+  directory, naming the registry each came from; this discovery is not
   exhaustive.
 **RES-26** Aggregate views do not use an implicit `project-name` from
 `ROTARI_PROJECT_NAME` or any config scope to narrow results; only an explicit
@@ -213,9 +214,9 @@ missing basedir means for it:
   the basedir given to it on the command line, in `ROTARI_BASEDIR`, or in
   config does not exist; SOURCE is `--basedir`, the variable, or the config
   scope and path. It otherwise behaves, with the same exit status, as for an
-  existing basedir without state: a basedir named in a shell profile or by
-  `rotari init` (RES-24) exists only after its first run, and RES-3 still
-  applies. `wait` without a selector stays silent (RES-16), and `--help` does
+  existing basedir without state: a basedir named in a shell profile, or by
+  a `.rotari.toml` written before `init` created basedirs (RES-24), exists
+  only after its first run, and RES-3 still applies. `wait` without a selector stays silent (RES-16), and `--help` does
   not warn. Commands that write state, such as `add`, `import`, and `run`,
   create the basedir they are given.
 - The implicit default basedir (RES-1 steps 4 to 6) may not exist before its
@@ -389,9 +390,12 @@ as people and agents call the repository; when that name cannot name a
 project (`latest`, or the root directory), init fails, says why, and asks
 for PROJECT instead of choosing another name. Basedir must be non-empty
 and relative; project must be a safe, non-reserved path element. Init writes
-only active location defaults, creates no basedir/project/queue/registry, and refuses
-to replace any existing workspace file or symlink, preserving its settings.
-It prints the basedir and project it wrote.
+only active location defaults and refuses to replace any existing workspace
+file or symlink, preserving its settings and creating nothing. Otherwise it
+creates the basedir, resolved against cwd, by the rule of RES-34, before it
+writes the file, so a basedir RES-34 refuses leaves no workspace file; it
+creates no project or queue (the first `add` does). It prints the basedir
+and project it wrote and what RES-34 did.
 
 **RES-33** `add`, `import`, or `reset` that creates a project named by
 `--project-name`, `ROTARI_PROJECT_NAME`, or the PROJECT argument of `import`
@@ -412,6 +416,23 @@ check is `warnOfUnconfiguredProject` in
 in [cmd/rotari/import.go](../cmd/rotari/import.go), and by `reset` in
 [cmd/rotari/reset.go](../cmd/rotari/reset.go), with conformance in
 [conformance/01-resolution/workspace_config_test.go](../conformance/01-resolution/workspace_config_test.go).
+
+**RES-34** `rotari basedirs create PATH` creates an empty basedir and
+registers it under the resolved master directory, without a project; PATH
+is resolved against cwd. A missing PATH (with its parents, including a
+registered basedir whose directory is gone) or an empty directory gets its
+`projects` directory and is registered. A directory that has `projects`,
+or is registered already, is an existing basedir: it is registered if it
+was not and nothing else changes. A non-empty directory without `projects`,
+a path that is not a directory, and a path with control characters are
+refused with exit 1 and are not changed or registered. It prints `Created
+basedir PATH`, `Registered existing basedir PATH`, or `Basedir PATH already
+exists and is registered`, with PATH absolute. `rotari basedirs` without a
+subcommand still lists (RES-8); another subcommand, a missing PATH, or more
+than one is an error. The rule is `basedirregistry.Registry.Create` in
+[internal/basedirregistry/create.go](../internal/basedirregistry/create.go),
+which `init` (RES-24) and the Web UI (WEB-71) use too; conformance is
+[conformance/01-resolution/create_basedir_test.go](../conformance/01-resolution/create_basedir_test.go).
 
 **RES-25** Every new run saves canonical merged file values as
 `configs/config.toml`, captured by the client and passed to the supervisor
@@ -617,6 +638,8 @@ order:
 
 Basedir discovery preserves these behaviors:
 
+- `basedirs create`, `init`, and the Web UI's `POST /api/create-basedir`
+  register the basedir they create (RES-34).
 - Commands that create or adopt project state register its basedir
   idempotently; [`TestCommandsThatCreateAProjectRegisterItsBasedir`](../cmd/rotari/config_test.go)
   covers the creating commands. Read-only commands such as `show` and `jobs`,

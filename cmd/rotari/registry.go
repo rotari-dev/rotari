@@ -130,12 +130,19 @@ func listKnownBaseDirs(masterDir string, servers []serverRecord) ([]knownBaseDir
 			_ = basedirregistry.Open(masterDir).Register(baseDir)
 		}
 	}
+	// A basedir is listed by the basedir registry, or, in a master directory
+	// from before it, by the run registry; a basedir created without a
+	// project has no run.
+	source := "basedir registry"
+	if fromRuns {
+		source = "run registry"
+	}
 	for _, baseDir := range registryBaseDirs {
 		value := known[baseDir]
 		if value.sources == nil {
 			value.sources = make(map[string]bool)
 		}
-		value.sources["run registry"] = true
+		value.sources[source] = true
 		known[baseDir] = value
 	}
 	for _, server := range servers {

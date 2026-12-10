@@ -123,6 +123,13 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
 - **Several projects and state directories:** switch from the sidebar, or look
   across them with **Activity**, **Recent jobs**, and **History search** (live
   server only). `rotari gc` unregisters a state directory marked **missing**.
+  With job control, the **+** by **Registered basedirs** creates an empty
+  state directory on the server, as `rotari basedirs create PATH` does, and
+  opens it. Give an absolute path, or one starting with `~/` for the home of
+  the user running the server. A directory that is already a state
+  directory is only registered; any other directory that is not empty is
+  refused. An empty state directory's page says how to add its first
+  project, and its stickies and shells work before it has one.
 - **Control:** change jobs, and create or append to a queue, which a separate
   `rotari run` executes. **Recover…** on an interrupted run does what
   `rotari unlock` does; see

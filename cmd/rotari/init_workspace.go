@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -53,8 +54,32 @@ func cmdInit(args []string) int {
 		printError(err.Error())
 		return 1
 	}
+	if _, err := os.Lstat(config.WorkspaceFile); err == nil {
+		printErrorf("%s already exists; init does not overwrite workspace settings. To change the defaults, edit it directly", config.WorkspaceFile)
+		return 1
+	} else if !errors.Is(err, os.ErrNotExist) {
+		printErrorf("failed to check %s: %v", config.WorkspaceFile, err)
+		return 1
+	}
+	// The basedir comes first, so that one that cannot be created leaves
+	// no workspace file naming it. Its project is made by the first add.
+	absoluteBase, err := filepath.Abs(base)
+	if err != nil {
+		printError(err.Error())
+		return 1
+	}
+	registry, err := basedirregistry.Default()
+	if err != nil {
+		printErrorf("failed to resolve the basedir registry: %v", err)
+		return 1
+	}
+	created, err := registry.Create(absoluteBase)
+	if err != nil {
+		printErrorf("init: %v; %s was not written", err, config.WorkspaceFile)
+		return 1
+	}
 	// Link an already complete temporary file without replacing an existing
-	// workspace file, including symlinks. Never touch state or registries.
+	// workspace file, including symlinks.
 	tmp, err := os.CreateTemp(".", ".rotari-init-*")
 	if err != nil {
 		printError(err.Error())
@@ -80,9 +105,13 @@ func cmdInit(args []string) int {
 		} else {
 			printErrorf("failed to create %s: %v", config.WorkspaceFile, err)
 		}
+		if created.Made || created.Registered {
+			printErrorf("the basedir stays: %s", created.Message())
+		}
 		return 1
 	}
 	fmt.Printf("Created %s: basedir %q, project %q\n", config.WorkspaceFile, base, name)
+	fmt.Println(created.Message() + "; the project is created by the first add.")
 	fmt.Println("Commands run from this directory use them without --basedir or --project-name.")
 	return 0
 }

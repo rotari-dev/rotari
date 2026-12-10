@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/joblist"
@@ -14,22 +15,33 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
-// cmdBasedirs lists state directories registered with rotari.
+// cmdBasedirs lists state directories registered with rotari, which plain
+// rotari basedirs does too, or creates an empty one.
 func cmdBasedirs(args []string) int {
+	subcommand := "list"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") && !isHelpArgument(args[0]) {
+		subcommand, args = args[0], args[1:]
+	}
+	if subcommand != "list" && subcommand != "create" {
+		return printUnknownSubcommand("basedirs", subcommand)
+	}
 	fs := flag.NewFlagSet("basedirs", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	masterdir := cliString(fs, "masterdir", "")
 	if err := cliParse(fs, args); err != nil {
 		return 1
 	}
-	if len(fs.Args()) != 0 {
-		printError("usage: " + cliUsage("basedirs"))
+	if subcommand == "list" && len(fs.Args()) != 0 || subcommand == "create" && len(fs.Args()) != 1 {
+		printError("usage: rotari basedirs [list] [options] | rotari basedirs create [options] PATH")
 		return 1
 	}
 	resolvedMasterDir, err := state.ResolveMasterDir(*masterdir)
 	if err != nil {
 		printErrorf("failed to resolve master directory: %v", err)
 		return 1
+	}
+	if subcommand == "create" {
+		return createBaseDir(resolvedMasterDir, fs.Arg(0))
 	}
 	return showBaseDirs(resolvedMasterDir)
 }

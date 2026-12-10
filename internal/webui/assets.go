@@ -181,6 +181,17 @@ type livePage struct {
 	editor *editorConnection
 	// logout offers Sign out, when the server requires a sign-in.
 	logout bool
+	// createBaseDir offers the sidebar's + to create a basedir.
+	createBaseDir bool
+}
+
+// createBaseDirControl is the sidebar's +, by the Registered basedirs
+// heading, which opens the dialog that creates a basedir.
+func (page livePage) createBaseDirControl() string {
+	if !page.createBaseDir {
+		return ""
+	}
+	return `<button type="button" class="basedir-create" title="Create a basedir" aria-label="Create a basedir" data-action="openCreateBasedirDialog">+</button>`
 }
 
 // logoutControl is the top bar's Sign out.
@@ -278,6 +289,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 		"__ROTARI_EDITOR__", page.editorControl(),
 		"__ROTARI_STOP_SERVER__", page.stopServerControl(),
 		"__ROTARI_BASEDIRS__", string(basedirJSON),
+		"__ROTARI_CREATE_BASEDIR__", page.createBaseDirControl(),
 		"__ROTARI_ALL_BASEDIRS_BELL__", allBasedirsBellHTML("toggleAllNotificationBasedirs"),
 		"__ROTARI_EXECUTORS__", string(executorJSON),
 		"__ROTARI_STATUS_TONES__", statusTonesJSON(),

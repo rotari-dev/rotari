@@ -2679,6 +2679,7 @@ func TestWebReadOnlyControlEndpointsRejectMutations(t *testing.T) {
 		{name: "remove", path: "/api/remove", body: `{"project_name":"demo","job_id":"job-1"}`},
 		{name: "clear-run", path: "/api/clear-run", body: `{"project_name":"demo","run_id":"run-1"}`},
 		{name: "delete-project", path: "/api/delete-project", body: `{"project_name":"demo"}`},
+		{name: "create-basedir", path: "/api/create-basedir", body: `{"path":"/tmp/new-state"}`},
 	} {
 		t.Run(endpoint.name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, endpoint.path, strings.NewReader(endpoint.body))
@@ -4278,7 +4279,7 @@ func TestWebControlEndpointsRejectedWhenControlDisabled(t *testing.T) {
 	if _, err := stateinternal.ResolveProjectPaths(baseDir, "default"); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{"/api/copy", "/api/change", "/api/remove", "/api/clear-run", "/api/delete-project", "/api/cancel-job", "/api/cancel-run", "/api/resubmit"} {
+	for _, path := range []string{"/api/copy", "/api/change", "/api/remove", "/api/clear-run", "/api/delete-project", "/api/cancel-job", "/api/cancel-run", "/api/resubmit", "/api/create-basedir"} {
 		request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"project_name":"default"}`))
 		recorder := httptest.NewRecorder()
 		Handler(testOptions(baseDir, false)).ServeHTTP(recorder, request)

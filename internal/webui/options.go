@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/queueops"
@@ -28,6 +29,10 @@ type Options struct {
 	// ReloadBaseDirs, when set, rereads BaseDirs on each page load and on
 	// /api/basedirs (the Refresh button); other requests reuse the last list.
 	ReloadBaseDirs func() ([]string, error)
+	// CreateBaseDir creates an empty basedir and registers it where
+	// ReloadBaseDirs reads, for POST /api/create-basedir; nil where basedirs
+	// cannot be created, such as a static export.
+	CreateBaseDir func(path string) (basedirregistry.Created, error)
 	// AllowControl enables the endpoints that edit queues, configs, and runs.
 	AllowControl bool
 	// AuthEnabled adds the sign-out control to the main Web page.

@@ -118,7 +118,7 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "init",
-		Description: "write cwd workspace location defaults without creating state",
+		Description: "write cwd workspace location defaults and create their empty, registered basedir, without a project",
 		Positional:  "[BASEDIR [PROJECT]]",
 	},
 	{
@@ -313,8 +313,13 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "basedirs",
-		Description: "list state directories known to the master registry",
+		Description: "list state directories known to the master registry, or create an empty one",
 		Flags:       []cliFlagSpec{{Name: "masterdir", Description: "master registry directory", ValueName: "DIR"}},
+		Subcommands: []cliSubcommandSpec{
+			{Name: "list", Description: "list the known state directories (the default)"},
+			{Name: "create", Description: "create an empty state directory at PATH, without a project, and register it; an existing state directory is registered, and any other non-empty directory is refused"},
+		},
+		Positional: "[PATH]",
 	},
 	{
 		Name:        "projects",

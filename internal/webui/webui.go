@@ -411,7 +411,7 @@ func (s site) baseHandler() http.Handler {
 		_ = s.reloadBaseDirs()
 		nonce := setPagePolicy(writer)
 		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
-		_, _ = writer.Write([]byte(s.webPage(livePage{nonce: nonce, terminal: s.Terminal != nil, about: s.About, stoppable: s.AllowControl && s.Shutdown != nil, updateCheck: s.UpdateCheck != nil, editor: currentEditorConnection()}, "")))
+		_, _ = writer.Write([]byte(s.webPage(livePage{nonce: nonce, terminal: s.Terminal != nil, about: s.About, stoppable: s.AllowControl && s.Shutdown != nil, updateCheck: s.UpdateCheck != nil, editor: currentEditorConnection(), createBaseDir: s.AllowControl && s.CreateBaseDir != nil}, "")))
 	})
 	// Without this, "/" would answer an unknown API path with the page.
 	mux.HandleFunc("/api/", func(writer http.ResponseWriter, request *http.Request) {
@@ -1072,6 +1072,7 @@ func (s site) baseHandler() http.Handler {
 		}
 		writeWebJSON(writer, map[string]string{"message": "run history deleted"})
 	})
+	mux.HandleFunc("/api/create-basedir", s.handleCreateBaseDir(allowControl))
 	mux.HandleFunc("/api/delete-project", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
 			methodNotAllowed(writer)

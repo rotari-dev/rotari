@@ -404,6 +404,39 @@ section {
 .resubmit-error:empty {
   display: none;
 }
+/* The sidebar's + opens this dialog, which creates a basedir on the
+   server from a typed path. */
+.create-basedir-dialog {
+  width: min(560px, 92vw);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 18px;
+  box-shadow: var(--shadow-pop);
+}
+.create-basedir-dialog::backdrop {
+  background: var(--overlay);
+}
+.create-basedir-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.create-basedir-note {
+  margin: 0;
+  color: var(--text-2);
+}
+.create-basedir-dialog label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.create-basedir-dialog input {
+  font-family: var(--font-mono);
+}
+.create-basedir-error:empty {
+  display: none;
+}
 .output-panel.compact {
   width: min(900px, 92vw);
   height: auto;

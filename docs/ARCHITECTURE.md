@@ -414,6 +414,7 @@ are checked against this graph by
 | [internal/stickies](../internal/stickies/) | The sticky notes users put on Web UI pages, `<basedir>/stickies.json`, a map from a page key (the Web UI route, an arbitrary string rather than a path) to that page's notes, saved atomically under a lock file with limits on notes, pages, and text; `Add` appends one note and `SaveSeen` keeps the notes a browser has not seen; every save sets a note's `updated_at` when its text or colour changes, and `LatestFirst` orders pages and notes by it. Independent of run notes and of every job, run, and result. Knows nothing of HTTP. | `stickies.go` (`Load`, `Save`, `SaveSeen`, `Add`, `Pages`, `LatestFirst`, `Search`) |
 | [internal/runwatch](../internal/runwatch/) | Finds runs whose coordinator stopped without finishing them, with the shared `project.Inspect` rule under the shared state lock, and records each once as `run.interrupted` through `notificationlog.Log.AppendOnce`; `rotari web` calls it on a timer. Inbox only, never the Webhook. | `runwatch.go` (`ReportInterrupted`) |
 | [internal/runregistry](../internal/runregistry/) | The master directory's run index, `<masterdir>/runs/<run-id>.json`: register, look up, unregister, and find stale entries for `gc`. | `registry.go` |
+| [internal/basedirregistry](../internal/basedirregistry/) | The master directory's basedir index, `<masterdir>/basedirs/<ref>.json`: register, list (`Discover`, falling back to the run registry), find missing ones for `gc`, and `Registry.Create`, the one way a basedir is created without a project, used by `basedirs create`, `init`, and `POST /api/create-basedir` (RES-34). | `registry.go`, `create.go` |
 | [internal/attachment](../internal/attachment/) | Per-client run attachments: process-held locks, host and PID-start identity, attachment aggregation, stale-client policy handoff, initiating-client startup reservations, and removal of a deleted run's attachment state (`ForgetRun`, called by `delete`). It does not render CLI output. | `session.go` |
 | [internal/projectrun](../internal/projectrun/) | One project's run against its files: `Begin` (context, command snapshot, run lock, registry, running metadata; consumes the queue only for queue-based runs), `Execute` (snapshot, plan, source revisions of the executed jobs, dispatch, summary), and `Finish` (final context, metadata finalization, lock removal). Saved-run snapshots are constructed under the project state lock without editing the next queue. Shared by sync and async runs and by cancellation. Also checks that a queue can run with the known executors (`ValidateQueue`). | `lifecycle.go`, `execute.go`, `plan.go`, `plan_revision.go` (`PlanRevision`, the revision a run preview prints and a start checks), `validate.go` |
 | [internal/run](../internal/run/) | Run rules without file access: which jobs execute or are carried forward, dependency unblocking, retries, per-executor lanes and concurrency, the summary contents. | `rerun.go` (`PlanRerun`), `engine.go` (`ExecuteJobs`), `dispatch.go` (`Dispatcher`) |
@@ -497,7 +498,8 @@ internal package.
 Configuration loading in `config.go` stages global/workspace → basedir selection
 → basedir config → project selection → project config. `config_selectors.go`
 retains location provenance when file defaults meet registry selectors.
-`init_workspace.go` writes only cwd defaults. The run client passes captured
+`init_workspace.go` writes cwd defaults after creating their basedir through
+`basedirregistry.Registry.Create`. The run client passes captured
 file values through `server.Request.FileConfig` to `projectrun.Start`, so
 `Begin` writes the merged snapshot without reopening ordinary source files.
 Notification discovery/snapshots stay independent. Web options capture the
@@ -518,7 +520,7 @@ dispatched from `run` in [main.go](../cmd/rotari/main.go).
 | Supervisor process wiring and its server registry | `server.go`, `registry.go` |
 | Read-only context, configuration, supervisor, and run overview (`info`) | [info.go](../cmd/rotari/info.go) |
 | Bug report options, run selection, and the `info` and `check` facts it passes to `internal/bugreport` | [bug_report.go](../cmd/rotari/bug_report.go) |
-| `basedirs`, `projects`, and `runs` command flags and dispatch | [lists.go](../cmd/rotari/lists.go) |
+| `basedirs` (`list`, `create`), `projects`, and `runs` command flags and dispatch; `basedirs create` output in [basedirs.go](../cmd/rotari/basedirs.go), and the Web UI's `/api/create-basedir` in [internal/webui/create_basedir.go](../internal/webui/create_basedir.go) | [lists.go](../cmd/rotari/lists.go) |
 | `stickies list` / `stickies add` commands and `/api/stickies`: sticky notes listed (of every basedir with `--all-basedirs`, and with `all_basedirs=1` in [internal/webui/stickies.go](../internal/webui/stickies.go)), put on a page (`add`), optionally sent to the inbox with `--notify`, and saved by the Web UI through `internal/stickies` | [stickies.go](../cmd/rotari/stickies.go) |
 | `notifications` command: run notifications and explicit sticky messages rendered by `notificationlog.Entries`, as the Web inbox renders them | [notifications.go](../cmd/rotari/notifications.go) |
 | Project discovery and list rendering (`showProjectsForBaseDirs`) | [projects.go](../cmd/rotari/projects.go) |

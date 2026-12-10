@@ -44,8 +44,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "name": "info",
         },
         {
-            "description": "write cwd workspace location defaults without creating "
-            "state",
+            "description": "write cwd workspace location defaults and create their "
+            "empty, registered basedir, without a project",
             "name": "init",
             "positional": "[BASEDIR [PROJECT]]",
         },
@@ -1475,7 +1475,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[JOB_ID ...]",
         },
         {
-            "description": "list state directories known to the master registry",
+            "description": "list state directories known to the master registry, or "
+            "create an empty one",
             "flags": [
                 {
                     "description": "master registry directory",
@@ -1485,6 +1486,21 @@ CLI_SCHEMA: dict[str, Any] = {
                 }
             ],
             "name": "basedirs",
+            "positional": "[PATH]",
+            "subcommands": [
+                {
+                    "description": "list the known state directories (the default)",
+                    "name": "list",
+                },
+                {
+                    "description": "create an empty state directory at "
+                    "PATH, without a project, and register "
+                    "it; an existing state directory is "
+                    "registered, and any other non-empty "
+                    "directory is refused",
+                    "name": "create",
+                },
+            ],
         },
         {
             "description": "list projects across known state directories",

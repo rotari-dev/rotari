@@ -17,6 +17,8 @@
     resubmitRunJob: (_, args) => resubmitRunJob(...args),
     confirmResubmit: () => confirmResubmit(),
     closeResubmitDialog: () => closeResubmitDialog(),
+    openCreateBasedirDialog: () => openCreateBasedirDialog(),
+    closeCreateBasedirDialog: () => closeCreateBasedirDialog(),
     updateResubmitPreview: () => updateResubmitPreview(),
     copyCommandGuide: (el) => copyCommandGuide(el.closest("pre"), el),
     sendToTerminal: (el) => sendButtonPressed(el),

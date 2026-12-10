@@ -136,7 +136,7 @@ Run `rotari basedirs`, then list jobs/runs across known directories with `rotari
 
 ### Where can I put option defaults?
 
-Put `config.yaml`, `config.toml`, or `config.json` in `$XDG_CONFIG_HOME/rotari` (normally `~/.config/rotari`), the basedir, or `projects/<project>/`, and `.rotari.toml` in cwd. Ordinary values merge global → workspace → basedir → project; CLI options and environment variables override them. Use `rotari init [BASEDIR [PROJECT]]` to write relative workspace location defaults without creating state. Parent workspace files are not inherited. Notification configuration instead selects one file; see [Configuration](CONFIGURATION.md#configuration-files).
+Put `config.yaml`, `config.toml`, or `config.json` in `$XDG_CONFIG_HOME/rotari` (normally `~/.config/rotari`), the basedir, or `projects/<project>/`, and `.rotari.toml` in cwd. Ordinary values merge global → workspace → basedir → project; CLI options and environment variables override them. Use `rotari init [BASEDIR [PROJECT]]` to write relative workspace location defaults and create their empty basedir. Parent workspace files are not inherited. Notification configuration instead selects one file; see [Configuration](CONFIGURATION.md#configuration-files).
 
 ### How do I find every config file below a basedir?
 

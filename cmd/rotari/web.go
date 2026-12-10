@@ -301,6 +301,7 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 		return 1
 	}
 	options.ReloadBaseDirs = registry.BaseDirs
+	options.CreateBaseDir = registry.Create
 	notificationLog, err := notificationlog.Default()
 	if err != nil {
 		printErrorf("failed to resolve notification history: %v", err)
