@@ -83,6 +83,43 @@ func TestAgentGuideRecommendsAsyncRunWithWait(t *testing.T) {
 	}
 }
 
+func TestAgentGuideUsesJSONForHandoffsAndProtectsUnknownRuns(t *testing.T) {
+	guide := agentGuide()
+	for _, want := range []string{
+		"`schema_version` is `1`",
+		"`add --json`",
+		"`run --async --json`",
+		"`wait RUN_ID --json`",
+		"`failures[].example.attempt_id`",
+		"`rotari status --json`",
+		"rotari retry -p sweep --async --if-revision REVISION --json",
+		"`3` means a retryable submission failure",
+		"`4` means",
+		"the outcome is unknown.",
+		"do not automatically resubmit.",
+		"A null\n  `slurm_job_id` alone does not prove",
+		"verify it with `squeue`/`sacct`",
+		"ask\n  them to verify before resubmitting.",
+		"taking revision from the versioned JSON preview",
+	} {
+		if !strings.Contains(guide, want) {
+			t.Errorf("guide does not include %q", want)
+		}
+	}
+	for _, obsolete := range []string{
+		"`--json` is for programs such as the Python",
+		"take RUN_ID from the wait output",
+		"taking REVISION from the preview's last line",
+		"Take `RUN_ID` from the `Run:` line",
+		"taking ATTEMPT_ID from the cause's \"show:\" line",
+		"`show -j ATTEMPT_ID` lines that\n  `lineage` prints",
+	} {
+		if strings.Contains(guide, obsolete) {
+			t.Errorf("guide still recommends obsolete handoff %q", obsolete)
+		}
+	}
+}
+
 func TestAgentGuideAsksBeforeWorkspaceInit(t *testing.T) {
 	guide := agentGuide()
 	for _, want := range []string{"ask the user whether to run `rotari init`", "rotari config --list", "./.rotari-state", ".gitignore", "never its parents", "do not run `init`"} {

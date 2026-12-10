@@ -37,6 +37,20 @@ evidence. Use fake scheduler commands to distinguish an outage from an empty
 queue. Check Python receipt decoding, generated references, and the normal
 and race suites before release; do not submit real cluster jobs for these tests.
 
+### Agent instruction follow-up
+
+The first implementation added structured receipts but left `rotari guide`
+recommending text output for all work and extracting IDs/revisions from prose.
+The guide now uses versioned JSON for ID/revision handoffs and machine
+outcomes, concise text for diagnosis, and `status --json` for session
+recovery. It distinguishes CLI and job exit codes, forbids automatic
+resubmission for unknown outcomes, and tells the agent to query Slurm or ask
+the user/operator when the evidence cannot establish the outcome. A focused
+guide test covers these instructions. A headless decision trial exercised
+unknown outcomes and the distinction between CLI and job exit codes; its
+question about how to verify scheduler status prompted the explicit
+user/operator fallback. The generated `rotari guide` output was verified.
+
 Completion-order streaming and waiting across multiple basedirs are deferred.
 The first increment exposes submission diagnostics, not the full
 `submit|start|run|collect` classification, last 20 stderr lines, and log paths.

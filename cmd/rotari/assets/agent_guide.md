@@ -26,17 +26,45 @@ values. Notifications select one project/basedir/global file without merging.
 
 ## Rules
 
-- Start runs with `rotari run --async`, then block on `rotari wait PROJECT`.
-  Name the project or run: like a shell's `wait`, `rotari wait` without one
-  follows only runs started from the same shell, and each tool call usually
-  runs in a new shell. To
+- Use versioned JSON when passing an ID or an outcome to another step; use
+  concise text output to diagnose jobs. Check `schema_version` is `1`, then
+  retain `job_id` (or `job_ids` for multiple commands) from `add --json` and
+  `run_id` from `run --async --json`. Pass that exact run ID to
+  `wait RUN_ID --json`; when a follow-up needs an attempt ID, get
+  `failures[].example.attempt_id` from `lineage RUN_ID --json`. Do not recover
+  IDs or revisions from the last line of human-readable output.
+  `run --async` acknowledges rotari accepting the run, not Slurm accepting a
+  job. JSON can include every job result, so use `lineage RUN_ID` and
+  `show -j ATTEMPT_ID --report` to investigate failures rather than dumping
+  a large result into the conversation.
+- For JSON `run` and `wait`, distinguish the CLI exit code from each job's
+  `attempts[].exit_code`: CLI `0` means accepted asynchronously or completed
+  successfully, `1` means confirmed failure or cancellation, `2` means fix
+  the invocation, `3` means a retryable submission failure, and `4` means
+  the outcome is unknown. A job's own exit code `3` is not CLI code `3`.
+  Retry only after a submission failure is confirmed and its cause is fixed.
+  For CLI code `4` or state `unknown`, do not automatically resubmit. A null
+  `slurm_job_id` alone does not prove Slurm did not accept the job; async
+  acceptance can precede scheduler allocation. Inspect `evidence`; if a
+  Slurm ID and scheduler access are available, verify it with `squeue`/`sacct`.
+  Otherwise, give the saved evidence to the user or cluster operator and ask
+  them to verify before resubmitting.
+- At the start of a new session, use `rotari status --json` to find recorded
+  runs in the resolved basedir. It is read-only and does not query a scheduler
+  or clean stale locks.
+- Start runs with `rotari run --async --json`, retain the returned `run_id`,
+  then block on `rotari wait RUN_ID --json`. Name the project or run: like a
+  shell's `wait`, `rotari wait` without one follows only runs started from
+  the same shell, and each tool call usually runs in a new shell. To
   preview a run first, give the same command `--dry-run` in place of
-  `--async`, which it cannot be combined with, then start it with
+  `--async`, which it cannot be combined with, and add `--json`; check
+  `schema_version` and retain its `revision`, then start it with
   `--async --if-revision REVISION`. If a tool-call timeout kills a
   synchronous `rotari run` or `wait`, the run detaches and continues by
   default (`--disconnect-action cancel` or `ROTARI_DISCONNECT_ACTION=cancel`
-  cancels instead); run `rotari wait PROJECT` again to reattach. It exits with
-  the run's exit code.
+  cancels instead); find the run with `rotari status --json` if needed and run
+  `rotari wait RUN_ID --json` again to reattach. Without `--json`, wait exits
+  with the run's exit code.
   `wait --until-failure` also returns as soon as a job fails with no retry
   left, so a long run's first failure can be fixed early.
 - Leave notes for the people and agents who read the runs later. Start each
@@ -66,8 +94,9 @@ values. Notifications select one project/basedir/global file without merging.
   - `rotari import --dry-run FILE` previews which jobs a manifest executes,
     reuses, or accepts without writing the queue.
   - `rotari schema --json` lists every command and flag.
-- Read the default text output. `--json` is for programs such as the Python
-  client: it prints every job's full result, including passed and carried
+- Use `--json` for stable IDs, state, evidence, and decisions between
+  commands. Use the default text output for compact summaries and diagnosis;
+  JSON can include every job's full result, including passed and carried
   ones, so it grows with the run.
 - Preview before changing state, then apply exactly what you previewed:
   `add`, `change`, `copy`, `delete`, `import`, `remove`, `reset`, `run`, and
@@ -86,10 +115,9 @@ values. Notifications select one project/basedir/global file without merging.
   projects, `rotari basedirs` to find state directories, and `rotari runs`
   to list run history; `rotari show` inspects the selected project, run, job,
   or attempt. With no selector it requires one uniquely resolved project and
-  directs ambiguous cases to `rotari projects`. A command given a
-  run ID or an attempt ID, such as the `show -j ATTEMPT_ID` lines that
-  `lineage` prints, finds its state directory and project itself, so those
-  hints work as printed without `--basedir`.
+  directs ambiguous cases to `rotari projects`. A command given a run ID or
+  attempt ID retained from JSON, such as `show -j ATTEMPT_ID`, finds its state
+  directory and project itself without `--basedir`.
 - Use `--no-pager` with log views such as `show --logs`.
 - `show -j ATTEMPT_ID --artifacts` lists the files and directories the job's
   command, scripts, and configuration name, with whether each exists now.
@@ -106,29 +134,32 @@ values. Notifications select one project/basedir/global file without merging.
 ## Typical loop
 
 ```sh
-rotari add -p sweep --job-name train --matrix LR=0.1,0.01 -- python train.py
+rotari add -p sweep --job-name train --matrix LR=0.1,0.01 --json -- python train.py
 rotari check sweep
-rotari run -p sweep --async
-rotari wait sweep
-# Failures grouped by cause; take RUN_ID from the wait output:
+# Read and retain run_id from the versioned run receipt:
+rotari run -p sweep --async --json
+rotari wait RUN_ID --json
+# Failures grouped by cause; use the retained RUN_ID, not output-line parsing:
 rotari lineage RUN_ID
-# One job's evidence, taking ATTEMPT_ID from the cause's "show:" line:
+# Read attempt_id from failures[].example in the versioned lineage JSON:
+rotari lineage RUN_ID --json
+# One job's evidence:
 rotari show -j ATTEMPT_ID --report
 # Fix the cause, preview the rerun of failed and unfinished jobs, then
-# start exactly that, taking REVISION from the preview's last line. retry
+# start exactly that, taking revision from the versioned JSON preview. retry
 # keeps a queue changed with change -r; it copies the last run only into an
 # empty queue:
-rotari retry -p sweep --dry-run
-rotari retry -p sweep --async --if-revision REVISION
-rotari wait sweep
+rotari retry -p sweep --dry-run --json
+rotari retry -p sweep --async --if-revision REVISION --json
+rotari wait NEW_RUN_ID --json
 # What the retry fixed, what still fails, whether the cause changed, and
 # whether the code changed (Source: the git or jj revision each run used):
 rotari lineage RUN_ID NEW_RUN_ID
 ```
 
 To edit many jobs at once, export a run as a manifest, edit it, preview the
-import, then import and run it. Take `RUN_ID` from the `Run:` line of
-`wait`, or from `show -p sweep`:
+import, then import and run it. Use the retained JSON `run_id` (or find older
+runs with `status --json`), not a `Run:` line from `wait`:
 
 ```sh
 rotari export -p sweep -r RUN_ID > experiment.yaml
