@@ -1460,16 +1460,18 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   [notificationlog](../internal/notificationlog/log.go) and
   [webhook_batch.go](../cmd/rotari/webhook_batch.go); covered by
   `TestWebInboxShowsNotificationsRecordedWhileClosed`.
-- **NOT-3** `rotari notifications [PROJECT]` lists the recorded notifications
-  oldest first, rendered as the Web inbox renders them
+- **NOT-3** `rotari notifications [PROJECT]` lists run notifications and
+  explicit sticky messages oldest first, rendered as the Web inbox renders them
   (`notificationlog.Entries`, shared with WEB-21), of every state directory
   known to the master directory or only the one `--basedir` names, and of one
   project when `PROJECT` or `--project-name` names it (not both; a name with
   `/` or `\` is refused). `--since DURATION` (default `1d`) bounds the
   records' age. It reads the inbox's read cursor of each entry's basedir
   (WEB-21), marks the entry unread after it, and lists only those with
-  `--unread`, but never writes the inbox state. `--json` prints `created_at`, `id`, `basedir`, `project`, `run_id`,
-  `title`, `body`, and `unread`; an unreadable record is a warning on stderr.
+  `--unread`, but never writes the inbox state. `--json` prints `created_at`,
+  `id`, `basedir`, `project`, `run_id`,
+  `title`, `body`, and `unread`, with `page` for a sticky message (whose
+  `run_id` is empty); an unreadable record is a warning on stderr.
   Implemented in [notifications.go](../cmd/rotari/notifications.go); covered
   by `TestNotificationsListRecordedNotificationsWithoutReadingThem`.
 - **NOT-4** While `rotari web` serves, at startup and every 30 seconds, it

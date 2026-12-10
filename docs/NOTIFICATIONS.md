@@ -105,7 +105,8 @@ nothing: whoever unlocks it already knows that it stopped.
 ### Reading notifications from the command line
 
 `rotari notifications` lists the same notifications as the inbox, oldest
-first, with their time, project, run ID, and the inbox text:
+first, with their time, project, and the inbox text. Run notifications include
+their run ID; sticky messages show their page and have no run ID:
 
 ```sh
 rotari notifications              # every known state directory, last day
@@ -121,6 +122,22 @@ look; records are kept for 10 days. Listing never marks anything read: the
 read state belongs to the Web inbox, and `--unread` and the `(unread)` marks
 (the `unread` field in JSON) only report it. A record that cannot be read is
 reported as a warning on stderr.
+
+### Sticky messages from the CLI
+
+`rotari stickies add --notify TEXT` adds the sticky note as usual and also
+creates a separate inbox message containing its page and text. This is
+explicitly opt-in; it does not create a run or send a Webhook. The message
+appears in the live Web inbox and `rotari notifications`, is unread according
+to the basedir's shared inbox cursor, and is kept for the same 10 days as run
+notifications; its rendered body is limited to 1000 characters. It can be
+shown by the Web inbox's desktop notifications when
+that browser has desktop notifications enabled. `-p NAME` associates it with
+a project for filtering; without a project name it is a basedir-level message.
+
+The sticky note is written first. If adding the inbox message then fails,
+`rotari stickies add` exits with an error explaining that the sticky note was
+already saved.
 
 ### Enabling browser notifications
 

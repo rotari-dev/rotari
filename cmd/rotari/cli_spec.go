@@ -385,6 +385,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			{Name: "page", Description: "the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /)", ValueName: "PAGE", CommandLineOnly: true},
 			{Name: "search", Description: "with list, list only the notes whose text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
 			{Name: "json", Description: "with list, print the pages and notes as JSON"},
+			{Name: "notify", Description: "with add, also put the note in the Web inbox as a notification", CommandLineOnly: true},
 		},
 		Subcommands: []cliSubcommandSpec{
 			{Name: "list", Description: "list the notes of every page, or of one page, read-only"},

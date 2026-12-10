@@ -517,6 +517,7 @@ Usage: `rotari stickies [TEXT]`
 | `--page` | `PAGE` | `CLI only` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /) |
 | `--search` | `TEXT` | `CLI only` | with list, list only the notes whose text contains every word of TEXT, ignoring case |
 | `--json` | `` | `ROTARI_STICKIES_JSON` | with list, print the pages and notes as JSON |
+| `--notify` | `` | `CLI only` | with add, also put the note in the Web inbox as a notification |
 
 ### `rotari lineage`
 

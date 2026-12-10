@@ -56,3 +56,33 @@
   - The Prettier version mismatch: `package.json` pins 3.9.8, the
     pre-commit hook uses the v4 alpha mirror, and three assets already fail
     3.9.8.
+
+## 2026-12-11 02:24 — Add an optional inbox message for a sticky
+
+- **Change:**
+  - `rotari stickies add --notify` writes the sticky note, then writes a
+    separate message record under the master notification log. The message
+    appears in the live inbox and `rotari notifications` without a synthetic
+    run ID or Webhook delivery.
+  - The message shares the basedir's unread cursor and 10-day retention;
+    browser desktop display follows the existing toggle and permission.
+    If inbox writing fails after the sticky is saved, the command exits with
+    an explicit partial-success error.
+  - Added WEB-69, extended NOT-3, conformance and unit tests, CLI schema and
+    flag inventory, and updated the CLI reference, notification guide,
+    architecture notes, agent guide, and plan.
+- **Reason:** The user approved an explicit opt-in for notifying a person
+  when the sticky is intended as a message rather than a note to discover
+  later.
+- **Plan impact:** implements decision 7.
+- **Validation:**
+  - Passed: `go test ./internal/notification ./internal/notificationlog
+    ./cmd/rotari -count=1`; the WEB-68 and WEB-69 conformance tests;
+    `TestContractStatus`; CLI golden and flag-pair inventory/precedence tests.
+  - Not run: the full conformance suite and the final `scripts/check.sh`,
+    so the user can try the committed change before broader checks.
+  - The Python CLI generator/check could not be run because the Python
+    environment tools are unavailable; its generated metadata and the
+    matching CLI reference row were updated manually.
+- **Remaining:** Run the full suite and checks after the user has tried the
+  change; do not move `main` or push without approval.

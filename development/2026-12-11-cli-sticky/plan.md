@@ -66,6 +66,14 @@ dropped silently at the next drag, edit, or colour change.
    note put while the page is open appears at the next save or reload.
 6. **Agents are told about it** in the agent guide as a way to leave
    information for a person, next to `rotari note`.
+7. **`add --notify` is an explicit second action.** It writes the sticky
+   first, then adds a separate inbox message containing its page and text.
+   The inbox message is not a fake run and is never sent to the Webhook; it
+   follows the shared per-basedir unread cursor and 10-day retention. `-p`
+   associates it with a project, while no project name makes it basedir-level.
+   The browser's existing desktop-notification toggle and permission apply.
+   If the inbox write fails, `add` reports that the sticky remains saved and
+   exits non-zero; it does not pretend the two stores are atomic.
 
 ## Non-goals
 
@@ -85,6 +93,9 @@ dropped silently at the next drag, edit, or colour change.
 - Contract WEB-68, conformance test, golden help/schema, flag-pair
   inventory, generated Python CLI, CLI reference, `docs/WEB.md`,
   `docs/ARCHITECTURE.md`, agent guide.
+- Contract WEB-69, `--notify`, independent inbox records in
+  `internal/notificationlog`, rendering shared by the Web inbox and
+  `rotari notifications`, and notification documentation.
 
 ## Tests and validation
 
@@ -98,6 +109,10 @@ dropped silently at the next drag, edit, or colour change.
   invalid project name are refused. Option precedence (config, environment)
   is checked for both subcommands. WEB-62 tests
   use `stickies list`.
+- Conformance WEB-69: `add --notify` creates one unread entry in the Web inbox
+  and `rotari notifications --unread --json`; an inbox write failure reports
+  that the sticky note remains. Notification and record unit tests cover
+  separate message rendering and its body limit.
 - `go test ./conformance`, the affected packages, `npm run typecheck`, the
   docs sync checks, and `scripts/check.sh`.
 

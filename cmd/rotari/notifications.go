@@ -21,6 +21,7 @@ type notificationJSON struct {
 	BaseDir   string `json:"basedir"`
 	Project   string `json:"project"`
 	RunID     string `json:"run_id"`
+	Page      string `json:"page,omitempty"`
 	Title     string `json:"title"`
 	Body      string `json:"body"`
 	Unread    bool   `json:"unread"`
@@ -104,7 +105,7 @@ func cmdNotifications(args []string) int {
 	if *jsonOutput {
 		rows := make([]notificationJSON, 0, len(entries))
 		for _, entry := range entries {
-			rows = append(rows, notificationJSON{CreatedAt: entry.CreatedAt, ID: entry.ID, BaseDir: entry.BaseDir, Project: entry.Project, RunID: entry.RunID,
+			rows = append(rows, notificationJSON{CreatedAt: entry.CreatedAt, ID: entry.ID, BaseDir: entry.BaseDir, Project: entry.Project, RunID: entry.RunID, Page: entry.Page,
 				Title: entry.Title, Body: entry.Body, Unread: entry.Cursor.After(inbox.For(entry.BaseDir).Read)})
 		}
 		encoder := json.NewEncoder(os.Stdout)
@@ -130,6 +131,12 @@ func cmdNotifications(args []string) int {
 		}
 		fmt.Println(header)
 		location := "  project=" + entry.Project + " run_id=" + entry.RunID
+		if entry.RunID == "" {
+			location = "  inbox message"
+			if entry.Project != "" {
+				location += " project=" + entry.Project
+			}
+		}
 		if len(baseDirs) > 1 {
 			location += " basedir=" + entry.BaseDir
 		}

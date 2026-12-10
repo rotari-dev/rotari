@@ -143,6 +143,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
 - **Stickies:** notes on a page, kept in the state directory, so every browser
   sees them. They are separate from run notes and change nothing about runs. A
   read-only server cannot change them, and a static export has none.
+  `rotari stickies add --notify` also puts an explicit message in the inbox;
+  see [Notifications](NOTIFICATIONS.md#sticky-messages-from-the-cli).
   `rotari stickies list` lists them from the command line, and `rotari
   stickies add -p NAME "TEXT"` puts one on a project's page (`--page` picks
   any page; with neither, the home page), so an agent or a script can leave

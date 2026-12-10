@@ -2,10 +2,13 @@ package web
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/rotari-dev/rotari/conformance/support"
+	"github.com/rotari-dev/rotari/internal/notification"
 )
 
 // Sticky notes saved through the Web API belong to their page, outlive the
@@ -174,9 +177,71 @@ func TestCLIStickyIsKeptByWebSaves(t *testing.T) {
 		t.Fatalf("POST that removes a seen note = %d: %s", response.Status, response.Body)
 	}
 
-	for _, args := range [][]string{{"stickies"}, {"stickies", "add"}, {"stickies", "add", " "}, {"stickies", "add", "--page", "", "x"}, {"stickies", "add", "--json", "x"}, {"stickies", "add", "-p", "../x", "x"}, {"stickies", "list", "-p", "demo"}} {
+	for _, args := range [][]string{{"stickies"}, {"stickies", "add"}, {"stickies", "add", " "}, {"stickies", "add", "--page", "", "x"}, {"stickies", "add", "--json", "x"}, {"stickies", "add", "-p", "../x", "x"}, {"stickies", "list", "-p", "demo"}, {"stickies", "list", "--notify"}} {
 		if refused := e.Rotari(args...); refused.Code == 0 {
 			t.Errorf("rotari %v succeeded: %s", args, refused.Stdout)
 		}
+	}
+}
+
+func TestCLIStickyNotifyAddsUnreadInboxEntry(t *testing.T) {
+	covers(t, "WEB-69")
+	covers(t, "NOT-3")
+	e := support.NewEnv(t)
+	base := e.StartWeb()
+	put := e.Rotari("stickies", "add", "--notify", "-p", "demo", "please review the latest result")
+	if put.Code != 0 || !strings.Contains(put.Stdout, "added an inbox notification") {
+		t.Fatalf("rotari stickies add --notify = %d: %s%s", put.Code, put.Stdout, put.Stderr)
+	}
+
+	web := e.HTTPGet(base + "/api/notifications?basedirs=" + notification.WebBaseDirID(e.Base))
+	var inbox struct {
+		Entries []struct {
+			Title string `json:"title"`
+			Body  string `json:"body"`
+			URL   string `json:"url"`
+		} `json:"entries"`
+	}
+	if web.Status != 200 || json.Unmarshal([]byte(web.Body), &inbox) != nil || len(inbox.Entries) != 1 {
+		t.Fatalf("GET /api/notifications = %d: %s", web.Status, web.Body)
+	}
+	if inbox.Entries[0].Title != "rotari: new sticky note" ||
+		!strings.Contains(inbox.Entries[0].Body, "Page: project/demo") ||
+		!strings.Contains(inbox.Entries[0].Body, "please review the latest result") || inbox.Entries[0].URL != "" {
+		t.Fatalf("inbox entry = %#v", inbox.Entries[0])
+	}
+
+	listed := e.Rotari("notifications", "--basedir", e.Base, "--json", "--unread")
+	var messages []struct {
+		Project string `json:"project"`
+		RunID   string `json:"run_id"`
+		Page    string `json:"page"`
+		Body    string `json:"body"`
+		Unread  bool   `json:"unread"`
+	}
+	if listed.Code != 0 || json.Unmarshal([]byte(listed.Stdout), &messages) != nil || len(messages) != 1 {
+		t.Fatalf("rotari notifications --unread --json = %d: %s%s", listed.Code, listed.Stdout, listed.Stderr)
+	}
+	if messages[0].Project != "demo" || messages[0].RunID != "" || messages[0].Page != "project/demo" ||
+		!messages[0].Unread || !strings.Contains(messages[0].Body, "please review the latest result") {
+		t.Fatalf("CLI inbox message = %#v", messages[0])
+	}
+}
+
+func TestCLIStickyNotifyReportsPartialSuccess(t *testing.T) {
+	covers(t, "WEB-69")
+	e := support.NewEnv(t)
+	badMaster := filepath.Join(e.Root, "master-is-a-file")
+	if err := os.WriteFile(badMaster, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	put := e.WithVar("ROTARI_MASTERDIR", badMaster).Rotari(
+		"stickies", "add", "--basedir", e.Base, "--page", "jobs", "--notify", "keep the sticky note")
+	if put.Code == 0 || !strings.Contains(put.Stderr, "was added on page jobs, but its inbox notification failed") {
+		t.Fatalf("rotari stickies add with inbox failure = %d: %s%s", put.Code, put.Stdout, put.Stderr)
+	}
+	listed := e.Rotari("stickies", "list", "--basedir", e.Base, "--page", "jobs")
+	if listed.Code != 0 || !strings.Contains(listed.Stdout, "keep the sticky note") {
+		t.Fatalf("sticky note after inbox failure = %d: %s%s", listed.Code, listed.Stdout, listed.Stderr)
 	}
 }

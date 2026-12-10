@@ -2038,6 +2038,12 @@ CLI_SCHEMA: dict[str, Any] = {
                     "environment": "ROTARI_STICKIES_JSON",
                     "name": "json",
                 },
+                {
+                    "command_line_only": True,
+                    "description": "with add, also put the note in the Web inbox as a "
+                    "notification",
+                    "name": "notify",
+                },
             ],
             "name": "stickies",
             "positional": "[TEXT]",

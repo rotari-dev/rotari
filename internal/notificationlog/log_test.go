@@ -56,6 +56,32 @@ func TestRecordsListEveryRunNewestFirst(t *testing.T) {
 	}
 }
 
+func TestAppendStickyMessageCreatesInboxEntry(t *testing.T) {
+	now := time.Date(2026, 10, 31, 9, 0, 0, 0, time.UTC)
+	log := testLog(t, &now)
+	if err := log.AppendStickyMessage("/state", "demo", "project/demo", "check the new output"); err != nil {
+		t.Fatal(err)
+	}
+	messageFiles, err := os.ReadDir(filepath.Join(log.dir, "messages"))
+	if err != nil || len(messageFiles) != 1 {
+		t.Fatalf("message files = %v, %v", messageFiles, err)
+	}
+	records, problems, err := log.Records()
+	if err != nil || len(problems) != 0 || len(records) != 1 {
+		t.Fatalf("records = %#v, problems = %v, err = %v", records, problems, err)
+	}
+	record := records[0]
+	if record.RunID != "" || record.Project != "demo" || record.StickyMessage == nil ||
+		record.StickyMessage.Page != "project/demo" || record.StickyMessage.Text != "check the new output" {
+		t.Fatalf("record = %#v", record)
+	}
+	entries := Entries(records, 50)
+	if len(entries) != 1 || entries[0].RunID != "" || entries[0].Page != "project/demo" ||
+		entries[0].Title != "rotari: new sticky note" || !strings.Contains(entries[0].Body, "check the new output") {
+		t.Fatalf("entries = %#v", entries)
+	}
+}
+
 func TestRecordsReportUnreadableRecordsAndSkipOneBeingWritten(t *testing.T) {
 	now := time.Date(2026, 10, 31, 9, 0, 0, 0, time.UTC)
 	log := testLog(t, &now)

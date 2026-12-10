@@ -1912,6 +1912,8 @@ there at the next save or when the page is opened again. Implemented in `stickie
 (`TestCLIStickyIsKeptByWebSaves`) and the unit tests in [internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go)
 and [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
 
+**WEB-69** `rotari stickies add --notify` adds the sticky note first, then records a separate inbox message with its page and text, rendered to at most 1000 characters. It appears in the live Web inbox and `rotari notifications`, unread according to the same per-basedir cursor and retained for 10 days; the Web inbox still shows at most its latest 50 entries. The entry is not a run, does not invent a run ID, and is never sent to the Webhook; desktop display follows the browser's existing notification toggle and permission. `-p NAME` associates it with that project for CLI filtering; without a project name it is basedir-level. If recording the message fails after the sticky was saved, the command exits 1 and says the note remains saved. Implemented in `notificationlog.Log.AppendStickyMessage`, `notificationlog.Entries`, and `cmdStickiesAdd`; covered by `TestCLIStickyNotifyAddsUnreadInboxEntry` and `TestCLIStickyNotifyReportsPartialSuccess` in [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go).
+
 **WEB-63** With `rotari web --allow-terminal`, the **Recent directories** and **Commands** dropdowns of a project's
 or a basedir's own shell have two pulldowns under the filter: one of the state directories (basedirs) the server knows
 (WEB-34's registered ones, shown when there is more than one), and one of the projects of the chosen basedir, with

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/stickies"
 )
@@ -127,6 +128,7 @@ func cmdStickiesAdd(args []string) int {
 	basedir := cliString(fs, "basedir", "")
 	projectName := cliString(fs, "project-name", "")
 	page := cliString(fs, "page", "")
+	notify := cliBool(fs, "notify", false)
 	if err := cliParse(fs, args); err != nil {
 		return 1
 	}
@@ -155,10 +157,27 @@ func cmdStickiesAdd(args []string) int {
 		printError(err)
 		return 1
 	}
+	if *notify && *projectName != "" && !state.IsValidPathElement(*projectName) {
+		printErrorf("invalid project name %q", *projectName)
+		return 1
+	}
 	note, err := stickies.Add(baseDir, *page, strings.Join(fs.Args(), " "))
 	if err != nil {
 		printError(err)
 		return 1
+	}
+	if *notify {
+		log, err := notificationlog.Default()
+		if err != nil {
+			printErrorf("sticky note %s was added on page %s, but its inbox notification failed: %v", note.ID, *page, err)
+			return 1
+		}
+		if err := log.AppendStickyMessage(baseDir, *projectName, *page, note.Text); err != nil {
+			printErrorf("sticky note %s was added on page %s, but its inbox notification failed: %v", note.ID, *page, err)
+			return 1
+		}
+		fmt.Printf("Put sticky note %s on page %s and added an inbox notification.\n", note.ID, *page)
+		return 0
 	}
 	fmt.Printf("Put sticky note %s on page %s.\n", note.ID, *page)
 	return 0
