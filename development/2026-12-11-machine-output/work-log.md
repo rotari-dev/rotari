@@ -70,3 +70,29 @@ the entries below distinguish development snapshots from the delivery commit.
   was recorded on local bookmark `machine-output-v1-5664`; it was not merged
   to `main`, pushed, or released. See the [deferred scope](plan.md#verification-and-remaining-scope)
   before extending the interface.
+
+## 2026-12-11 02:01:58 +09:00 — `c6c5f3a8`: align agent guidance with JSON receipts
+
+- **Change and reason:** [`rotari guide`](../../cmd/rotari/assets/agent_guide.md)
+  now recommends versioned JSON for handing off job, run, attempt, and
+  revision IDs, and for state/exit-code decisions; concise text remains the
+  recommended format for diagnosis. It clarifies that async acceptance is
+  not scheduler acceptance, distinguishes CLI exit codes from job exit
+  codes, recommends `status --json` for session recovery, and warns against
+  automatic resubmission when an outcome is unknown. The example uses JSON
+  receipts from `add`, `run`, `lineage`, and `retry`.
+- **Plan impact:** the original agent guidance lag is addressed. A blind
+  synthetic trial correctly distinguished unknown outcome (no retry), job
+  exit 3 from CLI exit 3, and a known missing-`sbatch` submission failure.
+  The trial exposed ambiguity about verifying the scheduler; the guide now
+  directs agents to query `squeue`/`sacct` when possible, or ask the user or
+  cluster operator before resubmitting. This was an instruction trial, not a
+  real scheduler run.
+- **Validation:** final `go test ./cmd/rotari -run 'TestAgentGuide' -v`,
+  `go test ./cmd/rotari`, `go test ./conformance`, and
+  `go run ./cmd/rotari guide` output checks passed. `scripts/check.sh` passed
+  `go vet`, Web typecheck, all normal Go tests, and all race Go tests.
+  `pre-commit` could not run because it is not installed (`command not
+  found`); no dependency was added for this documentation and test change.
+- **Remaining:** no further work for the guide update. Broader deferred
+  interface items remain as listed in the [plan](plan.md#verification-and-remaining-scope).
