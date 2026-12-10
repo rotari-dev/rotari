@@ -2,7 +2,8 @@
 
 Created: 2026-12-11 (written after the implementation, at the user's
 request; the commits are in [work-log.md](work-log.md))
-Status: Implemented 2026-12-11 in four commits; open follow-ups below
+Status: Four initial implementation commits; item 1's persistent-diagnostic
+gap repaired in a follow-up (2026-12-11); open follow-ups below
 
 ## Problem
 
@@ -91,7 +92,14 @@ Findings before the changes (verified 2026-12-10 and 2026-12-11):
    minute (1, 2, 4, 8, 16, 30 s). Each retry is logged with its error, and an
    exhausted retry says how many it had and which option allows more.
    Diagnosis reports "Scheduler submission failed" from the `fatal` or
-   `exec` line.
+   `exec` line. The first implementation only printed retry errors to the
+   supervisor's discarded stdout. The repair writes each failed submission,
+   including repeated errors and the final failed submit, to the run's
+   existing per-attempt `scheduler_events.jsonl`. It keeps timestamp,
+   submission number, retry limit, reason, and retry decision/delay, including
+   every task of a native array. Logs survive successful retries and
+   `--quiet`/`--async`, and are available through `bug-report --job-id`.
+   A logging failure stops further submission and reports both errors.
 3. **Item 3.** The agent's three suggestions:
    - *Show where a command resolves.* `init` prints the basedir and project
      it wrote; `show` already prints Base directory, Project, and Config;
@@ -138,14 +146,17 @@ All four items are implemented. Remaining:
   merge by hand and keep DUR-11: only a queue answer starts or ends the
   accounting wait.
 - **Open `ISSUES.md` entries found during this work:**
-  - a supervised run's `submit`/`retry` lines go to `/dev/null`;
   - `show -j` of a never-submitted job shows `(No stdout log)` and status
     `unknown`;
   - the live `Job failed:` block omits the failure;
   - `reset -p` silently creates a project.
 - **Agent trial.** No real-agent trial of the guide changes (omit `-p`; one
   `wait` across repositories; `--any`) has been run.
-- **Bug-report check.** The `bug-report` check was not run for item 1.
+- **Bug-report check.** The initial item 1 commit did not run it. The
+  follow-up collected a bundle from the actual pre-fix reproduction state.
+  A bundle-only independent diagnosis found that success was recorded but
+  historical submission errors and retries were absent. The new conformance
+  check verifies that both recovered errors are now included.
 
 ## Validation
 
@@ -155,3 +166,9 @@ All four items are implemented. Remaining:
 - Item 4 by hand: two repositories, waited on from an unrelated directory.
 - `scripts/check.sh` on the full stack passed on 2026-12-11 (see the work
   log).
+- Follow-up for item 1: reproduced missing submission history through a
+  normal binary `run` before changing the implementation; tested recovered
+  failures for sync/async runs and single jobs/native arrays, including
+  retrieval through `bug-report`, exhausted retries, repeated failures,
+  and logging errors. Affected packages, conformance, and
+  `scripts/check.sh` passed again before the additional commit.

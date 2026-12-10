@@ -131,6 +131,11 @@ func TestClassifySchedulerSubmissionFailureRetriesUnresolvableCommand(t *testing
 // retry with the failure that caused it.
 func TestSchedulerSubmissionRetryReportsExhaustedRetries(t *testing.T) {
 	failure := errors.New("exit status 1")
+	runDir, job := t.TempDir(), model.JobSpec{ID: "job"}
+	jobDir := filepath.Join(runDir, job.ID)
+	if err := os.Mkdir(jobDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	var logs []string
 	policy := schedulerSubmissionRetryPolicy{
 		RetryLimit: 2, InitialDelay: time.Second, MaxDelay: 30 * time.Second,
@@ -140,7 +145,7 @@ func TestSchedulerSubmissionRetryReportsExhaustedRetries(t *testing.T) {
 		},
 	}
 	calls := 0
-	_, err := policy.submit(func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }, "slurm", func() ([]byte, error) {
+	_, err := policy.submitJobs(testStore(), func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }, runDir, []model.JobSpec{job}, "slurm", func() ([]byte, error) {
 		calls++
 		return []byte("sbatch: error: Batch job submission failed: Unable to contact slurm controller (connect failure)\n"), failure
 	})
@@ -154,6 +159,54 @@ func TestSchedulerSubmissionRetryReportsExhaustedRetries(t *testing.T) {
 	}
 	if len(logs) != 2 || !strings.Contains(logs[0], "retry scheduler=slurm attempt=1/2 delay=1s") || !strings.Contains(logs[0], "Unable to contact slurm controller") {
 		t.Fatalf("retry logs = %q, want each retry with its failure", logs)
+	}
+	events := readSchedulerEvents(t, jobDir)
+	if len(events) != 3 {
+		t.Fatalf("repeated submission failures were not all recorded: %+v", events)
+	}
+	for i, event := range events {
+		wantState, wantDelay := "retrying", (time.Second << i).String()
+		if i == 2 {
+			wantState, wantDelay = "failed", ""
+		}
+		if event.Query != "submit" || event.Attempt != i+1 || event.RetryLimit != 2 ||
+			event.State != wantState || event.Delay != wantDelay ||
+			!strings.Contains(event.Error, "Unable to contact slurm controller") {
+			t.Errorf("submission %d = %+v", i+1, event)
+		}
+	}
+}
+
+func TestSchedulerSubmissionLogFailureStopsRetries(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		t.Run(fmt.Sprintf("full=%t", full), func(t *testing.T) {
+			runDir, job := t.TempDir(), model.JobSpec{ID: "job"}
+			jobDir := filepath.Join(runDir, job.ID)
+			if err := os.Mkdir(jobDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(jobDir, state.SchedulerEventsFileName)
+			if full {
+				if err := os.WriteFile(path, []byte(strings.Repeat("x", schedulerEventsSizeLimit)), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := os.Mkdir(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			policy := schedulerSubmissionRetryPolicy{
+				RetryLimit: 2,
+				Timing:     schedulerTiming{Sleep: func(time.Duration) { t.Fatal("retried without saving the failure") }},
+			}
+			failure := errors.New("controller unavailable")
+			calls := 0
+			output, err := policy.submitJobs(testStore(), nil, runDir, []model.JobSpec{job}, "slurm", func() ([]byte, error) {
+				calls++
+				return []byte("sbatch failed"), failure
+			})
+			if calls != 1 || !errors.Is(err, failure) || !strings.Contains(err.Error(), "failed to record slurm submission failure") || string(output) != "sbatch failed" {
+				t.Fatalf("calls/output/error = %d/%q/%v", calls, output, err)
+			}
+		})
 	}
 }
 
@@ -182,6 +235,7 @@ func assertSchedulerSubmissionRetry(t *testing.T, testCase schedulerSubmissionRe
 	calls := 0
 	var sleeps []time.Duration
 	var logs []string
+	var events []SchedulerEvent
 	policy := schedulerSubmissionRetryPolicy{
 		RetryLimit: 2, InitialDelay: time.Second, MaxDelay: 30 * time.Second,
 		Timing: schedulerTiming{
@@ -189,13 +243,29 @@ func assertSchedulerSubmissionRetry(t *testing.T, testCase schedulerSubmissionRe
 			Jitter: func(delay time.Duration) time.Duration { return delay },
 		},
 	}
-	output, err := policy.submit(func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }, "slurm", submissionRetryAttempt(&calls, testCase))
+	output, err := policy.submit(func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }, "slurm", func(event SchedulerEvent) error {
+		events = append(events, event)
+		return nil
+	}, submissionRetryAttempt(&calls, testCase))
 	assertSchedulerSubmissionRetryResult(t, testCase, output, err)
 	if calls != testCase.wantCalls || !sameDurations(sleeps, testCase.wantSleep) {
 		t.Fatalf("calls/sleeps = %d/%v, want %d/%v", calls, sleeps, testCase.wantCalls, testCase.wantSleep)
 	}
 	if len(logs) != len(testCase.wantSleep) {
 		t.Fatalf("retry logs = %q, want %d entries", logs, len(testCase.wantSleep))
+	}
+	wantEvents := min(testCase.wantCalls, 2)
+	if len(events) != wantEvents {
+		t.Fatalf("failure events = %+v, want %d", events, wantEvents)
+	}
+	for _, event := range events {
+		wantState := "failed"
+		if testCase.wantCalls > 1 {
+			wantState = "retrying"
+		}
+		if event.State != wantState || !strings.Contains(event.Error, testCase.firstErr.Error()) || !strings.Contains(event.Error, testCase.firstText) {
+			t.Fatalf("failure event = %+v", event)
+		}
 	}
 }
 

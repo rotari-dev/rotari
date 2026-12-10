@@ -145,6 +145,19 @@ scheduler's message and says how many retries it had; `show` lists it under
 "Scheduler submission failed". `--<executor>-submit-interval` only spaces
 submissions; it does not retry them.
 
+Every failed submit command is saved in the run's attempt logs:
+`<run-dir>/<job-id>/attempts/<attempt-id>/scheduler_events.jsonl`.
+Each `submit` event includes a timestamp, the submission number and retry
+limit, the error and command output, and whether it will retry (with its
+delay) or has failed. Native array failures are saved for every affected
+task. This history remains even when a later submission succeeds, including
+`run --async` and `run --quiet`; it does not rely on supervisor stdout.
+Read it with `rotari bug-report --job-id ATTEMPT_ID`, which includes successful
+jobs when explicitly selected. Without `--job-id`, bug reports select jobs
+that did not succeed. Error text is capped at 1000 bytes and the log at
+about 256 KiB. If a submission failure cannot be saved, rotari stops
+submitting that job and reports both the submit and logging errors.
+
 A native scheduler array (Slurm, PBS, LSF) does not count against
 `--batch-concurrency`: the scheduler starts its tasks as resources allow. To
 run only some tasks of an array at a time, give the array its own limit with

@@ -184,6 +184,11 @@ flowchart LR
 - **Jobs and wrappers.** Local jobs are child processes of the supervisor.
   Scheduler jobs run elsewhere through a generated wrapper script that writes
   the attempt's `status.json`, which the supervisor polls.
+  The executor's shared submission loop writes every failed submit command
+  to the affected attempts' `scheduler_events.jsonl` before retrying,
+  independently of the supervisor's discarded stdout/stderr. These records
+  remain after success and are collected by `bug-report`; they do not
+  determine job status.
   `rotari resubmit` and `/api/resubmit` reach the running engine through
   files: `jobcontrol.Controller.Resubmit` writes a request under the run's
   `resubmit/requests/`, the run's resubmit service

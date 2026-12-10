@@ -145,7 +145,7 @@ func submitSGEJobWithPolicies(store state.Store, logf func(string, ...any), runD
 		args = append(args, "-V")
 	}
 	args = append(args, wrapperPath)
-	output, err := policy.retry.submit(logf, "sge", func() ([]byte, error) {
+	output, err := policy.retry.submitJobs(store, logf, runDir, []model.JobSpec{job}, "sge", func() ([]byte, error) {
 		policy.spacing.wait("sge", policy.interval)
 		return runSGECommand("qsub", args...)
 	})

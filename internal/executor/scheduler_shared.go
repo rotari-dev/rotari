@@ -333,17 +333,54 @@ func (gate *schedulerSubmissionGate) delay(scheduler string, interval time.Durat
 	return scheduled.Sub(now)
 }
 
-func (policy schedulerSubmissionRetryPolicy) submit(logf func(string, ...any), scheduler string, submit func() ([]byte, error)) ([]byte, error) {
+// submitJobs keeps failures with each affected attempt, including every task
+// in a native array, before retrying. It does not depend on supervisor stdio.
+func (policy schedulerSubmissionRetryPolicy) submitJobs(store state.Store, logf func(string, ...any), runDir string, jobs []model.JobSpec, scheduler string, submit func() ([]byte, error)) ([]byte, error) {
+	logs := make([]*schedulerEventLog, 0, len(jobs))
+	for _, job := range jobs {
+		jobDir, err := state.AttemptJobDir(runDir, job)
+		if err != nil {
+			return nil, err
+		}
+		logs = append(logs, newSchedulerEventLog(store, jobDir, policy.Timing.withDefaults().Now))
+	}
+	return policy.submit(logf, scheduler, func(event SchedulerEvent) error {
+		var err error
+		for _, log := range logs {
+			err = errors.Join(err, log.write(event))
+		}
+		return err
+	}, submit)
+}
+
+func (policy schedulerSubmissionRetryPolicy) submit(logf func(string, ...any), scheduler string, record func(SchedulerEvent) error, submit func() ([]byte, error)) ([]byte, error) {
 	timing := policy.Timing.withDefaults()
 	for retry := 0; ; retry++ {
 		output, err := submit()
-		if err == nil || classifySchedulerSubmissionFailure(err, output) != schedulerSubmissionTransient {
+		if err == nil {
+			return output, nil
+		}
+		transient := classifySchedulerSubmissionFailure(err, output) == schedulerSubmissionTransient
+		event := SchedulerEvent{
+			Query: "submit", State: "failed", Attempt: retry + 1, RetryLimit: policy.RetryLimit,
+			Error: limitSchedulerEventText(schedulerFailureText(err, output)),
+		}
+		var delay time.Duration
+		if transient && retry < policy.RetryLimit {
+			delay = policy.retryDelay(retry, timing)
+			event.State, event.Delay = "retrying", delay.String()
+		}
+		if record != nil {
+			if recordErr := record(event); recordErr != nil {
+				return output, errors.Join(err, fmt.Errorf("failed to record %s submission failure: %w", scheduler, recordErr))
+			}
+		}
+		if !transient {
 			return output, err
 		}
 		if retry >= policy.RetryLimit {
 			return output, fmt.Errorf("%w (still failing after %d retries; allow more with --%s-submit-retry-limit or ROTARI_RUN_%s_SUBMIT_RETRY_LIMIT)", err, retry, scheduler, strings.ToUpper(scheduler))
 		}
-		delay := policy.retryDelay(retry, timing)
 		if logf != nil {
 			logf("retry scheduler=%s attempt=%d/%d delay=%s error=%q\n", scheduler, retry+1, policy.RetryLimit, delay, schedulerFailureText(err, output))
 		}

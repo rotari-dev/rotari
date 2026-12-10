@@ -173,7 +173,7 @@ func submitLSFJobWithPolicies(store state.Store, logf func(string, ...any), runD
 	} else {
 		args = append(args, "-env", "all")
 	}
-	output, err := retryPolicy.submit(logf, "lsf", func() ([]byte, error) {
+	output, err := retryPolicy.submitJobs(store, logf, runDir, []model.JobSpec{job}, "lsf", func() ([]byte, error) {
 		spacing.wait("lsf", interval)
 		return runLSFCommandWithInput(bytes.NewReader([]byte(wrapper)), args...)
 	})
@@ -235,7 +235,7 @@ func submitLSFArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 	} else {
 		args = append(args, "-env", "all")
 	}
-	output, err := retryPolicy.submit(logf, "lsf", func() ([]byte, error) {
+	output, err := retryPolicy.submitJobs(store, logf, runDir, jobs, "lsf", func() ([]byte, error) {
 		spacing.wait("lsf", interval)
 		return runLSFCommandWithInput(bytes.NewReader([]byte(wrapper)), args...)
 	})

@@ -204,10 +204,22 @@ chain is checked across `show`, `jobs`, reports, and the Web API by
   fails at once (COORD-4). A job whose retries run out fails with the
   scheduler's error, the number of retries, and the option and environment
   variable that allow more; `show` reports it, and diagnosis names it a
-  scheduler submission failure. The classification and retries are
-  `classifySchedulerSubmissionFailure` and `schedulerSubmissionRetries`
+  scheduler submission failure. Every failed submit command is also saved
+  in each affected attempt's `scheduler_events.jsonl`, before another
+  submission is tried, including every task of a native array. Its `submit`
+  event records the time, one-based submission number, retry limit, error
+  and command output, and either `retrying` with the next delay or `failed`.
+  This history survives a successful retry, quiet output, and sync or async
+  supervisor execution; `bug-report --job-id ATTEMPT_ID` includes it even
+  for a job that succeeded. If saving the failure fails, submission stops
+  with both errors rather than silently retrying without evidence.
+  The classification and retries are
+  `classifySchedulerSubmissionFailure`, `schedulerSubmissionRetries`, and
+  `submitJobs`
   in
   [`internal/executor/scheduler_shared.go`](../internal/executor/scheduler_shared.go),
+  using the bounded event log in
+  [`internal/executor/scheduler_events.go`](../internal/executor/scheduler_events.go),
   with unit coverage in
   [`internal/executor/scheduler_shared_test.go`](../internal/executor/scheduler_shared_test.go)
   and

@@ -105,12 +105,14 @@ diagnosis called it a missing command.
 - `pre-commit` is not installed, so it was not run. The `bug-report` check
   was not run.
 
-**Remaining:** three Open entries in `development/ISSUES.md`:
+**Remaining at that commit:** three Open entries in `development/ISSUES.md`:
 
 - a supervised run's `submit` and `retry` lines go to `/dev/null`;
 - `show -j` of a never-submitted job shows `(No stdout log)` and status
   `unknown`;
 - the live `Job failed:` block omits the failure.
+
+The first entry is addressed by the follow-up below.
 
 ## Projects named after their directory (item 3)
 
@@ -241,3 +243,79 @@ run.
 2026-12-11 01:31:42 to 01:50:12 +09:00 at a load average of about 110 to
 135. `go vet`, `npm run typecheck`, `go test`, and `go test -race` all
 passed: the script ended with `==> all checks passed` and exit status 0.
+
+## Follow-up: persist submission failures after recovery (item 1)
+
+The earlier implementation did not complete item 1: `server.Start` directs
+supervisor stdout/stderr to `/dev/null`, so retry messages sent through
+`jobLogf` were lost. A successful retry also removes the reason from the
+final result.
+
+**Reproduction before the repair:** extended
+`TestTransientSubmitFailuresAreRetried` to run a fake `sbatch` that fails
+with an unreadable configuration, fails again with a controller outage,
+then succeeds. The test uses the real CLI and supervisor, not a direct
+executor call. After correcting an initial test assumption (a successful
+accounting result legitimately has `error: "completed"`), this command
+failed for the reported missing history:
+
+```sh
+go test ./conformance/04-coordination -run 'TestTransientSubmitFailuresAreRetried/unreadable_configuration/async=false/array=false$' -v -count=1
+```
+
+The failure was `submission failure history was lost after a successful
+retry`; the saved events contained only `queue`, `accounting`, and `result`.
+
+**Change:**
+
+- `schedulerSubmissionRetryPolicy.submitJobs` records each failed submit
+  command in the existing attempt-level `scheduler_events.jsonl`, before
+  retrying. It covers Slurm, PBS, LSF, and SGE; a native array's rejection is
+  recorded for every affected task.
+- `submit` events include timestamp, submission number, retry limit, error
+  and command output, and `retrying` with the next delay or `failed`.
+  Repeated errors and exhausted retries remain inspectable after the
+  supervisor exits, including when a later submission succeeded.
+- Log-write/size-limit errors are returned together with the original
+  submission error, without another submission. Query/result diagnostics
+  keep their existing bounded, best-effort behavior. General supervisor
+  stdout, job stdout/stderr, and the final job status are unchanged.
+- The existing `bug-report` collection includes these events; its heading
+  now says submission and query outcomes. Explicitly selecting a successful
+  attempt also includes its recovered failures.
+- COORD-8, scheduler event/retry notes, the executor guide, architecture,
+  this plan/log, and the resolved issue were updated.
+
+**Validation:**
+
+- `go test ./internal/executor -run 'Submission|Submit|SchedulerEvents' -v -count=1`
+  passed, including repeated/exhausted failures, permanent/ambiguous
+  failures, and unwritable/full log handling.
+- `go test ./conformance/04-coordination -run 'TestTransientSubmitFailuresAreRetried|TestMissingSchedulerCommand' -v -count=1`
+  passed: normal sync and quiet async runs, each with a single job and a
+  native array, retain both distinct errors in every affected attempt and
+  expose them through `bug-report` after success.
+- `go test ./internal/executor ./internal/bugreport ./conformance` passed.
+- `pre-commit run --files ...` could not run: `/bin/bash: line 1:
+  pre-commit: command not found`. `gofmt -l` on the changed Go files was
+  empty. The editor diagnostics tool is unavailable; Go tests/builds are
+  used for validation.
+- Built the current CLI and collected `bug-report --output` from the saved
+  pre-fix regression state (run `20261210-165442-6ae5f660`, 23 files).
+  Scheduler executables were deliberately unavailable during collection,
+  avoiding real cluster queries. An independent agent, given only that
+  bundle and the symptom, could prove final success but could not verify
+  historical submission failures or retries: the event log held only
+  queue/accounting/result records. It correctly distinguished collection-time
+  query errors from the incident and asked for submission timestamps,
+  errors/output, and retry/backoff history, now recorded by this repair.
+  This used the state produced before the fix in this workspace rather
+  than repeating the same reproduction in a temporary workspace.
+- `scripts/check.sh` passed on the repaired full stack: `go vet`,
+  `npm run typecheck`, `go test -timeout 15m ./...`, and
+  `go test -race -timeout 15m ./...`. It ended with
+  `==> all checks passed`, exit 0. No repository code changed after this
+  full check; only this validation record was completed.
+- Removed this repair's temporary binary, diagnostic bundle, and the two
+  saved failed-test fixtures. Other sessions' files and workspaces were
+  left untouched.

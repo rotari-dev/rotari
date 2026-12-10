@@ -187,7 +187,7 @@ func submitPBSJobWithPolicies(store state.Store, logf func(string, ...any), runD
 		args = append(args, "-V")
 	}
 	args = append(args, wrapperPath)
-	output, err := retryPolicy.submit(logf, "pbs", func() ([]byte, error) {
+	output, err := retryPolicy.submitJobs(store, logf, runDir, []model.JobSpec{job}, "pbs", func() ([]byte, error) {
 		spacing.wait("pbs", interval)
 		return runPBSCommand("qsub", args...)
 	})
@@ -251,7 +251,7 @@ func submitPBSArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 		args = append(args, "-V")
 	}
 	args = append(args, wrapperPath)
-	output, err := retryPolicy.submit(logf, "pbs", func() ([]byte, error) {
+	output, err := retryPolicy.submitJobs(store, logf, runDir, jobs, "pbs", func() ([]byte, error) {
 		spacing.wait("pbs", interval)
 		return runPBSCommand("qsub", args...)
 	})

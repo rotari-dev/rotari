@@ -2,6 +2,9 @@ package executor
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -9,14 +12,18 @@ import (
 )
 
 // SchedulerEvent is one line of a job's scheduler_events.jsonl. Query is
-// "queue", "accounting", or "result"; a queue or accounting event is
-// written only when its outcome changes.
+// "submit", "queue", "accounting", or "result"; every failed submission is
+// recorded, but a queue or accounting event is written only when its outcome
+// changes. Attempt is the one-based submission number within a job attempt.
 type SchedulerEvent struct {
-	At       string `json:"at"`
-	Query    string `json:"query"`
-	State    string `json:"state,omitempty"`
-	Error    string `json:"error,omitempty"`
-	ExitCode *int   `json:"exit_code,omitempty"`
+	At         string `json:"at"`
+	Query      string `json:"query"`
+	State      string `json:"state,omitempty"`
+	Error      string `json:"error,omitempty"`
+	ExitCode   *int   `json:"exit_code,omitempty"`
+	Attempt    int    `json:"attempt,omitempty"`
+	RetryLimit int    `json:"retry_limit,omitempty"`
+	Delay      string `json:"delay,omitempty"`
 }
 
 const (
@@ -63,25 +70,30 @@ func (log *schedulerEventLog) result(source string, exitCode int, message string
 	log.write(SchedulerEvent{Query: "result", State: source, ExitCode: &exitCode, Error: limitSchedulerEventText(message)})
 }
 
-func (log *schedulerEventLog) write(event SchedulerEvent) {
+func (log *schedulerEventLog) write(event SchedulerEvent) error {
 	if log.path == "" {
-		return
+		return errors.New("invalid scheduler event log path")
 	}
 	if info, err := os.Stat(log.path); err == nil && info.Size() >= schedulerEventsSizeLimit {
-		return
+		return fmt.Errorf("scheduler event log %s reached its size limit", log.path)
 	}
 	event.At = log.now().UTC().Format(time.RFC3339)
 	data, err := json.Marshal(event)
 	if err != nil {
-		return
+		return err
 	}
 	// codeql[go/path-injection]: path is restricted by ValidatedStateFile to a fixed state file name.
 	file, err := os.OpenFile(log.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, log.store.FileMode)
 	if err != nil {
-		return
+		return err
 	}
-	defer file.Close()
-	_, _ = file.Write(append(data, '\n'))
+	data = append(data, '\n')
+	n, err := file.Write(data)
+	closeErr := file.Close()
+	if err == nil && n != len(data) {
+		err = io.ErrShortWrite
+	}
+	return errors.Join(err, closeErr)
 }
 
 func limitSchedulerEventText(text string) string {

@@ -187,7 +187,7 @@ the IDs, this table, and those calls disagree.
 | COORD-5 | `ROTARI_PRIVATE_STATE` makes new paths owner-only; the static export stays publishable | partial | `TestPrivateStateModes` |
 | COORD-6 | Suspend/resume preflight every selected target; errors after partial scheduler actions identify already-acted jobs | partial | `TestSuspendAndResumePreflightAllSelectedJobs` |
 | COORD-7 | A supervisor withdraws its PID record when its jobs end, and `run` and `retry` wait for a withdrawn supervisor's lease instead of refusing, so they can follow a run that just returned | conformance | `TestRunWaitsForAFinishingSupervisor` |
-| COORD-8 | A transient scheduler submit failure, including an unreadable scheduler configuration or an unreachable submit command, is retried; when retries run out, the error says how many and how to allow more | conformance | `TestTransientSubmitFailuresAreRetried` |
+| COORD-8 | A transient scheduler submit failure is retried; each failure persists in the attempt's scheduler event log even after recovery, and exhaustion says how many retries and how to allow more | conformance | `TestTransientSubmitFailuresAreRetried` |
 | STATE-1 | Reading state from a newer rotari fails asking to upgrade, and leaves the file; the Web UI marks such a run unreadable | conformance | `TestNewerStateVersionIsRejected`, `TestWebShowsNewerRunAsUnreadable`, `TestJobNameLookupReportsSnapshotErrors` |
 | STATE-2 | State without `state_version` reads as version 1 | conformance | `TestUnversionedStateIsVersionOne` |
 | STATE-3 | Reading history never rewrites it | conformance | `TestReadingHistoryDoesNotRewriteIt` |

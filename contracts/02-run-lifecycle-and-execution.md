@@ -1310,10 +1310,15 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `scheduler_status.json`. Read projections use it without querying schedulers
   directly.
 - Polling executors also append to the attempt's `scheduler_events.jsonl`
-  each change in a queue or accounting query's outcome (state, `missing`, or
-  the error with the command's output) and, last, where the result came from
-  (`wrapper`, `accounting`, or `unavailable`). Repeated outcomes add no line,
-  and the file stops growing at 256 KiB. It is evidence for diagnosing
+  each failed submit command (COORD-8), each change in a queue or accounting
+  query's outcome (state, `missing`, or the error with the command's output)
+  and, last, where the result came from
+  (`wrapper`, `accounting`, or `unavailable`). Repeated queue/accounting
+  outcomes add no line; repeated submission failures do. Error text is
+  bounded to 1000 bytes plus an ellipsis, and the file stops growing after
+  reaching 256 KiB. Submission reports a log-write or size-limit failure
+  instead of continuing without a record; polling diagnostics remain
+  best-effort. It is evidence for diagnosing
   scheduler problems; no reader derives job state from it. Covered by
   `TestSchedulerEventsRecordQueueOutageAndRecovery` and
   `TestSchedulerEventsRecordEachResultSource` in
@@ -1389,8 +1394,9 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   controller or transport failures, an unreadable scheduler configuration
   file, and a submit command that `PATH` names but cannot reach retry six
   times by default, after 1, 2, 4, 8, 16, and 30 seconds (COORD-8); a run's
-  `--<executor>-submit-retry-limit` changes the count. Each retry is logged
-  with the failure that caused it, and a failure that outlasts its retries
+  `--<executor>-submit-retry-limit` changes the count. Each failure is saved
+  in the attempt's `scheduler_events.jsonl` with its retry decision,
+  independently of supervisor stdout, and a failure that outlasts its retries
   says how many it had and which option allows more. Permanent
   configuration or authorization errors, and a submit command that is not
   installed, do not retry. Timeouts and submit responses without a usable

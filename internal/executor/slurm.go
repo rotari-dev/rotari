@@ -165,7 +165,7 @@ func submitSlurmJobWithPolicies(store state.Store, logf func(string, ...any), ru
 		args = append(args, "--export=ALL")
 	}
 	args = append(args, wrapperPath)
-	output, err := retryPolicy.submit(logf, "slurm", func() ([]byte, error) {
+	output, err := retryPolicy.submitJobs(store, logf, runDir, []model.JobSpec{job}, "slurm", func() ([]byte, error) {
 		spacing.wait("slurm", interval)
 		return runSlurmCommand("sbatch", args...)
 	})
@@ -239,7 +239,7 @@ func submitSlurmArrayWithPolicies(store state.Store, logf func(string, ...any), 
 		args = append(args, "--export=ALL")
 	}
 	args = append(args, wrapperPath)
-	output, err := retryPolicy.submit(logf, "slurm", func() ([]byte, error) {
+	output, err := retryPolicy.submitJobs(store, logf, runDir, jobs, "slurm", func() ([]byte, error) {
 		spacing.wait("slurm", interval)
 		return runSlurmCommand("sbatch", args...)
 	})
