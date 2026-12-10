@@ -7,6 +7,8 @@
 package stickies
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
@@ -194,34 +196,124 @@ func Save(baseDir, page string, notes []Note) error {
 	if err := Validate(page, notes); err != nil {
 		return err
 	}
-	notes = append([]Note(nil), notes...)
+	_, err := update(baseDir, page, func([]Note) ([]Note, error) { return notes, nil })
+	return err
+}
+
+// SaveSeen saves notes for a page as a client that has seen the notes whose
+// IDs are in seen: it replaces those, and keeps after them every stored note
+// whose ID is neither in seen nor among notes, so a note put on the page
+// since the client loaded it (by `rotari stickies add` or another browser) is not
+// lost. It returns the page's notes as saved.
+func SaveSeen(baseDir, page string, notes []Note, seen []string) ([]Note, error) {
+	if err := Validate(page, notes); err != nil {
+		return nil, err
+	}
+	known := map[string]bool{}
+	for _, id := range seen {
+		known[id] = true
+	}
+	for _, note := range notes {
+		known[note.ID] = true
+	}
+	return update(baseDir, page, func(stored []Note) ([]Note, error) {
+		merged := append([]Note(nil), notes...)
+		for _, note := range stored {
+			if !known[note.ID] {
+				merged = append(merged, note)
+			}
+		}
+		return merged, nil
+	})
+}
+
+// Add puts a new note with text on a page, next to the notes already there,
+// and returns it. It picks the note's ID, colour, position, and creation time.
+func Add(baseDir, page, text string) (Note, error) {
+	if strings.TrimSpace(text) == "" {
+		return Note{}, errors.New("sticky note text must not be empty")
+	}
+	var added Note
+	_, err := update(baseDir, page, func(stored []Note) ([]Note, error) {
+		id, err := newID()
+		if err != nil {
+			return nil, err
+		}
+		// Like a note made in the browser: the next colour, and a little
+		// lower and to the right of the previous note.
+		offset := float64(len(stored)%8) * 24
+		added = Note{
+			ID:        id,
+			Text:      text,
+			Color:     Colors[len(stored)%len(Colors)],
+			X:         addedX + offset,
+			Y:         addedY + offset,
+			CreatedAt: time.Now().Format(time.RFC3339),
+		}
+		return append(append([]Note(nil), stored...), added), nil
+	})
+	return added, err
+}
+
+// The position of a note added by Add, before its offset; clear of the Web
+// UI's sidebar and top bar.
+const (
+	addedX = 320
+	addedY = 80
+)
+
+func newID() (string, error) {
+	var raw [8]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "", fmt.Errorf("make a sticky note id: %w", err)
+	}
+	return hex.EncodeToString(raw[:]), nil
+}
+
+// update replaces a page's notes with what change makes of the stored ones,
+// under the lock, after checking the result; no notes removes the page.
+func update(baseDir, page string, change func(stored []Note) ([]Note, error)) ([]Note, error) {
+	if err := Validate(page, nil); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(baseDir, state.DirectoryMode()); err != nil {
+		return nil, err
+	}
+	release, err := state.AcquireStateLock(filepath.Join(baseDir, lockFileName))
+	if err != nil {
+		return nil, fmt.Errorf("lock sticky notes: %w", err)
+	}
+	defer release()
+	stored, err := read(baseDir)
+	if err != nil {
+		return nil, err
+	}
+	if stored.Pages == nil {
+		stored.Pages = map[string][]Note{}
+	}
+	notes, err := change(stored.Pages[page])
+	if err != nil {
+		return nil, err
+	}
+	if err := Validate(page, notes); err != nil {
+		return nil, err
+	}
+	notes = append([]Note{}, notes...)
 	for index := range notes {
 		if notes[index].CreatedAt == "" {
 			notes[index].CreatedAt = time.Now().Format(time.RFC3339)
 		}
 	}
-	if err := os.MkdirAll(baseDir, state.DirectoryMode()); err != nil {
-		return err
-	}
-	release, err := state.AcquireStateLock(filepath.Join(baseDir, lockFileName))
-	if err != nil {
-		return fmt.Errorf("lock sticky notes: %w", err)
-	}
-	defer release()
-	stored, err := read(baseDir)
-	if err != nil {
-		return err
-	}
-	if stored.Pages == nil {
-		stored.Pages = map[string][]Note{}
-	}
 	if len(notes) == 0 {
 		delete(stored.Pages, page)
 	} else {
 		if _, exists := stored.Pages[page]; !exists && len(stored.Pages) >= MaxPages {
-			return fmt.Errorf("sticky notes are kept for at most %d pages", MaxPages)
+			return nil, fmt.Errorf("sticky notes are kept for at most %d pages", MaxPages)
 		}
 		stored.Pages[page] = notes
 	}
-	return state.NewStore(state.DirectoryMode(), state.FileMode()).WriteJSON(path(baseDir), stored)
+	if err := state.NewStore(state.DirectoryMode(), state.FileMode()).WriteJSON(path(baseDir), stored); err != nil {
+		return nil, err
+	}
+	return notes, nil
 }

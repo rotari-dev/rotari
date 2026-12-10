@@ -12,6 +12,7 @@ type Entry struct {
 	BaseDir string
 	Project string
 	RunID   string
+	Page    string
 	notification.BrowserMessage
 }
 
@@ -27,6 +28,12 @@ func Entries(records []Record, limit int) []Entry {
 			break
 		}
 		entry := Entry{Cursor: record.Cursor(), BaseDir: record.BaseDir, Project: record.Project, RunID: record.RunID}
+		if message := record.StickyMessage; message != nil {
+			entry.Page = message.Page
+			entry.BrowserMessage = notification.NewStickyMessage(message.Page, message.Text)
+			entries = append(entries, entry)
+			continue
+		}
 		key := record.BaseDir + "\x00" + record.Project
 		browser, ok := settings[key]
 		if !ok {

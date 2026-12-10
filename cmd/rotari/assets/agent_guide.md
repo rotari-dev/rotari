@@ -59,6 +59,13 @@ values. Notifications select one project/basedir/global file without merging.
   --report`, the Web `Report` button) renders notes as Markdown beside its
   own table of jobs. `rotari lineage -p PROJECT` lists each run's first note
   and whether its code changed.
+- For a word to the person who opens the Web UI next, rather than a record of
+  a run (a question, or what to look at first), put a sticky note on a page:
+  `rotari stickies add -p PROJECT "..."` puts it on the project's page, and
+  `--page project/PROJECT/run/RUN_ID` on a run's page; with neither a
+  project nor `--page` it goes on the home page. Add `--notify` when the person
+  should also see an inbox notification. `rotari stickies list` lists the notes
+  on every page, including those left for you.
 - Label array tasks and sweep members: have each write its parameters to
   the label file, `echo "lr=$LR seed=$SEED" > "$ROTARI_LABEL_FILE"`, so
   `show`, failure groups, and `show --filter-label RE` tell tasks apart

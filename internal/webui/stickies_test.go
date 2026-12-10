@@ -168,3 +168,103 @@ setTimeout(() => {
 		t.Fatalf("Recent jobs page stickies check failed: %v\n%s", err, output)
 	}
 }
+
+// A save that says which notes the browser has seen keeps a note put on the
+// page since, as by `rotari stickies add`, and answers with it; a save without
+// `seen` still replaces the page's notes.
+func TestStickiesAPISaveKeepsNotesTheBrowserHasNotSeen(t *testing.T) {
+	baseDir := t.TempDir()
+	handler := siteFor(baseDir).handler()
+	loaded := `{"page":"p","notes":[{"id":"a","text":"mine","color":"pink","x":10,"y":20}]}`
+	if response := stickiesRequest(handler, http.MethodPost, "", loaded); response.Code != http.StatusOK {
+		t.Fatalf("POST = %d: %s", response.Code, response.Body)
+	}
+	added, err := stickies.Add(baseDir, "p", "from an agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := `{"page":"p","notes":[{"id":"a","text":"mine","color":"pink","x":90,"y":20}],"seen":["a"]}`
+	response := stickiesRequest(handler, http.MethodPost, "", moved)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), added.ID) {
+		t.Fatalf("POST with seen = %d: %s", response.Code, response.Body)
+	}
+	if notes, _ := stickies.Load(baseDir, "p"); len(notes) != 2 || notes[0].X != 90 || notes[1].ID != added.ID {
+		t.Fatalf("notes after a save with seen = %#v", notes)
+	}
+	if response := stickiesRequest(handler, http.MethodPost, "", moved[:len(moved)-len(`,"seen":["a"]}`)]+"}"); response.Code != http.StatusOK {
+		t.Fatalf("POST without seen = %d: %s", response.Code, response.Body)
+	}
+	if notes, _ := stickies.Load(baseDir, "p"); len(notes) != 1 {
+		t.Fatalf("a save without seen did not replace the notes: %#v", notes)
+	}
+}
+
+// The browser sends the IDs of the notes it has seen with every save, shows a
+// note the server kept that it had not seen, and counts it as seen, so
+// deleting it later removes it.
+func TestStickiesBrowserKeepsAndShowsNotesAddedElsewhere(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
+	page := jobsPage(livePage{}, "/", nil, nil, jobsSelection{}, true, false, "")
+	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+const posts = [];
+const fromCLI = { id: 'cli', text: 'from rotari stickies add', color: 'pink', x: 320, y: 80, width: 0, height: 0 };
+const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+  url: 'http://localhost/jobs/',
+  runScripts: 'dangerously',
+  virtualConsole,
+  beforeParse(window) {
+    window.setInterval = () => 1;
+    window.fetch = async (url, options) => {
+      url = String(url);
+      if (url === '/api/stickies' && options && options.method === 'POST') {
+        const body = JSON.parse(options.body);
+        posts.push(body);
+        const notes = body.notes.concat(body.seen.includes('cli') ? [] : [fromCLI]);
+        const text = JSON.stringify({ page: body.page, notes });
+        return { ok: true, text: async () => text, json: async () => JSON.parse(text) };
+      }
+      if (url === '/api/stickies') return { ok: true, json: async () => ({ pages: [] }) };
+      if (url.startsWith('/api/stickies?page=')) return { ok: true, json: async () => ({ page: 'jobs', notes: [{ id: 'mine', text: 'mine', color: 'yellow', x: 10, y: 90 }] }) };
+      if (url.startsWith('/api/notifications')) return { ok: true, json: async () => ({ entries: [], basedirs: {} }) };
+      return { ok: false, json: async () => ({}), text: async () => '' };
+    };
+  },
+});
+const fail = message => { console.error(message); process.exit(1); };
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+(async () => {
+  await wait(100);
+  const window = dom.window;
+  const document = window.document;
+  const ids = () => [...document.querySelectorAll('.sticky-note')].map(note => note.dataset.stickyId);
+  if (ids().join() !== 'mine') fail('loaded notes: ' + ids());
+  window.addSticky();
+  window.flushStickySave();
+  await wait(50);
+  if (posts.length !== 1 || !posts[0].seen.includes('mine') || posts[0].seen.length !== 2) fail('first save: ' + JSON.stringify(posts));
+  if (!ids().includes('cli') || ids().length !== 3) fail('the note added elsewhere is not shown: ' + ids());
+  document.querySelector('.sticky-note[data-sticky-id="cli"] .sticky-remove').click();
+  window.flushStickySave();
+  await wait(50);
+  const last = posts.at(-1);
+  if (posts.length !== 2 || !last.seen.includes('cli') || last.notes.some(note => note.id === 'cli')) fail('deleting the note does not remove it: ' + JSON.stringify(last));
+  if (ids().includes('cli')) fail('the deleted note came back: ' + ids());
+  if (errors.length) fail(errors.join('\n'));
+  process.exit(0);
+})();
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
+		t.Fatalf("browser sticky merge check failed: %v\n%s", err, output)
+	}
+}

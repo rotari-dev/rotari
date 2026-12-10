@@ -96,6 +96,13 @@ func TestNewBrowserMessageTruncatesTheBody(t *testing.T) {
 	}
 }
 
+func TestNewStickyMessageTruncatesTheBody(t *testing.T) {
+	message := NewStickyMessage("project/demo", strings.Repeat("x", 1200))
+	if got := len([]rune(message.Body)); got != browserBodyLimit || !strings.HasSuffix(message.Body, "...") {
+		t.Fatalf("body has %d characters: %q", got, message.Body[len(message.Body)-10:])
+	}
+}
+
 func TestRecordableKeepsOnlyVocabularyFacts(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	task := 3

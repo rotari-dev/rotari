@@ -377,14 +377,21 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "stickies",
-		Description: "list the sticky notes put on Web UI pages, read-only",
+		Description: "list the sticky notes on Web UI pages, or add one for whoever opens the page next",
 		Flags: []cliFlagSpec{
 			{Name: "config", Description: "config file to use", ValueName: "FILE", CommandLineOnly: true},
 			{Name: "basedir", Description: "state directory", ValueName: "DIR"},
-			{Name: "page", Description: "list only the notes of this Web UI page, such as / or projects/NAME", ValueName: "PAGE", CommandLineOnly: true},
-			{Name: "search", Description: "list only the notes whose text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
-			{Name: "json", Description: "print the pages and notes as JSON"},
+			{Name: "project-name", Description: "with add, put the note on the project's page, project/NAME, when --page is not given", ValueName: "NAME"},
+			{Name: "page", Description: "the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /)", ValueName: "PAGE", CommandLineOnly: true},
+			{Name: "search", Description: "with list, list only the notes whose text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
+			{Name: "json", Description: "with list, print the pages and notes as JSON"},
+			{Name: "notify", Description: "with add, also put the note in the Web inbox as a notification", CommandLineOnly: true},
 		},
+		Subcommands: []cliSubcommandSpec{
+			{Name: "list", Description: "list the notes of every page, or of one page, read-only"},
+			{Name: "add", Description: "put a note with TEXT on a page, after the notes already there"},
+		},
+		Positional: "[TEXT]",
 	},
 	{
 		Name:        "lineage",

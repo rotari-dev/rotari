@@ -1264,6 +1264,11 @@
           "value_name": "DIR"
         },
         {
+          "name": "project-name",
+          "short": "p",
+          "value_name": "NAME"
+        },
+        {
           "name": "page",
           "value_name": "PAGE"
         },
@@ -1273,9 +1278,20 @@
         },
         {
           "name": "json"
+        },
+        {
+          "name": "notify"
         }
       ],
-      "name": "stickies"
+      "name": "stickies",
+      "subcommands": [
+        {
+          "name": "list"
+        },
+        {
+          "name": "add"
+        }
+      ]
     },
     {
       "flags": [

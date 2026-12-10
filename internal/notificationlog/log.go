@@ -12,15 +12,19 @@ package notificationlog
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -50,6 +54,13 @@ type Record struct {
 	RunID         string               `json:"run_id"`
 	RunName       string               `json:"run_name,omitempty"`
 	Events        []notification.Event `json:"events"`
+	StickyMessage *StickyMessage       `json:"sticky_message,omitempty"`
+}
+
+// StickyMessage is an explicit inbox notification accompanying a sticky note.
+type StickyMessage struct {
+	Page string `json:"page"`
+	Text string `json:"text"`
 }
 
 // Cursor is a position in the record order: by creation time, then ID.
@@ -205,6 +216,67 @@ func (log Log) Append(baseDir string, events []notification.Event) error {
 	return nil
 }
 
+// AppendStickyMessage records a user-directed sticky note message independently
+// of run notifications.
+func (log Log) AppendStickyMessage(baseDir, project, page, text string) error {
+	if !filepath.IsAbs(baseDir) {
+		return fmt.Errorf("notification basedir %q is not absolute", baseDir)
+	}
+	if project != "" && !state.IsValidPathElement(project) {
+		return fmt.Errorf("invalid notification project %q", project)
+	}
+	if page == "" || len(page) > 1024 || !utf8.ValidString(page) {
+		return errors.New("sticky message page must be valid UTF-8 of 1 to 1024 bytes")
+	}
+	if strings.TrimSpace(text) == "" || !utf8.ValidString(text) || utf8.RuneCountInString(text) > 4000 {
+		return errors.New("sticky message text must be valid UTF-8 of 1 to 4000 characters")
+	}
+	var rawID [12]byte
+	if _, err := rand.Read(rawID[:]); err != nil {
+		return fmt.Errorf("make sticky message ID: %w", err)
+	}
+	id := "message-" + hex.EncodeToString(rawID[:])
+	record := Record{
+		SchemaVersion: recordSchemaVersion,
+		ID:            id,
+		CreatedAt:     log.now().UTC().Format(timeLayout),
+		BaseDir:       filepath.Clean(baseDir),
+		Project:       project,
+		StickyMessage: &StickyMessage{Page: page, Text: text},
+	}
+	line, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(log.dir, state.DirectoryMode()); err != nil {
+		return err
+	}
+	if err := log.prune(); err != nil {
+		return fmt.Errorf("remove expired notification records: %w", err)
+	}
+	messageDir := filepath.Join(log.dir, "messages")
+	if err := os.MkdirAll(messageDir, state.DirectoryMode()); err != nil {
+		return err
+	}
+	path := filepath.Join(messageDir, id+recordExtension)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, state.FileMode())
+	if err != nil {
+		return err
+	}
+	line = append(line, '\n')
+	written, writeErr := file.Write(line)
+	if writeErr == nil && written != len(line) {
+		writeErr = io.ErrShortWrite
+	}
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			return errors.Join(err, fmt.Errorf("remove incomplete sticky inbox message: %w", removeErr))
+		}
+		return err
+	}
+	return nil
+}
+
 // AppendOnce appends event, of one run under baseDir, unless the run's file
 // already records an event of its kind. Callers of AppendOnce, in this and
 // other processes, take turns, so the event is recorded once. It reports
@@ -270,16 +342,9 @@ func (log Log) expired(modified time.Time) bool {
 
 // prune removes run files past Retention.
 func (log Log) prune() error {
-	entries, err := os.ReadDir(log.dir)
-	if err != nil {
-		return err
-	}
 	var errs []error
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != recordExtension {
-			continue
-		}
-		info, err := entry.Info()
+	for _, directory := range []string{log.dir, filepath.Join(log.dir, "messages")} {
+		entries, err := os.ReadDir(directory)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -287,11 +352,24 @@ func (log Log) prune() error {
 			errs = append(errs, err)
 			continue
 		}
-		if !log.expired(info.ModTime()) {
-			continue
-		}
-		if err := os.Remove(filepath.Join(log.dir, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, err)
+		for _, entry := range entries {
+			if entry.IsDir() || filepath.Ext(entry.Name()) != recordExtension {
+				continue
+			}
+			info, err := entry.Info()
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			if !log.expired(info.ModTime()) {
+				continue
+			}
+			if err := os.Remove(filepath.Join(directory, entry.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+				errs = append(errs, err)
+			}
 		}
 	}
 	return errors.Join(errs...)
@@ -301,35 +379,41 @@ func (log Log) prune() error {
 // read is left out and described in problems; an incomplete last line, a
 // record still being written, is not a problem.
 func (log Log) Records() (records []Record, problems []string, err error) {
-	entries, err := os.ReadDir(log.dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	seen := make(map[string]bool, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != recordExtension {
-			continue
-		}
-		info, err := entry.Info()
+	seen := make(map[string]bool)
+	for _, directory := range []string{log.dir, filepath.Join(log.dir, "messages")} {
+		entries, err := os.ReadDir(directory)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return nil, nil, err
 		}
-		if log.expired(info.ModTime()) {
-			continue
+		for _, entry := range entries {
+			if entry.IsDir() || filepath.Ext(entry.Name()) != recordExtension {
+				continue
+			}
+			info, err := entry.Info()
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			if log.expired(info.ModTime()) {
+				continue
+			}
+			name, err := filepath.Rel(log.dir, filepath.Join(directory, entry.Name()))
+			if err != nil {
+				return nil, nil, err
+			}
+			seen[name] = true
+			file, err := log.readFile(name, info)
+			if err != nil {
+				return nil, nil, err
+			}
+			records = append(records, file.records...)
+			problems = append(problems, file.problems...)
 		}
-		seen[entry.Name()] = true
-		file, err := log.readFile(entry.Name(), info)
-		if err != nil {
-			return nil, nil, err
-		}
-		records = append(records, file.records...)
-		problems = append(problems, file.problems...)
 	}
 	log.cache.mu.Lock()
 	for name := range log.cache.files {
@@ -364,7 +448,7 @@ func (log Log) readFile(name string, info os.FileInfo) (cachedFile, error) {
 		return cachedFile{}, err
 	}
 	parsed := cachedFile{size: info.Size(), modified: info.ModTime()}
-	runID := strings.TrimSuffix(name, recordExtension)
+	runID := strings.TrimSuffix(filepath.Base(name), recordExtension)
 	lines := bytes.Split(data, []byte("\n"))
 	// The last element follows the last newline: empty, or a record still
 	// being written.
@@ -389,16 +473,31 @@ func (log Log) readFile(name string, info os.FileInfo) (cachedFile, error) {
 	return parsed, nil
 }
 
-func (record Record) problem(runID string) string {
+func (record Record) problem(fileID string) string {
 	switch {
 	case record.SchemaVersion != recordSchemaVersion:
 		return fmt.Sprintf("unsupported schema version %d", record.SchemaVersion)
-	case record.RunID != runID:
-		return fmt.Sprintf("record of run %q in the file of run %q", record.RunID, runID)
 	case !record.Cursor().Valid() || record.Cursor() == (Cursor{}):
 		return "invalid record position"
-	case !filepath.IsAbs(record.BaseDir) || !state.IsValidPathElement(record.Project):
+	case !filepath.IsAbs(record.BaseDir):
 		return "invalid record location"
+	case record.StickyMessage != nil:
+		if record.ID != fileID || record.RunID != "" || len(record.Events) != 0 {
+			return "invalid sticky message record"
+		}
+		if record.Project != "" && !state.IsValidPathElement(record.Project) {
+			return "invalid sticky message project"
+		}
+		if record.StickyMessage.Page == "" || len(record.StickyMessage.Page) > 1024 || !utf8.ValidString(record.StickyMessage.Page) {
+			return "invalid sticky message page"
+		}
+		if strings.TrimSpace(record.StickyMessage.Text) == "" || !utf8.ValidString(record.StickyMessage.Text) || utf8.RuneCountInString(record.StickyMessage.Text) > 4000 {
+			return "invalid sticky message text"
+		}
+	case record.RunID != fileID:
+		return fmt.Sprintf("record of run %q in the file of run %q", record.RunID, fileID)
+	case !state.IsValidPathElement(record.Project):
+		return "invalid record project"
 	}
 	return ""
 }

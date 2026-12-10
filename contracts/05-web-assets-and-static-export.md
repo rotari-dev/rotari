@@ -1886,12 +1886,33 @@ static export has none of them. In the sidebar of both pages, the link of a page
 of its first note, with that note's first characters (and how many more there are) as its title, and the link of each
 parent page of such a page, as a project of a run, carries a faint dot; the marks follow every drawing of the sidebar and
 only links into the basedir the page belongs to get them.
-`rotari stickies` prints each page with its notes and their creation times (or `No sticky notes found.`), `--page` limits it to one page, `--search TEXT` keeps only the notes matching `TEXT` as the API's `q` does (combined with
-`--page` it searches that page; an empty `TEXT` is an error), and `--json` prints `{"basedir", "pages": [{"page", "notes"}]}`; it only reads. Implemented in `internal/stickies`, the
+`rotari stickies list` prints each page with its notes and their creation times (or `No sticky notes found.`), `--page` limits it to one page, `--search TEXT` keeps only the notes matching `TEXT` as the API's `q` does (combined with
+`--page` it searches that page; an empty `TEXT` is an error), and `--json` prints `{"basedir", "pages": [{"page", "notes"}]}`; it only reads, and `rotari stickies add` (WEB-68) puts a note. `rotari stickies` without `list` or `add` prints its usage and exits 1. Implemented in `internal/stickies`, the
 handler in `internal/webui/webui.go`, `web_app_stickies.js`, and `cmd/rotari/stickies.go`; covered by
 [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go) (`TestWebStickiesAreSearchable` for search) and the unit tests in
 [internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go) and
 [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
+
+**WEB-68** `rotari stickies add [-p NAME] [--page PAGE] TEXT` puts a note on a Web UI page from the command line, so an agent or a
+script can leave a word for whoever opens that page next; `rotari stickies list` (WEB-62) reads them. `PAGE` is a page key as
+in WEB-62. Without `--page` it is `project/NAME` when a project name is given by `-p`, `ROTARI_PROJECT_NAME`, or a
+config (an invalid name is an error; the basedir's only project is not guessed), and `/` otherwise; for example `project/NAME` or `project/NAME/run/RUN_ID`. More than one word after the options
+are joined with spaces. The note goes after the page's notes under `stickies.lock`, so no note on the page is lost, with
+an ID of its own, the colour after the previous note's, a position offset from the previous note, and the current time
+as `created_at`; it prints `Put sticky note ID on page PAGE.` An empty or blank `TEXT`, a missing `TEXT`, an empty
+`PAGE`, a `list` option (`--search`, `--json`), `-p` with `list`, and a page already holding 100 notes are errors (exit 1), and nothing is saved. Because a note can be put on a
+page a browser already shows, `POST /api/stickies` takes `seen`, the IDs of the notes the browser has seen on the page:
+it saves `notes`, then keeps after them every stored note whose ID is neither in `seen` nor in `notes`, and answers with
+`{"page", "notes"}` as saved, so a note left out but seen is removed and a note not yet seen is kept. A save without
+`seen` replaces the page's notes as before. The Web UI sends `seen` with every save (the notes it loaded, made, or was
+answered with), and shows the notes it is answered with that it had not seen. A note put while the page is open appears
+there at the next save or when the page is opened again. Implemented in `stickies.Add` and `stickies.SaveSeen`
+(`internal/stickies`), the handler in `internal/webui/webui.go`, `web_app_stickies.js`, and `cmdSticky` in
+`cmd/rotari/stickies.go`; covered by [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go)
+(`TestCLIStickyIsKeptByWebSaves`) and the unit tests in [internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go)
+and [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
+
+**WEB-69** `rotari stickies add --notify` adds the sticky note first, then records a separate inbox message with its page and text, rendered to at most 1000 characters. It appears in the live Web inbox and `rotari notifications`, unread according to the same per-basedir cursor and retained for 10 days; the Web inbox still shows at most its latest 50 entries. The entry is not a run, does not invent a run ID, and is never sent to the Webhook; desktop display follows the browser's existing notification toggle and permission. `-p NAME` associates it with that project for CLI filtering; without a project name it is basedir-level. If recording the message fails after the sticky was saved, the command exits 1 and says the note remains saved. Implemented in `notificationlog.Log.AppendStickyMessage`, `notificationlog.Entries`, and `cmdStickiesAdd`; covered by `TestCLIStickyNotifyAddsUnreadInboxEntry` and `TestCLIStickyNotifyReportsPartialSuccess` in [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go).
 
 **WEB-63** With `rotari web --allow-terminal`, the **Recent directories** and **Commands** dropdowns of a project's
 or a basedir's own shell have two pulldowns under the filter: one of the state directories (basedirs) the server knows

@@ -1992,7 +1992,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "RUN_ID|ATTEMPT_ID TEXT",
         },
         {
-            "description": "list the sticky notes put on Web UI pages, read-only",
+            "description": "list the sticky notes on Web UI pages, or add one for "
+            "whoever opens the page next",
             "flags": [
                 {
                     "command_line_only": True,
@@ -2008,26 +2009,56 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DIR",
                 },
                 {
+                    "description": "with add, put the note on the project's "
+                    "page, project/NAME, when --page is not given",
+                    "environment": "ROTARI_PROJECT_NAME",
+                    "name": "project-name",
+                    "short": "p",
+                    "value_name": "NAME",
+                },
+                {
                     "command_line_only": True,
-                    "description": "list only the notes of this Web UI page, "
-                    "such as / or projects/NAME",
+                    "description": "the Web UI page, such as /, project/NAME, or "
+                    "project/NAME/run/RUN_ID: with list, list "
+                    "only its notes; with add, put the note on it "
+                    "(without it, the project's page when a "
+                    "project name is given, or else /)",
                     "name": "page",
                     "value_name": "PAGE",
                 },
                 {
                     "command_line_only": True,
-                    "description": "list only the notes whose text contains "
-                    "every word of TEXT, ignoring case",
+                    "description": "with list, list only the notes whose text "
+                    "contains every word of TEXT, ignoring case",
                     "name": "search",
                     "value_name": "TEXT",
                 },
                 {
-                    "description": "print the pages and notes as JSON",
+                    "description": "with list, print the pages and notes as JSON",
                     "environment": "ROTARI_STICKIES_JSON",
                     "name": "json",
                 },
+                {
+                    "command_line_only": True,
+                    "description": "with add, also put the note in the Web inbox as a "
+                    "notification",
+                    "name": "notify",
+                },
             ],
             "name": "stickies",
+            "positional": "[TEXT]",
+            "subcommands": [
+                {
+                    "description": "list the notes of every page, or of "
+                    "one page, read-only",
+                    "name": "list",
+                },
+                {
+                    "description": "put a note with TEXT on a page, after "
+                    "the notes already there",
+                    "name": "add",
+                },
+            ],
         },
         {
             "description": "list runs, summarize one run, or compare two runs",

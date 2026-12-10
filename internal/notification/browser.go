@@ -118,6 +118,16 @@ func NewBrowserMessage(events []Event, settings ChannelSettings) (BrowserMessage
 	return BrowserMessage{Title: title, Body: string(body), Link: link}, true
 }
 
+// NewStickyMessage renders a sticky note that was explicitly sent to the inbox.
+func NewStickyMessage(page, text string) BrowserMessage {
+	body := "Page: " + page + "\n\n" + text
+	runes := []rune(body)
+	if len(runes) > browserBodyLimit {
+		runes = append(runes[:browserBodyLimit-3], []rune("...")...)
+	}
+	return BrowserMessage{Title: "rotari: new sticky note", Body: string(runes)}
+}
+
 // browserLines writes event's selected fields as "field name: value" lines.
 // A run's status is its outcome, as in the title, and a command is one line
 // of space-separated arguments.
