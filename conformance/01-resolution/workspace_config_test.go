@@ -70,32 +70,111 @@ func TestWorkspaceInitAndCWDOnlyDiscovery(t *testing.T) {
 	}
 }
 
+// TestWorkspaceInitDefaultTemplate runs init in a directory named my-repo,
+// whose name is the project init writes when it is not given one.
 func TestWorkspaceInitDefaultTemplate(t *testing.T) {
 	covers(t, "RES-24")
-	for _, args := range [][]string{nil, {"local-state"}} {
+	for _, args := range [][]string{nil, {"local-state"}, {"local-state", "sweep"}} {
 		t.Run(strings.Join(args, "_"), func(t *testing.T) {
 			e := support.NewEnv(t).Without("ROTARI_BASEDIR")
-			e.MustRotari(append([]string{"init"}, args...)...)
-			data, err := os.ReadFile(filepath.Join(e.Root, ".rotari.toml"))
+			dir := filepath.Join(e.Root, "my-repo")
+			if err := os.Mkdir(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			base, project := ".rotari-state", "my-repo"
+			if len(args) > 0 {
+				base = args[0]
+			}
+			if len(args) > 1 {
+				project = args[1]
+			}
+			out := e.In(dir).MustRotari(append([]string{"init"}, args...)...).Stdout
+			if !strings.Contains(out, `basedir "`+base+`", project "`+project+`"`) {
+				t.Errorf("init does not say what it wrote:\n%s", out)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, ".rotari.toml"))
 			if err != nil {
 				t.Fatal(err)
 			}
 			content := string(data)
-			if !strings.Contains(content, "project-name = \"default\"") || !strings.Contains(content, "# retry = \"\"") {
-				t.Fatalf("missing default project or commented options: %s", content)
-			}
-			base := ".rotari-state"
-			if len(args) > 0 {
-				base = args[0]
+			if !strings.Contains(content, "project-name = \""+project+"\"") || !strings.Contains(content, "# retry = \"\"") {
+				t.Fatalf("missing project %q or commented options: %s", project, content)
 			}
 			if !strings.Contains(content, "basedir = \""+base+"\"") {
 				t.Fatalf("missing basedir %q: %s", base, content)
 			}
-			e.MustRotari("add", "true")
-			if !projectCreated(filepath.Join(e.Root, base), "default") {
+			e.In(dir).MustRotari("add", "true")
+			if !projectCreated(filepath.Join(dir, base), project) {
 				t.Fatal("init defaults did not select the expected project")
 			}
 		})
+	}
+	t.Run("directory name that cannot name a project", func(t *testing.T) {
+		e := support.NewEnv(t).Without("ROTARI_BASEDIR")
+		dir := filepath.Join(e.Root, "latest")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if result := e.In(dir).Rotari("init"); result.Code == 0 || !strings.Contains(result.Stderr, `"latest" is reserved`) || !strings.Contains(result.Stderr, "rotari init .rotari-state PROJECT") {
+			t.Fatalf("init in a directory named latest: %s", result)
+		}
+		if _, err := os.Lstat(filepath.Join(dir, ".rotari.toml")); !os.IsNotExist(err) {
+			t.Fatalf("init wrote a workspace it refused: %v", err)
+		}
+	})
+}
+
+// TestCreatingAnUnconfiguredProjectWarns adds and imports jobs in a
+// workspace whose project is my-repo. Only add or import that creates a
+// project other than my-repo, named by --project-name, ROTARI_PROJECT_NAME,
+// or import's PROJECT argument, warns, and it still writes the jobs.
+func TestCreatingAnUnconfiguredProjectWarns(t *testing.T) {
+	covers(t, "RES-33")
+	e := support.NewEnv(t).Without("ROTARI_BASEDIR")
+	dir := filepath.Join(e.Root, "my-repo")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	in := e.In(dir)
+	in.MustRotari("init")
+	manifest := filepath.Join(dir, "jobs.yaml")
+	writeWorkspaceFixture(t, manifest, "version: 1\njobs:\n  - command: [\"true\"]\n")
+	for _, test := range []struct {
+		name string
+		env  *support.Env
+		args []string
+		warn string
+	}{
+		{"configured project", in, []string{"add", "--", "true"}, ""},
+		{"configured project named", in, []string{"add", "-p", "my-repo", "--", "true"}, ""},
+		{"new project", in, []string{"add", "-p", "other", "--", "true"}, `add created the new project "other"`},
+		{"existing project", in, []string{"add", "-p", "other", "--", "false"}, ""},
+		{"previewed project", in, []string{"add", "--dry-run", "-p", "third", "--", "true"}, `add would create the new project "third"`},
+		{"project from the environment", in.WithVar("ROTARI_PROJECT_NAME", "fourth"), []string{"add", "--", "true"}, `named by ROTARI_PROJECT_NAME`},
+		{"configured project imported", in, []string{"import", "--overwrite", manifest}, ""},
+		{"project imported by argument", in, []string{"import", manifest, "fifth"}, `import created the new project "fifth" in state directory`},
+		{"project imported by option", in, []string{"import", "--dry-run", "-p", "sixth", manifest}, `import would create the new project "sixth"`},
+		{"existing project imported", in, []string{"import", "--overwrite", manifest, "fifth"}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			result := test.env.MustRotari(test.args...)
+			if test.warn == "" {
+				if strings.Contains(result.Stderr, "new project") {
+					t.Errorf("%v warned:\n%s", test.args, result.Stderr)
+				}
+				return
+			}
+			for _, want := range []string{test.warn, `the configured project is "my-repo"`, filepath.Join(dir, ".rotari.toml")} {
+				if !strings.Contains(result.Stderr, want) {
+					t.Errorf("%v stderr lacks %q:\n%s", test.args, want, result.Stderr)
+				}
+			}
+		})
+	}
+	for _, project := range []string{"other", "fifth"} {
+		if !projectCreated(filepath.Join(dir, ".rotari-state"), project) {
+			t.Errorf("the project %q that was warned about was not created", project)
+		}
 	}
 }
 

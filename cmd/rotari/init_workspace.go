@@ -30,17 +30,23 @@ func cmdInit(args []string) int {
 		printError("init basedir must be a non-empty relative path")
 		return 1
 	}
-	name := "default"
+	var name string
 	if len(fs.Args()) == 2 {
 		name = fs.Args()[1]
-	}
-	if !state.IsValidPathElement(name) {
-		printErrorf("invalid project name %q", name)
-		return 1
-	}
-	if err := model.ValidateReservedName("project", name); err != nil {
-		printError(err.Error())
-		return 1
+		if !state.IsValidPathElement(name) {
+			printErrorf("invalid project name %q", name)
+			return 1
+		}
+		if err := model.ValidateReservedName("project", name); err != nil {
+			printError(err.Error())
+			return 1
+		}
+	} else {
+		var err error
+		if name, err = directoryProjectName(); err != nil {
+			printErrorf("%v; name the project: rotari init %s PROJECT", err, base)
+			return 1
+		}
 	}
 	data, err := configTemplateWithDefaults("toml", map[string]any{"basedir": base, "project-name": name}, "workspace")
 	if err != nil {
@@ -76,6 +82,25 @@ func cmdInit(args []string) int {
 		}
 		return 1
 	}
-	fmt.Println("Created " + config.WorkspaceFile)
+	fmt.Printf("Created %s: basedir %q, project %q\n", config.WorkspaceFile, base, name)
+	fmt.Println("Commands run from this directory use them without --basedir or --project-name.")
 	return 0
+}
+
+// directoryProjectName names the project of a workspace that init is not
+// given one for: the current directory's name, as an agent or a person
+// would call the repository.
+func directoryProjectName() (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", err
+	}
+	name := filepath.Base(cwd)
+	if !state.IsValidPathElement(name) {
+		return "", fmt.Errorf("the current directory's name %q cannot name a project", name)
+	}
+	if err := model.ValidateReservedName("project", name); err != nil {
+		return "", fmt.Errorf("the current directory's name cannot name a project: %w", err)
+	}
+	return name, nil
 }

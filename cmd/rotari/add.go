@@ -100,7 +100,8 @@ func cmdAdd(args []string) int {
 		printError(err)
 		return 1
 	}
-	if !resolve.ProjectExists(baseDir, queueName) {
+	newProject := !resolve.ProjectExists(baseDir, queueName)
+	if newProject {
 		if err := model.ValidateReservedName("project", queueName); err != nil {
 			printError(err)
 			return 1
@@ -182,8 +183,45 @@ func cmdAdd(args []string) int {
 		printError(err)
 		return 1
 	}
+	if newProject {
+		warnOfUnconfiguredProject("add", explicitProjectNameSource(fs), baseDir, queueName, *guard.dryRun)
+	}
 	guard.printResult(message, *quiet)
 	return 0
+}
+
+// explicitProjectNameSource names the option that gave the project name, or
+// returns "" when the name came from a config file or the state directory.
+func explicitProjectNameSource(fs *flag.FlagSet) string {
+	if !cliLocationExplicit["project-name"] {
+		return ""
+	}
+	if cliOptionSet(fs, "project-name") {
+		return "--project-name"
+	}
+	return envProjectName
+}
+
+// warnOfUnconfiguredProject warns that command created, or with dryRun
+// would create, projectName, named by given (see explicitProjectNameSource),
+// while a config file sets another project-name, as when the name was
+// guessed or mistyped: commands without a project name would not see its
+// jobs. A project named by config, or with no configured project-name, is
+// not warned of.
+func warnOfUnconfiguredProject(command, given, baseDir, projectName string, dryRun bool) {
+	if given == "" {
+		return
+	}
+	setting := configSettingIn(cliConfigLayers, cliConfigCommand, "project-name")
+	configured, ok := setting.value.(string)
+	if !setting.found || !ok || configured == projectName {
+		return
+	}
+	created := "created"
+	if dryRun {
+		created = "would create"
+	}
+	printWarningf("warning: %s %s the new project %q in state directory %q, named by %s; the configured project is %q (project-name in %s), which commands use without --project-name or %s. Check that you meant a new project", command, created, projectName, baseDir, given, configured, setting.where(), envProjectName)
 }
 
 func validateOutputPaths(outputPaths, errorPaths []string) error {

@@ -381,11 +381,32 @@ defaults explicit conflicting selectors.
 **RES-24** `rotari init [BASEDIR [PROJECT]]` atomically creates cwd
 `.rotari.toml` using the same workspace TOML template as `rotari config`, with
 only `basedir` and `project-name` values filled in; other option assignments
-remain commented out. Omitted arguments default to `.rotari-state` and
-`default`, respectively. Basedir must be non-empty
+remain commented out. Omitted arguments default to `.rotari-state` and the
+current directory's name, respectively, so a repository's project is named
+as people and agents call the repository; when that name cannot name a
+project (`latest`, or the root directory), init fails, says why, and asks
+for PROJECT instead of choosing another name. Basedir must be non-empty
 and relative; project must be a safe, non-reserved path element. Init writes
 only active location defaults, creates no basedir/project/queue/registry, and refuses
 to replace any existing workspace file or symlink, preserving its settings.
+It prints the basedir and project it wrote.
+
+**RES-33** `add` or `import` that creates a project named by
+`--project-name`, `ROTARI_PROJECT_NAME`, or import's PROJECT argument warns
+on stderr when a config file sets a different `project-name`, naming the new
+project and its state directory, the configured project, and the file that
+configures it: commands without a project name would not see the new
+project's jobs, so a guessed or mistyped name is caught where it is made.
+`--dry-run` warns that it would create the project. The jobs are still
+written, since naming a new project is how a second project is created.
+Writing to an existing project, to the configured one, or with no configured
+project-name does not warn; nor does `copy --to-project`, whose purpose is
+another project. Most other commands given a project that does not exist
+fail and list the state directory's projects; `check` reports it empty. The
+check is `warnOfUnconfiguredProject` in
+[cmd/rotari/add.go](../cmd/rotari/add.go), called by `add` and by `import`
+in [cmd/rotari/import.go](../cmd/rotari/import.go), with conformance in
+[conformance/01-resolution/workspace_config_test.go](../conformance/01-resolution/workspace_config_test.go).
 
 **RES-25** Every new run saves canonical merged file values as
 `configs/config.toml`, captured by the client and passed to the supervisor

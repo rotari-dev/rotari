@@ -19,6 +19,7 @@ state went.
 
 `rotari init [BASEDIR [PROJECT]]` writes cwd `.rotari.toml` only; it does not
 create state or overwrite existing settings. BASEDIR must be relative.
+PROJECT defaults to the current directory's name; `init` prints both.
 Workspace files are not inherited from parents. Ordinary command config merges
 global → workspace → basedir → project, while `--config FILE` replaces that
 discovery. CLI/environment overrides win, but runs snapshot only merged file
@@ -26,7 +27,8 @@ values. Notifications select one project/basedir/global file without merging.
 
 ## Rules
 
-- Start runs with `rotari run --async`, then block on `rotari wait PROJECT`.
+- Start runs with `rotari run --async`, then block on `rotari wait PROJECT`,
+  where PROJECT is the name `init` printed or `rotari show` reports.
   Name the project or run: like a shell's `wait`, `rotari wait` without one
   follows only runs started from the same shell, and each tool call usually
   runs in a new shell. To
@@ -80,8 +82,12 @@ values. Notifications select one project/basedir/global file without merging.
 - Do not rely on prompts. `copy` into a non-empty queue needs `--append` or
   `--overwrite`. `run --run-id` and `retry --run-id` start from the saved
   run's snapshot and leave the next queue untouched.
-- Pass `--project-name/-p` (or set `ROTARI_PROJECT_NAME`) so each command
-  targets the intended project. A project in another state directory is
+- In a workspace, commands use its `.rotari.toml` project, so omit
+  `--project-name/-p`; `rotari show` prints the Base directory, Project, and
+  Config it resolved. Pass `-p` (or `ROTARI_PROJECT_NAME`) only for another
+  project or outside a workspace: `add -p NAME` and `import FILE NAME`
+  create a missing project, and warn when a config names a different one,
+  which commands without `-p` keep using. A project in another state directory is
   named in the error, with how to select it. Use `rotari projects` to list
   projects, `rotari basedirs` to find state directories, and `rotari runs`
   to list run history; `rotari show` inspects the selected project, run, job,
@@ -104,6 +110,9 @@ values. Notifications select one project/basedir/global file without merging.
   `add --matrix LR=0.1,0.01 -- sh -c 'python train.py --lr "$LR"'`.
 
 ## Typical loop
+
+Outside a workspace, or for a project other than the workspace's, name the
+project as below; in a workspace whose project is `sweep`, drop `-p sweep`.
 
 ```sh
 rotari add -p sweep --job-name train --matrix LR=0.1,0.01 -- python train.py

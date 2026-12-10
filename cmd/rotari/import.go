@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/workflow"
 	"github.com/rotari-dev/rotari/internal/workflowstate"
@@ -84,6 +85,7 @@ func cmdImport(args []string) int {
 		printError(err)
 		return 1
 	}
+	newProject := !resolve.ProjectExists(baseDir, resolvedProject)
 	plan, err := workflowstate.Import{
 		Store: jsonStore(), BaseDir: baseDir, Project: resolvedProject, Manifest: manifest,
 		Overwrite: *overwrite, Guard: guard.guard(), NewJobID: makeJobID,
@@ -93,6 +95,13 @@ func cmdImport(args []string) int {
 	if err != nil {
 		printError(err)
 		return 1
+	}
+	if newProject {
+		given := explicitProjectNameSource(fs)
+		if len(positional) == 1 {
+			given = "the PROJECT argument"
+		}
+		warnOfUnconfiguredProject("import", given, baseDir, resolvedProject, *guard.dryRun)
 	}
 	if err := writeImportPlan(plan, *jsonOutput); err != nil {
 		printErrorf("failed to encode import plan: %v", err)

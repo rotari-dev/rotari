@@ -125,8 +125,20 @@ project-name = "sweep"
 ```
 
 Both arguments are optional: `BASEDIR` defaults to `.rotari-state` and
-`PROJECT` to `default`. The basedir must be a relative path; the project must
-be a single safe name (not `.` or `..`, and containing no `/` or `\\`).
+`PROJECT` to the current directory's name, so `rotari init` in a repository
+named `experiment-a` names its project `experiment-a`. The basedir must be a
+relative path; the project must be a single safe name (not `.`, `..`, or
+`latest`, and containing no `/` or `\\`). When the directory's name cannot
+be a project name, `init` fails and asks for `PROJECT` rather than choosing
+another name. `init` prints the basedir and project it wrote.
+
+Because commands use the workspace's project, pass `--project-name` only to
+reach another project. `add --project-name NAME` and `import FILE NAME`
+create `NAME` if it does not exist; when a config file names a different
+project, they warn that they created a project commands without
+`--project-name` will not use, which catches a mistyped or guessed name.
+Most other commands given a project that does not exist fail and list the
+projects in the state directory.
 
 With the example above, job definitions, run history, and captured stdout and
 stderr logs live under `experiment-a/.rotari-state`. Initializing another

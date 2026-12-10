@@ -93,19 +93,22 @@ To use the same location defaults with any of the three approaches above, run
 `rotari init` from this directory:
 
 ```sh
-# Use the default basedir (.rotari-state) and the default project ("default")
+# Use the default basedir (.rotari-state); the project is named after this
+# directory
 rotari init
 
-# Set a basedir explicitly and the default project ("default")
+# Set a basedir explicitly; the project is still named after this directory
 # rotari init .rotari-state
 
-# Set both the basedir and the default project.
+# Set both the basedir and the project.
 # rotari init .rotari-state sweep
 ```
 
-This writes `.rotari.toml`; the state directory and project are created when
-you add jobs. Defaults apply only in this directory, and CLI options or
-environment variables override them. See [Workspace defaults](CONFIGURATION.md#workspace-defaults-and-initialization)
+This writes `.rotari.toml` and prints the basedir and project it chose; the
+state directory and project are created when you add jobs. Commands run from
+this directory use that project, so they need no `--project-name`. Defaults
+apply only in this directory, and CLI options or environment variables
+override them. See [Workspace defaults](CONFIGURATION.md#workspace-defaults-and-initialization)
 for details.
 
 ## Quick start: Shell

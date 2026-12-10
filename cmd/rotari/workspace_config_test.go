@@ -47,7 +47,7 @@ func TestWorkspaceInit(t *testing.T) {
 			if loaded.Values["basedir"] != base {
 				t.Fatalf("values = %#v", loaded.Values)
 			}
-			project := "default"
+			project := filepath.Base(dir)
 			if len(args) == 2 {
 				project = args[1]
 			}
