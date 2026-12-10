@@ -94,3 +94,35 @@ func formatStickyTime(value string) string {
 	}
 	return created.Local().Format("2006-01-02 15:04")
 }
+
+// cmdSticky puts a sticky note on a Web UI page, as `+ New sticky` in the Web
+// UI does, without replacing the notes already there.
+func cmdSticky(args []string) int {
+	fs := flag.NewFlagSet("sticky", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	basedir := cliString(fs, "basedir", "")
+	page := cliString(fs, "page", "/")
+	if err := cliParse(fs, args); err != nil {
+		return 1
+	}
+	if fs.NArg() == 0 {
+		printError("usage: " + cliUsage("sticky"))
+		return 1
+	}
+	if *page == "" {
+		printError("--page must not be empty; the home page is /")
+		return 1
+	}
+	baseDir, _, err := state.ResolveBaseDir(*basedir)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	note, err := stickies.Add(baseDir, *page, strings.Join(fs.Args(), " "))
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	fmt.Printf("Put sticky note %s on page %s.\n", note.ID, *page)
+	return 0
+}

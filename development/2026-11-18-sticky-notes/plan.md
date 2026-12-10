@@ -97,3 +97,7 @@ Implemented as planned (WEB-62). Not validated here: the Web UI script and
 `npm run typecheck`, since the sandbox's Node 12 cannot run TypeScript or
 jsdom; run `scripts/check.sh` and the browser tests where a current Node is
 available.
+
+Writing a sticky from the CLI (`rotari sticky`, WEB-68) and keeping notes a
+browser has not seen when it saves are planned in
+[Put a sticky note from the CLI](../2026-12-11-cli-sticky/plan.md).

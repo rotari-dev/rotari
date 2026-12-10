@@ -6,12 +6,19 @@ const stickySaveDelayMs = 600;
 let stickyPage = "";
 /** @type {{id: string, text: string, color: string, x: number, y: number}[]} */
 let stickyNotes = [];
+// The IDs of the notes this browser has seen on stickyPage. A save sends them
+// so the server keeps the notes put on the page since (by `rotari sticky` or
+// another browser) rather than dropping them.
+/** @type {Set<string>} */
+let stickySeen = new Set();
 let stickySaveTimer = 0;
 let stickyDragging = false;
 /** @type {Map<string, {text: string, color: string}[]>} */
 let stickyPages = new Map();
 function setStickyPages(entries) {
-  stickyPages = new Map(entries.map((entry) => [entry.page, entry.notes || []]));
+  stickyPages = new Map(
+    entries.map((entry) => [entry.page, entry.notes || []]),
+  );
   markSidebarStickies();
 }
 function setStickyPageNotes(page, notes) {
@@ -117,19 +124,34 @@ function stickyErrorOn(id, message) {
   element.classList.toggle("sticky-error", message !== "");
   element.title = message;
 }
-async function saveStickies(page, notes) {
+async function saveStickies(page, notes, seen) {
   try {
+    const sentSeen = new Set([...seen, ...notes.map((note) => note.id)]);
     const response = await fetch("/api/stickies", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ page, notes }),
+      body: JSON.stringify({ page, notes, seen: [...sentSeen] }),
     });
     const text = await response.text();
     const message = response.ok ? "" : "Not saved: " + text.trim();
     if (page === stickyPage)
       for (const note of notes) stickyErrorOn(note.id, message);
-    if (!message) setStickyPageNotes(page, notes);
-    return message;
+    if (message) return message;
+    const saved = JSON.parse(text).notes || [];
+    setStickyPageNotes(page, saved);
+    if (page === stickyPage) {
+      const arrived = saved.filter(
+        (note) =>
+          !sentSeen.has(note.id) &&
+          !stickyNotes.some((item) => item.id === note.id),
+      );
+      for (const note of arrived) {
+        stickyNotes.push(note);
+        stickySeen.add(note.id);
+      }
+      if (arrived.length) renderStickies();
+    }
+    return "";
   } catch (error) {
     const message = "Not saved: " + error;
     if (page === stickyPage)
@@ -141,7 +163,11 @@ function flushStickySave() {
   if (!stickySaveTimer) return;
   clearTimeout(stickySaveTimer);
   stickySaveTimer = 0;
-  saveStickies(stickyPage, stickyNotes.map((note) => ({ ...note })));
+  saveStickies(
+    stickyPage,
+    stickyNotes.map((note) => ({ ...note })),
+    stickySeen,
+  );
 }
 function scheduleStickySave() {
   clearTimeout(stickySaveTimer);
@@ -171,7 +197,9 @@ function renderStickies() {
     color.setAttribute("aria-label", "Change sticky note color");
     color.addEventListener("click", () => {
       note.color =
-        stickyColors[(stickyColors.indexOf(note.color) + 1) % stickyColors.length];
+        stickyColors[
+          (stickyColors.indexOf(note.color) + 1) % stickyColors.length
+        ];
       element.className = "sticky-note sticky-" + note.color;
       scheduleStickySave();
     });
@@ -281,18 +309,24 @@ async function loadStickies() {
   flushStickySave();
   stickyPage = page;
   stickyNotes = [];
+  stickySeen = new Set();
   renderStickies();
-  const data = await fetchWebJSON("/api/stickies?page=" + encodeURIComponent(page));
+  const data = await fetchWebJSON(
+    "/api/stickies?page=" + encodeURIComponent(page),
+  );
   if (page !== stickyPage || !data) return;
   stickyNotes = data.notes || [];
+  stickySeen = new Set(stickyNotes.map((note) => note.id));
   setStickyPageNotes(page, stickyNotes);
   renderStickies();
 }
 function addSticky() {
   setStickiesHidden(false);
   const offset = (stickyNotes.length % 8) * 24;
+  const id = newStickyID();
+  stickySeen.add(id);
   stickyNotes.push({
-    id: newStickyID(),
+    id,
     text: "",
     color: stickyColors[stickyNotes.length % stickyColors.length],
     width: 0,
@@ -407,9 +441,11 @@ async function deleteStickyFromList(page, id) {
       "/api/stickies?page=" + encodeURIComponent(page),
     );
     if (!data) return;
+    const notes = data.notes || [];
     const message = await saveStickies(
       page,
-      (data.notes || []).filter((item) => item.id !== id),
+      notes.filter((item) => item.id !== id),
+      notes.map((item) => item.id),
     );
     if (message) {
       alert(message);
@@ -448,7 +484,9 @@ if (typeof rewriteStaticLinks !== "function") {
   document.addEventListener("click", (event) => {
     // The path is taken when the click is dispatched, so it still names the
     // menu after the click removed the row that was clicked.
-    if (!event.composedPath().includes(document.getElementById("stickies-menu")))
+    if (
+      !event.composedPath().includes(document.getElementById("stickies-menu"))
+    )
       setStickiesMenuOpen(false);
   });
   document.addEventListener("keydown", (event) => {

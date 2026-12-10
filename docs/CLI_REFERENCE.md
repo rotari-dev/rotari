@@ -506,9 +506,21 @@ list the sticky notes put on Web UI pages, read-only
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
-| `--page` | `PAGE` | `CLI only` | list only the notes of this Web UI page, such as / or projects/NAME |
+| `--page` | `PAGE` | `CLI only` | list only the notes of this Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID |
 | `--search` | `TEXT` | `CLI only` | list only the notes whose text contains every word of TEXT, ignoring case |
 | `--json` | `` | `ROTARI_STICKIES_JSON` | print the pages and notes as JSON |
+
+### `rotari sticky`
+
+put a sticky note on a Web UI page, for whoever opens it next
+
+Usage: `rotari sticky TEXT`
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--config` | `FILE` | `CLI only` | config file to use |
+| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
+| `--page` | `PAGE` | `CLI only` | the Web UI page to put the note on, such as /, project/NAME, or project/NAME/run/RUN_ID |
 
 ### `rotari lineage`
 

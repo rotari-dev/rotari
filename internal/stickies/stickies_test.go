@@ -1,6 +1,7 @@
 package stickies
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -95,5 +96,78 @@ func TestSearchMatchesEveryWordIgnoringCase(t *testing.T) {
 	}
 	if _, err := Search(pages, " \t"); err == nil {
 		t.Fatal("a query without words was accepted")
+	}
+}
+
+// Add puts a note after the page's notes, each with its own ID and the next
+// colour, and refuses a note without text or beyond a page's limit.
+func TestAddKeepsThePageNotesAndRefusesEmptyText(t *testing.T) {
+	dir := t.TempDir()
+	if err := Save(dir, "p", []Note{{ID: "mine", Text: "kept", Color: "blue", X: 5, Y: 6}}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := Add(dir, "p", "from an agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Add(dir, "p", "and another")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(dir, "p")
+	if err != nil || len(got) != 3 || got[0].ID != "mine" || got[1] != first || got[2] != second {
+		t.Fatalf("Load() = %#v, %v", got, err)
+	}
+	if first.ID == second.ID || first.Color != Colors[1] || second.Color != Colors[2] || first.CreatedAt == "" {
+		t.Errorf("added notes = %#v, %#v", first, second)
+	}
+	for _, text := range []string{"", " \n "} {
+		if _, err := Add(dir, "p", text); err == nil {
+			t.Errorf("Add(%q) succeeded", text)
+		}
+	}
+	if _, err := Add(dir, "", "x"); err == nil {
+		t.Error("Add() without a page succeeded")
+	}
+	full := make([]Note, MaxNotesPerPage)
+	for index := range full {
+		full[index] = Note{ID: strconv.Itoa(index), Color: "yellow"}
+	}
+	if err := Save(dir, "full", full); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Add(dir, "full", "one too many"); err == nil {
+		t.Error("Add() beyond a page's limit succeeded")
+	}
+}
+
+// SaveSeen replaces the notes a client has seen, including removing those it
+// left out, and keeps after them the notes it has not seen.
+func TestSaveSeenKeepsNotesTheClientHasNotSeen(t *testing.T) {
+	dir := t.TempDir()
+	if err := Save(dir, "p", []Note{{ID: "a", Color: "yellow"}, {ID: "b", Color: "yellow"}}); err != nil {
+		t.Fatal(err)
+	}
+	added, err := Add(dir, "p", "put since the browser loaded the page")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := SaveSeen(dir, "p", []Note{{ID: "a", Text: "moved", Color: "pink", X: 40}, {ID: "c", Color: "green"}}, []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := Load(dir, "p")
+	ids := []string{}
+	for _, note := range got {
+		ids = append(ids, note.ID)
+	}
+	if strings.Join(ids, ",") != "a,c,"+added.ID || got[0].Text != "moved" || len(saved) != 3 || saved[2] != added {
+		t.Fatalf("notes after SaveSeen = %#v, returned %#v", got, saved)
+	}
+	if _, err := SaveSeen(dir, "p", nil, []string{"a", "c", added.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if pages, _ := Pages(dir); len(pages) != 0 {
+		t.Fatalf("a page whose seen notes were all removed is kept: %#v", pages)
 	}
 }

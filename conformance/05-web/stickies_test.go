@@ -109,3 +109,57 @@ func TestWebStickiesAreSearchable(t *testing.T) {
 		t.Fatalf("empty --search = %d: %s%s", empty.Code, empty.Stdout, empty.Stderr)
 	}
 }
+
+// `rotari sticky` puts a note on a page next to the notes already there, and
+// the Web UI's save, which says which notes it has seen, keeps that note
+// instead of dropping it; text and page are required.
+func TestCLIStickyIsKeptByWebSaves(t *testing.T) {
+	covers(t, "WEB-68")
+	e := support.NewEnv(t)
+	base := e.StartWeb()
+	mine := map[string]any{"id": "mine", "text": "look at seed 2", "color": "pink", "x": 40, "y": 60}
+	if response := e.HTTPPostJSON(base+"/api/stickies", map[string]any{"page": "project/demo", "notes": []any{mine}}); response.Status != 200 {
+		t.Fatalf("POST /api/stickies = %d: %s", response.Status, response.Body)
+	}
+	put := e.Rotari("sticky", "--page", "project/demo", "re-ran seed 2; see the last column")
+	if put.Code != 0 || !strings.Contains(put.Stdout, "on page project/demo") {
+		t.Fatalf("rotari sticky = %d: %s%s", put.Code, put.Stdout, put.Stderr)
+	}
+	home := e.Rotari("sticky", "for", "the", "home", "page")
+	if home.Code != 0 || !strings.Contains(home.Stdout, "on page /.") {
+		t.Fatalf("rotari sticky without --page = %d: %s%s", home.Code, home.Stdout, home.Stderr)
+	}
+	if response := e.HTTPGet(base + "/api/stickies?page=/"); !strings.Contains(response.Body, `"text":"for the home page"`) {
+		t.Fatalf("home page notes: %s", response.Body)
+	}
+
+	mine["x"] = 200
+	saved := e.HTTPPostJSON(base+"/api/stickies", map[string]any{"page": "project/demo", "notes": []any{mine}, "seen": []string{"mine"}})
+	if saved.Status != 200 || !strings.Contains(saved.Body, "re-ran seed 2") {
+		t.Fatalf("POST with seen = %d: %s", saved.Status, saved.Body)
+	}
+	listed := e.Rotari("stickies", "--page", "project/demo", "--json")
+	var decoded struct {
+		Pages []struct {
+			Notes []struct {
+				ID   string  `json:"id"`
+				Text string  `json:"text"`
+				X    float64 `json:"x"`
+			} `json:"notes"`
+		} `json:"pages"`
+	}
+	if err := json.Unmarshal([]byte(listed.Stdout), &decoded); err != nil || len(decoded.Pages) != 1 || len(decoded.Pages[0].Notes) != 2 ||
+		decoded.Pages[0].Notes[0].X != 200 || decoded.Pages[0].Notes[1].Text != "re-ran seed 2; see the last column" {
+		t.Fatalf("notes after a save with seen = %v: %s", err, listed.Stdout)
+	}
+	added := decoded.Pages[0].Notes[1].ID
+	if response := e.HTTPPostJSON(base+"/api/stickies", map[string]any{"page": "project/demo", "notes": []any{mine}, "seen": []string{"mine", added}}); response.Status != 200 || strings.Contains(response.Body, "re-ran") {
+		t.Fatalf("POST that removes a seen note = %d: %s", response.Status, response.Body)
+	}
+
+	for _, args := range [][]string{{"sticky"}, {"sticky", " "}, {"sticky", "--page", "", "x"}} {
+		if refused := e.Rotari(args...); refused.Code == 0 {
+			t.Errorf("rotari %v succeeded: %s", args, refused.Stdout)
+		}
+	}
+}

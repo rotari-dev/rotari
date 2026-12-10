@@ -2010,7 +2010,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "list only the notes of this Web UI page, "
-                    "such as / or projects/NAME",
+                    "such as /, project/NAME, or "
+                    "project/NAME/run/RUN_ID",
                     "name": "page",
                     "value_name": "PAGE",
                 },
@@ -2028,6 +2029,34 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
             ],
             "name": "stickies",
+        },
+        {
+            "description": "put a sticky note on a Web UI page, for whoever opens "
+            "it next",
+            "flags": [
+                {
+                    "command_line_only": True,
+                    "description": "config file to use",
+                    "name": "config",
+                    "value_name": "FILE",
+                },
+                {
+                    "description": "state directory",
+                    "environment": "ROTARI_BASEDIR",
+                    "name": "basedir",
+                    "short": "b",
+                    "value_name": "DIR",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "the Web UI page to put the note on, such as "
+                    "/, project/NAME, or project/NAME/run/RUN_ID",
+                    "name": "page",
+                    "value_name": "PAGE",
+                },
+            ],
+            "name": "sticky",
+            "positional": "TEXT",
         },
         {
             "description": "list runs, summarize one run, or compare two runs",

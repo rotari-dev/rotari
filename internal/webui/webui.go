@@ -70,6 +70,14 @@ type webStickies struct {
 	Notes []stickies.Note `json:"notes"`
 }
 
+// webSaveStickies is a POST /api/stickies body. With Seen, the IDs of the
+// notes the browser has seen on the page, the server keeps the notes it has
+// not seen instead of dropping them.
+type webSaveStickies struct {
+	webStickies
+	Seen *[]string `json:"seen"`
+}
+
 type webSaveNotificationConfigRequest struct {
 	QueueName        string                `json:"project_name"`
 	Settings         notification.Settings `json:"settings"`
@@ -575,16 +583,26 @@ func (s site) baseHandler() http.Handler {
 				forbiddenReadOnly(writer)
 				return
 			}
-			var save webStickies
+			var save webSaveStickies
 			if err := json.NewDecoder(request.Body).Decode(&save); err != nil {
 				writeWebError(writer, err)
 				return
 			}
-			if err := stickies.Save(baseDir, save.Page, save.Notes); err != nil {
+			saved := save.Notes
+			var err error
+			if save.Seen != nil {
+				saved, err = stickies.SaveSeen(baseDir, save.Page, save.Notes, *save.Seen)
+			} else {
+				err = stickies.Save(baseDir, save.Page, save.Notes)
+			}
+			if err != nil {
 				writeWebError(writer, err)
 				return
 			}
-			writeWebJSON(writer, save)
+			if saved == nil {
+				saved = []stickies.Note{}
+			}
+			writeWebJSON(writer, webStickies{Page: save.Page, Notes: saved})
 		default:
 			methodNotAllowed(writer)
 		}

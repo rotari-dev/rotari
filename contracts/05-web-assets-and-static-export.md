@@ -1887,11 +1887,29 @@ of its first note, with that note's first characters (and how many more there ar
 parent page of such a page, as a project of a run, carries a faint dot; the marks follow every drawing of the sidebar and
 only links into the basedir the page belongs to get them.
 `rotari stickies` prints each page with its notes and their creation times (or `No sticky notes found.`), `--page` limits it to one page, `--search TEXT` keeps only the notes matching `TEXT` as the API's `q` does (combined with
-`--page` it searches that page; an empty `TEXT` is an error), and `--json` prints `{"basedir", "pages": [{"page", "notes"}]}`; it only reads. Implemented in `internal/stickies`, the
+`--page` it searches that page; an empty `TEXT` is an error), and `--json` prints `{"basedir", "pages": [{"page", "notes"}]}`; it only reads, and `rotari sticky` (WEB-68) puts a note. Implemented in `internal/stickies`, the
 handler in `internal/webui/webui.go`, `web_app_stickies.js`, and `cmd/rotari/stickies.go`; covered by
 [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go) (`TestWebStickiesAreSearchable` for search) and the unit tests in
 [internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go) and
 [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
+
+**WEB-68** `rotari sticky [--page PAGE] TEXT` puts a note on a Web UI page from the command line, so an agent or a
+script can leave a word for whoever opens that page next; `rotari stickies` (WEB-62) reads them. `PAGE` is a page key as
+in WEB-62, `/` by default; for example `project/NAME` or `project/NAME/run/RUN_ID`. More than one word after the options
+are joined with spaces. The note goes after the page's notes under `stickies.lock`, so no note on the page is lost, with
+an ID of its own, the colour after the previous note's, a position offset from the previous note, and the current time
+as `created_at`; it prints `Put sticky note ID on page PAGE.` An empty or blank `TEXT`, a missing `TEXT`, an empty
+`PAGE`, and a page already holding 100 notes are errors (exit 1), and nothing is saved. Because a note can be put on a
+page a browser already shows, `POST /api/stickies` takes `seen`, the IDs of the notes the browser has seen on the page:
+it saves `notes`, then keeps after them every stored note whose ID is neither in `seen` nor in `notes`, and answers with
+`{"page", "notes"}` as saved, so a note left out but seen is removed and a note not yet seen is kept. A save without
+`seen` replaces the page's notes as before. The Web UI sends `seen` with every save (the notes it loaded, made, or was
+answered with), and shows the notes it is answered with that it had not seen. A note put while the page is open appears
+there at the next save or when the page is opened again. Implemented in `stickies.Add` and `stickies.SaveSeen`
+(`internal/stickies`), the handler in `internal/webui/webui.go`, `web_app_stickies.js`, and `cmdSticky` in
+`cmd/rotari/stickies.go`; covered by [conformance/05-web/stickies_test.go](../conformance/05-web/stickies_test.go)
+(`TestCLIStickyIsKeptByWebSaves`) and the unit tests in [internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go)
+and [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
 
 **WEB-63** With `rotari web --allow-terminal`, the **Recent directories** and **Commands** dropdowns of a project's
 or a basedir's own shell have two pulldowns under the filter: one of the state directories (basedirs) the server knows

@@ -381,10 +381,20 @@ var cliCommandSpecs = []cliCommandSpec{
 		Flags: []cliFlagSpec{
 			{Name: "config", Description: "config file to use", ValueName: "FILE", CommandLineOnly: true},
 			{Name: "basedir", Description: "state directory", ValueName: "DIR"},
-			{Name: "page", Description: "list only the notes of this Web UI page, such as / or projects/NAME", ValueName: "PAGE", CommandLineOnly: true},
+			{Name: "page", Description: "list only the notes of this Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID", ValueName: "PAGE", CommandLineOnly: true},
 			{Name: "search", Description: "list only the notes whose text contains every word of TEXT, ignoring case", ValueName: "TEXT", CommandLineOnly: true},
 			{Name: "json", Description: "print the pages and notes as JSON"},
 		},
+	},
+	{
+		Name:        "sticky",
+		Description: "put a sticky note on a Web UI page, for whoever opens it next",
+		Flags: []cliFlagSpec{
+			{Name: "config", Description: "config file to use", ValueName: "FILE", CommandLineOnly: true},
+			{Name: "basedir", Description: "state directory", ValueName: "DIR"},
+			{Name: "page", Description: "the Web UI page to put the note on, such as /, project/NAME, or project/NAME/run/RUN_ID", ValueName: "PAGE", CommandLineOnly: true},
+		},
+		Positional: "TEXT",
 	},
 	{
 		Name:        "lineage",

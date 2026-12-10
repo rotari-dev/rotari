@@ -1289,6 +1289,24 @@
           "value_name": "DIR"
         },
         {
+          "name": "page",
+          "value_name": "PAGE"
+        }
+      ],
+      "name": "sticky"
+    },
+    {
+      "flags": [
+        {
+          "name": "config",
+          "value_name": "FILE"
+        },
+        {
+          "name": "basedir",
+          "short": "b",
+          "value_name": "DIR"
+        },
+        {
           "name": "project-name",
           "short": "p",
           "value_name": "NAME"
