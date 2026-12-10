@@ -495,6 +495,23 @@ does not promise to detect a lost remote client.
   `TestSessionLivenessSurvivesSuspendAndDetectsSIGKILL`,
   `TestRunClientDisconnectDetachesByDefaultAndCanCancel`, and
   `TestWaitClientDisconnectDetachesByDefaultAndCanCancel`.
+- **CLI-32** `wait` takes several selectors, which may name runs of different
+  state directories, such as those of other repositories, and by default
+  returns when every selected run has ended, with the highest exit code.
+  `wait --any` returns as soon as one selected run has ended, or with
+  `--until-failure` has a final failure, as a shell's `wait -n` does. It
+  reports every selected run that ended by then, in selector order and with
+  the highest of their exit codes, stops following the others without
+  cancelling them, and in text output lists them under `Still running:` with a
+  `rotari wait --any` command that waits for the next. A selected run that has
+  already ended ends the wait at once, as do projects and run names with no
+  active run, which select their latest ended run. A timed-out run does not
+  count as ended: when every selected run times out, `wait --any` exits 1.
+  `--any` is command-line-only, so neither the environment nor configuration
+  changes when an unchanged `wait` command returns. Implemented in
+  [`cmd/rotari/wait.go`](../cmd/rotari/wait.go); checked by
+  `TestWaitAnyReturnsWhenTheFirstRunEnds` in
+  [`conformance/03-interfaces/wait_test.go`](../conformance/03-interfaces/wait_test.go).
 - **CLI-15** A single-value CLI option may be specified only once in an
   invocation; a second occurrence is rejected before command effects. Options
   declared repeatable remain repeatable, including short and long aliases of

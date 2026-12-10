@@ -482,7 +482,11 @@ class Rotari:
         selector: Run | str | Sequence[Run | str] | None = None,
         **options: object,
     ) -> dict[str, object] | list[dict[str, object]]:
-        """Wait for one or more runs; return summaries in selector order."""
+        """Wait for one or more runs; return summaries in selector order.
+
+        With ``any=True`` the list holds only the runs that had ended when the
+        first of them ended; the others keep running.
+        """
 
         _reject_managed_json_option("wait", options)
         if selector is not None and options.get("run_id") is not None:
@@ -496,7 +500,7 @@ class Rotari:
             positional = ids
         arguments = build_command_arguments("wait", options, positional)
         result = self.command(*arguments, check=False)
-        summaries = self._wait_summaries(result, ids, many)
+        summaries = self._wait_summaries(result, ids, many, bool(options.get("any")))
         return summaries if many else summaries[0]
 
     def _wait_targets(
@@ -526,7 +530,7 @@ class Rotari:
 
     @staticmethod
     def _wait_summaries(
-        result: CommandResult, ids: list[str], many: bool
+        result: CommandResult, ids: list[str], many: bool, first_end: bool = False
     ) -> list[dict[str, object]]:
         try:
             summaries = [
@@ -534,13 +538,15 @@ class Rotari:
             ]
         except json.JSONDecodeError:
             raise RotariError(result) from None
-        if not summaries or (many and len(summaries) != len(ids)):
+        if not summaries or (many and len(summaries) != len(ids) and not first_end):
             raise RotariError(result)
         if not all(isinstance(item, dict) for item in summaries):
             raise TypeError("rotari wait --json returned a non-object JSON value")
         if many:
-            for expected, summary in zip(ids, summaries, strict=True):
-                if summary.get("run_id") != expected:
+            # Ended runs arrive in selector order; with any, some are absent.
+            remaining = iter(ids)
+            for summary in summaries:
+                if summary.get("run_id") not in remaining:
                     raise ValueError("rotari wait returned runs out of order")
         return summaries
 

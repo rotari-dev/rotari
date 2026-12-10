@@ -910,3 +910,87 @@ func TestWaitQuietAndJSON(t *testing.T) {
 		t.Fatalf("wait changed active run lock: %s; %v", after, err)
 	}
 }
+
+func TestWaitAnyReturnsWhenTheFirstRunEnds(t *testing.T) {
+	covers(t, "CLI-32")
+	e := support.NewEnv(t)
+	// The runs live in separate state directories, as runs of different
+	// repositories do, and wait names them by run ID alone.
+	otherBase := filepath.Join(e.Root, "other-state")
+	start := func(baseDir, project, script string) string {
+		e.MustRotari("add", "--basedir", baseDir, "--project-name", project, "--", "sh", "-c", script)
+		runID := startedRunID(t, e.MustRotari("run", "--basedir", baseDir, "--project-name", project, "--async").Stdout)
+		t.Cleanup(func() { _ = e.Rotari("cancel", "--basedir", baseDir, "--project-name", project, "--wait") })
+		return runID
+	}
+	slow := start(otherBase, "slow", "sleep 60")
+	fast := start(e.Base, "fast", "sleep 1; exit 3")
+	anywhere := e.Without("ROTARI_BASEDIR")
+	stillRunning := func(when string) {
+		t.Helper()
+		result := anywhere.Rotari("wait", "--quiet", "--timeout", "1ns", slow)
+		if result.Code != 1 || !strings.Contains(result.Stderr, "timed out waiting") {
+			t.Fatalf("%s: wait --any stopped or ended the run it did not wait for: %s", when, result)
+		}
+	}
+
+	began := time.Now()
+	result := anywhere.Rotari("wait", "--any", "--timeout", "45s", slow, fast)
+	if elapsed := time.Since(began); elapsed > 40*time.Second {
+		t.Fatalf("wait --any returned after %s, not when the first run ended: %s", elapsed, result)
+	}
+	if result.Code != 1 || strings.Contains(result.Stderr, "timed out") {
+		t.Fatalf("wait --any did not return the ended run's exit code: %s", result)
+	}
+	for _, want := range []string{"=== Run failed ===", "Run: " + fast, "Still running:", "slow  " + slow, "rotari wait --any '" + slow + "'"} {
+		if !strings.Contains(result.Stdout, want) {
+			t.Fatalf("wait --any output does not contain %q:\n%s", want, result.Stdout)
+		}
+	}
+	if strings.Contains(result.Stdout, "Run: "+slow) {
+		t.Fatalf("wait --any reported the run still running as ended:\n%s", result.Stdout)
+	}
+	stillRunning("text")
+
+	// A run that has already ended ends the wait at once, and JSON reports
+	// only the ended runs.
+	result = anywhere.Rotari("wait", "--any", "--json", "--timeout", "45s", slow, fast)
+	summaries := waitSummaries(t, result)
+	if result.Code != 1 || len(summaries) != 1 || summaries[0].RunID != fast || summaries[0].Status != "failed" {
+		t.Fatalf("wait --any --json = %+v, want only the ended run %s: %s", summaries, fast, result)
+	}
+	stillRunning("JSON")
+
+	// Without --any, wait reports every selected run, of either state
+	// directory, in selector order once all have ended.
+	e.MustRotari("cancel", "--basedir", otherBase, "--project-name", "slow", "--wait")
+	result = anywhere.Rotari("wait", "--json", "--timeout", "45s", slow, fast)
+	var runIDs []string
+	for _, summary := range waitSummaries(t, result) {
+		runIDs = append(runIDs, summary.RunID)
+	}
+	if result.Code == 0 || strings.Join(runIDs, " ") != slow+" "+fast {
+		t.Fatalf("wait of both runs reported %v, want %s %s with a failure exit code: %s", runIDs, slow, fast, result)
+	}
+}
+
+type waitSummary struct {
+	RunID  string `json:"run_id"`
+	Status string `json:"status"`
+}
+
+// waitSummaries decodes the JSON objects wait --json prints, one per run.
+func waitSummaries(t *testing.T, result support.Result) []waitSummary {
+	t.Helper()
+	var summaries []waitSummary
+	decoder := json.NewDecoder(strings.NewReader(result.Stdout))
+	for {
+		var summary waitSummary
+		if err := decoder.Decode(&summary); errors.Is(err, io.EOF) {
+			return summaries
+		} else if err != nil {
+			t.Fatalf("wait --json printed invalid JSON: %v; %s", err, result)
+		}
+		summaries = append(summaries, summary)
+	}
+}

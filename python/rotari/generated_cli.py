@@ -2261,6 +2261,13 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "until-failure",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "return as soon as one selected run ends, "
+                    "like a shell's wait -n, and name the runs "
+                    "still running, which continue",
+                    "name": "any",
+                },
+                {
                     "description": "print each completed run as one JSON object",
                     "environment": "ROTARI_WAIT_JSON",
                     "name": "json",

@@ -408,6 +408,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			cliFlagSpec{Name: "run-id", Description: "run ID; may be repeated", ValueName: "ID"},
 			cliFlagSpec{Name: "timeout", Description: "maximum wait duration", ValueName: "DURATION"},
 			cliFlagSpec{Name: "until-failure", Description: "return as soon as a job of the run has failed with no retry left, without waiting for the rest"},
+			cliFlagSpec{Name: "any", Description: "return as soon as one selected run ends, like a shell's wait -n, and name the runs still running, which continue", CommandLineOnly: true},
 			cliFlagSpec{Name: "json", Description: "print each completed run as one JSON object"},
 			cliFlagSpec{Name: "quiet", Description: "suppress normal progress and completion output; keep failure diagnostics and JSON results"},
 			cliFlagSpec{Name: "all", Description: "without a selector, wait for every active run in the basedir, not only those started from this shell"},

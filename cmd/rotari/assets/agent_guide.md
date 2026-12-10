@@ -41,6 +41,13 @@ values. Notifications select one project/basedir/global file without merging.
   the run's exit code.
   `wait --until-failure` also returns as soon as a job fails with no retry
   left, so a long run's first failure can be fixed early.
+- To wait on runs of several projects, even in other repositories, name them
+  all in one `rotari wait A B C` instead of backgrounding one `wait` each or
+  watching result files; it returns when all have ended. With `rotari wait
+  --any A B C`, it returns as soon as one ends, reports that run, and prints
+  a `rotari wait --any` command for the runs still running, so you can start
+  the next run, then wait on the rest. Name only projects you are still
+  waiting on: a project with no active run returns its last result at once.
 - Leave notes for the people and agents who read the runs later. Start each
   run or retry with `--note "why this run"`, such as what you changed and
   what you expect. When you have read the results, add what they showed:

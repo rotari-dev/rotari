@@ -94,6 +94,7 @@ keyword.
 ```python
 summary = project.wait(run)           # or run.wait(), or project.wait(run.id)
 summaries = project.wait([run1, run2])  # run IDs or Run objects; input order
+ended = project.wait([run1, run2], any=True)  # as soon as one has ended
 run_info = project.show(run)          # or run.show()
 run_infos = project.show([run1, run2])
 job_info = project.show(train)        # or train.show(): latest saved run
@@ -104,8 +105,10 @@ specific = project.show(train, run=run)  # or train.show(run=run)
 `run1` and `run2` above stand for runs already started in the same project.
 `wait()` without a target retains the CLI's default selection; it accepts a
 run ID or `Run`, not a job. A single target returns a JSON dict; a list
-returns a list in input order, including summaries of failed runs. `show()`
-has the same single/list convention. A `show()` call returns a snapshot,
+returns a list in input order, including summaries of failed runs. With
+`any=True`, as with `rotari wait --any`, the list holds only the runs that had
+ended when the first did, still in input order; the others keep running and
+can be waited on again. `show()` has the same single/list convention. A `show()` call returns a snapshot,
 not a live-updating object; lists may make one CLI call per target.
 Objects can be passed between `Rotari` instances when their executable,
 `basedir`, project, `cwd`, and `env` settings match. `check()`, `wait()`, and

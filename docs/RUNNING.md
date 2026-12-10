@@ -39,6 +39,29 @@ them or use `--all`. Also as with a shell's `wait`, a script whose lines run
 in separate shells, such as a Makefile recipe, should name the project or run
 to wait for.
 
+Selectors may name projects and runs of other repositories, each with its own
+state directory; `wait` finds them through the registered state directories
+(`rotari basedirs`), so one call waits on work spread over several
+repositories. It exits with the highest exit code of the runs.
+
+To act on each run as soon as it ends, such as to start the next experiment
+on a freed GPU, add `--any`. Like a shell's `wait -n`, it returns when the
+first selected run ends, with that run's result and exit code, and lists the
+runs still running, which continue, with the command that waits for the next:
+
+```sh
+rotari wait --any repo-a repo-b repo-c
+# ... report repo-b's result, start its next run ...
+rotari wait --any repo-a repo-c 20261210-162136-40b65296
+```
+
+A selected project with no active run selects its latest ended run, which ends
+`--any` at once, so name only the projects you are still waiting on, or name
+runs by the run IDs `run --async` prints. Runs that ended in the same moment
+are all reported. With `--json`, only the ended runs are printed, each with
+its `run_id`; `--any` is command-line-only, so neither `ROTARI_*` variables
+nor configuration change when a `wait` command returns.
+
 Pass a run ID/name or project name to wait for it:
 
 ```sh

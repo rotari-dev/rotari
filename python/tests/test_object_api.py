@@ -149,6 +149,30 @@ def test_wait_list_order_and_failure_and_single_compatibility():
             raise AssertionError("invalid wait JSON was accepted")
 
 
+def test_wait_any_returns_only_the_runs_that_ended():
+    client, _, run = client_objects()
+    with patch(
+        "subprocess.run", return_value=response('{"run_id":"run-3","exit_code":1}\n', 1)
+    ) as invoke:
+        result = client.wait([run, "run-2", "run-3"], any=True)
+    assert [item["run_id"] for item in result] == ["run-3"]
+    assert "--any" in invoke.call_args.args[0]
+    both = '{"run_id":"run-1"}\n{"run_id":"run-3"}\n'
+    with patch("subprocess.run", return_value=response(both)):
+        assert len(client.wait([run, "run-2", "run-3"], any=True)) == 2
+    for bad in ('{"run_id":"run-3"}\n{"run_id":"run-1"}\n', '{"run_id":"other"}\n'):
+        with (
+            patch("subprocess.run", return_value=response(bad)),
+            pytest.raises(ValueError, match="out of order"),
+        ):
+            client.wait([run, "run-2", "run-3"], any=True)
+    with (
+        patch("subprocess.run", return_value=response("", 1)),
+        pytest.raises(RotariError),
+    ):
+        client.wait([run, "run-2"], any=True)
+
+
 def test_show_list_uses_latest_run_and_keeps_order():
     client, job, run = client_objects()
     another = Job(

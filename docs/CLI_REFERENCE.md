@@ -571,6 +571,7 @@ Usage: `rotari wait [PROJECT_OR_RUN_NAME_OR_RUN_ID ...]`
 | `-r` / `--run-id` | `ID (repeatable)` | `ROTARI_RUN_ID` | run ID; may be repeated |
 | `--timeout` | `DURATION` | `ROTARI_WAIT_TIMEOUT` | maximum wait duration |
 | `--until-failure` | `` | `ROTARI_WAIT_UNTIL_FAILURE` | return as soon as a job of the run has failed with no retry left, without waiting for the rest |
+| `--any` | `` | `CLI only` | return as soon as one selected run ends, like a shell's wait -n, and name the runs still running, which continue |
 | `--json` | `` | `ROTARI_WAIT_JSON` | print each completed run as one JSON object |
 | `--quiet` | `` | `ROTARI_WAIT_QUIET` | suppress normal progress and completion output; keep failure diagnostics and JSON results |
 | `--all` | `` | `ROTARI_WAIT_ALL` | without a selector, wait for every active run in the basedir, not only those started from this shell |

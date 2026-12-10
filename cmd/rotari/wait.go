@@ -43,6 +43,7 @@ func cmdWait(args []string) int {
 	quiet := cliBool(fs, "quiet", false)
 	disconnectAction := cliString(fs, "disconnect-action", serverinternal.DisconnectActionDetach)
 	allRuns := cliBool(fs, "all", false)
+	firstEnd := cliBool(fs, "any", false)
 	if err := cliParse(fs, args); err != nil {
 		return 1
 	}
@@ -144,7 +145,7 @@ func cmdWait(args []string) int {
 	if isTerminal(os.Stdin) {
 		go watchClientInput(os.Stdin, detach, interrupt, *disconnectAction)
 	}
-	return waitTargetsControlled(waitTargets, deadline, *untilFailure, *jsonOutput, *quiet, interrupt, detach, false, *disconnectAction, reservations).exitCode
+	return waitTargetsControlled(waitTargets, deadline, *untilFailure, *firstEnd, *jsonOutput, *quiet, interrupt, detach, false, *disconnectAction, reservations).exitCode
 }
 
 func implicitWaitKey(target resolve.Run) string {
@@ -253,11 +254,18 @@ type waitControlOutcome struct {
 }
 
 func waitTargetsWithControl(waitTargets []resolve.Run, deadline time.Time, untilFailure, jsonOutput, quiet bool, interrupt <-chan os.Signal, detach <-chan struct{}) int {
-	return waitTargetsControlled(waitTargets, deadline, untilFailure, jsonOutput, quiet, interrupt, detach, false, serverinternal.DisconnectActionDetach, nil).exitCode
+	return waitTargetsControlled(waitTargets, deadline, untilFailure, false, jsonOutput, quiet, interrupt, detach, false, serverinternal.DisconnectActionDetach, nil).exitCode
 }
 
-func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilFailure, jsonOutput, quiet bool, interrupt <-chan os.Signal, detach <-chan struct{}, initial bool, disconnectAction string, reservations map[string]*attachment.Session) waitControlOutcome {
+// waitTargetsControlled follows waitTargets concurrently until each returns
+// or, with firstEnd, until one has returned for a reason other than a
+// timeout, as a shell's wait -n does. firstEnd then stops following the
+// others, which continue, reports every run that returned by then, and names
+// those still running.
+func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilFailure, firstEnd, jsonOutput, quiet bool, interrupt <-chan os.Signal, detach <-chan struct{}, initial bool, disconnectAction string, reservations map[string]*attachment.Session) waitControlOutcome {
 	stop := make(chan struct{})
+	var stopOnce sync.Once
+	stopFollowing := func() { stopOnce.Do(func() { close(stop) }) }
 
 	// Multiple runs are monitored concurrently. Their output is serialized at
 	// event boundaries and tagged so interleaved progress remains attributable.
@@ -290,13 +298,15 @@ func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilF
 	exitCode := 0
 	timedOut := false
 	completedCount := 0
+	returned := make([]bool, len(waitTargets))
+	anyReturned := false
 	for completedCount < len(waitTargets) {
 		var completed indexedResult
 		select {
 		case completed = <-results:
 			completedCount++
 		case <-detach:
-			close(stop)
+			stopFollowing()
 			for completedCount < len(waitTargets) {
 				<-results
 				completedCount++
@@ -317,7 +327,7 @@ func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilF
 			for index, target := range waitTargets {
 				cancelWaitTarget(target, outputs[index])
 			}
-			close(stop)
+			stopFollowing()
 			for completedCount < len(waitTargets) {
 				<-results
 				completedCount++
@@ -329,16 +339,51 @@ func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilF
 			disconnected := receivedSignal == syscall.SIGHUP || receivedSignal == syscall.SIGTERM
 			return waitControlOutcome{exitCode: 130, interrupted: true, disconnected: disconnected}
 		}
+		if completed.result.stopped {
+			continue
+		}
+		if completed.result.timedOut {
+			timedOut = true
+			continue
+		}
 		if completed.result.exitCode > exitCode {
 			exitCode = completed.result.exitCode
 		}
-		timedOut = timedOut || completed.result.timedOut
+		if firstEnd {
+			returned[completed.index] = true
+			anyReturned = true
+			stopFollowing()
+		}
 	}
 	flushWaitJSON(outputs, jsonOutput)
+	if firstEnd && anyReturned {
+		if !quiet && !jsonOutput {
+			printStillRunning(waitTargets, returned)
+		}
+		return waitControlOutcome{exitCode: exitCode}
+	}
 	if timedOut {
 		return waitControlOutcome{exitCode: 1}
 	}
 	return waitControlOutcome{exitCode: exitCode}
+}
+
+// printStillRunning names the runs wait --any stopped following, with the
+// command that waits for the next of them to end.
+func printStillRunning(waitTargets []resolve.Run, returned []bool) {
+	var runIDs []string
+	var lines strings.Builder
+	for index, target := range waitTargets {
+		if returned[index] {
+			continue
+		}
+		runIDs = append(runIDs, executor.ShellQuote(target.RunID))
+		fmt.Fprintf(&lines, "  %s  %s\n", target.ProjectName, target.RunID)
+	}
+	if len(runIDs) == 0 {
+		return
+	}
+	fmt.Fprintf(os.Stdout, "%s\n%s%s\n  rotari wait --any %s\n", cyan("Still running:"), lines.String(), cyan("Wait for the next:"), strings.Join(runIDs, " "))
 }
 
 // printDetachedRunHint names the run a synchronous run detached from, which
@@ -777,6 +822,9 @@ func resolveActiveRunTarget(cliBaseDir, cliProjectName string) (string, error) {
 type waitResult struct {
 	exitCode int
 	timedOut bool
+	// stopped reports that the caller stopped following the run before it
+	// returned for any other reason.
+	stopped bool
 }
 
 // waitForRun waits until runID finishes, or with untilFailure until one of
@@ -883,7 +931,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 	for {
 		select {
 		case <-stop:
-			return waitResult{}
+			return waitResult{stopped: true}
 		default:
 		}
 		drainProgress()
@@ -905,7 +953,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 					return waitResult{exitCode: 1, timedOut: true}
 				}
 				if waitStopped(stop) {
-					return waitResult{}
+					return waitResult{stopped: true}
 				}
 				continue
 			}
@@ -958,7 +1006,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 			return waitResult{exitCode: 1, timedOut: true}
 		}
 		if waitStopped(stop) {
-			return waitResult{}
+			return waitResult{stopped: true}
 		}
 	}
 }

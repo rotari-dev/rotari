@@ -455,7 +455,7 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 	notice := response.Notice
 	outcome := waitTargetsControlled(
 		[]resolve.Run{{BaseDir: paths.BaseDir, ProjectName: paths.ProjectName, RunID: response.RunID}},
-		time.Time{}, false, false, request.Quiet, signals, detach, true, request.DisconnectAction, nil,
+		time.Time{}, false, false, false, request.Quiet, signals, detach, true, request.DisconnectAction, nil,
 	)
 	if session != nil {
 		reason := "completed"
