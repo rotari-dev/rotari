@@ -185,6 +185,30 @@ func TestLSFJobStateTreatsFinishedJobsAsEnded(t *testing.T) {
 	}
 }
 
+// bjobs exits non-zero with "Job <N> is not found" for a job LSF no longer
+// lists. Unlike a failure to reach LSF, that answers that the job has left
+// the queue.
+func TestLSFJobStateReadsJobNotFoundAsLeftQueue(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		output  string
+		wantErr bool
+	}{
+		{name: "purged job", output: "Job <123> is not found"},
+		{name: "LSF down", output: "LSF is down. Please wait ...", wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			writeExecutable(t, binDir, "bjobs", fmt.Sprintf("#!/bin/sh\necho %s\nexit 255\n", ShellQuote(test.output)))
+			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			state, err := lsfJobState("123")
+			if state != "" || (err != nil) != test.wantErr {
+				t.Fatalf("lsfJobState = %q, %v; want no state and error=%v", state, err, test.wantErr)
+			}
+		})
+	}
+}
+
 const lsfHistoryPending = `
 Job <2>, User <rotari>, Project <default>, Command <#BSUB -o '/state/r179204861
                      8535565155/output';sh -c 'exit 1'>

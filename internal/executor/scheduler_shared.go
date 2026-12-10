@@ -186,6 +186,25 @@ func SchedulerCommandHint(binary string, output []byte, err error) error {
 	return err
 }
 
+// schedulerAnsweredUnknownJob reports whether a queue command that ran and
+// exited non-zero said that the scheduler no longer knows the job, which
+// answers that the job has left the queue. Any other failure, such as an
+// unreachable controller, a timeout, or a missing command, leaves that
+// unknown. Messages are matched case-insensitively.
+func schedulerAnsweredUnknownJob(err error, output []byte, messages ...string) bool {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return false
+	}
+	text := strings.ToLower(string(output))
+	for _, message := range messages {
+		if strings.Contains(text, message) {
+			return true
+		}
+	}
+	return false
+}
+
 type schedulerSubmissionFailureKind uint8
 
 const (
@@ -493,7 +512,10 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 			accountingDeadline = time.Time{}
 			WriteSchedulerStatus(store, jobDir, query.State, timing.Now())
 		} else {
-			result, resolved, accountingFailed := policy.resolveMissingSchedulerState(store, jobDir, statusPath, jobID, command, timing, &accountingDeadline, &onlyPending, events)
+			// A failed query, unlike an answer without the job, says nothing
+			// about whether the job left the queue.
+			queueAnswered := query.Err == nil
+			result, resolved, accountingFailed := policy.resolveMissingSchedulerState(store, jobDir, statusPath, jobID, command, timing, queueAnswered, &accountingDeadline, &onlyPending, events)
 			if resolved {
 				return result
 			}
@@ -536,7 +558,14 @@ func wrapperJobResult(store state.Store, statusPath, jobID string, command []str
 	return jobResultFromStatus(jobID, command, status), true
 }
 
-func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.Store, jobDir, statusPath, jobID string, command []string, timing schedulerTiming, accountingDeadline *time.Time, onlyPending *bool, events *schedulerEventLog) (model.JobResult, bool, bool) {
+// resolveMissingSchedulerState looks for a result when the queue query did
+// not show the job. Accounting or the wrapper can give the result either
+// way. The accounting wait, after which the job fails as unavailable, starts
+// and ends only on a poll where the queue answered without the job
+// (queueAnswered): a failed queue query, as when the scheduler is
+// unreachable, neither starts nor ends it, so an outage longer than the wait
+// cannot fail a job that is still running.
+func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.Store, jobDir, statusPath, jobID string, command []string, timing schedulerTiming, queueAnswered bool, accountingDeadline *time.Time, onlyPending *bool, events *schedulerEventLog) (model.JobResult, bool, bool) {
 	// Nudge NFS clients to discard stale cache entries before reading the
 	// scheduler-independent wrapper result a second time.
 	_, _ = os.ReadDir(jobDir)
@@ -544,7 +573,7 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 		events.result("wrapper", result.ExitCode, result.Error)
 		return result, true, false
 	}
-	if accountingDeadline.IsZero() {
+	if queueAnswered && accountingDeadline.IsZero() {
 		*accountingDeadline = timing.Now().Add(policy.AccountingWait)
 	}
 	schedulerQueryGate.wait("query", 0)
@@ -576,7 +605,7 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 		WriteSchedulerStatus(store, jobDir, accounting.State, timing.Now())
 		return model.JobResult{}, false, false
 	}
-	if timing.Now().After(*accountingDeadline) {
+	if queueAnswered && timing.Now().After(*accountingDeadline) {
 		if _, started := LoadWrapperStatus(store, statusPath); policy.NotStartedError != "" && *onlyPending && !started {
 			events.result("unavailable", 1, policy.NotStartedError)
 			return model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: policy.NotStartedError}, true, accountingFailed

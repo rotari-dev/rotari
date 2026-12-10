@@ -96,6 +96,23 @@ Representative implementation and tests:
   [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go);
   checked by `TestAccountingResultKeepsTheWrapperStart` in
   [conformance/04-coordination](../conformance/04-coordination/accounting_start_test.go).
+- **DUR-11** A scheduler query failure never decides a job's result. A job
+  fails as unavailable only when its queue has answered, for the whole
+  accounting wait, that it no longer holds the job, and neither accounting
+  nor the wrapper's `status.json` gives a result. The queue answers so with an
+  empty listing or with the scheduler's message for a job it no longer
+  knows: Slurm's `Invalid job id specified`, PBS's `Unknown Job Id` or
+  `Job has finished`, and LSF's `Job <N> is not found`. While the queue
+  query fails instead, as when the controller is unreachable or its
+  configuration cannot be read, waiting continues however long that lasts,
+  and a job that is still running gets the result its wrapper records.
+  Implemented once for Slurm, PBS, SGE, and LSF in `waitForSchedulerResult`
+  and `resolveMissingSchedulerState` in
+  [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go);
+  checked by package tests in
+  [internal/executor/scheduler_shared_test.go](../internal/executor/scheduler_shared_test.go)
+  and [internal/executor/slurm_test.go](../internal/executor/slurm_test.go),
+  since an outage must outlast the 60-second accounting wait.
 
 Implementation and tests: the wrapper is built in
 [`internal/executor/wrapper.go`](../internal/executor/wrapper.go), with

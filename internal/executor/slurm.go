@@ -345,6 +345,11 @@ func slurmJobState(jobID string) (string, error) {
 	command := slurmQueueCommand(jobID)
 	output, err := runSlurmCommand(command[0], command[1:]...)
 	if err != nil {
+		if schedulerAnsweredUnknownJob(err, output, "invalid job id specified") {
+			// slurmctld no longer holds the job, which MinJobAge allows once
+			// it has ended.
+			return "", nil
+		}
 		return "", SchedulerCommandHint("squeue", output, err)
 	}
 	return strings.ToLower(strings.TrimSpace(string(output))), nil

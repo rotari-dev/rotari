@@ -162,6 +162,7 @@ the IDs, this table, and those calls disagree.
 | DUR-8 | Run lifecycle, best-effort job execution state, and initiating-client connection history are separate shared display dimensions | conformance | `TestCLIAndWebAgreeOnJobResults`, `TestJobOutlivesKilledSupervisor`, `TestAsyncStartHintsWork` |
 | DUR-9 | `delete` removes the deleted runs' client-attachment state and leaves other runs' alone | conformance | `TestDeleteRemovesRunAttachmentState` |
 | DUR-10 | A scheduler result taken from accounting keeps the hosts and start the wrapper recorded | conformance | `TestAccountingResultKeepsTheWrapperStart` |
+| DUR-11 | A failed scheduler queue or accounting query never fails a job; only a queue that answers it no longer holds the job, for the whole accounting wait, does | pending | — |
 | SAFE-1 | `check` and `show` report a project as idle, running, or interrupted; a killed coordinator leaves it interrupted | conformance | `TestControlFromAnotherHost`, `TestProjectStates` |
 | SAFE-2 | A running project rejects `run`, `retry`, and `delete`, so no second run or in-run retry starts; queue edits still target the next run; the `retry` rejection names `retry --to-project` | conformance | `TestRunningProjectRejectsSecondRunAndDelete`, `TestResetClearsQueueBesideActiveRun` |
 | SAFE-3 | An interrupted project rejects `run` and `delete`, naming the run and how to inspect, recover, and rerun it | conformance | `TestInterruptedProjectNeedsRecovery` |

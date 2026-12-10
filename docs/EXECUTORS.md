@@ -120,6 +120,15 @@ ready job is submitted immediately. rotari checks each job's own status file
 and spaces its `squeue`, `qstat`, `bjobs`, and accounting queries at least
 200ms apart, so waiting on many jobs does not flood the scheduler.
 
+When those queries fail, as when the controller does not respond or its
+configuration file cannot be read, rotari backs off (up to 30 seconds
+between queries) and keeps waiting; it never fails a job because the
+scheduler could not be asked. A job fails as "accounting result and wrapper
+status are unavailable" only when the queue has said for 60 seconds that it
+no longer holds the job and neither scheduler accounting nor the job's own
+status file gives a result. The attempt's `scheduler_events.jsonl` records
+each query error and where the result came from.
+
 A native scheduler array (Slurm, PBS, LSF) does not count against
 `--batch-concurrency`: the scheduler starts its tasks as resources allow. To
 run only some tasks of an array at a time, give the array its own limit with

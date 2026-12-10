@@ -334,6 +334,81 @@ func TestWaitForSchedulerResultRestartsAccountingWaitAfterQueueReportsJob(t *tes
 	}
 }
 
+// The 2026-12-10 Slurm report: squeue and sacct both failed for longer than
+// the accounting wait while the job kept running, and the job was recorded
+// as failed with the unavailable error before its wrapper reported success.
+// A failed query says nothing about whether the job left the queue, so
+// waiting continues until the wrapper or the scheduler gives a result.
+func TestWaitForSchedulerResultKeepsWaitingThroughQueryFailures(t *testing.T) {
+	store := testStore()
+	jobDir := t.TempDir()
+	statusPath := filepath.Join(jobDir, "status.json")
+	start := time.Date(2026, time.December, 10, 10, 48, 38, 0, time.UTC)
+	now := start
+	queueQueries := 0
+
+	result := waitForSchedulerResult(store, jobDir, "job-1", []string{"train"}, schedulerPollingPolicy{
+		AccountingWait: time.Minute, PollInterval: time.Second,
+		UnavailableError: "scheduler status is unavailable",
+		JobState: func() schedulerQuery {
+			queueQueries++
+			return schedulerQuery{Err: errTestSchedulerQuery}
+		},
+		Accounting: func() schedulerAccounting { return schedulerAccounting{Err: errTestSchedulerQuery} },
+		Timing: schedulerTiming{
+			Now: func() time.Time { return now },
+			Sleep: func(delay time.Duration) {
+				now = now.Add(delay)
+				if now.Sub(start) > 30*time.Minute {
+					_ = state.WriteJSON(statusPath, WrapperStatus{Phase: "finished", ExitCode: 0})
+				}
+			},
+			Jitter: func(delay time.Duration) time.Duration { return delay },
+		},
+	})
+
+	if result.ExitCode != 0 || result.Error != "" {
+		t.Fatalf("result = %+v, want the wrapper's success after the query outage", result)
+	}
+	if queueQueries < 60 {
+		t.Fatalf("queue queries = %d, want polling to continue through the outage", queueQueries)
+	}
+}
+
+// Once the queue has answered that the job is gone, query failures neither
+// complete the accounting wait nor restart it: the job fails on the first
+// poll after the wait at which the queue again answers that it is gone.
+func TestWaitForSchedulerResultCompletesAccountingWaitOnlyWhenQueueAnswers(t *testing.T) {
+	jobDir := t.TempDir()
+	now := time.Date(2026, time.December, 10, 12, 0, 0, 0, time.UTC)
+	queries := 0
+
+	result := waitForSchedulerResult(testStore(), jobDir, "job-1", []string{"train"}, schedulerPollingPolicy{
+		AccountingWait: time.Minute, PollInterval: time.Second,
+		UnavailableError: "scheduler status is unavailable",
+		JobState: func() schedulerQuery {
+			queries++
+			if queries == 1 || queries >= 5 {
+				return schedulerQuery{}
+			}
+			return schedulerQuery{Err: errTestSchedulerQuery}
+		},
+		Accounting: func() schedulerAccounting { return schedulerAccounting{} },
+		Timing: schedulerTiming{
+			Now:    func() time.Time { return now },
+			Sleep:  func(time.Duration) { now = now.Add(time.Minute) },
+			Jitter: func(delay time.Duration) time.Duration { return delay },
+		},
+	})
+
+	if result.ExitCode != 1 || result.Error != "scheduler status is unavailable" {
+		t.Fatalf("result = %+v, want the unavailable error", result)
+	}
+	if queries != 5 {
+		t.Fatalf("queries = %d, want failure on the 5th query, the first to answer after the outage", queries)
+	}
+}
+
 func TestSchedulerTimingDefaultsUseIdentityJitter(t *testing.T) {
 	timing := (schedulerTiming{}).withDefaults()
 	if timing.Now == nil || timing.Sleep == nil || timing.Jitter == nil {

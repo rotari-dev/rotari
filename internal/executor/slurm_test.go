@@ -526,6 +526,72 @@ printf '%%s\n' %q
 	}
 }
 
+// The 2026-12-10 report, replayed through squeue and sacct: both failed to
+// read the Slurm configuration for longer than the accounting wait, and the
+// running job must still get the result its wrapper writes afterwards.
+func TestWaitSlurmJobKeepsWaitingWhileSlurmCommandsFail(t *testing.T) {
+	store := testStore()
+	oldAccountingWait := slurmAccountingWait
+	oldPollInterval := slurmPollInterval
+	slurmAccountingWait = 20 * time.Millisecond
+	slurmPollInterval = time.Millisecond
+	t.Cleanup(func() {
+		slurmAccountingWait = oldAccountingWait
+		slurmPollInterval = oldPollInterval
+	})
+
+	runDir := t.TempDir()
+	job := slurmJobMetadata{Executor: "slurm", JobID: "job-1", Command: []string{"train"}, SlurmJobID: "19792185"}
+	jobDir := filepath.Join(runDir, job.JobID)
+	if err := os.MkdirAll(jobDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	statusPath := filepath.Join(jobDir, "status.json")
+	countPath := filepath.Join(t.TempDir(), "squeue-count")
+	binDir := t.TempDir()
+	writeExecutable(t, binDir, "squeue", fmt.Sprintf(`#!/bin/sh
+echo x >> %q
+if [ "$(wc -l < %q)" -ge 8 ]; then
+    printf '%%s\n' '{"phase":"finished","exit_code":0}' > %q
+fi
+echo 'squeue: error: Invalid user for SlurmUser slurm, ignored' >&2
+echo 'squeue: fatal: Unable to process configuration file' >&2
+exit 1
+`, countPath, countPath, statusPath))
+	writeExecutable(t, binDir, "sacct", "#!/bin/sh\necho 'sacct: fatal: Unable to process configuration file' >&2\nexit 1\n")
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	result := waitSlurmJob(store, runDir, job)
+	if result.ExitCode != 0 || result.Error != "" {
+		t.Fatalf("result = %+v, want the wrapper's success after squeue and sacct recover", result)
+	}
+}
+
+// squeue exits non-zero with "Invalid job id specified" once slurmctld has
+// forgotten an ended job. Unlike a failure to reach slurmctld, that answers
+// that the job has left the queue.
+func TestSlurmJobStateReadsInvalidJobIDAsLeftQueue(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		stderr  string
+		wantErr bool
+	}{
+		{name: "purged job", stderr: "slurm_load_jobs error: Invalid job id specified"},
+		{name: "controller timeout", stderr: "slurm_load_jobs error: Socket timed out on send/recv operation", wantErr: true},
+		{name: "configuration unreadable", stderr: "squeue: fatal: Unable to process configuration file", wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			writeExecutable(t, binDir, "squeue", fmt.Sprintf("#!/bin/sh\necho %s >&2\nexit 1\n", ShellQuote(test.stderr)))
+			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			state, err := slurmJobState("12345")
+			if state != "" || (err != nil) != test.wantErr {
+				t.Fatalf("slurmJobState = %q, %v; want no state and error=%v", state, err, test.wantErr)
+			}
+		})
+	}
+}
+
 func TestParseSlurmExitCode(t *testing.T) {
 	cases := map[string]int{"0:0": 0, "1:0": 1, "2:15": 2, "invalid": 1, "0:9": 137, "0:6": 134, "0:11": 139, "0:125": 0, "0:invalid": 0}
 	for input, want := range cases {

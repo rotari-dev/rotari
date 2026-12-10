@@ -193,6 +193,33 @@ fi
 	}
 }
 
+// qstat -f exits non-zero for a job PBS no longer queues: Torque and OpenPBS
+// without job history no longer know its ID, and OpenPBS with job history
+// says it has finished. Either answers that the job has left the queue,
+// unlike a failure to reach the server.
+func TestPBSJobStateReadsUnknownJobAsLeftQueue(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		stderr  string
+		wantErr bool
+	}{
+		{name: "Torque purged job", stderr: "qstat: Unknown Job Id Error 123.headnode"},
+		{name: "OpenPBS purged job", stderr: "qstat: Unknown Job Id 123.headnode"},
+		{name: "OpenPBS finished job", stderr: "qstat: 123.headnode Job has finished, use -x or -H to obtain historical job information"},
+		{name: "server unreachable", stderr: "Connection refused\nqstat: cannot connect to server headnode (errno=15010)", wantErr: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			writeExecutable(t, binDir, "qstat", fmt.Sprintf("#!/bin/sh\necho %s >&2\nexit 153\n", ShellQuote(test.stderr)))
+			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			state, err := pbsJobState("123.headnode")
+			if state != "" || (err != nil) != test.wantErr {
+				t.Fatalf("pbsJobState = %q, %v; want no state and error=%v", state, err, test.wantErr)
+			}
+		})
+	}
+}
+
 // The OpenPBS records are trimmed from qstat -xf output of the OpenPBS
 // container the scheduler integration workflow runs.
 func TestPBSAccountingReadsTorqueAndOpenPBSRecords(t *testing.T) {

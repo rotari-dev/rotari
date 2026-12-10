@@ -1337,9 +1337,16 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   waiting continues. The accounting wait after which a job without a queue
   entry, accounting result, or wrapper status fails starts again whenever the
   queue or accounting shows the job, so it never carries over from an earlier
-  query failure. Covered by
-  `TestWaitSlurmJobKeepsWaitingWhileAccountingReportsActive` and
-  `TestWaitForSchedulerResultRestartsAccountingWaitAfterQueueReportsJob` in
+  query failure, and it starts and ends only on polls where the queue
+  answers that it no longer holds the job (DUR-11): a failed queue query
+  neither starts nor ends it. Covered by
+  `TestWaitSlurmJobKeepsWaitingWhileAccountingReportsActive`,
+  `TestWaitSlurmJobKeepsWaitingWhileSlurmCommandsFail`, and
+  `TestSlurmJobStateReadsInvalidJobIDAsLeftQueue` in
+  [internal/executor/slurm_test.go](../internal/executor/slurm_test.go) and
+  `TestWaitForSchedulerResultRestartsAccountingWaitAfterQueueReportsJob`,
+  `TestWaitForSchedulerResultKeepsWaitingThroughQueryFailures`, and
+  `TestWaitForSchedulerResultCompletesAccountingWaitOnlyWhenQueueAnswers` in
   [internal/executor/scheduler_shared_test.go](../internal/executor/scheduler_shared_test.go).
   For PBS, the exit status is read from `qstat -xf` as Torque's
   `exit_status` or OpenPBS's `Exit_status`, and OpenPBS substate 91, a
@@ -1371,7 +1378,13 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
 - Repeated scheduler queue or accounting query failures use a shared
   per-process exponential polling backoff, capped at 30 seconds. A successful
   query restores the normal polling interval; wrapper `status.json` remains an
-  independent terminal-result source throughout the backoff.
+  independent terminal-result source throughout the backoff, which has no
+  limit: query failures alone never fail a job (DUR-11). An answer that the
+  scheduler no longer knows the job is not a failure (PBS and LSF purge
+  ended jobs). Covered by `TestPBSJobStateReadsUnknownJobAsLeftQueue` in
+  [internal/executor/pbs_test.go](../internal/executor/pbs_test.go) and
+  `TestLSFJobStateReadsJobNotFoundAsLeftQueue` in
+  [internal/executor/lsf_test.go](../internal/executor/lsf_test.go).
 - Scheduler submission uses the same per-process timing boundary. Explicit
   controller or transport failures retry at most twice after 1 and 2 seconds;
   permanent configuration or authorization errors do not retry. Timeouts and

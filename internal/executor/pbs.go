@@ -320,6 +320,11 @@ func pbsJobState(jobID string) (string, error) {
 	command := pbsQueueCommand(jobID)
 	output, err := runPBSCommand(command[0], command[1:]...)
 	if err != nil {
+		// Torque and OpenPBS no longer know a purged job's ID, and OpenPBS
+		// with job history reports that the job has finished.
+		if schedulerAnsweredUnknownJob(err, output, "unknown job id", "job has finished") {
+			return "", nil
+		}
 		return "", SchedulerCommandHint("qstat", output, err)
 	}
 	return parsePBSJobState(output), nil

@@ -318,6 +318,10 @@ func lsfAccountingCommands(jobID string) [][]string {
 func lsfJobState(jobID string) (string, error) {
 	output, err := runLSFCommandWithInput(nil, lsfQueueCommand(jobID)...)
 	if err != nil {
+		// bjobs no longer lists a job once CLEAN_PERIOD has passed.
+		if schedulerAnsweredUnknownJob(err, output, "is not found") {
+			return "", nil
+		}
 		return "", SchedulerCommandHint("bjobs", output, err)
 	}
 	stat := strings.ToUpper(strings.TrimSpace(string(output)))
