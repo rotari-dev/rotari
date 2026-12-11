@@ -11,21 +11,24 @@ import (
 
 // Overview is what a project list shows of one project.
 type Overview struct {
-	BaseDir string
-	Name    string
-	Queued  int
-	Runs    int
-	State   RunState
-	LastRun LastRun
+	BaseDir         string
+	Name            string
+	Queued          int
+	Runs            int
+	State           RunState
+	LastRun         LastRun
+	ActiveRuns      []string
+	InterruptedRuns []string
 }
 
 // LastRun describes a project's last run. Status is the run summary's, or
 // empty without a readable summary; Jobs and Failed count its results.
 type LastRun struct {
-	ID     string
-	Status string
-	Jobs   int
-	Failed int
+	ID        string
+	Status    string
+	Jobs      int
+	Failed    int
+	Lifecycle RunPhase
 }
 
 // Overviews lists the projects of baseDir, inspecting each as Inspect does.
@@ -52,10 +55,22 @@ func Overviews(baseDir string) ([]Overview, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to load project %q metadata: %w", name, err)
 		}
-		overviews = append(overviews, Overview{
+		overview := Overview{
 			BaseDir: baseDir, Name: name, Queued: len(queue.Commands), Runs: CountRuns(paths),
 			State: inspection.State, LastRun: lastRun(paths, meta.LastRunID),
-		})
+			ActiveRuns: []string{}, InterruptedRuns: []string{},
+		}
+		if meta.LastRunID != "" {
+			overview.LastRun.Lifecycle = PhaseFrom(inspection, meta.LastRunID, overview.LastRun.Status != "")
+		}
+		for _, current := range inspection.OpenRuns() {
+			if current.State == Running {
+				overview.ActiveRuns = append(overview.ActiveRuns, current.RunID)
+			} else {
+				overview.InterruptedRuns = append(overview.InterruptedRuns, current.RunID)
+			}
+		}
+		overviews = append(overviews, overview)
 	}
 	return overviews, nil
 }

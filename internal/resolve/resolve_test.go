@@ -179,6 +179,72 @@ func TestJobSelectionSearchesActiveRuns(t *testing.T) {
 	}
 }
 
+func TestConcurrentRunCandidates(t *testing.T) {
+	t.Setenv("ROTARI_MASTERDIR", t.TempDir())
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := model.Meta{Phase: model.ConcurrentProjectPhase, Runs: map[string]model.RunLifecycle{}}
+	for _, id := range []string{"run-a", "run-b", "run-interrupted"} {
+		meta.Runs[id] = model.RunLifecycle{Phase: "running", RunName: "nightly"}
+	}
+	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
+		t.Fatal(err)
+	}
+	for id := range meta.Runs {
+		queue := model.Queue{Commands: []model.QueuedCommand{
+			{ID: "shared", Command: []string{"true"}},
+			{ID: id + "-only", Command: []string{"true"}},
+		}}
+		if err := state.WriteJSON(filepath.Join(paths.RunsDir, id, "commands.json"), queue); err != nil {
+			t.Fatal(err)
+		}
+		if id == "run-interrupted" {
+			continue
+		}
+		lockPath, err := state.RunLockPath(paths, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := state.WriteJSON(lockPath, model.LockInfo{PID: os.Getpid(), RunID: id, RunName: "nightly"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scope := Scope{BaseDir: baseDir, Pinned: true}
+	named, err := RunsByName(scope, "demo", "nightly", true)
+	if err != nil || len(named) != 2 {
+		t.Fatalf("active names = %+v, %v", named, err)
+	}
+	for _, projectName := range []string{"", "demo"} {
+		target, err := JobSelection(scope, projectName, []string{"run-a-only"})
+		if err != nil || target.RunID != "run-a" {
+			t.Fatalf("unique control target = %+v, %v", target, err)
+		}
+		_, err = JobSelection(scope, projectName, []string{"shared"})
+		if err == nil || !strings.Contains(err.Error(), "run=run-a") || !strings.Contains(err.Error(), "run=run-b") ||
+			strings.Contains(err.Error(), "run=run-interrupted") || strings.Contains(err.Error(), "--run-id") {
+			t.Fatalf("ambiguous control error = %v", err)
+		}
+	}
+	jobs, err := Jobs(scope, "demo", "shared", false, true)
+	if err != nil || len(jobs) != 2 {
+		t.Fatalf("active read candidates = %+v, %v", jobs, err)
+	}
+	jobs, err = Jobs(scope, "demo", "run-interrupted-only", false, true)
+	if err != nil || len(jobs) != 1 || jobs[0].RunID != "run-interrupted" {
+		t.Fatalf("interrupted read candidate = %+v, %v", jobs, err)
+	}
+	if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "shared", Command: []string{"false"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err = Jobs(scope, "demo", "shared", false, true)
+	if err != nil || len(jobs) != 1 || !jobs[0].FromQueue {
+		t.Fatalf("next queue priority = %+v, %v", jobs, err)
+	}
+}
+
 func TestSplitProjectOrRun(t *testing.T) {
 	runID := "20260925-120000-12345678"
 	project, runIDs, err := SplitProjectOrRun([]string{"demo", runID, "demo"})

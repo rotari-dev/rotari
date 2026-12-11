@@ -66,12 +66,33 @@ func Edit(paths state.ProjectPaths, operation string, edit func() error) error {
 // EditGuarded is Edit under guard. It checks guard.IfRevision under the lock,
 // and passes guard.DryRun to edit, which must not write when it is set.
 func EditGuarded(paths state.ProjectPaths, operation string, guard Guard, edit func(dryRun bool) error) error {
+	return editGuarded(paths, operation, "", guard, edit)
+}
+
+// EditRunGuarded edits a settled run without requiring concurrent siblings
+// to finish. Legacy projects retain their project-wide edit guard.
+func EditRunGuarded(paths state.ProjectPaths, operation, runID string, guard Guard, edit func(dryRun bool) error) error {
+	if !state.IsValidPathElement(runID) {
+		return fmt.Errorf("invalid run ID %q", runID)
+	}
+	return editGuarded(paths, operation, runID, guard, edit)
+}
+
+func editGuarded(paths state.ProjectPaths, operation, runID string, guard Guard, edit func(dryRun bool) error) error {
 	release, err := state.AcquireStateLock(paths.StateLockFile)
 	if err != nil {
 		return fmt.Errorf("failed to lock queue: %w", err)
 	}
 	defer release()
-	if err := EnsureIdle(paths, operation); err != nil {
+	inspection, err := InspectConsistent(paths)
+	if err != nil {
+		return fmt.Errorf("failed to check project state: %w", err)
+	}
+	if runID != "" && inspection.Runs != nil {
+		if err := EnsureRunSettled(paths, runID, operation); err != nil {
+			return err
+		}
+	} else if err := ensureIdleInspection(paths, operation, inspection); err != nil {
 		return err
 	}
 	revision, err := CheckRevision(paths, guard)

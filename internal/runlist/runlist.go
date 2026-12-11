@@ -128,16 +128,14 @@ func collectProject(baseDir, projectName string, bounds *window) ([]Run, error) 
 	if err != nil {
 		return nil, fmt.Errorf("failed to inspect project %q: %w", projectName, err)
 	}
-	current := ""
-	if inspection.State == project.Running || inspection.State == project.Interrupted {
-		current = inspection.RunID
-	}
 	selected := make([]os.DirEntry, 0, len(entries))
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
-		if bounds != nil && entry.Name() != current && !bounds.mayMeet(entry) {
+		current, known := inspection.Run(entry.Name())
+		open := known && current.State != project.Idle
+		if bounds != nil && !open && !bounds.mayMeet(entry) {
 			continue
 		}
 		selected = append(selected, entry)
@@ -176,11 +174,11 @@ func readRun(paths state.ProjectPaths, projectName string, entry os.DirEntry, in
 		run.RunName = summary.RunName
 		run.ExitCode = &summary.ExitCode
 		run.StartedAt, run.FinishedAt = summary.StartedAt, summary.FinishedAt
-	} else if lock, lockErr := state.LoadLock(paths.LockFile); lockErr == nil && lock.RunID == runID {
+	} else if current, ok := inspection.Run(runID); ok {
 		// An active or interrupted run has no summary yet; its lock records
 		// the name and start time.
-		run.RunName = lock.RunName
-		run.StartedAt = lock.StartedAt
+		run.RunName = current.Info.RunName
+		run.StartedAt = current.Info.StartedAt
 	}
 	run.Started, _ = time.Parse(time.RFC3339Nano, run.StartedAt)
 	run.Finished, _ = time.Parse(time.RFC3339Nano, run.FinishedAt)

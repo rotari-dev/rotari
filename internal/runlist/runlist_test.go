@@ -40,6 +40,55 @@ func writeTestFile(path string, data []byte) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
+func TestCollectBetweenKeepsEveryOpenRun(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	meta := model.Meta{Phase: model.ConcurrentProjectPhase, Runs: map[string]model.RunLifecycle{}}
+	for _, id := range []string{"active-a", "active-b", "interrupted"} {
+		meta.Runs[id] = model.RunLifecycle{Phase: "running", RunName: id + " name", StartedAt: old.Format(time.RFC3339)}
+	}
+	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
+		t.Fatal(err)
+	}
+	for id := range meta.Runs {
+		runDir := filepath.Join(paths.RunsDir, id)
+		if err := os.MkdirAll(runDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(runDir, old, old); err != nil {
+			t.Fatal(err)
+		}
+		if id != "interrupted" {
+			lockPath, err := state.RunLockPath(paths, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.WriteJSON(lockPath, model.LockInfo{
+				RunID: id, PID: os.Getpid(), RunName: id + " name", StartedAt: old.Format(time.RFC3339),
+			}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	rows, err := CollectBetween([]string{baseDir}, "demo", old.Add(24*time.Hour), old.Add(48*time.Hour))
+	if err != nil || len(rows) != 3 {
+		t.Fatalf("old open runs = %+v, %v", rows, err)
+	}
+	for _, row := range rows {
+		want := "running"
+		if row.RunID == "interrupted" {
+			want = "interrupted"
+		}
+		if row.Lifecycle != want || row.RunName != row.RunID+" name" || !row.Started.Equal(old) {
+			t.Fatalf("run facts lost: %+v", row)
+		}
+	}
+}
+
 func TestCollectShowClientModeAndDetachReason(t *testing.T) {
 	paths := writeListsRun(t, t.TempDir(), "demo", "run-async")
 	if err := state.WriteJSON(filepath.Join(paths.RunsDir, "run-async", state.RunClientStatusFileName), model.RunClientStatus{Mode: model.RunClientModeAsync, State: model.RunClientCompleted, Reason: model.RunClientReasonAsync}); err != nil {

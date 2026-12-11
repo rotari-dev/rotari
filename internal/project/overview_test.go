@@ -59,9 +59,9 @@ func TestOverviewsDescribesEachProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Overview{
-		{BaseDir: baseDir, Name: "alpha", Queued: 2, Runs: 2, State: Idle, LastRun: LastRun{ID: "run-2", Status: "failed", Jobs: 3, Failed: 2}},
-		{BaseDir: baseDir, Name: "beta", Runs: 1, State: Interrupted, LastRun: LastRun{ID: "run-x"}},
-		{BaseDir: baseDir, Name: "gamma", State: Idle},
+		{BaseDir: baseDir, Name: "alpha", Queued: 2, Runs: 2, State: Idle, LastRun: LastRun{ID: "run-2", Status: "failed", Jobs: 3, Failed: 2, Lifecycle: RunPhaseFinished}, ActiveRuns: []string{}, InterruptedRuns: []string{}},
+		{BaseDir: baseDir, Name: "beta", Runs: 1, State: Interrupted, LastRun: LastRun{ID: "run-x", Lifecycle: RunPhaseInterrupted}, ActiveRuns: []string{}, InterruptedRuns: []string{"run-x"}},
+		{BaseDir: baseDir, Name: "gamma", State: Idle, ActiveRuns: []string{}, InterruptedRuns: []string{}},
 	}
 	if !reflect.DeepEqual(overviews, want) {
 		t.Fatalf("Overviews =\n%#v\nwant\n%#v", overviews, want)

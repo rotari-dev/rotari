@@ -27,7 +27,7 @@ func (inspection Inspection) OpenRuns() []RunInspection {
 		}
 		return []RunInspection{{
 			State: inspection.State, RunID: inspection.RunID,
-			Lock: inspection.Lock, LockRunID: inspection.LockRunID,
+			Lock: inspection.Lock, LockRunID: inspection.LockRunID, Info: inspection.info,
 		}}
 	}
 	runs := make([]RunInspection, 0, len(inspection.Runs))
@@ -40,7 +40,8 @@ func (inspection Inspection) OpenRuns() []RunInspection {
 	return runs
 }
 
-func (inspection Inspection) run(runID string) (RunInspection, bool) {
+// Run returns the facts for one lifecycle entry, including legacy ownership.
+func (inspection Inspection) Run(runID string) (RunInspection, bool) {
 	if inspection.Runs != nil {
 		run, ok := inspection.Runs[runID]
 		return run, ok
@@ -50,8 +51,29 @@ func (inspection Inspection) run(runID string) (RunInspection, bool) {
 	}
 	return RunInspection{
 		State: inspection.State, RunID: inspection.RunID,
-		Lock: inspection.Lock, LockRunID: inspection.LockRunID,
+		Lock: inspection.Lock, LockRunID: inspection.LockRunID, Info: inspection.info,
 	}, true
+}
+
+// RunLocks includes stale ownership evidence, even for an idle legacy project.
+func (inspection Inspection) RunLocks() []RunInspection {
+	if inspection.Runs == nil {
+		if inspection.Lock == state.LockNone {
+			return nil
+		}
+		return []RunInspection{{
+			State: inspection.State, RunID: inspection.LockRunID,
+			Lock: inspection.Lock, LockRunID: inspection.LockRunID, Info: inspection.info,
+		}}
+	}
+	var locks []RunInspection
+	for _, current := range inspection.Runs {
+		if current.Lock != state.LockNone {
+			locks = append(locks, current)
+		}
+	}
+	sort.Slice(locks, func(i, j int) bool { return locks[i].RunID > locks[j].RunID })
+	return locks
 }
 
 func inspectConcurrent(paths state.ProjectPaths, meta model.Meta) (Inspection, error) {

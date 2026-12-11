@@ -741,7 +741,7 @@ func TestCmdAddThenCmdRunExecutesLocalJobEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.Phase != "finished" || meta.LastRunExitCode != 0 {
+	if meta.Phase != model.ConcurrentProjectPhase || len(meta.Runs) != 0 || meta.LastRunExitCode != 0 {
 		t.Fatalf("meta = %#v, want finished run with exit code 0", meta)
 	}
 	queue, err := loadQueue(paths.QueueFile)
@@ -862,7 +862,7 @@ func testCmdWithAttemptID(t *testing.T, retry bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.LastRunID == sourceRunID || meta.Phase != "finished" {
+	if meta.LastRunID == sourceRunID || meta.Phase != model.ConcurrentProjectPhase || len(meta.Runs) != 0 {
 		t.Fatalf("meta = %#v, want a new finished run", meta)
 	}
 	queue, err := loadQueue(paths.QueueFile)

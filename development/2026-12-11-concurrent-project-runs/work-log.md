@@ -36,3 +36,44 @@ Commit: `5ef99adc6939`, 2026-12-11 18:10:27 +0900.
 - **Remaining:** Public start paths still use the old lifecycle. Concurrent
   launches have not yet been verified; lifecycle/control, interface changes,
   contracts/documentation, and end-to-end validation remain.
+
+## 2026-12-11 - Isolate lifecycle, supervisors, and control
+
+Commit: `c6f01c710106`, 2026-12-11 18:39:26 +0900.
+
+- **Change:** Switched starts, completion, cancellation, resubmission, and
+  recovery to per-run state. Added private supervisor leases and registry
+  identities, failure rollback, immutable run-ID protection, and shared
+  latest-settled source selection. Read-only preflight permits independent
+  work while preserving legacy migration and unsettled-source guards.
+- **Validation:** Eight complete core packages passed. Focused CLI server
+  tests passed. New scenarios verify both finish orders, cancellation
+  isolation, failed registration/queue replacement, recovery that preserves
+  sibling and queue changes, and independent supervisor shutdown. Focused
+  race checks and changed-file pre-commit hooks passed.
+- **Remaining:** Reader/interface migration, interrupted-run start notices,
+  binary/Web conformance, contracts/documentation, and final full checks.
+  The feature is not integrated into local `main` or pushed.
+
+## 2026-12-11 - Migrate shared readers and CLI views
+
+- **Change:** Enumerate active and interrupted candidates, preserving legacy
+  lock evidence. Show all open runs and the next queue, retain exact-run JSON,
+  and snapshot project waits. Expose independent run sets in readiness checks
+  and project listings; notify and diagnose individual runs. Warn about
+  unresolved interrupted siblings on acceptance. Permit deletion of settled
+  history without weakening active-run or whole-project deletion guards.
+- **Validation:** The complete CLI suite and the affected shared packages
+  passed. New focused tests cover duplicate job/run names, queue priority,
+  independent interruption/heartbeat notifications, long-running history
+  outside a time window, concurrent show JSON, wait snapshot/exit aggregation,
+  startup warnings, and sibling-safe history deletion. Focused reader and
+  deletion race checks and changed-file pre-commit hooks passed.
+- **Compatibility:** Existing tests caught stale-lock cleanup regressions
+  and a legacy cancellation case with lock-only metadata; both are fixed,
+  without weakening concurrent lifecycle guards. CLI JavaScript checks use
+  `NODE_PATH` from the default checkout, since isolated workspaces omit
+  `node_modules`.
+- **Remaining:** Web/API, MCP, Python, user documentation/contracts,
+  conformance, old-writer trials, and the final full check. No active-run job
+  admission, integration into local `main`, or push has been performed.

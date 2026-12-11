@@ -81,26 +81,13 @@ type runningSupervisor struct {
 }
 
 func projectSupervisors(paths state.ProjectPaths) ([]runningSupervisor, error) {
-	var instances []string
-	entries, err := os.ReadDir(paths.SupervisorsDir)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("list project supervisors: %w", err)
-	}
-	instances = append(instances, "")
-	for _, entry := range entries {
-		if entry.IsDir() {
-			instances = append(instances, entry.Name())
-		}
+	instances, err := serverinternal.ProjectInstances(paths)
+	if err != nil {
+		return nil, err
 	}
 	var supervisors []runningSupervisor
-	for _, instanceID := range instances {
-		dir, err := state.SupervisorDir(paths, instanceID)
-		if err != nil {
-			return nil, err
-		}
-		if pid, running := serverinternal.Running(dir); running {
-			supervisors = append(supervisors, runningSupervisor{paths: paths, pid: pid, instanceID: instanceID})
-		}
+	for _, instance := range instances {
+		supervisors = append(supervisors, runningSupervisor{paths: paths, pid: instance.PID, instanceID: instance.ID})
 	}
 	return supervisors, nil
 }

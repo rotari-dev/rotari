@@ -45,6 +45,16 @@ func (collector *collector) run() error {
 	for _, name := range []string{filepath.Base(paths.MetaFile), filepath.Base(paths.LockFile), "server.pid"} {
 		collector.addStateFile("project/"+name, filepath.Join(paths.ProjectDir, name))
 	}
+	if lockPath, err := state.RunLockPath(paths, options.RunID); err != nil {
+		collector.note("run ownership not read: %v", err)
+	} else if lockPath != paths.LockFile {
+		collector.addStateFile("project/run-locks/"+options.RunID, lockPath)
+	}
+	if dir, err := state.SupervisorDir(paths, options.RunID); err != nil {
+		collector.note("run supervisor not read: %v", err)
+	} else {
+		collector.addStateFile("project/supervisors/"+options.RunID+"/server.pid", filepath.Join(dir, "server.pid"))
+	}
 	prefix := "run/" + options.RunID + "/"
 	for _, name := range runStateFiles {
 		collector.addStateFile(prefix+name, filepath.Join(runDir, name))

@@ -38,11 +38,6 @@ func IsRunID(value string) bool {
 	return runIDPattern.MatchString(value)
 }
 
-func isRunning(paths state.ProjectPaths) (bool, error) {
-	lockState, _, err := project.InspectRunLock(paths)
-	return lockState == state.LockActive || lockState == state.LockRemote, err
-}
-
 // runIDPattern matches the generated run ID shape: a UTC timestamp and a
 // random hex suffix.
 var runIDPattern = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}$`)
@@ -63,9 +58,9 @@ type JobControl struct {
 // JobSelection resolves the target of a cancel/suspend/resume selection that
 // may mix plain job IDs, "att_" attempt IDs, and at most one bare run ID. A
 // bare run ID locates the target run through the run registry and is not
-// itself a job selector, so it is removed from the job IDs. Without a run,
-// an attempt, or a project, plain job IDs are looked for in the active run of
-// every project of scope, and must all be in one.
+// itself a job selector, so it is removed from the job IDs. Without a run or
+// attempt, plain job IDs must identify one active run within the selected
+// project, or across the projects of scope when no project is selected.
 func JobSelection(scope Scope, cliProjectName string, ids []string) (JobControl, error) {
 	targetRunID := ""
 	jobIDs := make([]string, 0, len(ids))
@@ -90,8 +85,8 @@ func JobSelection(scope Scope, cliProjectName string, ids []string) (JobControl,
 			jobIDs = append(jobIDs, id)
 		}
 	}
-	if targetRunID == "" && len(jobIDs) > 0 && !state.ProjectNameGiven(cliProjectName) {
-		target, found, err := activeRunWithJobs(scope, jobIDs)
+	if targetRunID == "" && len(jobIDs) > 0 {
+		target, found, err := activeRunWithJobs(scope, cliProjectName, jobIDs)
 		if err != nil {
 			return JobControl{}, err
 		}
@@ -109,9 +104,9 @@ func JobSelection(scope Scope, cliProjectName string, ids []string) (JobControl,
 // activeRunWithJobs finds the one active run of scope that holds every job
 // ID. When none does, it reports false for a base directory with at most one
 // project, which normal project resolution then selects.
-func activeRunWithJobs(scope Scope, jobIDs []string) (Run, bool, error) {
-	targets, err := search(scope, func(baseDir string) ([]Job, error) {
-		return activeRunsWithJobs(baseDir, jobIDs)
+func activeRunWithJobs(scope Scope, cliProjectName string, jobIDs []string) (Run, bool, error) {
+	targets, err := searchProjects(scope, cliProjectName, func(baseDir string, projects []string) ([]Job, error) {
+		return activeRunsWithJobs(baseDir, projects, jobIDs)
 	})
 	if err != nil {
 		return Run{}, false, err
@@ -121,7 +116,10 @@ func activeRunWithJobs(scope Scope, jobIDs []string) (Run, bool, error) {
 	case 1:
 		return targets[0].Run, true, nil
 	default:
-		return Run{}, false, AmbiguousError(fmt.Sprintf("job %s", strings.Join(jobIDs, ", ")), targets)
+		return Run{}, false, ambiguousError(fmt.Sprintf("job %s", strings.Join(jobIDs, ", ")), targets, "a positional run ID")
+	}
+	if state.ProjectNameGiven(cliProjectName) {
+		return Run{}, false, nil
 	}
 	baseDir, _, err := state.ResolveBaseDir(scope.BaseDir)
 	if err != nil {
@@ -134,41 +132,35 @@ func activeRunWithJobs(scope Scope, jobIDs []string) (Run, bool, error) {
 	return Run{}, false, fmt.Errorf("no active run in state directory %q holds job %s; pass --project-name or a run ID", baseDir, strings.Join(jobIDs, ", "))
 }
 
-func activeRunsWithJobs(baseDir string, jobIDs []string) ([]Job, error) {
-	projects, err := ExistingProjectNames(baseDir)
-	if err != nil {
-		return nil, err
-	}
+func activeRunsWithJobs(baseDir string, projects, jobIDs []string) ([]Job, error) {
 	targets := make([]Job, 0, 1)
 	for _, projectName := range projects {
 		paths, err := state.ResolveProjectPaths(baseDir, projectName)
 		if err != nil {
 			return nil, err
 		}
-		running, err := isRunning(paths)
-		if err != nil && !os.IsNotExist(err) {
-			return nil, err
-		}
-		if !running {
-			continue
-		}
-		lock, err := state.LoadLock(paths.LockFile)
+		inspection, err := project.Inspect(paths)
 		if err != nil {
 			return nil, err
 		}
-		holdsAll := true
-		for _, jobID := range jobIDs {
-			_, found, err := JobInRun(paths, lock.RunID, jobID, false)
-			if err != nil {
-				return nil, err
+		for _, active := range inspection.OpenRuns() {
+			if active.State != project.Running {
+				continue
 			}
-			if !found {
-				holdsAll = false
-				break
+			holdsAll := true
+			for _, jobID := range jobIDs {
+				_, found, err := JobInRun(paths, active.RunID, jobID, false)
+				if err != nil {
+					return nil, err
+				}
+				if !found {
+					holdsAll = false
+					break
+				}
 			}
-		}
-		if holdsAll {
-			targets = append(targets, Job{Run: Run{BaseDir: baseDir, ProjectName: projectName, RunID: lock.RunID}, JobID: strings.Join(jobIDs, ",")})
+			if holdsAll {
+				targets = append(targets, Job{Run: Run{BaseDir: baseDir, ProjectName: projectName, RunID: active.RunID}, JobID: strings.Join(jobIDs, ",")})
+			}
 		}
 	}
 	return targets, nil
@@ -326,12 +318,16 @@ func runsByName(baseDir string, projectNames []string, runName string, activeOnl
 		if pathErr != nil {
 			return nil, pathErr
 		}
-		activeRunID, err := activeRunNamed(paths, runName)
+		inspection, err := project.Inspect(paths)
 		if err != nil {
 			return nil, err
 		}
-		if activeRunID != "" {
-			targets = append(targets, Run{BaseDir: baseDir, ProjectName: projectName, RunID: activeRunID})
+		activeIDs := make(map[string]bool)
+		for _, active := range inspection.OpenRuns() {
+			if active.State == project.Running && active.Info.RunName == runName {
+				targets = append(targets, Run{BaseDir: baseDir, ProjectName: projectName, RunID: active.RunID})
+				activeIDs[active.RunID] = true
+			}
 		}
 		if activeOnly {
 			continue
@@ -347,7 +343,7 @@ func runsByName(baseDir string, projectNames []string, runName string, activeOnl
 			if !entry.IsDir() {
 				continue
 			}
-			if entry.Name() == activeRunID {
+			if activeIDs[entry.Name()] {
 				continue
 			}
 			summary, summaryErr := state.LoadRunSummary(filepath.Join(paths.RunsDir, entry.Name(), "summary.json"))
@@ -357,29 +353,6 @@ func runsByName(baseDir string, projectNames []string, runName string, activeOnl
 		}
 	}
 	return targets, nil
-}
-
-// activeRunNamed returns the ID of the project's active run when it is named
-// runName, and "" otherwise.
-func activeRunNamed(paths state.ProjectPaths, runName string) (string, error) {
-	running, err := isRunning(paths)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return "", nil
-		}
-		return "", err
-	}
-	if !running {
-		return "", nil
-	}
-	lock, err := state.LoadLock(paths.LockFile)
-	if err != nil {
-		return "", err
-	}
-	if lock.RunName != runName {
-		return "", nil
-	}
-	return lock.RunID, nil
 }
 
 // ProjectExists reports whether name is an existing project of baseDir, as
@@ -499,15 +472,19 @@ func ExistingProjectNames(baseDir string) ([]string, error) {
 // can pick one with --project-name or --run-id, or --basedir when they are
 // in more than one state directory.
 func AmbiguousError(what string, targets []Job) error {
+	return ambiguousError(what, targets, "--run-id")
+}
+
+func ambiguousError(what string, targets []Job, runSelector string) error {
 	baseDirs := map[string]bool{}
 	for _, target := range targets {
 		baseDirs[target.BaseDir] = true
 	}
 	var message strings.Builder
 	if len(baseDirs) > 1 {
-		fmt.Fprintf(&message, "%s matches more than one target; pass --basedir, --project-name, or --run-id:", what)
+		fmt.Fprintf(&message, "%s matches more than one target; pass --basedir, --project-name, or %s:", what, runSelector)
 	} else {
-		fmt.Fprintf(&message, "%s matches more than one target; pass --project-name or --run-id:", what)
+		fmt.Fprintf(&message, "%s matches more than one target; pass --project-name or %s:", what, runSelector)
 	}
 	for _, target := range targets {
 		message.WriteString("\n ")
@@ -548,8 +525,8 @@ type Job struct {
 }
 
 // defaultJobs finds a job in one project without a run ID: in the queue
-// first, then in the project's run, which is the active or interrupted run
-// when there is one and otherwise the latest run. A run takes its jobs from
+// first, then in all active or interrupted runs, or the latest run when none
+// is open. A run takes its jobs from
 // the queue when it starts, so the queue holds only the next run's jobs and
 // the same order applies in every project state.
 func defaultJobs(paths state.ProjectPaths, selector string, byName bool) ([]Job, error) {
@@ -571,22 +548,34 @@ func defaultJobs(paths state.ProjectPaths, selector string, byName bool) ([]Job,
 			})
 		}
 	}
-	runID, priority := inspection.RunID, priorityActive
-	switch inspection.State {
-	case project.Interrupted:
-		priority = priorityInterrupted
-	case project.Idle:
-		if runID, err = RunID(paths, ""); err != nil {
+	open := inspection.OpenRuns()
+	if len(open) == 0 {
+		runID, err := RunID(paths, "")
+		if err != nil {
 			return targets, nil
 		}
-		priority = priorityLatest
+		target, found, err := JobInRun(paths, runID, selector, byName)
+		if err != nil || !found {
+			return targets, err
+		}
+		target.priority = priorityLatest
+		return append(targets, target), nil
 	}
-	target, found, err := JobInRun(paths, runID, selector, byName)
-	if err != nil || !found {
-		return targets, err
+	for _, current := range open {
+		target, found, err := JobInRun(paths, current.RunID, selector, byName)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			continue
+		}
+		target.priority = priorityActive
+		if current.State == project.Interrupted {
+			target.priority = priorityInterrupted
+		}
+		targets = append(targets, target)
 	}
-	target.priority = priority
-	return append(targets, target), nil
+	return targets, nil
 }
 
 // highestPriority keeps the candidates with the best priority.
