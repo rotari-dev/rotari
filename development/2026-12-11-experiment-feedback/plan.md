@@ -1,8 +1,9 @@
 # Plan: Feedback from an Agent-Driven Experiment Loop
 
 Created: 2026-12-11 (before implementation)
-Status: Items 1, 5, and 6 done; items 2 and 3 await a decision; item 4 is
-left to the machine-output stack. See [work-log.md](work-log.md).
+Status: Items 1, 5, and 6 done; item 2 awaits a decision; item 3 has an
+approved direction in a separate plan; item 4 is left to the machine-output
+stack. See [work-log.md](work-log.md).
 
 ## Problem
 
@@ -53,8 +54,9 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
   the run dispatches its first job (RUN-15). An untracked file is not
   reported, and edits after that read are not recorded. Jobs execute in the
   run's working directory by design.
-- Item 3: decided on 2026-10-06: one active run per project, no additions
-  to a running run
+- Item 3: one active run per project already existed in the initial
+  repository commit (2026-09-19). The 2026-10-06 review retained that
+  restriction and did not pursue additions to a running run
   ([work during runs](../2026-10-05-work-during-runs/plan.md),
   [active-run additions](../2026-10-06-active-run-additions/plan.md)).
   Queue edits beside an active run are allowed and run next; `retry` on a
@@ -97,8 +99,15 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
      plain `retry` with nothing to retry.
 2. **Items 5 and 6 (guide and docs).** Small guide and documentation
    changes made directly, without a plan of their own; see the work log.
-3. **Items 2 and 3 (not implemented; need a decision).** Record them in
+3. **Item 2 (not implemented; needs a decision).** Recorded in
    `development/ISSUES.md` with the options below.
+   **Item 3 (direction approved; not implemented).** The user approved
+   concurrent runs without a permission option and allowing an interrupted
+   run to remain unresolved while independent runs start. Retrying that
+   interrupted run still requires recovery. See the
+   [concurrent-project-runs plan](../2026-12-11-concurrent-project-runs/plan.md)
+   for implementation phases, interface decisions, and the separate
+   discussion of bounded additions to an active run.
 4. **Item 4 (not duplicated).** It is covered by the unmerged
    machine-output stack.
 
@@ -126,8 +135,11 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
 
 ## Remaining work
 
-- Decisions on items 2 and 3, and on the two configuration issues found
-  while documenting item 6 (`development/ISSUES.md`).
+- A decision on item 2 and on the two configuration issues found while
+  documenting item 6 (`development/ISSUES.md`).
+- Item 3's interface/state design and implementation in the
+  [concurrent-project-runs plan](../2026-12-11-concurrent-project-runs/plan.md).
+  Active-run job additions remain a separate design discussion.
 - Item 4 lands with the machine-output stack; that stack and this change
   both edit `cmd/rotari/assets/agent_guide.md`, so whichever lands second
   merges by hand.
