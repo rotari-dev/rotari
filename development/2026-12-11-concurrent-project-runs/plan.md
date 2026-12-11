@@ -104,10 +104,25 @@ separately; the last run to finish must not silently decide all three.
 
 ### 1. Specify run state, ordering, and compatibility
 
-Design authoritative per-run ownership/lifecycle/cancellation records and the
-project's rebuildable active/history indexes before selecting file paths.
+Use authoritative lifecycle records keyed by run ID in project metadata,
+updated under the existing short-lived project state lock. The map contains
+unsettled runs and briefly retains finalized runs until ownership cleanup.
+Completed runs retain their normal summary/context records. This avoids
+duplicating active status in separate per-run records and a second index,
+and does not require scanning all history to discover current work.
+
+Use `meta.json` phase `concurrent` as a format discriminator: older project
+writers reject the unknown phase instead of treating the project as idle.
+Keep that discriminator even when the map is empty or the queue is edited.
+An idle legacy project is migrated under the project state lock; live or
+interrupted legacy projects must settle first. Verify the fence against a
+pre-change binary, not just the new reader.
+
+Long-lived run locks live at `run-locks/<run-id>` within the project, outside
+`runs/<run-id>/`: the latter's child names belong to arbitrary job IDs, so a
+new coordination filename must not steal a previously valid job name.
 Do not infer a non-current run is ended merely because it is not the one
-named by project metadata.
+named by project metadata's `LastRunID`.
 
 Inventory the existing project-level `running.lock`, metadata phase and
 `LastRunID`, supervisor lease/PID files, and registry keys. Preserve process

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,20 @@ import (
 func FinalizeRun(meta model.Meta, runID string, exitCode int, now time.Time) (model.Meta, error) {
 	if runID == "" {
 		return model.Meta{}, fmt.Errorf("run ID must not be empty")
+	}
+	if meta.Phase == model.ConcurrentProjectPhase {
+		run, ok := meta.Runs[runID]
+		if !ok {
+			return model.Meta{}, fmt.Errorf("run %q has no active lifecycle record", runID)
+		}
+		run.Phase = "finished"
+		meta.Runs = maps.Clone(meta.Runs)
+		meta.Runs[runID] = run
+		if meta.LastRunID == runID {
+			meta.LastRunExitCode = exitCode
+		}
+		meta.UpdatedAt = now.UTC().Format(time.RFC3339)
+		return meta, nil
 	}
 	meta.Phase = "finished"
 	meta.LastRunID = runID

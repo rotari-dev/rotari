@@ -213,7 +213,9 @@ func writeIdleQueueWith(writeJSON func(string, any) error, paths state.ProjectPa
 	if err != nil {
 		return fmt.Errorf("failed to load metadata: %w", err)
 	}
-	meta.Phase = "collecting"
+	if meta.Phase != model.ConcurrentProjectPhase {
+		meta.Phase = "collecting"
+	}
 	meta.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	if err := writeJSON(paths.MetaFile, meta); err != nil {
 		return fmt.Errorf("failed to update metadata: %w", err)

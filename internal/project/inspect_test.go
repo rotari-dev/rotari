@@ -11,6 +11,145 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
+func TestInspectConcurrentRunsKeepsEachLifecycle(t *testing.T) {
+	paths, err := state.ResolveProjectPaths(t.TempDir(), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := model.Meta{
+		Phase: model.ConcurrentProjectPhase, LastRunID: "run-2",
+		Runs: map[string]model.RunLifecycle{
+			"run-1": {Phase: "running"},
+			"run-2": {Phase: "cancelling"},
+			"run-3": {Phase: "running"},
+		},
+	}
+	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
+		t.Fatal(err)
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id := range meta.Runs {
+		writeTestRunStateFiles(t, paths, id)
+		lockPath, err := state.RunLockPath(paths, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid := os.Getpid()
+		if id == "run-3" {
+			pid = -1
+		}
+		if err := state.WriteJSON(lockPath, model.LockInfo{RunID: id, Host: host, PID: pid}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inspection, err := Inspect(paths)
+	if err != nil || inspection.State != Running || inspection.RunID != "" || len(inspection.OpenRuns()) != 3 {
+		t.Fatalf("inspection = %#v, %v", inspection, err)
+	}
+	for id, want := range map[string]RunPhase{"run-1": RunPhaseRunning, "run-2": RunPhaseRunning, "run-3": RunPhaseInterrupted} {
+		if phase := PhaseFrom(inspection, id, true); phase != want {
+			t.Errorf("%s phase = %s, want %s", id, phase, want)
+		}
+		if err := EnsureRunSettled(paths, id, "copy"); err == nil || !strings.Contains(err.Error(), id) {
+			t.Errorf("copy of %s did not refuse that run: %v", id, err)
+		}
+	}
+	stalePath, err := state.RunLockPath(paths, "run-3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stalePath); !os.IsNotExist(err) {
+		t.Fatalf("stale run lock was not removed: %v", err)
+	}
+	if !RunActive(paths, "run-1") || !RunActive(paths, "run-2") || RunActive(paths, "run-3") {
+		t.Fatal("active status was taken from another run")
+	}
+	if _, _, err := InspectRunLock(paths); err == nil {
+		t.Fatal("singular lock lookup silently selected one of several runs")
+	}
+	release, err := state.AcquireStateLock(paths.StateLockFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := EnsureStartable(paths); err != nil {
+		t.Fatalf("independent new run was refused: %v", err)
+	}
+	if err := MigrateRunState(paths); err != nil {
+		t.Fatalf("an already concurrent project required idle migration: %v", err)
+	}
+	if err := EnsureRunSettled(paths, "older-finished", "copy"); err != nil {
+		t.Fatalf("unrelated settled source was refused: %v", err)
+	}
+}
+
+func TestMigrateRunStateRequiresLegacyRunsToSettle(t *testing.T) {
+	for _, mode := range []string{"idle", "active", "interrupted"} {
+		t.Run(mode, func(t *testing.T) {
+			paths, err := state.ResolveProjectPaths(t.TempDir(), "demo")
+			if err != nil {
+				t.Fatal(err)
+			}
+			meta := model.Meta{Phase: "finished", LastRunID: "legacy"}
+			if mode != "idle" {
+				meta.Phase = "running"
+			}
+			if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
+				t.Fatal(err)
+			}
+			writeTestRunStateFiles(t, paths, "legacy")
+			if mode == "active" {
+				if err := state.AcquireRunLock(paths.LockFile, model.LockInfo{RunID: "legacy", PID: os.Getpid()}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			release, err := state.AcquireStateLock(paths.StateLockFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
+			err = MigrateRunState(paths)
+			if (err == nil) != (mode == "idle") {
+				t.Fatalf("migration of %s: %v", mode, err)
+			}
+			after, err := state.LoadMeta(paths.MetaFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := meta.Phase
+			if mode == "idle" {
+				want = model.ConcurrentProjectPhase
+			}
+			if after.Phase != want || after.LastRunID != "legacy" {
+				t.Fatalf("migration lost legacy state: %#v", after)
+			}
+		})
+	}
+}
+
+func TestConcurrentQueueEditPreservesTheLegacyWriterFence(t *testing.T) {
+	paths, err := state.ResolveProjectPaths(t.TempDir(), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(paths.MetaFile, model.Meta{Phase: model.ConcurrentProjectPhase}); err != nil {
+		t.Fatal(err)
+	}
+	if err := EditQueue(paths, func(queue *model.Queue) error {
+		queue.Commands = append(queue.Commands, model.QueuedCommand{ID: "next", Command: []string{"true"}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil || meta.Phase != model.ConcurrentProjectPhase {
+		t.Fatalf("queue edit made the project look like legacy idle state: %#v, %v", meta, err)
+	}
+}
+
 func TestValidateConsistencyRejectsCorruptState(t *testing.T) {
 	t.Run("running metadata without run ID", func(t *testing.T) {
 		paths, err := state.ResolveProjectPaths(t.TempDir(), "demo")

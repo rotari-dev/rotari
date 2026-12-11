@@ -498,11 +498,39 @@ type JobOrigin struct {
 	FinishedAt  string `json:"finished_at,omitempty"`
 }
 
+// ConcurrentProjectPhase distinguishes run-scoped lifecycle metadata from
+// the legacy project lifecycle. Older writers reject this unknown phase
+// instead of treating a project with several runs as idle.
+const ConcurrentProjectPhase = "concurrent"
+
+// RunLifecycle records an unsettled run independently of its removable lock.
+// Finished entries remain until their coordinator releases its lock.
+type RunLifecycle struct {
+	Phase     string `json:"phase"`
+	RunName   string `json:"run_name,omitempty"`
+	StartedAt string `json:"started_at"`
+}
+
 type Meta struct {
-	Phase           string `json:"phase"`
-	LastRunID       string `json:"last_run_id,omitempty"`
-	LastRunExitCode int    `json:"last_run_exit_code,omitempty"`
-	UpdatedAt       string `json:"updated_at"`
+	Phase           string                  `json:"phase"`
+	LastRunID       string                  `json:"last_run_id,omitempty"`
+	LastRunExitCode int                     `json:"last_run_exit_code,omitempty"`
+	UpdatedAt       string                  `json:"updated_at"`
+	Runs            map[string]RunLifecycle `json:"runs,omitempty"`
+}
+
+// RunPhase returns only the named run's recorded phase, never a sibling's.
+func (meta Meta) RunPhase(runID string) string {
+	if runID == "" {
+		return ""
+	}
+	if meta.Phase == ConcurrentProjectPhase {
+		return meta.Runs[runID].Phase
+	}
+	if meta.LastRunID == runID {
+		return meta.Phase
+	}
+	return ""
 }
 
 type LockInfo struct {
