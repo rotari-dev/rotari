@@ -104,6 +104,45 @@ func TestPrepareRunResolvesReferenceRunBeforeBegin(t *testing.T) {
 	}
 }
 
+func TestRunWarnsAboutInterruptedSiblingWithoutBlocking(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := state.NewStore(0o755, 0o644)
+	runner := projectrun.Runner{Store: store, Executors: executor.NewRegistry(store, func(string, ...any) {})}
+	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job", Command: []string{"true"}}}}
+	if err := runner.Begin(paths, projectrun.Start{RunID: "interrupted", CWD: t.TempDir(), Snapshot: &queue}); err != nil {
+		t.Fatal(err)
+	}
+	lockPath, err := state.RunLockPath(paths, "interrupted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
+		t.Fatal(err)
+	}
+	ops := Operations{BaseDir: baseDir, Project: "default", Runner: runner, NewRunID: func() string { return "new-run" }}
+	var notices string
+	_, code, err := ops.Run(server.Request{QueueName: "default", LocalConcurrency: 1, Quiet: true, CWD: t.TempDir()}, func(response server.Response) {
+		notices += response.Notice
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("new run = %d, %v", code, err)
+	}
+	if !strings.Contains(notices, "interrupted") || !strings.Contains(notices, "may still be running") ||
+		!strings.Contains(notices, "rotari unlock") {
+		t.Fatalf("missing interruption warning: %q", notices)
+	}
+	if phase, err := project.RunPhaseOf(paths, "interrupted"); err != nil || phase != project.RunPhaseInterrupted {
+		t.Fatalf("new run settled its sibling: %s, %v", phase, err)
+	}
+}
+
 func TestBeginRunUsesSavedSnapshotAndLeavesQueueUntouched(t *testing.T) {
 	baseDir := t.TempDir()
 	paths, err := state.ResolveProjectPaths(baseDir, "default")

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -18,7 +19,7 @@ import (
 // change by its own clock. A warning proves nothing about the run; it only
 // says what the heartbeat shows.
 func HeartbeatWarning(paths state.ProjectPaths, runID string, now time.Time) string {
-	lockState, lock, err := state.InspectLock(paths.LockFile)
+	lockState, lock, err := project.InspectRunLockFor(paths, runID)
 	if err != nil || lockState != state.LockRemote || lock.RunID != runID {
 		// A lock that cannot be read is reported by the run's lifecycle.
 		return ""

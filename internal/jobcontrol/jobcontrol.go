@@ -781,7 +781,16 @@ func markCancelling(paths state.ProjectPaths, runID string) error {
 		return fmt.Errorf("failed to load metadata: %w", err)
 	}
 	if phase := meta.RunPhase(runID); phase != "running" && phase != "cancelling" {
-		return fmt.Errorf("run %q no longer has an active lifecycle record", runID)
+		if meta.Phase != "collecting" || meta.LastRunID != "" {
+			return fmt.Errorf("run %q no longer has an active lifecycle record", runID)
+		}
+		lockState, _, err := project.InspectRunLockFor(paths, runID)
+		if err != nil {
+			return err
+		}
+		if lockState != state.LockActive && lockState != state.LockRemote {
+			return fmt.Errorf("run %q no longer has active ownership", runID)
+		}
 	}
 	if meta.Phase == model.ConcurrentProjectPhase {
 		run := meta.Runs[runID]
@@ -789,6 +798,7 @@ func markCancelling(paths state.ProjectPaths, runID string) error {
 		meta.Runs[runID] = run
 	} else {
 		meta.Phase = "cancelling"
+		meta.LastRunID = runID
 	}
 	meta.UpdatedAt = now()
 	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {

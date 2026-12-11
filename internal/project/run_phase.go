@@ -49,7 +49,7 @@ func RunPhaseOf(paths state.ProjectPaths, runID string) (RunPhase, error) {
 // whether the run has a valid summary. A reader of many runs inspects the
 // project once.
 func PhaseFrom(inspection Inspection, runID string, hasSummary bool) RunPhase {
-	if run, ok := inspection.run(runID); ok {
+	if run, ok := inspection.Run(runID); ok {
 		switch run.State {
 		case Running:
 			return RunPhaseRunning
@@ -75,7 +75,7 @@ func LatestSettledRunID(paths state.ProjectPaths) (string, error) {
 		return "", err
 	}
 	for _, runID := range runIDs {
-		if run, ok := inspection.run(runID); !ok || run.State == Idle {
+		if run, ok := inspection.Run(runID); !ok || run.State == Idle {
 			return runID, nil
 		}
 	}

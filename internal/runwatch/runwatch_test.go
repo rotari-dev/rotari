@@ -86,6 +86,60 @@ func TestReportInterruptedRecordsEachInterruptedRunOnce(t *testing.T) {
 	}
 }
 
+func TestWatcherReportsConcurrentRunsIndependently(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	meta := model.Meta{Phase: model.ConcurrentProjectPhase, Runs: map[string]model.RunLifecycle{}}
+	for _, id := range []string{"stopped", "beating", "interrupted"} {
+		meta.Runs[id] = model.RunLifecycle{Phase: "running", RunName: id + " name", StartedAt: start.Format(time.RFC3339)}
+	}
+	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"stopped", "beating"} {
+		lockPath, err := state.RunLockPath(paths, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := state.WriteJSON(lockPath, model.LockInfo{PID: 1 << 30, RunID: id, Host: "remote.invalid"}); err != nil {
+			t.Fatal(err)
+		}
+		writeBeat(t, filepath.Join(paths.RunsDir, id), 1)
+	}
+	log := notificationlog.Open(t.TempDir())
+	watcher := NewWatcher()
+	if recorded, err := watcher.Report(log, []string{baseDir}, start); err != nil || recorded != 1 {
+		t.Fatalf("initial report = %d, %v", recorded, err)
+	}
+	writeBeat(t, filepath.Join(paths.RunsDir, "beating"), 2)
+	if recorded, err := watcher.Report(log, []string{baseDir}, start.Add(UnresponsiveAfter)); err != nil || recorded != 1 {
+		t.Fatalf("heartbeat report = %d, %v", recorded, err)
+	}
+	records, _, err := log.Records()
+	if err != nil || len(records) != 2 {
+		t.Fatalf("records = %+v, %v", records, err)
+	}
+	for _, record := range records {
+		event := record.Events[0]
+		switch record.RunID {
+		case "interrupted":
+			if event.Kind != notification.RunInterrupted || event.RunName != "interrupted name" || event.StartedAt != start.Format(time.RFC3339) {
+				t.Fatalf("interrupted event = %+v", event)
+			}
+		case "stopped":
+			if event.Kind != notification.RunUnresponsive {
+				t.Fatalf("remote event = %+v", event)
+			}
+		default:
+			t.Fatalf("unexpected notification for %s", record.RunID)
+		}
+	}
+}
+
 // A basedir that has no projects yet, or whose directory is gone, has no
 // interrupted run: a pass records nothing, fails nothing, and creates no
 // project directory.

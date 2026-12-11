@@ -9,6 +9,7 @@ import (
 	"time"
 
 	leasefile "github.com/rotari-dev/rotari/internal/lease"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 // Acquire waits for a held lease in steps of leaseRetryDelay. A supervisor
@@ -90,4 +91,35 @@ func Running(dir string) (int, bool) {
 		return 0, true
 	}
 	return pid, true
+}
+
+// Instance is one supervisor holding a project lease. ID is empty for a
+// legacy project-wide supervisor; PID is zero during startup or shutdown.
+type Instance struct {
+	ID  string
+	PID int
+}
+
+func ProjectInstances(paths state.ProjectPaths) ([]Instance, error) {
+	entries, err := os.ReadDir(paths.SupervisorsDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("list project supervisors: %w", err)
+	}
+	ids := []string{""}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			ids = append(ids, entry.Name())
+		}
+	}
+	var instances []Instance
+	for _, id := range ids {
+		dir, err := state.SupervisorDir(paths, id)
+		if err != nil {
+			return nil, err
+		}
+		if pid, running := Running(dir); running {
+			instances = append(instances, Instance{ID: id, PID: pid})
+		}
+	}
+	return instances, nil
 }

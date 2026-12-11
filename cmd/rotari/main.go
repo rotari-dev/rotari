@@ -215,8 +215,8 @@ const (
 )
 
 func isRunning(paths state.ProjectPaths) (bool, error) {
-	lockState, _, err := project.InspectRunLock(paths)
-	return lockState == state.LockActive || lockState == state.LockRemote, err
+	inspection, err := project.Inspect(paths)
+	return inspection.State == project.Running, err
 }
 
 func makeRunID() string {

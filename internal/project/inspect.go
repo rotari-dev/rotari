@@ -37,6 +37,7 @@ type Inspection struct {
 	LockRunID string
 	// Runs is non-nil for the concurrent format, including an idle project.
 	Runs map[string]RunInspection
+	info model.LockInfo
 }
 
 // Inspect classifies a project from its lock and metadata, and removes a
@@ -74,7 +75,7 @@ func inspect(paths state.ProjectPaths) (Inspection, error) {
 		return Inspection{}, err
 	}
 	if lockState == state.LockActive || lockState == state.LockRemote {
-		return Inspection{State: Running, RunID: lock.RunID, Lock: lockState, LockRunID: lock.RunID}, nil
+		return Inspection{State: Running, RunID: lock.RunID, Lock: lockState, LockRunID: lock.RunID, info: lock}, nil
 	}
 	switch meta.Phase {
 	case "collecting", "running", "cancelling", "finished":
@@ -82,9 +83,9 @@ func inspect(paths state.ProjectPaths) (Inspection, error) {
 		return Inspection{}, fmt.Errorf("unknown project phase %q", meta.Phase)
 	}
 	if (meta.Phase == "running" || meta.Phase == "cancelling") && meta.LastRunID != "" {
-		return Inspection{State: Interrupted, RunID: meta.LastRunID, Lock: lockState, LockRunID: lock.RunID}, nil
+		return Inspection{State: Interrupted, RunID: meta.LastRunID, Lock: lockState, LockRunID: lock.RunID, info: lock}, nil
 	}
-	return Inspection{State: Idle, Lock: lockState, LockRunID: lock.RunID}, nil
+	return Inspection{State: Idle, Lock: lockState, LockRunID: lock.RunID, info: lock}, nil
 }
 
 // InspectRunLock classifies the project's run lock as found, and removes a
@@ -146,7 +147,7 @@ func RunActive(paths state.ProjectPaths, runID string) bool {
 	if err != nil {
 		return false
 	}
-	run, ok := inspection.run(runID)
+	run, ok := inspection.Run(runID)
 	return ok && run.State == Running
 }
 
@@ -366,7 +367,7 @@ func EnsureRunSettled(paths state.ProjectPaths, runID, operation string) error {
 		return fmt.Errorf("failed to check project state: %w", err)
 	}
 	if runID != "" {
-		run, ok := inspection.run(runID)
+		run, ok := inspection.Run(runID)
 		if !ok {
 			return nil
 		}
@@ -376,9 +377,9 @@ func EnsureRunSettled(paths state.ProjectPaths, runID, operation string) error {
 	}
 	switch inspection.State {
 	case Running:
-		return fmt.Errorf("run %s of project %s is still running; wait for it with 'rotari wait %s', then %s", inspection.RunID, paths.ProjectName, paths.ProjectName, operation)
+		return fmt.Errorf("run %s of project %s is still running; wait for it with 'rotari wait %s --run-id %s', then %s", inspection.RunID, paths.ProjectName, commandLocation(paths), executor.ShellQuote(inspection.RunID), operation)
 	case Interrupted:
-		return fmt.Errorf("run %s of project %s was interrupted; recover it with 'rotari unlock %s' first", inspection.RunID, paths.ProjectName, paths.ProjectName)
+		return fmt.Errorf("run %s of project %s was interrupted; recover it with 'rotari unlock %s --run-id %s' first", inspection.RunID, paths.ProjectName, commandLocation(paths), executor.ShellQuote(inspection.RunID))
 	default:
 		return nil
 	}

@@ -88,7 +88,7 @@ machine-readable shapes explicit in contracts and tests.
 | Area | Proposed behavior / remaining decision |
 | --- | --- |
 | `show -p PROJECT` | Show all active runs and the next queue, and surface unresolved interrupted runs. An exact run ID retains a single-run view. Define the JSON shape explicitly rather than making an existing singular field mean several runs. |
-| `wait PROJECT` | Snapshot the active run set at invocation; later starts are excluded. Ctrl-C applies to the selected set, not every run subsequently started in the project. Confirm reporting/exit behavior for pre-existing interrupted runs and for a project with no active run. A selected run becoming interrupted must not be reported as successful completion. |
+| `wait PROJECT` | Snapshot the active run set at invocation; later starts are excluded. Ctrl-C applies to the selected set, not every run subsequently started in the project. Pre-existing interrupted runs are warned about but do not join the active snapshot. With no active run, preserve the existing latest-started run result fallback, including errors for interruption; implicit shell-scoped wait still returns immediately when nothing qualifies. A selected run becoming interrupted must not be reported as successful completion. |
 | Control and recovery | An exact run ID targets one run. Infer only an unambiguous target; otherwise list candidates and require selection. `--yes` does not broaden the target. Existing control commands take positional run IDs; do not invent a `cancel --run-id` interface in examples. |
 | Default result/reference source | Prefer the newest-by-start-time settled run, fixed when the plan is made; never silently use an unresolved interrupted run. Define deterministic ordering for ties. Preserve explicit origins and queue priority. Existing `--run-id` selects a saved snapshot, not merely a comparison baseline for a nonempty queue; any new baseline selector needs its own design. |
 | Queue preparation | Keep one shared queue initially. Concurrent `add` sequences by different agents are not isolated drafts. Make this limitation explicit rather than implying each following `run` owns only its caller's additions. |
@@ -299,17 +299,24 @@ cancellation, recovery beside a live sibling, source safety, and independent
 supervisor leases and registry records. The eight affected core packages
 pass; focused concurrency scenarios also pass with the race detector.
 
-The public-interface audit is not complete. Active-set selection, project
-show/wait/check, Web/API projections, diagnostics, contracts, documentation,
-and binary/browser conformance still need implementation or validation.
-Do not treat the feature as shipped or the remaining legacy-reader tests as
-updated. Active-run admission remains outside this implementation.
+Shared reader and CLI migration is also locally implemented: active candidate
+selection, project show/wait/check and listings, notifications, diagnostics,
+interrupted-source notices, and settled-history deletion beside open siblings.
+The complete CLI package passes, as do the affected shared packages and
+focused reader race checks. Legacy ownership cleanup and cancellation remain
+covered by their existing tests.
+
+The public-interface audit is not complete. Web/API projections, MCP and
+Python surfaces, contracts, documentation, and binary/browser conformance
+still need implementation or validation. Do not treat the feature as shipped.
+Active-run admission remains outside this implementation.
 On 2026-12-11 the current single-run restriction, queue edits beside a run,
 and separate next-queue display passed their focused coordination tests.
 The existing engine resubmit/dependency test and end-of-run request rejection
 test also passed. These establish the current baseline, not concurrent starts
 or new-job admission.
 
-Next: specify the interface examples and state/migration design, then proceed
-through the implementation phases. Ask the user separately before pursuing
-bounded active-run additions; do not implement them as part of this work.
+Next: complete the remaining interface projections and cross-interface tests,
+then verify the migration fence with the old binary and run the full checks.
+Ask the user separately before pursuing bounded active-run additions; do not
+implement them as part of this work.

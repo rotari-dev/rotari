@@ -128,6 +128,7 @@ type startedRun struct {
 	sourceRunID         string
 	usedQueueWithSource bool
 	omittedSourceJobs   []string
+	interruptedRunIDs   []string
 	// hintLocation renders the location options of printed commands as the
 	// requesting CLI would; empty names --basedir.
 	hintLocation string
@@ -180,6 +181,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		submitted: len(prepared.plan.Execute), total: len(jobs),
 		sourceRunID: prepared.sourceRunID, usedQueueWithSource: prepared.usedQueueWithSource,
 		omittedSourceJobs:      prepared.omittedSourceJobs,
+		interruptedRunIDs:      prepared.interruptedRunIDs,
 		hintLocation:           request.HintLocation,
 		progressJobIDCollision: progressJobIDCollision,
 	}, nil
@@ -195,6 +197,7 @@ type preparedRun struct {
 	snapshotFromSource  bool
 	usedQueueWithSource bool
 	omittedSourceJobs   []string
+	interruptedRunIDs   []string
 	// sourceRunID is the request's reference run, resolved before the new
 	// run is recorded; see projectrun.ReferenceRun.
 	sourceRunID string
@@ -266,10 +269,22 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 		release()
 		return preparedRun{}, err
 	}
+	inspection, err := project.InspectWithoutCleanup(paths)
+	if err != nil {
+		release()
+		return preparedRun{}, err
+	}
+	var interrupted []string
+	for _, current := range inspection.OpenRuns() {
+		if current.State == project.Interrupted {
+			interrupted = append(interrupted, current.RunID)
+		}
+	}
 	return preparedRun{
 		paths: paths, queue: queue, plan: plan, executor: resolvedExecutor,
 		snapshotFromSource: planned.SnapshotFromSource, usedQueueWithSource: planned.UsedQueueWithSource,
 		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, release: release,
+		interruptedRunIDs: interrupted,
 	}, nil
 }
 
@@ -282,14 +297,19 @@ func withPlannedSelection(request server.Request, planned projectrun.PlanRequest
 }
 
 func sourceNotice(started startedRun) string {
-	if !started.usedQueueWithSource {
-		return ""
-	}
 	location := started.hintLocation
 	if location == "" {
 		location = project.ExplicitCommandLocation(started.paths)
 	}
-	return "\n" + projectrun.SourceNotice(started.sourceRunID, started.omittedSourceJobs, location)
+	var notice string
+	if started.usedQueueWithSource {
+		notice = "\n" + projectrun.SourceNotice(started.sourceRunID, started.omittedSourceJobs, location)
+	}
+	if len(started.interruptedRunIDs) > 0 {
+		notice += fmt.Sprintf("\nWarning: interrupted runs remain unresolved: %s. Their jobs may still be running. Recover a run before reusing its results:\n  rotari unlock %s --run-id RUN_ID\n",
+			strings.Join(started.interruptedRunIDs, ", "), location)
+	}
+	return notice
 }
 
 // resolveQueueExecutor returns the run's default executor, requested or the
