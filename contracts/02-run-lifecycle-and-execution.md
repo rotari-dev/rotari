@@ -260,6 +260,34 @@
   `projectrun.Runner.Execute`, and the comparison is
   `runlineage.CompareSources`. Covered by
   [`conformance/02-lifecycle/sources_test.go`](../conformance/02-lifecycle/sources_test.go).
+- **RUN-24** A preview of a run or retry (`--dry-run`, text or `--json`, and
+  MCP `rotari_preview_run`) reports each file the executed jobs run as code
+  whose content the commit RUN-15 would record does not hold. The files
+  are the shell scripts and Python files artifact discovery finds a job
+  running: a recognized shell's script operand and each `.sh` or `.py` file
+  named by an argument, an environment value, or shell source, including
+  scripts read in turn (`artifact.CodeFiles`), with relative names resolved
+  on the job's working directory as the run resolves it, against the
+  directory the preview runs in. In git, such a file is reported when it is
+  `untracked`, `ignored`, or `modified` (uncommitted changes, staged or
+  not); in jj, when the working-copy snapshot, which the check takes as the
+  run would, leaves it out (`untracked`). A repository that cannot be checked
+  reports its files as `unknown` with the error, never as committed. Files
+  in no repository, missing files, and the files of carried jobs are not
+  reported. Text output prints one `WARNING:` line per file on stderr,
+  naming the jobs that run it; JSON and MCP list them in `uncommitted_files`
+  (`path`, `root`, `vcs`, `state`, `error`, `job_ids`), always a list. The
+  report does not change the plan, its revision, or the exit status, and a
+  run that is not a preview does not check. Python imports, modules run with
+  `-m`, programs without those extensions, and paths built at run time are
+  not found; a committed file can still be stale, and edits made after the
+  run starts are not recorded. Implemented by
+  [`projectrun.UncommittedCode`](../internal/projectrun/uncommitted.go) on
+  [`sourcerev.CheckFiles`](../internal/sourcerev/sourcerev.go); covered by
+  `TestRunPreviewWarnsAboutUncommittedCode` in
+  [`conformance/02-lifecycle/sources_test.go`](../conformance/02-lifecycle/sources_test.go)
+  and `TestMCPRunPreviewListsUncommittedCode` in
+  [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a

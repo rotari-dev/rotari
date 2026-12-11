@@ -65,6 +65,23 @@ type Sources struct {
 // Python source and resolved to an absolute path, through sources.Config. References found in a configuration file are not
 // inspected in turn.
 func Discover(job Job, sources Sources) Result {
+	return discover(job, sources).result
+}
+
+// CodeFiles returns the files a job runs as code, as Discover finds them:
+// the shell scripts and Python files Discover inspects. Those are a
+// recognized shell's script operand and each .sh or .py candidate of an
+// argument, an environment value, or shell source, including the source of
+// the scripts read in turn. Each is a cleaned absolute path, given once, in
+// the order discovery takes it; a file need not exist. Relative references
+// resolve on job.WorkingDirectory, so with none, only absolute ones are
+// returned. Programs without those extensions, Python imports, modules run
+// with -m, and paths built at run time are not found.
+func CodeFiles(job Job, read SourceReader) []string {
+	return discover(job, Sources{Script: read}).code
+}
+
+func discover(job Job, sources Sources) *collector {
 	collector := newCollector(job.WorkingDirectory)
 	collector.variables = map[string]string{}
 	for _, entry := range job.Environment {
@@ -86,7 +103,7 @@ func Discover(job Job, sources Sources) Result {
 	if sources.Config != nil {
 		collector.configs(sources.Config)
 	}
-	return collector.result
+	return collector
 }
 
 func (c *collector) configs(read ConfigReader) {

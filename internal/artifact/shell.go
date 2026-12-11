@@ -431,6 +431,7 @@ func (c *collector) scripts(read SourceReader) {
 			continue
 		}
 		c.inspectedScripts[next.path] = true
+		c.addCode(next.path)
 		if next.depth > maxShellDepth {
 			c.diagnose(next.path, fmt.Sprintf("not inspected: shell source nested deeper than %d", maxShellDepth))
 			continue

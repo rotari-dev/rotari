@@ -126,14 +126,19 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
    - **1d: warn in a dry run about files a job runs that the revision would
      not hold.** `run`/`retry --dry-run` (text and `--json`) and MCP
      `rotari_preview_run` check the executed jobs' commands. Candidates come
-     from the existing artifact discovery (`artifact.Discover`): the program
-     path and `.py`/`.sh` arguments, resolved against the job's working
-     directory as a run resolves it, existing regular files only. A shared
+     from the existing artifact discovery (`artifact.CodeFiles`, the scripts
+     and Python files `artifact.Discover` inspects): a shell's script operand
+     and `.py`/`.sh` files named in arguments, the environment, or shell
+     source, nested scripts included, resolved against the job's working
+     directory as a run resolves it, existing regular files only. The
+     program path itself is not checked: it flagged `.venv/bin/python`, an
+     ignored virtualenv file, in every Python job. A shared
      `projectrun` function groups them by repository and asks the VCS:
-     git `status --porcelain=v1 -z --untracked-files=all --ignored=matching`
-     for those paths (untracked, ignored, or modified against `HEAD`, a
-     file under an ignored directory included); jj `file list -r @` (a file
-     not in the snapshot is untracked or ignored; a jj edit is in the
+     git `--no-optional-locks status --porcelain=v1 -z --untracked-files=all
+     --ignored=traditional` with `:(literal)` pathspecs (untracked, ignored,
+     or modified against `HEAD`, a file under an ignored directory included;
+     `--ignored=matching` reports only the directory); jj `file list -r @`
+     (a file not in the snapshot is untracked or ignored; a jj edit is in the
      recorded commit, so it is not warned about). Files outside any
      repository are not reported. A failed VCS command is reported for its
      files as state `unknown` with the error, not dropped. Text output

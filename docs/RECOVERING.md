@@ -470,6 +470,27 @@ because it left out a `--filter-*` option the preview had, is refused and
 changes nothing; preview again with the options you mean. A revision from
 `check`, which has no plan hash, guards only the project's state.
 
+A `run` or `retry` preview also warns about code the run's source record
+(see [Which code a run executed](INSPECT.md#which-code-a-run-executed))
+would not hold. For each shell script or Python file an executed job runs
+(a shell's script operand, or a `.sh` or `.py` file named in its command,
+environment, or a script it runs) that is untracked, ignored, or has
+uncommitted changes in git, or that the jj snapshot leaves out, the text
+preview prints a line on stderr:
+
+```text
+WARNING: job train runs scripts/train.py, which is untracked in the git repository /home/me/project, so the commit the run records will not hold it; commit it to record the code the run executes
+```
+
+`--json` lists the same files in `uncommitted_files`, each with its `path`,
+repository `root` and `vcs`, `state` (`untracked`, `ignored`, `modified`,
+or `unknown` when the repository could not be checked, with its `error`),
+and the `job_ids` that run it. The warning changes neither the plan, its
+revision, nor the exit status, and a run without `--dry-run` does not check.
+The check does not follow Python imports or `-m` modules, programs without
+those extensions, or paths a job builds at run time, and it cannot tell
+whether a committed file is the one you meant to run.
+
 `--async` cannot be combined with `--dry-run`: a preview does not start a run
 to detach from. Rotari reports the incompatible options rather than silently
 ignoring `--async`.

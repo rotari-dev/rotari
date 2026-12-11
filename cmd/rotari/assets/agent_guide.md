@@ -148,6 +148,11 @@ projects and removed basedirs out of the normal registry. Use
   lists, so repeat the preview's options exactly: a start that would execute
   other jobs is refused. A selection that matches no job is refused too,
   listing the jobs' results and their `--filter-failure-cause` values.
+  A `run` or `retry` preview also lists, in `uncommitted_files`, scripts
+  the jobs run that are untracked, ignored, or modified in version
+  control: the run records only the commit, so the record would not show
+  that code. Check that each listed file is the code you mean to run, and
+  tell the user before starting.
   `rotari check` prints the project's revision alone.
 - Do not rely on prompts. `copy` into a non-empty queue needs `--append` or
   `--overwrite`. `run --run-id` and `retry --run-id` start from the saved

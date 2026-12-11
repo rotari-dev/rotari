@@ -588,7 +588,10 @@ data; an `unchanged` repository whose sides differ in them prints both. Commit
 before running, or use jj, to make the comparison exact. The commit ID does
 not cover installed packages or files outside the repository, and the record
 is read once, before the first job starts: edits made while the run is going
-reach jobs that start later without being recorded.
+reach jobs that start later without being recorded. `run --dry-run` and
+`retry --dry-run` warn about scripts the executed jobs run that the record
+would not hold (see
+[Previewing and guarding changes](RECOVERING.md#previewing-and-guarding-changes)).
 
 ## Check run readiness
 

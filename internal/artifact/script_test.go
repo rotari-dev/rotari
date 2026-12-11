@@ -138,3 +138,28 @@ func TestScriptsNeedAKnownBase(t *testing.T) {
 		t.Fatalf("scripts without a known base were read: %q", read)
 	}
 }
+
+// TestCodeFiles lists the scripts a job runs and the Python files they
+// name, through nested shell source, once each, and leaves out data files,
+// a virtual environment's interpreter, a module run with -m, and relative
+// references when the working directory is unknown.
+func TestCodeFiles(t *testing.T) {
+	files := map[string]string{
+		"/work/run.sh":       "python scripts/train.py --data data/in.csv\nbash helpers/post\n",
+		"/work/helpers/post": "#!/bin/sh\npython scripts/eval.py\n",
+	}
+	var read []string
+	sources := scriptSources(files, &read)
+	job := Job{
+		Command:          []string{".venv/bin/python", "-m", "pkg.serve", "--hook", "run.sh", "--extra", "/abs/tool.py", "--config", "conf/a.yaml"},
+		WorkingDirectory: "/work",
+	}
+	got := CodeFiles(job, sources.Script)
+	want := []string{"/work/run.sh", "/work/helpers/post", "/abs/tool.py", "/work/scripts/train.py", "/work/scripts/eval.py"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("CodeFiles() = %q, want %q", got, want)
+	}
+	if got := CodeFiles(Job{Command: []string{"bash", "run.sh", "/abs/tool.py"}}, sources.Script); !slices.Equal(got, []string{"/abs/tool.py"}) {
+		t.Fatalf("CodeFiles() without a working directory = %q, want only the absolute file", got)
+	}
+}

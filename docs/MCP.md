@@ -48,7 +48,10 @@ gives it. A preview returns the plan and `revision`; pass that revision as
 `if_revision` to the write. If anything wrote the project in between, the
 write fails with `project changed since the planned revision` and changes
 nothing; preview again. `rotari_preview_run` lists the jobs the run would
-execute, planned as the run itself is, and `rotari_start_run` returns the
+execute, planned as the run itself is, and in `uncommitted_files` the
+scripts they run that the run's recorded commit would not hold, as
+`rotari run --dry-run --json` does (RUN-24); checking a jj repository
+snapshots its working copy, as the run would. `rotari_start_run` returns the
 `run_id` of the run it started in the background; follow it with
 `rotari_wait_run`, calling it again while it returns `timeout`. Right after
 the start, the run may have no jobs yet.

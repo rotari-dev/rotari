@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/projectrun"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
+	"github.com/rotari-dev/rotari/internal/sourcerev"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -602,6 +604,9 @@ type runPreview struct {
 	SourceRunID         *string      `json:"source_run_id"`
 	UsedQueueWithSource bool         `json:"used_queue_with_source"`
 	OmittedSourceJobs   []string     `json:"omitted_source_jobs"`
+	// UncommittedFiles are the files executed jobs run that the run's
+	// source record would not hold.
+	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files"`
 }
 
 // previewRun prints what a run of the project would execute, planned with
@@ -614,11 +619,17 @@ func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun
 		printError(err)
 		return 1
 	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		printErrorf("failed to determine working directory: %v", err)
+		return 1
+	}
 	jobs := model.QueueToJobs(planned.Queue.Commands)
 	preview := runPreview{
 		SchemaVersion: machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
 		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
 		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
+		UncommittedFiles: projectrun.UncommittedCode(planned, cwd),
 	}
 	for _, job := range jobs {
 		if planned.Plan.Execute[job.ID] {
@@ -646,5 +657,59 @@ func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun
 		fmt.Print(projectrun.SourceNotice(planned.SourceRunID, planned.OmittedSourceJobs, hintLocation(paths)))
 	}
 	fmt.Printf("revision=%s\n", revision)
+	warnUncommittedCode(preview.UncommittedFiles, preview.Execute)
 	return 0
+}
+
+// warnUncommittedCode prints a warning for each file an executed job runs
+// that the run's source record would not hold, naming the jobs that run it.
+func warnUncommittedCode(files []projectrun.UncommittedFile, executed []previewJob) {
+	names := make(map[string]string, len(executed))
+	for _, job := range executed {
+		if job.JobName != nil {
+			names[job.JobID] = *job.JobName
+		}
+	}
+	for _, file := range files {
+		path := file.Path
+		if relative, err := filepath.Rel(file.Root, file.Path); err == nil && filepath.IsLocal(relative) {
+			path = relative
+		}
+		jobs := previewJobsText(file.JobIDs, names)
+		var state string
+		switch file.State {
+		case sourcerev.FileUntracked:
+			state = "is untracked"
+		case sourcerev.FileIgnored:
+			state = "is ignored"
+		case sourcerev.FileModified:
+			state = "has uncommitted changes"
+		default:
+			printWarningf("WARNING: %s runs %s, but whether the %s repository %s holds it could not be checked: %s", jobs, path, file.VCS, file.Root, file.Error)
+			continue
+		}
+		printWarningf("WARNING: %s runs %s, which %s in the %s repository %s, so the commit the run records will not hold it; commit it to record the code the run executes", jobs, path, state, file.VCS, file.Root)
+	}
+}
+
+// previewJobsText names up to three jobs by name, or by ID when unnamed:
+// "job train", "jobs train, eval", or "jobs a, b, c and 2 more".
+func previewJobsText(ids []string, names map[string]string) string {
+	const shown = 3
+	var labels []string
+	for _, id := range ids[:min(len(ids), shown)] {
+		if name := names[id]; name != "" {
+			labels = append(labels, name)
+		} else {
+			labels = append(labels, id)
+		}
+	}
+	text := strings.Join(labels, ", ")
+	if len(ids) > shown {
+		text += fmt.Sprintf(" and %d more", len(ids)-shown)
+	}
+	if len(ids) == 1 {
+		return "job " + text
+	}
+	return "jobs " + text
 }

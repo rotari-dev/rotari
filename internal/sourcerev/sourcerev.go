@@ -167,3 +167,154 @@ func ReadAll(dirs []string) model.RunSources {
 	}
 	return sources
 }
+
+// File states CheckFiles reports.
+const (
+	// FileUntracked is a file git neither tracks nor ignores, or one a jj
+	// snapshot leaves out, because jj ignores it or does not track new files.
+	FileUntracked = "untracked"
+	// FileIgnored is a file git ignores.
+	FileIgnored = "ignored"
+	// FileModified is a file git tracks with changes, staged or not, that
+	// HEAD does not hold.
+	FileModified = "modified"
+	// FileUnknown is a file whose repository could not be checked.
+	FileUnknown = "unknown"
+)
+
+// FileState is a file whose content the revision Read records for its
+// repository does not hold.
+type FileState struct {
+	// Path is the file as given, cleaned.
+	Path  string
+	Root  string
+	VCS   string
+	State string
+	// Error says why a FileUnknown file's repository could not be checked.
+	Error string
+}
+
+// CheckFiles reports which of files the revision Read would record now does
+// not hold: in git, files that are untracked, ignored, or modified; in jj,
+// files the working-copy snapshot leaves out, which it takes first as Read
+// does. A jj commit holds the modified files it snapshots, so they are not
+// reported. A file that does not exist, is not a regular file, or is in no
+// repository is not reported, and a symbolic link is checked where it
+// points. A repository that cannot be checked reports each of its files as
+// FileUnknown with the error rather than as held. Files are reported once,
+// grouped by repository in the order of each repository's first file.
+func CheckFiles(files []string) []FileState {
+	type repository struct {
+		root, vcs string
+		paths     []string
+		relative  []string
+	}
+	var repositories []*repository
+	byRoot := map[string]*repository{}
+	seen := map[string]bool{}
+	for _, file := range files {
+		file = filepath.Clean(file)
+		if seen[file] {
+			continue
+		}
+		seen[file] = true
+		target, err := filepath.EvalSymlinks(file)
+		if err != nil {
+			continue
+		}
+		if info, err := os.Stat(target); err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		root, vcs, ok := findRoot(filepath.Dir(target))
+		if !ok {
+			continue
+		}
+		relative, err := filepath.Rel(root, target)
+		if err != nil {
+			continue
+		}
+		repo := byRoot[root]
+		if repo == nil {
+			repo = &repository{root: root, vcs: vcs}
+			byRoot[root] = repo
+			repositories = append(repositories, repo)
+		}
+		repo.paths = append(repo.paths, file)
+		repo.relative = append(repo.relative, filepath.ToSlash(relative))
+	}
+	var states []FileState
+	for _, repo := range repositories {
+		var found map[string]string
+		var err error
+		if repo.vcs == "jj" {
+			found, err = checkJJ(repo.root, repo.relative)
+		} else {
+			found, err = checkGit(repo.root, repo.relative)
+		}
+		for index, file := range repo.paths {
+			state := FileState{Path: file, Root: repo.root, VCS: repo.vcs}
+			if err != nil {
+				state.State, state.Error = FileUnknown, err.Error()
+			} else if state.State = found[repo.relative[index]]; state.State == "" {
+				continue
+			}
+			states = append(states, state)
+		}
+	}
+	return states
+}
+
+// checkGit returns the state of each of the slash-separated paths, relative
+// to root, that HEAD does not hold. Ignored files are listed one by one,
+// even in an ignored directory, and optional locks are not taken, so the
+// check does not write the index.
+func checkGit(root string, relative []string) (map[string]string, error) {
+	args := []string{"--no-optional-locks", "-C", root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignored=traditional", "--"}
+	for _, path := range relative {
+		args = append(args, ":(literal)"+path)
+	}
+	output, err := command(root, "git", args...)
+	if err != nil {
+		return nil, err
+	}
+	entries := parseGitStatus(output)
+	states := map[string]string{}
+	for _, path := range relative {
+		for _, entry := range entries {
+			if entry.path != path && !(strings.HasSuffix(entry.path, "/") && strings.HasPrefix(path, entry.path)) {
+				continue
+			}
+			switch entry.code {
+			case "??":
+				states[path] = FileUntracked
+			case "!!":
+				states[path] = FileIgnored
+			default:
+				states[path] = FileModified
+			}
+			break
+		}
+	}
+	return states, nil
+}
+
+// checkJJ snapshots the working copy, as Read does, and returns the paths,
+// relative to root, that its commit leaves out.
+func checkJJ(root string, relative []string) (map[string]string, error) {
+	output, err := command(root, "jj", "--repository", root, "--no-pager", "--color", "never",
+		"file", "list", "-r", "@", "-T", `path ++ "\n"`)
+	if err != nil {
+		return nil, err
+	}
+	tracked := map[string]bool{}
+	for _, line := range strings.Split(output, "\n") {
+		tracked[filepath.ToSlash(line)] = true
+	}
+	states := map[string]string{}
+	for _, path := range relative {
+		if !tracked[path] {
+			states[path] = FileUntracked
+		}
+	}
+	return states, nil
+}

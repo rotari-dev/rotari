@@ -162,3 +162,83 @@ func TestReadAllReadsEachRepositoryOnce(t *testing.T) {
 		t.Fatal("SourceFor matched a sibling directory sharing the root's prefix")
 	}
 }
+
+// TestCheckFilesGit reports each file HEAD does not hold, by state, and
+// nothing for a committed file, a symbolic link to one, a missing file, a
+// directory, or a file outside any repository. A name with glob characters
+// is matched literally, a file in an ignored directory one by one, and a
+// repository git cannot read reports its file as unknown.
+func TestCheckFilesGit(t *testing.T) {
+	root := gitRepo(t)
+	write(t, filepath.Join(root, ".gitignore"), "out/\n*.log\n")
+	write(t, filepath.Join(root, "tracked.sh"), "exit 0\n")
+	run(t, root, "git", "add", "-A")
+	run(t, root, "git", "commit", "-qm", "ignore")
+	write(t, filepath.Join(root, "tracked.sh"), "exit 1\n")
+	write(t, filepath.Join(root, "staged.py"), "print(1)\n")
+	run(t, root, "git", "add", "staged.py")
+	write(t, filepath.Join(root, "out", "run.py"), "print(1)\n")
+	write(t, filepath.Join(root, "scripts", "new.py"), "print(1)\n")
+	write(t, filepath.Join(root, "odd [1]*.py"), "print(1)\n")
+	write(t, filepath.Join(root, "odd 1x.py"), "print(1)\n")
+	write(t, filepath.Join(root, "train.log"), "log\n")
+	if err := os.Symlink(filepath.Join(root, "src", "train.py"), filepath.Join(root, "link.py")); err != nil {
+		t.Fatal(err)
+	}
+	run(t, root, "git", "add", "link.py")
+	run(t, root, "git", "commit", "-qm", "link", "--", "link.py")
+	broken := t.TempDir()
+	write(t, filepath.Join(broken, ".git"), "not a gitdir\n")
+	write(t, filepath.Join(broken, "job.sh"), "exit 0\n")
+	outside := filepath.Join(t.TempDir(), "free.py")
+	write(t, outside, "print(1)\n")
+
+	file := func(name string) string { return filepath.Join(root, name) }
+	got := CheckFiles([]string{
+		file("src/train.py"), file("tracked.sh"), file("staged.py"), file("out/run.py"), file("scripts/new.py"),
+		file("odd [1]*.py"), file("train.log"), file("link.py"), file("missing.py"), file("scripts"),
+		outside, file("./tracked.sh"), filepath.Join(broken, "job.sh"),
+	})
+	var states []string
+	for _, state := range got {
+		name, _ := filepath.Rel(root, state.Path)
+		if state.Root == broken {
+			name = "broken/job.sh"
+		} else if state.Root != root || state.VCS != "git" {
+			t.Fatalf("%s: root %s %s, want git %s", state.Path, state.VCS, state.Root, root)
+		}
+		if (state.State == FileUnknown) != (state.Error != "") {
+			t.Fatalf("%s: state %s with error %q", state.Path, state.State, state.Error)
+		}
+		states = append(states, name+" "+state.State)
+	}
+	want := []string{
+		"tracked.sh modified", "staged.py modified", "out/run.py ignored", "scripts/new.py untracked",
+		"odd [1]*.py untracked", "train.log ignored", "broken/job.sh unknown",
+	}
+	if !slices.Equal(states, want) {
+		t.Fatalf("CheckFiles() = %q, want %q", states, want)
+	}
+}
+
+// TestCheckFilesJJ reports a file the snapshot leaves out because jj
+// ignores it, but not a new file the snapshot takes.
+func TestCheckFilesJJ(t *testing.T) {
+	if _, err := exec.LookPath("jj"); err != nil {
+		if os.Getenv("ROTARI_REQUIRE_JJ_TESTS") != "" {
+			t.Fatal("jj is not installed, and ROTARI_REQUIRE_JJ_TESTS is set")
+		}
+		t.Skip("jj is not installed")
+	}
+	t.Setenv("JJ_CONFIG", filepath.Join(t.TempDir(), "none.toml"))
+	root := memoryTempDir(t)
+	run(t, root, "jj", "git", "init")
+	write(t, filepath.Join(root, ".gitignore"), "out/\n")
+	write(t, filepath.Join(root, "scripts", "new.py"), "print(1)\n")
+	write(t, filepath.Join(root, "out", "run.py"), "print(1)\n")
+	got := CheckFiles([]string{filepath.Join(root, "scripts", "new.py"), filepath.Join(root, "out", "run.py")})
+	want := []FileState{{Path: filepath.Join(root, "out", "run.py"), Root: root, VCS: "jj", State: FileUntracked}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("CheckFiles() = %+v, want %+v", got, want)
+	}
+}

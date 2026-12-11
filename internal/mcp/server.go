@@ -120,7 +120,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_preview_run",
-		Description: "Preview a run of a project, as rotari run --dry-run (or with retry, rotari retry --dry-run) does: the jobs it would execute, the results it would carry, the saved source run, any failed or unfinished jobs in that run omitted by a non-empty queue, and the project revision. A saved-run source is built into the run snapshot without changing the next queue. Changes nothing.",
+		Description: "Preview a run of a project, as rotari run --dry-run (or with retry, rotari retry --dry-run) does: the jobs it would execute, the results it would carry, the saved source run, any failed or unfinished jobs in that run omitted by a non-empty queue, the project revision, and the scripts and Python files the executed jobs run that the commit the run records would not hold (uncommitted_files; commit them first). A saved-run source is built into the run snapshot without changing the next queue. Changes nothing in rotari; checking a jj repository snapshots its working copy, as any jj command does.",
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
 	}, func(_ context.Context, input RunInput) (RunPreviewOutput, error) {
 		output, err := writes.previewRun(input)

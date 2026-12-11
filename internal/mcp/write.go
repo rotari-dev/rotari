@@ -87,6 +87,8 @@ type RunPreviewOutput struct {
 	SourceRun         string       `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
 	OmittedSourceJobs []string     `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
 	Revision          string       `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
+	// UncommittedFiles is always a list, empty when every file is held.
+	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files" jsonschema:"scripts and Python files the executed jobs run that the commit the run records would not hold: commit them first to record the code the run executes"`
 }
 
 type StartRunOutput struct {
@@ -202,9 +204,15 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	if err != nil {
 		return RunPreviewOutput{}, err
 	}
+	// rotari_start_run starts the run in this process's working directory.
+	cwd, err := os.Getwd()
+	if err != nil {
+		return RunPreviewOutput{}, fmt.Errorf("failed to determine working directory: %w", err)
+	}
 	output := RunPreviewOutput{
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
+		UncommittedFiles: projectrun.UncommittedCode(planned, cwd),
 	}
 	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
 		output.Jobs++

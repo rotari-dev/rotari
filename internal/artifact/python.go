@@ -305,6 +305,7 @@ func (c *collector) pythonFiles(read SourceReader) {
 		}
 	}
 	for _, file := range files {
+		c.addCode(file)
 		data, err := read(file)
 		if err != nil {
 			c.diagnose(file, "not inspected: "+err.Error())

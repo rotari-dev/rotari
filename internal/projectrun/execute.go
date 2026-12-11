@@ -428,15 +428,21 @@ func (runner Runner) ResolveJobWorkingDirectories(paths state.ProjectPaths, opti
 		return
 	}
 	for index := range jobs {
-		jobDirectory := jobs[index].WorkingDirectory
-		if jobDirectory == "" {
-			jobs[index].WorkingDirectory = context.CWD
-		} else if !filepath.IsAbs(jobDirectory) {
-			jobs[index].WorkingDirectory = filepath.Join(context.CWD, jobDirectory)
-		} else {
-			jobs[index].WorkingDirectory = filepath.Clean(jobDirectory)
-		}
+		jobs[index].WorkingDirectory = resolveWorkingDirectory(context.CWD, jobs[index].WorkingDirectory)
 	}
+}
+
+// resolveWorkingDirectory returns the directory a job runs in: the run's
+// working directory cwd when the job names none, the job's directory joined
+// to cwd when it is relative, and the job's own otherwise.
+func resolveWorkingDirectory(cwd, directory string) string {
+	switch {
+	case directory == "":
+		return cwd
+	case !filepath.IsAbs(directory):
+		return filepath.Join(cwd, directory)
+	}
+	return filepath.Clean(directory)
 }
 
 // AssignAttemptIDs gives each job a new attempt ID for the given attempt

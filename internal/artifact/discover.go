@@ -3,6 +3,7 @@ package artifact
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -122,6 +123,14 @@ type collector struct {
 	// inspectedScripts the ones already taken, so each is read once.
 	pendingScripts   []pendingScript
 	inspectedScripts map[string]bool
+	// code are the files the job runs as code; see CodeFiles.
+	code []string
+}
+
+func (c *collector) addCode(file string) {
+	if !slices.Contains(c.code, file) {
+		c.code = append(c.code, file)
+	}
 }
 
 func newCollector(workingDirectory string) *collector {

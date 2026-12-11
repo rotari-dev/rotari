@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -558,5 +559,43 @@ func TestMCPRemovesStaleRunLock(t *testing.T) {
 	}
 	if state := e.CheckState("demo"); state != "interrupted" {
 		t.Fatalf("after rotari_list_projects: state %q, want the run still interrupted", state)
+	}
+}
+
+// TestMCPRunPreviewListsUncommittedCode previews, through
+// rotari_preview_run, a run of a job whose script git does not track: the
+// preview lists it as rotari run --dry-run --json does.
+func TestMCPRunPreviewListsUncommittedCode(t *testing.T) {
+	covers(t, "RUN-24")
+	e := support.NewEnv(t)
+	repo := filepath.Join(e.Root, "repo")
+	if err := os.MkdirAll(filepath.Join(repo, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"commit", "-q", "--allow-empty", "-m", "first"}} {
+		command := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
+		command.Dir = repo
+		if output, err := command.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, output)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(repo, "scripts", "new.sh"), []byte("exit 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	job := support.AddedJobID(t, e.In(repo).MustRotari("add", "-p", "code", "--", "sh", "scripts/new.sh"))
+	session := startMCP(t, e.In(repo))
+	var preview struct {
+		UncommittedFiles []struct {
+			Path   string   `json:"path"`
+			State  string   `json:"state"`
+			JobIDs []string `json:"job_ids"`
+		} `json:"uncommitted_files"`
+	}
+	if message := session.call("rotari_preview_run", map[string]any{"basedir_ref": baseDirRef(t, session, "code"), "project": "code"}, &preview); message != "" {
+		t.Fatal(message)
+	}
+	files := preview.UncommittedFiles
+	if len(files) != 1 || files[0].Path != filepath.Join(repo, "scripts", "new.sh") || files[0].State != "untracked" || strings.Join(files[0].JobIDs, ",") != job {
+		t.Fatalf("rotari_preview_run uncommitted_files = %+v, want scripts/new.sh untracked for %s", files, job)
 	}
 }

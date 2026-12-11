@@ -228,3 +228,78 @@ func TestRunRecordsAJJWorkingCopy(t *testing.T) {
 		t.Fatalf("lineage comparison does not report the change:\n%s", comparison)
 	}
 }
+
+// TestRunPreviewWarnsAboutUncommittedCode previews runs of jobs that run an
+// untracked, an ignored, and a committed script. The preview warns about
+// the first two, in text on stderr and as uncommitted_files in JSON; the
+// run itself does not. A retry preview checks only the job it executes,
+// whose script now has uncommitted changes, not the files of carried jobs.
+func TestRunPreviewWarnsAboutUncommittedCode(t *testing.T) {
+	covers(t, "RUN-24")
+	e := support.NewEnv(t)
+	repo := filepath.Join(e.Root, "repo")
+	gitRepo(t, repo, "exit 1\n")
+	for name, content := range map[string]string{".gitignore": "out/\n", "scripts/new.sh": "exit 0\n", "out/keep.sh": "exit 0\n"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(repo, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(t, repo, "add", ".gitignore")
+	git(t, repo, "commit", "-qm", "ignore out")
+	fresh := support.AddedJobID(t, e.In(repo).MustRotari("add", "-p", "code", "--job-name", "fresh", "--", "sh", "scripts/new.sh"))
+	kept := support.AddedJobID(t, e.In(repo).MustRotari("add", "-p", "code", "--job-name", "kept", "--", "sh", "out/keep.sh"))
+	e.In(repo).MustRotari("add", "-p", "code", "--job-name", "steady", "--", "sh", "job.sh")
+
+	preview := e.In(repo).MustRotari("run", "-p", "code", "--dry-run")
+	for _, want := range []string{
+		"WARNING: job fresh runs scripts/new.sh, which is untracked in the git repository " + repo + ", so the commit the run records will not hold it",
+		"WARNING: job kept runs out/keep.sh, which is ignored in the git repository " + repo + ",",
+	} {
+		if !strings.Contains(preview.Stderr, want) {
+			t.Fatalf("run --dry-run stderr lacks %q:\n%s", want, preview.Stderr)
+		}
+	}
+	if strings.Count(preview.Stderr, "WARNING:") != 2 || strings.Contains(preview.Stdout, "WARNING") {
+		t.Fatalf("run --dry-run warns about other files, or on stdout:\nstdout:\n%s\nstderr:\n%s", preview.Stdout, preview.Stderr)
+	}
+
+	machine := e.In(repo).MustRotari("run", "-p", "code", "--dry-run", "--json")
+	var planned struct {
+		UncommittedFiles []struct {
+			Path   string   `json:"path"`
+			Root   string   `json:"root"`
+			VCS    string   `json:"vcs"`
+			State  string   `json:"state"`
+			JobIDs []string `json:"job_ids"`
+		} `json:"uncommitted_files"`
+	}
+	if err := json.Unmarshal([]byte(machine.Stdout), &planned); err != nil {
+		t.Fatalf("run --dry-run --json: %v\n%s", err, machine.Stdout)
+	}
+	var files []string
+	for _, file := range planned.UncommittedFiles {
+		if file.Root != repo || file.VCS != "git" || len(file.JobIDs) != 1 {
+			t.Fatalf("uncommitted file %+v, want one job in git %s", file, repo)
+		}
+		files = append(files, file.Path+" "+file.State+" "+file.JobIDs[0])
+	}
+	want := []string{filepath.Join(repo, "scripts/new.sh") + " untracked " + fresh, filepath.Join(repo, "out/keep.sh") + " ignored " + kept}
+	if strings.Join(files, "\n") != strings.Join(want, "\n") || machine.Stderr != "" {
+		t.Fatalf("run --dry-run --json uncommitted_files = %q, want %q; stderr:\n%s", files, want, machine.Stderr)
+	}
+
+	started := e.In(repo).Rotari("run", "-p", "code", "--quiet")
+	if started.Code == 0 || strings.Contains(started.Stderr, "WARNING: job") {
+		t.Fatalf("run = exit %d, want the steady job to fail without code warnings; stderr:\n%s", started.Code, started.Stderr)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "job.sh"), []byte("exit 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	retried := e.In(repo).MustRotari("retry", "-p", "code", "--dry-run")
+	if want := "WARNING: job steady runs job.sh, which has uncommitted changes in the git repository " + repo; !strings.Contains(retried.Stderr, want) || strings.Count(retried.Stderr, "WARNING:") != 1 {
+		t.Fatalf("retry --dry-run stderr lacks %q alone:\n%s", want, retried.Stderr)
+	}
+}
