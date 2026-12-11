@@ -73,10 +73,13 @@ such as `retry()` after every job succeeded, raises `RotariError`, and its
 Both retain `args` (the full CLI argv), `returncode`, `stdout`, and `stderr`.
 CLI errors raise `RotariError` with a `result` containing the invocation's
 output. For a failed synchronous run, `result.run_id` is available if the CLI
-reported its ID. Matrix `add()` currently returns one `Job` with no single
-ID or name, because the CLI returns only a count. Returning each expanded
-job would first require their IDs from the CLI. `add()`, `run()`, and `retry()`
-disable CLI quiet output (even when configured) to capture these IDs.
+reported its ID. Pass `json=True` to `add()`, `run()`, or `retry()` to get
+IDs from a versioned receipt instead of the human-readable output.
+For a matrix with several members, `add()` returns one `Job` with no single
+ID or name; `job.json()["job_ids"]` lists its allocated command IDs, and
+`job.json()["jobs"]` lists the executable tasks. `add()`, `run()`, and
+`retry()` disable CLI quiet output (even when configured) to capture IDs
+in text mode as well.
 
 Workflow manifests can be exchanged as dictionaries without an intermediate
 file. `export(as_dict=True)` returns a JSON-compatible dict, and `import_()`

@@ -13,5 +13,7 @@
   },
   "project_name": "golden",
   "run_dir": "",
-  "run_id": "\u003cnormalized\u003e"
+  "run_id": "\u003cnormalized\u003e",
+  "schema_version": 1,
+  "state": "queued"
 }

@@ -166,6 +166,8 @@ class CommandResult:
 
     @property
     def run_id(self) -> str | None:
+        if self.stdout.lstrip().startswith("{"):
+            return self._receipt_id("run_id")
         match = re.search(r"\brun_id=([^\s]+)", self.stdout)
         if match:
             return match.group(1)
@@ -177,6 +179,15 @@ class CommandResult:
             return match.group(1)
         match = re.search(r"(?m)^ {2}Run: ([^\s(]+)$", self.stdout)
         return match.group(1) if match else None
+
+    def _receipt_id(self, field: str) -> str | None:
+        receipt = self.json()
+        if not isinstance(receipt, dict) or receipt.get("schema_version") != 1:
+            raise ValueError("unsupported rotari JSON receipt")
+        value = receipt.get(field)
+        if value is not None and not isinstance(value, str):
+            raise TypeError(f"rotari receipt {field} is not a string")
+        return value
 
     def json(self) -> object:
         """Decode the first JSON value printed by the command."""
@@ -325,9 +336,12 @@ class Rotari:
         arguments.insert(1, _REQUIRE_OUTPUT)
         arguments += ["--", *command]
         result = self.command(*arguments)
-        # CLI add prints one ID for a single job, but only a count for a matrix.
-        match = re.search(r"\bjob_id=([^\s]+)", result.stdout)
-        if match is None and not options.get("matrix"):
+        if result.stdout.lstrip().startswith("{"):
+            job_id = result._receipt_id("job_id")
+        else:
+            match = re.search(r"\bjob_id=([^\s]+)", result.stdout)
+            job_id = match.group(1) if match else None
+        if job_id is None and not options.get("matrix"):
             raise ValueError("rotari add did not report a job ID")
         name = options.get("job_name") if not options.get("matrix") else None
         return Job(
@@ -335,7 +349,7 @@ class Rotari:
             result.returncode,
             result.stdout,
             result.stderr,
-            id=match.group(1) if match else None,
+            id=job_id,
             name=str(name) if name is not None else None,
             command=tuple(command),
             _client=self,
@@ -542,6 +556,8 @@ class Rotari:
             raise RotariError(result)
         if not all(isinstance(item, dict) for item in summaries):
             raise TypeError("rotari wait --json returned a non-object JSON value")
+        if result.returncode and any(not item.get("run_id") for item in summaries):
+            raise RotariError(result)
         if many:
             # Ended runs arrive in selector order; with any, some are absent.
             remaining = iter(ids)

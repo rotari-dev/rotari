@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -276,6 +275,8 @@ func (source originResults) Origin(runID, jobID string, result model.JobResult) 
 	status := "failed"
 	if result.ExitCode == 0 {
 		status = "success"
+	} else if result.OutcomeUnknown {
+		status = model.StatusUnknown
 	}
 	return &model.JobOrigin{
 		RunID: runID, JobID: jobID, AttemptID: result.AttemptID, Status: status, CWD: cwd,
@@ -299,12 +300,8 @@ func LoadOriginAttemptResult(store state.Store, paths state.ProjectPaths, origin
 	if err := store.ReadJSON(filepath.Join(attemptDir, "command.json"), &job); err != nil {
 		return model.JobResult{}, false, fmt.Errorf("failed to load origin attempt %q command: %w", origin.AttemptID, err)
 	}
-	if result, ok := state.LoadLocalJobResult(attemptDir, job); ok {
+	if result, ok := jobstatus.ReadAttempt(store, attemptDir).Result(job); ok {
 		result.AttemptID = origin.AttemptID
-		return result, true, nil
-	}
-	if status, ok := executor.LoadWrapperStatus(store, filepath.Join(attemptDir, "status.json")); ok {
-		result := model.JobResult{ID: origin.JobID, AttemptID: origin.AttemptID, Command: job.Command, ExitCode: status.ExitCode, Error: status.Error, Hosts: status.Hosts}
 		return result, true, nil
 	}
 	return model.JobResult{}, false, nil

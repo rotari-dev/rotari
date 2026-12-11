@@ -10,51 +10,58 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
-// Add appends commands to the project queue with new job IDs. A non-nil
-// array makes every command an array job.
-func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCommand, array *model.ArraySpec) (string, error) {
+// AddInputError reports an invalid add request, rather than a failure to
+// read or write project state.
+type AddInputError struct{ error }
+
+func (err AddInputError) Unwrap() error { return err.error }
+
+// Add appends commands to the project queue and returns just those commands
+// with their allocated IDs. A non-nil array makes each command an array job.
+func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCommand, array *model.ArraySpec) ([]model.QueuedCommand, error) {
 	if projectName == "" || len(commands) == 0 {
-		return "", errors.New("project name and command are required")
+		return nil, AddInputError{errors.New("project name and command are required")}
 	}
+	commands = append([]model.QueuedCommand(nil), commands...)
 	for index := range commands {
 		if array != nil {
 			commands[index].Array = array
 		}
 		if err := model.ValidateEnvironment(commands[index].Environment); err != nil {
-			return "", fmt.Errorf("invalid environment: %w", err)
+			return nil, AddInputError{fmt.Errorf("invalid environment: %w", err)}
 		}
 	}
 	paths, err := state.ResolveProjectPaths(baseDir, projectName)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	var warnings []string
 	err = project.CreateQueueGuarded(paths, editor.Guard, func(queue *model.Queue) error {
 		for index := range commands {
 			if commands[index].Executor != "" && !editor.Executors.Known(commands[index].Executor) {
-				return fmt.Errorf("unsupported executor: %s", commands[index].Executor)
+				return AddInputError{fmt.Errorf("unsupported executor: %s", commands[index].Executor)}
 			}
 			commands[index].ID = editor.NewJobID()
 		}
 		if err := model.ValidateReservedNames(commands); err != nil {
-			return err
+			return AddInputError{err}
 		}
 		combined := append(append([]model.QueuedCommand(nil), queue.Commands...), commands...)
 		if err := ValidateJobs(model.Queue{Commands: combined}); err != nil {
-			return err
+			return AddInputError{err}
 		}
 		// A task dependency on a job already queued must match it now; one on
 		// a job added later is checked when that job is added and when the
 		// run starts.
 		if err := model.ValidateTaskDependencies(combined, true); err != nil {
-			return fmt.Errorf("invalid dependencies: %w", err)
+			return AddInputError{fmt.Errorf("invalid dependencies: %w", err)}
 		}
 		// Dependencies may refer to jobs added later, so only duplicate names are checked here.
 		for _, command := range commands {
 			if command.Name != "" {
 				for _, existing := range queue.Commands {
 					if existing.Name == command.Name {
-						return fmt.Errorf("invalid dependencies: duplicate job name: %s", command.Name)
+						return AddInputError{fmt.Errorf("invalid dependencies: duplicate job name: %s", command.Name)}
 					}
 				}
 			}
@@ -71,22 +78,15 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 		return nil
 	})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if err := editor.registerBaseDir(paths.BaseDir); err != nil {
-		return "", err
+		return nil, err
 	}
 	for _, warning := range warnings {
 		editor.Warn(warning)
 	}
-	message := fmt.Sprintf("added project=%s jobs=%d", projectName, len(commands))
-	if len(commands) == 1 {
-		message = fmt.Sprintf("added project=%s job_id=%s", projectName, commands[0].ID)
-		if commands[0].Name != "" {
-			message += fmt.Sprintf(" job_name=%s", commands[0].Name)
-		}
-	}
-	return fmt.Sprintf("%s command=%v", message, commands[0].Command), nil
+	return commands, nil
 }
 
 // duplicateAddWarnings compares execution units using the same fingerprints

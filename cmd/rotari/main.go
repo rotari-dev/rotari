@@ -30,9 +30,28 @@ func main() {
 // although its parse reported flag.ErrHelp.
 func run(args []string) int {
 	helpShown = false
+	if len(args) > 0 {
+		cliConfigCommand = args[0]
+		if wantsMachineReply(args[0], args[1:]) {
+			machineCLI = &machineInvocation{}
+			defer func() { machineCLI = nil }()
+		}
+	}
 	code := dispatch(args)
 	if helpShown {
 		return 0
+	}
+	if machineCLI != nil && !machineCLI.replied && code != 0 {
+		if code == 1 {
+			code = 4 // No job result: do not report a confirmed job failure.
+		}
+		if writeCode := printMachineJSON(struct {
+			SchemaVersion int     `json:"schema_version"`
+			ExitCode      int     `json:"exit_code"`
+			Message       *string `json:"message"`
+		}{machineSchemaVersion, code, optionalString(machineCLI.message)}); writeCode != 0 {
+			return writeCode
+		}
 	}
 	return code
 }
@@ -119,6 +138,8 @@ func dispatch(args []string) int {
 		return cmdProjects(args[1:])
 	case "runs":
 		return cmdRuns(args[1:])
+	case "status":
+		return cmdStatus(args[1:])
 	case "notifications":
 		return cmdNotifications(args[1:])
 	case "stickies":

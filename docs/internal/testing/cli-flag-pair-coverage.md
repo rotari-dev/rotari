@@ -25,13 +25,13 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 10,084 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 10,262 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
   name change are not detected by the fingerprint.
 - `TestCLIFlagPairs` executes both orders of all `show`, `basedirs`, `projects`,
-  `runs`, `notifications`, `jobs`, `check`, `info`, and `lineage` pairs, from
+  `runs`, `notifications`, `jobs`, `check`, `info`, `status`, and `lineage` pairs, from
   the same read-only fixture.
   `check` has a runnable restored queue, and `lineage` has a fixed run
   positional (no duplicate location flags are injected). It compares exit

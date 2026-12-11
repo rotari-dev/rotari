@@ -128,7 +128,11 @@ func TestCmdShowNoLogs(t *testing.T) {
 		t.Run("reject/"+strings.Join(args, "_"), func(t *testing.T) {
 			options := append([]string{"--basedir", baseDir, "-p", "demo", "--no-logs"}, args...)
 			code, stderr := captureStderr(t, func() int { return cmdShow(options) })
-			if code != 1 || !strings.Contains(stderr, "--no-logs") {
+			want := 1
+			if len(args) > 0 && args[len(args)-1] == "--json" {
+				want = 2
+			}
+			if code != want || !strings.Contains(stderr, "--no-logs") {
 				t.Fatalf("exit=%d stderr=%q", code, stderr)
 			}
 		})

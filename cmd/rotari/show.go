@@ -94,27 +94,31 @@ func cmdShow(args []string) int {
 	artifactsOutput := cliBool(fs, "artifacts", false)
 	wide := cliBool(fs, "wide", false)
 	if err := cliParse(fs, args); err != nil {
-		return 1
+		return usageCode(*jsonOutput)
+	}
+	if *jsonOutput && (*showLogs || *showFailedLogs || *followLogs || cliOptionSet(fs, "stream")) {
+		printError("--json cannot be combined with log output")
+		return usageCode(true)
 	}
 	if *noLogs && (*showLogs || *showFailedLogs || *followLogs || cliOptionSet(fs, "stream") || cliOptionSet(fs, "tail") || *jsonOutput || *reportOutput || *artifactsOutput || *wide) {
 		printError("--no-logs cannot be combined with --logs, --failed-logs, --follow, --stream, --tail, --json, --report, --artifacts, or --wide")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *wide && (*jsonOutput || *reportOutput || *showLogs || *showFailedLogs || *followLogs || *artifactsOutput) {
 		printError("--wide applies to the run and queue tables; it cannot be combined with JSON, report, log, follow, or artifacts options")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *streamOption != "both" && *streamOption != "stdout" && *streamOption != "stderr" {
 		printError("--stream must be both, stdout, or stderr")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *tailLines < 0 {
 		printError("--tail must be a positive number of lines")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if cliOptionSet(fs, "tail") && (*followLogs || *jsonOutput || *reportOutput || *artifactsOutput) {
 		printError("--tail cannot be combined with --follow, --json, --report, or --artifacts")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *followLogs && *streamOption == "both" && cliOptionSet(fs, "stream") {
 		printError("--follow requires --stream stdout or --stream stderr")
@@ -123,7 +127,7 @@ func cmdShow(args []string) int {
 	scope, err := filterOptions.scope()
 	if err != nil {
 		printError(err)
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	filter := filterOptions.filter()
 	// resultSelection filters the job table by result, like copy and run;
@@ -135,27 +139,27 @@ func cmdShow(args []string) int {
 	resultFilter := resultSelection != "" || filter.HasRunConditions()
 	if (unfinishedOnly || successOnly) && (*showLogs || *showFailedLogs || *followLogs || *reportOutput || *jsonOutput) {
 		printError("--unfinished and --success filter the job table; logs, reports, and JSON take --failed only")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if scope.Kinds() > 1 {
 		printError("--stage cannot be combined with --matrix")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if len(fs.Args()) > 1 {
 		printError("usage: " + cliUsage("show"))
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	selector := ""
 	if len(fs.Args()) == 1 {
 		selector = fs.Args()[0]
 		if *runIDOption != "" || *jobIDOption != "" || *jobNameOption != "" || *showQueueOption {
 			printError("a positional selector cannot be combined with run, job, queue, or list options")
-			return 1
+			return usageCode(*jsonOutput)
 		}
 	}
 	if *jobIDOption != "" && *jobNameOption != "" {
 		printError("--job-id cannot be combined with --job-name")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	attemptID := ""
 	if selector != "" && strings.HasPrefix(selector, "att_") {
@@ -203,7 +207,7 @@ func cmdShow(args []string) int {
 	// ID, or job name, which the output options do not take.
 	if selector != "" && (*showLogs || *showFailedLogs || *followLogs || *jsonOutput || *reportOutput) {
 		printError("a run name, job ID, or job name selector cannot be combined with log, follow, JSON, or report options; use --run-id or --job-id")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if strings.HasPrefix(*jobIDOption, "att_") {
 		attemptID = *jobIDOption
@@ -273,11 +277,11 @@ func cmdShow(args []string) int {
 	if *artifactsOutput {
 		if *jobIDOption == "" {
 			printError("--artifacts requires --job-id, a job selector, or an attempt ID")
-			return 1
+			return usageCode(*jsonOutput)
 		}
 		if *showLogs || *showFailedLogs || *followLogs || *jsonOutput || *reportOutput || *showQueueOption || resultFilter || cliOptionSet(fs, "stream") {
 			printError("--artifacts cannot be combined with log, follow, stream, JSON, report, queue, list, or result filter options")
-			return 1
+			return usageCode(*jsonOutput)
 		}
 	}
 	if cliOptionSet(fs, "tail") && !*showLogs && !*showFailedLogs && *jobIDOption == "" {
@@ -290,19 +294,19 @@ func cmdShow(args []string) int {
 	}
 	if scope.Kinds() > 0 && (*jobIDOption != "" || *showLogs || *showFailedLogs || *followLogs || *jsonOutput || *reportOutput) {
 		printError("--stage and --matrix cannot be combined with job, log, follow, JSON, or report options")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if !filter.Empty() && (*jobIDOption != "" || *showLogs || *showFailedLogs || *followLogs || *jsonOutput || *reportOutput) {
 		printError("--filter-* options cannot be combined with job, log, follow, JSON, or report options")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *reportOutput && (*showQueueOption || *showLogs || *showFailedLogs || *followLogs || *jsonOutput) {
 		printError("--report cannot be combined with queue, log, follow, or JSON options")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	if *showQueueOption && (*runIDOption != "" || resultFilter || *showLogs || *showFailedLogs || *followLogs) {
 		printError("--queue cannot be combined with run, log, or filter options")
-		return 1
+		return usageCode(*jsonOutput)
 	}
 	baseDir, queueName, err := resolveCLIExistingRun(*basedir, *queueNameOption, *runIDOption)
 	if err != nil {
@@ -329,6 +333,9 @@ func cmdShow(args []string) int {
 			return 1
 		}
 		if arrayScope, ok := arrayCommandScope(queue.Commands, *jobIDOption); ok {
+			if *jsonOutput {
+				return showQueueSelectionJSON(paths, queue, *jobIDOption)
+			}
 			if *noLogs {
 				printError(noLogsJobError)
 				return 1
@@ -337,8 +344,7 @@ func cmdShow(args []string) int {
 		}
 		if *jobIDOption != "" {
 			if *jsonOutput {
-				printError("--json cannot be combined with --job-id")
-				return 1
+				return showQueueSelectionJSON(paths, queue, *jobIDOption)
 			}
 			if *wide {
 				printError(wideJobError)
@@ -377,6 +383,9 @@ func cmdShow(args []string) int {
 			runOnly := *showLogs || *showFailedLogs || *followLogs || resultFilter || *reportOutput || *artifactsOutput || cliOptionSet(fs, "stream")
 			if len(queue.Commands) > 0 && !runOnly {
 				if arrayScope, ok := arrayCommandScope(queue.Commands, *jobIDOption); ok {
+					if *jsonOutput {
+						return showQueueSelectionJSON(paths, queue, *jobIDOption)
+					}
 					if *noLogs {
 						printError(noLogsJobError)
 						return 1
@@ -384,6 +393,9 @@ func cmdShow(args []string) int {
 					return showQueue(paths, queue, arrayScope, jobfilter.Filter{}, *wide)
 				}
 				if *jobIDOption != "" {
+					if *jsonOutput {
+						return showQueueSelectionJSON(paths, queue, *jobIDOption)
+					}
 					if *wide {
 						printError(wideJobError)
 						return 1
@@ -400,6 +412,9 @@ func cmdShow(args []string) int {
 				return 1
 			}
 			if project.CountRuns(paths) == 0 {
+				if *jsonOutput {
+					return showQueueJSON(paths, queue)
+				}
 				printErrorf("WARNING: project %q has no runs or queued jobs; nothing to show", paths.ProjectName)
 				writeShowTargetHeaderWithMode(os.Stdout, paths, "project")
 				fmt.Println("\nNo runs or queued jobs found.")
@@ -514,12 +529,14 @@ func hasMultipleProjects(baseDir string) (bool, error) {
 }
 
 type showJSON struct {
-	BaseDir   string            `json:"base_dir"`
-	Project   string            `json:"project_name"`
-	RunID     string            `json:"run_id"`
-	RunDir    string            `json:"run_dir"`
-	Summary   *model.RunSummary `json:"summary,omitempty"`
-	Lifecycle string            `json:"lifecycle,omitempty"`
+	SchemaVersion int               `json:"schema_version"`
+	State         string            `json:"state"`
+	BaseDir       string            `json:"base_dir"`
+	Project       string            `json:"project_name"`
+	RunID         string            `json:"run_id"`
+	RunDir        string            `json:"run_dir"`
+	Summary       *model.RunSummary `json:"summary,omitempty"`
+	Lifecycle     string            `json:"lifecycle,omitempty"`
 	// HeartbeatWarning is runview.HeartbeatWarning for a running run.
 	HeartbeatWarning string                    `json:"heartbeat_warning,omitempty"`
 	Client           *model.RunClientStatus    `json:"client_status,omitempty"`
@@ -599,8 +616,9 @@ func scopedJobIDs(commands []model.QueuedCommand, scope model.CommandSelector, f
 // A non-empty selection keeps only the summary results and failure groups of
 // the jobs it selects; the command snapshot stays whole.
 func showRunJSON(paths state.ProjectPaths, runID, selection string) int {
-	result := showJSON{BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, RunDir: filepath.Join(paths.RunsDir, runID)}
+	result := showJSON{SchemaVersion: machineSchemaVersion, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, RunDir: filepath.Join(paths.RunsDir, runID)}
 	result.Lifecycle, _ = runview.RunLifecycleLabel(paths, runID)
+	result.State = machineState(result.Lifecycle)
 	if result.Lifecycle == "running" {
 		result.HeartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
 	}
@@ -697,12 +715,22 @@ func selectsShownJob(paths state.ProjectPaths, runID, jobID string, result model
 }
 
 func showQueueJSON(paths state.ProjectPaths, queue model.Queue) int {
-	result := showJSON{BaseDir: paths.BaseDir, Project: paths.ProjectName, Commands: queue}
-	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
-		printErrorf("failed to write JSON: %v", err)
+	result := showJSON{SchemaVersion: machineSchemaVersion, State: "queued", BaseDir: paths.BaseDir, Project: paths.ProjectName, Commands: queue}
+	return printMachineJSON(result)
+}
+
+func showQueueSelectionJSON(paths state.ProjectPaths, queue model.Queue, jobID string) int {
+	selected := selectRunJSONJobs(queue, jobID)
+	if len(selected) == 0 {
+		printErrorf("job %q not found in queue", jobID)
 		return 1
 	}
-	return 0
+	return printMachineJSON(struct {
+		SchemaVersion int             `json:"schema_version"`
+		Project       string          `json:"project_name"`
+		State         string          `json:"state"`
+		Jobs          []model.JobSpec `json:"jobs"`
+	}{machineSchemaVersion, paths.ProjectName, "queued", selected})
 }
 
 func shouldFollowLogs(explicit bool, queueRunning bool, isTTY bool) bool {

@@ -210,6 +210,7 @@ func TestDiagnoseDefaultNormalizesAndMatchesKnownErrors(t *testing.T) {
 		{name: "SGE memory limit", job: Job{Log: "job 123 exceeds job hard limit \"h_vmem\" of queue \"all.q@node01\""}, want: "SGE resource limit exceeded"},
 		{name: "SGE rejected job", job: Job{Error: "qsub: exit status 1: Unable to run job: job rejected: the requested queue does not exist."}, want: "Scheduler submission failed"},
 		{name: "unreachable sbatch", job: Job{Error: `sbatch: exec: "sbatch": executable file not found in $PATH: `}, want: "Scheduler submission failed"},
+		{name: "uninstalled sbatch array after retries", job: Job{Error: `sbatch array: "sbatch" is not installed on this host; run this command from a host with that scheduler's client tools (exec: "sbatch": executable file not found in $PATH (still failing after 1 retries; allow more with --slurm-submit-retry-limit or ROTARI_RUN_SLURM_SUBMIT_RETRY_LIMIT))`}, want: "Scheduler submission failed"},
 		{name: "unreachable qsub after retries", job: Job{Error: `qsub array: exec: "qsub": executable file not found in $PATH (still failing after 6 retries; allow more with --pbs-submit-retry-limit or ROTARI_RUN_PBS_SUBMIT_RETRY_LIMIT): `}, want: "Scheduler submission failed"},
 		{name: "unreadable Slurm configuration", job: Job{Error: "sbatch: exit status 1: sbatch: fatal: Unable to process configuration file"}, want: "Scheduler submission failed"},
 	}

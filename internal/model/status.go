@@ -98,6 +98,7 @@ func MarkResult(id string, result JobResult, finished bool, status string) (JobR
 	result.ClearDiagnosis()
 	result.Accepted = false
 	result.OutcomeUnknown = false
+	result.SubmissionFailure = ""
 	switch status {
 	case StatusSuccess:
 		result.ExitCode = 0

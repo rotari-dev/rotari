@@ -80,13 +80,19 @@ func writeReportJobTable(builder *strings.Builder, paths state.ProjectPaths, run
 			}
 			row = append(row, reportTableCode(value))
 		}
-		exit := "-"
-		if job.Result != nil {
-			exit = strconv.Itoa(job.Result.ExitCode)
-		}
+		exit := reportExitCode(job.Result)
 		row = append(row, reportTableText(entry.status), exit, reportTableCode(reportLastLine(readReportLog(paths, run.RunID, job))))
 		fmt.Fprintf(builder, "| %s |\n", strings.Join(row, " | "))
 	}
+}
+
+func reportExitCode(result *model.JobResult) string {
+	if result != nil {
+		if code, known := result.KnownExitCode(); known {
+			return strconv.Itoa(code)
+		}
+	}
+	return "-"
 }
 
 // reportJob is a job a run report includes, with its status label.

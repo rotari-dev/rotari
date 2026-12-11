@@ -16,6 +16,7 @@ import (
 )
 
 type showJSONJob struct {
+	machineAttempt
 	Job      model.JobSpec    `json:"job"`
 	Finished bool             `json:"finished"`
 	Status   string           `json:"status"`
@@ -40,6 +41,7 @@ type showJSONJob struct {
 // showJSONAttempt is one attempt of a job, as jobstatus.ListAttempts reads
 // it.
 type showJSONAttempt struct {
+	machineAttempt
 	ID           string           `json:"id"`
 	Number       int              `json:"attempt_number"`
 	Status       string           `json:"status"`
@@ -53,11 +55,19 @@ type showJSONAttempt struct {
 	LabelError   string           `json:"label_error,omitempty"`
 }
 
-func showJSONAttempts(runDir string, spec model.JobSpec) []showJSONAttempt {
+func showJSONAttempts(runDir string, spec model.JobSpec, latest string, saved model.JobResult, hasSaved bool) ([]showJSONAttempt, error) {
 	facts := jobstatus.ListAttempts(jsonStore(), runDir, spec)
 	attempts := make([]showJSONAttempt, 0, len(facts))
 	for _, fact := range facts {
 		attempt := showJSONAttempt{ID: fact.ID, Number: fact.Number, Status: fact.Status, Hosts: fact.Hosts, SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, Result: fact.Result}
+		dir, err := state.SpecificAttemptJobDir(runDir, spec.ID, fact.ID)
+		if err != nil {
+			return nil, err
+		}
+		attempt.machineAttempt, err = machineJob(spec, fact.ID, dir, jobstatus.ResolveAttempt(fact.Outcome, fact.ID == latest, saved, hasSaved))
+		if err != nil {
+			return nil, err
+		}
 		if fact.Result != nil && fact.Result.ExitCode != 0 {
 			attempt.FailureKinds = model.FailureKinds(*fact.Result)
 		}
@@ -67,7 +77,7 @@ func showJSONAttempts(runDir string, spec model.JobSpec) []showJSONAttempt {
 		}
 		attempts = append(attempts, attempt)
 	}
-	return attempts
+	return attempts, nil
 }
 
 // showRunJobJSON resolves each expanded job through the same status fallback
@@ -101,18 +111,21 @@ func showRunJobJSON(paths state.ProjectPaths, runID, jobID, attemptID, selection
 		return 1
 	}
 	output := struct {
-		BaseDir   string `json:"base_dir"`
-		Project   string `json:"project_name"`
-		RunID     string `json:"run_id"`
-		JobID     string `json:"job_id"`
-		AttemptID string `json:"attempt_id,omitempty"`
-		Lifecycle string `json:"lifecycle"`
+		SchemaVersion int    `json:"schema_version"`
+		State         string `json:"state"`
+		BaseDir       string `json:"base_dir"`
+		Project       string `json:"project_name"`
+		RunID         string `json:"run_id"`
+		JobID         string `json:"job_id"`
+		AttemptID     string `json:"attempt_id,omitempty"`
+		Lifecycle     string `json:"lifecycle"`
 		// HeartbeatWarning is runview.HeartbeatWarning for a running run.
 		HeartbeatWarning string                `json:"heartbeat_warning,omitempty"`
 		ClientStatus     model.RunClientStatus `json:"client_status"`
 		Jobs             []showJSONJob         `json:"jobs"`
-	}{BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: jobID, AttemptID: attemptID}
+	}{SchemaVersion: machineSchemaVersion, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: jobID, AttemptID: attemptID}
 	output.Lifecycle, _ = runview.RunLifecycleLabel(paths, runID)
+	output.State = machineState(output.Lifecycle)
 	if output.Lifecycle == "running" {
 		output.HeartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
 	}
@@ -205,7 +218,18 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 		if result, ok := resolved.Result(spec); ok {
 			item.Result = &result
 		}
-		item.Attempts = showJSONAttempts(runDir, spec)
+		id := attemptID
+		if id == "" {
+			id = jobstatus.AttemptID(latestAttemptID, saved, hasSummary)
+		}
+		item.machineAttempt, err = machineSelectedJob(filepath.Dir(runDir), spec, id, jobDir, resolved, origins[spec.ID], carried)
+		if err != nil {
+			return nil, err
+		}
+		item.Attempts, err = showJSONAttempts(runDir, spec, latestAttemptID, saved, hasSummary)
+		if err != nil {
+			return nil, err
+		}
 		item.ResubmitExecutorOptions = resubmitOptions[spec.ID]
 		var labelErr error
 		item.Label, labelErr = jobstatus.ShownLabel(filepath.Dir(runDir), jobDir, origins[spec.ID], carried)

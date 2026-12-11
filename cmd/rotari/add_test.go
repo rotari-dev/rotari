@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,7 +19,11 @@ func enqueueCommand(baseDir, queueName string, command []string, executor string
 		array = arrays[0]
 	}
 	queued := model.QueuedCommand{Command: command, Executor: executor, ExecutorOptions: executorOptions, Environment: environment, Name: jobName, DependsOn: dependsOn}
-	return queueEditor().Add(baseDir, queueName, []model.QueuedCommand{queued}, array)
+	added, err := queueEditor().Add(baseDir, queueName, []model.QueuedCommand{queued}, array)
+	if err != nil {
+		return "", err
+	}
+	return addedMessage(queueName, added), nil
 }
 
 // TestEnqueueCommandAddsBesideAnInterruptedRun checks that add works while a
@@ -150,6 +156,7 @@ func TestCmdAddRejectsDuplicateJobNameWithoutWriting(t *testing.T) {
 	if code := cmdAdd([]string{"--basedir", baseDir, "--project-name", "demo", "--job-name", "prepare", "echo", "one"}); code != 0 {
 		t.Fatalf("first cmdAdd exit code = %d, want 0", code)
 	}
+
 	if code := cmdAdd([]string{"--basedir", baseDir, "--project-name", "demo", "--job-name", "prepare", "echo", "two"}); code == 0 {
 		t.Fatal("cmdAdd accepted a duplicate job name")
 	}
@@ -164,5 +171,50 @@ func TestCmdAddRejectsDuplicateJobNameWithoutWriting(t *testing.T) {
 	}
 	if len(queue.Commands) != 1 || queue.Commands[0].Command[len(queue.Commands[0].Command)-1] != "one" {
 		t.Fatalf("queue commands = %#v, want only the first job (rejected add must not write)", queue.Commands)
+	}
+}
+
+func TestAddJSONReportsOnlyNewIDsIncludingArrayTasks(t *testing.T) {
+	base := t.TempDir()
+	add := func(args ...string) machineAddResult {
+		t.Helper()
+		flags := []string{"--basedir", base, "--project-name", "demo", "--json", "--quiet"}
+		code, output := captureWorkflowStdout(t, func() int { return cmdAdd(append(flags, args...)) })
+		var reply machineAddResult
+		if err := json.Unmarshal(output, &reply); err != nil || code != 0 {
+			t.Fatalf("add %v: exit %d, stdout %q, err %v", args, code, output, err)
+		}
+		return reply
+	}
+	first := add("echo", "--json")
+	if first.JobID == nil || !slices.Equal(first.JobIDs, []string{*first.JobID}) || !slices.Equal(first.Command, []string{"echo", "--json"}) {
+		t.Fatalf("plain add: %+v", first)
+	}
+	args := []string{"--array", "0,3", "--matrix", "SIZE=S,L", "--job-name", "train", "--", "echo", "two words"}
+	preview := add(append([]string{"--dry-run"}, args...)...)
+	if !preview.DryRun || preview.Revision == "" || len(preview.Jobs) != 4 {
+		t.Fatalf("preview: %+v", preview)
+	}
+	added := add(append([]string{"--if-revision", preview.Revision}, args...)...)
+	paths, err := state.ResolveProjectPaths(base, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue, err := loadQueue(paths.QueueFile)
+	if err != nil || len(queue.Commands) != 3 {
+		t.Fatalf("queue = %+v, err %v", queue, err)
+	}
+	if added.DryRun || added.SchemaVersion != 1 || added.Project != "demo" || added.JobName == nil || *added.JobName != "train" ||
+		added.JobID != nil || !slices.Equal(added.Command, []string{"echo", "two words"}) ||
+		!slices.Equal(added.JobIDs, []string{queue.Commands[1].ID, queue.Commands[2].ID}) ||
+		added.MatrixGroupID == nil || *added.MatrixGroupID != queue.Commands[1].Matrix.GroupID || len(added.Jobs) != 4 {
+		t.Fatalf("matrix add: %+v, queue %+v", added, queue)
+	}
+	for i, job := range model.QueueToJobs(queue.Commands[1:]) {
+		got := added.Jobs[i]
+		if got.JobID != job.ID || got.JobName == nil || *got.JobName != job.Name || got.ArrayGroup == nil || *got.ArrayGroup != job.ArrayGroup ||
+			got.ArrayTaskID == nil || *got.ArrayTaskID != *job.ArrayTaskID {
+			t.Fatalf("expanded job %+v, want %+v", got, job)
+		}
 	}
 }

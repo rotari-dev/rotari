@@ -42,14 +42,15 @@ var pairInventory = map[string]struct {
 	"remove":        {17, "83215b4518cebafa"},
 	"show":          {45, "72a1e6f3893796ed"},
 	"lineage":       {4, "03f8539f8880af76"},
+	"status":        {4, "03f8539f8880af76"},
 	"jobs":          {24, "11236a65e2e34346"},
 	"runs":          {18, "3640b9f30d85b81d"},
 	"notifications": {7, "4d1579944fb2c3dd"},
 	"wait":          {11, "11f567588a987695"},
-	"add":           {32, "6991387a7214e996"},
+	"add":           {33, "a085d7d3eab9a876"},
 	"copy":          {37, "71e945d6ca547d54"},
-	"run":           {70, "11b2f6365157db47"},
-	"retry":         {70, "11b2f6365157db47"},
+	"run":           {71, "750ae5e4e7bdc36a"},
+	"retry":         {71, "750ae5e4e7bdc36a"},
 	"server":        {3, "1bc5f18bd9dd276d"},
 	"web":           {23, "9203714407001852"},
 	"tableview":     {4, "b9b47c755d34b032"},
@@ -103,7 +104,7 @@ func TestCLIFlagPairs(t *testing.T) {
 	// existing stages/matrices rather than failing on missing fixture data.
 	f.e.MustRotari("copy", "--run-id", f.run, "--quiet")
 	invocations := 0
-	outcomes := [2]int{} // assertPairOutcome permits only success (0) or rejection (1).
+	accepted, rejected := 0, 0
 	for _, c := range readPairSchema(t, f.e) {
 		if pairAdapter(c.Name) != "read" {
 			continue
@@ -118,7 +119,11 @@ func TestCLIFlagPairs(t *testing.T) {
 					invocations += 2
 					assertPairOutcome(t, ab)
 					assertPairOutcome(t, ba)
-					outcomes[ab.Code]++
+					if ab.Code == 0 {
+						accepted++
+					} else {
+						rejected++
+					}
 					if ab.Code != ba.Code || ab.Stdout != ba.Stdout || ab.Stderr != ba.Stderr {
 						t.Fatalf("order-dependent result:\n%s\n%s", ab, ba)
 					}
@@ -126,7 +131,7 @@ func TestCLIFlagPairs(t *testing.T) {
 			}
 		})
 	}
-	t.Logf("pairs accepted=%d explicitly rejected=%d invocations=%d elapsed=%s (includes fixture/schema)", outcomes[0], outcomes[1], invocations, time.Since(start))
+	t.Logf("pairs accepted=%d explicitly rejected=%d invocations=%d elapsed=%s (includes fixture/schema)", accepted, rejected, invocations, time.Since(start))
 }
 
 func pairReadBase(command string, f pairFixture, explicitBasedir bool) []string {

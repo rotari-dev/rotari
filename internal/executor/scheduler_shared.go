@@ -224,7 +224,7 @@ func classifySchedulerSubmissionFailure(err error, output []byte) schedulerSubmi
 		return schedulerSubmissionPermanent
 	}
 	message := strings.ToLower(err.Error() + " " + string(output))
-	if strings.Contains(message, "timed out after") || strings.Contains(message, "returned an empty job id") || strings.Contains(message, "returned no job id") {
+	if strings.Contains(message, "timed out after") || strings.Contains(message, "returned an empty job id") || strings.Contains(message, "returned no job id") || strings.Contains(message, "connection reset") || strings.Contains(message, "broken pipe") {
 		return schedulerSubmissionAmbiguous
 	}
 	for _, pattern := range []string{
@@ -238,7 +238,7 @@ func classifySchedulerSubmissionFailure(err error, output []byte) schedulerSubmi
 	}
 	for _, pattern := range []string{
 		"controller unavailable", "unable to contact", "temporarily unavailable",
-		"try again", "connection refused", "connection reset", "broken pipe",
+		"try again", "connection refused",
 		"service unavailable", "server unavailable", "not responding",
 		"unable to process configuration file",
 	} {
@@ -518,6 +518,7 @@ func schedulerArrayCaseLine(job model.JobSpec) (string, bool) {
 }
 
 type schedulerPollingPolicy struct {
+	SlurmJobID       string
 	AccountingWait   time.Duration
 	PollInterval     time.Duration
 	UnavailableError string
@@ -534,8 +535,9 @@ type schedulerPollingPolicy struct {
 const schedulerPollingBackoffMax = 30 * time.Second
 
 type schedulerQuery struct {
-	State string
-	Err   error
+	State    string
+	Err      error
+	Terminal bool
 }
 
 type schedulerAccounting struct {
@@ -580,7 +582,10 @@ func signalExitCode(signal int) int {
 func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []string, policy schedulerPollingPolicy) model.JobResult {
 	statusPath := filepath.Join(jobDir, "status.json")
 	timing := policy.Timing.withDefaults()
-	events := newSchedulerEventLog(store, jobDir, timing.Now)
+	tracker := &schedulerTracker{schedulerEventLog: newSchedulerEventLog(store, jobDir, timing.Now), dir: jobDir}
+	if policy.SlurmJobID != "" {
+		tracker.snapshot.Slurm = &model.SlurmEvidence{JobID: policy.SlurmJobID}
+	}
 	var accountingDeadline time.Time
 	failures := 0
 	// onlyPending stays true while every state the queue or accounting
@@ -588,22 +593,17 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 	onlyPending := true
 	for {
 		if result, finished := wrapperJobResult(store, statusPath, jobID, command); finished {
-			events.result("wrapper", result.ExitCode, result.Error)
-			return result
+			return tracker.finish("wrapper", result)
 		}
 		schedulerQueryGate.wait("query", 0)
 		query := policy.JobState()
-		events.observe("queue", query.State, query.Err)
+		tracker.queried("queue", query.State, query.Err, query.State != "")
 		onlyPending = onlyPending && (query.State == "" || query.State == "pending")
-		if query.State != "" {
+		if query.State != "" && !query.Terminal {
 			failures = 0
 			accountingDeadline = time.Time{}
-			WriteSchedulerStatus(store, jobDir, query.State, timing.Now())
 		} else {
-			// A failed query, unlike an answer without the job, says nothing
-			// about whether the job left the queue.
-			queueAnswered := query.Err == nil
-			result, resolved, accountingFailed := policy.resolveMissingSchedulerState(store, jobDir, statusPath, jobID, command, timing, queueAnswered, &accountingDeadline, &onlyPending, events)
+			result, resolved, accountingFailed := policy.resolveMissingSchedulerState(store, jobDir, statusPath, jobID, command, timing, &accountingDeadline, &onlyPending, tracker, query)
 			if resolved {
 				return result
 			}
@@ -646,20 +646,15 @@ func wrapperJobResult(store state.Store, statusPath, jobID string, command []str
 	return jobResultFromStatus(jobID, command, status), true
 }
 
-// resolveMissingSchedulerState looks for a result when the queue query did
-// not show the job. Accounting or the wrapper can give the result either
-// way. The accounting wait, after which the job fails as unavailable, starts
-// and ends only on a poll where the queue answered without the job
-// (queueAnswered): a failed queue query, as when the scheduler is
-// unreachable, neither starts nor ends it, so an outage longer than the wait
-// cannot fail a job that is still running.
-func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.Store, jobDir, statusPath, jobID string, command []string, timing schedulerTiming, queueAnswered bool, accountingDeadline *time.Time, onlyPending *bool, events *schedulerEventLog) (model.JobResult, bool, bool) {
+// A failed queue query, unlike a successful empty answer, cannot establish
+// that a job disappeared. Only an answer may start or end the accounting wait.
+func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.Store, jobDir, statusPath, jobID string, command []string, timing schedulerTiming, accountingDeadline *time.Time, onlyPending *bool, tracker *schedulerTracker, lastQuery schedulerQuery) (model.JobResult, bool, bool) {
+	queueAnswered := lastQuery.Err == nil
 	// Nudge NFS clients to discard stale cache entries before reading the
 	// scheduler-independent wrapper result a second time.
 	_, _ = os.ReadDir(jobDir)
 	if result, finished := wrapperJobResult(store, statusPath, jobID, command); finished {
-		events.result("wrapper", result.ExitCode, result.Error)
-		return result, true, false
+		return tracker.finish("wrapper", result), true, false
 	}
 	if queueAnswered && accountingDeadline.IsZero() {
 		*accountingDeadline = timing.Now().Add(policy.AccountingWait)
@@ -682,24 +677,25 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 		}
 		_ = state.WriteJSON(statusPath, accounting.Status)
 		result := jobResultFromStatus(jobID, command, accounting.Status)
-		events.observe("accounting", accounting.Status.Phase, accounting.Err)
-		events.result("accounting", result.ExitCode, result.Error)
-		return result, true, accountingFailed
+		tracker.queried("accounting", accounting.Status.Phase, accounting.Err, false)
+		return tracker.finish("accounting", result), true, accountingFailed
 	}
-	events.observe("accounting", accounting.State, accounting.Err)
+	tracker.queried("accounting", accounting.State, accounting.Err, accounting.State != "")
 	if accounting.State != "" {
 		*onlyPending = *onlyPending && accounting.State == "pending"
 		*accountingDeadline = time.Time{}
-		WriteSchedulerStatus(store, jobDir, accounting.State, timing.Now())
 		return model.JobResult{}, false, false
 	}
+	if queueAnswered && lastQuery.Terminal {
+		exitCode, _ := SchedulerStateExitCode(lastQuery.State)
+		return tracker.finish("queue", model.JobResult{ID: jobID, Command: command, ExitCode: exitCode, Error: lastQuery.State}), true, accountingFailed
+	}
 	if queueAnswered && timing.Now().After(*accountingDeadline) {
+		message := policy.UnavailableError
 		if _, started := LoadWrapperStatus(store, statusPath); policy.NotStartedError != "" && *onlyPending && !started {
-			events.result("unavailable", 1, policy.NotStartedError)
-			return model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: policy.NotStartedError, OutcomeUnknown: true}, true, accountingFailed
+			message = policy.NotStartedError
 		}
-		events.result("unavailable", 1, policy.UnavailableError)
-		return model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: policy.UnavailableError, OutcomeUnknown: true}, true, accountingFailed
+		return tracker.finish("unavailable", model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: message, OutcomeUnknown: true}), true, accountingFailed
 	}
 	return model.JobResult{}, false, accountingFailed
 }

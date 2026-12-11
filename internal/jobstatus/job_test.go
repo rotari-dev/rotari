@@ -11,6 +11,40 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
+func TestLateWrapperResolvesUnknownSlurmOutcome(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "job.json"), `{"executor":"slurm","slurm_job_id":"42_3"}`)
+	writeFile(t, filepath.Join(dir, "scheduler_status.json"), `{"state":"unknown"}`)
+	job := model.JobSpec{ID: "array-3"}
+	before, ok := ReadAttempt(testStore(), dir).Result(job)
+	if !ok || !before.OutcomeUnknown || before.Slurm == nil || before.Slurm.JobID != "42_3" || before.Slurm.Squeue != nil {
+		t.Fatalf("legacy scheduler state/identity lost: %+v", before)
+	}
+	writeFile(t, filepath.Join(dir, "status.json"), `{"phase":"finished","exit_code":7,"error":"exit status 7"}`)
+	resolved := ReadJob(testStore(), dir, before, true)
+	after, ok := resolved.Result(job)
+	code, known := after.KnownExitCode()
+	if !ok || !known || code != 7 || after.Error != "exit status 7" || after.Slurm.WrapperExitCode == nil || *after.Slurm.WrapperExitCode != 7 || resolved.DisplayStatus(job) != model.StatusFailed {
+		t.Fatalf("late wrapper did not supersede tracking loss: %+v", after)
+	}
+}
+
+func TestUnknownAccountingWrapperKeepsUnknownOutcome(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "status.json"), `{"phase":"unknown","exit_code":1,"error":"unknown","finished_at":"2026-12-11T00:00:00Z"}`)
+	job := model.JobSpec{ID: "job-1"}
+	summary := model.JobResult{ID: "job-1", ExitCode: 1, Error: "unknown", OutcomeUnknown: true}
+	for name, resolved := range map[string]Job{
+		"attempt only": ReadJob(testStore(), dir, model.JobResult{}, false),
+		"with summary": ReadJob(testStore(), dir, summary, true),
+	} {
+		result, ok := resolved.Result(job)
+		if _, known := result.KnownExitCode(); !ok || !result.OutcomeUnknown || known || resolved.DisplayStatus(job) != model.StatusUnknown {
+			t.Errorf("%s: Result() = %+v, status %q, want unknown outcome", name, result, resolved.DisplayStatus(job))
+		}
+	}
+}
+
 func TestResolveJobPrefersAttemptOverSummary(t *testing.T) {
 	jobDir := t.TempDir()
 	writeFile(t, filepath.Join(jobDir, "status"), "3\n")

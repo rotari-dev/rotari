@@ -20,8 +20,9 @@ var (
 	jsNotAFunction       = regexp.MustCompile(`\btypeerror: .* is not a function\b`)
 	jsUnexpectedToken    = regexp.MustCompile(`\bsyntaxerror: unexpected token\b`)
 	// rotari names the submit command that it could not start, such as an
-	// sbatch that PATH could not reach, before the exec error.
-	schedulerCommandExec = regexp.MustCompile(`^(?:sbatch|qsub|bsub)(?: array)?: exec: `)
+	// sbatch that PATH could not reach, before the exec error or the hint
+	// that the scheduler's client tools are not installed.
+	schedulerCommandExec = regexp.MustCompile(`^(?:sbatch|qsub|bsub)(?: array)?: (?:exec: |"(?:sbatch|qsub|bsub)" is not installed on this host)`)
 )
 
 // A Slurm result that comes from accounting records the sacct state alone as

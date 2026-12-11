@@ -658,17 +658,21 @@ type JobResult struct {
 	AttemptID string `json:"attempt_id,omitempty"`
 	ExitCode  int    `json:"exit_code"`
 	// OutcomeUnknown means the executor could not establish the job's
-	// outcome. ExitCode stays non-zero so callers do not treat it as success.
-	OutcomeUnknown  bool            `json:"outcome_unknown,omitempty"`
-	Accepted        bool            `json:"accepted,omitempty"`
-	Error           string          `json:"error,omitempty"`
-	Command         []string        `json:"command,omitempty"`
-	Hosts           []string        `json:"hosts,omitempty"`
-	Diagnoses       []RuleDiagnosis `json:"diagnoses,omitempty"`
-	DiagnosisStatus string          `json:"diagnosis_status,omitempty"`
-	DiagnosisNote   string          `json:"diagnosis_note,omitempty"`
-	DiagnosisRules  string          `json:"diagnosis_rules,omitempty"`
-	LastOutputLine  string          `json:"last_output_line,omitempty"`
+	// outcome. ExitCode stays nonzero for it and for a submission failure so
+	// callers do not treat either as success; KnownExitCode distinguishes
+	// them from a job exit.
+	OutcomeUnknown    bool            `json:"outcome_unknown,omitempty"`
+	SubmissionFailure string          `json:"submission_failure,omitempty"`
+	Slurm             *SlurmEvidence  `json:"slurm,omitempty"`
+	Accepted          bool            `json:"accepted,omitempty"`
+	Error             string          `json:"error,omitempty"`
+	Command           []string        `json:"command,omitempty"`
+	Hosts             []string        `json:"hosts,omitempty"`
+	Diagnoses         []RuleDiagnosis `json:"diagnoses,omitempty"`
+	DiagnosisStatus   string          `json:"diagnosis_status,omitempty"`
+	DiagnosisNote     string          `json:"diagnosis_note,omitempty"`
+	DiagnosisRules    string          `json:"diagnosis_rules,omitempty"`
+	LastOutputLine    string          `json:"last_output_line,omitempty"`
 	// RetrySkipped says which retry condition stopped a failed job from
 	// being retried while its retry limit allowed another attempt, such as
 	// "no-retry-on exit:3".

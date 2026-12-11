@@ -79,6 +79,7 @@ func TestClassifySchedulerSubmissionFailure(t *testing.T) {
 		{name: "controller unavailable", err: errors.New("exit status 1"), output: "sbatch: error: controller unavailable", want: schedulerSubmissionTransient},
 		{name: "transport refusal", err: errors.New("exit status 1"), output: "qsub: connection refused", want: schedulerSubmissionTransient},
 		{name: "unreadable configuration", err: errors.New("exit status 1"), output: "sbatch: error: Invalid user for SlurmUser slurm, ignored\nsbatch: fatal: Unable to process configuration file", want: schedulerSubmissionTransient},
+		{name: "response lost", err: errors.New("exit status 1"), output: "sbatch: connection reset", want: schedulerSubmissionAmbiguous},
 		{name: "invalid partition", err: errors.New("exit status 1"), output: "sbatch: error: invalid partition", want: schedulerSubmissionPermanent},
 		{name: "authorization", err: errors.New("exit status 1"), output: "bsub: permission denied", want: schedulerSubmissionPermanent},
 		{name: "missing binary", err: exec.ErrNotFound, want: schedulerSubmissionPermanent},

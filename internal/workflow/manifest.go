@@ -529,7 +529,7 @@ func validateJobName(name string, index int, seenNames map[string]bool) (string,
 
 func validStatus(status string) bool {
 	switch status {
-	case "", "success", "failed", "cancelled", "unfinished":
+	case "", "success", "failed", "cancelled", "unfinished", model.StatusUnknown:
 		return true
 	default:
 		return false

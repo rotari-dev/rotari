@@ -117,6 +117,11 @@ func TestUnknownSchedulerOutcomeIsNotReportedAsFailure(t *testing.T) {
 		if summary.Results[index].ID == run.BadJob {
 			summary.Results[index].OutcomeUnknown = true
 			found = true
+			// A lost job leaves no proof of its outcome: no exit-code file,
+			// and a wrapper that never reported finishing.
+			attemptDir := filepath.Join(e.Base, "projects", run.Project, "runs", run.RunID, run.BadJob, "attempts", summary.Results[index].AttemptID)
+			removeFile(t, filepath.Join(attemptDir, "status"))
+			writeFile(t, filepath.Join(attemptDir, "status.json"), `{"phase":"running"}`)
 		}
 	}
 	if !found {

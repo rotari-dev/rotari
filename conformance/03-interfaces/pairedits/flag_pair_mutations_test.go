@@ -189,7 +189,7 @@ func (f pairMutationFixture) invoke(t *testing.T, command string, flags []pairFl
 		}
 	}
 	assertPairMutationOutcome(t, command, flags, r)
-	if r.Code == 0 && (command == "import" || pairHasFlag(flags, "if-revision") || pairHasFlag(flags, "dry-run")) {
+	if r.Code == 0 && (command == "import" || (command == "add" && pairHasFlag(flags, "json")) || pairHasFlag(flags, "if-revision") || pairHasFlag(flags, "dry-run")) {
 		reported := pairReportedRevision(t, command, flags, r)
 		if reported != pairMutationRevision(t, f.E) {
 			t.Fatalf("guard revision differs from check: %s", r)

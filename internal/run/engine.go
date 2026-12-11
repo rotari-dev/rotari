@@ -122,24 +122,29 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 	events := make(chan engineEvent)
 	running, delayed := 0, 0
 
-	readiness := func(job model.JobSpec) (ready, blocked bool) {
+	readiness := func(job model.JobSpec) (ready bool, blockedReason string) {
 		for _, dependency := range job.DependsOn {
 			id := jobsByName[dependency].ID
 			result, done := results[id]
 			if !done || !final[id] {
-				return false, false
+				return false, ""
+			}
+			if result.OutcomeUnknown {
+				return false, "blocked by dependency with unknown outcome"
 			}
 			if result.ExitCode != 0 {
-				return false, true
+				return false, "blocked by failed dependency"
 			}
 		}
 		for _, dependency := range job.DependsOnFinished {
 			id := jobsByName[dependency].ID
-			if _, done := results[id]; !done || !final[id] {
-				return false, false
+			if result, done := results[id]; !done || !final[id] {
+				return false, ""
+			} else if result.OutcomeUnknown {
+				return false, "blocked by dependency with unknown outcome"
 			}
 		}
-		return true, false
+		return true, ""
 	}
 	// progress counts only the jobs this run executes, and only once their
 	// result is final, so carried results and failures awaiting a retry stay
@@ -156,7 +161,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 			completed++
 			if results[id].ExitCode == 0 {
 				succeeded++
-			} else {
+			} else if !results[id].OutcomeUnknown {
 				failed++
 			}
 		}
@@ -170,7 +175,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		final[job.ID] = true
 		if reportProgress {
 			reported := result
-			if result.ExitCode != 0 {
+			if result.ExitCode != 0 && !result.OutcomeUnknown {
 				reported.Error = FinalFailurePrefix + result.Error
 				reported.Name = job.Name
 			}
@@ -186,9 +191,9 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 			var ready []model.JobSpec
 			next := make([]model.JobSpec, 0, len(waiting))
 			for _, job := range waiting {
-				switch isReady, isBlocked := readiness(job); {
-				case isBlocked:
-					finalize(job, model.JobResult{ID: job.ID, Command: job.Command, ExitCode: 1, Error: "blocked by failed dependency"}, false)
+				switch isReady, reason := readiness(job); {
+				case reason != "":
+					finalize(job, model.JobResult{ID: job.ID, Command: job.Command, ExitCode: 1, Error: reason}, false)
 					changed = true
 				case isReady && stopped():
 					finalize(job, model.JobResult{ID: job.ID, Command: job.Command, ExitCode: 143, Error: cancelledBeforeStart}, false)
@@ -307,6 +312,8 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 				skip(id, "an earlier request is already resubmitting it")
 			case final[id] && results[id].ExitCode == 0:
 				skip(id, "it succeeded")
+			case final[id] && results[id].OutcomeUnknown:
+				skip(id, "its outcome is unknown; the attempt may still be running")
 			case final[id] && model.IsBlockedResult(results[id]):
 				skip(id, "it is blocked by a failed dependency; resubmit that job instead")
 			case final[id]:
@@ -353,7 +360,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		delete(inFlight, job.ID)
 		if stopping[job.ID] {
 			delete(stopping, job.ID)
-			again := result.ExitCode != 0 && !stopped()
+			again := result.ExitCode != 0 && !result.OutcomeUnknown && !stopped()
 			if options.StopEnded != nil {
 				options.StopEnded(job, result, again)
 			}
@@ -369,7 +376,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 			// A job it depends on was reopened while this attempt ran: run
 			// again after that job's new result, without using a retry.
 			delete(rerun, job.ID)
-			if !stopped() {
+			if !stopped() && !result.OutcomeUnknown {
 				resubmitted[job.ID]++
 				waiting = append(waiting, job)
 				schedule()
@@ -378,7 +385,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		}
 		used := attempts[job.ID] - resubmitted[job.ID]
 		limit := job.RetryLimit(options.RunRetry)
-		retrying := result.ExitCode != 0 && !result.OutcomeUnknown && (limit < 0 || used <= limit) && !stopped()
+		retrying := result.ExitCode != 0 && !result.OutcomeUnknown && result.SubmissionFailure != model.SubmissionRejected && (limit < 0 || used <= limit) && !stopped()
 		if retrying && options.ShouldRetry != nil {
 			result, retrying = options.ShouldRetry(job, result)
 			results[job.ID] = result

@@ -396,6 +396,13 @@ var cliCommandSpecs = []cliCommandSpec{
 		Positional: "[TEXT | ID TEXT]",
 	},
 	{
+		Name:        "status",
+		Description: "list every recorded run in this state directory, without modifying state",
+		Flags: append(commonCLIFlags(),
+			cliFlagSpec{Name: "json", Description: "print machine-readable run and attempt states", CommandLineOnly: true}),
+		Positional: "[PROJECT]",
+	},
+	{
 		Name:        "lineage",
 		Description: "list runs, summarize one run, or compare two runs",
 		Flags: append(commonCLIFlags(),
@@ -454,6 +461,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			cliFlagSpec{Name: "array-concurrency", Description: "run at most N tasks of the array at once, on every executor; requires --array", ValueName: "N"},
 			cliFlagSpec{Name: "matrix", Description: "expand a command into jobs from KEY=VALUE[,VALUE...] dimensions; may be repeated", ValueName: "KEY=VALUE[,VALUE...]"},
 			cliFlagSpec{Name: "matrix-exclude", Description: "exclude matrix combinations matching KEY=VALUE[,KEY=VALUE...]; requires --matrix and may be repeated", ValueName: "KEY=VALUE[,KEY=VALUE...]", Repeated: true, CommandLineOnly: true},
+			cliFlagSpec{Name: "json", Description: "print allocated job IDs or the dry-run preview as JSON", CommandLineOnly: true},
 			cliFlagSpec{Name: "quiet", Description: "suppress success output"},
 		),
 		Positional: "<command ...>",
@@ -695,6 +703,7 @@ func runCommandFlags(retry bool) []cliFlagSpec {
 		cliFlagSpec{Name: "matrix", Description: "only execute jobs of this matrix, named by its base job name, narrowed by any result filter; others carry forward their previous result", ValueName: "NAME"},
 		cliFlagSpec{Name: "partial-array", Description: "with a result filter, select array jobs per task instead of all-or-nothing (default true); pass =false to re-execute the whole array when any task matches"},
 		cliFlagSpec{Name: "async", Description: "return after starting the run"},
+		cliFlagSpec{Name: "json", Description: "print the run ID and attempt states, or the dry-run plan, as JSON", CommandLineOnly: true},
 		cliFlagSpec{Name: "disconnect-action", Description: "when the client is killed or its terminal closes, detach or cancel (default detach); Ctrl-D or the end of terminal input always detaches", ValueName: "ACTION", Values: []string{"detach", "cancel"}},
 		cliFlagSpec{Name: "quiet", Description: "suppress progress and completion output"},
 		cliFlagSpec{Name: "executor", Description: "execution executor override", ValueName: "EXECUTOR", Values: executorRegistry.Names()},
@@ -879,6 +888,8 @@ func parseLeadingFlags(fs *flag.FlagSet, args []string) error {
 	err := parseCLIFlagSet(fs, args, true)
 	if errors.Is(err, flag.ErrHelp) {
 		writeCommandHelp(os.Stdout, helpCommandName(fs), fs)
+	} else if err != nil && machineCLI != nil {
+		machineCLI.message = err.Error()
 	}
 	return err
 }

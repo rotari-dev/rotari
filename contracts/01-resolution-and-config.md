@@ -557,7 +557,11 @@ Implemented by [internal/config/layers.go](../internal/config/layers.go),
   because agents read it first, and points to `rotari COMMAND --help` for
   options. `TestAgentGuideIndexesEveryCommand` fails when a command is
   missing from the index. Keep the hand-written part free of flag lists and
-  update its examples when the commands they use change.
+  update its examples when the commands they use change. The guide directs
+  agents to versioned JSON for IDs and outcome handoffs, text summaries for
+  diagnosis, and forbids automatic resubmission when an outcome is unknown;
+  `TestAgentGuideUsesJSONForHandoffsAndProtectsUnknownRuns` covers these
+  instructions.
 - `rotari COMMAND --help` (or `-h`) prints, to stdout with exit 0, the
   command's description, usage, subcommands, and every option of its
   `cliCommandSpecs` entry, with `cliFlagDescription` and the option's

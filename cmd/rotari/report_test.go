@@ -67,8 +67,8 @@ func TestCmdShowReportRejectsCombinedFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code != 1 {
-		t.Fatalf("cmdShow(... --report --json) = %d, want 1", code)
+	if code != 2 {
+		t.Fatalf("cmdShow(... --report --json) = %d, want 2", code)
 	}
 	if !strings.Contains(string(output), "--report cannot be combined with") {
 		t.Fatalf("stderr = %q, want report-combination error", output)

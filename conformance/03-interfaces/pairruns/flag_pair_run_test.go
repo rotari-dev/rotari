@@ -78,14 +78,24 @@ func assertPairPreviewOutcome(t *testing.T, r support.Result) {
 	if strings.Contains(r.Stderr, "panic:") || strings.Contains(r.Stderr, "fatal error:") || strings.Contains(r.Stderr, "internal error") {
 		t.Fatalf("internal failure: %s", r)
 	}
-	if r.Code != 1 {
+	usage := r.Code == support.PairUsageCode(r.Args)
+	if !usage && r.Code != support.PairRejectionCode(r.Args) {
 		t.Fatalf("unexpected preview exit: %s", r)
 	}
 	for _, message := range []string{
 		"usage: rotari run ", "usage: rotari retry ", "cannot be combined",
 		"cannot be combined with", "job IDs cannot be combined", "--stage, --matrix",
+		"invalid match mode",
+	} {
+		if usage && strings.Contains(r.Stderr, message) {
+			return
+		}
+	}
+	// The project state refuses these, so under --json they may report
+	// that no job result exists instead of a usage error.
+	for _, message := range []string{
 		"project changed since the planned revision", "no jobs matching selection",
-		"no queued commands", "no previous run", "not found", "invalid match mode",
+		"no queued commands", "no previous run", "not found",
 		"executor command", "unsupported executor", "invalid scheduler", "invalid dependencies:",
 	} {
 		if strings.Contains(r.Stderr, message) {
@@ -165,10 +175,11 @@ func assertRunPreviewOrder(t *testing.T, f pairMutationFixture, state map[string
 	t.Helper()
 	a := pairRunInvoke(t, f, command, []pairFlag{pair.A, pair.B})
 	b := pairRunInvoke(t, f, command, []pairFlag{pair.B, pair.A})
-	if a.Code < 0 || a.Code > 1 {
-		t.Fatalf("unexpected preview code %d", a.Code)
+	if a.Code == 0 {
+		outcomes[0].Add(1)
+	} else {
+		outcomes[1].Add(1)
 	}
-	outcomes[a.Code].Add(1)
 	if a.Code != b.Code || a.Stdout != b.Stdout || a.Stderr != b.Stderr {
 		t.Fatalf("order-dependent preview:\n%s\n%s", a, b)
 	}

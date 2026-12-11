@@ -482,12 +482,14 @@ func TestNoMatchingJobsErrorListsCausesTheFilterAccepts(t *testing.T) {
 		"lost":  {ID: "lost", ExitCode: 1, OutcomeUnknown: true},
 		"arr-1": {ID: "arr-1", ExitCode: 1, Diagnoses: []model.RuleDiagnosis{{Name: "it's"}}},
 	})
+	// The unknown outcome is not a failure --filter-failure-cause can select,
+	// so it is counted but not listed under a cause.
 	want := "run R has no jobs matching selection\n" +
 		"its 8 jobs: 1 succeeded, 4 failed, 1 cancelled, 1 with an unknown outcome, 1 unfinished\n" +
 		"failures by --filter-failure-cause:\n" +
 		"  2 'Python exception'\n" +
-		"  2 'error'\n" +
 		"  1 'cancelled'\n" +
+		"  1 'error'\n" +
 		"  1 'it'\\''s'"
 	if err == nil || err.Error() != want {
 		t.Fatalf("error = %v, want\n%s", err, want)

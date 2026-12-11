@@ -131,9 +131,10 @@ and wrapper status are unavailable" only when the queue has said for 60
 seconds that it no longer holds the job and neither scheduler accounting nor
 the job's own status file gives a result. This is not a known failure or
 success, but the run exits non-zero; use `jobs --unknown` to find it, and note
-that automatic retry does not treat it as a known failure. The attempt's
-`scheduler_events.jsonl` records each query error and where the result came
-from.
+that automatic retry does not treat it as a known failure. A terminal state
+actually observed by `squeue` can establish the outcome without establishing
+a process exit code. The attempt's `scheduler_events.jsonl` records each
+query error and where the result came from.
 
 Submission is retried the same way when it fails for a reason that should
 pass: the controller does not answer, the submit command cannot read the

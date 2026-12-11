@@ -215,20 +215,11 @@ func (filter Filter) Selects(selection string, job Job) (bool, error) {
 // before then is returned.
 func (filter Filter) SelectsArray(selection string, tasks []Job) (bool, error) {
 	whole := Job{Finished: true}
-	hasKnownFailure, hasUnknownOutcome := false, false
 	for _, task := range tasks {
 		whole.Finished = whole.Finished && task.Finished
-		if task.Finished && task.Result.OutcomeUnknown {
-			hasUnknownOutcome = true
-		} else if task.Finished && task.Result.ExitCode != 0 && !hasKnownFailure {
-			whole.Result.ExitCode = task.Result.ExitCode
-			whole.Result.Error = task.Result.Error
-			hasKnownFailure = true
+		if task.Finished {
+			whole.Result.IncludeTaskOutcome(task.Result)
 		}
-	}
-	whole.Result.OutcomeUnknown = !hasKnownFailure && hasUnknownOutcome
-	if whole.Result.OutcomeUnknown {
-		whole.Result.ExitCode = 1
 	}
 	// An empty filter reads nothing, so its Selects has no error.
 	if selected, _ := (Filter{}).Selects(selection, whole); !selected {
@@ -262,9 +253,13 @@ func (filter Filter) matchesResult(result model.JobResult, finished bool) bool {
 		return false
 	}
 	if len(filter.ExitCodes) > 0 {
+		code, known := result.KnownExitCode()
+		if !known {
+			return false
+		}
 		matched := false
 		for _, exitCode := range filter.ExitCodes {
-			if result.ExitCode == exitCode {
+			if code == exitCode {
 				matched = true
 				break
 			}

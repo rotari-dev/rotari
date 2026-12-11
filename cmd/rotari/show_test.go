@@ -1694,8 +1694,12 @@ func TestCmdShowWideTables(t *testing.T) {
 		if !slices.Contains(extra, "--queue") && !strings.HasPrefix(extra[0], "att_") {
 			args = append(args, "--run-id", runID)
 		}
-		if code := captureShowStdout(t, &output, func() int { return cmdShow(args) }); code != 1 {
-			t.Errorf("show --wide %v exit = %d, want 1:\n%s", extra, code, output.String())
+		want := 1
+		if slices.Contains(extra, "--json") {
+			want = 2
+		}
+		if code := captureShowStdout(t, &output, func() int { return cmdShow(args) }); code != want {
+			t.Errorf("show --wide %v exit = %d, want %d:\n%s", extra, code, want, output.String())
 		}
 	}
 }
@@ -1751,8 +1755,12 @@ func TestCmdShowStageFiltersRunJobs(t *testing.T) {
 	}
 	for _, conflict := range [][]string{{"--job-id", "train-ok"}, {"--logs"}, {"--json"}, {"--report"}} {
 		output.Reset()
-		if code := captureShowStdout(t, &output, func() int { return cmdShow(append(append(args, "--stage", "train"), conflict...)) }); code != 1 {
-			t.Fatalf("cmdShow --stage with %v exit code = %d, want 1", conflict, code)
+		want := 1
+		if slices.Contains(conflict, "--json") {
+			want = 2
+		}
+		if code := captureShowStdout(t, &output, func() int { return cmdShow(append(append(args, "--stage", "train"), conflict...)) }); code != want {
+			t.Fatalf("cmdShow --stage with %v exit code = %d, want %d", conflict, code, want)
 		}
 	}
 }

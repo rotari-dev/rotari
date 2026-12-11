@@ -1319,6 +1319,28 @@
           "name": "json"
         }
       ],
+      "name": "status"
+    },
+    {
+      "flags": [
+        {
+          "name": "config",
+          "value_name": "FILE"
+        },
+        {
+          "name": "basedir",
+          "short": "b",
+          "value_name": "DIR"
+        },
+        {
+          "name": "project-name",
+          "short": "p",
+          "value_name": "NAME"
+        },
+        {
+          "name": "json"
+        }
+      ],
       "name": "lineage"
     },
     {
@@ -1595,6 +1617,9 @@
           "value_name": "KEY=VALUE[,KEY=VALUE...]"
         },
         {
+          "name": "json"
+        },
+        {
           "name": "quiet"
         },
         {
@@ -1850,6 +1875,9 @@
         },
         {
           "name": "async"
+        },
+        {
+          "name": "json"
         },
         {
           "name": "disconnect-action",
@@ -2157,6 +2185,9 @@
         },
         {
           "name": "async"
+        },
+        {
+          "name": "json"
         },
         {
           "name": "disconnect-action",

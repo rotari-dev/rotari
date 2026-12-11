@@ -519,6 +519,7 @@ dispatched from `run` in [main.go](../cmd/rotari/main.go).
 | Read-only context, configuration, supervisor, and run overview (`info`) | [info.go](../cmd/rotari/info.go) |
 | Bug report options, run selection, and the `info` and `check` facts it passes to `internal/bugreport` | [bug_report.go](../cmd/rotari/bug_report.go) |
 | `basedirs`, `projects`, and `runs` command flags and dispatch | [lists.go](../cmd/rotari/lists.go) |
+| Read-only inventory of every run in the current basedir; shared JSON projection of run state and attempt identity for CLI clients | [status.go](../cmd/rotari/status.go), [machine_json.go](../cmd/rotari/machine_json.go) |
 | `stickies list` / `stickies add` / `stickies append` commands and `/api/stickies`: sticky notes listed (of every basedir with `--all-basedirs`, and with `all_basedirs=1` in [internal/webui/stickies.go](../internal/webui/stickies.go)), put on a page (`add`), optionally sent to the inbox with `--notify`, added to (`append`), and saved by the Web UI through `internal/stickies` | [stickies.go](../cmd/rotari/stickies.go) |
 | `notifications` command: run notifications and explicit sticky messages rendered by `notificationlog.Entries`, as the Web inbox renders them | [notifications.go](../cmd/rotari/notifications.go) |
 | Project discovery and list rendering (`showProjectsForBaseDirs`) | [projects.go](../cmd/rotari/projects.go) |

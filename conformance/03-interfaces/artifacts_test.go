@@ -125,7 +125,7 @@ func TestShowListsArtifactCandidates(t *testing.T) {
 		{"show", "-p", "art", "-j", job, "--artifacts", "--logs"},
 		{"show", "-p", "art", "-j", job, "--artifacts", "--json"},
 	} {
-		if r := e.Rotari(args...); r.Code != 1 || !(strings.Contains(r.Stderr, "requires --") || strings.Contains(r.Stderr, "cannot be combined")) {
+		if r := e.Rotari(args...); r.Code != support.PairUsageCode(args) || !(strings.Contains(r.Stderr, "requires --") || strings.Contains(r.Stderr, "cannot be combined")) {
 			t.Fatalf("%v was not rejected: %s", args, r)
 		}
 	}

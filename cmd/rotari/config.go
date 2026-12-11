@@ -83,7 +83,7 @@ func loadCLIConfig(args []string) error {
 	if help {
 		cliIgnoreImplicitLocationDefaults = nil
 	}
-	if len(positional) > 0 && (cliConfigCommand == "check" || cliConfigCommand == "reset" || cliConfigCommand == "unlock" || cliConfigCommand == "jobs" || projectRunListing(cliConfigCommand)) && projectName == "" {
+	if len(positional) > 0 && (cliConfigCommand == "check" || cliConfigCommand == "reset" || cliConfigCommand == "unlock" || cliConfigCommand == "jobs" || cliConfigCommand == "status" || projectRunListing(cliConfigCommand)) && projectName == "" {
 		projectName = positional[0]
 	}
 	cliLocationExplicit = map[string]bool{
@@ -290,7 +290,7 @@ func aggregateCommandInvocation(command string, options map[string][]string, pos
 		return true
 	case "jobs":
 		return true
-	case "lineage":
+	case "lineage", "status":
 		return len(positional) == 0 && len(options["run-id"]) == 0 && len(options["project-name"]) == 0
 	case "wait":
 		return len(positional) == 0 && len(options["run-id"]) == 0 && len(options["project-name"]) == 0
@@ -317,7 +317,7 @@ func ignoredImplicitLocationDefaults(command string, aggregate bool) map[string]
 	case "jobs":
 		ignored["basedir"] = true
 		ignored["project-name"] = true
-	case "lineage", "config", "wait":
+	case "lineage", "status", "config", "wait":
 		ignored["project-name"] = true
 	}
 	return ignored
@@ -376,7 +376,7 @@ func warnMissingGivenBaseDir(command string, args []string) {
 // like a shell's wait (RES-16).
 var readOnlyCommands = map[string]bool{
 	"check": true, "show": true, "export": true, "jobs": true, "runs": true, "notifications": true,
-	"projects": true, "lineage": true,
+	"projects": true, "lineage": true, "status": true,
 }
 
 // configLocation returns the config value of basedir or project-name, read

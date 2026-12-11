@@ -194,8 +194,8 @@ func LifecycleLabel(phase project.RunPhase, summary model.RunSummary) string {
 		if summary.ExitCode == 0 {
 			return "finished"
 		}
-		if summary.Status == model.StatusCancelled {
-			return model.StatusCancelled
+		if summary.Status == model.StatusCancelled || summary.Status == model.StatusUnknown {
+			return summary.Status
 		}
 		return "failed"
 	default:

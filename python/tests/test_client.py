@@ -376,6 +376,23 @@ def test_unknown_options_are_rejected_before_invoking_cli():
         run.assert_not_called()
 
 
+def test_json_receipts_use_identifiers_not_embedded_command_text():
+    client = Rotari()
+    add = {"schema_version": 1, "job_id": "job-1", "command": ["job_id=not-an-id"]}
+    with patch("subprocess.run", return_value=completed(json.dumps(add))):
+        assert client.add(["job_id=not-an-id"], json=True).id == "job-1"
+    run = {"schema_version": 1, "run_id": "run-2", "message": "run_id=not-an-id"}
+    with patch("subprocess.run", return_value=completed(json.dumps(run))):
+        assert client.run(json=True).id == "run-2"
+        assert client.retry(json=True).id == "run-2"
+    error = {"schema_version": 1, "exit_code": 2, "message": "invalid selector"}
+    with patch(
+        "subprocess.run", return_value=completed(json.dumps(error), returncode=2)
+    ):
+        with pytest.raises(RotariError):
+            client.wait("invalid")
+
+
 def test_sync_run_uses_new_run_id_from_progress_not_source_run():
     output = (
         "=== Run started ===\n  Project: demo\n  Run ID: run-2\n"

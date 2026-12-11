@@ -521,6 +521,19 @@ Usage: `rotari stickies [TEXT | ID TEXT]`
 | `--json` | `` | `ROTARI_STICKIES_JSON` | with list, print the pages and notes as JSON |
 | `--notify` | `` | `CLI only` | with add, also put the note in the Web inbox as a notification |
 
+### `rotari status`
+
+list every recorded run in this state directory, without modifying state
+
+Usage: `rotari status [PROJECT]`
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--config` | `FILE` | `CLI only` | config file to use |
+| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
+| `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
+| `--json` | `` | `CLI only` | print machine-readable run and attempt states |
+
 ### `rotari lineage`
 
 list runs, summarize one run, or compare two runs
@@ -624,6 +637,7 @@ Usage: `rotari add <command ...>`
 | `--array-concurrency` | `N` | `ROTARI_ADD_ARRAY_CONCURRENCY` | run at most N tasks of the array at once, on every executor; requires --array |
 | `--matrix` | `KEY=VALUE[,VALUE...] (repeatable)` | `ROTARI_ADD_MATRIX` | expand a command into jobs from KEY=VALUE[,VALUE...] dimensions; may be repeated |
 | `--matrix-exclude` | `KEY=VALUE[,KEY=VALUE...] (repeatable)` | `CLI only` | exclude matrix combinations matching KEY=VALUE[,KEY=VALUE...]; requires --matrix and may be repeated |
+| `--json` | `` | `CLI only` | print allocated job IDs or the dry-run preview as JSON |
 | `--quiet` | `` | `ROTARI_ADD_QUIET` | suppress success output |
 | `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
 | `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
@@ -704,6 +718,7 @@ Usage: `rotari run [RUN_ID]`
 | `--matrix` | `NAME` | `ROTARI_RUN_MATRIX` | only execute jobs of this matrix, named by its base job name, narrowed by any result filter; others carry forward their previous result |
 | `--partial-array` | `` | `ROTARI_RUN_PARTIAL_ARRAY` | with a result filter, select array jobs per task instead of all-or-nothing (default true); pass =false to re-execute the whole array when any task matches |
 | `--async` | `` | `ROTARI_RUN_ASYNC` | return after starting the run |
+| `--json` | `` | `CLI only` | print the run ID and attempt states, or the dry-run plan, as JSON |
 | `--disconnect-action` | `ACTION` | `ROTARI_DISCONNECT_ACTION` | when the client is killed or its terminal closes, detach or cancel (default detach); Ctrl-D or the end of terminal input always detaches (choices: detach, cancel) |
 | `--quiet` | `` | `ROTARI_RUN_QUIET` | suppress progress and completion output |
 | `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |
@@ -783,6 +798,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--matrix` | `NAME` | `ROTARI_RUN_MATRIX` | only retry jobs of this matrix, named by its base job name |
 | `--partial-array` | `` | `ROTARI_RUN_PARTIAL_ARRAY` | with a result filter, select array jobs per task instead of all-or-nothing (default true); pass =false to re-execute the whole array when any task matches |
 | `--async` | `` | `ROTARI_RUN_ASYNC` | return after starting the run |
+| `--json` | `` | `CLI only` | print the run ID and attempt states, or the dry-run plan, as JSON |
 | `--disconnect-action` | `ACTION` | `ROTARI_DISCONNECT_ACTION` | when the client is killed or its terminal closes, detach or cancel (default detach); Ctrl-D or the end of terminal input always detaches (choices: detach, cancel) |
 | `--quiet` | `` | `ROTARI_RUN_QUIET` | suppress progress and completion output |
 | `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | execution executor override (choices: local, lsf, pbs, sge, slurm, ssh) |

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
@@ -8,6 +9,31 @@ import (
 	"github.com/rotari-dev/rotari/internal/queueedit"
 	"github.com/rotari-dev/rotari/internal/state"
 )
+
+func TestRetryJSONPreviewReportsExecutionAndCarriedCounts(t *testing.T) {
+	base := t.TempDir()
+	paths, err := state.ResolveProjectPaths(base, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID := "20260101-000000-00000001"
+	commands := []model.QueuedCommand{
+		{ID: "a", Name: "first", Command: []string{"echo", "a"}},
+		{ID: "b", Name: "second", Command: []string{"echo", "b"}},
+	}
+	writeWorkflowSourceRun(t, paths, runID, model.Queue{Commands: commands}, []model.JobResult{{ID: "a", ExitCode: 0}, {ID: "b", ExitCode: 1}})
+	code, data := captureWorkflowStdout(t, func() int {
+		return cmdRetry([]string{"--basedir", base, "--project-name", "demo", "--json", "--dry-run", "--quiet", "--run-id", runID})
+	})
+	var got runPreview
+	if err := json.Unmarshal(data, &got); err != nil || code != 0 {
+		t.Fatalf("retry preview: code %d, stdout %q, err %v", code, data, err)
+	}
+	if !got.DryRun || got.Revision == "" || got.Jobs != 2 || got.Carried != 1 || got.SourceRunID == nil || *got.SourceRunID != runID ||
+		len(got.Execute) != 1 || got.Execute[0].JobID != "b" || got.Execute[0].JobName == nil || *got.Execute[0].JobName != "second" {
+		t.Fatalf("retry preview: %+v", got)
+	}
+}
 
 func TestResultSelectionMatches(t *testing.T) {
 	tests := []struct {

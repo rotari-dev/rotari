@@ -116,7 +116,7 @@ func (inventory *repairInventory) validate(runID string, files state.RunSnapshot
 	if err != nil || finish.Before(start) {
 		return incompleteRepair("summary finish time is invalid")
 	}
-	if summary.Status != model.RunStatus(summary.ExitCode) && !(summary.Status == model.StatusCancelled && summary.ExitCode != 0) {
+	if summary.Status != model.SummaryStatus(summary.Results, summary.ExitCode) && !(summary.Status == model.StatusCancelled && summary.ExitCode != 0) {
 		return incompleteRepair("summary status and exit code disagree")
 	}
 	if errors.Is(files.CommandsErr, os.ErrNotExist) {
