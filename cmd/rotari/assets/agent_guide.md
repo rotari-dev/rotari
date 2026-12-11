@@ -24,6 +24,13 @@ Workspace files are not inherited from parents. Ordinary command config merges
 global → workspace → basedir → project, while `--config FILE` replaces that
 discovery. CLI/environment overrides win, but runs snapshot only merged file
 values. Notifications select one project/basedir/global file without merging.
+Options that every `add` would repeat, such as the executor and its
+scheduler options, belong in the `[add]` section that `init` wrote: uncomment
+`executor = "slurm"` and `executor-option = ["--partition=gpu", "--gres=gpu:1"]`
+there rather than adding a second `[add]`, which fails to parse. Do not put
+them at the top level, where `change` reads them too and replaces the options
+of each job it changes. `add --executor-option` adds to the configured values;
+`change --executor-option` replaces one job's. `add --help` shows the defaults.
 For disposable trials, set `ROTARI_MASTERDIR` and `XDG_STATE_HOME` to dedicated
 temporary directories for every `rotari` invocation; this keeps scratch
 projects and removed basedirs out of the normal registry. Use
@@ -72,6 +79,18 @@ projects and removed basedirs out of the normal registry. Use
   on every page, with their IDs, including those left for you; to answer or
   follow up on one, `rotari stickies append ID "..."` adds a line to it rather
   than a new note beside it.
+- Make a step that several jobs share, such as preparing a dataset or
+  downloading a model, its own job, and name it in their `--depends-on`. It
+  then runs once, the jobs start after it succeeds, and a retry carries its
+  result instead of preparing it again. Jobs that each prepare a missing
+  shared file can start together and write it at once, which corrupts it:
+
+  ```sh
+  rotari add --job-name prep-data -- python prepare.py --out data/train
+  rotari add --job-name train --depends-on prep-data --matrix LR=0.1,0.01 \
+    -- sh -c 'python train.py --data data/train --lr "$LR"'
+  ```
+
 - Label array tasks and sweep members: have each write its parameters to
   the label file, `echo "lr=$LR seed=$SEED" > "$ROTARI_LABEL_FILE"`, so
   `show`, failure groups, and `show --filter-label RE` tell tasks apart

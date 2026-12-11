@@ -160,6 +160,38 @@ to run `rotari init` in the project root, unless a basedir is already chosen
 reports where the state went. `init` does not edit `.gitignore`; the agent
 suggests adding `.rotari-state` there.
 
+### Defaults for job options
+
+An option that `rotari config` lists in a command's section takes its
+default from that section. To give every job added from a workspace the same
+executor and scheduler options, uncomment the keys in the `[add]` section of
+the `.rotari.toml` that `rotari init` wrote; a second `[add]` table is a TOML
+error:
+
+```toml
+[add]
+executor = "slurm"
+executor-option = ["--partition=gpu --exclude=node[01-02]", "--gres=gpu:1"]
+```
+
+Each `rotari add` then records them on the job as if they were on its
+command line, and `rotari add --help` shows them as defaults. A local job
+keeps the options and does not use them. `add --executor-option` on the
+command line adds its values after the configured ones rather than replacing
+them, while `ROTARI_EXECUTOR_OPTIONS` replaces them. To give one job other
+options, replace them after adding it:
+
+```sh
+rotari change --job-name eval --executor-option="--partition=cpu"
+```
+
+Keep these keys in `[add]`, not at the top level of the file: a top-level key
+applies to every command with that option, so `rotari change` would replace
+the executor options of each job it changes with the configured ones.
+`[run] executor-option` instead applies when a run starts, to jobs without
+executor options of their own; see
+[Scheduler](EXECUTORS.md#scheduler).
+
 ### Project defaults and listings
 
 The location defaults created by `rotari init` select the preferred storage

@@ -58,7 +58,10 @@ options. Backend-specific settings take precedence over common dispatch
 settings, while job-specific executor options take precedence over both.
 The list that takes precedence replaces the others rather than adding to
 them: a job with its own `--executor-option` gets none of the run's
-`--slurm-options`.
+`--slurm-options`. To avoid repeating the same `--executor` and
+`--executor-option` on every `add`, set them in the `[add]` section of the
+workspace `.rotari.toml`; see
+[Defaults for job options](CONFIGURATION.md#defaults-for-job-options).
 
 Each option value is split into words by shell quoting rules, so these two
 jobs pass the same three options to `sbatch`:
