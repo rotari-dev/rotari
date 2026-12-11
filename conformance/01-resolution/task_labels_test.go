@@ -108,3 +108,26 @@ func TestTaskLabelsAreShownSafely(t *testing.T) {
 		}
 	}
 }
+
+func TestNonRegularTaskLabelIsUnreadable(t *testing.T) {
+	covers(t, "RES-32")
+	e := support.NewEnv(t)
+	const project = "special-label"
+	e.MustRotari("add", "-p", project, "--", "sh", "-c", `ln -s /dev/null "$ROTARI_LABEL_FILE"`)
+	e.MustRotari("run", "-p", project, "--quiet")
+	if table := e.MustRotari("show", "-p", project).Stdout; !strings.Contains(table, "(unreadable)") {
+		t.Errorf("show did not mark the label as unreadable:\n%s", table)
+	}
+	var shown struct {
+		Jobs []struct {
+			LabelError string `json:"label_error"`
+		} `json:"jobs"`
+	}
+	output := e.MustRotari("show", "-p", project, "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &shown); err != nil {
+		t.Fatal(err)
+	}
+	if len(shown.Jobs) != 1 || !strings.Contains(shown.Jobs[0].LabelError, "/label") || !strings.Contains(shown.Jobs[0].LabelError, "not a regular file") {
+		t.Errorf("expected label_error naming the non-regular file:\n%s", output)
+	}
+}

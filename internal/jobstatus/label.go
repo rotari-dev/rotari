@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -33,8 +34,9 @@ func ReadLabel(attemptDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// A FIFO must not wait for a writer before we can check the open file's type.
 	// codeql[go/path-injection]: path is a validated attempt file with a fixed name.
-	file, err := os.Open(path)
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
@@ -42,6 +44,13 @@ func ReadLabel(attemptDir string) (string, error) {
 		return "", fmt.Errorf("label %s: %w", path, err)
 	}
 	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", fmt.Errorf("label %s: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("label %s: not a regular file (mode %s)", path, info.Mode())
+	}
 	data, err := io.ReadAll(io.LimitReader(file, labelReadLimit))
 	if err != nil {
 		return "", fmt.Errorf("label %s: %w", path, err)

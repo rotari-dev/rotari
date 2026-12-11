@@ -187,8 +187,9 @@ Implementation: [attempt_facts.go](../internal/jobstatus/attempt_facts.go),
 keeps its first line, removes CSI, OSC, and other escape sequences and C0, C1,
 and DEL control characters, turns a tab into a space, replaces invalid UTF-8
 with U+FFFD, trims spaces, and cuts it at a character boundary to 200 bytes
-ending in `…`. A missing file is no label; a file that cannot be read is an
-error naming it, shown as `(unreadable)` in tables, `unreadable (...)` by
+ending in `…`. A missing file is no label. The opened file must be regular;
+a FIFO is rejected without waiting for a writer. A non-regular or unreadable
+file is an error naming it, shown as `(unreadable)` in tables, `unreadable (...)` by
 `show JOB`, and `label_error` in JSON, never as no label. `show` (a LABEL
 column, `Label:` and the attempt table of `show JOB`), `show --json` and
 `jobs --json` (`label` on the job and each attempt), `jobs --format %l`,

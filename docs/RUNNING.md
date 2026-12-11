@@ -196,6 +196,8 @@ show it too; `show --filter-label 'lr=0\.1'` selects jobs by it. Each attempt
 has its own label, so a retried task can say something else; a carried job
 shows the label of the attempt that produced it. Rotari shows only the first
 line, without control characters or escape sequences, and at most 200 bytes.
+Use a regular file: a FIFO or other non-regular file is shown as unreadable,
+and rotari does not wait for a FIFO writer.
 With SSH, a label is seen only when the remote host shares the state
 directory: elsewhere the file's directory does not exist there, so write it
 as `echo ... > "$ROTARI_LABEL_FILE" 2>/dev/null || true` in a script that may
