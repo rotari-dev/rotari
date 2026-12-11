@@ -113,6 +113,8 @@ Commit: `68324d298b52`, 2026-12-11 19:32:06 +0900.
 
 ## 2026-12-11 - Validate concurrent processes and migrate contracts
 
+Commit: `b14ff1db2ddf`, 2026-12-11 20:36:47 +0900.
+
 - **Change:** Added real-process tests for either completion order, wait
   snapshots excluding later starts, selected-set cancellation, competing
   starts consuming the queue once, and repeated plain/array/matrix job IDs
@@ -152,3 +154,6 @@ Commit: `68324d298b52`, 2026-12-11 19:32:06 +0900.
   leave `main` and the empty default workspace unchanged until integration is
   coordinated and the combined revision is revalidated. No push was requested
   or performed. Active-run admission remains unimplemented.
+- **Handoff:** Preserve the completed feature on local bookmark
+  `concurrent-runs-fc9c`. Removed the 48 task-owned failed-conformance snapshots
+  after successful validation; retained the workspace and verification logs.
