@@ -13,8 +13,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
-// RunState is a project's run state, derived only from running.lock and
-// meta.json.
+// RunState classifies run ownership from metadata and run locks, not job outcomes.
 type RunState int
 
 const (

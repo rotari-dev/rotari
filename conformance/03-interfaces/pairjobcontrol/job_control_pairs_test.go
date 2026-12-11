@@ -61,7 +61,7 @@ func startControlRun(t *testing.T) controlRun {
 	var shown struct {
 		RunID string `json:"run_id"`
 	}
-	if err := json.Unmarshal([]byte(e.MustRotari("show", "--json").Stdout), &shown); err != nil || shown.RunID == "" {
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "--run-id", e.LastRunID(controlProject), "--json").Stdout), &shown); err != nil || shown.RunID == "" {
 		t.Fatalf("live run ID: %v", err)
 	}
 	r.runID = shown.RunID

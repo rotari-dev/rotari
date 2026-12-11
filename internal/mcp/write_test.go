@@ -115,6 +115,26 @@ func TestRunToolsPreviewAndStartTheRetry(t *testing.T) {
 	}
 }
 
+func TestStartRunKeepsInterruptedRunWarning(t *testing.T) {
+	f := newToolFixture(t)
+	tools := testWriteTools(f, &[]server.Request{})
+	starter := tools.options.StartRun
+	tools.options.StartRun = func(paths state.ProjectPaths, request server.Request) (server.Response, error) {
+		response, err := starter(paths, request)
+		response.InterruptedRuns = []string{"unresolved"}
+		return response, err
+	}
+	input := RunInput{BaseDirRef: basedirregistry.Ref(f.firstBaseDir), Project: "exp", Retry: true}
+	preview, err := tools.previewRun(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: preview.Revision})
+	if err != nil || !reflect.DeepEqual(output.InterruptedRuns, []string{"unresolved"}) {
+		t.Fatalf("start warning = %+v, %v", output, err)
+	}
+}
+
 func TestRunToolsReportFailedJobsOmittedByQueue(t *testing.T) {
 	f := newToolFixture(t)
 	var started []server.Request

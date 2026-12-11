@@ -242,7 +242,7 @@ Discard the current, not-yet-run queue.
 Rotari.wait(selector: Run | str | Sequence[Run | str] | None = None, **options: object) -> dict[str, object] | list[dict[str, object]]
 ```
 
-Wait for a run by project, run name, or run id.
+Wait for selected runs; a project snapshots its currently active runs.
 
 | Option | Value | Description |
 | --- | --- | --- |

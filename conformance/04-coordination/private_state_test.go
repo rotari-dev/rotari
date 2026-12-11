@@ -75,15 +75,18 @@ func TestProjectStates(t *testing.T) {
 		t.Errorf("idle project is not queue-first: show selected run %q", runID)
 	}
 	run := e.StartRun("live", 1, false)
-	if state := e.CheckState("live"); state != "running" {
-		t.Errorf("a project with a run: state %q, want running", state)
+	if state := e.CheckState("live"); state != "empty" {
+		t.Errorf("a consumed queue beside a run: state %q, want empty", state)
+	}
+	if state := e.RunLifecycle("live", run.RunID); state != "running" {
+		t.Errorf("active run lifecycle %q, want running", state)
 	}
 	if runID := shownRunID(t, e, "live"); runID != run.RunID {
 		t.Errorf("running project is not run-first: show selected run %q, want %q", runID, run.RunID)
 	}
 	support.KillStrays(t, e.Root)
 	support.WaitForInterrupted(t, e, "live")
-	if out := e.MustRotari("show", "-p", "live").Stdout; !strings.Contains(out, "Project state: interrupted") {
+	if out := e.MustRotari("show", "-p", "live").Stdout; !strings.Contains(out, "Lifecycle: interrupted") {
 		t.Errorf("show does not report the interrupted state:\n%s", out)
 	}
 }
@@ -93,10 +96,19 @@ func shownRunID(t *testing.T, e *support.Env, project string) string {
 	t.Helper()
 	var shown struct {
 		RunID string `json:"run_id"`
+		Runs  []struct {
+			RunID string `json:"run_id"`
+		} `json:"runs"`
 	}
 	out := e.MustRotari("show", "-p", project, "--json").Stdout
 	if err := json.Unmarshal([]byte(out), &shown); err != nil {
 		t.Fatalf("show --json for %s: %v\n%s", project, err, out)
+	}
+	if len(shown.Runs) == 1 {
+		return shown.Runs[0].RunID
+	}
+	if len(shown.Runs) > 1 {
+		t.Fatalf("expected at most one displayed run: %+v", shown)
 	}
 	return shown.RunID
 }
@@ -122,16 +134,15 @@ func TestControlFromAnotherHost(t *testing.T) {
 	if alive := support.JobProcesses(t, e.Root, run.Jobs[0]); alive != 1 {
 		t.Fatalf("rejected request stopped job: %d", alive)
 	}
-	setJSONField(t, filepath.Join(project, "running.lock"), "host", "elsewhere")
-	if state := e.CheckState("live"); state != "locked" {
-		t.Errorf("state %q, want locked", state)
+	setJSONField(t, filepath.Join(project, "run-locks", run.RunID), "host", "elsewhere")
+	if state := e.RunLifecycle("live", run.RunID); state != "running" {
+		t.Errorf("remote-owned run lifecycle %q, want running", state)
 	}
 	if r := e.Rotari("cancel", "-p", "live"); r.Code == 0 || !strings.Contains(r.Stderr, `owned by host "elsewhere"`) {
 		t.Errorf("whole cancel accepted: %s", r)
 	}
-	if r := e.Rotari("run", "-p", "live"); r.Code == 0 || !strings.Contains(r.Stderr, "is running") {
-		t.Errorf("run accepted: %s", r)
-	}
+	e.MustRotari("add", "-p", "live", "--", "true")
+	e.MustRotari("run", "-p", "live", "--quiet")
 	if r := e.Rotari("unlock", "live", "--assume-stopped"); r.Code == 0 || !strings.Contains(r.Stderr, "coordinator_live") {
 		t.Fatalf("changed lock host hid the live durable owner: %s", r)
 	}
@@ -227,11 +238,11 @@ func setJSONField(t *testing.T, path, field, value string) {
 func TestUnlockRefusesLiveRun(t *testing.T) {
 	covers(t, "SAFE-4", "CORE-5")
 	e := support.NewEnv(t)
-	e.StartRun("live", 1, false)
+	run := e.StartRun("live", 1, false)
 	if r := e.Rotari("unlock", "live"); r.Code == 0 {
 		t.Errorf("unlock of a run whose coordinator is alive succeeded: %s", r)
 	}
-	if state := e.CheckState("live"); state != "running" {
+	if state := e.RunLifecycle("live", run.RunID); state != "running" {
 		t.Errorf("after unlock: state %q, want running", state)
 	}
 	if r := e.Rotari("run", "-p", "live", "--async"); r.Code == 0 {
@@ -251,34 +262,35 @@ func TestCopyIntoQueueWithoutTerminal(t *testing.T) {
 	}
 }
 
-func TestRunningProjectRejectsSecondRunAndDelete(t *testing.T) {
+func TestRunningProjectAllowsNewRunsButProtectsUnsettledHistory(t *testing.T) {
 	covers(t, "CORE-3", "SAFE-2", "CORE-5", "SAFE-12")
 	e := support.NewEnv(t)
-	e.FinishedJobRun("live")
+	finished, _ := e.FinishedJobRun("live")
 	run := e.StartRun("live", 1, false)
 	// The run took the queue when it started (CORE-3).
 	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "queued=0") {
 		t.Errorf("queue of a running project is not empty: %s", r)
 	}
 	for name, args := range map[string][]string{
-		"run":              {"run", "-p", "live", "--async"},
-		"retry":            {"retry", "-p", "live", "--async"},
+		"run":              {"run", "-p", "live", "--run-id", run.RunID, "--dry-run"},
+		"retry":            {"retry", "-p", "live", "--run-id", run.RunID, "--dry-run"},
 		"delete":           {"delete", "-p", "live", "--all"},
 		"delete --project": {"delete", "-p", "live", "--project"},
 	} {
-		if r := e.Rotari(args...); r.Code == 0 || !strings.Contains(r.Stderr+r.Stdout, "is running") {
+		if r := e.Rotari(args...); r.Code == 0 || !strings.Contains(r.Stderr+r.Stdout, "running") {
 			t.Errorf("%s of a running project was not rejected: %s", name, r)
-		} else if hint := "rotari retry --project-name 'live' --to-project NEW_PROJECT"; strings.Contains(r.Stderr, hint) != (name == "retry") {
-			t.Errorf("%s rejection and the hint %q: %s", name, hint, r)
 		}
 	}
 	if r := e.Rotari("copy", "-p", "live", "--run-id", run.RunID); r.Code == 0 || !strings.Contains(r.Stderr+r.Stdout, "is still running") {
 		t.Errorf("copy of the active run was not rejected: %s", r)
 	}
+	e.MustRotari("add", "-p", "live", "--", "true")
+	e.MustRotari("run", "-p", "live", "--quiet")
+	e.MustRotari("delete", "-p", "live", "--run-id", finished)
 	if runs, _ := filepath.Glob(filepath.Join(e.Base, "projects", "live", "runs", "*")); len(runs) != 2 {
 		t.Errorf("project has %d runs, want two", len(runs))
 	}
-	if state := e.CheckState("live"); state != "running" {
+	if state := e.RunLifecycle("live", run.RunID); state != "running" {
 		t.Errorf("after rejected commands: state %q", state)
 	}
 	e.MustRotari("add", "-p", "other", "--", "true")
@@ -333,14 +345,14 @@ func TestQueueEditsBesideAnActiveRun(t *testing.T) {
 	e.MustRotari("copy", "-p", "live", "--run-id", finished, "--append")
 	dropped := support.AddedJobID(t, e.MustRotari("add", "-p", "live", "--", "false"))
 	e.MustRotari("remove", "-p", "live", dropped)
-	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "state=running") || !strings.Contains(r.Stdout, "queued=3") {
+	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "state=ready") || !strings.Contains(r.Stdout, "active_runs="+run.RunID) || !strings.Contains(r.Stdout, "queued=3") {
 		t.Fatalf("after queue edits beside the active run: %s", r)
 	}
 
 	support.KillStrays(t, e.Root)
 	support.WaitForInterrupted(t, e, "live")
 	late := support.AddedJobID(t, e.MustRotari("add", "-p", "live", "--job-name", "late", "--", "true"))
-	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "state=interrupted") || !strings.Contains(r.Stdout, "queued=4") {
+	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "state=ready") || !strings.Contains(r.Stdout, "interrupted_runs="+run.RunID) || !strings.Contains(r.Stdout, "queued=4") {
 		t.Fatalf("after an add beside the interrupted run: %s", r)
 	}
 
@@ -375,7 +387,7 @@ func TestResetClearsQueueBesideActiveRun(t *testing.T) {
 	})
 	e.MustRotari("add", "-p", "live", "--", "true")
 	e.MustRotari("reset", "live")
-	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "state=running") || !strings.Contains(r.Stdout, "queued=0") {
+	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "active_runs=") || !strings.Contains(r.Stdout, "state=empty") || !strings.Contains(r.Stdout, "queued=0") {
 		t.Fatalf("reset changed the active run or kept queued work: %s", r)
 	}
 }
@@ -419,7 +431,7 @@ func TestShowActiveRunIncludesNextQueue(t *testing.T) {
 	if !strings.Contains(text, "=== Next queue ===") || !strings.Contains(text, next) {
 		t.Fatalf("interrupted show omitted the next queue:\n%s", text)
 	}
-	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", "live", "--json").Stdout), &shown); err != nil {
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", "live", "--run-id", run.RunID, "--json").Stdout), &shown); err != nil {
 		t.Fatal(err)
 	}
 	if shown.RunID != run.RunID || len(shown.NextQueue.Commands) != 1 || shown.NextQueue.Commands[0].ID != next {
@@ -438,7 +450,7 @@ func TestResetOfInterruptedProject(t *testing.T) {
 	support.WaitForInterrupted(t, e, "live")
 	e.MustRotari("add", "-p", "live", "--", "true")
 	e.MustRotari("reset", "live")
-	if state := e.CheckState("live"); state != "interrupted" {
+	if state := e.RunLifecycle("live", run.RunID); state != "interrupted" {
 		t.Errorf("after reset: state %q, want interrupted", state)
 	}
 	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "queued=0") {
@@ -731,7 +743,7 @@ func TestUnlockRefusesLiveExecutions(t *testing.T) {
 	support.WaitForInterrupted(t, e, "live")
 	e.MustRotari("add", "-p", "live", "--", "true")
 	e.MustRotari("reset", "live")
-	if state := e.CheckState("live"); state != "interrupted" {
+	if state := e.RunLifecycle("live", e.LastRunID("live")); state != "interrupted" {
 		t.Fatalf("reset changed interrupted state to %q", state)
 	}
 	if r := e.Rotari("unlock", "live"); r.Code != 1 || !strings.Contains(r.Stderr, "execution_active") || !strings.Contains(r.Stdout, "execution=active") {
@@ -756,7 +768,7 @@ func TestUnlockRefusesLiveExecutions(t *testing.T) {
 	if alive := support.JobProcesses(t, e.Root, ""); alive != 1 {
 		t.Fatalf("refused unlock stopped job: %d processes", alive)
 	}
-	if state := e.CheckState("live"); state != "interrupted" {
+	if state := e.RunLifecycle("live", e.LastRunID("live")); state != "interrupted" {
 		t.Fatalf("refused unlock changed state to %q", state)
 	}
 }
@@ -870,7 +882,7 @@ func TestDeleteProjectRemovesOnlyThatProject(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.Base, "projects", "kept", "config.toml")); err != nil {
 		t.Errorf("other project's configuration was removed: %v", err)
 	}
-	if state := e.CheckState("live"); state != "running" {
+	if state := e.RunLifecycle("live", e.LastRunID("live")); state != "running" {
 		t.Errorf("running project after the rejected delete: state %q", state)
 	}
 	if entries, _ := os.ReadDir(e.Base); slices.ContainsFunc(entries, func(entry os.DirEntry) bool { return entry.Name() == ".rotari-deleted" }) {

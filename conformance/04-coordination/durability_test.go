@@ -26,7 +26,7 @@ func TestJobOutlivesKilledSupervisor(t *testing.T) {
 	if rows := e.MustRotari("jobs", "--basedir", e.Base, "p", "--format", "%s").Stdout; !strings.Contains(rows, "failed") {
 		t.Errorf("jobs does not report failure: %s", rows)
 	}
-	if state := e.CheckState("p"); state != "interrupted" {
+	if state := e.RunLifecycle("p", e.LastRunID("p")); state != "interrupted" {
 		t.Errorf("state %q, want interrupted", state)
 	}
 }

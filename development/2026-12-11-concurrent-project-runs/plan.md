@@ -1,8 +1,9 @@
 # Plan: Concurrent Runs in One Project
 
 Created: 2026-12-11 (before implementation)
-Status: Implementation in progress. Active-run job admission is deferred
-and requires a separate confirmation from the user before implementation.
+Status: Implemented and verified in the isolated workspace; integration with
+the independently advanced local `main` is pending coordination. Active-run
+job admission is deferred and requires separate user confirmation.
 
 ## Purpose and history
 
@@ -81,11 +82,11 @@ rather than silently broadening this scope.
 
 ## Interface implementation baseline
 
-These are the plan's proposed defaults, not new behavior already
-implemented. Make their exact defaults, ambiguous cases, and
-machine-readable shapes explicit in contracts and tests.
+The approved baseline below is now implemented. Its exact defaults,
+ambiguous cases, and machine-readable shapes are recorded in contracts and
+tests; the work log records validation and integration status.
 
-| Area | Proposed behavior / remaining decision |
+| Area | Implemented behavior |
 | --- | --- |
 | `show -p PROJECT` | Show all active runs and the next queue, and surface unresolved interrupted runs. An exact run ID retains a single-run view. Define the JSON shape explicitly rather than making an existing singular field mean several runs. |
 | `wait PROJECT` | Snapshot the active run set at invocation; later starts are excluded. Ctrl-C applies to the selected set, not every run subsequently started in the project. Pre-existing interrupted runs are warned about but do not join the active snapshot. With no active run, preserve the existing latest-started run result fallback, including errors for interruption; implicit shell-scoped wait still returns immediately when nothing qualifies. A selected run becoming interrupted must not be reported as successful completion. |
@@ -292,31 +293,27 @@ does not assume queue retirement or an indefinitely open run.
 
 ## Current validation and remaining work
 
-The shared state foundation and run-scoped lifecycle/control are implemented
-in the isolated development workspace, not integrated into local `main`.
-Focused tests cover both finish orders, failed-start rollback, independent
-cancellation, recovery beside a live sibling, source safety, and independent
-supervisor leases and registry records. The eight affected core packages
-pass; focused concurrency scenarios also pass with the race detector.
+The state foundation, run-scoped lifecycle/control, CLI/shared readers,
+Web/API, MCP, Python client, contracts, and user documentation are implemented
+in the isolated development workspace. Real-process conformance covers both
+finish orders, atomic queue consumption by competing starts, wait snapshots
+and selected-set cancellation, interrupted siblings and exact recovery,
+latest-settled source selection, and repeated plain/array/matrix job IDs.
 
-Shared reader and CLI migration is also locally implemented: active candidate
-selection, project show/wait/check and listings, notifications, diagnostics,
-interrupted-source notices, and settled-history deletion beside open siblings.
-The complete CLI package passes, as do the affected shared packages and
-focused reader race checks. Legacy ownership cleanup and cancellation remain
-covered by their existing tests.
+The full `scripts/check.sh` passed: vet, Web type-check, all Go packages and
+conformance, and the complete race suite. All 71 Python client/object tests
+passed against the built binary. Generated-reference, contract/layout/link,
+unchanged read-count budgets, and pre-commit checks passed. A preserved
+pre-change binary rejected a write after migration without changing metadata
+or queue bytes; see the work log for its exact identity.
 
-The public-interface audit is not complete. Web/API projections, MCP and
-Python surfaces, contracts, documentation, and binary/browser conformance
-still need implementation or validation. Do not treat the feature as shipped.
-Active-run admission remains outside this implementation.
-On 2026-12-11 the current single-run restriction, queue edits beside a run,
-and separate next-queue display passed their focused coordination tests.
-The existing engine resubmit/dependency test and end-of-run request rejection
-test also passed. These establish the current baseline, not concurrent starts
-or new-job admission.
+Chrome/Chromium is unavailable locally. `TestTerminalPanelInBrowser` was
+explicitly run and skipped for that reason; API, DOM, static-page, and other
+available Web checks passed. Do not equate the suite's success with browser
+coverage or CI success.
 
-Next: complete the remaining interface projections and cross-interface tests,
-then verify the migration fence with the old binary and run the full checks.
-Ask the user separately before pursuing bounded active-run additions; do not
-implement them as part of this work.
+Local `main` advanced independently with overlapping CLI, model, source, and
+documentation changes. Do not overwrite or rewrite those changes: coordinate
+integration, resolve overlaps, and revalidate the combined revision before
+moving `main`. Nothing has been pushed. Active-run job admission remains
+unimplemented and requires the user's separate confirmation.

@@ -23,14 +23,14 @@ import (
 
 // StartRun starts an async run inside the supervisor and returns at once.
 // onDone, if not nil, is called once the run has finished.
-func (ops Operations) StartRun(request server.Request, onDone func()) (string, string, error) {
+func (ops Operations) StartRun(request server.Request, onDone func()) (server.Response, error) {
 	started, err := ops.beginRun(request)
 	if err != nil {
-		return "", "", err
+		return server.Response{}, err
 	}
 	runDir, err := state.SafeJoin(started.paths.RunsDir, started.runID)
 	if err != nil {
-		return "", "", err
+		return server.Response{}, err
 	}
 	observer := ops.progressObserver(request, started, nil)
 	go func() {
@@ -43,7 +43,7 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (string, s
 	}()
 	message := fmt.Sprintf("=== Run started ===\n  Project: %s\n  Run: %s\n  Directory: %s\n\nWait for it:\n  rotari wait -r %s\n\nCheck status:\n  rotari show -r %s\n\nCancel run:\n  rotari cancel %s\n",
 		request.QueueName, model.RunLabel(started.runID, request.RunName), runDir, started.runID, started.runID, started.runID)
-	return started.runID, message + sourceNotice(started), nil
+	return server.Response{RunID: started.runID, Message: message, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs}, nil
 }
 
 // runWithAttachmentMonitor keeps cancellation-on-disconnect enforceable even
@@ -305,10 +305,6 @@ func sourceNotice(started startedRun) string {
 	if started.usedQueueWithSource {
 		notice = "\n" + projectrun.SourceNotice(started.sourceRunID, started.omittedSourceJobs, location)
 	}
-	if len(started.interruptedRunIDs) > 0 {
-		notice += fmt.Sprintf("\nWarning: interrupted runs remain unresolved: %s. Their jobs may still be running. Recover a run before reusing its results:\n  rotari unlock %s --run-id RUN_ID\n",
-			strings.Join(started.interruptedRunIDs, ", "), location)
-	}
 	return notice
 }
 
@@ -394,7 +390,7 @@ func (ops Operations) progressObserver(request server.Request, started startedRu
 		if journal != nil {
 			event := model.ProgressEvent{
 				OK: response.OK, Progress: response.Progress, Message: response.Message,
-				RunID: response.RunID, Notice: response.Notice,
+				RunID: response.RunID, Notice: response.Notice, InterruptedRuns: response.InterruptedRuns,
 				JobID: response.JobID, Completed: response.Completed, Total: response.Total,
 				Succeeded: response.Succeeded, Failed: response.Failed,
 			}
@@ -407,7 +403,7 @@ func (ops Operations) progressObserver(request server.Request, started startedRu
 			progress(response)
 		}
 	}
-	emit(server.Response{Progress: true, RunID: started.runID, Notice: sourceNotice(started), Total: started.submitted, Message: fmt.Sprintf("=== Run started ===\n  Project: %s\n  Run ID: %s\n  Submitted: %d\n  Excluded: %d\n  Total: %d", request.QueueName, started.runID, started.submitted, started.total-started.submitted, started.total)})
+	emit(server.Response{Progress: true, RunID: started.runID, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Total: started.submitted, Message: fmt.Sprintf("=== Run started ===\n  Project: %s\n  Run ID: %s\n  Submitted: %d\n  Excluded: %d\n  Total: %d", request.QueueName, started.runID, started.submitted, started.total-started.submitted, started.total)})
 	return runObserver(request, started.runID, emit)
 }
 

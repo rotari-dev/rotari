@@ -168,7 +168,7 @@ func TestSSHJobReadsAsRunning(t *testing.T) {
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		shown.RunID, shown.Jobs = "", nil
-		_ = json.Unmarshal([]byte(e.Rotari("show", "-p", "remote", "--json").Stdout), &shown)
+		_ = json.Unmarshal([]byte(e.Rotari("show", "-p", "remote", "--run-id", e.LastRunID("remote"), "--json").Stdout), &shown)
 		if shown.RunID != "" && len(shown.Jobs) == 1 && shown.Jobs[0].Status == "running (recorded)" {
 			break
 		}

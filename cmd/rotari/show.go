@@ -957,6 +957,11 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		printErrorf(runNotFoundMessage, runID)
 		return 1
 	}
+	inspection, err := project.Inspect(paths)
+	if err != nil {
+		printErrorf("failed to determine run lifecycle: %v", err)
+		return 1
+	}
 	files, err := state.LoadRunSnapshot(runDir)
 	if err != nil {
 		printErrorf("failed to read run: %v", err)
@@ -976,10 +981,11 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		return 1
 	}
 
+	phase := project.PhaseFrom(inspection, runID, summaryOK)
 	if summary.RunName == "" {
 		// An active run has no summary yet; its lock records the name.
-		if _, lock, err := project.InspectRunLockFor(paths, runID); err == nil && lock.RunID == runID {
-			summary.RunName = lock.RunName
+		if run, ok := inspection.Run(runID); ok {
+			summary.RunName = run.Info.RunName
 		}
 	}
 	writeShowTargetHeaderWithMode(os.Stdout, paths, "run")
@@ -988,12 +994,8 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		fmt.Printf("%s %s\n", cyan("Run name:"), summary.RunName)
 	}
 	fmt.Printf("%s %s\n", cyan("Directory:"), runDir)
-	lifecycle, lifecycleErr := runview.RunLifecycleLabel(paths, runID)
-	if lifecycleErr != nil {
-		printErrorf("failed to determine run lifecycle: %v", lifecycleErr)
-		return 1
-	}
-	clientStatus, clientErr := runview.ClientStatus(paths, runID)
+	lifecycle := runview.LifecycleLabel(phase, summary)
+	clientStatus, clientErr := runview.ClientStatusIn(paths, runID, phase)
 	if clientErr != nil {
 		clientStatus = model.RunClientStatus{State: "unknown"}
 	}
@@ -1620,6 +1622,7 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 		printErrorf(jobNotFoundMessage, jobID, runID)
 		return 1
 	}
+	phase, phaseErr := project.RunPhaseOf(paths, runID)
 	files, err := state.LoadRunSnapshot(runDir)
 	if err != nil {
 		printErrorf("failed to read run: %v", err)
@@ -1650,12 +1653,12 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	}
 	writeShowTargetHeaderWithMode(writer, paths, "run job")
 	fmt.Fprintf(writer, "%s %s\n%s %s\n", cyan("Run:"), runID, cyan("Job:"), jobID)
-	lifecycle, lifecycleErr := runview.RunLifecycleLabel(paths, runID)
-	if lifecycleErr != nil {
-		lifecycle = "unknown"
+	lifecycle := "unknown"
+	if phaseErr == nil && (phase != project.RunPhaseFinished || files.SummaryErr == nil) {
+		lifecycle = runview.LifecycleLabel(phase, files.Summary)
 	}
-	clientStatus, clientErr := runview.ClientStatus(paths, runID)
-	if clientErr != nil {
+	clientStatus, clientErr := runview.ClientStatusIn(paths, runID, phase)
+	if phaseErr != nil || clientErr != nil {
 		clientStatus = model.RunClientStatus{State: "unknown"}
 	}
 	fmt.Fprintf(writer, "%s %s\n%s %s\n", cyan("Lifecycle:"), runLifecycleText(paths, runID, lifecycle), cyan("Client:"), colorClientStatus(runview.ClientStatusLabel(clientStatus)))

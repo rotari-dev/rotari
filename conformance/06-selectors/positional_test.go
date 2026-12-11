@@ -86,12 +86,12 @@ var positionalCases = []positionalCase{
 	{name: "success filter with a report", args: "show -b {B} -p sweep --success --report", fail: true, want: "take --failed only"},
 	{name: "view with a queue", args: "show -b {B} -p sweep --stage training", setup: setupQueued, want: "SHOW MODE: PROJECT / QUEUE"},
 
-	// export: a queue, else the latest run; never an unsettled run.
+	// export: a queue, else the latest settled run; never an unsettled run.
 	{name: "project with an empty queue", args: "export -b {B} other", want: "exported run {run:other-first} (project other has no queued jobs)"},
 	{name: "project with a queue", args: "export -b {B} sweep", setup: setupQueued, want: "name: prep"},
-	{name: "project with an active run", args: "export -b {B} sweep", setup: setupActive, fail: true, want: "is still running; wait for it with 'rotari wait sweep'"},
+	{name: "project with an active run", args: "export -b {B} sweep", setup: setupActive, want: "exported run {run:sweep-second}"},
 	{name: "active run", args: "export {run:live}", setup: setupActive, fail: true, want: "is still running"},
-	{name: "project with an interrupted run", args: "export -b {B} sweep", setup: setupInterrupted, fail: true, want: "was interrupted; recover it with 'rotari unlock sweep' first"},
+	{name: "project with an interrupted run", args: "export -b {B} sweep", setup: setupInterrupted, want: "exported run {run:sweep-second}"},
 	{name: "selector and job option", args: "show -b {B} -p sweep prep --job-id {job:prep}", fail: true, want: "cannot be combined"},
 
 	// wait: a project, an active run name, or a run ID.
@@ -256,7 +256,7 @@ func (f selectorFixture) setUp(setup, tmp string) {
 		killStrays(f.e.t, f.e.root)
 		waitUntil(f.e.t, 15*time.Second, func() (bool, string) {
 			out := f.e.rotari("check", "-b", f.base, "sweep").stdout
-			return strings.Contains(out, "state=interrupted"), "check: " + out
+			return strings.Contains(out, "interrupted_runs="+f.runs["live"]), "check: " + out
 		})
 	default:
 		f.e.t.Fatalf("unknown setup %q", setup)

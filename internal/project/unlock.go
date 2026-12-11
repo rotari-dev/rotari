@@ -271,17 +271,9 @@ func recoveryRunID(paths state.ProjectPaths, meta model.Meta) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var interrupted, active []string
+	var candidates []string
 	for _, run := range inspection.OpenRuns() {
-		if run.State == Interrupted {
-			interrupted = append(interrupted, run.RunID)
-		} else {
-			active = append(active, run.RunID)
-		}
-	}
-	candidates := interrupted
-	if len(candidates) == 0 {
-		candidates = active
+		candidates = append(candidates, run.RunID)
 	}
 	switch len(candidates) {
 	case 0:

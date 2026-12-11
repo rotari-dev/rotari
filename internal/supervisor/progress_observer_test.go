@@ -60,7 +60,7 @@ func TestProgressObserverPreservesResultResponses(t *testing.T) {
 			})
 			observer.Progress(test.result, 3, 5, 2, 1)
 			want := server.Response{OK: true, Progress: true, Message: test.message, JobID: "job", Completed: 3, Total: 5, Succeeded: 2, Failed: 1}
-			if len(forwarded) != 2 || forwarded[1] != want {
+			if len(forwarded) != 2 || !reflect.DeepEqual(forwarded[1], want) {
 				t.Fatalf("response = %+v, want %+v", forwarded, want)
 			}
 		})
