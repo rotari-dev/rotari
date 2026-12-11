@@ -62,3 +62,22 @@ func PhaseFrom(inspection Inspection, runID string, hasSummary bool) RunPhase {
 	}
 	return RunPhaseEnded
 }
+
+// LatestSettledRunID returns the newest started run that is neither active
+// nor interrupted, using the shared history order. Empty means none exists.
+func LatestSettledRunID(paths state.ProjectPaths) (string, error) {
+	runIDs, err := state.RunsNewestFirst(paths)
+	if err != nil {
+		return "", err
+	}
+	inspection, err := Inspect(paths)
+	if err != nil {
+		return "", err
+	}
+	for _, runID := range runIDs {
+		if run, ok := inspection.run(runID); !ok || run.State == Idle {
+			return runID, nil
+		}
+	}
+	return "", nil
+}

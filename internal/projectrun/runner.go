@@ -35,6 +35,9 @@ type Runner struct {
 	// RegisterRun records where runID lives so other commands can find it.
 	// Optional.
 	RegisterRun func(paths state.ProjectPaths, runID string) error
+	// UnregisterRun rolls back a successful registration when Begin fails.
+	// Optional for runners whose registration has no persistent side effect.
+	UnregisterRun func(runID string) error
 	// Diagnose attaches failure diagnoses to a result before the summary is
 	// written. Optional.
 	Diagnose func(runDir string, result model.JobResult) model.JobResult

@@ -57,11 +57,11 @@ func TestMergedSnapshotFailureLeavesQueueIdle(t *testing.T) {
 	if registered {
 		t.Fatal("registered a run before snapshot succeeded")
 	}
-	if _, err := os.Stat(paths.LockFile); !os.IsNotExist(err) {
+	if _, err := os.Stat(testRunLockPath(t, paths, "run-1")); !os.IsNotExist(err) {
 		t.Fatalf("run lock: %v", err)
 	}
 	meta, err := state.LoadMeta(paths.MetaFile)
-	if err != nil || meta.Phase == "running" {
+	if err != nil || len(meta.Runs) != 0 {
 		t.Fatalf("meta=%#v,%v", meta, err)
 	}
 	remaining, err := state.LoadQueue(paths.QueueFile)

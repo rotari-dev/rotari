@@ -265,7 +265,19 @@ func runJobs(args []string, defaultSelection string) int {
 		}
 		destination, sourceProject = *toProject, queueName
 	}
-	if err := ensureProjectIdle(baseDir, destination, "run"); err != nil {
+	paths, err := state.ResolveProjectPaths(baseDir, destination)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	releaseState, err := state.AcquireStateReadLock(paths.StateLockFile)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	startErr := project.EnsureStartable(paths)
+	releaseState()
+	if err := startErr; err != nil {
 		var running *project.RunningError
 		if errors.As(err, &running) && defaultSelection != "" && sourceProject == "" {
 			printError(err.Error() + "\n" + retryElsewhereHint(sourcePaths, *runIDOption))
@@ -291,11 +303,6 @@ func runJobs(args []string, defaultSelection string) int {
 		jobIDs = nil
 	}
 
-	paths, err := state.ResolveProjectPaths(baseDir, destination)
-	if err != nil {
-		printError(err)
-		return 1
-	}
 	planRequest := projectrun.PlanRequest{
 		Executor: *executor, ExecutorOptions: executorOptions, Settings: executorSettings(),
 		Selection: selection, JobIDs: jobIDs, Scope: scope, Filter: filter, SourceRunID: sourceRunID,

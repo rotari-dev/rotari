@@ -292,7 +292,18 @@ does not assume queue retirement or an indefinitely open run.
 
 ## Current validation and remaining work
 
-No behavior implementation or contract changes have been made for this plan.
+The shared state foundation and run-scoped lifecycle/control are implemented
+in the isolated development workspace, not integrated into local `main`.
+Focused tests cover both finish orders, failed-start rollback, independent
+cancellation, recovery beside a live sibling, source safety, and independent
+supervisor leases and registry records. The eight affected core packages
+pass; focused concurrency scenarios also pass with the race detector.
+
+The public-interface audit is not complete. Active-set selection, project
+show/wait/check, Web/API projections, diagnostics, contracts, documentation,
+and binary/browser conformance still need implementation or validation.
+Do not treat the feature as shipped or the remaining legacy-reader tests as
+updated. Active-run admission remains outside this implementation.
 On 2026-12-11 the current single-run restriction, queue edits beside a run,
 and separate next-queue display passed their focused coordination tests.
 The existing engine resubmit/dependency test and end-of-run request rejection

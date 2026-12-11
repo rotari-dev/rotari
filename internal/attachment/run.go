@@ -41,7 +41,11 @@ func IsAttached(paths state.ProjectPaths, runID string) (bool, error) {
 	if err != nil || attached || Enabled(paths, runID) {
 		return attached, err
 	}
-	lock, err := state.LoadLock(paths.LockFile)
+	lockPath, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		return false, err
+	}
+	lock, err := state.LoadLock(lockPath)
 	if errors.Is(err, os.ErrNotExist) || err == nil && lock.RunID != runID {
 		return false, nil
 	}

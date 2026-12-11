@@ -11,6 +11,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -31,38 +32,23 @@ func (runner Runner) PlanSelection(paths state.ProjectPaths, queue model.Queue, 
 }
 
 // ReferenceRun returns the run whose results a selection falls back to for
-// jobs without an origin: requested when given, otherwise the project's last
-// run. It is empty without a selection or a previous run. Call it before
-// Begin, which makes the new run the last one.
+// jobs without an origin: requested when given, otherwise the newest started
+// settled run. It is empty without a selection or a settled run. Resolve it
+// under the state lock before Begin, then retain it throughout execution.
 func ReferenceRun(paths state.ProjectPaths, selection, requested string) (string, error) {
 	if requested != "" || selection == "" {
 		return requested, nil
 	}
-	meta, err := state.LoadMeta(paths.MetaFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("failed to load metadata: %w", err)
-	}
-	return meta.LastRunID, nil
+	return project.LatestSettledRunID(paths)
 }
 
 // FingerprintReferenceRun selects the latest settled run for fingerprint
-// matching when the caller did not provide one. The metadata fallback matches
-// the existing latest-run resolution used by run planning.
+// matching when the caller did not provide one.
 func FingerprintReferenceRun(paths state.ProjectPaths, requested string) (string, error) {
 	if requested != "" {
 		return requested, nil
 	}
-	meta, err := state.LoadMeta(paths.MetaFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", fmt.Errorf("failed to load metadata: %w", err)
-	}
-	return meta.LastRunID, nil
+	return project.LatestSettledRunID(paths)
 }
 
 // MatchFingerprintQueue enriches queue commands with origins found in a
@@ -209,6 +195,9 @@ type originResults struct {
 }
 
 func (source originResults) RunResults(runID string) (map[string]model.JobResult, error) {
+	if err := project.EnsureRunSettled(source.paths, runID, "use its results in a new run"); err != nil {
+		return nil, err
+	}
 	runDir, err := state.SafeJoin(source.paths.RunsDir, runID)
 	if err != nil {
 		return nil, err

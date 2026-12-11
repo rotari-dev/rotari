@@ -229,14 +229,18 @@ func writeIdleQueueWith(writeJSON func(string, any) error, paths state.ProjectPa
 	return nil
 }
 
-// recoverInterrupted returns an interrupted project to collecting while
-// keeping the queue. The caller holds the state lock and has verified the run.
-func recoverInterrupted(paths state.ProjectPaths) error {
+// recoverInterrupted releases only the verified run, keeping the queue and
+// other runs unchanged. The caller holds the state lock.
+func recoverInterrupted(paths state.ProjectPaths, runID string) error {
 	meta, err := state.LoadMeta(paths.MetaFile)
 	if err != nil {
 		return err
 	}
-	meta.Phase = "collecting"
+	if meta.Phase == model.ConcurrentProjectPhase {
+		delete(meta.Runs, runID)
+	} else {
+		meta.Phase = "collecting"
+	}
 	meta.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	return state.WriteJSON(paths.MetaFile, meta)
 }

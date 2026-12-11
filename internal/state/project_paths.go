@@ -17,6 +17,7 @@ type ProjectPaths struct {
 	StateLockFile   string
 	LockFile        string
 	RunsDir         string
+	SupervisorsDir  string
 }
 
 func ResolveProjectPaths(cliBaseDir, projectName string) (ProjectPaths, error) {
@@ -38,7 +39,17 @@ func ResolveProjectPaths(cliBaseDir, projectName string) (ProjectPaths, error) {
 		StateLockFile:   filepath.Join(projectDir, "state.lock"),
 		LockFile:        filepath.Join(projectDir, "running.lock"),
 		RunsDir:         filepath.Join(projectDir, "runs"),
+		SupervisorsDir:  filepath.Join(projectDir, "supervisors"),
 	}, nil
+}
+
+// SupervisorDir selects a private supervisor lease directory. Empty selects
+// the legacy project-wide lease, for discovering already-running old servers.
+func SupervisorDir(paths ProjectPaths, instanceID string) (string, error) {
+	if instanceID == "" {
+		return paths.ProjectDir, nil
+	}
+	return SafeJoin(paths.SupervisorsDir, instanceID)
 }
 
 // RunLockPath selects the ownership file for an exact run. Concurrent locks

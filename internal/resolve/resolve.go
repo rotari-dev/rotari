@@ -839,56 +839,12 @@ func RunID(paths state.ProjectPaths, requested string) (string, error) {
 // its usual precedence when it names a settled run; otherwise the newest
 // settled run directory is used.
 func latestSettledRunID(paths state.ProjectPaths) (string, error) {
-	meta, err := state.LoadMeta(paths.MetaFile)
-	if err != nil {
-		return "", fmt.Errorf("failed to load metadata: %w", err)
-	}
-	if meta.LastRunID != "" {
-		settled, err := settledRunCandidate(paths, meta.LastRunID)
-		if err != nil {
-			return "", err
-		}
-		if settled {
-			return meta.LastRunID, nil
-		}
-	}
-	return newestSettledRunID(paths)
-}
-
-func settledRunCandidate(paths state.ProjectPaths, runID string) (bool, error) {
-	if !state.IsValidPathElement(runID) {
-		return false, nil
-	}
-	// codeql[go/path-injection]: runID is validated before joining it to RunsDir.
-	info, err := os.Stat(filepath.Join(paths.RunsDir, runID))
-	if err != nil || !info.IsDir() {
-		return false, nil
-	}
-	settled, err := runIsSettled(paths, runID)
-	if err != nil {
-		return false, fmt.Errorf("failed to inspect run %q: %w", runID, err)
-	}
-	return settled, nil
-}
-
-func newestSettledRunID(paths state.ProjectPaths) (string, error) {
-	runIDs, err := state.RunsNewestFirst(paths)
+	runID, err := project.LatestSettledRunID(paths)
 	if err != nil {
 		return "", err
 	}
-	for _, runID := range runIDs {
-		settled, err := runIsSettled(paths, runID)
-		if err != nil {
-			return "", fmt.Errorf("failed to inspect run %q: %w", runID, err)
-		}
-		if settled {
-			return runID, nil
-		}
+	if runID != "" {
+		return runID, nil
 	}
 	return "", fmt.Errorf("%w: project %q (runs_dir=%s)", ErrNoSettledRuns, paths.ProjectName, paths.RunsDir)
-}
-
-func runIsSettled(paths state.ProjectPaths, runID string) (bool, error) {
-	phase, err := project.RunPhaseOf(paths, runID)
-	return phase != project.RunPhaseRunning && phase != project.RunPhaseInterrupted, err
 }

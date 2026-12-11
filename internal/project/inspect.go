@@ -116,6 +116,29 @@ func InspectRunLock(paths state.ProjectPaths) (state.LockState, model.LockInfo, 
 	return lockState, lock, err
 }
 
+// InspectRunLockFor reads only runID's ownership, with legacy lock fallback.
+// A legacy lock belonging to another run is not this run's lock.
+func InspectRunLockFor(paths state.ProjectPaths, runID string) (state.LockState, model.LockInfo, error) {
+	lockPath, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		return state.LockNone, model.LockInfo{}, err
+	}
+	lockState, lock, err := state.InspectLock(lockPath)
+	if err != nil {
+		return state.LockNone, model.LockInfo{}, err
+	}
+	if lockState != state.LockNone && lock.RunID != runID {
+		if lockPath == paths.LockFile {
+			return state.LockNone, model.LockInfo{}, nil
+		}
+		return state.LockNone, model.LockInfo{}, fmt.Errorf("run %q lock belongs to %q", runID, lock.RunID)
+	}
+	if lockState == state.LockStale {
+		removeStaleLock(paths)
+	}
+	return lockState, lock, nil
+}
+
 // RunActive reports whether runID holds the project's run lock. A stale local
 // lock is removed as removeStaleLock does.
 func RunActive(paths state.ProjectPaths, runID string) bool {
@@ -304,6 +327,10 @@ func EnsureIdle(paths state.ProjectPaths, operation string) error {
 	if err != nil {
 		return fmt.Errorf("failed to check project state: %w", err)
 	}
+	return ensureIdleInspection(paths, operation, inspection)
+}
+
+func ensureIdleInspection(paths state.ProjectPaths, operation string, inspection Inspection) error {
 	runID := inspection.RunID
 	if runID == "" && len(inspection.OpenRuns()) > 1 {
 		return fmt.Errorf("project %q has multiple active or interrupted runs; %s is not allowed", paths.ProjectName, operation)
@@ -439,7 +466,7 @@ func InterruptedRunDetail(paths state.ProjectPaths, runID string) (detail string
 		return ": " + jobsClause, jobs.StillRunning > 0
 	}
 	var phaseClause string
-	if meta.Phase == "cancelling" {
+	if meta.RunPhase(runID) == "cancelling" {
 		phaseClause = fmt.Sprintf("a cancellation had already been requested for this run, but had not finished, as of its last recorded update at %s", meta.UpdatedAt)
 	} else {
 		phaseClause = fmt.Sprintf("this run was still executing, with no cancellation requested, as of its last recorded update at %s", meta.UpdatedAt)

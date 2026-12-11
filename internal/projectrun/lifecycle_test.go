@@ -11,6 +11,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -27,6 +28,15 @@ func testRunner(t *testing.T) (Runner, state.ProjectPaths) {
 	return Runner{Store: store, Executors: executor.NewRegistry(store, nil)}, paths
 }
 
+func testRunLockPath(t *testing.T, paths state.ProjectPaths, runID string) string {
+	t.Helper()
+	path, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestBeginRecordsContextBeforeMarkingRunning(t *testing.T) {
 	runner, paths := testRunner(t)
 	var contextSeen bool
@@ -41,12 +51,12 @@ func TestBeginRecordsContextBeforeMarkingRunning(t *testing.T) {
 	if !contextSeen {
 		t.Fatal("context.json was not written before the run was registered")
 	}
-	lock, err := state.LoadLock(paths.LockFile)
+	lock, err := state.LoadLock(testRunLockPath(t, paths, "run-1"))
 	if err != nil || lock.RunID != "run-1" || lock.PID != os.Getpid() || lock.Host == "" {
 		t.Fatalf("lock = %+v, err = %v", lock, err)
 	}
 	meta, err := state.LoadMeta(paths.MetaFile)
-	if err != nil || meta.Phase != "running" || meta.LastRunID != "run-1" {
+	if err != nil || meta.Phase != model.ConcurrentProjectPhase || meta.RunPhase("run-1") != "running" || meta.LastRunID != "run-1" {
 		t.Fatalf("meta = %+v, err = %v", meta, err)
 	}
 	context, err := state.LoadContext(runner.Store, filepath.Join(paths.RunsDir, "run-1"))
@@ -65,7 +75,7 @@ func TestBeginRecordsClientHistoryWithoutLockAttachmentBoolean(t *testing.T) {
 	if err := runner.Begin(paths, Start{RunID: "run-1", ClientStatus: model.RunClientStatus{Mode: model.RunClientModeSync, State: model.RunClientAttached}}); err != nil {
 		t.Fatal(err)
 	}
-	lock, err := state.LoadLock(paths.LockFile)
+	lock, err := state.LoadLock(testRunLockPath(t, paths, "run-1"))
 	if err != nil || lock.ClientAttached {
 		t.Fatalf("lock after Begin = %+v, %v; attachment belongs to sessions, not the lock", lock, err)
 	}
@@ -109,7 +119,7 @@ func TestClientMetadataCannotPreventRunOrDetach(t *testing.T) {
 				}
 			}
 			_ = runner.SetRunClientStatus(paths, "run-1", model.RunClientStatus{Mode: model.RunClientModeSync, State: model.RunClientDetached, Reason: model.RunClientReasonCtrlD})
-			lock, err := state.LoadLock(paths.LockFile)
+			lock, err := state.LoadLock(testRunLockPath(t, paths, "run-1"))
 			status, statusErr := state.LoadRunClientStatus(runner.Store, runDir)
 			if err != nil || lock.ClientAttached || statusErr == nil && status.State == model.RunClientAttached {
 				t.Fatalf("metadata failure prevented recording detach: lock=%+v status=%+v errors=%v/%v", lock, status, err, statusErr)
@@ -166,13 +176,13 @@ func TestBeginRollsBackWhenRegistrationFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "registry full") {
 		t.Fatalf("Begin error = %v", err)
 	}
-	if _, err := os.Stat(paths.LockFile); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(testRunLockPath(t, paths, "run-1")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("run lock remains after failed Begin: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(paths.RunsDir, "run-1")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("run directory remains after failed Begin: %v", err)
 	}
-	if meta, err := state.LoadMeta(paths.MetaFile); err != nil || meta.Phase == "running" {
+	if meta, err := state.LoadMeta(paths.MetaFile); err != nil || len(meta.Runs) != 0 {
 		t.Fatalf("meta = %+v, err = %v", meta, err)
 	}
 }
@@ -215,6 +225,66 @@ func TestBeginKeepsTheQueueWhenItFails(t *testing.T) {
 	left, err := state.LoadQueue(paths.QueueFile)
 	if err != nil || !reflect.DeepEqual(left.Commands, queue.Commands) {
 		t.Fatalf("queue after failed Begin = %+v, err = %v", left, err)
+	}
+}
+
+func TestFailedConcurrentStartRestoresOnlyItsOwnState(t *testing.T) {
+	for _, failure := range []string{"registration", "queue write"} {
+		t.Run(failure, func(t *testing.T) {
+			runner, paths := testRunner(t)
+			if err := runner.Begin(paths, Start{RunID: "sibling"}); err != nil {
+				t.Fatal(err)
+			}
+			queue := model.Queue{Commands: []model.QueuedCommand{{ID: "next", Command: []string{"true"}}}}
+			if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
+				t.Fatal(err)
+			}
+			before, err := state.LoadMeta(paths.MetaFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			unregistered := false
+			runner.UnregisterRun = func(id string) error {
+				if id != "failed-start" {
+					t.Errorf("unregistered sibling %s", id)
+				}
+				unregistered = true
+				return nil
+			}
+			runner.RegisterRun = func(_ state.ProjectPaths, _ string) error {
+				if failure == "registration" {
+					return errors.New("registry full")
+				}
+				// Fail the queue replacement after registration and metadata.
+				if err := os.Rename(paths.QueueFile, paths.QueueFile+".saved"); err != nil {
+					return err
+				}
+				return os.Mkdir(paths.QueueFile, 0o700)
+			}
+			if err := runner.Begin(paths, Start{RunID: "failed-start"}); err == nil {
+				t.Fatal("start succeeded despite persistence failure")
+			}
+			if unregistered != (failure == "queue write") {
+				t.Fatalf("registration rollback = %v", unregistered)
+			}
+			after, err := state.LoadMeta(paths.MetaFile)
+			if err != nil || !reflect.DeepEqual(before, after) {
+				t.Fatalf("sibling metadata changed: before=%+v after=%+v error=%v", before, after, err)
+			}
+			for _, path := range []string{testRunLockPath(t, paths, "failed-start"), filepath.Join(paths.RunsDir, "failed-start")} {
+				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("failed start left %s: %v", path, err)
+				}
+			}
+			if phase, err := project.RunPhaseOf(paths, "sibling"); err != nil || phase != project.RunPhaseRunning {
+				t.Fatalf("sibling phase = %s, %v", phase, err)
+			}
+			if failure == "registration" {
+				if remaining, err := state.LoadQueue(paths.QueueFile); err != nil || !reflect.DeepEqual(remaining.Commands, queue.Commands) {
+					t.Fatalf("queue changed: %+v, %v", remaining, err)
+				}
+			}
+		})
 	}
 }
 
@@ -280,13 +350,88 @@ func TestRunExecutesOnlyTheJobsItTook(t *testing.T) {
 	}
 }
 
-func TestBeginRejectsActiveRun(t *testing.T) {
-	runner, paths := testRunner(t)
-	if err := runner.Begin(paths, Start{RunID: "run-1"}); err != nil {
-		t.Fatal(err)
+func TestConcurrentRunsFinishIndependently(t *testing.T) {
+	for _, order := range [][]string{{"run-1", "run-2"}, {"run-2", "run-1"}} {
+		t.Run(strings.Join(order, "-"), func(t *testing.T) {
+			runner, paths := testRunner(t)
+			for _, id := range []string{"run-1", "run-2"} {
+				queue := model.Queue{Commands: []model.QueuedCommand{{ID: id + "-job", Command: []string{"true"}}}}
+				if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
+					t.Fatal(err)
+				}
+				if err := runner.Begin(paths, Start{RunID: id}); err != nil {
+					t.Fatal(err)
+				}
+				snapshot, err := state.ReadQueueFile(filepath.Join(paths.RunsDir, id, "commands.json"))
+				if err != nil || !reflect.DeepEqual(snapshot.Commands, queue.Commands) {
+					t.Fatalf("%s snapshot = %+v, %v", id, snapshot, err)
+				}
+				remaining, err := state.LoadQueue(paths.QueueFile)
+				if err != nil || len(remaining.Commands) != 0 {
+					t.Fatalf("remaining queue = %+v, %v", remaining, err)
+				}
+			}
+			exitCodes := map[string]int{"run-1": 7, "run-2": 2}
+			for index, id := range order {
+				if err := runner.Finish(paths, id, exitCodes[id]); err != nil {
+					t.Fatal(err)
+				}
+				meta, err := state.LoadMeta(paths.MetaFile)
+				if err != nil || meta.LastRunID != "run-2" || len(meta.Runs) != 1-index {
+					t.Fatalf("metadata after %s = %+v, %v", id, meta, err)
+				}
+				if _, exists := meta.Runs[id]; exists {
+					t.Fatalf("finished run %s remains in the lifecycle map", id)
+				}
+				if _, err := os.Stat(testRunLockPath(t, paths, id)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("%s ownership remains: %v", id, err)
+				}
+				if index == 0 {
+					sibling := order[1]
+					phase, err := project.RunPhaseOf(paths, sibling)
+					if err != nil || phase != project.RunPhaseRunning || meta.RunPhase(sibling) != "running" {
+						t.Fatalf("sibling %s after %s: phase=%s meta=%+v err=%v", sibling, id, phase, meta, err)
+					}
+				} else if meta.LastRunExitCode != exitCodes["run-2"] {
+					t.Fatalf("latest-started run exit code was overwritten: %+v", meta)
+				}
+				wantLatest := id
+				if index == 1 {
+					wantLatest = "run-2"
+				}
+				if latest, err := project.LatestSettledRunID(paths); err != nil || latest != wantLatest {
+					t.Fatalf("latest settled after %s = %s, %v; want %s", id, latest, err, wantLatest)
+				}
+			}
+		})
 	}
-	if err := runner.Begin(paths, Start{RunID: "run-2"}); err == nil || !strings.Contains(err.Error(), "already running") {
-		t.Fatalf("second Begin error = %v", err)
+}
+
+func TestBeginDoesNotOverwriteExistingRun(t *testing.T) {
+	for _, finished := range []bool{false, true} {
+		t.Run(fmt.Sprint("finished=", finished), func(t *testing.T) {
+			runner, paths := testRunner(t)
+			if err := runner.Begin(paths, Start{RunID: "run-1", CWD: "/original"}); err != nil {
+				t.Fatal(err)
+			}
+			if finished {
+				if err := runner.Finish(paths, "run-1", 0); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := state.ContextPath(filepath.Join(paths.RunsDir, "run-1"))
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := runner.Begin(paths, Start{RunID: "run-1", CWD: "/replacement"}); err == nil || !strings.Contains(err.Error(), "already exists") {
+				t.Fatalf("duplicate Begin = %v", err)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || !reflect.DeepEqual(after, before) {
+				t.Fatalf("existing run changed: %q, %v", after, err)
+			}
+		})
 	}
 }
 
@@ -325,13 +470,13 @@ func TestFinishFinalizesProjectAndRemovesLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	meta, err := state.LoadMeta(paths.MetaFile)
-	if err != nil || meta.Phase != "finished" || meta.LastRunExitCode != 2 {
+	if err != nil || meta.Phase != model.ConcurrentProjectPhase || len(meta.Runs) != 0 || meta.LastRunExitCode != 2 {
 		t.Fatalf("meta = %+v, err = %v", meta, err)
 	}
 	if queue, err := state.LoadQueue(paths.QueueFile); err != nil || len(queue.Commands) != 0 {
 		t.Fatalf("queue = %+v, err = %v", queue, err)
 	}
-	if _, err := os.Stat(paths.LockFile); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(testRunLockPath(t, paths, "run-1")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("run lock remains after Finish: %v", err)
 	}
 	if len(notified) != 1 || notified[0] != 2 {
@@ -349,7 +494,7 @@ func TestFailedFinishPreservesCoordinatorWithoutCompletionMarker(t *testing.T) {
 	if err := runner.Begin(paths, Start{RunID: "run-1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(paths.LockFile); err != nil {
+	if err := os.Remove(testRunLockPath(t, paths, "run-1")); err != nil {
 		t.Fatal(err)
 	}
 	if err := runner.Finish(paths, "run-1", 0); err == nil {
@@ -385,13 +530,25 @@ func TestFinishKeepsAnotherRunsLock(t *testing.T) {
 	if err := runner.Begin(paths, Start{RunID: "run-2"}); err != nil {
 		t.Fatal(err)
 	}
+	foreign, err := state.LoadLock(testRunLockPath(t, paths, "run-2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(testRunLockPath(t, paths, "run-1"), foreign); err != nil {
+		t.Fatal(err)
+	}
 	if err := runner.Finish(paths, "run-1", 0); err == nil || !strings.Contains(err.Error(), `belongs to "run-2"`) {
 		t.Fatalf("Finish error = %v", err)
 	}
-	if lock, err := state.LoadLock(paths.LockFile); err != nil || lock.RunID != "run-2" {
-		t.Fatalf("lock = %+v, err = %v", lock, err)
+	for _, id := range []string{"run-1", "run-2"} {
+		if lock, err := state.LoadLock(testRunLockPath(t, paths, id)); err != nil || lock.RunID != "run-2" {
+			t.Fatalf("%s lock = %+v, err = %v", id, lock, err)
+		}
 	}
-	if meta, err := state.LoadMeta(paths.MetaFile); err != nil || meta.Phase != "running" || meta.LastRunID != "run-2" {
+	if meta, err := state.LoadMeta(paths.MetaFile); err != nil || meta.RunPhase("run-2") != "running" || len(meta.Runs) != 1 || meta.LastRunID != "run-2" {
 		t.Fatalf("meta = %+v, err = %v", meta, err)
+	}
+	if _, err := os.Stat(filepath.Join(paths.RunsDir, "run-1")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("foreign finalization created run-1 history: %v", err)
 	}
 }

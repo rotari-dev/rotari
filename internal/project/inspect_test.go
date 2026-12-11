@@ -87,14 +87,15 @@ func TestInspectConcurrentRunsKeepsEachLifecycle(t *testing.T) {
 }
 
 func TestMigrateRunStateRequiresLegacyRunsToSettle(t *testing.T) {
-	for _, mode := range []string{"idle", "active", "interrupted"} {
+	for _, mode := range []string{"idle", "idle-stale", "active", "interrupted"} {
 		t.Run(mode, func(t *testing.T) {
 			paths, err := state.ResolveProjectPaths(t.TempDir(), "demo")
 			if err != nil {
 				t.Fatal(err)
 			}
 			meta := model.Meta{Phase: "finished", LastRunID: "legacy"}
-			if mode != "idle" {
+			idle := mode == "idle" || mode == "idle-stale"
+			if !idle {
 				meta.Phase = "running"
 			}
 			if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
@@ -106,13 +107,22 @@ func TestMigrateRunStateRequiresLegacyRunsToSettle(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if mode == "idle-stale" {
+				host, err := os.Hostname()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := state.WriteJSON(paths.LockFile, model.LockInfo{RunID: "legacy", PID: -1, Host: host}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			release, err := state.AcquireStateLock(paths.StateLockFile)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer release()
 			err = MigrateRunState(paths)
-			if (err == nil) != (mode == "idle") {
+			if (err == nil) != idle {
 				t.Fatalf("migration of %s: %v", mode, err)
 			}
 			after, err := state.LoadMeta(paths.MetaFile)
@@ -120,8 +130,11 @@ func TestMigrateRunStateRequiresLegacyRunsToSettle(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := meta.Phase
-			if mode == "idle" {
+			if idle {
 				want = model.ConcurrentProjectPhase
+				if _, err := InspectWithoutCleanup(paths); err != nil {
+					t.Fatalf("migration left incompatible ownership state: %v", err)
+				}
 			}
 			if after.Phase != want || after.LastRunID != "legacy" {
 				t.Fatalf("migration lost legacy state: %#v", after)

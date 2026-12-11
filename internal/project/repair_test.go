@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -40,6 +41,101 @@ func TestUnlockRepairsCompleteSummary(t *testing.T) {
 		if err != nil || string(got) != string(want) {
 			t.Fatalf("recovery changed %s: %v", path, err)
 		}
+	}
+}
+
+func TestConcurrentRecoveryPreservesSiblingAndNextQueue(t *testing.T) {
+	for _, action := range []string{"release", "finalize"} {
+		t.Run(action, func(t *testing.T) {
+			paths := repairFixture(t)
+			stoppedRepairCoordinator(t, paths)
+			if action == "release" {
+				if err := os.Remove(filepath.Join(paths.RunsDir, repairRunID, "summary.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			const sibling = "20261211-020229-00000001"
+			meta := model.Meta{
+				Phase: model.ConcurrentProjectPhase, LastRunID: sibling, LastRunExitCode: 9,
+				Runs: map[string]model.RunLifecycle{
+					repairRunID: {Phase: "running", StartedAt: "2026-10-16T02:02:29Z"},
+					sibling:     {Phase: "running", StartedAt: "2026-12-11T02:02:29Z"},
+				},
+			}
+			repairWrite(t, paths.MetaFile, meta)
+			writeTestRunStateFiles(t, paths, sibling)
+			host, err := os.Hostname()
+			if err != nil {
+				t.Fatal(err)
+			}
+			repairWrite(t, state.ContextPath(filepath.Join(paths.RunsDir, sibling)), model.RunContext{
+				Coordinator: &model.RunCoordinator{
+					Host: host, PID: os.Getpid(), PIDNamespace: state.PIDNamespace(), ProcessStart: state.ProcessStart(os.Getpid()),
+				},
+			})
+			lockPath, err := state.RunLockPath(paths, sibling)
+			if err != nil {
+				t.Fatal(err)
+			}
+			repairWrite(t, lockPath, model.LockInfo{RunID: sibling, PID: os.Getpid(), Host: host})
+			lockBefore, err := os.ReadFile(lockPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := EnsureStartable(paths); err != nil {
+				t.Fatalf("independent start was blocked by the interrupted run: %v", err)
+			}
+			if err := EnsureRunSettled(paths, repairRunID, "retry"); err == nil {
+				t.Fatal("interrupted source could be retried before recovery")
+			}
+			live, err := Unlock(paths, sibling, Guard{DryRun: true}, true)
+			if err != nil || live.Allowed || live.RefusalCode != "coordinator_live" {
+				t.Fatalf("assume-stopped overrode the live sibling: %+v, %v", live, err)
+			}
+			preview, err := Unlock(paths, "", Guard{DryRun: true}, true)
+			if err != nil || preview.RunID != repairRunID || !preview.Allowed || preview.Action != action {
+				t.Fatalf("recovery preview = %+v, %v", preview, err)
+			}
+
+			// Unrelated activity must not invalidate this run's recovery guard.
+			meta.Runs[sibling] = model.RunLifecycle{Phase: "cancelling", StartedAt: meta.Runs[sibling].StartedAt}
+			meta.LastRunExitCode = 42
+			repairWrite(t, paths.MetaFile, meta)
+			if err := EditQueue(paths, func(queue *model.Queue) error {
+				queue.Commands = append(queue.Commands, model.QueuedCommand{ID: "later", Command: []string{"true"}})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			queueBefore, err := os.ReadFile(paths.QueueFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			beforeApply := time.Now().UTC().Truncate(time.Second)
+			var reported Outcome
+			applied, err := Unlock(paths, repairRunID, Guard{IfRevision: preview.Revision, Report: func(outcome Outcome) { reported = outcome }}, true)
+			if err != nil || !applied.Applied || reported.NewRevision != applied.Revision {
+				t.Fatalf("recovery = %+v report=%+v error=%v", applied, reported, err)
+			}
+			after, err := state.LoadMeta(paths.MetaFile)
+			if err != nil || after.Phase != model.ConcurrentProjectPhase || after.LastRunID != sibling || after.LastRunExitCode != 42 || len(after.Runs) != 1 || after.Runs[sibling] != meta.Runs[sibling] {
+				t.Fatalf("recovery changed sibling state: %+v, %v", after, err)
+			}
+			if updated, err := time.Parse(time.RFC3339, after.UpdatedAt); err != nil || updated.Before(beforeApply) {
+				t.Fatalf("repair moved project timestamp back to the old summary: %s, %v", after.UpdatedAt, err)
+			}
+			for path, before := range map[string][]byte{lockPath: lockBefore, paths.QueueFile: queueBefore} {
+				if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+					t.Fatalf("recovery changed unrelated %s: %q, %v", path, after, err)
+				}
+			}
+			if err := EnsureRunSettled(paths, repairRunID, "retry"); err != nil {
+				t.Fatalf("recovered source is still unsettled: %v", err)
+			}
+			if phase, err := RunPhaseOf(paths, sibling); err != nil || phase != RunPhaseRunning {
+				t.Fatalf("sibling is no longer active: %s, %v", phase, err)
+			}
+		})
 	}
 }
 
