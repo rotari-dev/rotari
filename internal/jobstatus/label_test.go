@@ -4,7 +4,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -72,5 +74,26 @@ func TestReadLabel(t *testing.T) {
 	}
 	if _, err := ReadLabel(attemptDir); err == nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("unreadable label error = %v, want one naming %s", err, path)
+	}
+}
+
+func TestReadLabelRejectsFIFOWithoutWriter(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, model.AttemptLabelFileName)
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := ReadLabel(dir)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), path) || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("ReadLabel error = %v, want a file type error naming %s", err, path)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ReadLabel waited for a FIFO writer")
 	}
 }
