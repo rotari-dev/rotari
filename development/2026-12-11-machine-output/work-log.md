@@ -96,3 +96,45 @@ the entries below distinguish development snapshots from the delivery commit.
   found`); no dependency was added for this documentation and test change.
 - **Remaining:** no further work for the guide update. Broader deferred
   interface items remain as listed in the [plan](plan.md#verification-and-remaining-scope).
+
+## 2026-12-11 18:36 +09:00 — `15f5ac67`: merge into `main`
+
+- **Change and reason:** the user asked to integrate this stack while
+  answering feedback item 4 of the
+  [experiment feedback](../2026-12-11-experiment-feedback/plan.md). Merge
+  commit of `main` at `c613164c` and this stack at `kntorzup`; 19 files
+  conflicted. `main` had meanwhile gained DUR-12 (unknown outcomes for every
+  scheduler, `--unknown` selection, `--failed` and automatic retry excluding
+  them), CLI-32 (`wait --any`), CLI-33, and RUN-23 (a selection that
+  executes no job is refused).
+- **Reconciliation decisions:**
+  - Unknown outcomes keep main's DUR-12 semantics; this stack's
+    `KnownExitCode` (`exit_code: null`), `SubmissionFailure`, Slurm
+    evidence, and JSON exit codes (4 for an unknown or missing result) are
+    kept. `model.IncludeTaskOutcome` combines an array's tasks: a known
+    failure wins, then an unknown task makes the array unknown.
+  - This stack's contract was renumbered from CLI-32 to **CLI-34** in
+    `contracts/README.md`, `contracts/03`, the conformance test, and
+    [plan.md](plan.md); entries above that say CLI-32 are history.
+  - `wait --json` kept a timed-out target's exit code 4; main's timeout
+    branch had skipped it (`TestWaitProgressModes/json`).
+  - `jobstatus.Attempt.OutcomeUnknown` reads a wrapper `status.json` whose
+    phase is `unknown`, as Slurm accounting writes it, as unknown, so it no
+    longer clears the summary's recorded tracking loss.
+  - The `Scheduler submission failed` diagnosis also matches this stack's
+    `"sbatch" is not installed on this host` hint, which had made a missing
+    `sbatch` read as `Command or executable not found` (COORD-8).
+  - Conformance: DUR-12's fixture now removes the attempt's `status` file
+    and leaves the wrapper `running`, as a lost job does; with the file in
+    place this stack correctly prefers it as proof. Flag-pair previews accept
+    the JSON rejection code 4 (`support.PairRejectionCode`) for a selection
+    that matches no job (RUN-23).
+- **Validation:** `go test ./...` (including all conformance packages),
+  `PYTHONPATH=python python -m pytest python/tests` (67 passed, 2 skipped),
+  the CLI reference, Python API docs, README, and Python CLI metadata
+  checks, pre-commit on the 85 changed files, and `scripts/check.sh`
+  (`go vet`, typecheck, `go test`, `go test -race`) passed.
+- **Remaining:** not pushed. Workspaces `machine-scheduler-5664` and
+  `machine-submit-5664` hold two changes outside this stack; they were not
+  merged. The deferred items in the [plan](plan.md#verification-and-remaining-scope)
+  remain.

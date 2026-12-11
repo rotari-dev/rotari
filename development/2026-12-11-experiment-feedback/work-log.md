@@ -70,3 +70,20 @@ The plan is [plan.md](plan.md). Entries are added after each commit exists.
   pre-commit passed on the changed files; `scripts/check.sh` passed
   (`go vet`, typecheck, `go test`, `go test -race`).
 - **Remaining:** none for item 1.
+
+## 2026-12-11 18:36 +09:00 — `15f5ac67` Merge the machine-output stack (item 4)
+
+- **Change:** merge commit of `main` (`c613164c`) and the machine-output
+  stack (`vmzlwluq` to `kntorzup`), which gives `add`, `run`, `retry`,
+  `wait`, and `status` versioned `--json` receipts with run IDs. The
+  reconciliation is recorded in the
+  [machine-output work log](../2026-12-11-machine-output/work-log.md).
+- **Reason:** item 4; the user asked to integrate the stack instead of
+  reimplementing it.
+- **Plan impact:** item 4 is done. The RUN-23 message no longer lists an
+  unknown outcome under `--filter-failure-cause error`, because the merged
+  filter cannot select an unknown outcome by cause; it is still counted as
+  `with an unknown outcome`. Item 2 was decided after this commit (1a, and
+  1d only in a dry run); the plan was revised to say so.
+- **Validation:** see the machine-output work log entry for this commit.
+- **Remaining:** item 2 (plan phases 7 and 8).

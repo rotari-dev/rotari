@@ -1,8 +1,10 @@
 # Plan: Feedback from an Agent-Driven Experiment Loop
 
 Created: 2026-12-11 (before implementation)
-Status: Items 1, 5, and 6 done; items 2 and 3 await a decision; item 4 is
-left to the machine-output stack. See [work-log.md](work-log.md).
+Revised: 2026-12-11 — item 4 integrated; item 2 decided (1a and a dry-run
+warning), item 3 moved to another thread.
+Status: Items 1, 4, 5, and 6 done; item 2 in progress; item 3 is designed
+in another thread. See [work-log.md](work-log.md).
 
 ## Problem
 
@@ -97,12 +99,54 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
      plain `retry` with nothing to retry.
 2. **Items 5 and 6 (guide and docs).** Small guide and documentation
    changes made directly, without a plan of their own; see the work log.
-3. **Items 2 and 3 (not implemented; need a decision).** Record them in
-   `development/ISSUES.md` with the options below.
-4. **Item 4 (not duplicated).** It is covered by the unmerged
-   machine-output stack.
+3. **Item 3 (another thread).** Recorded in `development/ISSUES.md`; its
+   design continues in a separate thread.
+4. **Item 4 (integrated).** The machine-output stack was merged into `main`
+   (see the [machine-output work log](../2026-12-11-machine-output/work-log.md))
+   rather than reimplemented here.
+5. **Item 2 (decided 2026-12-11: options 1a and 1d, the second only in a
+   dry run).** The user expects people to run experiments without
+   committing first, so a warning at every `run` would be noise for them;
+   `--dry-run` is used mostly by agents, which is where the reported mistake
+   happened. Running from a checkout of the recorded revision (2a/2b) is not
+   done.
+   - **1a: record untracked files.** `sourcerev` reads git with one
+     `git status --porcelain=v1 -z`, untracked files in the default
+     `normal` mode (an untracked directory is one path; `-uall` could walk a
+     large data tree into the 30 s timeout and lose the record). Tracked
+     changes still set `dirty`; the `??` entries are counted in a new
+     `untracked` field of `model.SourceRevision`.
+     `model.FormatSourceRevision`, which every view uses (show, lineage,
+     Web, MCP, report), prints `(clean)` only with neither, otherwise
+     `(uncommitted changes)`, `(N untracked path[s])`, or both. jj is
+     unchanged: its snapshot already includes untracked files that are not
+     ignored. `lineage RUN_A RUN_B` is unchanged: untracked paths alone do
+     not make a comparison unknown, because most are outputs or data, not
+     code. RUN-15 is extended.
+   - **1d: warn in a dry run about files a job runs that the revision would
+     not hold.** `run`/`retry --dry-run` (text and `--json`) and MCP
+     `rotari_preview_run` check the executed jobs' commands. Candidates come
+     from the existing artifact discovery (`artifact.Discover`): the program
+     path and `.py`/`.sh` arguments, resolved against the job's working
+     directory as a run resolves it, existing regular files only. A shared
+     `projectrun` function groups them by repository and asks the VCS:
+     git `status --porcelain=v1 -z --untracked-files=all --ignored=matching`
+     for those paths (untracked, ignored, or modified against `HEAD`, a
+     file under an ignored directory included); jj `file list -r @` (a file
+     not in the snapshot is untracked or ignored; a jj edit is in the
+     recorded commit, so it is not warned about). Files outside any
+     repository are not reported. A failed VCS command is reported for its
+     files as state `unknown` with the error, not dropped. Text output
+     prints one warning line per file on stderr, naming the state, the job,
+     and why the record will not hold it; JSON and MCP add
+     `uncommitted_files` (always an array). A real `run` prints nothing new.
+     New contract RUN-24.
+   - Limits, documented: imported modules, `python -m`, configuration files,
+     and paths built at run time are not checked; a stale file that is
+     committed is not caught; edits after the run starts are still not
+     recorded (1c).
 
-### Options for item 2 (for a later decision)
+### Options for item 2 (as presented before the decision)
 
 - Run each run from a checkout of its recorded revision (a git worktree or
   `jj workspace`). This changes where jobs write relative outputs and which
@@ -123,11 +167,16 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
    test, contract, and documentation.
 5. Validation: focused tests, `go test ./conformance`, pre-commit on the
    changed files, and `scripts/check.sh`.
+6. Item 4: merge the machine-output stack, reconcile it with `main`, and
+   validate it the same way.
+7. Item 2, 1a: `sourcerev` untracked count, display, RUN-15, unit and
+   conformance tests, docs; one commit.
+8. Item 2, 1d: the shared check, CLI and MCP previews, RUN-24, unit and
+   conformance tests, guide and docs, `development/ISSUES.md`; one commit.
 
 ## Remaining work
 
-- Decisions on items 2 and 3, and on the two configuration issues found
-  while documenting item 6 (`development/ISSUES.md`).
-- Item 4 lands with the machine-output stack; that stack and this change
-  both edit `cmd/rotari/assets/agent_guide.md`, so whichever lands second
-  merges by hand.
+- Item 2 phases 7 and 8. Re-reading the revision as each job starts (1c)
+  and running from a checkout (2a/2b) stay open in `development/ISSUES.md`.
+- Item 3 in its own thread, and the two configuration issues found while
+  documenting item 6 (`development/ISSUES.md`).
