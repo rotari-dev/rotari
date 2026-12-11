@@ -247,6 +247,60 @@ func TestCheckProjectReportsReadinessWithoutPaths(t *testing.T) {
 	}
 }
 
+func TestConcurrentProjectReadinessAndOverview(t *testing.T) {
+	f := newToolFixture(t)
+	paths, err := state.ResolveProjectPaths(f.secondBaseDir, "exp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(path string, value any) {
+		t.Helper()
+		if err := state.WriteJSON(path, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	meta := model.Meta{Phase: model.ConcurrentProjectPhase, LastRunID: f.healthyRun, Runs: map[string]model.RunLifecycle{
+		"active-a": {Phase: "running"}, "active-b": {Phase: "running"}, "interrupted": {Phase: "running"},
+	}}
+	write(paths.MetaFile, meta)
+	write(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "next", Command: []string{"true"}}}})
+	for id := range meta.Runs {
+		runDir := filepath.Join(paths.RunsDir, id)
+		write(filepath.Join(runDir, "commands.json"), model.Queue{})
+		if err := state.SaveContext(state.NewStore(0o755, 0o644), runDir, model.RunContext{CWD: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+		if id != "interrupted" {
+			lockPath, err := state.RunLockPath(paths, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(lockPath, model.LockInfo{RunID: id, PID: os.Getpid()})
+		}
+	}
+	ref := basedirregistry.Ref(f.secondBaseDir)
+	check, err := checkProject(f.masterDir, CheckProjectInput{BaseDirRef: ref, Project: "exp"})
+	if err != nil || !check.Runnable || check.State != "ready" ||
+		!reflect.DeepEqual(check.ActiveRuns, []string{"active-b", "active-a"}) ||
+		!reflect.DeepEqual(check.InterruptedRuns, []string{"interrupted"}) {
+		t.Fatalf("check = %+v, %v", check, err)
+	}
+	overview, err := listProjects(f.masterDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range overview.Projects {
+		if item.BaseDirRef == ref {
+			if !reflect.DeepEqual(item.ActiveRuns, check.ActiveRuns) || !reflect.DeepEqual(item.InterruptedRuns, check.InterruptedRuns) ||
+				item.LastRunID != f.healthyRun || item.LastLifecycle != "finished" {
+				t.Fatalf("overview = %+v", item)
+			}
+			return
+		}
+	}
+	t.Fatal("concurrent project missing from overview")
+}
+
 func TestLimitComparedJobsKeepsResultChangesFirstInOrder(t *testing.T) {
 	jobs := make([]runlineage.JobDiff, 0, 25)
 	for index := 0; index < 25; index++ {

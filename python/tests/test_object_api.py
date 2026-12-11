@@ -4,6 +4,8 @@ import inspect
 import json
 import os
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, cast
 from unittest.mock import patch
 
@@ -386,6 +388,67 @@ def test_real_cli_scoped_listing_commands_when_binary_is_available(tmp_path):
         assert runs[2].id in result.stdout
         assert runs[0].id not in result.stdout
     assert sibling.command("runs").stdout != listed_runs
+
+
+def test_real_cli_concurrent_project_wait(tmp_path):
+    binary = os.environ.get("ROTARI_TEST_BINARY")
+    if binary is None:
+        pytest.skip("ROTARI_TEST_BINARY is not set")
+    client = Rotari(
+        binary,
+        basedir=tmp_path / "state",
+        project="concurrent",
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "HOME": str(tmp_path),
+            "XDG_CONFIG_HOME": str(tmp_path / "config"),
+            "XDG_STATE_HOME": str(tmp_path / "xdg-state"),
+            "ROTARI_MASTERDIR": str(tmp_path / "master"),
+            "ROTARI_QUIET": "true",
+        },
+    )
+    gates = [tmp_path / "first.release", tmp_path / "second.release"]
+    runs = []
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        try:
+            for gate in gates:
+                client.add(
+                    [
+                        "sh",
+                        "-c",
+                        'until test -f "$1"; do sleep 0.05; done',
+                        "gate",
+                        str(gate),
+                    ]
+                )
+                runs.append(client.run(async_=True))
+            check = client.check()
+            assert set(check["active_runs"]) == {run.id for run in runs}
+            shown = client.show()
+            assert {run["run_id"] for run in shown["runs"]} == {run.id for run in runs}
+            waiting = pool.submit(client.wait, timeout="15s")
+            deadline = time.monotonic() + 10
+            while not all(
+                status["state"] == "attached"
+                for status in (run.show()["client_status"] for run in runs)
+            ):
+                if time.monotonic() >= deadline:
+                    pytest.fail("project wait did not attach to both active runs")
+                time.sleep(0.05)
+            for gate in gates:
+                gate.touch()
+            summaries = waiting.result(timeout=15)
+            assert isinstance(summaries, list)
+            assert {summary["run_id"] for summary in summaries} == {
+                run.id for run in runs
+            }
+            assert all(summary["exit_code"] == 0 for summary in summaries)
+        finally:
+            for gate in gates:
+                gate.touch()
+            for run in runs:
+                run.wait(timeout="15s")
 
 
 def test_real_cli_job_lifecycle_when_binary_is_available():

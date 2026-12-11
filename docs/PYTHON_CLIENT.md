@@ -106,16 +106,31 @@ specific = project.show(train, run=run)  # or train.show(run=run)
 
 `run1` and `run2` above stand for runs already started in the same project.
 `wait()` without a target retains the CLI's default selection; it accepts a
-run ID or `Run`, not a job. A single target returns a JSON dict; a list
-returns a list in input order, including summaries of failed runs. With
+project name, run name, run ID, or `Run`, not a job. Project selection snapshots
+the active runs when waiting starts; later starts are not included. One
+selected run returns a JSON dict; multiple runs selected through a project
+return a list of summaries. An explicit list always returns a list in input
+order, including summaries of failed runs. With
 `any=True`, as with `rotari wait --any`, the list holds only the runs that had
 ended when the first did, still in input order; the others keep running and
-can be waited on again. `show()` has the same single/list convention. A `show()` call returns a snapshot,
-not a live-updating object; lists may make one CLI call per target.
+can be waited on again. Explicit `show()` targets have the same single/list
+convention. Without a target, `show()` returns a project snapshot dict; when
+there are open runs, it contains `runs` and one `next_queue`. These are snapshots,
+not live-updating objects; lists may make one CLI call per target.
 Objects can be passed between `Rotari` instances when their executable,
 `basedir`, project, `cwd`, and `env` settings match. `check()`, `wait()`, and
 `show()` always return decoded JSON; their output format is managed by the
 Python API rather than a caller-supplied `json` option.
+
+Runs in the same project may execute concurrently without an opt-in option:
+add the next jobs, then call `project.run(async_=True)` again. Each accepted run
+keeps its own fixed job snapshot; adding jobs changes the next queue, not a
+running snapshot. Limits apply separately to each run, and working directories
+and output files are not isolated. Keep each returned `Run` for unambiguous
+`show()`, `wait()`, and `cancel()` calls. `check()` reports `active_runs` and
+`interrupted_runs` independently of the next queue's readiness; unresolved
+interrupted runs do not block unrelated work, but must be recovered before
+their results can be reused.
 
 Without `run=`, `show(job)` looks in the project's latest **saved run**,
 not the queue. A job absent from that run is an error, even if it is in the

@@ -9,11 +9,13 @@ from the rotari CLI schema.
 
 `Rotari.check(**options)` returns a JSON readiness dict even when the project
 is not runnable. `Rotari.wait(run)` and `Rotari.show(run_or_job)` return a JSON
-dict; a list of runs or jobs returns a list of dicts in input order. `Run`
+dict; a list of runs or jobs returns a list of dicts in input order. A project
+wait may select concurrent runs and returns all their summaries (a dict for
+one, a list for several); later starts are not included. `Run`
 offers `wait()`, `show()`, and `cancel(wait=False)`; `Job` offers `show(run=None)`,
 `cancel()`, `suspend()`, and `resume()`. These methods delegate to the creating
 client and invoke the CLI only when called. `Rotari.cancel()` cancels its
-project's active run, while `Rotari.cancel(run)` and `Rotari.cancel(job)`
+project's unambiguous active run, while `Rotari.cancel(run)` and `Rotari.cancel(job)`
 select a specific run or job; job lists are accepted by `cancel`, `suspend`,
 and `resume`. All control methods return `CommandResult`. See the
 [Python client guide](PYTHON_CLIENT.md) for target and active-run restrictions.

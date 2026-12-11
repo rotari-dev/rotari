@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/diagnose"
 	"github.com/rotari-dev/rotari/internal/joblist"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	stateinternal "github.com/rotari-dev/rotari/internal/state"
 	webprojection "github.com/rotari-dev/rotari/internal/web"
 )
@@ -277,9 +279,9 @@ func (s site) loadHistorySearchProject(entry webBaseDir, projectName, selectedRu
 		}
 		runIDs = []string{selectedRunID}
 	}
-	lock, lockErr := stateinternal.LoadLock(paths.LockFile)
-	if lockErr != nil {
-		lock = model.LockInfo{}
+	inspection, err := project.Inspect(paths)
+	if err != nil {
+		return nil, err
 	}
 	records := make([]webprojection.HistorySearchRecord, 0)
 	if len(runIDs) == 0 {
@@ -288,11 +290,7 @@ func (s site) loadHistorySearchProject(entry webBaseDir, projectName, selectedRu
 		})
 	}
 	for _, runID := range runIDs {
-		runningStartedAt := ""
-		if lock.RunID == runID {
-			runningStartedAt = lock.StartedAt
-		}
-		runRecords, err := s.loadHistorySearchRun(entry, projectName, paths.RunsDir, runID, runningStartedAt)
+		runRecords, err := s.loadHistorySearchRun(entry, projectName, paths.RunsDir, runID, inspection)
 		if err != nil {
 			return nil, err
 		}
@@ -301,7 +299,7 @@ func (s site) loadHistorySearchProject(entry webBaseDir, projectName, selectedRu
 	return records, nil
 }
 
-func (s site) loadHistorySearchRun(entry webBaseDir, projectName, runsDir, runID, runningStartedAt string) ([]webprojection.HistorySearchRecord, error) {
+func (s site) loadHistorySearchRun(entry webBaseDir, projectName, runsDir, runID string, inspection project.Inspection) ([]webprojection.HistorySearchRecord, error) {
 	runDir, err := stateinternal.SafeJoin(runsDir, runID)
 	if err != nil {
 		return nil, err
@@ -309,8 +307,10 @@ func (s site) loadHistorySearchRun(entry webBaseDir, projectName, runsDir, runID
 	summary, summaryErr := stateinternal.LoadRunSummary(filepath.Join(runDir, "summary.json"))
 	if errors.Is(summaryErr, stateinternal.ErrNewerStateVersion) {
 		summary = model.RunSummary{RunID: runID, Status: "unreadable"}
+	} else if errors.Is(summaryErr, os.ErrNotExist) {
+		summary = webprojection.UnfinishedSummary(inspection, runID)
 	} else if summaryErr != nil {
-		summary = model.RunSummary{RunID: runID, Status: "running", StartedAt: runningStartedAt}
+		return nil, fmt.Errorf("load summary for project %q run %q: %w", projectName, runID, summaryErr)
 	}
 	if summary.RunID == "" {
 		summary.RunID = runID

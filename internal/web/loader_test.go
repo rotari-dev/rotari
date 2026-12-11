@@ -8,6 +8,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/diagnose"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -18,9 +19,9 @@ func TestLoadQueueStateBuildsRunsFromCallbacks(t *testing.T) {
 		Queue: func() (model.Queue, error) {
 			return model.Queue{Commands: []model.QueuedCommand{{ID: "queued", Command: []string{"echo"}}}}, nil
 		},
-		Lock: func() (model.LockInfo, error) {
-			return model.LockInfo{RunID: "run-2", PID: 42, StartedAt: "lock-start"}, nil
-		},
+		Inspection: project.Inspection{Runs: map[string]project.RunInspection{
+			"run-2": {State: project.Running, RunID: "run-2", Info: model.LockInfo{RunID: "run-2", PID: 42, StartedAt: "lock-start"}},
+		}},
 		Runs: func() ([]string, error) { return []string{"run-1", "run-2"}, nil },
 		Summary: func(runID string) (model.RunSummary, error) {
 			if runID == "run-1" {
@@ -88,8 +89,11 @@ func TestLoadQueueStateMarksRunsFromNewerRotariUnreadable(t *testing.T) {
 	loaded, err := LoadQueueState(QueueLoader{
 		ProjectName: "demo",
 		Queue:       func() (model.Queue, error) { return model.Queue{}, nil },
-		Lock:        func() (model.LockInfo, error) { return model.LockInfo{}, assertNotFound{} },
-		Runs:        func() ([]string, error) { return []string{"run-1", "run-2", "run-3"}, nil },
+		Inspection: project.Inspection{Runs: map[string]project.RunInspection{
+			"run-2": {State: project.Running, RunID: "run-2"},
+			"run-3": {State: project.Interrupted, RunID: "run-3"},
+		}},
+		Runs: func() ([]string, error) { return []string{"run-1", "run-2", "run-3"}, nil },
 		Summary: func(runID string) (model.RunSummary, error) {
 			if runID == "run-2" {
 				return model.RunSummary{}, newer
@@ -112,6 +116,9 @@ func TestLoadQueueStateMarksRunsFromNewerRotariUnreadable(t *testing.T) {
 		unreadable := run.RunID == "run-2" || run.RunID == "run-3"
 		if unreadable != (run.Status == "unreadable" && run.Unreadable != "" && len(run.Jobs) == 0) {
 			t.Fatalf("run %s = %#v", run.RunID, run)
+		}
+		if run.Running != (run.RunID == "run-2") {
+			t.Fatalf("unreadable run lost its ownership: %+v", run)
 		}
 	}
 }
@@ -375,9 +382,11 @@ func TestLoadQueueStateFallsBackToRunningSummaryWhenMissing(t *testing.T) {
 	state, err := LoadQueueState(QueueLoader{
 		ProjectName: "demo",
 		Queue:       func() (model.Queue, error) { return model.Queue{}, nil },
-		Lock:        func() (model.LockInfo, error) { return model.LockInfo{RunID: "run-1", StartedAt: "started"}, nil },
-		Runs:        func() ([]string, error) { return []string{"run-1"}, nil },
-		Summary:     func(string) (model.RunSummary, error) { return model.RunSummary{}, assertNotFound{} },
+		Inspection: project.Inspection{Runs: map[string]project.RunInspection{
+			"run-1": {State: project.Running, RunID: "run-1", Info: model.LockInfo{RunID: "run-1", StartedAt: "started"}},
+		}},
+		Runs:    func() ([]string, error) { return []string{"run-1"}, nil },
+		Summary: func(string) (model.RunSummary, error) { return model.RunSummary{}, assertNotFound{} },
 		Jobs: func(runID string, summary model.RunSummary) ([]Job, error) {
 			if summary.Status != "running" || summary.RunID != runID || summary.StartedAt != "started" {
 				t.Fatalf("fallback summary = %#v", summary)
@@ -411,7 +420,6 @@ func TestLoadQueueStateProjectsLifecycleAndClientStatus(t *testing.T) {
 	loaded, err := LoadQueueState(QueueLoader{
 		ProjectName: "demo", Paths: paths,
 		Queue: func() (model.Queue, error) { return model.Queue{}, nil },
-		Lock:  func() (model.LockInfo, error) { return model.LockInfo{}, assertNotFound{} },
 		Runs:  func() ([]string, error) { return []string{runID}, nil },
 		Summary: func(string) (model.RunSummary, error) {
 			return state.LoadRunSummary(filepath.Join(runDir, "summary.json"))
@@ -431,6 +439,7 @@ func TestLoadQueueStateProjectsLifecycleAndClientStatus(t *testing.T) {
 type assertNotFound struct{}
 
 func (assertNotFound) Error() string { return "not found" }
+func (assertNotFound) Unwrap() error { return os.ErrNotExist }
 
 func TestLoadJobsResolvesSummaryOnlyResultsThroughJobstatus(t *testing.T) {
 	runDir := filepath.Join(t.TempDir(), "20261009-120000-12345678")
