@@ -1,7 +1,8 @@
 # Plan: Feedback from an Agent-Driven Experiment Loop
 
 Created: 2026-12-11 (before implementation)
-Status: In progress; see [work-log.md](work-log.md)
+Status: Items 1, 5, and 6 done; items 2 and 3 await a decision; item 4 is
+left to the machine-output stack. See [work-log.md](work-log.md).
 
 ## Problem
 
@@ -81,14 +82,19 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
    - The check is in `projectrun.PlanRun`, so the supervisor's run start,
      `--dry-run`, and both MCP run tools report it. The Python client calls
      the CLI.
-   - The message keeps copy's wording (`… has no jobs matching selection`),
-     says no run was started, and lists the failure causes of the jobs the
-     run would have carried as `--filter-failure-cause` values with counts,
-     in the order failure summaries use (`model.FailureCause`, largest
-     first), so the cause names can be pasted.
+   - The message keeps copy's wording (`SUBJECT has no jobs matching
+     selection`, where SUBJECT is `run RUN` or `queue "PROJECT"`), counts the
+     jobs by result, and lists the failure causes of the finished ones as
+     `--filter-failure-cause` values with counts, largest first, quoted as
+     the "Failures by cause" hints quote them, so the cause names can be
+     pasted. `copy` and `retry --to-project` print the same message through
+     `run.NoMatchingJobsError`. It does not say that no run was started, as
+     first planned: `copy` shares it, and exit status 1 without a "Run
+     started" header already shows it.
    - New contract ID RUN-23, with a conformance test through the binary
-     covering `retry --filter-failure-cause`, its `--dry-run`, and a plain
-     `retry` with nothing to retry.
+     covering `retry --filter-failure-cause` and its `--dry-run`,
+     `run --run-id` with the same filter, `retry --to-project`, `copy`, and a
+     plain `retry` with nothing to retry.
 2. **Items 5 and 6 (guide and docs).** Small guide and documentation
    changes made directly, without a plan of their own; see the work log.
 3. **Items 2 and 3 (not implemented; need a decision).** Record them in
@@ -120,7 +126,8 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
 
 ## Remaining work
 
-- Decisions on items 2 and 3.
+- Decisions on items 2 and 3, and on the two configuration issues found
+  while documenting item 6 (`development/ISSUES.md`).
 - Item 4 lands with the machine-output stack; that stack and this change
   both edit `cmd/rotari/assets/agent_guide.md`, so whichever lands second
   merges by hand.
