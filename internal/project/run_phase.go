@@ -49,8 +49,8 @@ func RunPhaseOf(paths state.ProjectPaths, runID string) (RunPhase, error) {
 // whether the run has a valid summary. A reader of many runs inspects the
 // project once.
 func PhaseFrom(inspection Inspection, runID string, hasSummary bool) RunPhase {
-	if inspection.RunID == runID {
-		switch inspection.State {
+	if run, ok := inspection.run(runID); ok {
+		switch run.State {
 		case Running:
 			return RunPhaseRunning
 		case Interrupted:
