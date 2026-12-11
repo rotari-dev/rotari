@@ -1,5 +1,10 @@
 package model
 
+import (
+	"fmt"
+	"strings"
+)
+
 // SourceRevision is the version-control state of a repository that a run's
 // jobs executed from, recorded when the run starts executing.
 type SourceRevision struct {
@@ -17,6 +22,10 @@ type SourceRevision struct {
 	// Dirty reports, for git, tracked changes not committed to HEAD; the
 	// code that ran then differs from CommitID.
 	Dirty bool `json:"dirty,omitempty"`
+	// Untracked counts, for git, the paths that are neither tracked nor
+	// ignored, an untracked directory as one path, as `git status` lists
+	// them. CommitID does not hold them, so a job may have run one.
+	Untracked int `json:"untracked,omitempty"`
 	// Error says why the revision could not be read; the other fields beyond
 	// Root and VCS are then empty.
 	Error string `json:"error,omitempty"`
@@ -62,10 +71,11 @@ func shortRevision(id string) string {
 }
 
 // FormatSourceRevision describes a revision for display, such as
-// "git 89281f8c3a1b (clean)", "git 89281f8c3a1b (uncommitted changes)", or
+// "git 89281f8c3a1b (clean)", "git 89281f8c3a1b (uncommitted changes)",
+// "git 89281f8c3a1b (uncommitted changes, 2 untracked paths)", or
 // "jj 1a2b3c4d5e6f (change kxqzmwuotpls)". A git revision always says
 // whether the tree was clean, so its absence is never read as unrecorded; a
-// jj commit ID already covers the working copy.
+// jj commit ID already covers the working copy and its untracked files.
 func FormatSourceRevision(revision SourceRevision) string {
 	if revision.Error != "" {
 		return revision.VCS + " unknown (" + revision.Error + ")"
@@ -74,8 +84,17 @@ func FormatSourceRevision(revision SourceRevision) string {
 	if revision.ChangeID != "" {
 		text += " (change " + shortRevision(revision.ChangeID) + ")"
 	}
+	var notes []string
 	if revision.Dirty {
-		text += " (uncommitted changes)"
+		notes = append(notes, "uncommitted changes")
+	}
+	if revision.Untracked == 1 {
+		notes = append(notes, "1 untracked path")
+	} else if revision.Untracked > 1 {
+		notes = append(notes, fmt.Sprintf("%d untracked paths", revision.Untracked))
+	}
+	if len(notes) > 0 {
+		text += " (" + strings.Join(notes, ", ") + ")"
 	} else if revision.VCS == "git" {
 		text += " (clean)"
 	}

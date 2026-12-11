@@ -529,7 +529,8 @@ func firstNonEmpty(values ...string) string {
 // sourceChangeText describes how a repository's code differs between two
 // runs: "changed git 89281f8c3a1b -> 9c0ffee12345 in /repo", "unchanged ...",
 // or "unknown ..." when a side is missing, unreadable, or had uncommitted
-// changes.
+// changes. An unchanged repository is described once unless the sides
+// differ in what they say, such as the untracked paths beside the commit.
 func sourceChangeText(change runlineage.SourceChange) string {
 	side := func(revision *model.SourceRevision) string {
 		if revision == nil {
@@ -537,7 +538,7 @@ func sourceChangeText(change runlineage.SourceChange) string {
 		}
 		return model.FormatSourceRevision(*revision)
 	}
-	if change.Change == runlineage.SourceUnchanged {
+	if change.Change == runlineage.SourceUnchanged && side(change.From) == side(change.To) {
 		return change.Change + " " + side(change.From) + " in " + change.Root
 	}
 	return change.Change + " " + side(change.From) + " -> " + side(change.To) + " in " + change.Root

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,22 +56,45 @@ func gitRepo(t *testing.T) string {
 	return root
 }
 
-// TestReadGit reads HEAD from a subdirectory, and reports tracked changes,
-// but not untracked files, as dirty.
+// TestReadGit reads HEAD from a subdirectory, reports tracked changes as
+// dirty, and counts untracked paths apart from them: an untracked directory
+// as one path, ignored files not at all, and a staged rename as one change,
+// even where status.showUntrackedFiles hides untracked files.
 func TestReadGit(t *testing.T) {
 	root := gitRepo(t)
 	head := run(t, root, "git", "rev-parse", "HEAD")
 	revision, ok := Read(filepath.Join(root, "src"))
-	if !ok || revision.Root != root || revision.VCS != "git" || revision.CommitID != head || revision.Dirty || revision.Error != "" {
+	if !ok || revision.Root != root || revision.VCS != "git" || revision.CommitID != head || revision.Dirty || revision.Untracked != 0 || revision.Error != "" {
 		t.Fatalf("clean Read = %+v, %v; want git HEAD %s at %s", revision, ok, head, root)
 	}
+	run(t, root, "git", "config", "status.showUntrackedFiles", "no")
+	write(t, filepath.Join(root, ".git", "info", "exclude"), "*.log\n")
 	write(t, filepath.Join(root, "notes.txt"), "untracked\n")
-	if revision, _ := Read(root); revision.Dirty {
-		t.Fatalf("an untracked file made the revision dirty: %+v", revision)
+	write(t, filepath.Join(root, "scripts", "a.py"), "print(1)\n")
+	write(t, filepath.Join(root, "scripts", "b.py"), "print(2)\n")
+	write(t, filepath.Join(root, "train.log"), "ignored\n")
+	if revision, _ := Read(root); revision.Dirty || revision.Untracked != 2 {
+		t.Fatalf("untracked Read = %+v; want 2 untracked paths, not dirty", revision)
 	}
 	write(t, filepath.Join(root, "src", "train.py"), "print(2)\n")
-	if revision, _ := Read(root); !revision.Dirty || revision.CommitID != head {
-		t.Fatalf("edited Read = %+v, want dirty at %s", revision, head)
+	if revision, _ := Read(root); !revision.Dirty || revision.Untracked != 2 || revision.CommitID != head {
+		t.Fatalf("edited Read = %+v, want dirty with 2 untracked paths at %s", revision, head)
+	}
+	run(t, root, "git", "commit", "-qam", "edit")
+	head = run(t, root, "git", "rev-parse", "HEAD")
+	run(t, root, "git", "mv", "src/train.py", "src/fit.py")
+	if revision, _ := Read(root); !revision.Dirty || revision.Untracked != 2 || revision.CommitID != head {
+		t.Fatalf("renamed Read = %+v, want dirty with 2 untracked paths at %s", revision, head)
+	}
+}
+
+// TestParseGitStatusSkipsTheRenameSource reads a rename's second field as
+// the path it came from, not as an entry of its own.
+func TestParseGitStatusSkipsTheRenameSource(t *testing.T) {
+	got := parseGitStatus("R  src/fit.py\x00src/train.py\x00 M a.py\x00?? out/\x00")
+	want := []gitStatusEntry{{"R ", "src/fit.py"}, {" M", "a.py"}, {"??", "out/"}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("parseGitStatus() = %q, want %q", got, want)
 	}
 }
 

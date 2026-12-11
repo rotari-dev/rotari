@@ -38,10 +38,11 @@ func gitRepo(t *testing.T, dir, script string) string {
 }
 
 type recordedSource struct {
-	Root     string `json:"root"`
-	VCS      string `json:"vcs"`
-	CommitID string `json:"commit_id"`
-	Dirty    bool   `json:"dirty"`
+	Root      string `json:"root"`
+	VCS       string `json:"vcs"`
+	CommitID  string `json:"commit_id"`
+	Dirty     bool   `json:"dirty"`
+	Untracked int    `json:"untracked"`
 }
 
 func runSources(t *testing.T, e *support.Env, runID string) []recordedSource {
@@ -141,30 +142,50 @@ func TestRunRecordsTheSourceItExecuted(t *testing.T) {
 	}
 }
 
-// TestRunRecordsUncommittedGitChanges edits a tracked file without
-// committing: the run records the commit as dirty, and lineage cannot tell
-// whether the code changed.
+// TestRunRecordsUncommittedGitChanges adds an untracked script, then edits
+// a tracked file without committing. The run records the untracked path
+// apart from tracked changes: lineage still compares the commit as
+// unchanged after the first, and cannot tell after the second.
 func TestRunRecordsUncommittedGitChanges(t *testing.T) {
 	covers(t, "RUN-15")
 	e := support.NewEnv(t)
 	repo := filepath.Join(e.Root, "repo")
 	commit := gitRepo(t, repo, "exit 0\n")
+	short := commit[:12]
 	e.In(repo).MustRotari("add", "-p", "dirty", "--", "sh", "job.sh")
 	e.In(repo).MustRotari("run", "-p", "dirty", "--quiet")
-	older := latestRun(t, e, "dirty")
+	clean := latestRun(t, e, "dirty")
+	if err := os.MkdirAll(filepath.Join(repo, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "scripts", "new.sh"), []byte("exit 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.In(repo).MustRotari("add", "-p", "dirty", "--", "sh", "scripts/new.sh")
+	e.In(repo).MustRotari("run", "-p", "dirty", "--quiet")
+	untracked := latestRun(t, e, "dirty")
+	if sources := runSources(t, e, untracked); len(sources) != 1 || sources[0].CommitID != commit || sources[0].Dirty || sources[0].Untracked != 1 {
+		t.Fatalf("sources with an untracked script = %+v, want %s with 1 untracked path", sources, commit)
+	}
+	if view := e.MustRotari("show", "-r", untracked, "--no-pager").Stdout; !strings.Contains(view, "Source: git "+short+" (1 untracked path) in "+repo) {
+		t.Fatalf("show does not report the untracked path:\n%s", view)
+	}
+	comparison := e.MustRotari("lineage", clean, untracked).Stdout
+	if want := "Source: unchanged git " + short + " (clean) -> git " + short + " (1 untracked path) in " + repo; !strings.Contains(comparison, want) {
+		t.Fatalf("lineage comparison lacks %q:\n%s", want, comparison)
+	}
+
 	if err := os.WriteFile(filepath.Join(repo, "job.sh"), []byte("echo edited\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	e.In(repo).MustRotari("add", "-p", "dirty", "--", "sh", "job.sh")
 	e.In(repo).MustRotari("run", "-p", "dirty", "--quiet")
-	newer := latestRun(t, e, "dirty")
-	sources := runSources(t, e, newer)
-	if len(sources) != 1 || sources[0].CommitID != commit || !sources[0].Dirty {
-		t.Fatalf("sources = %+v, want %s dirty", sources, commit)
+	dirty := latestRun(t, e, "dirty")
+	if sources := runSources(t, e, dirty); len(sources) != 1 || sources[0].CommitID != commit || !sources[0].Dirty || sources[0].Untracked != 1 {
+		t.Fatalf("sources = %+v, want %s dirty with 1 untracked path", sources, commit)
 	}
-	comparison := e.MustRotari("lineage", older, newer).Stdout
-	want := "Source: unknown git " + commit[:12] + " (clean) -> git " + commit[:12] + " (uncommitted changes) in " + repo
-	if !strings.Contains(comparison, want) {
+	comparison = e.MustRotari("lineage", untracked, dirty).Stdout
+	if want := "Source: unknown git " + short + " (1 untracked path) -> git " + short + " (uncommitted changes, 1 untracked path) in " + repo; !strings.Contains(comparison, want) {
 		t.Fatalf("lineage comparison lacks %q:\n%s", want, comparison)
 	}
 }

@@ -240,15 +240,20 @@
   executed. A jj repository, colocated with git or not, is read after
   snapshotting its working copy, which adds one jj operation; the run records
   the working-copy commit ID, which covers edits nobody committed, and its
-  change ID. A git repository records `HEAD` and whether tracked files had
-  uncommitted changes, which views show as `(uncommitted changes)` or
-  `(clean)`. A directory in no repository is not recorded, and a
+  change ID. A git repository records `HEAD`, whether tracked files had
+  uncommitted changes, and the number of untracked paths (neither tracked nor
+  ignored, an untracked directory counted once, whatever
+  `status.showUntrackedFiles` says), which views show as
+  `(uncommitted changes)`, `(N untracked paths)`, both, or `(clean)`. A
+  directory in no repository is not recorded, and a
   failed read records why. Carried jobs add nothing, because they did not run
   in this run. `show` for a run and `lineage RUN` list the sources, `show -j`
   gives the job's own, and `lineage RUN_A RUN_B` compares each repository as
   `changed`, `unchanged`, or `unknown`: a side did not record it or could not
   read it, or a git working tree had uncommitted changes, so the same commit
-  may hold different code. `lineage --json`, the MCP run summary and
+  may hold different code. Untracked paths alone do not make it `unknown`;
+  when the two sides' descriptions differ, both are printed. `lineage
+  --json`, the MCP run summary and
   comparison, and the Web API run carry the same records; MCP names each
   repository by its last path element, as it names a basedir. Reading is
   [`internal/sourcerev`](../internal/sourcerev/sourcerev.go), recording is

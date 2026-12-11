@@ -83,13 +83,49 @@ func readGit(revision *model.SourceRevision) error {
 	if err != nil {
 		return err
 	}
-	status, err := command(revision.Root, "git", "-C", revision.Root, "status", "--porcelain", "--untracked-files=no")
+	// Untracked files are listed in git's normal mode, whatever
+	// status.showUntrackedFiles says, an untracked directory as one path;
+	// listing every file in it could take a large data tree past Timeout
+	// and lose the whole record.
+	status, err := command(revision.Root, "git", "-C", revision.Root, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
 	if err != nil {
 		return err
 	}
 	revision.CommitID = strings.TrimSpace(head)
-	revision.Dirty = strings.TrimSpace(status) != ""
+	for _, entry := range parseGitStatus(status) {
+		if entry.code == "??" {
+			revision.Untracked++
+		} else {
+			revision.Dirty = true
+		}
+	}
 	return nil
+}
+
+// gitStatusEntry is one path of `git status --porcelain=v1 -z`: its
+// two-letter code, such as " M", "A ", "??", or "!!", and the path relative
+// to the repository root, ending in "/" for a directory git lists whole.
+type gitStatusEntry struct {
+	code string
+	path string
+}
+
+func parseGitStatus(output string) []gitStatusEntry {
+	var entries []gitStatusEntry
+	fields := strings.Split(output, "\x00")
+	for index := 0; index < len(fields); index++ {
+		field := fields[index]
+		if len(field) < 4 {
+			continue
+		}
+		entry := gitStatusEntry{code: field[:2], path: field[3:]}
+		entries = append(entries, entry)
+		// A rename or copy is followed by the path it came from.
+		if strings.ContainsAny(entry.code, "RC") {
+			index++
+		}
+	}
+	return entries
 }
 
 func command(dir, name string, args ...string) (string, error) {

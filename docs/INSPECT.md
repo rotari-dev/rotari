@@ -563,21 +563,32 @@ the code changed since the run before (see below).
 
 Before a run starts its jobs, it records the version-control revision of each
 repository its executed jobs run from, in the run's `sources.json`. For git it
-records `HEAD` and whether tracked files had uncommitted changes. For jj,
+records `HEAD`, whether tracked files had uncommitted changes, and how many
+paths were untracked (neither tracked nor ignored; an untracked directory
+counts as one path). For jj,
 colocated with git or not, it first snapshots the working copy (one jj
-operation), so the recorded commit ID covers edits nobody committed; it also
+operation), so the recorded commit ID covers edits nobody committed and new
+files that are not ignored; it also
 records the change ID. A directory outside any repository records nothing.
 
 `show` for a run and `lineage RUN_ID` print one `Source:` line per
 repository, such as `Source: git 89281f8c3a1b (uncommitted changes) in
-/home/me/project`, or `(clean)` when tracked files matched the commit;
+/home/me/project`, `(2 untracked paths)` or
+`(uncommitted changes, 2 untracked paths)` when files outside the commit were
+present, or `(clean)` when there were neither. A job may have run an
+untracked file, such as a new script never added to git, so the commit alone
+does not show the code.
 `show -j` prints the job's. `lineage RUN_A RUN_B` says
 whether each repository's code `changed`, is `unchanged`, or is `unknown`:
 one run did not record it (its jobs there were carried, or the run predates
 source recording), its revision could not be read, or a git working tree had
-uncommitted changes, so the same commit may hold different code. Commit
+uncommitted changes, so the same commit may hold different code. Untracked
+paths alone do not make it `unknown`, because they are mostly outputs and
+data; an `unchanged` repository whose sides differ in them prints both. Commit
 before running, or use jj, to make the comparison exact. The commit ID does
-not cover installed packages or files outside the repository.
+not cover installed packages or files outside the repository, and the record
+is read once, before the first job starts: edits made while the run is going
+reach jobs that start later without being recorded.
 
 ## Check run readiness
 
