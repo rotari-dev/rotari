@@ -78,7 +78,7 @@ func TestNotesAnotherRotariBinary(t *testing.T) {
 		RunID string `json:"run_id"`
 	}
 	for deadline := time.Now().Add(15 * time.Second); shown.RunID == "" || !strings.Contains(e.Rotari("jobs", "p", "--format", "%s").Stdout, "running"); time.Sleep(100 * time.Millisecond) {
-		_ = json.Unmarshal([]byte(e.Rotari("show", "-p", "p", "--json").Stdout), &shown)
+		_ = json.Unmarshal([]byte(e.Rotari("show", "-p", "p", "--run-id", e.LastRunID("p"), "--json").Stdout), &shown)
 		if time.Now().After(deadline) {
 			t.Fatal("the run did not start")
 		}

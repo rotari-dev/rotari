@@ -25,13 +25,14 @@ func showProjectsForBaseDirs(baseDirs []string) int {
 	fmt.Printf("%s\n", cyan("=== PROJECTS ==="))
 
 	type projectInfo struct {
-		baseDir    string
-		name       string
-		queued     int
-		runs       int
-		state      string
-		lastRun    string
-		lastResult string
+		baseDir             string
+		name                string
+		queued              int
+		runs                int
+		state               string
+		lastRun             string
+		lastResult          string
+		active, interrupted int
 	}
 	projects := make([]projectInfo, 0)
 	for _, baseDir := range baseDirs {
@@ -47,7 +48,8 @@ func showProjectsForBaseDirs(baseDirs []string) int {
 		for _, overview := range overviews {
 			lastRun := firstNonEmpty(overview.LastRun.ID, "-")
 			projects = append(projects, projectInfo{baseDir: baseDir, name: overview.Name, queued: overview.Queued, runs: overview.Runs,
-				state: projectStateName(overview.State), lastRun: lastRun, lastResult: lastRunResult(overview)})
+				state: projectStateName(overview.State), lastRun: lastRun, lastResult: lastRunResult(overview),
+				active: len(overview.ActiveRuns), interrupted: len(overview.InterruptedRuns)})
 		}
 	}
 
@@ -57,11 +59,12 @@ func showProjectsForBaseDirs(baseDirs []string) int {
 	}
 	fmt.Printf("\n%s\n", cyan(fmt.Sprintf("Projects: %d", len(projects))))
 	table := textTable{}
-	for _, header := range []string{"BASEDIR", "PROJECT", "QUEUED", "RUNS", "STATE", "LAST RUN", "LAST RESULT"} {
+	for _, header := range []string{"BASEDIR", "PROJECT", "QUEUED", "RUNS", "ACTIVE", "INTERRUPTED", "STATE", "LAST RUN", "LAST RESULT"} {
 		table.columns = append(table.columns, tableColumn{header: header})
 	}
 	for _, project := range projects {
-		table.rows = append(table.rows, []string{project.baseDir, project.name, strconv.Itoa(project.queued), strconv.Itoa(project.runs), project.state, project.lastRun, project.lastResult})
+		table.rows = append(table.rows, []string{project.baseDir, project.name, strconv.Itoa(project.queued), strconv.Itoa(project.runs),
+			strconv.Itoa(project.active), strconv.Itoa(project.interrupted), project.state, project.lastRun, project.lastResult})
 	}
 	table.write(os.Stdout)
 	// Without -b, `show -p` resolves the default state directory, so the
@@ -91,8 +94,10 @@ func showProjectsForBaseDirs(baseDirs []string) int {
 func lastRunResult(overview project.Overview) string {
 	last := overview.LastRun
 	switch {
-	case overview.State == project.Running:
+	case last.Lifecycle == project.RunPhaseRunning:
 		return "running"
+	case last.Lifecycle == project.RunPhaseInterrupted:
+		return "interrupted"
 	case last.Status == "":
 		return "-"
 	case last.Failed == 0:

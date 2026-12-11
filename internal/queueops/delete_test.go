@@ -2,6 +2,7 @@ package queueops
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -62,6 +63,59 @@ func loadDeleteMeta(t *testing.T, paths state.ProjectPaths) model.Meta {
 		t.Fatal(err)
 	}
 	return meta
+}
+
+func TestDeleteSettledRunPreservesConcurrentSiblings(t *testing.T) {
+	for _, history := range []bool{false, true} {
+		t.Run(fmt.Sprint("history=", history), func(t *testing.T) {
+			baseDir, paths, editor, unregistered := deleteFixture(t, "settled", "active", "interrupted")
+			meta := model.Meta{Phase: model.ConcurrentProjectPhase, LastRunID: "interrupted", Runs: map[string]model.RunLifecycle{
+				"active": {Phase: "running"}, "interrupted": {Phase: "running"},
+			}}
+			for _, id := range []string{"active", "interrupted"} {
+				if err := state.SaveContext(state.NewStore(0o755, 0o644), filepath.Join(paths.RunsDir, id), model.RunContext{CWD: t.TempDir()}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
+				t.Fatal(err)
+			}
+			lockPath, err := state.RunLockPath(paths, "active")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.WriteJSON(lockPath, model.LockInfo{PID: os.Getpid(), RunID: "active"}); err != nil {
+				t.Fatal(err)
+			}
+			if history {
+				_, err = editor.DeleteHistory(baseDir, "default", "settled")
+			} else {
+				err = editor.DeleteRun(baseDir, "default", "settled")
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			after := loadDeleteMeta(t, paths)
+			if after.Phase != meta.Phase || after.LastRunID != meta.LastRunID || !reflect.DeepEqual(after.Runs, meta.Runs) ||
+				!reflect.DeepEqual(*unregistered, []string{"settled"}) {
+				t.Fatalf("delete changed sibling state: %+v, unregistered=%v", after, *unregistered)
+			}
+			for _, id := range []string{"active", "interrupted"} {
+				if err := editor.DeleteRun(baseDir, "default", id); err == nil {
+					t.Fatalf("deleted unsettled run %s", id)
+				}
+			}
+			if _, err := editor.DeleteHistory(baseDir, "default", ""); err == nil {
+				t.Fatal("deleted history with unsettled runs")
+			}
+			if _, err := editor.DeleteProject(baseDir, "default"); err == nil {
+				t.Fatal("deleted project with unsettled runs")
+			}
+			if _, err := os.Stat(lockPath); err != nil {
+				t.Fatalf("active sibling lost ownership: %v", err)
+			}
+		})
+	}
 }
 
 func TestDeleteRunMovesLastRunToLatestRemaining(t *testing.T) {

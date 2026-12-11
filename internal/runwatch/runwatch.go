@@ -83,34 +83,35 @@ func (watcher *Watcher) Report(log notificationlog.Log, baseDirs []string, now t
 				errs = append(errs, err)
 				continue
 			}
-			found, err := inspectRun(paths)
+			runs, err := inspectRuns(paths)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("inspect project %s in %s: %w", name, baseDir, err))
-				continue
 			}
-			var event *notification.Event
-			switch {
-			case found.interrupted:
-				interrupted := notification.NewInterruptedRunEvent(name, found.run, now)
-				event = &interrupted
-			case found.remote:
-				key := runKey{baseDir, name, found.run.RunID}
-				active[key] = true
-				if silent, stale := watcher.observe(key, found.beat, now); stale {
-					unresponsive := notification.NewUnresponsiveRunEvent(name, found.run, found.beat.Host, found.beat.At, silent, now)
-					event = &unresponsive
+			for _, found := range runs {
+				var event *notification.Event
+				switch {
+				case found.interrupted:
+					interrupted := notification.NewInterruptedRunEvent(name, found.run, now)
+					event = &interrupted
+				case found.remote:
+					key := runKey{baseDir, name, found.run.RunID}
+					active[key] = true
+					if silent, stale := watcher.observe(key, found.beat, now); stale {
+						unresponsive := notification.NewUnresponsiveRunEvent(name, found.run, found.beat.Host, found.beat.At, silent, now)
+						event = &unresponsive
+					}
 				}
-			}
-			if event == nil {
-				continue
-			}
-			added, err := log.AppendOnce(baseDir, *event)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("record %s run %s: %w", event.RunStatus, event.RunID, err))
-				continue
-			}
-			if added {
-				recorded++
+				if event == nil {
+					continue
+				}
+				added, err := log.AppendOnce(baseDir, *event)
+				if err != nil {
+					errs = append(errs, fmt.Errorf("record %s run %s: %w", event.RunStatus, event.RunID, err))
+					continue
+				}
+				if added {
+					recorded++
+				}
 			}
 		}
 	}
@@ -138,7 +139,7 @@ func (watcher *Watcher) observe(key runKey, beat state.Heartbeat, now time.Time)
 	return silent, silent >= UnresponsiveAfter
 }
 
-// foundRun is what inspectRun found about a project's run.
+// foundRun is what inspectRuns found about one run.
 type foundRun struct {
 	run model.RunSummary
 	// interrupted is a run whose local coordinator is gone.
@@ -149,7 +150,7 @@ type foundRun struct {
 	beat   state.Heartbeat
 }
 
-// inspectRun reports the project's interrupted run, or its active remote run
+// inspectRuns reports the project's interrupted runs and active remote runs
 // with the heartbeat it last wrote, with the run's name and start time when
 // its lock or partial summary recorded them. It inspects the project under
 // the shared state lock, so a run that is starting or finishing is never
@@ -158,50 +159,54 @@ type foundRun struct {
 // meanwhile, has no run. A remote run without a heartbeat, started by a
 // rotari that wrote none, is not reported, since nothing can be told about
 // it; one whose heartbeat cannot be read is an error.
-func inspectRun(paths state.ProjectPaths) (foundRun, error) {
+func inspectRuns(paths state.ProjectPaths) ([]foundRun, error) {
 	release, ok, err := state.TryAcquireStateReadLock(paths.StateLockFile)
 	if errors.Is(err, fs.ErrNotExist) {
 		if _, statErr := os.Stat(paths.ProjectDir); errors.Is(statErr, fs.ErrNotExist) {
-			return foundRun{}, nil
+			return nil, nil
 		}
 	}
 	if err != nil || !ok {
-		return foundRun{}, err
+		return nil, err
 	}
 	defer release()
-	// Inspect removes a stale lock, so read it first.
-	lock, lockErr := state.LoadLock(paths.LockFile)
 	inspection, err := project.Inspect(paths)
 	if err != nil {
-		return foundRun{}, err
+		return nil, err
 	}
-	var found foundRun
-	switch {
-	case inspection.State == project.Interrupted:
-		found.interrupted = true
-	case inspection.State == project.Running && inspection.Lock == state.LockRemote:
-		runDir, err := state.SafeJoin(paths.RunsDir, inspection.RunID)
+	var runs []foundRun
+	var errs []error
+	for _, current := range inspection.OpenRuns() {
+		runDir, err := state.SafeJoin(paths.RunsDir, current.RunID)
 		if err != nil {
-			return foundRun{}, err
+			errs = append(errs, err)
+			continue
 		}
-		beat, ok, err := state.NewStore(state.DirectoryMode(), state.FileMode()).LoadHeartbeat(runDir)
-		if err != nil {
-			return foundRun{}, fmt.Errorf("run %s: %w", inspection.RunID, err)
+		found := foundRun{run: model.RunSummary{
+			RunID: current.RunID, RunName: current.Info.RunName, StartedAt: current.Info.StartedAt,
+		}}
+		switch {
+		case current.State == project.Interrupted:
+			found.interrupted = true
+		case current.State == project.Running && current.Lock == state.LockRemote:
+			beat, ok, err := state.NewStore(state.DirectoryMode(), state.FileMode()).LoadHeartbeat(runDir)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("run %s: %w", current.RunID, err))
+				continue
+			}
+			if !ok {
+				continue
+			}
+			found.remote, found.beat = true, beat
+		default:
+			continue
 		}
-		if !ok {
-			return foundRun{}, nil
+		if current.Info.RunID == "" {
+			if summary, err := state.LoadRunSummaryHead(filepath.Join(runDir, "summary.json")); err == nil {
+				found.run.RunName, found.run.StartedAt = summary.RunName, summary.StartedAt
+			}
 		}
-		found.remote, found.beat = true, beat
-	default:
-		return foundRun{}, nil
+		runs = append(runs, found)
 	}
-	found.run = model.RunSummary{RunID: inspection.RunID}
-	if lockErr == nil && lock.RunID == found.run.RunID {
-		found.run.RunName, found.run.StartedAt = lock.RunName, lock.StartedAt
-	} else if runDir, err := state.SafeJoin(paths.RunsDir, found.run.RunID); err == nil {
-		if summary, err := state.LoadRunSummaryHead(filepath.Join(runDir, "summary.json")); err == nil {
-			found.run.RunName, found.run.StartedAt = summary.RunName, summary.StartedAt
-		}
-	}
-	return found, nil
+	return runs, errors.Join(errs...)
 }

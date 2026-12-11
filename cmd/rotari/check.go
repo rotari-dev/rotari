@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/projectrun"
@@ -75,14 +76,16 @@ func writeProjectCheck(writer io.Writer, projectName string, result projectCheck
 			queued = &result.Queued
 		}
 		return json.NewEncoder(writer).Encode(struct {
-			Project  string `json:"project"`
-			State    string `json:"state"`
-			Runnable bool   `json:"runnable"`
-			Queued   *int   `json:"queued"`
-			Lock     string `json:"lock"`
-			RunID    string `json:"run_id,omitempty"`
-			Revision string `json:"revision"`
-		}{projectName, result.State, result.Runnable, queued, result.Lock, result.RunID, result.Revision})
+			Project         string   `json:"project"`
+			State           string   `json:"state"`
+			Runnable        bool     `json:"runnable"`
+			Queued          *int     `json:"queued"`
+			Lock            string   `json:"lock"`
+			RunID           string   `json:"run_id,omitempty"`
+			Revision        string   `json:"revision"`
+			ActiveRuns      []string `json:"active_runs"`
+			InterruptedRuns []string `json:"interrupted_runs"`
+		}{projectName, result.State, result.Runnable, queued, result.Lock, result.RunID, result.Revision, result.ActiveRuns, result.InterruptedRuns})
 	}
 
 	fmt.Fprintf(writer, "project=%s state=%s runnable=%t queued=", projectName, result.State, result.Runnable)
@@ -94,6 +97,12 @@ func writeProjectCheck(writer io.Writer, projectName string, result projectCheck
 	fmt.Fprintf(writer, " lock=%s", result.Lock)
 	if result.RunID != "" {
 		fmt.Fprintf(writer, " run_id=%s", result.RunID)
+	}
+	if len(result.ActiveRuns) > 0 {
+		fmt.Fprintf(writer, " active_runs=%s", strings.Join(result.ActiveRuns, ","))
+	}
+	if len(result.InterruptedRuns) > 0 {
+		fmt.Fprintf(writer, " interrupted_runs=%s", strings.Join(result.InterruptedRuns, ","))
 	}
 	fmt.Fprintf(writer, " revision=%s", result.Revision)
 	_, err := fmt.Fprintln(writer)

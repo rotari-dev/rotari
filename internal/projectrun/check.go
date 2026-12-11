@@ -10,12 +10,14 @@ import (
 
 // Check is what `rotari check` reports about a project.
 type Check struct {
-	// State is ready, empty, running, locked (running on another host or in
-	// another PID namespace), or interrupted.
+	// State is ready or empty for concurrent projects. Legacy projects can
+	// also be running, locked (remote ownership), or interrupted.
 	State    string
 	Runnable bool
-	// RunID is the active or interrupted run, if any.
-	RunID string
+	// RunID is populated only when exactly one active or interrupted run exists.
+	RunID           string
+	ActiveRuns      []string
+	InterruptedRuns []string
 	// Queued counts the queued jobs when QueuedKnown is set: the queue of an
 	// active or interrupted project may be unreadable.
 	Queued      int
@@ -43,8 +45,22 @@ func (runner Runner) Check(paths state.ProjectPaths, deep func(model.Queue) erro
 	if err != nil {
 		return Check{}, err
 	}
-	result := Check{Lock: string(inspection.Lock), RunID: inspection.RunID, Revision: revision}
-	switch inspection.State {
+	result := Check{
+		Lock: string(inspection.Lock), RunID: inspection.RunID, Revision: revision,
+		ActiveRuns: []string{}, InterruptedRuns: []string{},
+	}
+	for _, current := range inspection.OpenRuns() {
+		if current.State == project.Running {
+			result.ActiveRuns = append(result.ActiveRuns, current.RunID)
+		} else {
+			result.InterruptedRuns = append(result.InterruptedRuns, current.RunID)
+		}
+	}
+	blocking := inspection.State
+	if inspection.Runs != nil {
+		blocking = project.Idle
+	}
+	switch blocking {
 	case project.Running:
 		if inspection.Lock == state.LockRemote {
 			result.State = "locked"

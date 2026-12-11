@@ -29,7 +29,6 @@ import (
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
-	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -365,6 +364,21 @@ func cmdShow(args []string) int {
 			printErrorf("failed to check project state: %v", err)
 			return 1
 		}
+		open := inspection.OpenRuns()
+		if inspection.Runs != nil && len(open) > 0 {
+			singleRunView := *showLogs || *showFailedLogs || *followLogs || *reportOutput || *artifactsOutput || *jobIDOption != ""
+			if !singleRunView {
+				return showOpenRuns(paths, open, showJobFilter{selection: resultSelection, scope: scope, filter: filter}, *wide, *jsonOutput)
+			}
+			if len(open) > 1 {
+				candidates := make([]resolve.Job, 0, len(open))
+				for _, current := range open {
+					candidates = append(candidates, resolve.Job{Run: resolve.Run{BaseDir: baseDir, ProjectName: queueName, RunID: current.RunID}})
+				}
+				printError(resolve.AmbiguousError("run-specific view", candidates))
+				return 1
+			}
+		}
 		if projectState == project.Running {
 			selectedRunID = stateRunID
 		} else if projectState == project.Interrupted {
@@ -465,12 +479,12 @@ func cmdShow(args []string) int {
 		if *jsonOutput {
 			return showRunJobJSON(paths, runID, *jobIDOption, attemptID, resultSelection)
 		}
-		running, err := isRunning(paths)
+		phase, err := project.RunPhaseOf(paths, runID)
 		if err != nil {
 			printErrorf("failed to check queue state: %v", err)
 			return 1
 		}
-		if !*noLogs && shouldFollowLogs(*followLogs, running, isTerminal(os.Stdout)) {
+		if !*noLogs && shouldFollowLogs(*followLogs, phase == project.RunPhaseRunning, isTerminal(os.Stdout)) {
 			stream := *streamOption
 			if stream == "both" {
 				stream = "stdout"
@@ -616,8 +630,21 @@ func scopedJobIDs(commands []model.QueuedCommand, scope model.CommandSelector, f
 // A non-empty selection keeps only the summary results and failure groups of
 // the jobs it selects; the command snapshot stays whole.
 func showRunJSON(paths state.ProjectPaths, runID, selection string) int {
+	result, err := loadRunShowJSON(paths, runID, selection)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	return printMachineJSON(result)
+}
+
+func loadRunShowJSON(paths state.ProjectPaths, runID, selection string) (showJSON, error) {
 	result := showJSON{SchemaVersion: machineSchemaVersion, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, RunDir: filepath.Join(paths.RunsDir, runID)}
-	result.Lifecycle, _ = runview.RunLifecycleLabel(paths, runID)
+	var err error
+	result.Lifecycle, err = runview.RunLifecycleLabel(paths, runID)
+	if err != nil {
+		return result, fmt.Errorf("failed to determine run lifecycle: %w", err)
+	}
 	result.State = machineState(result.Lifecycle)
 	if result.Lifecycle == "running" {
 		result.HeartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
@@ -629,8 +656,7 @@ func showRunJSON(paths state.ProjectPaths, runID, selection string) int {
 	result.Client = &clientStatus
 	files, err := state.LoadRunSnapshot(result.RunDir)
 	if err != nil {
-		printErrorf("failed to read run: %v", err)
-		return 1
+		return result, fmt.Errorf("failed to read run: %w", err)
 	}
 	var selected map[string]bool
 	if summary, err := files.Summary, files.SummaryErr; err == nil {
@@ -640,8 +666,7 @@ func showRunJSON(paths state.ProjectPaths, runID, selection string) int {
 			for _, jobResult := range summary.Results {
 				keep, err := selectsShownJob(paths, runID, jobResult.ID, jobResult, true, selection, jobfilter.Filter{})
 				if err != nil {
-					printErrorf("failed to select jobs: %v", err)
-					return 1
+					return result, fmt.Errorf("failed to select jobs: %w", err)
 				}
 				if keep {
 					kept = append(kept, jobResult)
@@ -652,41 +677,69 @@ func showRunJSON(paths state.ProjectPaths, runID, selection string) int {
 		}
 		result.Summary = &summary
 	} else if !os.IsNotExist(err) {
-		printErrorf("failed to read summary: %v", err)
-		return 1
+		return result, fmt.Errorf("failed to read summary: %w", err)
 	}
 	commands, err := files.Queue()
 	if err != nil {
-		printErrorf("failed to read commands: %v", err)
-		return 1
+		return result, fmt.Errorf("failed to read commands: %w", err)
 	}
 	result.Commands = commands
 	result.Jobs, err = resolveRunJSONJobs(result.RunDir, model.QueueToJobs(commands.Commands), model.QueueOriginsByJobID(commands), files, "")
 	if err != nil {
-		printErrorf("failed to read job states: %v", err)
-		return 1
+		return result, fmt.Errorf("failed to read job states: %w", err)
 	}
 	if result.Jobs, err = filterRunJSONJobs(paths, runID, result.Jobs, selection); err != nil {
-		printErrorf("failed to select jobs: %v", err)
-		return 1
+		return result, fmt.Errorf("failed to select jobs: %w", err)
 	}
 	nextQueue, err := nextQueueForRun(paths, runID)
 	if err != nil {
-		printErrorf("failed to load next queue: %v", err)
-		return 1
+		return result, fmt.Errorf("failed to load next queue: %w", err)
 	}
 	result.NextQueue = nextQueue
 	failures, err := runFailureGroups(paths, runID, selected)
 	if err != nil {
-		printErrorf("failed to group failures: %v", err)
-		return 1
+		return result, fmt.Errorf("failed to group failures: %w", err)
 	}
 	result.Failures = failures
-	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
-		printErrorf("failed to write JSON: %v", err)
+	return result, nil
+}
+
+func showOpenRuns(paths state.ProjectPaths, open []project.RunInspection, filter showJobFilter, wide, jsonOutput bool) int {
+	queue, err := state.LoadQueue(paths.QueueFile)
+	if err != nil {
+		printErrorf("failed to load next queue: %v", err)
 		return 1
 	}
-	return 0
+	if jsonOutput {
+		result := struct {
+			SchemaVersion int         `json:"schema_version"`
+			BaseDir       string      `json:"base_dir"`
+			Project       string      `json:"project_name"`
+			Runs          []showJSON  `json:"runs"`
+			NextQueue     model.Queue `json:"next_queue"`
+		}{SchemaVersion: machineSchemaVersion, BaseDir: paths.BaseDir, Project: paths.ProjectName, Runs: []showJSON{}, NextQueue: queue}
+		for _, current := range open {
+			run, err := loadRunShowJSON(paths, current.RunID, filter.selection)
+			if err != nil {
+				printErrorf("run %s: %v", current.RunID, err)
+				return 1
+			}
+			run.NextQueue = nil
+			result.Runs = append(result.Runs, run)
+		}
+		return printMachineJSON(result)
+	}
+	for _, current := range open {
+		if current.State == project.Interrupted {
+			printInterruptedRunNotice(paths, current.RunID)
+		}
+		if code := showRun(paths, current.RunID, filter, wide); code != 0 {
+			return code
+		}
+		fmt.Println()
+	}
+	fmt.Println("=== Next queue ===")
+	return showQueue(paths, queue, model.CommandSelector{}, jobfilter.Filter{}, wide)
 }
 
 func nextQueueForRun(paths state.ProjectPaths, runID string) (*model.Queue, error) {
@@ -694,7 +747,7 @@ func nextQueueForRun(paths state.ProjectPaths, runID string) (*model.Queue, erro
 	if err != nil {
 		return nil, err
 	}
-	if inspection.State == project.Idle || inspection.RunID != runID {
+	if current, ok := inspection.Run(runID); !ok || current.State == project.Idle {
 		return nil, nil
 	}
 	queue, err := state.LoadQueue(paths.QueueFile)
@@ -860,14 +913,19 @@ func writeShowTargetHeaderWithMode(writer io.Writer, paths state.ProjectPaths, m
 	if inspection, err := project.Inspect(paths); err == nil {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Project state:"), projectStateName(inspection.State))
 	}
-	if pid, running := serverinternal.Running(paths.ProjectDir); running && pid > 0 {
-		fmt.Fprintf(writer, "%s running (pid=%d)\n", cyan("Runner server:"), pid)
-	} else if running {
-		// A supervisor has no PID record just after it starts and once its
-		// run's jobs have ended (COORD-7).
-		fmt.Fprintf(writer, "%s starting or finishing\n", cyan("Runner server:"))
-	} else {
+	supervisors, err := projectSupervisors(paths)
+	if err != nil {
+		fmt.Fprintf(writer, "%s unreadable (%v)\n", cyan("Runner server:"), err)
+	} else if len(supervisors) == 0 {
 		fmt.Fprintf(writer, "%s stopped\n", cyan("Runner server:"))
+	} else {
+		for _, supervisor := range supervisors {
+			if supervisor.pid > 0 {
+				fmt.Fprintf(writer, "%s running (pid=%d instance=%s)\n", cyan("Runner server:"), supervisor.pid, supervisor.instanceID)
+			} else {
+				fmt.Fprintf(writer, "%s starting or finishing\n", cyan("Runner server:"))
+			}
+		}
 	}
 	fmt.Fprintf(writer, "%s %d\n", cyan("Runs:"), project.CountRuns(paths))
 	if cwd, err := os.Getwd(); err == nil {
@@ -906,7 +964,7 @@ func showViewLabel(mode string) string {
 
 func printInterruptedRunNotice(paths state.ProjectPaths, runID string) {
 	fmt.Printf("%s\n", yellow(fmt.Sprintf("Run %s appears to have been interrupted.", runID)))
-	fmt.Printf("Recover the queue before modifying or running it:\n  rotari unlock %s --run-id %s\n\n",
+	fmt.Printf("Recover this run before reusing its results:\n  rotari unlock %s --run-id %s\n\n",
 		hintLocation(paths), executor.ShellQuote(runID))
 }
 
@@ -918,6 +976,11 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
 		printErrorf(runNotFoundMessage, runID)
+		return 1
+	}
+	inspection, err := project.Inspect(paths)
+	if err != nil {
+		printErrorf("failed to determine run lifecycle: %v", err)
 		return 1
 	}
 	files, err := state.LoadRunSnapshot(runDir)
@@ -939,10 +1002,11 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		return 1
 	}
 
+	phase := project.PhaseFrom(inspection, runID, summaryOK)
 	if summary.RunName == "" {
 		// An active run has no summary yet; its lock records the name.
-		if lock, err := state.LoadLock(paths.LockFile); err == nil && lock.RunID == runID {
-			summary.RunName = lock.RunName
+		if run, ok := inspection.Run(runID); ok {
+			summary.RunName = run.Info.RunName
 		}
 	}
 	writeShowTargetHeaderWithMode(os.Stdout, paths, "run")
@@ -951,12 +1015,8 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		fmt.Printf("%s %s\n", cyan("Run name:"), summary.RunName)
 	}
 	fmt.Printf("%s %s\n", cyan("Directory:"), runDir)
-	lifecycle, lifecycleErr := runview.RunLifecycleLabel(paths, runID)
-	if lifecycleErr != nil {
-		printErrorf("failed to determine run lifecycle: %v", lifecycleErr)
-		return 1
-	}
-	clientStatus, clientErr := runview.ClientStatus(paths, runID)
+	lifecycle := runview.LifecycleLabel(phase, summary)
+	clientStatus, clientErr := runview.ClientStatusIn(paths, runID, phase)
 	if clientErr != nil {
 		clientStatus = model.RunClientStatus{State: "unknown"}
 	}
@@ -1583,6 +1643,7 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 		printErrorf(jobNotFoundMessage, jobID, runID)
 		return 1
 	}
+	phase, phaseErr := project.RunPhaseOf(paths, runID)
 	files, err := state.LoadRunSnapshot(runDir)
 	if err != nil {
 		printErrorf("failed to read run: %v", err)
@@ -1613,12 +1674,12 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	}
 	writeShowTargetHeaderWithMode(writer, paths, "run job")
 	fmt.Fprintf(writer, "%s %s\n%s %s\n", cyan("Run:"), runID, cyan("Job:"), jobID)
-	lifecycle, lifecycleErr := runview.RunLifecycleLabel(paths, runID)
-	if lifecycleErr != nil {
-		lifecycle = "unknown"
+	lifecycle := "unknown"
+	if phaseErr == nil && (phase != project.RunPhaseFinished || files.SummaryErr == nil) {
+		lifecycle = runview.LifecycleLabel(phase, files.Summary)
 	}
-	clientStatus, clientErr := runview.ClientStatus(paths, runID)
-	if clientErr != nil {
+	clientStatus, clientErr := runview.ClientStatusIn(paths, runID, phase)
+	if phaseErr != nil || clientErr != nil {
 		clientStatus = model.RunClientStatus{State: "unknown"}
 	}
 	fmt.Fprintf(writer, "%s %s\n%s %s\n", cyan("Lifecycle:"), runLifecycleText(paths, runID, lifecycle), cyan("Client:"), colorClientStatus(runview.ClientStatusLabel(clientStatus)))

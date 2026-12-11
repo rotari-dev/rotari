@@ -198,13 +198,11 @@ chain is checked across `show`, `jobs`, reports, and the Web API by
 - **COORD-7** A synchronous `run`, `retry`, or `wait` returns once the run is
   finalized and its run lock removed, which can be before the run's
   supervisor has released its lease and exited. The supervisor removes its
-  PID record (`server.pid`) when its jobs have ended, before the run lock;
-  a supervisor started while the lease is held without a PID record waits up
-  to ten seconds for it, so a `run` or `retry` started as soon as the
-  previous one returned is not refused as starting or running. A held lease
-  with a PID record, a live supervisor, is still refused at once, and
-  `running.lock` remains what keeps a second run from starting. The wait is
-  `Acquire` and the removal `Withdraw` in
+  PID record (`server.pid`) when its jobs have ended, before the run lock.
+  A new run uses a distinct lease in `supervisors/<instance-id>` and does
+  not wait for a sibling's lease, including while that sibling finishes.
+  Within the same lease directory, `Acquire` still waits briefly for a
+  starting/finishing owner and refuses a live owner. The removal is `Withdraw` in
   [`internal/server/lease.go`](../internal/server/lease.go), called through
   `projectrun.Runner.ExecutionEnded`, with unit
   coverage in
@@ -249,11 +247,12 @@ Design and implementation notes:
   advisory `flock` semantics from the shared filesystem. See
   [`internal/state/lock.go`](../internal/state/lock.go) and
   [`internal/state/lock_test.go`](../internal/state/lock_test.go).
-- The state lock serializes queue mutations and `running.lock` prevents a
-  second runner from starting the same project. See
+- The state lock serializes queue consumption and shared metadata mutations.
+  `run-locks/<run-id>` prevents conflicting ownership of one run, not
+  independent starts in the same project. See
   `AcquireStateLock` and `AcquireRunLock` in
   [`internal/state/lock.go`](../internal/state/lock.go), and
-  `TestBeginRejectsActiveRun` in
+  `TestConcurrentRunsFinishIndependently` in
   [`internal/projectrun/lifecycle_test.go`](../internal/projectrun/lifecycle_test.go).
 - Project locks are scoped to project directories, so different projects largely
   isolate queue and run state. Server, registry, and filesystem state remain
@@ -279,11 +278,11 @@ Design and implementation notes:
   use it. `executor.LocalElsewhere` refuses a job that the run's `context.json`
   host or the job's own `job.json` places elsewhere (COORD-1), and
   `runnerHostMismatch` in `internal/jobcontrol` compares the host with
-  `running.lock` (COORD-2), before any signal.
+  the selected run's ownership lock (COORD-2), before any signal.
 - `schedulerCommandHint` turns missing scheduler binaries into explicit errors
   and preserves scheduler stdout/stderr, including explanations for rejected
   operations on queued jobs (COORD-4).
-- Finalization rechecks that `running.lock` belongs to the finishing run while
+- Finalization rechecks that the selected run's lock belongs to it while
   holding the state lock. New locks are written to a temporary file and
   published without replacing an existing lock, preventing partial JSON.
 - State and registry trees use centralized permission helpers (COORD-5);
@@ -291,7 +290,7 @@ Design and implementation notes:
 
 COORD-1 to COORD-5 are checked through the binary by
 [`conformance/04-coordination/private_state_test.go`](../conformance/04-coordination/private_state_test.go),
-which rewrites the host recorded in `context.json` and `running.lock` to
+which rewrites the host recorded in `context.json` and the run lock to
 stand for another host, and COORD-1's namespace case by
 [`conformance/04-coordination/pid_namespace_test.go`](../conformance/04-coordination/pid_namespace_test.go),
 which runs rotari in a new PID namespace with `unshare` and skips where that
@@ -299,53 +298,58 @@ is not permitted.
 
 ## Concurrency and safety
 
-A project is in one of three states, derived from `running.lock` and
-`meta.json` only, never from job-level files such as a job's own
-`status.json` (see "Job execution durability" above):
+Current metadata uses phase `concurrent` as a format discriminator, with
+`runs` keyed by run ID for unsettled and temporarily finalized entries.
+Each run's lifecycle comes from that entry and `run-locks/<run-id>`, never
+from job-level outcomes. State version remains 3. Older writers reject the
+unknown project phase. An idle legacy project migrates under `state.lock`;
+a live/interrupted legacy project must settle before migration and still
+uses the original project-wide `running.lock` restrictions.
 
-| State | `running.lock` | `meta.json` phase | `run`/`retry`/`delete` | `add`/`copy`/`change`/`remove`/`import` | `reset` |
-| --- | --- | --- | --- | --- | --- |
-| `Idle` | absent, or present but stale (auto-removed) | `collecting`/`finished` | allowed | allowed | allowed |
-| `Running` | present; owning coordinator PID is alive, or it runs on another host or in another PID namespace | `running`/`cancelling` | rejected: "is running; ... is not allowed" | allowed, except `copy` of the running run | allowed; clears only the next queue |
-| `Interrupted` | absent, or present but the coordinator PID is dead | `running`/`cancelling` with `last_run_id` set | rejected: "has interrupted run ...", naming how to inspect and recover it | allowed, except `copy` of the interrupted run | allowed; clears only the next queue |
+| Selected run | Ownership | Reuse as a source | New unrelated run |
+| --- | --- | --- | --- |
+| Active | live/local or unverifiable remote owner | rejected | allowed |
+| Interrupted | running/cancelling metadata without an active owner | recovery required | allowed, with warning |
+| Settled | no active/interrupted ownership | allowed | allowed |
 
-- **SAFE-1** `check` and `show` report a project's state as the table says;
-  `check` names an idle project `ready` or `empty` (with or without queued
-  jobs), a running one `running`, or `locked` when its lock comes from
-  another host or PID namespace (COORD-3), and an interrupted one `interrupted`.
-  A run whose coordinator is gone, for example killed with SIGKILL, leaves
-  the project interrupted, never idle; a dead local lock is removed, and the
-  metadata alone then marks the run.
-- **SAFE-2** While a project is running, `run`, `retry`, and `delete`
-  (including `delete --project`) are
-  rejected and change nothing, so no second run or in-run retry starts.
-  Queue edits, including `reset`, still apply only to the next run. Other
-  projects are unaffected. The `retry` rejection also names the
-  `retry --to-project NEW_PROJECT` command that reruns in another project
-  (RUN-19); a project named by `--to-project` is the one that must be idle.
-- **SAFE-3** While a project is interrupted, `run` and `delete` (including
-  `delete --project`) fail with a
-  message that names the interrupted run, the `show` and `unlock`
-  commands to inspect and recover it, and the `retry --run-id` command that
-  reruns its failed and unfinished jobs afterwards.
+- **SAFE-1** `check` reports queue readiness (`ready` or `empty`) separately
+  from `active_runs` and `interrupted_runs`; `show` reports each run's
+  lifecycle. A killed coordinator leaves only its run interrupted.
+  Removing a stale local lock does not settle it. Legacy projects retain
+  `running`, `locked`, and `interrupted` readiness states until migration.
+- **SAFE-2** Active runs do not block unrelated `run` or `retry` starts.
+  Reusing an active run as a saved source remains forbidden. Deleting a
+  settled historical run is allowed beside active siblings, but deletion
+  containing an active/interrupted run, including whole-project deletion,
+  is rejected. Queue edits and `reset` affect only the next queue.
+- **SAFE-3** An interrupted run may remain unresolved while other work
+  starts. CLI starts warn on stderr at acceptance, even with `--quiet`,
+  naming unresolved runs and possibly surviving jobs. Structured acceptance
+  and MCP start output carry `interrupted_runs`; Python retains CLI warnings
+  in the returned run's `stderr`. Nothing marks the interrupted run ended.
+  Reusing it via run/retry, copy, or export requires recovery; deleting it
+  remains forbidden. Errors name the run and recovery guidance.
 - **SAFE-4** `unlock` recovers an interrupted run: it leaves the queue as it
-  is and returns the project to idle. A complete trustworthy summary repairs
-  finalization under SAFE-15; otherwise recovery returns to collecting and
+  is and settles only the target's management state. Sibling runs and
+  latest-started metadata are preserved. A complete trustworthy summary repairs
+  finalization under SAFE-15; otherwise recovery releases the target and
   names the `retry --run-id` command that reruns the failed/unfinished jobs,
   since the run took them from the queue when it started (CORE-3, RUN-12).
   `rotari unlock`, the MCP
   unlock tools, and the Web UI's Recover dialog (`/api/unlock`) share
   `project.Unlock` in
   [internal/project/unlock.go](../internal/project/unlock.go), covered by
-  `TestUnlockByProjectState`. A `--run-id` must name that run. It
+  `TestUnlockByProjectState`. A `--run-id` selects that run; without one,
+  multiple open runs are ambiguous and their IDs are reported. It
   refuses a run whose durable coordinator identity is verified alive,
   including without a lock and even with an override. Unknown ownership
   requires explicit `--assume-stopped` (SAFE-13), including remote and legacy
   records; a lock's PID alone is not positive-live identity evidence.
   Ownership is assessed afresh under the state lock for every apply.
   Execution assessment runs outside the state lock; apply reacquires it and
-  rejects a changed queue, metadata, coordinator, or execution-evidence
-  revision, requiring a fresh preview.
+  rejects changed target lifecycle, ownership, coordinator or execution
+  evidence, requiring a fresh preview. Unrelated queue and sibling changes
+  do not invalidate the target recovery fingerprint.
   Successful recovery records authorization evidence in the existing run
   context without changing coordinator identity, queue or recorded results.
   Without `--run-id`, `unlock` of an idle project with no lock, or a project
@@ -494,7 +498,7 @@ A project is in one of three states, derived from `running.lock` and
 - **SAFE-8** While a project is running or interrupted, `add`, `copy`,
   `change`, `remove`, `import`, and `reset` edit the queue for the next run,
   since the run took its own jobs when it started (CORE-3). They leave the
-  project's `meta.json` phase, which belongs to the run, unchanged. `copy`
+  project's concurrent-format marker and every run lifecycle unchanged. `copy`
   rejects the running run, whose results are not final, and the interrupted
   run until `unlock`. Implemented by `project.EditQueueGuarded` in
   [internal/project/edit.go](../internal/project/edit.go) and

@@ -15,13 +15,15 @@ that has started:
 
 - While the project is `idle`, the queue is the current work target and the
   default place to add or edit jobs.
-- While a project is `running`, the run is the primary user-facing target, and
+- While runs are active, the project view shows those runs, and
   `add`, `copy`, `change`, `remove`, `import`, and `reset` prepare the next
   run in the queue. `reset` clears only that queue; it does not affect the
-  active run.
-- While a project is `interrupted`, the run remains the primary recovery
-  target, and the queue can still be edited or reset independently. After
-  previewing `unlock --dry-run`, recover only after confirming unknown work
+  active runs. Another ordinary `run` starts the queued batch immediately
+  alongside them; no permission option is needed.
+- An interrupted run remains a recovery target, but does not prevent
+  unrelated runs from starting. Starting one warns about possibly surviving
+  jobs without marking the interrupted run ended. Before reusing its results,
+  preview `unlock --dry-run` and recover only after confirming unknown work
   stopped; verified active execution blocks recovery. Unknown evidence needs
   explicit `--assume-stopped`. Failed and unfinished jobs are rerun from the
   run with `rotari retry --run-id RUN_ID`.
@@ -29,8 +31,9 @@ that has started:
 ```text
 <basedir>/projects/<project>/
 ├── queue.json                 # current queue
-├── meta.json                  # latest project phase and run metadata
-├── running.lock               # while a run is active: run ID, PID, host, and PID namespace
+├── meta.json                  # latest-started pointer and unsettled run lifecycles
+├── run-locks/<run-id>          # each run's PID, host, and PID namespace
+├── supervisors/<instance-id>/  # each supervisor's lease and PID record
 └── runs/
     └── <run-id>/              # immutable run history
         ├── commands.json      # command snapshot
@@ -86,11 +89,42 @@ changing the internal log mode. If `--error` is omitted, stderr follows the
 `--output` destinations too. Missing parent directories are created on the
 execution host before the command starts; `--open-mode truncate` truncates
 destinations once, while append is the default.
-After it finishes, the queue is emptied, while the run can be inspected or used
+The queue was emptied at start; finishing never clears newly queued jobs.
+The run can then be inspected or used
 with selections such as `rotari retry`. The next `add` starts a new batch while
 keeping the previous run history. Use `delete` to remove saved run logs
 explicitly. Use `run --async` when an experiment should continue after the
 terminal returns.
+
+### Concurrent runs in one project
+
+```sh
+rotari add -p sweep -- python long_experiment.py
+rotari run -p sweep --async
+rotari add -p sweep -- python extra_experiment.py
+rotari run -p sweep --async
+rotari show -p sweep
+rotari wait sweep
+```
+
+The second run does not change the first run's jobs. Adding jobs to an
+already-started run is not supported. There is still one shared next queue:
+two agents preparing it do not get separate drafts. Competing starts consume
+the queued batch only once; a later ordinary start finds an empty queue.
+
+Each run has its own limits: two runs with local concurrency 8 can execute
+16 jobs together. Rotari does not isolate shared scripts, working directories,
+data, or output paths. Give independent experiments distinct output locations.
+
+`wait sweep` snapshots the active runs at invocation and excludes later
+starts. Ctrl-C cancels only that selected set. Use `wait --run-id RUN_ID`
+to follow just one run. Likewise, use `cancel RUN_ID` or
+`resubmit RUN_ID JOB_ID --cancel` when repeated job IDs would be ambiguous.
+`--yes` does not broaden selection.
+
+`check sweep` reports queue readiness separately from active/interrupted IDs.
+The latest run means latest started, not the last one to finish; default
+saved-result sources use the newest-started settled run.
 
 ### Reusing results across runs
 
@@ -158,12 +192,14 @@ The `run-id` identifies a run and provides its project location. An
 alone.
 
 A run ID begins with the UTC second the run started, as in
-`20261112-030405-1a2b3c4d`. The latest run of a project, which commands use
-when you give no run, is the one the project last started. When that run
+`20261112-030405-1a2b3c4d`. The latest-started run of a project is the one the
+project last started, not the last one to finish. When that run
 has been deleted, it is the run that started last; runs begun in the same
 second are ordered by when they actually started. `latest` is the newest
-such run that has finished. The commands and the Web UI use this one order,
-whatever the runs' names or file times.
+such settled run. Default reusable sources for `copy`, `export`, and filtered
+`run` / `retry` skip active and interrupted runs, while project `show` and
+`wait` consider all active runs. The commands and the Web UI use the same
+start order, whatever the runs' names or file times.
 
 `show` accepts a `RUN_ID`, `ATTEMPT_ID`,
 `JOB_ID`, or job name as its optional positional argument. The associated run,
@@ -174,7 +210,7 @@ them.
 | --- | --- | --- |
 | `show RUN_ID` | `run-id`, `basedir`, and `project` | `--basedir/-b`, `--project-name/-p` |
 | `show ATTEMPT_ID` | `attempt-id`, `job-id`, `run-id`, `basedir`, and `project` | `--basedir/-b`, `--project-name/-p`, `--run-id/-r` |
-| `show JOB_ID` / `show JOB_NAME` | matching job in the relevant latest run or queue | `--job-id/-j`, `--job-name` |
+| `show JOB_ID` / `show JOB_NAME` | unambiguous matching job, with queue priority over run candidates | `--job-id/-j`, `--job-name` |
 
 When a selector matches more than one project, run, or job, `show` reports an
 ambiguous-selector error instead of choosing silently. Use explicit options to

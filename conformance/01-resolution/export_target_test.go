@@ -46,11 +46,11 @@ func TestUnlockDerivesInterruptedRun(t *testing.T) {
 		removeLock := removeLock
 		t.Run(map[bool]string{false: "lock", true: "metadata"}[removeLock], func(t *testing.T) {
 			e := support.NewEnv(t)
-			e.StartRun("unlock", 1, false)
+			run := e.StartRun("unlock", 1, false)
 			support.WaitUntil(t, 15*time.Second, func() (bool, string) {
 				return support.JobProcesses(t, e.Root, "") == 1, "the job did not start"
 			})
-			lockPath := filepath.Join(e.Base, "projects", "unlock", "running.lock")
+			lockPath := filepath.Join(e.Base, "projects", "unlock", "run-locks", run.RunID)
 			lock, err := os.ReadFile(lockPath)
 			if err != nil {
 				t.Fatal(err)
@@ -216,7 +216,7 @@ func TestWaitWithoutSelectorWarnsAboutInterruptedRuns(t *testing.T) {
 	// still writes into it. Cleanups run last in, first out, so this runs
 	// before the environment's directory is removed.
 	t.Cleanup(func() { e.JobExitStatus("broken", jobID) })
-	runID := strings.TrimSpace(e.MustRotari("show", "-p", "broken", "--json").Stdout)
+	runID := strings.TrimSpace(e.MustRotari("show", "-p", "broken", "--run-id", e.LastRunID("broken"), "--json").Stdout)
 	var shown struct {
 		RunID string `json:"run_id"`
 	}

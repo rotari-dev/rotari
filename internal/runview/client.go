@@ -72,7 +72,7 @@ func activeClientStatus(paths state.ProjectPaths, runID string, status model.Run
 		status.State = model.RunClientAttached
 		return status, nil
 	}
-	lockState, lock, err := project.InspectRunLock(paths)
+	lockState, lock, err := project.InspectRunLockFor(paths, runID)
 	if err != nil {
 		return model.RunClientStatus{}, err
 	}

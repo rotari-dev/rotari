@@ -64,7 +64,7 @@ generate a config file template
 
 ### `rotari check`
 
-check whether a project is ready to run
+check next-queue readiness and report active and interrupted runs
 
 Usage: `rotari check [PROJECT]`
 
@@ -94,7 +94,7 @@ Usage: `rotari reset [PROJECT]`
 
 ### `rotari cancel`
 
-cancel the active run or running jobs
+cancel a selected active run or its running jobs
 
 Usage: `rotari cancel [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 
@@ -124,7 +124,7 @@ Usage: `rotari cancel [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 
 ### `rotari resubmit`
 
-run selected cancelled or failed jobs of the active run again in the same run, and with --cancel stop running ones and run them again
+run selected cancelled or failed jobs of an active run again in that run, and with --cancel stop running ones and run them again
 
 Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 
@@ -582,7 +582,7 @@ Usage: `rotari jobs [PROJECT]`
 
 ### `rotari wait`
 
-wait for a run by project, run name, or run ID
+wait for selected runs; a project snapshots its currently active runs
 
 Usage: `rotari wait [PROJECT_OR_RUN_NAME_OR_RUN_ID ...]`
 

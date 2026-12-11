@@ -24,6 +24,11 @@ func jobElapsed(startedAt, submittedAt, finishedAt string, done bool, now time.T
 func FormatQueueDisplayTimes(state *QueueState) {
 	now := time.Now()
 	state.RunnerStartedAt = model.FormatDisplayTimestamp(state.RunnerStartedAt)
+	for _, owners := range [][]RunOwner{state.ActiveRuns, state.InterruptedRuns} {
+		for index := range owners {
+			owners[index].StartedAt = model.FormatDisplayTimestamp(owners[index].StartedAt)
+		}
+	}
 	for index := range state.Queue.Commands {
 		origin := state.Queue.Commands[index].Origin
 		if origin == nil {

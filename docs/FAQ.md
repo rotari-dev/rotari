@@ -91,12 +91,11 @@ are compared individually, so overlapping arrays can warn for matching tasks.
 
 Yes, for the next run. A run takes its jobs from the queue when it starts, so
 `add`, `copy`, `change`, `remove`, and `import` prepare the next run while it
-is active; `run` waits until the active run ends, since a project has one
-active run at a time. Jobs prepared together can execute concurrently within
-the same run; an independent job that must start before the current run
-finishes needs another project. That keeps its run history separate.
-`retry --to-project NAME` reruns a finished run's failures there, and
-`copy --to-project NAME` copies its jobs into that project's queue; see
+is active. Another ordinary `run` starts that batch concurrently in the
+same project, without a permission option. Its jobs and limits are independent
+of the earlier run, but working directories and output files are not isolated.
+Use another project only if you want a separate queue and history.
+`retry --run-id RUN_ID` can rerun a settled source beside active siblings; see
 [Rerun failed jobs while the project is running](RECOVERING.md#rerun-failed-jobs-while-the-project-is-running).
 Rotari does not provide a continuously accepting queue for jobs added after a
 run starts.
@@ -187,19 +186,15 @@ does not disable automatic following.
 
 ### Why does `show` prefer a run over the queue when a project is running or interrupted?
 
-Because the queue is only the active work target while the project is `idle`.
-When a run starts, it takes the queue: the jobs move into the run's own
-record of what it was supposed to execute, and the queue is left empty for
-the next run. During `running` and `interrupted` states, the current subject
-is the run itself.
-
-In short: `idle` means queue-first, while `running` and `interrupted` mean
-run-first. This is why `show` often resolves the active run before the queued
-commands after a start or crash.
+Started jobs belong to their run snapshots, not the next queue. A project
+view therefore shows all active and interrupted runs, with the shared next
+queue separately. With no open run it remains queue-first, then falls back
+to history. Use `show --run-id RUN_ID` for a single run.
 
 A job ID or name is the exception: `show -j`, `--job-name`, and a positional
-job selector look in the queue first in every state, then in the active,
-interrupted, or latest run. Jobs queued during a run belong to the next run,
+job selector look in the queue first in every state, then across open runs
+and applicable history. Repeated matches require a run or attempt ID, even
+within one explicitly named project. Jobs queued during a run belong to the next run,
 so a queued job with the same name as a running one is the one found; add
 `--run-id RUN_ID` to select the running one.
 

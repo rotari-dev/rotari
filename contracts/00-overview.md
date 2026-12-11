@@ -46,10 +46,10 @@ The normal state layout is:
     ├── queue.json
     ├── meta.json
     ├── state.lock
-    ├── running.lock      # while a project run is active
-    ├── server.lock       # lease of the run's supervisor
-    ├── server.sock       # while a supervisor runs; /tmp/rotari-<uid>/<hash>.sock if too long
-    ├── server.pid        # while a supervisor runs
+    ├── run-locks/<run-id> # ownership of each active run
+    ├── supervisors/<instance-id>/
+    │   ├── server.lock   # this supervisor's lease
+    │   └── server.pid
     └── runs/<run-id>/
         ├── commands.json
         ├── carried.json  # results carried from earlier runs, written at start
@@ -94,22 +94,30 @@ the user-facing documentation, and the affected tests together.
   `commands.json` and the queue is left empty, keeping its defaults. The queue
   therefore never holds the active or interrupted run's jobs, can be edited
   in every project state (SAFE-8), and is not cleared when a run finishes. An interrupted run's jobs are rerun from the run
-  itself (RUN-12). See [`internal/projectrun/lifecycle.go`](../internal/projectrun/lifecycle.go),
+  itself after recovery (RUN-12). Queue consumption is atomic under the project
+  state lock: competing starts cannot consume the same queued jobs twice.
+  Separate clients still share this one queue, not isolated drafts.
+  See [`internal/projectrun/lifecycle.go`](../internal/projectrun/lifecycle.go),
   [`internal/project/edit.go`](../internal/project/edit.go),
   [`cmd/rotari/reset.go`](../cmd/rotari/reset.go), and
   [`internal/project/edit_test.go`](../internal/project/edit_test.go).
-- **CORE-4** The primary user-facing target depends on project state: `idle` projects show
-  the queue as the active work target, while a `running` or `interrupted` project
-  treats the associated run as the primary subject. In other words, the contract is: `idle` =
-  queue-first, `running`/`interrupted` = run-first. A job ID or name is the
-  exception: it is looked for in the queue first in every state, since the
-  queue holds only the next run's jobs, and then in the project's run; see
-  `defaultJobs` in [`internal/resolve/resolve.go`](../internal/resolve/resolve.go). This keeps run state and
-  queue semantics consistent across CLI, Web, and recovery flows.
-- **CORE-5** A project has at most one active run and runner at a time. That runner may
-  execute multiple jobs concurrently, while different projects can run
-  independently. See [`internal/project/inspect.go`](../internal/project/inspect.go)
-  and [`internal/project/inspect_test.go`](../internal/project/inspect_test.go).
+- **CORE-4** A project view shows all active and interrupted runs and the
+  shared next queue separately. With no open run it remains queue-first,
+  then falls back to history. An exact run selector stays singular. A job
+  ID or name is looked for in the queue first, then across open runs and the
+  applicable history; multiple matches require a run or attempt selector,
+  even within an explicitly selected project. See `defaultJobs` in
+  [`internal/resolve/resolve.go`](../internal/resolve/resolve.go).
+- **CORE-5** A project can have multiple concurrent runs without an opt-in.
+  Each has fixed membership and its own supervisor, ownership, lifecycle,
+  attempts, limits and results. Starting, finishing, cancelling, resubmitting
+  or recovering one does not change a sibling. Limits are per run, not
+  project-wide; shared working directories and output files are not isolated.
+  `last_run_id` means latest started, never latest finished.
+  See [`internal/project/concurrent.go`](../internal/project/concurrent.go),
+  [`internal/projectrun/lifecycle.go`](../internal/projectrun/lifecycle.go),
+  and the race, control and completion-order cases in
+  [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go).
 - **CORE-6** Completed runs are immutable history. Retries, filtered runs, and
   carry-forward create or modify only a new destination run, never their source
   run. See [`internal/run/rerun.go`](../internal/run/rerun.go),

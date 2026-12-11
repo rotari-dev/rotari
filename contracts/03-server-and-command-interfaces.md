@@ -32,12 +32,12 @@ Representative implementation and tests:
   start a new one for every run, as a child process that inherits their
   working directory and environment (RUN-3 in
   [02-run-lifecycle-and-execution.md](02-run-lifecycle-and-execution.md#run-lifecycle)),
-  and never reuse a running one: a supervisor that finds the project's lease
-  held reports it and exits, so `server.Start` fails, and a supervisor
-  rejects a second run request. It stops when its run ends, when its client
+  and never reuse a running one. A supervisor rejects a second run request,
+  but independent supervisors in the same project are allowed. It stops when its run ends, when its client
   leaves without a run request, or after a minute without one. Its lease
-  (`server.lock`) and PID file (`server.pid`) live in the project directory,
-  so the runs of different projects have different supervisors. Durable
+  (`server.lock`) and PID file (`server.pid`) live in
+  `projects/<project>/supervisors/<instance-id>/`. The candidate instance ID
+  becomes the accepted run ID; pending instances are not run history. Durable
   behavior belongs in files, not memory. Covered by
   [internal/server/serve_test.go](../internal/server/serve_test.go) and
   [internal/server/client_test.go](../internal/server/client_test.go).
@@ -54,16 +54,16 @@ Representative implementation and tests:
   supervisor retries the lease briefly so a check does not make it fail.
   A supervisor removes its PID file once its jobs have ended, so `show`
   reports a supervisor without one as starting or finishing; a starting
-  supervisor waits for such a lease to be released (COORD-7 in
+  supervisor using that same lease directory waits for it (COORD-7 in
   [04-coordination-and-safety.md](04-coordination-and-safety.md)).
-  `server status` and `server shutdown` act on the supervisor of every
+  `server status` and `server shutdown` act on every supervisor instance of every
   project in the base directory that has one, and report `server is not
   running` when none does. `server shutdown` sends it `SIGTERM` and waits for
   the lease to be released; a supervisor without a PID record is waited for
   until it writes one or exits. Shutting a supervisor down leaves its run
   interrupted with its jobs still running; `cancel` is how to stop a run.
   `server list` shows the supervisors registered in the master directory,
-  one per project.
+  keyed by project and instance ID. Cleanup unregisters only its own instance.
 - A detached server discards stderr, so `runServer` writes a `start failed`
   event to `server.log` when it cannot start for any reason other than
   another server holding the lease, and sends the reason to its client;
@@ -75,13 +75,16 @@ Representative implementation and tests:
   event is written.
 - The optional Python interface invokes the installed CLI with `subprocess` and
   must not implement queue or execution semantics itself.
-- `wait --json` emits one `RunSummary` object per requested run, using NDJSON
-  when multiple IDs are supplied.
+- `wait --json` emits one versioned run result per selected run, using NDJSON
+  for multiple runs, including a project's active-run snapshot.
 - **CLI-34** `add --json` reports the allocated job ID(s) and original argv;
   `run --async --json` reports the accepted run ID without waiting for a
   scheduler allocation. `run`, `wait`, `show`, `lineage`, and `status` JSON
   results include `schema_version: 1` (per row in the existing lineage
-  array). Machine state is `queued`, `running`, `succeeded`, `failed`,
+  array). A project `show` with open runs versions both its envelope and each
+  run row. Async receipts and `status` use each run's own start time and
+  lifecycle, including when several runs are active. Machine state is
+  `queued`, `running`, `succeeded`, `failed`,
   `cancelled`, or `unknown`. A missing native ID is null, not an invented
   allocation. The JSON run/wait client exit codes are 0 for success or
   acceptance, 1 for confirmed failure/cancellation, 2 for usage, 3 for
@@ -102,7 +105,7 @@ Representative implementation and tests:
   the interruption rather than treating it as finalized. Removing a stale
   lock does not end the interruption: the metadata still records the run
   until `unlock`.
-- `show --json` emits one object with the resolved location, available run
+- Exact-run `show --json` emits one object with the resolved location, available run
   summary, and saved commands. With `--run-id` and `--job-id`, it emits a job
   view with the selected command's expanded jobs, whether each has finished,
   and a resolved result when available, using the same fallback chain as
@@ -110,6 +113,11 @@ Representative implementation and tests:
   [implementation](../cmd/rotari/show_json_job.go) and
   [tests](../cmd/rotari/show_json_job_test.go). JSON modes are additive;
   default CLI output remains human-facing.
+- For a concurrent-format project with open runs, project `show --json`
+  emits `{base_dir, project_name, runs, next_queue}`. `runs` contains each
+  active/interrupted run's existing singular shape without its own
+  `next_queue`; the shared queue appears once at the envelope level.
+  Legacy and exact-run response shapes remain supported.
  - `show RUN` compares the current queue with that run's saved commands by job
   ID. Its changed count uses the same definition-field comparison as `lineage`,
   including environment, stage, timeout, and retry settings; see
@@ -130,7 +138,7 @@ joins the same follower/session lifecycle without starting or re-executing it.
 Each attached client has an independent session record and process-held lock
 under the project's `.rotari-attachments/` directory. Current attachment is
 derived from live sessions, not a mutable count or a single boolean in
-`running.lock`; old locks without the session marker retain their historical
+the run's ownership lock; legacy locks without the session marker retain their historical
 fallback. The supervisor treats a session as live while its lock is held,
 including while its process is suspended. After a same-host process dies, the
 released lock and recorded process-start identity distinguish death from PID
@@ -713,7 +721,11 @@ as the CLI and hold no rules of their own.
   `rotari_start_run`) requires that revision and applies only while it still
   holds; otherwise it fails and changes nothing. A run the write starts
   executes the jobs its preview listed, and a start whose inputs plan other
-  jobs is refused. The tools are in
+  jobs is refused. Start output includes `interrupted_runs` when unresolved
+  siblings exist, warning that jobs may survive and recovery precedes reuse.
+  `rotari_check` and project overviews expose `active_runs` and
+  `interrupted_runs` separately from readiness and `last_run_lifecycle`.
+  The tools are in
   [`internal/mcp/write.go`](../internal/mcp/write.go), with the end-to-end
   check in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
@@ -727,7 +739,7 @@ as the CLI and hold no rules of their own.
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
 - **MCP-3** `rotari_run_summary` reports a run's `state` as `rotari wait`
   decides it, with `project.RunPhaseOf`: `running` while the run holds the
-  project's run lock, from the moment `rotari_start_run` returns its ID,
+  run's own lock, from the moment `rotari_start_run` returns its ID,
   then `finished`, `interrupted`, or `ended`. A run that has not written its
   jobs yet is `running` with no jobs, not an error. No MCP tool's error
   names a state directory: each tool is added through one wrapper that
@@ -747,8 +759,8 @@ as the CLI and hold no rules of their own.
   `rotari cancel`, `suspend`, and `resume` choose them
   (`jobcontrol.Controller.Select` with `jobcontrol.States`). `rotari_cancel`,
   `rotari_suspend`, and `rotari_resume` take the run ID and optional job IDs
-  and act as the CLI does with `--run-id`: only while that run is still the
-  project's active run, otherwise failing without effect. Without job IDs,
+  and act as the CLI does with a positional run ID: only while that exact
+  run is active, otherwise failing without effect. Without job IDs,
   cancel stops the whole run. Implemented in
   [`internal/mcp/control.go`](../internal/mcp/control.go); checked by
   `TestMCPJobControlActsOnlyOnThePreviewedRunningRun` in

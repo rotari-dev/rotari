@@ -66,8 +66,10 @@ has the run ID, attempts, timestamps, notes, and recorded source revisions.
 Reading a failed run with `status`, `lineage`, or `show` is not itself a
 failed command. For compatibility, `lineage --json` without run selectors
 remains an array (the version is on each row); `wait ID1 ID2 --json`
-returns one JSON object per target, in selector order. Without a target
-to wait for, it emits no rows.
+returns one JSON object per target, in selector order. `wait PROJECT --json`
+snapshots the project's active runs and returns one JSON object per selected
+run (NDJSON); runs started later do not join that wait. Without a target to
+wait for, it emits no rows.
 
 ## Overview: info
 
@@ -209,11 +211,11 @@ directory. To inspect a project in another state directory, use
 
 ## Details: show
 
-Use `show` to inspect a project's current run or pending queue, or a specific
-run, job, or attempt.
+Use `show` to inspect a project's active and interrupted runs and shared next
+queue, or a specific run, job, or attempt.
 
 ```sh
-rotari show -p sweep # the project's current run or queue
+rotari show -p sweep # the project's open runs and next queue
 rotari show RUN_ID # one run
 rotari show JOB_ID # one job from the resolved run or queue
 rotari show ATTEMPT_ID # one execution attempt, including its logs
@@ -223,13 +225,17 @@ rotari show ATTEMPT_ID # one execution attempt, including its logs
 
 With no selector, `show` resolves one project from explicit options,
 configuration/environment defaults, or sole-project discovery, then displays
-its current run or queue. If more than one project remains, it exits with a
-hint to use `rotari projects`; it does not silently switch to a list view.
+all active and interrupted runs followed by the shared next queue. With no
+open runs, it displays a nonempty queue, otherwise the latest-started run.
+Options that require run results, logs, or a report look past the queue.
+If more than one project remains, it exits with a hint to use
+`rotari projects`; it does not silently switch to a list view.
 
 You can also select a job by name with `rotari show JOB_NAME`. Passing
 `--run-id latest` selects the latest settled run even when the project has a
-non-empty queue or an active run; an unknown job ID fails instead of showing
-the queue.
+non-empty queue or active runs; an unknown job ID fails instead of showing
+the queue. Run-specific views, such as logs or reports, require an exact run
+selector when several runs are open.
 
 When the selected run is active or interrupted, a non-empty next queue is
 shown separately after the run; `check` reports its queued count.
@@ -421,10 +427,18 @@ gives them newest first.
 Use `--json` for structured data, or `--report` for a Markdown report:
 
 ```sh
+rotari show -p sweep --json
 rotari show -p sweep --run-id latest --job-id JOB_ID --json
 rotari show ATTEMPT_ID --report
 rotari show RUN_ID --report
 ```
+
+For a concurrent-format project with active or interrupted runs,
+`show -p PROJECT --json` returns a versioned envelope with `schema_version`,
+`base_dir`, `project_name`, a `runs` array, and one shared `next_queue`.
+Each run row also has `schema_version`; the queue is not repeated in each
+row. Selecting an exact run keeps the singular run JSON shape. With no open
+runs, the project view selects the queue or latest-started run as above.
 
 The run/job JSON view includes the resolved run and project, a `jobs` array
 with each job's definition, a `finished` flag, and a `result` when available.

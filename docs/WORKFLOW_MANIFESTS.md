@@ -27,10 +27,12 @@ rotari export --project-name sweep RUN_ID experiment.yaml
 rotari import experiment.yaml sweep
 ```
 
-A project exports its queue when it has queued jobs, and otherwise its latest
-run, which `export` names on stderr. A run that is still running or was
-interrupted cannot be exported: wait for it with `rotari wait`, or recover it
-with `rotari unlock`, first.
+A project exports its queue when it has queued jobs, and otherwise its
+newest-started settled run, which `export` names on stderr. Active or
+interrupted siblings do not block either source. An explicitly selected run
+that is still running or was interrupted cannot be exported: wait for that
+run with `rotari wait RUN_ID`, or recover it with
+`rotari unlock -p PROJECT --run-id RUN_ID`, first.
 
 The selected results determine what executes, not whether a job definition
 changed. With the default `retry` selection, failed and unfinished jobs execute,

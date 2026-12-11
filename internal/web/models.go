@@ -135,20 +135,33 @@ type QueueState struct {
 	// RunOrder is every run of the project, newest first, in the shared run
 	// order (state.RunsNewestFirst). Runs may hold only some of them; the
 	// page orders and picks the latest run by this list.
-	RunOrder        []string `json:"run_order,omitempty"`
-	Revision        string   `json:"revision,omitempty"`
-	RunnerPID       int      `json:"runner_pid,omitempty"`
-	RunningRunID    string   `json:"running_run_id,omitempty"`
-	RunnerHost      string   `json:"runner_host,omitempty"`
-	RunnerStartedAt string   `json:"runner_started_at,omitempty"`
+	RunOrder        []string   `json:"run_order,omitempty"`
+	Revision        string     `json:"revision,omitempty"`
+	ActiveRuns      []RunOwner `json:"active_runs"`
+	InterruptedRuns []RunOwner `json:"interrupted_runs"`
+	// Singular ownership fields are populated only for one active run.
+	RunnerPID       int    `json:"runner_pid,omitempty"`
+	RunningRunID    string `json:"running_run_id,omitempty"`
+	RunnerHost      string `json:"runner_host,omitempty"`
+	RunnerStartedAt string `json:"runner_started_at,omitempty"`
 	// Server is the persisted record of the project's supervisor, which
 	// exists only while a run is starting or active.
-	Server ServerState `json:"server"`
+	Server  ServerState   `json:"server"`
+	Servers []ServerState `json:"servers"`
+}
+
+type RunOwner struct {
+	RunID     string `json:"run_id"`
+	RunName   string `json:"run_name,omitempty"`
+	PID       int    `json:"pid,omitempty"`
+	Host      string `json:"host,omitempty"`
+	StartedAt string `json:"started_at,omitempty"`
 }
 
 type ServerState struct {
-	PID           int  `json:"pid,omitempty"`
-	PIDFileExists bool `json:"pid_file_exists"`
+	PID           int    `json:"pid,omitempty"`
+	PIDFileExists bool   `json:"pid_file_exists"`
+	InstanceID    string `json:"instance_id,omitempty"`
 }
 
 type ConfigFile struct {

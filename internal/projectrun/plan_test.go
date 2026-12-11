@@ -23,6 +23,61 @@ func writePlanQueue(t *testing.T, paths state.ProjectPaths, commands ...model.Qu
 	}
 }
 
+func TestConcurrentPlanningRejectsOnlyItsUnsettledSource(t *testing.T) {
+	runner, paths := testRunner(t)
+	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job", Command: []string{"true"}}}}
+	if err := runner.Begin(paths, Start{RunID: "source-run", Snapshot: &queue}); err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []string{"running", "interrupted"} {
+		if phase == "interrupted" {
+			if err := os.Remove(testRunLockPath(t, paths, "source-run")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, _, err := runner.PreviewRun(paths, &queue, PlanRequest{}, ""); err != nil {
+			t.Fatalf("unrelated queued work beside %s source was refused: %v", phase, err)
+		}
+		for _, embedded := range []bool{false, true} {
+			request := PlanRequest{Selection: "failed", SourcePolicy: SourceKeepQueue, SourceRunID: "source-run"}
+			candidate := model.Queue{Commands: append([]model.QueuedCommand(nil), queue.Commands...)}
+			if embedded {
+				request.SourceRunID = ""
+				candidate.Commands[0].Origin = &model.JobOrigin{RunID: "source-run", JobID: "job"}
+			}
+			if _, _, err := runner.PreviewRun(paths, &candidate, request, ""); err == nil || !strings.Contains(err.Error(), phase) {
+				t.Fatalf("source %s, embedded=%v: error=%v", phase, embedded, err)
+			}
+		}
+	}
+}
+
+func TestCheckQueueBesideConcurrentRuns(t *testing.T) {
+	runner, paths := testRunner(t)
+	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job", Command: []string{"true"}}}}
+	for _, id := range []string{"active", "interrupted"} {
+		if err := runner.Begin(paths, Start{RunID: id, Snapshot: &queue}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Remove(testRunLockPath(t, paths, "interrupted")); err != nil {
+		t.Fatal(err)
+	}
+	writePlanQueue(t, paths, model.QueuedCommand{ID: "next", Command: []string{"true"}})
+	checked := false
+	check, err := runner.Check(paths, func(model.Queue) error { checked = true; return nil })
+	if err != nil || check.State != "ready" || !check.Runnable || !checked || check.Queued != 1 ||
+		check.RunID != "" || !reflect.DeepEqual(check.ActiveRuns, []string{"active"}) ||
+		!reflect.DeepEqual(check.InterruptedRuns, []string{"interrupted"}) {
+		t.Fatalf("check = %+v, %v; deep checked = %v", check, err, checked)
+	}
+	writePlanQueue(t, paths)
+	check, err = runner.Check(paths, nil)
+	if err != nil || check.State != "empty" || check.Runnable || len(check.ActiveRuns) != 1 || len(check.InterruptedRuns) != 1 {
+		t.Fatalf("empty queue check = %+v, %v", check, err)
+	}
+}
+
 func TestCheckReportsEachProjectState(t *testing.T) {
 	runner, paths := testRunner(t)
 

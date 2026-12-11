@@ -31,16 +31,19 @@ type ListProjectsOutput struct {
 }
 
 type ProjectOverview struct {
-	BaseDirRef  string `json:"basedir_ref" jsonschema:"path-free reference to the project's state directory"`
-	BaseDirName string `json:"basedir_name" jsonschema:"last element of the state directory's path"`
-	Project     string `json:"project"`
-	State       string `json:"state" jsonschema:"idle, running, or interrupted"`
-	Queued      int    `json:"queued"`
-	Runs        int    `json:"runs"`
-	LastRunID   string `json:"last_run_id,omitempty"`
-	LastStatus  string `json:"last_run_status,omitempty"`
-	LastJobs    int    `json:"last_run_jobs,omitempty"`
-	LastFailed  int    `json:"last_run_failed,omitempty"`
+	BaseDirRef      string           `json:"basedir_ref" jsonschema:"path-free reference to the project's state directory"`
+	BaseDirName     string           `json:"basedir_name" jsonschema:"last element of the state directory's path"`
+	Project         string           `json:"project"`
+	State           string           `json:"state" jsonschema:"idle, running, or interrupted"`
+	Queued          int              `json:"queued"`
+	Runs            int              `json:"runs"`
+	LastRunID       string           `json:"last_run_id,omitempty"`
+	LastStatus      string           `json:"last_run_status,omitempty"`
+	LastJobs        int              `json:"last_run_jobs,omitempty"`
+	LastFailed      int              `json:"last_run_failed,omitempty"`
+	LastLifecycle   project.RunPhase `json:"last_run_lifecycle,omitempty"`
+	ActiveRuns      []string         `json:"active_runs"`
+	InterruptedRuns []string         `json:"interrupted_runs"`
 }
 
 type UnreadableBaseDir struct {
@@ -72,6 +75,7 @@ func listProjects(masterDir string) (ListProjectsOutput, error) {
 				BaseDirRef: basedirregistry.Ref(baseDir), BaseDirName: filepath.Base(baseDir), Project: overview.Name,
 				State: stateName(overview.State), Queued: overview.Queued, Runs: overview.Runs,
 				LastRunID: overview.LastRun.ID, LastStatus: overview.LastRun.Status, LastJobs: overview.LastRun.Jobs, LastFailed: overview.LastRun.Failed,
+				LastLifecycle: overview.LastRun.Lifecycle, ActiveRuns: overview.ActiveRuns, InterruptedRuns: overview.InterruptedRuns,
 			})
 		}
 	}
@@ -245,14 +249,16 @@ type CheckProjectInput struct {
 }
 
 type CheckProjectOutput struct {
-	BaseDirRef string `json:"basedir_ref"`
-	Project    string `json:"project"`
-	State      string `json:"state" jsonschema:"ready, empty, running, locked (running on another host or in another PID namespace), or interrupted"`
-	Runnable   bool   `json:"runnable"`
-	Queued     *int   `json:"queued" jsonschema:"queued jobs; null when the queue of an active or interrupted project cannot be read"`
-	Lock       string `json:"lock"`
-	RunID      string `json:"run_id,omitempty"`
-	Revision   string `json:"revision"`
+	BaseDirRef      string   `json:"basedir_ref"`
+	Project         string   `json:"project"`
+	State           string   `json:"state" jsonschema:"ready or empty; legacy projects can also be running, locked, or interrupted"`
+	Runnable        bool     `json:"runnable"`
+	Queued          *int     `json:"queued" jsonschema:"queued jobs; null when the queue of an active or interrupted project cannot be read"`
+	Lock            string   `json:"lock"`
+	RunID           string   `json:"run_id,omitempty"`
+	Revision        string   `json:"revision"`
+	ActiveRuns      []string `json:"active_runs"`
+	InterruptedRuns []string `json:"interrupted_runs"`
 }
 
 // checkProject reports whether a project's queued run can start, as
@@ -275,7 +281,8 @@ func checkProject(masterDir string, input CheckProjectInput) (CheckProjectOutput
 	if err != nil {
 		return CheckProjectOutput{}, err
 	}
-	output := CheckProjectOutput{BaseDirRef: input.BaseDirRef, Project: input.Project, State: result.State, Runnable: result.Runnable, Lock: result.Lock, RunID: result.RunID, Revision: result.Revision}
+	output := CheckProjectOutput{BaseDirRef: input.BaseDirRef, Project: input.Project, State: result.State, Runnable: result.Runnable, Lock: result.Lock, RunID: result.RunID, Revision: result.Revision,
+		ActiveRuns: result.ActiveRuns, InterruptedRuns: result.InterruptedRuns}
 	if result.QueuedKnown {
 		output.Queued = &result.Queued
 	}

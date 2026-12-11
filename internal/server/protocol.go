@@ -79,5 +79,6 @@ type Response struct {
 	Succeeded int    `json:"succeeded,omitempty"`
 	Failed    int    `json:"failed,omitempty"`
 	// RunID is the run accepted by either a synchronous or asynchronous request.
-	RunID string `json:"run_id,omitempty"`
+	RunID           string   `json:"run_id,omitempty"`
+	InterruptedRuns []string `json:"interrupted_runs,omitempty"`
 }

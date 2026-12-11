@@ -33,8 +33,8 @@ var ErrRunAlreadyStarted = errors.New("this supervisor has already started a run
 // owns the transport, active-run bookkeeping, and its own lifetime.
 type Operations interface {
 	// StartRun starts an asynchronous run and calls onDone once it ends. It
-	// returns the new run's ID and the message for the client.
-	StartRun(request Request, onDone func()) (runID, message string, err error)
+	// returns the new run's acceptance details.
+	StartRun(request Request, onDone func()) (Response, error)
 	// Run executes a synchronous run, reporting progress as it goes.
 	Run(request Request, progress func(Response)) (message string, exitCode int, err error)
 }
@@ -85,7 +85,12 @@ func (server *Server) Serve(conn io.ReadWriteCloser) {
 func (server *Server) WatchIdle(interval, timeout time.Duration, heartbeat func()) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	for range ticker.C {
+	for {
+		select {
+		case <-server.Done():
+			return
+		case <-ticker.C:
+		}
 		if heartbeat != nil {
 			heartbeat()
 		}
@@ -202,12 +207,14 @@ func (server *Server) Handle(conn io.ReadWriteCloser) {
 		}
 		server.BeginRun()
 		if request.Async {
-			runID, message, err := server.ops.StartRun(request, server.EndRun)
+			var err error
+			response, err = server.ops.StartRun(request, server.EndRun)
 			if err != nil {
 				server.EndRun()
+				response = messageResponse("", err)
+			} else {
+				response.OK = true
 			}
-			response = messageResponse(message, err)
-			response.RunID = runID
 		} else {
 			defer server.EndRun()
 			message, exitCode, err := server.runAttached(request, encode)
@@ -242,7 +249,7 @@ func (server *Server) runAttached(request Request, progress func(Response)) (str
 	go func() {
 		message, exitCode, err := server.ops.Run(request, func(response Response) {
 			startOnce.Do(func() {
-				progress(Response{OK: true, Accepted: true, RunID: response.RunID, Notice: response.Notice})
+				progress(Response{OK: true, Accepted: true, RunID: response.RunID, Notice: response.Notice, InterruptedRuns: response.InterruptedRuns})
 				close(accepted)
 			})
 		})

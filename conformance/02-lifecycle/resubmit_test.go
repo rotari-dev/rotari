@@ -52,7 +52,7 @@ func resubmitStatuses(t *testing.T, e *support.Env, project string) (string, map
 			Status string `json:"status"`
 		} `json:"jobs"`
 	}
-	r := e.Rotari("show", "-p", project, "--json")
+	r := e.Rotari("show", "-p", project, "--run-id", e.LastRunID(project), "--json")
 	if err := json.Unmarshal([]byte(r.Stdout), &shown); err != nil {
 		return "", nil
 	}

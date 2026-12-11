@@ -38,8 +38,9 @@ type infoConfigFiles struct {
 }
 
 type infoSupervisor struct {
-	Project string `json:"project"`
-	PID     int    `json:"pid"`
+	Project    string `json:"project"`
+	PID        int    `json:"pid"`
+	InstanceID string `json:"instance_id,omitempty"`
 }
 
 type infoRunLock struct {
@@ -170,8 +171,12 @@ func infoSupervisors(baseDir string, projects []string) ([]infoSupervisor, error
 		if err != nil {
 			continue
 		}
-		if pid, running := serverinternal.Running(paths.ProjectDir); running {
-			supervisors = append(supervisors, infoSupervisor{Project: name, PID: pid})
+		instances, err := serverinternal.ProjectInstances(paths)
+		if err != nil {
+			return nil, err
+		}
+		for _, instance := range instances {
+			supervisors = append(supervisors, infoSupervisor{Project: name, PID: instance.PID, InstanceID: instance.ID})
 		}
 	}
 	return supervisors, nil
@@ -185,13 +190,11 @@ func infoRuns(baseDir string, projects []string) ([]infoRunLock, []infoRun, erro
 		if err != nil {
 			continue
 		}
-		lock, err := inspectInfoRunLock(name, paths)
+		projectLocks, err := inspectInfoRunLocks(name, paths)
 		if err != nil {
 			return nil, nil, err
 		}
-		if lock != nil {
-			locks = append(locks, *lock)
-		}
+		locks = append(locks, projectLocks...)
 		projectRuns, err := infoProjectRuns(name, paths)
 		if err != nil {
 			return nil, nil, err
@@ -201,23 +204,24 @@ func infoRuns(baseDir string, projects []string) ([]infoRunLock, []infoRun, erro
 	return locks, runs, nil
 }
 
-func inspectInfoRunLock(name string, paths state.ProjectPaths) (*infoRunLock, error) {
-	lockState, lock, err := project.InspectRunLock(paths)
+func inspectInfoRunLocks(name string, paths state.ProjectPaths) ([]infoRunLock, error) {
+	inspection, err := project.Inspect(paths)
 	if err != nil {
 		return nil, fmt.Errorf("project %q: %w", name, err)
 	}
-	if lockState == state.LockNone {
-		return nil, nil
+	var locks []infoRunLock
+	for _, current := range inspection.RunLocks() {
+		var coordinatorAlive *bool
+		if current.Lock == state.LockActive || current.Lock == state.LockStale {
+			alive := current.Lock == state.LockActive && state.ProcessAlive(current.Info.PID)
+			coordinatorAlive = &alive
+		}
+		locks = append(locks, infoRunLock{
+			Project: name, State: current.Lock, RunID: current.RunID,
+			PID: current.Info.PID, Host: current.Info.Host, Coordinator: coordinatorAlive,
+		})
 	}
-	var coordinatorAlive *bool
-	if lockState == state.LockActive || lockState == state.LockStale {
-		alive := lockState == state.LockActive && state.ProcessAlive(lock.PID)
-		coordinatorAlive = &alive
-	}
-	return &infoRunLock{
-		Project: name, State: lockState, RunID: lock.RunID,
-		PID: lock.PID, Host: lock.Host, Coordinator: coordinatorAlive,
-	}, nil
+	return locks, nil
 }
 
 func infoProjectRuns(name string, paths state.ProjectPaths) ([]infoRun, error) {
@@ -252,8 +256,7 @@ func infoProjectRuns(name string, paths state.ProjectPaths) ([]infoRun, error) {
 	return runs, nil
 }
 
-// inspectInfoRun reports runID when it is the project's running or
-// interrupted run; no other run can be, so no summary is read.
+// inspectInfoRun reports runID when it is running or interrupted.
 func inspectInfoRun(name string, paths state.ProjectPaths, inspection project.Inspection, runID string) (infoRun, bool, error) {
 	phase := project.PhaseFrom(inspection, runID, false)
 	if phase != project.RunPhaseRunning && phase != project.RunPhaseInterrupted {

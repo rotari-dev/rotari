@@ -132,14 +132,15 @@ the filesystem providing consistent exclusive file creation, atomic rename, and
 advisory `flock` behavior; do not use the same project through mounts that can
 disagree about the state files.
 
-An active run is recorded in `running.lock` with its run ID, PID, host, and PID
+Each active run is recorded in `run-locks/<run-id>` with its run ID, PID, host, and PID
 namespace. On the host that started the run, rotari detects when that PID is
 gone, removes the lock, and keeps the run as interrupted until you recover it
 with `unlock`. A lock created on another host, or in another PID namespace
 such as a sandbox or container on the same host, is always treated as active,
 because rotari cannot tell whether that PID is still alive.
-Using different project names on different hosts is therefore much safer than
-sharing one project.
+Independent runs can share a project, but they also share its next queue.
+Use different projects if separate hosts or agents need independent staging.
+Run limits and ownership do not isolate shared output files.
 
 After confirming a failed host's run has stopped, unlock that exact run:
 
@@ -149,8 +150,15 @@ rotari unlock -p sweep --run-id RUN_ID --dry-run
 rotari unlock -p sweep --run-id RUN_ID
 ```
 
-`unlock` verifies the run ID, removes a matching lock, and either repairs
-finalization or returns the project to queue collection (see below).
+`unlock` verifies the run ID, removes only its matching lock, and either
+repairs finalization or releases that run's interrupted management state
+(see below). The next queue and other runs are unchanged. Without an ID,
+multiple open runs require an explicit choice.
+
+Idle legacy projects migrate on their next start. A live or interrupted
+legacy run must settle before migration; do not upgrade its ownership in
+place. Upgraded projects use metadata phase `concurrent`, which the previous
+writer rejects. Do not mix older writers with upgraded projects.
 
 In `rotari web`, an interrupted run has **Recover…** on its run page and in
 its row on the project page. The dialog shows the same assessment as
@@ -162,8 +170,9 @@ coordinator and all of the run's jobs have stopped" (the Web's
 `rotari retry --run-id` command to rerun the failed and unfinished jobs. A
 server started with `--allow-control=false` shows the assessment but cannot
 apply it.
-Never use it while the run may still be executing, or a
-second run could start for the same queue.
+Never attest that work stopped without checking: reuse of that run's results
+could otherwise duplicate surviving executions. Unrelated new runs do not
+require recovering it first; their startup warning does not settle it.
 
 ### Unlock ownership checks and automation migration
 

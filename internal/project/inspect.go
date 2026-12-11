@@ -13,8 +13,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
-// RunState is a project's run state, derived only from running.lock and
-// meta.json.
+// RunState classifies run ownership from metadata and run locks, not job outcomes.
 type RunState int
 
 const (
@@ -30,10 +29,14 @@ const (
 // Inspection is what Inspect found.
 type Inspection struct {
 	State RunState
-	// RunID is the active or interrupted run; empty when idle.
+	// RunID is the sole active or interrupted run; empty when idle or
+	// ambiguous. OpenRuns enumerates all candidates.
 	RunID     string
 	Lock      state.LockState
 	LockRunID string
+	// Runs is non-nil for the concurrent format, including an idle project.
+	Runs map[string]RunInspection
+	info model.LockInfo
 }
 
 // Inspect classifies a project from its lock and metadata, and removes a
@@ -41,7 +44,7 @@ type Inspection struct {
 // as found.
 func Inspect(paths state.ProjectPaths) (Inspection, error) {
 	inspection, err := inspect(paths)
-	if err == nil && inspection.Lock == state.LockStale {
+	if err == nil && inspection.hasStaleLock() {
 		removeStaleLock(paths)
 	}
 	return inspection, err
@@ -56,16 +59,22 @@ func InspectWithoutCleanup(paths state.ProjectPaths) (Inspection, error) {
 }
 
 func inspect(paths state.ProjectPaths) (Inspection, error) {
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		return Inspection{}, err
+	}
+	if meta.Phase == model.ConcurrentProjectPhase {
+		return inspectConcurrent(paths, meta)
+	}
+	if len(meta.Runs) != 0 {
+		return Inspection{}, errors.New("project metadata mixes legacy phase and concurrent run state")
+	}
 	lockState, lock, err := state.InspectLock(paths.LockFile)
 	if err != nil {
 		return Inspection{}, err
 	}
 	if lockState == state.LockActive || lockState == state.LockRemote {
-		return Inspection{State: Running, RunID: lock.RunID, Lock: lockState, LockRunID: lock.RunID}, nil
-	}
-	meta, err := state.LoadMeta(paths.MetaFile)
-	if err != nil {
-		return Inspection{}, err
+		return Inspection{State: Running, RunID: lock.RunID, Lock: lockState, LockRunID: lock.RunID, info: lock}, nil
 	}
 	switch meta.Phase {
 	case "collecting", "running", "cancelling", "finished":
@@ -73,14 +82,33 @@ func inspect(paths state.ProjectPaths) (Inspection, error) {
 		return Inspection{}, fmt.Errorf("unknown project phase %q", meta.Phase)
 	}
 	if (meta.Phase == "running" || meta.Phase == "cancelling") && meta.LastRunID != "" {
-		return Inspection{State: Interrupted, RunID: meta.LastRunID, Lock: lockState, LockRunID: lock.RunID}, nil
+		return Inspection{State: Interrupted, RunID: meta.LastRunID, Lock: lockState, LockRunID: lock.RunID, info: lock}, nil
 	}
-	return Inspection{State: Idle, Lock: lockState, LockRunID: lock.RunID}, nil
+	return Inspection{State: Idle, Lock: lockState, LockRunID: lock.RunID, info: lock}, nil
 }
 
 // InspectRunLock classifies the project's run lock as found, and removes a
 // stale local lock as removeStaleLock does.
 func InspectRunLock(paths state.ProjectPaths) (state.LockState, model.LockInfo, error) {
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		return state.LockNone, model.LockInfo{}, err
+	}
+	if meta.Phase == model.ConcurrentProjectPhase {
+		inspection, err := Inspect(paths)
+		if err != nil {
+			return state.LockNone, model.LockInfo{}, err
+		}
+		runs := inspection.OpenRuns()
+		switch len(runs) {
+		case 0:
+			return state.LockNone, model.LockInfo{}, nil
+		case 1:
+			return runs[0].Lock, runs[0].Info, nil
+		default:
+			return state.LockNone, model.LockInfo{}, fmt.Errorf("project %q has multiple active or interrupted runs; specify a run ID", paths.ProjectName)
+		}
+	}
 	lockState, lock, err := state.InspectLock(paths.LockFile)
 	if err == nil && lockState == state.LockStale {
 		removeStaleLock(paths)
@@ -88,11 +116,38 @@ func InspectRunLock(paths state.ProjectPaths) (state.LockState, model.LockInfo, 
 	return lockState, lock, err
 }
 
+// InspectRunLockFor reads only runID's ownership, with legacy lock fallback.
+// A legacy lock belonging to another run is not this run's lock.
+func InspectRunLockFor(paths state.ProjectPaths, runID string) (state.LockState, model.LockInfo, error) {
+	lockPath, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		return state.LockNone, model.LockInfo{}, err
+	}
+	lockState, lock, err := state.InspectLock(lockPath)
+	if err != nil {
+		return state.LockNone, model.LockInfo{}, err
+	}
+	if lockState != state.LockNone && lock.RunID != runID {
+		if lockPath == paths.LockFile {
+			return state.LockNone, model.LockInfo{}, nil
+		}
+		return state.LockNone, model.LockInfo{}, fmt.Errorf("run %q lock belongs to %q", runID, lock.RunID)
+	}
+	if lockState == state.LockStale {
+		removeStaleLock(paths)
+	}
+	return lockState, lock, nil
+}
+
 // RunActive reports whether runID holds the project's run lock. A stale local
 // lock is removed as removeStaleLock does.
 func RunActive(paths state.ProjectPaths, runID string) bool {
-	lockState, lock, err := InspectRunLock(paths)
-	return err == nil && (lockState == state.LockActive || lockState == state.LockRemote) && lock.RunID == runID
+	inspection, err := Inspect(paths)
+	if err != nil {
+		return false
+	}
+	run, ok := inspection.Run(runID)
+	return ok && run.State == Running
 }
 
 // removeStaleLock removes the project's stale local run lock when the project
@@ -107,18 +162,53 @@ func removeStaleLock(paths state.ProjectPaths) {
 	}
 	defer release()
 	inspection, err := inspect(paths)
-	if err != nil || inspection.Lock != state.LockStale || ValidateConsistency(paths, inspection) != nil {
+	if err != nil || !inspection.hasStaleLock() || ValidateConsistency(paths, inspection) != nil {
 		return
 	}
-	_ = removeLockFile(paths)
+	_ = removeStaleLocks(paths, inspection)
+}
+
+func (inspection Inspection) hasStaleLock() bool {
+	if inspection.Runs == nil {
+		return inspection.Lock == state.LockStale
+	}
+	for _, run := range inspection.Runs {
+		if run.Lock == state.LockStale {
+			return true
+		}
+	}
+	return false
+}
+
+func removeStaleLocks(paths state.ProjectPaths, inspection Inspection) error {
+	if inspection.Runs == nil {
+		return removeLockFile(paths)
+	}
+	for _, run := range inspection.Runs {
+		if run.Lock != state.LockStale {
+			continue
+		}
+		lockPath, err := state.RunLockPath(paths, run.RunID)
+		if err != nil {
+			return err
+		}
+		if err := removeRunLockFile(paths, lockPath); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // removeLockFile removes the stale run lock and records the removal in the
 // lock's run directory.
 func removeLockFile(paths state.ProjectPaths) error {
-	lock, loadErr := state.LoadLock(paths.LockFile)
-	// codeql[go/path-injection]: LockFile is rooted in the resolved project directory.
-	if err := os.Remove(paths.LockFile); err != nil { // NOSONAR: lockFile is rooted in the resolved project directory.
+	return removeRunLockFile(paths, paths.LockFile)
+}
+
+func removeRunLockFile(paths state.ProjectPaths, lockPath string) error {
+	lock, loadErr := state.LoadLock(lockPath)
+	// codeql[go/path-injection]: lockPath is rooted in the resolved project directory.
+	if err := os.Remove(lockPath); err != nil { // NOSONAR: lockPath is rooted in the resolved project directory.
 		if errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
@@ -160,8 +250,8 @@ func InspectConsistent(paths state.ProjectPaths) (Inspection, error) {
 	if err := ValidateConsistency(paths, inspection); err != nil {
 		return Inspection{}, err
 	}
-	if inspection.Lock == state.LockStale {
-		if err := removeLockFile(paths); err != nil {
+	if inspection.hasStaleLock() {
+		if err := removeStaleLocks(paths, inspection); err != nil {
 			return Inspection{}, err
 		}
 	}
@@ -171,6 +261,25 @@ func InspectConsistent(paths state.ProjectPaths) (Inspection, error) {
 // ValidateConsistency checks that the run lock, metadata, and run directory
 // describe the same run.
 func ValidateConsistency(paths state.ProjectPaths, inspection Inspection) error {
+	if inspection.Runs != nil {
+		meta, err := state.LoadMeta(paths.MetaFile)
+		if err != nil {
+			return fmt.Errorf("load metadata: %w", err)
+		}
+		if meta.Phase != model.ConcurrentProjectPhase || len(meta.Runs) != len(inspection.Runs) {
+			return errors.New("run inspection and project lifecycle metadata disagree")
+		}
+		for runID := range meta.Runs {
+			run, ok := inspection.Runs[runID]
+			if !ok || run.RunID != runID || run.Lock != state.LockNone && run.LockRunID != runID {
+				return fmt.Errorf("run %q inspection and lifecycle metadata disagree", runID)
+			}
+			if _, err := state.ValidateRunDirectory(paths.RunsDir, run.RunID, run.State == Interrupted); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	if inspection.Lock != state.LockNone && !state.IsValidPathElement(inspection.LockRunID) {
 		return fmt.Errorf("invalid run ID %q in run lock", inspection.LockRunID)
 	}
@@ -218,7 +327,14 @@ func EnsureIdle(paths state.ProjectPaths, operation string) error {
 	if err != nil {
 		return fmt.Errorf("failed to check project state: %w", err)
 	}
+	return ensureIdleInspection(paths, operation, inspection)
+}
+
+func ensureIdleInspection(paths state.ProjectPaths, operation string, inspection Inspection) error {
 	runID := inspection.RunID
+	if runID == "" && len(inspection.OpenRuns()) > 1 {
+		return fmt.Errorf("project %q has multiple active or interrupted runs; %s is not allowed", paths.ProjectName, operation)
+	}
 	switch inspection.State {
 	case Running:
 		return &RunningError{Project: paths.ProjectName, Operation: operation}
@@ -249,14 +365,20 @@ func EnsureRunSettled(paths state.ProjectPaths, runID, operation string) error {
 	if err != nil {
 		return fmt.Errorf("failed to check project state: %w", err)
 	}
-	if runID != "" && inspection.RunID != runID {
-		return nil
+	if runID != "" {
+		run, ok := inspection.Run(runID)
+		if !ok {
+			return nil
+		}
+		inspection.State, inspection.RunID = run.State, run.RunID
+	} else if len(inspection.OpenRuns()) > 1 {
+		return fmt.Errorf("project %q has multiple active or interrupted runs; specify a run ID for %s", paths.ProjectName, operation)
 	}
 	switch inspection.State {
 	case Running:
-		return fmt.Errorf("run %s of project %s is still running; wait for it with 'rotari wait %s', then %s", inspection.RunID, paths.ProjectName, paths.ProjectName, operation)
+		return fmt.Errorf("run %s of project %s is still running; wait for it with 'rotari wait %s --run-id %s', then %s", inspection.RunID, paths.ProjectName, commandLocation(paths), executor.ShellQuote(inspection.RunID), operation)
 	case Interrupted:
-		return fmt.Errorf("run %s of project %s was interrupted; recover it with 'rotari unlock %s' first", inspection.RunID, paths.ProjectName, paths.ProjectName)
+		return fmt.Errorf("run %s of project %s was interrupted; recover it with 'rotari unlock %s --run-id %s' first", inspection.RunID, paths.ProjectName, commandLocation(paths), executor.ShellQuote(inspection.RunID))
 	default:
 		return nil
 	}
@@ -344,7 +466,7 @@ func InterruptedRunDetail(paths state.ProjectPaths, runID string) (detail string
 		return ": " + jobsClause, jobs.StillRunning > 0
 	}
 	var phaseClause string
-	if meta.Phase == "cancelling" {
+	if meta.RunPhase(runID) == "cancelling" {
 		phaseClause = fmt.Sprintf("a cancellation had already been requested for this run, but had not finished, as of its last recorded update at %s", meta.UpdatedAt)
 	} else {
 		phaseClause = fmt.Sprintf("this run was still executing, with no cancellation requested, as of its last recorded update at %s", meta.UpdatedAt)

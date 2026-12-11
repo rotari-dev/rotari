@@ -390,7 +390,8 @@ func (e *env) finishedJobRun(project string) (runID, attemptID string) {
 }
 
 func projectFinished(check string) bool {
-	return strings.Contains(check, "lock=none") && !strings.Contains(check, "state=interrupted") && !strings.Contains(check, "state=running")
+	return strings.Contains(check, "lock=none") && !strings.Contains(check, "state=interrupted") && !strings.Contains(check, "state=running") &&
+		!strings.Contains(check, "active_runs=") && !strings.Contains(check, "interrupted_runs=")
 }
 
 func checkState(e *env, project string) string {

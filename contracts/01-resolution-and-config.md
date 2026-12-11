@@ -69,9 +69,10 @@ The per-command view of these rules, with job selectors, is in
   both a project and a run must be named explicitly, `--project-name` names
   the project and the positional target names the run. `--run-id` may still be
   repeated for merging saved runs.
-- **RES-7** `unlock` likewise accepts one optional positional project name. It derives
-  the run ID from that project's `running.lock`, or from interrupted metadata
-  when the lock is already absent; `--run-id` optionally verifies the result.
+- **RES-7** `unlock` likewise accepts one optional positional project name.
+  `--run-id` selects one open run. Without it, ownership locks and lifecycle
+  metadata must identify at most one candidate; multiple candidates require
+  an explicit ID. Legacy ownership still uses `running.lock`.
 - **RES-8** `basedirs` lists state directories known to the run and live-server
   registries under the resolved master directory; this discovery is not
   exhaustive.
@@ -122,7 +123,7 @@ Other non-location option defaults remain applicable to aggregate views.
 next to the run directory layout:
 
 - The newest run is `meta.json`'s `last_run_id` when it names a run
-  directory.
+  directory. Finishing another run does not change `last_run_id`.
 - The others are ordered by the UTC start second in the run ID
   (`YYYYMMDD-HHMMSS-XXXXXXXX`). Runs that share a second are ordered by when
   their coordinator recorded itself (`recorded_at` in `context.json`), read
@@ -134,7 +135,7 @@ next to the run directory layout:
 Directory modification times and the random tail of the ID play no part.
 The run that history commands use without `--run-id` (RES-15), `latest`
 (RES-12, the newest settled run in this order), the last run a `delete`
-leaves, the two runs the Web UI index shows, and the order of runs and the
+leaves, the newest two plus every open run the Web UI index shows, and the order of runs and the
 latest run on its pages all follow it; the Web API sends the order as each
 project's `run_order`. Implementation: [run_order.go](../internal/state/run_order.go);
 tests: [unit](../internal/state/run_order_test.go) and
@@ -263,9 +264,13 @@ Implemented by [internal/state/project_names.go](../internal/state/project_names
   provenance is retained through CLI parsing. An unregistered run uses normal resolution for compatibility, while a missing
   explicit run is an error with no latest fallback.
 - **RES-15** Without `--run-id`, history consumers use the newest run in the
-  run order of RES-29: `meta.json` `last_run_id`, then the latest start. `show` may prefer an active run,
-  an interrupted run, or a non-empty idle queue before history, and `export`
-  picks a non-empty queue before the latest run; see
+  run order of RES-29: `meta.json` `last_run_id`, then the latest start.
+  Reusable-source selection (copy, export, filtered run/retry) instead chooses
+  the newest-started settled run, excluding every active/interrupted run,
+  and fixes that source when planning. Explicit sources and carried origins
+  must also be settled. Ordinary `run` on an empty queue still fails.
+  `show` prefers all open runs, or a non-empty idle queue before history,
+  and `export` picks a non-empty queue before settled history; see
   [06-selectors.md](06-selectors.md) for the options that skip the queue.
 - **RES-16** `wait` without a selector, like a shell's `wait`, scans the
   resolved basedir's projects and waits concurrently for the active runs that
@@ -281,14 +286,18 @@ Implemented by [internal/state/project_names.go](../internal/state/project_names
   otherwise it prints nothing. Explicitly selecting an active attached run,
   including through its project, warns and then waits on it.
   A positional selector is resolved in this order: `latest`, a project name, a
-  run name, then a run ID. A project or run name waits for its active detached
-  run, or else returns the result of the latest matching run at once, as a
+  run name, then a run ID. A project snapshots all of its active runs at
+  invocation, attached or detached; later starts are excluded. Existing
+  interrupted siblings are warned about but do not join the active snapshot.
+  Ctrl-C cancels only the selected set. With no active run, a project
+  returns the latest-started run's result (or interruption error), as a
   finished run ID does, so a run that ends before `wait` starts is not an
-  error; a run name whose latest runs are in several projects is ambiguous.
+  error. A run name follows its matching run; matching latest runs in several
+  projects are ambiguous.
   If a selected project does not yet exist, `wait` fails without creating it;
   a name that matches neither a project nor a run is an error. A project
   selected by `--project-name/-p` without a selector follows the same
-  active-then-latest rule. A missing explicitly selected project or run is an
+  snapshot-or-latest rule. A missing explicitly selected project or run is an
   error. With no selector or `--project-name`, the runs chosen as above are
   waited on concurrently, ignoring `ROTARI_PROJECT_NAME`.
   An explicit `--run-id` bypasses this selector resolution.
@@ -304,9 +313,10 @@ Implemented by [internal/state/project_names.go](../internal/state/project_names
   locates the target run through the run registry; it is stripped before the
   remaining IDs are sent as job selectors, so passing only a run ID behaves
   like omitting `--job-id/-j` (all running jobs in that run). The run a bare
-  run ID or an attempt ID names must be the project's active run; another run
-  is an error, never a request for the active one. Mixing IDs that resolve to
-  different runs is rejected. See "Job control" in
+  run ID or an attempt ID names must itself be active; a settled run
+  is an error, never a request for an active sibling. Without a run selector,
+  repeated job IDs across open runs are ambiguous even with `-p` or `--yes`.
+  Mixing IDs that resolve to different runs is rejected. See "Job control" in
   [06-selectors.md](06-selectors.md).
 - **RES-19** Multiple run IDs passed to `wait` are resolved independently, so one command
   may wait for runs from different projects or base directories.
