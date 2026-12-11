@@ -172,6 +172,9 @@ func testPlanningFailureDoesNotCreateRun(t *testing.T, async bool) {
 	}
 	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job", Command: []string{"true"}}}}
 	meta := model.Meta{Phase: "finished", LastRunID: "previous-run", UpdatedAt: "2026-01-01T00:00:00Z"}
+	if err := os.MkdirAll(filepath.Join(paths.RunsDir, meta.LastRunID), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
 		t.Fatal(err)
 	}

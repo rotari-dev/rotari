@@ -3,6 +3,7 @@ package project
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -38,17 +39,38 @@ var recoveryEvidenceFiles = map[string]bool{
 	state.RunClientStatusFileName: true,
 }
 
-// recoveryRevision binds an unlock preview to the queue/meta revision and
-// the run files that define execution identity and recorded outcomes.
+// recoveryRevision binds a preview to the selected lifecycle, ownership and
+// execution evidence. Legacy projects additionally retain their project-wide
+// revision; concurrent runs ignore unrelated queue and sibling changes.
 func recoveryRevision(paths state.ProjectPaths, runID string) (string, error) {
-	revision, err := Revision(paths)
+	meta, err := state.LoadMeta(paths.MetaFile)
 	if err != nil {
 		return "", err
 	}
 	hash := sha256.New()
-	hash.Write([]byte(revision))
+	if meta.Phase == model.ConcurrentProjectPhase {
+		lifecycle, present := meta.Runs[runID]
+		if err := json.NewEncoder(hash).Encode(struct {
+			Format    string
+			RunID     string
+			Present   bool
+			Lifecycle model.RunLifecycle
+		}{meta.Phase, runID, present, lifecycle}); err != nil {
+			return "", fmt.Errorf("fingerprint run lifecycle: %w", err)
+		}
+	} else {
+		revision, err := Revision(paths)
+		if err != nil {
+			return "", err
+		}
+		hash.Write([]byte(revision))
+	}
+	lockPath, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		return "", err
+	}
 	total := 0
-	if err := hashRecoveryFile(hash, paths.LockFile, &total); err != nil {
+	if err := hashRecoveryFile(hash, lockPath, &total); err != nil {
 		return "", err
 	}
 	runIDs, err := recoveryRunIDs(paths, runID)

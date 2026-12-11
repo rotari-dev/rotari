@@ -85,7 +85,12 @@ func (server *Server) Serve(conn io.ReadWriteCloser) {
 func (server *Server) WatchIdle(interval, timeout time.Duration, heartbeat func()) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	for range ticker.C {
+	for {
+		select {
+		case <-server.Done():
+			return
+		case <-ticker.C:
+		}
 		if heartbeat != nil {
 			heartbeat()
 		}

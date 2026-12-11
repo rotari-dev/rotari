@@ -270,13 +270,13 @@ func (controller Controller) cancel(baseDir, project, runID string, jobIDs []str
 	if state.OtherPIDNamespace(lock) {
 		return "", fmt.Errorf("run %q is owned by a process in PID namespace %s, not %s; run cancel outside this sandbox or container", lock.RunID, lock.PIDNamespace, state.PIDNamespace())
 	}
-	if err := markCancelling(paths); err != nil {
+	if err := markCancelling(paths, lock.RunID); err != nil {
 		return "", err
 	}
 	// Cancel every still-running job directly through its owning executor
 	// (job.json for schedulers, the pid file for local jobs), instead of
 	// signalling the runner. The runner, a supervisor or an async worker,
-	// then sees each job end with the project cancelling, starts nothing
+	// then sees each job end with that run cancelling, starts nothing
 	// more, and finishes the run; a signal would stop it before it could.
 	// Doing the same from every caller also reaches scheduler jobs that an
 	// aggregate metadata file would only list once the whole run finishes.
@@ -574,19 +574,55 @@ func (controller Controller) selectJobs(runDir string, selection Selection, now 
 
 // activeLock loads the lock of project's active run, which must be runID
 // when runID is not empty.
-func activeLock(paths state.ProjectPaths, project, runID string) (model.LockInfo, error) {
-	lock, err := state.LoadLock(paths.LockFile)
+func activeLock(paths state.ProjectPaths, projectName, runID string) (model.LockInfo, error) {
+	explicit := runID != ""
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		return model.LockInfo{}, err
+	}
+	lockPath := paths.LockFile
+	if meta.Phase == model.ConcurrentProjectPhase {
+		if !explicit {
+			inspection, err := project.Inspect(paths)
+			if err != nil {
+				return model.LockInfo{}, fmt.Errorf("invalid running lock: %w", err)
+			}
+			for _, candidate := range inspection.OpenRuns() {
+				if candidate.State != project.Running {
+					continue
+				}
+				if runID != "" {
+					return model.LockInfo{}, fmt.Errorf("project %q has multiple active runs; specify a run ID", projectName)
+				}
+				runID = candidate.RunID
+			}
+			if runID == "" {
+				return model.LockInfo{}, fmt.Errorf("project %q is not running", projectName)
+			}
+		}
+		lockPath, err = state.RunLockPath(paths, runID)
+		if err != nil {
+			return model.LockInfo{}, err
+		}
+	}
+	lock, err := state.LoadLock(lockPath)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
 			return model.LockInfo{}, fmt.Errorf("invalid running lock: %w", err)
 		}
-		if runID != "" {
-			return model.LockInfo{}, fmt.Errorf("run %q is not running; project %q has no active run", runID, project)
+		if explicit {
+			if lockPath == paths.LockFile {
+				return model.LockInfo{}, fmt.Errorf("run %q is not running; project %q has no active run", runID, projectName)
+			}
+			return model.LockInfo{}, fmt.Errorf("run %q is not running in project %q", runID, projectName)
 		}
-		return model.LockInfo{}, fmt.Errorf("project %q is not running", project)
+		return model.LockInfo{}, fmt.Errorf("project %q is not running", projectName)
 	}
 	if runID != "" && lock.RunID != runID {
-		return model.LockInfo{}, fmt.Errorf("run %q is not running; the active run of project %q is %q", runID, project, lock.RunID)
+		if lockPath == paths.LockFile {
+			return model.LockInfo{}, fmt.Errorf("run %q is not running; the active run of project %q is %q", runID, projectName, lock.RunID)
+		}
+		return model.LockInfo{}, fmt.Errorf("run %q is not running; the ownership record in project %q names %q", runID, projectName, lock.RunID)
 	}
 	return lock, nil
 }
@@ -734,7 +770,7 @@ func loadCommandSnapshot(runDir string) (model.Queue, error) {
 	return snapshot, nil
 }
 
-func markCancelling(paths state.ProjectPaths) error {
+func markCancelling(paths state.ProjectPaths, runID string) error {
 	release, err := state.AcquireStateLock(paths.StateLockFile)
 	if err != nil {
 		return fmt.Errorf("failed to lock queue: %w", err)
@@ -744,10 +780,19 @@ func markCancelling(paths state.ProjectPaths) error {
 	if err != nil {
 		return fmt.Errorf("failed to load metadata: %w", err)
 	}
-	meta.Phase = "cancelling"
+	if phase := meta.RunPhase(runID); phase != "running" && phase != "cancelling" {
+		return fmt.Errorf("run %q no longer has an active lifecycle record", runID)
+	}
+	if meta.Phase == model.ConcurrentProjectPhase {
+		run := meta.Runs[runID]
+		run.Phase = "cancelling"
+		meta.Runs[runID] = run
+	} else {
+		meta.Phase = "cancelling"
+	}
 	meta.UpdatedAt = now()
 	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
-		return fmt.Errorf("failed to mark queue as cancelling: %w", err)
+		return fmt.Errorf("failed to mark run as cancelling: %w", err)
 	}
 	return nil
 }
@@ -770,7 +815,7 @@ func (controller Controller) finishJobCancelMessage(message string, paths state.
 }
 
 func (controller Controller) jobsStopped(paths state.ProjectPaths, runDir, runID string, jobIDs []string) bool {
-	if lockState, lock, err := project.InspectRunLock(paths); err == nil && (lockState != state.LockActive && lockState != state.LockRemote || lock.RunID != runID) {
+	if lockState, _, err := project.InspectRunLockFor(paths, runID); err == nil && lockState != state.LockActive && lockState != state.LockRemote {
 		return true
 	}
 	for _, jobID := range jobIDs {
@@ -800,7 +845,7 @@ func finishCancelMessage(message string, paths state.ProjectPaths, runID string,
 	if wait {
 		deadline := time.Now().Add(5 * time.Minute)
 		for {
-			lockState, _, err := project.InspectRunLock(paths)
+			lockState, _, err := project.InspectRunLockFor(paths, runID)
 			if err != nil {
 				return "", err
 			}

@@ -107,17 +107,19 @@ func inspectConcurrent(paths state.ProjectPaths, meta model.Meta) (Inspection, e
 
 // EnsureStartable preserves the legacy upgrade boundary, but an already
 // migrated project's active or interrupted runs do not prevent a new run.
-// The caller holds the project state lock.
+// The caller holds the project state lock, shared for a read-only preview.
 func EnsureStartable(paths state.ProjectPaths) error {
-	meta, err := state.LoadMeta(paths.MetaFile)
+	inspection, err := InspectWithoutCleanup(paths)
 	if err != nil {
 		return err
 	}
-	if meta.Phase != model.ConcurrentProjectPhase {
-		return EnsureIdle(paths, "run")
+	if err := ValidateConsistency(paths, inspection); err != nil {
+		return err
 	}
-	_, err = InspectConsistent(paths)
-	return err
+	if inspection.Runs == nil {
+		return ensureIdleInspection(paths, "run", inspection)
+	}
+	return nil
 }
 
 // MigrateRunState upgrades only an idle legacy project. Callers hold the
@@ -133,6 +135,9 @@ func MigrateRunState(paths state.ProjectPaths) error {
 	}
 	if meta.Phase == model.ConcurrentProjectPhase {
 		return nil
+	}
+	if _, err := InspectConsistent(paths); err != nil {
+		return err
 	}
 	meta.Phase = model.ConcurrentProjectPhase
 	meta.UpdatedAt = time.Now().UTC().Format(time.RFC3339)

@@ -42,10 +42,11 @@ func projectRunner() projectrun.Runner {
 			}
 			return pathsForRun
 		},
-		RegisterRun: registerRun,
-		Diagnose:    diagnoseJobResult,
-		JobFinished: runNotifications.JobFinished,
-		RunFinished: runNotifications.RunFinished,
+		RegisterRun:   registerRun,
+		UnregisterRun: unregisterRun,
+		Diagnose:      diagnoseJobResult,
+		JobFinished:   runNotifications.JobFinished,
+		RunFinished:   runNotifications.RunFinished,
 	}
 }
 

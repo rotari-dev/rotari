@@ -3,10 +3,12 @@ package projectrun
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -34,9 +36,9 @@ type Start struct {
 	StartedBy *model.StartedBy
 }
 
-// Begin records a new run, moves the queue into it, and marks the project
-// running. The caller must hold the project's state lock and have checked
-// that the project is idle.
+// Begin records a new run and moves the queue into it. The caller must hold
+// the project's state lock. Legacy projects must be idle before migration;
+// concurrent projects may already have active or interrupted runs.
 //
 // The run context and the queue's command snapshot are written before the
 // run lock and metadata, so a project that looks running always has its
@@ -45,21 +47,94 @@ type Start struct {
 // run instead of losing them. Begin takes the run lock for the current
 // process; a caller that hands the run to another process rewrites the lock
 // with that process's PID.
-func (runner Runner) Begin(paths state.ProjectPaths, start Start) error {
+func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 	queue, consumeQueue, err := queueForStart(paths, start)
 	if err != nil {
 		return err
-	}
-	if err := runner.WriteContext(paths, start.RunID, start.CWD, start.ConfigPath, start.LaunchOrigin, start.StartedBy, start.FileConfig); err != nil {
-		return fmt.Errorf("failed to save run context: %w", err)
 	}
 	runDir, err := state.SafeJoin(paths.RunsDir, start.RunID)
 	if err != nil {
 		return err
 	}
+	for _, name := range []string{"context.json", "commands.json", "summary.json"} {
+		if _, err := os.Lstat(filepath.Join(runDir, name)); err == nil {
+			return fmt.Errorf("run %q already exists", start.RunID)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("inspect new run directory: %w", err)
+		}
+	}
+	_, statErr := os.Lstat(runDir)
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		return fmt.Errorf("inspect new run directory: %w", statErr)
+	}
+	newDirectory := errors.Is(statErr, os.ErrNotExist)
+	if err := project.MigrateRunState(paths); err != nil {
+		return err
+	}
+	previous, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		return fmt.Errorf("failed to load metadata: %w", err)
+	}
+	if _, exists := previous.Runs[start.RunID]; exists {
+		return fmt.Errorf("run %q already has a lifecycle record", start.RunID)
+	}
+	lockPath, err := state.RunLockPath(paths, start.RunID)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(lockPath), state.DirectoryMode()); err != nil {
+		return fmt.Errorf("create run lock directory: %w", err)
+	}
+	registered, ownsLock, recorded := false, false, false
+	contextWritten, commandsWritten := false, false
+	defer func() {
+		if err == nil {
+			return
+		}
+		retain := false
+		if recorded {
+			if restoreErr := state.WriteJSON(paths.MetaFile, previous); restoreErr != nil {
+				err = errors.Join(err, fmt.Errorf("restore metadata after failed start: %w", restoreErr))
+				retain = true
+			}
+		}
+		if ownsLock {
+			if removeErr := removeLock(lockPath); removeErr != nil {
+				err = errors.Join(err, fmt.Errorf("release failed start's lock: %w", removeErr))
+				retain = true
+			}
+		}
+		if retain {
+			return
+		}
+		if registered && runner.UnregisterRun != nil {
+			if unregisterErr := runner.UnregisterRun(start.RunID); unregisterErr != nil {
+				err = errors.Join(err, fmt.Errorf("unregister failed start: %w", unregisterErr))
+			}
+		}
+		if newDirectory {
+			if removeErr := os.RemoveAll(runDir); removeErr != nil {
+				err = errors.Join(err, fmt.Errorf("remove failed run: %w", removeErr))
+			}
+			return
+		}
+		// Do not remove pre-existing diagnostic or optional metadata paths.
+		for name, written := range map[string]bool{"context.json": contextWritten, "commands.json": commandsWritten} {
+			if written {
+				if removeErr := os.Remove(filepath.Join(runDir, name)); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+					err = errors.Join(err, fmt.Errorf("remove failed run's %s: %w", name, removeErr))
+				}
+			}
+		}
+	}()
+	if err := runner.WriteContext(paths, start.RunID, start.CWD, start.ConfigPath, start.LaunchOrigin, start.StartedBy, start.FileConfig); err != nil {
+		return fmt.Errorf("failed to save run context: %w", err)
+	}
+	contextWritten = true
 	if err := state.WriteJSON(filepath.Join(runDir, "commands.json"), queue); err != nil {
 		return fmt.Errorf("failed to save run commands: %w", err)
 	}
+	commandsWritten = true
 	if start.Note != "" {
 		if err := state.AppendRunNote(runDir, model.RunNote{At: runner.timestamp(), Text: start.Note}); err != nil {
 			return fmt.Errorf("failed to save run note: %w", err)
@@ -73,39 +148,34 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) error {
 			runner.errorf("failed to save run client status: %v", err)
 		}
 	}
-	if err := state.AcquireRunLock(paths.LockFile, model.LockInfo{PID: os.Getpid(), RunID: start.RunID, RunName: start.RunName, StartedAt: runner.timestamp()}); err != nil {
-		return fmt.Errorf("project %q is already running: %w", paths.ProjectName, err)
+	startedAt := runner.timestamp()
+	if err := state.AcquireRunLock(lockPath, model.LockInfo{PID: os.Getpid(), RunID: start.RunID, RunName: start.RunName, StartedAt: startedAt}); err != nil {
+		return fmt.Errorf("run %q cannot acquire ownership: %w", start.RunID, err)
 	}
+	ownsLock = true
 	if runner.RegisterRun != nil {
 		if err := runner.RegisterRun(paths, start.RunID); err != nil {
-			_ = removeLock(paths)
-			if runDir, pathErr := state.SafeJoin(paths.RunsDir, start.RunID); pathErr == nil {
-				_ = os.RemoveAll(runDir)
-			}
 			return fmt.Errorf("failed to register run: %w", err)
 		}
-	}
-	previous, err := state.LoadMeta(paths.MetaFile)
-	if err != nil {
-		_ = removeLock(paths)
-		return fmt.Errorf("failed to load metadata: %w", err)
+		registered = true
 	}
 	meta := previous
-	meta.Phase = "running"
+	meta.Runs = maps.Clone(previous.Runs)
+	if meta.Runs == nil {
+		meta.Runs = make(map[string]model.RunLifecycle)
+	}
+	meta.Runs[start.RunID] = model.RunLifecycle{Phase: "running", RunName: start.RunName, StartedAt: startedAt}
 	meta.LastRunID = start.RunID
 	meta.UpdatedAt = runner.timestamp()
 	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
-		_ = removeLock(paths)
 		return fmt.Errorf("failed to update metadata: %w", err)
 	}
+	recorded = true
 	if !consumeQueue {
 		return nil
 	}
 	queue.Commands = nil
 	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
-		// The jobs are still queued; undo the start so they are not run twice.
-		_ = state.WriteJSON(paths.MetaFile, previous)
-		_ = removeLock(paths)
 		return fmt.Errorf("failed to take the queue: %w", err)
 	}
 	return nil
@@ -120,7 +190,11 @@ func (runner Runner) SetRunClientStatus(paths state.ProjectPaths, runID string, 
 	}
 	defer release()
 
-	lock, err := state.LoadLock(paths.LockFile)
+	lockPath, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		return err
+	}
+	lock, err := state.LoadLock(lockPath)
 	if errors.Is(err, os.ErrNotExist) || err == nil && lock.RunID != runID {
 		return nil
 	}
@@ -188,24 +262,25 @@ func (runner Runner) Run(paths state.ProjectPaths, options Options, observer Obs
 	return exitCode, nil
 }
 
-// Finish records the run's final context, finalizes the project, and removes
-// the run lock. When the project cannot be finalized, the lock is still
-// removed so the project reads as interrupted rather than running.
+// Finish records the run's final context, finalizes its lifecycle, and
+// releases its ownership. A failed finalization leaves only this run
+// interrupted, without changing its siblings or the next queue.
 func (runner Runner) Finish(paths state.ProjectPaths, runID string, exitCode int) error {
+	if err := verifyRunLock(paths, runID); err != nil {
+		return err
+	}
 	err := runner.FinishContext(paths, runID)
 	if err == nil {
 		err = runner.Finalize(paths, runID, exitCode)
 	}
-	if removeErr := removeOwnLock(paths, runID); removeErr != nil && err == nil {
-		err = removeErr
-	}
+	err = errors.Join(err, removeOwnLock(paths, runID))
 	if err == nil {
 		err = runner.finishCoordinator(paths, runID)
 	}
 	return err
 }
 
-// Finalize marks the project finished with the run's exit code. It verifies,
+// Finalize marks the run finished with its exit code. It verifies,
 // under the state lock, that the run lock still belongs to runID. It leaves
 // the queue alone, since Begin already took the run's jobs from it and later
 // edits belong to the next run, and it does not remove the run lock.
@@ -216,12 +291,8 @@ func (runner Runner) Finalize(paths state.ProjectPaths, runID string, exitCode i
 	}
 	defer release()
 
-	lock, err := state.LoadLock(paths.LockFile)
-	if err != nil {
-		return fmt.Errorf("failed to verify run lock: %w", err)
-	}
-	if lock.RunID != runID {
-		return fmt.Errorf("run lock belongs to %q, not %q", lock.RunID, runID)
+	if err := verifyRunLock(paths, runID); err != nil {
+		return err
 	}
 	meta, err := state.LoadMeta(paths.MetaFile)
 	if err != nil {
@@ -254,8 +325,23 @@ func (runner Runner) Finalize(paths state.ProjectPaths, runID string, exitCode i
 	return nil
 }
 
-func removeLock(paths state.ProjectPaths) error {
-	if err := os.Remove(paths.LockFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+func verifyRunLock(paths state.ProjectPaths, runID string) error {
+	lockPath, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		return err
+	}
+	lock, err := state.LoadLock(lockPath)
+	if err != nil {
+		return fmt.Errorf("failed to verify run lock: %w", err)
+	}
+	if lock.RunID != runID {
+		return fmt.Errorf("run lock belongs to %q, not %q", lock.RunID, runID)
+	}
+	return nil
+}
+
+func removeLock(lockPath string) error {
+	if err := os.Remove(lockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
@@ -263,12 +349,32 @@ func removeLock(paths state.ProjectPaths) error {
 
 // removeOwnLock removes the run lock unless it belongs to another run.
 func removeOwnLock(paths state.ProjectPaths, runID string) error {
-	lock, err := state.LoadLock(paths.LockFile)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
+	release, err := state.AcquireStateLock(paths.StateLockFile)
+	if err != nil {
+		return fmt.Errorf("lock state before releasing run ownership: %w", err)
 	}
+	defer release()
+	lockPath, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		return err
+	}
+	lock, err := state.LoadLock(lockPath)
 	if err == nil && lock.RunID != runID {
 		return nil
 	}
-	return removeLock(paths)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read run ownership before releasing it: %w", err)
+	}
+	if err := removeLock(lockPath); err != nil {
+		return err
+	}
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		return err
+	}
+	if meta.Phase == model.ConcurrentProjectPhase && meta.RunPhase(runID) == "finished" {
+		delete(meta.Runs, runID)
+		return state.WriteJSON(paths.MetaFile, meta)
+	}
+	return nil
 }

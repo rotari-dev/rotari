@@ -12,8 +12,7 @@ import (
 )
 
 // ErrRunAlive reports that the run Unlock was asked to recover still has a
-// live coordinator on this host, so removing its lock would let a second
-// runner start.
+// live coordinator on this host. Recovery must not release its ownership.
 var ErrRunAlive = errors.New("run is still running")
 
 // ErrNoInterruptedRun reports that the project has no interrupted run with
@@ -134,7 +133,7 @@ func Unlock(paths state.ProjectPaths, runID string, guard Guard, assumeStopped b
 	if noOp || current.revision != snapshot.revision {
 		return result, fmt.Errorf("%w: execution inventory or project state changed during assessment; preview the recovery again", ErrRevisionChanged)
 	}
-	lock, lockExists, meta, err := loadUnlockState(paths)
+	lock, lockExists, meta, err := loadUnlockState(paths, snapshot.runID)
 	if err != nil {
 		return result, err
 	}
@@ -171,19 +170,33 @@ func Unlock(paths state.ProjectPaths, runID string, guard Guard, assumeStopped b
 		return result, fmt.Errorf("record recovery evidence: %w", err)
 	}
 	if lockExists {
-		if err := os.Remove(paths.LockFile); err != nil {
+		lockPath, err := state.RunLockPath(paths, snapshot.runID)
+		if err != nil {
+			return result, err
+		}
+		if err := os.Remove(lockPath); err != nil {
 			return UnlockResult{}, fmt.Errorf("failed to remove run lock: %w", err)
 		}
 	}
 	if result.Action == "finalize" {
 		err = finalizeRepair(paths, snapshot.runDir, meta, summary, store)
 	} else {
-		err = recoverInterrupted(paths)
+		err = recoverInterrupted(paths, snapshot.runID)
 	}
 	if err != nil {
 		return UnlockResult{}, fmt.Errorf("failed to update metadata: %w", err)
 	}
 	result.Applied = true
+	if meta.Phase == model.ConcurrentProjectPhase {
+		result.Revision, err = recoveryRevision(paths, snapshot.runID)
+		if err != nil {
+			return result, err
+		}
+		if guard.Report != nil {
+			guard.Report(Outcome{Applied: true, Revision: snapshot.revision, NewRevision: result.Revision})
+		}
+		return result, nil
+	}
 	result.Revision, err = Revision(paths)
 	if err != nil {
 		return result, err
@@ -198,15 +211,27 @@ type unlockStateSnapshot struct {
 
 // unlockSnapshot must be called with the exclusive project state lock held.
 func unlockSnapshot(paths state.ProjectPaths, requestedRunID string, guard Guard) (unlockStateSnapshot, bool, error) {
-	lock, lockExists, meta, err := loadUnlockState(paths)
+	lock, lockExists, meta, err := loadUnlockState(paths, requestedRunID)
 	if err != nil {
 		return unlockStateSnapshot{}, false, err
 	}
-	if !lockExists && requestedRunID == "" && (meta.Phase == "collecting" || meta.Phase == "finished") {
+	runID := requestedRunID
+	if runID == "" && meta.Phase == model.ConcurrentProjectPhase {
+		runID, err = recoveryRunID(paths, meta)
+		if err != nil {
+			return unlockStateSnapshot{}, false, err
+		}
+		if runID != "" {
+			lock, lockExists, meta, err = loadUnlockState(paths, runID)
+			if err != nil {
+				return unlockStateSnapshot{}, false, err
+			}
+		}
+	}
+	if !lockExists && runID == "" && (meta.Phase == "collecting" || meta.Phase == "finished" || meta.Phase == model.ConcurrentProjectPhase) {
 		revision, err := CheckRevision(paths, guard)
 		return unlockStateSnapshot{revision: revision}, true, err
 	}
-	runID := requestedRunID
 	if runID == "" {
 		if lockExists {
 			runID = lock.RunID
@@ -221,7 +246,7 @@ func unlockSnapshot(paths state.ProjectPaths, requestedRunID string, guard Guard
 		if lock.RunID != runID {
 			return unlockStateSnapshot{}, false, fmt.Errorf("run lock belongs to %q, not %q", lock.RunID, runID)
 		}
-	} else if (meta.Phase != "running" && meta.Phase != "cancelling") || meta.LastRunID != runID {
+	} else if phase := meta.RunPhase(runID); phase != "running" && phase != "cancelling" {
 		return unlockStateSnapshot{}, false, ErrNoInterruptedRun
 	}
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
@@ -239,15 +264,54 @@ func unlockSnapshot(paths state.ProjectPaths, requestedRunID string, guard Guard
 	return unlockStateSnapshot{runID: runID, runDir: runDir, revision: revision, detail: detail, meta: meta}, false, nil
 }
 
-func loadUnlockState(paths state.ProjectPaths) (model.LockInfo, bool, model.Meta, error) {
-	lock, err := state.LoadLock(paths.LockFile)
-	lockExists := err == nil
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return model.LockInfo{}, false, model.Meta{}, fmt.Errorf("failed to read run lock: %w", err)
+// recoveryRunID prefers the unique interrupted run. With none interrupted,
+// a unique live run is still assessed so the usual safety refusal applies.
+func recoveryRunID(paths state.ProjectPaths, meta model.Meta) (string, error) {
+	inspection, err := inspectConcurrent(paths, meta)
+	if err != nil {
+		return "", err
 	}
+	var interrupted, active []string
+	for _, run := range inspection.OpenRuns() {
+		if run.State == Interrupted {
+			interrupted = append(interrupted, run.RunID)
+		} else {
+			active = append(active, run.RunID)
+		}
+	}
+	candidates := interrupted
+	if len(candidates) == 0 {
+		candidates = active
+	}
+	switch len(candidates) {
+	case 0:
+		return "", nil
+	case 1:
+		return candidates[0], nil
+	default:
+		return "", fmt.Errorf("project %q has multiple recovery candidates (%s); specify a run ID", paths.ProjectName, strings.Join(candidates, ", "))
+	}
+}
+
+func loadUnlockState(paths state.ProjectPaths, runID string) (model.LockInfo, bool, model.Meta, error) {
 	meta, err := state.LoadMeta(paths.MetaFile)
 	if err != nil {
 		return model.LockInfo{}, false, model.Meta{}, fmt.Errorf("failed to load metadata: %w", err)
+	}
+	lockPath := paths.LockFile
+	if meta.Phase == model.ConcurrentProjectPhase {
+		if runID == "" {
+			return model.LockInfo{}, false, meta, nil
+		}
+		lockPath, err = state.RunLockPath(paths, runID)
+		if err != nil {
+			return model.LockInfo{}, false, model.Meta{}, err
+		}
+	}
+	lock, err := state.LoadLock(lockPath)
+	lockExists := err == nil
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return model.LockInfo{}, false, model.Meta{}, fmt.Errorf("failed to read run lock: %w", err)
 	}
 	return lock, lockExists, meta, nil
 }

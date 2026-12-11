@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -152,13 +153,16 @@ func (controller Controller) awaitResubmit(paths state.ProjectPaths, runDir, run
 		if ok {
 			return response, nil
 		}
-		lock, lockErr := state.LoadLock(paths.LockFile)
-		if lockErr != nil || lock.RunID != runID {
+		lockState, _, lockErr := project.InspectRunLockFor(paths, runID)
+		if lockErr != nil {
+			return model.ResubmitResponse{}, fmt.Errorf("inspect run while waiting for resubmit: %w", lockErr)
+		}
+		if lockState != state.LockActive && lockState != state.LockRemote {
 			// The run may have answered just before it ended.
 			if response, ok, err := controller.Store.LoadResubmitResponse(runDir, requestID); err == nil && ok {
 				return response, nil
 			}
-			return model.ResubmitResponse{}, fmt.Errorf("run %s has finished; resubmit acts only on the active run", runID)
+			return model.ResubmitResponse{}, fmt.Errorf("run %s is no longer running; resubmit acts only on an active run", runID)
 		}
 		if time.Now().After(deadline) {
 			return model.ResubmitResponse{}, fmt.Errorf("run %s did not answer the resubmit request within %s; its coordinator may be from an older rotari or not responding", runID, resubmitAnswerTimeout)

@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/project"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/supervisor"
@@ -72,10 +73,36 @@ func alreadyRunningError(paths state.ProjectPaths) error {
 	return fmt.Errorf("project %q already has a run starting or running", paths.ProjectName)
 }
 
-// runningSupervisor is a supervisor that holds its project's lease.
+// runningSupervisor holds an instance lease, or a legacy project lease.
 type runningSupervisor struct {
-	paths state.ProjectPaths
-	pid   int
+	paths      state.ProjectPaths
+	pid        int
+	instanceID string
+}
+
+func projectSupervisors(paths state.ProjectPaths) ([]runningSupervisor, error) {
+	var instances []string
+	entries, err := os.ReadDir(paths.SupervisorsDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("list project supervisors: %w", err)
+	}
+	instances = append(instances, "")
+	for _, entry := range entries {
+		if entry.IsDir() {
+			instances = append(instances, entry.Name())
+		}
+	}
+	var supervisors []runningSupervisor
+	for _, instanceID := range instances {
+		dir, err := state.SupervisorDir(paths, instanceID)
+		if err != nil {
+			return nil, err
+		}
+		if pid, running := serverinternal.Running(dir); running {
+			supervisors = append(supervisors, runningSupervisor{paths: paths, pid: pid, instanceID: instanceID})
+		}
+	}
+	return supervisors, nil
 }
 
 // runningSupervisors returns the supervisors of baseDir's projects that
@@ -91,15 +118,17 @@ func runningSupervisors(baseDir string) ([]runningSupervisor, error) {
 		if err != nil {
 			continue
 		}
-		if pid, running := serverinternal.Running(paths.ProjectDir); running {
-			supervisors = append(supervisors, runningSupervisor{paths: paths, pid: pid})
+		projectServers, err := projectSupervisors(paths)
+		if err != nil {
+			return nil, err
 		}
+		supervisors = append(supervisors, projectServers...)
 	}
 	return supervisors, nil
 }
 
 // cmdServerStatus reports the running supervisors of the selected base
-// directory, one per project with an active run.
+// directory, including multiple supervisors of the same project.
 func cmdServerStatus(args []string) int {
 	fs := flag.NewFlagSet("server status", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
@@ -122,7 +151,7 @@ func cmdServerStatus(args []string) int {
 		return 1
 	}
 	for _, supervisor := range supervisors {
-		fmt.Printf("server is running pid=%d project=%s state=%s\n", supervisor.pid, supervisor.paths.ProjectName, baseDir)
+		fmt.Printf("server is running pid=%d project=%s instance=%s state=%s\n", supervisor.pid, supervisor.paths.ProjectName, supervisor.instanceID, baseDir)
 	}
 	return 0
 }
@@ -191,16 +220,20 @@ func cmdServerShutdown(args []string) int {
 // stopSupervisor sends SIGTERM to supervisor and waits until its lease is
 // released.
 func stopSupervisor(supervisor runningSupervisor) error {
+	dir, err := state.SupervisorDir(supervisor.paths, supervisor.instanceID)
+	if err != nil {
+		return err
+	}
 	deadline := time.Now().Add(shutdownTimeout)
 	// A supervisor has no PID record just after it starts, until it writes
 	// one, and once its run's jobs have ended, until it exits (COORD-7).
 	for supervisor.pid == 0 {
-		pid, running := serverinternal.Running(supervisor.paths.ProjectDir)
+		pid, running := serverinternal.Running(dir)
 		if !running {
 			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("its PID record %s is unreadable", serverinternal.PIDPath(supervisor.paths.ProjectDir))
+			return fmt.Errorf("its PID record %s is unreadable", serverinternal.PIDPath(dir))
 		}
 		supervisor.pid = pid
 		if pid == 0 {
@@ -211,7 +244,7 @@ func stopSupervisor(supervisor runningSupervisor) error {
 		return fmt.Errorf("signal pid %d: %w", supervisor.pid, err)
 	}
 	for {
-		if _, running := serverinternal.Running(supervisor.paths.ProjectDir); !running {
+		if _, running := serverinternal.Running(dir); !running {
 			return nil
 		}
 		if time.Now().After(deadline) {
@@ -260,7 +293,22 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 	}
 	// The project exists: the run client checked it before starting this
 	// process, and the supervisor must not create one.
-	release, err := serverinternal.Acquire(paths.ProjectDir, state.FileMode())
+	releaseState, err := state.AcquireStateLock(paths.StateLockFile)
+	if err != nil {
+		return fail(err)
+	}
+	instanceID := makeRunID()
+	leaseDir, err := createSupervisorDirectory(paths, instanceID)
+	releaseState()
+	if err != nil {
+		return fail(err)
+	}
+	defer func() {
+		if err := os.RemoveAll(leaseDir); err != nil {
+			logger.Writef("remove supervisor directory: %v", err)
+		}
+	}()
+	release, err := serverinternal.Acquire(leaseDir, state.FileMode())
 	if err != nil {
 		return fail(err)
 	}
@@ -270,35 +318,76 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 		return fail(fmt.Errorf("failed to resolve master directory: %w", err))
 	}
 	record := serverRecord{
-		BaseDir: paths.BaseDir, Project: paths.ProjectName, PID: os.Getpid(),
+		BaseDir: paths.BaseDir, Project: paths.ProjectName, InstanceID: instanceID, PID: os.Getpid(),
 		StartedAt: nowRFC3339(), LastSeen: nowRFC3339(),
 	}
 	if err := registerServer(masterDir, record); err != nil {
 		return fail(fmt.Errorf("failed to register server: %w", err))
 	}
-	defer unregisterServer(masterDir, paths.BaseDir, paths.ProjectName)
+	defer func() {
+		if err := unregisterServer(masterDir, paths.BaseDir, paths.ProjectName, instanceID); err != nil {
+			logger.Writef("unregister supervisor: %v", err)
+		}
+	}()
 	if err := registerBasedir(paths.BaseDir); err != nil {
 		return fail(fmt.Errorf("failed to register state directory: %w", err))
 	}
 
-	server := serverinternal.New(supervisorOperations(paths, logger), logger)
-	logger.Writef("started pid=%d", os.Getpid())
+	ops := supervisorOperations(paths, logger)
+	ops.NewRunID = func() string { return instanceID }
+	ops.Runner.ExecutionEnded = func(state.ProjectPaths) {
+		if err := serverinternal.Withdraw(leaseDir); err != nil {
+			logger.Writef("%v", err)
+		}
+	}
+	server := serverinternal.New(ops, logger)
+	logger.Writef("started pid=%d instance=%s", os.Getpid(), instanceID)
 	defer logger.Writef("stopped")
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
 	go func() {
-		<-signals
-		server.Stop()
+		select {
+		case <-signals:
+			server.Stop()
+		case <-server.Done():
+		}
 	}()
 	if err := serverinternal.Ready(conn, nil); err != nil {
 		logger.Writef("client gone before the run request: %v", err)
 		return 1
 	}
-	go server.WatchIdle(5*time.Second, serverIdleTimeout, func() { _ = touchServerRecord(masterDir, paths.BaseDir, paths.ProjectName) })
+	idleDone := make(chan struct{})
+	go func() {
+		defer close(idleDone)
+		server.WatchIdle(5*time.Second, serverIdleTimeout, func() {
+			if err := touchServerRecord(masterDir, paths.BaseDir, paths.ProjectName, instanceID); err != nil {
+				logger.Writef("update supervisor registry: %v", err)
+			}
+		})
+	}()
 	go server.Serve(conn)
 	<-server.Done()
+	<-idleDone
 	return 0
+}
+
+// The caller holds the project state lock, so deletion cannot race creation.
+func createSupervisorDirectory(paths state.ProjectPaths, instanceID string) (string, error) {
+	if err := project.EnsureStartable(paths); err != nil {
+		return "", err
+	}
+	dir, err := state.SupervisorDir(paths, instanceID)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(paths.SupervisorsDir, state.DirectoryMode()); err != nil {
+		return "", err
+	}
+	if err := os.Mkdir(dir, state.DirectoryMode()); err != nil {
+		return "", fmt.Errorf("create supervisor instance: %w", err)
+	}
+	return dir, nil
 }
 
 func serverLogPath(baseDir string) string {
@@ -321,14 +410,6 @@ func newRotariServer(paths state.ProjectPaths) *serverinternal.Server {
 // supervisorOperations performs the run of paths' project.
 func supervisorOperations(paths state.ProjectPaths, logger *serverinternal.Logger) supervisor.Operations {
 	runner := projectRunner()
-	// Withdraw the PID record before the run lock goes, so a run started as
-	// soon as this one's client returns waits for this supervisor to exit
-	// (COORD-7).
-	runner.ExecutionEnded = func(paths state.ProjectPaths) {
-		if err := serverinternal.Withdraw(paths.ProjectDir); err != nil {
-			logger.Writef("%v", err)
-		}
-	}
 	return supervisor.Operations{
 		BaseDir: paths.BaseDir, Project: paths.ProjectName, Controller: jobController(), Runner: runner,
 		NewRunID: makeRunID, Logf: logger.Writef,

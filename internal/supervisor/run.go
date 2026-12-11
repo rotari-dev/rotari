@@ -222,14 +222,20 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	if err != nil {
 		return preparedRun{}, err
 	}
-	if err := os.MkdirAll(paths.ProjectDir, state.DirectoryMode()); err != nil {
-		return preparedRun{}, err
+	if ops.Project == "" {
+		if err := os.MkdirAll(paths.ProjectDir, state.DirectoryMode()); err != nil {
+			return preparedRun{}, err
+		}
+	} else if info, err := os.Stat(paths.ProjectDir); err != nil {
+		return preparedRun{}, fmt.Errorf("project disappeared before run acceptance: %w", err)
+	} else if !info.IsDir() {
+		return preparedRun{}, fmt.Errorf("project %q is no longer a directory", paths.ProjectName)
 	}
 	release, err := state.AcquireStateLock(paths.StateLockFile)
 	if err != nil {
 		return preparedRun{}, err
 	}
-	if err := project.EnsureIdle(paths, "run"); err != nil {
+	if err := project.EnsureStartable(paths); err != nil {
 		release()
 		return preparedRun{}, err
 	}
