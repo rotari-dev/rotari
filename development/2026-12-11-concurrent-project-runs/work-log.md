@@ -160,6 +160,8 @@ Commit: `b14ff1db2ddf`, 2026-12-11 20:36:47 +0900.
 
 ## 2026-12-11 - Integrate with the current local main
 
+Commit: `811a6649ae19`, 2026-12-11 22:09:07 +0900.
+
 - **Authorization:** The user requested a merge. Created a two-parent merge
   from `25f84e7364c0` and `d13693e597dc` in this thread's isolated workspace,
   without rewriting either branch. Main subsequently advanced to
@@ -189,5 +191,10 @@ Commit: `b14ff1db2ddf`, 2026-12-11 20:36:47 +0900.
 - **Workspace safety:** The default workspace contains unrelated
   uncommitted FIFO-label changes, including
   `conformance/01-resolution/task_labels_test.go`.
-  Leave it and its working-copy revision in place rather than moving or
-  incorporating another thread's change.
+  Left it and its working-copy revision `8f3696b0` in place rather than moving
+  or incorporating another thread's change.
+- **Integration:** Advanced local `main` and `concurrent-runs-fc9c` to the
+  verified merge, preserving the independently committed report plan and
+  both branch histories. This follow-up records the merge and completed
+  validation; no push was requested or performed. Active-run job admission
+  remains deferred.
