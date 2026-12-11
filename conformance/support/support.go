@@ -582,12 +582,8 @@ func (e *Env) StartRun(project string, count int, async bool, runArgs ...string)
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		running := strings.Count(e.Rotari("jobs", "--basedir", e.Base, project, "--format", "%a %s").Stdout, " running")
-		var shown struct {
-			RunID string `json:"run_id"`
-		}
-		_ = json.Unmarshal([]byte(e.Rotari("show", "-p", project, flagJSON).Stdout), &shown)
-		if running == count && shown.RunID != "" {
-			run.RunID = shown.RunID
+		if running == count {
+			run.RunID = e.LastRunID(project)
 			return run
 		}
 		if time.Now().After(deadline) {
@@ -607,6 +603,36 @@ func (e *Env) CheckState(project string) string {
 	return ""
 }
 
+func (e *Env) RunLifecycle(project, runID string) string {
+	e.T.Helper()
+	var shown struct {
+		Lifecycle string `json:"lifecycle"`
+	}
+	result := e.MustRotari("show", "-p", project, "--run-id", runID, "--json")
+	if err := json.Unmarshal([]byte(result.Stdout), &shown); err != nil {
+		e.T.Fatal(err)
+	}
+	return shown.Lifecycle
+}
+
+func (e *Env) LastRunID(project string) string {
+	e.T.Helper()
+	data, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "meta.json"))
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	var meta struct {
+		LastRunID string `json:"last_run_id"`
+	}
+	if err := json.Unmarshal(data, &meta); err != nil {
+		e.T.Fatal(err)
+	}
+	if meta.LastRunID == "" {
+		e.T.Fatal("no latest-started run recorded")
+	}
+	return meta.LastRunID
+}
+
 func (e *Env) ExportFinishedRun(project string) string {
 	e.T.Helper()
 	runID, _ := e.FinishedJobRun(project)
@@ -615,12 +641,9 @@ func (e *Env) ExportFinishedRun(project string) string {
 	return manifest
 }
 
-// GuardedCommands are the project commands that a running or interrupted
-// project rejects. Queue edits are not among them: the queue holds only the
-// next run's jobs.
+// GuardedCommands delete history that includes active or interrupted runs.
 func GuardedCommands(project string) map[string][]string {
 	return map[string][]string{
-		"run":              {"run", "-p", project},
 		"delete":           {"delete", "-p", project, "--all"},
 		"delete --project": {"delete", "-p", project, "--project"},
 	}
@@ -638,7 +661,7 @@ func (e *Env) OrphanRun(project, script string) string {
 	var lock struct {
 		PID int `json:"pid"`
 	}
-	data, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "running.lock"))
+	data, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "run-locks", e.LastRunID(project)))
 	if err != nil || json.Unmarshal(data, &lock) != nil || lock.PID <= 0 {
 		e.T.Fatalf("running.lock does not name supervisor: %s", data)
 	}
@@ -745,7 +768,7 @@ func killStrayGroups(processes []strayProcess, stopSupervisor func(int), killGro
 
 func WaitForInterrupted(t *testing.T, e *Env, project string) {
 	WaitUntil(t, 15*time.Second, func() (bool, string) {
-		state := e.CheckState(project)
+		state := e.RunLifecycle(project, e.LastRunID(project))
 		return state == "interrupted", "state " + state + ", want interrupted"
 	})
 }

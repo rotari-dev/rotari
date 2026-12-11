@@ -97,7 +97,8 @@ func TestCancelJobStopsOnlyThatJob(t *testing.T) {
 }
 
 func projectFinished(check string) bool {
-	return strings.Contains(check, "lock=none") && !strings.Contains(check, "state=interrupted") && !strings.Contains(check, "state=running")
+	return strings.Contains(check, "lock=none") && !strings.Contains(check, "state=interrupted") && !strings.Contains(check, "state=running") &&
+		!strings.Contains(check, "active_runs=") && !strings.Contains(check, "interrupted_runs=")
 }
 
 func runResults(t *testing.T, e *support.Env, run support.ActiveRun) []json.RawMessage {
@@ -246,13 +247,7 @@ func TestAsyncStartHintsWork(t *testing.T) {
 		return nil
 	}
 	cancel, wait := hint("cancel"), hint("wait")
-	var shown struct {
-		RunID string `json:"run_id"`
-	}
-	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", "hints", "--json").Stdout), &shown); err != nil {
-		t.Fatal(err)
-	}
-	runID := shown.RunID
+	runID := e.LastRunID("hints")
 	assertAsyncDetachedClientLabels(t, e, runID)
 	var runStatus struct {
 		Lifecycle string `json:"lifecycle"`
@@ -375,7 +370,7 @@ func TestCancelJobWaitReturnsOnceTheJobStopped(t *testing.T) {
 	var run struct {
 		RunID string `json:"run_id"`
 	}
-	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--json").Stdout), &run); err != nil || run.RunID == "" {
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--run-id", e.LastRunID(project), "--json").Stdout), &run); err != nil || run.RunID == "" {
 		t.Fatalf("show --json has no run ID: %v", err)
 	}
 

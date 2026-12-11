@@ -103,12 +103,12 @@ tested by [its tests](../internal/resolve/scope_test.go) and
 
 | Command | Without `--run-id` | With `--run-id` |
 | --- | --- | --- |
-| `show` | The active run, then an interrupted run, then a non-empty queue, then the latest run. A job ID or name looks in a non-empty queue first, then in the active, interrupted, or latest run, in every project state: the queue holds only the next run's jobs (CORE-3). Options that only apply to runs (`--failed`, the `--filter-*` conditions on a result or execution such as `--filter-exit-code` and `--filter-host`, `--logs`, `--failed-logs`, `--follow`, `--report`) skip the queue, and `--queue` rejects them. A job selector without a project searches every project the same way and fails when it is ambiguous. | That run. |
-| `export` | A non-empty queue, else the latest run, named on stderr. An active or interrupted run is refused, pointing to `wait` or `unlock`. | That run, refused the same way when it is active or interrupted. |
-| `copy` | Source: the run named by attempt IDs, else the latest run that holds every `--job-id` (searching every project without `-p`), else the project's latest run. Destination: the current queue. | Source: that run (also as positional `RUN_ID`). |
-| `run`, `retry` | The current queue. A job selector, result filter, or group uses a non-empty queue first. When the queue is empty, a result selection is built from the latest run as the new run's snapshot, without writing the queue. A job selector otherwise looks in the latest run. The reference run is found like `copy`'s source. | That run's snapshot is used directly for the new run, without changing the next queue. |
+| `show` | All active and interrupted runs plus the next queue; with no open runs, a non-empty queue, else the latest-started run. Project JSON with open runs has `runs` and one `next_queue`, not a singular `run_id`. A job ID or name looks in a non-empty queue first, then the relevant active, interrupted, and latest run candidates. Duplicate matches require disambiguation even within one project. Options that only apply to runs (`--failed`, result/execution `--filter-*`, `--logs`, `--failed-logs`, `--follow`, `--report`) skip the queue, and `--queue` rejects them. A job selector without a project searches every project the same way. | That run, retaining the singular JSON shape. |
+| `export` | A non-empty queue, else the newest-started settled run, named on stderr. Unrelated active or interrupted runs do not block export. | That run; an active or interrupted source is refused, pointing to `wait` or `unlock` with its exact run ID. |
+| `copy` | Source: the run named by attempt IDs, else the latest run that holds every `--job-id` (searching every project without `-p`), else the project's newest-started settled run. Destination: the current queue. | Source: that run (also as positional `RUN_ID`); it must be settled. |
+| `run`, `retry` | The current queue. A job selector, result filter, or group uses a non-empty queue first. When the queue is empty, a result selection is built from the newest-started settled run as the new run's snapshot, without writing the queue. The reference run is found like `copy`'s source. An ordinary unfiltered `run` still requires queued commands. | That settled run's snapshot is used directly for the new run, without changing the next queue. |
 | `change`, `remove` | The current queue; a job ID or name without a project is looked for in every project's queue. An empty queue is not restored; the command fails and points to `copy` and `--run-id`. | That run's snapshot replaces the queue first. |
-| `cancel`, `suspend`, `resume` | The project's active run; a job ID without a project is looked for in the active run of every project, and all job IDs must be in one. | No `--run-id`: a bare run ID or an attempt ID names the run, which must be the project's active run. |
+| `cancel`, `suspend`, `resume` | An unambiguous active run; a job ID without a project is looked for in all active runs of every project, and all job IDs must resolve to one run. Multiple candidates require an exact run ID; `--yes` does not broaden selection. | No `--run-id`: a bare run ID or an attempt ID names the run, which must itself be active. |
 
 **SEL-2** Each command reads the run or queue that its row names, with and
 without `--run-id`.
@@ -323,7 +323,7 @@ cannot be read, by `TestFiltersFailOnFactsTheyCannotRead` in
 
 ### Job control
 
-`cancel`, `suspend`, and `resume` act on the running jobs of a project's
+`cancel`, `suspend`, and `resume` act on the running jobs of one unambiguous
 active run. They take job IDs and attempt IDs, positionally or as repeated
 `--job-id`, job names as repeated `--job-name`, or filters, and no result
 filter. Resolution is
@@ -332,7 +332,7 @@ filter. Resolution is
 [internal/jobcontrol/jobcontrol.go](../internal/jobcontrol/jobcontrol.go),
 shared with the Web UI's cancel, suspend, and resume endpoints. Those
 endpoints require the `run_id` of the run the page shows, so a page left
-open on a finished run cannot act on the same job ID in the active run
+open on a finished run cannot act on the same job ID in an active sibling
 (`TestWebJobControlRejectsStaleRunID` in
 [internal/webui/webui_test.go](../internal/webui/webui_test.go)).
 
@@ -344,7 +344,7 @@ open on a finished run cannot act on the same job ID in the active run
 | Array task ID | that task | that task |
 | Attempt ID | its job; it must be the job's latest attempt, running | same |
 | Bare run ID | only names the run: none or the other IDs apply | same |
-| Run ID not active | error naming the project's active run, if any | same |
+| Run ID not active | error naming that run and its project, without redirecting to a sibling | same |
 | Job ID in no active run | error, when no project is given | same |
 | `latest` | a job ID like any other; not a run | same |
 
@@ -424,7 +424,7 @@ General rules:
 | `jobs` | `[PROJECT]` | the project to list; overrides environment and config defaults | `--project-name` |
 | `unlock` | `[PROJECT]` | the project; the run ID to verify is always `--run-id` | `--project-name` |
 | `show` | `[SELECTOR]` | an attempt ID, then a registered run ID or `latest`, then a project (unless `--project-name` is given), in any base directory SEL-13 searches; otherwise a run name (active or saved), job ID, or job name, where more than one match is ambiguous | run, job, queue, and list options; a run name, job ID, or job name also excludes log, follow, JSON, and report options, which an attempt ID, run ID, `latest`, or project takes like its option |
-| `wait` | `[SELECTOR ...]` | each: `latest`, then a project (as in `show`), then a run name, then a registered run ID; a project or run name means its active run, or else its latest run | – (added to `--run-id`) |
+| `wait` | `[SELECTOR ...]` | each: `latest`, then a project (as in `show`), then a run name, then a registered run ID; a project snapshots its active runs, or falls back to its latest-started run when none are active; a run name must identify one run | – (added to `--run-id`) |
 | `cancel`, `suspend`, `resume` | `[ID ...]` | job IDs, attempt IDs, and a bare run ID that names the run, which must be active (see [Job control](#job-control)) | `--job-id` |
 | `remove` | `[JOB_ID ...]` | job IDs | `--job-id` |
 | `copy`, `run`, `retry` | `[RUN_ID]` | the run to copy or rerun from | `--run-id` |

@@ -8,10 +8,10 @@ Commands:
   info           show the current Rotari context and active run state
   init           write cwd workspace location defaults without creating state
   config         generate a config file template
-  check          check whether a project is ready to run
+  check          check next-queue readiness and report active and interrupted runs
   reset          discard the current, not-yet-run queue
-  cancel         cancel the active run or running jobs
-  resubmit       run selected cancelled or failed jobs of the active run again in the same run, and with --cancel stop running ones and run them again
+  cancel         cancel a selected active run or its running jobs
+  resubmit       run selected cancelled or failed jobs of an active run again in that run, and with --cancel stop running ones and run them again
   suspend        suspend running jobs
   resume         resume suspended jobs
   delete         delete saved run history
@@ -30,7 +30,7 @@ Commands:
   stickies       list the sticky notes on Web UI pages, add one for whoever opens the page next, or add a line to one
   lineage        list runs, summarize one run, or compare two runs
   jobs           list running and recently finished jobs across known state directories
-  wait           wait for a run by project, run name, or run ID
+  wait           wait for selected runs; a project snapshots its currently active runs
   add            add a command to a queue
   copy           copy the latest run's jobs into the queue
   run            execute queued commands, optionally selecting jobs from a run; jobs that depend on a selected job execute too

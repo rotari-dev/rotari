@@ -501,7 +501,7 @@ func TestRunClientDisconnectDetachesByDefaultAndCanCancel(t *testing.T) {
 					var shown struct {
 						RunID string `json:"run_id"`
 					}
-					output := e.MustRotari("show", "-p", project, "--json").Stdout
+					output := e.MustRotari("show", "-p", project, "--run-id", e.LastRunID(project), "--json").Stdout
 					_ = json.Unmarshal([]byte(output), &shown)
 					runID = shown.RunID
 				}
@@ -876,7 +876,24 @@ func TestWaitQuietAndJSON(t *testing.T) {
 	// Reconstruct an active read-side fixture with actual persisted failure
 	// events and results, but no summary. No coordinator can be cancelled.
 	projectDir := filepath.Join(e.Base, "projects", run.Project)
-	lockPath := filepath.Join(projectDir, "running.lock")
+	lockPath := filepath.Join(projectDir, "run-locks", run.RunID)
+	metaPath := filepath.Join(projectDir, "meta.json")
+	data, err := os.ReadFile(metaPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(data, &meta); err != nil {
+		t.Fatal(err)
+	}
+	meta["runs"] = map[string]any{run.RunID: map[string]string{"phase": "running"}}
+	data, err = json.Marshal(meta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(metaPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	lock := []byte(`{"pid":1,"host":"wait-remote.invalid","run_id":"` + run.RunID + `"}`)
 	if err := os.WriteFile(lockPath, lock, 0o600); err != nil {
 		t.Fatal(err)

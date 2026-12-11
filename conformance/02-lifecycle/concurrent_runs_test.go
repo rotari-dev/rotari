@@ -1,0 +1,475 @@
+package lifecycle
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+type gatedRun struct {
+	id, job, gate string
+}
+
+func startGatedRun(t *testing.T, e *support.Env, project, name string) gatedRun {
+	t.Helper()
+	run := gatedRun{gate: filepath.Join(e.Root, name+".release")}
+	run.job = support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", name, "--",
+		"sh", "-c", `until test -f "$1"; do sleep 0.05; done`, "gate", run.gate))
+	e.MustRotari("run", "-p", project, "--async", "--quiet")
+	run.id = e.LastRunID(project)
+	t.Cleanup(func() {
+		releaseGatedRun(t, run)
+		e.Rotari("wait", "--run-id", run.id, "--timeout", "15s", "--quiet")
+	})
+	return run
+}
+
+func TestCompetingStartsConsumeTheQueueOnce(t *testing.T) {
+	covers(t, "CORE-3", "CORE-5")
+	e := support.NewEnv(t)
+	run := gatedRun{gate: filepath.Join(e.Root, "release")}
+	run.job = support.AddedJobID(t, e.MustRotari("add", "-p", "race", "--", "sh", "-c",
+		`until test -f "$1"; do sleep 0.05; done`, "gate", run.gate))
+	t.Cleanup(func() {
+		releaseGatedRun(t, run)
+		e.Rotari("wait", "-p", "race", "--timeout", "15s", "--quiet")
+	})
+	type outcome struct {
+		output []byte
+		err    error
+	}
+	start := make(chan struct{})
+	results := make(chan outcome, 4)
+	for range 4 {
+		command := e.Command("run", "-p", "race", "--async", "--quiet")
+		go func() {
+			<-start
+			output, err := command.CombinedOutput()
+			results <- outcome{output, err}
+		}()
+	}
+	close(start)
+	succeeded := 0
+	for range 4 {
+		result := <-results
+		if result.err == nil {
+			succeeded++
+		} else if !strings.Contains(string(result.output), "has no queued commands") {
+			t.Errorf("competing start failed for an unexpected reason: %s, %v", result.output, result.err)
+		}
+	}
+	if succeeded != 1 {
+		t.Fatalf("%d starts consumed one queue, want 1", succeeded)
+	}
+	run.id = e.LastRunID("race")
+	view := concurrentRunState(t, e, run.id)
+	if len(view.Jobs) != 1 || view.Jobs[0].Job.ID != run.job || view.Lifecycle != "running" {
+		t.Fatalf("accepted run = %+v", view)
+	}
+	runs, err := os.ReadDir(filepath.Join(e.Base, "projects", "race", "runs"))
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("rejected starts left history: %v, %v", runs, err)
+	}
+}
+
+func TestConcurrentSavedJobsKeepControlRunScoped(t *testing.T) {
+	covers(t, "CORE-5", "RES-18", "CAN-10", "CAN-11")
+	for _, test := range []struct {
+		name    string
+		addArgs []string
+		web     bool
+	}{
+		{name: "plain"},
+		{name: "array", addArgs: []string{"--array", "1-2"}},
+		{name: "matrix", addArgs: []string{"--matrix", "SEED=1,2"}, web: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			e := support.NewEnv(t)
+			const project = "shared"
+			gate := gatedRun{gate: filepath.Join(e.Root, "release")}
+			releaseGatedRun(t, gate)
+			args := append([]string{"add", "-p", project}, test.addArgs...)
+			e.MustRotari(append(args, "--", "sh", "-c", `until test -f "$1"; do sleep 0.05; done`, "gate", gate.gate)...)
+			e.MustRotari("run", "-p", project, "--quiet")
+			source := e.LastRunID(project)
+			if err := os.Remove(gate.gate); err != nil {
+				t.Fatal(err)
+			}
+			var runs []string
+			t.Cleanup(func() {
+				releaseGatedRun(t, gate)
+				for _, id := range runs {
+					e.Rotari("wait", "--run-id", id, "--timeout", "15s", "--quiet")
+				}
+			})
+			for range 2 {
+				e.MustRotari("run", "-p", project, "--run-id", source, "--async", "--quiet", "--local-concurrency", "4")
+				runs = append(runs, e.LastRunID(project))
+			}
+			job := concurrentRunState(t, e, runs[0]).Jobs[0].Job.ID
+			attempts := func(runID string) int {
+				found, err := filepath.Glob(filepath.Join(e.Base, "projects", project, "runs", runID, "*", "attempts", "*"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return len(found)
+			}
+			want := 1
+			if test.name != "plain" {
+				want = 2
+			}
+			support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+				return attempts(runs[0]) == want && attempts(runs[1]) == want, "replayed jobs have not started in both runs"
+			})
+			for _, args := range [][]string{
+				{"show", "-p", project, "--job-id", job, "--json"},
+				{"cancel", "-p", project, job, "--yes"},
+				{"resubmit", "-p", project, job, "--cancel"},
+			} {
+				result := e.Rotari(args...)
+				if result.Code == 0 || !strings.Contains(result.Stderr, runs[0]) || !strings.Contains(result.Stderr, runs[1]) {
+					t.Errorf("ambiguous job did not name both runs: %s", result)
+				}
+			}
+			if test.web {
+				result := e.HTTPPostJSON(e.StartWeb()+"/api/resubmit", map[string]any{
+					"project_name": project, "run_id": runs[0], "job_ids": []string{job}, "cancel": true,
+				})
+				if result.Status != 200 {
+					t.Fatalf("targeted Web resubmit: %d %s", result.Status, result.Body)
+				}
+			} else {
+				e.MustRotari("resubmit", runs[0], job, "--cancel")
+			}
+			support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+				return attempts(runs[0]) > want, "targeted run has not resubmitted"
+			})
+			e.MustRotari("cancel", runs[0], "--yes", "--wait")
+			if state := e.RunLifecycle(project, runs[1]); state != "running" || attempts(runs[1]) != want {
+				t.Fatalf("control changed its sibling: lifecycle=%s attempts=%d", state, attempts(runs[1]))
+			}
+			releaseGatedRun(t, gate)
+			e.MustRotari("wait", "--run-id", runs[1], "--quiet", "--timeout", "15s")
+		})
+	}
+}
+
+func releaseGatedRun(t *testing.T, run gatedRun) {
+	t.Helper()
+	if err := os.WriteFile(run.gate, nil, 0o600); err != nil {
+		t.Error(err)
+	}
+}
+
+type concurrentRunView struct {
+	RunID     string `json:"run_id"`
+	Lifecycle string `json:"lifecycle"`
+	Client    struct {
+		State string `json:"state"`
+	} `json:"client_status"`
+	Jobs []struct {
+		Job struct {
+			ID string `json:"id"`
+		} `json:"job"`
+	} `json:"jobs"`
+}
+
+func concurrentRunState(t *testing.T, e *support.Env, runID string) concurrentRunView {
+	t.Helper()
+	result := e.MustRotari("show", "--run-id", runID, "--json")
+	var view concurrentRunView
+	if err := json.Unmarshal([]byte(result.Stdout), &view); err != nil || view.RunID != runID {
+		t.Fatalf("exact run view: %s, %v", result, err)
+	}
+	return view
+}
+
+func TestConcurrentProjectRunLifecyclesAndWaitSnapshot(t *testing.T) {
+	covers(t, "CORE-3", "CORE-4", "CORE-5", "RES-16", "CLI-12", "CLI-19", "CLI-32")
+	for _, test := range []struct {
+		name      string
+		first     int
+		interrupt bool
+	}{
+		{"older-finishes-first", 0, false},
+		{"newer-finishes-first", 1, false},
+		{"interrupt-selected-set", 0, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			e := support.NewEnv(t)
+			t.Cleanup(func() { support.KillStrays(t, e.Root) })
+			const project = "shared"
+			runs := []gatedRun{startGatedRun(t, e, project, "first"), startGatedRun(t, e, project, "second")}
+			next := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--", "true"))
+			var check struct {
+				State           string   `json:"state"`
+				Runnable        bool     `json:"runnable"`
+				ActiveRuns      []string `json:"active_runs"`
+				InterruptedRuns []string `json:"interrupted_runs"`
+			}
+			result := e.MustRotari("check", project, "--json")
+			if err := json.Unmarshal([]byte(result.Stdout), &check); err != nil || !check.Runnable ||
+				check.State != "ready" || len(check.ActiveRuns) != 2 || len(check.InterruptedRuns) != 0 {
+				t.Fatalf("readiness beside active runs: %s, %v", result, err)
+			}
+			for _, run := range runs {
+				view := concurrentRunState(t, e, run.id)
+				if view.Lifecycle != "running" || len(view.Jobs) != 1 || view.Jobs[0].Job.ID != run.job {
+					t.Fatalf("a sibling changed run membership: %+v", view)
+				}
+			}
+			var shown struct {
+				Runs      []concurrentRunView `json:"runs"`
+				NextQueue struct {
+					Commands []struct {
+						ID string `json:"id"`
+					} `json:"commands"`
+				} `json:"next_queue"`
+			}
+			result = e.MustRotari("show", "-p", project, "--json")
+			if err := json.Unmarshal([]byte(result.Stdout), &shown); err != nil || len(shown.Runs) != 2 ||
+				len(shown.NextQueue.Commands) != 1 || shown.NextQueue.Commands[0].ID != next {
+				t.Fatalf("project view omitted runs or next queue: %s, %v", result, err)
+			}
+			web := e.StartWeb()
+			response := e.HTTPGet(web + "/api/project?project_name=" + project)
+			var projected struct {
+				ActiveRuns []struct {
+					RunID string `json:"run_id"`
+				} `json:"active_runs"`
+				RunningRunID string `json:"running_run_id"`
+			}
+			if response.Status != 200 || json.Unmarshal([]byte(response.Body), &projected) != nil ||
+				len(projected.ActiveRuns) != 2 || projected.RunningRunID != "" {
+				t.Fatalf("Web project selected an arbitrary owner: %+v", response)
+			}
+
+			wait := e.Command("wait", project, "--json", "--timeout", "20s")
+			var stdout, stderr bytes.Buffer
+			wait.Stdout, wait.Stderr = &stdout, &stderr
+			if err := wait.Start(); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- wait.Wait() }()
+			waitFinished := false
+			t.Cleanup(func() {
+				if !waitFinished {
+					_ = wait.Process.Kill()
+					<-done
+				}
+			})
+			support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+				for _, run := range runs {
+					if view := concurrentRunState(t, e, run.id); view.Client.State != "attached" {
+						return false, fmt.Sprintf("wait has not attached to %s: %+v", run.id, view.Client)
+					}
+				}
+				return true, ""
+			})
+			later := startGatedRun(t, e, project, "later")
+			if test.interrupt {
+				if err := wait.Process.Signal(os.Interrupt); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				first, remaining := runs[test.first], runs[1-test.first]
+				releaseGatedRun(t, first)
+				e.MustRotari("wait", "--run-id", first.id, "--quiet", "--timeout", "10s")
+				if view := concurrentRunState(t, e, remaining.id); view.Lifecycle != "running" {
+					t.Fatalf("first completion changed its sibling: %+v", view)
+				}
+				releaseGatedRun(t, remaining)
+			}
+			select {
+			case err := <-done:
+				waitFinished = true
+				if test.interrupt {
+					var exit *exec.ExitError
+					if !errors.As(err, &exit) || exit.ExitCode() != 130 {
+						t.Fatalf("interrupted wait = %v; stdout %s; stderr %s", err, &stdout, &stderr)
+					}
+				} else if err != nil {
+					t.Fatalf("wait = %v; stdout %s; stderr %s", err, &stdout, &stderr)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("project wait joined a later start")
+			}
+			if view := concurrentRunState(t, e, later.id); view.Lifecycle != "running" {
+				t.Fatalf("wait completion/cancellation affected a later run: %+v", view)
+			}
+			if test.interrupt {
+				for _, run := range runs {
+					support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+						view := concurrentRunState(t, e, run.id)
+						return view.Lifecycle == "cancelled", fmt.Sprintf("selected run was not cancelled: %+v", view)
+					})
+				}
+				return
+			}
+			var waited []string
+			decoder := json.NewDecoder(&stdout)
+			for {
+				var summary struct {
+					RunID string `json:"run_id"`
+				}
+				if err := decoder.Decode(&summary); err == io.EOF {
+					break
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				waited = append(waited, summary.RunID)
+			}
+			slices.Sort(waited)
+			want := []string{runs[0].id, runs[1].id}
+			slices.Sort(want)
+			if !slices.Equal(waited, want) {
+				t.Fatalf("project wait returned %q, want %q", waited, want)
+			}
+			var meta struct {
+				LastRunID string `json:"last_run_id"`
+			}
+			data, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "meta.json"))
+			if err != nil || json.Unmarshal(data, &meta) != nil || meta.LastRunID != later.id {
+				t.Fatalf("completion replaced latest-started run: %s, %v", data, err)
+			}
+			exported := e.MustRotari("export", "-p", project)
+			if !strings.Contains(exported.Stdout, runs[1].id) || strings.Contains(exported.Stdout, later.id) {
+				t.Fatalf("export did not select the newest-started settled run: %s", exported)
+			}
+			copied := e.MustRotari("copy", "-p", project)
+			if !strings.Contains(copied.Stdout, runs[1].id) {
+				t.Fatalf("copy did not select the newest-started settled run: %s", copied)
+			}
+			exported = e.MustRotari("export", "-p", project, "--format", "json")
+			var queueManifest struct {
+				Source *json.RawMessage  `json:"source"`
+				Jobs   []json.RawMessage `json:"jobs"`
+			}
+			if err := json.Unmarshal([]byte(exported.Stdout), &queueManifest); err != nil ||
+				queueManifest.Source != nil || len(queueManifest.Jobs) != 1 {
+				t.Fatalf("queue export beside an active run lost queue priority: %s, %v", exported, err)
+			}
+			e.MustRotari("reset", project)
+			e.MustRotari("run", "-p", project, "--success", "--quiet")
+			result = e.MustRotari("show", "-p", project, "--run-id", "latest", "--json")
+			var repeated concurrentRunView
+			if err := json.Unmarshal([]byte(result.Stdout), &repeated); err != nil ||
+				len(repeated.Jobs) != 1 || repeated.Jobs[0].Job.ID != runs[1].job {
+				t.Fatalf("default source was not the newest-started settled run: %s, %v", result, err)
+			}
+		})
+	}
+}
+
+func TestInterruptedRunBesideIndependentWork(t *testing.T) {
+	covers(t, "CORE-5", "SAFE-3", "SAFE-4")
+	e := support.NewEnv(t)
+	t.Cleanup(func() { support.KillStrays(t, e.Root) })
+	const project = "shared"
+	interrupted := startGatedRun(t, e, project, "interrupted")
+	live := startGatedRun(t, e, project, "live")
+	projectDir := filepath.Join(e.Base, "projects", project)
+	lockPath := filepath.Join(projectDir, "run-locks", interrupted.id)
+	data, err := os.ReadFile(lockPath)
+	var lock struct {
+		PID int `json:"pid"`
+	}
+	if err != nil || json.Unmarshal(data, &lock) != nil || lock.PID <= 0 {
+		t.Fatalf("run ownership: %s, %v", data, err)
+	}
+	args, alive, err := support.ProcessArgs(lock.PID)
+	if err != nil || !alive || !strings.Contains(strings.Join(args, " "), e.Root) {
+		t.Fatalf("not the fixture's supervisor: %q, alive=%v, %v", args, alive, err)
+	}
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		return support.JobProcesses(t, e.Root, interrupted.job) > 0, "orphan fixture job has not started"
+	})
+	coordinator, err := os.FindProcess(lock.PID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := coordinator.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		view := concurrentRunState(t, e, interrupted.id)
+		return view.Lifecycle == "interrupted", fmt.Sprintf("run lifecycle = %s", view.Lifecycle)
+	})
+	for _, async := range []bool{false, true} {
+		e.MustRotari("add", "-p", project, "--", "true")
+		args := []string{"run", "-p", project, "--quiet"}
+		if async {
+			args = append(args, "--async")
+		}
+		started := e.MustRotari(args...)
+		if !strings.Contains(started.Stderr, interrupted.id) || !strings.Contains(started.Stderr, "may still") {
+			t.Fatalf("new run omitted the unresolved-run warning: %s", started)
+		}
+		e.MustRotari("wait", "-p", project, "--run-id", e.LastRunID(project), "--quiet", "--timeout", "10s")
+	}
+	if view := concurrentRunState(t, e, interrupted.id); view.Lifecycle != "interrupted" {
+		t.Fatalf("starting unrelated work recovered the interrupted run: %+v", view)
+	}
+	for _, args := range [][]string{
+		{"run", "-p", project, "--run-id", interrupted.id, "--dry-run"},
+		{"retry", "-p", project, "--run-id", interrupted.id, "--dry-run"},
+		{"copy", "-p", project, "--run-id", interrupted.id},
+		{"export", interrupted.id, filepath.Join(e.Root, "unresolved.yaml")},
+	} {
+		result := e.Rotari(args...)
+		if result.Code == 0 || !strings.Contains(result.Stderr, "interrupted") {
+			t.Errorf("unsettled source was accepted: %s", result)
+		}
+	}
+	e.MustRotari("add", "-p", project, "--", "true")
+	queueBefore, err := os.ReadFile(filepath.Join(projectDir, "queue.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	liveLockPath := filepath.Join(projectDir, "run-locks", live.id)
+	liveBefore, err := os.ReadFile(liveLockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := e.Rotari("unlock", project); result.Code == 0 ||
+		!strings.Contains(result.Stderr, interrupted.id) || !strings.Contains(result.Stderr, live.id) {
+		t.Fatalf("recovery without a run ID did not list both unsettled candidates: %s", result)
+	}
+	releaseGatedRun(t, interrupted)
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		result := e.Rotari("show", "--run-id", interrupted.id, "--job-id", interrupted.job, "--json")
+		var shown struct {
+			Jobs []struct {
+				Result *struct {
+					ExitCode int `json:"exit_code"`
+				} `json:"result"`
+			} `json:"jobs"`
+		}
+		err := json.Unmarshal([]byte(result.Stdout), &shown)
+		return result.Code == 0 && err == nil && len(shown.Jobs) == 1 && shown.Jobs[0].Result != nil &&
+			shown.Jobs[0].Result.ExitCode == 0, "orphan job has not finished: " + result.String()
+	})
+	e.MustRotari("unlock", project, "--run-id", interrupted.id)
+	e.MustRotari("run", "-p", project, "--run-id", interrupted.id, "--dry-run")
+	if after, err := os.ReadFile(filepath.Join(projectDir, "queue.json")); err != nil || !bytes.Equal(after, queueBefore) {
+		t.Fatalf("targeted recovery changed the next queue: %s, %v", after, err)
+	}
+	if after, err := os.ReadFile(liveLockPath); err != nil || !bytes.Equal(after, liveBefore) {
+		t.Fatalf("targeted recovery changed sibling ownership: %s, %v", after, err)
+	}
+	if view := concurrentRunState(t, e, live.id); view.Lifecycle != "running" {
+		t.Fatalf("targeted recovery ended its sibling: %+v", view)
+	}
+}

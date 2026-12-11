@@ -1038,7 +1038,8 @@ func readWaitProgress(cursor *state.ProgressCursor, runDir string, printer *runP
 		for _, event := range events {
 			printer.print(serverinternal.Response{
 				OK: event.OK, Message: event.Message, Progress: event.Progress, RunID: event.RunID, Notice: event.Notice,
-				JobID: event.JobID, Completed: event.Completed, Total: event.Total,
+				InterruptedRuns: event.InterruptedRuns,
+				JobID:           event.JobID, Completed: event.Completed, Total: event.Total,
 				Succeeded: event.Succeeded, Failed: event.Failed,
 			})
 		}

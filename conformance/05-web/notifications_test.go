@@ -291,7 +291,7 @@ func startRemoteRun(t *testing.T, e *support.Env) string {
 	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
 		return support.JobProcesses(t, e.Root, jobID) == 1, "the job did not start"
 	})
-	lockPath := filepath.Join(e.Base, "projects", "p", "running.lock")
+	lockPath := filepath.Join(e.Base, "projects", "p", "run-locks", e.LastRunID("p"))
 	var lock map[string]any
 	data, err := os.ReadFile(lockPath)
 	if err != nil || json.Unmarshal(data, &lock) != nil {

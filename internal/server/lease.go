@@ -25,7 +25,7 @@ const (
 	finishingLeaseWait = 10 * time.Second
 )
 
-// Acquire takes the lease of dir, a project directory, and records the
+// Acquire takes the lease of dir, a supervisor instance directory, and records the
 // supervisor PID. The returned function releases them. It fails with
 // ErrAlreadyRunning while another supervisor holds the lease.
 func Acquire(dir string, fileMode os.FileMode) (func(), error) {
@@ -64,9 +64,8 @@ func Acquire(dir string, fileMode os.FileMode) (func(), error) {
 
 // Withdraw removes the PID record of dir's supervisor, whose run has ended,
 // before the run lock is removed and the run's clients return. The
-// supervisor keeps its lease until it exits, and a supervisor starting
-// meanwhile waits for it instead of reporting that a run is starting or
-// running.
+// supervisor keeps its lease until it exits. Independent instances use
+// separate directories and do not wait for this lease.
 func Withdraw(dir string) error {
 	if err := os.Remove(PIDPath(dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("failed to remove server pid: %w", err)
@@ -74,7 +73,7 @@ func Withdraw(dir string) error {
 	return nil
 }
 
-// Running reports whether a supervisor holds the lease of dir, a project
+// Running reports whether a supervisor holds the lease of dir, an instance
 // directory, and its recorded PID, which is 0 while it is being written.
 // It never creates the lease file.
 func Running(dir string) (int, bool) {

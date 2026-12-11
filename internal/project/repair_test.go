@@ -92,7 +92,11 @@ func TestConcurrentRecoveryPreservesSiblingAndNextQueue(t *testing.T) {
 			if err != nil || live.Allowed || live.RefusalCode != "coordinator_live" {
 				t.Fatalf("assume-stopped overrode the live sibling: %+v, %v", live, err)
 			}
-			preview, err := Unlock(paths, "", Guard{DryRun: true}, true)
+			if _, err := Unlock(paths, "", Guard{DryRun: true}, true); err == nil ||
+				!strings.Contains(err.Error(), repairRunID) || !strings.Contains(err.Error(), sibling) {
+				t.Fatalf("recovery did not require a choice between unsettled runs: %v", err)
+			}
+			preview, err := Unlock(paths, repairRunID, Guard{DryRun: true}, true)
 			if err != nil || preview.RunID != repairRunID || !preview.Allowed || preview.Action != action {
 				t.Fatalf("recovery preview = %+v, %v", preview, err)
 			}

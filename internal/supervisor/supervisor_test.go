@@ -127,16 +127,15 @@ func TestRunWarnsAboutInterruptedSiblingWithoutBlocking(t *testing.T) {
 		t.Fatal(err)
 	}
 	ops := Operations{BaseDir: baseDir, Project: "default", Runner: runner, NewRunID: func() string { return "new-run" }}
-	var notices string
+	var interruptedRuns []string
 	_, code, err := ops.Run(server.Request{QueueName: "default", LocalConcurrency: 1, Quiet: true, CWD: t.TempDir()}, func(response server.Response) {
-		notices += response.Notice
+		interruptedRuns = append(interruptedRuns, response.InterruptedRuns...)
 	})
 	if err != nil || code != 0 {
 		t.Fatalf("new run = %d, %v", code, err)
 	}
-	if !strings.Contains(notices, "interrupted") || !strings.Contains(notices, "may still be running") ||
-		!strings.Contains(notices, "rotari unlock") {
-		t.Fatalf("missing interruption warning: %q", notices)
+	if len(interruptedRuns) != 1 || interruptedRuns[0] != "interrupted" {
+		t.Fatalf("missing interruption warning facts: %q", interruptedRuns)
 	}
 	if phase, err := project.RunPhaseOf(paths, "interrupted"); err != nil || phase != project.RunPhaseInterrupted {
 		t.Fatalf("new run settled its sibling: %s, %v", phase, err)
@@ -232,7 +231,7 @@ func testPlanningFailureDoesNotCreateRun(t *testing.T, async bool) {
 	}
 	request := server.Request{QueueName: "default", LocalConcurrency: 1, Selection: "failed"}
 	if async {
-		_, _, err = ops.StartRun(request, nil)
+		_, err = ops.StartRun(request, nil)
 	} else {
 		_, _, err = ops.Run(request, nil)
 	}

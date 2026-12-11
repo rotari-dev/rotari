@@ -12,8 +12,8 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
-// RunsByStart lists a project's run IDs oldest first. Runs of one project
-// never overlap, so start order is run order. Run IDs only have one-second
+// RunsByStart lists a project's run IDs oldest first, regardless of completion
+// order. Run IDs only have one-second
 // resolution, so runs are ordered by their first load sample, which has
 // nanoseconds, then by the summary's start time, then by run ID.
 func RunsByStart(paths state.ProjectPaths) ([]string, error) {

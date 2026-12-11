@@ -84,7 +84,7 @@ func inspectConcurrent(paths state.ProjectPaths, meta model.Meta) (Inspection, e
 	if legacyState != state.LockNone {
 		return Inspection{}, fmt.Errorf("concurrent project %q still has a legacy run lock", paths.ProjectName)
 	}
-	inspection := Inspection{Runs: make(map[string]RunInspection, len(meta.Runs))}
+	inspection := Inspection{Lock: state.LockNone, Runs: make(map[string]RunInspection, len(meta.Runs))}
 	for runID, lifecycle := range meta.Runs {
 		if lifecycle.Phase != "running" && lifecycle.Phase != "cancelling" && lifecycle.Phase != "finished" {
 			return Inspection{}, fmt.Errorf("run %q has unknown phase %q", runID, lifecycle.Phase)

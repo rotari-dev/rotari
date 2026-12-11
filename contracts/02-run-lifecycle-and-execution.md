@@ -1254,7 +1254,9 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
 - Preflight does not execute or contact an executor and does not require local
   or remote working directories to exist.
 - `check` reports a remote-host lock as unverifiable rather than probing its PID.
-  It succeeds only for an idle project with a valid, non-empty queue.
+  In concurrent-format projects it succeeds for a valid, non-empty queue
+  regardless of active/interrupted siblings, which are reported separately.
+  Legacy live/interrupted projects still block until they settle and migrate.
 - `check --deep` extends preflight with current-host checks. It resolves
   `/bin/sh`, the configured SSH executable, or the scheduler submit command for
   each effective executor. Local job commands are resolved through `/bin/sh`
@@ -1269,18 +1271,19 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   [internal/supervisor/run.go](../internal/supervisor/run.go)) and
   asynchronous ones (`Operations.StartRun`) alike; the two differ only in
   whether the client stays attached:
-  - `Begin`, under the state lock of an idle project, writes `context.json`
-    first, then takes `running.lock` with the supervisor's PID, registers the
-    run, and marks `meta.json` running, so a project that looks running always
-    has its run context. A failure after the lock is taken removes the lock; a
-    failed registration also removes the new run directory.
+  - `Begin`, under the project state lock, validates/migrates the project,
+    writes `context.json` and the fixed command snapshot, takes
+    `run-locks/<run-id>` with the supervisor's PID, registers the run and its
+    lifecycle, and consumes the queue only when it was the source.
+    Rollback removes only this start's records, preserving siblings and
+    existing canonical history.
   - `Execute` snapshots the queue to `commands.json`, plans the selection,
     expands array plans, dispatches to executors, and writes the run summary.
-  - `Finish` records the final load, finalizes the queue and metadata
+  - `Finish` records the final load and finalizes only its lifecycle
     (`Finalize`, which checks that the run lock still belongs to the run), and
     removes the run lock unless it belongs to another run. The lock is removed
-    even when finalization fails, so the project reads as interrupted rather
-    than running.
+    even when finalization fails, so that run reads as interrupted rather
+    than running. The next queue, siblings, and latest-started pointer stay unchanged.
   Covered by [internal/projectrun/lifecycle_test.go](../internal/projectrun/lifecycle_test.go)
   and [cmd/rotari/mixed_run_test.go](../cmd/rotari/mixed_run_test.go).
   Commands are enqueued by `add` and started by `run`; `run --async` returns

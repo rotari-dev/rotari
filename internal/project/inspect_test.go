@@ -132,8 +132,8 @@ func TestMigrateRunStateRequiresLegacyRunsToSettle(t *testing.T) {
 			want := meta.Phase
 			if idle {
 				want = model.ConcurrentProjectPhase
-				if _, err := InspectWithoutCleanup(paths); err != nil {
-					t.Fatalf("migration left incompatible ownership state: %v", err)
+				if inspection, err := InspectWithoutCleanup(paths); err != nil || inspection.Lock != state.LockNone {
+					t.Fatalf("migration left incompatible ownership state: %+v, %v", inspection, err)
 				}
 			}
 			if after.Phase != want || after.LastRunID != "legacy" {

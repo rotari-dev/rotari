@@ -97,7 +97,9 @@ are listed with the reason, such as a job that succeeded, or one blocked by
 a failed dependency, where you resubmit the failed dependency instead.
 When nothing was resubmitted, it exits 1.
 
-`resubmit` acts only on the project's active run. Once that run has ended,
+`resubmit` acts only on the selected active run. With concurrent runs, use
+`rotari resubmit RUN_ID JOB_ID --cancel` to disambiguate a repeated job.
+Once that run has ended,
 it fails and prints the `rotari retry` command to use instead. Each
 request, and what it did to each job, is recorded in the run's
 `resubmits.jsonl`. In the Web UI, select jobs on the run page and choose
@@ -106,9 +108,19 @@ request, and what it did to each job, is recorded in the run's
 
 ## Rerun failed jobs while the project is running
 
-A project has one active run at a time, so `retry` is rejected while it runs.
-To rerun an earlier run's failures now, beside the active run, retry them in
-another project:
+A project can run several batches concurrently. To retry a settled earlier
+run beside active runs, keep the same project:
+
+```sh
+rotari retry -p sweep --run-id SETTLED_RUN_ID --async
+```
+
+This leaves the shared next queue untouched. Without an explicit source,
+`retry` keeps queue priority and falls back to the newest-started settled run
+only when the queue is empty. Active sources are rejected; an interrupted
+source must be recovered first, even though unrelated starts are allowed.
+
+Use another project only when you want a separate queue and history:
 
 ```sh
 rotari retry -p sweep --to-project sweep-fix

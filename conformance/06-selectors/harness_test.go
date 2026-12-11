@@ -206,14 +206,16 @@ func (e *env) startRun(p string, n int, async bool, extra ...string) activeRun {
 	waitUntil(e.t, 15*time.Second, func() (bool, string) {
 		running := strings.Count(e.rotari("jobs", "--basedir", e.base, p, "--format", "%a %s").stdout, " running")
 		var shown struct {
-			RunID string `json:"run_id"`
+			Runs []struct {
+				RunID string `json:"run_id"`
+			} `json:"runs"`
 		}
 		_ = json.Unmarshal([]byte(e.rotari("show", "-p", p, "--json").stdout), &shown)
-		if running == n && shown.RunID != "" {
-			r.runID = shown.RunID
+		if running == n && len(shown.Runs) == 1 && shown.Runs[0].RunID != "" {
+			r.runID = shown.Runs[0].RunID
 			return true, "active run is not ready"
 		}
-		return false, fmt.Sprintf("run=%s running=%d, want %d running jobs", shown.RunID, running, n)
+		return false, fmt.Sprintf("runs=%+v running=%d, want %d running jobs", shown.Runs, running, n)
 	})
 	return r
 }

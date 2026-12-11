@@ -94,6 +94,7 @@ type StartRunOutput struct {
 	RunID             string   `json:"run_id"`
 	SourceRun         string   `json:"source_run,omitempty"`
 	OmittedSourceJobs []string `json:"omitted_source_jobs,omitempty"`
+	InterruptedRuns   []string `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
 }
 
 // projectPaths resolves a project named by basedir_ref and name.
@@ -263,5 +264,6 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	return StartRunOutput{
 		Project: paths.ProjectName, RunID: response.RunID,
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs,
+		InterruptedRuns: response.InterruptedRuns,
 	}, nil
 }

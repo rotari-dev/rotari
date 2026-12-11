@@ -234,7 +234,7 @@ func TestExportWorkflowEmptyQueueUsesLatestRunAndRejectsDuplicateRunIDs(t *testi
 	if err := os.MkdirAll(filepath.Join(empty, "projects", "demo"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := exportWorkflow(empty, "demo", nil); err == nil || !strings.Contains(err.Error(), "no queued jobs or runs") {
+	if _, _, err := exportWorkflow(empty, "demo", nil); err == nil || !strings.Contains(err.Error(), "no settled runs") {
 		t.Fatalf("export of a project without jobs or runs error = %v", err)
 	}
 	if _, _, err := exportWorkflow(baseDir, "demo", []string{workflowPipelineRunID, workflowPipelineRunID}); err == nil {

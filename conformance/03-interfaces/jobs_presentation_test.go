@@ -191,7 +191,7 @@ func TestRunsNamedLifecycleFilters(t *testing.T) {
 
 	e.MustRotari("add", "-p", project, "--job-name", "cancel-me", "--", "sh", "-c", "sleep 20")
 	e.MustRotari("run", "-p", project, "--async")
-	cancelledID := shownRunID(t, e.MustRotari("show", "-p", project, "--json").Stdout)
+	cancelledID := e.LastRunID(project)
 	if result := e.Rotari("cancel", "-p", project, "--wait"); result.Code != 0 {
 		t.Fatalf("cancel run failed: %s", result)
 	}
@@ -234,7 +234,7 @@ func TestRunsNamedLifecycleFilters(t *testing.T) {
 	e.MustRotari("add", "-p", project, "--job-name", "long", "--", "sh", "-c", "sleep 20")
 	e.MustRotari("run", "-p", project, "--async")
 	t.Cleanup(func() { _ = e.Rotari("cancel", "-p", project, "--wait") })
-	runningID := shownRunID(t, e.MustRotari("show", "-p", project, "--json").Stdout)
+	runningID := e.LastRunID(project)
 	for _, filter := range []string{"--filter-running", "--running"} {
 		t.Run(filter, func(t *testing.T) {
 			deadline := time.Now().Add(3 * time.Second)

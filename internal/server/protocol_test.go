@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 )
 
@@ -25,7 +26,7 @@ func TestRequestJSONRoundTrip(t *testing.T) {
 }
 
 func TestResponseJSONRoundTrip(t *testing.T) {
-	original := Response{OK: true, Progress: true, JobID: "job-1", Completed: 2, Total: 4, Succeeded: 1, Failed: 1}
+	original := Response{OK: true, Progress: true, JobID: "job-1", Completed: 2, Total: 4, Succeeded: 1, Failed: 1, InterruptedRuns: []string{"run-0"}}
 	data, err := json.Marshal(original)
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +35,7 @@ func TestResponseJSONRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	if decoded != original {
+	if !reflect.DeepEqual(decoded, original) {
 		t.Fatalf("decoded response = %#v, want %#v", decoded, original)
 	}
 }

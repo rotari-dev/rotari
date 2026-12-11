@@ -82,6 +82,8 @@ Commit: `56c4eaf43bf9`, 2026-12-11 19:00:19 +0900.
 
 ## 2026-12-11 - Migrate Web, MCP, and Python readers
 
+Commit: `68324d298b52`, 2026-12-11 19:32:06 +0900.
+
 - **Change:** Project projections expose every active/interrupted run and
   supervisor instance. Singular compatibility owner fields are populated
   only for exactly one active run. The index retains all open runs, details
@@ -108,3 +110,45 @@ Commit: `56c4eaf43bf9`, 2026-12-11 19:00:19 +0900.
 - **Remaining:** Complete concurrent-process conformance, contracts and
   remaining user documentation, and final checks.
   Active-run job admission remains deferred.
+
+## 2026-12-11 - Validate concurrent processes and migrate contracts
+
+- **Change:** Added real-process tests for either completion order, wait
+  snapshots excluding later starts, selected-set cancellation, competing
+  starts consuming the queue once, and repeated plain/array/matrix job IDs
+  with run-scoped CLI/Web resubmission. Interrupted work stays unresolved
+  beside independent starts and target recovery preserves its live sibling.
+- **Found by conformance:** Quiet CLI starts hid interruption warnings.
+  Acceptance now transports interrupted IDs separately from informational
+  notices; sync/async CLI starts warn on stderr at acceptance, MCP exposes
+  the IDs, and progress journals retain the same startup facts.
+  An idle concurrent inspection also left the compatibility lock value empty
+  instead of `none`; the full cancellation tests exposed this.
+  Project export still had a project-wide guard and could select an open
+  latest run; it now honors queue priority and newest-started settled history.
+  Recovery initially preferred an interrupted sibling implicitly; multiple
+  open runs now require a choice before any recovery assessment or mutation.
+  Both cases were reproduced through the binary before their fixes.
+- **Validation:** `scripts/check.sh` passed in full, including vet, Web
+  type-check, all Go packages/conformance, and the complete race suite.
+  All 71 Python client/object tests passed against the rebuilt binary.
+  Contract/layout/link, generated-reference, and complete-feature pre-commit
+  checks passed. Human run/job displays reuse lifecycle facts and meet the
+  original metadata-read budgets without raising them. Existing single-run
+  fixtures now explicitly select the run they intend to inspect; diagnostic
+  assertions name the exact ownership target.
+- **Browser limitation:** The explicit `TestTerminalPanelInBrowser` run
+  skipped with `no Chrome or Chromium found; set ROTARI_TEST_CHROME`.
+  Available Web API, DOM, and static-page checks passed, but no real-browser
+  or CI success is claimed.
+- **Documentation:** Updated contracts, architecture, user/agent guides and
+  canonical CLI help for shared queue readiness, fixed-membership concurrent
+  runs, exact ownership/control, latest-started versus settled-source ordering,
+  recovery and compatibility. Regenerated the Python CLI metadata, CLI/API
+  references, and the changed help golden.
+- **Integration:** Local `main` independently advanced to `25f84e7364c0`
+  with overlapping changes in CLI start/show/wait, model/source behavior, and
+  documentation. The verified feature remains in its isolated workspace;
+  leave `main` and the empty default workspace unchanged until integration is
+  coordinated and the combined revision is revalidated. No push was requested
+  or performed. Active-run admission remains unimplemented.
