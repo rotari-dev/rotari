@@ -1,10 +1,9 @@
 # Plan: Concurrent Runs in One Project
 
 Created: 2026-12-11 (before implementation)
-Status: Implemented and verified in the isolated workspace; the user
-authorized integration with the independently advanced local `main`, and
-combined-revision validation passed. Active-run job admission is
-deferred and requires separate user confirmation.
+Status: Implemented, verified, and integrated into local `main` at
+`811a6649ae19`; not pushed. Active-run job admission is deferred and
+requires separate user confirmation.
 
 ## Purpose and history
 
