@@ -2,15 +2,17 @@
 
 Created: 2026-12-11 (before implementation)
 Status: Proposed; revised the same day after a review by another model
-(see [Review](#review-by-another-model)). Phase 0 (baseline and prototype
-trial) not started; no code written.
+(see [Review](#review-by-another-model)), and the user's
+[decisions](#decisions) recorded. Phase 0 (baseline and prototype trial)
+not started; no code written.
 
 ## Problem
 
 A user runs speech-enhancement studies through a coding agent and rotari:
-dozens of experiments, each a project or run, each writing a summary JSON.
-Results, conclusions, and plans are scattered over those JSON files,
-Markdown notes, and logs. Two costs follow:
+dozens of experiments, each a project or run, each writing a summary JSON;
+MLflow is the tracker the user names beside rotari. Results, conclusions,
+and plans are scattered over those JSON files, MLflow, Markdown notes, and
+logs. Two costs follow:
 
 - **The agent** rereads raw files whenever it needs the state of a study,
   and again whenever it writes or updates a report for a person. The user
@@ -43,9 +45,11 @@ Verified on `main` at `4d411c20`.
 - `retry` makes a new run: the selected jobs execute and the others are
   carried, each resolving to the attempt that produced its result
   (`Carried: N`, `Origin: RUN N` in the run header).
-- MLflow and Aim open from the Web Artifacts view; the guide shows logging
-  `ROTARI_*_ID` as tracker tags
+- MLflow and Aim open from the Web Artifacts view
   ([tracker integration](../2026-10-21-experiment-tracker-integration/plan.md)).
+  Jobs receive `ROTARI_RUN_ID`, `ROTARI_JOB_ID`, and `ROTARI_ATTEMPT_ID`;
+  [TOOL_COMPARISON.md](../../docs/TOOL_COMPARISON.md) suggests logging them
+  as tracker tags. `rotari guide` does not mention MLflow.
 - **Rotari does not read metrics.** The tracker integration excluded
   reading tracker data, and [TOOL_COMPARISON.md](../../docs/TOOL_COMPARISON.md)
   says so. The [shared experiment record](../2026-10-10-shared-experiment-record/plan.md)
@@ -188,7 +192,8 @@ first release.
 3. **Experiments, each only on evidence:** a read-only check of the
    citations in a report (§4), and a results snapshot diff for updates and
    handoffs (§5).
-4. **MLflow bridge on the job side**, if the user's jobs log to MLflow.
+4. **MLflow** (decided 2026-12-11): in Phase 1, a Python option that
+   writes the same values to MLflow and the result file in one call (§6).
 5. **Study conventions** in the guide; no study data model.
 
 ### Non-goals
@@ -206,8 +211,9 @@ first release.
   makes figures from `rotari results --format csv`.
 - Automatic verdicts (supported/refuted). Rotari reports facts; people and
   agents judge.
-- Reading tracker stores (MLflow, Aim) from Go; MCP tools for these
-  features (the user's agents use the CLI).
+- Reading tracker stores (MLflow, Aim) from rotari in the first release
+  (§6 says when that is reconsidered); MCP tools for these features (the
+  user's agents use the CLI).
 - A resumption cursor. A cursor by finish time misses edits and backfills;
   §5 compares snapshots instead, and only as an experiment.
 
@@ -275,12 +281,22 @@ rotari results [PROJECT ...] [-r RUN_ID ...] [existing selection filters]
 
 **Which rows (the evidence population).**
 
-- Each named project contributes the run `show` would read (SEL-2 in
+- Without a project, every project of the basedir (the user's choice,
+  2026-12-11). The basedir is resolved as for other commands
+  (`--basedir`, `ROTARI_BASEDIR`, config, or the default state
+  directory). As in the aggregate views (RES-26 in
+  [contracts/01-resolution-and-config.md](../../contracts/01-resolution-and-config.md)),
+  an implicit project from `ROTARI_PROJECT_NAME` or config does not
+  narrow it; a positional project or `--project-name` does. Unlike `runs`
+  and `jobs`, it does not scan the other registered basedirs: a study
+  lives in one basedir, and every extra basedir costs reads on NFS.
+- Each project contributes the run `show` would read (SEL-2 in
   [contracts/06-selectors.md](../../contracts/06-selectors.md)): the
   active run, then an interrupted run, then the latest run; `-r` names
-  runs. A queue has no results and is not read. The footer states each
-  run's state, so partial results of an active run are not mistaken for a
-  finished study.
+  runs. A queue has no results and is not read. The footer states the
+  runs' states, so partial results of an active run are not mistaken for
+  a finished study; with many projects it counts runs by state and names
+  only the active and interrupted ones.
 - One row per job, array task, or matrix member, as `show` resolves it:
   its current result. A carried row takes its values, source revision,
   and finish time from the producing attempt.
@@ -374,15 +390,37 @@ is also how stale values are found: the diff names the rows that
 changed, and the agent finds the claims that use them. If it earns its
 place (T3, gate G3), `rotari results --diff SNAPSHOT` is the candidate.
 
-### 6. MLflow bridge (job side)
+### 6. MLflow
 
-- `result.log_mlflow(run=None)` copies the active or given MLflow run's
-  latest metrics and params into the result file and adds tag
-  `mlflow_run_id`; `result.log(..., mlflow=True)` also logs to the active
-  MLflow run.
-- For MLflow runs not started by rotari, a small Python exporter writes
-  chosen runs to a JSON file that a report can cite by path.
-- Go stays unaware of MLflow's formats; no SQLite dependency.
+MLflow is the tracker the user works with, and supporting it is in scope
+(decided 2026-12-11). Results reach a report from two kinds of MLflow
+runs:
+
+- **Jobs run by rotari that log to MLflow.**
+  `result.log(metrics, mlflow=True)` writes the result file and logs the
+  same values to the active MLflow run in one call. It records the MLflow
+  run ID in the result file as tag `mlflow_run_id`, so
+  `rotari results --fields tags.mlflow_run_id` links each row to its
+  MLflow run, and tags the MLflow run with `ROTARI_RUN_ID`,
+  `ROTARI_JOB_ID`, and `ROTARI_ATTEMPT_ID`, so the link also works from
+  MLflow's side. Code that already calls `mlflow.log_metric` throughout
+  can call `result.log_mlflow()` once at the end instead, which copies
+  the run's latest metrics and params; a job that dies before that call
+  has no result file, and `results` counts it as missing. Both are
+  Python only, in Phase 1, with an end-to-end check against the installed
+  MLflow version.
+- **MLflow runs not started by rotari** (a notebook, a script run by
+  hand). Rotari knows nothing of them. The recipe tells the agent to query
+  them with `mlflow.search_runs` and cite them by MLflow run ID. The first
+  draft's exporter to JSON is dropped: that call already does it.
+
+Rotari itself does not read the MLflow store in the first release. The
+store can be a file store, a SQLite `mlflow.db` (a new dependency for
+Go), or a tracking server, and the job already has the values in hand.
+Reading it is reconsidered only if Phase 0's real-study slice shows that
+most results are in MLflow runs that never got a result file; the
+candidate then is a Python join of `rotari show --json` with
+`mlflow.search_runs` by the `ROTARI_ATTEMPT_ID` tag, not Go code.
 
 ### 7. Study conventions
 
@@ -402,12 +440,15 @@ The trial harness of the
 
 - **Synthetic study** sized like the user's: 3 projects, about 8 runs and
   40 jobs (4 configurations x 3 seeds, plus ablations); each job writes a
-  nested summary JSON of about 20 metrics.
+  nested summary JSON of about 20 metrics and logs its params and metrics
+  to MLflow, tagged with its rotari IDs. One more MLflow run, started
+  outside rotari, belongs in the report.
 - **Planted facts:** the best configuration by paired difference over
   seeds; an effect below its stated prediction; a failed configuration and
   its cause; a retry whose carried run changes one number; a run on
   uncommitted code; a note from a "previous agent" with a prediction.
-- **A sanitized slice of a real study** (I-14 or I-09): legacy JSON
+- **A sanitized slice of a real study** (I-14 or I-09, whichever is at
+  hand when Phase 0 starts; the user confirms the slice): legacy JSON
   written before any result file, inconsistent keys across experiments,
   and at least one result that cannot be mapped to a job.
 - **Setup effort** (adding `result.log` to the training script, mapping
@@ -434,12 +475,18 @@ The trial harness of the
 
 ### Conditions
 
-- **A, strong baseline:** rotari as it is now, the summary files, and a
-  guide section as easy to find as the others', which points to run notes,
-  `show --report`, `show --json`, and writing a Python or `jq` script.
+- **A, strong baseline:** rotari as it is now, the summary files, MLflow,
+  and a guide section as easy to find as the others', which points to run
+  notes, `show --report`, `show --json`, writing a Python or `jq` script,
+  and `mlflow.search_runs`, which returns one table of params and metrics
+  across MLflow runs. That call is the strongest from-scratch tool, so P
+  wins only by what it lacks: which MLflow run is each job's current
+  result after retries and carried jobs, the jobs that failed before
+  logging, source revisions, and failure causes.
 - **P, prototype:** A plus fixture jobs that write `result.json` beside
-  the label file, a throwaway read-only script that builds the `results`
-  table from `show --json` and those files, and the §3 recipe. No Go code.
+  the label file through a prototype of `result.log(..., mlflow=True)`,
+  a throwaway read-only script that builds the `results` table from
+  `show --json` and those files, and the §3 recipe. No Go code.
 - **B1:** the Phase 1 implementation and recipe.
 - **B2 and H:** B1 plus the §4 check, or the §5 snapshot diff, each only
   if its experiment is started.
@@ -471,9 +518,8 @@ paired runs follow before a gate is decided.
   cache-write tokens reported separately, tool calls, and wall time.
 - Charged to the arm: reading the guide and `--help`, retries after
   errors, validation commands, and preparation for T2.
-- **Material saving** is fixed with the user before Phase 0, over the
-  expected mix of first reports and updates. Proposal: at least 25% lower
-  actual spend over a mix of one first report to three updates.
+- **Material saving** (decided with the user, 2026-12-11): at least 25%
+  lower actual spend over a mix of one first report to three updates.
 
 ### Gates
 
@@ -502,17 +548,16 @@ paired runs follow before a gate is decided.
 1. **Result file and `rotari results`.** Env, strict reader in
    `internal/jobstatus`, single-job views (`show JOB`, its JSON, Web job
    details), the `results` command with `md`/`csv`/`jsonl`, schema
-   (`rotari schema`), Python `result` module and client signature, guide
-   recipe, `docs/ENVIRONMENT_VARIABLES.md`, contract rows (RES beside
-   RES-32 for the file; CLI and SEL for the command), conformance
-   including zero-read and read-budget assertions. Update
+   (`rotari schema`), Python `result` module with its MLflow option (§6)
+   and an end-to-end check against the installed MLflow version, client
+   signature, guide recipe, `docs/ENVIRONMENT_VARIABLES.md`, contract
+   rows (RES beside RES-32 for the file; CLI and SEL for the command),
+   conformance including zero-read and read-budget assertions. Update
    [TOOL_COMPARISON.md](../../docs/TOOL_COMPARISON.md) for the policy
    change. Trial B1, gate G2.
 2. **Experiments on evidence:** the citation check (§4) if B1's T2 shows
    its failure; the snapshot diff and handoff (§5). Gate G3 for each.
-3. **MLflow bridge**, if the user's jobs log to MLflow: Python helpers and
-   exporter, an end-to-end check with the installed MLflow version, guide.
-4. **Study conventions** in the guide; a real-study trial with the user.
+3. **Study conventions** in the guide; a real-study trial with the user.
 
 Every product phase updates `contracts/README.md`, the user docs, and
 `docs/ARCHITECTURE.md` when packages change, and passes the focused
@@ -524,8 +569,9 @@ tests, `go test ./conformance`, and `scripts/check.sh`.
   miss what only logs say (divergence, warnings). The recipe keeps
   failure groups and notes as sources; claim scoring catches omissions.
 - **Jobs must cooperate.** Without a result file nothing here helps, and
-  legacy studies have none. The real-study slice and the separate setup
-  measure show what that costs.
+  legacy studies have none. For a job that logs to MLflow the change is
+  `mlflow.log_metrics(d)` to `result.log(d, mlflow=True)`. The real-study
+  slice and the separate setup measure show what that costs.
 - **The prototype flatters the product, or the reverse.** G2 compares the
   implementation with the prototype rather than assuming they match.
 - **Synthetic fixtures favor the design.** The answer key is written
@@ -572,11 +618,20 @@ and five partly, and four new problems, all fixed:
 | The handoff experiment had no task, and G2 no threshold | T3 fresh-session handoff with its gate; G2 allows at most 10% more spend than P |
 | Size cap and path confinement were loose | oversized files are errors; neither the file nor the attempt directory may be a symbolic link |
 
+## Decisions
+
+Made with the user on 2026-12-11:
+
+1. Reports are Markdown only.
+2. Material saving: at least 25% lower actual spend over a mix of one
+   first report to three updates.
+3. The real-study slice comes from I-14 or I-09.
+4. `rotari results` without a project reads every project of the basedir
+   (§2).
+5. MLflow is in scope. The values reach rotari from the job's side
+   (§6); rotari does not read the MLflow store in the first release.
+
 ## Open decisions
 
-1. The material saving and the mix of first reports to updates (proposed:
-   25% lower actual spend, one first report to three updates).
-2. Which real study to slice (I-14 or I-09), sanitized by whom.
-3. Default scope of `rotari results` with no project: the project the
-   usual resolution finds, or every project in the basedir.
-4. Whether the user's jobs log to MLflow, which decides Phase 3.
+1. After Phase 0: whether results held only in MLflow runs without a
+   result file justify reading MLflow (§6).
