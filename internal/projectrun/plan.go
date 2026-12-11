@@ -75,6 +75,9 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	if err != nil {
 		return PlannedRun{}, err
 	}
+	if err := checkExecutesAJob(paths, planned, request, copySource); err != nil {
+		return PlannedRun{}, err
+	}
 	planned.SnapshotFromSource = copySource
 	planned.Request = request
 	planned.UsedQueueWithSource = queueWasNonEmpty && request.SourcePolicy == SourceCopyIfEmpty
@@ -85,6 +88,27 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		}
 	}
 	return planned, nil
+}
+
+// checkExecutesAJob refuses a plan that executes no job: a run of it would
+// only carry results, and a selection that matched nothing, such as a
+// mistyped --filter-failure-cause, would end as a run of the carried
+// results instead of an error. The error lists what the jobs have, from the
+// source run when the queue is its copy and the project's queue otherwise.
+func checkExecutesAJob(paths state.ProjectPaths, planned PlannedRun, request PlanRequest, copySource bool) error {
+	jobs := model.QueueToJobs(planned.Queue.Commands)
+	ids := make([]string, 0, len(jobs))
+	for _, job := range jobs {
+		if planned.Plan.Execute[job.ID] {
+			return nil
+		}
+		ids = append(ids, job.ID)
+	}
+	subject := fmt.Sprintf("queue %q", paths.ProjectName)
+	if copySource && request.SourceRunID != "" {
+		subject = "run " + request.SourceRunID
+	}
+	return run.NoMatchingJobsError(subject, ids, planned.Plan.CarriedResults)
 }
 
 func validSourcePolicy(policy SourcePolicy) bool {

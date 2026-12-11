@@ -23,7 +23,8 @@ func TestRunWaitsForAFinishingSupervisor(t *testing.T) {
 	e.RotariRun("run", "-p", "back", "--quiet")
 	for _, command := range []string{"run", "retry"} {
 		if command == "run" {
-			e.MustRotari("add", "-p", "back", "--", "true")
+			// It fails, so the retry after it has a job to rerun.
+			e.MustRotari("add", "-p", "back", "--", "false")
 		}
 		lease, err := os.OpenFile(filepath.Join(e.Base, "projects", "back", "server.lock"), os.O_RDWR, 0)
 		if err != nil {

@@ -255,9 +255,11 @@ selections or filters, only the listed jobs are grouped. `show --run-id RUN_ID
 `--filter-failure-cause CAUSE` selects one group's jobs by the same
 classification, in `show`, `copy`, `run`, and `retry`. CAUSE is the cause as
 printed, such as `timeout` or `'CUDA/GPU memory exhausted'`, or the rule's
-slug ID such as `cuda-gpu-memory-exhausted`. For the project's last finished
-run, each group also prints a `retry:` command that previews rerunning only
-its jobs:
+slug ID such as `cuda-gpu-memory-exhausted`. A CAUSE that selects no job
+makes `copy`, `run`, and `retry` fail, listing the causes the jobs have
+([Choosing which jobs rerun](RECOVERING.md#choosing-which-jobs-rerun)). For
+the project's last finished run, each group also prints a `retry:` command
+that previews rerunning only its jobs:
 
 ```sh
 rotari show --filter-failure-cause timeout

@@ -66,7 +66,9 @@ summary = run.wait()
 
 After a run with retryable failures, `next_run = project.retry(async_=True)`
 returns another `Run`. Whether `run()` or `retry()` can start depends on the
-CLI's queue and project state rules. An added job has `id`/`job_id`,
+CLI's queue and project state rules; one whose selection executes no job,
+such as `retry()` after every job succeeded, raises `RotariError`, and its
+`result.stderr` lists the jobs' results and failure causes. An added job has `id`/`job_id`,
 `name`/`job_name`, and `command`; a run has `id`/`run_id` and `name`/`run_name`.
 Both retain `args` (the full CLI argv), `returncode`, `stdout`, and `stderr`.
 CLI errors raise `RotariError` with a `result` containing the invocation's

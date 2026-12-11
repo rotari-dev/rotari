@@ -282,6 +282,8 @@ stopped the retry. See
 ### I ran `rotari retry` — which jobs actually rerun?
 
 Failed and unfinished jobs rerun, while successful jobs carry their results forward. Add `--success` to rerun successful jobs too.
+When no job would rerun, `retry` exits 1 without starting a run and lists the
+jobs' results and failure causes.
 
 If the queue is non-empty, `retry` uses it as-is. Its preview and output list
 failed or unfinished jobs from the latest run that are not in that queue and

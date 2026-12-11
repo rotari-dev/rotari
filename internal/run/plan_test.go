@@ -466,3 +466,30 @@ func TestPlanRerunExecutesOnlyTheTasksThatDependOnARerunTask(t *testing.T) {
 		t.Fatalf("plan executes %v, want gss[1] and asr[1] only", plan.Execute)
 	}
 }
+
+// TestNoMatchingJobsErrorListsCausesTheFilterAccepts checks the error for a
+// selection that matches no job: it counts the jobs by result and lists the
+// failures by cause, most frequent first and quoted as
+// --filter-failure-cause takes them.
+func TestNoMatchingJobsErrorListsCausesTheFilterAccepts(t *testing.T) {
+	exception := []model.RuleDiagnosis{{Name: "Python exception"}}
+	err := NoMatchingJobsError("run R", []string{"ok", "a", "b", "c", "stop", "lost", "arr-1", "arr-2"}, map[string]model.JobResult{
+		"ok":    {ID: "ok"},
+		"a":     {ID: "a", ExitCode: 1},
+		"b":     {ID: "b", ExitCode: 1, Diagnoses: exception},
+		"c":     {ID: "c", ExitCode: 1, Diagnoses: exception},
+		"stop":  {ID: "stop", ExitCode: 130, Error: "cancelled"},
+		"lost":  {ID: "lost", ExitCode: 1, OutcomeUnknown: true},
+		"arr-1": {ID: "arr-1", ExitCode: 1, Diagnoses: []model.RuleDiagnosis{{Name: "it's"}}},
+	})
+	want := "run R has no jobs matching selection\n" +
+		"its 8 jobs: 1 succeeded, 4 failed, 1 cancelled, 1 with an unknown outcome, 1 unfinished\n" +
+		"failures by --filter-failure-cause:\n" +
+		"  2 'Python exception'\n" +
+		"  2 'error'\n" +
+		"  1 'cancelled'\n" +
+		"  1 'it'\\''s'"
+	if err == nil || err.Error() != want {
+		t.Fatalf("error = %v, want\n%s", err, want)
+	}
+}

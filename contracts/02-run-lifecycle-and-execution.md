@@ -214,6 +214,26 @@
   `TestPlanRunReportsFailedSourceJobsOmittedByNonEmptyQueue`,
   `TestRetryReportsFailedJobsOmittedByNonEmptyQueue`, and
   `TestRunToolsReportFailedJobsOmittedByQueue`.
+- **RUN-23** A `run` or `retry`, or its preview, whose selection executes no
+  job fails with exit status 1 before any run is recorded: a result
+  selection or `--filter-*` option that matches nothing, such as a mistyped
+  `--filter-failure-cause`, or a plain `retry` after every job succeeded.
+  With `--to-project` no project is created. `copy` refuses a selection that
+  matches nothing the same way. The error names where the jobs came from,
+  `run RUN` when the snapshot is copied from that run and `queue "PROJECT"`
+  otherwise, counts those jobs by result, and lists their failures by cause,
+  most frequent first and quoted as `--filter-failure-cause` takes them
+  (SEL-11). MCP `rotari_preview_run` and `rotari_start_run` return the same
+  error. Implemented by `checkExecutesAJob` in
+  [`PlanRun`](../internal/projectrun/plan.go) and by
+  [`run.NoMatchingJobsError`](../internal/run/no_match.go), which
+  [`queueedit.Copy`](../internal/queueedit/copy.go) also uses; checked by
+  `TestPlanRunRefusesASelectionThatExecutesNoJob` in
+  [internal/projectrun/plan_test.go](../internal/projectrun/plan_test.go),
+  `TestNoMatchingJobsErrorListsCausesTheFilterAccepts` in
+  [internal/run/plan_test.go](../internal/run/plan_test.go), and through the
+  CLI by `TestSelectionThatMatchesNoJobIsRefused` in
+  [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go).
 - **RUN-15** Before it dispatches any job, a run records in `sources.json`
   the version-control revision of each repository that its executed jobs'
   working directories belong to, so the record names the code a run

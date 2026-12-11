@@ -646,8 +646,8 @@ func TestReportLabelsJobsAsShowDoes(t *testing.T) {
 }
 
 // TestAcceptedJobLabelAgreesAcrossViews marks a failed job as success, so
-// retry carries it as accepted, and expects show, jobs, the Web API, and the
-// report to label it alike.
+// retry carries it as accepted while it runs a newly added job, and expects
+// show, jobs, the Web API, and the report to label it alike.
 func TestAcceptedJobLabelAgreesAcrossViews(t *testing.T) {
 	covers(t, "DUR-5")
 	e := support.NewEnv(t)
@@ -657,6 +657,7 @@ func TestAcceptedJobLabelAgreesAcrossViews(t *testing.T) {
 	e.RotariRun("run", "-p", project, "--quiet")
 	e.MustRotari("copy", "-p", project, "--quiet")
 	e.MustRotari("change", "-p", project, "-j", bad, "--status", "success", "--quiet")
+	e.MustRotari("add", "-p", project, "--job-name", "added", "--", "true")
 	e.MustRotari("retry", "-p", project, "--quiet")
 	var shownRun struct {
 		RunID string `json:"run_id"`

@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -207,6 +208,66 @@ func TestRetryReportsFailedJobsOmittedByNonEmptyQueue(t *testing.T) {
 	}
 	if strings.Contains(retry.Stdout, "run_id="+latest.RunID) {
 		t.Fatalf("source report uses the new run ID label and could confuse the client: %s", retry.Stdout)
+	}
+}
+
+// TestSelectionThatMatchesNoJobIsRefused checks that a run, retry, preview,
+// or copy whose selection matches no job fails without recording a run or
+// creating a project, and that the error counts the jobs by result and lists
+// their failures by the cause --filter-failure-cause takes; a plain retry of
+// a run that passed has nothing to run either (RUN-23).
+func TestSelectionThatMatchesNoJobIsRefused(t *testing.T) {
+	covers(t, "RUN-23")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "causes", "--job-name", "ok", "--", "true")
+	bad := support.AddedJobID(t, e.MustRotari("add", "-p", "causes", "--job-name", "bad", "--", "sh", "-c", "exit 3"))
+	if r := e.RotariRun("run", "-p", "causes", "--quiet"); r.Code == 0 {
+		t.Fatalf("source run unexpectedly succeeded: %s", r)
+	}
+	source := readSummary(t, e, "causes")
+	e.MustRotari("add", "-p", "passed", "--", "true")
+	e.RotariRun("run", "-p", "passed", "--quiet")
+	passed := readSummary(t, e, "passed")
+	runDirs := func() []string {
+		t.Helper()
+		dirs, err := filepath.Glob(filepath.Join(e.Base, "projects", "*", "runs", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return dirs
+	}
+	before := runDirs()
+
+	causes := []string{
+		"run " + source.RunID + " has no jobs matching selection\n",
+		"its 2 jobs: 1 succeeded, 1 failed\nfailures by --filter-failure-cause:\n  1 'error'\n",
+	}
+	for _, test := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"retry", "-p", "causes", "--filter-failure-cause", "oom"}, causes},
+		{[]string{"retry", "-p", "causes", "--filter-failure-cause", "oom", "--dry-run"}, causes},
+		{[]string{"run", "-p", "causes", "--run-id", source.RunID, "--filter-failure-cause", "oom"}, causes},
+		{[]string{"retry", "-p", "causes", "--to-project", "elsewhere", "--filter-failure-cause", "oom"}, causes},
+		{[]string{"copy", "-p", "causes", "--filter-failure-cause", "oom"}, causes},
+		{[]string{"retry", "-p", "passed"}, []string{"run " + passed.RunID + " has no jobs matching selection\nits 1 job: 1 succeeded\n"}},
+	} {
+		r := e.Rotari(test.args...)
+		for _, want := range test.want {
+			if r.Code == 0 || !strings.Contains(r.Stderr, want) {
+				t.Errorf("rotari %v: want exit 1 with %q: %s", test.args, want, r)
+			}
+		}
+	}
+	if after := runDirs(); !reflect.DeepEqual(after, before) {
+		t.Errorf("run directories = %v, want only %v", after, before)
+	}
+	if _, err := os.Stat(filepath.Join(e.Base, "projects", "elsewhere")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a refused retry into another project created it: %v", err)
+	}
+	if preview := e.MustRotari("retry", "-p", "causes", "--filter-failure-cause", "error", "--dry-run"); !strings.Contains(preview.Stdout, "execute job_id="+bad) {
+		t.Errorf("a cause the error lists does not select the failed job:\n%s", preview.Stdout)
 	}
 }
 

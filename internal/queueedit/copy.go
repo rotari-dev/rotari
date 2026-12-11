@@ -9,6 +9,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/run"
 )
 
 // Run is the source run that jobs are copied from.
@@ -254,7 +255,12 @@ func selectCommands(source Run, selection string, inScope func(model.QueuedComma
 		return nil, nil, fmt.Errorf("job IDs not found in run %s: %s", source.ID, strings.Join(missing, ", "))
 	}
 	if len(selected) == 0 {
-		return nil, nil, fmt.Errorf("run %s has no jobs matching selection", source.ID)
+		jobs := model.QueueToJobs(source.Snapshot.Commands)
+		ids := make([]string, 0, len(jobs))
+		for _, job := range jobs {
+			ids = append(ids, job.ID)
+		}
+		return nil, nil, run.NoMatchingJobsError("run "+source.ID, ids, source.Results)
 	}
 	return selected, selectedNames, nil
 }

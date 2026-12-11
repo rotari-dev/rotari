@@ -223,8 +223,8 @@ func TestCopyDestinationRules(t *testing.T) {
 	}
 
 	for request, want := range map[string]CopyRequest{
-		"job IDs not found in run run-1: nope":     {Selection: "job-id", JobIDs: []string{"nope"}},
-		"run run-1 has no jobs matching selection": {Selection: "failed"},
+		"job IDs not found in run run-1: nope":                             {Selection: "job-id", JobIDs: []string{"nope"}},
+		"run run-1 has no jobs matching selection\nits 1 job: 1 succeeded": {Selection: "failed"},
 	} {
 		if _, _, err := Copy(model.Queue{}, "demo", source, want, sequentialIDs()); err == nil || err.Error() != request {
 			t.Fatalf("error = %v, want %q", err, request)

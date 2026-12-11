@@ -117,7 +117,9 @@ projects and removed basedirs out of the normal registry. Use
   `--if-revision REVISION`, which applies only if nothing changed the project
   since. For `run` and `retry` the revision also covers the jobs the preview
   lists, so repeat the preview's options exactly: a start that would execute
-  other jobs is refused. `rotari check` prints the project's revision alone.
+  other jobs is refused. A selection that matches no job is refused too,
+  listing the jobs' results and their `--filter-failure-cause` values.
+  `rotari check` prints the project's revision alone.
 - Do not rely on prompts. `copy` into a non-empty queue needs `--append` or
   `--overwrite`. `run --run-id` and `retry --run-id` start from the saved
   run's snapshot and leave the next queue untouched.

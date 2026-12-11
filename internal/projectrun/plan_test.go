@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/run"
@@ -303,5 +304,55 @@ func TestPlanRunReportsFailedSourceJobsOmittedByNonEmptyQueue(t *testing.T) {
 	}
 	if !reflect.DeepEqual(planned.Plan.Execute, map[string]bool{"kept": true, "new": true}) {
 		t.Fatalf("queue plan changed while reporting omissions: %v", planned.Plan.Execute)
+	}
+}
+
+// TestPlanRunRefusesASelectionThatExecutesNoJob checks that a run or retry
+// whose selection leaves every job carried fails before it is recorded, and
+// lists the carried jobs' failure causes so a mistyped cause can be fixed
+// (RUN-23).
+func TestPlanRunRefusesASelectionThatExecutesNoJob(t *testing.T) {
+	runner, paths := testRunner(t)
+	runner.Executors = executor.NewRegistry(runner.Store, func(string, ...any) {})
+	runSource := func(runID string, wantFailed bool, commands ...model.QueuedCommand) {
+		t.Helper()
+		writePlanQueue(t, paths, commands...)
+		if err := runner.Begin(paths, Start{RunID: runID, CWD: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+		if code, err := runner.Run(paths, Options{RunID: runID, LocalConcurrency: 1, EnvMode: model.EnvModeNone}, Observer{}); err != nil || (code != 0) != wantFailed {
+			t.Fatalf("run %s = %d, %v", runID, code, err)
+		}
+	}
+	retry := func(sourceRunID string, policy SourcePolicy, filter jobfilter.Filter) error {
+		_, _, err := runner.PreviewRun(paths, nil, PlanRequest{
+			Selection: model.ResultSelection(true, true, false), Filter: filter,
+			SourceRunID: sourceRunID, SourcePolicy: policy,
+		}, "")
+		return err
+	}
+
+	runSource("failed-run", true,
+		model.QueuedCommand{ID: "ok", Command: []string{"true"}},
+		model.QueuedCommand{ID: "bad", Command: []string{"sh", "-c", "exit 3"}},
+	)
+	if err := retry("failed-run", SourceCopyRun, jobfilter.Filter{FailureCauses: []string{"error"}}); err != nil {
+		t.Fatalf("retry of the failed job's cause: %v", err)
+	}
+	err := retry("failed-run", SourceCopyRun, jobfilter.Filter{FailureCauses: []string{"oom"}})
+	if err == nil || !strings.HasPrefix(err.Error(), "run failed-run has no jobs matching selection\n") ||
+		!strings.Contains(err.Error(), "1 succeeded, 1 failed") || !strings.Contains(err.Error(), "  1 'error'") {
+		t.Fatalf("retry of a cause no job has: error %v, want no match listing the cause error", err)
+	}
+
+	runSource("passed-run", false, model.QueuedCommand{ID: "ok", Command: []string{"true"}})
+	if err := retry("passed-run", SourceCopyRun, jobfilter.Filter{}); err == nil ||
+		!strings.HasPrefix(err.Error(), "run passed-run has no jobs matching selection\n") || !strings.Contains(err.Error(), "1 succeeded") {
+		t.Fatalf("retry of a run that passed: error %v, want no match", err)
+	}
+	writePlanQueue(t, paths, model.QueuedCommand{ID: "ok", Command: []string{"true"}})
+	if err := retry("", SourceCopyIfEmpty, jobfilter.Filter{}); err == nil ||
+		!strings.HasPrefix(err.Error(), `queue "demo" has no jobs matching selection`+"\n") {
+		t.Fatalf("retry of a queue whose jobs passed: error %v, want no match", err)
 	}
 }

@@ -250,7 +250,8 @@ and specifying both dimensions narrows by both. Annotations such as
   punctuation do not matter and the rule's slug ID also works. Because a
   saved diagnosis can name a rule from an earlier rule set, CAUSE is not
   checked against the current rules; a value without letters or digits is
-  rejected. Repeated values combine with OR. Unlike `--filter-failure-kind`
+  rejected. A `run`, `retry`, or `copy` whose CAUSE matches no job fails and
+  lists the causes its jobs have (RUN-23). Repeated values combine with OR. Unlike `--filter-failure-kind`
   and `--filter-diagnosis`, which match any of a job's kinds or current
   diagnoses, it selects each job by one cause, so it selects exactly one
   failure group's jobs.

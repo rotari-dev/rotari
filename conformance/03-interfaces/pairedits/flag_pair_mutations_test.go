@@ -253,7 +253,7 @@ func assertPairEditOutcome(t *testing.T, command string, flags []pairFlag, r sup
 			return
 		}
 	}
-	if command == "copy" && strings.HasPrefix(message, "run ") && strings.HasSuffix(message, " has no jobs matching selection") {
+	if command == "copy" && strings.HasPrefix(message, "run ") && strings.Contains(message, " has no jobs matching selection") {
 		return
 	}
 	t.Fatalf("unclassified edit-command failure: %s", r)

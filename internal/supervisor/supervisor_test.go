@@ -87,8 +87,8 @@ func TestPrepareRunResolvesReferenceRunBeforeBegin(t *testing.T) {
 	for _, test := range []struct {
 		name, selection, sourceRunID, want string
 	}{
-		{name: "selection uses the last run", selection: "failed", want: "previous-run"},
-		{name: "explicit source run wins", selection: "failed", sourceRunID: "chosen-run", want: "chosen-run"},
+		{name: "selection uses the last run", selection: "unfinished", want: "previous-run"},
+		{name: "explicit source run wins", selection: "unfinished", sourceRunID: "chosen-run", want: "chosen-run"},
 		{name: "no selection needs no reference", want: ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {

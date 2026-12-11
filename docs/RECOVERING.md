@@ -166,6 +166,20 @@ lists every filter under "Filters", and
 [contracts/06-selectors.md](../contracts/06-selectors.md#filters) gives the
 full rules.
 
+When the options select no job, `retry` and `run` start nothing and exit 1,
+as does `--dry-run`. This is also what a plain `retry` does after every job
+succeeded. `copy` fails the same way. The error counts the jobs by result and
+lists their failures by the value `--filter-failure-cause` takes, so a
+mistyped cause shows the right one:
+
+```text
+run 20260101-120000-abcd1234 has no jobs matching selection
+its 40 jobs: 37 succeeded, 3 failed
+failures by --filter-failure-cause:
+  2 'Python exception'
+  1 'timeout'
+```
+
 For an array job, only the matching tasks rerun; `--partial-array=false`
 reruns every task of an array when any task matches. With
 [`--depends-on-task`](RUNNING.md#task-to-task-dependencies), a rerun task
