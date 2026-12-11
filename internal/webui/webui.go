@@ -23,6 +23,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/notification"
+	projectinternal "github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/queueedit"
 	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/report"
@@ -1645,12 +1646,14 @@ func (s site) loadWebIndexProject(baseDir, projectName string) (webprojection.Qu
 	if err != nil {
 		return webprojection.QueueState{}, err
 	}
-	project := webprojection.QueueState{QueueName: projectName, Queue: model.Queue{}, Runs: []webprojection.Run{}, Server: loadWebServerState(paths.ProjectDir), ConfigPath: s.configPath(baseDir, projectName), ConfigSources: s.configSources(baseDir, projectName)}
-	if lock, lockErr := stateinternal.LoadLock(paths.LockFile); lockErr == nil {
-		project.RunningRunID = lock.RunID
-		project.RunnerPID = lock.PID
-		project.RunnerHost = lock.Host
-		project.RunnerStartedAt = lock.StartedAt
+	inspection, err := projectinternal.Inspect(paths)
+	if err != nil {
+		return webprojection.QueueState{}, err
+	}
+	project := webprojection.QueueState{QueueName: projectName, Queue: model.Queue{}, Runs: []webprojection.Run{}, ConfigPath: s.configPath(baseDir, projectName), ConfigSources: s.configSources(baseDir, projectName)}
+	project.SetRunInspection(inspection)
+	if err := setWebProjectServers(&project, paths); err != nil {
+		return webprojection.QueueState{}, err
 	}
 	ids, err := webRunIDs(paths)
 	if err != nil {
@@ -1663,35 +1666,26 @@ func (s site) loadWebIndexProject(baseDir, projectName string) (webprojection.Qu
 	for _, runID := range ids[:min(2, len(ids))] {
 		selected[runID] = true
 	}
-	if project.RunningRunID != "" {
-		selected[project.RunningRunID] = true
+	for _, current := range inspection.OpenRuns() {
+		selected[current.RunID] = true
 	}
 	for _, runID := range ids {
-		if !selected[runID] || runID == project.RunningRunID {
+		current, known := inspection.Run(runID)
+		if !selected[runID] || known && current.State == projectinternal.Running {
 			continue
 		}
-		run, loadErr := s.loadWebRunSummary(paths, runID, project)
+		run, loadErr := s.loadWebRunSummary(paths, runID, inspection)
 		if loadErr != nil {
 			return webprojection.QueueState{}, loadErr
 		}
 		project.Runs = append(project.Runs, run)
 	}
-	if project.RunningRunID != "" {
-		run, loadErr := s.loadWebRunDetail(baseDir, projectName, project.RunningRunID)
+	for _, active := range project.ActiveRuns {
+		run, loadErr := s.loadWebRunDetailWithInspection(paths, active.RunID, inspection)
 		if loadErr != nil {
 			return webprojection.QueueState{}, loadErr
 		}
-		found := false
-		for index := range project.Runs {
-			if project.Runs[index].RunID == run.RunID {
-				project.Runs[index] = run
-				found = true
-				break
-			}
-		}
-		if !found {
-			project.Runs = append(project.Runs, run)
-		}
+		project.Runs = append(project.Runs, run)
 	}
 	rank := make(map[string]int, len(ids))
 	for index, runID := range ids {
@@ -1724,15 +1718,12 @@ func (s site) loadWebState(baseDir string) (webprojection.State, error) {
 		}
 		queueState.ConfigPath = s.configPath(baseDir, queueName)
 		queueState.ConfigSources = s.configSources(baseDir, queueName)
-		queueState.Server = loadWebServerState(paths.ProjectDir)
 		state.Queues = append(state.Queues, queueState)
 	}
 	state.UpdatedAt = model.FormatDisplayTimestamp(state.UpdatedAt)
 	return state, nil
 }
 
-// loadWebServerState reads the files of the supervisor of projectDir without
-// contacting it.
 func (s site) loadWebProjectOverview(baseDir, projectName string) (webprojection.QueueState, error) {
 	paths, err := stateinternal.ResolveProjectPaths(baseDir, projectName)
 	if err != nil {
@@ -1742,12 +1733,14 @@ func (s site) loadWebProjectOverview(baseDir, projectName string) (webprojection
 	if err != nil {
 		return webprojection.QueueState{}, err
 	}
-	project := webprojection.QueueState{QueueName: projectName, ConfigPath: s.configPath(baseDir, projectName), ConfigSources: s.configSources(baseDir, projectName), Queue: queue, Runs: []webprojection.Run{}, Server: loadWebServerState(paths.ProjectDir)}
-	if lock, lockErr := stateinternal.LoadLock(paths.LockFile); lockErr == nil {
-		project.RunningRunID = lock.RunID
-		project.RunnerPID = lock.PID
-		project.RunnerHost = lock.Host
-		project.RunnerStartedAt = lock.StartedAt
+	inspection, err := projectinternal.Inspect(paths)
+	if err != nil {
+		return webprojection.QueueState{}, err
+	}
+	project := webprojection.QueueState{QueueName: projectName, ConfigPath: s.configPath(baseDir, projectName), ConfigSources: s.configSources(baseDir, projectName), Queue: queue, Runs: []webprojection.Run{}}
+	project.SetRunInspection(inspection)
+	if err := setWebProjectServers(&project, paths); err != nil {
+		return webprojection.QueueState{}, err
 	}
 	ids, err := webRunIDs(paths)
 	if err != nil {
@@ -1757,7 +1750,7 @@ func (s site) loadWebProjectOverview(baseDir, projectName string) (webprojection
 	project.RunOrder = ids
 	project.Revision = webProjectRevision(paths)
 	for _, runID := range ids {
-		run, loadErr := s.loadWebRunSummary(paths, runID, project)
+		run, loadErr := s.loadWebRunSummary(paths, runID, inspection)
 		if loadErr != nil {
 			return webprojection.QueueState{}, loadErr
 		}
@@ -1767,22 +1760,25 @@ func (s site) loadWebProjectOverview(baseDir, projectName string) (webprojection
 	return project, nil
 }
 
-func (s site) loadWebRunSummary(paths stateinternal.ProjectPaths, runID string, project webprojection.QueueState) (webprojection.Run, error) {
+func (s site) loadWebRunSummary(paths stateinternal.ProjectPaths, runID string, inspection projectinternal.Inspection) (webprojection.Run, error) {
+	running := projectinternal.PhaseFrom(inspection, runID, false) == projectinternal.RunPhaseRunning
 	summary, err := stateinternal.LoadRunSummary(filepath.Join(paths.RunsDir, runID, "summary.json"))
 	if errors.Is(err, stateinternal.ErrNewerStateVersion) {
-		return webprojection.Run{RunSummary: model.RunSummary{RunID: runID, Status: "unreadable"}, Unreadable: err.Error(), Running: runID == project.RunningRunID}, nil
+		return webprojection.Run{RunSummary: model.RunSummary{RunID: runID, Status: "unreadable"}, Unreadable: err.Error(), Running: running}, nil
 	}
+	hasSummary := err == nil
 	if err != nil {
-		summary = model.RunSummary{RunID: runID, Status: "running", StartedAt: project.RunnerStartedAt}
+		if !errors.Is(err, os.ErrNotExist) {
+			return webprojection.Run{}, fmt.Errorf("read run %s summary: %w", runID, err)
+		}
+		summary = webprojection.UnfinishedSummary(inspection, runID)
 	}
 	if summary.RunID == "" {
 		summary.RunID = runID
 	}
-	lifecycle, lifecycleErr := runview.RunLifecycleLabel(paths, runID)
-	if lifecycleErr != nil {
-		lifecycle = "unknown"
-	}
-	clientStatus, clientErr := runview.ClientStatus(paths, runID)
+	phase := projectinternal.PhaseFrom(inspection, runID, hasSummary)
+	lifecycle := runview.LifecycleLabel(phase, summary)
+	clientStatus, clientErr := runview.ClientStatusIn(paths, runID, phase)
 	if clientErr != nil {
 		clientStatus = model.RunClientStatus{State: "unknown"}
 	}
@@ -1790,7 +1786,7 @@ func (s site) loadWebRunSummary(paths stateinternal.ProjectPaths, runID string, 
 	if lifecycle == "running" {
 		heartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
 	}
-	return webprojection.Run{RunSummary: summary, Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus, ClientLabel: runview.ClientStatusLabel(clientStatus), Running: runID == project.RunningRunID}, nil
+	return webprojection.Run{RunSummary: summary, Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus, ClientLabel: runview.ClientStatusLabel(clientStatus), Running: running}, nil
 }
 
 func (s site) loadWebRunDetail(baseDir, projectName, runID string) (webprojection.Run, error) {
@@ -1798,14 +1794,28 @@ func (s site) loadWebRunDetail(baseDir, projectName, runID string) (webprojectio
 	if err != nil {
 		return webprojection.Run{}, err
 	}
+	inspection, err := projectinternal.Inspect(paths)
+	if err != nil {
+		return webprojection.Run{}, err
+	}
+	run, err := s.loadWebRunDetailWithInspection(paths, runID, inspection)
+	if err != nil {
+		return webprojection.Run{}, err
+	}
+	projection := webprojection.QueueState{Runs: []webprojection.Run{run}}
+	webprojection.FormatQueueDisplayTimes(&projection)
+	return projection.Runs[0], nil
+}
+
+func (s site) loadWebRunDetailWithInspection(paths stateinternal.ProjectPaths, runID string, inspection projectinternal.Inspection) (webprojection.Run, error) {
 	if _, err := stateinternal.SafeJoin(paths.RunsDir, runID); err != nil {
 		return webprojection.Run{}, err
 	}
 	loaded, err := webprojection.LoadQueueState(webprojection.QueueLoader{
-		ProjectName: projectName,
+		ProjectName: paths.ProjectName,
 		Paths:       paths,
 		Queue:       func() (model.Queue, error) { return model.Queue{}, nil },
-		Lock:        func() (model.LockInfo, error) { return stateinternal.LoadLock(paths.LockFile) },
+		Inspection:  inspection,
 		Runs:        func() ([]string, error) { return []string{runID}, nil },
 		Summary: func(id string) (model.RunSummary, error) {
 			return stateinternal.LoadRunSummary(filepath.Join(paths.RunsDir, id, "summary.json"))
@@ -1832,9 +1842,7 @@ func (s site) loadWebRunDetail(baseDir, projectName, runID string) (webprojectio
 	if len(loaded.Runs) == 0 {
 		return webprojection.Run{}, fmt.Errorf("run %q not found", runID)
 	}
-	project := webprojection.QueueState{Runs: loaded.Runs}
-	webprojection.FormatQueueDisplayTimes(&project)
-	return project.Runs[0], nil
+	return loaded.Runs[0], nil
 }
 
 func webProjectRevision(paths stateinternal.ProjectPaths) string {
@@ -1845,7 +1853,7 @@ func webProjectRevision(paths stateinternal.ProjectPaths) string {
 		}
 		return fmt.Sprintf("%d:%d", info.ModTime().UnixNano(), info.Size())
 	}
-	return revision(paths.QueueFile) + "/" + revision(paths.RunsDir) + "/" + revision(paths.LockFile)
+	return revision(paths.QueueFile) + "/" + revision(paths.MetaFile) + "/" + revision(paths.RunsDir) + "/" + revision(paths.LockFile) + "/" + revision(paths.SupervisorsDir)
 }
 
 // webRunIDs lists a project's runs newest first, in the shared run order
@@ -1866,6 +1874,32 @@ func loadWebServerState(projectDir string) webprojection.ServerState {
 		state.PID = pid
 	}
 	return state
+}
+
+func setWebProjectServers(project *webprojection.QueueState, paths stateinternal.ProjectPaths) error {
+	instances, err := serverinternal.ProjectInstances(paths)
+	if err != nil {
+		return err
+	}
+	project.Servers = []webprojection.ServerState{}
+	for _, instance := range instances {
+		dir, err := stateinternal.SupervisorDir(paths, instance.ID)
+		if err != nil {
+			return err
+		}
+		server := loadWebServerState(dir)
+		server.InstanceID = instance.ID
+		project.Servers = append(project.Servers, server)
+	}
+	switch len(project.Servers) {
+	case 0:
+		project.Server = loadWebServerState(paths.ProjectDir)
+	case 1:
+		project.Server = project.Servers[0]
+	default:
+		project.Server = webprojection.ServerState{}
+	}
+	return nil
 }
 
 func (s site) generateStaticWeb(outputDir string) error {
@@ -2238,11 +2272,15 @@ func writeStaticStylesheet(outputDir, directory string) error {
 }
 
 func (s site) loadWebQueueState(paths stateinternal.ProjectPaths) (webprojection.QueueState, error) {
+	inspection, err := projectinternal.Inspect(paths)
+	if err != nil {
+		return webprojection.QueueState{}, err
+	}
 	state, err := webprojection.LoadQueueState(webprojection.QueueLoader{
 		ProjectName: paths.ProjectName,
 		Paths:       paths,
 		Queue:       func() (model.Queue, error) { return stateinternal.LoadQueue(paths.QueueFile) },
-		Lock:        func() (model.LockInfo, error) { return stateinternal.LoadLock(paths.LockFile) },
+		Inspection:  inspection,
 		Runs:        func() ([]string, error) { return webRunIDs(paths) },
 		Summary: func(runID string) (model.RunSummary, error) {
 			return stateinternal.LoadRunSummary(filepath.Join(paths.RunsDir, runID, "summary.json"))
@@ -2266,16 +2304,15 @@ func (s site) loadWebQueueState(paths stateinternal.ProjectPaths) (webprojection
 	if err != nil {
 		return webprojection.QueueState{}, err
 	}
+	if err := setWebProjectServers(&state, paths); err != nil {
+		return webprojection.QueueState{}, err
+	}
 	formatWebQueueDisplayTimes(&state)
 	return state, nil
 }
 
 func formatWebQueueDisplayTimes(state *webprojection.QueueState) {
-	projection := webprojection.QueueState{QueueName: state.QueueName, Queue: state.Queue, Runs: state.Runs, RunnerStartedAt: state.RunnerStartedAt}
-	webprojection.FormatQueueDisplayTimes(&projection)
-	state.RunnerStartedAt = projection.RunnerStartedAt
-	state.Queue = projection.Queue
-	state.Runs = projection.Runs
+	webprojection.FormatQueueDisplayTimes(state)
 }
 
 func writeWebJSON(writer http.ResponseWriter, value any) {

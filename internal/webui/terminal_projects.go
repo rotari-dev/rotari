@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/runview"
 	stateinternal "github.com/rotari-dev/rotari/internal/state"
@@ -72,8 +73,8 @@ func (s site) serveTerminalProjects(writer http.ResponseWriter, request *http.Re
 	writeTerminalJSON(writer, http.StatusOK, map[string]any{"projects": projects, "now": time.Now()})
 }
 
-// terminalLastRun is how many runs a project has, and its last: the run `rotari show` shows
-// when given none (resolve.RunID), which is the one going on while one is.
+// terminalLastRun reports the run count and latest-started run, not the
+// project's aggregate activity.
 func (s site) terminalLastRun(baseDir, projectName string) (int, *terminalLastRunSummary, error) {
 	paths, err := stateinternal.ResolveProjectPaths(baseDir, projectName)
 	if err != nil {
@@ -112,8 +113,15 @@ func (s site) terminalLastRun(baseDir, projectName string) (int, *terminalLastRu
 		}
 	}
 	if started == "" {
-		if lock, lockErr := stateinternal.LoadLock(paths.LockFile); lockErr == nil && lock.RunID == runID {
-			started = lock.StartedAt
+		inspection, err := project.Inspect(paths)
+		if err != nil {
+			return 0, nil, err
+		}
+		if current, ok := inspection.Run(runID); ok {
+			started = current.Info.StartedAt
+			if last.RunName == "" {
+				last.RunName = current.Info.RunName
+			}
 		}
 	}
 	last.StartedAt = terminalTimestamp(started)

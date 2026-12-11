@@ -57,6 +57,8 @@ Commit: `c6f01c710106`, 2026-12-11 18:39:26 +0900.
 
 ## 2026-12-11 - Migrate shared readers and CLI views
 
+Commit: `56c4eaf43bf9`, 2026-12-11 19:00:19 +0900.
+
 - **Change:** Enumerate active and interrupted candidates, preserving legacy
   lock evidence. Show all open runs and the next queue, retain exact-run JSON,
   and snapshot project waits. Expose independent run sets in readiness checks
@@ -77,3 +79,32 @@ Commit: `c6f01c710106`, 2026-12-11 18:39:26 +0900.
 - **Remaining:** Web/API, MCP, Python, user documentation/contracts,
   conformance, old-writer trials, and the final full check. No active-run job
   admission, integration into local `main`, or push has been performed.
+
+## 2026-12-11 - Migrate Web, MCP, and Python readers
+
+- **Change:** Project projections expose every active/interrupted run and
+  supervisor instance. Singular compatibility owner fields are populated
+  only for exactly one active run. The index retains all open runs, details
+  remain run-scoped, and history search uses each run's own lifecycle facts.
+  UI counts, runtime details, cache refresh, and deletion guards use the sets.
+  MCP check/overview responses expose independent run IDs; Python project
+  waits preserve multiple summaries while single-run waits retain a dict.
+- **Validation:** Focused Web API and DOM checks passed for two
+  active runs, an interrupted sibling, independent start/name values, static
+  projection, cache refresh, and single-owner fallback after completion.
+  Python regression tests reproduced the previously truncated multi-run
+  result; all 71 client/object tests passed against the built binary, including
+  a real two-run project wait. Complete `internal/web`, `internal/webui`, and
+  `internal/mcp` suites passed, as did JavaScript type-check, generated Python
+  reference checks, and changed-file hooks. Unreadable-run ownership and
+  history-search fallback regression tests failed before their fixes and
+  passed afterward.
+- **Compatibility trial:** After a real new-binary run migrated an isolated
+  project, the preserved pre-change binary rejected `add` with
+  `failed to check project state: unknown project phase "concurrent"`.
+  Both metadata and queue bytes were unchanged. The preserved binary
+  identifies itself as `rotari dev (c613164c961a-dirty)`; this validates that
+  exact binary, not every historical release.
+- **Remaining:** Complete concurrent-process conformance, contracts and
+  remaining user documentation, and final checks.
+  Active-run job admission remains deferred.

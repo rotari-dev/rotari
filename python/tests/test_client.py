@@ -479,6 +479,18 @@ def test_wait_without_selector_lets_cli_find_the_active_run():
     ]
 
 
+@pytest.mark.parametrize("selector", [None, "build"])
+def test_wait_project_preserves_all_concurrent_results(selector):
+    payloads = [
+        {"run_id": "run-1", "status": "failed", "exit_code": 2},
+        {"run_id": "run-2", "status": "finished", "exit_code": 0},
+    ]
+    output = "\n".join(json.dumps(payload) for payload in payloads)
+    with patch("subprocess.run", return_value=completed(output, returncode=2)):
+        result = Rotari(project="build").wait(selector)
+    assert result == payloads
+
+
 def test_command_raises_for_cli_errors():
     client = Rotari()
     with patch(
