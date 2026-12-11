@@ -246,7 +246,7 @@ func TestCmdWaitMissingProjectIsAnError(t *testing.T) {
 	}
 }
 
-func TestResolveActiveRunTarget(t *testing.T) {
+func TestResolveProjectWaitTargets(t *testing.T) {
 	baseDir := t.TempDir()
 	paths, err := state.ResolveProjectPaths(baseDir, "demo")
 	if err != nil {
@@ -259,12 +259,12 @@ func TestResolveActiveRunTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runID, err := resolveActiveRunTarget(baseDir, "demo")
+	targets, err := resolveProjectWaitTargets(baseDir, "demo")
 	if err != nil {
-		t.Fatalf("resolveActiveRunTarget returned error: %v", err)
+		t.Fatalf("resolveProjectWaitTargets returned error: %v", err)
 	}
-	if runID != "active-run" {
-		t.Fatalf("run ID = %q, want active-run", runID)
+	if len(targets) != 1 || targets[0].RunID != "active-run" {
+		t.Fatalf("targets = %+v, want active-run", targets)
 	}
 }
 
@@ -296,11 +296,11 @@ func TestResolveWaitTargetByProjectRunNameAndRunID(t *testing.T) {
 		{selector: "run-id", want: resolve.Run{BaseDir: baseDir, ProjectName: "build", RunID: "run-id"}},
 	}
 	for _, test := range tests {
-		got, err := resolveWaitTarget(resolve.Scope{BaseDir: baseDir, Pinned: true}, "", test.selector)
+		got, err := resolveWaitTargets(resolve.Scope{BaseDir: baseDir, Pinned: true}, "", test.selector)
 		if err != nil {
 			t.Fatalf("resolveWaitTarget(%q): %v", test.selector, err)
 		}
-		if got != test.want {
+		if len(got) != 1 || got[0] != test.want {
 			t.Fatalf("resolveWaitTarget(%q) = %#v, want %#v", test.selector, got, test.want)
 		}
 	}
@@ -318,7 +318,7 @@ func TestResolveWaitTargetRejectsAmbiguousRunName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := resolveWaitTarget(resolve.Scope{BaseDir: baseDir, Pinned: true}, "", "nightly"); err == nil || !strings.Contains(err.Error(), "matches more than one target") {
+	if _, err := resolveWaitTargets(resolve.Scope{BaseDir: baseDir, Pinned: true}, "", "nightly"); err == nil || !strings.Contains(err.Error(), "matches more than one target") {
 		t.Fatalf("resolveWaitTarget() error = %v, want ambiguity error", err)
 	}
 }
@@ -340,6 +340,58 @@ func TestResolveActiveWaitTargetsFindsAllProjects(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].ProjectName != "alpha" || got[1].ProjectName != "beta" {
 		t.Fatalf("active targets = %#v, want alpha then beta", got)
+	}
+}
+
+func TestProjectWaitSnapshotsConcurrentRuns(t *testing.T) {
+	paths := concurrentViewFixture(t)
+	targets, err := resolveWaitTargets(resolve.Scope{BaseDir: paths.BaseDir, Pinned: true}, "", paths.ProjectName)
+	if err != nil || len(targets) != 2 || targets[0].RunID != "active-b" || targets[1].RunID != "active-a" {
+		t.Fatalf("snapshot = %+v, %v", targets, err)
+	}
+	all, _, err := resolveActiveWaitTargets(paths.BaseDir, paths.ProjectName, nil)
+	if err != nil || len(all) != 2 {
+		t.Fatalf("project option = %+v, %v", all, err)
+	}
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta.Runs["later"] = model.RunLifecycle{Phase: "running"}
+	meta.LastRunID = "later"
+	if err := writeJSON(paths.MetaFile, meta); err != nil {
+		t.Fatal(err)
+	}
+	lockPath, err := state.RunLockPath(paths, "later")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(lockPath, model.LockInfo{PID: os.Getpid(), RunID: "later"}); err != nil {
+		t.Fatal(err)
+	}
+	for i, target := range targets {
+		if err := writeJSON(filepath.Join(paths.RunsDir, target.RunID, "summary.json"), model.RunSummary{
+			RunID: target.RunID, Status: "finished", ExitCode: i * 3,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		path, err := state.RunLockPath(paths, target.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		delete(meta.Runs, target.RunID)
+	}
+	if err := writeJSON(paths.MetaFile, meta); err != nil {
+		t.Fatal(err)
+	}
+	if code := waitTargetsWithControl(targets, time.Now().Add(time.Second), false, false, true, nil, nil); code != 3 {
+		t.Fatalf("wait = %d, want the selected runs' maximum exit code 3", code)
+	}
+	if phase, err := project.RunPhaseOf(paths, "later"); err != nil || phase != project.RunPhaseRunning {
+		t.Fatalf("later run = %s, %v", phase, err)
 	}
 }
 

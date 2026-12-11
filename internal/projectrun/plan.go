@@ -56,7 +56,7 @@ type PlannedRun struct {
 // queue, resolves the reference run, applies fingerprint matching, and plans
 // the selection. A run request and a preview of it both use it, so the
 // preview shows what the run would do. The caller holds the project's state
-// lock and has checked that the project is idle.
+// lock and has checked that the project permits another run.
 func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, request PlanRequest) (PlannedRun, error) {
 	if !validSourcePolicy(request.SourcePolicy) {
 		return PlannedRun{}, fmt.Errorf("invalid run source policy %q", request.SourcePolicy)
@@ -212,6 +212,11 @@ func (runner Runner) planQueue(paths state.ProjectPaths, queue model.Queue, requ
 			return PlannedRun{}, err
 		}
 	}
+	if sourceRunID != "" {
+		if err := project.EnsureRunSettled(paths, sourceRunID, "start a run from its results"); err != nil {
+			return PlannedRun{}, err
+		}
+	}
 	if request.MatchBy != "" {
 		queue, err = runner.MatchFingerprintQueue(paths, queue, request.MatchBy, sourceRunID)
 		if err != nil {
@@ -283,7 +288,7 @@ func (runner Runner) OmittedFailedOrUnfinished(paths state.ProjectPaths, queue m
 }
 
 // PreviewRun plans a run of the project without starting it, as a run would
-// plan it under the state lock: the project must be idle and, when
+// plan it under the state lock: the project must permit a new run and, when
 // ifRevision is set, still at that revision, with the same plan when the
 // revision is a preview's. queue, when set, replaces the project's queue,
 // such as the queue a copy from the reference run would leave. It returns
@@ -294,7 +299,7 @@ func (runner Runner) PreviewRun(paths state.ProjectPaths, queue *model.Queue, re
 		return PlannedRun{}, "", fmt.Errorf("failed to lock project state: %w", err)
 	}
 	defer release()
-	if err := project.EnsureIdle(paths, "run"); err != nil {
+	if err := project.EnsureStartable(paths); err != nil {
 		return PlannedRun{}, "", err
 	}
 	revision, err := CheckRunProjectRevision(paths, ifRevision)

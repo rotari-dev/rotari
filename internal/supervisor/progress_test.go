@@ -74,7 +74,8 @@ func executeProgressTestRun(t *testing.T, ops Operations, request server.Request
 	t.Helper()
 	if request.Async {
 		done := make(chan struct{})
-		id, message, err := ops.StartRun(request, func() { close(done) })
+		response, err := ops.StartRun(request, func() { close(done) })
+		id, message := response.RunID, response.Message
 		if err != nil || id != "run-1" || !strings.Contains(message, "Wait for it:\n  rotari wait -r run-1") ||
 			!strings.Contains(message, "Check status:\n  rotari show -r run-1") ||
 			!strings.Contains(message, "Cancel run:\n  rotari cancel run-1\n") || strings.Contains(message, "--basedir") || strings.Contains(message, "--project-name") {
@@ -128,7 +129,7 @@ func assertProgressTestEvents(t *testing.T, events []server.Response) {
 		t.Fatalf("events = %d: %+v", len(events), events)
 	}
 	wantStart := server.Response{Progress: true, RunID: "run-1", Total: 2, Message: "=== Run started ===\n  Project: demo\n  Run ID: run-1\n  Submitted: 2\n  Excluded: 0\n  Total: 2"}
-	if events[0] != wantStart {
+	if !reflect.DeepEqual(events[0], wantStart) {
 		t.Fatalf("start = %+v, want %+v", events[0], wantStart)
 	}
 	last := events[len(events)-1]

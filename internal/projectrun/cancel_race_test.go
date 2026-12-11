@@ -3,6 +3,7 @@ package projectrun
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -21,6 +22,38 @@ type cancelDuringSubmitExecutor struct {
 	attemptDirBefore bool
 	cancel           func()
 	once             sync.Once
+}
+
+func TestCancellingOneRunDoesNotCancelItsSibling(t *testing.T) {
+	runner, paths := testRunner(t)
+	runner.Executors = executor.NewRegistry(runner.Store, func(string, ...any) {})
+	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "same-job", Command: []string{"true"}}}}
+	for _, id := range []string{"cancelled-run", "other-run"} {
+		if err := runner.Begin(paths, Start{RunID: id, Snapshot: &queue, CWD: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	controller := jobcontrol.Controller{Store: runner.Store, Executors: runner.Executors}
+	if _, err := controller.Cancel(paths.BaseDir, paths.ProjectName, "", nil, false, jobcontrol.CancelFromCLI); err == nil || !strings.Contains(err.Error(), "multiple active runs") {
+		t.Fatalf("ambiguous cancellation = %v", err)
+	}
+	if _, err := controller.Cancel(paths.BaseDir, paths.ProjectName, "cancelled-run", nil, false, jobcontrol.CancelFromCLI); err != nil {
+		t.Fatal(err)
+	}
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil || meta.RunPhase("cancelled-run") != "cancelling" || meta.RunPhase("other-run") != "running" {
+		t.Fatalf("cancellation lifecycle = %+v, %v", meta, err)
+	}
+	for _, id := range []string{"other-run", "cancelled-run"} {
+		code, err := runner.Run(paths, Options{RunID: id, LocalConcurrency: 1, EnvMode: model.EnvModeNone}, Observer{})
+		if err != nil || (code == 0) != (id == "other-run") {
+			t.Fatalf("%s execution = %d, %v", id, code, err)
+		}
+		summary, err := state.LoadRunSummary(filepath.Join(paths.RunsDir, id, "summary.json"))
+		if err != nil || (summary.Status == model.StatusCancelled) != (id == "cancelled-run") {
+			t.Fatalf("%s summary = %+v, %v", id, summary, err)
+		}
+	}
 }
 
 const fakeCancelledFile = "fake-cancelled"

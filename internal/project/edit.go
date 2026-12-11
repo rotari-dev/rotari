@@ -66,12 +66,33 @@ func Edit(paths state.ProjectPaths, operation string, edit func() error) error {
 // EditGuarded is Edit under guard. It checks guard.IfRevision under the lock,
 // and passes guard.DryRun to edit, which must not write when it is set.
 func EditGuarded(paths state.ProjectPaths, operation string, guard Guard, edit func(dryRun bool) error) error {
+	return editGuarded(paths, operation, "", guard, edit)
+}
+
+// EditRunGuarded edits a settled run without requiring concurrent siblings
+// to finish. Legacy projects retain their project-wide edit guard.
+func EditRunGuarded(paths state.ProjectPaths, operation, runID string, guard Guard, edit func(dryRun bool) error) error {
+	if !state.IsValidPathElement(runID) {
+		return fmt.Errorf("invalid run ID %q", runID)
+	}
+	return editGuarded(paths, operation, runID, guard, edit)
+}
+
+func editGuarded(paths state.ProjectPaths, operation, runID string, guard Guard, edit func(dryRun bool) error) error {
 	release, err := state.AcquireStateLock(paths.StateLockFile)
 	if err != nil {
 		return fmt.Errorf("failed to lock queue: %w", err)
 	}
 	defer release()
-	if err := EnsureIdle(paths, operation); err != nil {
+	inspection, err := InspectConsistent(paths)
+	if err != nil {
+		return fmt.Errorf("failed to check project state: %w", err)
+	}
+	if runID != "" && inspection.Runs != nil {
+		if err := EnsureRunSettled(paths, runID, operation); err != nil {
+			return err
+		}
+	} else if err := ensureIdleInspection(paths, operation, inspection); err != nil {
 		return err
 	}
 	revision, err := CheckRevision(paths, guard)
@@ -213,7 +234,9 @@ func writeIdleQueueWith(writeJSON func(string, any) error, paths state.ProjectPa
 	if err != nil {
 		return fmt.Errorf("failed to load metadata: %w", err)
 	}
-	meta.Phase = "collecting"
+	if meta.Phase != model.ConcurrentProjectPhase {
+		meta.Phase = "collecting"
+	}
 	meta.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	if err := writeJSON(paths.MetaFile, meta); err != nil {
 		return fmt.Errorf("failed to update metadata: %w", err)
@@ -227,14 +250,18 @@ func writeIdleQueueWith(writeJSON func(string, any) error, paths state.ProjectPa
 	return nil
 }
 
-// recoverInterrupted returns an interrupted project to collecting while
-// keeping the queue. The caller holds the state lock and has verified the run.
-func recoverInterrupted(paths state.ProjectPaths) error {
+// recoverInterrupted releases only the verified run, keeping the queue and
+// other runs unchanged. The caller holds the state lock.
+func recoverInterrupted(paths state.ProjectPaths, runID string) error {
 	meta, err := state.LoadMeta(paths.MetaFile)
 	if err != nil {
 		return err
 	}
-	meta.Phase = "collecting"
+	if meta.Phase == model.ConcurrentProjectPhase {
+		delete(meta.Runs, runID)
+	} else {
+		meta.Phase = "collecting"
+	}
 	meta.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	return state.WriteJSON(paths.MetaFile, meta)
 }

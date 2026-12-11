@@ -65,12 +65,12 @@ func cmdWait(args []string) int {
 		targets = append(targets, resolve.Run{BaseDir: *basedir, ProjectName: *queueNameOption, RunID: runID})
 	}
 	for _, selector := range selectors {
-		target, err := resolveWaitTarget(cliScope(fs, *basedir), *queueNameOption, selector)
+		selected, err := resolveWaitTargets(cliScope(fs, *basedir), *queueNameOption, selector)
 		if err != nil {
 			printError(err)
 			return 1
 		}
-		targets = append(targets, target)
+		targets = append(targets, selected...)
 	}
 	implicitSelection := len(targets) == 0 && *queueNameOption == ""
 	if len(targets) == 0 {
@@ -227,7 +227,7 @@ func warnAttachedWaitTarget(target resolve.Run) error {
 	if err != nil || phase != project.RunPhaseRunning {
 		return err
 	}
-	lock, err := state.LoadLock(paths.LockFile)
+	_, lock, err := project.InspectRunLockFor(paths, target.RunID)
 	// Finish removes the run lock after releasing the state lock. Completion
 	// between the phase check and this read needs no attachment warning.
 	if errors.Is(err, os.ErrNotExist) {
@@ -615,7 +615,22 @@ func (output *waitOutput) error(err error) {
 	output.errorf("%v", err)
 }
 
-func resolveWaitTarget(scope resolve.Scope, cliProjectName, selector string) (resolve.Run, error) {
+func resolveWaitTargets(scope resolve.Scope, cliProjectName, selector string) ([]resolve.Run, error) {
+	if selector != model.Latest {
+		if baseDir, found, err := resolve.ProjectBaseDir(scope, selector); err != nil {
+			return nil, err
+		} else if found {
+			return resolveProjectWaitTargets(baseDir, selector)
+		}
+	}
+	target, err := resolveNamedWaitTarget(scope, cliProjectName, selector)
+	if err != nil {
+		return nil, err
+	}
+	return []resolve.Run{target}, nil
+}
+
+func resolveNamedWaitTarget(scope resolve.Scope, cliProjectName, selector string) (resolve.Run, error) {
 	if selector == model.Latest {
 		baseDir, projectName, runID, err := resolveCLIExistingRunID(scope.BaseDir, cliProjectName, selector)
 		if err != nil {
@@ -627,14 +642,9 @@ func resolveWaitTarget(scope resolve.Scope, cliProjectName, selector string) (re
 	if err != nil {
 		return resolve.Run{}, err
 	}
-	// A project or run name waits for its active run, or else returns the
+	// A run name waits for its active run, or else returns the
 	// latest matching run's result, so a run that ends before wait is called
 	// is not an error.
-	if projectBaseDir, found, err := resolve.ProjectBaseDir(scope, selector); err != nil {
-		return resolve.Run{}, err
-	} else if found {
-		return resolveProjectWaitTarget(projectBaseDir, selector)
-	}
 	selectedProject := cliProjectName
 	if selectedProject == "" {
 		selectedProject = os.Getenv(envProjectName)
@@ -684,25 +694,41 @@ func resolveWaitTarget(scope resolve.Scope, cliProjectName, selector string) (re
 	return resolve.Run{}, fmt.Errorf("no project, run name, or run ID matches %q", selector)
 }
 
-// resolveProjectWaitTarget applies the same active-then-latest rule to a
-// project selected by a positional argument, option, or environment variable.
-func resolveProjectWaitTarget(baseDir, projectName string) (resolve.Run, error) {
-	runID, err := resolveActiveRunTarget(baseDir, projectName)
+// resolveProjectWaitTargets snapshots the active set. Without an active run
+// it retains the latest-run result fallback, including interruption errors.
+func resolveProjectWaitTargets(baseDir, projectName string) ([]resolve.Run, error) {
+	paths, err := state.ResolveProjectPaths(baseDir, projectName)
 	if err != nil {
-		baseDir, projectName, err = resolveCLIExistingRun(baseDir, projectName, "")
-		if err != nil {
-			return resolve.Run{}, err
-		}
-		paths, err := state.ResolveProjectPaths(baseDir, projectName)
-		if err != nil {
-			return resolve.Run{}, err
-		}
-		runID, err = resolve.RunID(paths, "")
-		if err != nil {
-			return resolve.Run{}, err
+		return nil, err
+	}
+	inspection, err := inspectWaitProject(paths)
+	if err != nil {
+		return nil, err
+	}
+	targets := make([]resolve.Run, 0)
+	for _, current := range inspection.OpenRuns() {
+		if current.State == project.Running {
+			targets = append(targets, resolve.Run{BaseDir: baseDir, ProjectName: projectName, RunID: current.RunID})
 		}
 	}
-	return resolve.Run{BaseDir: baseDir, ProjectName: projectName, RunID: runID}, nil
+	warnInterruptedWaitProject(paths, inspection, nil)
+	if len(targets) > 0 {
+		return targets, nil
+	}
+	runID, err := resolve.RunID(paths, "")
+	if err != nil {
+		return nil, err
+	}
+	return []resolve.Run{{BaseDir: baseDir, ProjectName: projectName, RunID: runID}}, nil
+}
+
+func inspectWaitProject(paths state.ProjectPaths) (project.Inspection, error) {
+	release, err := state.AcquireStateReadLock(paths.StateLockFile)
+	if err != nil {
+		return project.Inspection{}, err
+	}
+	defer release()
+	return project.Inspect(paths)
 }
 
 // latestRunPerProject keeps the newest of runs in each project. Run IDs
@@ -727,7 +753,7 @@ func latestRunPerProject(runs []resolve.Run) []resolve.Run {
 	return result
 }
 
-// resolveActiveWaitTargets returns the active run of cliProjectName or,
+// resolveActiveWaitTargets returns the active runs of cliProjectName or,
 // without one, every active run in the basedir; with origin, only the runs
 // that origin launched, counting the others it leaves out.
 func resolveActiveWaitTargets(cliBaseDir, cliProjectName string, origin *model.LaunchOrigin) ([]resolve.Run, int, error) {
@@ -743,11 +769,11 @@ func resolveActiveWaitTargets(cliBaseDir, cliProjectName string, origin *model.L
 		if err := resolve.RequireProject(baseDir, projectName); err != nil {
 			return nil, 0, err
 		}
-		target, err := resolveProjectWaitTarget(baseDir, projectName)
+		targets, err := resolveProjectWaitTargets(baseDir, projectName)
 		if err != nil {
 			return nil, 0, err
 		}
-		return []resolve.Run{target}, 0, nil
+		return targets, 0, nil
 	}
 	baseDir, _, err := state.ResolveBaseDir(cliBaseDir)
 	if err != nil {
@@ -764,21 +790,27 @@ func resolveActiveWaitTargets(cliBaseDir, cliProjectName string, origin *model.L
 		if pathErr != nil {
 			return nil, 0, pathErr
 		}
-		// One read: a finishing run removes its lock between two reads.
-		lockState, lock, lockErr := project.InspectRunLock(paths)
-		if lockErr != nil {
-			return nil, 0, lockErr
+		inspection, err := inspectWaitProject(paths)
+		if err != nil {
+			return nil, 0, err
 		}
-		if lockState != state.LockActive && lockState != state.LockRemote {
-			continue
+		for _, current := range inspection.OpenRuns() {
+			if current.State != project.Running {
+				continue
+			}
+			if origin != nil && !waitLaunchedBy(paths, current.RunID, *origin) {
+				others++
+				continue
+			}
+			active = append(active, resolve.Run{BaseDir: baseDir, ProjectName: name, RunID: current.RunID})
 		}
-		if origin != nil && !waitLaunchedBy(paths, lock.RunID, *origin) {
-			others++
-			continue
-		}
-		active = append(active, resolve.Run{BaseDir: baseDir, ProjectName: name, RunID: lock.RunID})
 	}
-	sort.Slice(active, func(i, j int) bool { return active[i].ProjectName < active[j].ProjectName })
+	sort.Slice(active, func(i, j int) bool {
+		if active[i].ProjectName != active[j].ProjectName {
+			return active[i].ProjectName < active[j].ProjectName
+		}
+		return active[i].RunID > active[j].RunID
+	})
 	return active, others, nil
 }
 
@@ -799,21 +831,24 @@ func warnInterruptedWaitRuns(cliBaseDir string, origin *model.LaunchOrigin) erro
 		if err != nil {
 			return err
 		}
-		inspection, err := project.Inspect(paths)
+		inspection, err := inspectWaitProject(paths)
 		if err != nil {
 			return err
 		}
-		if inspection.State != project.Interrupted {
+		warnInterruptedWaitProject(paths, inspection, origin)
+	}
+	return nil
+}
+
+func warnInterruptedWaitProject(paths state.ProjectPaths, inspection project.Inspection, origin *model.LaunchOrigin) {
+	for _, current := range inspection.OpenRuns() {
+		if current.State != project.Interrupted || (origin != nil && !waitLaunchedBy(paths, current.RunID, *origin)) {
 			continue
 		}
-		if origin != nil && !waitLaunchedBy(paths, inspection.RunID, *origin) {
-			continue
-		}
-		if message, ok := runEndedWithoutSummary(paths, inspection.RunID); ok {
+		if message, ok := runEndedWithoutSummary(paths, current.RunID); ok {
 			printWarningf("warning: %s", message)
 		}
 	}
-	return nil
 }
 
 // waitLaunchedBy reports whether runID of paths was started by origin, as its
@@ -826,33 +861,6 @@ func waitLaunchedBy(paths state.ProjectPaths, runID string, origin model.LaunchO
 	}
 	context, err := state.LoadContext(jsonStore(), runDir)
 	return err == nil && attachment.SameLaunchOrigin(context.LaunchOrigin, origin)
-}
-
-func resolveActiveRunTarget(cliBaseDir, cliProjectName string) (string, error) {
-	baseDir, _, err := state.ResolveBaseDir(cliBaseDir)
-	if err != nil {
-		return "", err
-	}
-	queueName, err := state.ResolveProjectName(baseDir, cliProjectName)
-	if err != nil {
-		return "", err
-	}
-	if err := resolve.RequireProject(baseDir, queueName); err != nil {
-		return "", err
-	}
-	paths, err := state.ResolveProjectPaths(baseDir, queueName)
-	if err != nil {
-		return "", err
-	}
-	inspection, err := project.Inspect(paths)
-	state, runID := inspection.State, inspection.RunID
-	if err != nil {
-		return "", fmt.Errorf("failed to check project state: %w", err)
-	}
-	if state != project.Running || runID == "" {
-		return "", fmt.Errorf("project %q has no active run", queueName)
-	}
-	return runID, nil
 }
 
 type waitResult struct {
@@ -1083,7 +1091,8 @@ func readWaitProgress(cursor *state.ProgressCursor, runDir string, printer *runP
 		for _, event := range events {
 			printer.print(serverinternal.Response{
 				OK: event.OK, Message: event.Message, Progress: event.Progress, RunID: event.RunID, Notice: event.Notice,
-				JobID: event.JobID, Completed: event.Completed, Total: event.Total,
+				InterruptedRuns: event.InterruptedRuns,
+				JobID:           event.JobID, Completed: event.Completed, Total: event.Total,
 				Succeeded: event.Succeeded, Failed: event.Failed,
 			})
 		}

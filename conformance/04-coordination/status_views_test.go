@@ -582,7 +582,7 @@ func TestBlockedJobsAgreeAcrossViewsWhileTheRunIsActive(t *testing.T) {
 			Finished bool   `json:"finished"`
 		} `json:"jobs"`
 	}
-	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--json").Stdout), &shown); err != nil {
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--run-id", run.RunID, "--json").Stdout), &shown); err != nil {
 		t.Fatal(err)
 	}
 	found := false

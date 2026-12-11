@@ -11,6 +11,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/diagnose"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -20,7 +21,7 @@ type QueueLoader struct {
 	ProjectName string
 	Paths       state.ProjectPaths
 	Queue       func() (model.Queue, error)
-	Lock        func() (model.LockInfo, error)
+	Inspection  project.Inspection
 	Runs        func() ([]string, error) // newest first
 	Summary     func(runID string) (model.RunSummary, error)
 	Jobs        func(runID string, summary model.RunSummary) ([]Job, error)
@@ -35,15 +36,8 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 	if err != nil {
 		return QueueState{}, err
 	}
-	state := QueueState{QueueName: loader.ProjectName, Queue: queue, Runs: make([]Run, 0)}
-	runningStartedAt := ""
-	if lock, lockErr := loader.Lock(); lockErr == nil {
-		state.RunningRunID = lock.RunID
-		state.RunnerPID = lock.PID
-		state.RunnerHost = lock.Host
-		state.RunnerStartedAt = lock.StartedAt
-		runningStartedAt = lock.StartedAt
-	}
+	state := QueueState{QueueName: loader.ProjectName, Queue: queue, Runs: make([]Run, 0), Servers: []ServerState{}}
+	state.SetRunInspection(loader.Inspection)
 	runIDs, err := loader.Runs()
 	if err != nil {
 		return QueueState{}, err
@@ -53,18 +47,21 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 	for _, runID := range runIDs {
 		summary, summaryErr := loader.Summary(runID)
 		if newerStateVersion(summaryErr) {
-			state.Runs = append(state.Runs, unreadableRun(runID, summaryErr))
+			state.Runs = append(state.Runs, unreadableRun(runID, summaryErr, loader.Inspection))
 			continue
 		}
 		if summaryErr != nil {
-			summary = model.RunSummary{RunID: runID, Status: "running", StartedAt: runningStartedAt}
+			if !errors.Is(summaryErr, os.ErrNotExist) {
+				return QueueState{}, fmt.Errorf("read run %s summary: %w", runID, summaryErr)
+			}
+			summary = UnfinishedSummary(loader.Inspection, runID)
 		}
 		if summary.RunID == "" {
 			summary.RunID = runID
 		}
 		jobs, err := loader.Jobs(runID, summary)
 		if newerStateVersion(err) {
-			state.Runs = append(state.Runs, unreadableRun(runID, err))
+			state.Runs = append(state.Runs, unreadableRun(runID, err, loader.Inspection))
 			continue
 		}
 		if err != nil {
@@ -90,17 +87,15 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 				sources = recorded.Sources
 			}
 		}
-		lifecycle := summary.Status
+		phase := project.PhaseFrom(loader.Inspection, runID, summaryErr == nil)
+		lifecycle := runview.LifecycleLabel(phase, summary)
 		heartbeatWarning := ""
 		clientStatus := model.RunClientStatus{State: "unknown"}
 		if loader.Paths.ProjectDir != "" {
-			if resolved, statusErr := runview.RunLifecycleLabel(loader.Paths, runID); statusErr == nil {
-				lifecycle = resolved
-			}
 			if lifecycle == "running" {
 				heartbeatWarning = runview.HeartbeatWarning(loader.Paths, runID, time.Now())
 			}
-			if resolved, statusErr := runview.ClientStatus(loader.Paths, runID); statusErr == nil {
+			if resolved, statusErr := runview.ClientStatusIn(loader.Paths, runID, phase); statusErr == nil {
 				clientStatus = resolved
 			}
 		}
@@ -108,12 +103,41 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 			RunSummary: summary, LineageSummary: buildLineageSummary(summary, jobs), Jobs: jobs,
 			Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus,
 			ClientLabel: runview.ClientStatusLabel(clientStatus),
-			CWD:         context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: runID == state.RunningRunID,
+			CWD:         context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: phase == project.RunPhaseRunning,
 			Sources: sources, SourceLabels: sourceLabels(sources), Notes: notes,
 		})
 	}
 	sort.Slice(state.Runs, func(i, j int) bool { return state.Runs[i].RunID > state.Runs[j].RunID })
 	return state, nil
+}
+
+func (queue *QueueState) SetRunInspection(inspection project.Inspection) {
+	queue.ActiveRuns, queue.InterruptedRuns = []RunOwner{}, []RunOwner{}
+	queue.RunningRunID, queue.RunnerHost, queue.RunnerStartedAt, queue.RunnerPID = "", "", "", 0
+	for _, current := range inspection.OpenRuns() {
+		owner := RunOwner{RunID: current.RunID, RunName: current.Info.RunName, PID: current.Info.PID, Host: current.Info.Host, StartedAt: current.Info.StartedAt}
+		if current.State == project.Running {
+			queue.ActiveRuns = append(queue.ActiveRuns, owner)
+		} else {
+			queue.InterruptedRuns = append(queue.InterruptedRuns, owner)
+		}
+	}
+	if len(queue.ActiveRuns) == 1 {
+		owner := queue.ActiveRuns[0]
+		queue.RunningRunID, queue.RunnerPID = owner.RunID, owner.PID
+		queue.RunnerHost, queue.RunnerStartedAt = owner.Host, owner.StartedAt
+	}
+}
+
+// UnfinishedSummary projects a missing summary without borrowing a sibling's
+// name, start time, or running state.
+func UnfinishedSummary(inspection project.Inspection, runID string) model.RunSummary {
+	phase := project.PhaseFrom(inspection, runID, false)
+	summary := model.RunSummary{RunID: runID, Status: runview.LifecycleLabel(phase, model.RunSummary{})}
+	if current, ok := inspection.Run(runID); ok {
+		summary.RunName, summary.StartedAt = current.Info.RunName, current.Info.StartedAt
+	}
+	return summary
 }
 
 func buildLineageSummary(summary model.RunSummary, jobs []Job) runlineage.RunSummary {
@@ -147,8 +171,9 @@ func newerStateVersion(err error) bool {
 
 // unreadableRun keeps a run whose files come from a newer rotari in the list,
 // with the reason, so the project's other runs still show.
-func unreadableRun(runID string, err error) Run {
-	return Run{RunSummary: model.RunSummary{RunID: runID, Status: "unreadable"}, Jobs: []Job{}, Unreadable: err.Error()}
+func unreadableRun(runID string, err error, inspection project.Inspection) Run {
+	return Run{RunSummary: model.RunSummary{RunID: runID, Status: "unreadable"}, Jobs: []Job{}, Unreadable: err.Error(),
+		Running: project.PhaseFrom(inspection, runID, false) == project.RunPhaseRunning}
 }
 
 // LoadRunJobs reads runDir's run files and projects its jobs with LoadJobs.

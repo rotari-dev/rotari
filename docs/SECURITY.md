@@ -22,7 +22,8 @@ started it talks to it over inherited pipes. This works where Unix sockets are
 blocked and with base directories of any length.
 
 While it runs, the supervisor holds
-`<basedir>/projects/<project>/server.lock` and records its PID in `server.pid`
+`<basedir>/projects/<project>/supervisors/<instance-id>/server.lock`
+and records its PID in `server.pid`
 next to it. A failed start is recorded in `<basedir>/server.log`.
 
 ## Web UI authentication and transport

@@ -38,6 +38,12 @@ projects and removed basedirs out of the normal registry. Use
 
 ## Rules
 
+- Keep independent experiments on the same theme in one project when useful:
+  ordinary `add` then `run --async --json` can start another run beside a long one.
+  Each run's jobs stay fixed; additions go to the shared next queue, not the
+  active run. Agents share that queue, and limits are per run. Use distinct
+  output paths when jobs could overwrite each other. An interrupted sibling
+  does not block unrelated work, but recover it before reusing its results.
 - Use versioned JSON when passing an ID or an outcome to another step; use
   concise text output to diagnose jobs. Check `schema_version` is `1`, then
   retain `job_id` (or `job_ids` for multiple commands) from `add --json` and
@@ -78,6 +84,11 @@ projects and removed basedirs out of the normal registry. Use
   cancels instead); find the run with `rotari status --json` if needed and run
   `rotari wait RUN_ID --json` again to reattach. Without `--json`, wait exits
   with the run's exit code.
+  A project wait snapshots all currently active runs, excluding later starts.
+  Use `wait --run-id RUN_ID` to wait for only your run. For controls, use
+  positional run IDs, such as `cancel RUN_ID` or
+  `resubmit RUN_ID JOB_ID --cancel`; an explicit project does not disambiguate
+  a job ID repeated in several runs, and `--yes` does not select more runs.
   `wait --until-failure` also returns as soon as a job fails with no retry
   left, so a long run's first failure can be fixed early.
 - To wait on runs of several projects, even in other repositories, name them

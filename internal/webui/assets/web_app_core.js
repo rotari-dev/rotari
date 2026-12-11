@@ -259,7 +259,9 @@ async function refreshSelectedRun(index, projectName, runID, activeRunKeys) {
   const indexed = (index.projects || []).find(
     (project) => project.project_name === projectName,
   );
-  const isRunning = indexed?.running_run_id === runID;
+  const isRunning = projectActiveRuns(indexed).some(
+    (run) => run.run_id === runID,
+  );
   const cached = runDetailCache.get(key);
   if (
     !cached ||
@@ -288,6 +290,10 @@ function mergeWebIndex(index) {
       project.runner_pid = indexed.runner_pid;
       project.runner_host = indexed.runner_host;
       project.runner_started_at = indexed.runner_started_at;
+      project.active_runs = indexed.active_runs;
+      project.interrupted_runs = indexed.interrupted_runs;
+      project.servers = indexed.servers;
+      project.server = indexed.server;
       const runs = new Map(
         (project.runs || []).map((run) => [run.run_id, run]),
       );
@@ -1583,10 +1589,12 @@ function openRequestedConfigAction() {
 }
 function renderOverview(queues) {
   let runs = 0,
-    running = 0;
+    running = 0,
+    interrupted = 0;
   queues.forEach((q) => {
     runs += q.run_count || q.runs.length;
-    running += q.running_run_id ? 1 : 0;
+    running += projectActiveRuns(q).length;
+    interrupted += projectInterruptedRuns(q).length;
   });
   setCrumbs([["All projects"]], webStatePath(state.base_dir, "projects"));
   document.getElementById("page-title").textContent = "All projects";
@@ -1597,7 +1605,9 @@ function renderOverview(queues) {
     runs +
     " runs</span><span>" +
     running +
-    " running</span>";
+    " running</span><span>" +
+    interrupted +
+    " interrupted</span>";
   const rows = queues
     .map((q) => {
       const latest = latestRun(q);
@@ -1611,7 +1621,9 @@ function renderOverview(queues) {
         "</td><td>" +
         (q.run_count || q.runs.length) +
         "</td><td>" +
-        (q.running_run_id ? 1 : 0) +
+        projectActiveRuns(q).length +
+        "</td><td>" +
+        projectInterruptedRuns(q).length +
         "</td><td>" +
         (latest
           ? '<a class="link" href="/project/' +
@@ -1629,14 +1641,18 @@ function renderOverview(queues) {
         "</td>" +
         actionsCell([
           pathButton(state.base_dir + "/projects/" + q.project_name),
-          deleteProjectButton(q.project_name, !!q.running_run_id),
+          deleteProjectButton(
+            q.project_name,
+            projectActiveRuns(q).length > 0 ||
+              projectInterruptedRuns(q).length > 0,
+          ),
         ]) +
         "</tr>"
       );
     })
     .join("");
   document.getElementById("app").innerHTML = queues.length
-    ? '<table class="runs queue-overview"><thead><tr><th data-sort="name">Project</th><th data-sort="queued">Queued</th><th data-sort="runs">Runs</th><th data-sort="running">Running</th><th>Latest run</th><th data-sort="status">Status</th><th data-sort="started">Started</th><th class="actions"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>' +
+    ? '<table class="runs queue-overview"><thead><tr><th data-sort="name">Project</th><th data-sort="queued">Queued</th><th data-sort="runs">Runs</th><th data-sort="running">Running</th><th data-sort="interrupted">Interrupted</th><th>Latest run</th><th data-sort="status">Status</th><th data-sort="started">Started</th><th class="actions"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>' +
       rows +
       "</tbody></table>"
     : '<div class="empty">No projects found.</div>';
@@ -1725,34 +1741,72 @@ function projectRunsHTML(q) {
     "</section>"
   );
 }
-// projectRuntimeHTML shows whether a runner holds the project, with the
-// lock and coordinator records behind Internal state.
+function projectActiveRuns(project) {
+  if (project?.active_runs) return project.active_runs;
+  if (!project?.running_run_id) return [];
+  return [
+    {
+      run_id: project.running_run_id,
+      pid: project.runner_pid,
+      host: project.runner_host,
+      started_at: project.runner_started_at,
+    },
+  ];
+}
+function projectInterruptedRuns(project) {
+  return (
+    project?.interrupted_runs ||
+    (project?.runs || []).filter((run) => run.lifecycle === "interrupted")
+  );
+}
+// Older static exports have only the singular runner fields.
 function projectRuntimeHTML(queue) {
-  const active = !!queue.running_run_id;
+  const owners = projectActiveRuns(queue);
+  const interrupted = projectInterruptedRuns(queue);
+  const active = owners.length > 0;
   const runner = active
-    ? "Active runner: " +
-      queue.running_run_id +
-      (queue.runner_host ? " on " + queue.runner_host : "") +
-      (queue.runner_pid ? " (PID " + queue.runner_pid + ")" : "")
+    ? owners
+        .map(
+          (run) =>
+            "Active runner: " +
+            run.run_id +
+            (run.host ? " on " + run.host : "") +
+            (run.pid ? " (PID " + run.pid + ")" : ""),
+        )
+        .join("; ")
     : "No runner lock";
-  const server = queue.server || {};
-  const coordinator = server.pid_file_exists
-    ? server.pid
-      ? "PID " + server.pid
-      : "PID record unreadable"
-    : "no PID record";
+  const servers = queue.servers?.length ? queue.servers : [queue.server || {}];
+  const coordinator = servers
+    .map(
+      (server) =>
+        (server.instance_id ? server.instance_id + ": " : "") +
+        (server.pid_file_exists
+          ? server.pid
+            ? "PID " + server.pid
+            : "PID record unreadable"
+          : "no PID record"),
+    )
+    .join("; ");
+  const starts = owners
+    .filter((run) => run.started_at)
+    .map((run) => run.run_id + ": " + run.started_at)
+    .join("; ");
   return (
     '<section class="project-runtime"><div class="table-bar"><h2>Project runtime</h2><span class="' +
     (active ? statusPillClass("running") : "meta") +
     '">' +
     esc(runner) +
-    "</span></div><details" +
+    "</span></div>" +
+    (interrupted.length
+      ? '<div class="meta">Interrupted runs: ' +
+        esc(interrupted.map((run) => run.run_id).join(", ")) +
+        ". Jobs may still be running.</div>"
+      : "") +
+    "<details" +
     (projectRuntimeDetailsOpen ? " open" : "") +
     '><summary>Internal state</summary><div class="meta runtime-details">Runner lock: ' +
     (active ? "present" : "absent") +
-    (queue.runner_started_at
-      ? " | Started: " + esc(queue.runner_started_at)
-      : "") +
+    (starts ? " | Started: " + esc(starts) : "") +
     "<br>Coordinator record: " +
     esc(coordinator) +
     "<br>State lock: advisory and intentionally not probed</div></details></section>"

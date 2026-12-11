@@ -482,9 +482,12 @@ class Rotari:
         return self._decode_object(result, "check")
 
     @overload
+    def wait(self, selector: Run, **options: object) -> dict[str, object]: ...
+
+    @overload
     def wait(
-        self, selector: Run | str | None = None, **options: object
-    ) -> dict[str, object]: ...
+        self, selector: str | None = None, **options: object
+    ) -> dict[str, object] | list[dict[str, object]]: ...
 
     @overload
     def wait(
@@ -499,7 +502,9 @@ class Rotari:
         """Wait for one or more runs; return summaries in selector order.
 
         With ``any=True`` the list holds only the runs that had ended when the
-        first of them ended; the others keep running.
+        first of them ended; the others keep running. A project selector (or
+        no selector) can match concurrent runs: one summary is returned as a
+        dict, multiple summaries as a list. A Run object always returns a dict.
         """
 
         _reject_managed_json_option("wait", options)
@@ -515,7 +520,9 @@ class Rotari:
         arguments = build_command_arguments("wait", options, positional)
         result = self.command(*arguments, check=False)
         summaries = self._wait_summaries(result, ids, many, bool(options.get("any")))
-        return summaries if many else summaries[0]
+        if isinstance(selector, Run) and len(summaries) != 1:
+            raise RotariError(result)
+        return summaries if many or len(summaries) > 1 else summaries[0]
 
     def _wait_targets(
         self, selector: Run | str | Sequence[Run | str] | None

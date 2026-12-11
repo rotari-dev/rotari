@@ -77,7 +77,7 @@ func TestRetriedJobsShowTheSameAttemptEverywhere(t *testing.T) {
 	var shown struct {
 		RunID string `json:"run_id"`
 	}
-	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--json").Stdout), &shown); err != nil || shown.RunID == "" {
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--run-id", e.LastRunID(project), "--json").Stdout), &shown); err != nil || shown.RunID == "" {
 		t.Fatalf("show --json did not describe the retry: %v", err)
 	}
 	showAttempts := map[string]string{}

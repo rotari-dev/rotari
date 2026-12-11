@@ -216,9 +216,7 @@ func exportWorkflow(baseDir, projectName string, requestedRunIDs []string) (work
 	return manifest, "", err
 }
 
-// exportProject picks a project's source as show does: a non-empty queue,
-// else the latest run. An active or interrupted run is not settled, so it is
-// refused rather than exported.
+// exportProject picks a non-empty queue, else the newest-started settled run.
 func exportProject(baseDir, projectName string) (workflow.Manifest, string, error) {
 	resolvedBaseDir, _, err := state.ResolveBaseDir(baseDir)
 	if err != nil {
@@ -235,17 +233,14 @@ func exportProject(baseDir, projectName string) (workflow.Manifest, string, erro
 	if err != nil {
 		return workflow.Manifest{}, "", err
 	}
-	if err := workflowstate.RequireSettledRun(paths, ""); err != nil {
-		return workflow.Manifest{}, "", err
-	}
 	queue, err := state.LoadQueue(paths.QueueFile)
 	if err != nil {
 		return workflow.Manifest{}, "", fmt.Errorf("failed to load queue: %w", err)
 	}
 	if len(queue.Commands) == 0 {
-		runID, err := resolve.RunID(paths, "")
+		runID, err := resolve.RunID(paths, model.Latest)
 		if err != nil {
-			return workflow.Manifest{}, "", fmt.Errorf("project %q has no queued jobs or runs to export", resolvedProject)
+			return workflow.Manifest{}, "", fmt.Errorf("failed to select export source: %w", err)
 		}
 		run, err := loadExportRun(resolvedBaseDir, resolvedProject, runID)
 		if err != nil {

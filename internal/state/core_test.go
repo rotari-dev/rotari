@@ -75,6 +75,57 @@ func TestContextAndFinalizeRun(t *testing.T) {
 	}
 }
 
+func TestFinalizeConcurrentRunKeepsItsSiblingAndStartOrder(t *testing.T) {
+	before := model.Meta{
+		Phase: model.ConcurrentProjectPhase, LastRunID: "newer",
+		Runs: map[string]model.RunLifecycle{
+			"older": {Phase: "running"},
+			"newer": {Phase: "cancelling"},
+		},
+	}
+	after, err := FinalizeRun(before, "older", 7, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Phase != model.ConcurrentProjectPhase || after.LastRunID != "newer" || after.LastRunExitCode != 0 ||
+		after.Runs["older"].Phase != "finished" || after.Runs["newer"].Phase != "cancelling" {
+		t.Fatalf("finalization changed a sibling or the latest start: %#v", after)
+	}
+	if before.Runs["older"].Phase != "running" {
+		t.Fatal("finalization mutated the original metadata snapshot")
+	}
+	if _, err := FinalizeRun(before, "missing", 0, time.Now()); err == nil {
+		t.Fatal("finalization accepted a run with no lifecycle record")
+	}
+}
+
+func TestRunLockPathSeparatesOwnersAndRejectsSeparators(t *testing.T) {
+	paths, err := ResolveProjectPaths(t.TempDir(), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteJSON(paths.MetaFile, model.Meta{Phase: model.ConcurrentProjectPhase}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"run-1", "run-2"} {
+		path, err := RunLockPath(paths, id)
+		if err != nil || path != filepath.Join(paths.ProjectDir, "run-locks", id) {
+			t.Fatalf("RunLockPath(%q) = %q, %v", id, path, err)
+		}
+	}
+	for _, id := range []string{"", "..", "a/b", `a\b`} {
+		if _, err := RunLockPath(paths, id); err == nil {
+			t.Fatalf("RunLockPath accepted %q", id)
+		}
+	}
+	if err := WriteJSON(paths.MetaFile, model.Meta{Phase: "running", LastRunID: "legacy"}); err != nil {
+		t.Fatal(err)
+	}
+	if path, err := RunLockPath(paths, "legacy"); err != nil || path != paths.LockFile {
+		t.Fatalf("legacy lock path = %q, %v", path, err)
+	}
+}
+
 func TestResolveProjectNamePrecedence(t *testing.T) {
 	baseDir := t.TempDir()
 	t.Setenv(ProjectNameEnv, "from-env")

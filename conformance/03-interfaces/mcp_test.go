@@ -449,7 +449,7 @@ func TestMCPResetOnlyClearsTheQueue(t *testing.T) {
 	if message := session.call("rotari_preview_reset", target, &preview); message != "" || preview.Cleared != 1 || preview.Revision == "" {
 		t.Fatalf("reset preview: %q %+v", message, preview)
 	}
-	if state := e.CheckState("live"); state != "interrupted" {
+	if state := e.RunLifecycle("live", run.RunID); state != "interrupted" {
 		t.Fatalf("after the preview: state %q", state)
 	}
 
@@ -457,7 +457,7 @@ func TestMCPResetOnlyClearsTheQueue(t *testing.T) {
 	if message := session.call("rotari_reset", apply, nil); !strings.Contains(message, "project changed since the planned revision") {
 		t.Fatalf("reset at a stale revision: %q", message)
 	}
-	if state := e.CheckState("live"); state != "interrupted" {
+	if state := e.RunLifecycle("live", run.RunID); state != "interrupted" {
 		t.Fatalf("after stale reset: state %q", state)
 	}
 	apply["if_revision"] = preview.Revision
@@ -469,7 +469,7 @@ func TestMCPResetOnlyClearsTheQueue(t *testing.T) {
 	if message := session.call("rotari_reset", apply, nil); message != "" {
 		t.Fatal(message)
 	}
-	if state := e.CheckState("live"); state != "interrupted" {
+	if state := e.RunLifecycle("live", run.RunID); state != "interrupted" {
 		t.Fatalf("after the reset: state %q", state)
 	}
 	if r := e.Rotari("check", "live"); !strings.Contains(r.Stdout, "queued=0") {
@@ -506,7 +506,7 @@ func TestMCPUnlockRecoversAnInterruptedRun(t *testing.T) {
 	if message := session.call("rotari_preview_unlock", target, &preview); message != "" || preview.InterruptedRunID != run.RunID || preview.JobsMayBeRunning || !preview.ExecutionChecked || preview.Revision == "" {
 		t.Fatalf("unlock preview: %q %+v", message, preview)
 	}
-	if state := e.CheckState("live"); state != "interrupted" {
+	if state := e.RunLifecycle("live", run.RunID); state != "interrupted" {
 		t.Fatalf("after the preview: state %q", state)
 	}
 
@@ -514,7 +514,7 @@ func TestMCPUnlockRecoversAnInterruptedRun(t *testing.T) {
 	if message := session.call("rotari_unlock", apply, nil); !strings.Contains(message, "project changed since the planned revision") {
 		t.Fatalf("unlock at a stale revision: %q", message)
 	}
-	if state := e.CheckState("live"); state != "interrupted" {
+	if state := e.RunLifecycle("live", run.RunID); state != "interrupted" {
 		t.Fatalf("after the refused unlock: state %q", state)
 	}
 	apply["if_revision"] = preview.Revision

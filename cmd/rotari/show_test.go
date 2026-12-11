@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -516,6 +517,105 @@ func TestCmdShowDisplaysActiveRunBeforeQueue(t *testing.T) {
 	}
 	if code != 0 || !strings.Contains(string(output), "Queue:\nJOB ID") || !strings.Contains(string(output), "queued-job") || strings.Contains(string(output), "active-job") {
 		t.Fatalf("--queue did not force current queue display, code=%d output=%q", code, output)
+	}
+}
+
+func concurrentViewFixture(t *testing.T) state.ProjectPaths {
+	t.Helper()
+	t.Setenv(envMasterDir, t.TempDir())
+	paths, err := state.ResolveProjectPaths(t.TempDir(), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := model.Meta{Phase: model.ConcurrentProjectPhase, LastRunID: "interrupted", Runs: map[string]model.RunLifecycle{}}
+	for _, id := range []string{"active-a", "active-b", "interrupted"} {
+		meta.Runs[id] = model.RunLifecycle{Phase: "running", RunName: id + " name", StartedAt: "2026-12-11T00:00:00Z"}
+	}
+	if err := writeJSON(paths.MetaFile, meta); err != nil {
+		t.Fatal(err)
+	}
+	for id := range meta.Runs {
+		runDir := filepath.Join(paths.RunsDir, id)
+		if err := writeJSON(filepath.Join(runDir, "commands.json"), model.Queue{
+			Commands: []model.QueuedCommand{{ID: "shared-job", Name: id + " job", Command: []string{"true"}}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := state.SaveContext(jsonStore(), runDir, model.RunContext{CWD: t.TempDir()}); err != nil {
+			t.Fatal(err)
+		}
+		if id != "interrupted" {
+			lockPath, err := state.RunLockPath(paths, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := writeJSON(lockPath, model.LockInfo{PID: os.Getpid(), RunID: id, RunName: id + " name"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := writeJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "queued-job", Command: []string{"echo", "next"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	return paths
+}
+
+func TestCmdShowConcurrentProjectAndExactRun(t *testing.T) {
+	paths := concurrentViewFixture(t)
+	var output bytes.Buffer
+	show := func(extra ...string) int {
+		output.Reset()
+		return captureShowStdout(t, &output, func() int {
+			args := []string{"--basedir", paths.BaseDir, "--project-name", paths.ProjectName, "--no-pager"}
+			return cmdShow(append(args, extra...))
+		})
+	}
+	if code := show(); code != 0 {
+		t.Fatalf("show = %d: %s", code, output.String())
+	}
+	for _, want := range []string{"active-a", "active-b", "interrupted", "queued-job", "Recover this run"} {
+		if !strings.Contains(output.String(), want) {
+			t.Fatalf("show omitted %q: %s", want, output.String())
+		}
+	}
+	if strings.Count(output.String(), "=== Next queue ===") != 1 {
+		t.Fatalf("next queue repeated: %s", output.String())
+	}
+	if code := show("--json"); code != 0 {
+		t.Fatalf("JSON show = %d: %s", code, output.String())
+	}
+	var result struct {
+		Runs      []showJSON  `json:"runs"`
+		NextQueue model.Queue `json:"next_queue"`
+	}
+	if err := json.Unmarshal(output.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Runs) != 3 || len(result.NextQueue.Commands) != 1 || result.NextQueue.Commands[0].ID != "queued-job" {
+		t.Fatalf("project JSON = %s", output.String())
+	}
+	for _, run := range result.Runs {
+		want := "running"
+		if run.RunID == "interrupted" {
+			want = "interrupted"
+		}
+		if run.Lifecycle != want || run.NextQueue != nil || len(run.Commands.Commands) != 1 {
+			t.Fatalf("run JSON = %+v", run)
+		}
+	}
+	if code := show("--json", "--run-id", "active-a"); code != 0 {
+		t.Fatalf("exact show = %d: %s", code, output.String())
+	}
+	var exact showJSON
+	if err := json.Unmarshal(output.Bytes(), &exact); err != nil || exact.RunID != "active-a" || exact.Lifecycle != "running" {
+		t.Fatalf("exact JSON = %+v, %v", exact, err)
+	}
+	var shape map[string]json.RawMessage
+	if err := json.Unmarshal(output.Bytes(), &shape); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := shape["runs"]; exists {
+		t.Fatalf("exact-run response became an aggregate: %s", output.String())
 	}
 }
 

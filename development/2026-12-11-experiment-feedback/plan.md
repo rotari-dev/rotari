@@ -2,9 +2,11 @@
 
 Created: 2026-12-11 (before implementation)
 Revised: 2026-12-11 — item 4 integrated; item 2 decided (1a and a dry-run
-warning), item 3 moved to another thread.
-Status: Items 1, 2 (options 1a and 1d), 4, 5, and 6 done; item 3 is
-designed in another thread. See [work-log.md](work-log.md).
+warning); item 3 implemented and being integrated from its separate thread.
+Status: Items 1, 2 (options 1a and 1d), 4, 5, and 6 done. Item 3's
+concurrent runs are implemented; active-run additions remain deferred.
+See [work-log.md](work-log.md) and the
+[concurrency work log](../2026-12-11-concurrent-project-runs/work-log.md).
 
 ## Problem
 
@@ -55,8 +57,9 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
   the run dispatches its first job (RUN-15). An untracked file is not
   reported, and edits after that read are not recorded. Jobs execute in the
   run's working directory by design.
-- Item 3: decided on 2026-10-06: one active run per project, no additions
-  to a running run
+- Item 3: one active run per project already existed in the initial
+  repository commit (2026-09-19). The 2026-10-06 review retained that
+  restriction and did not pursue additions to a running run
   ([work during runs](../2026-10-05-work-during-runs/plan.md),
   [active-run additions](../2026-10-06-active-run-additions/plan.md)).
   Queue edits beside an active run are allowed and run next; `retry` on a
@@ -99,8 +102,12 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
      plain `retry` with nothing to retry.
 2. **Items 5 and 6 (guide and docs).** Small guide and documentation
    changes made directly, without a plan of their own; see the work log.
-3. **Item 3 (another thread).** Recorded in `development/ISSUES.md`; its
-   design continues in a separate thread.
+3. **Item 3 (implemented in another thread).** Ordinary concurrent starts
+   require no permission option. Interrupted runs may remain unresolved
+   beside independent work, but must be recovered before their results are
+   reused. The [concurrent-project-runs plan](../2026-12-11-concurrent-project-runs/plan.md)
+   records the implementation and interface decisions. Bounded additions
+   to an active run remain a separate, unapproved design.
 4. **Item 4 (integrated).** The machine-output stack was merged into `main`
    (see the [machine-output work log](../2026-12-11-machine-output/work-log.md))
    rather than reimplemented here.
@@ -183,5 +190,8 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
 
 - Item 2: re-reading the revision as each job starts (1c) and running from
   a checkout (2a/2b) stay open in `development/ISSUES.md`.
-- Item 3 in its own thread, and the two configuration issues found while
-  documenting item 6 (`development/ISSUES.md`).
+- Complete item 3's integration and combined-revision validation in the
+  [concurrent-project-runs plan](../2026-12-11-concurrent-project-runs/plan.md).
+  Active-run job additions need separate user confirmation.
+- The two configuration issues found while documenting item 6
+  (`development/ISSUES.md`).

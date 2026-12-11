@@ -42,6 +42,13 @@ Job control does not start runs; only `rotari run` does. `--allow-exec` and
 `--allow-terminal` can be combined, but not with `--allow-control=false` or
 `--static-dir`.
 
+The project overview counts running and interrupted runs independently.
+A project may contain several active runs; each run page's cancel, resubmit
+and recovery actions target that run, not its siblings. The runtime banner
+lists all owners and supervisors and warns about unresolved interruptions.
+The next queue stays shared. Deleting a settled run is allowed beside active
+siblings, but deleting the whole project is disabled while any run is open.
+
 ## Options
 
 See the [CLI reference](CLI_REFERENCE.md#rotari-web) and

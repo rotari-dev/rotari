@@ -101,7 +101,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "name": "config",
         },
         {
-            "description": "check whether a project is ready to run",
+            "description": "check next-queue readiness and report active and "
+            "interrupted runs",
             "flags": [
                 {
                     "command_line_only": True,
@@ -188,7 +189,7 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[PROJECT]",
         },
         {
-            "description": "cancel the active run or running jobs",
+            "description": "cancel a selected active run or its running jobs",
             "flags": [
                 {
                     "command_line_only": True,
@@ -336,9 +337,9 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[JOB_ID|ATTEMPT_ID|RUN_ID ...]",
         },
         {
-            "description": "run selected cancelled or failed jobs of the active run "
-            "again in the same run, and with --cancel stop running "
-            "ones and run them again",
+            "description": "run selected cancelled or failed jobs of an active run "
+            "again in that run, and with --cancel stop running ones "
+            "and run them again",
             "flags": [
                 {
                     "command_line_only": True,
@@ -2288,7 +2289,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[PROJECT]",
         },
         {
-            "description": "wait for a run by project, run name, or run ID",
+            "description": "wait for selected runs; a project snapshots its "
+            "currently active runs",
             "flags": [
                 {
                     "command_line_only": True,

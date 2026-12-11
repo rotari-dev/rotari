@@ -146,7 +146,7 @@ func TestResubmitFailsWhenTheRunEndsUnanswered(t *testing.T) {
 		_ = os.Remove(fixture.paths.LockFile)
 	}()
 	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs"}, false, nil, CancelFromCLI)
-	if err == nil || !strings.Contains(err.Error(), "has finished") || !strings.Contains(err.Error(), "rotari retry") {
+	if err == nil || !strings.Contains(err.Error(), "no longer running") || !strings.Contains(err.Error(), "rotari retry") {
 		t.Fatalf("Resubmit error = %v", err)
 	}
 }

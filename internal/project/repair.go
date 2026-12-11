@@ -39,7 +39,7 @@ type repairInventory struct {
 }
 
 func assessRepair(paths state.ProjectPaths, runID string, meta model.Meta, store state.Store) (RepairAssessment, model.RunSummary, error) {
-	assessment := RepairAssessment{Reason: "no complete summary is available; only release the project"}
+	assessment := RepairAssessment{Reason: "no complete summary is available; only release the run"}
 	runDir := filepath.Join(paths.RunsDir, runID)
 	files, err := state.LoadRunSnapshot(runDir)
 	if err != nil {
@@ -51,7 +51,7 @@ func assessRepair(paths state.ProjectPaths, runID string, meta model.Meta, store
 	if files.SummaryErr != nil {
 		return assessment, model.RunSummary{}, fmt.Errorf("read repair summary: %w", files.SummaryErr)
 	}
-	if meta.LastRunID != runID || (meta.Phase != "running" && meta.Phase != "cancelling") {
+	if phase := meta.RunPhase(runID); phase != "running" && phase != "cancelling" {
 		assessment.Reason = "metadata does not name this run as running or cancelling"
 		return assessment, files.Summary, nil
 	}
@@ -61,7 +61,7 @@ func assessRepair(paths state.ProjectPaths, runID string, meta model.Meta, store
 		if !errors.As(err, &incomplete) {
 			return assessment, files.Summary, err
 		}
-		assessment.Reason = incomplete.Error() + "; only release the project"
+		assessment.Reason = incomplete.Error() + "; only release the run"
 		return assessment, files.Summary, nil
 	}
 	assessment.Complete = true
@@ -475,6 +475,10 @@ func finalizeRepair(paths state.ProjectPaths, runDir string, meta model.Meta, su
 	meta, err = state.FinalizeRun(meta, summary.RunID, summary.ExitCode, finishedAt)
 	if err != nil {
 		return err
+	}
+	if meta.Phase == model.ConcurrentProjectPhase {
+		delete(meta.Runs, summary.RunID)
+		meta.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	}
 	return store.WriteJSON(paths.MetaFile, meta)
 }

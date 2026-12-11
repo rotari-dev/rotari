@@ -1,6 +1,7 @@
 package projectrun
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -68,8 +69,14 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 		return 1, fmt.Errorf("invalid run ID %q", runID)
 	}
 	startedAt := runner.timestamp()
-	if lock, err := state.LoadLock(paths.LockFile); err == nil && lock.RunID == runID && lock.StartedAt != "" {
+	lockPath, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		return 1, err
+	}
+	if lock, err := state.LoadLock(lockPath); err == nil && lock.RunID == runID && lock.StartedAt != "" {
 		startedAt = lock.StartedAt
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return 1, fmt.Errorf("read run start: %w", err)
 	}
 	runDir := filepath.Join(paths.RunsDir, runID)
 	// Begin moved the queue into the run's snapshot; later queue edits
@@ -171,11 +178,20 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 			jobsByName[job.Name] = job
 		}
 	}
-	// run cancel marks the project cancelling; stop retrying and starting
+	// Run cancel marks only this run cancelling; stop retrying and starting
 	// jobs then, since jobs not yet started have no attempt to cancel.
+	cancellationErrors := make(chan error, 1)
 	cancelling := func() bool {
 		meta, err := state.LoadMeta(paths.MetaFile)
-		return err == nil && meta.Phase == "cancelling"
+		if err != nil {
+			select {
+			case cancellationErrors <- err:
+				runner.errorf("failed to read cancellation state for run %s: %v", runID, err)
+			default:
+			}
+			return true
+		}
+		return meta.RunPhase(runID) == "cancelling"
 	}
 	// Resubmit requests reach the engine through the service; the job's
 	// executor decides whether extra executor options can apply.
@@ -292,11 +308,19 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	})
 	resubmits.close(runID)
 	run.FinalizePendingResults(pending, finalResults)
+	select {
+	case err := <-cancellationErrors:
+		return 1, fmt.Errorf("read cancellation state for run %s: %w", runID, err)
+	default:
+	}
 
-	// A cancellation of the whole run marks the project cancelling; one of
+	// A cancellation of the whole run marks that run cancelling; one of
 	// selected jobs does not.
 	meta, metaErr := state.LoadMeta(paths.MetaFile)
-	cancelled := metaErr == nil && meta.Phase == "cancelling"
+	if metaErr != nil {
+		return 1, fmt.Errorf("read final cancellation state: %w", metaErr)
+	}
+	cancelled := meta.RunPhase(runID) == "cancelling"
 	summary := run.BuildRunSummary(runID, options.RunName, startedAt, jobs, finalResults, cancelled, nil)
 	if err := state.WriteJSON(filepath.Join(runDir, "summary.json"), summary); err != nil {
 		return 1, fmt.Errorf("failed to save run summary: %w", err)

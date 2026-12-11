@@ -374,17 +374,22 @@ func TestRetryInAnotherProject(t *testing.T) {
 	}
 
 	busy := e.StartRun("busy", 1, false)
+	if r := e.RotariRun("retry", "-p", "src", "--to-project", "busy", "--quiet"); r.Code != 1 {
+		t.Fatalf("retry into a running destination should execute its failed jobs: %s", r)
+	}
+	if latest := e.LastRunID("busy"); latest == busy.RunID {
+		t.Errorf("retry did not start a separate destination run")
+	}
+	if phase := e.RunLifecycle("busy", busy.RunID); phase != "running" {
+		t.Errorf("retry changed the existing destination run: %s", phase)
+	}
 	for _, args := range [][]string{
-		{"retry", "-p", "src", "--to-project", "busy", "--quiet"},
 		{"retry", "-p", "src", "--to-project", "other", "--match-by", "job-id"},
 		{"retry", "-p", "src", "--to-project", "other", "--filter-changed"},
 	} {
 		if r := e.Rotari(args...); r.Code == 0 {
 			t.Errorf("%v was accepted: %s", args, r)
 		}
-	}
-	if latest := readSummary(t, e, "busy"); latest.RunID != busy.RunID {
-		t.Errorf("a run started in the running destination: %s", latest.RunID)
 	}
 	if _, err := os.Stat(filepath.Join(e.Base, "projects", "other")); !os.IsNotExist(err) {
 		t.Errorf("a rejected retry created its destination: %v", err)

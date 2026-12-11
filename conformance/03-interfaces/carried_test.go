@@ -78,7 +78,7 @@ func TestCarriedJobsReadAsCarriedDuringTheRun(t *testing.T) {
 	var shown struct {
 		RunID string `json:"run_id"`
 	}
-	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", "p1", "--json").Stdout), &shown); err != nil {
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", "p1", "--run-id", e.LastRunID("p1"), "--json").Stdout), &shown); err != nil {
 		t.Fatal(err)
 	}
 

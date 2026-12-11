@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/attachment"
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -25,24 +26,29 @@ func (editor Editor) DeleteHistory(baseDir, projectName, runID string) (string, 
 		}
 	}
 	var message string
-	err = project.EditGuarded(paths, "delete", editor.Guard, func(dryRun bool) error {
+	edit := func(dryRun bool) error {
 		var err error
 		message, err = editor.deleteHistory(paths, runID, dryRun)
 		return err
-	})
+	}
+	if runID == "" {
+		err = project.EditGuarded(paths, "delete", editor.Guard, edit)
+	} else {
+		err = project.EditRunGuarded(paths, "delete", runID, editor.Guard, edit)
+	}
 	if err != nil {
 		return "", err
 	}
 	return message, nil
 }
 
-// DeleteRun deletes one run of an idle project.
+// DeleteRun deletes one settled run, preserving active concurrent siblings.
 func (editor Editor) DeleteRun(baseDir, projectName, runID string) error {
 	paths, err := state.ResolveProjectPaths(baseDir, projectName)
 	if err != nil {
 		return err
 	}
-	return project.EditGuarded(paths, "delete", editor.Guard, func(dryRun bool) error { return editor.deleteRun(paths, runID, dryRun) })
+	return project.EditRunGuarded(paths, "delete", runID, editor.Guard, func(dryRun bool) error { return editor.deleteRun(paths, runID, dryRun) })
 }
 
 // DeleteProject deletes an idle project: its directory, with the queue, run
@@ -129,7 +135,10 @@ func (editor Editor) deleteHistory(paths state.ProjectPaths, runID string, dryRu
 	}
 	meta.LastRunID = ""
 	meta.LastRunExitCode = 0
-	meta.Phase = "collecting"
+	if meta.Phase != model.ConcurrentProjectPhase {
+		meta.Phase = "collecting"
+	}
+	meta.Runs = nil
 	meta.UpdatedAt = nowRFC3339()
 	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
 		return "", fmt.Errorf("failed to update metadata: %w", err)
@@ -189,7 +198,10 @@ func (editor Editor) deleteRun(paths state.ProjectPaths, runID string, dryRun bo
 			return err
 		}
 	}
-	meta.Phase = "collecting"
+	if meta.Phase != model.ConcurrentProjectPhase {
+		meta.Phase = "collecting"
+	}
+	delete(meta.Runs, runID)
 	meta.UpdatedAt = nowRFC3339()
 	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
 		return err

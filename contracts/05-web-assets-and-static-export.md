@@ -390,9 +390,19 @@ and [`TestWebListsBasedirsRegisteredAfterStart`](../conformance/05-web/basedir_r
   encryption.
 - A non-loopback listener also exposes registered basedir paths; the warning
   without an auth token includes that path information.
-- `loadWebState` ([internal/webui/webui.go](../internal/webui/webui.go)) exposes persisted runtime metadata for each project: `running.lock` fields and,
-  in the project's `server`, whether its supervisor's `server.pid` exists and the PID it records. The panel does not query process
-  liveness or infer that `state.lock` is held from the file's existence.
+- `loadWebState` ([internal/webui/webui.go](../internal/webui/webui.go))
+  exposes `active_runs` and `interrupted_runs` owner collections and
+  `servers` with supervisor instance IDs. Compatibility singular owner and
+  server fields are populated only for one corresponding owner/instance.
+  All open runs remain in the lightweight index beside the newest two;
+  selected-run polling follows active-set membership, not `last_run_id`.
+  The overview counts running/interrupted runs, and the runtime banner lists
+  owners, supervisors and unresolved interruptions. These projections use
+  shared inspection; they do not infer that `state.lock` is held from its
+  existence. Whole-project deletion stays disabled while any run is open.
+  Covered by
+  [concurrent lifecycle conformance](../conformance/02-lifecycle/concurrent_runs_test.go)
+  and [API/DOM tests](../internal/webui/run_status_test.go).
 - A supervisor has no control surface of its own: only the `run` command that
   started it can send it requests, over inherited pipes, so reaching it does
   not depend on `ROTARI_PRIVATE_STATE` or on socket permissions.

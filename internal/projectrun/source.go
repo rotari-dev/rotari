@@ -3,6 +3,7 @@ package projectrun
 import (
 	"fmt"
 
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -19,7 +20,7 @@ const (
 
 // RunSource describes the input requested by `rotari run` or `retry` without
 // deciding from a potentially stale queue read. An explicit run is copied;
-// a selection copies the latest run only if the queue is empty when the
+// a selection copies the latest settled run only if the queue is empty when the
 // supervisor takes its state lock; a plain run, or a selection in a project
 // without a previous run, keeps the queue. Planning then rejects a queued job
 // whose result the selection needs and no run records.
@@ -30,12 +31,11 @@ func RunSource(paths state.ProjectPaths, selection, requestedRunID string) (sour
 	if selection == "" {
 		return "", SourceKeepQueue, nil
 	}
-	meta, err := state.LoadMeta(paths.MetaFile)
+	runID, err := project.LatestSettledRunID(paths)
 	if err != nil {
-		return "", SourceKeepQueue, fmt.Errorf("failed to load metadata: %w", err)
+		return "", SourceKeepQueue, fmt.Errorf("failed to select a settled run: %w", err)
 	}
-	if meta.LastRunID == "" {
-		return "", SourceKeepQueue, nil
-	}
-	return meta.LastRunID, SourceCopyIfEmpty, nil
+	// Keep automatic resolution automatic even when no source exists yet:
+	// another run may settle before the supervisor takes the state lock.
+	return runID, SourceCopyIfEmpty, nil
 }

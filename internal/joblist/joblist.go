@@ -225,9 +225,9 @@ func CollectFinishedIn(store state.Store, baseDir string, projects []string, now
 			}
 		}
 		sort.SliceStable(runs, func(left, right int) bool { return runs[left].Name() > runs[right].Name() })
-		activeRunID := ""
-		if lockState, lock, err := project.InspectRunLock(paths); err == nil && (lockState == state.LockActive || lockState == state.LockRemote) {
-			activeRunID = lock.RunID
+		inspection, err := project.Inspect(paths)
+		if err != nil {
+			return nil, fmt.Errorf("inspect project %q: %w", projectName, err)
 		}
 		type runRows struct {
 			rows    []Row
@@ -237,7 +237,8 @@ func CollectFinishedIn(store state.Store, baseDir string, projects []string, now
 		collected := make([]runRows, len(runs))
 		state.ReadEach(len(runs), func(index int) {
 			name := runs[index].Name()
-			rows, include, _, err := collectRun(store, paths, name, name == activeRunID, now, finished)
+			current, known := inspection.Run(name)
+			rows, include, _, err := collectRun(store, paths, name, known && current.State == project.Running, now, finished)
 			collected[index] = runRows{rows: rows, include: include, err: err}
 		})
 		// An older interrupted run can retain an unfinished attempt even

@@ -134,7 +134,7 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "check",
-		Description: "check whether a project is ready to run",
+		Description: "check next-queue readiness and report active and interrupted runs",
 		Flags: append(commonCLIFlags(),
 			cliFlagSpec{Name: "json", Description: "print machine-readable JSON"},
 			cliFlagSpec{Name: "deep", Description: "check local executables and working directories"},
@@ -152,7 +152,7 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "cancel",
-		Description: "cancel the active run or running jobs",
+		Description: "cancel a selected active run or its running jobs",
 		Flags: append(append(commonCLIFlags(),
 			cliFlagSpec{Name: "job-id", Description: "cancel a running job; may be repeated", ValueName: "ID"},
 			cliFlagSpec{Name: "job-name", Description: "cancel the unfinished jobs with this name; may be repeated", ValueName: "NAME"},
@@ -165,7 +165,7 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "resubmit",
-		Description: "run selected cancelled or failed jobs of the active run again in the same run, and with --cancel stop running ones and run them again",
+		Description: "run selected cancelled or failed jobs of an active run again in that run, and with --cancel stop running ones and run them again",
 		Flags: append(append(commonCLIFlags(),
 			cliFlagSpec{Name: "job-id", Description: "resubmit this job; may be repeated", ValueName: "ID"},
 			cliFlagSpec{Name: "job-name", Description: "resubmit the jobs with this name; may be repeated", ValueName: "NAME"},
@@ -418,7 +418,7 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "wait",
-		Description: "wait for a run by project, run name, or run ID",
+		Description: "wait for selected runs; a project snapshots its currently active runs",
 		Flags: append(commonCLIFlags(),
 			cliFlagSpec{Name: "disconnect-action", Description: "when the wait client is killed or its terminal closes, detach or cancel selected runs (default detach); Ctrl-D or the end of terminal input always detaches", ValueName: "ACTION", Values: []string{"detach", "cancel"}},
 			cliFlagSpec{Name: "run-id", Description: "run ID; may be repeated", ValueName: "ID"},

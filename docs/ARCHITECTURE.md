@@ -55,7 +55,10 @@ flowchart LR
   *server*. It serves one run of one project. Pipes inherited as descriptors
   3 and 4 carry only the initial request and acceptance/rejection (including
   the accepted run ID); they are closed after that handoff. It holds a lease
-  (`server.lock`, `server.pid`) in the project directory. Because it is a child of the `run` command, it and
+  (`server.lock`, `server.pid`) in `supervisors/<instance-id>/` under the
+  project directory. The private candidate ID becomes the accepted run ID;
+  pending supervisors are not history. Multiple instances may coexist.
+  Because it is a child of the `run` command, it and
   the run's jobs inherit that command's working directory and environment,
   which is why a supervisor is never reused (RUN-3 in
   [contracts](../contracts/02-run-lifecycle-and-execution.md#run-lifecycle)).
@@ -71,7 +74,8 @@ flowchart LR
   has disappeared.   `project.Unlock` reuses it to gate recovery: live refuses, unknown requires
   explicit attestation, and stopped permits recovery. Execution probes run
   outside the state lock; unlock then reacquires it and compares a recovery
-  fingerprint covering queue/meta and relevant run evidence before applying.
+  fingerprint covering the target's lifecycle, ownership and execution
+  evidence before applying; unrelated sibling/queue edits do not invalidate it.
   CLI dry-run, MCP preview, and the Web's `GET /api/unlock` return the same
   policy evidence without mutation; CLI, MCP, Python, and the Web's Recover
   dialog (`internal/webui/unlock.go`) expose the attestation.
@@ -80,7 +84,7 @@ flowchart LR
   completeness against expanded commands, carried origins/status marks and
   all relevant attempts. Unlock either finalizes matching interrupted
   metadata through `state.FinalizeRun` with the recorded finish time and
-  applicable client cleanup, or explains a release to collecting.
+  applicable client cleanup,   or explains a release of that run's management state.
   It never replays `projectrun.Runner` callbacks. Unknown executions require
   explicit attestation for repair; terminal records are not termination
   evidence. Expanded array origins use `model.TaskOrigin`, the same
@@ -206,7 +210,7 @@ supervisor; they differ only in whether the client stays attached.
 | --- | --- | --- |
 | Client | Enters the shared file-backed attachment/follower flow | Returns after the startup acceptance |
 | Process that executes the jobs | The supervisor | The supervisor |
-| PID in `running.lock` | The supervisor | The supervisor |
+| PID in `run-locks/<run-id>` | The supervisor | The supervisor |
 | Entry point | `supervisor.Operations.Run` ([internal/supervisor/run.go](../internal/supervisor/run.go)) | `supervisor.Operations.StartRun`, which runs `Runner.Run` in a goroutine |
 
 ```text
@@ -406,7 +410,7 @@ are checked against this graph by
 | [internal/model](../internal/model/) | Domain types and pure rules: queue, queued command, job spec, result, summary, selections, command selectors, dependencies, arrays, and a failed result's failure kinds and the one cause failure summaries and `--filter-failure-cause` share. No I/O. | `model.go`, `selection.go`, `command_selector.go`, `dependencies.go`, `failure_cause.go` (`FailureCause`) |
 | [internal/state](../internal/state/) | The filesystem: path resolution and validation, JSON load/write, locks, run and attempt directory listing. A run's `commands.json`, `summary.json`, and `carried.json` are read together, once, as a `RunSnapshot`; a job's latest attempt is found with one listing (`LatestAttempt`); readers read independent runs and jobs with `ReadEach`, at most `ReadConcurrency` at a time. A basedir's projects are listed only by `ProjectNames`, which tells a missing basedir (`ErrBaseDirMissing`) from one without projects. Runs are ordered only by `RunsNewestFirst`, next to the run ID format (`NewRunID`, `RunIDStart`). Whether a recorded process can be observed from here is decided only by `ObserveProcess` and `ObserveProcessGroup`, from the platform facts `PIDNamespace` and `ProcessStart` (per-platform files: `/proc` on Linux, `none` and `sysctl` on macOS). No execution policy. | `paths.go`, `project_paths.go`, `store.go`, `lock.go`, `run_files.go` (`LoadRunSnapshot`), `read_each.go`, `project_names.go`, `run_order.go`, `process_identity.go`, `process_platform*.go` |
 | [internal/executor](../internal/executor/) | How one job attempt is started, waited for, cancelled, and suspended: local processes, Slurm, PBS, LSF, SGE, SSH, wrapper scripts. No run semantics. | `contracts.go` (`JobExecutor`), `local.go`, `slurm.go`, `sge.go` |
-| [internal/project](../internal/project/) | A project's run state (idle, running, interrupted) from `running.lock` and `meta.json`, removing a stale local lock the one way every reader does (SAFE-11), one run's phase (running, interrupted, finished, ended) for `wait` and the MCP run summary, consistency checks, recovery, and the queue-edit sequence: state lock, state check, load, edit, then the queue write, preceded by the metadata write only while idle. The recovery commands it prints use a location renderer that CLI commands install (`SetCommandLocation`), so they omit an implicit `--basedir` (CLI-22). | `inspect.go` (`Inspect`, `InspectRunLock`, `EnsureIdle`), `run_phase.go` (`RunPhaseOf`), `edit.go` (`EditQueue`, `CreateQueueGuarded`), `reset.go` (`Reset`), `unlock.go` (`Unlock`) |
+| [internal/project](../internal/project/) | Per-run lifecycle and ownership inspection from `meta.json` and `run-locks/`, with legacy `running.lock` fallback; shared stale-lock cleanup (SAFE-11), open-run enumeration, migration/startability, settled-source guards, consistency, target-scoped recovery, and queue edits under the project state lock. CLI recovery locations use `SetCommandLocation` (CLI-22). | `concurrent.go` (`OpenRuns`, `EnsureStartable`, `MigrateRunState`), `inspect.go` (`Inspect`, `InspectRunLockFor`), `run_phase.go` (`RunPhaseOf`), `edit.go` (`EditQueue`, `CreateQueueGuarded`), `unlock.go` (`Unlock`) |
 | [internal/resolve](../internal/resolve/) | Location and job-name rules shared by the commands that read existing state: a run ID through the run registry, an `att_` attempt ID, the latest-run fallback, run names, and job IDs or names looked up in the queue and latest runs, in one state directory or, for read-only commands without `--basedir`, across the default and registered ones. show's and wait's own selector orders build on it. | `resolve.go` (`ExistingRun`, `RunID`, `Jobs`, `JobIDsByName`), `scope.go` (`Scope`) |
 | [internal/config](../internal/config/) | Scope-aware global/cwd workspace/basedir/project discovery, location-key cycle validation, recursive file-value merging and immutable canonical TOML snapshots; YAML, TOML, JSON parsing. Runtime option meanings stay in `cmd/rotari`. | `layers.go` (`LoadScope`, `Load`, `Merge`, `Loaded.Snapshot`), `config.go` |
 | [internal/notification](../internal/notification/) | `notifications.toml`: its schema, scope lookup, validation, serialization, and the shared job/run event and batch model used by both webhook and browser notifications, including the browser inbox text (`NewBrowserMessage`, `NewStickyMessage`) and the event facts a record may keep (`Event.Recordable`). It also owns the Web UI basedir route (`WebBaseDirID`) that `internal/webui` serves and webhook links point to. Delivery stays in `cmd/rotari` (`runNotificationManager` batches a run's events for the Webhook and the record) and `internal/webui`. | `config.go` (`Load`, `Marshal`), `event.go` (`NewBatch`), `browser.go` (`NewBrowserMessage`) |
@@ -560,19 +564,21 @@ No supervisor is involved.
 
 Client side, in [run_command.go](../cmd/rotari/run_command.go):
 
-1. `cmdRun` resolves the target project and, for `--run-id`, `--failed`, or
-   `--job-id`, first repopulates the queue from an earlier run
-   (`queueops.Editor.Copy`, backed by `internal/queueedit`). With
+1. `cmdRun` resolves the target project and source-selection options.
+   `projectrun.PlanRun` builds the fixed snapshot under the state lock:
+   an explicit saved source bypasses the queue, while default source fallback
+   for filtered run/retry uses the newest-started settled run. With
    `--to-project`, the request names the destination project and carries the
    source project in `SourceProject`; planning (`projectrun.PlanRun`) builds
    the snapshot from the source run with the selection already applied.
 2. `startSupervisor` starts a new supervisor for this run as a child process,
    so it inherits the command's working directory and environment, and waits
-   for its ready message on the inherited pipes. It fails if the project
-   already has one.
+   for its ready message on the inherited pipes. Each instance has its own
+   lease; active siblings do not prevent startup.
 3. Before a synchronous request it reserves a client session. It sends
   `server.Request{Op: OpRun}`; the server accepts once the run is committed
-  and returns the run ID. It then closes the startup pipe and enters the same
+  and returns the run ID and unresolved sibling IDs. The CLI warns on stderr
+  at acceptance, including in quiet mode. It then closes the startup pipe and enters the same
   file-backed follower as `wait`. The async path reads its single start
   response and returns without attaching.
 
@@ -583,12 +589,13 @@ Supervisor side:
    (async) in [internal/supervisor/run.go](../internal/supervisor/run.go);
    [server.go](../cmd/rotari/server.go) only builds the `Operations`.
 2. `Run` / `StartRun` share `prepareRun`: take the
-   state lock, check the project is idle, and validate the queue. Then
+   state lock, validate/migrate the project and source, and plan the run. Then
    `projectrun.Runner.Begin`
    ([internal/projectrun/lifecycle.go](../internal/projectrun/lifecycle.go))
    writes `context.json` and the queue as `runs/<run-id>/commands.json`, takes
-   the run lock (`running.lock`), registers the run, marks `meta.json` as
-   running, and empties the queue, keeping its defaults.
+   run ownership at `run-locks/<run-id>`, registers the run, adds its lifecycle
+   to `meta.json`'s `runs` map, and records the latest-started ID. It consumes
+   the queue only when the queue was the source, keeping its defaults.
 3. `Runner.Run` then executes the run in the supervisor. Both sync and async
   runs journal progress; a supervisor monitor checks bound client sessions
   and applies same-host disconnect cancellation when configured. Sync `Run`
@@ -608,7 +615,7 @@ Execution, in `Runner.Execute`
 4. `run.NewDispatcher` builds one lane per executor with its own concurrency.
    `run.ExecuteJobs` ([internal/run/engine.go](../internal/run/engine.go)) is
    the loop: start jobs whose dependencies are satisfied, collect results,
-   retry, and stop if the project is being cancelled.
+   retry, and stop if this run is being cancelled.
 5. Each lane calls the executor's `Submit` and `Wait`
    ([internal/executor/contracts.go](../internal/executor/contracts.go)).
    The executor writes attempt files under

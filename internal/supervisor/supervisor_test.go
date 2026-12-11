@@ -104,6 +104,44 @@ func TestPrepareRunResolvesReferenceRunBeforeBegin(t *testing.T) {
 	}
 }
 
+func TestRunWarnsAboutInterruptedSiblingWithoutBlocking(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := state.NewStore(0o755, 0o644)
+	runner := projectrun.Runner{Store: store, Executors: executor.NewRegistry(store, func(string, ...any) {})}
+	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job", Command: []string{"true"}}}}
+	if err := runner.Begin(paths, projectrun.Start{RunID: "interrupted", CWD: t.TempDir(), Snapshot: &queue}); err != nil {
+		t.Fatal(err)
+	}
+	lockPath, err := state.RunLockPath(paths, "interrupted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(lockPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
+		t.Fatal(err)
+	}
+	ops := Operations{BaseDir: baseDir, Project: "default", Runner: runner, NewRunID: func() string { return "new-run" }}
+	var interruptedRuns []string
+	_, code, err := ops.Run(server.Request{QueueName: "default", LocalConcurrency: 1, Quiet: true, CWD: t.TempDir()}, func(response server.Response) {
+		interruptedRuns = append(interruptedRuns, response.InterruptedRuns...)
+	})
+	if err != nil || code != 0 {
+		t.Fatalf("new run = %d, %v", code, err)
+	}
+	if len(interruptedRuns) != 1 || interruptedRuns[0] != "interrupted" {
+		t.Fatalf("missing interruption warning facts: %q", interruptedRuns)
+	}
+	if phase, err := project.RunPhaseOf(paths, "interrupted"); err != nil || phase != project.RunPhaseInterrupted {
+		t.Fatalf("new run settled its sibling: %s, %v", phase, err)
+	}
+}
+
 func TestBeginRunUsesSavedSnapshotAndLeavesQueueUntouched(t *testing.T) {
 	baseDir := t.TempDir()
 	paths, err := state.ResolveProjectPaths(baseDir, "default")
@@ -172,6 +210,9 @@ func testPlanningFailureDoesNotCreateRun(t *testing.T, async bool) {
 	}
 	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job", Command: []string{"true"}}}}
 	meta := model.Meta{Phase: "finished", LastRunID: "previous-run", UpdatedAt: "2026-01-01T00:00:00Z"}
+	if err := os.MkdirAll(filepath.Join(paths.RunsDir, meta.LastRunID), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +231,7 @@ func testPlanningFailureDoesNotCreateRun(t *testing.T, async bool) {
 	}
 	request := server.Request{QueueName: "default", LocalConcurrency: 1, Selection: "failed"}
 	if async {
-		_, _, err = ops.StartRun(request, nil)
+		_, err = ops.StartRun(request, nil)
 	} else {
 		_, _, err = ops.Run(request, nil)
 	}

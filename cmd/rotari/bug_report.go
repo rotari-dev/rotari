@@ -12,6 +12,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/bugreport"
 	"github.com/rotari-dev/rotari/internal/project"
+	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/weblog"
 )
@@ -99,9 +100,9 @@ func cmdBugReport(args []string) int {
 }
 
 // locateBugReport selects the basedir, project, and run. Without --run-id
-// or --job-id, it collects the run show would show: the active run, then an
-// interrupted run, then the latest run. A project without runs, or no
-// project at all, still gives a report of the environment.
+// or --job-id, it collects the unique open run, or the latest settled run.
+// Multiple open runs require an explicit choice. A project without runs,
+// or no project at all, still gives a report of the environment.
 func locateBugReport(options *bugreport.Options, baseDirOption, projectOption, runID string) error {
 	baseDir, _, err := state.ResolveBaseDir(baseDirOption)
 	if err != nil {
@@ -117,8 +118,16 @@ func locateBugReport(options *bugreport.Options, baseDirOption, projectOption, r
 				if inspectErr != nil {
 					return fmt.Errorf("failed to check project state: %w", inspectErr)
 				}
-				if inspection.State == project.Running || inspection.State == project.Interrupted {
-					selector = inspection.RunID
+				open := inspection.OpenRuns()
+				if len(open) > 1 {
+					candidates := make([]resolve.Job, 0, len(open))
+					for _, current := range open {
+						candidates = append(candidates, resolve.Job{Run: resolve.Run{BaseDir: baseDir, ProjectName: projectName, RunID: current.RunID}})
+					}
+					return resolve.AmbiguousError("run to collect", candidates)
+				}
+				if len(open) == 1 {
+					selector = open[0].RunID
 				}
 			}
 		}

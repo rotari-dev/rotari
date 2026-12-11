@@ -175,13 +175,9 @@ func machineRun(paths state.ProjectPaths, runID string) (machineRunResult, error
 	output.State = machineState(runview.LifecycleLabel(phase, files.Summary))
 	output.StartedAt = optionalString(files.Summary.StartedAt)
 	output.FinishedAt = optionalString(files.Summary.FinishedAt)
-	if output.StartedAt == nil && inspection.RunID == runID {
-		lock, err := state.LoadLock(paths.LockFile)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return output, err
-		}
-		if lock.RunID == runID {
-			output.StartedAt = optionalString(lock.StartedAt)
+	if output.StartedAt == nil {
+		if current, ok := inspection.Run(runID); ok && current.Info.RunID == runID {
+			output.StartedAt = optionalString(current.Info.StartedAt)
 		}
 	}
 	queue, err := files.Queue()

@@ -767,8 +767,8 @@ func TestTerminalRunOutlivesItsShell(t *testing.T) {
 	page.typeLine(fmt.Sprintf(`%q run -p panel`, e.Command().Path))
 	// The job's run has started once the project reports it.
 	support.WaitUntil(t, terminalWait, func() (bool, string) {
-		state := e.CheckState("panel")
-		return state == "running", "state " + state
+		check := e.Rotari("check", "panel").Stdout
+		return strings.Contains(check, "active_runs="), check
 	})
 	token := http.Header{"X-Rotari-Token": {launchToken}}
 	if status, body := terminalShellsRequest(t, http.MethodDelete, base+"/_terminal/shells/"+aTerminalShell(t, base, token), token); status != http.StatusNoContent {

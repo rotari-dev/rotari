@@ -23,14 +23,14 @@ import (
 
 // StartRun starts an async run inside the supervisor and returns at once.
 // onDone, if not nil, is called once the run has finished.
-func (ops Operations) StartRun(request server.Request, onDone func()) (string, string, error) {
+func (ops Operations) StartRun(request server.Request, onDone func()) (server.Response, error) {
 	started, err := ops.beginRun(request)
 	if err != nil {
-		return "", "", err
+		return server.Response{}, err
 	}
 	runDir, err := state.SafeJoin(started.paths.RunsDir, started.runID)
 	if err != nil {
-		return "", "", err
+		return server.Response{}, err
 	}
 	observer := ops.progressObserver(request, started, nil)
 	go func() {
@@ -43,7 +43,7 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (string, s
 	}()
 	message := fmt.Sprintf("=== Run started ===\n  Project: %s\n  Run: %s\n  Directory: %s\n\nWait for it:\n  rotari wait -r %s\n\nCheck status:\n  rotari show -r %s\n\nCancel run:\n  rotari cancel %s\n",
 		request.QueueName, model.RunLabel(started.runID, request.RunName), runDir, started.runID, started.runID, started.runID)
-	return started.runID, message + sourceNotice(started), nil
+	return server.Response{RunID: started.runID, Message: message, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs}, nil
 }
 
 // runWithAttachmentMonitor keeps cancellation-on-disconnect enforceable even
@@ -128,6 +128,7 @@ type startedRun struct {
 	sourceRunID         string
 	usedQueueWithSource bool
 	omittedSourceJobs   []string
+	interruptedRunIDs   []string
 	// hintLocation renders the location options of printed commands as the
 	// requesting CLI would; empty names --basedir.
 	hintLocation string
@@ -180,6 +181,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		submitted: len(prepared.plan.Execute), total: len(jobs),
 		sourceRunID: prepared.sourceRunID, usedQueueWithSource: prepared.usedQueueWithSource,
 		omittedSourceJobs:      prepared.omittedSourceJobs,
+		interruptedRunIDs:      prepared.interruptedRunIDs,
 		hintLocation:           request.HintLocation,
 		progressJobIDCollision: progressJobIDCollision,
 	}, nil
@@ -195,6 +197,7 @@ type preparedRun struct {
 	snapshotFromSource  bool
 	usedQueueWithSource bool
 	omittedSourceJobs   []string
+	interruptedRunIDs   []string
 	// sourceRunID is the request's reference run, resolved before the new
 	// run is recorded; see projectrun.ReferenceRun.
 	sourceRunID string
@@ -222,14 +225,20 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	if err != nil {
 		return preparedRun{}, err
 	}
-	if err := os.MkdirAll(paths.ProjectDir, state.DirectoryMode()); err != nil {
-		return preparedRun{}, err
+	if ops.Project == "" {
+		if err := os.MkdirAll(paths.ProjectDir, state.DirectoryMode()); err != nil {
+			return preparedRun{}, err
+		}
+	} else if info, err := os.Stat(paths.ProjectDir); err != nil {
+		return preparedRun{}, fmt.Errorf("project disappeared before run acceptance: %w", err)
+	} else if !info.IsDir() {
+		return preparedRun{}, fmt.Errorf("project %q is no longer a directory", paths.ProjectName)
 	}
 	release, err := state.AcquireStateLock(paths.StateLockFile)
 	if err != nil {
 		return preparedRun{}, err
 	}
-	if err := project.EnsureIdle(paths, "run"); err != nil {
+	if err := project.EnsureStartable(paths); err != nil {
 		release()
 		return preparedRun{}, err
 	}
@@ -260,10 +269,22 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 		release()
 		return preparedRun{}, err
 	}
+	inspection, err := project.InspectWithoutCleanup(paths)
+	if err != nil {
+		release()
+		return preparedRun{}, err
+	}
+	var interrupted []string
+	for _, current := range inspection.OpenRuns() {
+		if current.State == project.Interrupted {
+			interrupted = append(interrupted, current.RunID)
+		}
+	}
 	return preparedRun{
 		paths: paths, queue: queue, plan: plan, executor: resolvedExecutor,
 		snapshotFromSource: planned.SnapshotFromSource, usedQueueWithSource: planned.UsedQueueWithSource,
 		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, release: release,
+		interruptedRunIDs: interrupted,
 	}, nil
 }
 
@@ -276,14 +297,15 @@ func withPlannedSelection(request server.Request, planned projectrun.PlanRequest
 }
 
 func sourceNotice(started startedRun) string {
-	if !started.usedQueueWithSource {
-		return ""
-	}
 	location := started.hintLocation
 	if location == "" {
 		location = project.ExplicitCommandLocation(started.paths)
 	}
-	return "\n" + projectrun.SourceNotice(started.sourceRunID, started.omittedSourceJobs, location)
+	var notice string
+	if started.usedQueueWithSource {
+		notice = "\n" + projectrun.SourceNotice(started.sourceRunID, started.omittedSourceJobs, location)
+	}
+	return notice
 }
 
 // resolveQueueExecutor returns the run's default executor, requested or the
@@ -368,7 +390,7 @@ func (ops Operations) progressObserver(request server.Request, started startedRu
 		if journal != nil {
 			event := model.ProgressEvent{
 				OK: response.OK, Progress: response.Progress, Message: response.Message,
-				RunID: response.RunID, Notice: response.Notice,
+				RunID: response.RunID, Notice: response.Notice, InterruptedRuns: response.InterruptedRuns,
 				JobID: response.JobID, Completed: response.Completed, Total: response.Total,
 				Succeeded: response.Succeeded, Failed: response.Failed,
 			}
@@ -381,7 +403,7 @@ func (ops Operations) progressObserver(request server.Request, started startedRu
 			progress(response)
 		}
 	}
-	emit(server.Response{Progress: true, RunID: started.runID, Notice: sourceNotice(started), Total: started.submitted, Message: fmt.Sprintf("=== Run started ===\n  Project: %s\n  Run ID: %s\n  Submitted: %d\n  Excluded: %d\n  Total: %d", request.QueueName, started.runID, started.submitted, started.total-started.submitted, started.total)})
+	emit(server.Response{Progress: true, RunID: started.runID, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Total: started.submitted, Message: fmt.Sprintf("=== Run started ===\n  Project: %s\n  Run ID: %s\n  Submitted: %d\n  Excluded: %d\n  Total: %d", request.QueueName, started.runID, started.submitted, started.total-started.submitted, started.total)})
 	return runObserver(request, started.runID, emit)
 }
 

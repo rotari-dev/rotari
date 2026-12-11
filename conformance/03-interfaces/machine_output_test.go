@@ -6,10 +6,74 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
 	"github.com/rotari-dev/rotari/internal/runregistry"
 )
+
+func TestMachineConcurrentRunStatus(t *testing.T) {
+	covers(t, "CLI-34")
+	e := support.NewEnv(t)
+	type runState struct {
+		Version   int    `json:"schema_version"`
+		RunID     string `json:"run_id"`
+		State     string `json:"state"`
+		StartedAt string `json:"started_at"`
+	}
+	var accepted []runState
+	for _, name := range []string{"older", "newer"} {
+		gate := filepath.Join(e.Root, name)
+		e.MustRotari("add", "-p", "shared", "--job-name", name, "--", "sh", "-c",
+			`while [ ! -f "$1" ]; do sleep 0.05; done`, "sh", gate)
+		result := e.MustRotari("run", "-p", "shared", "--async", "--json")
+		var run runState
+		if err := json.Unmarshal([]byte(result.Stdout), &run); err != nil || run.RunID == "" {
+			t.Fatalf("async receipt: %s, %v", result, err)
+		}
+		t.Cleanup(func() { _ = e.Rotari("cancel", run.RunID, "--yes", "--wait") })
+		if _, err := time.Parse(time.RFC3339Nano, run.StartedAt); err != nil || run.Version != 1 || run.State != "running" {
+			t.Fatalf("accepted run lost its start/lifecycle: %+v, %v", run, err)
+		}
+		accepted = append(accepted, run)
+	}
+	for _, command := range []string{"show", "status"} {
+		result := e.MustRotari(command, "-p", "shared", "--json")
+		var project struct {
+			Version int        `json:"schema_version"`
+			Runs    []runState `json:"runs"`
+		}
+		if err := json.Unmarshal([]byte(result.Stdout), &project); err != nil || project.Version != 1 || len(project.Runs) != 2 {
+			t.Fatalf("project %s is not a versioned collection: %s, %v", command, result, err)
+		}
+		for _, want := range accepted {
+			found := false
+			for _, run := range project.Runs {
+				if run.RunID != want.RunID {
+					continue
+				}
+				found = true
+				if run.Version != 1 || run.State != "running" || command == "status" && run.StartedAt != want.StartedAt {
+					t.Errorf("%s lost per-run facts: %+v, want %+v", command, run, want)
+				}
+			}
+			if !found {
+				t.Errorf("%s omitted run %s: %s", command, want.RunID, result)
+			}
+		}
+	}
+	for i, name := range []string{"older", "newer"} {
+		if err := os.WriteFile(filepath.Join(e.Root, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		result := e.MustRotari("wait", accepted[i].RunID, "--json")
+		var finished runState
+		if err := json.Unmarshal([]byte(result.Stdout), &finished); err != nil || finished.Version != 1 ||
+			finished.RunID != accepted[i].RunID || finished.State != "succeeded" || finished.StartedAt != accepted[i].StartedAt {
+			t.Fatalf("completed run changed its identity or start: %s, %v", result, err)
+		}
+	}
+}
 
 func TestMachineSubmissionAndStatus(t *testing.T) {
 	covers(t, "CLI-34")

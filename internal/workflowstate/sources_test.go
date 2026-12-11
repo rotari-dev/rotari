@@ -183,7 +183,9 @@ func TestLoadSettledRunRefusesUnsettledRuns(t *testing.T) {
 	if err := state.WriteJSON(paths.MetaFile, model.Meta{Phase: "running", LastRunID: "run-1"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadSettledRun(paths, "run-1", accept); err == nil || !strings.Contains(err.Error(), "was interrupted; recover it with 'rotari unlock demo'") {
+	if _, err := LoadSettledRun(paths, "run-1", accept); err == nil ||
+		!strings.Contains(err.Error(), "was interrupted; recover it with 'rotari unlock ") ||
+		!strings.Contains(err.Error(), "--project-name 'demo' --run-id 'run-1'") {
 		t.Fatalf("LoadSettledRun(interrupted) error = %v", err)
 	}
 	if err := RequireSettledRun(paths, "run-0"); err != nil {
@@ -197,7 +199,9 @@ func TestLoadSettledRunRefusesUnsettledRuns(t *testing.T) {
 	if err := state.WriteJSON(paths.LockFile, model.LockInfo{PID: os.Getpid(), RunID: "run-1", Host: host}); err != nil {
 		t.Fatal(err)
 	}
-	if err := RequireSettledRun(paths, ""); err == nil || !strings.Contains(err.Error(), "is still running; wait for it with 'rotari wait demo'") {
+	if err := RequireSettledRun(paths, ""); err == nil ||
+		!strings.Contains(err.Error(), "is still running; wait for it with 'rotari wait ") ||
+		!strings.Contains(err.Error(), "--project-name 'demo' --run-id 'run-1'") {
 		t.Fatalf("RequireSettledRun(running) error = %v", err)
 	}
 

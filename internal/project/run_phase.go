@@ -49,8 +49,8 @@ func RunPhaseOf(paths state.ProjectPaths, runID string) (RunPhase, error) {
 // whether the run has a valid summary. A reader of many runs inspects the
 // project once.
 func PhaseFrom(inspection Inspection, runID string, hasSummary bool) RunPhase {
-	if inspection.RunID == runID {
-		switch inspection.State {
+	if run, ok := inspection.Run(runID); ok {
+		switch run.State {
 		case Running:
 			return RunPhaseRunning
 		case Interrupted:
@@ -61,4 +61,23 @@ func PhaseFrom(inspection Inspection, runID string, hasSummary bool) RunPhase {
 		return RunPhaseFinished
 	}
 	return RunPhaseEnded
+}
+
+// LatestSettledRunID returns the newest started run that is neither active
+// nor interrupted, using the shared history order. Empty means none exists.
+func LatestSettledRunID(paths state.ProjectPaths) (string, error) {
+	runIDs, err := state.RunsNewestFirst(paths)
+	if err != nil {
+		return "", err
+	}
+	inspection, err := Inspect(paths)
+	if err != nil {
+		return "", err
+	}
+	for _, runID := range runIDs {
+		if run, ok := inspection.Run(runID); !ok || run.State == Idle {
+			return runID, nil
+		}
+	}
+	return "", nil
 }

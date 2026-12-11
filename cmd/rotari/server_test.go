@@ -741,7 +741,7 @@ func TestCmdAddThenCmdRunExecutesLocalJobEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.Phase != "finished" || meta.LastRunExitCode != 0 {
+	if meta.Phase != model.ConcurrentProjectPhase || len(meta.Runs) != 0 || meta.LastRunExitCode != 0 {
 		t.Fatalf("meta = %#v, want finished run with exit code 0", meta)
 	}
 	queue, err := loadQueue(paths.QueueFile)
@@ -862,7 +862,7 @@ func testCmdWithAttemptID(t *testing.T, retry bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if meta.LastRunID == sourceRunID || meta.Phase != "finished" {
+	if meta.LastRunID == sourceRunID || meta.Phase != model.ConcurrentProjectPhase || len(meta.Runs) != 0 {
 		t.Fatalf("meta = %#v, want a new finished run", meta)
 	}
 	queue, err := loadQueue(paths.QueueFile)
@@ -1216,7 +1216,7 @@ func TestListServersKeepsLiveAndRemovesInvalidRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A record from before supervisors were per project names no project.
-	unversionedPath := serverRecordPath(masterDir, liveBaseDir, "")
+	unversionedPath := serverRecordPath(masterDir, liveBaseDir, "", "")
 	if err := registerServer(masterDir, serverRecord{BaseDir: liveBaseDir, PID: os.Getpid()}); err != nil {
 		t.Fatal(err)
 	}
@@ -1232,7 +1232,7 @@ func TestListServersKeepsLiveAndRemovesInvalidRecords(t *testing.T) {
 	if len(servers) != 1 || servers[0].BaseDir != liveBaseDir || servers[0].Project != "live" {
 		t.Fatalf("servers = %+v, want only project live of %q", servers, liveBaseDir)
 	}
-	for _, path := range []string{serverRecordPath(masterDir, staleBaseDir, "p"), unversionedPath, malformedPath} {
+	for _, path := range []string{serverRecordPath(masterDir, staleBaseDir, "p", ""), unversionedPath, malformedPath} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("invalid record %q was not removed: %v", path, err)
 		}
@@ -1248,10 +1248,10 @@ func TestServerRegistryRecordLifecycle(t *testing.T) {
 	if err := registerServer(masterDir, record); err != nil {
 		t.Fatal(err)
 	}
-	if err := touchServerRecord(masterDir, baseDir, "demo"); err != nil {
+	if err := touchServerRecord(masterDir, baseDir, "demo", ""); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(serverRecordPath(masterDir, baseDir, "demo"))
+	data, err := os.ReadFile(serverRecordPath(masterDir, baseDir, "demo", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1271,10 +1271,10 @@ func TestServerRegistryRecordLifecycle(t *testing.T) {
 	if got := formatServerList(nil); got != "no running servers" {
 		t.Fatalf("empty server list = %q", got)
 	}
-	if err := unregisterServer(masterDir, baseDir, "demo"); err != nil {
+	if err := unregisterServer(masterDir, baseDir, "demo", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := unregisterServer(masterDir, baseDir, "demo"); err != nil {
+	if err := unregisterServer(masterDir, baseDir, "demo", ""); err != nil {
 		t.Fatalf("second unregister failed: %v", err)
 	}
 }
@@ -1284,62 +1284,81 @@ func TestRunServerLifecycle(t *testing.T) {
 	paths := testProjectPaths(t, baseDir, "demo")
 	masterDir := t.TempDir()
 	t.Setenv("ROTARI_MASTERDIR", masterDir)
-	clientConn, serverConn, err := serverinternal.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := make(chan int, 1)
-	go func() {
-		result <- runServer(paths, serverConn)
-	}()
-	client, err := serverinternal.Connect(clientConn, 3*time.Second)
-	if err != nil {
-		t.Fatalf("server did not become ready: %v", err)
-	}
-	if client.PID != os.Getpid() {
-		t.Fatalf("ready PID = %d, want %d", client.PID, os.Getpid())
-	}
-	if _, err := os.Stat(serverRecordPath(masterDir, baseDir, "demo")); err != nil {
-		t.Fatalf("server registry record missing: %v", err)
-	}
-	for _, path := range []string{serverinternal.LockPath(paths.ProjectDir), serverinternal.PIDPath(paths.ProjectDir)} {
-		if _, err := os.Stat(path); err != nil {
-			t.Fatalf("supervisor file %q is not in the project directory: %v", path, err)
+	clients := make([]*serverinternal.Client, 2)
+	done := []chan struct{}{make(chan struct{}), make(chan struct{})}
+	codes := make([]int, 2)
+	var firstID string
+	for index := range clients {
+		clientConn, serverConn, err := serverinternal.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			codes[index] = runServer(paths, serverConn)
+			close(done[index])
+		}()
+		t.Cleanup(func() {
+			_ = clientConn.Close()
+			select {
+			case <-done[index]:
+			case <-time.After(3 * time.Second):
+				t.Error("supervisor did not stop")
+			}
+		})
+		client, err := serverinternal.Connect(clientConn, 3*time.Second)
+		if err != nil {
+			t.Fatalf("supervisor %d did not become ready: %v", index, err)
+		}
+		clients[index] = client
+		if client.PID != os.Getpid() {
+			t.Fatalf("ready PID = %d, want %d", client.PID, os.Getpid())
+		}
+		records, err := listServers(masterDir)
+		if err != nil || len(records) != index+1 {
+			t.Fatalf("supervisor registry = %+v, %v", records, err)
+		}
+		if index == 0 {
+			firstID = records[0].InstanceID
+		}
+		instances, err := projectSupervisors(paths)
+		if err != nil || len(instances) != index+1 {
+			t.Fatalf("live supervisors = %+v, %v", instances, err)
+		}
+		for _, record := range records {
+			dir, err := state.SupervisorDir(paths, record.InstanceID)
+			if err != nil || record.InstanceID == "" {
+				t.Fatalf("missing private supervisor identity: %+v, %v", record, err)
+			}
+			if pid, running := serverinternal.Running(dir); !running || pid != os.Getpid() {
+				t.Fatalf("Running(%s) = %d, %v", dir, pid, running)
+			}
 		}
 	}
-	if pid, running := serverinternal.Running(paths.ProjectDir); !running || pid != os.Getpid() {
-		t.Fatalf("Running() = %d, %v, want the supervisor", pid, running)
+	if _, err := os.Stat(paths.RunsDir); !os.IsNotExist(err) {
+		t.Fatalf("unaccepted supervisors created run history: %v", err)
 	}
-
-	// A second supervisor of the project reports the first instead of
-	// serving.
-	secondClient, secondServer, err := serverinternal.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _ = runServer(paths, secondServer) }()
-	if _, err := serverinternal.Connect(secondClient, 3*time.Second); !errors.Is(err, serverinternal.ErrAlreadyRunning) {
-		t.Fatalf("second supervisor error = %v, want ErrAlreadyRunning", err)
-	}
-
-	// A client that leaves without a run request stops its supervisor.
-	if err := client.Close(); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case code := <-result:
-		if code != 0 {
-			t.Fatalf("runServer exit code = %d, want 0", code)
+	for index, client := range clients {
+		if err := client.Close(); err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("server did not stop after its client left")
-	}
-	for _, path := range []string{serverinternal.PIDPath(paths.ProjectDir), serverRecordPath(masterDir, baseDir, "demo")} {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatalf("server artifact %q remains after it stopped: %v", path, err)
+		select {
+		case <-done[index]:
+			if codes[index] != 0 {
+				t.Fatalf("supervisor exit code = %d", codes[index])
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("supervisor did not stop after its client left")
 		}
-	}
-	if _, running := serverinternal.Running(paths.ProjectDir); running {
-		t.Fatal("lease is still held after the server stopped")
+		records, err := listServers(masterDir)
+		if err != nil || len(records) != 1-index {
+			t.Fatalf("registry after exit = %+v, %v", records, err)
+		}
+		if index == 0 && records[0].InstanceID == firstID {
+			t.Fatal("exiting supervisor removed its sibling instead")
+		}
+		instances, err := projectSupervisors(paths)
+		if err != nil || len(instances) != 1-index {
+			t.Fatalf("leases after exit = %+v, %v", instances, err)
+		}
 	}
 }

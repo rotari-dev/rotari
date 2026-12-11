@@ -268,7 +268,19 @@ func runJobs(args []string, defaultSelection string) int {
 		}
 		destination, sourceProject = *toProject, queueName
 	}
-	if err := ensureProjectIdle(baseDir, destination, "run"); err != nil {
+	paths, err := state.ResolveProjectPaths(baseDir, destination)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	releaseState, err := state.AcquireStateReadLock(paths.StateLockFile)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	startErr := project.EnsureStartable(paths)
+	releaseState()
+	if err := startErr; err != nil {
 		var running *project.RunningError
 		if errors.As(err, &running) && defaultSelection != "" && sourceProject == "" {
 			printError(err.Error() + "\n" + retryElsewhereHint(sourcePaths, *runIDOption))
@@ -294,11 +306,6 @@ func runJobs(args []string, defaultSelection string) int {
 		jobIDs = nil
 	}
 
-	paths, err := state.ResolveProjectPaths(baseDir, destination)
-	if err != nil {
-		printError(err)
-		return 1
-	}
 	planRequest := projectrun.PlanRequest{
 		Executor: *executor, ExecutorOptions: executorOptions, Settings: executorSettings(),
 		Selection: selection, JobIDs: jobIDs, Scope: scope, Filter: filter, SourceRunID: sourceRunID,
@@ -374,6 +381,9 @@ func runJobs(args []string, defaultSelection string) int {
 	if !response.OK {
 		printError(response.Message)
 		return 1
+	}
+	if *async {
+		printInterruptedStartWarning(paths, response.InterruptedRuns)
 	}
 	if *jsonOutput {
 		// The synchronous follower prints the completed run. An asynchronous
@@ -480,6 +490,7 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 	if !response.Accepted || response.RunID == "" {
 		return serverinternal.Response{}, fmt.Errorf("server accepted run without a run ID")
 	}
+	printInterruptedStartWarning(paths, response.InterruptedRuns)
 	notice := response.Notice
 	outcome := waitTargetsControlled(
 		[]resolve.Run{{BaseDir: paths.BaseDir, ProjectName: paths.ProjectName, RunID: response.RunID}},
@@ -514,6 +525,13 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 	response.Message = ""
 	response.Notice = notice
 	return response, nil
+}
+
+func printInterruptedStartWarning(paths state.ProjectPaths, runIDs []string) {
+	if len(runIDs) > 0 {
+		printWarningf("interrupted runs remain unresolved: %s. Their jobs may still be running. Recover a run before reusing its results:\n  rotari unlock %s --run-id RUN_ID",
+			strings.Join(runIDs, ", "), hintLocation(paths))
+	}
 }
 
 // watchClientInput signals detach on Ctrl-D, which a canonical-mode terminal

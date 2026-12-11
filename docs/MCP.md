@@ -57,11 +57,19 @@ snapshots its working copy, as the run would. `rotari_start_run` returns the
 the start, the run may have no jobs yet.
 With `retry`, the run executes only the failed and unfinished jobs and
 carries the other results, as `rotari retry` does: those of the queue, such
-as one just imported, or of the project's last run when the queue is empty.
+as one just imported, or of the newest-started settled run when the queue is empty.
 With `run_id`, the specified saved run is used regardless of the queue.
 A saved-run source is built directly into the run snapshot
 without changing the next queue. Preview and start report failed or unfinished
-jobs from the latest run left out by a non-empty queue.
+jobs from that settled source left out by a non-empty queue.
+
+Several runs can execute concurrently in the same project. Starts need no
+permission option and keep fixed membership. `rotari_start_run` reports
+`interrupted_runs` when unresolved siblings exist: their jobs may survive,
+and those runs need recovery before reuse, but unrelated starts are allowed.
+Project overviews and `rotari_check` expose active/interrupted run ID arrays;
+the overview's `last_run_lifecycle` describes only the latest-started run.
+Queue readiness is independent of those collections.
 
 To stop or pause a running run, preview first with
 `rotari_preview_job_control` (`run_id`, `operation`: `cancel`, `suspend`, or
@@ -70,7 +78,7 @@ reaches. Then call `rotari_cancel`, `rotari_suspend`, or `rotari_resume` with
 the `run_id` and, to act on some jobs only, their `job_ids`; without job IDs,
 cancel stops the whole run, and suspend and resume act on every running job.
 Each fails without effect when the run is no longer running, as
-`rotari cancel --run-id` does. `rotari_cancel` is annotated as destructive.
+`rotari cancel RUN_ID` does. `rotari_cancel` is annotated as destructive.
 
 To clear the next run's queue, preview with `rotari_preview_reset`
 (`basedir_ref`, `project`). It reports how many queued jobs the reset removes
@@ -86,7 +94,8 @@ and identity, `allowed`, `refusal_code`, `applied: false`, recorded-job
 warnings, and the revision. A blocked preview is a successful inspection;
 inspect `allowed` before applying. Any next-run queue work is retained.
 `rotari_unlock` takes the same input and `if_revision`, removes the run's
-stale lock, and returns the project to idle with its queue kept, as
+stale lock, and settles only that run's management state, keeping its queue
+and siblings untouched, as
 `rotari unlock` does. Ownership is freshly assessed under the state lock,
 including without a run lock. Unknown ownership requires explicit
 `assume_stopped: true`; verified live ownership cannot be overridden.
