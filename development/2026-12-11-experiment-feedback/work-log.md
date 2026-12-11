@@ -87,3 +87,78 @@ The plan is [plan.md](plan.md). Entries are added after each commit exists.
   1d only in a dry run); the plan was revised to say so.
 - **Validation:** see the machine-output work log entry for this commit.
 - **Remaining:** item 2 (plan phases 7 and 8).
+
+## 2026-12-11 18:37 +09:00 — `13754b49` Plan item 2 and log the machine-output merge
+
+- **Change:** the plan records the item 2 decision (options 1a and 1d, the
+  second only in a dry run) and phases 7 and 8; the entry above logs
+  `15f5ac67`.
+- **Reason:** the user chose 1a and 1d: experiments are often run without
+  committing, so a warning at every `run` would be noise, and `--dry-run`
+  is used mostly by agents.
+- **Validation:** documentation only.
+- **Remaining:** phases 7 and 8.
+
+## 2026-12-11 18:44 +09:00 — `4d411c20` Record untracked files in a git run's source (item 2, 1a)
+
+- **Change:** `sourcerev` reads git with one `git status --porcelain=v1 -z
+  --untracked-files=normal` and counts the `??` entries in the new
+  `untracked` field of `model.SourceRevision`; other entries still set
+  `dirty`. `model.FormatSourceRevision`, which show, lineage, Web, MCP, and
+  report use, prints `(clean)` only with neither, otherwise `(uncommitted
+  changes)`, `(N untracked path[s])`, or both. `lineage` prints both sides
+  when only their untracked counts differ, without calling the repository
+  `unknown`. RUN-15 and `docs/INSPECT.md` say so.
+- **Reason:** the reported run recorded `(clean)` while it ran a script git
+  did not track.
+- **Plan impact:** as planned. `--untracked-files=normal` overrides a
+  user's `status.showUntrackedFiles=no`; `-uall` is avoided so a large
+  untracked data tree cannot reach the 30 s timeout and lose the record.
+  The rename test now uses git's real `-z` rename format.
+- **Validation:** `go vet`; package tests for `sourcerev`, `model`,
+  `runlineage`, `mcp`, `web`, `report`, `projectrun`, and `cmd/rotari`;
+  `go test ./conformance/02-lifecycle`; pre-commit on the changed files.
+  The full `go test ./conformance/...` and `scripts/check.sh` ran with the
+  next commit, which contains this one.
+- **Remaining:** 1d.
+
+## 2026-12-11 19:20 +09:00 — `499813d3` Warn in a run preview about code the source record would not hold (item 2, 1d)
+
+- **Change:** `run`/`retry --dry-run` print a `WARNING:` line on stderr for
+  each shell script or Python file an executed job runs that is untracked,
+  ignored, or modified in git, or outside the jj snapshot; `--json` and MCP
+  `rotari_preview_run` list them in `uncommitted_files`. The files come
+  from `artifact.CodeFiles` (the scripts and Python files artifact
+  discovery inspects), resolved on each job's working directory as the run
+  resolves it; `sourcerev.CheckFiles` asks the VCS, and
+  `projectrun.UncommittedCode` joins them for both interfaces. New contract
+  RUN-24; `docs/RECOVERING.md`, `docs/INSPECT.md`, `docs/MCP.md`,
+  `docs/ARCHITECTURE.md`, the agent guide, and the `development/ISSUES.md`
+  entry are updated.
+- **Reason:** item 2; the reported mistake ran an older script while the
+  run's record showed a clean commit.
+- **Plan impact:** the program path (argv[0]) is not checked, unlike the
+  plan's first wording: it flagged `.venv/bin/python`, an ignored
+  virtualenv file, in every Python job. git uses `--ignored=traditional`
+  with `:(literal)` pathspecs, because `--ignored=matching` lists only an
+  ignored directory, and `--no-optional-locks`, so a preview does not
+  write the index. Checking a jj repository snapshots its working copy, as
+  the run's recording does; the MCP tool description says so and the tool
+  stays read-only for rotari. The commit was rebased onto `f275a985`
+  (another thread's experiment-reports plan), resolving its
+  `development/ISSUES.md` entry next to this one.
+- **Validation:** unit tests `TestCodeFiles`, `TestCheckFilesGit`, and
+  `TestCheckFilesJJ`; conformance `TestRunPreviewWarnsAboutUncommittedCode`
+  and `TestMCPRunPreviewListsUncommittedCode`. A manual trial with a
+  temporary state directory warned for an untracked `scripts/new.sh` and
+  an ignored `out/gen.py` but not a committed `scripts/old.sh`, gave the
+  same files in `--json` with empty stderr, and printed no warning for the
+  real run. `go vet ./...`, `go test ./internal/... ./cmd/rotari/`,
+  `go test ./conformance/...`, the CLI reference check, pre-commit on the
+  changed files, and `scripts/check.sh` passed before the rebase; after
+  it, pre-commit on the resolved `development/ISSUES.md` and the contract
+  table test passed.
+- **Remaining:** re-reading the revision as each job starts (1c), running
+  from a checkout of the recorded revision (2a/2b), and the warning's
+  limits (Python imports, `-m` modules, a stale committed file, a script
+  in another repository) stay open in `development/ISSUES.md`.

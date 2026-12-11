@@ -3,8 +3,8 @@
 Created: 2026-12-11 (before implementation)
 Revised: 2026-12-11 — item 4 integrated; item 2 decided (1a and a dry-run
 warning), item 3 moved to another thread.
-Status: Items 1, 4, 5, and 6 done; item 2 in progress; item 3 is designed
-in another thread. See [work-log.md](work-log.md).
+Status: Items 1, 2 (options 1a and 1d), 4, 5, and 6 done; item 3 is
+designed in another thread. See [work-log.md](work-log.md).
 
 ## Problem
 
@@ -181,7 +181,7 @@ reported what helped (the "Failures by cause" summary, `rotari note`, one
 
 ## Remaining work
 
-- Item 2 phases 7 and 8. Re-reading the revision as each job starts (1c)
-  and running from a checkout (2a/2b) stay open in `development/ISSUES.md`.
+- Item 2: re-reading the revision as each job starts (1c) and running from
+  a checkout (2a/2b) stay open in `development/ISSUES.md`.
 - Item 3 in its own thread, and the two configuration issues found while
   documenting item 6 (`development/ISSUES.md`).
