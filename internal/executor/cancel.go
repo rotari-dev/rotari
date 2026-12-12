@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,24 @@ import (
 func RecordCancellation(jobDir string) error {
 	// codeql[go/path-injection]: jobDir is validated and cancelled is a fixed file name.
 	return os.WriteFile(filepath.Join(jobDir, "cancelled"), []byte(nowRFC3339()+"\n"), state.FileMode()) // NOSONAR: jobDir comes from validated job path helpers.
+}
+
+func cancellationRecorded(jobDir string) (bool, error) {
+	path, err := state.ValidatedStateFile(jobDir, "cancelled")
+	if err != nil {
+		return false, err
+	}
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read cancellation marker: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return false, fmt.Errorf("cancellation marker is not a regular file")
+	}
+	return true, nil
 }
 
 // CancelJob cancels the submitted job in jobDir through canceller after

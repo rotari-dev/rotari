@@ -36,6 +36,15 @@ func memoryTempDir(t *testing.T) string {
 	return dir
 }
 
+func resolvedTestPath(t *testing.T, path string) string {
+	t.Helper()
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resolved
+}
+
 func write(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -170,6 +179,7 @@ func TestReadAllReadsEachRepositoryOnce(t *testing.T) {
 // repository git cannot read reports its file as unknown.
 func TestCheckFilesGit(t *testing.T) {
 	root := gitRepo(t)
+	resolvedRoot := resolvedTestPath(t, root)
 	write(t, filepath.Join(root, ".gitignore"), "out/\n*.log\n")
 	write(t, filepath.Join(root, "tracked.sh"), "exit 0\n")
 	run(t, root, "git", "add", "-A")
@@ -190,6 +200,7 @@ func TestCheckFilesGit(t *testing.T) {
 	broken := t.TempDir()
 	write(t, filepath.Join(broken, ".git"), "not a gitdir\n")
 	write(t, filepath.Join(broken, "job.sh"), "exit 0\n")
+	resolvedBroken := resolvedTestPath(t, broken)
 	outside := filepath.Join(t.TempDir(), "free.py")
 	write(t, outside, "print(1)\n")
 
@@ -202,10 +213,10 @@ func TestCheckFilesGit(t *testing.T) {
 	var states []string
 	for _, state := range got {
 		name, _ := filepath.Rel(root, state.Path)
-		if state.Root == broken {
+		if state.Root == resolvedBroken {
 			name = "broken/job.sh"
-		} else if state.Root != root || state.VCS != "git" {
-			t.Fatalf("%s: root %s %s, want git %s", state.Path, state.VCS, state.Root, root)
+		} else if state.Root != resolvedRoot || state.VCS != "git" {
+			t.Fatalf("%s: root %s %s, want git %s", state.Path, state.VCS, state.Root, resolvedRoot)
 		}
 		if (state.State == FileUnknown) != (state.Error != "") {
 			t.Fatalf("%s: state %s with error %q", state.Path, state.State, state.Error)
@@ -221,6 +232,20 @@ func TestCheckFilesGit(t *testing.T) {
 	}
 }
 
+func TestCheckFilesGitKeepsInputPathThroughSymlink(t *testing.T) {
+	root := gitRepo(t)
+	write(t, filepath.Join(root, "new.sh"), "exit 0\n")
+	alias := filepath.Join(t.TempDir(), "repo")
+	if err := os.Symlink(root, alias); err != nil {
+		t.Fatal(err)
+	}
+	input := filepath.Join(alias, "new.sh")
+	got := CheckFiles([]string{input})
+	if len(got) != 1 || got[0].Path != input || got[0].Root != resolvedTestPath(t, root) || got[0].State != FileUntracked {
+		t.Fatalf("CheckFiles(%q) = %+v, want the input path and resolved git root %q", input, got, root)
+	}
+}
+
 // TestCheckFilesJJ reports a file the snapshot leaves out because jj
 // ignores it, but not a new file the snapshot takes.
 func TestCheckFilesJJ(t *testing.T) {
@@ -232,12 +257,13 @@ func TestCheckFilesJJ(t *testing.T) {
 	}
 	t.Setenv("JJ_CONFIG", filepath.Join(t.TempDir(), "none.toml"))
 	root := memoryTempDir(t)
+	resolvedRoot := resolvedTestPath(t, root)
 	run(t, root, "jj", "git", "init")
 	write(t, filepath.Join(root, ".gitignore"), "out/\n")
 	write(t, filepath.Join(root, "scripts", "new.py"), "print(1)\n")
 	write(t, filepath.Join(root, "out", "run.py"), "print(1)\n")
 	got := CheckFiles([]string{filepath.Join(root, "scripts", "new.py"), filepath.Join(root, "out", "run.py")})
-	want := []FileState{{Path: filepath.Join(root, "out", "run.py"), Root: root, VCS: "jj", State: FileUntracked}}
+	want := []FileState{{Path: filepath.Join(root, "out", "run.py"), Root: resolvedRoot, VCS: "jj", State: FileUntracked}}
 	if !slices.Equal(got, want) {
 		t.Fatalf("CheckFiles() = %+v, want %+v", got, want)
 	}

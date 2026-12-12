@@ -239,6 +239,10 @@ func TestRunPreviewWarnsAboutUncommittedCode(t *testing.T) {
 	e := support.NewEnv(t)
 	repo := filepath.Join(e.Root, "repo")
 	gitRepo(t, repo, "exit 1\n")
+	repoRoot, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, content := range map[string]string{".gitignore": "out/\n", "scripts/new.sh": "exit 0\n", "out/keep.sh": "exit 0\n"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(repo, name)), 0o755); err != nil {
 			t.Fatal(err)
@@ -255,8 +259,8 @@ func TestRunPreviewWarnsAboutUncommittedCode(t *testing.T) {
 
 	preview := e.In(repo).MustRotari("run", "-p", "code", "--dry-run")
 	for _, want := range []string{
-		"WARNING: job fresh runs scripts/new.sh, which is untracked in the git repository " + repo + ", so the commit the run records will not hold it",
-		"WARNING: job kept runs out/keep.sh, which is ignored in the git repository " + repo + ",",
+		"WARNING: job fresh runs scripts/new.sh, which is untracked in the git repository " + repoRoot + ", so the commit the run records will not hold it",
+		"WARNING: job kept runs out/keep.sh, which is ignored in the git repository " + repoRoot + ",",
 	} {
 		if !strings.Contains(preview.Stderr, want) {
 			t.Fatalf("run --dry-run stderr lacks %q:\n%s", want, preview.Stderr)
@@ -281,8 +285,8 @@ func TestRunPreviewWarnsAboutUncommittedCode(t *testing.T) {
 	}
 	var files []string
 	for _, file := range planned.UncommittedFiles {
-		if file.Root != repo || file.VCS != "git" || len(file.JobIDs) != 1 {
-			t.Fatalf("uncommitted file %+v, want one job in git %s", file, repo)
+		if file.Root != repoRoot || file.VCS != "git" || len(file.JobIDs) != 1 {
+			t.Fatalf("uncommitted file %+v, want one job in git %s", file, repoRoot)
 		}
 		files = append(files, file.Path+" "+file.State+" "+file.JobIDs[0])
 	}
@@ -299,7 +303,7 @@ func TestRunPreviewWarnsAboutUncommittedCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	retried := e.In(repo).MustRotari("retry", "-p", "code", "--dry-run")
-	if want := "WARNING: job steady runs job.sh, which has uncommitted changes in the git repository " + repo; !strings.Contains(retried.Stderr, want) || strings.Count(retried.Stderr, "WARNING:") != 1 {
+	if want := "WARNING: job steady runs job.sh, which has uncommitted changes in the git repository " + repoRoot; !strings.Contains(retried.Stderr, want) || strings.Count(retried.Stderr, "WARNING:") != 1 {
 		t.Fatalf("retry --dry-run stderr lacks %q alone:\n%s", want, retried.Stderr)
 	}
 }
