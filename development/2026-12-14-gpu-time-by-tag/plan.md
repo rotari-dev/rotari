@@ -191,3 +191,24 @@ total    23    26        3       43h32m    71.7       8 jobs
 - Estimates: each matching level, the median and range, and the run total
   under a concurrency limit.
 - A timing of `usage --since 30d` on the user's basedir.
+
+## Work log
+
+### 2026-12-14
+
+- The user accepted the D1–D7 recommendations; the separate Web usage page
+  remains outside this plan.
+- At 02:39:55 +0900, `fb7c016c` added the tag fields to queued commands
+  and expanded jobs, and a tag parser. It validates UTF-8, counts the
+  200-character limit in Unicode code points, and rejects control characters
+  before trimming. Tags do not change the fingerprint. The CLI and other
+  planned interfaces do not yet use these fields.
+- SSH does not use the local/scheduler status wrapper: its remote wrapper
+  cannot directly write the local attempt directory. Detection therefore
+  needs an explicit return path, or must leave its count unknown; the plan's
+  shared-wrapper assumption does not cover SSH.
+- After integration, the `--watch-dir` schema and flag-pair inventory were
+  brought up to date, artifact listing was changed to locate an attempt once
+  rather than twice, and a launcher test was isolated from the caller's
+  lowercase proxy setting. The affected targeted tests passed. A full
+  `scripts/check.sh` run after these fixes is in progress.

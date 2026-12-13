@@ -1925,6 +1925,10 @@
           "value_name": "OPTION"
         },
         {
+          "name": "watch-dir",
+          "value_name": "DIR"
+        },
+        {
           "name": "ssh-concurrency",
           "value_name": "N"
         },
@@ -2233,6 +2237,10 @@
         {
           "name": "executor-option",
           "value_name": "OPTION"
+        },
+        {
+          "name": "watch-dir",
+          "value_name": "DIR"
         },
         {
           "name": "ssh-concurrency",

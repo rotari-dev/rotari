@@ -93,7 +93,7 @@ func ptr(value int) *int { return &value }
 func TestManagerPassesLaunchEnvironment(t *testing.T) {
 	t.Parallel()
 	manager := newTestManager(t, ManagerConfig{Env: append(os.Environ(),
-		"NO_PROXY=corp.example", EnvPort+"=1234", EnvArtifact+"=/stale")})
+		"NO_PROXY=corp.example", "no_proxy=", EnvPort+"=1234", EnvArtifact+"=/stale")})
 	dir := filepath.Join(t.TempDir(), "run $(touch pwned) 'x'")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)

@@ -26,6 +26,10 @@ func Artifacts(store state.Store, runsDir string, origin model.JobOrigin) (recor
 	if err != nil || attemptDir == "" {
 		return artifact.Record{}, false, err
 	}
+	return readArtifacts(store, attemptDir)
+}
+
+func readArtifacts(store state.Store, attemptDir string) (record artifact.Record, ok bool, err error) {
 	path := filepath.Join(attemptDir, state.ArtifactsFileName)
 	if err := store.ReadJSON(path, &record); errors.Is(err, os.ErrNotExist) {
 		return artifact.Record{}, false, nil
@@ -110,15 +114,22 @@ type ArtifactEntry struct {
 // Artifacts, with each path observed now. It follows symlinks and never
 // opens a path.
 func ListArtifacts(store state.Store, runsDir string, origin model.JobOrigin) ArtifactListing {
-	record, ok, err := Artifacts(store, runsDir, origin)
+	attemptDir, _, err := locateAttempt(runsDir, origin, 0)
+	if err != nil {
+		return ArtifactListing{Error: err.Error()}
+	}
+	if attemptDir == "" {
+		return ArtifactListing{}
+	}
+	record, ok, err := readArtifacts(store, attemptDir)
 	if err != nil {
 		return ArtifactListing{Error: err.Error()}
 	}
 	if !ok {
-		return ArtifactListing{Written: listWritten(store, runsDir, origin, "")}
+		return ArtifactListing{Written: listWritten(store, attemptDir, "")}
 	}
 	listing := ArtifactListing{Recorded: true, Version: record.Version, WorkingDirectory: record.WorkingDirectory, Diagnostics: record.Diagnostics,
-		Written: listWritten(store, runsDir, origin, record.WorkingDirectory)}
+		Written: listWritten(store, attemptDir, record.WorkingDirectory)}
 	if filepath.IsAbs(record.WorkingDirectory) {
 		listing.WorkingDirectoryType = observeArtifact(artifact.Candidate{Path: record.WorkingDirectory, Basis: artifact.BasisAbsolute})
 	}
@@ -164,11 +175,7 @@ func displayArtifactPath(workingDirectory, path string) string {
 // listWritten reads the files the attempt origin names wrote, with the
 // overlaps its final result recorded, or returns nil when the attempt has no
 // listing.
-func listWritten(store state.Store, runsDir string, origin model.JobOrigin, workingDirectory string) *WrittenListing {
-	attemptDir, _, err := locateAttempt(runsDir, origin, 0)
-	if err != nil || attemptDir == "" {
-		return nil
-	}
+func listWritten(store state.Store, attemptDir, workingDirectory string) *WrittenListing {
 	paths, limitReached, ok, err := written.ReadListing(filepath.Join(attemptDir, state.WrittenFileName))
 	if err != nil {
 		return &WrittenListing{Entries: []WrittenEntry{}, Error: err.Error()}
