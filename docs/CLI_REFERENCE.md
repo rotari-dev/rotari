@@ -273,38 +273,38 @@ Usage: `rotari change <command ...>`
 | `--stage` | `STAGE` | `ROTARI_CHANGE_STAGE` | change every job in a stage |
 | `--matrix` | `NAME` | `ROTARI_CHANGE_MATRIX` | change every job of a matrix, named by its base job name |
 | `--all` | `` | `CLI only` | change every job |
-| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
-| `--executor-option` | `OPTION` | `ROTARI_EXECUTOR_OPTIONS` | replace executor options; each value is split into words by shell quoting rules |
-| `--clear-executor-options` | `` | `ROTARI_CHANGE_CLEAR_EXECUTOR_OPTIONS` | clear executor options |
-| `--working-directory` | `DIR` | `ROTARI_CHANGE_WORKING_DIRECTORY` | working directory for the job; by default, the directory where rotari run or retry is started |
-| `--clear-working-directory` | `` | `ROTARI_CHANGE_CLEAR_WORKING_DIRECTORY` | clear the job working directory |
-| `--env` | `KEY=VALUE (repeatable)` | `ROTARI_CHANGE_ENV` | replace job environment variables; may be repeated |
-| `--clear-env` | `` | `ROTARI_CHANGE_CLEAR_ENV` | clear job environment variables |
-| `--set-job-name` | `NAME` | `ROTARI_CHANGE_SET_JOB_NAME` | replace job name |
-| `--depends-on` | `NAME (repeatable)` | `ROTARI_CHANGE_DEPENDS_ON` | replace prerequisites; may be repeated |
-| `--clear-depends-on` | `` | `ROTARI_CHANGE_CLEAR_DEPENDS_ON` | clear prerequisites |
-| `--depends-on-finished` | `NAME (repeatable)` | `ROTARI_CHANGE_DEPENDS_ON_FINISHED` | replace prerequisites that only need to finish, whatever their result; may be repeated |
-| `--clear-depends-on-finished` | `` | `ROTARI_CHANGE_CLEAR_DEPENDS_ON_FINISHED` | clear prerequisites that only need to finish |
-| `--depends-on-task` | `NAME (repeatable)` | `ROTARI_CHANGE_DEPENDS_ON_TASK` | replace the arrays or matrices whose counterpart tasks must succeed first (see add --depends-on-task); may be repeated |
-| `--clear-depends-on-task` | `` | `ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK` | clear task dependencies whose counterparts must succeed |
-| `--depends-on-task-finished` | `NAME (repeatable)` | `ROTARI_CHANGE_DEPENDS_ON_TASK_FINISHED` | replace the arrays or matrices whose counterpart tasks must finish first, whatever their result; may be repeated |
-| `--clear-depends-on-task-finished` | `` | `ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK_FINISHED` | clear task dependencies whose counterparts only need to finish |
+| `-e` / `--executor` | `EXECUTOR` | `CLI only` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
+| `--executor-option` | `OPTION` | `CLI only` | replace executor options; each value is split into words by shell quoting rules |
+| `--clear-executor-options` | `` | `CLI only` | clear executor options |
+| `--working-directory` | `DIR` | `CLI only` | working directory for the job; by default, the directory where rotari run or retry is started |
+| `--clear-working-directory` | `` | `CLI only` | clear the job working directory |
+| `--env` | `KEY=VALUE (repeatable)` | `CLI only` | replace job environment variables; may be repeated |
+| `--clear-env` | `` | `CLI only` | clear job environment variables |
+| `--set-job-name` | `NAME` | `CLI only` | replace job name |
+| `--depends-on` | `NAME (repeatable)` | `CLI only` | replace prerequisites; may be repeated |
+| `--clear-depends-on` | `` | `CLI only` | clear prerequisites |
+| `--depends-on-finished` | `NAME (repeatable)` | `CLI only` | replace prerequisites that only need to finish, whatever their result; may be repeated |
+| `--clear-depends-on-finished` | `` | `CLI only` | clear prerequisites that only need to finish |
+| `--depends-on-task` | `NAME (repeatable)` | `CLI only` | replace the arrays or matrices whose counterpart tasks must succeed first (see add --depends-on-task); may be repeated |
+| `--clear-depends-on-task` | `` | `CLI only` | clear task dependencies whose counterparts must succeed |
+| `--depends-on-task-finished` | `NAME (repeatable)` | `CLI only` | replace the arrays or matrices whose counterpart tasks must finish first, whatever their result; may be repeated |
+| `--clear-depends-on-task-finished` | `` | `CLI only` | clear task dependencies whose counterparts only need to finish |
 | `--artifact` | `PATH (repeatable)` | `CLI only` | replace the declared artifact paths (see add --artifact); may be repeated |
-| `--clear-artifacts` | `` | `ROTARI_CHANGE_CLEAR_ARTIFACTS` | clear the declared artifact paths |
+| `--clear-artifacts` | `` | `CLI only` | clear the declared artifact paths |
 | `--timeout` | `DURATION` | `CLI only` | replace the job timeout, such as 90m or 2h |
-| `--clear-timeout` | `` | `ROTARI_CHANGE_CLEAR_TIMEOUT` | remove the job timeout |
+| `--clear-timeout` | `` | `CLI only` | remove the job timeout |
 | `--retry` | `N` | `CLI only` | replace the job's retry limit; 0 disables retries |
-| `--clear-retry` | `` | `ROTARI_CHANGE_CLEAR_RETRY` | use the run's --retry limit for the job again and remove its retry delay settings |
-| `--retry-delay` | `DURATION` | `ROTARI_CHANGE_RETRY_DELAY` | replace the wait before the job's first retry, such as 30s |
-| `--retry-backoff` | `FACTOR` | `ROTARI_CHANGE_RETRY_BACKOFF` | replace the factor applied to the retry delay for each further retry |
-| `--retry-max-delay` | `DURATION` | `ROTARI_CHANGE_RETRY_MAX_DELAY` | replace the upper limit of the retry delay |
+| `--clear-retry` | `` | `CLI only` | use the run's --retry limit for the job again and remove its retry delay settings |
+| `--retry-delay` | `DURATION` | `CLI only` | replace the wait before the job's first retry, such as 30s |
+| `--retry-backoff` | `FACTOR` | `CLI only` | replace the factor applied to the retry delay for each further retry |
+| `--retry-max-delay` | `DURATION` | `CLI only` | replace the upper limit of the retry delay |
 | `--retry-on` | `CONDITION (repeatable)` | `CLI only` | replace the job's retry-on conditions: retry only failures matching one of them (exit:N[,N...], kind:KIND, or cause:NAME); may be repeated |
 | `--no-retry-on` | `CONDITION (repeatable)` | `CLI only` | replace the job's no-retry-on conditions: never retry failures matching one of them (exit:N[,N...], kind:KIND, or cause:NAME); may be repeated |
-| `--clear-retry-on` | `` | `ROTARI_CHANGE_CLEAR_RETRY_ON` | remove the job's retry-on and no-retry-on conditions, so the run's apply again |
-| `--array-concurrency` | `N` | `ROTARI_CHANGE_ARRAY_CONCURRENCY` | replace the array's limit on tasks running at once |
-| `--clear-array-concurrency` | `` | `ROTARI_CHANGE_CLEAR_ARRAY_CONCURRENCY` | remove the array's limit on tasks running at once |
+| `--clear-retry-on` | `` | `CLI only` | remove the job's retry-on and no-retry-on conditions, so the run's apply again |
+| `--array-concurrency` | `N` | `CLI only` | replace the array's limit on tasks running at once |
+| `--clear-array-concurrency` | `` | `CLI only` | remove the array's limit on tasks running at once |
 | `--status` | `STATUS` | `CLI only` | mark the job with a status that result filters of the next run read in place of its recorded result (choices: success, failed, cancelled, unfinished) |
-| `--clear-status` | `` | `ROTARI_CHANGE_CLEAR_STATUS` | remove the job's status mark |
+| `--clear-status` | `` | `CLI only` | remove the job's status mark |
 | `--quiet` | `` | `ROTARI_CHANGE_QUIET` | suppress success output |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |

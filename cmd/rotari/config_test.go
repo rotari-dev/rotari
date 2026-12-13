@@ -680,8 +680,17 @@ func TestConfigTemplateIncludesAllOptionsAsNull(t *testing.T) {
 	if !ok || runSection["slurm-submit-interval"] != nil || runSection["slurm-submit-retry-limit"] != nil {
 		t.Fatalf("run template scheduler submit settings = %#v, want null entries", runSection)
 	}
-	if !strings.Contains(string(data), "# state directory") || !strings.Contains(string(data), "# replace job executor") {
+	if !strings.Contains(string(data), "# state directory") {
 		t.Fatalf("template is missing option descriptions:\n%s", data)
+	}
+	changeSection, ok := values["change"].(map[string]any)
+	if !ok {
+		t.Fatalf("template[change] = %#v, want a section", values["change"])
+	}
+	for _, name := range []string{"executor", "executor-option", "working-directory", "env", "depends-on"} {
+		if _, exists := changeSection[name]; exists {
+			t.Errorf("template[change] includes command-line-only edit option %q", name)
+		}
 	}
 	tomlData, err := configTemplate("toml")
 	if err != nil {

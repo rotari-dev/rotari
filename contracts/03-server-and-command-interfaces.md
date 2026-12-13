@@ -281,6 +281,11 @@ does not promise to detect a lost remote client.
   [`cmd/rotari/config.go`](../cmd/rotari/config.go); the external check
   enumerates each command exposing `--config` in the CLI schema in
   [`conformance/03-interfaces/options_test.go`](../conformance/03-interfaces/options_test.go).
+- **CLI-37** Mutation options of `change` are command-line-only. Values in
+  configuration or environment cannot silently edit jobs; defaults for new
+  jobs belong in `[add]`. Implemented in
+  [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go), with a built-binary
+  check in [`conformance/03-interfaces/change_config_test.go`](../conformance/03-interfaces/change_config_test.go).
 - **CLI-31** A run's coordinator records the rotari binary it runs in the run's
   `context.json` (`coordinator.binary`: `version`, `executable`, `size`, `modified`), and a detached
   `rotari web` records the same in its record (WEB-40); both are optional, absent in records an older rotari
@@ -692,6 +697,12 @@ does not promise to detect a lost remote client.
   Implemented in [`cmd/rotari/show.go`](../cmd/rotari/show.go), tested in
   [`cmd/rotari/show_no_logs_test.go`](../cmd/rotari/show_no_logs_test.go) and
   [`conformance/03-interfaces/show_no_logs_test.go`](../conformance/03-interfaces/show_no_logs_test.go).
+- **CLI-36** When a latest attempt has no terminal attempt record and the run
+  summary records an error, `show -j` shows that resolved failure in the
+  Attempts table and explains the error when its log is absent. Older attempts
+  do not inherit the latest summary result. Implemented in
+  [`cmd/rotari/show.go`](../cmd/rotari/show.go), covered by
+  [`conformance/03-interfaces/show_summary_failure_test.go`](../conformance/03-interfaces/show_summary_failure_test.go).
 - **CLI-20** Every command option has a corresponding CLI-default environment
   variable, named by its explicit mapping or `ROTARI_<COMMAND>_<OPTION>`.
   Options marked `CommandLineOnly` in the CLI specification are the only

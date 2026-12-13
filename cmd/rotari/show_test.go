@@ -875,10 +875,15 @@ func TestShowJobSurfacesAccountingUnavailableFromSummary(t *testing.T) {
 	if err := writeJSON(filepath.Join(jobDir, "command.json"), job); err != nil {
 		t.Fatal(err)
 	}
+	attemptID := state.MakeAttemptID(runID, jobID, 0)
+	attemptDir := filepath.Join(jobDir, "attempts", attemptID)
+	if err := os.MkdirAll(attemptDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	// No "status" file and no "status.json" -- as when squeue and sacct were
 	// both unreachable -- leaves summary.json as the only source of the result.
 	if err := writeJSON(filepath.Join(runDir, "summary.json"), model.RunSummary{Results: []model.JobResult{
-		{ID: jobID, ExitCode: 1, Error: "Slurm accounting result and wrapper status are unavailable"},
+		{ID: jobID, AttemptID: attemptID, ExitCode: 1, Error: "Slurm accounting result and wrapper status are unavailable"},
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -892,6 +897,15 @@ func TestShowJobSurfacesAccountingUnavailableFromSummary(t *testing.T) {
 		if !strings.Contains(output.String(), want) {
 			t.Fatalf("showJob output does not contain %q:\n%s", want, output.String())
 		}
+	}
+	attemptsStart := strings.Index(output.String(), "Attempts:\n")
+	executorStart := strings.Index(output.String(), "Executor:")
+	if attemptsStart < 0 || executorStart <= attemptsStart {
+		t.Fatalf("showJob output has no Attempts table:\n%s", output.String())
+	}
+	attempts := output.String()[attemptsStart:executorStart]
+	if !strings.Contains(attempts, "failed") || strings.Contains(attempts, "unknown") {
+		t.Fatalf("Attempts table does not show the summary failure:\n%s", attempts)
 	}
 }
 
