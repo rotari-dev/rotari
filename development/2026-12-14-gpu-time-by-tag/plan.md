@@ -3,11 +3,10 @@
 Created: 2026-12-14 (before implementation)
 Status: In progress; the user accepted the recommendations for D1–D7 on
 2026-12-14. The separate Web usage page remains out of scope.
-The tag model and parser are on `main`. Tag support in the CLI, Web UI/API,
-manifests, notifications, and generated Python client is implemented in the
-`gpu-tags-a04d` workspace. The matrix member tag loss found in review is
-fixed; the regression tests pass for both queue and run exports, and
-the full local post-fix check passed. The tag interfaces are not yet pushed.
+The tag stage (CLI, Web UI/API, manifests, notifications and generated
+Python client) is committed locally at `d89e59d1`. The full local check
+passed. The tag changes are not pushed; `gpu-tags-handoff-a04d` preserves
+them and this work log for the next session.
 GPU recording, `rotari usage`, and duration estimates are not implemented.
 Revised: 2026-12-14 — D2 after reading how Slurm, Torque, and OpenPBS
 expose GPUs to a job (asked by the user for PBS).
@@ -310,3 +309,20 @@ total    23    26        3       43h32m    71.7       8 jobs
   for floating buttons while the command prompt was still visible.
   The source-path and terminal cases were reproduced on Linux; the table
   case passed unmodified on Linux Chrome and needs separate investigation.
+- At 04:46:48 +0900, `d89e59d1` completed the tag stage on local `main`.
+  The push is being held to include fixes for the preceding macOS CI run.
+- At 04:50 +0900, the integration workspace preserves the path spelling in
+  JSON while displaying a repository-relative path for symlinked working
+  directories. The terminal wheel test now places the prompt above the
+  viewport before hovering; it does not assume a wheel event moves the
+  same number of rows on every OS. Animated scrolling reproduced the
+  table visibility failure on Linux: measuring a parent or table during
+  a scroll animation used the wrong bounds. Keyboard row navigation now
+  adjusts the offsets immediately before measuring again. This reproduces
+  the symptom; confirmation on macOS still requires CI. All three failing
+  tests passed three successive Linux runs with the race detector, using
+  real Chrome for the two browser cases.
+- At 04:57 +0900, the user chose to publish only the macOS CI corrections
+  on `main`. The tag commit and this log stay on the local handoff
+  bookmark, outside that push. Further plan work belongs to the next
+  session; per-attempt GPU recording is the next unimplemented stage.
