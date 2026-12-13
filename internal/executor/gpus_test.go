@@ -65,7 +65,11 @@ func TestWrapperRecordsGPUCount(t *testing.T) {
 		{"none", nil, nil, 0, ""},
 		{"option wins", []string{"SLURM_JOB_ID=1", "SLURM_GPUS_ON_NODE=4"}, []string{GPUsVariable + "=2"}, 2, GPUsFromOption},
 		{"invalid option is unknown", nil, []string{GPUsVariable + "=x"}, 0, ""},
+		{"option with a leading zero is unknown", nil, []string{GPUsVariable + "=02"}, 0, ""},
+		{"option beyond six digits is unknown", nil, []string{GPUsVariable + "=1234567"}, 0, ""},
 		{"slurm", []string{"SLURM_JOB_ID=1", "SLURM_GPUS_ON_NODE=2", "SLURM_JOB_NUM_NODES=3"}, nil, 6, GPUsFromSlurm},
+		{"slurm non-numeric count is unknown", []string{"SLURM_JOB_ID=1", "SLURM_GPUS_ON_NODE=2x"}, nil, 0, ""},
+		{"slurm non-numeric node count is unknown", []string{"SLURM_JOB_ID=1", "SLURM_GPUS_ON_NODE=2", "SLURM_JOB_NUM_NODES=n"}, nil, 0, ""},
 		{"slurm without gpus", []string{"SLURM_JOB_ID=1"}, nil, 0, GPUsFromSlurm},
 		{"slurm with only CUDA_VISIBLE_DEVICES", []string{"SLURM_JOB_ID=1", "CUDA_VISIBLE_DEVICES=0,1"}, nil, 2, GPUsFromCUDAVisibleDevices},
 		{"slurm CUDA_VISIBLE_DEVICES on two nodes is unknown", []string{"SLURM_JOB_ID=1", "SLURM_JOB_NUM_NODES=2", "CUDA_VISIBLE_DEVICES=0"}, nil, 0, ""},
@@ -79,6 +83,7 @@ func TestWrapperRecordsGPUCount(t *testing.T) {
 		{"cuda two pbs hosts is unknown", []string{"CUDA_VISIBLE_DEVICES=0", "PBS_NODEFILE=" + twoHosts}, nil, 0, ""},
 		{"cuda two lsf hosts is unknown", []string{"CUDA_VISIBLE_DEVICES=0", "LSB_HOSTS=a a b"}, nil, 0, ""},
 		{"cuda one lsf host", []string{"CUDA_VISIBLE_DEVICES=0,1", "LSB_HOSTS=a a"}, nil, 2, GPUsFromCUDAVisibleDevices},
+		{"cuda lsf hosts with a glob", []string{"CUDA_VISIBLE_DEVICES=0", "LSB_HOSTS=* *"}, nil, 1, GPUsFromCUDAVisibleDevices},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

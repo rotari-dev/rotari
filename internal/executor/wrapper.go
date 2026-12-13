@@ -68,7 +68,11 @@ const (
 // Torque's PBS_GPUFILE, one line per GPU on every node, missing when none
 // was assigned; CUDA_VISIBLE_DEVICES (OpenPBS's cgroups hook, LSF, a local
 // setup), which lists this node's GPUs only, so a job on more than one host
-// is unknown. Other values are unknown rather than guessed.
+// is unknown. Other values are unknown rather than guessed. The count is
+// multiplied with expr, because a shell arithmetic error would end the
+// wrapper before it records the attempt; a count that is not a plain
+// decimal of at most six digits is unknown, so status.json stays valid JSON
+// that fits an int.
 func detectGPUsShell() string {
 	return `gpus=
 gpus_source=
@@ -76,7 +80,7 @@ if [ -n "${` + GPUsVariable + `:-}" ]; then
     gpus=$` + GPUsVariable + `
     gpus_source=` + GPUsFromOption + `
 elif [ -n "${SLURM_JOB_ID:-}" ] && [ -n "${SLURM_GPUS_ON_NODE:-}" ]; then
-    gpus=$((SLURM_GPUS_ON_NODE * ${SLURM_JOB_NUM_NODES:-1}))
+    gpus=$(expr "$SLURM_GPUS_ON_NODE" \* "${SLURM_JOB_NUM_NODES:-1}" 2>/dev/null)
     gpus_source=` + GPUsFromSlurm + `
 elif [ -n "${SLURM_JOB_ID:-}" ] && [ -z "${CUDA_VISIBLE_DEVICES:-}" ]; then
     gpus=0
@@ -92,7 +96,7 @@ elif [ "${CUDA_VISIBLE_DEVICES+set}" = set ]; then
     elif [ -n "${PBS_NODEFILE:-}" ] && [ -f "$PBS_NODEFILE" ]; then
         gpus_hosts=$(sort -u "$PBS_NODEFILE" | grep -c .)
     elif [ -n "${LSB_HOSTS:-}" ]; then
-        gpus_hosts=$(printf '%s\n' $LSB_HOSTS | sort -u | grep -c .)
+        gpus_hosts=$(printf '%s\n' "$LSB_HOSTS" | tr -s ' \t' '\n\n' | sort -u | grep -c .)
     fi
     if [ "$gpus_hosts" = 1 ]; then
         case "$CUDA_VISIBLE_DEVICES" in
@@ -103,7 +107,7 @@ elif [ "${CUDA_VISIBLE_DEVICES+set}" = set ]; then
     fi
 fi
 case "$gpus" in
-"" | *[!0-9]*) gpus_json= ;;
+"" | *[!0-9]* | 0?* | ???????*) gpus_json= ;;
 *) gpus_json=",\"gpus\":$gpus,\"gpus_source\":\"$gpus_source\"" ;;
 esac
 `
