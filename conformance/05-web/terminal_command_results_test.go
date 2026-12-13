@@ -67,8 +67,9 @@ func TestTerminalShellListSaysTheLastCommand(t *testing.T) {
 	failed := await("false", func(got *lastCommand) bool {
 		return got != nil && got.Command == "sleep 0.3; false" && got.Exit != nil && *got.Exit == 1
 	})
-	if !failed.Notify || failed.EndedAt.Sub(failed.StartedAt) < 300*time.Millisecond {
-		t.Errorf("false: %+v, want notify and at least 0.3 s", failed)
+	// The marks are timed when the server reads them, so load can shorten the span below the sleep.
+	if !failed.Notify || failed.EndedAt.Sub(failed.StartedAt) < 200*time.Millisecond {
+		t.Errorf("false: %+v, want notify and about 0.3 s", failed)
 	}
 	page.typeLine("true")
 	succeeded := await("true", func(got *lastCommand) bool { return got != nil && got.Command == "true" })
