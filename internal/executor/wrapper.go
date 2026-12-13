@@ -48,6 +48,67 @@ record_written() {
 `
 }
 
+// GPUsVariable is the run variable that gives a job's GPU count from add
+// --gpus; the wrapper then records it instead of detecting one.
+const GPUsVariable = "ROTARI_GPUS"
+
+// Sources of the GPU count a wrapper records in status.json, as
+// WrapperStatus.GPUsSource.
+const (
+	GPUsFromOption             = "option"
+	GPUsFromSlurm              = "slurm"
+	GPUsFromPBSGPUFile         = "pbs_gpufile"
+	GPUsFromCUDAVisibleDevices = "cuda_visible_devices"
+)
+
+// detectGPUsShell sets gpus_json to the GPU count of the attempt and where
+// it came from, as JSON fields to append to status.json, or to "" when the
+// count is unknown. In order: add --gpus; Slurm's SLURM_GPUS_ON_NODE, times
+// SLURM_JOB_NUM_NODES, which Slurm unsets when no GPU was allocated;
+// Torque's PBS_GPUFILE, one line per GPU on every node, missing when none
+// was assigned; CUDA_VISIBLE_DEVICES (OpenPBS's cgroups hook, LSF, a local
+// setup), which lists this node's GPUs only, so a job on more than one host
+// is unknown. Other values are unknown rather than guessed.
+func detectGPUsShell() string {
+	return `gpus=
+gpus_source=
+if [ -n "${` + GPUsVariable + `:-}" ]; then
+    gpus=$` + GPUsVariable + `
+    gpus_source=` + GPUsFromOption + `
+elif [ -n "${SLURM_JOB_ID:-}" ] && [ -n "${SLURM_GPUS_ON_NODE:-}" ]; then
+    gpus=$((SLURM_GPUS_ON_NODE * ${SLURM_JOB_NUM_NODES:-1}))
+    gpus_source=` + GPUsFromSlurm + `
+elif [ -n "${SLURM_JOB_ID:-}" ] && [ -z "${CUDA_VISIBLE_DEVICES:-}" ]; then
+    gpus=0
+    gpus_source=` + GPUsFromSlurm + `
+elif [ -n "${PBS_GPUFILE:-}" ]; then
+    gpus=0
+    [ -f "$PBS_GPUFILE" ] && gpus=$(grep -c . "$PBS_GPUFILE" 2>/dev/null)
+    gpus_source=` + GPUsFromPBSGPUFile + `
+elif [ "${CUDA_VISIBLE_DEVICES+set}" = set ]; then
+    gpus_hosts=1
+    if [ -n "${SLURM_JOB_ID:-}" ]; then
+        gpus_hosts=${SLURM_JOB_NUM_NODES:-1}
+    elif [ -n "${PBS_NODEFILE:-}" ] && [ -f "$PBS_NODEFILE" ]; then
+        gpus_hosts=$(sort -u "$PBS_NODEFILE" | grep -c .)
+    elif [ -n "${LSB_HOSTS:-}" ]; then
+        gpus_hosts=$(printf '%s\n' $LSB_HOSTS | sort -u | grep -c .)
+    fi
+    if [ "$gpus_hosts" = 1 ]; then
+        case "$CUDA_VISIBLE_DEVICES" in
+        "" | NoDevFiles | -1) gpus=0 ;;
+        *) gpus=$(printf '%s\n' "$CUDA_VISIBLE_DEVICES" | tr ',' '\n' | grep -c .) ;;
+        esac
+        gpus_source=` + GPUsFromCUDAVisibleDevices + `
+    fi
+fi
+case "$gpus" in
+"" | *[!0-9]*) gpus_json= ;;
+*) gpus_json=",\"gpus\":$gpus,\"gpus_source\":\"$gpus_source\"" ;;
+esac
+`
+}
+
 // TimeoutMessage describes a job stopped by a timeout of seconds.
 func TimeoutMessage(seconds int) string {
 	return fmt.Sprintf("timed out after %s", time.Duration(seconds)*time.Second)
@@ -178,15 +239,15 @@ write_status() {
     # outlives its running record.
     if [ "$phase" = "running" ]; then
 	started_at=$now
-	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"}\n' "$hostname" "$now" > "$tmp"
+	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"%s}\n' "$hostname" "$now" "$gpus_json" > "$tmp"
     elif [ -n "$error" ]; then
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"}\n' "$phase" "$hostname" "$code" "$error" "${started_at:-}" "$now" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s}\n' "$phase" "$hostname" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" > "$tmp"
     else
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"}\n' "$phase" "$hostname" "$code" "${started_at:-}" "$now" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"%s}\n' "$phase" "$hostname" "$code" "${started_at:-}" "$now" "$gpus_json" > "$tmp"
     fi
     mv -f "$tmp" "$status_path"
 }
-write_status running 0
+` + detectGPUsShell() + `write_status running 0
 ` + recordWrittenShell() + `timed_out_marker="${status_path}.timed_out"
 cancelled_marker="${status_path%/*}/cancelled"
 stopping_marker="${status_path}.stopping"

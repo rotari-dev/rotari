@@ -159,6 +159,7 @@ func (ssh SSH) Wait(runDir string, handle JobHandle) model.JobResult {
 	status := WrapperStatus{Phase: "finished", ExitCode: exitCode, FinishedAt: nowRFC3339(), Hosts: []string{metadata.Host}}
 	if running, ok := LoadWrapperStatus(ssh.Store, filepath.Join(jobDir, "status.json")); ok {
 		status.StartedAt = running.StartedAt
+		status.GPUs, status.GPUsSource = running.GPUs, running.GPUsSource
 	}
 	if err != nil {
 		status.Error = err.Error()

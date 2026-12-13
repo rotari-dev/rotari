@@ -326,3 +326,50 @@ total    23    26        3       43h32m    71.7       8 jobs
   on `main`. The tag commit and this log stay on the local handoff
   bookmark, outside that push. Further plan work belongs to the next
   session; per-attempt GPU recording is the next unimplemented stage.
+
+### 2026-12-14 (GPU recording, handoff)
+
+- Work is in workspace `gpu-record`
+  (`/tmp/claude-22156/s/584043744942/scratchpad/gpu-record`), on top of
+  `gpu-tags-handoff-a04d` (`194e444c`), bookmark `gpu-record-wip`. Not on
+  main; not pushed.
+- Done (committed as WIP, `go test ./internal/executor` passes):
+  - `detectGPUsShell` in `internal/executor/wrapper.go`. The wrapper writes
+    `gpus`/`gpus_source` in every `write_status` record (running and
+    terminal). It detects, in this order:
+    - `ROTARI_GPUS` (`executor.GPUsVariable`) → `option`;
+    - Slurm `SLURM_GPUS_ON_NODE × SLURM_JOB_NUM_NODES`, or 0 when unset and
+      no `CUDA_VISIBLE_DEVICES` → `slurm`;
+    - `PBS_GPUFILE` line count (missing file = 0) → `pbs_gpufile`;
+    - `CUDA_VISIBLE_DEVICES` entries (empty/`NoDevFiles`/`-1` = 0), unknown
+      when more than one host (Slurm node count, `PBS_NODEFILE`,
+      `LSB_HOSTS`) → `cuda_visible_devices`;
+    - otherwise the fields are left out. A non-numeric count is also
+      treated as unknown.
+  - `WrapperStatus.GPUs *int` / `GPUsSource`. Scheduler accounting
+    (`scheduler_shared.go`) and the SSH finish keep the recorded values when
+    they replace a status.
+  - Table test `internal/executor/gpus_test.go` (17 cases).
+- Next:
+  1. A test that accounting keeps `gpus` (extend
+     `TestWaitForSchedulerResultKeepsTheWrapperStartOverAccounting` in
+     `scheduler_shared_test.go`).
+  2. `add --gpus N` / `change --gpus N|--clear-gpus`:
+     - add `GPUs *int` to `QueuedCommand` and `JobSpec` (not in the
+       fingerprint);
+     - add the manifest field `gpus` (matrix members as with `matrix_tags`
+       if they differ);
+     - add a show line, the Web/JSON field, and the Python client;
+     - pass it as `ROTARI_GPUS` from `run.PrepareJobEnvironments`, like
+       `WatchedDirs` (`internal/run/environment.go`,
+       `cmd/rotari/project_run.go`). List the variable in
+       `cmd/rotari/environment.go`.
+     - Follow the tag plumbing (`grep -rn '\.Tags\b'`). Add a pair sample
+       in `conformance/03-interfaces/pairruns/flag_pair_run_test.go`, and
+       regenerate the schema golden, the Python CLI, and the CLI reference.
+  3. Show the attempt's GPUs (and source) in `show` for a job/attempt.
+  4. The SSH wrapper is separate, so its GPUs stay unknown unless
+     `--gpus` is given; document this.
+  5. A contract row and note, conformance (local run records `gpus` from
+     `CUDA_VISIBLE_DEVICES` and from `--gpus`), and docs.
+  Then stages 3 (`rotari usage`) and 4 (estimates) as planned above.
