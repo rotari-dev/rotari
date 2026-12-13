@@ -136,3 +136,77 @@ func TestAddWarnsAboutUnexpandedVariables(t *testing.T) {
 		t.Fatalf("queue after the warned adds = %s, %v; want all 4 jobs", data, err)
 	}
 }
+
+func TestAddWarnsAboutAForgottenEnvironmentVariable(t *testing.T) {
+	covers(t, "CLI-35")
+	const forgot = `warning: job "e175" does not set STEPS, which the earlier job "e174"`
+	for _, test := range []struct {
+		name       string
+		project    string   // project of the second job; the first is in "first"
+		first      []string // options of the first job
+		second     []string // options of the second job
+		command    []string // command of the second job
+		want       []string // stderr fragments; none means no warning
+		unchanged  bool
+		noneAdded  bool
+		quietCheck bool
+	}{
+		{name: "same project", project: "first", want: []string{forgot, "of the same script train.py set with --env", "--env STEPS=VALUE"}},
+		{name: "another project", project: "second", want: []string{forgot, `in project "first"`}},
+		{name: "values may differ", project: "first", second: []string{"--env", "STEPS=30000"}},
+		{name: "another script", project: "first", command: []string{"python", "eval.py"}},
+		{name: "same script through uv", project: "first", command: []string{"uv", "run", "python", "./train.py"}, want: []string{forgot}},
+		{name: "only the new job sets", project: "first", second: []string{"--env", "MODE=zoo6"}, want: []string{forgot, "Only the new job sets MODE"}},
+		{name: "rotari variables are not compared", project: "first", first: []string{"--env", "ROTARI_X=1"}},
+		{name: "quiet", project: "first", second: []string{"--quiet"}, want: []string{forgot}, quietCheck: true},
+		{name: "preview", project: "first", second: []string{"--dry-run"}, want: []string{forgot}, unchanged: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			e := support.NewEnv(t)
+			first := test.first
+			if first == nil {
+				first = []string{"--env", "STEPS=150000"}
+			}
+			if result := e.MustRotari(append(append([]string{"add", "-p", "first", "--job-name", "e174"}, first...), "--", "python", "train.py")...); result.Stderr != "" {
+				t.Fatalf("first add warned: %s", result)
+			}
+			command := test.command
+			if command == nil {
+				command = []string{"python", "train.py"}
+			}
+			queuePath := filepath.Join(e.Base, "projects", test.project, "queue.json")
+			before, _ := os.ReadFile(queuePath)
+			args := append(append([]string{"add", "-p", test.project, "--job-name", "e175"}, test.second...), "--")
+			result := e.MustRotari(append(args, command...)...)
+			if len(test.want) == 0 && result.Stderr != "" {
+				t.Fatalf("add warned: %s", result)
+			}
+			for _, want := range test.want {
+				if !strings.Contains(result.Stderr, want) {
+					t.Errorf("stderr lacks %q: %s", want, result)
+				}
+			}
+			if test.quietCheck && result.Stdout != "" {
+				t.Errorf("quiet add wrote stdout: %s", result)
+			}
+			after, _ := os.ReadFile(queuePath)
+			if changed := string(after) != string(before); changed == test.unchanged {
+				t.Errorf("queue changed = %v, want %v", changed, !test.unchanged)
+			}
+		})
+	}
+}
+
+func TestChangeWarnsWhenEnvDropsAVariable(t *testing.T) {
+	covers(t, "CLI-35")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "p", "--job-name", "e174", "--env", "STEPS=150000", "--env", "MODE=a", "--", "python", "train.py")
+	result := e.MustRotari("change", "-p", "p", "--job-name", "e174", "--env", "MODE=b")
+	if want := `warning: job "e174" no longer sets STEPS: --env replaces a job's whole environment`; !strings.Contains(result.Stderr, want) {
+		t.Fatalf("stderr lacks %q: %s", want, result)
+	}
+	kept := e.MustRotari("change", "-p", "p", "--job-name", "e174", "--env", "MODE=c")
+	if kept.Stderr != "" {
+		t.Fatalf("change that keeps every variable warned: %s", kept)
+	}
+}

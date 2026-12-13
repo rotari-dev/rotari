@@ -618,6 +618,24 @@ does not promise to detect a lost remote client.
   `model.UnexpandedVariables`, used by `queueops`; covered by
   `TestAddWarnsAboutUnexpandedVariables` in
   [`conformance/03-interfaces/add_warning_test.go`](../conformance/03-interfaces/add_warning_test.go).
+- **CLI-35** A successful `add`, preview included, warns on stderr when an
+  added job does not set a variable that the earlier job of the same script
+  set with `--env`, naming the variables, the earlier job and its project,
+  and the `--env` options to add; the jobs are still added. Values are not
+  compared, nor `ROTARI_*` variables or matrix dimensions. The earlier job is
+  the last job of the same script in the project's queue, or, when it has
+  none, in the other projects of the basedir whose queues changed in the
+  last 30 days, most recently changed first. The script is the command's
+  program, or the script or module an interpreter (`python`, a shell, `uv
+  run`, `env`) is given; for `sh -c SCRIPT`, that of the script's first
+  command. Added jobs lacking the same variables of the same earlier job,
+  such as matrix members, share one warning. A `change --env` that leaves a
+  job without a variable it had warns that `--env` replaces the whole
+  environment. Implemented in
+  [`internal/queueops/env_drift.go`](../internal/queueops/env_drift.go);
+  covered by `TestAddWarnsAboutAForgottenEnvironmentVariable` and
+  `TestChangeWarnsWhenEnvDropsAVariable` in
+  [`conformance/03-interfaces/add_warning_test.go`](../conformance/03-interfaces/add_warning_test.go).
 - **CLI-26** `bug-report` collects evidence for a rotari bug report: the
   build and executable SHA-256 and modification time, the host, the basedir's
   filesystem type and clock offset from the host, registered basedirs and

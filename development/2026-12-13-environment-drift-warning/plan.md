@@ -1,7 +1,8 @@
 # Plan: Catch a Forgotten `--env` When Adding a Job
 
 Created: 2026-12-13 (before implementation)
-Status: Proposed; decisions D1–D4 are open.
+Revised: 2026-12-13 — D1–D4 decided as recommended; see "Implemented".
+Status: Implemented as contract CLI-35; see [work-log.md](work-log.md).
 
 Second of six plans from the 2026-12-13 feedback; the list is in
 [scheduler job names](../2026-12-13-scheduler-job-names/plan.md).
@@ -61,7 +62,7 @@ run of the same job name or script, or a way to declare required variables.
   no code and catches the mistake in any launcher, but only in scripts that
   follow it.
 
-## Decisions (open)
+## Decisions (decided 2026-12-13, as recommended)
 
 - **D1. Which options.** Recommended: A and C. A catches both incidents with
   no setup, and C removes the cause in the user's own scripts. B can follow
@@ -94,6 +95,23 @@ run of the same job name or script, or a way to declare required variables.
   not show the existing two either, record that in `development/ISSUES.md`.
 - New contract row beside CLI-18/CLI-25, conformance test with two projects,
   docs in RUNNING.md, and the guide advice for C.
+
+## Implemented (differences from the decisions above)
+
+- **D3, order.** Jobs carry no time they were added, so "most recently
+  added in the basedir" is approximated: the project's own queue first (its
+  last job of the script), then other projects by queue modification time.
+  A newer job of the script in another project does not override an older
+  one in the same project.
+- **D4, matrix dimensions.** Matrix values are stored as environment
+  variables, but `--matrix` sets them, not `--env`; they are left out on
+  both sides, so a matrix job is not told it "only sets" its dimensions.
+- **Unreadable queues** of other projects produce a warning naming the
+  project; they do not stop the add.
+- **Known limits, documented in docs/EXECUTORS.md:** the check follows the
+  previous job, so after one job leaves a variable out, the next job
+  without it is not warned about; and jobs started through a launcher not
+  in D2's list (`torchrun train.py`) are compared by the launcher's name.
 
 ## Validation
 

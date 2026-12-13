@@ -95,6 +95,8 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	}
 	var changedIDs, lines []string
 	var restored string
+	var envLabels []string
+	envBefore, envAfter := make(map[string][]string), make(map[string][]string)
 	err = project.EditQueueGuarded(paths, editor.Guard, func(queue *model.Queue) error {
 		var err error
 		if restored, err = restoreSnapshot(paths, requestedRunID, queue); err != nil {
@@ -118,8 +120,10 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 		}
 		var groupIDs []string
 		before := make(map[int]model.JobSpec, len(indexes))
+		environmentBefore := make(map[int][]string, len(indexes))
 		for _, jobIndex := range indexes {
 			before[jobIndex] = commandSpec(queue.Commands[jobIndex])
+			environmentBefore[jobIndex] = queue.Commands[jobIndex].Environment
 			if matrix := queue.Commands[jobIndex].Matrix; matrix != nil {
 				groupIDs = append(groupIDs, matrix.GroupID)
 			}
@@ -145,6 +149,15 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 		}
 		changedIDs = changedIDs[:0]
 		lines = lines[:0]
+		envLabels = envLabels[:0]
+		if len(mutation.Environment) > 0 {
+			for _, jobIndex := range indexes {
+				label := jobLabel(queue.Commands[jobIndex])
+				envLabels = append(envLabels, label)
+				envBefore[label] = environmentBefore[jobIndex]
+				envAfter[label] = queue.Commands[jobIndex].Environment
+			}
+		}
 		for _, jobIndex := range indexes {
 			changedIDs = append(changedIDs, queue.Commands[jobIndex].ID)
 			lines = append(lines, fmt.Sprintf("changed queue=%s job=%s%s", projectName, queue.Commands[jobIndex].ID,
@@ -160,6 +173,11 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	}
 	if editor.Warn != nil && len(mutation.Command) > 0 {
 		for _, warning := range unexpandedVariableWarning([]model.QueuedCommand{{Command: mutation.Command}}) {
+			editor.Warn(warning)
+		}
+	}
+	if editor.Warn != nil {
+		for _, warning := range changedEnvWarnings(envBefore, envAfter, envLabels) {
 			editor.Warn(warning)
 		}
 	}

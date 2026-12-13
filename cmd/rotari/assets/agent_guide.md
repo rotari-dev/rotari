@@ -193,6 +193,12 @@ projects and removed basedirs out of the normal registry. Use
   and `--env` reach the job as environment variables: read them in the
   program, or run the command through a shell,
   `add --matrix LR=0.1,0.01 -- sh -c 'python train.py --lr "$LR"'`.
+- A variable that decides what an experiment is, such as a step count, should
+  have no default in the script: read it with `os.environ["STEPS"]` or
+  `: "${STEPS:?}"`, so a job added without its `--env` fails at once instead
+  of running the wrong experiment. `add` also warns when a job does not set a
+  variable the previous job of the same script set with `--env`; treat that
+  warning as a likely mistake.
 
 ## Typical loop
 

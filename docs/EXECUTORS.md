@@ -117,6 +117,22 @@ replaces the job's saved environment; repeat it for multiple variables, or use
 `--clear-env` to remove them. Rotari's own `ROTARI_*` context variables take
 precedence over a same-named user value.
 
+`add` warns when a job does not set a variable that the earlier job of the
+same script set with `--env`, for example a job of `python train.py` without
+`STEPS` after one with `--env STEPS=150000`. It names the variables and the
+earlier job, and still adds the job. The earlier job is the last job of the
+same script in the project, or, when the project has none, in the basedir's
+other projects changed in the last 30 days. Only variable names are
+compared, not values, and not matrix dimensions or `ROTARI_*` variables. The
+script is the program, or what an interpreter such as `python`, `bash`, or
+`uv run` is given, so jobs started through another launcher (`torchrun
+train.py`) are compared by the launcher's name. The check follows the
+previous job, so once a variable has been left out, later jobs without it
+are not warned about. `rotari change --env` warns when it leaves a job
+without a variable it had. To make a missing variable an error, have the
+script refuse to start without it, as in `: "${STEPS:?}"` in a shell script
+or `os.environ["STEPS"]` in Python, rather than give it a default.
+
 `run` and `retry` default to `--env=ALL`, which propagates the caller's
 environment using each executor's native mechanism. Pass `--env=NONE` to
 suppress caller variables while retaining job `--env` values and rotari

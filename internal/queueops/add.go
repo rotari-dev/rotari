@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
@@ -36,6 +37,7 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 		return nil, err
 	}
 	var warnings []string
+	var drift *envDriftCheck
 	err = project.CreateQueueGuarded(paths, editor.Guard, func(queue *model.Queue) error {
 		for index := range commands {
 			if commands[index].Executor != "" && !editor.Executors.Known(commands[index].Executor) {
@@ -73,6 +75,8 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 				return err
 			}
 			warnings = append(warnings, unexpandedVariableWarning(commands)...)
+			drift = newEnvDriftCheck(projectName, commands)
+			drift.findIn(projectName, queue.Commands)
 		}
 		queue.Commands = append(queue.Commands, commands...)
 		return nil
@@ -82,6 +86,11 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 	}
 	if err := editor.registerBaseDir(paths.BaseDir); err != nil {
 		return nil, err
+	}
+	if drift != nil {
+		// Other projects are read after this project's lock is released.
+		warnings = append(warnings, drift.findInOtherProjects(paths.BaseDir, time.Now())...)
+		warnings = append(warnings, drift.warnings()...)
 	}
 	for _, warning := range warnings {
 		editor.Warn(warning)
