@@ -101,3 +101,32 @@ instead.
   the `slurm_options` that reach the submission. `run`/`retry --async --to-project NEW`, found
   failing on `main` during this work and unrelated to smoke runs, is
   recorded in [ISSUES.md](../ISSUES.md).
+
+## 2026-12-14 07:34:29 +09:00 — `4f6a2a26` Include smoke job log paths in MCP
+
+- **Change:** `internal/mcp/smoke.go` now includes each verdict's `logs`
+  in both `rotari_run_summary` and `rotari_wait_run`. The registered state
+  directory is replaced by `BASEDIR`, preserving the path to the attempt's
+  output within it. Evidence redaction and omission of the trial's settings
+  are unchanged. Updated the MCP guide, RUN-29, its status row, and the
+  existing unit and binary conformance tests.
+- **Reason:** the plan promises log paths alongside each job's verdict in
+  MCP, but the initial adapter omitted them even though `smoke.json` held
+  them. Its unit test checked only that paths were hidden, not that log
+  locations were retained.
+- **Plan impact:** completes the planned MCP output without changing trial
+  execution, selection, or the CLI, Python, and Web interfaces.
+- **Validation:** before the fix, the regression tests failed on missing
+  `logs` in the unit test and both MCP tools over stdio; afterwards they
+  passed. The unit test covers combined output, split stdout/stderr, and a
+  job without logs, while checking that the absolute basedir, evidence
+  paths, and trial environment values remain hidden. `go test ./internal/mcp
+  ./conformance ./conformance/03-interfaces ./internal/doclinks` passed.
+  The full `scripts/check.sh` passed, including vet, typecheck, all Go tests,
+  and race tests; in the secondary workspace, `PATH` and `NODE_PATH` used
+  the default checkout's existing `node_modules`. Pre-commit passed on all
+  changed implementation, test, and documentation files after local
+  integration into the default checkout (it cannot run in the secondary
+  workspace without `.git`).
+- **Remaining:** none for the MCP log-path correction. The real Slurm
+  partition trial noted above is still unperformed. Nothing was pushed.
