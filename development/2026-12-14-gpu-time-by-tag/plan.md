@@ -1,7 +1,12 @@
 # Plan: GPU Time by Tag, and Duration Estimates
 
 Created: 2026-12-14 (before implementation)
-Status: Proposed; D1–D7 open.
+Status: In progress; the user accepted the recommendations for D1–D7 on
+2026-12-14. The separate Web usage page remains out of scope.
+Only the tag model and parser have been started; CLI and Web integration,
+GPU recording, usage reporting, estimates, documentation, and conformance
+remain to be implemented. The schema golden must be updated once the public
+shape is complete.
 Revised: 2026-12-14 — D2 after reading how Slurm, Torque, and OpenPBS
 expose GPUs to a job (asked by the user for PBS).
 
@@ -66,6 +71,10 @@ the GPU time is their own estimate. They ask for:
 - **Same script.** `queueops.commandScript` (from the `--env` drift
   warning, CLI-35) names the script a command runs (`python x.py`,
   `bash scripts/run.sh x.py`, `sh -c "..."`). It is unexported.
+- **SSH differs from scheduler wrappers.** `internal/executor/ssh.go`
+  starts a remote wrapper that cannot write the local attempt directory.
+  GPU detection there needs an explicit, reliable way to return evidence;
+  otherwise its count must remain unknown.
 
 ## Proposal
 

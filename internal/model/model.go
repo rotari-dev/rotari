@@ -94,12 +94,13 @@ type QueuedCommand struct {
 	// Artifacts are files or directories the user declared with add
 	// --artifact, recorded as artifact candidates of each attempt. They are
 	// not part of the job's fingerprint.
-	Artifacts []string `json:"artifacts,omitempty"`
-	LogMode   string   `json:"log_mode,omitempty"`
-	OpenMode  string   `json:"open_mode,omitempty"`
-	Name      string   `json:"name,omitempty"`
-	Stage     string   `json:"stage,omitempty"`
-	DependsOn []string `json:"depends_on,omitempty"`
+	Artifacts []string          `json:"artifacts,omitempty"`
+	LogMode   string            `json:"log_mode,omitempty"`
+	OpenMode  string            `json:"open_mode,omitempty"`
+	Name      string            `json:"name,omitempty"`
+	Stage     string            `json:"stage,omitempty"`
+	Tags      map[string]string `json:"tags,omitempty"`
+	DependsOn []string          `json:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that must finish, whatever their
 	// result, before the job starts (Slurm's afterany).
 	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
@@ -597,16 +598,17 @@ type JobSpec struct {
 	ID string `json:"id"`
 	// ProjectName is the project of the run that executes the job, set when
 	// the run prepares it; scheduler array names show it. It is not saved.
-	ProjectName      string   `json:"-"`
-	AttemptID        string   `json:"attempt_id,omitempty"`
-	EnvMode          string   `json:"env_mode,omitempty"`
-	Command          []string `json:"command"`
-	WorkingDirectory string   `json:"working_directory,omitempty"`
-	Executor         string   `json:"executor,omitempty"`
-	ExecutorOptions  []string `json:"executor_options,omitempty"`
-	Name             string   `json:"name,omitempty"`
-	Stage            string   `json:"stage,omitempty"`
-	DependsOn        []string `json:"depends_on,omitempty"`
+	ProjectName      string            `json:"-"`
+	AttemptID        string            `json:"attempt_id,omitempty"`
+	EnvMode          string            `json:"env_mode,omitempty"`
+	Command          []string          `json:"command"`
+	WorkingDirectory string            `json:"working_directory,omitempty"`
+	Executor         string            `json:"executor,omitempty"`
+	ExecutorOptions  []string          `json:"executor_options,omitempty"`
+	Name             string            `json:"name,omitempty"`
+	Stage            string            `json:"stage,omitempty"`
+	Tags             map[string]string `json:"tags,omitempty"`
+	DependsOn        []string          `json:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that must finish, whatever their
 	// result, before the job starts.
 	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
@@ -944,6 +946,7 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 	job := JobSpec{
 		ID: id, Command: queued.Command, WorkingDirectory: queued.WorkingDirectory, Name: name,
 		Executor: queued.Executor, ExecutorOptions: queued.ExecutorOptions, Environment: queued.Environment, Stage: queued.Stage, DependsOn: queued.DependsOn,
+		Tags:              queued.Tags,
 		DependsOnFinished: queued.DependsOnFinished, DependsOnTask: queued.DependsOnTask, DependsOnTaskFinished: queued.DependsOnTaskFinished,
 		Timeout: queued.Timeout, Retry: queued.Retry,
 		RetryDelay: queued.RetryDelay, RetryBackoff: queued.RetryBackoff, RetryMaxDelay: queued.RetryMaxDelay,
