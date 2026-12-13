@@ -167,7 +167,8 @@ total    23    26        3       43h32m    71.7       8 jobs
   `commandScript`, moved out of `queueops` to a shared package.
 - **D7. Scope of this plan.** Recommended: CLI and JSON for all three
   parts; in the Web UI, tags on job rows and in the job detail only. A Web
-  usage page is a later plan if wanted.
+  usage page has its own plan,
+  [Usage in the Web UI](../2026-12-14-usage-web-ui/plan.md).
 
 ## Validation
 
