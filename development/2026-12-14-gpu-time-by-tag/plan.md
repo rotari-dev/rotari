@@ -373,3 +373,60 @@ total    23    26        3       43h32m    71.7       8 jobs
   5. A contract row and note, conformance (local run records `gpus` from
      `CUDA_VISIBLE_DEVICES` and from `--gpus`), and docs.
   Then stages 3 (`rotari usage`) and 4 (estimates) as planned above.
+
+### 2026-12-14 (GPU recording)
+
+- Continued in workspace `gpu-record-bb3a`, on top of the handoff WIP
+  (`4d83ae97`); the handoff workspace was left untouched. Not on `main`;
+  not pushed.
+- At 05:14:23 +0900, `a1fea3b0` kept the wrapper running when a GPU count
+  is malformed: counting uses `expr` rather than shell arithmetic,
+  `LSB_HOSTS` is split without globbing, and a count that is not a plain
+  number of at most six digits is left unknown instead of written into
+  `status.json`.
+- At 06:02:31 +0900, `d94386aa` completed this stage (contract RES-36):
+  - `add --gpus N`, `change --gpus N`, and `change --clear-gpus` (0 to
+    100000; setting and clearing together, or an invalid count, are
+    refused without changing the queue). The count is on `QueuedCommand`
+    and `JobSpec`, outside the fingerprint and outside the matrix base,
+    so a partial matrix edit keeps the group. `copy` keeps it, and
+    `--filter-changed` ignores it.
+  - `run.PrepareJobEnvironments` always sets `ROTARI_GPUS`, empty without a
+    count, over `--env` and the inherited environment. A manual trial and
+    the conformance test both saw an outer `ROTARI_GPUS=9` reach the job
+    before this; reverting the override makes the test fail.
+  - Manifests: `gpus`, and `matrix_gpus` when members differ (the base
+    `gpus` is then left out, since TOML cannot write null); YAML, TOML,
+    and JSON round-trip.
+  - Display: `show JOB` prints `GPUs: N` for a queued job and
+    `GPUs: N (SOURCE)` for an attempt, or the job's count as `option`
+    before the attempt records one; the attempts table has a GPUS column
+    once an attempt recorded a count. `show --json` and `/api/run` give the
+    job's `gpus` and each attempt's `gpus`/`gpus_source`
+    (`jobstatus.AttemptFacts`); the Web run table has an automatic GPUs
+    column. The Python client takes `gpus` from the generated CLI metadata.
+  - The SSH executor's wrapper does not detect GPUs; its running record
+    keeps the `--gpus` count as `option`. Documented in
+    [EXECUTORS.md](../../docs/EXECUTORS.md) and
+    [RUNNING.md](../../docs/RUNNING.md#gpu-counts).
+  - Conformance `TestAttemptsRecordTheirGPUCount` (refusals, queue display,
+    change output, a run with jobs given, detected from
+    `CUDA_VISIBLE_DEVICES`, and unknown under an inherited `ROTARI_GPUS`;
+    `show`, JSON, `/api/run`, `copy`, `--filter-changed`) and
+    `TestMatrixMemberGPUsSurviveManifestRoundTrip`; the add/change flag-pair
+    inventories include `--gpus` and `--clear-gpus`.
+  - Found on the way and recorded in
+    [ISSUES.md](../ISSUES.md): an inherited `ROTARI_WATCHED_DIRS` makes a
+    run without `--watch-dir` record written files (reproduced: a job that
+    wrote into the inherited directory had it listed in `written.txt`).
+- Validation: `scripts/check.sh` passed (vet, Web type check, `go test`,
+  `go test -race`; `PATH` and `NODE_PATH` pointed at the default checkout's
+  `node_modules`, which this workspace lacks), as did the full
+  `go test ./conformance/...`, Python tests (69 passed, 3 skipped), CI's
+  Ruff 0.17.1 check and format with `python/pyproject.toml`, the generated
+  Python CLI, CLI reference, Python API, and README checks, Prettier and
+  `tsc` on the Web assets, and `mkdocs build --strict`.
+- Next: stage 3, `rotari usage` (GPU hours from `gpus` × run time, unknown
+  counts in `GPU UNKNOWN`), then stage 4, duration estimates. A real Slurm
+  or PBS job has not recorded a count yet; the scheduler paths are covered
+  by the wrapper table test and the accounting test only.
