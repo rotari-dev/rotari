@@ -1,0 +1,99 @@
+package mcp
+
+import (
+	"encoding/json"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rotari-dev/rotari/internal/basedirregistry"
+	"github.com/rotari-dev/rotari/internal/server"
+	"github.com/rotari-dev/rotari/internal/smoke"
+	"github.com/rotari-dev/rotari/internal/state"
+)
+
+func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
+	f := newToolFixture(t)
+	var started []server.Request
+	tools := testWriteTools(f, &started)
+	settings := smoke.Settings{Env: []string{"STEPS=2"}}
+	tools.options.SmokeSettings = func(state.ProjectPaths) (smoke.Settings, error) { return settings, nil }
+	tools.options.StartRun = func(_ state.ProjectPaths, request server.Request) (server.Response, error) {
+		started = append(started, request)
+		return server.Response{OK: true, RunID: "20260101-000001-eeeeeeee"}, nil
+	}
+	input := RunInput{BaseDirRef: basedirregistry.Ref(f.firstBaseDir), Project: "exp", Retry: true, Smoke: true, ThenRun: true}
+
+	preview, err := tools.previewRun(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Smoke == nil || preview.Smoke.Project != "exp.smoke" || strings.Join(preview.Smoke.Try, ",") != "tr-2,tr-3" || !preview.Smoke.ThenRun || preview.Project != "exp" {
+		t.Fatalf("smoke preview = %+v, trial %+v", preview, preview.Smoke)
+	}
+	output, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: preview.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output.Project != "exp.smoke" || output.SmokeOf != "exp" || len(started) != 1 {
+		t.Fatalf("smoke start = %+v, requests %d", output, len(started))
+	}
+	if request := started[0]; request.QueueName != "exp.smoke" || request.Smoke == nil || request.Smoke.Project != "exp" || !request.Smoke.ThenRun || strings.Join(request.Smoke.Settings.Env, ",") != "STEPS=2" {
+		t.Fatalf("smoke request = %+v, trial %+v", request, request.Smoke)
+	}
+
+	for _, refused := range []struct {
+		name     string
+		input    RunInput
+		settings func(state.ProjectPaths) (smoke.Settings, error)
+		want     string
+	}{
+		{"then_run alone", RunInput{BaseDirRef: input.BaseDirRef, Project: "exp", Retry: true, ThenRun: true}, tools.options.SmokeSettings, "then_run needs smoke"},
+		{"expect_written", input, func(state.ProjectPaths) (smoke.Settings, error) {
+			return smoke.Settings{ExpectWritten: []string{"results/*.json"}}, nil
+		}, "rotari run --smoke --watch-dir"},
+		{"no settings source", input, nil, "cannot start smoke runs"},
+	} {
+		refusing := tools
+		refusing.options.SmokeSettings = refused.settings
+		if _, err := refusing.previewRun(refused.input); err == nil || !strings.Contains(err.Error(), refused.want) {
+			t.Errorf("%s preview: %v, want %q", refused.name, err, refused.want)
+		}
+		if _, err := refusing.startRun(StartRunInput{RunInput: refused.input, IfRevision: preview.Revision}); err == nil || !strings.Contains(err.Error(), refused.want) {
+			t.Errorf("%s start: %v, want %q", refused.name, err, refused.want)
+		}
+	}
+	if len(started) != 1 {
+		t.Fatalf("refused starts sent %d requests", len(started)-1)
+	}
+}
+
+func TestRunSummaryShowsSmokeVerdictsWithoutPaths(t *testing.T) {
+	f := newToolFixture(t)
+	paths, _ := state.ResolveProjectPaths(f.firstBaseDir, "exp")
+	exit := 1
+	record := smoke.Record{
+		SourceProject: "real", Settings: smoke.Settings{Env: []string{"TOKEN=secret-value"}}, ThenRun: true, Finished: true,
+		Jobs: []smoke.JobVerdict{{
+			ID: "tr-1", Status: "failed", ExitCode: &exit, Logs: []string{"/home/alice/logs/tr-1.out"},
+			Evidence: "cannot open /home/alice/data/shard-1.bin", MissingWritten: []string{"results/*.json"}, WrittenNote: "watching /home/alice/work failed",
+		}},
+	}
+	if err := smoke.WriteRecord(state.NewStore(0o700, 0o600), filepath.Join(paths.RunsDir, f.firstRun), record); err != nil {
+		t.Fatal(err)
+	}
+	output, err := runSummary(f.masterDir, RunSummaryInput{RunID: f.firstRun})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if output.Smoke == nil || output.Smoke.SourceProject != "real" || !output.Smoke.Finished || output.Smoke.Passed || len(output.Smoke.Jobs) != 1 || output.Smoke.Jobs[0].MissingWritten[0] != "results/*.json" {
+		t.Fatalf("smoke = %+v", output.Smoke)
+	}
+	encoded, _ := json.Marshal(output.Smoke)
+	if text := string(encoded); strings.Contains(text, "/home/alice") || strings.Contains(text, "secret-value") || !strings.Contains(text, "[REDACTED_PATH]") {
+		t.Fatalf("smoke output shows paths or settings: %s", text)
+	}
+	if plain, err := runSummary(f.masterDir, RunSummaryInput{RunID: f.secondRun}); err != nil || plain.Smoke != nil {
+		t.Fatalf("a plain run's smoke = %+v, %v", plain.Smoke, err)
+	}
+}

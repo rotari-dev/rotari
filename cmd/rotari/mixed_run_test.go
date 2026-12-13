@@ -369,7 +369,7 @@ func TestCompletionMessageGroupsFailuresByCause(t *testing.T) {
 	if err := writeJSON(filepath.Join(paths.RunsDir, "run-1", "summary.json"), summary); err != nil {
 		t.Fatal(err)
 	}
-	message := formatRunCompletion(paths, "run-1", summary)
+	message := formatRunCompletion(paths, "run-1", summary, nil)
 	for _, want := range []string{"nightly (run-1)", "Summary: jobs 1, succeeded 0, failed 1", "Failures by cause:", "1 error (exit 1): job-1", "Inspect run:", "rotari show"} {
 		if !strings.Contains(message, want) {
 			t.Errorf("completion message missing %q: %s", want, message)

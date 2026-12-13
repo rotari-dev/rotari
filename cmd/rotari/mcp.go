@@ -13,6 +13,7 @@ import (
 	rotarimcp "github.com/rotari-dev/rotari/internal/mcp"
 	"github.com/rotari-dev/rotari/internal/model"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
+	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -41,7 +42,7 @@ func cmdMCP(args []string) int {
 		printErrorf("invalid %s: %v", envActor, err)
 		return 1
 	}
-	options := rotarimcp.Options{NewJobID: makeJobID, StartRun: startRunForMCP, Actor: actor}
+	options := rotarimcp.Options{NewJobID: makeJobID, StartRun: startRunForMCP, Actor: actor, SmokeSettings: smokeSettingsForMCP}
 	if err := mcpStdioError(rotarimcp.NewServer(masterDir, options).Run(context.Background(), &mcpsdk.StdioTransport{})); err != nil {
 		printErrorf("MCP server failed: %v", err)
 		return 1
@@ -70,7 +71,15 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 	if err != nil {
 		return serverinternal.Response{}, err
 	}
-	loaded, err := config.Load(cwd, paths.BaseDir, paths.ProjectName)
+	// A smoke run runs with the configuration of the project it tries.
+	configProject := paths.ProjectName
+	if request.Smoke != nil {
+		configProject = request.Smoke.Project
+		if err := createSmokeProject(paths); err != nil {
+			return serverinternal.Response{}, err
+		}
+	}
+	loaded, err := config.Load(cwd, paths.BaseDir, configProject)
 	if err != nil {
 		return serverinternal.Response{}, err
 	}
@@ -85,4 +94,18 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 	}
 	defer client.Close()
 	return client.Send(request)
+}
+
+// smokeSettingsForMCP returns the [smoke] settings the configuration sets
+// for paths' project, as `rotari run --smoke` reads them without flags.
+func smokeSettingsForMCP(paths state.ProjectPaths) (smoke.Settings, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return smoke.Settings{}, err
+	}
+	loaded, err := config.Load(cwd, paths.BaseDir, paths.ProjectName)
+	if err != nil {
+		return smoke.Settings{}, err
+	}
+	return smoke.ParseConfig(loaded.Values[smoke.ConfigSection])
 }

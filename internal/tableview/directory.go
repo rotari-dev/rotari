@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/pathglob"
 )
 
 // Column types a directory listing's columns carry; a delimited file's
@@ -144,7 +146,7 @@ func OpenDirectory(target Target, listing Listing) (*Table, error) {
 	default:
 		return nil, fmt.Errorf("view must be files or stems")
 	}
-	patterns, err := expandPattern(listing.Pattern)
+	patterns, err := pathglob.Expand(listing.Pattern)
 	if err != nil {
 		return nil, err
 	}
@@ -171,60 +173,6 @@ func OpenDirectory(target Target, listing Listing) (*Table, error) {
 		table.groupStems()
 	}
 	return &Table{source: table, target: target, directory: true}, nil
-}
-
-// expandPattern splits a pattern's {a,b} alternatives into patterns, and
-// checks each.
-func expandPattern(pattern string) ([]string, error) {
-	open := strings.IndexByte(pattern, '{')
-	if open < 0 {
-		for _, part := range strings.Split(pattern, "/") {
-			if _, err := path.Match(part, ""); err != nil || part == "" {
-				return nil, fmt.Errorf("invalid pattern %q", pattern)
-			}
-		}
-		return []string{pattern}, nil
-	}
-	end := strings.IndexByte(pattern[open:], '}')
-	if end < 0 {
-		return nil, fmt.Errorf("invalid pattern %q: unclosed {", pattern)
-	}
-	var patterns []string
-	for _, choice := range strings.Split(pattern[open+1:open+end], ",") {
-		expanded, err := expandPattern(pattern[:open] + choice + pattern[open+end+1:])
-		if err != nil {
-			return nil, err
-		}
-		patterns = append(patterns, expanded...)
-	}
-	return patterns, nil
-}
-
-// matchPath matches a slash-separated path against a pattern whose "**"
-// parts match any number of names.
-func matchPath(pattern, name string) bool {
-	return matchParts(strings.Split(pattern, "/"), strings.Split(name, "/"))
-}
-
-func matchParts(pattern, name []string) bool {
-	for len(pattern) > 0 {
-		if pattern[0] == "**" {
-			for skip := 0; skip <= len(name); skip++ {
-				if matchParts(pattern[1:], name[skip:]) {
-					return true
-				}
-			}
-			return false
-		}
-		if len(name) == 0 {
-			return false
-		}
-		if matched, _ := path.Match(pattern[0], name[0]); !matched {
-			return false
-		}
-		pattern, name = pattern[1:], name[1:]
-	}
-	return len(name) == 0
 }
 
 // listDirectory reads the target and explicitly expanded directories,
@@ -271,7 +219,7 @@ func scanDirectory(root fs.FS, start string, patterns, expanded []string) (*dire
 			if name == start {
 				return nil
 			}
-		} else if !slices.ContainsFunc(patterns, func(pattern string) bool { return matchPath(pattern, inside) }) {
+		} else if !slices.ContainsFunc(patterns, func(pattern string) bool { return pathglob.Match(pattern, inside) }) {
 			return nil
 		}
 		file := listedFile{path: inside, directory: entry.IsDir()}

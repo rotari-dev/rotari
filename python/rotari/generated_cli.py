@@ -3146,6 +3146,51 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DIR",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "instead, try each job the run would execute "
+                    "once, changed as the [smoke] config section "
+                    "says (such as a shorter size and a test "
+                    "partition) and with ROTARI_SMOKE=1, in the "
+                    "project PROJECT.smoke, leaving this "
+                    "project's queue and history unchanged; "
+                    "reports whether each job passed: exited 0 "
+                    "and wrote each expect_written file",
+                    "name": "smoke",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with --smoke, start the real run with the "
+                    "same selection and options once every job "
+                    "passed; when any failed, start nothing and "
+                    "exit non-zero",
+                    "name": "then-run",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with --smoke, set this variable in each job, "
+                    "over its own value and the [smoke] env; may "
+                    "be repeated",
+                    "name": "smoke-env",
+                    "repeated": True,
+                    "value_name": "NAME=VALUE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with --smoke, give each job this executor "
+                    "option instead of its own and the [smoke] "
+                    "executor options; may be repeated",
+                    "name": "smoke-executor-option",
+                    "repeated": True,
+                    "value_name": "OPTION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with --smoke, each job's timeout instead of "
+                    "its own and the [smoke] timeout, such as 5m",
+                    "name": "smoke-timeout",
+                    "value_name": "DURATION",
+                },
+                {
                     "description": "SSH executor concurrency",
                     "environment": "ROTARI_RUN_SSH_CONCURRENCY",
                     "name": "ssh-concurrency",
@@ -3662,6 +3707,51 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "watch-dir",
                     "repeated": True,
                     "value_name": "DIR",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "instead, try each job the run would execute "
+                    "once, changed as the [smoke] config section "
+                    "says (such as a shorter size and a test "
+                    "partition) and with ROTARI_SMOKE=1, in the "
+                    "project PROJECT.smoke, leaving this "
+                    "project's queue and history unchanged; "
+                    "reports whether each job passed: exited 0 "
+                    "and wrote each expect_written file",
+                    "name": "smoke",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with --smoke, start the real run with the "
+                    "same selection and options once every job "
+                    "passed; when any failed, start nothing and "
+                    "exit non-zero",
+                    "name": "then-run",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with --smoke, set this variable in each job, "
+                    "over its own value and the [smoke] env; may "
+                    "be repeated",
+                    "name": "smoke-env",
+                    "repeated": True,
+                    "value_name": "NAME=VALUE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with --smoke, give each job this executor "
+                    "option instead of its own and the [smoke] "
+                    "executor options; may be repeated",
+                    "name": "smoke-executor-option",
+                    "repeated": True,
+                    "value_name": "OPTION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "with --smoke, each job's timeout instead of "
+                    "its own and the [smoke] timeout, such as 5m",
+                    "name": "smoke-timeout",
+                    "value_name": "DURATION",
                 },
                 {
                     "description": "SSH executor concurrency",

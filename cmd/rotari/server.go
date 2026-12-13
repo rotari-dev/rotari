@@ -402,6 +402,23 @@ func supervisorOperations(paths state.ProjectPaths, logger *serverinternal.Logge
 	runner := projectRunner()
 	return supervisor.Operations{
 		BaseDir: paths.BaseDir, Project: paths.ProjectName, Controller: jobController(), Runner: runner,
-		NewRunID: makeRunID, Logf: logger.Writef,
+		NewRunID: makeRunID, Logf: logger.Writef, StartThenRun: startThenRun(paths.BaseDir),
+	}
+}
+
+// startThenRun starts the real run a passed smoke run asks for in its own
+// supervisor, as `rotari run --async` would, and returns its acceptance.
+func startThenRun(baseDir string) func(serverinternal.Request) (serverinternal.Response, error) {
+	return func(request serverinternal.Request) (serverinternal.Response, error) {
+		paths, err := state.ResolveProjectPaths(baseDir, request.QueueName)
+		if err != nil {
+			return serverinternal.Response{}, err
+		}
+		client, err := startSupervisor(paths)
+		if err != nil {
+			return serverinternal.Response{}, err
+		}
+		defer client.Close()
+		return client.Send(request)
 	}
 }

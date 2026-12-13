@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"strconv"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
+	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -73,6 +75,8 @@ type machineRunResult struct {
 	Attempts      []machineAttempt       `json:"attempts"`
 	Warnings      []string               `json:"warnings,omitempty"`
 	Interruption  *model.RunInterruption `json:"interruption,omitempty"`
+	// Smoke is a smoke run's trial and verdicts.
+	Smoke *smoke.Record `json:"smoke,omitempty"`
 }
 
 type machineAttempt struct {
@@ -172,6 +176,9 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 	files, err := state.LoadRunSnapshot(dir)
 	if err != nil {
 		return output, err
+	}
+	if output.Smoke, err = smoke.ReadRecord(dir); err != nil {
+		return output, fmt.Errorf("failed to read the smoke record of run %s: %w", runID, err)
 	}
 	if files.SummaryErr != nil && !errors.Is(files.SummaryErr, os.ErrNotExist) {
 		return output, files.SummaryErr

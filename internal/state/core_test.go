@@ -3,6 +3,7 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -141,6 +142,20 @@ func TestResolveProjectNamePrecedence(t *testing.T) {
 	}
 	if got, err := ResolveProjectName(baseDir, ""); err != nil || got != "only" {
 		t.Fatalf("single project name = %q, %v", got, err)
+	}
+	// A project's smoke runs (rotari run --smoke) do not make it one of
+	// several projects, but a smoke project of another project does.
+	if err := os.MkdirAll(filepath.Join(baseDir, "projects", "only"+SmokeProjectSuffix), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ResolveProjectName(baseDir, ""); err != nil || got != "only" {
+		t.Fatalf("project name beside its smoke project = %q, %v", got, err)
+	}
+	if err := os.MkdirAll(filepath.Join(baseDir, "projects", "other"+SmokeProjectSuffix), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ResolveProjectName(baseDir, ""); err == nil || !strings.Contains(err.Error(), "other.smoke") {
+		t.Fatalf("another project's smoke project: %v, want the multiple-projects error", err)
 	}
 }
 

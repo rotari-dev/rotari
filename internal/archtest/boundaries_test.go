@@ -98,8 +98,14 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:       "internal/tableview",
 		reason:    "tableview reads tables and media under roots its callers supply, knowing nothing of jobs, runs, or HTTP",
-		allowed:   []string{},
+		allowed:   []string{"internal/pathglob"},
 		forbidden: []string{"net/http"},
+	},
+	{
+		pkg:       "internal/pathglob",
+		reason:    "pathglob matches path strings against glob patterns, without file access",
+		allowed:   []string{},
+		forbidden: fileAccess,
 	},
 	{
 		pkg:       "internal/fileops",

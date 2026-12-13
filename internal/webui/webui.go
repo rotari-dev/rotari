@@ -1846,6 +1846,9 @@ func (s site) loadWebRunDetailWithInspection(paths stateinternal.ProjectPaths, r
 		Samples: func(id string) []model.LoadSample {
 			return stateinternal.ReadLoadSamples(loadSamplesPath(paths, id))
 		},
+		Smoke: func(id string) (*webprojection.SmokeRun, error) {
+			return loadWebSmokeRun(filepath.Join(paths.RunsDir, id))
+		},
 	})
 	if err != nil {
 		return webprojection.Run{}, err
@@ -2310,6 +2313,9 @@ func (s site) loadWebQueueState(paths stateinternal.ProjectPaths) (webprojection
 		},
 		Samples: func(runID string) []model.LoadSample {
 			return stateinternal.ReadLoadSamples(loadSamplesPath(paths, runID))
+		},
+		Smoke: func(runID string) (*webprojection.SmokeRun, error) {
+			return loadWebSmokeRun(filepath.Join(paths.RunsDir, runID))
 		},
 	})
 	if err != nil {

@@ -13,6 +13,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/projectrun"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/server"
+	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/workflow"
 	"github.com/rotari-dev/rotari/internal/workflowstate"
@@ -35,6 +36,9 @@ type Options struct {
 	// Actor labels the runs this server starts (ROTARI_ACTOR); empty leaves
 	// them unlabelled.
 	Actor string
+	// SmokeSettings returns the [smoke] settings of paths' project, as its
+	// configuration sets them. Without it, smoke runs cannot be started.
+	SmokeSettings func(paths state.ProjectPaths) (smoke.Settings, error)
 }
 
 type ImportInput struct {
@@ -62,6 +66,8 @@ type RunInput struct {
 	Project    string `json:"project" jsonschema:"project name"`
 	RunID      string `json:"run_id,omitempty" jsonschema:"settled source run ID, or latest; build the new run from it without changing the next queue"`
 	Retry      bool   `json:"retry,omitempty" jsonschema:"run only failed and unfinished jobs and carry other results, as rotari retry does: use a non-empty next queue as-is, or build a run snapshot from the last run when the queue is empty"`
+	Smoke      bool   `json:"smoke,omitempty" jsonschema:"first try the jobs the run would execute, as rotari run --smoke does: copies run in project PROJECT.smoke with the project's [smoke] settings (shorter env values, executor options, timeout) and ROTARI_SMOKE=1, leaving the queue and the project's results untouched"`
+	ThenRun    bool   `json:"then_run,omitempty" jsonschema:"with smoke: once every trial job passed, start the real run in the project, as rotari run --smoke --then-run does"`
 }
 
 type StartRunInput struct {
@@ -89,11 +95,13 @@ type RunPreviewOutput struct {
 	Revision          string       `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
 	// UncommittedFiles is always a list, empty when every file is held.
 	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files" jsonschema:"scripts and Python files the executed jobs run that the commit the run records would not hold: commit them first to record the code the run executes"`
+	Smoke            *SmokePreviewOutput          `json:"smoke,omitempty" jsonschema:"with smoke: the trial that runs first"`
 }
 
 type StartRunOutput struct {
-	Project           string   `json:"project"`
+	Project           string   `json:"project" jsonschema:"project the run runs in: for a smoke run, PROJECT.smoke"`
 	RunID             string   `json:"run_id"`
+	SmokeOf           string   `json:"smoke_of,omitempty" jsonschema:"for a smoke run: the project whose run it tries; rotari_wait_run returns its verdicts as smoke"`
 	SourceRun         string   `json:"source_run,omitempty"`
 	OmittedSourceJobs []string `json:"omitted_source_jobs,omitempty"`
 	InterruptedRuns   []string `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
@@ -198,12 +206,24 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	if err != nil {
 		return RunPreviewOutput{}, err
 	}
+	if input.ThenRun && !input.Smoke {
+		return RunPreviewOutput{}, errors.New("then_run needs smoke")
+	}
 	request := runPlanRequest(input.Retry)
 	if err := configureRunSource(paths, &request, input.RunID); err != nil {
 		return RunPreviewOutput{}, err
 	}
-	planned, revision, err := tools.runner().PreviewRun(paths, nil, request, "")
-	if err != nil {
+	var trial *SmokePreviewOutput
+	var planned projectrun.PlannedRun
+	var revision string
+	if input.Smoke {
+		smokeTrial, _, err := tools.planSmoke(paths, request, "")
+		if err != nil {
+			return RunPreviewOutput{}, err
+		}
+		planned, revision = smokeTrial.Planned, smokeTrial.Revision
+		trial = &SmokePreviewOutput{Project: smoke.ProjectName(paths.ProjectName), Try: smokeTrial.JobIDs(), ThenRun: input.ThenRun}
+	} else if planned, revision, err = tools.runner().PreviewRun(paths, nil, request, ""); err != nil {
 		return RunPreviewOutput{}, err
 	}
 	// rotari_start_run starts the run in this process's working directory.
@@ -214,7 +234,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	output := RunPreviewOutput{
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
-		UncommittedFiles: projectrun.UncommittedCode(planned, cwd),
+		UncommittedFiles: projectrun.UncommittedCode(planned, cwd), Smoke: trial,
 	}
 	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
 		output.Jobs++
@@ -234,9 +254,12 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	if input.IfRevision == "" {
 		return StartRunOutput{}, errors.New("if_revision is required; take it from rotari_preview_run")
 	}
-	_, paths, err := projectPaths(tools.masterDir, input.BaseDirRef, input.Project)
+	baseDir, paths, err := projectPaths(tools.masterDir, input.BaseDirRef, input.Project)
 	if err != nil {
 		return StartRunOutput{}, err
+	}
+	if input.ThenRun && !input.Smoke {
+		return StartRunOutput{}, errors.New("then_run needs smoke")
 	}
 	note := ""
 	if input.Note != "" {
@@ -248,21 +271,33 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	if err := configureRunSource(paths, &request, input.RunID); err != nil {
 		return StartRunOutput{}, err
 	}
-	planned, _, err := tools.runner().PreviewRun(paths, nil, request, input.IfRevision)
-	if err != nil {
+	runPaths := paths
+	var trial *smoke.Request
+	var planned projectrun.PlannedRun
+	if input.Smoke {
+		smokeTrial, settings, err := tools.planSmoke(paths, request, input.IfRevision)
+		if err != nil {
+			return StartRunOutput{}, err
+		}
+		planned = smokeTrial.Planned
+		trial = &smoke.Request{Project: paths.ProjectName, Settings: settings, ThenRun: input.ThenRun}
+		if runPaths, err = state.ResolveProjectPaths(baseDir, smoke.ProjectName(paths.ProjectName)); err != nil {
+			return StartRunOutput{}, err
+		}
+	} else if planned, _, err = tools.runner().PreviewRun(paths, nil, request, input.IfRevision); err != nil {
 		return StartRunOutput{}, err
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return StartRunOutput{}, fmt.Errorf("failed to determine working directory: %w", err)
 	}
-	response, err := tools.options.StartRun(paths, server.Request{
-		Op: server.OpRun, QueueName: paths.ProjectName, LocalConcurrency: 8, BatchMaxActive: 8, Async: true,
+	response, err := tools.options.StartRun(runPaths, server.Request{
+		Op: server.OpRun, QueueName: runPaths.ProjectName, LocalConcurrency: 8, BatchMaxActive: 8, Async: true,
 		RunName: input.RunName, Note: note, EnvMode: model.EnvModeAll, CWD: cwd,
 		StartedBy: &model.StartedBy{Interface: model.StartedByMCP, Actor: tools.options.Actor},
 		Selection: request.Selection, SourceRunID: request.SourceRunID, PartialArray: request.PartialArray, MatchBy: request.MatchBy,
 		SourcePolicy: string(request.SourcePolicy),
-		IfRevision:   input.IfRevision,
+		IfRevision:   input.IfRevision, Smoke: trial,
 	})
 	if err != nil {
 		return StartRunOutput{}, err
@@ -270,8 +305,12 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	if !response.OK {
 		return StartRunOutput{}, errors.New(response.Message)
 	}
+	smokeOf := ""
+	if trial != nil {
+		smokeOf = paths.ProjectName
+	}
 	return StartRunOutput{
-		Project: paths.ProjectName, RunID: response.RunID,
+		Project: runPaths.ProjectName, RunID: response.RunID, SmokeOf: smokeOf,
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs,
 		InterruptedRuns: response.InterruptedRuns,
 		Warnings:        response.Warnings,

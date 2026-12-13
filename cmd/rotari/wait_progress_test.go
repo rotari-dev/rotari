@@ -78,7 +78,7 @@ func TestWaitProgressModes(t *testing.T) {
 				t.Fatalf("exit = %d, stdout = %s, stderr = %s", code, stdout, stderr)
 			}
 			if mode == "finished" {
-				if string(stdout) != formatRunCompletion(paths, "run-1", summary) || stderr != "" {
+				if string(stdout) != formatRunCompletion(paths, "run-1", summary, nil) || stderr != "" {
 					t.Fatalf("finished run replayed progress: %s; %s", stdout, stderr)
 				}
 				return
@@ -327,7 +327,7 @@ func TestWaitProgressReadFailureFallback(t *testing.T) {
 				t.Fatalf("expected one journal warning: %s", stderr.String())
 			}
 			if completed {
-				if result.exitCode != 7 || result.timedOut || string(stdout) != "=== Run attached ===\nPress Ctrl-D to stop waiting; Ctrl-C to cancel the run.\n"+formatRunCompletion(paths, "run-1", summary) {
+				if result.exitCode != 7 || result.timedOut || string(stdout) != "=== Run attached ===\nPress Ctrl-D to stop waiting; Ctrl-C to cancel the run.\n"+formatRunCompletion(paths, "run-1", summary, nil) {
 					t.Fatalf("summary fallback = %+v; %s; %s", result, stdout, stderr.String())
 				}
 			} else {

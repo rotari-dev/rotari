@@ -110,7 +110,7 @@ implementation imports. The staged rollout is tracked in the
   witness verifies `--matrix-exclude` persists its rule and removes the
   requested combination. These focused witnesses supplement the pair loop,
   rather than treating a successful exit as proof that each option took effect.
-- `TestCLIFlagPairPreviews` executes all 2,211 `run` and 2,211 `retry` pairs
+- `TestCLIFlagPairPreviews` executes all 2,926 `run` and 2,926 `retry` pairs
   in both orders through `--dry-run`. Four concurrent cases compare output and
   exit status and verify that fixture state stays unchanged. Standalone
   samples and dedicated async-conflict, run-name, and selection witnesses

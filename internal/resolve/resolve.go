@@ -126,7 +126,7 @@ func activeRunWithJobs(scope Scope, cliProjectName string, jobIDs []string) (Run
 		return Run{}, false, err
 	}
 	projects, err := ExistingProjectNames(baseDir)
-	if err != nil || len(projects) <= 1 {
+	if err != nil || len(state.WithoutSmokeProjects(projects)) <= 1 {
 		return Run{}, false, err
 	}
 	return Run{}, false, fmt.Errorf("no active run in state directory %q holds job %s; pass --project-name or a run ID", baseDir, strings.Join(jobIDs, ", "))
@@ -752,7 +752,9 @@ func jobs(baseDir string, projects []string, selector string, byName, includeQue
 		}
 	}
 	if includeQueue {
-		return highestPriority(targets), nil
+		// A real project's job outranks its smoke project's, whatever
+		// their priorities.
+		return highestPriority(preferRealProjects(targets)), nil
 	}
 	return targets, nil
 }

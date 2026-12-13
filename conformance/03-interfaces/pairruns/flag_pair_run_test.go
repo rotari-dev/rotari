@@ -36,6 +36,7 @@ func pairRunSample(t *testing.T, f pairMutationFixture, flag pairFlag) []string 
 		"filter-finished-after": "2000-01-01T00:00:00Z", "filter-finished-before": "2000-01-01T00:00:00Z",
 		"filter-longer-than": "1h", "filter-shorter-than": "1h", "filter-command": "exit 3",
 		"filter-stage": "training", "filter-not-stage": "setup", "filter-matrix": "train", "filter-not-matrix": "train",
+		"smoke-env": "STEPS=2", "smoke-executor-option": "--debug", "smoke-timeout": "5m",
 	}
 	if flag.Name == "if-revision" {
 		return []string{"--if-revision", f.Revision}
@@ -85,7 +86,7 @@ func assertPairPreviewOutcome(t *testing.T, r support.Result) {
 	for _, message := range []string{
 		"usage: rotari run ", "usage: rotari retry ", "cannot be combined",
 		"cannot be combined with", "job IDs cannot be combined", "--stage, --matrix",
-		"invalid match mode",
+		"invalid match mode", "needs --smoke",
 	} {
 		if usage && strings.Contains(r.Stderr, message) {
 			return

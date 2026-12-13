@@ -198,6 +198,13 @@ never rewrite existing jobs. Pass an option explicitly to `change` to edit it.
 executor options of their own; see
 [Scheduler](EXECUTORS.md#scheduler).
 
+The `[smoke]` section is not a command's defaults: it says what
+`rotari run --smoke` changes in each job it tries, such as a shorter `env`,
+test-partition executor options, and a timeout. Its keys are `env`,
+`executor_options`, `slurm_options` and the other `<executor>_options`,
+`timeout`, `expect_written`, and `per_matrix`; a smoke run refuses any
+other. See [Smoke runs](RUNNING.md#smoke-runs).
+
 ### Project defaults and listings
 
 The location defaults created by `rotari init` select the preferred storage

@@ -127,6 +127,10 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   [sent anywhere](FAQ.md#does-the-web-ui-send-run-details-to-an-ai-service).
   A job's [label](RUNNING.md#array-and-matrix-jobs) appears under its name,
   with a copy button, and each attempt's in the attempt menu.
+  A [smoke run](RUNNING.md#smoke-runs) is labelled **smoke** in its project's
+  run list and on its page, which gives each job's PASS or FAIL with its
+  cause, fix, and missing `expect_written` patterns, and links to the real
+  run `--then-run` started or says why none started.
 - **Several projects and state directories:** switch from the sidebar, or look
   across them with **Activity**, **Recent jobs**, and **History search** (live
   server only). `rotari gc` unregisters a state directory marked **missing**.

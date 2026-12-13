@@ -107,6 +107,7 @@ type RunSummaryOutput struct {
 	State        project.RunPhase       `json:"state" jsonschema:"running, interrupted (its supervisor stopped while it ran), finished, or ended (stopped without a summary); jobs may outlive their supervisor"`
 	Summary      runlineage.RunSummary  `json:"summary"`
 	Interruption *model.RunInterruption `json:"interruption,omitempty"`
+	Smoke        *SmokeOutput           `json:"smoke,omitempty" jsonschema:"for a smoke run: whether each trial job passed, why a failed one failed, and the real run then_run started"`
 }
 
 // runSummary describes one run as `rotari lineage RUN_ID` does: counts and
@@ -142,6 +143,9 @@ func runSummary(masterDir string, input RunSummaryInput) (RunSummaryOutput, erro
 	summary.Run.Sources = sourcesWithoutPaths(summary.Run.Sources)
 	summary.Run.Notes = notesWithoutPaths(summary.Run.Notes)
 	output.Summary = summary
+	if output.Smoke, err = runSmokeOutput(paths, location.RunID); err != nil {
+		return RunSummaryOutput{}, err
+	}
 	return output, nil
 }
 

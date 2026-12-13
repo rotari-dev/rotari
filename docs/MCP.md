@@ -38,7 +38,7 @@ read-only tools are annotated as such.
 | Preview | Write | Input | CLI equivalent |
 | --- | --- | --- | --- |
 | `rotari_preview_import` | `rotari_import` | `basedir_ref`, `project`, `manifest` (text), optional `format` (`yaml`, `json`, or `toml`), `overwrite`, and `detail`; the write also `if_revision` | `rotari import --dry-run` / `--if-revision` |
-| `rotari_preview_run` | `rotari_start_run` | `basedir_ref`, `project`, optional `retry` and source `run_id`; the write also `if_revision` and optional `run_name` and `note` (why the run is made, RUN-16) | `rotari run` or `retry`, with `--dry-run` / `--async --if-revision` |
+| `rotari_preview_run` | `rotari_start_run` | `basedir_ref`, `project`, optional `retry`, source `run_id`, `smoke`, and `then_run`; the write also `if_revision` and optional `run_name` and `note` (why the run is made, RUN-16) | `rotari run` or `retry`, with `--dry-run` / `--async --if-revision`; `rotari run --smoke [--then-run]` |
 
 An import tool returns the plan's summary: each job with its status, an
 array's tasks counted by status, the statuses counted over the plan, the
@@ -70,6 +70,19 @@ With `run_id`, the specified saved run is used regardless of the queue.
 A saved-run source is built directly into the run snapshot
 without changing the next queue. Preview and start report failed or unfinished
 jobs from that settled source left out by a non-empty queue.
+
+With `smoke`, the run first tries the jobs it would execute, as
+`rotari run --smoke` does ([Smoke runs](RUNNING.md#smoke-runs)): copies run in
+project `PROJECT.smoke`, changed as the `[smoke]` config section of the MCP
+server's working directory and the project says, with `ROTARI_SMOKE=1`. The
+preview names the trial's project and jobs as `smoke`; `rotari_start_run`
+returns the smoke run's `run_id` with `project` `PROJECT.smoke` and
+`smoke_of` `PROJECT`. When the smoke run has ended, `rotari_run_summary` and
+`rotari_wait_run` give each job's verdict, cause, and fix as `smoke`. With
+`then_run`, once every job passed, the real run starts in the project; its
+ID is `smoke.then_run_id`, to follow with `rotari_wait_run`. MCP run starts
+do not watch files, so a smoke run whose config sets `expect_written` is
+refused; start it with `rotari run --smoke --watch-dir DIR` instead.
 
 Several runs can execute concurrently in the same project. Starts need no
 permission option and keep fixed membership. `rotari_start_run` reports

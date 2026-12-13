@@ -18,6 +18,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/projectrun"
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/server"
+	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/written"
 )
@@ -38,19 +39,19 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (server.Re
 		if onDone != nil {
 			defer onDone()
 		}
-		if _, err := ops.runWithAttachmentMonitor(started.paths, started.runID, started.options, observer); err != nil {
+		if _, err := ops.runWithAttachmentMonitor(started.runner, started.paths, started.runID, started.options, observer); err != nil {
 			ops.logf("async run %s failed: %v", started.runID, err)
 		}
 	}()
-	message := fmt.Sprintf("=== Run started ===\n  Project: %s\n  Run: %s\n  Directory: %s\n\nWait for it:\n  rotari wait -r %s\n\nCheck status:\n  rotari show -r %s\n\nCancel run:\n  rotari cancel %s\n",
-		request.QueueName, model.RunLabel(started.runID, request.RunName), runDir, started.runID, started.runID, started.runID)
+	message := fmt.Sprintf("=== Run started ===\n  Project: %s\n%s  Run: %s\n  Directory: %s\n\nWait for it:\n  rotari wait -r %s\n\nCheck status:\n  rotari show -r %s\n\nCancel run:\n  rotari cancel %s\n",
+		request.QueueName, smokeStartDetails(started.smoke), model.RunLabel(started.runID, request.RunName), runDir, started.runID, started.runID, started.runID)
 	return server.Response{RunID: started.runID, Message: message, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Warnings: model.DetectSchedulerJob(os.Getenv).Warnings()}, nil
 }
 
 // runWithAttachmentMonitor keeps cancellation-on-disconnect enforceable even
 // when a client is killed without running cleanup. Session locks remain held
 // across suspension; an unverifiable remote session is conservatively live.
-func (ops Operations) runWithAttachmentMonitor(paths state.ProjectPaths, runID string, options projectrun.Options, observer projectrun.Observer) (int, error) {
+func (ops Operations) runWithAttachmentMonitor(runner projectrun.Runner, paths state.ProjectPaths, runID string, options projectrun.Options, observer projectrun.Observer) (int, error) {
 	stop := make(chan struct{})
 	monitorDone := make(chan struct{})
 	go func() {
@@ -95,7 +96,7 @@ func (ops Operations) runWithAttachmentMonitor(paths state.ProjectPaths, runID s
 			}
 		}
 	}()
-	exitCode, err := ops.Runner.Run(paths, options, observer)
+	exitCode, err := runner.Run(paths, options, observer)
 	close(stop)
 	<-monitorDone
 	return exitCode, err
@@ -109,7 +110,7 @@ func (ops Operations) Run(request server.Request, progress func(server.Response)
 		return "", 1, err
 	}
 	paths, runID := started.paths, started.runID
-	exitCode, err := ops.runWithAttachmentMonitor(paths, runID, started.options, ops.progressObserver(request, started, progress))
+	exitCode, err := ops.runWithAttachmentMonitor(started.runner, paths, runID, started.options, ops.progressObserver(request, started, progress))
 	if err != nil {
 		return "", 1, err
 	}
@@ -123,6 +124,8 @@ type startedRun struct {
 	paths   state.ProjectPaths
 	runID   string
 	options projectrun.Options
+	// runner runs it: ops.Runner, or for a smoke run one that judges it.
+	runner projectrun.Runner
 	// submitted and total count the jobs the run executes and the queue's
 	// jobs.
 	submitted, total    int
@@ -135,6 +138,8 @@ type startedRun struct {
 	hintLocation string
 	// A valid job ID may occupy the optional journal's path.
 	progressJobIDCollision bool
+	// smoke is the trial a smoke run tries, nil for any other run.
+	smoke *smokeTrial
 }
 
 // beginRun validates a run request and records the new run with Begin, under
@@ -145,6 +150,9 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		return startedRun{}, err
 	}
 	defer prepared.release()
+	if prepared.smoke != nil {
+		request = smokeRunRequest(request)
+	}
 	request = withPlannedSelection(request, prepared.planned)
 	request.SourceRunID = prepared.sourceRunID
 	runID := ops.NewRunID()
@@ -169,6 +177,16 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 	}
 	options := runRequestOptions(request, runID)
 	options.Executor = prepared.executor
+	runner := ops.Runner
+	if prepared.smoke != nil {
+		// The run is recorded; a record it cannot write leaves it a plain
+		// run whose jobs still run, as the log says.
+		if err := ops.writeSmokeRecord(prepared.paths, runID, prepared.smoke); err != nil {
+			ops.logf("smoke run %s: write its record: %v", runID, err)
+		}
+		options.WrittenIndexDir = smoke.WrittenIndexDir
+		runner = ops.smokeRunner(runner, options, prepared.smoke)
+	}
 	jobs := model.QueueToJobs(prepared.queue.Commands)
 	progressJobIDCollision := false
 	for _, job := range jobs {
@@ -178,13 +196,14 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		}
 	}
 	return startedRun{
-		paths: prepared.paths, runID: runID, options: options,
+		paths: prepared.paths, runID: runID, options: options, runner: runner,
 		submitted: len(prepared.plan.Execute), total: len(jobs),
 		sourceRunID: prepared.sourceRunID, usedQueueWithSource: prepared.usedQueueWithSource,
 		omittedSourceJobs:      prepared.omittedSourceJobs,
 		interruptedRunIDs:      prepared.interruptedRunIDs,
 		hintLocation:           request.HintLocation,
 		progressJobIDCollision: progressJobIDCollision,
+		smoke:                  prepared.smoke,
 	}, nil
 }
 
@@ -204,6 +223,8 @@ type preparedRun struct {
 	sourceRunID string
 	// planned is the request as planned; see projectrun.PlannedRun.Request.
 	planned projectrun.PlanRequest
+	// smoke is the trial a smoke run tries, nil for any other run.
+	smoke   *smokeTrial
 	release func()
 }
 
@@ -221,6 +242,13 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	}
 	if err := jobfilter.ValidateRetryConditions(request.RetryOn, request.NoRetryOn); err != nil {
 		return preparedRun{}, err
+	}
+	var trial *smokeTrial
+	if request.Smoke != nil {
+		var err error
+		if trial, err = ops.planSmoke(request); err != nil {
+			return preparedRun{}, err
+		}
 	}
 	paths, err := state.ResolveProjectPaths(ops.BaseDir, request.QueueName)
 	if err != nil {
@@ -243,24 +271,8 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 		release()
 		return preparedRun{}, err
 	}
-	revision, err := projectrun.CheckRunProjectRevision(paths, request.IfRevision)
+	planned, err := ops.planProjectRun(paths, request, trial)
 	if err != nil {
-		release()
-		return preparedRun{}, err
-	}
-	queue, err := state.LoadQueue(paths.QueueFile)
-	if err != nil {
-		release()
-		return preparedRun{}, err
-	}
-	// Resolve the reference and plan under the state lock, before Begin changes
-	// the project's last run. A planning error must not create an incomplete run.
-	planned, err := ops.Runner.PlanRun(paths, queue, planRequest(request))
-	if err != nil {
-		release()
-		return preparedRun{}, err
-	}
-	if err := projectrun.CheckRunPlanRevision(request.IfRevision, revision, planned); err != nil {
 		release()
 		return preparedRun{}, err
 	}
@@ -285,8 +297,38 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 		paths: paths, queue: queue, plan: plan, executor: resolvedExecutor,
 		snapshotFromSource: planned.SnapshotFromSource, usedQueueWithSource: planned.UsedQueueWithSource,
 		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, release: release,
-		interruptedRunIDs: interrupted,
+		interruptedRunIDs: interrupted, smoke: trial,
 	}, nil
+}
+
+// planProjectRun plans request's run of paths' project, whose state lock the
+// caller holds: a smoke run's trial queue, or else the project's queue at the
+// revision request requires. Planning happens before Begin changes the
+// project's last run, so a planning error creates no incomplete run.
+func (ops Operations) planProjectRun(paths state.ProjectPaths, request server.Request, trial *smokeTrial) (projectrun.PlannedRun, error) {
+	if trial != nil {
+		planned, err := ops.Runner.PlanRun(paths, trial.queue, projectrun.PlanRequest{Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings})
+		// The trial queue is the run's snapshot; the smoke project's own
+		// queue is left alone.
+		planned.SnapshotFromSource = true
+		return planned, err
+	}
+	revision, err := projectrun.CheckRunProjectRevision(paths, request.IfRevision)
+	if err != nil {
+		return projectrun.PlannedRun{}, err
+	}
+	queue, err := state.LoadQueue(paths.QueueFile)
+	if err != nil {
+		return projectrun.PlannedRun{}, err
+	}
+	planned, err := ops.Runner.PlanRun(paths, queue, planRequest(request))
+	if err != nil {
+		return projectrun.PlannedRun{}, err
+	}
+	if err := projectrun.CheckRunPlanRevision(request.IfRevision, revision, planned); err != nil {
+		return projectrun.PlannedRun{}, err
+	}
+	return planned, nil
 }
 
 // withPlannedSelection returns request with the selection its run executes,
@@ -312,12 +354,7 @@ func sourceNotice(started startedRun) string {
 // resolveQueueExecutor returns the run's default executor, requested or the
 // planned snapshot's, and checks that it and every job's executor are known.
 func resolveQueueExecutor(executors executor.Registry, queue model.Queue, requested string) (string, error) {
-	if requested == "" {
-		requested = queue.DefaultExecutor
-		if requested == "" {
-			requested = "local"
-		}
-	}
+	requested = projectrun.DefaultExecutor(queue, requested)
 	if !executors.Known(requested) {
 		return "", fmt.Errorf("unsupported executor: %s", requested)
 	}
@@ -404,7 +441,7 @@ func (ops Operations) progressObserver(request server.Request, started startedRu
 			progress(response)
 		}
 	}
-	emit(server.Response{Progress: true, RunID: started.runID, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Total: started.submitted, Message: fmt.Sprintf("=== Run started ===\n  Project: %s\n  Run ID: %s\n  Submitted: %d\n  Excluded: %d\n  Total: %d", request.QueueName, started.runID, started.submitted, started.total-started.submitted, started.total)})
+	emit(server.Response{Progress: true, RunID: started.runID, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Total: started.submitted, Message: fmt.Sprintf("=== Run started ===\n  Project: %s\n%s  Run ID: %s\n  Submitted: %d\n  Excluded: %d\n  Total: %d", request.QueueName, smokeStartDetails(started.smoke), started.runID, started.submitted, started.total-started.submitted, started.total)})
 	return runObserver(request, started.runID, emit)
 }
 

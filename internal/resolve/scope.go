@@ -59,12 +59,48 @@ func search[T any](scope Scope, find func(baseDir string) ([]T, error)) ([]T, er
 	return found, nil
 }
 
+// projectTarget is what searchProjects finds: a Run, or a Job in one.
+type projectTarget interface{ target() Run }
+
+func (run Run) target() Run { return run }
+
+// preferRealProjects drops the targets in a smoke project P.smoke (rotari
+// run --smoke) when a target is in P of the same state directory. Trial
+// jobs keep their jobs' IDs and names and a smoke run its run's name, so a
+// selector that matches the real project means it, as project inference
+// ignores P.smoke beside P.
+func preferRealProjects[T projectTarget](targets []T) []T {
+	real := make(map[Run]bool, len(targets))
+	for _, found := range targets {
+		real[Run{BaseDir: found.target().BaseDir, ProjectName: found.target().ProjectName}] = true
+	}
+	kept := targets[:0:0]
+	for _, found := range targets {
+		source, smoke := state.SmokeProjectSource(found.target().ProjectName)
+		if smoke && real[Run{BaseDir: found.target().BaseDir, ProjectName: source}] {
+			continue
+		}
+		kept = append(kept, found)
+	}
+	return kept
+}
+
 // searchProjects applies find to the projects scope selects. A project named
 // on the command line is looked for as ProjectBaseDir does, and find gets
 // only it. A project from ROTARI_PROJECT_NAME or a config file is tried
 // first in its state directory; when find has nothing there, or without a
 // project, find gets every project of the state directories search covers.
-func searchProjects[T any](scope Scope, cliProjectName string, find func(baseDir string, projects []string) ([]T, error)) ([]T, error) {
+// What find returns in a smoke project is dropped as preferRealProjects
+// does.
+func searchProjects[T projectTarget](scope Scope, cliProjectName string, find func(baseDir string, projects []string) ([]T, error)) ([]T, error) {
+	found, err := searchAllProjects(scope, cliProjectName, find)
+	if err != nil {
+		return nil, err
+	}
+	return preferRealProjects(found), nil
+}
+
+func searchAllProjects[T any](scope Scope, cliProjectName string, find func(baseDir string, projects []string) ([]T, error)) ([]T, error) {
 	if scope.Pinned {
 		baseDir, _, err := state.ResolveBaseDir(scope.BaseDir)
 		if err != nil {

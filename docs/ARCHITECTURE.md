@@ -292,7 +292,9 @@ flowchart TB
   supervisor["supervisor<br/>server request work"]
   webui["webui<br/>Web handlers and assets"]
   launcher["launcher<br/>launched commands<br/>(imports nothing from rotari)"]
-  tableview["tableview<br/>Table viewer reads<br/>(imports nothing from rotari)"]
+  tableview["tableview<br/>Table viewer reads<br/>(imports only pathglob)"]
+  smoke["smoke<br/>smoke-run trials and verdicts"]
+  pathglob["pathglob<br/>path glob matching<br/>(imports nothing from rotari)"]
   subgraph l2["orchestration and projections"]
     server
     run
@@ -364,6 +366,12 @@ flowchart TB
   webui --> report
   webui --> joblist
   webui --> tableview
+  tableview --> pathglob
+  supervisor --> smoke
+  mcpadapter --> smoke
+  webui --> smoke
+  smoke --> projectrun
+  smoke --> pathglob
   config --> state
   resolve --> project
   resolve --> runregistry
@@ -440,8 +448,10 @@ are checked against this graph by
 | [internal/run](../internal/run/) | Run rules without file access: which jobs execute or are carried forward, the error for a selection that matches none, dependency unblocking, retries, per-executor lanes and concurrency, the summary contents. | `rerun.go` (`PlanRerun`), `no_match.go` (`NoMatchingJobsError`), `engine.go` (`ExecuteJobs`), `dispatch.go` (`Dispatcher`) |
 | [internal/jobstatus](../internal/jobstatus/) | Read side: turns attempt files and the run's recorded results (the summary, or before it the carried results a run records at start) into one displayed result and timestamps, and reads the hosts, times, and log that job filters judge, and the artifact candidates an attempt recorded, following carried jobs to their attempt. Shared by CLI and Web. | `job.go` (`RecordedResults`), `attempt.go`, `times.go`, `facts.go`, `artifacts.go` |
 | [internal/written](../internal/written/) | The files each attempt wrote in its run's watched directories (`run --watch-dir`): reads an attempt's `written.txt`, keeps the basedir's index of the last 30 days under `written/`, and finds the other jobs' attempts that wrote the same files, as overwrites or as written while both ran. The coordinator records each job's final attempt (`projectrun/written.go`); `jobstatus` lists the files for `show --artifacts` and the Web UI. | `written.go` (`Record`, `Overlaps`, `ReadListing`), `text.go` (`Describe`) |
+| [internal/smoke](../internal/smoke/) | Smoke runs (`run --smoke`): the `[smoke]` settings and their flag overrides, the trial queue copied from a planned run of the real project (`Plan`, `BuildQueue`), and each trial job's verdict, kept in the run's `smoke.json` (`Evaluate`, `Record`). The supervisor runs and judges the trial; the CLI, MCP, and Web UI read the record. | `settings.go`, `queue.go`, `record.go` |
+| [internal/pathglob](../internal/pathglob/) | Matches slash-separated paths against glob patterns with `**` and `{a,b}`, for table views of directories and smoke runs' `expect_written`. | `pathglob.go` (`Expand`, `Match`) |
 | [internal/runview](../internal/runview/) | Read-side loading of a persisted run snapshot and resolution of each job's displayed status, a project's runs in start order, the run lifecycle and initiating-client connection projection, the one-run summary, and the failures with no retry left that `wait --until-failure` stops on. Shared by run comparison, history views, CLI status displays, the Web run lineage summary, and the MCP tools. | `run.go` (`LoadRun`, `LineageStatus`), `client.go` (`ClientStatus`, `RunLifecycleLabel`), `order.go` (`RunsByStart`, `Summary`, `FinalFailureGroups`) |
-| [internal/supervisor](../internal/supervisor/) | The work behind supervisor requests: sync and async runs, including preflight selection planning. Implements `server.Operations` and returns plain-text messages; the completion message the client prints is built in `cmd/rotari` from the run's files. | `run.go` (`Operations.Run`, `StartRun`) |
+| [internal/supervisor](../internal/supervisor/) | The work behind supervisor requests: sync and async runs, including preflight selection planning, and smoke runs' trial planning, judging, and `--then-run` start (`smoke.go`). Implements `server.Operations` and returns plain-text messages; the completion message the client prints is built in `cmd/rotari` from the run's files. | `run.go` (`Operations.Run`, `StartRun`) |
 | [internal/server](../internal/server/) | Supervisor startup transport: request/acceptance types, inherited startup pipes, the lease and liveness check, and idle shutdown. The pipe is closed after run acceptance; ongoing progress and attachment are file-backed. Work is delegated to an `Operations` interface. | `protocol.go`, `serve.go`, `client.go`, `lease.go` |
 | [internal/jobcontrol](../internal/jobcontrol/) | Cancel, suspend, resume of running jobs through executors. | `jobcontrol.go` |
 | [internal/webui](../internal/webui/) | The Web UI: HTTP handlers and JSON API, static export, embedded assets, the auth wrapper and its narrow authentication-event interface, the launch API, its Host/Origin guard, the `/_launch/` service proxy, and the Table viewer's page and API (`/tableview/`, `TableViewHandler` for `rotari tableview`, and `GenerateStaticTableView` for its static snapshot). CLI metadata, environment definitions, the config template, and the launcher manager come in through `Options`. | `webui.go` (`handler`), `auth.go` (`WithAuthToken`), `options.go`, `artifacts.go`, `artifact_files.go`, `launches.go`, `launch_guard.go`, `launch_proxy.go`, `table_view.go`, `table_view_static.go`, `table_view_shell.go` (a terminal shell's directory, or a path from the Explorer, in the Table viewer), `terminal.go` and `terminal_files.go` (the terminal's routes and the Explorer's listing), `assets/` |
@@ -656,6 +666,25 @@ Finish, in `Runner.Finish`:
    directory's notification record and, when configured, sent to the
    Webhook.
 3. Remove the run lock.
+
+A smoke run (`run --smoke`, MCP `smoke`) is a run of project `P.smoke`
+whose `server.Request.Smoke` (`smoke.Request`: the source project, the
+`[smoke]` settings with the flags applied, and `ThenRun`) names `P`. The
+client creates `P.smoke` and starts its supervisor. There, `prepareRun`
+calls `planSmoke` ([internal/supervisor/smoke.go](../internal/supervisor/smoke.go)),
+which plans `P`'s run under `P`'s state lock with `smoke.Plan` and copies
+the jobs it would execute with `smoke.BuildQueue`; `planProjectRun` then
+takes that trial queue, under `P.smoke`'s lock, as the run's snapshot, so
+neither project's queue is consumed and the two locks are never nested.
+`writeSmokeRecord` writes the run's `smoke.json`, and the run's `--watch-dir`
+listings go to the separate `written/smoke` index. The runner's
+`ExecutionEnded` hook calls `judgeSmoke` before `Finish`: `smoke.Evaluate`
+judges each job and, when all passed and `ThenRun` is set, `startThenRun`
+asks `Operations.StartThenRun` (built in
+[server.go](../cmd/rotari/server.go)) to start `P`'s real run in its own
+supervisor, pinned to the planned revision. The client prints the verdicts
+(`formatSmokeResult` in [smoke.go](../cmd/rotari/smoke.go)) and follows the
+real run with `followThenRun`.
 
 ### `rotari show` and the Web UI
 

@@ -35,7 +35,10 @@ type Options struct {
 	// directory, whose files an attempt changed are listed in the attempt's
 	// executor.WrittenFileName.
 	WatchDirs []string
-	Settings  executor.RunSettingsMap
+	// WrittenIndexDir is the basedir directory whose index compares the
+	// files attempts wrote; empty means state.WrittenIndexDirName.
+	WrittenIndexDir string
+	Settings        executor.RunSettingsMap
 	// Selection, JobIDs, Scope, Filter, SourceRunID, and PartialArray choose
 	// which jobs execute and which carry a result forward; see run.PlanRerun.
 	Selection    string
@@ -115,13 +118,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	if err := model.ValidateQueueDependencies(queue.Commands); err != nil {
 		return 1, fmt.Errorf("invalid dependencies: %w", err)
 	}
-	defaultExecutor := options.Executor
-	if defaultExecutor == "" {
-		defaultExecutor = queue.DefaultExecutor
-	}
-	if defaultExecutor == "" {
-		defaultExecutor = "local"
-	}
+	defaultExecutor := DefaultExecutor(queue, options.Executor)
 	for index := range jobs {
 		if jobs[index].Executor == "" {
 			jobs[index].Executor = defaultExecutor
@@ -134,7 +131,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	runner.PrepareJobEnvironments(paths, options, jobs)
 	var writtenFiles *writtenRecorder
 	if len(options.WatchDirs) > 0 {
-		writtenFiles, err = newWrittenRecorder(paths, runID, queue, runner.Store)
+		writtenFiles, err = newWrittenRecorder(paths, runID, queue, runner.Store, options.WrittenIndexDir)
 		if err != nil {
 			return 1, fmt.Errorf("prepare the written-files record: %w", err)
 		}

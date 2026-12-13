@@ -102,6 +102,11 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `match_by` | `str` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `watch_dir` | `Sequence[str]` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
+| `smoke` | `bool` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a test partition) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
+| `then_run` | `bool` | with --smoke, start the real run with the same selection and options once every job passed; when any failed, start nothing and exit non-zero |
+| `smoke_env` | `Sequence[str]` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |
+| `smoke_executor_option` | `Sequence[str]` | with --smoke, give each job this executor option instead of its own and the [smoke] executor options; may be repeated |
+| `smoke_timeout` | `str` | with --smoke, each job's timeout instead of its own and the [smoke] timeout, such as 5m |
 | `ssh_concurrency` | `str` | SSH executor concurrency |
 | `ssh_options` | `Sequence[str]` | SSH executor dispatch options; may be repeated |
 | `slurm_concurrency` | `str` | Slurm executor concurrency |
@@ -183,6 +188,11 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `match_by` | `str` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `watch_dir` | `Sequence[str]` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
+| `smoke` | `bool` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a test partition) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
+| `then_run` | `bool` | with --smoke, start the real run with the same selection and options once every job passed; when any failed, start nothing and exit non-zero |
+| `smoke_env` | `Sequence[str]` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |
+| `smoke_executor_option` | `Sequence[str]` | with --smoke, give each job this executor option instead of its own and the [smoke] executor options; may be repeated |
+| `smoke_timeout` | `str` | with --smoke, each job's timeout instead of its own and the [smoke] timeout, such as 5m |
 | `ssh_concurrency` | `str` | SSH executor concurrency |
 | `ssh_options` | `Sequence[str]` | SSH executor dispatch options; may be repeated |
 | `slurm_concurrency` | `str` | Slurm executor concurrency |

@@ -54,7 +54,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_run_summary",
-		Description: "Summarize one run: job counts, and failed and blocked jobs grouped by cause, each with up to 10 of its jobs (all_jobs lists all), exit codes, an example evidence line, the attempt to inspect, and a suggested fix.",
+		Description: "Summarize one run: job counts, and failed and blocked jobs grouped by cause, each with up to 10 of its jobs (all_jobs lists all), exit codes, an example evidence line, the attempt to inspect, and a suggested fix. For a smoke run, smoke holds each trial job's verdict and the real run it started.",
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
 	}, func(_ context.Context, input RunSummaryInput) (RunSummaryOutput, error) {
 		output, err := runSummary(masterDir, input)
@@ -120,7 +120,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_preview_run",
-		Description: "Preview a run of a project, as rotari run --dry-run (or with retry, rotari retry --dry-run) does: the jobs it would execute, the results it would carry, the saved source run, any failed or unfinished jobs in that run omitted by a non-empty queue, the project revision, and the scripts and Python files the executed jobs run that the commit the run records would not hold (uncommitted_files; commit them first). A saved-run source is built into the run snapshot without changing the next queue. Changes nothing in rotari; checking a jj repository snapshots its working copy, as any jj command does.",
+		Description: "Preview a run of a project, as rotari run --dry-run (or with retry, rotari retry --dry-run) does: the jobs it would execute, the results it would carry, the saved source run, any failed or unfinished jobs in that run omitted by a non-empty queue, the project revision, and the scripts and Python files the executed jobs run that the commit the run records would not hold (uncommitted_files; commit them first). A saved-run source is built into the run snapshot without changing the next queue. With smoke, it also returns the trial that would run first. Changes nothing in rotari; checking a jj repository snapshots its working copy, as any jj command does.",
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
 	}, func(_ context.Context, input RunInput) (RunPreviewOutput, error) {
 		output, err := writes.previewRun(input)
@@ -128,7 +128,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_start_run",
-		Description: "Start a run of a project in the background, as rotari run --async (or with retry, rotari retry --async) does, only if the project is still at the revision rotari_preview_run returned. A saved-run source leaves the next queue untouched. Returns the run ID and the source jobs omitted by a non-empty queue; follow the run with rotari_wait_run.",
+		Description: "Start a run of a project in the background, as rotari run --async (or with retry, rotari retry --async) does, only if the project is still at the revision rotari_preview_run returned. A saved-run source leaves the next queue untouched. With smoke, it starts the trial instead, as rotari run --smoke --async does, in project PROJECT.smoke; with then_run, the trial starts the real run once every job passed. Returns the run ID and the source jobs omitted by a non-empty queue; follow the run with rotari_wait_run, whose smoke field holds a smoke run's verdicts and the real run it started.",
 		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
 	}, func(_ context.Context, input StartRunInput) (StartRunOutput, error) {
 		output, err := writes.startRun(input)

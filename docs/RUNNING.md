@@ -466,6 +466,97 @@ the files under "Written by this attempt", marking with `!` those another job
 wrote, and `show --json`, the Web UI, and the `job.finished` notification
 carry them as `written_overlaps` in the job's result.
 
+## Smoke runs
+
+A long run that fails after hours on a typo, a missing file, or a wrong
+partition wastes the queue time. `run --smoke` first tries each job the run
+would execute once, shortened and on a test target, and reports whether each
+passed:
+
+```sh
+rotari run -p sweep --smoke
+rotari run -p sweep --smoke --then-run   # then the real run, if all passed
+```
+
+Selection works as for the run itself, so `rotari retry --smoke` tries the
+failed and unfinished jobs a retry would execute, and with `--then-run`
+starts that retry.
+
+What a trial changes is written once in the `[smoke]` config section, for
+example in the workspace's `.rotari.toml`:
+
+```toml
+[smoke]
+env = { STEPS = "20" }                 # over each job's own value
+slurm_options = ["--partition=test", "--time=00:05:00"]
+timeout = "5m"
+expect_written = ["results/**/summary*.json"]  # needs --watch-dir results
+per_matrix = "first"                   # one member of each matrix or array
+```
+
+- `env` sets each variable over the job's own value, so a script that takes
+  its size from `STEPS` runs 20 steps. Every trial job also gets
+  `ROTARI_SMOKE=1`, so a script can tell it is a trial.
+- `slurm_options` (or `pbs_options`, `lsf_options`, `sge_options`,
+  `ssh_options`) replaces the executor options of that executor's jobs, even
+  options a job was added with; `executor_options` covers executors without
+  their own key.
+- `timeout` replaces each job's timeout.
+- `expect_written` needs `--watch-dir` (see
+  [Files two jobs both wrote](#files-two-jobs-both-wrote)): a job passes
+  only when it wrote a file matching each pattern, relative to its working
+  directory or absolute. `**` matches any number of directories and `{a,b}`
+  alternatives.
+- `per_matrix = "first"` tries only the first member of each matrix and the
+  first task of each array, which differ only in their values; the default,
+  `all`, tries every one.
+
+For one run, `--smoke-env NAME=VALUE` (repeated) sets a variable over the
+config's `env`, and `--smoke-executor-option` and `--smoke-timeout` replace
+the config's executor options and timeout. Trial jobs are not retried; one
+passes when it exits 0 within the timeout and wrote each expected file. The
+summary gives each job's result, log, and, for a failure, why it failed and
+what to change:
+
+```text
+=== Smoke run failed ===
+  Smoke run of: sweep
+  PASS 3f2a91c07 (train) success, exit 0
+    log: /work/.rotari/projects/sweep.smoke/runs/.../output
+  FAIL 8b51e0d42 (eval) success, exit 0
+    log: /work/.rotari/projects/sweep.smoke/runs/.../output
+    wrote nothing matching: results/**/summary*.json
+  Real run: not started, as not every job passed
+```
+
+A smoke run fails, exiting 1, unless every job passed. With `--then-run`, it
+then starts the real run in the project, with the same selection, options,
+and run name, follows it, and exits with its code. With `--json`, it prints
+the smoke run's object, with the verdicts as `smoke`, then the real run's.
+`--dry-run` shows which jobs the trial would run. Use `--async` to return
+once the smoke run started; `rotari wait` on it reports the verdicts and the
+real run it started.
+
+The trial runs in its own project, `sweep.smoke`, created as needed. It
+copies the jobs; the project's queue, jobs, and runs are not changed, so a
+later `run --failed` or `retry` does not see the trial's failures, and its
+written files are compared only with other trials'. The copies keep their
+job IDs and names, and a command given a job ID, job name, or run name
+without `-p` means the real project's; pass `-p sweep.smoke` or the smoke
+run's ID to look at the trial. If the project changes while the trial runs,
+such as by `add`, the real run is not started, as it would no longer run
+what was tried.
+
+Through MCP, `rotari_preview_run` and `rotari_start_run` take `smoke` and
+`then_run`, read `[smoke]` from the MCP server's working directory and the
+project, and refuse `expect_written`, as MCP run starts do not watch files.
+The Web UI labels a smoke run and shows the verdicts on its page.
+
+Two jobs that run at the same time in the same watched directory each list
+the other's files, so with `expect_written` one job can pass on a file
+another wrote. Give such jobs their own working directories or patterns
+that name their own files.
+
 ## Supervisor failure
 
 The supervisor is not restarted after a crash. Inspect the run and preview

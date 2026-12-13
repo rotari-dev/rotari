@@ -91,11 +91,11 @@ func ReadListing(path string) (paths []string, limitReached, ok bool, err error)
 	return paths, limitReached, true, nil
 }
 
-// Record adds attempt to baseDir's index and returns the other jobs'
-// attempts in it that wrote any of attempt's paths. Entries older than
-// Retention at now are dropped.
-func Record(baseDir string, attempt Attempt, now time.Time) ([]model.WrittenOverlap, error) {
-	dir := filepath.Join(baseDir, state.WrittenIndexDirName)
+// Record adds attempt to the index in dir, normally the basedir's
+// state.WrittenIndexDirName, and returns the other jobs' attempts in it that
+// wrote any of attempt's paths. Entries older than Retention at now are
+// dropped.
+func Record(dir string, attempt Attempt, now time.Time) ([]model.WrittenOverlap, error) {
 	if err := os.MkdirAll(dir, state.DirectoryMode()); err != nil {
 		return nil, err
 	}

@@ -22,6 +22,18 @@ func (runner Runner) LoadQueue(paths state.ProjectPaths, requestedExecutor strin
 	return queue, nil
 }
 
+// DefaultExecutor returns the executor of a run of queue for jobs without
+// their own: requested, else the queue's default, else local.
+func DefaultExecutor(queue model.Queue, requested string) string {
+	if requested != "" {
+		return requested
+	}
+	if queue.DefaultExecutor != "" {
+		return queue.DefaultExecutor
+	}
+	return "local"
+}
+
 // ValidateQueue checks that queue can run: its jobs and dependencies are
 // valid, every job's executor is known, and each job's executor options,
 // after run-level defaults are applied, suit its executor.
@@ -32,13 +44,7 @@ func (runner Runner) ValidateQueue(queue model.Queue, requestedExecutor string, 
 	if err := model.ValidateQueueDependencies(queue.Commands); err != nil {
 		return fmt.Errorf("invalid dependencies: %w", err)
 	}
-	defaultExecutor := requestedExecutor
-	if defaultExecutor == "" {
-		defaultExecutor = queue.DefaultExecutor
-	}
-	if defaultExecutor == "" {
-		defaultExecutor = "local"
-	}
+	defaultExecutor := DefaultExecutor(queue, requestedExecutor)
 	if !runner.Executors.Known(defaultExecutor) {
 		return fmt.Errorf("unsupported executor: %s", defaultExecutor)
 	}

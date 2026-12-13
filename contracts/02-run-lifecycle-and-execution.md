@@ -340,6 +340,99 @@
   `TestSchedulerAllocationWarnsBeforeRun`,
   `TestSchedulerAllocationWarnsBeforeWebStartup`, and
   `TestMCPWarnsAndExplainsCoordinatorInterruption`.
+- **RUN-27** `run --smoke` (MCP `rotari_preview_run` and `rotari_start_run`
+  with `smoke`) does not run project `P`'s jobs; it tries them. It plans
+  `P`'s run as `run` would, with the same selection, filters, and options
+  (so `retry --smoke` tries the failed and unfinished jobs a retry would
+  execute), and runs a copy of each job that run would execute, once, in
+  project `P.smoke` of the same basedir, created as needed. The copies keep their
+  job IDs and names; a job they depend on that the run carries or leaves
+  out counts as it would in the real run. `P`'s queue, definitions, and
+  runs are not changed, so `P`'s results, `--failed`/`--unfinished` reruns,
+  `--match-by`, and lineage never see the trial. The trial's `--watch-dir`
+  listings go to their own index (`written/smoke/index.jsonl`), so trials
+  are compared only with trials and real runs only with real runs (RUN-25).
+  Because the copies share IDs and names, a lookup without a project
+  (`--project-name`, `ROTARI_PROJECT_NAME`, or config) prefers the real
+  project: project inference ignores `P.smoke` beside `P` (RES-2), and a
+  job ID, job name, or run name that matches in both `P` and `P.smoke` of
+  one basedir means `P`'s, in every command and in `cancel`, `suspend`, and
+  `resume`'s search of active runs. `-p P.smoke`, a run ID, or an attempt ID
+  reaches the trial. `--smoke` cannot be combined with `--to-project`;
+  `--dry-run` reports the plan with the trial it would run first (JSON
+  `smoke`: `project`, `settings`, `then_run`, `try`). Implemented by
+  [`internal/smoke`](../internal/smoke/settings.go) (`Plan`, `BuildQueue`)
+  and the supervisor's
+  [`planSmoke`](../internal/supervisor/smoke.go); the lookup preference by
+  `resolve.preferRealProjects` in
+  [`internal/resolve/scope.go`](../internal/resolve/scope.go). Covered by
+  `TestSmokeRunTriesJobsInItsOwnProject` and
+  `TestSmokeRunChecksWrittenFilesBeforeTheRealRun` in
+  [`conformance/02-lifecycle/smoke_test.go`](../conformance/02-lifecycle/smoke_test.go).
+- **RUN-28** What a trial changes comes from the `[smoke]` config section
+  (loaded as RES-23 describes; for MCP, from the MCP server's working
+  directory and the project's basedir and project). `env` (a table of `NAME = VALUE`) sets each
+  variable over the job's own value; `<executor>_options` (such as
+  `slurm_options`) replaces the executor options of that executor's jobs,
+  and `executor_options` those of jobs whose executor has none listed;
+  `timeout` replaces each job's timeout. Every copy also gets
+  `ROTARI_SMOKE=1`, which `env` cannot set, and no retries or retry
+  conditions. `per_matrix = "first"` tries only the first executed member
+  of each matrix and task of each array; `"all"`, the default, tries every
+  one. `run --smoke-env NAME=VALUE` (repeated) merges by name over the
+  config's `env`; `--smoke-executor-option` (repeated) replaces every
+  config executor option for every executor; `--smoke-timeout` replaces
+  `timeout`. An unknown key, an invalid value, a variable that is a
+  dimension of a tried matrix, and any `--smoke-*` or `--then-run` flag
+  without `--smoke` are refused before anything runs. The real job's
+  definition and fingerprint are unchanged. Implemented by
+  `smoke.ParseConfig`, `Settings.Apply`, and `BuildQueue` in
+  [`internal/smoke`](../internal/smoke/queue.go); covered by
+  `TestSmokeRunTriesJobsInItsOwnProject` and, through MCP,
+  `TestMCPSmokeRunTriesJobsThenStartsTheRealRun` in
+  [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
+- **RUN-29** When a smoke run's jobs have ended, each is judged and the
+  verdicts are kept in the run's `smoke.json`. A job passes when it
+  succeeded (so within its smoke timeout) and, when `expect_written` lists
+  patterns, its final attempt's `--watch-dir` listing (RUN-25) holds a file
+  matching each one. A pattern is relative to the job's working directory,
+  or absolute when it starts with `/`; `*` and `?` match within a name,
+  `**` any number of names, and `{a,b}` alternatives. `expect_written`
+  without `--watch-dir` is refused, and MCP, whose run starts do not watch,
+  refuses it. A listing that is missing, unreadable, or cut at its limit is
+  noted with the verdict. The completion output prints `=== Smoke run
+  passed ===` or `failed`, and for each job `PASS` or `FAIL`, its status and
+  exit code, its log, and for a failure the cause, an evidence line, a fix
+  (for a smoke timeout, naming `--smoke-timeout`), and the patterns nothing
+  matched. `run --json`, `wait --json`, `lineage --json` of the run, and
+  `status` carry the record as `smoke`; MCP `rotari_run_summary` and
+  `rotari_wait_run` carry it as `smoke` without logs and with paths
+  redacted; the Web API run carries it as `smoke`, and the Web run page
+  labels the run "smoke" and shows the verdicts. A smoke run with a job
+  that did not pass, that ended before its jobs were judged, or whose real
+  run `--then-run` could not start, fails: `run` and `wait` exit 1 even
+  when every job succeeded. Implemented by
+  `smoke.Evaluate` in [`internal/smoke/record.go`](../internal/smoke/record.go)
+  and `judgeSmoke` in
+  [`internal/supervisor/smoke.go`](../internal/supervisor/smoke.go);
+  covered by `TestSmokeRunTriesJobsInItsOwnProject`,
+  `TestSmokeRunChecksWrittenFilesBeforeTheRealRun`, and
+  `TestMCPSmokeRunTriesJobsThenStartsTheRealRun`.
+- **RUN-30** With `--then-run` (MCP `then_run`, which needs `smoke`), the
+  smoke run's supervisor starts the real run in `P` once every trial job
+  passed: the same selection and options, the same run name, and `P`
+  unchanged since the trial was planned, or the real run is refused and the
+  record says why (`then_run_error`). When a job failed, it starts nothing.
+  The record names the real run as `then_run_id`. A synchronous `run`
+  follows the real run as `wait` does and exits with its code; with
+  `--json` it prints two lines: the smoke run's object, then the real
+  run's. With `--async`, or after a detach, the CLI does not follow it;
+  `wait` on the smoke run names the real run and how to wait for it.
+  Implemented by `startThenRun` in
+  [`internal/supervisor/smoke.go`](../internal/supervisor/smoke.go) and
+  `followThenRun` in [`cmd/rotari/run_command.go`](../cmd/rotari/run_command.go);
+  covered by `TestSmokeRunChecksWrittenFilesBeforeTheRealRun` and
+  `TestMCPSmokeRunTriesJobsThenStartsTheRealRun`.
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a

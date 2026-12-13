@@ -29,6 +29,8 @@ type QueueLoader struct {
 	Sources     func(runID string) (model.RunSources, bool, error)
 	Notes       func(runID string) ([]model.RunNote, error)
 	Samples     func(runID string) []model.LoadSample
+	// Smoke reads a run's smoke record, nil for a run that is no smoke run.
+	Smoke func(runID string) (*SmokeRun, error)
 }
 
 func LoadQueueState(loader QueueLoader) (QueueState, error) {
@@ -87,6 +89,14 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 				sources = recorded.Sources
 			}
 		}
+		var smokeRun *SmokeRun
+		if loader.Smoke != nil {
+			loaded, smokeErr := loader.Smoke(runID)
+			if smokeErr != nil {
+				loaded = &SmokeRun{ReadError: smokeErr.Error()}
+			}
+			smokeRun = loaded
+		}
 		phase := project.PhaseFrom(loader.Inspection, runID, summaryErr == nil)
 		lifecycle := runview.LifecycleLabel(phase, summary)
 		heartbeatWarning := ""
@@ -111,7 +121,7 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 			Interruption: interruption,
 			ClientLabel:  runview.ClientStatusLabel(clientStatus),
 			CWD:          context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: phase == project.RunPhaseRunning,
-			Sources: sources, SourceLabels: sourceLabels(sources), Notes: notes,
+			Sources: sources, SourceLabels: sourceLabels(sources), Notes: notes, Smoke: smokeRun,
 		})
 	}
 	sort.Slice(state.Runs, func(i, j int) bool { return state.Runs[i].RunID > state.Runs[j].RunID })

@@ -13,6 +13,9 @@ const (
 	StderrFileName = "stderr"
 	// SchedulerEventsFileName is a scheduler job's log of query outcomes.
 	SchedulerEventsFileName = "scheduler_events.jsonl"
+	// SmokeFileName is a smoke run's record: what it tried and each job's
+	// verdict.
+	SmokeFileName = "smoke.json"
 )
 
 func IsValidPathElement(value string) bool {
@@ -57,7 +60,7 @@ func ValidatedStateFile(basePath, fileName string) (string, error) {
 	switch fileName {
 	case "commands.json", "summary.json", "context.json", RunClientStatusFileName, "output", StdoutFileName, StderrFileName, "scheduler_status.json", SchedulerEventsFileName,
 		"status.json", "status", "submitted_at", "finished_at", "command.json", "job.json", FinalResultFileName,
-		"pid", "cancelled", "name", "label":
+		"pid", "cancelled", "name", "label", SmokeFileName:
 		return SafeJoin(basePath, fileName)
 	default:
 		return "", fmt.Errorf("invalid state file name %q", fileName)

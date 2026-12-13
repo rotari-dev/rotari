@@ -259,6 +259,32 @@ job's `PATH` is `/usr/local/bin:/usr/bin:/bin`. Without
 `--no-capture-output`, `conda run` holds the output until the job exits, so
 `rotari show --follow` sees none while it runs.
 
+### Smoke runs on Slurm
+
+Before a sweep queues for hours on the GPU partition, try each job for a few
+steps on a test partition, and start the real run only if every job passed:
+
+```toml
+# .rotari.toml
+[smoke]
+env = { STEPS = "20" }
+slurm_options = ["--partition=test", "--gres=gpu:1", "--time=00:10:00"]
+timeout = "10m"
+```
+
+```sh
+rotari run -p train --smoke --then-run
+```
+
+Each trial job is submitted with the `[smoke]` `slurm_options` instead of its
+own, so a job added with `--executor-option="--partition=gpu ..."` runs on
+`test`, and with `STEPS=20` and `ROTARI_SMOKE=1` in its environment. The
+trials run in project `train.smoke`; the jobs and results of `train` are
+unchanged. Each failed trial is reported with its log and cause, such as a
+timeout, an out-of-memory kill, or a Python error. See
+[Smoke runs](RUNNING.md#smoke-runs) for the other settings and
+`expect_written`.
+
 ### SSH executor
 
 For `ssh`, the first `--executor-option` value is the destination (for example,

@@ -16,6 +16,9 @@ type Operations struct {
 	Runner     projectrun.Runner
 	// NewRunID returns a fresh run ID.
 	NewRunID func() string
+	// StartThenRun starts, in its own supervisor, the real run a passed
+	// smoke run asks for, and returns its acceptance. Nil refuses it.
+	StartThenRun func(request server.Request) (server.Response, error)
 	// Logf receives events, such as an async run that failed, that have no
 	// client to report them to. Nil drops them.
 	Logf func(format string, args ...any)

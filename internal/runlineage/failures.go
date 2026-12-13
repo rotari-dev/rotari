@@ -134,11 +134,27 @@ func FailureGroups(run Run) []FailureGroup {
 // FailureCause names the cause FailureGroups groups a failed or blocked job
 // under, and is empty for any other job.
 func FailureCause(job Job) string {
+	failure, _ := Failure(job)
+	return failure.Cause
+}
+
+// JobFailure is why one job failed, as FailureGroups describes its group.
+type JobFailure struct {
+	// Kind is FailureKindDiagnosis or a model.FailureKind* value.
+	Kind       string
+	Cause      string
+	Suggestion string
+	Evidence   string
+}
+
+// Failure returns why a failed or blocked job failed, and false for any
+// other job.
+func Failure(job Job) (JobFailure, bool) {
 	if !failed(job) {
-		return ""
+		return JobFailure{}, false
 	}
-	cause, _, _ := classifyFailure(job)
-	return cause.name
+	cause, suggestion, evidence := classifyFailure(job)
+	return JobFailure{Kind: cause.kind, Cause: cause.name, Suggestion: suggestion, Evidence: evidence}, true
 }
 
 // failed reports whether job counts as a failure for grouping.

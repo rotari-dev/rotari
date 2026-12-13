@@ -65,7 +65,10 @@ Without `--project-name` (or its environment and config defaults), a job ID
 or job name searches every project of the base directory in every command:
 the places each command reads, below, in each project. A selector that
 matches in more than one place fails with `resolve.AmbiguousError`, which
-lists each candidate's project, run or queue, and job. A group selector
+lists each candidate's project, run or queue, and job. A match in a smoke
+project `P.smoke` is dropped when the same base directory has one in `P`, as
+a smoke run's copies keep their jobs' IDs and names (RUN-27); `-p P.smoke`,
+a run ID, or an attempt ID reaches the trial. A group selector
 (`--stage`, `--matrix`, `--all`) still needs a single project.
 
 **SEL-13** The read-only commands `show`, `wait`, `export`, `lineage`,

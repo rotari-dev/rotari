@@ -90,6 +90,44 @@ setTimeout(() => {
     }] }, 'run-2');
     const jobsCard = [...document.querySelectorAll('#app .run-card')].find(card => card.querySelector('.run-card-label').textContent === 'Jobs');
     assert.equal(jobsCard.querySelector('.run-card-value').textContent, '4 1 succeeded · 0 failed · 1 in progress · 1 pending · 1 blocked');
+    // A smoke run is labelled, and its verdicts say why a job failed and
+    // whether the real run started.
+    const smokeRun = (smoke) => ({ run_id: 'run-3', status: 'failed', lifecycle: 'failed', smoke,
+      jobs: [{ id: 'j1', command: ['true'], result: { exit_code: 0 } }] });
+    window.renderRun({ project_name: 'default.smoke', queue: { commands: [] }, runs: [smokeRun({
+      source_project: 'default', then_run: true, finished: true, passed: false,
+      jobs: [
+        { id: 'j1', name: 'train', passed: true, status: 'success' },
+        { id: 'j2', name: 'eval', passed: false, status: 'success', missing_written: ['results/*.json'], suggestion: 'check <the> path' },
+      ],
+    })] }, 'run-3');
+    assert.equal(document.querySelector('#page-title .smoke-badge')?.textContent, 'smoke');
+    const verdict = document.querySelector('#app .smoke-verdict');
+    assert(verdict, 'the smoke run has no verdicts');
+    const text = verdict.textContent;
+    for (const want of ['Smoke run of project default', 'Verdict: failed', 'PASS train j1', 'FAIL eval j2', 'wrote nothing matching: results/*.json', 'fix: check <the> path', 'Real run: not started, as not every job passed']) {
+      assert(text.includes(want), 'verdicts lack ' + want + ': ' + text);
+    }
+    assert(verdict.querySelector('.status-pill.tone-bad'), 'the failed verdict has no failed pill');
+    window.renderRun({ project_name: 'default.smoke', queue: { commands: [] }, runs: [smokeRun({
+      source_project: 'default', then_run: true, finished: true, passed: true, then_run_id: 'run-9',
+      jobs: [{ id: 'j1', name: 'train', passed: true, status: 'success' }],
+    })] }, 'run-3');
+    const real = document.querySelector('#app .smoke-verdict a');
+    assert.equal(real?.getAttribute('href'), '/project/default/run/run-9', 'the real run is not linked');
+    // A smoke run whose coordinator stopped before judging is not running.
+    for (const [running, want] of [[true, ['not judged yet; the trial is running', 'Real run: starts once every job passed']],
+      [false, ['not judged: the run ended before its jobs were judged', 'Real run: not started, as the jobs were not judged']]]) {
+      window.renderRun({ project_name: 'default.smoke', queue: { commands: [] }, runs: [{ ...smokeRun({
+        source_project: 'default', then_run: true, finished: false, passed: false,
+      }), running }] }, 'run-3');
+      const unjudged = document.querySelector('#app .smoke-verdict').textContent;
+      for (const line of want) {
+        assert(unjudged.includes(line), 'running=' + running + ' verdict lacks ' + line + ': ' + unjudged);
+      }
+    }
+    window.renderRun({ project_name: 'default', queue: { commands: [] }, runs: [smokeRun(undefined)] }, 'run-3');
+    assert(!document.querySelector('.smoke-badge') && !document.querySelector('.smoke-verdict'), 'a plain run is labelled smoke');
     if (errors.length) throw new Error(errors.join('\n'));
   } catch (error) {
     console.error(error.stack || String(error));

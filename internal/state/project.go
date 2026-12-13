@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 const ProjectNameEnv = "ROTARI_PROJECT_NAME"
@@ -12,6 +13,10 @@ const ProjectNameEnv = "ROTARI_PROJECT_NAME"
 // DefaultProjectName is the project used when none is given and the base
 // directory does not have exactly one.
 const DefaultProjectName = "default"
+
+// SmokeProjectSuffix ends the name of the project smoke runs of project P
+// run in: P.smoke.
+const SmokeProjectSuffix = ".smoke"
 
 // ProjectNameGiven reports whether a project was chosen explicitly, by
 // cliProjectName or ROTARI_PROJECT_NAME, rather than inferred from the base
@@ -42,8 +47,8 @@ func ResolveProjectName(baseDir, cliProjectName string) (string, error) {
 				available = append(available, entry.Name())
 			}
 		}
-		if len(available) == 1 {
-			return available[0], nil
+		if candidates := WithoutSmokeProjects(available); len(candidates) == 1 {
+			return candidates[0], nil
 		}
 		if len(available) > 1 {
 			sort.Strings(available)
@@ -55,6 +60,30 @@ func ResolveProjectName(baseDir, cliProjectName string) (string, error) {
 		}
 	}
 	return DefaultProjectName, nil
+}
+
+// WithoutSmokeProjects drops each P.smoke whose project P is also among
+// names, so a project's smoke runs do not make it one of several projects.
+func WithoutSmokeProjects(names []string) []string {
+	present := make(map[string]bool, len(names))
+	for _, name := range names {
+		present[name] = true
+	}
+	kept := make([]string, 0, len(names))
+	for _, name := range names {
+		if source, ok := SmokeProjectSource(name); ok && present[source] {
+			continue
+		}
+		kept = append(kept, name)
+	}
+	return kept
+}
+
+// SmokeProjectSource returns P for name P.smoke, the project whose smoke
+// runs name holds, and whether name is such a name.
+func SmokeProjectSource(name string) (string, bool) {
+	source, ok := strings.CutSuffix(name, SmokeProjectSuffix)
+	return source, ok && source != ""
 }
 
 func joinLines(lines []string) string {

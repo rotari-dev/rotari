@@ -20,6 +20,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/projectrun"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
+	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/sourcerev"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -78,6 +79,7 @@ func runJobs(args []string, defaultSelection string) int {
 	cliValue(fs, &executorOptions, "executor-option")
 	var watchDirs stringSliceFlag
 	cliValue(fs, &watchDirs, "watch-dir")
+	smokeOptions := cliSmokeFlags(fs)
 	guard := cliGuardFlags(fs)
 	if err := cliParse(fs, args); err != nil {
 		return usageCode(*jsonOutput)
@@ -106,6 +108,15 @@ func runJobs(args []string, defaultSelection string) int {
 	}
 	if err := model.ValidateWatchDirs(watchDirs); err != nil {
 		printError(err)
+		return usageCode(*jsonOutput)
+	}
+	smokeSettings, err := smokeOptions.settings(fs, len(watchDirs) > 0)
+	if err != nil {
+		printError(err)
+		return usageCode(*jsonOutput)
+	}
+	if *smokeOptions.enabled && cliOptionSet(fs, "to-project") {
+		printError("--smoke cannot be combined with --to-project: a smoke run runs in PROJECT.smoke")
 		return usageCode(*jsonOutput)
 	}
 	if *matchBy != model.MatchByJobID && *matchBy != model.MatchByFingerprint && *matchBy != model.MatchByIDAndFingerprint {
@@ -274,26 +285,32 @@ func runJobs(args []string, defaultSelection string) int {
 		}
 		destination, sourceProject = *toProject, queueName
 	}
+	var trial *smoke.Request
+	if *smokeOptions.enabled {
+		destination = smoke.ProjectName(queueName)
+		trial = &smoke.Request{Project: queueName, Settings: smokeSettings, ThenRun: *smokeOptions.thenRun}
+	}
 	paths, err := state.ResolveProjectPaths(baseDir, destination)
 	if err != nil {
 		printError(err)
 		return 1
 	}
-	releaseState, err := state.AcquireStateReadLock(paths.StateLockFile)
-	if err != nil {
-		printError(err)
-		return 1
-	}
-	startErr := project.EnsureStartable(paths)
-	releaseState()
-	if err := startErr; err != nil {
+	if err := ensureStartable(paths); err != nil {
 		var running *project.RunningError
-		if errors.As(err, &running) && defaultSelection != "" && sourceProject == "" {
+		if errors.As(err, &running) && defaultSelection != "" && sourceProject == "" && trial == nil {
 			printError(err.Error() + "\n" + retryElsewhereHint(sourcePaths, *runIDOption))
 			return 1
 		}
 		printError(err)
 		return 1
+	}
+	if trial != nil && trial.ThenRun && !*guard.dryRun {
+		// The real run starts only after the trial, but a project that
+		// cannot start it now is better known before the trial runs.
+		if err := ensureStartable(sourcePaths); err != nil {
+			printError(err)
+			return 1
+		}
 	}
 
 	if attemptSelection {
@@ -319,12 +336,27 @@ func runJobs(args []string, defaultSelection string) int {
 		PartialArray: *partialArray, MatchBy: *matchBy,
 	}
 	if *guard.dryRun {
+		if trial != nil {
+			return previewSmokeRun(sourcePaths, paths, planRequest, *guard.ifRevision, *runName, note, *trial, *jsonOutput)
+		}
 		return previewRun(paths, nil, planRequest, *guard.ifRevision, *runName, note, *jsonOutput)
 	}
 	reportInterruptedProject(paths)
 	if sourceProject != "" {
 		// Starting the run creates the destination, so reject a plan first.
 		if _, _, err := projectRunner().PreviewRun(paths, nil, planRequest, *guard.ifRevision); err != nil {
+			printError(err)
+			return 1
+		}
+	}
+	if trial != nil {
+		// Likewise for the smoke project, which must exist before its
+		// supervisor starts.
+		if _, err := planSmokeTrial(sourcePaths, planRequest, *guard.ifRevision, trial.Settings); err != nil {
+			printError(err)
+			return 1
+		}
+		if err := createSmokeProject(paths); err != nil {
 			printError(err)
 			return 1
 		}
@@ -368,7 +400,7 @@ func runJobs(args []string, defaultSelection string) int {
 		Selection: selection, JobIDs: jobIDs, ScopeStage: scope.Stage, ScopeMatrix: scope.Matrix, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: string(sourcePolicy), SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,
 		PartialArray: *partialArray, MatchBy: *matchBy,
-		IfRevision: runRevision,
+		IfRevision: runRevision, Smoke: trial,
 	}
 	if runSession != nil {
 		request.ClientSessionID = runSession.ID()
@@ -429,6 +461,56 @@ func runJobs(args []string, defaultSelection string) int {
 		}
 	}
 	return response.ExitCode
+}
+
+// followThenRun follows the real run a passed smoke run started, as `wait`
+// follows a run: its progress and result, or with jsonOutput its JSON
+// object after the smoke run's. It returns the real run's exit code.
+func followThenRun(smokePaths state.ProjectPaths, smokeRunID string, request serverinternal.Request, signals <-chan os.Signal, detach <-chan struct{}, jsonOutput bool) (int, error) {
+	record, err := readSmokeRecord(smokePaths, smokeRunID)
+	if err != nil {
+		return 0, err
+	}
+	if record == nil || record.ThenRunID == "" {
+		return 0, fmt.Errorf("smoke run %s passed but names no real run", smokeRunID)
+	}
+	sourcePaths, err := smokeSourcePaths(smokePaths, record)
+	if err != nil {
+		return 0, err
+	}
+	// The smoke run's JSON object was a reply; whether the real run's
+	// follower printed one decides whether its state must still be printed.
+	if machineCLI != nil {
+		machineCLI.replied = false
+		defer func() { machineCLI.replied = true }()
+	}
+	if !jsonOutput && !request.Quiet {
+		fmt.Println()
+	}
+	outcome := waitTargetsControlled(
+		[]resolve.Run{{BaseDir: sourcePaths.BaseDir, ProjectName: sourcePaths.ProjectName, RunID: record.ThenRunID}},
+		time.Time{}, false, false, jsonOutput, request.Quiet, signals, detach, false, request.DisconnectAction, nil,
+	)
+	if jsonOutput && (outcome.detached || outcome.interrupted) && (machineCLI == nil || !machineCLI.replied) {
+		result, err := machineRun(sourcePaths, record.ThenRunID, true)
+		if err != nil {
+			return outcome.exitCode, err
+		}
+		if code := printMachineJSON(result); code != 0 {
+			return code, nil
+		}
+	}
+	return outcome.exitCode, nil
+}
+
+// ensureStartable reports why paths' project cannot start a run now.
+func ensureStartable(paths state.ProjectPaths) error {
+	releaseState, err := state.AcquireStateReadLock(paths.StateLockFile)
+	if err != nil {
+		return err
+	}
+	defer releaseState()
+	return project.EnsureStartable(paths)
 }
 
 func rejectRunOverwrite(args []string) bool {
@@ -531,6 +613,13 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 		if code := printMachineJSON(result); code != 0 {
 			response.ExitCode = code
 		}
+	}
+	if request.Smoke != nil && request.Smoke.ThenRun && !outcome.detached && !outcome.interrupted && outcome.exitCode == 0 {
+		code, err := followThenRun(paths, response.RunID, request, signals, detach, jsonOutput)
+		if err != nil {
+			return response, err
+		}
+		response.ExitCode = code
 	}
 	response.Message = ""
 	response.Notice = notice
@@ -635,6 +724,8 @@ type runPreview struct {
 	// UncommittedFiles are the files executed jobs run that the run's
 	// source record would not hold.
 	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files"`
+	// Smoke is the trial a smoke run would run first, in its own project.
+	Smoke *smokePreview `json:"smoke,omitempty"`
 }
 
 // previewRun prints what a run of the project would execute, planned with
@@ -647,6 +738,25 @@ func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun
 		printError(err)
 		return 1
 	}
+	return printRunPreview(paths, planned, revision, runName, note, nil, jsonOutput)
+}
+
+// previewSmokeRun prints what a smoke run of sourcePaths' project would try
+// in smokePaths' project, with the real run it tries.
+func previewSmokeRun(sourcePaths, smokePaths state.ProjectPaths, request projectrun.PlanRequest, ifRevision, runName, note string, trial smoke.Request, jsonOutput bool) int {
+	planned, err := planSmokeTrial(sourcePaths, request, ifRevision, trial.Settings)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	return printRunPreview(sourcePaths, planned.Planned, planned.Revision, runName, note, &smokePreview{
+		Project: smokePaths.ProjectName, Settings: trial.Settings, ThenRun: trial.ThenRun, Try: planned.JobIDs(),
+	}, jsonOutput)
+}
+
+// printRunPreview prints the plan of a run of paths' project and, for a
+// smoke run, the trial it runs first.
+func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, revision, runName, note string, trial *smokePreview, jsonOutput bool) int {
 	cwd, err := os.Getwd()
 	if err != nil {
 		printErrorf("failed to determine working directory: %v", err)
@@ -657,7 +767,7 @@ func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun
 		SchemaVersion: machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
 		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
 		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
-		UncommittedFiles: projectrun.UncommittedCode(planned, cwd),
+		UncommittedFiles: projectrun.UncommittedCode(planned, cwd), Smoke: trial,
 	}
 	for _, job := range jobs {
 		if planned.Plan.Execute[job.ID] {
@@ -680,6 +790,16 @@ func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun
 	}
 	if note != "" {
 		fmt.Printf("  note: %s\n", note)
+	}
+	if trial != nil {
+		then := ""
+		if trial.ThenRun {
+			then = ", then start this run once every job passed"
+		}
+		fmt.Println(colorKeyValueMessage(fmt.Sprintf("smoke: would first try %d job(s) in project=%s%s", len(trial.Try), trial.Project, then), green))
+		for _, id := range trial.Try {
+			fmt.Printf("  try job_id=%s\n", id)
+		}
 	}
 	if planned.UsedQueueWithSource {
 		fmt.Print(projectrun.SourceNotice(planned.SourceRunID, planned.OmittedSourceJobs, hintLocation(paths)))

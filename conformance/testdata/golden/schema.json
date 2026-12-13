@@ -1937,6 +1937,24 @@
           "value_name": "DIR"
         },
         {
+          "name": "smoke"
+        },
+        {
+          "name": "then-run"
+        },
+        {
+          "name": "smoke-env",
+          "value_name": "NAME=VALUE"
+        },
+        {
+          "name": "smoke-executor-option",
+          "value_name": "OPTION"
+        },
+        {
+          "name": "smoke-timeout",
+          "value_name": "DURATION"
+        },
+        {
           "name": "ssh-concurrency",
           "value_name": "N"
         },
@@ -2249,6 +2267,24 @@
         {
           "name": "watch-dir",
           "value_name": "DIR"
+        },
+        {
+          "name": "smoke"
+        },
+        {
+          "name": "then-run"
+        },
+        {
+          "name": "smoke-env",
+          "value_name": "NAME=VALUE"
+        },
+        {
+          "name": "smoke-executor-option",
+          "value_name": "OPTION"
+        },
+        {
+          "name": "smoke-timeout",
+          "value_name": "DURATION"
         },
         {
           "name": "ssh-concurrency",

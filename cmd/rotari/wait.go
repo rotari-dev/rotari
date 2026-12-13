@@ -25,6 +25,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
+	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -1021,6 +1022,9 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 					return waitResult{exitCode: 4}
 				}
 				cliCode := machineExit(summary)
+				if smokeFailed(run.Smoke) && cliCode == 0 {
+					cliCode = 1
+				}
 				err = json.NewEncoder(output.stdoutWriter()).Encode(struct {
 					model.RunSummary
 					SchemaVersion int              `json:"schema_version"`
@@ -1028,14 +1032,24 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 					CLIExitCode   int              `json:"cli_exit_code"`
 					Attempts      []machineAttempt `json:"attempts"`
 					Warnings      []string         `json:"warnings,omitempty"`
-				}{summary, machineSchemaVersion, run.State, cliCode, run.Attempts, run.Warnings})
+					Smoke         *smoke.Record    `json:"smoke,omitempty"`
+				}{summary, machineSchemaVersion, run.State, cliCode, run.Attempts, run.Warnings, run.Smoke})
 				if err != nil {
 					output.error(err)
 					return waitResult{exitCode: 4}
 				}
 				return waitResult{exitCode: cliCode}
-			} else if !quiet {
-				_, _ = io.WriteString(output.stdoutWriter(), formatRunCompletion(paths, runID, summary))
+			}
+			record, err := readSmokeRecord(paths, runID)
+			if err != nil {
+				output.error(err)
+				return waitResult{exitCode: 1}
+			}
+			if !quiet {
+				_, _ = io.WriteString(output.stdoutWriter(), formatRunCompletion(paths, runID, summary, record))
+			}
+			if smokeFailed(record) && summary.ExitCode == 0 {
+				return waitResult{exitCode: 1}
 			}
 			return waitResult{exitCode: summary.ExitCode}
 		}

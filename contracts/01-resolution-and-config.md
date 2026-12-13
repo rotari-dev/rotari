@@ -46,7 +46,8 @@ The per-command view of these rules, with job selectors, is in
 
 - **RES-2** Projects resolve from `--project-name` (or the command's positional
   project), then `ROTARI_PROJECT_NAME`, then selected basedir, cwd workspace,
-  and global file defaults, then the only project in the resolved base directory.
+  and global file defaults, then the only project in the resolved base directory,
+  where a smoke project `P.smoke` beside its project `P` does not count (RUN-27).
   With no projects the name is `default`; multiple projects require an explicit
   choice. `show` displays a selected project's details; use `projects` to list
   projects and `basedirs` to list known state directories.

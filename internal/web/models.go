@@ -42,6 +42,43 @@ type Run struct {
 	// Unreadable, when set, is why the run's files cannot be read: they come
 	// from a newer rotari. The run then has status "unreadable" and no jobs.
 	Unreadable string `json:"unreadable,omitempty"`
+	// Smoke is set for a smoke run (rotari run --smoke): the run page
+	// labels it and shows each job's verdict.
+	Smoke *SmokeRun `json:"smoke,omitempty"`
+}
+
+// SmokeRun is a smoke run's record (smoke.Record) as the run page shows it.
+type SmokeRun struct {
+	// SourceProject is the project whose run was tried.
+	SourceProject string `json:"source_project"`
+	ThenRun       bool   `json:"then_run,omitempty"`
+	// Finished reports that the jobs ended and Jobs holds their verdicts,
+	// and Passed that every job passed.
+	Finished bool       `json:"finished"`
+	Passed   bool       `json:"passed"`
+	Jobs     []SmokeJob `json:"jobs,omitempty"`
+	// Error is why the jobs could not be judged, and ReadError why the
+	// record cannot be read.
+	Error     string `json:"error,omitempty"`
+	ReadError string `json:"read_error,omitempty"`
+	// ThenRunID is the real run --then-run started, and ThenRunError why
+	// it could not start.
+	ThenRunID    string `json:"then_run_id,omitempty"`
+	ThenRunError string `json:"then_run_error,omitempty"`
+}
+
+// SmokeJob is one trial job's verdict.
+type SmokeJob struct {
+	ID         string `json:"id"`
+	Name       string `json:"name,omitempty"`
+	Passed     bool   `json:"passed"`
+	Status     string `json:"status"`
+	Cause      string `json:"cause,omitempty"`
+	Suggestion string `json:"suggestion,omitempty"`
+	// MissingWritten are the expect_written patterns no written file
+	// matched, and WrittenNote why the written files are incomplete.
+	MissingWritten []string `json:"missing_written,omitempty"`
+	WrittenNote    string   `json:"written_note,omitempty"`
 }
 
 type Job struct {

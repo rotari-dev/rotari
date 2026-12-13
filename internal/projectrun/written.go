@@ -15,14 +15,22 @@ import (
 // watched directories to the basedir's index, and sets the result's
 // overlaps with other jobs' attempts. It never changes the job's outcome.
 type writtenRecorder struct {
-	baseDir, project, runID string
+	indexDir, project, runID string
 	// fingerprints maps each job ID to its definition's fingerprint.
 	fingerprints map[string]string
 	store        state.Store
 	now          func() time.Time
 }
 
-func newWrittenRecorder(paths state.ProjectPaths, runID string, queue model.Queue, store state.Store) (*writtenRecorder, error) {
+// newWrittenRecorder records into indexDir, relative to the basedir, or
+// state.WrittenIndexDirName when it is empty.
+func newWrittenRecorder(paths state.ProjectPaths, runID string, queue model.Queue, store state.Store, indexDir string) (*writtenRecorder, error) {
+	if indexDir == "" {
+		indexDir = state.WrittenIndexDirName
+	}
+	if filepath.IsAbs(indexDir) || state.ValidateStatePath(indexDir) != nil {
+		return nil, fmt.Errorf("invalid written-files index directory %q", indexDir)
+	}
 	jobs, err := model.QueueFingerprintJobs(queue)
 	if err != nil {
 		return nil, err
@@ -35,7 +43,7 @@ func newWrittenRecorder(paths state.ProjectPaths, runID string, queue model.Queu
 	if err != nil {
 		return nil, err
 	}
-	return &writtenRecorder{baseDir: baseDir, project: paths.ProjectName, runID: runID, fingerprints: fingerprints, store: store, now: time.Now}, nil
+	return &writtenRecorder{indexDir: filepath.Join(baseDir, indexDir), project: paths.ProjectName, runID: runID, fingerprints: fingerprints, store: store, now: time.Now}, nil
 }
 
 // finished records the listing of job's latest attempt, in runDir, into
@@ -73,7 +81,7 @@ func (recorder *writtenRecorder) record(runDir string, job model.JobSpec, result
 	if attemptID == "" {
 		attemptID = job.AttemptID
 	}
-	overlaps, err := written.Record(recorder.baseDir, written.Attempt{
+	overlaps, err := written.Record(recorder.indexDir, written.Attempt{
 		Project: recorder.project, RunID: recorder.runID, JobID: job.ID, JobName: job.Name, AttemptID: attemptID,
 		Fingerprint: recorder.fingerprints[job.ID], StartedAt: startedAt, FinishedAt: finishedAt, Paths: paths,
 	}, recorder.now())

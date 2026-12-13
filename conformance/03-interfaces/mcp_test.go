@@ -668,3 +668,73 @@ func TestMCPRunPreviewListsUncommittedCode(t *testing.T) {
 		t.Fatalf("rotari_preview_run uncommitted_files = %+v, want scripts/new.sh untracked for %s", files, job)
 	}
 }
+
+// TestMCPSmokeRunTriesJobsThenStartsTheRealRun starts, through
+// rotari_start_run with smoke and then_run, a smoke run with the [smoke]
+// settings of the MCP server's working directory: it runs in PROJECT.smoke,
+// rotari_wait_run reports each job's verdict and the real run it started,
+// and that run executes the job's own definition in the project.
+func TestMCPSmokeRunTriesJobsThenStartsTheRealRun(t *testing.T) {
+	covers(t, "RUN-28", "RUN-29", "RUN-30")
+	e := support.NewEnv(t)
+	if err := os.WriteFile(filepath.Join(e.Root, ".rotari.toml"), []byte("[smoke]\nenv = { STEPS = \"2\" }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trace := filepath.Join(e.Root, "trace.txt")
+	job := support.AddedJobID(t, e.MustRotari("add", "-p", "exp", "--env", "STEPS=1000", "--", "sh", "-c", `echo "$STEPS ${ROTARI_SMOKE:-real}" >> "$0"`, trace))
+	session := startMCP(t, e)
+	target := map[string]any{"basedir_ref": baseDirRef(t, session, "exp"), "project": "exp", "smoke": true, "then_run": true}
+
+	var preview struct {
+		Smoke struct {
+			Project string   `json:"project"`
+			Try     []string `json:"try"`
+			ThenRun bool     `json:"then_run"`
+		} `json:"smoke"`
+		Revision string `json:"revision"`
+	}
+	if message := session.call("rotari_preview_run", target, &preview); message != "" || preview.Smoke.Project != "exp.smoke" || strings.Join(preview.Smoke.Try, ",") != job || !preview.Smoke.ThenRun {
+		t.Fatalf("smoke preview: %q %+v", message, preview)
+	}
+	if message := session.call("rotari_preview_run", map[string]any{"basedir_ref": target["basedir_ref"], "project": "exp", "then_run": true}, nil); !strings.Contains(message, "then_run needs smoke") {
+		t.Fatalf("then_run without smoke: %q", message)
+	}
+
+	target["if_revision"] = preview.Revision
+	var started struct {
+		Project string `json:"project"`
+		RunID   string `json:"run_id"`
+		SmokeOf string `json:"smoke_of"`
+	}
+	if message := session.call("rotari_start_run", target, &started); message != "" || started.Project != "exp.smoke" || started.SmokeOf != "exp" || started.RunID == "" {
+		t.Fatalf("start a smoke run: %q %+v", message, started)
+	}
+	var trial struct {
+		State string `json:"state"`
+		Smoke struct {
+			SourceProject string `json:"source_project"`
+			Finished      bool   `json:"finished"`
+			Passed        bool   `json:"passed"`
+			ThenRunID     string `json:"then_run_id"`
+			Jobs          []struct {
+				ID     string `json:"id"`
+				Passed bool   `json:"passed"`
+			} `json:"jobs"`
+		} `json:"smoke"`
+	}
+	if message := session.call("rotari_wait_run", map[string]any{"run_id": started.RunID, "timeout_seconds": 30}, &trial); message != "" || trial.State != "finished" {
+		t.Fatalf("wait for the smoke run: %q %+v", message, trial)
+	}
+	if verdict := trial.Smoke; verdict.SourceProject != "exp" || !verdict.Finished || !verdict.Passed || len(verdict.Jobs) != 1 || verdict.Jobs[0].ID != job || !verdict.Jobs[0].Passed || verdict.ThenRunID == "" {
+		t.Fatalf("the smoke run's verdict: %+v", verdict)
+	}
+	if summary := waitWithMCP(t, session, trial.Smoke.ThenRunID, false); summary.State != "finished" {
+		t.Fatalf("the real run: %+v", summary)
+	}
+	if got, err := os.ReadFile(trace); err != nil || string(got) != "2 1\n1000 real\n" {
+		t.Fatalf("trace = %q, %v: want the trial's [smoke] env, then the job's own", got, err)
+	}
+	if last := e.LastRunID("exp"); last != trial.Smoke.ThenRunID {
+		t.Fatalf("the project's last run is %s, want the real run %s", last, trial.Smoke.ThenRunID)
+	}
+}

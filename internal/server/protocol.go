@@ -4,6 +4,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/smoke"
 )
 
 // OpRun is the only request: the run a supervisor was started for.
@@ -65,6 +66,10 @@ type Request struct {
 	// IfRevision, when set, starts the run only if the project is still at
 	// this revision; see project.Guard.
 	IfRevision string `json:"if_revision,omitempty"`
+	// Smoke, when set, makes the run a trial of Smoke.Project's planned run
+	// in QueueName, its smoke project; the other fields select and configure
+	// the real run as they would without it.
+	Smoke *smoke.Request `json:"smoke,omitempty"`
 }
 
 type Response struct {

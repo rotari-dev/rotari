@@ -95,6 +95,93 @@ function interruptionNotice(run) {
     "</pre></div>"
   );
 }
+// smokeBadge labels a smoke run (rotari run --smoke), which tried another
+// project's run with shortened settings.
+function smokeBadge(run) {
+  if (!run.smoke) return "";
+  return (
+    '<span class="latest-badge smoke-badge" title="A trial of project ' +
+    esc(run.smoke.source_project) +
+    "'s run with shortened settings\">smoke</span>"
+  );
+}
+// smokeVerdictHTML shows a smoke run's verdicts, as the CLI's completion
+// does: whether every job passed, why each failed one failed, and the real
+// run --then-run started.
+function smokeVerdictHTML(run) {
+  const smoke = run.smoke;
+  if (!smoke) return "";
+  const source = smoke.source_project;
+  let verdict;
+  if (smoke.read_error) {
+    verdict = "the smoke record cannot be read: " + smoke.read_error;
+  } else if (!smoke.finished && run.running) {
+    verdict = "not judged yet; the trial is running";
+  } else if (!smoke.finished) {
+    verdict = "not judged: the run ended before its jobs were judged";
+  } else {
+    verdict = smoke.passed ? "passed" : "failed";
+  }
+  const lines = [];
+  if (smoke.error) lines.push("Error: " + esc(smoke.error));
+  (smoke.jobs || []).forEach((job) => {
+    const details = [esc(job.status)];
+    if (job.cause) details.push(esc(job.cause));
+    let line =
+      statusPill(
+        job.passed ? "success" : "failed",
+        job.passed ? "PASS" : "FAIL",
+      ) +
+      " " +
+      esc(job.name || job.id) +
+      ' <span class="mono">' +
+      esc(job.id) +
+      "</span> · " +
+      details.join(" · ");
+    if ((job.missing_written || []).length) {
+      line +=
+        "<br>wrote nothing matching: " +
+        job.missing_written
+          .map((item) => "<code>" + esc(item) + "</code>")
+          .join(", ");
+    }
+    if (job.written_note) line += "<br>" + esc(job.written_note);
+    if (!job.passed && job.suggestion)
+      line += "<br>fix: " + esc(job.suggestion);
+    lines.push(line);
+  });
+  if (smoke.then_run_id) {
+    lines.push(
+      'Real run: <a class="link" href="/project/' +
+        encodeURIComponent(source) +
+        "/run/" +
+        encodeURIComponent(smoke.then_run_id) +
+        '">' +
+        esc(smoke.then_run_id) +
+        "</a> in project " +
+        esc(source),
+    );
+  } else if (smoke.then_run_error) {
+    lines.push("Real run: not started: " + esc(smoke.then_run_error));
+  } else if (smoke.then_run && smoke.finished && !smoke.passed) {
+    lines.push("Real run: not started, as not every job passed");
+  } else if (smoke.then_run && !smoke.finished && run.running) {
+    lines.push("Real run: starts once every job passed");
+  } else if (smoke.then_run && !smoke.finished) {
+    lines.push("Real run: not started, as the jobs were not judged");
+  }
+  return (
+    '<div class="run-notes smoke-verdict"><div class="run-note"><div class="run-note-meta">Smoke run of project ' +
+    esc(source) +
+    '</div><div class="run-note-body"><p>Verdict: ' +
+    (smoke.finished && !smoke.read_error
+      ? statusPill(smoke.passed ? "success" : "failed", verdict)
+      : esc(verdict)) +
+    "</p>" +
+    lines.map((line) => '<p class="smoke-job">' + line + "</p>").join("") +
+    "</div></div></div>"
+  );
+}
 // Row actions. A table renderer emits its actions cell itself, last in the
 // row (first only in the queue table, beside its editors); its buttons carry
 // their arguments in data- attributes and call one of these handlers.
@@ -1716,6 +1803,7 @@ function projectRunsHTML(q) {
         esc(r.run_name || r.run_id) +
         "</a>" +
         (r === latest ? '<span class="latest-badge">latest</span>' : "") +
+        smokeBadge(r) +
         '<div class="run-id mono">' +
         esc(r.run_id) +
         copyButtonHTML(r.run_id, "run ID") +
@@ -1857,7 +1945,10 @@ function renderRun(q, runID) {
     webStatePath(state.base_dir, "projects", q.project_name, "runs", runID),
   );
   document.getElementById("page-title").innerHTML =
-    esc(run.run_name || runID) + " " + statusPill(run.lifecycle || run.status);
+    esc(run.run_name || runID) +
+    " " +
+    statusPill(run.lifecycle || run.status) +
+    smokeBadge(run);
   const lineage = run.lineage_summary;
   const diagnosisText = lineage ? lineageDiagnosisText(lineage.diagnoses) : "";
   const originText = lineage
@@ -1936,6 +2027,7 @@ function renderRun(q, runID) {
       ? ""
       : "\nrotari retry -r " + shellQuote(runID) + " --job-id JOB_ID");
   document.getElementById("app").innerHTML =
+    smokeVerdictHTML(run) +
     runNotesHTML(run) +
     commandGuideHTML(retry, [
       ...goToRun,

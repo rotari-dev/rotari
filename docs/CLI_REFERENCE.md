@@ -733,6 +733,11 @@ Usage: `rotari run [RUN_ID]`
 | `--match-by` | `MODE` | `CLI only` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `--watch-dir` | `DIR (repeatable)` | `ROTARI_WATCH_DIR` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
+| `--smoke` | `` | `CLI only` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a test partition) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
+| `--then-run` | `` | `CLI only` | with --smoke, start the real run with the same selection and options once every job passed; when any failed, start nothing and exit non-zero |
+| `--smoke-env` | `NAME=VALUE (repeatable)` | `CLI only` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |
+| `--smoke-executor-option` | `OPTION (repeatable)` | `CLI only` | with --smoke, give each job this executor option instead of its own and the [smoke] executor options; may be repeated |
+| `--smoke-timeout` | `DURATION` | `CLI only` | with --smoke, each job's timeout instead of its own and the [smoke] timeout, such as 5m |
 | `--ssh-concurrency` | `N` | `ROTARI_RUN_SSH_CONCURRENCY` | SSH executor concurrency |
 | `--ssh-options` | `OPTION (repeatable)` | `ROTARI_RUN_SSH_OPTIONS` | SSH executor dispatch options; may be repeated |
 | `--slurm-concurrency` | `N` | `ROTARI_RUN_SLURM_CONCURRENCY` | Slurm executor concurrency |
@@ -814,6 +819,11 @@ Usage: `rotari retry [RUN_ID]`
 | `--match-by` | `MODE` | `CLI only` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `--watch-dir` | `DIR (repeatable)` | `ROTARI_WATCH_DIR` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
+| `--smoke` | `` | `CLI only` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a test partition) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
+| `--then-run` | `` | `CLI only` | with --smoke, start the real run with the same selection and options once every job passed; when any failed, start nothing and exit non-zero |
+| `--smoke-env` | `NAME=VALUE (repeatable)` | `CLI only` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |
+| `--smoke-executor-option` | `OPTION (repeatable)` | `CLI only` | with --smoke, give each job this executor option instead of its own and the [smoke] executor options; may be repeated |
+| `--smoke-timeout` | `DURATION` | `CLI only` | with --smoke, each job's timeout instead of its own and the [smoke] timeout, such as 5m |
 | `--ssh-concurrency` | `N` | `ROTARI_RUN_SSH_CONCURRENCY` | SSH executor concurrency |
 | `--ssh-options` | `OPTION (repeatable)` | `ROTARI_RUN_SSH_OPTIONS` | SSH executor dispatch options; may be repeated |
 | `--slurm-concurrency` | `N` | `ROTARI_RUN_SLURM_CONCURRENCY` | Slurm executor concurrency |

@@ -64,13 +64,13 @@ func TestOverlapsBoundThePathsNamed(t *testing.T) {
 }
 
 func TestRecordComparesAcrossCallsAndDropsOldAttempts(t *testing.T) {
-	baseDir := t.TempDir()
+	dir := filepath.Join(t.TempDir(), state.WrittenIndexDirName)
 	old := attempt("old", "fo", 0, 1, "/r/x")
-	if _, err := Record(baseDir, old, base); err != nil {
+	if _, err := Record(dir, old, base); err != nil {
 		t.Fatal(err)
 	}
 	first := attempt("first", "f1", 2, 3, "/r/x")
-	got, err := Record(baseDir, first, base.Add(time.Hour))
+	got, err := Record(dir, first, base.Add(time.Hour))
 	if err != nil || len(got) != 1 || got[0].JobName != "old" {
 		t.Fatalf("Record = %+v, %v; want the old attempt", got, err)
 	}
@@ -78,11 +78,11 @@ func TestRecordComparesAcrossCallsAndDropsOldAttempts(t *testing.T) {
 	later := base.Add(Retention + 2*time.Minute)
 	second := attempt("second", "f2", 60*24*31, 60*24*31+1, "/r/x")
 	second.StartedAt, second.FinishedAt = later, later.Add(time.Minute)
-	got, err = Record(baseDir, second, later.Add(time.Minute))
+	got, err = Record(dir, second, later.Add(time.Minute))
 	if err != nil || len(got) != 1 || got[0].JobName != "first" {
 		t.Fatalf("Record = %+v, %v; want only the first attempt", got, err)
 	}
-	data, err := os.ReadFile(filepath.Join(baseDir, state.WrittenIndexDirName, indexFileName))
+	data, err := os.ReadFile(filepath.Join(dir, indexFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,15 +92,14 @@ func TestRecordComparesAcrossCallsAndDropsOldAttempts(t *testing.T) {
 }
 
 func TestRecordReportsACorruptIndex(t *testing.T) {
-	baseDir := t.TempDir()
-	dir := filepath.Join(baseDir, state.WrittenIndexDirName)
+	dir := filepath.Join(t.TempDir(), state.WrittenIndexDirName)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, indexFileName), []byte("not json\n{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Record(baseDir, attempt("a", "f", 0, 1, "/r/x"), base); err == nil || !strings.Contains(err.Error(), "line 1") {
+	if _, err := Record(dir, attempt("a", "f", 0, 1, "/r/x"), base); err == nil || !strings.Contains(err.Error(), "line 1") {
 		t.Fatalf("Record error = %v, want the bad line named", err)
 	}
 }
