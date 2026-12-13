@@ -207,8 +207,10 @@ total    23    26        3       43h32m    71.7       8 jobs
   cannot directly write the local attempt directory. Detection therefore
   needs an explicit return path, or must leave its count unknown; the plan's
   shared-wrapper assumption does not cover SSH.
-- After integration, the `--watch-dir` schema and flag-pair inventory were
-  brought up to date, artifact listing was changed to locate an attempt once
-  rather than twice, and a launcher test was isolated from the caller's
-  lowercase proxy setting. The affected targeted tests passed. A full
-  `scripts/check.sh` run after these fixes is in progress.
+- At 03:02:12 +0900, `69738f39` brought the `--watch-dir` schema and
+  flag-pair inventory up to date, changed artifact listing to locate an
+  attempt once rather than twice, and isolated a launcher test from the
+  caller's lowercase proxy setting. The targeted tests and
+  `scripts/check.sh` (including race tests) passed after the fixes.
+  `pre-commit` was unavailable; Go formatting and trailing whitespace were
+  checked directly.
