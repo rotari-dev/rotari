@@ -1691,7 +1691,14 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	if selectedAttemptID != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Attempt ID:"), selectedAttemptID)
 	}
+	summaryResult, hasSummary := jobstatus.RecordedResults(files)[jobSpec.ID]
+	resolved := jobstatus.ResolveAttempt(jobstatus.ReadAttempt(jsonStore(), jobDir), latest, summaryResult, hasSummary)
 	if attempts := jobstatus.ListAttempts(jsonStore(), runDir, jobSpec); len(attempts) > 0 {
+		// A failure recorded only in the run's summary, such as a submission
+		// that failed, leaves the attempt's own record without an outcome.
+		if last := len(attempts) - 1; latest && resolved.Source == jobstatus.SourceSummary && resolved.Summary.Error != "" && !attempts[last].Outcome.Finished() && attempts[last].ID == latestAttemptID {
+			attempts[last].Status = resolved.DisplayStatus(jobSpec)
+		}
 		fmt.Fprintln(writer, cyan("Attempts:"))
 		writeAttemptTable(writer, attempts, latestAttemptID, selectedAttemptID, attemptID != "")
 	}
@@ -1739,8 +1746,6 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	}
 	fmt.Fprintf(writer, "%s %s\n", cyan("Submitted:"), model.FormatDisplayTimestamp(submittedAt))
 	fmt.Fprintf(writer, "%s %s\n", cyan("Finished:"), model.FormatDisplayTimestamp(finishedAt))
-	summaryResult, hasSummary := jobstatus.RecordedResults(files)[jobSpec.ID]
-	resolved := jobstatus.ResolveAttempt(jobstatus.ReadAttempt(jsonStore(), jobDir), latest, summaryResult, hasSummary)
 	fmt.Fprintf(writer, "%s %s\n", cyan("Execution state:"), colorJobStatus(resolved.DisplayStatus(jobSpec)))
 	if !neverRan {
 		startedAt := jobstatus.StartedAt("", resolved.Attempt, nil, false)
@@ -1799,7 +1804,11 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	listing := jobstatus.ListArtifacts(jsonStore(), paths.RunsDir, model.JobOrigin{RunID: runID, JobID: jobID, AttemptID: selectedAttemptID})
 	writeArtifactListing(writer, listing, shownArtifacts, "rotari show -j "+selectedAttemptID+" --artifacts")
 	if !noLogs {
-		printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail)
+		why := ""
+		if latest && resolved.Source == jobstatus.SourceSummary && resolved.Summary.Error != "" {
+			why = resolved.Summary.Error
+		}
+		printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, why)
 	}
 	return 0
 }
@@ -1816,8 +1825,9 @@ func selectedStreamNames(selected ...string) []string {
 }
 
 // printJobStreams prints a job's merged output, or each selected stream, and
-// with a positive tail only the last tail lines of each.
-func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int) {
+// with a positive tail only the last tail lines of each. A missing log says
+// why when the job's recorded failure explains it.
+func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int, why string) {
 	if data, err := os.ReadFile(filepath.Join(jobDir, "output")); err == nil {
 		fmt.Fprintf(writer, "%s %s\n", cyan("OUTPUT:"), filepath.Join(jobDir, "output"))
 		data = lastLines(data, tail)
@@ -1832,7 +1842,11 @@ func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int
 		fmt.Fprintf(writer, "%s %s\n", cyan(strings.ToUpper(stream)+":"), path)
 		data, err := os.ReadFile(path)
 		if err != nil || len(data) == 0 {
-			fmt.Fprintf(writer, "(No %s log)\n", stream)
+			if why != "" {
+				fmt.Fprintf(writer, "(No %s log: %s)\n", stream, why)
+			} else {
+				fmt.Fprintf(writer, "(No %s log)\n", stream)
+			}
 		} else {
 			data = lastLines(data, tail)
 			fmt.Fprint(writer, string(data))
@@ -2053,7 +2067,7 @@ func printExecutedJobLogs(writer io.Writer, runDir, jobID string, spec model.Job
 		fmt.Fprintf(writer, "Working directory: %s\n", spec.WorkingDirectory)
 	}
 	fmt.Fprintf(writer, "Command: %s\n", command)
-	printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail)
+	printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, "")
 	fmt.Fprintln(writer)
 }
 
@@ -2095,7 +2109,7 @@ func printCarriedForwardOutput(writer io.Writer, paths state.ProjectPaths, id, n
 	if originDir == "" {
 		return
 	}
-	printJobStreams(writer, originDir, selectedStreamNames(selectedStreams...), tail)
+	printJobStreams(writer, originDir, selectedStreamNames(selectedStreams...), tail, "")
 	fmt.Fprintln(writer)
 }
 

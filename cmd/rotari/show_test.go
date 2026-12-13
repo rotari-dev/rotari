@@ -887,8 +887,11 @@ func TestShowJobSurfacesAccountingUnavailableFromSummary(t *testing.T) {
 	if code := showJob(&output, paths, runID, jobID); code != 0 {
 		t.Fatalf("showJob exit code = %d, want 0", code)
 	}
-	if want := "Status: 1 (Slurm accounting result and wrapper status are unavailable)"; !strings.Contains(output.String(), want) {
-		t.Fatalf("showJob output does not contain %q:\n%s", want, output.String())
+	for _, want := range []string{"Status: 1 (Slurm accounting result and wrapper status are unavailable)",
+		"(No stdout log: Slurm accounting result and wrapper status are unavailable)"} {
+		if !strings.Contains(output.String(), want) {
+			t.Fatalf("showJob output does not contain %q:\n%s", want, output.String())
+		}
 	}
 }
 
