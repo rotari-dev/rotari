@@ -1474,7 +1474,9 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   [internal/jobcontrol/jobcontrol_test.go](../internal/jobcontrol/jobcontrol_test.go)
   and, against real schedulers, by
   `TestSchedulerContainerCancelledPendingJobReadsAsCancelled` in
-  [cmd/rotari/scheduler_container_run_test.go](../cmd/rotari/scheduler_container_run_test.go).
+  [cmd/rotari/scheduler_container_run_test.go](../cmd/rotari/scheduler_container_run_test.go),
+  and by `TestWaitForSchedulerResultUsesCancelMarkerWhenSchedulerForgetsJob`
+  in [internal/executor/scheduler_shared_test.go](../internal/executor/scheduler_shared_test.go).
 - Repeated scheduler queue or accounting query failures use a shared
   per-process exponential polling backoff, capped at 30 seconds. A successful
   query restores the normal polling interval; wrapper `status.json` remains an

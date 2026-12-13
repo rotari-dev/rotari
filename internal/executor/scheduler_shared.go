@@ -728,8 +728,20 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 	}
 	if queueAnswered && timing.Now().After(*accountingDeadline) {
 		message := policy.UnavailableError
+		var markerErr error
+		cancelled, err := cancellationRecorded(jobDir)
+		switch {
+		case err != nil:
+			markerErr = err
+		case cancelled:
+			result := model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: model.MarkedCancelledError}
+			return tracker.finish("cancel_marker", result), true, accountingFailed
+		}
 		if _, started := LoadWrapperStatus(store, statusPath); policy.NotStartedError != "" && *onlyPending && !started {
 			message = policy.NotStartedError
+		}
+		if markerErr != nil {
+			message = fmt.Sprintf("%s (cancellation marker: %v)", message, markerErr)
 		}
 		return tracker.finish("unavailable", model.JobResult{ID: jobID, Command: command, ExitCode: 1, Error: message, OutcomeUnknown: true}), true, accountingFailed
 	}

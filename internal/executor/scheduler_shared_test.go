@@ -831,6 +831,36 @@ func TestWaitForSchedulerResultMarksUnobservableOutcomeUnknown(t *testing.T) {
 	}
 }
 
+func TestWaitForSchedulerResultUsesCancelMarkerWhenSchedulerForgetsJob(t *testing.T) {
+	store := testStore()
+	jobDir := t.TempDir()
+	if err := RecordCancellation(jobDir); err != nil {
+		t.Fatal(err)
+	}
+	queueQueries := 0
+	result := waitForSchedulerResult(store, jobDir, "job-1", []string{"true"}, schedulerPollingPolicy{
+		AccountingWait: -time.Second, PollInterval: time.Millisecond,
+		UnavailableError: "scheduler status is unavailable",
+		JobState: func() schedulerQuery {
+			queueQueries++
+			if queueQueries == 1 {
+				return schedulerQuery{State: "running"}
+			}
+			return schedulerQuery{}
+		},
+		Accounting: func() schedulerAccounting { return schedulerAccounting{} },
+	})
+	if result.ExitCode == 0 || !model.IsCancelledError(result.Error) || result.OutcomeUnknown {
+		t.Fatalf("result = %+v, want a known cancelled result", result)
+	}
+	if queueQueries != 2 {
+		t.Fatalf("queue queries = %d, want the running report before the job disappeared", queueQueries)
+	}
+	if got := LoadSchedulerStatus(store, jobDir); got != model.StatusCancelled {
+		t.Fatalf("scheduler status = %q, want %q", got, model.StatusCancelled)
+	}
+}
+
 // TestWaitForSchedulerResultKeepsTheWrapperStartOverAccounting resolves a job
 // from accounting after its wrapper recorded the start, as when a hung node
 // is killed before the wrapper can finish or when the wrapper recorded a

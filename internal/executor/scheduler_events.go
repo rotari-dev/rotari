@@ -64,8 +64,8 @@ func (log *schedulerEventLog) observe(query, value string, err error) {
 	log.write(event)
 }
 
-// result records where the job's result came from: "wrapper",
-// "accounting", or "unavailable".
+// result records where the job's result came from: "wrapper", "accounting",
+// "unavailable", or "cancel_marker".
 func (log *schedulerEventLog) result(source string, exitCode int, message string) {
 	log.write(SchedulerEvent{Query: "result", State: source, ExitCode: &exitCode, Error: limitSchedulerEventText(message)})
 }

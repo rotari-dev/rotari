@@ -107,6 +107,13 @@ func (t *schedulerTracker) queried(query, value string, err error, active bool) 
 }
 
 func (t *schedulerTracker) finish(source string, result model.JobResult) model.JobResult {
+	if source == "cancel_marker" {
+		t.snapshot.State = model.StatusCancelled
+		if t.snapshot.Slurm != nil {
+			t.snapshot.Slurm.Source = source
+		}
+		writeSchedulerSnapshot(t.store, t.dir, t.snapshot, t.now())
+	}
 	if evidence := t.snapshot.Slurm; evidence != nil {
 		result.Slurm = evidence
 		switch source {

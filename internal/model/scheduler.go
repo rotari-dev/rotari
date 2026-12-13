@@ -7,7 +7,7 @@ type SlurmEvidence struct {
 	Squeue          *SchedulerObservation `json:"squeue"`
 	Sacct           *SchedulerObservation `json:"sacct"`
 	WrapperExitCode *int                  `json:"wrapper_exit"`
-	// Source identifies terminal evidence: wrapper, squeue, or sacct.
+	// Source identifies terminal evidence: wrapper, squeue, sacct, or cancel_marker.
 	Source string `json:"source,omitempty"`
 }
 
