@@ -78,8 +78,12 @@ server's working directory and the project says, with `ROTARI_SMOKE=1`. The
 preview names the trial's project and jobs as `smoke`; `rotari_start_run`
 returns the smoke run's `run_id` with `project` `PROJECT.smoke` and
 `smoke_of` `PROJECT`. When the smoke run has ended, `rotari_run_summary` and
-`rotari_wait_run` give each job's verdict, cause, and fix as `smoke`. With
-`then_run`, once every job passed, the real run starts in the project; its
+`rotari_wait_run` give each job's verdict, cause, fix, and log paths as
+`smoke`. Each job's `logs` lists its attempt's output files, with the
+registered state directory replaced by `BASEDIR`, for example
+`BASEDIR/projects/PROJECT.smoke/runs/RUN_ID/JOB_ID/attempts/ATTEMPT_ID/output`.
+Jobs that never ran have no logs. Evidence still redacts paths and hostnames.
+With `then_run`, once every job passed, the real run starts in the project; its
 ID is `smoke.then_run_id`, to follow with `rotari_wait_run`. MCP run starts
 do not watch files, so a smoke run whose config sets `expect_written` is
 refused; start it with `rotari run --smoke --watch-dir DIR` instead.

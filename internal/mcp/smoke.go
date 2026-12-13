@@ -19,8 +19,8 @@ type SmokePreviewOutput struct {
 	ThenRun bool     `json:"then_run,omitempty" jsonschema:"the real run starts in the project once every trial job passed"`
 }
 
-// SmokeOutput is a smoke run's verdicts as MCP shows them: without log
-// paths or the trial's settings, and with evidence redacted.
+// SmokeOutput is a smoke run's verdicts as MCP shows them: with the log
+// paths' basedir hidden, no trial settings, and redacted evidence.
 type SmokeOutput struct {
 	SourceProject string           `json:"source_project" jsonschema:"project whose run the smoke run tries"`
 	ThenRun       bool             `json:"then_run,omitempty" jsonschema:"the real run starts once every trial job passed"`
@@ -39,6 +39,7 @@ type SmokeJobOutput struct {
 	Status         string   `json:"status"`
 	ExitCode       *int     `json:"exit_code,omitempty"`
 	AttemptID      string   `json:"attempt_id,omitempty" jsonschema:"attempt to inspect with rotari_get_job_info"`
+	Logs           []string `json:"logs,omitempty" jsonschema:"attempt log paths with the registered state directory replaced by BASEDIR"`
 	Cause          string   `json:"cause,omitempty"`
 	Suggestion     string   `json:"suggestion,omitempty"`
 	Evidence       string   `json:"evidence,omitempty"`
@@ -46,7 +47,7 @@ type SmokeJobOutput struct {
 	WrittenNote    string   `json:"written_note,omitempty" jsonschema:"why the files the job wrote could not be checked"`
 }
 
-func smokeOutput(record *smoke.Record) *SmokeOutput {
+func smokeOutput(record *smoke.Record, baseDir string) *SmokeOutput {
 	if record == nil {
 		return nil
 	}
@@ -55,6 +56,10 @@ func smokeOutput(record *smoke.Record) *SmokeOutput {
 		Error: report.RedactPatterns(record.Error), ThenRunID: record.ThenRunID, ThenRunError: report.RedactPatterns(record.ThenRunError),
 	}
 	for _, job := range record.Jobs {
+		var logs []string
+		for _, path := range job.Logs {
+			logs = append(logs, hideBaseDir(path, baseDir))
+		}
 		missing := make([]string, len(job.MissingWritten))
 		for index, pattern := range job.MissingWritten {
 			missing[index] = report.RedactPatterns(pattern)
@@ -64,6 +69,7 @@ func smokeOutput(record *smoke.Record) *SmokeOutput {
 		}
 		output.Jobs = append(output.Jobs, SmokeJobOutput{
 			ID: job.ID, Name: job.Name, Passed: job.Passed, Status: job.Status, ExitCode: job.ExitCode, AttemptID: job.AttemptID,
+			Logs:  logs,
 			Cause: job.Cause, Suggestion: job.Suggestion, Evidence: report.RedactPatterns(job.Evidence),
 			MissingWritten: missing, WrittenNote: report.RedactPatterns(job.WrittenNote),
 		})
@@ -82,7 +88,7 @@ func runSmokeOutput(paths state.ProjectPaths, runID string) (*SmokeOutput, error
 	if err != nil {
 		return nil, fmt.Errorf("failed to read the smoke record of run %s: %s", runID, report.RedactPatterns(err.Error()))
 	}
-	return smokeOutput(record), nil
+	return smokeOutput(record, paths.BaseDir), nil
 }
 
 // smokeSettings returns the [smoke] settings of paths' project for a smoke

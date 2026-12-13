@@ -406,7 +406,8 @@
   (for a smoke timeout, naming `--smoke-timeout`), and the patterns nothing
   matched. `run --json`, `wait --json`, `lineage --json` of the run, and
   `status` carry the record as `smoke`; MCP `rotari_run_summary` and
-  `rotari_wait_run` carry it as `smoke` without logs and with paths
+  `rotari_wait_run` carry it as `smoke`, including each job's `logs` with
+  the registered state directory replaced by `BASEDIR` and evidence paths
   redacted; the Web API run carries it as `smoke`, and the Web run page
   labels the run "smoke" and shows the verdicts. A smoke run with a job
   that did not pass, that ended before its jobs were judged, or whose real
@@ -414,7 +415,8 @@
   when every job succeeded. Implemented by
   `smoke.Evaluate` in [`internal/smoke/record.go`](../internal/smoke/record.go)
   and `judgeSmoke` in
-  [`internal/supervisor/smoke.go`](../internal/supervisor/smoke.go);
+  [`internal/supervisor/smoke.go`](../internal/supervisor/smoke.go), with
+  MCP output in [`internal/mcp/smoke.go`](../internal/mcp/smoke.go);
   covered by `TestSmokeRunTriesJobsInItsOwnProject`,
   `TestSmokeRunChecksWrittenFilesBeforeTheRealRun`, and
   `TestMCPSmokeRunTriesJobsThenStartsTheRealRun`.

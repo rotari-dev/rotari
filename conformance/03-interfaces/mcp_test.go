@@ -717,8 +717,10 @@ func TestMCPSmokeRunTriesJobsThenStartsTheRealRun(t *testing.T) {
 			Passed        bool   `json:"passed"`
 			ThenRunID     string `json:"then_run_id"`
 			Jobs          []struct {
-				ID     string `json:"id"`
-				Passed bool   `json:"passed"`
+				ID        string   `json:"id"`
+				Passed    bool     `json:"passed"`
+				AttemptID string   `json:"attempt_id"`
+				Logs      []string `json:"logs"`
 			} `json:"jobs"`
 		} `json:"smoke"`
 	}
@@ -736,5 +738,19 @@ func TestMCPSmokeRunTriesJobsThenStartsTheRealRun(t *testing.T) {
 	}
 	if last := e.LastRunID("exp"); last != trial.Smoke.ThenRunID {
 		t.Fatalf("the project's last run is %s, want the real run %s", last, trial.Smoke.ThenRunID)
+	}
+	for _, tool := range []string{"rotari_wait_run", "rotari_run_summary"} {
+		trial.Smoke.Jobs = nil
+		if message := session.call(tool, map[string]any{"run_id": started.RunID}, &trial); message != "" {
+			t.Fatalf("%s: %s", tool, message)
+		}
+		if len(trial.Smoke.Jobs) != 1 {
+			t.Fatalf("%s: smoke jobs = %+v", tool, trial.Smoke.Jobs)
+		}
+		verdict := trial.Smoke.Jobs[0]
+		want := filepath.Join("BASEDIR", "projects", "exp.smoke", "runs", started.RunID, job, "attempts", verdict.AttemptID, "output")
+		if verdict.AttemptID == "" || len(verdict.Logs) != 1 || verdict.Logs[0] != want {
+			t.Errorf("%s: smoke job logs = %q, want %q", tool, verdict.Logs, want)
+		}
 	}
 }

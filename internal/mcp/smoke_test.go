@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -68,30 +69,62 @@ func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
 	}
 }
 
-func TestRunSummaryShowsSmokeVerdictsWithoutPaths(t *testing.T) {
+func TestRunSummaryShowsSmokeVerdictsWithLogPaths(t *testing.T) {
 	f := newToolFixture(t)
 	paths, _ := state.ResolveProjectPaths(f.firstBaseDir, "exp")
+	runDir := filepath.Join(paths.RunsDir, f.firstRun)
 	exit := 1
 	record := smoke.Record{
 		SourceProject: "real", Settings: smoke.Settings{Env: []string{"TOKEN=secret-value"}}, ThenRun: true, Finished: true,
 		Jobs: []smoke.JobVerdict{{
-			ID: "tr-1", Status: "failed", ExitCode: &exit, Logs: []string{"/home/alice/logs/tr-1.out"},
+			ID: "tr-1", Status: "failed", ExitCode: &exit,
+			Logs:     []string{filepath.Join(runDir, "tr-1", "attempts", "att-1", "output")},
 			Evidence: "cannot open /home/alice/data/shard-1.bin", MissingWritten: []string{"results/*.json"}, WrittenNote: "watching /home/alice/work failed",
+		}, {
+			ID: "tr-2", Status: "success", Passed: true,
+			Logs: []string{
+				filepath.Join(runDir, "tr-2", "attempts", "att-2", "stdout"),
+				filepath.Join(runDir, "tr-2", "attempts", "att-2", "stderr"),
+			},
+		}, {
+			ID: "tr-3", Status: "blocked",
 		}},
 	}
-	if err := smoke.WriteRecord(state.NewStore(0o700, 0o600), filepath.Join(paths.RunsDir, f.firstRun), record); err != nil {
+	if err := smoke.WriteRecord(state.NewStore(0o700, 0o600), runDir, record); err != nil {
 		t.Fatal(err)
 	}
 	output, err := runSummary(f.masterDir, RunSummaryInput{RunID: f.firstRun})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if output.Smoke == nil || output.Smoke.SourceProject != "real" || !output.Smoke.Finished || output.Smoke.Passed || len(output.Smoke.Jobs) != 1 || output.Smoke.Jobs[0].MissingWritten[0] != "results/*.json" {
+	if output.Smoke == nil || output.Smoke.SourceProject != "real" || !output.Smoke.Finished || output.Smoke.Passed || len(output.Smoke.Jobs) != 3 || output.Smoke.Jobs[0].MissingWritten[0] != "results/*.json" {
 		t.Fatalf("smoke = %+v", output.Smoke)
 	}
-	encoded, _ := json.Marshal(output.Smoke)
-	if text := string(encoded); strings.Contains(text, "/home/alice") || strings.Contains(text, "secret-value") || !strings.Contains(text, "[REDACTED_PATH]") {
-		t.Fatalf("smoke output shows paths or settings: %s", text)
+	encoded, err := json.Marshal(output.Smoke)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Jobs []struct {
+			Logs []string `json:"logs"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join("BASEDIR", "projects", "exp", "runs", f.firstRun)
+	wantLogs := [][]string{
+		{filepath.Join(root, "tr-1", "attempts", "att-1", "output")},
+		{filepath.Join(root, "tr-2", "attempts", "att-2", "stdout"), filepath.Join(root, "tr-2", "attempts", "att-2", "stderr")},
+		nil,
+	}
+	for index, job := range decoded.Jobs {
+		if !reflect.DeepEqual(job.Logs, wantLogs[index]) {
+			t.Errorf("job %s logs = %q, want %q", record.Jobs[index].ID, job.Logs, wantLogs[index])
+		}
+	}
+	if text := string(encoded); strings.Contains(text, f.firstBaseDir) || strings.Contains(text, "/home/alice") || strings.Contains(text, "secret-value") || !strings.Contains(text, "[REDACTED_PATH]") {
+		t.Fatalf("smoke output shows absolute paths or settings: %s", text)
 	}
 	if plain, err := runSummary(f.masterDir, RunSummaryInput{RunID: f.secondRun}); err != nil || plain.Smoke != nil {
 		t.Fatalf("a plain run's smoke = %+v, %v", plain.Smoke, err)
