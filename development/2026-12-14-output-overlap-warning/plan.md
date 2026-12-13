@@ -1,7 +1,10 @@
 # Plan: Warn When Two Jobs Write the Same Output Path
 
 Created: 2026-12-14 (before implementation)
-Status: Proposed; decisions D1–D5 are open.
+Revised: 2026-12-14 — D1 answered by the user: the path was built inside the
+script, so the plan now centres on recording the files each attempt
+changed (option D).
+Status: Proposed; decisions D2–D8 are open.
 
 Fourth of six plans from the 2026-12-13 feedback; the list is in
 [scheduler job names](../2026-12-13-scheduler-job-names/plan.md).
@@ -12,10 +15,18 @@ E-115 and E-116 wrote to the same files as E-72 and E-73 and overwrote
 their results. The user notes that rotari now records each attempt's
 artifacts and asks for a warning when two runs write the same path.
 
-How the path reached the jobs is not known: whether it was in the command,
-an `--env` value, a config file, or computed inside the script. That
-decides whether any static check could have caught it. **Ask the user**
-(see D1).
+**How the path reached the jobs (the user's account, 2026-12-14).** The
+script `se-streaming-hallucination/scripts/exp_v3_lookahead.py` at
+`e9ecafe` chose its summary name from `LA_MODE`, hard-coded as
+`summary_e72.json` or `summary_e73.json`, and wrote `results/{name}` and
+`results/{name with summary→rows}`. The command was
+`bash scripts/run.sh exp_v3_lookahead.py`, with no path in its arguments.
+The user may have passed `SUM_NAME` and `EXP_ID` with `--env`, which that
+version did not read; if so, the declared path (`summary_e115.json`) and the
+written one (`summary_e72.json`) differed. The script's fix (`02da1ce`)
+reads `SUM_NAME`. Nothing in the job's definition named the path written,
+so only a record of the files each attempt actually changed could have
+caught it.
 
 ## Findings (verified 2026-12-14 on `main` at `95a23ff1`)
 
@@ -54,6 +65,18 @@ decides whether any static check could have caught it. **Ask the user**
   name earlier attempts whose output-like candidates it shares. This is
   cheaper, since it reads only on demand, but it reports the overwrite after
   it happened.
+- **D. Record what each attempt changed (the user's suggestion).** The job
+  wrapper, a `/bin/sh` script on the execution host, creates a marker file
+  in the attempt directory just before the command starts. After the
+  command ends, it lists the files in the watched directories that are newer
+  than the marker (`find DIR -newer MARKER -type f`) into the attempt's
+  `written.txt`. The marker and the job's files share the filesystem's
+  clock, so the clocks of the coordinator and the compute node do not
+  matter. This needs neither root nor inotify, which sees only one host's
+  writes on NFS, nor a rotari binary on the compute node. The coordinator
+  then compares the list with other attempts' lists and warns about paths
+  another job also wrote. This catches the E-115/116 case, including an
+  `--env` value that names a different path than the one written.
 - **C. Declared outputs only.** Compare only `add --artifact` paths. This
   is exact, but only as good as the declarations; the agent would have to
   declare every output.
@@ -64,31 +87,57 @@ value under a key or option whose name says output (`out`, `output`,
 word in the key), or a declared path (`PATH-D2`). Log destinations
 (`PATH-D1`) are excluded: rotari gives each attempt its own.
 
-## Decisions (open)
+## Decisions
 
-- **D1. Would a static check have caught E-115/116?** Needs the user's
-  answer: where did the overwritten path come from? If it was computed
-  inside the script, only C (declared outputs), or a script-side guard,
-  helps, and A and B would add noise for no gain.
-- **D2. Which option.** Recommended, if D1 says the path was visible: A,
-  with B's line in `show` as a later addition. Otherwise C, with guide
-  advice to declare outputs with `add --artifact`.
-- **D3. Which earlier jobs.** Recommended: the same run's jobs, and the
-  latest attempt of each job in the basedir's runs of the last 30 days,
-  read through the master run registry instead of listing every project.
-  An earlier job with the same fingerprint (a retry or copy of the same
-  work) is not a conflict.
-- **D4. Prefix overlap.** Recommended: a conflict is the same path, or one
-  path inside the other (`exp/e72` and `exp/e72/metrics.json`).
-- **D5. Warning or refusal.** Recommended: a warning, shown in the preview
-  and when the run starts, never a refusal. Static discovery guesses, and a
-  deliberate shared output (an append-only log) must still run.
+- **D1. Would a static check have caught E-115/116?** Answered 2026-12-14:
+  no. The path was built inside the script, so A and B could not have seen
+  it.
+- **D2. Which option.** Recommended: D. A, B, and C are not pursued: A and
+  B could not have caught the case that happened, and C depends on
+  declarations that can be wrong, as the `--env` here may have been.
+- **D3. Which directories are watched.** Walking the whole working
+  directory can be slow (a repository with data or checkpoints) and lists
+  unrelated files. Recommended: the directories named by a new
+  configuration value, `watch-dirs` (for example `["results"]` in the
+  workspace's `.rotari.toml`), relative to the job's working directory,
+  plus the directories declared with `add --artifact`. With none set,
+  nothing is watched and nothing changes for other users. A walk stops at
+  10,000 listed files and says so in `written.txt`.
+- **D4. Concurrent jobs.** Two attempts running at the same time in the
+  same directory both see each other's files as newer than their markers,
+  so their lists cannot tell who wrote what. Recommended: a path in the
+  lists of two attempts whose run times overlap is reported as "written
+  while both ran", not as one overwriting the other. A path in the list of
+  an attempt that started after another attempt with it had ended is an
+  overwrite.
+- **D5. Which earlier attempts are compared.** Recommended: the attempts
+  of the last 30 days in the same basedir. A per-basedir index in the
+  master directory (`written/BASEDIR-HASH.jsonl`: path, attempt, job name,
+  fingerprint, start and end) is appended to as attempts end, and entries
+  older than 30 days are dropped, so no run directories are walked. An
+  earlier attempt with the same fingerprint (a retry or copy of the same
+  work) is not reported.
+- **D6. When and where it is reported.** Recommended: when the attempt
+  ends, as a line in the run's completion message (`run`, `wait`) and in
+  `show` of the job; and as a field of the `job.finished` notification
+  event, so the command channel (NOT-8) or a Webhook can act on it. It is
+  always a warning, never a failure of the job.
+- **D7. Executors.** The wrapper is per executor (local, SSH, Slurm, PBS,
+  LSF, SGE, and native arrays). Recommended: all of them, through the shared
+  shell body the status wrapper already uses, with conformance on local and
+  the fake schedulers.
+- **D8. Guide advice.** Recommended: the guide tells agents to build output
+  names from the experiment ID, read from `--env`, and to set `watch-dirs`
+  for the project's results directory.
 
-## Validation (for A)
+## Validation (for D)
 
-- Conformance: two jobs with `--out exp/e72` warn at `run` and in
-  `--dry-run`, naming both jobs. The same data path as input does not warn.
-  A retry of the same job does not warn. A job of an earlier run with the
-  same output warns, naming that run.
-- Unit tests for the output-like classification.
-- A timing of `run --dry-run` against a basedir with many runs.
+- Conformance: a job writing `results/summary_e72.json` in a later run
+  than another job that wrote it warns, naming the earlier job and run,
+  including across projects of the basedir. A retry of the same job does not
+  warn. Two concurrent jobs writing the same file are reported as "written
+  while both ran". With no `watch-dirs`, no `written.txt` is made. The
+  10,000-file limit is noted. The job's result never changes.
+- Wrapper tests for every executor's script: the marker before the command
+  and the listing after it, even when the command fails or times out.
+- A timing of the listing on the user's NFS results directory.
