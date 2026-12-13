@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,6 +72,9 @@ func dispatch(args []string) int {
 	if isHelpArgument(args[0]) || args[0] == "help" {
 		printUsage()
 		return 0
+	}
+	if !knownSubcommand(args[0]) {
+		return unknownSubcommand(args[0])
 	}
 	cliConfigCommand = args[0]
 	// Commands that parse no options of their own still answer --help.
@@ -181,15 +185,30 @@ func dispatch(args []string) int {
 	case "__server":
 		return cmdServerProcess(args[1:])
 	default:
-		if suggestion := cliSimilarCommand(args[0]); suggestion != "" {
-			printErrorf("unknown subcommand: %s; did you mean %s?", args[0], suggestion)
-			printError("usage: " + cliUsage(suggestion))
-			return 1
-		}
-		printErrorf("unknown subcommand: %s", args[0])
-		printError("available subcommands: " + strings.Join(cliCommandNames(), ", "))
+		return unknownSubcommand(args[0])
+	}
+}
+
+// knownSubcommand reports whether dispatch has a command named name. Unknown
+// names are rejected before configuration is loaded: reading their options
+// needs the command's option metadata, which they do not have.
+func knownSubcommand(name string) bool {
+	switch name {
+	case "--version", "__complete", "__server":
+		return true
+	}
+	return slices.Contains(cliCommandNames(), name)
+}
+
+func unknownSubcommand(name string) int {
+	if suggestion := cliSimilarCommand(name); suggestion != "" {
+		printErrorf("unknown subcommand: %s; did you mean %s?", name, suggestion)
+		printError("usage: " + cliUsage(suggestion))
 		return 1
 	}
+	printErrorf("unknown subcommand: %s", name)
+	printError("available subcommands: " + strings.Join(cliCommandNames(), ", "))
+	return 1
 }
 
 func printUsage() {

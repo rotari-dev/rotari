@@ -16,8 +16,17 @@ func TestCommandGroupsGuideMistypedSubcommands(t *testing.T) {
 	}{
 		{args: []string{"stickies", "--json"}, want: []string{"unknown stickies command: --json", "available commands: list, add, append", "rotari stickies list --json"}},
 		{args: []string{"server", "--json"}, want: []string{"unknown server command: --json", "available commands: status, list, shutdown"}},
+		// An unknown command is reported before its options are read, so
+		// asking it for help, or giving it any option, does not crash.
+		{args: []string{"list", "--help"}, want: []string{"unknown subcommand: list", "available subcommands: "}},
+		{args: []string{"results", "-h"}, want: []string{"unknown subcommand: results", "available subcommands: "}},
+		{args: []string{"sweep", "--json", "x"}, want: []string{"unknown subcommand: sweep", "available subcommands: "}},
+		{args: []string{"shw", "--help"}, want: []string{"unknown subcommand: shw; did you mean show?", "usage: rotari show"}},
 	} {
 		result := e.Rotari(test.args...)
+		if strings.Contains(result.Stderr, "panic") {
+			t.Errorf("rotari %s panicked:\n%s", strings.Join(test.args, " "), result.Stderr)
+		}
 		if result.Code != 1 {
 			t.Errorf("rotari %s exit = %d, want 1", strings.Join(test.args, " "), result.Code)
 		}

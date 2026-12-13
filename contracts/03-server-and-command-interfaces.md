@@ -548,8 +548,11 @@ does not promise to detect a lost remote client.
   [`conformance/03-interfaces/wait_test.go`](../conformance/03-interfaces/wait_test.go).
 - **CLI-33** An unknown command under `stickies` or `server` reports the
   available subcommands. `stickies --json` additionally points to
-  `stickies list --json`. Implemented in
-  [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go) and checked by
+  `stickies list --json`. An unknown top-level command exits 1 naming a
+  close command or the available ones, whatever options follow it, `--help`
+  included: options are read only for commands that exist. Implemented in
+  [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go) and
+  [`cmd/rotari/main.go`](../cmd/rotari/main.go), and checked by
   [`conformance/03-interfaces/subcommand_guidance_test.go`](../conformance/03-interfaces/subcommand_guidance_test.go).
 - **CLI-15** A single-value CLI option may be specified only once in an
   invocation; a second occurrence is rejected before command effects. Options
