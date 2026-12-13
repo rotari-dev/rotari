@@ -24,10 +24,13 @@ func TestWorkspaceInitAndCWDOnlyDiscovery(t *testing.T) {
 	covers(t, "RES-23", "RES-24")
 	e := support.NewEnv(t).Without("ROTARI_BASEDIR")
 	e.MustRotari("init", "workspace-state", "demo")
-	for _, path := range []string{filepath.Join(e.Root, "workspace-state"), e.Master} {
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Fatalf("init created %s: %v", path, err)
-		}
+	// init creates and registers the basedir it names, but no project.
+	initBase := filepath.Join(e.Root, "workspace-state")
+	if entries, err := os.ReadDir(filepath.Join(initBase, "projects")); err != nil || len(entries) != 0 {
+		t.Fatalf("init did not create an empty basedir: %v %v", entries, err)
+	}
+	if listed := e.MustRotari("basedirs").Stdout; !strings.Contains(listed, initBase) {
+		t.Fatalf("init did not register its basedir:\n%s", listed)
 	}
 	workspace := filepath.Join(e.Root, ".rotari.toml")
 	before, _ := os.ReadFile(workspace)
@@ -64,6 +67,15 @@ func TestWorkspaceInitAndCWDOnlyDiscovery(t *testing.T) {
 	if result := e.In(child).Rotari("init", "state", `bad\project`); result.Code == 0 {
 		t.Fatal("unsafe init project accepted")
 	}
+	// A basedir that cannot be created leaves no workspace file naming it.
+	busy := filepath.Join(child, "src")
+	writeWorkspaceFixture(t, filepath.Join(busy, "main.go"), "package main\n")
+	if result := e.In(child).Rotari("init", "src"); result.Code == 0 || !strings.Contains(result.Stderr, "is not empty and is not a basedir") || !strings.Contains(result.Stderr, ".rotari.toml was not written") {
+		t.Fatalf("init into a non-empty directory: %s", result)
+	}
+	if _, err := os.Stat(filepath.Join(child, ".rotari.toml")); !os.IsNotExist(err) {
+		t.Fatalf("init wrote .rotari.toml for a basedir it refused: %v", err)
+	}
 	listing := e.MustRotari("config", "--list").Stdout
 	if !strings.Contains(listing, workspace) {
 		t.Fatalf("workspace absent from list: %s", listing)
@@ -89,7 +101,7 @@ func TestWorkspaceInitDefaultTemplate(t *testing.T) {
 				project = args[1]
 			}
 			out := e.In(dir).MustRotari(append([]string{"init"}, args...)...).Stdout
-			if !strings.Contains(out, `basedir "`+base+`", project "`+project+`"`) {
+			if !strings.Contains(out, `basedir "`+base+`", project "`+project+`"`) || !strings.Contains(out, "Created basedir "+filepath.Join(dir, base)) {
 				t.Errorf("init does not say what it wrote:\n%s", out)
 			}
 			data, err := os.ReadFile(filepath.Join(dir, ".rotari.toml"))

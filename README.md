@@ -128,8 +128,9 @@ rotari init
 # rotari init .rotari-state sweep
 ```
 
-This writes `.rotari.toml` and prints the basedir and project it chose; the
-state directory and project are created when you add jobs. Commands run from
+This writes `.rotari.toml`, creates the empty state directory (listed by
+`rotari basedirs` and in the Web UI at once), and prints the basedir and
+project it chose; the project is created when you add jobs. Commands run from
 this directory use that project, so they need no `--project-name`. Defaults
 apply only in this directory, and CLI options or environment variables
 override them. See [Workspace defaults](docs/CONFIGURATION.md#workspace-defaults-and-initialization)
@@ -179,7 +180,8 @@ rotari show
 `show` provides details for a project, run, or job, including captured output
 logs and saved results.
 Use `rotari projects` to list projects, `rotari runs` to list runs, and
-`rotari basedirs` to list registered state directories. `rotari show` inspects
+`rotari basedirs` to list registered state directories (`rotari basedirs create
+PATH` makes an empty one). `rotari show` inspects
 the selected project, run, job, or attempt; when project selection is
 ambiguous, it points to `rotari projects`.
 

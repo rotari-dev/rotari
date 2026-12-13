@@ -6,7 +6,7 @@ Usage: rotari COMMAND [options] [arguments]
 
 Commands:
   info           show the current Rotari context and active run state
-  init           write cwd workspace location defaults without creating state
+  init           write cwd workspace location defaults and create their empty, registered basedir, without a project
   config         generate a config file template
   check          check next-queue readiness and report active and interrupted runs
   reset          discard the current, not-yet-run queue
@@ -21,7 +21,7 @@ Commands:
   export         export the current queue or saved runs as a workflow manifest
   import         validate and replace a queue from a workflow manifest
   remove         remove queued jobs, or with --run-id jobs of that run, which replace the queue first
-  basedirs       list state directories known to the master registry
+  basedirs       list state directories known to the master registry, or create an empty one
   projects       list projects across known state directories
   runs           list active runs and recently finished runs across known state directories
   notifications  list the notifications runs recorded for the Web inbox across known state directories, without marking them read

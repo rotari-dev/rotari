@@ -44,7 +44,7 @@ show the current Rotari context and active run state
 
 ### `rotari init`
 
-write cwd workspace location defaults without creating state
+write cwd workspace location defaults and create their empty, registered basedir, without a project
 
 Usage: `rotari init [BASEDIR [PROJECT]]`
 
@@ -374,7 +374,14 @@ Usage: `rotari remove [JOB_ID ...]`
 
 ### `rotari basedirs`
 
-list state directories known to the master registry
+list state directories known to the master registry, or create an empty one
+
+Usage: `rotari basedirs [PATH]`
+
+| Subcommand | Description |
+| --- | --- |
+| `list` | list the known state directories (the default) |
+| `create` | create an empty state directory at PATH, without a project, and register it; an existing state directory is registered, and any other non-empty directory is refused |
 
 | Option | Value | Environment | Description |
 | --- | --- | --- | --- |

@@ -1665,7 +1665,9 @@ function renderOverview(queues) {
     ? '<table class="runs queue-overview"><thead><tr><th data-sort="name">Project</th><th data-sort="queued">Queued</th><th data-sort="runs">Runs</th><th data-sort="running">Running</th><th data-sort="interrupted">Interrupted</th><th>Latest run</th><th data-sort="status">Status</th><th data-sort="started">Started</th><th class="actions"><span class="visually-hidden">Actions</span></th></tr></thead><tbody>' +
       rows +
       "</tbody></table>"
-    : '<div class="empty">No projects found.</div>';
+    : '<div class="empty">No projects found. The first <code>rotari add -b ' +
+      esc(state.base_dir || "BASEDIR") +
+      " -p NAME -- COMMAND</code> creates one.</div>";
 }
 function renderQueue(q) {
   setCrumbs(

@@ -17,9 +17,11 @@ directory, never its parents, so later commands must run from there. If you
 cannot ask, do not run `init`: use the default location and report where the
 state went.
 
-`rotari init [BASEDIR [PROJECT]]` writes cwd `.rotari.toml` only; it does not
-create state or overwrite existing settings. BASEDIR must be relative.
-PROJECT defaults to the current directory's name; `init` prints both.
+`rotari init [BASEDIR [PROJECT]]` writes cwd `.rotari.toml` and creates its
+empty, registered basedir, but no project; it does not overwrite existing
+settings, and refuses a BASEDIR that is a non-empty directory other than a
+basedir. BASEDIR must be relative. PROJECT defaults to the current
+directory's name; `init` prints both.
 Workspace files are not inherited from parents. Ordinary command config merges
 global → workspace → basedir → project, while `--config FILE` replaces that
 discovery. CLI/environment overrides win, but runs snapshot only merged file

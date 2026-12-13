@@ -939,7 +939,15 @@
           "value_name": "DIR"
         }
       ],
-      "name": "basedirs"
+      "name": "basedirs",
+      "subcommands": [
+        {
+          "name": "list"
+        },
+        {
+          "name": "create"
+        }
+      ]
     },
     {
       "flags": [

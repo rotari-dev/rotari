@@ -748,3 +748,84 @@ async function showRecoverRun(project, runID, assumeStopped = false) {
     await refresh();
   };
 }
+// createBasedirDialog is the open dialog of the sidebar's +, which creates
+// an empty basedir on the server through POST /api/create-basedir, as
+// rotari basedirs create does, and then opens its page.
+let createBasedirDialog = null;
+function openCreateBasedirDialog() {
+  closeCreateBasedirDialog();
+  const dialog = document.createElement("dialog");
+  dialog.className = "create-basedir-dialog";
+  dialog.innerHTML =
+    "<form>" +
+    "<strong>Create a basedir</strong>" +
+    '<p class="create-basedir-note">An empty state directory on the server, without a project, registered so that it is listed here. An existing basedir is registered; any other directory that is not empty is refused.</p>' +
+    '<label>Path on the server <input name="path" type="text" spellcheck="false" autocomplete="off" placeholder="/data/experiments/.rotari-state or ~/state" required></label>' +
+    '<div class="create-basedir-error" role="alert"></div>' +
+    '<div class="toolbar">' +
+    '<button type="submit" class="create-basedir-confirm">Create</button>' +
+    '<button type="button" data-action="closeCreateBasedirDialog">Cancel</button>' +
+    "</div></form>";
+  document.body.append(dialog);
+  // Enter in the path submits; Escape closes without a click on Cancel.
+  dialog.querySelector("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    confirmCreateBasedir();
+  });
+  dialog.addEventListener("close", () => {
+    if (createBasedirDialog === dialog) closeCreateBasedirDialog();
+  });
+  createBasedirDialog = dialog;
+  dialog.showModal();
+  dialog.querySelector("input").focus();
+}
+function closeCreateBasedirDialog() {
+  if (!createBasedirDialog) return;
+  const dialog = createBasedirDialog;
+  createBasedirDialog = null;
+  if (dialog.open) dialog.close();
+  dialog.remove();
+}
+async function confirmCreateBasedir() {
+  const dialog = createBasedirDialog;
+  if (!dialog) return;
+  const path = dialog.querySelector("input").value.trim();
+  const error = dialog.querySelector(".create-basedir-error");
+  error.textContent = "";
+  if (!path) {
+    error.textContent = "Enter a path on the server.";
+    return;
+  }
+  const buttons = dialog.querySelectorAll("button");
+  buttons.forEach((button) => (button.disabled = true));
+  try {
+    const response = await fetch("/api/create-basedir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      error.textContent = text.trim() || "HTTP " + response.status;
+      return;
+    }
+    const body = JSON.parse(text);
+    const entry = body.basedir;
+    const target = entry.current ? "/" : "/_basedir/" + entry.id + "/";
+    if ((body.warnings || []).length) {
+      // The basedir exists; say what went wrong before leaving the page.
+      error.innerHTML =
+        esc(body.message + ". " + body.warnings.join(" ")) +
+        ' <a href="' +
+        esc(target) +
+        '">Open it</a>';
+      return;
+    }
+    closeCreateBasedirDialog();
+    location.assign(target);
+  } catch (err) {
+    error.textContent = String(err);
+  } finally {
+    buttons.forEach((button) => (button.disabled = false));
+  }
+}

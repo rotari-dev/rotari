@@ -2018,6 +2018,23 @@ notes on the page that the browser had not seen are shown. Implemented in `stick
 [internal/stickies/stickies_test.go](../internal/stickies/stickies_test.go), and
 `TestStickiesBrowserTakesChangesMadeElsewhere` in [internal/webui/stickies_test.go](../internal/webui/stickies_test.go).
 
+**WEB-75** `POST /api/create-basedir` with `{"path": PATH}` creates an empty basedir on the server and registers it, by
+RES-34's rule, from any mount. PATH is absolute, or `~` or `~/...` for the home of the user running the server; a
+relative path, `~user`, an empty path, a body that is not JSON, and every path RES-34 refuses answer 400 with the reason
+and change nothing. It answers `{"basedir", "made", "registered", "message", "warnings"}`: `basedir` is the sidebar's
+entry (`id`, `path`, `current`, `parent`, `name`), `made` and `registered` say what was done, `message` is RES-34's line,
+and `warnings` says when the basedir was created but the registry could not be reread. The new basedir is listed by
+`/api/basedirs` and its `/_basedir/ID/` mount is served at once (WEB-12). Without job control the request answers 403
+and the main page has no **+**; with it, the main page's sidebar has a **+** by the **Registered basedirs** heading that
+opens a dialog for the path, posts it trimmed, shows a refusal in the open dialog, and otherwise opens the new
+basedir's page. A static export offers none. An empty basedir's All projects page says that the first `rotari add -b
+BASEDIR -p NAME -- COMMAND` creates a project. Implemented in `handleCreateBaseDir` and `webBaseDirPath`
+([internal/webui/create_basedir.go](../internal/webui/create_basedir.go)) and `openCreateBasedirDialog` in
+`web_app_actions.js`; covered by `TestWebCreatesABasedir` in
+[conformance/05-web/create_basedir_test.go](../conformance/05-web/create_basedir_test.go) and the unit tests
+`TestWebCreateBaseDirEndpoint`, `TestWebBaseDirPath`, and `TestWebSidebarCreatesABasedir` in
+[internal/webui/create_basedir_test.go](../internal/webui/create_basedir_test.go).
+
 **WEB-63** With `rotari web --allow-terminal`, the **Recent directories** and **Commands** dropdowns of a project's
 or a basedir's own shell have two pulldowns under the filter: one of the state directories (basedirs) the server knows
 (WEB-34's registered ones, shown when there is more than one), and one of the projects of the chosen basedir, with

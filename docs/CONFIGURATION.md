@@ -130,7 +130,8 @@ named `experiment-a` names its project `experiment-a`. The basedir must be a
 relative path; the project must be a single safe name (not `.`, `..`, or
 `latest`, and containing no `/` or `\\`). When the directory's name cannot
 be a project name, `init` fails and asks for `PROJECT` rather than choosing
-another name. `init` prints the basedir and project it wrote.
+another name. `init` prints the basedir and project it wrote, and the
+basedir's absolute path.
 
 Because commands use the workspace's project, pass `--project-name` only to
 reach another project. `add --project-name NAME` and `import FILE NAME`
@@ -145,9 +146,13 @@ stderr logs live under `experiment-a/.rotari-state`. Initializing another
 experiment directory the same way gives it separate storage, even if it uses
 the same project name.
 
-`init` writes only the configuration file; state is created when needed by
-commands such as `add`. It refuses to overwrite an existing `.rotari.toml`;
-edit that file to change the defaults. The association applies only when
+`init` also creates the basedir, empty, and registers it, so it is listed by
+`rotari basedirs` and in the Web UI sidebar at once; the project is created
+by the first `add`. A basedir that already exists is only registered. A
+`BASEDIR` that names a non-empty directory other than a basedir is refused
+before `.rotari.toml` is written. `init` refuses to overwrite an existing
+`.rotari.toml`, and then creates nothing; edit that file to change the
+defaults. The association applies only when
 invoking rotari from that directory, not its subdirectories. CLI options and
 environment variables can override it. It does not change the working
 directory in which jobs execute; see

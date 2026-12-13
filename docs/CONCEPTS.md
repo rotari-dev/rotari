@@ -318,8 +318,10 @@ The resolution logic for the project name when `--project-name/-p` is omitted is
 4. Automatically select if exactly one project exists in the state directory
 5. Default project name (`default`) if no projects exist yet (if multiple projects exist, an error will prompt you to specify one)
 
-`rotari init [BASEDIR [PROJECT]]` writes cwd workspace defaults without creating
-state. Workspace discovery never searches parents. Normal config values merge
+`rotari init [BASEDIR [PROJECT]]` writes cwd workspace defaults and creates
+their basedir, empty and registered, but no project. `rotari basedirs create
+PATH` creates an empty basedir anywhere, as the Web UI's sidebar **+** does.
+Workspace discovery never searches parents. Normal config values merge
 global → workspace → basedir → project; location keys are restricted to avoid
 cycles. See [Configuration](CONFIGURATION.md#configuration-files).
 
@@ -327,8 +329,9 @@ When a basedir that you name with `--basedir`, `ROTARI_BASEDIR`, or a config
 `basedir` does not exist, commands that only read state, such as `check`,
 `show`, `jobs`, and `projects`, warn that it does not exist and say where it
 came from, so a mistyped path does not look like an empty basedir. They
-otherwise treat it as empty, since a basedir exists only after its first
-run; commands that write state, such as `add`, create it. The default
+otherwise treat it as empty, since a basedir that was not created ahead of
+time exists only after its first run; commands that write state, such as
+`add`, create it. The default
 location reads as empty before your first run, without a warning. Commands
 that list every registered basedir emit one aggregate warning when directories
 were removed, while continuing to list the others. Use `rotari gc --dry-run`
