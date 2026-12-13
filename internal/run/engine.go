@@ -9,6 +9,9 @@ import (
 
 // EngineOptions configures ExecuteJobs.
 type EngineOptions struct {
+	// Interrupt abandons coordination without cancelling jobs or finalizing
+	// pending work. The caller must not publish a completed run afterwards.
+	Interrupt <-chan struct{}
 	// RunRetry is the run's --retry limit for jobs without their own; -1
 	// means no limit.
 	RunRetry int
@@ -120,6 +123,12 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 	rerun := make(map[string]bool)
 	waiting := append([]model.JobSpec(nil), pending...)
 	events := make(chan engineEvent)
+	send := func(event engineEvent) {
+		select {
+		case events <- event:
+		case <-options.Interrupt:
+		}
+	}
 	running, delayed := 0, 0
 
 	readiness := func(job model.JobSpec) (ready bool, blockedReason string) {
@@ -187,6 +196,9 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 	// may settle another.
 	schedule := func() {
 		for {
+			if interrupted(options.Interrupt) {
+				return
+			}
 			changed := false
 			var ready []model.JobSpec
 			next := make([]model.JobSpec, 0, len(waiting))
@@ -214,7 +226,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 			}
 			waiting = next
 			if len(ready) > 0 {
-				options.Start(ready, func(result model.JobResult) { events <- engineEvent{result: result} })
+				options.Start(ready, func(result model.JobResult) { send(engineEvent{result: result}) })
 			}
 			if !changed {
 				return
@@ -337,11 +349,16 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 	for running > 0 || delayed > 0 {
 		var event engineEvent
 		select {
+		case <-options.Interrupt:
+			return waiting
 		case event = <-events:
 		case request := <-options.Resubmits:
 			request.Reply <- resubmit(request)
 			schedule()
 			continue
+		}
+		if interrupted(options.Interrupt) {
+			return waiting
 		}
 		if event.retry != nil {
 			delayed--
@@ -395,7 +412,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 			progress(result)
 			delayed++
 			retry := job
-			after(job.RetryDelayFor(used), func() { events <- engineEvent{retry: &retry} })
+			after(job.RetryDelayFor(used), func() { send(engineEvent{retry: &retry}) })
 		} else {
 			finalize(job, result, true)
 		}
@@ -408,4 +425,13 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 		return nil
 	}
 	return waiting
+}
+
+func interrupted(interrupt <-chan struct{}) bool {
+	select {
+	case <-interrupt:
+		return true
+	default:
+		return false
+	}
 }

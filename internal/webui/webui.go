@@ -1791,7 +1791,13 @@ func (s site) loadWebRunSummary(paths stateinternal.ProjectPaths, runID string, 
 	if lifecycle == "running" {
 		heartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
 	}
-	return webprojection.Run{RunSummary: summary, Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus, ClientLabel: runview.ClientStatusLabel(clientStatus), Running: running}, nil
+	var interruption *model.RunInterruption
+	if lifecycle == "interrupted" {
+		if interruption, err = runview.LoadInterruption(paths, runID, nil); err != nil {
+			return webprojection.Run{}, err
+		}
+	}
+	return webprojection.Run{RunSummary: summary, Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, Interruption: interruption, ClientStatus: clientStatus, ClientLabel: runview.ClientStatusLabel(clientStatus), Running: running}, nil
 }
 
 func (s site) loadWebRunDetail(baseDir, projectName, runID string) (webprojection.Run, error) {

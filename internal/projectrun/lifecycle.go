@@ -48,6 +48,9 @@ type Start struct {
 // process; a caller that hands the run to another process rewrites the lock
 // with that process's PID.
 func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
+	if runner.interrupted() {
+		return ErrCoordinatorStopped
+	}
 	queue, consumeQueue, err := queueForStart(paths, start)
 	if err != nil {
 		return err
@@ -250,6 +253,9 @@ func (runner Runner) Run(paths state.ProjectPaths, options Options, observer Obs
 	stopSampling := runner.startLoadSampling(paths, options.RunID)
 	exitCode, err := runner.Execute(paths, options, observer)
 	stopSampling()
+	if runner.interrupted() {
+		return 1, ErrCoordinatorStopped
+	}
 	if err != nil {
 		runner.errorf("%v", err)
 	}
@@ -266,12 +272,18 @@ func (runner Runner) Run(paths state.ProjectPaths, options Options, observer Obs
 // releases its ownership. A failed finalization leaves only this run
 // interrupted, without changing its siblings or the next queue.
 func (runner Runner) Finish(paths state.ProjectPaths, runID string, exitCode int) error {
+	if runner.interrupted() {
+		return ErrCoordinatorStopped
+	}
 	if err := verifyRunLock(paths, runID); err != nil {
 		return err
 	}
 	err := runner.FinishContext(paths, runID)
 	if err == nil {
 		err = runner.Finalize(paths, runID, exitCode)
+	}
+	if errors.Is(err, ErrCoordinatorStopped) {
+		return err
 	}
 	err = errors.Join(err, removeOwnLock(paths, runID))
 	if err == nil {
@@ -291,6 +303,9 @@ func (runner Runner) Finalize(paths state.ProjectPaths, runID string, exitCode i
 	}
 	defer release()
 
+	if runner.interrupted() {
+		return ErrCoordinatorStopped
+	}
 	if err := verifyRunLock(paths, runID); err != nil {
 		return err
 	}

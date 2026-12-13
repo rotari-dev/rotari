@@ -30,6 +30,27 @@ neither is set, the job runs with `local`. `ROTARI_EXECUTOR` and the
 `executor` [configuration](CONFIGURATION.md) key supply the default for
 `--executor`.
 
+## Where to start a scheduler-backed run
+
+Start `rotari run` on a login node or another host allowed to coordinate the
+whole run. `--async` survives disconnecting your terminal, **not** the
+scheduler allocation that encloses the coordinator. Starting it inside a
+short Slurm job can leave work unsubmitted when that allocation ends, even
+though the submitted jobs continue elsewhere.
+
+Rotari warns, but starts anyway, when `run`/`retry` (sync or async), an MCP
+start, or `rotari web` starts inside an allocation. It recognizes
+`SLURM_JOB_ID`, `PBS_JOBID`, `LSB_JOBID`, and SGE's `JOB_ID` together with
+`SGE_ROOT`. The warning names the allocation and, when Slurm supplies a
+valid `SLURM_JOB_END_TIME`, its announced end. Run JSON and MCP results carry
+the same text in `warnings`. If coordinating inside an allocation is
+intentional, give it time for the whole run.
+
+On SIGTERM the coordinator attempts to record the signal and notify within
+ten seconds. See [interrupted runs](INSPECT.md#interrupted-coordinators) and
+[interruption notifications](NOTIFICATIONS.md#interrupted-coordinators) for
+recovery and the limits of best-effort delivery.
+
 ## Scheduler
 
 Each job can choose its execution backend and backend-specific options:

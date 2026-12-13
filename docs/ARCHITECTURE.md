@@ -63,6 +63,13 @@ flowchart LR
   which is why a supervisor is never reused (RUN-3 in
   [contracts](../contracts/02-run-lifecycle-and-execution.md#run-lifecycle)).
   It is not an authority for state: everything it knows is also on disk.
+  Startup detects the enclosing scheduler allocation through
+  `model.DetectSchedulerJob`; CLI, JSON, MCP, and Web startup share the warning.
+  Detaching survives a terminal disconnect, not scheduler cgroup termination.
+  On SIGTERM, the server closes the runner's interrupt channel, then
+  `cmd/rotari/coordinator_stop.go` persists `coordinator.stop` under a deadline-aware state lock
+  before claiming and delivering `run.interrupted`. The total shutdown budget
+  is ten seconds, including command/Webhook delivery and cleanup.
 - **Run execution.** Every run, sync or async, executes inside its
   supervisor; see [Sync and async runs](#sync-and-async-runs).
   Before execution, `projectrun` saves its coordinator identity (host, PID,
@@ -99,7 +106,12 @@ flowchart LR
   per-assessment SGE whole-queue caching. Verified active evidence blocks
   recovery even with attestation and terminal outcomes; stopped evidence
   removes execution attestation. Unknown/unsupported evidence remains
-  explicit. Process-group and scheduler scopes are not machine-wide audits.
+  explicit. `runview.LoadInterruption` reuses this inventory and its positive
+  undispatched evidence for remaining-job counts and recovery hints across
+  CLI, Web, and MCP. A recorded stop signal is descriptive, never recovery
+  authorization. The runner and dispatcher share an interrupt channel that
+  abandons scheduling without cancellation, pending-result finalization, or
+  lifecycle/lock cleanup. Process-group and scheduler scopes are not machine-wide audits.
   SSH state is retained for 30 days and safely pruned only when no matching
   process group remains; the remote wrapper prunes in the background after
   its job has started, examining only expired state. Both finalization and ordinary release use the
@@ -111,8 +123,12 @@ flowchart LR
    only for the selected run or active runs. The notification inbox reads the
    records runs left in the master directory (`/api/notifications`), not the
    run state. Beside the handlers, `cmd/rotari/web.go` runs
-   `runwatch.ReportInterrupted` at startup and every 30 seconds, which records
-   runs `project.Inspect` finds interrupted, since a killed run cannot.
+   `runwatch.Watcher.Report` at startup and every 30 seconds. CLI readers use
+   its project-scoped `ReportInterrupted`; both share `RecordInterrupted`
+   and `notificationlog.Log.AppendOnceContext` with the signal handler.
+   Only the claim winner delivers the saved command, outside state locks;
+   readers never deliver Webhooks. Remote stale heartbeats remain
+   observational `run.unresponsive` events, not interruption evidence.
    The dedicated history-search API scans only the user-selected basedir,
    project, and run scopes, or every registered basedir when asked for all,
    without expanding the lightweight `/api/state` index.
@@ -272,7 +288,7 @@ flowchart TB
   report["report<br/>diagnosis evidence"]
   bugreport["bugreport<br/>bug report bundle"]
   joblist["joblist<br/>recent jobs"]
-  runwatch["runwatch<br/>interrupted runs for the inbox"]
+  runwatch["runwatch<br/>interrupted runs for the inbox and command"]
   supervisor["supervisor<br/>server request work"]
   webui["webui<br/>Web handlers and assets"]
   launcher["launcher<br/>launched commands<br/>(imports nothing from rotari)"]
@@ -414,9 +430,9 @@ are checked against this graph by
 | [internal/resolve](../internal/resolve/) | Location and job-name rules shared by the commands that read existing state: a run ID through the run registry, an `att_` attempt ID, the latest-run fallback, run names, and job IDs or names looked up in the queue and latest runs, in one state directory or, for read-only commands without `--basedir`, across the default and registered ones. show's and wait's own selector orders build on it. | `resolve.go` (`ExistingRun`, `RunID`, `Jobs`, `JobIDsByName`), `scope.go` (`Scope`) |
 | [internal/config](../internal/config/) | Scope-aware global/cwd workspace/basedir/project discovery, location-key cycle validation, recursive file-value merging and immutable canonical TOML snapshots; YAML, TOML, JSON parsing. Runtime option meanings stay in `cmd/rotari`. | `layers.go` (`LoadScope`, `Load`, `Merge`, `Loaded.Snapshot`), `config.go` |
 | [internal/notification](../internal/notification/) | `notifications.toml`: its schema, scope lookup, validation, serialization, and the shared job/run event and batch model used by both webhook and browser notifications, including the browser inbox text (`NewBrowserMessage`, `NewStickyMessage`) and the event facts a record may keep (`Event.Recordable`). It also owns the Web UI basedir route (`WebBaseDirID`) that `internal/webui` serves and webhook links point to. Delivery stays in `cmd/rotari` (`runNotificationManager` batches a run's events for the Webhook and the record) and `internal/webui`. | `config.go` (`Load`, `Marshal`), `event.go` (`NewBatch`), `browser.go` (`NewBrowserMessage`) |
-| [internal/notificationlog](../internal/notificationlog/) | The master directory's notification records for the Web inbox: `<masterdir>/notifications/<run-id>.jsonl`, one file per run appended only by that run's process (and, once it stopped, one `run.interrupted` through `AppendOnce`), plus independent sticky-message records under `messages/`; all are kept for 10 days. It also owns the inbox's shared read/cleared cursors of each basedir (`inbox-state.json`). `Entries` renders run records with project browser settings and explicit sticky messages for both the Web inbox and `rotari notifications`. Knows nothing of HTTP. | `log.go` (`Append`, `AppendStickyMessage`, `Records`, `Advance`), `entries.go` (`Entries`) |
+| [internal/notificationlog](../internal/notificationlog/) | The master directory's notification records for the Web inbox: `<masterdir>/notifications/<run-id>.jsonl`, one file per run for its own batches and a once-only `run.interrupted` claim shared by its signal handler and readers through `AppendOnceContext`, plus independent sticky-message records under `messages/`; all are kept for 10 days. It also owns the inbox's shared read/cleared cursors of each basedir (`inbox-state.json`). `Entries` renders run records with project browser settings and explicit sticky messages for both the Web inbox and `rotari notifications`. Knows nothing of HTTP. | `log.go` (`Append`, `AppendOnceContext`, `AppendStickyMessage`, `Records`, `Advance`), `entries.go` (`Entries`) |
 | [internal/stickies](../internal/stickies/) | The sticky notes users put on Web UI pages, `<basedir>/stickies.json`, a map from a page key (the Web UI route, an arbitrary string rather than a path) to that page's notes, plus per-page deleted-ID tombstones, saved atomically under a lock file with limits on active notes, pages, and text; `Add` appends one note, `Append` adds a line to one (found with `PagesWith`), and `SaveSeen` keeps the notes a browser has not seen, prevents a stale save from restoring a deleted note, and keeps the text and colour of notes changed since it read them; an omitted `created_at` keeps the stored value for an existing note. Every save sets a note's `updated_at` when its text or colour changes, and `LatestFirst` orders pages and notes by it. Independent of run notes and of every job, run, and result. Knows nothing of HTTP. | `stickies.go` (`Load`, `Save`, `SaveSeen`, `Add`, `Append`, `PagesWith`, `Pages`, `LatestFirst`, `Search`) |
-| [internal/runwatch](../internal/runwatch/) | Finds runs whose coordinator stopped without finishing them, with the shared `project.Inspect` rule under the shared state lock, and records each once as `run.interrupted` through `notificationlog.Log.AppendOnce`; `rotari web` calls it on a timer. Inbox only, never the Webhook. | `runwatch.go` (`ReportInterrupted`) |
+| [internal/runwatch](../internal/runwatch/) | CLI-scoped and Web periodic interruption detection through `project.Inspect`; shares the cross-process interruption claim with SIGTERM and invokes the saved command outside project locks. Remote heartbeat warnings remain inbox-only; reader detection never sends Webhooks. | `runwatch.go` (`Watcher.Report`, `ReportInterrupted`, `RecordInterrupted`) |
 | [internal/runregistry](../internal/runregistry/) | The master directory's run index, `<masterdir>/runs/<run-id>.json`: register, look up, unregister, and find stale entries for `gc`. | `registry.go` |
 | [internal/basedirregistry](../internal/basedirregistry/) | The master directory's basedir index, `<masterdir>/basedirs/<ref>.json`: register, list (`Discover`, falling back to the run registry), find missing ones for `gc`, and `Registry.Create`, the one way a basedir is created without a project, used by `basedirs create`, `init`, and `POST /api/create-basedir` (RES-34). | `registry.go`, `create.go` |
 | [internal/attachment](../internal/attachment/) | Per-client run attachments: process-held locks, host and PID-start identity, attachment aggregation, stale-client policy handoff, initiating-client startup reservations, and removal of a deleted run's attachment state (`ForgetRun`, called by `delete`). It does not render CLI output. | `session.go` |

@@ -1,6 +1,7 @@
 package project
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -22,6 +23,9 @@ type ExecutionAssessment struct {
 	Active     int                       `json:"active"`
 	Unknown    int                       `json:"unknown"`
 	Executions []model.RecoveryExecution `json:"executions"`
+	// NeverSubmitted identifies expanded jobs with positive undispatched
+	// evidence. It does not relax the separate recovery authorization.
+	NeverSubmitted []string `json:"never_submitted,omitempty"`
 }
 
 const (
@@ -197,6 +201,10 @@ func expireStaleExecutionEvidence(executions []model.RecoveryExecution, now time
 // AssessExecutions reads all relevant attempts, not only attempts that already
 // have a command file or a final result. It never changes run or outcome files.
 func AssessExecutions(paths state.ProjectPaths, runID string) (ExecutionAssessment, error) {
+	return AssessExecutionsContext(context.Background(), paths, runID)
+}
+
+func AssessExecutionsContext(ctx context.Context, paths state.ProjectPaths, runID string) (ExecutionAssessment, error) {
 	assessment := ExecutionAssessment{Executions: []model.RecoveryExecution{}}
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
@@ -246,6 +254,9 @@ func AssessExecutions(paths state.ProjectPaths, runID string) (ExecutionAssessme
 					return assessment, err
 				}
 				attempt := jobstatus.ReadAttempt(store, dir)
+				if origin == nil && attempt.Undispatched {
+					assessment.NeverSubmitted = append(assessment.NeverSubmitted, job.ID)
+				}
 				result, _ = attempt.Result(job)
 				result.ID, result.AttemptID = job.ID, attemptID
 			}
@@ -274,7 +285,7 @@ func AssessExecutions(paths state.ProjectPaths, runID string) (ExecutionAssessme
 			toProbe = append(toProbe, execution)
 		}
 	}
-	assessment.Executions = append(assessment.Executions, probeRecoveryExecutions(store, paths, toProbe)...)
+	assessment.Executions = append(assessment.Executions, probeRecoveryExecutionsContext(ctx, store, paths, toProbe)...)
 	for _, execution := range assessment.Executions {
 		switch execution.State {
 		case "stopped":

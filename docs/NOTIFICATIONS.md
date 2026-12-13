@@ -76,13 +76,10 @@ directory, such as one started on a host with a different home directory, is
 not shown. Runs started by a rotari version without this feature record
 nothing.
 
-A run whose process was killed cannot report it. While `rotari web` runs, it
-looks for such runs at startup and every 30 seconds, across its basedir and
-the registered basedirs, and records each one once as **rotari: run
-interrupted**, which the inbox and `rotari notifications` then show. It can
-prove this only for runs whose coordinator ran on the same host (and PID
-namespace) as `rotari web`. A run that stopped while no `rotari web` was
-running is found when one starts.
+A stopped coordinator can leave an **interrupted** run while jobs keep
+running. The coordinator's SIGTERM handler, inspecting CLI commands, and
+the Web watcher share one interruption record for the inbox and
+`rotari notifications`; see [Interrupted coordinators](#interrupted-coordinators).
 
 A run whose coordinator is on another host, or in a container, cannot be
 checked from here. Instead, every run's coordinator rewrites `heartbeat.json`
@@ -98,9 +95,53 @@ report a run. Runs started by a rotari without heartbeats are never reported. Wi
 heartbeat from HOST for 12m)` once its heartbeat's own time is 6 minutes old;
 the extra minute allows for clocks that differ between hosts.
 
-Interrupted and unresponsive runs are selected by `run_failure` and are
-never sent to the Webhook. Recovering a run with `rotari unlock` reports
-nothing: whoever unlocks it already knows that it stopped.
+Interrupted and unresponsive runs are selected by `run_failure`.
+Unresponsive events never execute a command or send a Webhook. Recovering a
+run with `rotari unlock` reports nothing: whoever unlocks it already knows
+that it stopped.
+
+### Interrupted coordinators
+
+On SIGTERM the coordinator first tries to save why it stopped, then records
+`run.interrupted` and delivers the selected `[command]` and Webhook
+notifications concurrently. Recording and delivery share a **ten-second**
+shutdown budget, even if the command's configured timeout is longer. Its
+command process group is killed at the deadline. This does not cancel the
+run's jobs or turn unsubmitted work into completed work.
+
+SIGKILL, OOM, and sudden host loss may leave no chance to record or send
+anything. `show` (except `--queue`), `runs`, `jobs`, `projects`, `info`,
+`check`, `lineage`, `wait`, and the next `run`/`retry` inspect their resolved
+projects; MCP starts also do so. `rotari web` checks its basedir and registered
+basedirs at startup and every 30 seconds. The first observer that can verify
+an interrupted run records the event and invokes its saved `[command]`, if
+`run_failure` selects it. Readers **never send a Webhook**. Dry-run/MCP
+previews, MCP read tools, `status --json`, and `rotari notifications` remain
+observational. No observer means no later notice.
+
+The command uses the notification file captured at the run's start and its
+original working directory, but the detecting process's environment. Adding
+a notification command after that run started does not opt the old run in.
+This is deliberate execution of the program you configured, even when the
+detecting command is `show`; its normal command timeout applies to readers.
+It runs outside project locks. Errors are reported, with command output and
+failure/timeout details in the run's `notify-command.log`.
+
+The cross-process claim is recorded **before** external delivery. Later
+readers and Web watchers do not repeat the command, even if delivery failed
+or its sender died. This is at-most-once invocation, not guaranteed delivery:
+a crash between the claim and delivery can lose the notice. Claims share the
+notification log's ten-day retention; an unresolved run can be reported again
+after its record expires.
+
+Notifications include the stop evidence when available, remaining execution
+counts, and a safe recovery hint, regardless of selected display fields.
+Generic JSON exposes this as each event's `interruption`; Slack, Teams,
+Discord, and the inbox render the explanation. `ROTARI_EVENT` is
+`run.interrupted`, `ROTARI_RUN_STATUS` is `interrupted`, and
+`ROTARI_EXIT_CODE` is unset. A stale remote heartbeat is not proof of death
+and never invokes this command. Stop evidence changes neither the lifecycle
+rule nor the checks required by `unlock`.
 
 ### Reading notifications from the command line
 
@@ -179,7 +220,7 @@ max_jobs = 10
 ```
 
 A run counts as a success only when its exit code is 0; a failed or cancelled
-run, and an interrupted run that `rotari web` finds, is reported under
+run, and an interrupted run, is reported under
 `run_failure`. A job is reported only after its retries
 end, and blocked jobs and jobs cancelled before they start are failures. As
 with Webhooks, a run's job results within ten seconds of the
@@ -253,7 +294,7 @@ run_success = true
 - Its stdin is the batch as the Webhook's generic JSON (see
   [Generic JSON](#generic-json)), with the section's own `fields` and
   `max_jobs`. Its environment adds `ROTARI_EVENT` (`run.finished`, or
-  `job.finished` for a batch of jobs only), `ROTARI_PROJECT`,
+  `run.interrupted`, or `job.finished` for a batch of jobs only), `ROTARI_PROJECT`,
   `ROTARI_RUN_ID`, and, for a run's end, `ROTARI_RUN_STATUS` and
   `ROTARI_EXIT_CODE`.
 - Write `argv = ["sh", "-c", "…"]` to use a shell. `argv` must name a
@@ -267,16 +308,9 @@ run_success = true
   config** says whether one is set, without showing its arguments, which may
   hold secrets, and saving there keeps it. **Generate notification config**
   writes the section commented out.
-- A run whose coordinator died (`run.interrupted`, `run.unresponsive`) has
-  nobody left to run the program. To react to one run whatever happens to
-  it, wait for it instead:
-
-  ```sh
-  nohup sh -c 'rotari wait -r RUN_ID; /home/me/bin/on-run-end.sh' >/dev/null 2>&1 &
-  ```
-
-  `rotari wait` reports an interrupted run too, but this needs a process kept
-  alive for the run, on a host that stays up.
+- For `run.interrupted`, the signal handler or first detecting reader invokes
+  the saved command under the [interruption rules](#interrupted-coordinators).
+  A merely unresponsive remote run does not execute it.
 
 ## Webhook notifications
 

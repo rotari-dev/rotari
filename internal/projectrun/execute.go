@@ -224,6 +224,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 		return 1, err
 	}
 	dispatcher = run.NewDispatcher(runDir, queue, run.DispatchOptions{
+		Interrupt:            runner.Interrupt,
 		ExtraExecutorOptions: resubmits.extraOptions,
 		LocalConcurrency:     options.LocalConcurrency, BatchMaxActive: options.BatchMaxActive,
 		RequestedExecutor: options.Executor, ExecutorOptions: options.ExecutorOptions,
@@ -273,8 +274,9 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 		}
 	})
 	pending = run.ExecuteJobs(pending, jobsByName, finalResults, run.EngineOptions{
-		RunRetry: options.Retry,
-		Start:    dispatcher.Start,
+		Interrupt: runner.Interrupt,
+		RunRetry:  options.Retry,
+		Start:     dispatcher.Start,
 		AssignAttemptID: func(job *model.JobSpec, attempt int) {
 			attempts := []model.JobSpec{*job}
 			runner.AssignAttemptIDs(attempts, runID, attempt)
@@ -322,6 +324,9 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 		},
 	})
 	resubmits.close(runID)
+	if runner.interrupted() {
+		return 1, ErrCoordinatorStopped
+	}
 	run.FinalizePendingResults(pending, finalResults)
 	select {
 	case err := <-cancellationErrors:

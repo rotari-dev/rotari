@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/runwatch"
@@ -69,6 +70,11 @@ func cmdWeb(args []string) int {
 	}
 	options.UpdateCheck = checker.Check
 	mode := takeWebChildMode()
+	if mode == "" && !flags.detach {
+		for _, warning := range model.DetectSchedulerJob(os.Getenv).Warnings() {
+			printWarningf("%s", warning)
+		}
+	}
 	switch {
 	case mode == webChildDetached:
 		child, err := holdWebDetached()
@@ -265,6 +271,7 @@ func generateStaticWeb(output string, options webui.Options) int {
 // or changes, not on every pass.
 func watchInterruptedRuns(log notificationlog.Log, baseDir string, registered func() ([]string, error)) {
 	watcher := runwatch.NewWatcher()
+	watcher.Interrupted = notifyObservedInterruption
 	lastProblem := ""
 	for {
 		baseDirs, err := registered()

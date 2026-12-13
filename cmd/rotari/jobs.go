@@ -458,6 +458,13 @@ func collectJobsAcrossBaseDirs(baseDirs []string, project string, now time.Time,
 		if err != nil {
 			return nil, err
 		}
+		for _, name := range projects {
+			paths, err := state.ResolveProjectPaths(baseDir, name)
+			if err != nil {
+				return nil, err
+			}
+			reportInterruptedProject(paths)
+		}
 		rows = append(rows, baseRows...)
 	}
 	return rows, nil

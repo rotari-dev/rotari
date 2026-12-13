@@ -120,14 +120,21 @@ func showRunJobJSON(paths state.ProjectPaths, runID, jobID, attemptID, selection
 		AttemptID     string `json:"attempt_id,omitempty"`
 		Lifecycle     string `json:"lifecycle"`
 		// HeartbeatWarning is runview.HeartbeatWarning for a running run.
-		HeartbeatWarning string                `json:"heartbeat_warning,omitempty"`
-		ClientStatus     model.RunClientStatus `json:"client_status"`
-		Jobs             []showJSONJob         `json:"jobs"`
+		HeartbeatWarning string                 `json:"heartbeat_warning,omitempty"`
+		Interruption     *model.RunInterruption `json:"interruption,omitempty"`
+		ClientStatus     model.RunClientStatus  `json:"client_status"`
+		Jobs             []showJSONJob          `json:"jobs"`
 	}{SchemaVersion: machineSchemaVersion, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: jobID, AttemptID: attemptID}
 	output.Lifecycle, _ = runview.RunLifecycleLabel(paths, runID)
 	output.State = machineState(output.Lifecycle)
 	if output.Lifecycle == "running" {
 		output.HeartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
+	}
+	if output.Lifecycle == "interrupted" {
+		if output.Interruption, err = runview.LoadInterruption(paths, runID, nil); err != nil {
+			printError(err)
+			return 1
+		}
 	}
 	output.ClientStatus, _ = runview.ClientStatus(paths, runID)
 	if output.ClientStatus.State == "" {

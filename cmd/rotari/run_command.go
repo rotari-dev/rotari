@@ -321,6 +321,7 @@ func runJobs(args []string, defaultSelection string) int {
 	if *guard.dryRun {
 		return previewRun(paths, nil, planRequest, *guard.ifRevision, *runName, note, *jsonOutput)
 	}
+	reportInterruptedProject(paths)
 	if sourceProject != "" {
 		// Starting the run creates the destination, so reject a plan first.
 		if _, _, err := projectRunner().PreviewRun(paths, nil, planRequest, *guard.ifRevision); err != nil {
@@ -351,6 +352,9 @@ func runJobs(args []string, defaultSelection string) int {
 			return 1
 		}
 		defer runSession.Close("")
+	}
+	for _, warning := range model.DetectSchedulerJob(os.Getenv).Warnings() {
+		printWarningf("%s", warning)
 	}
 	client, err := startSupervisor(paths)
 	if err != nil {
@@ -402,7 +406,7 @@ func runJobs(args []string, defaultSelection string) int {
 			printError("server accepted run without a run ID")
 			return 1
 		}
-		result, err := machineRun(paths, response.RunID)
+		result, err := machineRun(paths, response.RunID, true)
 		if err != nil {
 			printErrorf("run %s was accepted, but its state could not be read: %v", response.RunID, err)
 			result.State = "unknown"
@@ -520,7 +524,7 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 	// The follower already printed the detach or cancellation outcome.
 	response.ExitCode = outcome.exitCode
 	if jsonOutput && (outcome.detached || outcome.interrupted) && (machineCLI == nil || !machineCLI.replied) {
-		result, err := machineRun(paths, response.RunID)
+		result, err := machineRun(paths, response.RunID, true)
 		if err != nil {
 			return response, err
 		}

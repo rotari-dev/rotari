@@ -170,12 +170,13 @@ type runListJSON struct {
 	RunName   string `json:"run_name,omitempty"`
 	Lifecycle string `json:"lifecycle"`
 	// HeartbeatWarning is runview.HeartbeatWarning for a running run.
-	HeartbeatWarning string                `json:"heartbeat_warning,omitempty"`
-	ClientStatus     model.RunClientStatus `json:"client_status"`
-	ClientLabel      string                `json:"client_label"`
-	ExitCode         *int                  `json:"exit_code"`
-	StartedAt        string                `json:"started_at,omitempty"`
-	FinishedAt       string                `json:"finished_at,omitempty"`
+	HeartbeatWarning string                 `json:"heartbeat_warning,omitempty"`
+	Interruption     *model.RunInterruption `json:"interruption,omitempty"`
+	ClientStatus     model.RunClientStatus  `json:"client_status"`
+	ClientLabel      string                 `json:"client_label"`
+	ExitCode         *int                   `json:"exit_code"`
+	StartedAt        string                 `json:"started_at,omitempty"`
+	FinishedAt       string                 `json:"finished_at,omitempty"`
 	// Where the run ran, which code it ran, and its own notes.
 	CWD       string   `json:"cwd,omitempty"`
 	Host      string   `json:"host,omitempty"`
@@ -219,6 +220,19 @@ func cmdRuns(args []string) int {
 		printError(err)
 		return 1
 	}
+	reported := map[string]bool{}
+	for _, run := range runs {
+		key := run.BaseDir + "\x00" + run.Project
+		if run.Lifecycle == "interrupted" && !reported[key] {
+			paths, err := state.ResolveProjectPaths(run.BaseDir, run.Project)
+			if err != nil {
+				printError(err)
+				return 1
+			}
+			reportInterruptedProject(paths)
+			reported[key] = true
+		}
+	}
 	runs = filterRunsByLifecycle(runlist.Recent(runs, time.Now().Add(-window)), lifecycles)
 	if *jsonOutput {
 		return printRunRowsJSON(runs)
@@ -236,6 +250,11 @@ func cmdRuns(args []string) int {
 		rows = append(rows, newRunListRow(run))
 	}
 	printRunRows(rows, len(baseDirs) > 1)
+	for _, run := range runs {
+		if run.Interruption != nil {
+			fmt.Printf("\nRun %s: %s\nRecover: %s\n", run.RunID, run.Interruption.Message, run.Interruption.Recovery)
+		}
+	}
 	return 0
 }
 
@@ -280,7 +299,8 @@ func printRunRowsJSON(runs []runlist.Run) int {
 		rows = append(rows, runListJSON{
 			BaseDir: run.BaseDir, Project: run.Project, RunID: run.RunID, RunName: run.RunName,
 			Lifecycle: run.Lifecycle, HeartbeatWarning: run.HeartbeatWarning, ClientStatus: run.ClientStatus, ClientLabel: run.ClientLabel,
-			ExitCode: run.ExitCode, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
+			Interruption: run.Interruption,
+			ExitCode:     run.ExitCode, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 			CWD: details.WorkingDirectory, Host: details.Host, Sources: details.Sources, NoteCount: details.NoteCount,
 			StartedBy: details.StartedBy,
 		})

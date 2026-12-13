@@ -1,6 +1,7 @@
 package projectrun
 
 import (
+	"errors"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
@@ -9,9 +10,14 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
+var ErrCoordinatorStopped = errors.New("coordinator is stopping without cancelling its jobs")
+
 // Runner runs project queues. The zero value is not usable; every field
 // except the optional hooks must be set.
 type Runner struct {
+	// Interrupt stops coordination without cancelling independently running
+	// jobs or finalizing the run. Nil leaves coordination uninterrupted.
+	Interrupt <-chan struct{}
 	Store     state.Store
 	Executors executor.Registry
 	// NewJobID supplies IDs for matrix groups and jobs copied into run snapshots.
@@ -55,6 +61,15 @@ type Runner struct {
 	// Binary is the rotari binary the coordinator runs, recorded in the run context so
 	// that a later command can say when it is another one. Optional.
 	Binary *model.RunBinary
+}
+
+func (runner Runner) interrupted() bool {
+	select {
+	case <-runner.Interrupt:
+		return true
+	default:
+		return false
+	}
 }
 
 func (runner Runner) now() time.Time {

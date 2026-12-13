@@ -85,6 +85,16 @@ function heartbeatWarningPill(run) {
     "</span>"
   );
 }
+function interruptionNotice(run) {
+  if (!run.interruption) return "";
+  return (
+    '<div class="run-interruption" role="note"><span class="tone-warn">' +
+    esc(run.interruption.message) +
+    "</span><pre>" +
+    esc(run.interruption.recovery) +
+    "</pre></div>"
+  );
+}
 // Row actions. A table renderer emits its actions cell itself, last in the
 // row (first only in the queue table, beside its editors); its buttons carry
 // their arguments in data- attributes and call one of these handlers.
@@ -1715,6 +1725,7 @@ function projectRunsHTML(q) {
           (r.lifecycle || r.status) + (r.running ? " ..." : ""),
         ) +
         heartbeatWarningPill(r) +
+        interruptionNotice(r) +
         "</td><td>" +
         esc(r.client_label || clientStatusLabel(r.client_status)) +
         "</td><td>" +
@@ -1868,7 +1879,9 @@ function renderRun(q, runID) {
     fact("Status", esc(run.status)),
     fact(
       "Lifecycle",
-      esc(run.lifecycle || "unknown") + heartbeatWarningPill(run),
+      esc(run.lifecycle || "unknown") +
+        heartbeatWarningPill(run) +
+        interruptionNotice(run),
     ),
     fact(
       "Client",

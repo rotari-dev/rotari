@@ -107,7 +107,12 @@ func (service *resubmitService) answer(request model.ResubmitRequest) bool {
 		}
 		// The engine calls resubmitting, which takes the lock, before it
 		// replies; take the reply first.
-		answered := <-reply
+		var answered []model.ResubmitTarget
+		select {
+		case answered = <-reply:
+		case <-service.runner.Interrupt:
+			return false
+		}
 		service.mu.Lock()
 		for _, target := range answered {
 			if target.Action == model.ResubmitStopping {

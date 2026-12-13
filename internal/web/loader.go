@@ -90,10 +90,16 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 		phase := project.PhaseFrom(loader.Inspection, runID, summaryErr == nil)
 		lifecycle := runview.LifecycleLabel(phase, summary)
 		heartbeatWarning := ""
+		var interruption *model.RunInterruption
 		clientStatus := model.RunClientStatus{State: "unknown"}
 		if loader.Paths.ProjectDir != "" {
 			if lifecycle == "running" {
 				heartbeatWarning = runview.HeartbeatWarning(loader.Paths, runID, time.Now())
+			}
+			if lifecycle == "interrupted" {
+				if interruption, err = runview.LoadInterruption(loader.Paths, runID, nil); err != nil {
+					return QueueState{}, err
+				}
 			}
 			if resolved, statusErr := runview.ClientStatusIn(loader.Paths, runID, phase); statusErr == nil {
 				clientStatus = resolved
@@ -102,8 +108,9 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 		state.Runs = append(state.Runs, Run{
 			RunSummary: summary, LineageSummary: buildLineageSummary(summary, jobs), Jobs: jobs,
 			Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus,
-			ClientLabel: runview.ClientStatusLabel(clientStatus),
-			CWD:         context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: phase == project.RunPhaseRunning,
+			Interruption: interruption,
+			ClientLabel:  runview.ClientStatusLabel(clientStatus),
+			CWD:          context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: phase == project.RunPhaseRunning,
 			Sources: sources, SourceLabels: sourceLabels(sources), Notes: notes,
 		})
 	}

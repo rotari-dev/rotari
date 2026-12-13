@@ -1,6 +1,7 @@
 package projectrun
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -486,6 +488,80 @@ func TestFinishFinalizesProjectAndRemovesLock(t *testing.T) {
 	if err != nil || context.Coordinator == nil || context.Coordinator.ManagementFinishedAt == "" ||
 		context.Coordinator.PID != os.Getpid() {
 		t.Fatalf("coordinator after Finish = %+v, %v", context.Coordinator, err)
+	}
+}
+
+func TestCoordinatorStopPreservesLifecycleAndSibling(t *testing.T) {
+	runner, paths := testRunner(t)
+	t.Setenv("SLURM_JOB_ID", "812345")
+	for _, id := range []string{"run-1", "run-2"} {
+		if err := runner.Begin(paths, Start{RunID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := os.ReadFile(paths.MetaFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	interrupt := make(chan struct{})
+	runner.Interrupt = interrupt
+	close(interrupt)
+	if _, active, err := runner.RecordCoordinatorStop(context.Background(), paths, "run-1", "signal SIGTERM"); err != nil || !active {
+		t.Fatalf("stop = %t, %v", active, err)
+	}
+	if err := runner.Finish(paths, "run-1", 0); !errors.Is(err, ErrCoordinatorStopped) {
+		t.Fatalf("interrupted Finish = %v", err)
+	}
+	after, err := os.ReadFile(paths.MetaFile)
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("stop finalized a lifecycle: %s, %v", after, err)
+	}
+	for _, id := range []string{"run-1", "run-2"} {
+		record, err := state.LoadContext(runner.Store, filepath.Join(paths.RunsDir, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if id == "run-1" {
+			if stop := record.Coordinator.Stop; stop == nil || stop.StoppedBy != "signal SIGTERM" || stop.Scheduler == nil || stop.Scheduler.JobID != "812345" {
+				t.Fatalf("stop evidence = %+v", stop)
+			}
+		} else if record.Coordinator.Stop != nil {
+			t.Fatal("stop was applied to a sibling run")
+		}
+		if record.Coordinator.ManagementFinishedAt != "" {
+			t.Fatal("stop manufactured coordinator completion")
+		}
+		if _, err := os.Stat(testRunLockPath(t, paths, id)); err != nil {
+			t.Fatalf("stop removed %s's lock: %v", id, err)
+		}
+	}
+}
+
+func TestCoordinatorStopHonorsDeadlineAndIgnoresFinishedRun(t *testing.T) {
+	runner, paths := testRunner(t)
+	if err := runner.Begin(paths, Start{RunID: "run-1"}); err != nil {
+		t.Fatal(err)
+	}
+	release, err := state.AcquireStateLock(paths.StateLockFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+	defer cancel()
+	_, active, err := runner.RecordCoordinatorStop(ctx, paths, "run-1", "signal SIGTERM")
+	release()
+	if active || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("stop behind state lock = %t, %v", active, err)
+	}
+	if err := runner.Finish(paths, "run-1", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, active, err := runner.RecordCoordinatorStop(context.Background(), paths, "run-1", "signal SIGTERM"); active || err != nil {
+		t.Fatalf("stop of finished run = %t, %v", active, err)
+	}
+	record, err := state.LoadContext(runner.Store, filepath.Join(paths.RunsDir, "run-1"))
+	if err != nil || record.Coordinator.Stop != nil {
+		t.Fatalf("finished run gained a stop reason: %+v, %v", record, err)
 	}
 }
 

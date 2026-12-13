@@ -4,14 +4,15 @@
 // The master directory holds one file per run, <masterdir>/notifications/
 // <run-id>.jsonl, with one record per notification batch. Only the run's own
 // process appends to a file while it runs, so concurrent runs never write the
-// same file, even on NFS; once it has stopped, rotari web may add one
-// run.interrupted record through AppendOnce. Records are kept
+// same file, even on NFS; a signal handler, CLI reader, or Web watcher may
+// claim one run.interrupted record through AppendOnce. Records are kept
 // for Retention; inbox-state.json holds the shared read and cleared cursors
 // of each basedir.
 package notificationlog
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -282,6 +283,10 @@ func (log Log) AppendStickyMessage(baseDir, project, page, text string) error {
 // other processes, take turns, so the event is recorded once. It reports
 // whether it appended.
 func (log Log) AppendOnce(baseDir string, event notification.Event) (bool, error) {
+	return log.AppendOnceContext(context.Background(), baseDir, event)
+}
+
+func (log Log) AppendOnceContext(ctx context.Context, baseDir string, event notification.Event) (bool, error) {
 	path, err := log.runFile(event.RunID)
 	if err != nil {
 		return false, err
@@ -289,7 +294,7 @@ func (log Log) AppendOnce(baseDir string, event notification.Event) (bool, error
 	if err := os.MkdirAll(log.dir, state.DirectoryMode()); err != nil {
 		return false, err
 	}
-	release, err := state.AcquireStateLock(filepath.Join(log.dir, onceLockFileName))
+	release, err := state.AcquireStateLockContext(ctx, filepath.Join(log.dir, onceLockFileName))
 	if err != nil {
 		return false, fmt.Errorf("lock notification records: %w", err)
 	}

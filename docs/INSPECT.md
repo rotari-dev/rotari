@@ -83,8 +83,9 @@ The resolved masterdir, basedir and project, visible config files, running
 supervisors, run locks, and active or interrupted runs. Each run row also
 shows the count of jobs with final results, including carried results, and
 how many of them failed; `pending` jobs and jobs waiting for a retry as
-`pending`; and a best-effort process check for unfinished local jobs. Remote and scheduler jobs
-are shown as unverified; `info` does not contact their hosts or schedulers.
+`pending`; and best-effort execution checks for unfinished jobs. These may
+contact execution hosts or schedulers through the same bounded probes used
+by recovery; unavailable or ambiguous evidence remains unverified.
 
 ```sh
 rotari info --json
@@ -92,6 +93,42 @@ rotari info --json
 
 Add `--json` for structured output. Use the lists below to find other jobs,
 runs, projects, or state directories, and `show` to inspect details.
+
+### Interrupted coordinators
+
+If the coordinator receives SIGTERM, it records the signal, time, host, and
+enclosing scheduler allocation before exiting. `show`, `runs`, `info`, their
+JSON, the Web run list/page, and MCP summary/wait results show this evidence
+with counts of jobs never submitted, still active, and unknown. JSON exposes
+them under `interruption`, including a `message` and `recovery` hint.
+SIGKILL cannot record a reason; those runs explicitly say the reason was not
+recorded. An allocation ending is a possible explanation, not proof.
+
+These counts use the same execution evidence and bounded probes as recovery.
+Array tasks and matrix members count individually, not as one aggregate;
+attempts and carried results are not double-counted. Missing or partial
+execution evidence stays unknown. The `running` count includes scheduler
+executions verified active, including submitted work waiting in the scheduler.
+It is separate from the job table's recorded phase.
+
+Check remaining jobs before recovering:
+
+```sh
+rotari info -p experiment
+rotari unlock -p experiment --run-id RUN_ID
+rotari run -p experiment --unfinished --run-id RUN_ID
+```
+
+Neither the stop record nor a missing heartbeat relaxes `unlock`: verified
+active work still refuses recovery, and unknown evidence still needs explicit
+attestation after checking the jobs. Unsubmitted jobs remain in the old run,
+not the next project's queue. See [Recovering](RECOVERING.md).
+
+Inspecting commands can now invoke a run's **saved** notification `[command]`
+once when they discover an interruption; no Web server is required. See
+[Notifications](NOTIFICATIONS.md#interrupted-coordinators) for the commands,
+timeout, and once-only delivery rules. `status --json` remains a recorded-only
+view without notification execution or these live interruption counts.
 
 ## Lists: jobs, runs, projects, basedirs, notifications
 

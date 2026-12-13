@@ -125,6 +125,12 @@ Objects can be passed between `Rotari` instances when their executable,
 `show()` always return decoded JSON; their output format is managed by the
 Python API rather than a caller-supplied `json` option.
 
+For an interrupted run, `show()` preserves the CLI's `interruption` object:
+stop evidence when recorded, remaining execution counts, and recovery
+guidance. The Python client uses the same CLI detection paths, so inspecting
+an interrupted run can invoke its saved notification command once; see
+[Notifications](NOTIFICATIONS.md#interrupted-coordinators).
+
 Runs in the same project may execute concurrently without an opt-in option:
 add the next jobs, then call `project.run(async_=True)` again. Each accepted run
 keeps its own fixed job snapshot; adding jobs changes the next queue, not a

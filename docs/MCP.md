@@ -55,6 +55,14 @@ snapshots its working copy, as the run would. `rotari_start_run` returns the
 `run_id` of the run it started in the background; follow it with
 `rotari_wait_run`, calling it again while it returns `timeout`. Right after
 the start, the run may have no jobs yet.
+Inside a scheduler allocation, the start still succeeds but includes the
+same `warnings` as the CLI; the coordinator cannot outlive that allocation.
+For an interrupted run, summary and wait results add `interruption` with
+the recorded stop reason, remaining execution counts, and a path-free
+recovery hint. Missing evidence stays unknown and never authorizes recovery.
+MCP read tools and previews do not invoke notification commands; starts can
+report an interrupted sibling through its saved command under the
+[interruption notification rules](NOTIFICATIONS.md#interrupted-coordinators).
 With `retry`, the run executes only the failed and unfinished jobs and
 carries the other results, as `rotari retry` does: those of the queue, such
 as one just imported, or of the newest-started settled run when the queue is empty.

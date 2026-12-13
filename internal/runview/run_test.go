@@ -3,12 +3,57 @@ package runview
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/state"
 )
+
+func TestInterruptionDistinguishesUnsubmittedTasksFromPartialAttempts(t *testing.T) {
+	paths := state.ProjectPaths{RunsDir: t.TempDir()}
+	runDir := filepath.Join(paths.RunsDir, "run-1")
+	store := state.NewStore(0o700, 0o600)
+	commands := model.Queue{Commands: []model.QueuedCommand{
+		{ID: "array", Command: []string{"true"}, Array: &model.ArraySpec{First: 1, Last: 2}},
+		{ID: "matrix-one", Command: []string{"true"}, Matrix: &model.MatrixSpec{GroupID: "matrix", Values: []model.MatrixValue{{Name: "seed", Value: "1"}}}},
+		{ID: "partial", Command: []string{"true"}},
+	}}
+	if err := store.WriteJSON(filepath.Join(runDir, "commands.json"), commands); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteJSON(filepath.Join(runDir, "partial", "command.json"), model.JobSpec{ID: "partial", Executor: "local"}); err != nil {
+		t.Fatal(err)
+	}
+	details, err := LoadInterruption(paths, "run-1", nil)
+	if err != nil || details.NeverSubmitted != 3 || details.Running != 0 || details.Unknown != 1 ||
+		!strings.Contains(details.Message, "stop reason was not recorded") {
+		t.Fatalf("interruption = %+v, %v", details, err)
+	}
+}
+
+func TestInterruptionCountsProducingJobsOnceAcrossCarriedAttempts(t *testing.T) {
+	paths := state.ProjectPaths{RunsDir: t.TempDir()}
+	assessment := project.ExecutionAssessment{
+		NeverSubmitted: []string{"pending"},
+		Executions: []model.RecoveryExecution{
+			{RunID: "run-2", JobID: "pending", State: "unknown"},
+			{RunID: "run-1", JobID: "carried", State: "stopped"},
+			{RunID: "run-1", JobID: "carried", State: "unknown"},
+			{RunID: "run-1", JobID: "carried", State: "active"},
+			{RunID: "run-1", JobID: "carried", State: "stopped"},
+			{RunID: "run-2", JobID: "retrying", State: "stopped"},
+			{RunID: "run-2", JobID: "retrying", State: "unknown"},
+			{RunID: "run-2", JobID: "retrying", State: "stopped"},
+		},
+	}
+	details, err := LoadInterruption(paths, "run-2", &assessment)
+	if err != nil || details.NeverSubmitted != 1 || details.Running != 1 || details.Unknown != 1 {
+		t.Fatalf("attempts were counted as separate jobs: %+v, %v", details, err)
+	}
+}
 
 func TestLoadRunResolvesSummaryStatuses(t *testing.T) {
 	paths := state.ProjectPaths{RunsDir: t.TempDir()}

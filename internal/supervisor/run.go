@@ -44,7 +44,7 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (server.Re
 	}()
 	message := fmt.Sprintf("=== Run started ===\n  Project: %s\n  Run: %s\n  Directory: %s\n\nWait for it:\n  rotari wait -r %s\n\nCheck status:\n  rotari show -r %s\n\nCancel run:\n  rotari cancel %s\n",
 		request.QueueName, model.RunLabel(started.runID, request.RunName), runDir, started.runID, started.runID, started.runID)
-	return server.Response{RunID: started.runID, Message: message, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs}, nil
+	return server.Response{RunID: started.runID, Message: message, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Warnings: model.DetectSchedulerJob(os.Getenv).Warnings()}, nil
 }
 
 // runWithAttachmentMonitor keeps cancellation-on-disconnect enforceable even

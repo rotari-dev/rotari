@@ -102,10 +102,11 @@ type RunSummaryInput struct {
 }
 
 type RunSummaryOutput struct {
-	BaseDirRef string                `json:"basedir_ref"`
-	Project    string                `json:"project"`
-	State      project.RunPhase      `json:"state" jsonschema:"running, interrupted (its supervisor stopped while it ran), finished, or ended (stopped without a summary); counts change only while running"`
-	Summary    runlineage.RunSummary `json:"summary"`
+	BaseDirRef   string                 `json:"basedir_ref"`
+	Project      string                 `json:"project"`
+	State        project.RunPhase       `json:"state" jsonschema:"running, interrupted (its supervisor stopped while it ran), finished, or ended (stopped without a summary); jobs may outlive their supervisor"`
+	Summary      runlineage.RunSummary  `json:"summary"`
+	Interruption *model.RunInterruption `json:"interruption,omitempty"`
 }
 
 // runSummary describes one run as `rotari lineage RUN_ID` does: counts and
@@ -121,6 +122,12 @@ func runSummary(masterDir string, input RunSummaryInput) (RunSummaryOutput, erro
 		return RunSummaryOutput{}, err
 	}
 	output := RunSummaryOutput{BaseDirRef: basedirregistry.Ref(location.BaseDir), Project: location.ProjectName, State: phase}
+	if phase == project.RunPhaseInterrupted {
+		if output.Interruption, err = runview.LoadInterruption(paths, location.RunID, nil); err != nil {
+			return RunSummaryOutput{}, err
+		}
+		output.Interruption.Recovery = runview.InterruptionRecovery(location.RunID, "")
+	}
 	// A run that has just started has no jobs yet; runview.LoadRun says so.
 	summary, err := runview.Summary(paths, location.RunID, state.NewStore(state.DirectoryMode(), state.FileMode()))
 	if err != nil {

@@ -86,6 +86,33 @@ func TestDiscordWebhookEncoder(t *testing.T) {
 	}
 }
 
+func TestWebhookEncodersIncludeInterruptionRecovery(t *testing.T) {
+	input := notification.Payload{Events: []notification.PayloadEvent{{
+		Event: notification.RunInterrupted,
+		Interruption: &model.RunInterruption{
+			Message:  "coordinator stopped by signal SIGTERM; 2 jobs never submitted, 1 running, 0 unknown",
+			Recovery: "Check remaining jobs first, then:\n  rotari unlock --run-id run-1\n  rotari run --unfinished --run-id run-1",
+		},
+	}}}
+	for format, encoder := range webhookEncoders {
+		t.Run(format, func(t *testing.T) {
+			encoded, err := encoder.Encode(input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"signal SIGTERM", "2 jobs never submitted", "rotari unlock", "rotari run --unfinished"} {
+				if !strings.Contains(string(data), want) {
+					t.Fatalf("%s omitted %q: %s", format, want, data)
+				}
+			}
+		})
+	}
+}
+
 // testWebhookBatch builds a batch with one success, one failure, and the run's
 // own completion.
 func testWebhookBatch(t *testing.T, status string) notification.Batch {

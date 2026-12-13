@@ -841,9 +841,14 @@ func warnInterruptedWaitRuns(cliBaseDir string, origin *model.LaunchOrigin) erro
 }
 
 func warnInterruptedWaitProject(paths state.ProjectPaths, inspection project.Inspection, origin *model.LaunchOrigin) {
+	reported := false
 	for _, current := range inspection.OpenRuns() {
 		if current.State != project.Interrupted || (origin != nil && !waitLaunchedBy(paths, current.RunID, *origin)) {
 			continue
+		}
+		if !reported {
+			reportInterruptedProject(paths)
+			reported = true
 		}
 		if message, ok := runEndedWithoutSummary(paths, current.RunID); ok {
 			printWarningf("warning: %s", message)
@@ -1002,6 +1007,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 				continue
 			}
 			if phase == project.RunPhaseInterrupted {
+				reportInterruptedProject(paths)
 				output.errorf("%s", endedRunHint(paths, runID, "was interrupted after writing its summary", true))
 				return waitResult{exitCode: 1}
 			}
@@ -1009,7 +1015,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 			// The supervisor journals them before releasing the run lock.
 			drainProgress()
 			if jsonOutput {
-				run, err := machineRun(paths, runID)
+				run, err := machineRun(paths, runID, true)
 				if err != nil {
 					output.error(err)
 					return waitResult{exitCode: 4}
@@ -1021,7 +1027,8 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 					State         string           `json:"state"`
 					CLIExitCode   int              `json:"cli_exit_code"`
 					Attempts      []machineAttempt `json:"attempts"`
-				}{summary, machineSchemaVersion, run.State, cliCode, run.Attempts})
+					Warnings      []string         `json:"warnings,omitempty"`
+				}{summary, machineSchemaVersion, run.State, cliCode, run.Attempts, run.Warnings})
 				if err != nil {
 					output.error(err)
 					return waitResult{exitCode: 4}
@@ -1041,6 +1048,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 		}
 		if errors.Is(err, os.ErrNotExist) {
 			if message, ended := runEndedWithoutSummary(paths, runID); ended {
+				reportInterruptedProject(paths)
 				output.errorf("%s", message)
 				return waitResult{exitCode: 1}
 			}
@@ -1049,6 +1057,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 			return waitResult{exitCode: 1}
 		} else if errors.Is(err, state.ErrInvalidJSON) {
 			if message, ended := runEndedWithInvalidSummary(paths, runID); ended {
+				reportInterruptedProject(paths)
 				output.errorf("%s", message)
 				return waitResult{exitCode: 1}
 			}

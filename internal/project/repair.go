@@ -77,7 +77,11 @@ func assessRepair(paths state.ProjectPaths, runID string, meta model.Meta, store
 }
 
 func probeRecoveryExecutions(store state.Store, paths state.ProjectPaths, executions []model.RecoveryExecution) []model.RecoveryExecution {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	return probeRecoveryExecutionsContext(context.Background(), store, paths, executions)
+}
+
+func probeRecoveryExecutionsContext(ctx context.Context, store state.Store, paths state.ProjectPaths, executions []model.RecoveryExecution) []model.RecoveryExecution {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	probe := executor.NewExecutionProber(store, ctx)
 	for i, execution := range executions {

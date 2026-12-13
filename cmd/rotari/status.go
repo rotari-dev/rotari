@@ -87,7 +87,7 @@ func cmdStatus(args []string) int {
 }
 
 func readStatusRun(paths state.ProjectPaths, id string) (statusRun, error) {
-	run, err := machineRun(paths, id)
+	run, err := machineRun(paths, id, false)
 	if err != nil {
 		return statusRun{}, err
 	}

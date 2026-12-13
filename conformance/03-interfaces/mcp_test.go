@@ -3,12 +3,14 @@ package interfaces
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -156,6 +158,73 @@ func waitWithMCP(t *testing.T, session *mcpSession, runID string, untilFailure b
 		t.Fatalf("rotari_wait_run of run %s: %q %+v", runID, message, summary)
 	}
 	return summary
+}
+
+func TestMCPWarnsAndExplainsCoordinatorInterruption(t *testing.T) {
+	covers(t, "RUN-26", "DUR-13")
+	e := support.NewEnv(t)
+	t.Cleanup(func() { support.KillStrays(t, e.Root) })
+	e.Setenv("SLURM_JOB_ID", "812345")
+	e.MustRotari("add", "-p", "demo", "--", "sleep", "60")
+	session := startMCP(t, e)
+	target := map[string]any{"basedir_ref": baseDirRef(t, session, "demo"), "project": "demo"}
+	var preview struct {
+		Revision string `json:"revision"`
+	}
+	if message := session.call("rotari_preview_run", target, &preview); message != "" {
+		t.Fatal(message)
+	}
+	target["if_revision"] = preview.Revision
+	var started struct {
+		RunID    string   `json:"run_id"`
+		Warnings []string `json:"warnings"`
+	}
+	if message := session.call("rotari_start_run", target, &started); message != "" || len(started.Warnings) != 1 ||
+		!strings.Contains(started.Warnings[0], "Slurm job 812345") {
+		t.Fatalf("MCP startup did not warn: %+v, %s", started, message)
+	}
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		output := e.MustRotari("jobs", "--basedir", e.Base, "demo", "--format", "%s").Stdout
+		return strings.Contains(output, "running"), output
+	})
+	data, err := os.ReadFile(filepath.Join(e.Base, "projects", "demo", "runs", started.RunID, "context.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var context struct {
+		Coordinator struct {
+			PID int `json:"pid"`
+		} `json:"coordinator"`
+	}
+	if err := json.Unmarshal(data, &context); err != nil || context.Coordinator.PID <= 1 {
+		t.Fatalf("missing coordinator identity: %s, %v", data, err)
+	}
+	if err := syscall.Kill(context.Coordinator.PID, syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		_, alive, err := support.ProcessArgs(context.Coordinator.PID)
+		return err == nil && !alive, fmt.Sprintf("coordinator still alive: %v", err)
+	})
+	for _, tool := range []string{"rotari_run_summary", "rotari_wait_run"} {
+		var output struct {
+			State        string `json:"state"`
+			Interruption struct {
+				Running  int    `json:"running"`
+				Message  string `json:"message"`
+				Recovery string `json:"recovery"`
+			} `json:"interruption"`
+		}
+		if message := session.call(tool, map[string]any{"run_id": started.RunID}, &output); message != "" ||
+			output.State != "interrupted" || output.Interruption.Running != 1 ||
+			!strings.Contains(output.Interruption.Message, "signal SIGTERM") ||
+			!strings.Contains(output.Interruption.Recovery, "rotari run --unfinished --run-id "+started.RunID) {
+			t.Fatalf("%s omitted interruption: %+v, %s", tool, output, message)
+		}
+		if strings.Contains(output.Interruption.Recovery, e.Root) {
+			t.Fatalf("MCP leaked the absolute basedir: %+v", output)
+		}
+	}
 }
 
 func TestMCPWritesApplyOnlyAtThePreviewedRevision(t *testing.T) {

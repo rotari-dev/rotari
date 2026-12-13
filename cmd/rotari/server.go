@@ -167,7 +167,7 @@ func cmdServerList(args []string) int {
 
 // shutdownTimeout bounds how long server shutdown waits for a supervisor to
 // release its lease.
-const shutdownTimeout = 5 * time.Second
+const shutdownTimeout = coordinatorStopTimeout + 5*time.Second
 
 // cmdServerShutdown stops every running supervisor of the selected base
 // directory with SIGTERM and waits for each to release its lease.
@@ -321,6 +321,8 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 	}
 
 	ops := supervisorOperations(paths, logger)
+	interrupt := make(chan struct{})
+	ops.Runner.Interrupt = interrupt
 	ops.NewRunID = func() string { return instanceID }
 	ops.Runner.ExecutionEnded = func(state.ProjectPaths) {
 		if err := serverinternal.Withdraw(leaseDir); err != nil {
@@ -333,13 +335,6 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(signals)
-	go func() {
-		select {
-		case <-signals:
-			server.Stop()
-		case <-server.Done():
-		}
-	}()
 	if err := serverinternal.Ready(conn, nil); err != nil {
 		logger.Writef("client gone before the run request: %v", err)
 		return 1
@@ -354,7 +349,15 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 		})
 	}()
 	go server.Serve(conn)
-	<-server.Done()
+	select {
+	case received := <-signals:
+		close(interrupt)
+		if err := noticeCoordinatorStop(ops.Runner, paths, instanceID, received); err != nil {
+			logger.Writef("WARNING: coordinator stop notification: %v", err)
+		}
+		server.Stop()
+	case <-server.Done():
+	}
 	<-idleDone
 	return 0
 }

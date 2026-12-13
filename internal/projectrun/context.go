@@ -1,6 +1,7 @@
 package projectrun
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -31,7 +32,8 @@ func (runner Runner) WriteContext(paths state.ProjectPaths, runID, cwd, configPa
 		Coordinator: &model.RunCoordinator{
 			Host: hostname, PID: os.Getpid(), PIDNamespace: state.PIDNamespace(),
 			ProcessStart: state.ProcessStart(os.Getpid()), RecordedAt: runner.timestampNano(),
-			Binary: runner.Binary,
+			Binary:    runner.Binary,
+			Scheduler: model.DetectSchedulerJob(os.Getenv),
 		},
 	}
 	var snapshot *model.FileConfigSnapshot
@@ -93,6 +95,14 @@ func notificationPaths(paths []string) []string {
 
 // FinishContext adds the load at the end of a run to its context.
 func (runner Runner) FinishContext(paths state.ProjectPaths, runID string) error {
+	release, err := state.AcquireStateLock(paths.StateLockFile)
+	if err != nil {
+		return err
+	}
+	defer release()
+	if runner.interrupted() {
+		return ErrCoordinatorStopped
+	}
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
 		return err
@@ -110,6 +120,43 @@ func (runner Runner) FinishContext(paths state.ProjectPaths, runID string) error
 		}
 	}
 	return state.SaveContext(runner.Store, runDir, context)
+}
+
+// RecordCoordinatorStop preserves the received signal before notification
+// delivery. It changes neither the lifecycle nor either recovery assessment.
+func (runner Runner) RecordCoordinatorStop(ctx context.Context, paths state.ProjectPaths, runID, stoppedBy string) (model.RunSummary, bool, error) {
+	release, err := state.AcquireStateLockContext(ctx, paths.StateLockFile)
+	if err != nil {
+		return model.RunSummary{}, false, err
+	}
+	defer release()
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		return model.RunSummary{}, false, err
+	}
+	if phase := meta.RunPhase(runID); phase != "running" && phase != "cancelling" {
+		return model.RunSummary{}, false, nil
+	}
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return model.RunSummary{}, false, err
+	}
+	record, err := state.LoadContext(runner.Store, runDir)
+	if err != nil {
+		return model.RunSummary{}, false, err
+	}
+	coordinator := record.Coordinator
+	if coordinator == nil || coordinator.PID != os.Getpid() || coordinator.ProcessStart != state.ProcessStart(os.Getpid()) {
+		return model.RunSummary{}, false, fmt.Errorf("run %s does not belong to this coordinator", runID)
+	}
+	if coordinator.Stop == nil {
+		coordinator.Stop = &model.CoordinatorStop{StoppedBy: stoppedBy, At: runner.timestampNano(), Host: coordinator.Host, Scheduler: coordinator.Scheduler}
+		if err := state.SaveContext(runner.Store, runDir, record); err != nil {
+			return model.RunSummary{}, false, err
+		}
+	}
+	lifecycle := meta.Runs[runID]
+	return model.RunSummary{RunID: runID, RunName: lifecycle.RunName, StartedAt: lifecycle.StartedAt}, true, nil
 }
 
 func (runner Runner) finishCoordinator(paths state.ProjectPaths, runID string) error {

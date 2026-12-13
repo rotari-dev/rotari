@@ -294,6 +294,7 @@ func colorTransition(text, transition string) string {
 // showLineage lists a project's runs oldest first, summarizes one selected run,
 // or compares two selected runs.
 func showLineage(paths state.ProjectPaths, runIDs []string, jsonOutput bool) int {
+	reportInterruptedProject(paths)
 	if len(runIDs) > 0 {
 		resolvedIDs := make([]string, len(runIDs))
 		for index, runID := range runIDs {
@@ -311,7 +312,7 @@ func showLineage(paths state.ProjectPaths, runIDs []string, jsonOutput bool) int
 				return 1
 			}
 			if jsonOutput {
-				run, err := machineRun(paths, resolvedIDs[0])
+				run, err := machineRun(paths, resolvedIDs[0], true)
 				if err != nil {
 					printError(err)
 					return 1

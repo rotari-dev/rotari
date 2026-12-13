@@ -1,9 +1,13 @@
 package runwatch
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -83,6 +87,56 @@ func TestReportInterruptedRecordsEachInterruptedRunOnce(t *testing.T) {
 	}
 	if _, ok := byRun["run-lockless"]; !ok {
 		t.Fatalf("lockless run not recorded: %#v", byRun)
+	}
+}
+
+func TestConcurrentReadersDeliverInterruptionOnceOutsideStateLock(t *testing.T) {
+	baseDir := t.TempDir()
+	writeProject(t, baseDir, "killed", "run-killed", 1<<30)
+	paths, err := state.ResolveProjectPaths(baseDir, "killed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	log := notificationlog.Open(t.TempDir())
+	var calls, records, failures atomic.Int32
+	deliveryError := errors.New("notification command failed")
+	notify := func(paths state.ProjectPaths, event notification.Event) error {
+		calls.Add(1)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		release, err := state.AcquireStateLockContext(ctx, paths.StateLockFile)
+		if err != nil {
+			t.Errorf("notification ran under the project state lock: %v", err)
+			return err
+		}
+		release()
+		if event.Kind != notification.RunInterrupted || event.Interruption == nil {
+			t.Errorf("incomplete event: %+v", event)
+		}
+		return deliveryError
+	}
+	var readers sync.WaitGroup
+	for range 8 {
+		readers.Add(1)
+		go func() {
+			defer readers.Done()
+			added, err := ReportInterrupted(log, paths, time.Now(), notify)
+			records.Add(int32(added))
+			if errors.Is(err, deliveryError) {
+				failures.Add(1)
+			} else if err != nil {
+				t.Errorf("report: %v", err)
+			}
+		}()
+	}
+	readers.Wait()
+	if calls.Load() != 1 || records.Load() != 1 || failures.Load() != 1 {
+		t.Fatalf("calls=%d records=%d failures=%d", calls.Load(), records.Load(), failures.Load())
+	}
+	watcher := NewWatcher()
+	watcher.Interrupted = notify
+	if recorded, err := watcher.Report(log, []string{baseDir}, time.Now()); recorded != 0 || err != nil {
+		t.Fatalf("Web watcher retried the failed external delivery: %d, %v", recorded, err)
 	}
 }
 
@@ -198,6 +252,10 @@ func TestWatcherReportsARemoteRunWhoseHeartbeatStopped(t *testing.T) {
 	writeRemoteRun(t, baseDir, "old", "run-old", 0)
 	log := notificationlog.Open(t.TempDir())
 	watcher := NewWatcher()
+	watcher.Interrupted = func(state.ProjectPaths, notification.Event) error {
+		t.Error("a stale remote heartbeat executed a notification command")
+		return nil
+	}
 	start := time.Date(2026, 11, 17, 9, 0, 0, 0, time.UTC)
 
 	pass := func(at time.Duration, want int) {

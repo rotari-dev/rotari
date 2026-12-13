@@ -29,6 +29,7 @@ type Run struct {
 	Lifecycle string
 	// HeartbeatWarning is runview.HeartbeatWarning for a running run.
 	HeartbeatWarning string
+	Interruption     *model.RunInterruption
 	ClientStatus     model.RunClientStatus
 	ClientLabel      string
 	// ExitCode is nil until the run has a summary.
@@ -189,6 +190,11 @@ func readRun(paths state.ProjectPaths, projectName string, entry os.DirEntry, in
 	run.Lifecycle = runview.LifecycleLabel(phase, summary)
 	if run.Lifecycle == "running" {
 		run.HeartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
+	}
+	if run.Lifecycle == "interrupted" {
+		if run.Interruption, err = runview.LoadInterruption(paths, runID, nil); err != nil {
+			return Run{}, err
+		}
 	}
 	run.ClientStatus, err = runview.ClientStatusIn(paths, runID, phase)
 	if err != nil {

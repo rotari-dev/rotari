@@ -64,13 +64,15 @@ func optionalString(value string) *string {
 }
 
 type machineRunResult struct {
-	SchemaVersion int              `json:"schema_version"`
-	Project       string           `json:"project"`
-	RunID         string           `json:"run_id"`
-	State         string           `json:"state"`
-	StartedAt     *string          `json:"started_at"`
-	FinishedAt    *string          `json:"finished_at"`
-	Attempts      []machineAttempt `json:"attempts"`
+	SchemaVersion int                    `json:"schema_version"`
+	Project       string                 `json:"project"`
+	RunID         string                 `json:"run_id"`
+	State         string                 `json:"state"`
+	StartedAt     *string                `json:"started_at"`
+	FinishedAt    *string                `json:"finished_at"`
+	Attempts      []machineAttempt       `json:"attempts"`
+	Warnings      []string               `json:"warnings,omitempty"`
+	Interruption  *model.RunInterruption `json:"interruption,omitempty"`
 }
 
 type machineAttempt struct {
@@ -154,11 +156,18 @@ func machineExit(summary model.RunSummary) int {
 	return 1
 }
 
-func machineRun(paths state.ProjectPaths, runID string) (machineRunResult, error) {
+func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool) (machineRunResult, error) {
 	output := machineRunResult{SchemaVersion: machineSchemaVersion, Project: paths.ProjectName, RunID: runID, Attempts: []machineAttempt{}}
 	dir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
 		return output, err
+	}
+	runContext, err := state.LoadContext(jsonStore(), dir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return output, err
+	}
+	if runContext.Coordinator != nil {
+		output.Warnings = runContext.Coordinator.Scheduler.Warnings()
 	}
 	files, err := state.LoadRunSnapshot(dir)
 	if err != nil {
@@ -172,6 +181,11 @@ func machineRun(paths state.ProjectPaths, runID string) (machineRunResult, error
 		return output, err
 	}
 	phase := project.PhaseFrom(inspection, runID, files.SummaryErr == nil)
+	if assessInterruption && phase == project.RunPhaseInterrupted {
+		if output.Interruption, err = runview.LoadInterruption(paths, runID, nil); err != nil {
+			return output, err
+		}
+	}
 	output.State = machineState(runview.LifecycleLabel(phase, files.Summary))
 	output.StartedAt = optionalString(files.Summary.StartedAt)
 	output.FinishedAt = optionalString(files.Summary.FinishedAt)

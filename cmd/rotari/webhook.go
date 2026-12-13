@@ -112,7 +112,7 @@ func (teamsWebhookEncoder) Encode(payload notification.Payload) (any, error) {
 			}
 			facts = append(facts, teamsFact{Name: fieldLabel(field.Name), Value: notification.FormatValue(field.Value)})
 		}
-		section := teamsSection{ActivityTitle: eventTitle(event), Facts: facts}
+		section := teamsSection{ActivityTitle: eventTitle(event), ActivityText: eventExplanation(event), Facts: facts}
 		if link := eventLink(event); link != "" {
 			section.Actions = []teamsAction{{Type: "OpenUri", Name: "Open in Rotari", Targets: []teamsTarget{{OS: "default", URI: link}}}}
 		}
@@ -135,7 +135,7 @@ func (discordWebhookEncoder) Encode(payload notification.Payload) (any, error) {
 			}
 			fields = append(fields, discordField{Name: fieldLabel(field.Name), Value: notification.FormatValue(field.Value), Inline: true})
 		}
-		encoded.Embeds = append(encoded.Embeds, discordEmbed{Title: eventTitle(event), Color: color, Fields: fields, URL: eventLink(event)})
+		encoded.Embeds = append(encoded.Embeds, discordEmbed{Title: eventTitle(event), Description: eventExplanation(event), Color: color, Fields: fields, URL: eventLink(event)})
 	}
 	if payload.OmittedJobs > 0 {
 		encoded.Embeds = append(encoded.Embeds, discordEmbed{Title: "rotari notification", Color: color, Fields: []discordField{{Name: "Omitted jobs", Value: fmt.Sprint(payload.OmittedJobs)}}})
@@ -153,7 +153,7 @@ func payloadSummary(payload notification.Payload) string {
 func eventTitle(event notification.PayloadEvent) string {
 	title := "rotari " + strings.ReplaceAll(string(event.Event), ".", " ")
 	statusName := "job_status"
-	if event.Event == notification.RunFinished {
+	if event.Event != notification.JobFinished {
 		statusName = "run_status"
 	}
 	if status, ok := fieldValue(event.Fields, statusName); ok {
@@ -164,6 +164,9 @@ func eventTitle(event notification.PayloadEvent) string {
 
 func markdownEvent(event notification.PayloadEvent) string {
 	lines := []string{"*" + eventTitle(event) + "*"}
+	if explanation := eventExplanation(event); explanation != "" {
+		lines = append(lines, explanation)
+	}
 	for _, field := range event.Fields {
 		if field.Name == "link" {
 			if link := eventLink(event); link != "" {
@@ -174,6 +177,13 @@ func markdownEvent(event notification.PayloadEvent) string {
 		lines = append(lines, fmt.Sprintf("*%s:* %s", fieldLabel(field.Name), notification.FormatValue(field.Value)))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func eventExplanation(event notification.PayloadEvent) string {
+	if event.Interruption == nil {
+		return ""
+	}
+	return event.Interruption.Message + "\n" + event.Interruption.Recovery
 }
 
 func eventLink(event notification.PayloadEvent) string {
@@ -200,6 +210,9 @@ func fieldValue(fields []notification.Field, name string) (any, bool) {
 
 func payloadColor[T ~string | ~int](payload notification.Payload, success, failure T) T {
 	for _, event := range payload.Events {
+		if event.Event == notification.RunInterrupted || event.Event == notification.RunUnresponsive {
+			return failure
+		}
 		for _, name := range []string{"run_status", "job_status"} {
 			if status, ok := fieldValue(event.Fields, name); ok && notification.FormatValue(status) != "success" {
 				return failure

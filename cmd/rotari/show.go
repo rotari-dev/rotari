@@ -357,6 +357,7 @@ func cmdShow(args []string) int {
 		}
 		return showQueue(paths, queue, scope, filter, *wide)
 	}
+	reportInterruptedProject(paths)
 	selectedRunID := *runIDOption
 	if selectedRunID == "" {
 		inspection, err := project.Inspect(paths)
@@ -493,7 +494,7 @@ func cmdShow(args []string) int {
 			return followJobLog(os.Stdout, paths, runID, *jobIDOption, attemptID, stream)
 		}
 		return showWithPager(!*noPager, func(writer io.Writer) int {
-			return showJobAttempt(writer, paths, runID, *jobIDOption, attemptID, *tailLines, *noLogs, *streamOption)
+			return showJobAttemptInPhase(writer, paths, phase, nil, runID, *jobIDOption, attemptID, *tailLines, *noLogs, *streamOption)
 		})
 	}
 	if *followLogs {
@@ -554,6 +555,7 @@ type showJSON struct {
 	Lifecycle     string            `json:"lifecycle,omitempty"`
 	// HeartbeatWarning is runview.HeartbeatWarning for a running run.
 	HeartbeatWarning string                    `json:"heartbeat_warning,omitempty"`
+	Interruption     *model.RunInterruption    `json:"interruption,omitempty"`
 	Client           *model.RunClientStatus    `json:"client_status,omitempty"`
 	Jobs             []showJSONJob             `json:"jobs,omitempty"`
 	Failures         []runlineage.FailureGroup `json:"failures,omitempty"`
@@ -649,6 +651,11 @@ func loadRunShowJSON(paths state.ProjectPaths, runID, selection string) (showJSO
 	result.State = machineState(result.Lifecycle)
 	if result.Lifecycle == "running" {
 		result.HeartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
+	}
+	if result.Lifecycle == "interrupted" {
+		if result.Interruption, err = runview.LoadInterruption(paths, runID, nil); err != nil {
+			return result, err
+		}
 	}
 	clientStatus, _ := runview.ClientStatus(paths, runID)
 	if clientStatus.State == "" {
@@ -1634,6 +1641,11 @@ func showJob(writer io.Writer, paths state.ProjectPaths, runID, jobID string) in
 }
 
 func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, attemptID string, tail int, noLogs bool, selectedStreams ...string) int {
+	phase, phaseErr := project.RunPhaseOf(paths, runID)
+	return showJobAttemptInPhase(writer, paths, phase, phaseErr, runID, jobID, attemptID, tail, noLogs, selectedStreams...)
+}
+
+func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase project.RunPhase, phaseErr error, runID, jobID, attemptID string, tail int, noLogs bool, selectedStreams ...string) int {
 	if !state.IsValidPathElement(runID) {
 		printErrorf(runNotFoundMessage, runID)
 		return 1
@@ -1652,7 +1664,6 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 		printErrorf(jobNotFoundMessage, jobID, runID)
 		return 1
 	}
-	phase, phaseErr := project.RunPhaseOf(paths, runID)
 	files, err := state.LoadRunSnapshot(runDir)
 	if err != nil {
 		printErrorf("failed to read run: %v", err)
@@ -1925,6 +1936,13 @@ func exitCodeStatusText(exitCode int, text string) string {
 // stopped.
 func runLifecycleText(paths state.ProjectPaths, runID, lifecycle string) string {
 	text := colorRunLifecycle(lifecycle)
+	if lifecycle == "interrupted" {
+		details, err := runview.LoadInterruption(paths, runID, nil)
+		if err != nil {
+			return text + "\nCoordinator: interruption evidence unavailable: " + err.Error()
+		}
+		return text + "\nCoordinator: " + details.Message + "\nRecover: " + details.Recovery
+	}
 	if lifecycle != "running" {
 		return text
 	}

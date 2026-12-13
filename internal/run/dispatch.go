@@ -13,6 +13,7 @@ import (
 
 // DispatchOptions configures a Dispatcher.
 type DispatchOptions struct {
+	Interrupt         <-chan struct{}
 	LocalConcurrency  int
 	BatchMaxActive    int
 	RequestedExecutor string
@@ -64,9 +65,10 @@ type Dispatcher struct {
 }
 
 type lane struct {
-	executor executor.JobExecutor
-	local    bool
-	options  []string
+	interrupt <-chan struct{}
+	executor  executor.JobExecutor
+	local     bool
+	options   []string
 
 	mu       sync.Mutex
 	capacity int
@@ -194,7 +196,7 @@ func (selected *lane) removeNative(task model.JobSpec) {
 // has a free slot and the task's array, if limited, has room. A task held
 // back by its array does not hold back later tasks. The caller holds mu.
 func (selected *lane) next() (laneTask, *arrayGate, bool) {
-	if selected.active >= selected.capacity {
+	if interrupted(selected.interrupt) || selected.active >= selected.capacity {
 		return laneTask{}, nil, false
 	}
 	waitingOnNative := false
@@ -236,26 +238,38 @@ func (selected *lane) startQueued() {
 		submitted := make(chan struct{})
 		selected.lastSubmitted = submitted
 		go func() {
+			var once sync.Once
+			markSubmitted := func() { once.Do(func() { close(submitted) }) }
+			finish := func() {
+				markSubmitted()
+				selected.mu.Lock()
+				selected.active--
+				if gate != nil {
+					gate.single--
+				}
+				selected.startQueued()
+				selected.mu.Unlock()
+			}
 			// Jobs that start together would otherwise race to the scheduler;
 			// submitting after the previous job keeps the scheduler's
 			// submission order, which it uses for priority, equal to queue
 			// order. Waiting for results still happens in parallel.
 			if previous != nil {
-				<-previous
+				select {
+				case <-previous:
+				case <-selected.interrupt:
+					finish()
+					return
+				}
 			}
-			var once sync.Once
-			markSubmitted := func() { once.Do(func() { close(submitted) }) }
+			if interrupted(selected.interrupt) {
+				finish()
+				return
+			}
 			result := task.run(markSubmitted)
-			markSubmitted()
 			// Free the slot before reporting, so the next queued job starts
 			// while the result is being handled.
-			selected.mu.Lock()
-			selected.active--
-			if gate != nil {
-				gate.single--
-			}
-			selected.startQueued()
-			selected.mu.Unlock()
+			finish()
 			task.done(result)
 		}()
 	}
@@ -284,7 +298,7 @@ func (dispatcher *Dispatcher) lane(name string) (*lane, bool) {
 	if !ok {
 		return nil, false
 	}
-	created := &lane{executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name]), local: name == "local", taskStarted: dispatcher.options.Callbacks.TaskStarted}
+	created := &lane{executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name]), local: name == "local", taskStarted: dispatcher.options.Callbacks.TaskStarted, interrupt: dispatcher.options.Interrupt}
 	concurrency := dispatcher.options.Settings.Concurrency(name, dispatcher.options.BatchMaxActive)
 	if created.local {
 		concurrency = dispatcher.options.Settings.Concurrency(name, dispatcher.options.LocalConcurrency)
@@ -341,6 +355,9 @@ func (dispatcher *Dispatcher) Start(jobs []model.JobSpec, done func(model.JobRes
 // and never starts, or one whose job directory is invalid. Every path that
 // submits jobs checks it first.
 func (dispatcher *Dispatcher) cancelledBeforeStart(job model.JobSpec) (model.JobResult, bool) {
+	if interrupted(dispatcher.options.Interrupt) {
+		return model.JobResult{}, true
+	}
 	callbacks := dispatcher.options.Callbacks
 	jobDir, err := callbacks.ValidatedJobDir(dispatcher.runDir, job.ID)
 	if err != nil {
@@ -461,6 +478,9 @@ func (dispatcher *Dispatcher) DefaultExecutor() string {
 // Its tasks still count against that limit for tasks of the same array
 // submitted one by one later, such as retries.
 func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, done func(model.JobResult)) {
+	if interrupted(dispatcher.options.Interrupt) {
+		return
+	}
 	// Cancelled tasks are left out of the native array. The rest are
 	// submitted one by one if the array they leave cannot be submitted.
 	remaining := tasks[:0:0]
@@ -485,6 +505,9 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 		return
 	}
 	tasks = remaining
+	if interrupted(dispatcher.options.Interrupt) {
+		return
+	}
 	submitter := selected.executor.(executor.ArraySubmitter)
 	handles, err := submitter.SubmitArray(dispatcher.runDir, tasks, dispatcher.jobOptions(selected, tasks[0]))
 	if err != nil {

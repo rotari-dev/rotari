@@ -98,6 +98,9 @@ func NewBrowserMessage(events []Event, settings ChannelSettings) (BrowserMessage
 	}
 	if run != nil {
 		lines := browserLines(*run, settings.Fields)
+		if run.Interruption != nil {
+			lines = append(lines, run.Interruption.Message, run.Interruption.Recovery)
+		}
 		if run.Kind == RunUnresponsive {
 			// Whatever fields are chosen, say what was seen and that it
 			// proves nothing.

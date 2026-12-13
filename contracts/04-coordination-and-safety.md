@@ -130,6 +130,34 @@ Representative implementation and tests:
   and `TestUnknownSchedulerOutcomeIsNotReportedAsFailure` in
   [`conformance/04-coordination/status_views_test.go`](../conformance/04-coordination/status_views_test.go).
 
+- **DUR-13** When an active coordinator receives SIGTERM, it first
+  best-effort saves `context.json.coordinator.stop`: `stopped_by: signal
+  SIGTERM`, `at`, `host`, and the enclosing scheduler allocation, if known.
+  It abandons scheduling without cancelling issued work, fabricating final
+  pending results, finalizing the run, or releasing its run lock; siblings
+  and the next queue are unchanged. A finished run gains no stop record.
+  Record writing and selected notifications share NOT-8's ten-second
+  shutdown budget. SIGKILL cannot record a reason.
+  Interrupted `show`, `runs`, `info`, their JSON, Web run/list views, and MCP
+  summary/wait results share the explanation in `runview.LoadInterruption`.
+  JSON's `interruption` contains `stop` when known, `never_submitted`,
+  `running`, `unknown`, `message`, and `recovery`. Counts use SAFE-7's
+  execution inventory and bounded probes: expanded tasks/matrix members,
+  deduplicated by producing run/job across attempts and carried origins.
+  Positive undispatched evidence is required for `never_submitted`; partial
+  publication is unknown, and any active attempt keeps its job active.
+  The allocation ending is only a possible cause, never inferred proof.
+  The recovery hint says to check remaining work before `unlock`, then
+  `run --unfinished --run-id`; MCP omits filesystem paths. These details
+  change neither interruption classification nor recovery authorization:
+  live execution still refuses unlock, unknown still needs attestation.
+  Implemented in [projectrun/context.go](../internal/projectrun/context.go),
+  [runview/interruption.go](../internal/runview/interruption.go), and
+  [coordinator_stop.go](../cmd/rotari/coordinator_stop.go); covered by
+  `TestCoordinatorSIGTERMExplainsInterruptedRun`,
+  `TestCoordinatorNotificationHasTenSecondDeadline`, and
+  `TestMCPWarnsAndExplainsCoordinatorInterruption`.
+
 Implementation and tests: the wrapper is built in
 [`internal/executor/wrapper.go`](../internal/executor/wrapper.go), with
 [`cmd/rotari/job_executor_test.go`](../cmd/rotari/job_executor_test.go).

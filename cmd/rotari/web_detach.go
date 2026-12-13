@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/model"
 	stateinternal "github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/webdetach"
 )
@@ -114,6 +115,9 @@ func startDetachedWeb(flags webCommandFlags, baseDir string) int {
 	}
 	if found {
 		return reportDetachedWeb(running, want, flags, paths)
+	}
+	for _, warning := range model.DetectSchedulerJob(os.Getenv).Warnings() {
+		printWarningf("%s", warning)
 	}
 	token, generated := flags.authToken, false
 	if token == "" && (flags.allowExec || flags.allowTerminal) {

@@ -78,6 +78,7 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 	if err != nil {
 		return serverinternal.Response{}, err
 	}
+	reportInterruptedProject(paths)
 	client, err := startSupervisor(paths)
 	if err != nil {
 		return serverinternal.Response{}, err

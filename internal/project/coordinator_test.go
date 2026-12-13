@@ -70,6 +70,7 @@ func TestAssessCoordinatorWithoutRunLock(t *testing.T) {
 		Host: host, PID: os.Getpid(), PIDNamespace: state.PIDNamespace(),
 		ProcessStart:         state.ProcessStart(os.Getpid()),
 		ManagementFinishedAt: "2026-10-20T00:00:00Z",
+		Stop:                 &model.CoordinatorStop{StoppedBy: "signal SIGTERM", At: "2026-10-20T00:00:00Z"},
 	}
 	if err := state.SaveContext(store, runDir, model.RunContext{Coordinator: identity}); err != nil {
 		t.Fatal(err)
@@ -80,7 +81,7 @@ func TestAssessCoordinatorWithoutRunLock(t *testing.T) {
 	}
 	result, err := AssessCoordinator(store, runDir)
 	if err != nil || result.State != CoordinatorLive || result.ObservedAt == "" || result.Identity == nil {
-		t.Fatalf("assessment = %+v, %v; completion marker must not hide a live process", result, err)
+		t.Fatalf("assessment = %+v, %v; completion and stop markers must not hide a live process", result, err)
 	}
 	after, err := os.ReadFile(state.ContextPath(runDir))
 	if err != nil || string(after) != string(before) {

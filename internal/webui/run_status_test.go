@@ -270,6 +270,10 @@ setTimeout(async () => {
         {run_id: 'ctrl-d', lifecycle: 'running', client_status: {state: 'detached', mode: 'sync', reason: 'ctrl-d'}},
         {run_id: 'server-async', lifecycle: 'running', client_label: 'detached (async)', client_status: {state: 'attached'}},
       ];
+      runs[0].interruption = {
+        message: 'coordinator stopped by signal SIGTERM <img src=x onerror=alert(1)>; 2 jobs never submitted, 1 running, 0 unknown',
+        recovery: 'Check remaining jobs first, then:\n  rotari unlock --run-id interrupted\n  rotari run --unfinished --run-id interrupted',
+      };
       window.renderQueue({project_name: 'default', queue: {commands: []}, runs});
       const rows = [...window.document.querySelectorAll('#app tbody tr')];
       assert.equal(rows.length, runs.length);
@@ -293,7 +297,15 @@ setTimeout(async () => {
       assert.equal(cell(rows[5], 'client').textContent, 'detached (async)');
       assert.equal(cell(rows[6], 'client').textContent, 'detached (Ctrl-D)');
       assert.equal(cell(rows[7], 'client').textContent, 'detached (async)');
+      const interruption = cell(rows[0], 'status').querySelector('.run-interruption');
+      assert(interruption.textContent.includes(runs[0].interruption.message));
+      assert(interruption.textContent.includes('rotari run --unfinished'));
+      assert.equal(interruption.querySelector('img'), null, 'interruption evidence became HTML');
       assert(window.document.getElementById('summary').textContent.includes('1 running'));
+      window.renderRun({project_name: 'default', queue: {commands: []}, runs: [{...runs[0], jobs: []}]}, 'interrupted');
+      assert(window.document.getElementById('summary').textContent.includes(runs[0].interruption.message));
+      assert(window.document.getElementById('summary').textContent.includes(runs[0].interruption.recovery));
+      assert.equal(window.document.querySelector('.run-interruption img'), null);
       window.renderRun({project_name: 'default', queue: {commands: []}, runs: [{...runs[3], jobs: []}]}, 'finished');
       const summary = window.document.getElementById('summary').textContent;
       assert(summary.includes('Status: failed'), 'summary outcome was lost');

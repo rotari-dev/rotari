@@ -324,6 +324,22 @@
   covered by `TestRunWarnsWhenAJobOverwritesAnotherJobsFiles` and
   `TestRunWithoutWatchedDirectoriesRecordsNoWrittenFiles` in
   [`conformance/02-lifecycle/written_files_test.go`](../conformance/02-lifecycle/written_files_test.go).
+- **RUN-26** Before starting a coordinator inside a scheduler allocation,
+  `run` and `retry` warn on stderr without refusing the run, for synchronous
+  and asynchronous starts. The same text is in the run's JSON `warnings`
+  and MCP start result; `rotari web` warns when starting, not when merely
+  reporting an already-running detached server. Detection uses
+  `SLURM_JOB_ID`, `PBS_JOBID`, `LSB_JOBID`, or `JOB_ID` together with
+  `SGE_ROOT`, independently of the jobs' selected executor. A valid
+  `SLURM_JOB_END_TIME` Unix timestamp adds the allocation's announced end;
+  an invalid value explicitly reports that its end time is unknown. No
+  allocation means no warning. The coordinator snapshots the allocation in
+  its run context. A detached coordinator survives a disconnected terminal,
+  not the enclosing scheduler allocation. Implemented by
+  [model/coordinator.go](../internal/model/coordinator.go); covered by
+  `TestSchedulerAllocationWarnsBeforeRun`,
+  `TestSchedulerAllocationWarnsBeforeWebStartup`, and
+  `TestMCPWarnsAndExplainsCoordinatorInterruption`.
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a
@@ -1571,8 +1587,8 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
 - **NOT-2** Each run also records every batch above, before any channel's
   event selection and whatever its Webhook settings, under the master
   directory its process resolves: one file per run,
-  `<masterdir>/notifications/<run-id>.jsonl`, appended only by that run's
-  process, one JSON record per line written
+  `<masterdir>/notifications/<run-id>.jsonl`, appended by that run's
+  process (or an interruption observer under NOT-4), one JSON record per line written
   in a single write. A record keeps the run's basedir, project, run ID, and
   each event's values of the shared field vocabulary, never the job's
   environment or executor options. A record that cannot be written is a
@@ -1598,30 +1614,36 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `run_id` is empty); an unreadable record is a warning on stderr.
   Implemented in [notifications.go](../cmd/rotari/notifications.go); covered
   by `TestNotificationsListRecordedNotificationsWithoutReadingThem`.
-- **NOT-4** While `rotari web` serves, at startup and every 30 seconds, it
-  inspects every project of its basedir and the registered basedirs under
-  the shared state lock (skipping a project whose lock is held) and, for each
-  run `project.Inspect` finds interrupted (SAFE-1: its local coordinator is
-  gone, or no lock remains while metadata still records it running), records
-  one `run.interrupted` event in the run's notification file unless the file
-  already has one; records are made one at a time across processes, so
-  several servers record a run once. The event carries the run's project, ID,
-  name and start time when its lock or partial summary recorded them, and
-  `run_status` `interrupted`, with no exit code or counts; `[browser]`
-  `run_failure` selects it, and the inbox titles it "rotari: run
-  interrupted". It is recorded for the Web inbox and `rotari notifications`
-  only, never sent to the Webhook. A run whose coordinator is on another host
-  or PID namespace counts as running and is not found here (NOT-6 reports it
-  by its heartbeat); a run that stopped
-  while no server ran is found by the next server's first pass; a record that
-  expired is recorded again if the run is still interrupted. A project
-  without a directory, such as the `default` project of a basedir that has
-  no state yet or whose directory is gone, has no run to find: a pass skips
-  it without a warning and creates nothing. A failing pass is a warning on
-  stderr when its error first appears or changes. Implemented
-  in [runwatch](../internal/runwatch/runwatch.go) and
-  `notificationlog.Log.AppendOnce`; covered by
-  `TestWebRecordsInterruptedRunsOnce` and
+- **NOT-4** `show` (except queue-only views), `runs`, `jobs`, `projects`,
+  `info`, `check`, `lineage`, `wait`, and a new run/retry inspect their
+  resolved projects for interruption. MCP starts do the same; MCP read tools,
+  previews, `status --json`, and notification listing remain observational.
+  `rotari web` also inspects its basedir and registered basedirs at startup
+  and every 30 seconds. All use `project.Inspect` under the shared state lock,
+  skipping a busy project. Only its existing interrupted classification
+  (SAFE-1), not a stale heartbeat or stop record alone, permits detection.
+  A detecting reader or a coordinator receiving SIGTERM records one
+  `run.interrupted` event through the same cross-process once-only claim.
+  The event carries the run's identity, `run_status: interrupted`, and the
+  explanation, execution counts, and recovery hint of DUR-13, not an
+  invented exit code or success/failure totals. `run_failure` selects it;
+  the inbox titles it "rotari: run interrupted".
+  After claiming the record, the winner invokes the run's saved `[command]`
+  outside the project lock (NOT-8). Readers never send its Webhook; only
+  the signal handler can do that. A failed or killed sender is not retried:
+  the claim precedes external delivery, so this is at-most-once invocation,
+  not guaranteed delivery. The claim lasts as long as the notification
+  record; after the ten-day retention expires, an unresolved run can be
+  recorded again. Remote/other-namespace coordinators remain running or
+  unknown; NOT-6 does not invoke `[command]`. Missing projects are skipped
+  without warnings or creation. Inspection and delivery errors are warnings
+  (the Web watcher logs when an error appears or changes).
+  Implemented in [runwatch](../internal/runwatch/runwatch.go),
+  [coordinator_stop.go](../cmd/rotari/coordinator_stop.go), and
+  `notificationlog.Log.AppendOnceContext`; covered by
+  `TestCoordinatorSIGTERMExplainsInterruptedRun`,
+  `TestReaderReportsKilledCoordinatorOnce`,
+  `TestWebRecordsInterruptedRunsOnce`, and
   `TestWebOnFreshBasedirDoesNotWarnAboutInterruptedRuns`.
 - **NOT-6** While a run is active, its coordinator rewrites `heartbeat.json`
   in the run directory when the run starts and every 30 seconds until it
@@ -1645,7 +1667,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   says which host stopped writing for how long, that the run may still be
   running, and to check on that host before `rotari unlock`. A stale heartbeat
   proves nothing: the event never changes the run, its lock, or what
-  `unlock` requires (SAFE-16), and it is never sent to the Webhook. A
+  `unlock` requires (SAFE-16), and it never invokes `[command]` or sends a Webhook. A
   heartbeat that moves again, in either direction, starts the wait again; a
   server that starts waits 5 minutes before it can report a run; a run
   without `heartbeat.json`, started by a rotari that wrote none, is never
@@ -1665,7 +1687,18 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `ROTARI_EVENT`, `ROTARI_PROJECT`, `ROTARI_RUN_ID`, and for a run's end
   `ROTARI_RUN_STATUS` and `ROTARI_EXIT_CODE` are in its environment. The
   coordinator waits for it up to `timeout` (default 5 minutes), then kills
-  its process group. Its output and outcome are appended to
+  its process group. On SIGTERM, stop recording and selected interruption
+  notifications have a shared ten-second shutdown budget, regardless of a
+  longer command timeout; command and Webhook delivery run concurrently.
+  For `run.interrupted`, `ROTARI_RUN_STATUS=interrupted` and
+  `ROTARI_EXIT_CODE` is unset, including when the parent inherited it.
+  The signal handler or the first detecting reader/Web watcher invokes the
+  saved command once under NOT-4; a reader uses its own environment and
+  the original run's working directory. A context with no notification
+  snapshot uses defaults, not a command configured after the run started.
+  Interrupted payloads include the DUR-13 explanation and recovery even
+  when those details are not among the selected fields.
+  Its output and outcome are appended to
   `notify-command.log` in the run directory; neither its failure nor its
   time-out changes the run's result. A `[command]` section without a program
   in `argv`, a non-positive or unparsable `timeout`, or an unknown key is a
@@ -1673,10 +1706,15 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   never its arguments, and a save through it keeps the file's command
   whatever the request holds. Implemented in
   [notification/config.go](../internal/notification/config.go),
-  [notify_command.go](../cmd/rotari/notify_command.go), and
+  [notify_command.go](../cmd/rotari/notify_command.go),
+  [coordinator_stop.go](../cmd/rotari/coordinator_stop.go), and
   [webui.go](../internal/webui/webui.go); covered by
   `TestNotificationCommandRunsWhenARunEnds` in
   [conformance/02-lifecycle/notify_command_test.go](../conformance/02-lifecycle/notify_command_test.go)
+  plus `TestCoordinatorSIGTERMExplainsInterruptedRun`,
+  `TestCoordinatorNotificationHasTenSecondDeadline`, and
+  `TestReaderReportsKilledCoordinatorOnce` in
+  [conformance/04-coordination/coordinator_death_test.go](../conformance/04-coordination/coordinator_death_test.go),
   and `TestWebNeitherRevealsNorSetsTheNotificationCommand` in
   [conformance/05-web/notify_command_config_test.go](../conformance/05-web/notify_command_config_test.go).
 - **NOT-7** A running run whose lock names another host or PID namespace,

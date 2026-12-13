@@ -1,0 +1,82 @@
+package runview
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
+	"github.com/rotari-dev/rotari/internal/state"
+)
+
+// LoadInterruption explains an interrupted run without changing its lifecycle.
+// A caller that already probed execution (such as info) passes that assessment.
+func LoadInterruption(paths state.ProjectPaths, runID string, assessment *project.ExecutionAssessment) (*model.RunInterruption, error) {
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return nil, err
+	}
+	record, err := state.LoadContext(state.NewStore(state.DirectoryMode(), state.FileMode()), runDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("read coordinator stop evidence: %w", err)
+	}
+	if assessment == nil {
+		loaded, err := project.AssessExecutions(paths, runID)
+		if err != nil {
+			return nil, err
+		}
+		assessment = &loaded
+	}
+	result := &model.RunInterruption{NeverSubmitted: len(assessment.NeverSubmitted)}
+	unsubmitted := make(map[string]bool, result.NeverSubmitted)
+	for _, id := range assessment.NeverSubmitted {
+		unsubmitted[runID+"/"+id] = true
+	}
+	states := map[string]string{}
+	for _, execution := range assessment.Executions {
+		key := execution.RunID + "/" + execution.JobID
+		if unsubmitted[key] {
+			continue
+		}
+		// Count a job once across retries, retaining the strongest evidence
+		// of remaining work. Carried executions keep their producing identity.
+		if states[key] == "active" {
+			continue
+		}
+		if execution.State == "active" || states[key] == "" || states[key] == "stopped" {
+			states[key] = execution.State
+		}
+	}
+	for _, status := range states {
+		switch status {
+		case "active":
+			result.Running++
+		case "stopped":
+		default:
+			result.Unknown++
+		}
+	}
+	result.Message = "coordinator stop reason was not recorded"
+	if record.Coordinator != nil && record.Coordinator.Stop != nil {
+		result.Stop = record.Coordinator.Stop
+		result.Message = "coordinator stopped by " + result.Stop.StoppedBy + " at " + model.FormatDisplayTimestamp(result.Stop.At)
+		if result.Stop.Host != "" {
+			result.Message += " on " + result.Stop.Host
+		}
+		if result.Stop.Scheduler != nil {
+			result.Message += " inside " + result.Stop.Scheduler.Label() + " (possibly the allocation ending)"
+		}
+	}
+	result.Message += fmt.Sprintf("; %d jobs never submitted, %d running, %d unknown", result.NeverSubmitted, result.Running, result.Unknown)
+	result.Recovery = InterruptionRecovery(runID, project.ExplicitCommandLocation(paths))
+	return result, nil
+}
+
+func InterruptionRecovery(runID, location string) string {
+	if location = strings.TrimSpace(location); location != "" {
+		location += " "
+	}
+	return fmt.Sprintf("Check remaining jobs first, then:\n  rotari unlock %s--run-id %s\n  rotari run %s--unfinished --run-id %s", location, runID, location, runID)
+}

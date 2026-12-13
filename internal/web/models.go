@@ -21,11 +21,12 @@ type Run struct {
 	Jobs           []Job                 `json:"jobs"`
 	Lifecycle      string                `json:"lifecycle,omitempty"`
 	// HeartbeatWarning is runview.HeartbeatWarning for a running run.
-	HeartbeatWarning string                `json:"heartbeat_warning,omitempty"`
-	ClientStatus     model.RunClientStatus `json:"client_status"`
-	ClientLabel      string                `json:"client_label,omitempty"`
-	CWD              string                `json:"cwd,omitempty"`
-	Context          model.RunContext      `json:"context,omitempty"`
+	HeartbeatWarning string                 `json:"heartbeat_warning,omitempty"`
+	Interruption     *model.RunInterruption `json:"interruption,omitempty"`
+	ClientStatus     model.RunClientStatus  `json:"client_status"`
+	ClientLabel      string                 `json:"client_label,omitempty"`
+	CWD              string                 `json:"cwd,omitempty"`
+	Context          model.RunContext       `json:"context,omitempty"`
 	// Sources is the code the run's executed jobs ran from, and SourceLabels
 	// each as model.SourceLabel describes it for `show`.
 	Sources      []model.SourceRevision `json:"sources,omitempty"`

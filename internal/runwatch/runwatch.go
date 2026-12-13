@@ -1,11 +1,11 @@
 // Package runwatch finds runs that stopped without finishing, such as runs
-// whose coordinator was killed, and records them for the Web inbox. A run's
-// own process cannot report that it was killed; rotari web looks for such
-// runs instead. A run whose coordinator is on another host is judged by its
-// heartbeat, which only suggests that it stopped.
+// whose coordinator was killed, and records them once for the Web inbox and
+// a configured notification command. A run whose coordinator is on another
+// host is judged by its heartbeat, which only suggests that it stopped.
 package runwatch
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -18,6 +18,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/project"
+	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -37,6 +38,9 @@ const UnresponsiveAfter = state.HeartbeatStaleAfter
 // the life of the process; it is not safe for concurrent use.
 type Watcher struct {
 	seen map[runKey]observation
+	// Interrupted is called outside the state lock, only by the process
+	// that first records run.interrupted. Unresponsive runs never call it.
+	Interrupted func(state.ProjectPaths, notification.Event) error
 }
 
 type runKey struct {
@@ -91,8 +95,14 @@ func (watcher *Watcher) Report(log notificationlog.Log, baseDirs []string, now t
 				var event *notification.Event
 				switch {
 				case found.interrupted:
-					interrupted := notification.NewInterruptedRunEvent(name, found.run, now)
-					event = &interrupted
+					added, reportErr := RecordInterrupted(context.Background(), log, paths, found.run, now, watcher.Interrupted)
+					if added {
+						recorded++
+					}
+					if reportErr != nil {
+						errs = append(errs, reportErr)
+					}
+					continue
 				case found.remote:
 					key := runKey{baseDir, name, found.run.RunID}
 					active[key] = true
@@ -124,6 +134,52 @@ func (watcher *Watcher) Report(log notificationlog.Log, baseDirs []string, now t
 		}
 	}
 	return recorded, errors.Join(errs...)
+}
+
+// ReportInterrupted is a reader's scoped pass: it neither scans unrelated
+// projects nor treats a stale heartbeat as evidence of a dead coordinator.
+func ReportInterrupted(log notificationlog.Log, paths state.ProjectPaths, now time.Time, notify func(state.ProjectPaths, notification.Event) error) (int, error) {
+	runs, err := inspectRuns(paths)
+	errs := []error{err}
+	count := 0
+	for _, found := range runs {
+		if !found.interrupted {
+			continue
+		}
+		added, err := RecordInterrupted(context.Background(), log, paths, found.run, now, notify)
+		if added {
+			count++
+		}
+		errs = append(errs, err)
+	}
+	return count, errors.Join(errs...)
+}
+
+// RecordInterrupted shares the once-only claim with a coordinator handling a
+// stop signal. Notification delivery is best effort after the durable claim:
+// a killed sender is not retried, which would risk running the command twice.
+func RecordInterrupted(ctx context.Context, log notificationlog.Log, paths state.ProjectPaths, run model.RunSummary, now time.Time, notify func(state.ProjectPaths, notification.Event) error) (bool, error) {
+	assessment, err := project.AssessExecutionsContext(ctx, paths, run.RunID)
+	if err != nil {
+		return false, fmt.Errorf("inspect interrupted run %s: %w", run.RunID, err)
+	}
+	details, err := runview.LoadInterruption(paths, run.RunID, &assessment)
+	if err != nil {
+		return false, err
+	}
+	event := notification.NewInterruptedRunEvent(paths.ProjectName, run, now)
+	event.Interruption = details
+	if details.Stop != nil {
+		event.OccurredAt = details.Stop.At
+	}
+	added, err := log.AppendOnceContext(ctx, paths.BaseDir, event)
+	if err != nil {
+		return false, fmt.Errorf("record interrupted run %s: %w", run.RunID, err)
+	}
+	if added && notify != nil {
+		return true, notify(paths, event)
+	}
+	return added, nil
 }
 
 // observe notes beat for key at now, and reports how long the beat has been

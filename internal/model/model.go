@@ -836,7 +836,9 @@ type RunCoordinator struct {
 	ManagementFinishedAt string `json:"management_finished_at,omitempty"`
 	// Binary is the rotari the coordinator runs; nil in runs an older rotari started,
 	// or when it could not be looked at.
-	Binary *RunBinary `json:"binary,omitempty"`
+	Binary    *RunBinary       `json:"binary,omitempty"`
+	Scheduler *SchedulerJob    `json:"scheduler,omitempty"`
+	Stop      *CoordinatorStop `json:"stop,omitempty"`
 }
 
 type RunRecovery struct {

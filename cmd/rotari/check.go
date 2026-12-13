@@ -56,6 +56,9 @@ func cmdCheck(args []string) int {
 		printErrorf("failed to check project: %v", err)
 		return 1
 	}
+	if len(result.InterruptedRuns) > 0 {
+		reportInterruptedProject(paths)
+	}
 
 	if *jsonOutput || !*quiet || !result.Runnable {
 		if err := writeProjectCheck(os.Stdout, projectName, result, *jsonOutput); err != nil {

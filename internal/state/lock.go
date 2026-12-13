@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -89,13 +90,23 @@ const stateLockTimeout = 30 * time.Second
 // AcquireStateLock takes the exclusive project state lock at lockPath and
 // returns its release function.
 func AcquireStateLock(lockPath string) (func(), error) {
+	return AcquireStateLockContext(context.Background(), lockPath)
+}
+
+// AcquireStateLockContext also respects a caller's shorter shutdown deadline.
+func AcquireStateLockContext(ctx context.Context, lockPath string) (func(), error) {
+	ctx, cancel := context.WithTimeout(ctx, stateLockTimeout)
+	defer cancel()
 	// codeql[go/path-injection]: lockPath is resolved from the trusted state root.
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, FileMode()) // NOSONAR: lockPath is resolved from the trusted state root.
 	if err != nil {
 		return nil, err
 	}
-	deadline := time.Now().Add(stateLockTimeout)
 	for {
+		if err := ctx.Err(); err != nil {
+			f.Close()
+			return nil, fmt.Errorf("waiting for state lock: %w", err)
+		}
 		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 		if err == nil {
 			break
@@ -104,11 +115,12 @@ func AcquireStateLock(lockPath string) (func(), error) {
 			f.Close()
 			return nil, err
 		}
-		if time.Now().After(deadline) {
+		select {
+		case <-ctx.Done():
 			f.Close()
-			return nil, fmt.Errorf("timed out waiting %s for state lock", stateLockTimeout)
+			return nil, fmt.Errorf("waiting for state lock: %w", ctx.Err())
+		case <-time.After(100 * time.Millisecond):
 		}
-		time.Sleep(100 * time.Millisecond)
 	}
 	return func() {
 		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)

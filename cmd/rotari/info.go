@@ -53,12 +53,13 @@ type infoRunLock struct {
 }
 
 type infoRun struct {
-	Project     string                        `json:"project"`
-	RunID       string                        `json:"run_id"`
-	Phase       project.RunPhase              `json:"phase"`
-	Jobs        *infoJobLiveness              `json:"jobs,omitempty"`
-	Coordinator project.CoordinatorAssessment `json:"coordinator"`
-	Executions  project.ExecutionAssessment   `json:"execution_assessment"`
+	Project      string                        `json:"project"`
+	RunID        string                        `json:"run_id"`
+	Phase        project.RunPhase              `json:"phase"`
+	Jobs         *infoJobLiveness              `json:"jobs,omitempty"`
+	Coordinator  project.CoordinatorAssessment `json:"coordinator"`
+	Executions   project.ExecutionAssessment   `json:"execution_assessment"`
+	Interruption *model.RunInterruption        `json:"interruption,omitempty"`
 }
 
 type infoJobLiveness struct {
@@ -113,6 +114,18 @@ func cmdInfo(args []string) int {
 	if err != nil {
 		printError(err)
 		return 1
+	}
+	reported := map[string]bool{}
+	for _, run := range report.ActiveRuns {
+		if run.Phase == project.RunPhaseInterrupted && !reported[run.Project] {
+			paths, err := state.ResolveProjectPaths(baseDir, run.Project)
+			if err != nil {
+				printError(err)
+				return 1
+			}
+			reportInterruptedProject(paths)
+			reported[run.Project] = true
+		}
 	}
 	if *jsonOutput {
 		encoder := json.NewEncoder(os.Stdout)
@@ -278,7 +291,13 @@ func inspectInfoRun(name string, paths state.ProjectPaths, inspection project.In
 	if err != nil {
 		return infoRun{}, false, fmt.Errorf("inspect coordinator in run %q for project %q: %w", runID, name, err)
 	}
-	return infoRun{Project: name, RunID: runID, Phase: phase, Jobs: jobs, Coordinator: coordinator, Executions: executions}, true, nil
+	result := infoRun{Project: name, RunID: runID, Phase: phase, Jobs: jobs, Coordinator: coordinator, Executions: executions}
+	if phase == project.RunPhaseInterrupted {
+		if result.Interruption, err = runview.LoadInterruption(paths, runID, &executions); err != nil {
+			return infoRun{}, false, err
+		}
+	}
+	return result, true, nil
 }
 
 func infoRunJobLiveness(runDir string) (*infoJobLiveness, error) {
@@ -462,6 +481,9 @@ func printInfoRuns(runs []infoRun) {
 		}
 		fmt.Printf(" executions=stopped:%d active:%d unknown:%d", run.Executions.Stopped, run.Executions.Active, run.Executions.Unknown)
 		fmt.Println()
+		if run.Interruption != nil {
+			fmt.Printf("    Coordinator: %s\n    Recover: %s\n", run.Interruption.Message, run.Interruption.Recovery)
+		}
 		printExecutionEvidence(run.Executions.Executions)
 	}
 }

@@ -12,7 +12,7 @@ const (
 	JobFinished EventKind = "job.finished"
 	RunFinished EventKind = "run.finished"
 	// RunInterrupted is a run whose process stopped before finishing it,
-	// found by rotari web; it is recorded for the Web inbox only.
+	// recorded by a stopping coordinator or a reader that notices its death.
 	RunInterrupted EventKind = "run.interrupted"
 	// RunUnresponsive is an active run whose coordinator, on another host or
 	// in another PID namespace, has stopped writing its heartbeat. Nothing
@@ -42,7 +42,8 @@ type Event struct {
 	LastHeartbeatAt string `json:"last_heartbeat_at,omitempty"`
 	// SilentSeconds is how long the heartbeat had not changed when the run
 	// was found unresponsive, by the clock of the process that found it.
-	SilentSeconds int64 `json:"silent_seconds,omitempty"`
+	SilentSeconds int64                  `json:"silent_seconds,omitempty"`
+	Interruption  *model.RunInterruption `json:"interruption,omitempty"`
 }
 
 type Batch struct {

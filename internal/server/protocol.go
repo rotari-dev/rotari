@@ -84,4 +84,5 @@ type Response struct {
 	// RunID is the run accepted by either a synchronous or asynchronous request.
 	RunID           string   `json:"run_id,omitempty"`
 	InterruptedRuns []string `json:"interrupted_runs,omitempty"`
+	Warnings        []string `json:"warnings,omitempty"`
 }
