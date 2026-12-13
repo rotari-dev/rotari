@@ -982,110 +982,110 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "all",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace job executor",
-                    "environment": "ROTARI_EXECUTOR",
                     "name": "executor",
                     "short": "e",
                     "value_name": "EXECUTOR",
                     "values": ["local", "lsf", "pbs", "sge", "slurm", "ssh"],
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace executor options; each value is "
                     "split into words by shell quoting rules",
-                    "environment": "ROTARI_EXECUTOR_OPTIONS",
                     "name": "executor-option",
                     "value_name": "OPTION",
                 },
                 {
+                    "command_line_only": True,
                     "description": "clear executor options",
-                    "environment": "ROTARI_CHANGE_CLEAR_EXECUTOR_OPTIONS",
                     "name": "clear-executor-options",
                 },
                 {
+                    "command_line_only": True,
                     "description": "working directory for the job; by default, "
                     "the directory where rotari run or retry is "
                     "started",
-                    "environment": "ROTARI_CHANGE_WORKING_DIRECTORY",
                     "name": "working-directory",
                     "value_name": "DIR",
                 },
                 {
+                    "command_line_only": True,
                     "description": "clear the job working directory",
-                    "environment": "ROTARI_CHANGE_CLEAR_WORKING_DIRECTORY",
                     "name": "clear-working-directory",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace job environment variables; may be repeated",
-                    "environment": "ROTARI_CHANGE_ENV",
                     "name": "env",
                     "repeated": True,
                     "value_name": "KEY=VALUE",
                 },
                 {
+                    "command_line_only": True,
                     "description": "clear job environment variables",
-                    "environment": "ROTARI_CHANGE_CLEAR_ENV",
                     "name": "clear-env",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace job name",
-                    "environment": "ROTARI_CHANGE_SET_JOB_NAME",
                     "name": "set-job-name",
                     "value_name": "NAME",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace prerequisites; may be repeated",
-                    "environment": "ROTARI_CHANGE_DEPENDS_ON",
                     "name": "depends-on",
                     "repeated": True,
                     "value_name": "NAME",
                 },
                 {
+                    "command_line_only": True,
                     "description": "clear prerequisites",
-                    "environment": "ROTARI_CHANGE_CLEAR_DEPENDS_ON",
                     "name": "clear-depends-on",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace prerequisites that only need to "
                     "finish, whatever their result; may be "
                     "repeated",
-                    "environment": "ROTARI_CHANGE_DEPENDS_ON_FINISHED",
                     "name": "depends-on-finished",
                     "repeated": True,
                     "value_name": "NAME",
                 },
                 {
+                    "command_line_only": True,
                     "description": "clear prerequisites that only need to finish",
-                    "environment": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_FINISHED",
                     "name": "clear-depends-on-finished",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace the arrays or matrices whose "
                     "counterpart tasks must succeed first (see "
                     "add --depends-on-task); may be repeated",
-                    "environment": "ROTARI_CHANGE_DEPENDS_ON_TASK",
                     "name": "depends-on-task",
                     "repeated": True,
                     "value_name": "NAME",
                 },
                 {
+                    "command_line_only": True,
                     "description": "clear task dependencies whose counterparts "
                     "must succeed",
-                    "environment": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK",
                     "name": "clear-depends-on-task",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace the arrays or matrices whose "
                     "counterpart tasks must finish first, "
                     "whatever their result; may be repeated",
-                    "environment": "ROTARI_CHANGE_DEPENDS_ON_TASK_FINISHED",
                     "name": "depends-on-task-finished",
                     "repeated": True,
                     "value_name": "NAME",
                 },
                 {
+                    "command_line_only": True,
                     "description": "clear task dependencies whose counterparts "
                     "only need to finish",
-                    "environment": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK_FINISHED",
                     "name": "clear-depends-on-task-finished",
                 },
                 {
@@ -1097,8 +1097,8 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "PATH",
                 },
                 {
+                    "command_line_only": True,
                     "description": "clear the declared artifact paths",
-                    "environment": "ROTARI_CHANGE_CLEAR_ARTIFACTS",
                     "name": "clear-artifacts",
                 },
                 {
@@ -1108,8 +1108,8 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DURATION",
                 },
                 {
+                    "command_line_only": True,
                     "description": "remove the job timeout",
-                    "environment": "ROTARI_CHANGE_CLEAR_TIMEOUT",
                     "name": "clear-timeout",
                 },
                 {
@@ -1119,28 +1119,28 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "N",
                 },
                 {
+                    "command_line_only": True,
                     "description": "use the run's --retry limit for the job "
                     "again and remove its retry delay settings",
-                    "environment": "ROTARI_CHANGE_CLEAR_RETRY",
                     "name": "clear-retry",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace the wait before the job's first "
                     "retry, such as 30s",
-                    "environment": "ROTARI_CHANGE_RETRY_DELAY",
                     "name": "retry-delay",
                     "value_name": "DURATION",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace the factor applied to the retry "
                     "delay for each further retry",
-                    "environment": "ROTARI_CHANGE_RETRY_BACKOFF",
                     "name": "retry-backoff",
                     "value_name": "FACTOR",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace the upper limit of the retry delay",
-                    "environment": "ROTARI_CHANGE_RETRY_MAX_DELAY",
                     "name": "retry-max-delay",
                     "value_name": "DURATION",
                 },
@@ -1165,20 +1165,20 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "CONDITION",
                 },
                 {
+                    "command_line_only": True,
                     "description": "remove the job's retry-on and no-retry-on "
                     "conditions, so the run's apply again",
-                    "environment": "ROTARI_CHANGE_CLEAR_RETRY_ON",
                     "name": "clear-retry-on",
                 },
                 {
+                    "command_line_only": True,
                     "description": "replace the array's limit on tasks running at once",
-                    "environment": "ROTARI_CHANGE_ARRAY_CONCURRENCY",
                     "name": "array-concurrency",
                     "value_name": "N",
                 },
                 {
+                    "command_line_only": True,
                     "description": "remove the array's limit on tasks running at once",
-                    "environment": "ROTARI_CHANGE_CLEAR_ARRAY_CONCURRENCY",
                     "name": "clear-array-concurrency",
                 },
                 {
@@ -1191,8 +1191,8 @@ CLI_SCHEMA: dict[str, Any] = {
                     "values": ["success", "failed", "cancelled", "unfinished"],
                 },
                 {
+                    "command_line_only": True,
                     "description": "remove the job's status mark",
-                    "environment": "ROTARI_CHANGE_CLEAR_STATUS",
                     "name": "clear-status",
                 },
                 {
@@ -4929,175 +4929,6 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari change --matrix.",
             "job": False,
             "name": "ROTARI_CHANGE_MATRIX",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-executor-options.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_EXECUTOR_OPTIONS",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --working-directory.",
-            "job": False,
-            "name": "ROTARI_CHANGE_WORKING_DIRECTORY",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-working-directory.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_WORKING_DIRECTORY",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --env.",
-            "job": False,
-            "name": "ROTARI_CHANGE_ENV",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-env.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_ENV",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --set-job-name.",
-            "job": False,
-            "name": "ROTARI_CHANGE_SET_JOB_NAME",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --depends-on.",
-            "job": False,
-            "name": "ROTARI_CHANGE_DEPENDS_ON",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-depends-on.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_DEPENDS_ON",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --depends-on-finished.",
-            "job": False,
-            "name": "ROTARI_CHANGE_DEPENDS_ON_FINISHED",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-depends-on-finished.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_FINISHED",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --depends-on-task.",
-            "job": False,
-            "name": "ROTARI_CHANGE_DEPENDS_ON_TASK",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-depends-on-task.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --depends-on-task-finished.",
-            "job": False,
-            "name": "ROTARI_CHANGE_DEPENDS_ON_TASK_FINISHED",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change "
-            "--clear-depends-on-task-finished.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_DEPENDS_ON_TASK_FINISHED",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-artifacts.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_ARTIFACTS",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-timeout.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_TIMEOUT",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-retry.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_RETRY",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --retry-delay.",
-            "job": False,
-            "name": "ROTARI_CHANGE_RETRY_DELAY",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --retry-backoff.",
-            "job": False,
-            "name": "ROTARI_CHANGE_RETRY_BACKOFF",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --retry-max-delay.",
-            "job": False,
-            "name": "ROTARI_CHANGE_RETRY_MAX_DELAY",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-retry-on.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_RETRY_ON",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --array-concurrency.",
-            "job": False,
-            "name": "ROTARI_CHANGE_ARRAY_CONCURRENCY",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-array-concurrency.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_ARRAY_CONCURRENCY",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari change --clear-status.",
-            "job": False,
-            "name": "ROTARI_CHANGE_CLEAR_STATUS",
         },
         {
             "array": False,

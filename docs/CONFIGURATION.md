@@ -185,9 +185,10 @@ options, replace them after adding it:
 rotari change --job-name eval --executor-option="--partition=cpu"
 ```
 
-Keep these keys in `[add]`, not at the top level of the file: a top-level key
-applies to every command with that option, so `rotari change` would replace
-the executor options of each job it changes with the configured ones.
+Keep these keys in `[add]`, not at the top level of the file. Top-level keys
+apply to each command that reads the option, but the edit options of
+`rotari change` are command-line-only: configuration and environment defaults
+never rewrite existing jobs. Pass an option explicitly to `change` to edit it.
 `[run] executor-option` instead applies when a run starts, to jobs without
 executor options of their own; see
 [Scheduler](EXECUTORS.md#scheduler).
