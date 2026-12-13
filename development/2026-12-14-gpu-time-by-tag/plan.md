@@ -2,6 +2,8 @@
 
 Created: 2026-12-14 (before implementation)
 Status: Proposed; D1–D7 open.
+Revised: 2026-12-14 — D2 after reading how Slurm, Torque, and OpenPBS
+expose GPUs to a job (asked by the user for PBS).
 
 Fifth of six plans from the 2026-12-13 feedback; the list is in
 [scheduler job names](../2026-12-13-scheduler-job-names/plan.md). The user
@@ -30,6 +32,27 @@ the GPU time is their own estimate. They ask for:
   `jobstatus.RunStart` defines run time from the start, not the submission,
   for every view. Retried and failed attempts keep their own directories,
   so the time they used is recoverable.
+- **What each scheduler tells a job (read in their sources, 2026-12-14;
+  Docker was not usable here, since this account cannot reach the Docker
+  socket).**
+  - Slurm (`src/plugins/gres/common/gres_common.c`, `sbatch.1`):
+    `SLURM_GPUS_ON_NODE` is "Number of GPUs allocated to the batch step",
+    set from the allocated GRES bitmap and unset when no GPU is allocated.
+    It counts the batch node only.
+  - Torque (`src/resmom/start_exec.c`): `PBS_GPUFILE` is set for every job
+    with a node file; the file is written only when GPUs were assigned,
+    one line `HOST-gpuN` per GPU on every node. `CUDA_VISIBLE_DEVICES`
+    holds the node's indices, on by default since 4.2.8
+    (`cuda_visible_devices` in the MOM config).
+  - OpenPBS (`src/resmom/start_exec.c`,
+    `src/hooks/cgroups/pbs_cgroups.{PY,HK,CF}`): pbs_mom sets `NCPUS` and
+    `OMP_NUM_THREADS` but no GPU variable. Only the cgroups hook sets
+    `CUDA_VISIBLE_DEVICES`, to GPU UUIDs of the node, and to an empty value
+    when its devices subsystem is on and no GPU was asked for. The hook
+    ships disabled (`enabled=false`), with the devices subsystem off, so a
+    site that has not enabled it gives the job no GPU information.
+  - LSF and SGE were not checked: LSF is not open source, and SGE has no
+    standard GPU variable.
 - **No GPU count anywhere.** rotari passes executor options such as
   `--gres=gpu:1` through to the scheduler without reading them. The Slurm
   `sacct` query asks only for `JobID,State,ExitCode`, and only when the
@@ -62,11 +85,20 @@ the GPU time is their own estimate. They ask for:
 
 ### GPU count per attempt
 
-The wrapper records `gpus` in `status.json` at start: `SLURM_GPUS_ON_NODE ×
-SLURM_JOB_NUM_NODES` when set, else the number of entries in
-`CUDA_VISIBLE_DEVICES` (empty or `NoDevFiles` means 0), else unknown. An
-`add --gpus N` overrides the detection for jobs where neither variable
-says the truth.
+The wrapper records `gpus` and where the count came from (`gpus_source`)
+in `status.json` at start, in this order:
+
+1. Slurm (`SLURM_JOB_ID` set): `SLURM_GPUS_ON_NODE`, times
+   `SLURM_JOB_NUM_NODES` for a multi-node job (`slurm`); unset means 0.
+2. Torque (`PBS_GPUFILE` set): the number of lines in that file, which
+   covers every node; a missing file means 0 (`pbs_gpufile`).
+3. `CUDA_VISIBLE_DEVICES` (OpenPBS with the cgroups hook, LSF, local
+   jobs): the number of entries, on this node only, so a multi-node job
+   (more than one host in `PBS_NODEFILE` or `LSB_HOSTS`) is unknown
+   (`cuda_visible_devices`).
+4. Otherwise unknown.
+
+`add --gpus N` overrides the detection (`option`).
 
 ### `rotari usage`
 
@@ -109,9 +141,11 @@ total    23    26        3       43h32m    71.7       8 jobs
   above. Alternative: on runs (`run --tag`), which is simpler but cannot tell
   two ideas apart in one run. A run tag can be added later as a default for
   its jobs.
-- **D2. GPU count.** Recommended: detect it in the wrapper from
-  `SLURM_GPUS_ON_NODE`/`CUDA_VISIBLE_DEVICES`, with `add --gpus N` to
-  override. Alternatives: parse `--gres`/`--gpus` from executor options
+- **D2. GPU count.** Recommended: detect it in the wrapper as in "GPU
+  count per attempt" (Slurm, then Torque's GPU file, then
+  `CUDA_VISIBLE_DEVICES` on one node), record the source, and let
+  `add --gpus N` override. On OpenPBS without the cgroups hook, and on SGE,
+  the count is unknown unless `--gpus` is given. Alternatives: parse `--gres`/`--gpus` from executor options
   (fragile: `--gpus-per-node`, `--gres=gpu:a100:2`, defaults in sbatch
   scripts), or ask `sacct` for `AllocTRES` after each Slurm job (exact, but
   Slurm only and one more accounting query per job).
