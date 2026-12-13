@@ -101,6 +101,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `env` | `str` | caller environment propagation mode (default ALL) (choices: ALL, NONE) |
 | `match_by` | `str` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
+| `watch_dir` | `Sequence[str]` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
 | `ssh_concurrency` | `str` | SSH executor concurrency |
 | `ssh_options` | `Sequence[str]` | SSH executor dispatch options; may be repeated |
 | `slurm_concurrency` | `str` | Slurm executor concurrency |
@@ -181,6 +182,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `env` | `str` | caller environment propagation mode (default ALL) (choices: ALL, NONE) |
 | `match_by` | `str` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
+| `watch_dir` | `Sequence[str]` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
 | `ssh_concurrency` | `str` | SSH executor concurrency |
 | `ssh_options` | `Sequence[str]` | SSH executor dispatch options; may be repeated |
 | `slurm_concurrency` | `str` | Slurm executor concurrency |
