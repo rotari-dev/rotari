@@ -171,15 +171,21 @@ func submitSGEJobWithPolicies(store state.Store, logf func(string, ...any), runD
 // name than its documentation and verify_str_key suggest: qsub rejects / in
 // -N, and SGE 8.1.9 answered "Error reading answer list from qmaster" to
 // "rotari show att_probe-0 (true)", which differs from an accepted name only
-// in its spaces and parentheses. The name starts with "rotari", so it never
-// starts with the digit Grid Engine also rejects.
+// in its spaces and parentheses. Grid Engine also rejects a name that starts
+// with a digit, which a job's own name may, so such a name gets "r_" first.
 func sgeJobName(job model.JobSpec) string {
-	return strings.Map(func(r rune) rune {
+	name := strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' || r == '.' {
 			return r
 		}
 		return '_'
 	}, schedulerJobName(job))
+	// A job's own name comes first and may start with a digit.
+	if name != "" && name[0] >= '0' && name[0] <= '9' {
+		// The name is ASCII here, so cutting bytes keeps it valid.
+		name = ("r_" + name)[:min(len(name)+2, schedulerMaxJobNameBytes)]
+	}
+	return name
 }
 
 func parseSGEJobID(output string) (string, error) {

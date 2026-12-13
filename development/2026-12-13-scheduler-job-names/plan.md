@@ -1,7 +1,8 @@
 # Plan: Name Single Scheduler Jobs After the Rotari Job
 
 Created: 2026-12-13 (before implementation)
-Status: Proposed; decisions D1–D4 are open.
+Revised: 2026-12-13 — D1–D4 decided as recommended.
+Status: Implemented; see [work-log.md](work-log.md).
 
 First of six plans from the 2026-12-13 feedback of the user of the
 [experiment feedback](../2026-12-11-experiment-feedback/plan.md), who drives
@@ -81,7 +82,7 @@ keeping a way back from a scheduler line to rotari.
   the name for one job.
 - Matching scheduler jobs back to rotari by name; rotari keeps using IDs.
 
-## Decisions (open)
+## Decisions (decided 2026-12-13, as recommended)
 
 - **D1. Format of a named single job.** Recommended:
   `JOB_NAME (rotari show ATTEMPT_ID)`, truncated to 96 bytes from the end,
@@ -128,10 +129,10 @@ One commit:
 
 - `go test ./internal/executor`, `go test ./conformance`, and
   `scripts/check.sh`.
-- No contract names the scheduler job name today. Decide while implementing
-  whether "a named job's scheduler name starts with its name" deserves a
-  contract row. It is visible only through a scheduler, which conformance
-  reaches with fake `sbatch` scripts.
+- No contract names the scheduler job name, and none was added: the name is
+  seen only through a scheduler, not through rotari's binary or Web API, and
+  [docs/EXECUTORS.md](../../docs/EXECUTORS.md) documents it. Unit tests in
+  `internal/executor` cover each scheduler's form.
 - Real schedulers: the scheduler integration workflow in CI covers SGE and
   LSF names, which have refused names before (see
   [ISSUES.md](../ISSUES.md), Resolved).

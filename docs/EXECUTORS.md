@@ -81,12 +81,28 @@ Array and matrix jobs are run semantics rather than executor features. The
 Slurm, PBS, and LSF executors may optimize a selected contiguous array range
 by submitting it as one native scheduler array. SGE, local, and SSH use
 independent jobs. See [Array and matrix jobs](RUNNING.md#array-and-matrix-jobs).
-For individual scheduler jobs, the default job name is
-`rotari show ATTEMPT_ID (COMMAND)`; long names are truncated to 96 bytes.
+For individual scheduler jobs, the default job name starts with the job's
+`--job-name`, so a scheduler listing shows which job it is:
+`JOB_NAME (rotari show ATTEMPT_ID)`. A job without a name is
+`rotari show ATTEMPT_ID (COMMAND)`. Names are limited to 96 bytes; a long job
+name is shortened before the attempt ID, which is always kept, and control
+characters in it become `_`.
+Scheduler listings cut names to their column width (`squeue` shows 8
+characters by default), so widen it to see the whole name, for example
+`squeue -o "%.18i %.40j %.2t %.10M %R"`.
 SGE keeps only ASCII letters, digits, `_`, `-`, and `.` in the name and replaces
 every other character with `_`, because Grid Engine rejects names with `/`,
-spaces, or parentheses. LSF replaces `[` and `]` with `(` and `)`, because bsub
-reads a name containing them as a job array.
+spaces, or parentheses; a name that would start with a digit, which Grid
+Engine also rejects, gets `r_` first. LSF replaces `[` and `]` with `(` and
+`)`, because bsub reads a name containing them as a job array. PBS takes 15
+bytes of letters, digits, and `-`, so a single PBS job is `rotari-` and the
+first 8 characters of its job name, or of its job ID when it has no name.
+To choose a job's scheduler name yourself, pass it as an executor option,
+`--executor-option='-J NAME'` on Slurm and LSF or `--executor-option='-N NAME'`
+on PBS and SGE; it follows rotari's name on the submission command line and
+takes its place.
+Earlier versions named every individual job `rotari show ATTEMPT_ID (COMMAND)`
+(and PBS jobs `rotari-` and the job ID); update scripts that filter on it.
 Native arrays are named after their array job: `rotari:PROJECT/JOB_NAME` on
 Slurm and LSF (LSF with brackets replaced, followed by the range), and
 `rotari-` and the first 8 characters of the job name on PBS, which takes 15

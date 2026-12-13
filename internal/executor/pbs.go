@@ -19,7 +19,12 @@ const pbsAccountingWait = 60 * time.Second
 const pbsCommandTimeout = 30 * time.Second
 const pbsMaxJobNameBytes = 15
 
+// pbsJobName names a single PBS job after the job's name, or its job ID when
+// it has none, within PBS's 15 bytes.
 func pbsJobName(job model.JobSpec) string {
+	if name, ok := schedulerNameOf(job); ok {
+		return pbsName(name)
+	}
 	return pbsName(job.ID)
 }
 

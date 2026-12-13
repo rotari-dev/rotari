@@ -11,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -19,8 +20,24 @@ import (
 
 const schedulerMaxJobNameBytes = 96
 
+// schedulerJobName names a single scheduler job so a listing such as squeue
+// identifies it: "JOB_NAME (rotari show ATTEMPT_ID)" for a named job, the
+// name first because listings cut names to their column width, and
+// "rotari show ATTEMPT_ID (COMMAND)" for a job without a name. A long name is
+// shortened before the attempt ID, which is always kept.
 func schedulerJobName(job model.JobSpec) string {
 	prefix := "rotari show " + job.AttemptID
+	if name, ok := schedulerNameOf(job); ok {
+		suffix := " (" + prefix + ")"
+		if len(name)+len(suffix) <= schedulerMaxJobNameBytes {
+			return name + suffix
+		}
+		nameBytes := schedulerMaxJobNameBytes - len(suffix) - len("...")
+		if nameBytes <= 0 {
+			return truncateSchedulerJobName(name)
+		}
+		return truncateUTF8(name, nameBytes) + "..." + suffix
+	}
 	command := strings.Join(job.Command, " ")
 	if command == "" {
 		return truncateSchedulerJobName(prefix)
@@ -35,11 +52,30 @@ func schedulerJobName(job model.JobSpec) string {
 	return prefix + " (" + truncateUTF8(command, commandBytes) + "...)"
 }
 
+// schedulerNameOf returns the job's own name for a scheduler, with control
+// characters, which a job name may contain, replaced by "_". A job without
+// --job-name has no name, or its job ID as one.
+func schedulerNameOf(job model.JobSpec) (string, bool) {
+	if job.Name == "" || job.Name == job.ID {
+		return "", false
+	}
+	return schedulerSafeText(job.Name), true
+}
+
+func schedulerSafeText(text string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return '_'
+		}
+		return r
+	}, text)
+}
+
 // schedulerArrayName names a native array after its project and array job,
 // "rotari:PROJECT/JOB_NAME", so scheduler listings can be matched to rotari.
 // JOB_NAME is the array's --job-name, or its job ID when it has none.
 func schedulerArrayName(job model.JobSpec) string {
-	name := arrayJobName(job)
+	name := schedulerSafeText(arrayJobName(job))
 	if job.ProjectName != "" {
 		name = job.ProjectName + "/" + name
 	}
