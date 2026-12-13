@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 type Field struct {
@@ -128,6 +129,17 @@ func eventFields(event Event, name string, successes, failures int, webURL, base
 		return add(result.ExitCode, true)
 	case "error":
 		return add(result.Error, result.Error != "")
+	case "written_overlaps":
+		// Each other job that wrote files this job wrote (run --watch-dir),
+		// one line each, and why they could not be compared.
+		lines := make([]string, 0, len(result.WrittenOverlaps)+1)
+		for _, overlap := range result.WrittenOverlaps {
+			lines = append(lines, written.Describe(overlap))
+		}
+		if result.WrittenError != "" {
+			lines = append(lines, result.WrittenError)
+		}
+		return add(lines, len(lines) > 0)
 	case "executor":
 		return add(job.Executor, job.Executor != "")
 	case "hosts":

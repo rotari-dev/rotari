@@ -30,6 +30,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 const (
@@ -1046,6 +1047,14 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		// The job table can be long; point to the compact summary before it.
 		fmt.Printf("%s rotari lineage %s%s\n", cyan("Failure summary:"), runHintLocation(paths), executor.ShellQuote(runID))
 	}
+	for _, result := range summary.Results {
+		for _, overlap := range result.WrittenOverlaps {
+			fmt.Printf("%s job %s %s\n", yellow("Written files:"), jobDisplayName(result), written.Describe(overlap))
+		}
+		if result.WrittenError != "" {
+			fmt.Printf("%s job %s: %s\n", yellow("Written files:"), jobDisplayName(result), result.WrittenError)
+		}
+	}
 	queue, queueErr := state.LoadQueue(paths.QueueFile)
 	if queueErr == nil && len(queue.Commands) > 0 && runQueueErr == nil {
 		if diff := compareQueueWithRun(queue, runQueue); diff.HasChanges() {
@@ -1768,6 +1777,14 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	if resolved.HasSummary && resolved.Summary.RetrySkipped != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Retry skipped:"), resolved.Summary.RetrySkipped)
 	}
+	if resolved.HasSummary {
+		for _, overlap := range resolved.Summary.WrittenOverlaps {
+			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), written.Describe(overlap))
+		}
+		if resolved.Summary.WrittenError != "" {
+			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), resolved.Summary.WrittenError)
+		}
+	}
 	command := readJSONCommand(filepath.Join(jobDir, commandJSONName))
 	if neverRan {
 		command = strings.Join(jobSpec.Command, " ")
@@ -2414,4 +2431,12 @@ func labelCell(label string, err error, wide bool) string {
 		}
 		return label[:cut] + "..."
 	}
+}
+
+// jobDisplayName names result's job by its name, or its ID without one.
+func jobDisplayName(result model.JobResult) string {
+	if result.Name != "" {
+		return result.Name
+	}
+	return result.ID
 }

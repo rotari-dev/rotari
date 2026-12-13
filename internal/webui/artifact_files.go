@@ -49,6 +49,9 @@ type webArtifactListing struct {
 	// RootsNote explains why only --artifact-root is served, when another
 	// user could have chosen the listing's paths.
 	RootsNote string `json:"roots_note,omitempty"`
+	// WrittenPreviewable is Previewable for the files the attempt wrote,
+	// served as entries "w0", "w1", and so on.
+	WrittenPreviewable []bool `json:"written_previewable,omitzero"`
 }
 
 // artifactRoots returns the directories whose files the live server may
@@ -88,7 +91,29 @@ func (s site) webArtifactListingOf(listing jobstatus.ArtifactListing, baseDir, p
 	if entry, err := listingEntry(listing, artifactWorkingDirectoryEntry); err == nil {
 		view.WorkingDirectoryPreviewable = servable(entry, roots)
 	}
+	if listing.Written != nil {
+		view.WrittenPreviewable = make([]bool, len(listing.Written.Entries))
+		for index, entry := range listing.Written.Entries {
+			view.WrittenPreviewable[index] = servable(writtenArtifactEntry(entry), roots)
+		}
+	}
 	return view
+}
+
+// artifactWrittenEntryPrefix, followed by an index, names a file the attempt
+// wrote in its run's watched directories where a request takes an entry.
+const artifactWrittenEntryPrefix = "w"
+
+// writtenEntryName reports whether name has the form of a written file's
+// entry; listingEntry checks that the listing has it.
+func writtenEntryName(name string) bool {
+	digits, ok := strings.CutPrefix(name, artifactWrittenEntryPrefix)
+	_, err := strconv.Atoi(digits)
+	return ok && err == nil
+}
+
+func writtenArtifactEntry(entry jobstatus.WrittenEntry) jobstatus.ArtifactEntry {
+	return jobstatus.ArtifactEntry{Path: entry.Path, DisplayPath: entry.DisplayPath, Basis: artifact.BasisAbsolute, Type: entry.Type}
 }
 
 func servable(entry jobstatus.ArtifactEntry, roots []string) bool {
@@ -119,6 +144,13 @@ func listingEntry(listing jobstatus.ArtifactListing, name string) (jobstatus.Art
 			return jobstatus.ArtifactEntry{}, fmt.Errorf("the attempt recorded no working directory")
 		}
 		return jobstatus.ArtifactEntry{Path: listing.WorkingDirectory, DisplayPath: ".", Basis: artifact.BasisAbsolute, Type: listing.WorkingDirectoryType}, nil
+	}
+	if digits, ok := strings.CutPrefix(name, artifactWrittenEntryPrefix); ok && listing.Written != nil {
+		index, err := strconv.Atoi(digits)
+		if err != nil || index < 0 || index >= len(listing.Written.Entries) {
+			return jobstatus.ArtifactEntry{}, fmt.Errorf("entry %s names no file the attempt wrote", name)
+		}
+		return writtenArtifactEntry(listing.Written.Entries[index]), nil
 	}
 	index, err := strconv.Atoi(name)
 	if err != nil || index < 0 || index >= len(listing.Entries) {

@@ -76,6 +76,8 @@ func runJobs(args []string, defaultSelection string) int {
 	matchBy := cliString(fs, "match-by", model.MatchByIDAndFingerprint)
 	var executorOptions stringSliceFlag
 	cliValue(fs, &executorOptions, "executor-option")
+	var watchDirs stringSliceFlag
+	cliValue(fs, &watchDirs, "watch-dir")
 	guard := cliGuardFlags(fs)
 	if err := cliParse(fs, args); err != nil {
 		return usageCode(*jsonOutput)
@@ -100,6 +102,10 @@ func runJobs(args []string, defaultSelection string) int {
 	}
 	if *disconnectAction != serverinternal.DisconnectActionDetach && *disconnectAction != serverinternal.DisconnectActionCancel {
 		printErrorf("invalid disconnect action %q (choose detach or cancel)", *disconnectAction)
+		return usageCode(*jsonOutput)
+	}
+	if err := model.ValidateWatchDirs(watchDirs); err != nil {
+		printError(err)
 		return usageCode(*jsonOutput)
 	}
 	if *matchBy != model.MatchByJobID && *matchBy != model.MatchByFingerprint && *matchBy != model.MatchByIDAndFingerprint {
@@ -354,7 +360,7 @@ func runJobs(args []string, defaultSelection string) int {
 	defer client.Close()
 	request := serverinternal.Request{
 		Op: serverinternal.OpRun, QueueName: destination, LocalConcurrency: *localConcurrency, BatchMaxActive: *batchConcurrency, ExecutorSettings: executorSettings(), Retry: *retry, RetryOn: retryOn, NoRetryOn: noRetryOn, Async: *async, DisconnectAction: *disconnectAction, Quiet: *quiet,
-		RunName: *runName, Note: note, Executor: *executor, ExecutorOptions: executorOptions, EnvMode: *envMode, CWD: cwd, ConfigPath: cliConfigPath, FileConfig: fileConfig,
+		RunName: *runName, Note: note, Executor: *executor, ExecutorOptions: executorOptions, EnvMode: *envMode, WatchDirs: watchDirs, CWD: cwd, ConfigPath: cliConfigPath, FileConfig: fileConfig,
 		Selection: selection, JobIDs: jobIDs, ScopeStage: scope.Stage, ScopeMatrix: scope.Matrix, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: string(sourcePolicy), SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,
 		PartialArray: *partialArray, MatchBy: *matchBy,

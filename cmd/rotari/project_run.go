@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 
+	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/notification"
@@ -29,6 +30,7 @@ func projectRunner() projectrun.Runner {
 			JobName: envJobName, ArrayTaskID: envArrayTaskID, ArrayFirst: envArrayFirst, ArrayLast: envArrayLast,
 			ArraySize: envArraySize, RunName: envRunName, LocalConcurrency: envRunLocalConc,
 			BatchConcurrency: envRunBatchConc, Retry: envRunRetry, ExecutorOptions: envExecutorOpts,
+			WatchedDirs: executor.WatchedDirsVariable,
 		},
 		AttemptIDName:       envAttemptID,
 		PropagatedVariables: propagatedEnvironmentVariables,

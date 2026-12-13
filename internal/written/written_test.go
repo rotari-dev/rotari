@@ -1,0 +1,125 @@
+package written
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
+)
+
+var base = time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+
+func attempt(id, fingerprint string, start, end int, paths ...string) Attempt {
+	return Attempt{Project: "p", RunID: "r-" + id, JobID: "j-" + id, JobName: id, AttemptID: "att-" + id, Fingerprint: fingerprint,
+		StartedAt: base.Add(time.Duration(start) * time.Minute), FinishedAt: base.Add(time.Duration(end) * time.Minute), Paths: paths}
+}
+
+func TestOverlapsTellOverwritesFromConcurrentWrites(t *testing.T) {
+	earlier := []Attempt{
+		attempt("e72", "f72", 0, 10, "/r/summary_e72.json", "/r/rows_e72.json"),
+		attempt("e73", "f73", 25, 40, "/r/summary_e72.json"),
+		attempt("same", "f115", 0, 5, "/r/summary_e72.json"),
+		attempt("other", "fo", 0, 5, "/r/unrelated.json"),
+	}
+	mine := attempt("e115", "f115", 20, 30, "/r/rows_e72.json", "/r/summary_e72.json")
+	got := Overlaps(earlier, mine)
+	if len(got) != 2 {
+		t.Fatalf("overlaps = %+v, want e73 (concurrent) and e72 (overwritten)", got)
+	}
+	if got[0].JobName != "e73" || got[0].Kind != model.WrittenConcurrent || got[0].PathCount != 1 {
+		t.Errorf("first = %+v, want e73 written while both ran", got[0])
+	}
+	if got[1].JobName != "e72" || got[1].Kind != model.WrittenOverwrote || got[1].PathCount != 2 || got[1].Project != "p" || got[1].RunID != "r-e72" {
+		t.Errorf("second = %+v, want e72 overwritten, 2 files", got[1])
+	}
+	if text := Describe(got[1]); !strings.Contains(text, "overwrote 2 files written by job e72") || !strings.Contains(text, "rotari show -p p -j att-e72") {
+		t.Errorf("Describe = %q", text)
+	}
+}
+
+func TestOverlapsSkipAnAttemptThatStartedAfterThisOneEnded(t *testing.T) {
+	later := attempt("later", "fl", 40, 50, "/r/a")
+	if got := Overlaps([]Attempt{later}, attempt("me", "fm", 0, 10, "/r/a")); len(got) != 0 {
+		t.Fatalf("overlaps = %+v, want none: the later attempt reports this one", got)
+	}
+}
+
+func TestOverlapsBoundThePathsNamed(t *testing.T) {
+	var paths []string
+	for index := range model.WrittenOverlapPathLimit + 5 {
+		paths = append(paths, fmt.Sprintf("/r/%03d", index))
+	}
+	got := Overlaps([]Attempt{attempt("a", "fa", 0, 1, paths...)}, attempt("b", "fb", 2, 3, paths...))
+	if len(got) != 1 || len(got[0].Paths) != model.WrittenOverlapPathLimit || got[0].PathCount != len(paths) {
+		t.Fatalf("overlaps = %+v", got)
+	}
+	if text := Describe(got[0]); !strings.Contains(text, fmt.Sprintf("and %d more", len(paths)-3)) {
+		t.Errorf("Describe = %q, want the rest counted", text)
+	}
+}
+
+func TestRecordComparesAcrossCallsAndDropsOldAttempts(t *testing.T) {
+	baseDir := t.TempDir()
+	old := attempt("old", "fo", 0, 1, "/r/x")
+	if _, err := Record(baseDir, old, base); err != nil {
+		t.Fatal(err)
+	}
+	first := attempt("first", "f1", 2, 3, "/r/x")
+	got, err := Record(baseDir, first, base.Add(time.Hour))
+	if err != nil || len(got) != 1 || got[0].JobName != "old" {
+		t.Fatalf("Record = %+v, %v; want the old attempt", got, err)
+	}
+	// Past the retention, the old attempt is dropped from the index.
+	later := base.Add(Retention + 2*time.Minute)
+	second := attempt("second", "f2", 60*24*31, 60*24*31+1, "/r/x")
+	second.StartedAt, second.FinishedAt = later, later.Add(time.Minute)
+	got, err = Record(baseDir, second, later.Add(time.Minute))
+	if err != nil || len(got) != 1 || got[0].JobName != "first" {
+		t.Fatalf("Record = %+v, %v; want only the first attempt", got, err)
+	}
+	data, err := os.ReadFile(filepath.Join(baseDir, state.WrittenIndexDirName, indexFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"att-old"`) || strings.Count(string(data), "\n") != 2 {
+		t.Errorf("index after retention:\n%s", data)
+	}
+}
+
+func TestRecordReportsACorruptIndex(t *testing.T) {
+	baseDir := t.TempDir()
+	dir := filepath.Join(baseDir, state.WrittenIndexDirName)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, indexFileName), []byte("not json\n{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Record(baseDir, attempt("a", "f", 0, 1, "/r/x"), base); err == nil || !strings.Contains(err.Error(), "line 1") {
+		t.Fatalf("Record error = %v, want the bad line named", err)
+	}
+}
+
+func TestReadListingNotesTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, state.WrittenFileName)
+	if _, _, ok, err := ReadListing(path); ok || err != nil {
+		t.Fatalf("missing listing: ok=%v err=%v", ok, err)
+	}
+	var lines strings.Builder
+	for index := range state.WrittenLimit + 1 {
+		fmt.Fprintf(&lines, "/r/%d\n", index)
+	}
+	if err := os.WriteFile(path, []byte(lines.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	paths, limitReached, ok, err := ReadListing(path)
+	if err != nil || !ok || !limitReached || len(paths) != state.WrittenLimit {
+		t.Fatalf("ReadListing = %d paths, limit %v, ok %v, err %v", len(paths), limitReached, ok, err)
+	}
+}

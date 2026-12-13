@@ -78,7 +78,8 @@ async function showArtifacts(queue, run, job, attemptID) {
     // The working directory is a row even without candidates.
     if (
       (selectedArtifacts.listing.entries || []).length ||
-      selectedArtifacts.listing.working_directory_type
+      selectedArtifacts.listing.working_directory_type ||
+      writtenEntries(selectedArtifacts.listing).length
     ) {
       renderArtifactListing();
     } else {
@@ -116,10 +117,12 @@ function artifactParams(context, extra) {
 // this text.
 function formatArtifactListing(listing) {
   if (listing.error) return "Artifacts: unreadable (" + listing.error + ")";
-  if (!listing.recorded) return "Artifacts: (not recorded)";
+  if (!listing.recorded && !listing.written) return "Artifacts: (not recorded)";
   const entries = listing.entries || [];
   const lines = [];
-  if (!entries.length) {
+  if (!listing.recorded) {
+    lines.push("Artifacts: (not recorded)");
+  } else if (!entries.length) {
     lines.push("Artifacts: none found");
   } else {
     lines.push(
@@ -146,7 +149,71 @@ function formatArtifactListing(listing) {
       lines.push("  " + (note.source ? note.source + ": " : "") + note.message),
     );
   }
+  const written = listing.written;
+  if (written) {
+    lines.push("Written by this attempt: " + written.entries.length);
+    written.entries.forEach((entry) =>
+      lines.push(
+        ((entry.overlaps || []).length ? "! " : "  ") +
+          entry.type.padEnd(9) +
+          "  " +
+          entry.display_path,
+      ),
+    );
+    if (written.limit_reached)
+      lines.push("  listing stopped at the file limit");
+    (written.overlaps || []).forEach((overlap) =>
+      lines.push("! " + describeWrittenOverlap(overlap)),
+    );
+    if (written.error) lines.push("! " + written.error);
+  }
   return lines.join("\n") + "\n";
+}
+// WRITTEN_ENTRY_PREFIX, followed by an index, names a file the attempt
+// wrote; matches artifactWrittenEntryPrefix in
+// internal/webui/artifact_files.go.
+const WRITTEN_ENTRY_PREFIX = "w";
+function writtenEntries(listing) {
+  return (listing && listing.written && listing.written.entries) || [];
+}
+function writtenEntryIndex(index) {
+  const match = /^w(\d+)$/.exec(String(index));
+  return match ? Number(match[1]) : -1;
+}
+// describeWrittenOverlap says what an overlap means for the attempt, as
+// written.Describe does for the CLI.
+function describeWrittenOverlap(overlap) {
+  const job = overlap.job_name || overlap.job_id;
+  const files =
+    overlap.path_count + (overlap.path_count === 1 ? " file" : " files");
+  const other =
+    "job " +
+    job +
+    " (project " +
+    overlap.project +
+    ", run " +
+    overlap.run_id +
+    ")";
+  return overlap.kind === "written_while_both_ran"
+    ? files + " also written by " + other + " while both ran"
+    : "overwrote " + files + " written by " + other;
+}
+function writtenOverlapLink(overlap) {
+  const href = appURL(
+    "/project/" +
+      encodeURIComponent(overlap.project) +
+      "/run/" +
+      encodeURIComponent(overlap.run_id) +
+      "?job_id=" +
+      encodeURIComponent(overlap.job_id),
+  );
+  return (
+    '<a class="link written-overlap-link" href="' +
+    esc(href) +
+    '">' +
+    esc(overlap.job_name || overlap.job_id) +
+    "</a>"
+  );
 }
 function renderArtifactListing() {
   const listing = selectedArtifacts.listing;
@@ -200,6 +267,69 @@ function renderArtifactListing() {
       );
     })
     .join("");
+  const written = listing.written;
+  const writtenPreviewable = listing.written_previewable || [];
+  const overlaps = (written && written.overlaps) || [];
+  const writtenRows = writtenEntries(listing)
+    .map((entry, position) => {
+      const index = WRITTEN_ENTRY_PREFIX + position;
+      const open = writtenPreviewable[position];
+      const marked = (entry.overlaps || []).map((at) => overlaps[at]);
+      const path = open
+        ? '<button type="button" class="artifact-open" ' +
+          actionAttributes("openArtifact", index, "", entry.type) +
+          ">" +
+          esc(entry.display_path) +
+          "</button>"
+        : esc(entry.display_path);
+      return (
+        '<tr class="artifact-row artifact-written artifact-type-' +
+        esc(entry.type) +
+        (marked.length ? " artifact-overwritten" : "") +
+        '" data-entry="' +
+        esc(index) +
+        '"><td>' +
+        artifactTypeBadge(entry.type) +
+        "</td><td>" +
+        (marked.length
+          ? '<span class="written-warning" title="Another job also wrote this file">⚠</span> also by ' +
+            marked.map(writtenOverlapLink).join(", ")
+          : "written by this attempt") +
+        "</td><td>" +
+        path +
+        "</td>" +
+        (actions
+          ? artifactActionCells(index, "", open ? entry.type : "")
+          : "") +
+        "</tr>"
+      );
+    })
+    .join("");
+  const writtenGroup = written
+    ? '<tr class="artifact-group"><th colspan="' +
+      (actions ? 5 : 3) +
+      '">Written by this attempt (' +
+      written.entries.length +
+      (written.limit_reached ? ", listing stopped at the file limit" : "") +
+      ")</th></tr>" +
+      writtenRows
+    : "";
+  const writtenNotes =
+    overlaps
+      .map(
+        (overlap) =>
+          '<li><span class="written-warning">⚠</span> ' +
+          esc(describeWrittenOverlap(overlap)) +
+          ": " +
+          writtenOverlapLink(overlap) +
+          "</li>",
+      )
+      .join("") +
+    (written && written.error
+      ? '<li><span class="written-warning">⚠</span> ' +
+        esc(written.error) +
+        "</li>"
+      : "");
   const notes = (listing.diagnostics || [])
     .map(
       (note) =>
@@ -226,7 +356,11 @@ function renderArtifactListing() {
     (actions ? "<th>Launch</th><th>Download</th>" : "") +
     "</tr></thead><tbody>" +
     rows +
+    writtenGroup +
     "</tbody></table>" +
+    (writtenNotes
+      ? '<ul class="artifact-notes written-overlaps">' + writtenNotes + "</ul>"
+      : "") +
     (notes
       ? '<p class="meta">Discovery notes</p><ul class="artifact-notes">' +
         notes +
@@ -282,6 +416,8 @@ function artifactEntry(index) {
       display_path: selectedArtifacts.basedirParent,
     };
   const listing = selectedArtifacts.listing;
+  const written = writtenEntryIndex(index);
+  if (written >= 0) return writtenEntries(listing)[written];
   return index === WORKING_DIRECTORY_ENTRY
     ? { path: listing.working_directory, display_path: "." }
     : listing.entries[index];

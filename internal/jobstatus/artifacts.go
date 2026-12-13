@@ -10,6 +10,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/artifact"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // Artifacts returns the artifact candidates recorded for the attempt that
@@ -62,6 +63,33 @@ type ArtifactListing struct {
 	WorkingDirectoryType string                `json:"working_directory_type,omitempty"`
 	Entries              []ArtifactEntry       `json:"entries,omitempty"`
 	Diagnostics          []artifact.Diagnostic `json:"diagnostics,omitempty"`
+	// Written is the files the attempt wrote in its run's watched
+	// directories, when the run watched any; it is independent of the
+	// candidates above.
+	Written *WrittenListing `json:"written,omitempty"`
+}
+
+// WrittenListing is the files an attempt wrote in its run's watched
+// directories (run --watch-dir), each with what the viewing host finds at
+// it now, and the other jobs' attempts that wrote some of them.
+type WrittenListing struct {
+	Entries []WrittenEntry `json:"entries"`
+	// LimitReached means the wrapper stopped listing at state.WrittenLimit
+	// files.
+	LimitReached bool                   `json:"limit_reached,omitempty"`
+	Overlaps     []model.WrittenOverlap `json:"overlaps,omitempty"`
+	// Error is why the listing, or the comparison with other attempts,
+	// failed.
+	Error string `json:"error,omitempty"`
+}
+
+// WrittenEntry is one file an attempt wrote. Overlaps indexes the
+// listing's Overlaps that name it.
+type WrittenEntry struct {
+	Path        string `json:"path"`
+	DisplayPath string `json:"display_path"`
+	Type        string `json:"type"`
+	Overlaps    []int  `json:"overlaps,omitempty"`
 }
 
 // ArtifactEntry is one candidate with what the viewing host finds at its
@@ -87,9 +115,10 @@ func ListArtifacts(store state.Store, runsDir string, origin model.JobOrigin) Ar
 		return ArtifactListing{Error: err.Error()}
 	}
 	if !ok {
-		return ArtifactListing{}
+		return ArtifactListing{Written: listWritten(store, runsDir, origin, "")}
 	}
-	listing := ArtifactListing{Recorded: true, Version: record.Version, WorkingDirectory: record.WorkingDirectory, Diagnostics: record.Diagnostics}
+	listing := ArtifactListing{Recorded: true, Version: record.Version, WorkingDirectory: record.WorkingDirectory, Diagnostics: record.Diagnostics,
+		Written: listWritten(store, runsDir, origin, record.WorkingDirectory)}
 	if filepath.IsAbs(record.WorkingDirectory) {
 		listing.WorkingDirectoryType = observeArtifact(artifact.Candidate{Path: record.WorkingDirectory, Basis: artifact.BasisAbsolute})
 	}
@@ -130,4 +159,39 @@ func displayArtifactPath(workingDirectory, path string) string {
 		return path
 	}
 	return relative
+}
+
+// listWritten reads the files the attempt origin names wrote, with the
+// overlaps its final result recorded, or returns nil when the attempt has no
+// listing.
+func listWritten(store state.Store, runsDir string, origin model.JobOrigin, workingDirectory string) *WrittenListing {
+	attemptDir, _, err := locateAttempt(runsDir, origin, 0)
+	if err != nil || attemptDir == "" {
+		return nil
+	}
+	paths, limitReached, ok, err := written.ReadListing(filepath.Join(attemptDir, state.WrittenFileName))
+	if err != nil {
+		return &WrittenListing{Entries: []WrittenEntry{}, Error: err.Error()}
+	}
+	if !ok {
+		return nil
+	}
+	listing := &WrittenListing{Entries: make([]WrittenEntry, 0, len(paths)), LimitReached: limitReached}
+	var result model.JobResult
+	if err := store.ReadJSON(filepath.Join(attemptDir, state.FinalResultFileName), &result); err == nil {
+		listing.Overlaps, listing.Error = result.WrittenOverlaps, result.WrittenError
+	} else if !errors.Is(err, os.ErrNotExist) {
+		listing.Error = err.Error()
+	}
+	named := map[string][]int{}
+	for index, overlap := range listing.Overlaps {
+		for _, path := range overlap.Paths {
+			named[path] = append(named[path], index)
+		}
+	}
+	for _, path := range paths {
+		listing.Entries = append(listing.Entries, WrittenEntry{Path: path, DisplayPath: displayArtifactPath(workingDirectory, path),
+			Type: observeArtifact(artifact.Candidate{Path: path, Basis: artifact.BasisAbsolute}), Overlaps: named[path]})
+	}
+	return listing
 }

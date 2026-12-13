@@ -1,0 +1,87 @@
+package projectrun
+
+import (
+	"fmt"
+	"path/filepath"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
+)
+
+// writtenRecorder adds the files each job's final attempt wrote in the run's
+// watched directories to the basedir's index, and sets the result's
+// overlaps with other jobs' attempts. It never changes the job's outcome.
+type writtenRecorder struct {
+	baseDir, project, runID string
+	// fingerprints maps each job ID to its definition's fingerprint.
+	fingerprints map[string]string
+	store        state.Store
+	now          func() time.Time
+}
+
+func newWrittenRecorder(paths state.ProjectPaths, runID string, queue model.Queue, store state.Store) (*writtenRecorder, error) {
+	jobs, err := model.QueueFingerprintJobs(queue)
+	if err != nil {
+		return nil, err
+	}
+	fingerprints := make(map[string]string, len(jobs))
+	for _, job := range jobs {
+		fingerprints[job.ID] = job.Fingerprint
+	}
+	baseDir, err := filepath.Abs(paths.BaseDir)
+	if err != nil {
+		return nil, err
+	}
+	return &writtenRecorder{baseDir: baseDir, project: paths.ProjectName, runID: runID, fingerprints: fingerprints, store: store, now: time.Now}, nil
+}
+
+// finished records the listing of job's latest attempt, in runDir, into
+// result. An attempt without a listing, which never started, is skipped.
+func (recorder *writtenRecorder) finished(runDir string, job model.JobSpec, result *model.JobResult) {
+	if recorder == nil {
+		return
+	}
+	overlaps, err := recorder.record(runDir, job, *result)
+	result.WrittenOverlaps = overlaps
+	if err != nil {
+		result.WrittenError = err.Error()
+	}
+}
+
+func (recorder *writtenRecorder) record(runDir string, job model.JobSpec, result model.JobResult) ([]model.WrittenOverlap, error) {
+	attemptDir, err := state.LatestAttemptJobDir(runDir, job.ID)
+	if err != nil {
+		return nil, err
+	}
+	paths, limitReached, ok, err := written.ReadListing(filepath.Join(attemptDir, state.WrittenFileName))
+	if err != nil {
+		return nil, fmt.Errorf("read the files the attempt wrote: %w", err)
+	}
+	if !ok {
+		return nil, nil
+	}
+	status, _ := executor.LoadWrapperStatus(recorder.store, filepath.Join(attemptDir, "status.json"))
+	startedAt, startErr := time.Parse(time.RFC3339, status.StartedAt)
+	finishedAt, finishErr := time.Parse(time.RFC3339, status.FinishedAt)
+	if startErr != nil || finishErr != nil {
+		return nil, fmt.Errorf("files written not compared: the attempt's start and end times are not recorded")
+	}
+	attemptID := result.AttemptID
+	if attemptID == "" {
+		attemptID = job.AttemptID
+	}
+	overlaps, err := written.Record(recorder.baseDir, written.Attempt{
+		Project: recorder.project, RunID: recorder.runID, JobID: job.ID, JobName: job.Name, AttemptID: attemptID,
+		Fingerprint: recorder.fingerprints[job.ID], StartedAt: startedAt, FinishedAt: finishedAt, Paths: paths,
+	}, recorder.now())
+	if err != nil {
+		return nil, err
+	}
+	if limitReached {
+		return overlaps, fmt.Errorf("only the first %d files the attempt wrote were recorded and compared", state.WrittenLimit)
+	}
+	return overlaps, nil
+}

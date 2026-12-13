@@ -203,6 +203,11 @@ projects and removed basedirs out of the normal registry. Use
   of running the wrong experiment. `add` also warns when a job does not set a
   variable the previous job of the same script set with `--env`; treat that
   warning as a likely mistake.
+- Build output file names from the experiment's ID, read from `--env`, never
+  from a constant in the script, so a new experiment cannot overwrite an old
+  one's results. Run with `--watch-dir results` (or `watch-dir` in
+  `.rotari.toml`) for the project's results directory: rotari then records
+  the files each job wrote and warns when a job overwrote another job's files.
 
 ## Typical loop
 

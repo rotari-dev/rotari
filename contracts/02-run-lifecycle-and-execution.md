@@ -288,6 +288,40 @@
   [`conformance/02-lifecycle/sources_test.go`](../conformance/02-lifecycle/sources_test.go)
   and `TestMCPRunPreviewListsUncommittedCode` in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
+- **RUN-25** `run --watch-dir DIR` and `retry --watch-dir DIR`, repeated
+  or set in the configuration, record the files each attempt changed in DIR,
+  absolute or relative to the job's working directory. The job's wrapper
+  makes a marker in the attempt directory just before the command starts
+  and, however the attempt ends (exit, failure, timeout, cancel), lists the
+  regular files in DIR newer than it in the attempt's `written.txt`, one
+  absolute path per line as the job's host sees it, stopping after 10,000.
+  The marker and the files share the filesystem's clock, so paths built
+  inside the program are found on every host that shares the directory.
+  When a job's final attempt ends, the coordinator adds its listing to the
+  basedir's index (`written/index.jsonl`, attempts of the last 30 days, all
+  projects) and records in the job's result, as `written_overlaps`, each
+  other job's attempt that wrote one of its files: `overwrote` when that
+  attempt had finished before this one started, `written_while_both_ran`
+  when their run times overlapped, since each listing then holds the
+  other's files. An attempt with the same job fingerprint (the same work
+  run again) is not reported, nor is one that started after this one
+  finished, which reports this one itself. A failure to read, record, or
+  compare the listing, and a listing cut at the limit, is `written_error`.
+  Neither changes the job's outcome. The run's progress output prints a
+  `WARNING:` block naming the other job, its project, run, and attempt, and
+  the files; `show` of the job and of its run print `Written files:` lines;
+  `show -j JOB --artifacts`, its JSON, and the Web UI's Artifacts list add
+  the files as "Written by this attempt", marking those another job wrote,
+  and the Web run page marks the job; notifications of the `job.finished` event
+  carry them as the `written_overlaps` field. An empty value, or one with a newline or NUL,
+  is refused. Without `--watch-dir` nothing is listed and no index is kept.
+  SSH jobs, Web UI and MCP run starts do not watch. Implemented by
+  [`internal/executor/wrapper.go`](../internal/executor/wrapper.go) and
+  [`internal/written`](../internal/written/written.go), recorded in
+  [`internal/projectrun/written.go`](../internal/projectrun/written.go);
+  covered by `TestRunWarnsWhenAJobOverwritesAnotherJobsFiles` and
+  `TestRunWithoutWatchedDirectoriesRecordsNoWrittenFiles` in
+  [`conformance/02-lifecycle/written_files_test.go`](../conformance/02-lifecycle/written_files_test.go).
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
 	webprojection "github.com/rotari-dev/rotari/internal/web"
 )
@@ -18,6 +19,7 @@ const (
 	envJobName                  = "ROTARI_JOB_NAME"
 	envExecutor                 = "ROTARI_EXECUTOR"
 	envExecutorOpts             = "ROTARI_EXECUTOR_OPTIONS"
+	envWatchDir                 = "ROTARI_WATCH_DIR"
 	envRunName                  = "ROTARI_RUN_NAME"
 	envActor                    = "ROTARI_ACTOR"
 	envRunLocalConc             = "ROTARI_RUN_LOCAL_CONCURRENCY"
@@ -121,6 +123,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envRunSGESubmitRetryLimit, CLIDefault: true, Description: "SGE transient submit retry limit; --sge-submit-retry-limit default."},
 		{Name: envRunRetry, CLIDefault: true, Job: true, Array: true, Description: "Retry count; --retry default."},
 		{Name: envRunAsync, CLIDefault: true, Job: true, Array: true, Description: "Async run mode; --async default."},
+		{Name: envWatchDir, CLIDefault: true, Description: "One directory in which each attempt's changed files are recorded; --watch-dir default for run and retry."},
 		{Name: envDisconnectAction, CLIDefault: true, Description: "Default action when a synchronous run or wait client disconnects; detach or cancel."},
 		{Name: envQuiet, CLIDefault: true, Job: true, Array: true, Description: "Global quiet mode; --quiet default."},
 		{Name: envAddQuiet, CLIDefault: true, Description: "Add command quiet mode; --quiet default."},
@@ -136,6 +139,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envRunDir, Job: true, Array: true, Description: "Current run directory."},
 		{Name: envJobDir, Job: true, Array: true, Description: "Current job directory."},
 		{Name: model.EnvLabelFile, Job: true, Array: true, Description: "File the job may write one line to; rotari shows it as the attempt's label."},
+		{Name: executor.WatchedDirsVariable, Job: true, Array: true, Description: "Directories, one per line, in which the job's wrapper lists the files the attempt changed (run --watch-dir); set only when the run watches some."},
 		{Name: envCWD, Job: true, Array: true, Description: "Working directory from which the run started."},
 		{Name: envArrayTaskID, Array: true, Description: "Current array task number."},
 		{Name: envArrayFirst, Array: true, Description: "First array task number."},

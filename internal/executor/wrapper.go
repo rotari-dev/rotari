@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 // TimeoutExitCode is the exit code recorded for a job stopped by its timeout,
@@ -17,6 +18,35 @@ const TimeoutExitCode = model.TimeoutExitCode
 // SIGTERM, for example to save a checkpoint, before it is killed. Tests
 // shorten it.
 var timeoutGraceSeconds = 30
+
+// WatchedDirsVariable is the run variable that names, one per line, the
+// directories a job's wrapper watches: the files in them that changed while
+// the command ran are listed in the attempt's state.WrittenFileName. Relative
+// directories are under the job's working directory.
+const WatchedDirsVariable = "ROTARI_WATCHED_DIRS"
+
+// recordWrittenShell defines record_written, which lists the files in the
+// watched directories newer than the marker made before the command starts.
+// Every way the wrapper ends calls it before the final status, so the list
+// is complete when the coordinator sees the attempt end. Without watched
+// directories it makes no marker and does nothing.
+func recordWrittenShell() string {
+	return `written_dir=${status_path%/*}
+written_marker="$written_dir/written.marker"
+record_written() {
+    [ -n "${` + WatchedDirsVariable + `:-}" ] && [ -f "$written_marker" ] || return 0
+    written_tmp="$written_dir/` + state.WrittenFileName + `.tmp.$$"
+    printf '%s\n' "$` + WatchedDirsVariable + `" | while IFS= read -r written_root; do
+        [ -n "$written_root" ] || continue
+        case "$written_root" in /*) ;; *) written_root="$PWD/$written_root" ;; esac
+        [ -d "$written_root" ] || continue
+        find "$written_root" -type f -newer "$written_marker" -print 2>/dev/null
+    done | head -n ` + fmt.Sprint(state.WrittenLimit+1) + ` > "$written_tmp" 2>/dev/null
+    mv -f "$written_tmp" "$written_dir/` + state.WrittenFileName + `" 2>/dev/null
+    rm -f "$written_marker"
+}
+`
+}
 
 // TimeoutMessage describes a job stopped by a timeout of seconds.
 func TimeoutMessage(seconds int) string {
@@ -134,7 +164,7 @@ func statusWrapperBody(commandLine string, timeoutSeconds int) string {
 		// it; otherwise the timeout is reported as not enforced.
 		watchdog = "if [ -z \"$group_leader\" ]; then\n    echo \"rotari: timeout not enforced: the job wrapper could not get its own process group\" >&2\nelse\n" + watchdogShell(timeoutSeconds,
 			": > \"$timed_out_marker\"\n    trap '' TERM\n    kill -TERM 0\n    trap '[ \"${!:-}\" = \"$timer_previous\" ] || kill \"$!\" 2>/dev/null; exit 0' TERM",
-			"if kill -0 $$ 2>/dev/null; then\n        write_status finished "+fmt.Sprint(TimeoutExitCode)+" \""+message+"\"\n        kill -KILL 0\n    fi") + "fi\n"
+			"if kill -0 $$ 2>/dev/null; then\n        record_written\n        write_status finished "+fmt.Sprint(TimeoutExitCode)+" \""+message+"\"\n        kill -KILL 0\n    fi") + "fi\n"
 	}
 	return `hostname=$(hostname 2>/dev/null || true)
 finish_logs() { :; }
@@ -157,7 +187,7 @@ write_status() {
     mv -f "$tmp" "$status_path"
 }
 write_status running 0
-timed_out_marker="${status_path}.timed_out"
+` + recordWrittenShell() + `timed_out_marker="${status_path}.timed_out"
 cancelled_marker="${status_path%/*}/cancelled"
 stopping_marker="${status_path}.stopping"
 on_signal() {
@@ -202,6 +232,7 @@ on_signal() {
             fi
             sleep ` + fmt.Sprint(timeoutGraceSeconds) + ` &
             wait "$!"
+            record_written
             write_status cancelled "$signal"
             if [ -n "$group_leader" ]; then
                 kill -KILL 0
@@ -223,6 +254,7 @@ on_signal() {
         trap - USR2
     fi
 	finish_logs || true
+	record_written
 	write_status cancelled "$signal"
     exit "$signal"
 }
@@ -233,6 +265,23 @@ watchdog_pid=
 ` + watchdog + `
 if [ -f "$cancelled_marker" ]; then
     on_signal 143
+fi
+if [ -n "${` + WatchedDirsVariable + `:-}" ]; then
+    # A file stamped in the same clock tick as the marker is not newer than
+    # it, so the command starts only once a file made now is strictly newer:
+    # one tick of the filesystem's timestamps, or a second where they keep
+    # whole seconds, bounded at about two seconds.
+    if : > "$written_marker" 2>/dev/null; then
+        written_probe="$written_marker.probe"
+        written_tries=0
+        while [ "$written_tries" -lt 200 ]; do
+            : > "$written_probe" 2>/dev/null || break
+            [ -n "$(find "$written_probe" -newer "$written_marker" 2>/dev/null)" ] && break
+            written_tries=$((written_tries + 1))
+            sleep 0.01
+        done
+        rm -f "$written_probe"
+    fi
 fi
 job_pid=
 job_previous_pid=${!:-}
@@ -254,10 +303,12 @@ if [ -f "$timed_out_marker" ]; then
 	done
 	code=` + fmt.Sprint(TimeoutExitCode) + `
 	[ -z "$watchdog_pid" ] || kill "$watchdog_pid" 2>/dev/null
+	record_written
 	write_status finished "$code" "` + message + `"
 else
 	[ -z "$watchdog_pid" ] || kill "$watchdog_pid" 2>/dev/null
 	finish_logs || code=1
+	record_written
 	write_status finished "$code"
 fi
 exit "$code"

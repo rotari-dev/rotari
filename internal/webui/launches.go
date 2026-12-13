@@ -318,7 +318,8 @@ type webLaunchRequest struct {
 }
 
 // webLaunchEntry is a launch request's entry: an index of the listing,
-// artifactWorkingDirectoryEntry, or artifactBasedirParentEntry, kept as the
+// artifactWorkingDirectoryEntry, artifactBasedirParentEntry, or a written
+// file (artifactWrittenEntryPrefix and its index), kept as the
 // content requests' entry parameter so both resolve through
 // resolveArtifact. "" means absent.
 type webLaunchEntry string
@@ -333,8 +334,8 @@ func (entry *webLaunchEntry) UnmarshalJSON(data []byte) error {
 		return nil
 	}
 	var name string
-	if err := json.Unmarshal(data, &name); err != nil || (name != artifactWorkingDirectoryEntry && name != artifactBasedirParentEntry) {
-		return fmt.Errorf("entry must be an index of the listing, %q, or %q", artifactWorkingDirectoryEntry, artifactBasedirParentEntry)
+	if err := json.Unmarshal(data, &name); err != nil || (name != artifactWorkingDirectoryEntry && name != artifactBasedirParentEntry && !writtenEntryName(name)) {
+		return fmt.Errorf("entry must be an index of the listing, %q, or %q, or %sN for a file the attempt wrote", artifactWorkingDirectoryEntry, artifactBasedirParentEntry, artifactWrittenEntryPrefix)
 	}
 	*entry = webLaunchEntry(name)
 	return nil

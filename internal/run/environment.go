@@ -12,6 +12,9 @@ type EnvironmentNames struct {
 	BaseDir, ProjectName, RunID, JobID, Executor, Bin, RunDir, JobDir, CWD string
 	JobName, ArrayTaskID, ArrayFirst, ArrayLast, ArraySize                 string
 	RunName, LocalConcurrency, BatchConcurrency, Retry, ExecutorOptions    string
+	// WatchedDirs is the variable the job wrapper reads its watched
+	// directories from, one per line.
+	WatchedDirs string
 }
 
 type EnvironmentConfig struct {
@@ -27,6 +30,7 @@ type EnvironmentConfig struct {
 	BatchConcurrency  int
 	Retry             int
 	ExecutorOptions   []string
+	WatchDirs         []string
 	Inherited         map[string]string
 	CallerEnvironment map[string]string
 	JobDir            func(runDir string, job model.JobSpec) (string, error)
@@ -76,6 +80,9 @@ func PrepareJobEnvironments(jobs []model.JobSpec, config EnvironmentConfig) {
 		)
 		if len(config.ExecutorOptions) > 0 {
 			environment = append(environment, config.Names.ExecutorOptions+"="+strings.Join(config.ExecutorOptions, " "))
+		}
+		if len(config.WatchDirs) > 0 && config.Names.WatchedDirs != "" {
+			environment = append(environment, config.Names.WatchedDirs+"="+strings.Join(config.WatchDirs, "\n"))
 		}
 		for name, value := range config.Inherited {
 			if _, exists := EnvironmentEntry(environment, name); !exists {

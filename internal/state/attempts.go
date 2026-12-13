@@ -22,6 +22,20 @@ const FinalResultFileName = "final_result.json"
 // discovery information, not no associated files.
 const ArtifactsFileName = "artifacts.json"
 
+// WrittenFileName lists, one absolute path per line, the files in the run's
+// watched directories that changed while the attempt's command ran, as the
+// job's wrapper found them. At most WrittenLimit lines are kept; one more
+// means the listing was cut short.
+const WrittenFileName = "written.txt"
+
+// WrittenLimit bounds the files one attempt's listing records.
+const WrittenLimit = 10000
+
+// WrittenIndexDirName is the basedir directory that indexes the files each
+// attempt of the basedir's projects wrote, so attempts are compared without
+// reading run directories.
+const WrittenIndexDirName = "written"
+
 type AttemptIDPayload struct {
 	RunID  string
 	JobID  string

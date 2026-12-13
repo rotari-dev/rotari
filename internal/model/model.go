@@ -705,6 +705,12 @@ type JobResult struct {
 	// being retried while its retry limit allowed another attempt, such as
 	// "no-retry-on exit:3".
 	RetrySkipped string `json:"retry_skipped,omitempty"`
+	// WrittenOverlaps lists the other jobs' attempts that wrote files this
+	// attempt wrote in the run's watched directories (run --watch-dir).
+	// WrittenError says why the files it wrote could not be recorded or
+	// compared. Neither changes the job's outcome.
+	WrittenOverlaps []WrittenOverlap `json:"written_overlaps,omitempty"`
+	WrittenError    string           `json:"written_error,omitempty"`
 }
 
 // Rule-based analysis outcomes saved in JobResult.DiagnosisStatus.

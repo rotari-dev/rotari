@@ -44,8 +44,11 @@ type Request struct {
 	Executor        string           `json:"executor,omitempty"`
 	ExecutorOptions []string         `json:"executor_options,omitempty"`
 	EnvMode         string           `json:"env_mode,omitempty"`
-	JobIDs          []string         `json:"job_ids,omitempty"`
-	Selection       string           `json:"selection,omitempty"`
+	// WatchDirs are the directories whose files each job's attempt changed
+	// are recorded; see model.ValidateWatchDirs.
+	WatchDirs []string `json:"watch_dirs,omitempty"`
+	JobIDs    []string `json:"job_ids,omitempty"`
+	Selection string   `json:"selection,omitempty"`
 	// ScopeStage and ScopeMatrix narrow Selection to one stage or matrix, and
 	// Filter narrows it further.
 	ScopeStage   string           `json:"scope_stage,omitempty"`

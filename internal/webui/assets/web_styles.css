@@ -1787,6 +1787,20 @@ pre,
 .artifact-preview {
   margin-top: 1rem;
 }
+/* The files the attempt wrote in its run's watched directories, after the
+   candidates; a file another job also wrote is marked. */
+.artifact-table .artifact-group th {
+  font-weight: 600;
+  background: none;
+}
+.artifact-view .written-warning,
+.written-overlap .written-warning {
+  color: var(--s-warn);
+  font-weight: 600;
+}
+.artifact-table .artifact-overwritten td {
+  background: var(--s-warn-bg);
+}
 /* The name, Download, Up, and the launch buttons in a preview's title
    line. */
 .artifact-preview-title .artifact-download,

@@ -2351,6 +2351,23 @@ function runJobCells(q, run, runID, j) {
           ? '<div class="meta">not retried: ' +
             esc(result.retry_skipped) +
             "</div>"
+          : "") +
+        // Other jobs that wrote files this one wrote (run --watch-dir);
+        // the job's Artifacts list names the files.
+        ((result && result.written_overlaps) || [])
+          .map(
+            (overlap) =>
+              '<div class="written-overlap"><span class="written-warning">⚠</span> ' +
+              esc(describeWrittenOverlap(overlap)) +
+              ": " +
+              writtenOverlapLink(overlap) +
+              "</div>",
+          )
+          .join("") +
+        (result && result.written_error
+          ? '<div class="written-overlap"><span class="written-warning">⚠</span> ' +
+            esc(result.written_error) +
+            "</div>"
           : ""),
     },
     attempt: {

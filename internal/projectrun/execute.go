@@ -31,7 +31,11 @@ type Options struct {
 	Executor        string
 	ExecutorOptions []string
 	EnvMode         string
-	Settings        executor.RunSettingsMap
+	// WatchDirs are the directories, absolute or under each job's working
+	// directory, whose files an attempt changed are listed in the attempt's
+	// executor.WrittenFileName.
+	WatchDirs []string
+	Settings  executor.RunSettingsMap
 	// Selection, JobIDs, Scope, Filter, SourceRunID, and PartialArray choose
 	// which jobs execute and which carry a result forward; see run.PlanRerun.
 	Selection    string
@@ -63,6 +67,9 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	}
 	if options.EnvMode != model.EnvModeAll && options.EnvMode != model.EnvModeNone {
 		return 1, fmt.Errorf("invalid environment mode %q (choose ALL or NONE)", options.EnvMode)
+	}
+	if err := model.ValidateWatchDirs(options.WatchDirs); err != nil {
+		return 1, err
 	}
 	runID := options.RunID
 	if !state.IsValidPathElement(runID) {
@@ -125,6 +132,13 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	artifacts := newArtifactRecorder(runDir, jobs, []string{runner.Environment.ArrayTaskID, runner.Environment.JobDir}, runner.Store, runner.logf)
 	runner.ResolveJobWorkingDirectories(paths, options, jobs)
 	runner.PrepareJobEnvironments(paths, options, jobs)
+	var writtenFiles *writtenRecorder
+	if len(options.WatchDirs) > 0 {
+		writtenFiles, err = newWrittenRecorder(paths, runID, queue, runner.Store)
+		if err != nil {
+			return 1, fmt.Errorf("prepare the written-files record: %w", err)
+		}
+	}
 
 	if err := os.MkdirAll(runDir, state.DirectoryMode()); err != nil {
 		return 1, fmt.Errorf("failed to create run directory: %w", err)
@@ -290,6 +304,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 			if runner.Diagnose != nil && !result.OutcomeUnknown {
 				result = runner.Diagnose(runDir, result)
 			}
+			writtenFiles.finished(runDir, job, &result)
 			if jobDir, err := state.LatestAttemptJobDir(runDir, job.ID); err == nil {
 				if err := os.MkdirAll(jobDir, state.DirectoryMode()); err == nil {
 					if err := state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result); err != nil {
@@ -437,7 +452,7 @@ func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Op
 		Names: runner.Environment, BaseDir: paths.BaseDir, ProjectName: paths.ProjectName,
 		RunID: options.RunID, RunDir: runDir, RunName: options.RunName, Bin: bin, CWD: cwd,
 		LocalConcurrency: options.LocalConcurrency, BatchConcurrency: options.BatchMaxActive,
-		Retry: options.Retry, ExecutorOptions: options.ExecutorOptions, Inherited: inherited,
+		Retry: options.Retry, ExecutorOptions: options.ExecutorOptions, WatchDirs: options.WatchDirs, Inherited: inherited,
 		CallerEnvironment: callerEnvironment,
 		JobDir: func(runDir string, job model.JobSpec) (string, error) {
 			return state.SafeJoin(runDir, job.ID)

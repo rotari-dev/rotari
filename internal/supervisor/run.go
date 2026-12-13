@@ -19,6 +19,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // StartRun starts an async run inside the supervisor and returns at once.
@@ -359,7 +360,7 @@ func runRequestOptions(request server.Request, runID string) projectrun.Options 
 		RunID: runID, RunName: request.RunName,
 		LocalConcurrency: request.LocalConcurrency, BatchMaxActive: request.BatchMaxActive, Retry: request.Retry, RetryOn: request.RetryOn, NoRetryOn: request.NoRetryOn,
 		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
-		EnvMode:   envMode,
+		EnvMode: envMode, WatchDirs: request.WatchDirs,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,
 		SourceRunID: request.SourceRunID, PartialArray: request.PartialArray,
 		MatchBy: request.MatchBy,
@@ -453,6 +454,9 @@ func runObserver(request server.Request, runID string, progress func(server.Resp
 			} else if strings.HasPrefix(result.Error, "retry:") {
 				message = fmt.Sprintf("Retrying job: attempt=%s job=%s command=%v", strings.TrimPrefix(result.Error, "retry:"), result.ID, result.Command)
 			}
+			if warning := writtenWarning(result); warning != "" {
+				message = strings.TrimPrefix(message+"\n"+warning, "\n")
+			}
 			progress(server.Response{OK: true, Progress: true, Message: message, JobID: result.ID, Completed: completed, Total: total, Succeeded: succeeded, Failed: failed})
 		},
 		Started: func(job model.JobSpec) {
@@ -461,4 +465,24 @@ func runObserver(request server.Request, runID string, progress func(server.Resp
 			progress(server.Response{OK: true, Progress: true, Message: message, JobID: job.ID})
 		},
 	}
+}
+
+// writtenWarning names the other jobs that wrote files result's attempt
+// wrote in the run's watched directories, and any failure to compare them.
+func writtenWarning(result model.JobResult) string {
+	if len(result.WrittenOverlaps) == 0 && result.WrittenError == "" {
+		return ""
+	}
+	job := result.Name
+	if job == "" {
+		job = result.ID
+	}
+	lines := []string{fmt.Sprintf("WARNING: files written by job %s (rotari show -j %s --artifacts):", job, result.AttemptID)}
+	for _, overlap := range result.WrittenOverlaps {
+		lines = append(lines, "  "+written.Describe(overlap))
+	}
+	if result.WrittenError != "" {
+		lines = append(lines, "  "+result.WrittenError)
+	}
+	return strings.Join(lines, "\n")
 }

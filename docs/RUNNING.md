@@ -420,6 +420,52 @@ log. A timeout is an ordinary failure for `run --retry`, `retry`, and
 `--depends-on`; it works across executors and is independent of scheduler
 walltime options such as Slurm `--time`.
 
+## Files two jobs both wrote
+
+A script that builds its output name itself, such as
+`results/summary_e72.json` from a constant, can overwrite another
+experiment's results when it is reused for a new one. `--watch-dir` records
+the files each attempt actually changed and warns when another job wrote one
+of them:
+
+```sh
+rotari run -p sweep --watch-dir results
+```
+
+or, for every run and retry of a workspace, in `.rotari.toml`:
+
+```toml
+[run]
+watch-dir = ["results"]
+```
+
+A relative directory is under each job's working directory; the option may
+be repeated. Just before the command starts, the job's wrapper makes a marker
+file in the attempt directory; when the attempt ends, by exit, failure,
+timeout, or cancel, it lists the files in the directories that are newer than
+the marker in the attempt's `written.txt`, stopping after 10,000. This runs
+on the job's host with `find`, so it needs no extra software there and sees
+writes on shared filesystems such as NFS. SSH jobs are not watched, and runs
+started from the Web UI or MCP do not take the option.
+
+When a job ends, rotari compares its files with those of every job of the
+basedir's projects in the last 30 days. If another job wrote one of them, the
+run prints a warning, the job is still a success:
+
+```text
+WARNING: files written by job e115 (rotari show -j att_... --artifacts):
+  overwrote 2 files written by job e72 (project sweep, run 20261210-...; rotari show -p sweep -j att_...): /work/results/rows_e72.json, /work/results/summary_e72.json
+```
+
+When the two jobs ran at the same time, the warning says the files were
+written "while both ran", since neither listing can tell who wrote them. The
+same work run again (a retry, or a job with the same command, environment,
+and working directory) is not reported. `show` of the job and of its run
+repeat the warning as `Written files:` lines, `show -j JOB --artifacts` lists
+the files under "Written by this attempt", marking with `!` those another job
+wrote, and `show --json`, the Web UI, and the `job.finished` notification
+carry them as `written_overlaps` in the job's result.
+
 ## Supervisor failure
 
 The supervisor is not restarted after a crash. Inspect the run and preview

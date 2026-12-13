@@ -3119,6 +3119,17 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "OPTION",
                 },
                 {
+                    "description": "record which files under this directory, "
+                    "absolute or relative to each job's working "
+                    "directory, each attempt changed, and warn "
+                    "when another job also wrote one; not for SSH "
+                    "jobs; may be repeated",
+                    "environment": "ROTARI_WATCH_DIR",
+                    "name": "watch-dir",
+                    "repeated": True,
+                    "value_name": "DIR",
+                },
+                {
                     "description": "SSH executor concurrency",
                     "environment": "ROTARI_RUN_SSH_CONCURRENCY",
                     "name": "ssh-concurrency",
@@ -3624,6 +3635,17 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "executor-option",
                     "repeated": True,
                     "value_name": "OPTION",
+                },
+                {
+                    "description": "record which files under this directory, "
+                    "absolute or relative to each job's working "
+                    "directory, each attempt changed, and warn "
+                    "when another job also wrote one; not for SSH "
+                    "jobs; may be repeated",
+                    "environment": "ROTARI_WATCH_DIR",
+                    "name": "watch-dir",
+                    "repeated": True,
+                    "value_name": "DIR",
                 },
                 {
                     "description": "SSH executor concurrency",
@@ -4557,6 +4579,15 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "array": False,
             "cli_default": True,
+            "description": "One directory in which each attempt's changed files "
+            "are recorded; --watch-dir default for run and "
+            "retry.",
+            "job": False,
+            "name": "ROTARI_WATCH_DIR",
+        },
+        {
+            "array": False,
+            "cli_default": True,
             "description": "Default action when a synchronous run or wait "
             "client disconnects; detach or cancel.",
             "job": False,
@@ -4660,6 +4691,15 @@ CLI_SCHEMA: dict[str, Any] = {
             "as the attempt's label.",
             "job": True,
             "name": "ROTARI_LABEL_FILE",
+        },
+        {
+            "array": True,
+            "cli_default": False,
+            "description": "Directories, one per line, in which the job's "
+            "wrapper lists the files the attempt changed (run "
+            "--watch-dir); set only when the run watches some.",
+            "job": True,
+            "name": "ROTARI_WATCHED_DIRS",
         },
         {
             "array": True,

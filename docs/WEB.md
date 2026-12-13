@@ -397,6 +397,12 @@ directory. The run toolbar's **Files** opens the experiment directory around
 `.rotari-state`, where jobs can share one TensorBoard log directory or tracker
 store. Markdown rendering and syntax highlighting stop at 2 MiB.
 
+A run started with `--watch-dir` also lists, under **Written by this
+attempt**, the files the job actually changed there, including paths built
+at runtime. A file another job also wrote is marked ⚠ with a link to that
+job, and the run page shows the warning in the job's row. See
+[Files two jobs both wrote](RUNNING.md#files-two-jobs-both-wrote).
+
 Only files under the job's working directory or the directory holding the
 basedir are served, and only when no other user can write the project's
 state; `--artifact-root DIR` allows more. A symbolic link out of those

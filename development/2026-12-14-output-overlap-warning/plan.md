@@ -4,7 +4,9 @@ Created: 2026-12-14 (before implementation)
 Revised: 2026-12-14 — D1 answered by the user: the path was built inside the
 script, so the plan now centres on recording the files each attempt
 changed (option D).
-Status: Proposed; decisions D2–D8 are open.
+Revised: 2026-12-14 — D2–D8 decided as recommended; D9 (Web UI) added at
+the user's request and accepted.
+Status: Implemented (2026-12-14); see "Implemented" for deviations.
 
 Fourth of six plans from the 2026-12-13 feedback; the list is in
 [scheduler job names](../2026-12-13-scheduler-job-names/plan.md).
@@ -87,7 +89,7 @@ value under a key or option whose name says output (`out`, `output`,
 word in the key), or a declared path (`PATH-D2`). Log destinations
 (`PATH-D1`) are excluded: rotari gives each attempt its own.
 
-## Decisions
+## Decisions (D2–D9 decided 2026-12-14, as recommended)
 
 - **D1. Would a static check have caught E-115/116?** Answered 2026-12-14:
   no. The path was built inside the script, so A and B could not have seen
@@ -130,6 +132,14 @@ word in the key), or a declared path (`PATH-D2`). Log destinations
   names from the experiment ID, read from `--env`, and to set `watch-dirs`
   for the project's results directory.
 
+- **D9. Web UI (added at the user's request).** The job's **Artifacts**
+  list gains a "Written by this attempt" group whose rows open and preview
+  like the other rows; a row another job also wrote is marked ⚠ with that
+  job, its run, and a link. The run page marks a job with an overwrite ⚠.
+  `show -j JOB --artifacts` and the Web API JSON carry the same. This
+  closes the gap the Web docs name: paths built at runtime are missed by
+  the static candidates.
+
 ## Validation (for D)
 
 - Conformance: a job writing `results/summary_e72.json` in a later run
@@ -141,3 +151,33 @@ word in the key), or a declared path (`PATH-D2`). Log destinations
 - Wrapper tests for every executor's script: the marker before the command
   and the listing after it, even when the command fails or times out.
 - A timing of the listing on the user's NFS results directory.
+
+## Implemented (2026-12-14)
+
+Contract RUN-25. What differs from the decisions above:
+
+- **D3.** The directories are the `run`/`retry` option `--watch-dir DIR`
+  (repeatable), which the configuration can set for every run as
+  `[run] watch-dir = ["results"]`, like other options, rather than a new
+  `watch-dirs` key. Directories declared with `add --artifact` are not
+  watched on their own: a declared file is not a directory, and watching
+  only what the user names keeps the cost predictable.
+- **D5.** The index is in the basedir (`written/index.jsonl`, locked by
+  `written/index.lock`), not in the master directory, so it covers the
+  projects of one basedir, as the other basedir-wide checks do. Only each
+  job's final attempt is added and compared; earlier attempts of a retried
+  job keep their `written.txt` without comparison.
+- **D6.** The overlap is part of the job's result (`written_overlaps`,
+  `written_error`), so `show --json`, the run summary, and the Web API carry
+  it without a separate file. Notifications have a `written_overlaps`
+  field, in the default fields; the default channels do not send
+  successful jobs, so it is delivered only where `job_success` is on.
+- **D7.** SSH jobs are not watched: their wrapper is separate and writes to
+  the remote host. Runs started from the Web UI or MCP do not take the
+  option. Start and end times come from the wrapper's status, in whole
+  seconds, so two attempts within the same second are taken as one after
+  the other.
+- **Validation.** The timing on the user's NFS results directory was not
+  measured; the wrapper waits at most about two seconds for the marker to
+  be older than new files, once per attempt.
+
