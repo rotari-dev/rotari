@@ -214,3 +214,20 @@ total    23    26        3       43h32m    71.7       8 jobs
   `scripts/check.sh` (including race tests) passed after the fixes.
   `pre-commit` was unavailable; Go formatting and trailing whitespace were
   checked directly.
+- At the user's request, the other finished work was merged into `main`
+  before the tag stage continued; it is not part of this plan, but the tag
+  work now builds on it. At 03:36:51 +0900, `101ea35e` merged the `show`
+  and `change` issue fixes (`b3fe9fad`, `2db79061`, `82fe1f88`). At
+  03:38:09 +0900, `42a4947e` merged the scheduler cancellation and macOS CI
+  fixes (`a6177d45`). At 03:48:49 +0900, `bce34149` merged creating an empty
+  basedir (`234efac7`), whose Web contract, drafted as WEB-71, became WEB-75
+  because WEB-71 was already taken; `3c766cb4` regenerated
+  `docs/python-api.md` for `--watch-dir`. The `ci-fixes` workspace was
+  superseded by the follow-up; `machine-scheduler-5664` and
+  `machine-submit-5664` were already integrated; the
+  `backup/pre-retimestamp-*` bookmark was left alone.
+  `scripts/check.sh` (including race tests), ruff 0.17.1 `check` and
+  `format --check`, `pytest python/tests` (69 passed, 3 skipped), the
+  generated CLI and documentation `--check` scripts, and
+  `mkdocs build --strict` passed on `3c766cb4`. The browser test of the
+  terminal wheel is skipped without Chrome and is left to CI.
