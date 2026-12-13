@@ -494,8 +494,10 @@ preview prints a line on stderr:
 WARNING: job train runs scripts/train.py, which is untracked in the git repository /home/me/project, so the commit the run records will not hold it; commit it to record the code the run executes
 ```
 
-`--json` lists the same files in `uncommitted_files`, each with its `path`,
-repository `root` and `vcs`, `state` (`untracked`, `ignored`, `modified`,
+The warning names the file relative to its repository, including when you
+entered the repository through a symlink. `--json` keeps the absolute path
+as the job used it. It lists the same files in `uncommitted_files`, each
+with its `path`, repository `root` and `vcs`, `state` (`untracked`, `ignored`, `modified`,
 or `unknown` when the repository could not be checked, with its `error`),
 and the `job_ids` that run it. The warning changes neither the plan, its
 revision, nor the exit status, and a run without `--dry-run` does not check.

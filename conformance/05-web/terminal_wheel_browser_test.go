@@ -85,8 +85,12 @@ await withPage(cdp, base + '/_auth/login?next=/activity', { width: 1280, height:
   await pageStays('a wheel up over the sticky line');
 
   // So do a command's buttons over its output, once its prompt is above the view.
-  const hover = await page.evaluate('(() => { const pane = document.querySelector(".terminal-pane").terminalPane; const term = pane.term; const block = pane.blocks.find((item) => item.ended && item.command() === "seq 1001 1200"); const box = term.element.querySelector(".xterm-screen").getBoundingClientRect(); const line = Math.max(block.output.marker.line, term.buffer.active.viewportY); const row = line - term.buffer.active.viewportY; return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + (row + 0.5) * box.height / term.rows) }; })()');
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hover.x + 1, y: hover.y });
+  // Wheel distances vary by platform: the previous wheel may already have
+  // brought the prompt back into view, where floating buttons do not appear.
+  const outputStart = await page.evaluate('document.querySelector(".terminal-pane").terminalPane.blocks.find((item) => item.ended && item.command() === "seq 1001 1200").output.marker.line');
+  await page.evaluate(term + '.scrollToLine(' + (outputStart + 70) + ')');
+  await until('the middle of the command output', top + ' === ' + (outputStart + 70));
+  const hover = await page.evaluate('(() => { const box = document.querySelector(".terminal-pane .xterm-screen").getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; })()');
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...hover });
   await until('the floating buttons', 'document.querySelector(".terminal-block-float")?.hidden === false');
   const under = await page.evaluate(top);

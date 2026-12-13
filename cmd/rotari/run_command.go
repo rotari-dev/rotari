@@ -695,10 +695,7 @@ func warnUncommittedCode(files []projectrun.UncommittedFile, executed []previewJ
 		}
 	}
 	for _, file := range files {
-		path := file.Path
-		if relative, err := filepath.Rel(file.Root, file.Path); err == nil && filepath.IsLocal(relative) {
-			path = relative
-		}
+		path := previewCodePath(file.Root, file.Path)
 		jobs := previewJobsText(file.JobIDs, names)
 		var state string
 		switch file.State {
@@ -714,6 +711,21 @@ func warnUncommittedCode(files []projectrun.UncommittedFile, executed []previewJ
 		}
 		printWarningf("WARNING: %s runs %s, which %s in the %s repository %s, so the commit the run records will not hold it; commit it to record the code the run executes", jobs, path, state, file.VCS, file.Root)
 	}
+}
+
+// The repository root is resolved, but the JSON path keeps the spelling
+// the job used. A symlinked working directory can put them under different
+// prefixes even when the file is in that repository.
+func previewCodePath(root, path string) string {
+	if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
+		return rel
+	}
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		if rel, err := filepath.Rel(root, target); err == nil && filepath.IsLocal(rel) {
+			return rel
+		}
+	}
+	return path
 }
 
 // previewJobsText names up to three jobs by name, or by ID when unnamed:

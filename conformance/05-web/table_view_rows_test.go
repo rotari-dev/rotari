@@ -247,9 +247,13 @@ try {
     // A window too short to show a row of the table scrolls the page as well.
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 420, deviceScaleFactor: 1, mobile: false });
     await sleep(100);
+    // Exercise animated scrolling explicitly even on a host that defaults to
+    // instant. The keyboard move measures the table after scrolling its parent.
+    await value('for (const el of document.querySelectorAll(".tv-main, .tv-scroll")) el.style.scrollBehavior = "smooth"');
     await press('ArrowDown');
     await until('row 26', current + ' === "26"');
     if (!(await value(inView))) throw new Error('the current row is out of view in a short window: ' + await value(where));
+    await value('for (const el of document.querySelectorAll(".tv-main, .tv-scroll")) el.style.scrollBehavior = ""');
 
     for (let times = 0; times < 21; times++) await press('ArrowUp');
     await until('row 5', current + ' === "5"');

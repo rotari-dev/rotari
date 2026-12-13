@@ -275,7 +275,9 @@
   reports its files as `unknown` with the error, never as committed. Files
   in no repository, missing files, and the files of carried jobs are not
   reported. Text output prints one `WARNING:` line per file on stderr,
-  naming the jobs that run it; JSON and MCP list them in `uncommitted_files`
+  naming the jobs that run it and the file relative to its repository,
+  even through a symlinked working directory. JSON and MCP keep the input
+  absolute path and list the files in `uncommitted_files`
   (`path`, `root`, `vcs`, `state`, `error`, `job_ids`), always a list. The
   report does not change the plan, its revision, or the exit status, and a
   run that is not a preview does not check. Python imports, modules run with

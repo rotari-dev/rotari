@@ -237,8 +237,12 @@ func TestRunRecordsAJJWorkingCopy(t *testing.T) {
 func TestRunPreviewWarnsAboutUncommittedCode(t *testing.T) {
 	covers(t, "RUN-24")
 	e := support.NewEnv(t)
+	target := filepath.Join(e.Root, "physical-repo")
+	gitRepo(t, target, "exit 1\n")
 	repo := filepath.Join(e.Root, "repo")
-	gitRepo(t, repo, "exit 1\n")
+	if err := os.Symlink(target, repo); err != nil {
+		t.Fatal(err)
+	}
 	repoRoot, err := filepath.EvalSymlinks(repo)
 	if err != nil {
 		t.Fatal(err)

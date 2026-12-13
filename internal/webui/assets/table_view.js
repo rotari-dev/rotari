@@ -1578,17 +1578,23 @@ function scrollCurrentRow() {
   const rowHeight = measured.bottom - measured.top;
   const short = rowHeight - (view.bottom - view.top);
   if (rowHeight > 0 && short > 0) {
-    main.scrollTop += short;
+    // The following measurements must see the final offsets, even if the
+    // browser would otherwise animate a programmatic scroll.
+    main.scrollBy({ top: short, behavior: "instant" });
     view = inView();
   }
   const box = row.getBoundingClientRect();
-  if (box.top < view.top) scroller.scrollTop -= view.top - box.top;
+  if (box.top < view.top)
+    scroller.scrollBy({ top: box.top - view.top, behavior: "instant" });
   else if (box.bottom > view.bottom)
-    scroller.scrollTop += box.bottom - view.bottom;
+    scroller.scrollBy({ top: box.bottom - view.bottom, behavior: "instant" });
   const settled = row.getBoundingClientRect();
   const pageBox = main.getBoundingClientRect();
   if (settled.bottom > pageBox.bottom)
-    main.scrollTop += settled.bottom - pageBox.bottom;
+    main.scrollBy({
+      top: settled.bottom - pageBox.bottom,
+      behavior: "instant",
+    });
   const cell = row.querySelector("td.tv-cell-current");
   if (!cell) return;
   const edges = cell.getBoundingClientRect();

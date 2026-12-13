@@ -1189,6 +1189,11 @@ const columnLayoutHelpers = `
 
 // rowNavigationHelpers are what the row navigation scripts share.
 const rowNavigationHelpers = `
+  // jsdom stores scroll offsets but does not implement Element.scrollBy.
+  window.Element.prototype.scrollBy = function ({ top = 0, left = 0 }) {
+    this.scrollTop += top;
+    this.scrollLeft += left;
+  };
   const press = (key, init) => {
     const event = new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
     (init && init.on || document.body).dispatchEvent(event);
