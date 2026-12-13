@@ -230,6 +230,54 @@ The file is the shell's project's, as for its runs; a shell of a state directory
 and a shell of no project the global one. The **Terminal commands** group of **Notification config** edits it. A
 saved change applies to the next command that ends.
 
+## Command notifications
+
+A run's coordinator can run a local program when the run ends, so whatever
+decides the next step can start at once instead of at its next scheduled
+check. No server or outside service is involved. Add a `[command]` section to
+`notifications.toml`:
+
+```toml
+[command]
+argv = ["/home/me/bin/on-run-end.sh"]   # run without a shell
+timeout = "5m"                           # killed after this; default 5m
+job_failure = false                      # which events; these are the defaults
+job_success = false
+run_failure = true
+run_success = true
+```
+
+- The program runs on the coordinator's host, in the directory `rotari run`
+  was started in, once for each batch of events the section selects: with
+  the defaults, once when the run ends.
+- Its stdin is the batch as the Webhook's generic JSON (see
+  [Generic JSON](#generic-json)), with the section's own `fields` and
+  `max_jobs`. Its environment adds `ROTARI_EVENT` (`run.finished`, or
+  `job.finished` for a batch of jobs only), `ROTARI_PROJECT`,
+  `ROTARI_RUN_ID`, and, for a run's end, `ROTARI_RUN_STATUS` and
+  `ROTARI_EXIT_CODE`.
+- Write `argv = ["sh", "-c", "…"]` to use a shell. `argv` must name a
+  program; a `[command]` section without it is an error.
+- Its output, and whether it exited 0, failed, or was killed at its
+  `timeout` (with the processes it started), are appended to
+  `notify-command.log` in the run's directory. The coordinator waits for it
+  within the timeout. Nothing it does changes the run's result.
+- The run uses the settings it started with, as for the Webhook.
+- Only editing the file sets the command. The Web UI's **Notification
+  config** says whether one is set, without showing its arguments, which may
+  hold secrets, and saving there keeps it. **Generate notification config**
+  writes the section commented out.
+- A run whose coordinator died (`run.interrupted`, `run.unresponsive`) has
+  nobody left to run the program. To react to one run whatever happens to
+  it, wait for it instead:
+
+  ```sh
+  nohup sh -c 'rotari wait -r RUN_ID; /home/me/bin/on-run-end.sh' >/dev/null 2>&1 &
+  ```
+
+  `rotari wait` reports an interrupted run too, but this needs a process kept
+  alive for the run, on a host that stays up.
+
 ## Webhook notifications
 
 Rotari can send JSON `POST` requests for job results and run completions.

@@ -193,6 +193,10 @@ projects and removed basedirs out of the normal registry. Use
   and `--env` reach the job as environment variables: read them in the
   program, or run the command through a shell,
   `add --matrix LR=0.1,0.01 -- sh -c 'python train.py --lr "$LR"'`.
+- To act as soon as a run ends instead of polling, the user can put a
+  `[command]` section in `notifications.toml` (see NOTIFICATIONS.md): the
+  run's coordinator then runs that program when the run ends. An agent should
+  not add one on its own: it runs a program for every run in its scope.
 - A variable that decides what an experiment is, such as a step count, should
   have no default in the script: read it with `os.environ["STEPS"]` or
   `: "${STEPS:?}"`, so a job added without its `--env` fails at once instead

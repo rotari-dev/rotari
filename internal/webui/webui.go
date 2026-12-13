@@ -609,7 +609,9 @@ func (s site) baseHandler() http.Handler {
 		}
 		urlSet := loaded.Settings.Webhook.URL != ""
 		loaded.Settings.Webhook.URL = ""
-		writeWebJSON(writer, map[string]any{"settings": loaded.Settings, "path": loaded.Path, "url_set": urlSet, "targets": targets, "fields": notification.AvailableFields()})
+		// Only whether a command is set: its arguments may hold secrets.
+		commandSet := len(loaded.Settings.Command.Argv) > 0
+		writeWebJSON(writer, map[string]any{"settings": loaded.Settings, "path": loaded.Path, "url_set": urlSet, "command_set": commandSet, "targets": targets, "fields": notification.AvailableFields()})
 	})
 	mux.HandleFunc("/api/generate-notification-config", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
@@ -1515,6 +1517,8 @@ func saveWebNotificationConfig(baseDir string, request webSaveNotificationConfig
 	} else {
 		request.Settings.Webhook.URL = loaded.Settings.Webhook.URL
 	}
+	// The command channel is set only by editing the file; a save keeps it.
+	request.Settings.Command = loaded.Settings.Command
 	data, err := notification.Marshal(request.Settings)
 	if err != nil {
 		return "", err

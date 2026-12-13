@@ -1,7 +1,8 @@
 # Plan: Run a Local Command When a Run Ends
 
 Created: 2026-12-13 (before implementation)
-Status: Proposed; decisions D1–D5 are open.
+Revised: 2026-12-14 — D1–D5 decided as recommended; see "Implemented".
+Status: Implemented as contract NOT-8; see [work-log.md](work-log.md).
 
 Third of six plans from the 2026-12-13 feedback; the list is in
 [scheduler job names](../2026-12-13-scheduler-job-names/plan.md).
@@ -48,7 +49,7 @@ start sooner, without external services.
 - **C. Documentation only.** A recipe using `rotari wait` in
   [docs/NOTIFICATIONS.md](../../docs/NOTIFICATIONS.md) and the guide.
 
-## Decisions (open)
+## Decisions (decided 2026-12-13, as recommended)
 
 - **D1. Which option.** Recommended: A, plus C's recipe as the way to react
   to one run without configuration.
@@ -98,6 +99,23 @@ start sooner, without external services.
 - Contract: a new row for the command channel (runs once per run end with
   the batch on stdin; failure does not change the run's result; not
   settable from the Web UI).
+
+## Implemented (differences from the decisions above)
+
+- **D3, warnings.** A failure is recorded in `notify-command.log`. The
+  warning printed on the coordinator's stderr is seen by no one, because the
+  coordinator runs in the background project server, whose stderr is not
+  kept; Webhook failures share this, recorded in
+  [ISSUES.md](../ISSUES.md).
+- **D5, the Web UI** shows neither the command nor its arguments, only
+  whether one is set (`command_set`), since the arguments may hold secrets,
+  as the Webhook URL may. `Settings.Command` has no JSON form, so a request
+  cannot carry one, and a save copies the file's command back in.
+- **Template.** `rotari config --notifications` and **Generate
+  notification config** write the `[command]` section commented out, with
+  an example.
+- **Fields.** The command channel's default fields are the Webhook's plus
+  `finished_at`, `duration`, `total_count`, and `job_id`.
 
 ## Validation
 

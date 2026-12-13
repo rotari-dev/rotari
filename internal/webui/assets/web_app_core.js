@@ -1498,6 +1498,16 @@ async function showNotificationConfig() {
     );
     form.append(webhook);
     form.append(notificationTerminalEditor(settings.terminal));
+    const command = document.createElement("p");
+    command.className = "notification-command-note";
+    command.textContent = payload.command_set
+      ? "A command runs when runs end ([command] in " +
+        payload.path +
+        "). Change it by editing that file; saving here keeps it."
+      : "To run a local command when a run ends, add a [command] section to " +
+        payload.path +
+        " by editing the file; it cannot be set here.";
+    form.append(command);
     setModalConfigPaths([payload.path]);
     initializeNotificationConfigDirtyState(form);
     const save = document.getElementById("notification-config-save");

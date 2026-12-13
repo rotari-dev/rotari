@@ -4680,3 +4680,45 @@ func TestWebSaveConfigCannotChangeAuthToken(t *testing.T) {
 		t.Fatalf("config = %q, err = %v", data, err)
 	}
 }
+
+func TestWebNotificationConfigCannotSetOrRevealTheCommand(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	baseDir := t.TempDir()
+	handler := Handler(testOptions(baseDir, true))
+	path := filepath.Join(baseDir, notification.FileName)
+	if err := os.WriteFile(path, []byte("[command]\nargv = [\"notify\", \"--token\", \"hunter2\"]\n"), stateinternal.FileMode()); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded := httptest.NewRecorder()
+	handler.ServeHTTP(loaded, httptest.NewRequest(http.MethodGet, "/api/notification-config", nil))
+	if loaded.Code != http.StatusOK || strings.Contains(loaded.Body.String(), "hunter2") || !strings.Contains(loaded.Body.String(), `"command_set":true`) {
+		t.Fatalf("load status = %d, body = %q", loaded.Code, loaded.Body.String())
+	}
+
+	// A client that sends a command of its own changes nothing about it.
+	var payload map[string]any
+	if err := json.Unmarshal(loaded.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	settings := payload["settings"].(map[string]any)
+	settings["command"] = map[string]any{"Argv": []string{"rm", "-rf", "/"}, "argv": []string{"rm", "-rf", "/"}}
+	body, err := json.Marshal(map[string]any{"settings": settings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	save := httptest.NewRequest(http.MethodPost, "/api/save-notification-config", bytes.NewReader(body))
+	save.Header.Set("Content-Type", "application/json")
+	saved := httptest.NewRecorder()
+	handler.ServeHTTP(saved, save)
+	if saved.Code != http.StatusOK {
+		t.Fatalf("save status = %d, body = %q", saved.Code, saved.Body.String())
+	}
+	updated, err := notification.Load(baseDir, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(updated.Settings.Command.Argv, " "); got != "notify --token hunter2" {
+		t.Fatalf("command after a Web save = %q, want the file's", got)
+	}
+}

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -26,9 +27,14 @@ const webhookBatchWindow = 10 * time.Second
 type pendingNotificationBatch struct {
 	baseDir     string
 	settings    notification.WebhookSettings
+	command     notification.CommandSettings
+	commandRun  notifyCommandRun
 	settingsErr error
-	events      []notification.Event
-	timer       *time.Timer
+	// commandErr is why the command channel cannot run; the webhook and
+	// inbox are unaffected.
+	commandErr error
+	events     []notification.Event
+	timer      *time.Timer
 }
 
 // runNotificationManager batches a run's notification events and delivers
@@ -39,6 +45,7 @@ type runNotificationManager struct {
 	after   func(time.Duration, func()) *time.Timer
 	now     func() time.Time
 	send    func(notification.WebhookSettings, string, notification.Batch)
+	command func(notification.CommandSettings, notifyCommandRun, notification.Batch)
 	record  func(baseDir string, events []notification.Event) error
 }
 
@@ -51,6 +58,7 @@ func newRunNotificationManager(masterDir string) *runNotificationManager {
 		now:     time.Now,
 	}
 	manager.send = sendWebhookBatch
+	manager.command = runNotificationCommand
 	manager.record = func(baseDir string, events []notification.Event) error {
 		log := notificationlog.Open(masterDir)
 		if masterDir == "" {
@@ -101,9 +109,19 @@ func (manager *runNotificationManager) add(paths state.ProjectPaths, runID strin
 			return
 		}
 		pending = &pendingNotificationBatch{baseDir: baseDir}
-		pending.settings, pending.settingsErr = loadRunWebhookSettings(paths, runID)
+		var settings notification.Settings
+		settings, pending.settingsErr = loadRunNotificationSettings(paths, runID)
 		if pending.settingsErr != nil {
 			printErrorf("WARNING: cannot load webhook settings: %v", pending.settingsErr)
+		} else {
+			pending.settings = runWebhookSettings(settings)
+			pending.command = settings.Command
+			if len(pending.command.Argv) > 0 {
+				pending.commandRun, pending.commandErr = loadNotifyCommandRun(paths, runID, baseDir, settings.Webhook.WebURL)
+				if pending.commandErr != nil {
+					printErrorf("WARNING: notification command not run: %v", pending.commandErr)
+				}
+			}
 		}
 		manager.pending[key] = pending
 		pending.timer = manager.after(webhookBatchWindow, func() { manager.flush(key) })
@@ -142,6 +160,25 @@ func (manager *runNotificationManager) deliver(pending *pendingNotificationBatch
 	if pending.settings.URL != "" && !batch.Empty() {
 		manager.send(pending.settings, pending.baseDir, batch)
 	}
+	if len(pending.command.Argv) > 0 && pending.commandErr == nil {
+		if batch := notification.NewBatch(pending.events, pending.command.ChannelSettings, manager.now()); !batch.Empty() {
+			manager.command(pending.command, pending.commandRun, batch)
+		}
+	}
+}
+
+// loadNotifyCommandRun finds where a run's notification command runs: the
+// directory the run was started in, as its context records it.
+func loadNotifyCommandRun(paths state.ProjectPaths, runID, baseDir, webURL string) (notifyCommandRun, error) {
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return notifyCommandRun{}, err
+	}
+	context, err := state.LoadContext(jsonStore(), runDir)
+	if err != nil {
+		return notifyCommandRun{}, fmt.Errorf("cannot read the run's context for its directory: %w", err)
+	}
+	return notifyCommandRun{runDir: runDir, workDir: context.CWD, webURL: webURL, baseDir: baseDir}, nil
 }
 
 func loadRunWebhookSettings(paths state.ProjectPaths, runID string) (notification.WebhookSettings, error) {
@@ -149,12 +186,17 @@ func loadRunWebhookSettings(paths state.ProjectPaths, runID string) (notificatio
 	if err != nil {
 		return notification.WebhookSettings{}, err
 	}
+	return runWebhookSettings(loaded), nil
+}
+
+// runWebhookSettings applies the webhook URL environment override.
+func runWebhookSettings(loaded notification.Settings) notification.WebhookSettings {
 	settings := loaded.Webhook
 	if value := strings.TrimSpace(os.Getenv(envWebhookURL)); value != "" {
 		settings.URL = value
 	}
 	settings.URL = strings.TrimSpace(settings.URL)
-	return settings, nil
+	return settings
 }
 
 func loadRunNotificationSettings(paths state.ProjectPaths, runID string) (notification.Settings, error) {

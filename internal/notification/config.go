@@ -82,10 +82,27 @@ func (settings TerminalSettings) Notifies(exit *int, took time.Duration) bool {
 	return settings.CommandFailure
 }
 
+// CommandSettings name a local program that a run's coordinator runs with
+// each batch of events the channel includes, the batch as JSON on stdin. No
+// Argv means no command channel. Timeout bounds one run of the program.
+type CommandSettings struct {
+	ChannelSettings
+	Argv    []string
+	Timeout time.Duration
+}
+
+// DefaultCommandTimeout bounds a notification command when its timeout is
+// not set.
+const DefaultCommandTimeout = 5 * time.Minute
+
 type Settings struct {
 	Webhook  WebhookSettings  `json:"webhook"`
 	Browser  ChannelSettings  `json:"browser"`
 	Terminal TerminalSettings `json:"terminal"`
+	// Command is never sent to or taken from the Web UI: only the file sets
+	// it, so a Web client cannot make runs execute programs, and its
+	// arguments, which may hold secrets, stay on the server.
+	Command CommandSettings `json:"-"`
 }
 
 type Loaded struct {
@@ -115,10 +132,17 @@ type rawTerminal struct {
 	MinSeconds     *int  `toml:"min_seconds"`
 }
 
+type rawCommand struct {
+	rawChannel
+	Argv    []string `toml:"argv"`
+	Timeout *string  `toml:"timeout"`
+}
+
 type rawSettings struct {
 	Webhook  rawWebhook  `toml:"webhook"`
 	Browser  rawChannel  `toml:"browser"`
 	Terminal rawTerminal `toml:"terminal"`
+	Command  rawCommand  `toml:"command"`
 }
 
 func Defaults() Settings {
@@ -135,6 +159,13 @@ func Defaults() Settings {
 			Fields: []string{"project", "job_name", "job_status", "exit_code", "diagnosis_name", "command", "started_at", "run_name", "run_status", "run_id", "attempt_id", "link"},
 		},
 		Terminal: TerminalSettings{CommandFailure: true, CommandSuccess: true, MinSeconds: 30},
+		Command: CommandSettings{
+			ChannelSettings: ChannelSettings{
+				RunFailure: true, RunSuccess: true, MaxJobs: 20,
+				Fields: []string{"project", "job_name", "job_status", "exit_code", "diagnosis_name", "command", "started_at", "finished_at", "duration", "run_name", "run_status", "success_count", "failure_count", "total_count", "run_id", "job_id", "attempt_id", "link"},
+			},
+			Timeout: DefaultCommandTimeout,
+		},
 	}
 }
 
@@ -167,6 +198,21 @@ func Parse(data []byte) (Settings, error) {
 	}
 	if raw.Terminal.MinSeconds != nil {
 		settings.Terminal.MinSeconds = *raw.Terminal.MinSeconds
+	}
+	if metadata.IsDefined("command") {
+		// A [command] table without argv would silently run nothing.
+		if len(raw.Command.Argv) == 0 {
+			return Settings{}, errors.New("command argv must name the program to run")
+		}
+		applyChannel(&settings.Command.ChannelSettings, raw.Command.rawChannel)
+		settings.Command.Argv = raw.Command.Argv
+		if raw.Command.Timeout != nil {
+			timeout, err := time.ParseDuration(*raw.Command.Timeout)
+			if err != nil {
+				return Settings{}, fmt.Errorf("command timeout: %w", err)
+			}
+			settings.Command.Timeout = timeout
+		}
 	}
 	if err := validate(settings); err != nil {
 		return Settings{}, err
@@ -253,6 +299,17 @@ func validate(settings Settings) error {
 			return err
 		}
 	}
+	if len(settings.Command.Argv) > 0 {
+		if settings.Command.Argv[0] == "" {
+			return errors.New("command argv must start with the program to run")
+		}
+		if settings.Command.Timeout <= 0 {
+			return errors.New("command timeout must be positive")
+		}
+		if err := validateChannel("command", settings.Command.ChannelSettings); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -304,7 +361,57 @@ func Marshal(settings Settings) ([]byte, error) {
 	output.WriteString("\n[browser]\n")
 	writeChannel(settings.Browser)
 	fmt.Fprintf(&output, "\n[terminal]\ncommand_failure = %t\ncommand_success = %t\nmin_seconds = %d\n", settings.Terminal.CommandFailure, settings.Terminal.CommandSuccess, settings.Terminal.MinSeconds)
+	if len(settings.Command.Argv) == 0 {
+		output.WriteString(commandTemplate)
+		return []byte(output.String()), nil
+	}
+	output.WriteString("\n[command]\nargv = [")
+	for index, arg := range settings.Command.Argv {
+		if index > 0 {
+			output.WriteString(", ")
+		}
+		output.WriteString(tomlString(arg))
+	}
+	fmt.Fprintf(&output, "]\ntimeout = %s\n", tomlString(settings.Command.Timeout.String()))
+	writeChannel(settings.Command.ChannelSettings)
 	return []byte(output.String()), nil
+}
+
+// commandTemplate is the [command] section written when none is set: a
+// commented example, since only someone editing the file may set it.
+const commandTemplate = `
+# A local program the run's coordinator runs when a run ends, on its host,
+# in the directory run was started in. It reads the events as JSON on stdin;
+# ROTARI_EVENT, ROTARI_PROJECT, ROTARI_RUN_ID, ROTARI_RUN_STATUS, and
+# ROTARI_EXIT_CODE are set. Its output goes to notify-command.log in the
+# run's directory. Only editing this file sets it; the Web UI cannot.
+# [command]
+# argv = ["sh", "-c", "echo \"$ROTARI_RUN_ID $ROTARI_RUN_STATUS\" >> ~/rotari-ended.txt"]
+# timeout = "5m"
+# job_failure = false
+# job_success = false
+# run_failure = true
+# run_success = true
+`
+
+// tomlString quotes text as a TOML basic string. strconv.Quote is not
+// enough: TOML has no \a, \v, or \x escapes.
+func tomlString(text string) string {
+	var builder strings.Builder
+	builder.WriteByte('"')
+	for _, r := range text {
+		switch {
+		case r == '"' || r == '\\':
+			builder.WriteByte('\\')
+			builder.WriteRune(r)
+		case r < 0x20 || r == 0x7f:
+			fmt.Fprintf(&builder, "\\u%04X", r)
+		default:
+			builder.WriteRune(r)
+		}
+	}
+	builder.WriteByte('"')
+	return builder.String()
 }
 
 func Template() []byte {

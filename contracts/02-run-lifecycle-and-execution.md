@@ -1619,6 +1619,28 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `TestWebWaitsForAStoppedRemoteHeartbeat` (the heartbeat a run writes, and
   no report within 5 minutes) and, with an injected clock, by runwatch's
   `TestWatcherReportsARemoteRunWhoseHeartbeatStopped`.
+- **NOT-8** A `[command]` section in the `notifications.toml` a run started
+  with makes the run's coordinator run `argv`, without a shell, once for each
+  batch of the run's events that the section's filters select (by default
+  once, when the run ends), on its host and in the directory `run` was
+  started in. The batch is on stdin as the Webhook's generic JSON, and
+  `ROTARI_EVENT`, `ROTARI_PROJECT`, `ROTARI_RUN_ID`, and for a run's end
+  `ROTARI_RUN_STATUS` and `ROTARI_EXIT_CODE` are in its environment. The
+  coordinator waits for it up to `timeout` (default 5 minutes), then kills
+  its process group. Its output and outcome are appended to
+  `notify-command.log` in the run directory; neither its failure nor its
+  time-out changes the run's result. A `[command]` section without a program
+  in `argv`, a non-positive or unparsable `timeout`, or an unknown key is a
+  configuration error. The Web API reports only whether a command is set,
+  never its arguments, and a save through it keeps the file's command
+  whatever the request holds. Implemented in
+  [notification/config.go](../internal/notification/config.go),
+  [notify_command.go](../cmd/rotari/notify_command.go), and
+  [webui.go](../internal/webui/webui.go); covered by
+  `TestNotificationCommandRunsWhenARunEnds` in
+  [conformance/02-lifecycle/notify_command_test.go](../conformance/02-lifecycle/notify_command_test.go)
+  and `TestWebNeitherRevealsNorSetsTheNotificationCommand` in
+  [conformance/05-web/notify_command_config_test.go](../conformance/05-web/notify_command_config_test.go).
 - **NOT-7** A running run whose lock names another host or PID namespace,
   and whose heartbeat's own time is at least 6 minutes (NOT-6's 5, plus a
   minute for clock skew) before the reader's clock, is marked where its
