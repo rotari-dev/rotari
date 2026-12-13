@@ -144,7 +144,7 @@ func TestCLIFlagPairAddObservability(t *testing.T) {
 		"depends-on": "depends_on", "depends-on-finished": "depends_on_finished", "timeout": "timeout", "retry": "retry",
 		"depends-on-task": "depends_on_task", "depends-on-task-finished": "depends_on_task_finished",
 		"retry-delay": "retry_delay", "retry-backoff": "retry_backoff", "retry-max-delay": "retry_max_delay",
-		"retry-on": "retry_on", "no-retry-on": "no_retry_on", "tag": "tags",
+		"retry-on": "retry_on", "no-retry-on": "no_retry_on", "tag": "tags", "gpus": "gpus",
 	}
 	for _, command := range readPairSchema(t, f.E) {
 		if command.Name != "add" {
@@ -267,7 +267,7 @@ func pairChangeDefinition(t *testing.T, f pairMutationFixture, options ...string
 
 func TestCLIFlagPairChangeObservability(t *testing.T) {
 	f := newPairMutationFixture(t)
-	fields := map[string]string{"timeout": "timeout", "retry": "retry", "env": "environment", "executor-option": "executor_options", "working-directory": "working_directory", "depends-on": "depends_on", "depends-on-finished": "depends_on_finished", "artifact": "artifacts", "status": "marked_status", "set-job-name": "name", "executor": "executor", "tag": "tags"}
+	fields := map[string]string{"timeout": "timeout", "retry": "retry", "env": "environment", "executor-option": "executor_options", "working-directory": "working_directory", "depends-on": "depends_on", "depends-on-finished": "depends_on_finished", "artifact": "artifacts", "status": "marked_status", "set-job-name": "name", "executor": "executor", "tag": "tags", "gpus": "gpus"}
 	base := pairChangeDefinition(t, f, "--quiet", "--timeout", "1m")
 	for flag, field := range fields {
 		t.Run(flag+"+quiet", func(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -183,6 +184,23 @@ func TestPrepareJobEnvironmentsForSSHPropagatesCallerAndHonorsJobOverrides(t *te
 	} {
 		if values[name] != want {
 			t.Errorf("environment[%q] = %q, want %q", name, values[name], want)
+		}
+	}
+}
+
+func TestPrepareJobEnvironmentsSetsGPUCountOverInheritedValues(t *testing.T) {
+	gpus := 2
+	jobs := []model.JobSpec{{ID: "with-gpus", GPUs: &gpus}, {ID: "without", Environment: []string{"ROTARI_GPUS=5"}}}
+	PrepareJobEnvironments(jobs, EnvironmentConfig{
+		Names:     EnvironmentNames{GPUs: "ROTARI_GPUS"},
+		Inherited: map[string]string{"ROTARI_GPUS": "8"},
+		JobDir:    func(string, model.JobSpec) (string, error) { return "/runs/job", nil },
+	})
+	for index, want := range []string{"ROTARI_GPUS=2", "ROTARI_GPUS="} {
+		if !slices.Contains(jobs[index].Environment, want) || slices.ContainsFunc(jobs[index].Environment, func(entry string) bool {
+			return strings.HasPrefix(entry, "ROTARI_GPUS=") && entry != want
+		}) {
+			t.Errorf("job %s environment = %#v, want only %s", jobs[index].ID, jobs[index].Environment, want)
 		}
 	}
 }

@@ -721,6 +721,13 @@
           "value_name": "KEY"
         },
         {
+          "name": "gpus",
+          "value_name": "N"
+        },
+        {
+          "name": "clear-gpus"
+        },
+        {
           "name": "timeout",
           "value_name": "DURATION"
         },
@@ -1603,6 +1610,10 @@
         {
           "name": "tag",
           "value_name": "KEY=VALUE"
+        },
+        {
+          "name": "gpus",
+          "value_name": "N"
         },
         {
           "name": "depends-on",

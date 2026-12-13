@@ -108,8 +108,13 @@ func (ssh SSH) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 	if err == nil {
 		// The remote wrapper cannot write the local run directory, so the job
 		// is recorded as running on its target host once ssh has started, as
-		// the local wrapper records it once it starts.
-		err = state.WriteJSON(filepath.Join(jobDir, "status.json"), WrapperStatus{Phase: "running", Hosts: []string{host}, StartedAt: metadata.SubmittedAt})
+		// the local wrapper records it once it starts. The SSH wrapper does
+		// not detect GPUs, so only add --gpus gives a count.
+		running := WrapperStatus{Phase: "running", Hosts: []string{host}, StartedAt: metadata.SubmittedAt}
+		if job.GPUs != nil {
+			running.GPUs, running.GPUsSource = model.CloneGPUs(job.GPUs), GPUsFromOption
+		}
+		err = state.WriteJSON(filepath.Join(jobDir, "status.json"), running)
 	}
 	if err != nil {
 		_ = cmd.Process.Kill()

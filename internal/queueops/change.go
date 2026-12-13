@@ -43,6 +43,9 @@ type Mutation struct {
 	// Tags sets or replaces each of its keys; ClearTags removes keys.
 	Tags      map[string]string
 	ClearTags []string
+	// GPUs replaces the GPU count when set; ClearGPUs removes it.
+	GPUs      *int
+	ClearGPUs bool
 	// Timeout replaces Timeout when non-empty.
 	Timeout      string
 	ClearTimeout bool
@@ -103,6 +106,12 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 		if _, ok := mutation.Tags[key]; ok {
 			return "", fmt.Errorf("setting and clearing tag %q cannot be combined", key)
 		}
+	}
+	if err := model.ValidateGPUs(mutation.GPUs); err != nil {
+		return "", err
+	}
+	if mutation.GPUs != nil && mutation.ClearGPUs {
+		return "", errors.New("a GPU count and clearing the GPU count cannot be combined")
 	}
 	paths, err := state.ResolveProjectPaths(baseDir, projectName)
 	if err != nil {
@@ -294,6 +303,9 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 		}
 		maps.Copy(tags, mutation.Tags)
 		changed.Tags = model.CloneTags(tags)
+	}
+	if mutation.GPUs != nil || mutation.ClearGPUs {
+		changed.GPUs = model.CloneGPUs(mutation.GPUs)
 	}
 	if mutation.Timeout != "" || mutation.ClearTimeout {
 		changed.Timeout = mutation.Timeout

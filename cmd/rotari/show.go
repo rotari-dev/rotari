@@ -1421,6 +1421,9 @@ func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int
 		if len(job.Tags) > 0 {
 			fmt.Printf("%s %s\n", cyan("Tags:"), strings.Join(model.FormatTags(job.Tags), ", "))
 		}
+		if job.GPUs != nil {
+			fmt.Printf("%s %d\n", cyan("GPUs:"), *job.GPUs)
+		}
 		if job.ArrayTaskID != nil {
 			fmt.Printf("%s %d (range %d-%d)\n", cyan("Array task:"), *job.ArrayTaskID, job.ArrayFirst, job.ArrayLast)
 		}
@@ -1775,6 +1778,11 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 			hosts = "-"
 		}
 		fmt.Fprintf(writer, "%s %s\n", cyan("Hosts:"), hosts)
+	}
+	// The attempt's own record names its GPU count; before the wrapper
+	// records one, a job given --gpus has that count.
+	if gpus, source := attemptGPUs(resolved.Attempt, jobSpec); gpus != nil {
+		fmt.Fprintf(writer, "%s %s\n", cyan("GPUs:"), gpusCell(gpus, source))
 	}
 	if status, ok := jobAttemptStatusText(resolved); ok {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Status:"), status)
@@ -2299,6 +2307,11 @@ func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, late
 	if labeled {
 		table.columns = append(table.columns, tableColumn{header: "LABEL"})
 	}
+	// Likewise, the GPU column appears once an attempt has recorded a count.
+	withGPUs := slices.ContainsFunc(attempts, func(attempt jobstatus.AttemptFacts) bool { return attempt.GPUs != nil })
+	if withGPUs {
+		table.columns = append(table.columns, tableColumn{header: "GPUS"})
+	}
 	for _, attempt := range attempts {
 		label := attempt.ID
 		marks := make([]string, 0, 2)
@@ -2330,6 +2343,9 @@ func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, late
 		if labeled {
 			row = append(row, labelCell(attempt.Label, attempt.LabelErr, true))
 		}
+		if withGPUs {
+			row = append(row, gpusCell(attempt.GPUs, attempt.GPUsSource))
+		}
 		table.rows = append(table.rows, row)
 	}
 	var buffer strings.Builder
@@ -2339,6 +2355,31 @@ func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, late
 			fmt.Fprint(writer, "  "+line)
 		}
 	}
+}
+
+// attemptGPUs is the GPU count an attempt recorded and its source, or,
+// when it recorded none, the job's --gpus count, which the wrapper records
+// as executor.GPUsFromOption.
+func attemptGPUs(attempt jobstatus.Attempt, job model.JobSpec) (*int, string) {
+	if attempt.HasWrapper && attempt.Wrapper.GPUs != nil {
+		return attempt.Wrapper.GPUs, attempt.Wrapper.GPUsSource
+	}
+	if job.GPUs != nil {
+		return job.GPUs, executor.GPUsFromOption
+	}
+	return nil, ""
+}
+
+// gpusCell is a GPU count with its source, such as "2 (slurm)", or "-" for
+// an unknown count.
+func gpusCell(gpus *int, source string) string {
+	if gpus == nil {
+		return "-"
+	}
+	if source == "" {
+		return strconv.Itoa(*gpus)
+	}
+	return fmt.Sprintf("%d (%s)", *gpus, source)
 }
 
 // tagsCell is a job's tags in a table cell: sorted KEY=VALUE entries, or

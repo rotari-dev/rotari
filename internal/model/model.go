@@ -100,7 +100,11 @@ type QueuedCommand struct {
 	Name      string            `json:"name,omitempty"`
 	Stage     string            `json:"stage,omitempty"`
 	Tags      map[string]string `json:"tags,omitempty"`
-	DependsOn []string          `json:"depends_on,omitempty"`
+	// GPUs is the add --gpus count of GPUs each job uses, nil when not
+	// given. The run passes it as ROTARI_GPUS and each attempt records it;
+	// it is not part of the job's fingerprint.
+	GPUs      *int     `json:"gpus,omitempty"`
+	DependsOn []string `json:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that must finish, whatever their
 	// result, before the job starts (Slurm's afterany).
 	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
@@ -608,7 +612,9 @@ type JobSpec struct {
 	Name             string            `json:"name,omitempty"`
 	Stage            string            `json:"stage,omitempty"`
 	Tags             map[string]string `json:"tags,omitempty"`
-	DependsOn        []string          `json:"depends_on,omitempty"`
+	// GPUs is the command's add --gpus count, nil when not given.
+	GPUs      *int     `json:"gpus,omitempty"`
+	DependsOn []string `json:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that must finish, whatever their
 	// result, before the job starts.
 	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
@@ -946,7 +952,7 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 	job := JobSpec{
 		ID: id, Command: queued.Command, WorkingDirectory: queued.WorkingDirectory, Name: name,
 		Executor: queued.Executor, ExecutorOptions: queued.ExecutorOptions, Environment: queued.Environment, Stage: queued.Stage, DependsOn: queued.DependsOn,
-		Tags:              queued.Tags,
+		Tags: queued.Tags, GPUs: queued.GPUs,
 		DependsOnFinished: queued.DependsOnFinished, DependsOnTask: queued.DependsOnTask, DependsOnTaskFinished: queued.DependsOnTaskFinished,
 		Timeout: queued.Timeout, Retry: queued.Retry,
 		RetryDelay: queued.RetryDelay, RetryBackoff: queued.RetryBackoff, RetryMaxDelay: queued.RetryMaxDelay,

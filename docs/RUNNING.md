@@ -359,6 +359,50 @@ repeated, selects the jobs that have every given tag. Every command that takes
 `--filter-command` takes it, such as `show`, `run`, `retry`, `copy`,
 `change`, `remove`, and `cancel`.
 
+## GPU counts
+
+Each attempt records how many GPUs it had, and where that count came from, as
+`gpus` and `gpus_source` in its `status.json`. Without `add --gpus`, the job's
+wrapper detects the count from the job's environment, taking the first of:
+
+| `gpus_source` | Count |
+| --- | --- |
+| `slurm` | `SLURM_GPUS_ON_NODE` × `SLURM_JOB_NUM_NODES`; 0 in a Slurm job that has neither it nor `CUDA_VISIBLE_DEVICES` |
+| `pbs_gpufile` | the lines of Torque's `PBS_GPUFILE`, one per GPU on every node; 0 when the file is missing |
+| `cuda_visible_devices` | the entries of `CUDA_VISIBLE_DEVICES`, as OpenPBS's cgroups hook, LSF, or a local setup gives it; 0 when it is empty, `NoDevFiles`, or `-1` |
+
+Otherwise the count is unknown, and the attempt records none. That is the
+case on OpenPBS without its cgroups hook, on SGE, for a local job without
+`CUDA_VISIBLE_DEVICES`, and when `CUDA_VISIBLE_DEVICES` would be the source
+but the job runs on more than one host, since it lists one node's GPUs only.
+The count is never guessed from executor options such as `--gres=gpu:2`.
+
+`add --gpus N`, from 0 to 100000, gives the count instead, and the attempt
+records it as `option`:
+
+```sh
+rotari add -p sweep -e pbs --executor-option="-l select=1:ngpus=2" --gpus 2 python train.py
+rotari change -p sweep --job-name train --gpus 4      # replace the count
+rotari change -p sweep --job-name train --clear-gpus  # detect it again
+```
+
+rotari does not reserve or assign GPUs: still ask the scheduler for them. The
+job sees the count as `ROTARI_GPUS`, which is empty for a job without
+`--gpus`; a `ROTARI_GPUS` that `rotari run` itself inherits, as in a nested
+run, does not reach the job. Like tags, the count is not part of a job's
+definition, so changing it does not make a job count as changed for
+`--filter-changed`; `copy` and
+[workflow manifests](WORKFLOW_MANIFESTS.md#gpu-counts) keep it. The
+[SSH executor](EXECUTORS.md#ssh-executor) does not detect GPUs; give its jobs
+`--gpus` to record a count.
+
+`show JOB` prints a queued job's count as `GPUs: 2`, and an attempt's as
+`GPUs: 2 (slurm)`; a job given `--gpus` whose attempt has not recorded a count
+yet shows that count as `option`. The attempts table gains a GPUS column once
+an attempt has recorded a count. `show --json` and `/api/run` give the job's
+`gpus` and each attempt's `gpus` and `gpus_source`, and the Web UI's run page
+has a GPUs column.
+
 ## Automatic retries
 
 `run --retry N` retries failed jobs in the same run, up to N additional

@@ -172,6 +172,8 @@ func equalMatrixValues(left, right []MatrixValue) bool {
 	return true
 }
 
+// equalMatrixCommandBase reports whether two matrix members share what the
+// group defines. Tags and GPU counts may differ between members.
 func equalMatrixCommandBase(left, right QueuedCommand) bool {
 	return equalStrings(left.Command, right.Command) && left.WorkingDirectory == right.WorkingDirectory &&
 		left.Executor == right.Executor && equalStrings(left.ExecutorOptions, right.ExecutorOptions) &&

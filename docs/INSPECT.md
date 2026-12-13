@@ -419,9 +419,11 @@ Attempts:
 So a retry that moved a task off a bad node leaves that node in view. An
 attempt that never started has `-` for its hosts; so has the start of an
 attempt recorded before rotari kept the start in a finished attempt's
-status file. `show --json` gives the same rows as `attempts` (with
-`attempt_number`, `hosts`, `started_at`, and `finished_at`), and `/api/run`
-gives them newest first.
+status file. Once an attempt has recorded its [GPU count](RUNNING.md#gpu-counts),
+the table gains a GPUS column, such as `2 (slurm)`, and `GPUs:` gives the
+shown attempt's count. `show --json` gives the same rows as `attempts` (with
+`attempt_number`, `hosts`, `gpus`, `gpus_source`, `started_at`, and
+`finished_at`), and `/api/run` gives them newest first.
 
 ### JSON and reports
 

@@ -23,7 +23,7 @@ func EquivalentCommand(left, right model.QueuedCommand) bool {
 		reflect.DeepEqual(left.Artifacts, right.Artifacts) &&
 		left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
 		reflect.DeepEqual(left.Environment, right.Environment) &&
-		left.Name == right.Name && left.Stage == right.Stage && maps.Equal(left.Tags, right.Tags) &&
+		left.Name == right.Name && left.Stage == right.Stage && maps.Equal(left.Tags, right.Tags) && model.EqualGPUs(left.GPUs, right.GPUs) &&
 		reflect.DeepEqual(left.DependsOn, right.DependsOn) &&
 		sameNames(left.DependsOnFinished, right.DependsOnFinished) &&
 		sameNames(left.DependsOnTask, right.DependsOnTask) && sameNames(left.DependsOnTaskFinished, right.DependsOnTaskFinished) && left.Timeout == right.Timeout && reflect.DeepEqual(left.Retry, right.Retry) &&
@@ -85,6 +85,10 @@ func fromQueue(queue model.Queue, results map[string]model.JobResult) (Manifest,
 			job.Matrix = append(job.Matrix, dimension.Name+"="+strings.Join(dimension.Values, ","))
 		}
 		job.MatrixExclude = matrixExclusionsToManifest(command.Matrix.Exclusions)
+		job.MatrixGPUs = matrixGPUs(queue.Commands, groupID)
+		if job.MatrixGPUs != nil {
+			job.GPUs = nil
+		}
 		for _, member := range queue.Commands {
 			if member.Matrix == nil || member.Matrix.GroupID != groupID {
 				continue
@@ -102,6 +106,36 @@ func fromQueue(queue model.Queue, results map[string]model.JobResult) (Manifest,
 		manifest.Jobs = append(manifest.Jobs, job)
 	}
 	return manifest, nil
+}
+
+// matrixGPUs returns the GPU count of each member of a matrix group that
+// has one, or nil when all members share one count or none: a manifest
+// cannot write "no count" for a member, so a group whose members differ
+// leaves out the base count and lists every count by member.
+func matrixGPUs(commands []model.QueuedCommand, groupID string) map[string]int {
+	var first *model.QueuedCommand
+	differ := false
+	for index := range commands {
+		member := &commands[index]
+		if member.Matrix == nil || member.Matrix.GroupID != groupID {
+			continue
+		}
+		if first == nil {
+			first = member
+		} else if !model.EqualGPUs(first.GPUs, member.GPUs) {
+			differ = true
+		}
+	}
+	if !differ {
+		return nil
+	}
+	counts := make(map[string]int)
+	for _, member := range commands {
+		if member.Matrix != nil && member.Matrix.GroupID == groupID && member.GPUs != nil {
+			counts[matrixTagKey(member.Matrix.Values)] = *member.GPUs
+		}
+	}
+	return counts
 }
 
 func matrixExclusionsToManifest(exclusions []model.MatrixExclusion) []map[string]string {
@@ -126,7 +160,7 @@ func exportJob(command model.QueuedCommand, matrixBase bool) Job {
 		environment = command.Matrix.BaseEnvironment
 	}
 	return Job{
-		Name: name, Command: append([]string(nil), command.Command...), Stage: command.Stage, Tags: model.CloneTags(command.Tags),
+		Name: name, Command: append([]string(nil), command.Command...), Stage: command.Stage, Tags: model.CloneTags(command.Tags), GPUs: model.CloneGPUs(command.GPUs),
 		DependsOn: append([]string(nil), command.DependsOn...), DependsOnFinished: append([]string(nil), command.DependsOnFinished...),
 		DependsOnTask: append([]string(nil), command.DependsOnTask...), DependsOnTaskFinished: append([]string(nil), command.DependsOnTaskFinished...),
 		Timeout: command.Timeout, Retry: cloneRetry(command.Retry),

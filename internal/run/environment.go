@@ -15,6 +15,10 @@ type EnvironmentNames struct {
 	// WatchedDirs is the variable the job wrapper reads its watched
 	// directories from, one per line.
 	WatchedDirs string
+	// GPUs is the variable that gives the job's add --gpus count, which the
+	// job wrapper records; it is set empty for a job without one, so a
+	// count the run inherits does not pass to its jobs.
+	GPUs string
 }
 
 type EnvironmentConfig struct {
@@ -83,6 +87,9 @@ func PrepareJobEnvironments(jobs []model.JobSpec, config EnvironmentConfig) {
 		}
 		if len(config.WatchDirs) > 0 && config.Names.WatchedDirs != "" {
 			environment = append(environment, config.Names.WatchedDirs+"="+strings.Join(config.WatchDirs, "\n"))
+		}
+		if config.Names.GPUs != "" {
+			environment = append(environment, config.Names.GPUs+"="+model.FormatGPUs(job.GPUs))
 		}
 		for name, value := range config.Inherited {
 			if _, exists := EnvironmentEntry(environment, name); !exists {

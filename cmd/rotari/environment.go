@@ -140,6 +140,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envJobDir, Job: true, Array: true, Description: "Current job directory."},
 		{Name: model.EnvLabelFile, Job: true, Array: true, Description: "File the job may write one line to; rotari shows it as the attempt's label."},
 		{Name: executor.WatchedDirsVariable, Job: true, Array: true, Description: "Directories, one per line, in which the job's wrapper lists the files the attempt changed (run --watch-dir); set only when the run watches some."},
+		{Name: executor.GPUsVariable, Job: true, Array: true, Description: "The job's add --gpus count, which each attempt records as its GPU count; empty when the job has none, and the wrapper then detects the count."},
 		{Name: envCWD, Job: true, Array: true, Description: "Working directory from which the run started."},
 		{Name: envArrayTaskID, Array: true, Description: "Current array task number."},
 		{Name: envArrayFirst, Array: true, Description: "First array task number."},

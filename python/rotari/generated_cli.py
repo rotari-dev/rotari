@@ -1151,6 +1151,17 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "replace the job's GPU count (see add --gpus)",
+                    "name": "gpus",
+                    "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "remove the job's GPU count",
+                    "name": "clear-gpus",
+                },
+                {
+                    "command_line_only": True,
                     "description": "replace the job timeout, such as 90m or 2h",
                     "name": "timeout",
                     "value_name": "DURATION",
@@ -2583,6 +2594,16 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "tag",
                     "repeated": True,
                     "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "the number of GPUs each job uses, 0 to "
+                    "100000; the job sees it as ROTARI_GPUS and "
+                    "each attempt records it, which show prints; "
+                    "not part of the job's definition, so "
+                    "--filter-changed ignores it",
+                    "name": "gpus",
+                    "value_name": "N",
                 },
                 {
                     "description": "name of a prerequisite job or stage; may be "
@@ -4823,6 +4844,15 @@ CLI_SCHEMA: dict[str, Any] = {
             "--watch-dir); set only when the run watches some.",
             "job": True,
             "name": "ROTARI_WATCHED_DIRS",
+        },
+        {
+            "array": True,
+            "cli_default": False,
+            "description": "The job's add --gpus count, which each attempt "
+            "records as its GPU count; empty when the job has "
+            "none, and the wrapper then detects the count.",
+            "job": True,
+            "name": "ROTARI_GPUS",
         },
         {
             "array": True,

@@ -30,7 +30,7 @@ func projectRunner() projectrun.Runner {
 			JobName: envJobName, ArrayTaskID: envArrayTaskID, ArrayFirst: envArrayFirst, ArrayLast: envArrayLast,
 			ArraySize: envArraySize, RunName: envRunName, LocalConcurrency: envRunLocalConc,
 			BatchConcurrency: envRunBatchConc, Retry: envRunRetry, ExecutorOptions: envExecutorOpts,
-			WatchedDirs: executor.WatchedDirsVariable,
+			WatchedDirs: executor.WatchedDirsVariable, GPUs: executor.GPUsVariable,
 		},
 		AttemptIDName:       envAttemptID,
 		PropagatedVariables: propagatedEnvironmentVariables,

@@ -141,6 +141,27 @@ matrix_tags:
 This keeps `SEED=1` tagged `idea=I-14`. Queue and run exports write
 `matrix_tags` only when members have different tags; the matrix stays intact.
 
+## GPU counts
+
+`gpus` is the job's [GPU count](RUNNING.md#gpu-counts), like
+`rotari add --gpus`, from 0 to 100000; for example, `gpus: 2`. It does not
+affect whether a job counts as changed.
+
+On a matrix job, `gpus` applies to every member unless `matrix_gpus` gives
+that member its own count, keyed like `matrix_tags`:
+
+```yaml
+matrix: ["SEED=1,2,3"]
+matrix_gpus:
+  "SEED=1": 1
+  "SEED=2": 2
+```
+
+Here `SEED=3` has no count. A manifest cannot give one member no count while
+`gpus` is set, so when members' counts differ, queue and run exports leave
+out `gpus` and list every member that has a count in `matrix_gpus`; the
+matrix stays intact.
+
 ## Import preview and exports
 
 Run `rotari import --dry-run FILE` to validate a manifest and preview `execute`,

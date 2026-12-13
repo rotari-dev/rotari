@@ -265,3 +265,8 @@ The job's output and result are written to the local run directory, so the
 remote host does not need to share it. While `ssh` runs, `rotari show` and the
 Web UI list the job as `running (recorded)` on its destination; this includes
 the time `ssh` spends connecting.
+
+The script that runs an SSH job does not detect the job's
+[GPU count](RUNNING.md#gpu-counts), even when the job sets
+`CUDA_VISIBLE_DEVICES`; give the job `add --gpus N` for its attempts to
+record one.

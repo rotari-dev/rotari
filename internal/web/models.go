@@ -63,6 +63,8 @@ type Job struct {
 	ResubmitExecutorOptions []string `json:"resubmit_executor_options,omitempty"`
 	// Tags are the job's add --tag values.
 	Tags map[string]string `json:"tags,omitempty"`
+	// GPUs is the job's add --gpus count.
+	GPUs *int `json:"gpus,omitempty"`
 	// Label is the label of the attempt the job shows (the one that
 	// produced a carried result), and LabelError why its file cannot be
 	// read.
@@ -115,12 +117,16 @@ type Attempt struct {
 	Result          *model.JobResult `json:"result,omitempty"`
 	ExecutionStatus string           `json:"execution_status"`
 	// Hosts are the hosts this attempt ran on, from its own status file.
-	Hosts          []string `json:"hosts,omitempty"`
-	StartedAt      string   `json:"started_at,omitempty"`
-	SubmittedAt    string   `json:"submitted_at,omitempty"`
-	FinishedAt     string   `json:"finished_at,omitempty"`
-	Elapsed        string   `json:"elapsed,omitempty"`
-	SchedulerState string   `json:"scheduler_state,omitempty"`
+	Hosts []string `json:"hosts,omitempty"`
+	// GPUs is the GPU count this attempt recorded, and GPUsSource where it
+	// came from (jobstatus.AttemptFacts).
+	GPUs           *int   `json:"gpus,omitempty"`
+	GPUsSource     string `json:"gpus_source,omitempty"`
+	StartedAt      string `json:"started_at,omitempty"`
+	SubmittedAt    string `json:"submitted_at,omitempty"`
+	FinishedAt     string `json:"finished_at,omitempty"`
+	Elapsed        string `json:"elapsed,omitempty"`
+	SchedulerState string `json:"scheduler_state,omitempty"`
 	// Label is the attempt's own label, and LabelError why its file
 	// cannot be read.
 	Label      string `json:"label,omitempty"`

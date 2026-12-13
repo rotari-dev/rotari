@@ -367,7 +367,8 @@ func TestSSHWrapperScriptChangesWorkingDirectory(t *testing.T) {
 }
 
 // A submitted SSH job records a running phase on its target host, as the
-// local wrapper does, and keeps its start time once it finishes.
+// local wrapper does, with its add --gpus count, which the SSH wrapper does
+// not detect, and keeps both once it finishes.
 func TestSSHExecutorRecordsRunningPhaseAtSubmission(t *testing.T) {
 	requireLinuxRemote(t)
 	binDir := t.TempDir()
@@ -382,7 +383,8 @@ exec sh -s
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 
 	runDir := filepath.Join(t.TempDir(), "runs", "run-1")
-	job := model.JobSpec{ID: "job-1", AttemptID: "att-1", LogMode: model.LogModeSeparate, Command: []string{"true"}}
+	gpus := 2
+	job := model.JobSpec{ID: "job-1", AttemptID: "att-1", LogMode: model.LogModeSeparate, Command: []string{"true"}, GPUs: &gpus}
 	ssh := SSH{Store: testStore()}
 	handle, err := ssh.Submit(runDir, job, []string{"builder@example.test"})
 	if err != nil {
@@ -390,8 +392,9 @@ exec sh -s
 	}
 	statusPath := filepath.Join(runDir, "job-1", "attempts", "att-1", "status.json")
 	running, ok := LoadWrapperStatus(testStore(), statusPath)
-	if !ok || running.Phase != "running" || running.StartedAt == "" || len(running.Hosts) != 1 || running.Hosts[0] != "builder@example.test" {
-		t.Errorf("status after submission = %#v, %v, want running on builder@example.test with a start time", running, ok)
+	if !ok || running.Phase != "running" || running.StartedAt == "" || len(running.Hosts) != 1 || running.Hosts[0] != "builder@example.test" ||
+		running.GPUs == nil || *running.GPUs != 2 || running.GPUsSource != GPUsFromOption {
+		t.Errorf("status after submission = %#v, %v, want running on builder@example.test with a start time and 2 GPUs from the option", running, ok)
 	}
 	if err := os.WriteFile(release, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -400,8 +403,9 @@ exec sh -s
 		t.Fatalf("result = %#v", result)
 	}
 	finished, ok := LoadWrapperStatus(testStore(), statusPath)
-	if !ok || finished.Phase != "finished" || finished.StartedAt != running.StartedAt || finished.FinishedAt == "" {
-		t.Fatalf("status after Wait = %#v, want finished with start time %q", finished, running.StartedAt)
+	if !ok || finished.Phase != "finished" || finished.StartedAt != running.StartedAt || finished.FinishedAt == "" ||
+		finished.GPUs == nil || *finished.GPUs != 2 || finished.GPUsSource != GPUsFromOption {
+		t.Fatalf("status after Wait = %#v, want finished with start time %q and 2 GPUs from the option", finished, running.StartedAt)
 	}
 }
 

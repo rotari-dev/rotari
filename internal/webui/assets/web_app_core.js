@@ -1960,6 +1960,7 @@ const runJobColumns = [
   { key: "options", label: "Executor options", show: "auto" },
   { key: "stage", label: "Stage", show: "auto" },
   { key: "tags", label: "Tags", show: "auto" },
+  { key: "gpus", label: "GPUs", show: "auto" },
   { key: "depends", label: "Dependencies", show: "auto" },
   { key: "working_directory", label: "Working directory", show: "auto" },
   { key: "started", label: "Started", show: "shown" },
@@ -2404,6 +2405,7 @@ function runJobCells(q, run, runID, j) {
     ),
     stage: plain(j.stage, "stage name"),
     tags: plain(formatTags(j.tags), "tags"),
+    gpus: plain(attemptGPUs(j)),
     depends: plain(formatDependencies(j)),
     working_directory: plain(j.working_directory, "working directory"),
     started: runTimeCell(j.submitted_at, run),
@@ -2414,6 +2416,18 @@ function runJobCells(q, run, runID, j) {
       html: esc(j.elapsed || "-"),
     },
   };
+}
+// attemptGPUs is the GPU count the shown attempt recorded, with its source,
+// such as "2 (slurm)"; before the attempt records one, a job given --gpus
+// has that count, as rotari show prints it.
+function attemptGPUs(j) {
+  const attempt = (j.attempts || []).find((a) => a.id === j.attempt_id);
+  if (attempt && attempt.gpus != null)
+    return (
+      attempt.gpus +
+      (attempt.gpus_source ? " (" + attempt.gpus_source + ")" : "")
+    );
+  return j.gpus != null ? j.gpus + " (option)" : "";
 }
 // runJobActions is a job row's actions cell, last in the row: the log, the
 // artifacts of a finished job and, where launching is available, a launch

@@ -61,6 +61,9 @@ func ValidateJobs(queue model.Queue) error {
 		if err := model.ValidateTags(command.Tags); err != nil {
 			return fmt.Errorf("job %q: %w", command.ID, err)
 		}
+		if err := model.ValidateGPUs(command.GPUs); err != nil {
+			return fmt.Errorf("job %q: %w", command.ID, err)
+		}
 		if command.LogMode != "" && command.LogMode != model.LogModeMerge && command.LogMode != model.LogModeSeparate {
 			return fmt.Errorf("job %q has invalid log mode %q", command.ID, command.LogMode)
 		}

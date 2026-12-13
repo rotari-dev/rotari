@@ -373,6 +373,7 @@ func SpecChanges(from, to model.JobSpec) []Change {
 	scalar("working_directory", from.WorkingDirectory, to.WorkingDirectory)
 	scalar("stage", from.Stage, to.Stage)
 	list("tag", model.FormatTags(from.Tags), model.FormatTags(to.Tags))
+	scalar("gpus", model.FormatGPUs(from.GPUs), model.FormatGPUs(to.GPUs))
 	list("depends_on", from.DependsOn, to.DependsOn)
 	list("depends_on_finished", from.DependsOnFinished, to.DependsOnFinished)
 	list("depends_on_task", from.DependsOnTask, to.DependsOnTask)
