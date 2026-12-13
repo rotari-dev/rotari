@@ -199,6 +199,10 @@
           "value_name": "RE"
         },
         {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "filter-stage",
           "value_name": "NAME"
         },
@@ -298,6 +302,10 @@
           "value_name": "RE"
         },
         {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "filter-stage",
           "value_name": "NAME"
         },
@@ -388,6 +396,10 @@
           "value_name": "RE"
         },
         {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "filter-stage",
           "value_name": "NAME"
         },
@@ -476,6 +488,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",
@@ -697,6 +713,14 @@
           "name": "clear-artifacts"
         },
         {
+          "name": "tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
+          "name": "clear-tag",
+          "value_name": "KEY"
+        },
+        {
           "name": "timeout",
           "value_name": "DURATION"
         },
@@ -759,6 +783,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",
@@ -905,6 +933,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",
@@ -1221,6 +1253,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",
@@ -1565,6 +1601,10 @@
           "value_name": "NAME"
         },
         {
+          "name": "tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "depends-on",
           "value_name": "NAME"
         },
@@ -1768,6 +1808,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",
@@ -2084,6 +2128,10 @@
           "value_name": "RE"
         },
         {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "filter-stage",
           "value_name": "NAME"
         },
@@ -2396,6 +2444,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",

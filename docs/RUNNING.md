@@ -334,6 +334,31 @@ scheduler.
 Select one stage or matrix with `show --stage NAME` or `show --matrix NAME`.
 The same selectors work with `change`, `remove`, `copy`, `run`, and `retry`.
 
+## Tags
+
+A tag is a `KEY=VALUE` note on a job, such as the idea an experiment tests:
+
+```sh
+rotari add -p sweep --tag idea=I-14 --tag owner=kamo python train.py
+rotari change -p sweep --job-name train --tag idea=I-15   # set or replace one key
+rotari change -p sweep --job-name train --clear-tag owner # remove one key
+rotari show -p sweep --filter-tag idea=I-15
+```
+
+A key is up to 64 ASCII letters, digits, `_`, `-`, or `.`; a value is trimmed
+and must then be 1 to 200 characters, without control characters. Giving a key twice,
+or setting and clearing the same key in one `change`, is refused. Tags are
+not part of a job's definition or fingerprint: changing them does not make a
+job count as changed for `--filter-changed`. `copy` and
+[workflow manifests](WORKFLOW_MANIFESTS.md#tags) keep them.
+
+`show JOB` prints them as `Tags:`, `show --wide` adds a TAGS column,
+`show --json` and the Web UI's job tables give them, and notifications can
+include them as the `tags` field. `--filter-tag KEY=VALUE`, which may be
+repeated, selects the jobs that have every given tag. Every command that takes
+`--filter-command` takes it, such as `show`, `run`, `retry`, `copy`,
+`change`, `remove`, and `cancel`.
+
 ## Automatic retries
 
 `run --retry N` retries failed jobs in the same run, up to N additional

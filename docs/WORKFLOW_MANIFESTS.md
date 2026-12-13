@@ -118,6 +118,29 @@ Each attempt records these as artifact candidates, expanding `$SEED`-style job
 variables, `$ROTARI_ARRAY_TASK_ID`, and `$ROTARI_JOB_DIR`. Artifact declarations
 do not affect whether a job counts as changed when matching runs.
 
+## Tags
+
+`tags` maps keys to values, like `rotari add --tag`; for example,
+`tags: {idea: I-14, seed: "3"}`. Keys and values follow the
+[tag rules](RUNNING.md#tags); an invalid tag is refused on import. Exports
+keep them, and they do not affect whether a job counts as changed.
+
+On a matrix job, `tags` applies to every member unless `matrix_tags`
+overrides that member. Each key names a full combination in dimension
+order. Its value replaces the entire tag mapping; `{}` clears all tags.
+For example:
+
+```yaml
+matrix: ["SEED=1,2,3", "MODEL=small"]
+tags: {idea: I-14}
+matrix_tags:
+  "SEED=2,MODEL=small": {idea: I-15}
+  "SEED=3,MODEL=small": {}
+```
+
+This keeps `SEED=1` tagged `idea=I-14`. Queue and run exports write
+`matrix_tags` only when members have different tags; the matrix stays intact.
+
 ## Import preview and exports
 
 Run `rotari import --dry-run FILE` to validate a manifest and preview `execute`,

@@ -17,7 +17,7 @@ func (event Event) Recordable() Event {
 	if event.Job != nil {
 		job := *event.Job
 		event.Job = &model.JobSpec{ID: job.ID, AttemptID: job.AttemptID, Command: job.Command, WorkingDirectory: job.WorkingDirectory,
-			Executor: job.Executor, Name: job.Name, Stage: job.Stage, ArrayTaskID: job.ArrayTaskID}
+			Executor: job.Executor, Name: job.Name, Stage: job.Stage, Tags: job.Tags, ArrayTaskID: job.ArrayTaskID}
 	}
 	if event.Result != nil {
 		result := *event.Result

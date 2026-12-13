@@ -44,6 +44,7 @@ Add a command to a queue.
 | `env` | `Sequence[str]` | environment variable for the job; may be repeated |
 | `job_name` | `str` | job name label |
 | `stage` | `str` | stage that contains the job |
+| `tag` | `Sequence[str]` | a KEY=VALUE tag on the job, shown by show and selected by --filter-tag; KEY is up to 64 letters, digits, '_', '-', or '.'; not part of the job's definition, so --filter-changed ignores it; may be repeated |
 | `depends_on` | `Sequence[str]` | name of a prerequisite job or stage; may be repeated |
 | `depends_on_finished` | `Sequence[str]` | name of a prerequisite job or stage that must finish, whatever its result; may be repeated |
 | `depends_on_task` | `Sequence[str]` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
@@ -138,6 +139,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `filter_longer_than` | `str` | select jobs running at least this long |
 | `filter_shorter_than` | `str` | select jobs running less than this long |
 | `filter_command` | `str` | select jobs whose argv matches this Go regexp |
+| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
 | `filter_stage` | `str` | select jobs in this stage; same as --stage |
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -219,6 +221,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `filter_longer_than` | `str` | select jobs running at least this long |
 | `filter_shorter_than` | `str` | select jobs running less than this long |
 | `filter_command` | `str` | select jobs whose argv matches this Go regexp |
+| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
 | `filter_stage` | `str` | select jobs in this stage; same as --stage |
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -308,6 +311,7 @@ Show details for a project, run, job, or attempt.
 | `filter_longer_than` | `str` | select jobs running at least this long |
 | `filter_shorter_than` | `str` | select jobs running less than this long |
 | `filter_command` | `str` | select jobs whose argv matches this Go regexp |
+| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
 | `filter_stage` | `str` | select jobs in this stage; same as --stage |
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |

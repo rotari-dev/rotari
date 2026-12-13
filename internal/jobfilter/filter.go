@@ -40,6 +40,8 @@ type Filter struct {
 	// Label is a Go regexp that the label of the attempt that produced the
 	// job's result, or of its current attempt, must match.
 	Label string `json:"label,omitempty"`
+	// Tags are KEY=VALUE pairs that a job's tags must all hold.
+	Tags map[string]string `json:"tags,omitempty"`
 }
 
 // Attributes are the execution details used by host, time, and label
@@ -70,7 +72,7 @@ func ParseTimestamp(value string) (time.Time, error) {
 
 // Empty reports whether no condition is set.
 func (filter Filter) Empty() bool {
-	return len(filter.NotStages) == 0 && len(filter.NotMatrices) == 0 && filter.Command == "" && len(filter.ExitCodes) == 0 && len(filter.FailureKinds) == 0 && len(filter.FailureCauses) == 0 && len(filter.Diagnoses) == 0 && !filter.Changed && !filter.New && len(filter.Hosts) == 0 && filter.StartedAfter == nil && filter.StartedBefore == nil && filter.FinishedAfter == nil && filter.FinishedBefore == nil && filter.LongerThan == 0 && filter.ShorterThan == 0 && filter.Label == ""
+	return len(filter.NotStages) == 0 && len(filter.NotMatrices) == 0 && filter.Command == "" && len(filter.Tags) == 0 && len(filter.ExitCodes) == 0 && len(filter.FailureKinds) == 0 && len(filter.FailureCauses) == 0 && len(filter.Diagnoses) == 0 && !filter.Changed && !filter.New && len(filter.Hosts) == 0 && filter.StartedAfter == nil && filter.StartedBefore == nil && filter.FinishedAfter == nil && filter.FinishedBefore == nil && filter.LongerThan == 0 && filter.ShorterThan == 0 && filter.Label == ""
 }
 
 // MatchesDefinition reports whether an ID satisfies changed/new conditions.
@@ -293,7 +295,7 @@ func (filter Filter) matchesResult(result model.JobResult, finished bool) bool {
 
 // MatchesCommand reports whether command's definition passes the filter. A
 // command without a stage or matrix passes the negated stage and matrix
-// conditions.
+// conditions; a command must hold every tag of the filter.
 func (filter Filter) MatchesCommand(command model.QueuedCommand) bool {
 	if filter.Command != "" {
 		re, err := regexp.Compile(filter.Command)
@@ -306,6 +308,11 @@ func (filter Filter) MatchesCommand(command model.QueuedCommand) bool {
 	}
 	if command.Matrix != nil && slices.Contains(filter.NotMatrices, command.Matrix.BaseName) {
 		return false
+	}
+	for key, value := range filter.Tags {
+		if tag, ok := command.Tags[key]; !ok || tag != value {
+			return false
+		}
 	}
 	return true
 }

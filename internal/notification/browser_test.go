@@ -107,7 +107,7 @@ func TestRecordableKeepsOnlyVocabularyFacts(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	task := 3
 	event := NewJobEvent("demo", "run-1", "", model.JobSpec{ID: "job", Name: "train", Command: []string{"run"}, ArrayTaskID: &task,
-		Environment: []string{"TOKEN=secret"}, ExecutorOptions: []string{"--account=lab"}}, model.JobResult{ID: "job", ExitCode: 1, Hosts: []string{"gpu1"}}, now)
+		Tags: map[string]string{"idea": "I-14"}, Environment: []string{"TOKEN=secret"}, ExecutorOptions: []string{"--account=lab"}}, model.JobResult{ID: "job", ExitCode: 1, Hosts: []string{"gpu1"}}, now)
 	recorded := event.Recordable()
 	if recorded.Job.Environment != nil || recorded.Job.ExecutorOptions != nil {
 		t.Fatalf("recorded job keeps its environment: %#v", recorded.Job)

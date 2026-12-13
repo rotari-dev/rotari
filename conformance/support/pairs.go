@@ -108,7 +108,7 @@ func NewPairFixture(t *testing.T) PairFixture {
 		return AddedJobID(t, e.MustRotari(append([]string{"add", "--job-name", name}, args...)...))
 	}
 	add("ok", "--stage", "setup", "--", "sh", "-c", "echo ok; echo ok-error >&2")
-	f.Bad = add("bad", "--stage", "training", "--", "sh", "-c", "echo bad; echo bad-error >&2; exit 3")
+	f.Bad = add("bad", "--stage", "training", "--tag", "pair=bad", "--", "sh", "-c", "echo bad; echo bad-error >&2; exit 3")
 	f.Array = add("array", "--stage", "evaluation", "--array", "1-3", "--", "sh", "-c", `echo task-$ROTARI_ARRAY_TASK_ID; case "$ROTARI_ARRAY_TASK_ID" in 2) exit 7;; 3) exit 9;; esac`)
 	e.MustRotari("add", "--job-name", "train", "--matrix", "SEED=1,2", "--stage", "training", "--", "sh", "-c", `echo seed-$SEED; test "$SEED" = 1`)
 	r := e.Rotari("run", "--quiet")
@@ -147,7 +147,7 @@ func (f PairFixture) Sample(t *testing.T, flag PairFlag) []string {
 		"masterdir": f.E.Master, "run-id": f.Run, "job-id": f.Bad, "job-name": "bad",
 		"stage": "training", "filter-stage": "training", "matrix": "train", "filter-matrix": "train",
 		"filter-not-stage": "setup", "filter-not-matrix": "train", "filter-command": "exit 3",
-		"filter-exit-code": "7", "filter-failure-kind": "error", "filter-failure-cause": "error",
+		"filter-tag": "pair=bad", "filter-exit-code": "7", "filter-failure-kind": "error", "filter-failure-cause": "error",
 		"filter-diagnosis": "CUDA/GPU memory exhausted", "filter-host": "*", "filter-label": ".*", "filter-started-after": "2000-01-01T00:00:00Z",
 		"filter-started-before": "2000-01-01T00:00:00Z", "filter-finished-after": "2000-01-01T00:00:00Z",
 		"filter-finished-before": "2000-01-01T00:00:00Z", "filter-longer-than": "1h", "filter-shorter-than": "1h",

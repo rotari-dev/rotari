@@ -3,6 +3,7 @@ package queueops
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strings"
 
@@ -39,6 +40,9 @@ type Mutation struct {
 	// Artifacts replaces the declared artifact paths when non-empty.
 	Artifacts      []string
 	ClearArtifacts bool
+	// Tags sets or replaces each of its keys; ClearTags removes keys.
+	Tags      map[string]string
+	ClearTags []string
 	// Timeout replaces Timeout when non-empty.
 	Timeout      string
 	ClearTimeout bool
@@ -88,6 +92,17 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	}
 	if mutation.Status != "" && mutation.ClearStatus {
 		return "", errors.New("a status and clearing the status cannot be combined")
+	}
+	if err := model.ValidateTags(mutation.Tags); err != nil {
+		return "", err
+	}
+	for _, key := range mutation.ClearTags {
+		if !model.ValidTagKey(key) {
+			return "", fmt.Errorf("invalid tag key %q", key)
+		}
+		if _, ok := mutation.Tags[key]; ok {
+			return "", fmt.Errorf("setting and clearing tag %q cannot be combined", key)
+		}
 	}
 	paths, err := state.ResolveProjectPaths(baseDir, projectName)
 	if err != nil {
@@ -268,6 +283,17 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	}
 	if len(mutation.Artifacts) > 0 || mutation.ClearArtifacts {
 		changed.Artifacts = append([]string(nil), mutation.Artifacts...)
+	}
+	if len(mutation.Tags) > 0 || len(mutation.ClearTags) > 0 {
+		tags := model.CloneTags(changed.Tags)
+		if tags == nil {
+			tags = make(map[string]string, len(mutation.Tags))
+		}
+		for _, key := range mutation.ClearTags {
+			delete(tags, key)
+		}
+		maps.Copy(tags, mutation.Tags)
+		changed.Tags = model.CloneTags(tags)
 	}
 	if mutation.Timeout != "" || mutation.ClearTimeout {
 		changed.Timeout = mutation.Timeout

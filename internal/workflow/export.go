@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"strconv"
 	"strings"
@@ -22,7 +23,7 @@ func EquivalentCommand(left, right model.QueuedCommand) bool {
 		reflect.DeepEqual(left.Artifacts, right.Artifacts) &&
 		left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
 		reflect.DeepEqual(left.Environment, right.Environment) &&
-		left.Name == right.Name && left.Stage == right.Stage &&
+		left.Name == right.Name && left.Stage == right.Stage && maps.Equal(left.Tags, right.Tags) &&
 		reflect.DeepEqual(left.DependsOn, right.DependsOn) &&
 		sameNames(left.DependsOnFinished, right.DependsOnFinished) &&
 		sameNames(left.DependsOnTask, right.DependsOnTask) && sameNames(left.DependsOnTaskFinished, right.DependsOnTaskFinished) && left.Timeout == right.Timeout && reflect.DeepEqual(left.Retry, right.Retry) &&
@@ -88,6 +89,14 @@ func fromQueue(queue model.Queue, results map[string]model.JobResult) (Manifest,
 			if member.Matrix == nil || member.Matrix.GroupID != groupID {
 				continue
 			}
+			if !maps.Equal(member.Tags, job.Tags) {
+				if job.MatrixTags == nil {
+					job.MatrixTags = make(map[string]map[string]string)
+				}
+				tags := make(map[string]string, len(member.Tags))
+				maps.Copy(tags, member.Tags)
+				job.MatrixTags[matrixTagKey(member.Matrix.Values)] = tags
+			}
 			annotateCommand(&job, member, member.Matrix.Values, results)
 		}
 		manifest.Jobs = append(manifest.Jobs, job)
@@ -117,7 +126,7 @@ func exportJob(command model.QueuedCommand, matrixBase bool) Job {
 		environment = command.Matrix.BaseEnvironment
 	}
 	return Job{
-		Name: name, Command: append([]string(nil), command.Command...), Stage: command.Stage,
+		Name: name, Command: append([]string(nil), command.Command...), Stage: command.Stage, Tags: model.CloneTags(command.Tags),
 		DependsOn: append([]string(nil), command.DependsOn...), DependsOnFinished: append([]string(nil), command.DependsOnFinished...),
 		DependsOnTask: append([]string(nil), command.DependsOnTask...), DependsOnTaskFinished: append([]string(nil), command.DependsOnTaskFinished...),
 		Timeout: command.Timeout, Retry: cloneRetry(command.Retry),

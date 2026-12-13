@@ -1177,7 +1177,7 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		row.shown = true
 		row.changeHint = statusOK && status != 0
 		label, labelErr := jobstatus.ShownLabel(paths.RunsDir, jobDir, origin, carried)
-		row.cells = []string{jobID, latestAttemptLabel, name, labelCell(label, labelErr, wide), stage, dependsOn, statusText, executorText,
+		row.cells = []string{jobID, latestAttemptLabel, name, labelCell(label, labelErr, wide), stage, tagsCell(jobSpec.Tags), dependsOn, statusText, executorText,
 			model.FormatDisplayTimestamp(submittedAt), model.FormatDisplayTimestamp(finishedAt), elapsed, hosts, command}
 		rows[index] = row
 	})
@@ -1347,7 +1347,7 @@ func runScopeCommands(queue model.Queue, queueErr error, jobSpecs map[string]mod
 	}
 	commands := make([]model.QueuedCommand, 0, len(jobSpecs))
 	for id, spec := range jobSpecs {
-		commands = append(commands, model.QueuedCommand{ID: id, Name: spec.Name, Stage: spec.Stage, Command: spec.Command})
+		commands = append(commands, model.QueuedCommand{ID: id, Name: spec.Name, Stage: spec.Stage, Tags: spec.Tags, Command: spec.Command})
 	}
 	return commands
 }
@@ -1361,6 +1361,7 @@ func showQueueContent(paths state.ProjectPaths, queue model.Queue, jobs []model.
 		{header: "JOB ID"},
 		{header: "NAME", fold: "Name"},
 		{header: "STAGE", fold: "Stage"},
+		{header: "TAGS", wideOnly: true},
 		{header: "DEPENDS ON", fold: "Depends on"},
 		{header: "EXECUTOR", fold: "Executor", color: colorExecutorCell},
 		{header: "SOURCE RUN", fold: "Source run"},
@@ -1393,7 +1394,7 @@ func showQueueContent(paths state.ProjectPaths, queue model.Queue, jobs []model.
 		if !wide {
 			command = joblist.ShortenText(command, showCommandWidth)
 		}
-		table.rows = append(table.rows, []string{job.ID, name, stage, dependsOn, executorLabel(queue, job), sourceRun, sourceStatus, command})
+		table.rows = append(table.rows, []string{job.ID, name, stage, tagsCell(job.Tags), dependsOn, executorLabel(queue, job), sourceRun, sourceStatus, command})
 	}
 	table.write(os.Stdout)
 	fmt.Printf("\n%s\n  rotari run -b %s -p %s\n", cyan("To execute these jobs:"), executor.ShellQuote(paths.BaseDir), executor.ShellQuote(paths.ProjectName))
@@ -1416,6 +1417,9 @@ func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int
 		}
 		if job.Stage != "" {
 			fmt.Printf("%s %s\n", cyan("Stage:"), job.Stage)
+		}
+		if len(job.Tags) > 0 {
+			fmt.Printf("%s %s\n", cyan("Tags:"), strings.Join(model.FormatTags(job.Tags), ", "))
 		}
 		if job.ArrayTaskID != nil {
 			fmt.Printf("%s %d (range %d-%d)\n", cyan("Array task:"), *job.ArrayTaskID, job.ArrayFirst, job.ArrayLast)
@@ -1720,6 +1724,9 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 	}
 	if stage := jobSpec.Stage; stage != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Stage:"), stage)
+	}
+	if len(jobSpec.Tags) > 0 {
+		fmt.Fprintf(writer, "%s %s\n", cyan("Tags:"), strings.Join(model.FormatTags(jobSpec.Tags), ", "))
 	}
 	executor, options := jobSpec.Executor, jobSpec.ExecutorOptions
 	if executor == "" {
@@ -2334,6 +2341,15 @@ func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, late
 	}
 }
 
+// tagsCell is a job's tags in a table cell: sorted KEY=VALUE entries, or
+// "-" for none.
+func tagsCell(tags map[string]string) string {
+	if len(tags) == 0 {
+		return "-"
+	}
+	return strings.Join(model.FormatTags(tags), ",")
+}
+
 // displayTimestampOrDash formats a recorded timestamp, or "-" for none.
 func displayTimestampOrDash(value string) string {
 	if value == "" {
@@ -2351,6 +2367,7 @@ func runJobTable(wide bool) textTable {
 		{header: "NAME", fold: "Name"},
 		{header: "LABEL", fold: "Label"},
 		{header: "STAGE", fold: "Stage"},
+		{header: "TAGS", wideOnly: true},
 		{header: "DEPENDS ON", fold: "Depends on"},
 		{header: "STATUS", color: colorShowJobStatus},
 		{header: "EXECUTOR", fold: "Executor", color: colorExecutorCell},

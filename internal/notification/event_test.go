@@ -30,12 +30,12 @@ func TestNewBatchFiltersAndLimitsJobs(t *testing.T) {
 func TestNewPayloadSelectsAvailableFields(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	event := NewJobEvent("demo", "run-1", "nightly",
-		model.JobSpec{ID: "job-1", Name: "train", Command: []string{"false"}},
+		model.JobSpec{ID: "job-1", Name: "train", Command: []string{"false"}, Tags: map[string]string{"seed": "3", "idea": "I-14"}},
 		model.JobResult{ID: "job-1", ExitCode: 1, DiagnosisStatus: model.DiagnosisMatched, Diagnoses: []model.RuleDiagnosis{{Name: "Exit failure", Suggestion: "inspect logs"}}}, now)
 	event.SetTimestamps("2026-01-02T03:04:00Z", "2026-01-02T03:04:05Z")
 	event.SetDiagnosisOutdated(true)
 	batch := NewBatch([]Event{event}, Defaults().Webhook.ChannelSettings, now)
-	payload := NewPayload(batch, []string{"project", "job_name", "exit_code", "duration", "diagnosis_name", "diagnosis_suggestion", "diagnosis_outdated", "run_name"}, "", "")
+	payload := NewPayload(batch, []string{"project", "job_name", "exit_code", "duration", "diagnosis_name", "diagnosis_suggestion", "diagnosis_outdated", "run_name", "tags"}, "", "")
 	if len(payload.Events) != 1 {
 		t.Fatalf("events = %#v", payload.Events)
 	}
@@ -45,6 +45,7 @@ func TestNewPayloadSelectsAvailableFields(t *testing.T) {
 		{Name: "diagnosis_name", Value: "Exit failure"}, {Name: "diagnosis_suggestion", Value: "inspect logs"},
 		{Name: "diagnosis_outdated", Value: true},
 		{Name: "run_name", Value: "nightly"},
+		{Name: "tags", Value: []string{"idea=I-14", "seed=3"}},
 	}
 	if got := payload.Events[0].Fields; !reflect.DeepEqual(got, want) {
 		t.Fatalf("fields = %#v, want %#v", got, want)

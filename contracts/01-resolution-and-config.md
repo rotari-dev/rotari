@@ -206,6 +206,30 @@ Implementation: [label.go](../internal/jobstatus/label.go),
 [unit](../internal/jobstatus/label_test.go) and
 [built-binary conformance](../conformance/01-resolution/task_labels_test.go).
 
+**RES-35** A job carries KEY=VALUE tags: `add --tag KEY=VALUE` sets them,
+`change --tag KEY=VALUE` sets or replaces one key and keeps the others,
+`change --clear-tag KEY` removes one, and `copy`, `export`, and `import`
+keep them. Queue and run manifest round trips keep the matrix group and
+each member's own tags, including a member whose tags were cleared.
+A key is 1 to 64 ASCII letters, digits, `_`, `-`, or `.`; a
+value is trimmed, valid UTF-8, without control characters, and 1 to 200
+characters. `model.ParseTags` refuses an invalid tag and a key given twice,
+and `change` refuses a key both set and cleared, each without changing the
+queue. Tags are not part of `model.Fingerprint`, so retagging a job does not
+make it changed work for `--filter-changed` or `--match-by`. `show JOB`
+prints `Tags:`, the queue and run tables of `show --wide` have a TAGS
+column, `show --json` and `/api/run` give `tags` on each job, change output
+lists `tag+=` and `tag-=` entries, and the `tags` notification field gives
+them as sorted KEY=VALUE entries. `--filter-tag KEY=VALUE`, repeatable,
+selects the jobs holding every given tag through
+`jobfilter.Filter.MatchesCommand`, for each command that takes definition
+filters.
+Implementation: [tags.go](../internal/model/tags.go),
+[change.go](../internal/queueops/change.go),
+[filter.go](../internal/jobfilter/filter.go); tests:
+[unit](../internal/model/tags_test.go) and
+[built-binary conformance](../conformance/01-resolution/job_tags_test.go).
+
 **RES-28** A basedir that does not exist is told apart from one that exists
 without projects, once, by `state.ProjectNames`; each reader decides what a
 missing basedir means for it:

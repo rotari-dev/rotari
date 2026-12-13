@@ -121,6 +121,7 @@ func pairEditSample(t *testing.T, f pairMutationFixture, command string, flag pa
 		"run-id":     f.Run, "job-id": f.Bad, "job-name": "bad",
 		"stage": "training", "matrix": "train", "filter-stage": "training", "filter-matrix": "train",
 		"filter-command": "exit 3", "filter-not-stage": "training", "filter-not-matrix": "train",
+		"filter-tag": "pair=bad", "tag": "pair=edited", "clear-tag": "pair",
 		"executor": "local", "executor-option": "--partition=debug", "working-directory": f.E.Root,
 		"env": "PAIR_VALUE=1", "output": filepath.Join(f.E.Root, "job-stdout.log"),
 		"error": filepath.Join(f.E.Root, "job-stderr.log"), "log-mode": "separate", "open-mode": "truncate",
@@ -426,6 +427,7 @@ func TestCLIFlagPairMutationObservability(t *testing.T) {
 	}
 	filters := map[string][]string{
 		"filter-command":    {"--filter-command", "exit 3"},
+		"filter-tag":        {"--filter-tag", "pair=bad"},
 		"filter-not-stage":  {"--filter-not-stage", "training"},
 		"filter-not-matrix": {"--filter-not-matrix", "train"},
 	}

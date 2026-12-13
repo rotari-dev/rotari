@@ -61,6 +61,8 @@ type Job struct {
 	// ResubmitExecutorOptions are the executor options resubmit requests
 	// added to the job's later attempts in this run.
 	ResubmitExecutorOptions []string `json:"resubmit_executor_options,omitempty"`
+	// Tags are the job's add --tag values.
+	Tags map[string]string `json:"tags,omitempty"`
 	// Label is the label of the attempt the job shows (the one that
 	// produced a carried result), and LabelError why its file cannot be
 	// read.

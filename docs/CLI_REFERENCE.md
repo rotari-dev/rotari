@@ -117,6 +117,7 @@ Usage: `rotari cancel [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
 | `--filter-shorter-than` | `DURATION` | `CLI only` | select jobs running less than this long |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -148,6 +149,7 @@ Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
 | `--filter-shorter-than` | `DURATION` | `CLI only` | select jobs running less than this long |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -177,6 +179,7 @@ Usage: `rotari suspend [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
 | `--filter-shorter-than` | `DURATION` | `CLI only` | select jobs running less than this long |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -206,6 +209,7 @@ Usage: `rotari resume [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
 | `--filter-shorter-than` | `DURATION` | `CLI only` | select jobs running less than this long |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -291,6 +295,8 @@ Usage: `rotari change <command ...>`
 | `--clear-depends-on-task-finished` | `` | `CLI only` | clear task dependencies whose counterparts only need to finish |
 | `--artifact` | `PATH (repeatable)` | `CLI only` | replace the declared artifact paths (see add --artifact); may be repeated |
 | `--clear-artifacts` | `` | `CLI only` | clear the declared artifact paths |
+| `--tag` | `KEY=VALUE (repeatable)` | `CLI only` | set or replace one KEY=VALUE tag (see add --tag), keeping the job's other tags; may be repeated |
+| `--clear-tag` | `KEY (repeatable)` | `CLI only` | remove the tag with this key; may be repeated |
 | `--timeout` | `DURATION` | `CLI only` | replace the job timeout, such as 90m or 2h |
 | `--clear-timeout` | `` | `CLI only` | remove the job timeout |
 | `--retry` | `N` | `CLI only` | replace the job's retry limit; 0 disables retries |
@@ -307,6 +313,7 @@ Usage: `rotari change <command ...>`
 | `--clear-status` | `` | `CLI only` | remove the job's status mark |
 | `--quiet` | `` | `ROTARI_CHANGE_QUIET` | suppress success output |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -365,6 +372,7 @@ Usage: `rotari remove [JOB_ID ...]`
 | `--all` | `` | `CLI only` | remove every job |
 | `--quiet` | `` | `ROTARI_REMOVE_QUIET` | suppress success output |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -488,6 +496,7 @@ Usage: `rotari show [SELECTOR]`
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
 | `--filter-shorter-than` | `DURATION` | `CLI only` | select jobs running less than this long |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -629,6 +638,7 @@ Usage: `rotari add <command ...>`
 | `--env` | `KEY=VALUE (repeatable)` | `ROTARI_ADD_ENV` | environment variable for the job; may be repeated |
 | `--job-name` | `NAME` | `ROTARI_JOB_NAME` | job name label |
 | `--stage` | `NAME` | `ROTARI_ADD_STAGE` | stage that contains the job |
+| `--tag` | `KEY=VALUE (repeatable)` | `CLI only` | a KEY=VALUE tag on the job, shown by show and selected by --filter-tag; KEY is up to 64 letters, digits, '_', '-', or '.'; not part of the job's definition, so --filter-changed ignores it; may be repeated |
 | `--depends-on` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON` | name of a prerequisite job or stage; may be repeated |
 | `--depends-on-finished` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_FINISHED` | name of a prerequisite job or stage that must finish, whatever its result; may be repeated |
 | `--depends-on-task` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
@@ -688,6 +698,7 @@ Usage: `rotari copy [RUN_ID]`
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
 | `--filter-shorter-than` | `DURATION` | `CLI only` | select jobs running less than this long |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -769,6 +780,7 @@ Usage: `rotari run [RUN_ID]`
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
 | `--filter-shorter-than` | `DURATION` | `CLI only` | select jobs running less than this long |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -850,6 +862,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--filter-longer-than` | `DURATION` | `CLI only` | select jobs running at least this long |
 | `--filter-shorter-than` | `DURATION` | `CLI only` | select jobs running less than this long |
 | `--filter-command` | `RE` | `CLI only` | select jobs whose argv matches this Go regexp |
+| `--filter-tag` | `KEY=VALUE (repeatable)` | `CLI only` | select jobs with this tag (see add --tag); when repeated, jobs with every one |
 | `--filter-stage` | `NAME` | `CLI only` | select jobs in this stage; same as --stage |
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |

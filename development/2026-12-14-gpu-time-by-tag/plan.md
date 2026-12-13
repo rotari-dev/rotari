@@ -3,10 +3,12 @@
 Created: 2026-12-14 (before implementation)
 Status: In progress; the user accepted the recommendations for D1–D7 on
 2026-12-14. The separate Web usage page remains out of scope.
-Only the tag model and parser have been started; CLI and Web integration,
-GPU recording, usage reporting, estimates, documentation, and conformance
-remain to be implemented. The schema golden must be updated once the public
-shape is complete.
+The tag model and parser are on `main`. Tag support in the CLI, Web UI/API,
+manifests, notifications, and generated Python client is implemented in the
+`gpu-tags-a04d` workspace. The matrix member tag loss found in review is
+fixed; the regression tests pass for both queue and run exports, and
+the full local post-fix check passed. The tag interfaces are not yet pushed.
+GPU recording, `rotari usage`, and duration estimates are not implemented.
 Revised: 2026-12-14 — D2 after reading how Slurm, Torque, and OpenPBS
 expose GPUs to a job (asked by the user for PBS).
 
@@ -231,3 +233,80 @@ total    23    26        3       43h32m    71.7       8 jobs
   generated CLI and documentation `--check` scripts, and
   `mkdocs build --strict` passed on `3c766cb4`. The browser test of the
   terminal wheel is skipped without Chrome and is left to CI.
+- The tag stage of the CLI, Web, manifests, and notifications departs from or
+  refines the proposal as follows:
+  - A key is at most 64 ASCII characters; the proposal set no limit.
+  - A key given twice to `add --tag`, `change --tag`, or `--filter-tag` is
+    refused rather than the last one winning. `change` also refuses a key
+    that is both set and cleared; `--clear-tag` of an absent key is a no-op.
+  - Repeated `--filter-tag` selects jobs with every given tag. Tags are a
+    command-definition filter in `jobfilter.Filter`, beside
+    `--filter-command`, so every command with `--filter-command` takes it,
+    including `change`, `remove`, `cancel`, `suspend`, `resume`, and
+    `resubmit`, not only `run`, `retry`, `show`, and `copy`.
+  - `change` reports tag changes as `tag+=KEY=VALUE` and `tag-=KEY=VALUE`.
+  - The queue table's `--wide` view also gets the TAGS column, beside the
+    run table's.
+  - The Web UI has no job detail page; tags are an automatic column of the
+    run and queue job tables instead.
+  - Workflow manifests gained a `tags` mapping, which the proposal did not
+    mention, so exports keep the tags that `copy` keeps.
+  - The notification `tags` field is available to every event that names a
+    job and is not in the default field list; it is sorted `KEY=VALUE`
+    strings, like `hosts`.
+  - MCP exports tags unredacted, as it does job names and stages.
+  - Tags are CLI options only; `.rotari.toml` and environment variables do
+    not set them.
+  - The flag-pair fixtures needed tagged jobs so that `--filter-tag` selects
+    a distinguishing subset: the shared pair fixture tags `bad` with
+    `pair=bad`, and the job-control fixture tags the `hold` array with
+    `pair=hold`. The flag-pair inventory and the schema golden were updated
+    for the three new flags. The edit-pair test showed that the set-and-clear
+    refusal was worded differently from the other conflicting `change`
+    options; it now says `setting and clearing tag "KEY" cannot be combined`.
+- At 04:24 +0900, the integration commit `5f386980` (04:04:59 +0900) was
+  on both `main` and `origin/main`; its CI result was pending. That push
+  does not include the tag interface changes described above.
+- In the tag workspace, the schema golden and flag-pair inventory passed.
+  The affected conformance packages passed, including the rerun of
+  `pairedits` after the conflict-message fix. The full `scripts/check.sh`
+  rerun had passed vet and type checking and was still running Go tests;
+  neither the full race check nor the tag code review had a final result.
+- Next: resolve any validation or review findings before committing the tag
+  interfaces. Then implement per-attempt `gpus` and `gpus_source`, retaining
+  them when a running status is replaced by a terminal one. Only the wrapper
+  and status-writing paths have been inspected so far.
+- At 04:28 +0900, the tag review finished. A new binary conformance test,
+  `TestMatrixMemberTagsSurviveManifestRoundTrip`, reproduced its finding
+  for both a queue and a saved run: after changing the second member's tag
+  and clearing the third's, export/import gave all three the first member's
+  tag. Dissolving the matrix on a tag edit would change fingerprints and
+  break selection by matrix name. Preserve the group and represent member
+  tag differences in the manifest instead. The full check underway started
+  before this regression test was added; it cannot verify the fix.
+- At 04:31 +0900, the workspace fix keeps one matrix definition. The
+  optional `matrix_tags` mapping replaces the base tags for a named
+  combination (including `{}` to clear them). Uniform matrices still use
+  only `tags`. Queue and saved-run regression cases passed; an unnamed,
+  two-dimensional matrix also round-tripped through YAML, JSON, and TOML.
+  The workflow and affected conformance packages passed, as did Python
+  tests (69 passed, 3 skipped), CI-pinned Ruff, generated-file checks,
+  and the strict docs build. The earlier full check was stopped after it
+  read the contract table mid-edit; a fresh `scripts/check.sh` is running
+  against the fix.
+- At 04:42 +0900, [CI for the pushed `5f386980`](https://github.com/rotari-dev/rotari/commit/5f386980160e7d2e94312268e18b723f0d7b7069/checks)
+  finished: 10 of 11 workflows passed. Only the `go (macos-latest)` job in
+  [Go CI](https://github.com/rotari-dev/rotari/actions/runs/49150920357)
+  failed, at `Run tests with the race detector (macOS)`. Both Ubuntu Go
+  jobs passed, including the one that requires browser tests. The watcher
+  identifies the step, not the failing test or cause; the macOS failure
+  log is needed for diagnosis. This run predates the unpushed tag changes.
+- The final local `scripts/check.sh` for the tag changes passed vet, Web
+  type checking, the Go tests and race tests. The macOS log for the earlier
+  integration commit identified three failures, not a reported data race:
+  the dry-run warning printed an absolute path through `/var` instead of a
+  path relative to the repository under `/private/var`; the selected table
+  row extended 20.5 px below a short viewport; and the terminal test waited
+  for floating buttons while the command prompt was still visible.
+  The source-path and terminal cases were reproduced on Linux; the table
+  case passed unmodified on Linux Chrome and needs separate investigation.

@@ -306,6 +306,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this stage; same as --stage",
                     "name": "filter-stage",
                     "value_name": "NAME",
@@ -465,6 +473,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this stage; same as --stage",
                     "name": "filter-stage",
                     "value_name": "NAME",
@@ -607,6 +623,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this stage; same as --stage",
                     "name": "filter-stage",
                     "value_name": "NAME",
@@ -745,6 +769,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -1103,6 +1135,22 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "set or replace one KEY=VALUE tag (see add "
+                    "--tag), keeping the job's other tags; may be "
+                    "repeated",
+                    "name": "tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "remove the tag with this key; may be repeated",
+                    "name": "clear-tag",
+                    "repeated": True,
+                    "value_name": "KEY",
+                },
+                {
+                    "command_line_only": True,
                     "description": "replace the job timeout, such as 90m or 2h",
                     "name": "timeout",
                     "value_name": "DURATION",
@@ -1205,6 +1253,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -1429,6 +1485,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -1947,6 +2011,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -2502,6 +2574,17 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "NAME",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "a KEY=VALUE tag on the job, shown by show "
+                    "and selected by --filter-tag; KEY is up to "
+                    "64 letters, digits, '_', '-', or '.'; not "
+                    "part of the job's definition, so "
+                    "--filter-changed ignores it; may be repeated",
+                    "name": "tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
                     "description": "name of a prerequisite job or stage; may be "
                     "repeated",
                     "environment": "ROTARI_ADD_DEPENDS_ON",
@@ -2860,6 +2943,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -3386,6 +3477,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this stage; same as --stage",
                     "name": "filter-stage",
                     "value_name": "NAME",
@@ -3901,6 +4000,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,

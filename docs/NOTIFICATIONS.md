@@ -424,7 +424,7 @@ selected output fields.
 
 | Category | Fields |
 | --- | --- |
-| Identity | `project`, `run_id`, `run_name`, `job_id`, `job_name`, `stage`, `array_task_id`, `attempt_id` |
+| Identity | `project`, `run_id`, `run_name`, `job_id`, `job_name`, `stage`, `tags`, `array_task_id`, `attempt_id` |
 | Result | `run_status`, `job_status`, `exit_code`, `error`, `written_overlaps`, `success_count`, `failure_count`, `total_count` |
 | Time | `started_at`, `finished_at`, `duration` |
 | Execution | `executor`, `hosts`, `working_directory`, `command` |
@@ -436,6 +436,8 @@ job wrote in a run started with `--watch-dir` (see
 [Files two jobs both wrote](RUNNING.md#files-two-jobs-both-wrote)). Such a job
 usually succeeded, so it reaches a channel only when the channel includes
 successful jobs (`job_success = true`).
+
+`tags` lists the job's tags (`add --tag`) as sorted `KEY=VALUE` entries.
 
 `working_directory` and `diagnosis_evidence` can contain sensitive or lengthy
 values, so they are disabled by default. `command` is enabled by default for
