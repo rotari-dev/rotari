@@ -1,8 +1,8 @@
 # Plan: Per-Job Output Declarations (Required Outputs and Collision Warnings)
 
 Created: 2026-12-15 (before implementation)
-Status: Implemented; local validation has passed. Commit, push, and CI
-monitoring remain.
+Status: Implemented and locally validated in `96b3431d`; push and CI status
+are recorded in [work-log.md](work-log.md).
 
 Follows [real-run output checks](../2026-12-14-real-run-output-checks/plan.md)
 (RUN-32) and [output overlap warnings](../2026-12-14-output-overlap-warning/plan.md)
@@ -371,7 +371,7 @@ for its pass verdict, together with `[smoke].expect_written` (RUN-29).
 The user approved the recommendations below when asking to implement the plan.
 The alternatives listed for each decision were not selected.
 
-### Q1. Option names
+### D1. Option names
 
 - **Decision:** use two repeatable per-job options:
   `add --expect-written PATTERN` for warnings and
@@ -384,7 +384,7 @@ The alternatives listed for each decision were not selected.
   `--missing-written warn|fail`. A job-wide policy cannot express different
   strengths for different outputs.
 
-### Q2. Run-level strictness
+### D2. Run-level strictness
 
 - **Decision:** do not add a run-level strictness switch in this plan.
   Store strictness in each job's `--require-written` declarations.
@@ -394,7 +394,7 @@ The alternatives listed for each decision were not selected.
 - **Alternative not selected:** `run --missing-written fail` over the
   RUN-32 patterns. It makes enforcement depend on how the run was started.
 
-### Q3. Derived watching
+### D3. Derived watching
 
 - **Decision:** derive each job's watched directories from the literal
   directory prefixes of its declarations, and merge them with explicit
@@ -410,7 +410,7 @@ The alternatives listed for each decision were not selected.
   This duplicates configuration and leaves Web/MCP starts unable to check
   declared jobs with their current start options.
 
-### Q4. Retries for a required miss
+### D4. Retries for a required miss
 
 - **Decision:** treat a required miss as an ordinary failed attempt,
   using the configured retry limit and retry rules. Do not introduce any
@@ -422,7 +422,7 @@ The alternatives listed for each decision were not selected.
 - **Alternative not selected:** never retry missing outputs automatically.
   This would override a user's configured retry policy for one failure kind.
 
-### Q5. Failure and record names
+### D5. Failure and record names
 
 - **Decision:** adopt `missing_written` as the failure kind,
   `required_written_missing` as the result field listing missing required
@@ -436,7 +436,7 @@ The alternatives listed for each decision were not selected.
   They blur the distinction between checking file existence, recording a
   write, and storing a verdict that may be successful or warning-only.
 
-### Q6. Collision scope at add time
+### D6. Collision scope at add time
 
 - **Decision:** compare declarations within the project and against
   other projects of the same basedir changed in the last 30 days. Also
@@ -451,7 +451,7 @@ The alternatives listed for each decision were not selected.
   collisions; scanning every basedir or all historical projects is broader
   and noisier than this request needs.
 
-### Q7. Same-job exclusions
+### D7. Same-job exclusions
 
 - **Decision:** exclude written-index hits from the same project and
   job ID in preflight checks, even if `change` altered the fingerprint.
@@ -464,7 +464,7 @@ The alternatives listed for each decision were not selected.
   edited reruns of the same job. That treats routine regeneration as a
   cross-job collision.
 
-### Q8. Smoke checking job declarations
+### D8. Smoke checking job declarations
 
 - **Decision:** include per-job `expect` and `require` declarations in
   the smoke trial's pass verdict, together with `[smoke].expect_written`
@@ -477,7 +477,7 @@ The alternatives listed for each decision were not selected.
   A trial could then pass while ignoring the output requirements of the
   jobs it is meant to validate.
 
-### Q9. Log destinations
+### D9. Log destinations
 
 - **Decision:** exclude `--output` and `--error` destinations from
   implicit collision checks in this plan. A log path explicitly declared
