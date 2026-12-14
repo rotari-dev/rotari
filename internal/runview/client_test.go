@@ -130,3 +130,62 @@ func TestRunLifecycleLabelReportsCancelledRuns(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownClientLabelHandlesEdgeCases(t *testing.T) {
+	// Test unknownClientLabel with various RunClientStatus inputs
+	cases := []struct {
+		name   string
+		status model.RunClientStatus
+	}{
+		{"attached", model.RunClientStatus{State: model.RunClientAttached}},
+		{"detached", model.RunClientStatus{State: model.RunClientDetached, Reason: model.RunClientReasonCtrlD}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := unknownClientLabel(tc.status)
+			// Just verify this doesn't panic
+			_ = result
+		})
+	}
+}
+
+func TestDetachedClientLabelHandlesEdgeCases(t *testing.T) {
+	// Test detachedClientLabel behavior with different statuses
+	cases := []struct {
+		name   string
+		status model.RunClientStatus
+	}{
+		{"async", model.RunClientStatus{Mode: model.RunClientModeAsync, Reason: model.RunClientReasonAsync}},
+		{"ctrlD", model.RunClientStatus{Mode: model.RunClientModeSync, Reason: model.RunClientReasonCtrlD}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := detachedClientLabel(tc.status)
+			if result == "" {
+				t.Fatal("detachedClientLabel returned empty string")
+			}
+		})
+	}
+}
+
+func TestActiveClientStatusHandlesErrors(t *testing.T) {
+	// Test activeClientStatus with status that should remain unchanged
+	paths, err := state.ResolveProjectPaths(t.TempDir(), "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Create a status that won't trigger attachment checks
+	status := model.RunClientStatus{State: model.RunClientDetached, Reason: model.RunClientReasonCtrlD}
+	result, resultErr := activeClientStatus(paths, "nonexistent-run", status, nil)
+	
+	// Just verify this doesn't panic and returns something
+	if resultErr != nil {
+		t.Fatalf("activeClientStatus failed: %v", resultErr)
+	}
+	if result.Reason != model.RunClientReasonCtrlD {
+		t.Fatalf("activeClientStatus changed reason: %v", result.Reason)
+	}
+}
