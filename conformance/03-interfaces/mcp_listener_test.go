@@ -1,0 +1,268 @@
+package interfaces
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+	"github.com/rotari-dev/rotari/internal/mcptransport"
+)
+
+func TestMCPListenerCLIProfileSurvivesClientAndListenerExit(t *testing.T) {
+	covers(t, "MCP-8", "MCP-10", "MCP-11", "MCP-12", "MCP-13")
+	e := support.NewEnv(t)
+	marker := filepath.Join(e.Root, "completed")
+	listener, listenerStderr := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+
+	client, bridge := startMCPWithArgs(t, e, "--connect")
+	var listed struct {
+		Tools []struct {
+			Name        string `json:"name"`
+			InputSchema struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+			} `json:"inputSchema"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(client.request("tools/list", map[string]any{}), &listed); err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(listed.Tools))
+	for _, tool := range listed.Tools {
+		names = append(names, tool.Name)
+	}
+	sort.Strings(names)
+	if !reflect.DeepEqual(names, []string{"add", "cancel", "retry", "run", "show", "status", "unlock", "usage"}) {
+		t.Fatalf("CLI profile tools = %q", names)
+	}
+	properties := make(map[string]bool)
+	for _, tool := range listed.Tools {
+		if tool.Name == "add" {
+			for name := range tool.InputSchema.Properties {
+				properties[name] = true
+			}
+		}
+	}
+	otherClient, otherBridge := startMCPWithArgs(t, e, "--connect")
+	otherClient.request("tools/list", map[string]any{})
+	if err := otherClient.stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := otherBridge.Wait(); err != nil {
+		t.Fatalf("concurrent MCP client bridge: %v; stderr=%q", err, listenerStderr.String())
+	}
+	for _, name := range []string{"cwd", "project", "command", "env", "executor_options", "job_name", "tags", "require_written", "expect_written", "depends_on", "stage"} {
+		if !properties[name] {
+			t.Errorf("add schema has no %q property", name)
+		}
+	}
+
+	var added struct {
+		JobIDs []string `json:"job_ids"`
+	}
+	var addResult map[string]any
+	if message := client.call("add", map[string]any{
+		"cwd": e.Root, "basedir": e.Base, "project": "demo",
+		"command":  []string{"sh", "-c", "sleep 2; touch " + marker},
+		"job_name": "delayed",
+	}, &addResult); message != "" {
+		t.Fatalf("add: %s", message)
+	}
+	rawResult, err := json.Marshal(addResult["result"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(rawResult, &added); err != nil {
+		t.Fatal(err)
+	}
+	if len(added.JobIDs) != 1 || added.JobIDs[0] == "" {
+		t.Fatalf("add result = %#v", addResult)
+	}
+
+	var started struct {
+		RunID string `json:"run_id"`
+	}
+	if message := client.call("run", map[string]any{
+		"cwd": e.Root, "basedir": e.Base, "project": "demo", "run_name": "listener-test",
+	}, &started); message != "" || started.RunID == "" {
+		t.Fatalf("run = %+v, %s", started, message)
+	}
+	if err := client.stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := bridge.Wait(); err != nil {
+		t.Fatalf("MCP client bridge: %v; stderr=%q", err, listenerStderr.String())
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("job completed before the listener was stopped: %v", err)
+	}
+	if err := listener.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := listener.Wait(); err == nil {
+		t.Fatal("killed MCP listener exited successfully")
+	}
+
+	listener, listenerStderr = startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	client, bridge = startMCPWithArgs(t, e, "--connect")
+	var status struct {
+		Runs []struct {
+			RunID string `json:"run_id"`
+		} `json:"runs"`
+	}
+	var statusResult map[string]any
+	if message := client.call("status", map[string]any{
+		"cwd": e.Root, "basedir": e.Base, "project": "demo", "run_id": started.RunID, "format": "json",
+	}, &statusResult); message != "" {
+		t.Fatalf("status: %s", message)
+	}
+	rawStatus, err := json.Marshal(statusResult["result"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(rawStatus, &status); err != nil {
+		t.Fatal(err)
+	}
+	if len(status.Runs) != 1 || status.Runs[0].RunID != started.RunID {
+		t.Fatalf("status result = %#v", statusResult)
+	}
+	var boundedStatus map[string]any
+	if message := client.call("status", map[string]any{
+		"cwd": e.Root, "basedir": e.Base, "project": "demo", "max_lines": float64(1),
+	}, &boundedStatus); message != "" {
+		t.Fatalf("bounded status: %s", message)
+	}
+	if boundedStatus["truncated"] != true || !strings.Contains(fmt.Sprint(boundedStatus["text"]), "lines omitted") {
+		t.Fatalf("status did not respect max_lines: %#v", boundedStatus)
+	}
+	var shown map[string]any
+	if message := client.call("show", map[string]any{
+		"cwd": e.Root, "basedir": e.Base, "project": "demo", "selector": started.RunID,
+	}, &shown); message != "" {
+		t.Fatalf("show: %s", message)
+	}
+	if err := client.stdin.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := bridge.Wait(); err != nil {
+		t.Fatalf("second MCP client bridge: %v; stderr=%q", err, listenerStderr.String())
+	}
+	if err := listener.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	if err := listener.Wait(); err == nil {
+		t.Fatal("killed MCP listener exited successfully")
+	}
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		_, err := os.Stat(marker)
+		return err == nil, fmt.Sprintf("marker stat: %v", err)
+	})
+	runList := e.MustRotari("runs", "--basedir", e.Base, "--json")
+	if !strings.Contains(runList.Stdout, `"interface": "mcp"`) {
+		t.Fatalf("listener-started run has no MCP started_by: %s", runList.Stdout)
+	}
+}
+
+func TestMCPConnectMissingListenerFailsBeforeProtocolTraffic(t *testing.T) {
+	covers(t, "MCP-10")
+	e := support.NewEnv(t)
+	command := e.Command("mcp", "--connect", "--endpoint", "unix:"+filepath.Join(e.Root, "missing.sock"))
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
+	err := command.Run()
+	if err == nil || stdout.Len() != 0 || !strings.Contains(stderr.String(), "connect to MCP socket") {
+		t.Fatalf("connect error=%v stdout=%q stderr=%q; want explicit pre-protocol failure", err, stdout.String(), stderr.String())
+	}
+}
+
+func startMCPListener(t *testing.T, e *support.Env) (*exec.Cmd, *synchronizedBuffer) {
+	t.Helper()
+	command := e.Command("mcp", "--listen")
+	stderr := &synchronizedBuffer{}
+	command.Stdout, command.Stderr = &bytes.Buffer{}, stderr
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stopMCPListener(command) })
+	support.WaitUntil(t, 5*time.Second, func() (bool, string) {
+		data, err := os.ReadFile(mcptransport.EndpointPath(e.Master))
+		if err != nil {
+			return false, fmt.Sprintf("endpoint read: %v; stderr=%s", err, stderr.String())
+		}
+		var endpoint mcptransport.Endpoint
+		if err := json.Unmarshal(data, &endpoint); err != nil {
+			return false, fmt.Sprintf("endpoint decode: %v; stderr=%s", err, stderr.String())
+		}
+		return endpoint.PID == command.Process.Pid, fmt.Sprintf("endpoint PID %d, want %d; stderr=%s", endpoint.PID, command.Process.Pid, stderr.String())
+	})
+	return command, stderr
+}
+
+type synchronizedBuffer struct {
+	mu     sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (buffer *synchronizedBuffer) Write(data []byte) (int, error) {
+	buffer.mu.Lock()
+	defer buffer.mu.Unlock()
+	return buffer.buffer.Write(data)
+}
+
+func (buffer *synchronizedBuffer) String() string {
+	buffer.mu.Lock()
+	defer buffer.mu.Unlock()
+	return buffer.buffer.String()
+}
+
+func stopMCPListener(command *exec.Cmd) {
+	if command == nil || command.Process == nil || command.ProcessState != nil {
+		return
+	}
+	_ = command.Process.Signal(syscall.SIGTERM)
+	_ = command.Wait()
+}
+
+func startMCPWithArgs(t *testing.T, e *support.Env, args ...string) (*mcpSession, *exec.Cmd) {
+	t.Helper()
+	command := e.Command(append([]string{"mcp"}, args...)...)
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	command.Stderr = os.Stderr
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if command.ProcessState != nil {
+			return
+		}
+		_ = stdin.Close()
+		_ = command.Wait()
+	})
+	session := &mcpSession{t: t, stdin: stdin, stdout: bufio.NewReader(stdout)}
+	session.request("initialize", map[string]any{
+		"protocolVersion": "2025-06-18", "capabilities": map[string]any{},
+		"clientInfo": map[string]any{"name": "listener-conformance", "version": "1"},
+	})
+	session.send(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	return session, command
+}

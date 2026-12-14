@@ -491,7 +491,8 @@ are checked against this graph by
 | [internal/usage](../internal/usage/) | Shared attempt measurements for run pages and `show --json`, plus attempt-history reporting for `rotari usage` and the Web UI's Usage page: grouping by job tags or built-in fields, wall, CPU core-hours, and GPU hours split by outcome, explicit unknown resource counts, per-attempt lists, and successful-duration estimates shared with run previews and the Web UI's queue. A `Scan` of a window's attempts can be grouped again without reading runs. | `measure.go` (`MeasureAttempt`, `SumMeasurements`), `usage.go` (`Collect`, `ScanAttempts`, `Scan.Report`), `estimate.go` (`LoadHistory`, `EstimateJobs`, `EstimateScripts`, `EstimateTotal`) |
 | [internal/report](../internal/report/) | The redacted evidence report for AI-assisted diagnosis, shared by `show --report` and the Web UI. Reads jobs through `internal/web`'s projection. | `report.go` (`Build`) |
 | [internal/bugreport](../internal/bugreport/) | `rotari bug-report`: collects the executable identity, host, basedir filesystem and clock, registered basedirs, Web events, configuration, `server.log`, and a run's state files, job output, and scheduler queries (`executor.ProbeSchedulerJob`) into a Markdown summary or a `.tar.gz` bundle. Secrets are always removed; paths and hostnames unless asked not to. `info` and `check` results come from `cmd/rotari` as files. | `bugreport.go` (`Collect`), `environment.go`, `run.go`, `redact.go`, `tar.go` (`WriteTarGz`) |
-| [internal/mcp](../internal/mcp/) | MCP tools that `rotari mcp` (`cmd/rotari/mcp.go`) serves: read-only project list, run summary, bounded run wait, job report, project check, run comparison, and redacted run export, previewed, revision-guarded import and run start, job control of a running run, and previewed, revision-guarded reset/unlock. Run preview/start share source snapshot planning and report jobs omitted by a non-empty queue. They present the shared functions the CLI uses (`project.Overviews`, `basedirregistry.Discover`, `runview.Summary`, `projectrun.Runner.Check`, `runlineage.Compare`, `report.Build`, `workflowstate.Import`, `projectrun.RunSource`, `projectrun.Runner.PreviewRun`), locate runs only through the master directory's run registry (`resolve.RegisteredRun`), and return no absolute paths; every tool is added through `addTool`, which hides state directories in errors. Starting a supervisor and new job IDs come from `cmd/rotari` as `Options`; it does not import `cmd/rotari`. | `server.go` (`NewServer`), `tools.go`, `wait.go`, `export.go`, `write.go`, `control.go`, `reset.go`, `unlock.go` |
+| [internal/mcp](../internal/mcp/) | MCP tools that `rotari mcp` (`cmd/rotari/mcp.go`) serves. The `agent` profile provides read-only project/run inspection, redacted export, previewed revision-guarded writes, job control, reset, and unlock through shared packages. The separate `cli` profile maps eight typed tools to the installed CLI subprocess, bounding its output without reproducing CLI rules. | `server.go` (`NewServer`), `cli.go` (`NewCLIServer`), `tools.go`, `wait.go`, `export.go`, `write.go`, `control.go`, `reset.go`, `unlock.go` |
+| [internal/mcptransport](../internal/mcptransport/) | Resident MCP transport: a single-user Unix socket listener with endpoint lease and record, peer UID checks, independent concurrent sessions, shutdown cleanup, and a stdio bridge that can reach a local socket or a listener over SSH. It owns transport only; MCP tools remain in `internal/mcp`. | `endpoint.go` (`Listen`), `serve.go` (`Listener.Serve`), `connect.go` (`Connect`, `Relay`) |
 | [internal/runlineage](../internal/runlineage/) | Comparison and summaries of loaded runs for `lineage`, including whether each repository's code changed between two runs, and the grouping of a run's failures by cause that `show`, `lineage`, and the Web UI share. | `runlineage.go`, `failures.go` (`FailureGroups`), `sources.go` (`CompareSources`) |
 | [internal/jobfilter](../internal/jobfilter/) | The conditions of the `--filter-*` options that narrow a job selection, evaluated without file access; callers supply what a condition needs about each job, and an error when they cannot read it. | `filter.go` (`Filter`, `Selects`) |
 | [internal/artifact](../internal/artifact/) | Artifact candidate discovery: the one classifier that decides whether a command argument, environment value, or configuration string is a file or directory reference, with the accepting rule and provenance, the structural YAML/JSON/TOML walk of referenced configuration files, static inspection of shell code with `mvdan.cc/sh`, and lexical inspection of Python files. Reads no files; callers supply the job definition and a `SourceReader`. | `classify.go` (`Classify`), `command.go`, `discover.go` (`FromJob`), `config.go` (`Discover`, `CodeFiles`, `ConfigReader`), `shell.go`, `python.go` |
@@ -743,11 +744,25 @@ CLI and Web UI agree.
 
 ### `rotari mcp`
 
-`rotari mcp` ([mcp.go](../cmd/rotari/mcp.go)) serves the MCP tools of
-[internal/mcp](../internal/mcp/) over stdio. The user guide is
+`rotari mcp` ([mcp.go](../cmd/rotari/mcp.go)) serves either the `agent` MCP
+profile over stdio (the default) or the separate `cli` profile over stdio or
+a resident Unix socket. `--listen` serves multiple sessions; `--connect`
+bridges stdio to the endpoint record or an explicit local/SSH endpoint. The
+listener defaults to `cli` tools, while `--tools agent` keeps the existing
+agent-facing interface. A `cli` tool runs a rotari subprocess in the supplied
+absolute `cwd`, after stripping inherited `ROTARI_*` variables and setting
+the listener's master directory and internal MCP run origin. `run` and
+`retry` use the CLI's asynchronous path, so the accepted coordinator starts
+on the listener host and is independent of the client job and session. A
+service manager may still stop its entire process cgroup, including those
+coordinators. Socket permissions and peer UID checks restrict connections to
+the owning user; no application-level authentication is provided.
+
+The user guide is
 [docs/MCP.md](MCP.md), the rules are MCP-1 to MCP-7 in
 [contracts/03-server-and-command-interfaces.md](../contracts/03-server-and-command-interfaces.md),
-and how the design was chosen is in the
+and the listener/CLI-profile contracts are MCP-8 to MCP-13. The original
+agent-profile design is in the
 [agent interface plan](../development/2026-10-02-mcp-agent-interface/plan.md).
 
 - **A presentation layer.** Each tool calls the functions the CLI uses:

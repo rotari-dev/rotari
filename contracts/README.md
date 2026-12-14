@@ -307,6 +307,12 @@ the IDs, this table, and those calls disagree.
 | MCP-5 | MCP reset previews and applies at the revision, clearing only the queue and leaving runs untouched | conformance | `TestMCPResetOnlyClearsTheQueue` |
 | MCP-6 | MCP stdin EOF ends the session cleanly, even with responses in flight; malformed input remains an error | conformance | `TestMCPStdinEOF` |
 | MCP-7 | MCP unlock previews the interrupted run, applies at the revision, refuses a live run, and keeps the queue | conformance | `TestMCPUnlockRecoversAnInterruptedRun` |
+| MCP-8 | A resident listener serves independent MCP sessions on an owner-only Unix socket; one client's exit does not stop accepted runs | partial | `TestMCPListenerCLIProfileSurvivesClientAndListenerExit` |
+| MCP-9 | The listener holds one master-directory lease and safely handles recorded stale endpoints without removing unrelated sockets | pending | — |
+| MCP-10 | The stdio bridge connects to the recorded or explicit local/SSH endpoint and fails before protocol traffic when unavailable | conformance | `TestMCPConnectMissingListenerFailsBeforeProtocolTraffic`, `TestMCPListenerCLIProfileSurvivesClientAndListenerExit` |
+| MCP-11 | The CLI tool profile maps typed MCP inputs to CLI commands, returns CLI warnings, and isolates listener environment selectors | partial | `TestMCPListenerCLIProfileSurvivesClientAndListenerExit` |
+| MCP-12 | Resident-listener `run` and `retry` return an accepted run ID asynchronously and keep the coordinator independent of client/listener exits | conformance | `TestMCPListenerCLIProfileSurvivesClientAndListenerExit` |
+| MCP-13 | CLI-profile output is bounded, supports JSON, and reports truncated or unknown write outcomes without success-shaped fallbacks | partial | `TestMCPListenerCLIProfileSurvivesClientAndListenerExit` |
 | SEL-1 | A run ID or attempt ID alone resolves its location in every command | partial | `TestPositionalArguments`, `TestSelectorTable` |
 | SEL-2 | Each command reads the run or queue its row names | partial | `TestJobSelectorLooksInTheQueueBesideAnActiveRun`, `TestSelectorTable` |
 | SEL-3 | `show` resolves each selector form as its column says and names missing positional selectors | conformance | `TestJobSelectorLooksInTheQueueBesideAnActiveRun`, `TestMissingTargetDiagnostics`, `TestSelectorTable` |

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -40,6 +41,8 @@ type Options struct {
 	// SmokeSettings returns the [smoke] settings of paths' project, as its
 	// configuration sets them. Without it, smoke runs cannot be started.
 	SmokeSettings func(paths state.ProjectPaths) (smoke.Settings, error)
+	// RunCLI invokes a rotari command for the CLI-shaped MCP tool profile.
+	RunCLI func(context.Context, CLIInvocation) (CLIResult, error)
 }
 
 type ImportInput struct {

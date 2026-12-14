@@ -988,12 +988,16 @@ Usage: `rotari tableview PATH`
 
 ### `rotari mcp`
 
-serve rotari's tools for agents over MCP on stdio
+serve rotari's tools over MCP on stdio or a Unix socket, or connect to a resident listener
 
 | Option | Value | Environment | Description |
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `--masterdir` | `DIR` | `ROTARI_MASTERDIR` | master registry directory whose runs and basedirs the tools serve |
+| `--listen` | `ENDPOINT` | `CLI only` | serve multiple MCP clients on a Unix socket; optionally specify unix:/absolute/path, or use the default socket with no value or unix: |
+| `--connect` | `` | `CLI only` | bridge stdio to the resident listener discovered under the master directory, or use --endpoint |
+| `--endpoint` | `ENDPOINT` | `CLI only` | explicit listener endpoint for --connect: unix:/absolute/path or ssh:HOST:/absolute/path |
+| `--tools` | `PROFILE` | `CLI only` | tool profile: agent (default for stdio) or cli (default with --listen) (choices: agent, cli) |
 
 ### `rotari completion`
 

@@ -69,6 +69,7 @@ const (
 	envUpdateCheckURL           = "ROTARI_UPDATE_CHECK_URL"
 	envPrivateState             = "ROTARI_PRIVATE_STATE"
 	envBin                      = "ROTARI_BIN"
+	envInternalStartedBy        = "ROTARI_INTERNAL_STARTED_BY"
 	envRunDir                   = "ROTARI_RUN_DIR"
 	envJobDir                   = model.EnvJobDir
 	envCWD                      = "ROTARI_CWD"

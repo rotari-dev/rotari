@@ -852,7 +852,8 @@ does not promise to detect a lost remote client.
 
 ## MCP tools
 
-`rotari mcp` serves MCP tools over stdio for one master directory; see
+`rotari mcp` serves the agent profile over stdio by default, or its separate
+CLI profile over stdio or a resident Unix socket; see
 [docs/MCP.md](../docs/MCP.md). The tools present the same shared functions
 as the CLI and hold no rules of their own.
 
@@ -933,3 +934,66 @@ as the CLI and hold no rules of their own.
   [`internal/project/unlock.go`](../internal/project/unlock.go); checked by
   `TestMCPUnlockRecoversAnInterruptedRun` in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
+- **MCP-8** `rotari mcp --listen` serves independent sequential and concurrent
+  MCP sessions on a Unix socket with mode `0600`, in a private default
+  directory with mode `0700`. Connections are limited to the owning UID.
+  Closing one client does not stop the listener or another session. The
+  listener and endpoint lifecycle are implemented in
+  [`internal/mcptransport`](../internal/mcptransport/); covered by
+  `TestListenerServesMultipleIndependentSessions`,
+  `TestListenSecuresSocketAndRefusesSecondListener`, and
+  `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
+- **MCP-9** A listener holds one lease per master directory, removes only a
+  stale socket named by the previous endpoint record, and removes only its own
+  socket and record at shutdown. It refuses to remove unrecognized paths or
+  another host's endpoint. Implemented in
+  [`internal/mcptransport/endpoint.go`](../internal/mcptransport/endpoint.go);
+  covered by `TestListenRemovesRecordedStaleSocket`,
+  `TestListenRejectsAnotherHostsEndpoint`, and
+  `TestListenRefusesUnrecognizedSocketPath`.
+- **MCP-10** `rotari mcp --connect` bridges stdio to the recorded local or
+  SSH listener; `--endpoint` can name an explicit `unix:` or `ssh:` address.
+  An unavailable endpoint exits nonzero with a connection error before any
+  MCP protocol output. The bridge never starts a listener or replays a call.
+  Implemented in
+  [`internal/mcptransport/connect.go`](../internal/mcptransport/connect.go);
+  covered by `TestConnectRelaysACompleteMCPSession`,
+  `TestConnectRejectsSSHOptionInjection`,
+  `TestMCPConnectMissingListenerFailsBeforeProtocolTraffic`, and
+  `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
+- **MCP-11** The `cli` profile exposes `add`, `run`, `retry`, `status`,
+  `show`, `cancel`, `unlock`, and `usage` as typed MCP inputs mapped to the
+  corresponding CLI argv. It runs the CLI in required absolute `cwd`, clears
+  inherited `ROTARI_*` command selectors, sets the listener's master
+  directory, and preserves CLI validation, warnings, and exit status rather
+  than duplicating command behavior. `run` and `retry` record `started_by`
+  as `mcp`. Implemented in
+  [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
+  [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
+  `TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID`,
+  `TestEveryCLIToolSupportsJSONOutput`,
+  `TestMCPCLIEnvironmentRemovesClientSideOverrides`, and
+  `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
+- **MCP-12** A non-dry-run `run` or `retry` from a resident listener is
+  asynchronous and returns the accepted `run_id` without waiting for job
+  completion. Disconnecting the client or terminating only the listener
+  process does not stop the run's separately started coordinator. Its
+  `started_by.interface` is `mcp`. Implemented by the CLI subprocess path in
+  [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
+  `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
+- **MCP-13** All eight CLI-profile tools support concise text by default and
+  `format=json`. Text defaults to 40 lines and accepts 1–400; output beyond
+  the limit reports omitted lines and narrowing inputs. Captured subprocess
+  output is bounded and drained. JSON is never returned partially: oversized
+  output is marked truncated with its size and narrowing hint, while an
+  accepted run ID is retained when present. A write whose result cannot be
+  identified is reported as an unknown outcome, not a successful receipt.
+  `cancel` JSON wraps its one CLI invocation in a typed acceptance receipt.
+  Implemented in [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
+  [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
+  `TestEveryCLIToolSupportsJSONOutput`,
+  `TestCLIStatusFiltersExactRunAndCapsText`,
+  `TestCLIRunTruncationPreservesAcceptedRunID`,
+  `TestCLIMutatingTimeoutHasUnknownOutcome`,
+  `TestLimitedCLIWriterDrainsAndCountsTruncatedOutput`, and
+  `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.

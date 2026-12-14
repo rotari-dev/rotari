@@ -596,10 +596,14 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "mcp",
-		Description: "serve rotari's tools for agents over MCP on stdio",
+		Description: "serve rotari's tools over MCP on stdio or a Unix socket, or connect to a resident listener",
 		Flags: []cliFlagSpec{
 			{Name: "config", Description: "config file to use", ValueName: "FILE", CommandLineOnly: true},
 			{Name: "masterdir", Description: "master registry directory whose runs and basedirs the tools serve", ValueName: "DIR"},
+			{Name: "listen", Description: "serve multiple MCP clients on a Unix socket; optionally specify unix:/absolute/path, or use the default socket with no value or unix:", ValueName: "ENDPOINT", CommandLineOnly: true},
+			{Name: "connect", Description: "bridge stdio to the resident listener discovered under the master directory, or use --endpoint", CommandLineOnly: true},
+			{Name: "endpoint", Description: "explicit listener endpoint for --connect: unix:/absolute/path or ssh:HOST:/absolute/path", ValueName: "ENDPOINT", CommandLineOnly: true},
+			{Name: "tools", Description: "tool profile: agent (default for stdio) or cli (default with --listen)", ValueName: "PROFILE", Values: []string{"agent", "cli"}, CommandLineOnly: true},
 		},
 	},
 	{

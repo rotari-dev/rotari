@@ -4669,7 +4669,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "PATH",
         },
         {
-            "description": "serve rotari's tools for agents over MCP on stdio",
+            "description": "serve rotari's tools over MCP on stdio or a Unix "
+            "socket, or connect to a resident listener",
             "flags": [
                 {
                     "command_line_only": True,
@@ -4683,6 +4684,38 @@ CLI_SCHEMA: dict[str, Any] = {
                     "environment": "ROTARI_MASTERDIR",
                     "name": "masterdir",
                     "value_name": "DIR",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "serve multiple MCP clients on a Unix socket; "
+                    "optionally specify unix:/absolute/path, or "
+                    "use the default socket with no value or "
+                    "unix:",
+                    "name": "listen",
+                    "value_name": "ENDPOINT",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "bridge stdio to the resident listener "
+                    "discovered under the master directory, or "
+                    "use --endpoint",
+                    "name": "connect",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "explicit listener endpoint for --connect: "
+                    "unix:/absolute/path or "
+                    "ssh:HOST:/absolute/path",
+                    "name": "endpoint",
+                    "value_name": "ENDPOINT",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "tool profile: agent (default for stdio) or "
+                    "cli (default with --listen)",
+                    "name": "tools",
+                    "value_name": "PROFILE",
+                    "values": ["agent", "cli"],
                 },
             ],
             "name": "mcp",

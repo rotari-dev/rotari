@@ -1,7 +1,8 @@
 # Plan: Resident MCP Server on a Socket (`rotari mcp --listen`)
 
 Created: 2026-12-15 (before implementation)
-Status: Planned, not implemented. Step 0 (cluster probe) has not run.
+Status: Implementation and documentation are locally verified. The cluster
+acceptance probe has not run.
 
 **Recommendation:** start one user-owned listener outside Slurm on a host
 where the site permits long-running submission and monitoring. Use a 0600
@@ -259,8 +260,8 @@ directory is shared.
   - It reads the endpoint record (D3).
   - On the recorded host, it dials the socket.
   - Elsewhere, it runs
-    `ssh -o BatchMode=yes HOST EXECUTABLE mcp --connect unix:PATH` and relays
-    stdin/stdout.
+    `ssh -o BatchMode=yes HOST EXECUTABLE mcp --connect --endpoint unix:PATH`
+    and relays stdin/stdout.
 - **B. Streamable HTTP on TCP**, with a token file under the master
   directory.
 - **C. Same host only.** Pin jobs with `sbatch -w ks001`.
@@ -278,8 +279,8 @@ Bridge details:
   explicit line to stderr and exit 1 before any MCP traffic. The client then
   shows the reason, not a protocol error.
 - The bridge exits when either side closes.
-- `--connect unix:PATH` and `--connect ssh:HOST:PATH` override the
-  record.
+- `--connect --endpoint unix:PATH` and
+  `--connect --endpoint ssh:HOST:PATH` override the record.
 - Use SSH in batch mode without a tty, retaining the site's host checks.
   Relay only the MCP stream, not the client's environment. Neither a failed
   connection nor a dropped session may start a local listener or replay a write.
@@ -701,18 +702,20 @@ same-host path only and report cross-host acceptance as blocked.
 - **Cluster acceptance:**
   1. Start the listener outside Slurm. Record its host and cgroup. A short
      `lustre-test` job runs `tools/list` → `add` → `run` through
-     `rotari mcp --connect` and ends. Use an approved workload with a
-     predecessor and a dependent job not yet submitted. Save `run_id`
-     and the submitting allocation's end time.
+     `rotari mcp --connect` and ends. Use an approved test workload with a
+     predecessor gated for a few minutes and a dependent job not yet
+     submitted. Save `run_id` and the submitting allocation's end time.
   2. Verify the supervisor on the listener host is outside Slurm using
-     `/proc/PID/cgroup`. After at least two hours, compare scheduler
-     accounting and rotari attempt records: a **new submission** must have
-     occurred after the client allocation ended, with progress still
-     observable hours later. A job already submitted before client exit
-     is not evidence that the coordinator survived.
+     `/proc/PID/cgroup`. Release the predecessor gate after the submitting
+     allocation has ended. Within a short bounded window (for example,
+     10 minutes), compare scheduler accounting and rotari attempt records:
+     the dependent job must have a **new submission after client allocation
+     end** and then reach a recorded result. A job already submitted before
+     client exit is not evidence that the coordinator survived.
   3. From a different short job initialize a fresh session and call
-     `status`/`show` with the saved `run_id`. Match the later job and
-     attempt IDs to the scheduler evidence.
+     `status`/`show` with the saved `run_id`. Match the dependent job and
+     attempt IDs to the scheduler evidence. This verifies recovery after a
+     short disconnect without waiting hours or claiming long-term uptime.
 
   Run this from both ks000 and ks001.
 

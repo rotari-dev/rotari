@@ -46,6 +46,14 @@ const terminalDetachByte = 0x04
 // runJobs is run, and retry with defaultSelection: the result selection used
 // when neither a result filter nor a job is given.
 func runJobs(args []string, defaultSelection string) int {
+	startedBy := model.StartedBy{Interface: model.StartedByCLI}
+	if os.Getenv(envInternalStartedBy) == model.StartedByMCP {
+		startedBy.Interface = model.StartedByMCP
+	}
+	if err := os.Unsetenv(envInternalStartedBy); err != nil {
+		printErrorf("failed to clear internal run origin: %v", err)
+		return 1
+	}
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	basedir := cliString(fs, "basedir", "")
@@ -418,7 +426,8 @@ func runJobs(args []string, defaultSelection string) int {
 	// wait without a selector follows the runs this command's parent started.
 	origin := attachment.CurrentLaunchOrigin()
 	request.LaunchOrigin = &origin
-	request.StartedBy = &model.StartedBy{Interface: model.StartedByCLI, Actor: actor}
+	startedBy.Actor = actor
+	request.StartedBy = &startedBy
 	request.HintLocation = hintLocation(paths)
 	var response serverinternal.Response
 	if *async {

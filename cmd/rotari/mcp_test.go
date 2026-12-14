@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	"github.com/rotari-dev/rotari/internal/model"
 )
 
 func TestMCPStdioError(t *testing.T) {
@@ -37,5 +39,41 @@ func TestMCPStdioError(t *testing.T) {
 				t.Fatalf("mcpStdioError(%v) = %v, want original error", test.err, got)
 			}
 		})
+	}
+}
+
+func TestMCPCLIEnvironmentRemovesClientSideOverrides(t *testing.T) {
+	got := mcpCLIEnvironment("/state/master", []string{
+		"PATH=/bin", "ROTARI_BASEDIR=/job/state", "ROTARI_PROJECT_NAME=job",
+		"ROTARI_ACTOR=client", "HOME=/home/user",
+	})
+	values := make(map[string]string)
+	for _, entry := range got {
+		name, value, ok := strings.Cut(entry, "=")
+		if !ok {
+			t.Fatalf("environment entry %q has no equals sign", entry)
+		}
+		values[name] = value
+	}
+	if values["PATH"] != "/bin" || values["HOME"] != "/home/user" {
+		t.Fatalf("non-rotari environment was not preserved: %#v", values)
+	}
+	if values[envBaseDir] != "" || values[envProjectName] != "" || values[envActor] != "" {
+		t.Fatalf("client ROTARI overrides were retained: %#v", values)
+	}
+	if values[envMasterDir] != "/state/master" || values[envInternalStartedBy] != model.StartedByMCP {
+		t.Fatalf("server environment = %#v", values)
+	}
+}
+
+func TestLimitedCLIWriterDrainsAndCountsTruncatedOutput(t *testing.T) {
+	writer := &limitedCLIWriter{}
+	data := strings.Repeat("x", maxCLIOutputBytes) + "tail\n"
+	if n, err := writer.Write([]byte(data)); err != nil || n != len(data) {
+		t.Fatalf("Write() = %d, %v; want %d, nil", n, err, len(data))
+	}
+	output, totalBytes, lines, truncated := writer.result()
+	if len(output) != maxCLIOutputBytes || totalBytes != int64(len(data)) || lines != 1 || !truncated {
+		t.Fatalf("result() = bytes %d, total %d, lines %d, truncated %t", len(output), totalBytes, lines, truncated)
 	}
 }

@@ -2,11 +2,13 @@
 
 <iframe src="https://www.youtube-nocookie.com/embed/spA3-LQAJXk" title="What did your AI coding agent run, and why?" style="width: 100%; aspect-ratio: 16 / 9; border: 0" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
 
-rotari includes an experimental MCP server, `rotari mcp`, for agents that
-cannot run shell commands. Agents that can should use the `rotari` CLI, as
-`rotari guide` describes; each tool below names the CLI command that returns
-the same information. The tools below only read; importing a manifest and
-starting a run are described in [Changing a project](#changing-a-project).
+rotari includes an experimental MCP server, `rotari mcp`. Its default `agent`
+profile is for agents that cannot run shell commands. Agents that can should
+use the `rotari` CLI, as `rotari guide` describes; each tool below names the
+CLI command that returns the same information. The tools below only read;
+importing a manifest and starting a run are described in
+[Changing a project](#changing-a-project). The separate `cli` profile is
+described in [Resident socket and CLI tools](#resident-socket-and-cli-tools).
 
 The server uses stdin and stdout for the MCP protocol. Closing stdin ends
 the session cleanly (exit status 0), including when responses are still in
@@ -192,6 +194,101 @@ then the same order as the CLI, `ROTARI_MASTERDIR`, then
 `$XDG_STATE_HOME/rotari/master`, then `~/.local/state/rotari/master`. It exits
 with a non-zero status if the master directory cannot be resolved or the
 server fails.
+
+## Resident socket and CLI tools
+
+For agents that run in short-lived jobs, keep the listener on an approved
+host outside those allocations:
+
+```sh
+rotari mcp --listen unix:/home/kamo/.local/state/rotari/mcp.sock
+```
+
+The socket is mode `0600`; its parent directory must be owned by the current
+user and not writable by other users. `rotari mcp --listen unix:` selects the
+default socket under `MASTERDIR/mcp/`, with a hostname-specific name. Only
+one listener may own a master directory at a time. By default, `--listen`
+serves the `cli` tool profile. `--tools agent` serves the existing agent
+tools instead; `rotari mcp --tools cli` serves the CLI profile over stdio.
+
+The listener accepts multiple independent sessions. Each client can connect,
+make several calls, and disconnect. `rotari mcp --connect` bridges an MCP
+client's stdio to the listener recorded under the master directory; for an
+explicit endpoint use `rotari mcp --connect --endpoint unix:/absolute/path`.
+An explicit SSH endpoint has the form
+`ssh:HOST:/absolute/socket/path`. The bridge does not start a listener if the
+endpoint is unavailable.
+
+Configure an MCP client as a stdio process that runs the bridge:
+
+```json
+{
+  "servers": {
+    "rotari": {
+      "type": "stdio",
+      "command": "rotari",
+      "args": ["mcp", "--connect"]
+    }
+  }
+}
+```
+
+For a long-running listener, use the site's approved service manager. For
+example, where user systemd services are permitted:
+
+```sh
+systemd-run --user --unit=rotari-mcp --property=Restart=on-failure rotari mcp --listen
+```
+
+Check the site's process and logout policies first. A listener started inside
+a scheduler allocation is still inside that allocation. A run accepted by
+the listener starts its coordinator on the listener host, independently of
+the connecting job and MCP session. Stopping a service cgroup can still stop
+its coordinators; drain active runs before restarting or stopping the service.
+
+The `cli` profile exposes `add`, `run`, `retry`, `status`, `show`, `cancel`,
+`unlock`, and `usage`, using the corresponding rotari CLI commands and
+validation. Every call requires `cwd`, an absolute working directory on the
+listener host. `project`, `basedir`, `format` (`text` by default or `json`),
+and `max_lines` are available where appropriate. Text output defaults to 40
+lines; oversized output reports its size and narrowing options. `run` and
+`retry` return a `run_id` as soon as the CLI accepts the asynchronous run.
+`add` includes CLI warnings, including environment and output-declaration
+warnings.
+
+Operation-specific inputs:
+
+- `add` requires `project` and `command` (an argv array, not a shell string).
+  It accepts `env` and `tags` as arrays of `KEY=VALUE` strings,
+  `executor_options`,
+  `require_written`, `expect_written`, `depends_on`,
+  `depends_on_finished`, `job_name`, and `stage`, plus CLI job options such
+  as `working_directory`, `timeout`, `retry`, and `array`.
+- `run` requires `project` and accepts `run_name`, `note`, `executor`,
+  `executor_options`, `slurm_options`, `slurm_concurrency`,
+  `batch_concurrency`, `local_concurrency`, `stage`, `job_ids`, and
+  `job_name`. `retry` adds `run_id`, `failed`, and `unfinished` selectors.
+- `status` accepts an exact `run_id`. `show` accepts `selector`, `run_id`, or
+  `job_id`, plus `failed`, `unfinished`, `success`, `stage`, `logs`,
+  `failed_logs`, `tail`, and `report`.
+- `cancel` requires an active `run_id` and optionally selects `job_ids`,
+  `job_names`, or `stage`. It confirms that cancellation was accepted, not
+  that the selected jobs have exited. `unlock` accepts `run_id`,
+  `assume_stopped`, and `dry_run`.
+- `usage` accepts `run_id`, repeated `by` groups, `since`, `estimate`,
+  `attempts`, and `success`.
+
+Jobs use the listener's environment and the tool's `cwd`, not the connecting
+client's environment or working directory. `add`'s `env` array is the way to
+set per-job variables. The listener removes inherited `ROTARI_*` command
+selectors before invoking the CLI and sets its own master directory, so a
+job's `ROTARI_RUN_ID` or `ROTARI_PROJECT_NAME` cannot silently redirect a
+tool call. The `cwd` and command are interpreted on the listener host.
+
+The socket permissions and peer-user check are the authentication boundary:
+any process running as the same user that can connect can invoke arbitrary
+commands as that user through `add` and `run`. Do not expose the socket to
+other users or place the listener on a host where this access is not intended.
 
 ## Configure VS Code
 

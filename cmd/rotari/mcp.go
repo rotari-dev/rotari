@@ -1,16 +1,24 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rotari-dev/rotari/internal/config"
 	rotarimcp "github.com/rotari-dev/rotari/internal/mcp"
+	"github.com/rotari-dev/rotari/internal/mcptransport"
 	"github.com/rotari-dev/rotari/internal/model"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/smoke"
@@ -23,16 +31,59 @@ func cmdMCP(args []string) int {
 	fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	masterdir := cliString(fs, "masterdir", "")
-	if err := cliParse(fs, args); err != nil {
+	listen := cliString(fs, "listen", "")
+	connect := cliBool(fs, "connect", false)
+	endpoint := cliString(fs, "endpoint", "")
+	tools := cliString(fs, "tools", "")
+	if err := cliParse(fs, normalizeMCPListenArgs(args)); err != nil {
 		return 1
 	}
 	if len(fs.Args()) != 0 {
 		printError("usage: " + cliUsage("mcp"))
 		return 1
 	}
+	if *listen != "" && *connect {
+		printError("--listen and --connect cannot be used together")
+		return 1
+	}
+	if *endpoint != "" && !*connect {
+		printError("--endpoint requires --connect")
+		return 1
+	}
+	if *connect {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		masterDir := ""
+		if *endpoint == "" {
+			var err error
+			masterDir, err = state.ResolveMasterDir(*masterdir)
+			if err != nil {
+				printErrorf("failed to resolve master directory: %v", err)
+				return 1
+			}
+		}
+		if err := mcptransport.Connect(ctx, masterDir, *endpoint, os.Stdin, os.Stdout, os.Stderr); err != nil {
+			printErrorf("MCP connection failed: %v", err)
+			return 1
+		}
+		return 0
+	}
 	masterDir, err := state.ResolveMasterDir(*masterdir)
 	if err != nil {
 		printErrorf("failed to resolve master directory: %v", err)
+		return 1
+	}
+	listening := *listen != ""
+	toolProfile := *tools
+	if toolProfile == "" {
+		if listening {
+			toolProfile = "cli"
+		} else {
+			toolProfile = "agent"
+		}
+	}
+	if toolProfile != "agent" && toolProfile != "cli" {
+		printErrorf("invalid --tools %q: choose agent or cli", toolProfile)
 		return 1
 	}
 	// An agent marks the runs it starts through MCP by setting ROTARI_ACTOR
@@ -42,12 +93,148 @@ func cmdMCP(args []string) int {
 		printErrorf("invalid %s: %v", envActor, err)
 		return 1
 	}
-	options := rotarimcp.Options{NewJobID: makeJobID, StartRun: startRunForMCP, Actor: actor, SmokeSettings: smokeSettingsForMCP}
-	if err := mcpStdioError(rotarimcp.NewServer(masterDir, options).Run(context.Background(), &mcpsdk.StdioTransport{})); err != nil {
+	options := rotarimcp.Options{
+		NewJobID: makeJobID, StartRun: startRunForMCP, Actor: actor,
+		SmokeSettings: smokeSettingsForMCP,
+		RunCLI: func(ctx context.Context, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
+			return runMCPCLI(ctx, masterDir, invocation)
+		},
+	}
+	var server *mcpsdk.Server
+	if toolProfile == "cli" {
+		server = rotarimcp.NewCLIServer(masterDir, options)
+	} else {
+		server = rotarimcp.NewServer(masterDir, options)
+	}
+	if listening {
+		socketPath, ok := strings.CutPrefix(*listen, "unix:")
+		if !ok {
+			printError("MCP listener must use unix:/absolute/socket/path")
+			return 1
+		}
+		executable, err := os.Executable()
+		if err != nil {
+			printErrorf("failed to resolve rotari executable: %v", err)
+			return 1
+		}
+		listener, err := mcptransport.Listen(masterDir, socketPath, executable, versionString(), toolProfile)
+		if err != nil {
+			printErrorf("failed to start MCP listener: %v", err)
+			return 1
+		}
+		defer listener.Close()
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := listener.Serve(ctx, server); err != nil {
+			printErrorf("MCP listener failed: %v", err)
+			return 1
+		}
+		return 0
+	}
+	if err := mcpStdioError(server.Run(context.Background(), &mcpsdk.StdioTransport{})); err != nil {
 		printErrorf("MCP server failed: %v", err)
 		return 1
 	}
 	return 0
+}
+
+func normalizeMCPListenArgs(args []string) []string {
+	normalized := append([]string(nil), args...)
+	for index, arg := range normalized {
+		if arg == "--listen" && (index+1 == len(normalized) || normalized[index+1] == "" || strings.HasPrefix(normalized[index+1], "-")) {
+			normalized[index] = "--listen=unix:"
+		} else if arg == "--listen=" {
+			normalized[index] = "--listen=unix:"
+		}
+	}
+	return normalized
+}
+
+type limitedCLIWriter struct {
+	mu           sync.Mutex
+	buffer       bytes.Buffer
+	totalBytes   int64
+	newlineCount int
+	lastByte     byte
+	truncated    bool
+}
+
+func (writer *limitedCLIWriter) Write(data []byte) (int, error) {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	writer.totalBytes += int64(len(data))
+	writer.newlineCount += bytes.Count(data, []byte{'\n'})
+	if len(data) > 0 {
+		writer.lastByte = data[len(data)-1]
+	}
+	remaining := maxCLIOutputBytes - writer.buffer.Len()
+	if remaining > 0 {
+		if len(data) < remaining {
+			_, _ = writer.buffer.Write(data)
+		} else {
+			_, _ = writer.buffer.Write(data[:remaining])
+		}
+	}
+	if writer.totalBytes > maxCLIOutputBytes {
+		writer.truncated = true
+	}
+	return len(data), nil
+}
+
+func (writer *limitedCLIWriter) result() (string, int64, int, bool) {
+	writer.mu.Lock()
+	defer writer.mu.Unlock()
+	lines := writer.newlineCount
+	if writer.totalBytes > 0 && writer.lastByte != '\n' {
+		lines++
+	}
+	return writer.buffer.String(), writer.totalBytes, lines, writer.truncated
+}
+
+const maxCLIOutputBytes = 64 * 1024
+
+func runMCPCLI(ctx context.Context, masterDir string, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
+	executable, err := os.Executable()
+	if err != nil {
+		return rotarimcp.CLIResult{}, fmt.Errorf("resolve rotari executable: %w", err)
+	}
+	if invocation.CWD == "" {
+		return rotarimcp.CLIResult{}, errors.New("MCP CLI invocation has no working directory")
+	}
+	command := exec.CommandContext(ctx, executable, invocation.Args...)
+	command.Dir = invocation.CWD
+	command.Env = mcpCLIEnvironment(masterDir, os.Environ())
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdout, stderr := &limitedCLIWriter{}, &limitedCLIWriter{}
+	command.Stdout, command.Stderr = stdout, stderr
+	err = command.Run()
+	result := rotarimcp.CLIResult{Stdout: "", Stderr: ""}
+	result.Stdout, result.StdoutBytes, result.StdoutLines, result.StdoutTruncated = stdout.result()
+	result.Stderr, result.StderrBytes, result.StderrLines, result.StderrTruncated = stderr.result()
+	if err == nil {
+		return result, nil
+	}
+	if ctx.Err() != nil {
+		return result, ctx.Err()
+	}
+	var exitError *exec.ExitError
+	if errors.As(err, &exitError) {
+		result.ExitCode = exitError.ExitCode()
+		return result, nil
+	}
+	return result, fmt.Errorf("run rotari %v: %w", invocation.Args, err)
+}
+
+func mcpCLIEnvironment(masterDir string, environment []string) []string {
+	clean := make([]string, 0, len(environment)+2)
+	for _, entry := range environment {
+		name, _, ok := strings.Cut(entry, "=")
+		if !ok || !strings.HasPrefix(name, "ROTARI_") {
+			clean = append(clean, entry)
+		}
+	}
+	clean = append(clean, envMasterDir+"="+masterDir, envInternalStartedBy+"="+model.StartedByMCP)
+	return clean
 }
 
 // mcpStdioError treats the SDK's write-after-EOF shutdown race as a clean
