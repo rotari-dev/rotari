@@ -1,8 +1,9 @@
 # Plan: Notice a Dead Coordinator
 
 Created: 2026-12-14 (before implementation)
-Status: Implemented and verified. The user accepted the
-D1–D6 recommendations on 2026-12-14.
+Status: Implemented and verified in `7ad8050c`; see the
+[work log](work-log.md). The user accepted the D1–D6 recommendations on
+2026-12-14.
 
 Seventh plan from the 2026-12-13 feedback. The first six are listed in
 [scheduler job names](../2026-12-13-scheduler-job-names/plan.md). The user
@@ -155,53 +156,5 @@ when a run counts as interrupted.
 
 ## Work log
 
-### 2026-12-14
-
-- Plan written from the user's 2026-12-14 feedback after reading the
-  server spawn, its SIGTERM handling, `internal/runwatch`, and NOT-4,
-  NOT-6, NOT-7, and NOT-8. Waiting for D1–D6.
-- The user accepted the D1–D6 recommendations: warn without refusing, on
-  every interface that starts a coordinator, for all four schedulers; record
-  why the coordinator stopped; notify on SIGTERM; and let reading commands
-  record `run.interrupted` once and run the configured `[command]`.
-- Implemented on base `438ccc79` in the isolated
-  `coordinator-death-6290` workspace. Restored this accepted plan from
-  `294f7e16`; no neighboring smoke/GPU-tag plan or implementation was included.
-- Confirmed the original failures through conformance before implementation:
-  allocation starts lacked warnings, SIGTERM left no stop record, and the
-  first reader after SIGKILL did not invoke the saved command.
-- Added one scheduler detector and a saved allocation/stop record; shared
-  interruption projections use recovery's execution inventory without
-  weakening coordinator or job termination checks. Arrays/matrix members
-  are expanded, and carried/retried executions are counted by producing job.
-- SIGTERM abandons dispatch rather than cancelling or finalizing pending
-  work. Recording and selected command/Webhook delivery share a ten-second
-  deadline. Inspecting CLI commands and Web polling share a cross-process
-  claim; only its winner invokes the saved command, outside state locks.
-  MCP reads, previews, queue-only show, and recorded-only `status --json`
-  remain observational. A newly configured command does not apply to a run
-  that started without one.
-- Verified CLI/JSON warning parity for all four schedulers, Web startup,
-  MCP start/summary/wait, SIGTERM views and recovery, each first CLI detector
-  after SIGKILL, saved settings/CWD, channel filters, concurrent claims,
-  unknown/undispatched and carried-attempt counts, and escaped Web rendering.
-  A notification command that sleeps for 60 seconds was killed and its
-  coordinator exited within ten seconds without submitting the pending jobs.
-- Documented RUN-26, DUR-13, and extended NOT-4/NOT-8, including the
-  at-most-once/crash-gap and ten-day-retention limits. Heartbeat age remains
-  a warning, not proof of death; readers never send Webhooks.
-- The read-budget regression test caught one extra metadata read in text job
-  views. Reusing the phase already read for the follow decision preserves
-  the existing bound; no read limits or recovery assertions were relaxed.
-- Final checks passed: focused conformance, all affected packages,
-  `go test ./conformance`, and the full `scripts/check.sh` (vet, Web type
-  checking, all tests, and all race tests). Secondary-workspace Web checks
-  used the default checkout's Node dependencies.
-- `pre-commit` could not locate a Git root in the secondary jj workspace.
-  Ran the applicable checks directly: gofmt, repository Prettier, the pinned
-  whitespace/EOF hooks, and the 500 KiB file-size limit. No YAML, Python, or
-  shell files changed.
-- Validation used synthetic scheduler environments and real local jobs,
-  signals, notification commands, Web requests, and MCP sessions. No live
-  scheduler allocation or host-loss experiment was performed; notification
-  delivery remains best effort under the documented deadline and claim rules.
+Implementation history, validation, and remaining limits are in
+[work-log.md](work-log.md).
