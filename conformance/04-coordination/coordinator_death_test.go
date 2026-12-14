@@ -142,7 +142,7 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 		{"info", "-p", "p"},
 	} {
 		result := e.MustRotari(args...)
-		wants := []string{"SIGTERM", "Slurm job 812345", "rotari unlock", "rotari run"}
+		wants := []string{"SIGTERM", "Slurm job 812345", "rotari unlock", "rotari run", "--assume-stopped", "cannot override live work"}
 		if args[0] == "runs" {
 			wants = append(wants, "execution counts not assessed")
 		} else {

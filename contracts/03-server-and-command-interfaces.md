@@ -639,8 +639,13 @@ does not promise to detect a lost remote client.
 - **CLI-16** `show` of one executed job lists the artifact candidates its
   attempt recorded (RUN-9) after the command: what the showing host finds at
   each path now (`file`, `directory`, `other`, `missing`, or `unknown` for a
-  path whose base was never known), the path relative to the job's working
-  directory when under it, and where it was found. It lists at most 20 and
+  path whose base is unknown or ambiguous), the path relative to the job's working
+  directory when under it, and where it was found. When a candidate comes
+  solely from a bare positional argument to a recognized shell script, is
+  missing in the working directory and names a regular file beside the
+  script, it reads `unknown` and its origin names that possible file.
+  Its recorded path, preview target and discovery notes do not change.
+  It lists at most 20 and
   names `show -j ATTEMPT --artifacts` for the rest; an attempt without a
   record reads `(not recorded)`, unlike `none found`, and one whose record
   cannot be read, or cannot be found because the run that carries it is
@@ -653,7 +658,8 @@ does not promise to detect a lost remote client.
   result. The listing is built once in `jobstatus.ListArtifacts`
   ([internal/jobstatus/artifacts.go](../internal/jobstatus/artifacts.go)) and
   printed by [`cmd/rotari/show_artifacts.go`](../cmd/rotari/show_artifacts.go);
-  covered by `TestShowListsArtifactCandidates` in
+  covered by `TestShowListsArtifactCandidates` and
+  `TestShowDistinguishesWrapperArgumentsFromMissingFiles` in
   [conformance/03-interfaces/artifacts_test.go](../conformance/03-interfaces/artifacts_test.go).
 
 - **CLI-17** Configuration-loading commands remain able to show their help
@@ -784,7 +790,11 @@ does not promise to detect a lost remote client.
 - **CLI-36** When a latest attempt has no terminal attempt record and the run
   summary records an error, `show -j` shows that resolved failure in the
   Attempts table and explains the error when its log is absent. Older attempts
-  do not inherit the latest summary result. Implemented in
+  do not inherit the latest summary result. When the selected logs of a
+  failed Slurm attempt have no content, `show -j`, `--logs` and `--failed-logs`
+  show its recorded Slurm ID, any saved queue and accounting observations,
+  the default output routing, and commands to check accounting and log paths.
+  This does not query Slurm or read a guessed file. Implemented in
   [`cmd/rotari/show.go`](../cmd/rotari/show.go), covered by
   [`conformance/03-interfaces/show_summary_failure_test.go`](../conformance/03-interfaces/show_summary_failure_test.go).
 - **CLI-20** Every command option has a corresponding CLI-default environment

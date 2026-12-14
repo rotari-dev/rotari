@@ -338,6 +338,11 @@ func waitSlurmJob(store state.Store, runDir string, job slurmJobMetadata) model.
 	})
 }
 
+// ValidSlurmJobID accepts the job and array task IDs rotari records.
+func ValidSlurmJobID(jobID string) bool {
+	return validNativeIdentity("slurm", jobID)
+}
+
 func slurmJobActive(jobID string) (bool, error) {
 	schedulerState, err := slurmJobState(jobID)
 	return schedulerState != "", err

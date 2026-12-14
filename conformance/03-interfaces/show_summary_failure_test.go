@@ -10,6 +10,49 @@ import (
 	"github.com/rotari-dev/rotari/conformance/support"
 )
 
+func TestShowExplainsEmptySlurmLogs(t *testing.T) {
+	covers(t, "CLI-36")
+	e := support.NewEnv(t)
+	const project = "empty-logs"
+	job := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--log-mode", "separate", "--", "false"))
+	e.RotariRun("run", "-p", project, "--quiet")
+	dir := filepath.Join(e.Base, "projects", project, "runs", e.LastRunID(project), job, "attempts", lastAttemptID(t, e, project, job))
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("scheduler_status.json", `{"state":"timeout","slurm":{"job_id":"314","sacct":{"state":"timeout"}}}`)
+	for _, args := range [][]string{{"-j", job}, {"--failed-logs"}, {"--logs", "--tail", "1"}} {
+		out := e.MustRotari(append([]string{"show", "-p", project}, args...)...).Stdout
+		for _, want := range []string{"Slurm job 314", "sacct=timeout", "scontrol show job 314", "StdOut", "StdErr", "sacct -j 314"} {
+			if !strings.Contains(out, want) {
+				t.Fatalf("%v lacks %q:\n%s", args, want, out)
+			}
+		}
+	}
+	if out := e.MustRotari("show", "-p", project, "-j", job, "--no-logs").Stdout; strings.Contains(out, "scontrol show job") {
+		t.Errorf("--no-logs printed a log hint:\n%s", out)
+	}
+	write("stderr", "real error\n")
+	for _, args := range [][]string{{"-j", job}, {"--failed-logs"}} {
+		if out := e.MustRotari(append([]string{"show", "-p", project}, args...)...).Stdout; strings.Contains(out, "scontrol show job") {
+			t.Errorf("%v: unexpected log hint:\n%s", args, out)
+		}
+	}
+	write("output", "")
+	write("scheduler_status.json", `{"state":"failed","slurm":{"job_id":"315_7"}}`)
+	out := e.MustRotari("show", "-p", project, "-j", job).Stdout
+	if !strings.Contains(out, "Slurm job 315_7") || !strings.Contains(out, "/dev/null") {
+		t.Errorf("missing native array log explanation:\n%s", out)
+	}
+	write("scheduler_status.json", `{"state":"failed","slurm":{"job_id":"315; echo invalid"}}`)
+	if out := e.MustRotari("show", "-p", project, "-j", job).Stdout; strings.Contains(out, "scontrol show job") || !strings.Contains(out, "Invalid recorded Slurm job ID") {
+		t.Errorf("invalid ID must not produce a command:\n%s", out)
+	}
+}
+
 func TestShowExplainsLatestAttemptFailureRecordedOnlyInSummary(t *testing.T) {
 	covers(t, "CLI-36")
 	e := support.NewEnv(t)

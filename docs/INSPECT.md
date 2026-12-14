@@ -486,6 +486,16 @@ and the tasks of an array stay together. `--tail N` prints only the last N
 lines of each log, here or for one job, which collects a sweep's final results
 without searching the logs.
 
+If a failed Slurm job has no output in the selected logs, `show` gives its
+Slurm job or array task ID, the last recorded `squeue` and `sacct` observations
+when available, and two commands to run on the cluster. Check `sacct` for
+the final state and exit code. If Slurm still holds the job, `scontrol show
+job ID` lists the actual `StdOut` and `StdErr` paths, including overrides.
+By default rotari directs `sbatch` to the attempt logs, not to a separate
+`slurm-ID.out`. For native arrays, `sbatch` output defaults to `/dev/null`
+and the wrapper writes each task's logs. The hint itself makes no scheduler
+queries.
+
 When a run is active and output is a terminal, `show JOB_ID` and
 `show ATTEMPT_ID` follow the selected attempt's log automatically. The default
 merged log mode follows the combined `output` file, where stdout and stderr
@@ -596,16 +606,19 @@ viewer, is described in [Web UI: Artifacts](WEB.md#artifacts).
 
 ### Interrupted runs
 
-If a runner exits before finalizing its run, `show` reports the interrupted run
-and blocks `run` until you acknowledge it. First confirm
-that all jobs have stopped:
+If a runner exits before finalizing its run, `show` reports the interrupted run.
+Recover it before reusing its results. First confirm that the coordinator
+and all job attempts have stopped:
 
 ```sh
 rotari show -p sweep
 ```
 
 Then execute the `rotari unlock` command printed by `show` (for example,
-`rotari unlock -r RUN_ID`). The run took its jobs from the queue when it
+`rotari unlock -r RUN_ID`). If rotari cannot verify termination, add
+`--assume-stopped` only after that independent check. A run's age or an
+empty `squeue` alone is not confirmation. The flag cannot override verified
+live work. The run took its jobs from the queue when it
 started, so the queue does not bring them back; rerun the ones that failed or
 did not finish from the run itself, as `unlock` suggests:
 

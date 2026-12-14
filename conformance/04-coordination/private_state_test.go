@@ -304,13 +304,16 @@ func TestInterruptedProjectNeedsRecovery(t *testing.T) {
 	run := e.StartRun("live", 1, false)
 	support.KillStrays(t, e.Root)
 	support.WaitForInterrupted(t, e, "live")
-	if r := e.Rotari("copy", "-p", "live", "--run-id", run.RunID); r.Code == 0 || !strings.Contains(r.Stderr+r.Stdout, "was interrupted") || !strings.Contains(r.Stderr+r.Stdout, "rotari unlock") {
+	hasRecoveryHint := func(out string) bool {
+		return strings.Contains(out, "rotari unlock") && strings.Contains(out, "--assume-stopped") && strings.Contains(out, "independently confirm")
+	}
+	if r := e.Rotari("copy", "-p", "live", "--run-id", run.RunID); r.Code == 0 || !strings.Contains(r.Stderr+r.Stdout, "was interrupted") || !hasRecoveryHint(r.Stderr+r.Stdout) {
 		t.Errorf("copy of the interrupted run did not point to unlock: %s", r)
 	}
 	for name, args := range support.GuardedCommands("live") {
 		r := e.Rotari(args...)
 		out := r.Stdout + r.Stderr
-		if r.Code == 0 || !strings.Contains(out, "has interrupted run") || !strings.Contains(out, "rotari unlock") || !strings.Contains(out, "rotari show") || !strings.Contains(out, "rotari retry") {
+		if r.Code == 0 || !strings.Contains(out, "has interrupted run") || !hasRecoveryHint(out) || !strings.Contains(out, "rotari show") || !strings.Contains(out, "rotari retry") {
 			t.Errorf("%s did not point to show, unlock, and retry: %s", name, r)
 		}
 	}

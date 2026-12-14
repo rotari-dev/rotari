@@ -447,6 +447,12 @@ directory. The run toolbar's **Files** opens the experiment directory around
 `.rotari-state`, where jobs can share one TensorBoard log directory or tracker
 store. Markdown rendering and syntax highlighting stop at 2 MiB.
 
+For `bash scripts/run.sh exp.py`, the wrapper might look for `exp.py`
+beside itself. If the file is absent from the working directory but
+`scripts/exp.py` exists, the listing shows `unknown` and names that possible
+location instead of reporting `missing`. This does not mean the wrapper
+used that file or change which path is available for preview.
+
 A run started with `--watch-dir` also lists, under **Written by this
 attempt**, the files the job actually changed there, including paths built
 at runtime. A file another job also wrote is marked ⚠ with a link to that

@@ -591,7 +591,7 @@ func TestInterruptedRunHintPutsEachCommandOnItsOwnLine(t *testing.T) {
 		t.Fatal("interrupted run was not reported")
 	}
 	target := "--basedir " + executor.ShellQuote(paths.BaseDir) + " --project-name " + executor.ShellQuote("demo") + " --run-id " + executor.ShellQuote("run-1")
-	for _, want := range []string{"\n  rotari show " + target + "\n", "\n  rotari unlock " + target} {
+	for _, want := range []string{"\n  rotari show " + target + "\n", "\n  rotari unlock " + target + "\n", "--assume-stopped"} {
 		if !strings.Contains(message+"\n", want) {
 			t.Errorf("message lacks command line %q:\n%s", want, message)
 		}

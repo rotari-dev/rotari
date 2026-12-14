@@ -97,5 +97,5 @@ func InterruptionRecovery(runID, location string) string {
 	if location = strings.TrimSpace(location); location != "" {
 		location += " "
 	}
-	return fmt.Sprintf("Check remaining jobs first, then:\n  rotari unlock %s--run-id %s\n  rotari run %s--unfinished --run-id %s", location, runID, location, runID)
+	return fmt.Sprintf("Check remaining jobs first, then:\n  rotari unlock %s--run-id %s\n%s\n  rotari run %s--unfinished --run-id %s", location, runID, project.AssumeStoppedHint, location, runID)
 }

@@ -360,7 +360,13 @@ uses the original project-wide `running.lock` restrictions.
   and MCP start output carry `interrupted_runs`; Python retains CLI warnings
   in the returned run's `stderr`. Nothing marks the interrupted run ended.
   Reusing it via run/retry, copy, or export requires recovery; deleting it
-  remains forbidden. Errors name the run and recovery guidance.
+  remains forbidden. Errors name the run and recovery guidance. Printed
+  `unlock` commands keep `--assume-stopped` out of the command line and
+  explain separately that unknown termination requires independent
+  confirmation before adding it (SAFE-13). See `project.AssumeStoppedHint`
+  in [inspect.go](../internal/project/inspect.go) and
+  `TestInterruptedProjectNeedsRecovery` in
+  [private_state_test.go](../conformance/04-coordination/private_state_test.go).
 - **SAFE-4** `unlock` recovers an interrupted run: it leaves the queue as it
   is and settles only the target's management state. Sibling runs and
   latest-started metadata are preserved. A complete trustworthy summary repairs

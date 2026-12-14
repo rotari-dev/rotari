@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/rotari-dev/rotari/internal/artifact"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -45,7 +46,7 @@ const (
 	ArtifactDirectory = "directory"
 	ArtifactOther     = "other"
 	ArtifactMissing   = "missing"
-	// ArtifactUnknown is a relative path whose base was never known.
+	// ArtifactUnknown is a relative path with an unknown or ambiguous base.
 	ArtifactUnknown = "unknown"
 )
 
@@ -135,14 +136,45 @@ func ListArtifacts(store state.Store, runsDir string, origin model.JobOrigin) Ar
 	if filepath.IsAbs(record.WorkingDirectory) {
 		listing.WorkingDirectoryType = observeArtifact(artifact.Candidate{Path: record.WorkingDirectory, Basis: artifact.BasisAbsolute})
 	}
+	loadCommand := sync.OnceValue(func() []string {
+		var job model.JobSpec
+		if err := store.ReadJSON(filepath.Join(attemptDir, "command.json"), &job); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				listing.Diagnostics = append(listing.Diagnostics, artifact.Diagnostic{Source: "command.json", Message: err.Error()})
+			}
+			return nil
+		}
+		return job.Command
+	})
 	for _, candidate := range record.Candidates {
-		listing.Entries = append(listing.Entries, ArtifactEntry{
+		entry := ArtifactEntry{
 			Path: candidate.Path, DisplayPath: displayArtifactPath(record.WorkingDirectory, candidate.Path),
 			Basis: candidate.Basis, Type: observeArtifact(candidate),
 			Origin: artifact.Describe(candidate.Sources), Sources: candidate.Sources,
-		})
+		}
+		if entry.Type == ArtifactMissing {
+			listing.checkScriptArgument(&entry, candidate.ScriptRelativePath(record.WorkingDirectory, loadCommand))
+		}
+		listing.Entries = append(listing.Entries, entry)
 	}
 	return listing
+}
+
+func (listing *ArtifactListing) checkScriptArgument(entry *ArtifactEntry, other string) {
+	if other == "" || other == entry.Path {
+		return
+	}
+	info, err := os.Stat(other)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			listing.Diagnostics = append(listing.Diagnostics, artifact.Diagnostic{Source: other, Message: err.Error()})
+		}
+		return
+	}
+	if info.Mode().IsRegular() {
+		entry.Type = ArtifactUnknown
+		entry.Origin += "; possible script-relative file: " + displayArtifactPath(listing.WorkingDirectory, other)
+	}
 }
 
 func observeArtifact(candidate artifact.Candidate) string {

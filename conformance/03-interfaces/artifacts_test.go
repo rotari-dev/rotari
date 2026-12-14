@@ -51,6 +51,42 @@ func lastAttemptID(t *testing.T, e *support.Env, project, jobID string) string {
 	return ""
 }
 
+func TestShowDistinguishesWrapperArgumentsFromMissingFiles(t *testing.T) {
+	covers(t, "CLI-16")
+	e := support.NewEnv(t)
+	if err := os.Mkdir(filepath.Join(e.Root, "scripts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{
+		"scripts/run.sh": `test -f "scripts/$1"`,
+		"scripts/exp.py": "", "scripts/direct.py": "", "direct.py": "",
+	} {
+		if err := os.WriteFile(filepath.Join(e.Root, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	job := support.AddedJobID(t, e.MustRotari("add", "-p", "wrapper", "--", "bash", "scripts/run.sh", "exp.py", "direct.py", "absent.py"))
+	e.MustRotari("run", "-p", "wrapper", "--quiet")
+	for _, extra := range []string{"--no-logs", "--artifacts"} {
+		out := e.MustRotari("show", "-p", "wrapper", "-j", job, extra).Stdout
+		for _, want := range []string{"unknown    exp.py  (argument; possible script-relative file: scripts/exp.py)", "file       direct.py", "missing    absent.py"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s lacks %q:\n%s", extra, want, out)
+			}
+		}
+	}
+	var parsed shownArtifacts
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", "wrapper", "-j", job, "--json").Stdout), &parsed); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range parsed.Jobs[0].Artifacts.Entries {
+		if entry.Path == filepath.Join(e.Root, "exp.py") && entry.Type == "unknown" && strings.Contains(entry.Origin, "scripts/exp.py") {
+			return
+		}
+	}
+	t.Errorf("expected original candidate with alternate location: %+v", parsed.Jobs)
+}
+
 func TestShowListsArtifactCandidates(t *testing.T) {
 	covers(t, "CLI-16")
 	e := support.NewEnv(t)

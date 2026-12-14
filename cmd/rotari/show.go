@@ -972,8 +972,8 @@ func showViewLabel(mode string) string {
 
 func printInterruptedRunNotice(paths state.ProjectPaths, runID string) {
 	fmt.Printf("%s\n", yellow(fmt.Sprintf("Run %s appears to have been interrupted.", runID)))
-	fmt.Printf("Recover this run before reusing its results:\n  rotari unlock %s --run-id %s\n\n",
-		hintLocation(paths), executor.ShellQuote(runID))
+	fmt.Printf("Recover this run before reusing its results:\n  rotari unlock %s --run-id %s\n%s\n\n",
+		hintLocation(paths), executor.ShellQuote(runID), project.AssumeStoppedHint)
 }
 
 func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide bool) int {
@@ -1884,7 +1884,11 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 		if latest && resolved.Source == jobstatus.SourceSummary && resolved.Summary.Error != "" {
 			why = resolved.Summary.Error
 		}
-		printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, why)
+		if !printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, why) {
+			if result, finished := resolved.Result(jobSpec); finished && !result.Accepted && (result.ExitCode != 0 || result.OutcomeUnknown) {
+				printSlurmLogHint(writer, result.Slurm)
+			}
+		}
 	}
 	return 0
 }
@@ -1902,8 +1906,9 @@ func selectedStreamNames(selected ...string) []string {
 
 // printJobStreams prints a job's merged output, or each selected stream, and
 // with a positive tail only the last tail lines of each. A missing log says
-// why when the job's recorded failure explains it.
-func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int, why string) {
+// why when the job's recorded failure explains it. It reports whether any
+// selected log had content.
+func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int, why string) bool {
 	if data, err := os.ReadFile(filepath.Join(jobDir, "output")); err == nil {
 		fmt.Fprintf(writer, "%s %s\n", cyan("OUTPUT:"), filepath.Join(jobDir, "output"))
 		data = lastLines(data, tail)
@@ -1911,8 +1916,9 @@ func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int
 		if !strings.HasSuffix(string(data), "\n") {
 			fmt.Fprintln(writer)
 		}
-		return
+		return len(data) > 0
 	}
+	hasContent := false
 	for _, stream := range streams {
 		path := filepath.Join(jobDir, stream)
 		fmt.Fprintf(writer, "%s %s\n", cyan(strings.ToUpper(stream)+":"), path)
@@ -1924,6 +1930,7 @@ func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int
 				fmt.Fprintf(writer, "(No %s log)\n", stream)
 			}
 		} else {
+			hasContent = true
 			data = lastLines(data, tail)
 			fmt.Fprint(writer, string(data))
 			if !strings.HasSuffix(string(data), "\n") {
@@ -1931,6 +1938,37 @@ func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int
 			}
 		}
 	}
+	return hasContent
+}
+
+func printSlurmLogHint(writer io.Writer, evidence *model.SlurmEvidence) {
+	if evidence == nil {
+		return
+	}
+	id := evidence.JobID
+	if !executor.ValidSlurmJobID(id) {
+		fmt.Fprintf(writer, "Invalid recorded Slurm job ID: %q\n", id)
+		return
+	}
+	fmt.Fprintf(writer, "Slurm job %s", id)
+	for _, query := range []struct {
+		name string
+		last *model.SchedulerObservation
+	}{{"squeue", evidence.Squeue}, {"sacct", evidence.Sacct}} {
+		if query.last != nil {
+			fmt.Fprintf(writer, " %s=%s", query.name, jobstatus.SanitizeLabel([]byte(query.last.State)))
+			if query.last.Error != "" {
+				fmt.Fprintf(writer, " (%q)", query.last.Error)
+			}
+		}
+	}
+	fmt.Fprintln(writer)
+	if strings.Contains(id, "_") {
+		fmt.Fprintln(writer, "For native arrays sbatch output goes to /dev/null by default; the wrapper writes the task logs.")
+	} else {
+		fmt.Fprintf(writer, "By default sbatch writes to this attempt's output (merged) or stdout and stderr (separate), not slurm-%s.out.\n", id)
+	}
+	fmt.Fprintf(writer, "Check accounting and, if still available, the StdOut and StdErr paths:\n  sacct -j %s --format=JobID,State,ExitCode,Elapsed,MaxRSS\n  scontrol show job %s\n", id, id)
 }
 
 // jobAttemptStatusText renders a resolved job's status for `show` of one job.
@@ -2150,7 +2188,9 @@ func printExecutedJobLogs(writer io.Writer, runDir, jobID string, spec model.Job
 		fmt.Fprintf(writer, "Working directory: %s\n", spec.WorkingDirectory)
 	}
 	fmt.Fprintf(writer, "Command: %s\n", command)
-	printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, "")
+	if !printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, "") && statusOK && (status != 0 || attempt.OutcomeUnknown()) {
+		printSlurmLogHint(writer, attempt.Slurm)
+	}
 	fmt.Fprintln(writer)
 }
 
@@ -2192,7 +2232,9 @@ func printCarriedForwardOutput(writer io.Writer, paths state.ProjectPaths, id, n
 	if originDir == "" {
 		return
 	}
-	printJobStreams(writer, originDir, selectedStreamNames(selectedStreams...), tail, "")
+	if !printJobStreams(writer, originDir, selectedStreamNames(selectedStreams...), tail, "") && origin.Status == model.StatusFailed {
+		printSlurmLogHint(writer, jobstatus.ReadAttempt(jsonStore(), originDir).Slurm)
+	}
 	fmt.Fprintln(writer)
 }
 

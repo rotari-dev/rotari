@@ -127,6 +127,29 @@ func recognizeCommand(words []string) commandShape {
 	return shape
 }
 
+// ScriptRelativePath gives a second possible interpretation of a bare
+// positional argument to a shell script, not a replacement for its recorded path.
+// Only such arguments need the attempt's command read.
+func (candidate Candidate) ScriptRelativePath(workDir string, loadCommand func() []string) string {
+	if !path.IsAbs(workDir) || candidate.Basis != BasisWorkingDirectory || len(candidate.Sources) != 1 {
+		return ""
+	}
+	arg := candidate.Sources[0]
+	if arg.Kind != KindArgument || arg.Key != "" || arg.Index == nil || strings.ContainsAny(arg.Value, `/\`) {
+		return ""
+	}
+	command := loadCommand()
+	script := recognizeCommand(command).script
+	if script < 0 || *arg.Index <= script || *arg.Index >= len(command) || command[*arg.Index] != arg.Value {
+		return ""
+	}
+	dir := path.Dir(command[script])
+	if !path.IsAbs(dir) {
+		dir = path.Join(workDir, dir)
+	}
+	return path.Join(dir, arg.Value)
+}
+
 // scanLauncher returns the index of the first listed interpreter, text
 // command, or launcher among the launcher's arguments, or -1. It is a best-effort scan,
 // not a launcher grammar: only srun's free-text option values are skipped.
