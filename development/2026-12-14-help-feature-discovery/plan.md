@@ -1,8 +1,8 @@
 # Plan: Discover Existing Safety and Completion Features
 
 Created: 2026-12-14
-Status: Implemented; help, schema, generated references, and invalid-config
-help tests pass. Final validation and delivery are in progress.
+Status: Implementation and local validation complete. See
+[work-log.md](work-log.md) for the implementation and verification record.
 
 ## Problem
 
@@ -29,11 +29,11 @@ that live in a separate notification file.
 
 ## Validation and completion
 
-Add focused built-binary help assertions for these actionable instructions,
-including `retry` and help with an invalid config. Re-run existing help and
-schema checks. Record the commit and checks in `work-log.md` after committing.
+Built-binary help assertions, including `retry`, and existing invalid-config
+help and schema checks pass. The implementation and checks are recorded in
+[work-log.md](work-log.md).
 This is discoverability work, not new environment inference or overwrite
 prevention.
 
-The user subsequently requested commit, push, and CI monitoring after all
-four feedback improvements are complete.
+The user requested commit, push, and CI monitoring as delivery steps for all
+four improvements.

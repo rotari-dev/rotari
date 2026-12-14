@@ -1,9 +1,8 @@
 # Plan: Expected-Written Warnings for Ordinary Runs
 
 Created: 2026-12-14
-Status: Implemented across CLI, server, saved results, Web/API, notifications,
-and Python options. Focused tests pass; final validation and delivery are
-in progress.
+Status: Implementation and local validation complete. See
+[work-log.md](work-log.md) for the implementation and verification record.
 
 ## Problem
 
@@ -57,8 +56,7 @@ files must not make a new attempt appear to have written them.
 
 ## Completion
 
-Run focused tests, affected packages, conformance, typecheck and formatting,
-then the shared full repository check. Record the completed commit and actual
-results in `work-log.md`. Do not modify running experiments. The user
-subsequently requested commit, push, and CI monitoring after all four feedback
-improvements are complete.
+Focused tests, affected packages, conformance, typecheck, formatting, and the
+full repository check are complete. Validation used isolated fixtures rather
+than live experiments. The user requested commit, push, and CI monitoring as
+delivery steps for all four improvements.

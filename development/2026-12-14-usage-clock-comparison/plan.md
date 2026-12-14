@@ -1,8 +1,8 @@
 # Plan: Clock-Independent Usage Flag-Pair Checks
 
 Created: 2026-12-14
-Status: Implemented; focused regressions and Usage flag-pair checks pass.
-Final validation and delivery are in progress.
+Status: Implementation and local validation complete. See
+[work-log.md](work-log.md) for the implementation and verification record.
 
 ## Problem and evidence
 
@@ -36,6 +36,5 @@ that removing only `computed_at` makes the JSON equal.
 
 ## Completion
 
-Record the commit and validation in `work-log.md` after the commit exists.
-The user subsequently requested commit, push, and CI monitoring after all
-four feedback improvements are complete.
+Implementation and local verification are complete. The user requested
+commit, push, and CI monitoring as delivery steps for all four improvements.
