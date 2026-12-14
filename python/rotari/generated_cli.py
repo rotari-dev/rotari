@@ -2389,6 +2389,65 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[PROJECT]",
         },
         {
+            "description": "summarize wall time and recorded GPU use across job "
+            "attempts",
+            "flags": [
+                {
+                    "command_line_only": True,
+                    "description": "config file to use",
+                    "name": "config",
+                    "value_name": "FILE",
+                },
+                {
+                    "description": "state directory",
+                    "environment": "ROTARI_BASEDIR",
+                    "name": "basedir",
+                    "short": "b",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "project name",
+                    "environment": "ROTARI_PROJECT_NAME",
+                    "name": "project-name",
+                    "short": "p",
+                    "value_name": "NAME",
+                },
+                {
+                    "description": "master registry directory",
+                    "environment": "ROTARI_MASTERDIR",
+                    "name": "masterdir",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "group by a tag key, project, script, stage, "
+                    "or job-name; may be repeated",
+                    "environment": "ROTARI_USAGE_BY",
+                    "name": "by",
+                    "repeated": True,
+                    "value_name": "KEY",
+                },
+                {
+                    "description": "include attempts started within this window "
+                    "(default 30d), such as 24h or 7d",
+                    "environment": "ROTARI_USAGE_SINCE",
+                    "name": "since",
+                    "value_name": "DURATION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "include only successful attempts",
+                    "name": "success",
+                },
+                {
+                    "description": "print machine-readable JSON",
+                    "environment": "ROTARI_USAGE_JSON",
+                    "name": "json",
+                },
+            ],
+            "name": "usage",
+            "positional": "[PROJECT]",
+        },
+        {
             "description": "wait for selected runs; a project snapshots its "
             "currently active runs",
             "flags": [
@@ -5330,6 +5389,27 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari jobs --wide.",
             "job": False,
             "name": "ROTARI_JOBS_WIDE",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari usage --by.",
+            "job": False,
+            "name": "ROTARI_USAGE_BY",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari usage --since.",
+            "job": False,
+            "name": "ROTARI_USAGE_SINCE",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari usage --json.",
+            "job": False,
+            "name": "ROTARI_USAGE_JSON",
         },
         {
             "array": False,

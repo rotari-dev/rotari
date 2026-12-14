@@ -153,6 +153,9 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_JOBS_SINCE` | yes | no | no | Default for rotari jobs --since. |
 | `ROTARI_JOBS_JSON` | yes | no | no | Default for rotari jobs --json. |
 | `ROTARI_JOBS_WIDE` | yes | no | no | Default for rotari jobs --wide. |
+| `ROTARI_USAGE_BY` | yes | no | no | Default for rotari usage --by. |
+| `ROTARI_USAGE_SINCE` | yes | no | no | Default for rotari usage --since. |
+| `ROTARI_USAGE_JSON` | yes | no | no | Default for rotari usage --json. |
 | `ROTARI_WAIT_UNTIL_FAILURE` | yes | no | no | Default for rotari wait --until-failure. |
 | `ROTARI_WAIT_JSON` | yes | no | no | Default for rotari wait --json. |
 | `ROTARI_WAIT_ALL` | yes | no | no | Default for rotari wait --all. |

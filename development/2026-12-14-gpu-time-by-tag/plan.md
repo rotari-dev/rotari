@@ -4,10 +4,14 @@ Created: 2026-12-14 (before implementation)
 Status: In progress; the user accepted the recommendations for D1–D7 on
 2026-12-14. The separate Web usage page remains out of scope.
 The tag stage (CLI, Web UI/API, manifests, notifications and generated
-Python client) is committed locally at `d89e59d1`. The full local check
-passed. The tag changes are not pushed; `gpu-tags-handoff-a04d` preserves
-them and this work log for the next session.
-GPU recording, `rotari usage`, and duration estimates are not implemented.
+Python client) is committed locally at `d89e59d1`; the full local check
+passed. GPU recording is committed on `gpu-record-wip` through
+`6910f83a`, and its full local check, including race tests, passed. The
+`rotari usage` implementation is complete in the isolated `gpu-usage`
+workspace based on that bookmark. The collector, CLI, contract, docs, and
+conformance coverage are in place; the full Go/Web check, Python tests and
+lint, generated-file checks, and strict docs build passed. Duration estimates
+remain unimplemented.
 Revised: 2026-12-14 — D2 after reading how Slurm, Torque, and OpenPBS
 expose GPUs to a job (asked by the user for PBS).
 
@@ -448,4 +452,4 @@ total    23    26        3       43h32m    71.7       8 jobs
 - Focused executor, run, SSH, interface, and GPU conformance tests passed;
   Python tests passed (69 passed, 3 skipped), Ruff checks passed, and generated
   CLI/API docs and schema golden checks passed. `go vet`, Web typecheck, and
-  the full `go test ./...` passed; `go test -race ./...` is still running.
+  the full `go test ./...` and `go test -race ./...` passed.

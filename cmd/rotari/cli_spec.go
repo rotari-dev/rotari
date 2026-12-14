@@ -427,6 +427,18 @@ var cliCommandSpecs = []cliCommandSpec{
 		Positional:  "[PROJECT]",
 	},
 	{
+		Name:        "usage",
+		Description: "summarize wall time and recorded GPU use across job attempts",
+		Flags: append(commonCLIFlags(),
+			cliFlagSpec{Name: "masterdir", Description: "master registry directory", ValueName: "DIR"},
+			cliFlagSpec{Name: "by", Description: "group by a tag key, project, script, stage, or job-name; may be repeated", ValueName: "KEY", Repeated: true},
+			cliFlagSpec{Name: "since", Description: "include attempts started within this window (default 30d), such as 24h or 7d", ValueName: "DURATION"},
+			cliFlagSpec{Name: "success", Description: "include only successful attempts", CommandLineOnly: true},
+			cliFlagSpec{Name: "json", Description: "print machine-readable JSON"},
+		),
+		Positional: "[PROJECT]",
+	},
+	{
 		Name:        "wait",
 		Description: "wait for selected runs; a project snapshots its currently active runs",
 		Flags: append(commonCLIFlags(),

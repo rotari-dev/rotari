@@ -33,7 +33,7 @@ type FlagPair struct{ A, B PairFlag }
 // adapters are deferred explicitly rather than counted as passing tests.
 func PairAdapter(command string) string {
 	switch command {
-	case "show", "basedirs", "projects", "runs", "notifications", "jobs", "check", "info", "lineage", "status":
+	case "show", "basedirs", "projects", "runs", "notifications", "jobs", "usage", "check", "info", "lineage", "status":
 		return "read"
 	case "config", "export":
 		return "file"
@@ -145,6 +145,7 @@ func (f PairFixture) Sample(t *testing.T, flag PairFlag) []string {
 	values := map[string]string{
 		"config": f.Config, "basedir": f.E.Base, "project-name": f.Project,
 		"masterdir": f.E.Master, "run-id": f.Run, "job-id": f.Bad, "job-name": "bad",
+		"by":    "project",
 		"stage": "training", "filter-stage": "training", "matrix": "train", "filter-matrix": "train",
 		"filter-not-stage": "setup", "filter-not-matrix": "train", "filter-command": "exit 3",
 		"filter-tag": "pair=bad", "filter-exit-code": "7", "filter-failure-kind": "error", "filter-failure-cause": "error",

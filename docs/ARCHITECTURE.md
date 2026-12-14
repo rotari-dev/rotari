@@ -20,7 +20,7 @@ flowchart LR
   subgraph clients["user shell"]
     runcli(["rotari run / retry"])
     waitcli(["rotari wait"])
-    direct(["rotari add / copy / change / cancel<br/>show / jobs / export ..."])
+    direct(["rotari add / copy / change / cancel<br/>show / jobs / usage / export ..."])
     webcli(["rotari web<br/>(HTTP)"])
       mcpcli(["rotari mcp<br/>(stdio MCP)"])
   end
@@ -45,7 +45,7 @@ flowchart LR
 ```
 
 - **CLI client.** Every `rotari <command>` invocation. Most commands (`add`,
-  `copy`, `change`, `show`, `jobs`, `export`, ...) read and write the project
+  `copy`, `change`, `show`, `jobs`, `usage`, `export`, ...) read and write the project
   files directly under the project's state lock. Only `run` and `retry` go
   through the supervisor; `cancel`, `suspend`, and `resume` signal jobs from
   the calling process, as the Web UI does.
@@ -443,6 +443,7 @@ are checked against this graph by
 | [internal/workflowstate](../internal/workflowstate/) | Applies workflow manifests to saved project state: reads saved runs as sources to reconcile a manifest, imports a manifest into the queue under a `project.Guard`, and loads a settled run for export. Shared by `rotari import`, `rotari export`, and the MCP import and export tools. | `import.go` (`Import.Apply`), `sources.go`, `export.go` (`LoadSettledRun`) |
 | [internal/runlist](../internal/runlist/) | Runs across state directories for `rotari runs`: which runs are listed, their lifecycle, client status, and order, as recorded values. | `runlist.go` (`Collect`, `Recent`) |
 | [internal/joblist](../internal/joblist/) | Recent job attempts across a base directory's projects for `rotari jobs` and the Web UI's jobs page: which attempts are listed, their order, and how their times read. | `joblist.go` (`Collect`) |
+| [internal/usage](../internal/usage/) | Every started attempt across selected projects and runs for `rotari usage`: grouping by job tags or built-in fields, wall and GPU time, and explicit unknown GPU counts. | `usage.go` (`Collect`) |
 | [internal/report](../internal/report/) | The redacted evidence report for AI-assisted diagnosis, shared by `show --report` and the Web UI. Reads jobs through `internal/web`'s projection. | `report.go` (`Build`) |
 | [internal/bugreport](../internal/bugreport/) | `rotari bug-report`: collects the executable identity, host, basedir filesystem and clock, registered basedirs, Web events, configuration, `server.log`, and a run's state files, job output, and scheduler queries (`executor.ProbeSchedulerJob`) into a Markdown summary or a `.tar.gz` bundle. Secrets are always removed; paths and hostnames unless asked not to. `info` and `check` results come from `cmd/rotari` as files. | `bugreport.go` (`Collect`), `environment.go`, `run.go`, `redact.go`, `tar.go` (`WriteTarGz`) |
 | [internal/mcp](../internal/mcp/) | MCP tools that `rotari mcp` (`cmd/rotari/mcp.go`) serves: read-only project list, run summary, bounded run wait, job report, project check, run comparison, and redacted run export, previewed, revision-guarded import and run start, job control of a running run, and previewed, revision-guarded reset/unlock. Run preview/start share source snapshot planning and report jobs omitted by a non-empty queue. They present the shared functions the CLI uses (`project.Overviews`, `basedirregistry.Discover`, `runview.Summary`, `projectrun.Runner.Check`, `runlineage.Compare`, `report.Build`, `workflowstate.Import`, `projectrun.RunSource`, `projectrun.Runner.PreviewRun`), locate runs only through the master directory's run registry (`resolve.RegisteredRun`), and return no absolute paths; every tool is added through `addTool`, which hides state directories in errors. Starting a supervisor and new job IDs come from `cmd/rotari` as `Options`; it does not import `cmd/rotari`. | `server.go` (`NewServer`), `tools.go`, `wait.go`, `export.go`, `write.go`, `control.go`, `reset.go`, `unlock.go` |

@@ -1,0 +1,190 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/joblist"
+	"github.com/rotari-dev/rotari/internal/resolve"
+	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/usage"
+)
+
+type usageByFlag []string
+
+func (values *usageByFlag) Set(value string) error {
+	*values = append(*values, value)
+	return nil
+}
+
+func (values *usageByFlag) String() string {
+	return strings.Join(*values, ",")
+}
+
+func (values *usageByFlag) Reset() {
+	*values = nil
+}
+
+func cmdUsage(args []string) int {
+	fs := flag.NewFlagSet("usage", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	basedir := cliString(fs, "basedir", "")
+	projectName := cliString(fs, "project-name", "")
+	masterdir := cliString(fs, "masterdir", "")
+	since := cliString(fs, "since", usage.DefaultSinceText)
+	successOnly := cliBool(fs, "success", false)
+	jsonOutput := cliBool(fs, "json", false)
+	var by usageByFlag
+	cliValue(fs, &by, "by")
+	if err := cliParse(fs, args); err != nil {
+		return 1
+	}
+	if err := usage.ValidateBy(by); err != nil {
+		printError(err)
+		return 1
+	}
+	projectFilter := ""
+	if cliOptionSet(fs, "project-name") {
+		projectFilter = *projectName
+	}
+	if len(fs.Args()) > 1 || (len(fs.Args()) == 1 && cliOptionSet(fs, "project-name")) {
+		printError("usage: " + cliUsage("usage"))
+		return 1
+	}
+	if len(fs.Args()) == 1 {
+		projectFilter = fs.Args()[0]
+	}
+	window, err := joblist.ParseSince(*since)
+	if err != nil {
+		printErrorf("invalid --since duration %q", *since)
+		return 1
+	}
+	requestedBaseDir := valueIfSet(fs, "basedir", *basedir)
+	baseDirs, missingBaseDirs, err := jobsBaseDirs(requestedBaseDir, *masterdir)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	warnMissingBaseDirs(missingBaseDirs)
+	if projectFilter != "" {
+		found := false
+		for _, baseDir := range baseDirs {
+			found = found || resolve.ProjectExists(baseDir, projectFilter)
+		}
+		if !found {
+			message := fmt.Sprintf("project %q does not exist in the listed state directories", projectFilter)
+			if elsewhere := resolve.RegisteredProjectBaseDirs(projectFilter, ""); len(elsewhere) > 0 {
+				verb := "have"
+				if len(elsewhere) == 1 {
+					verb = "has"
+				}
+				message += fmt.Sprintf("; %d registered state director%s %s it (select one with --basedir, or inspect the registry with rotari basedirs)", len(elsewhere), pluralSuffix(len(elsewhere)), verb)
+			}
+			printError(message)
+			return 1
+		}
+	}
+	scopes := make([]usage.Scope, 0, len(baseDirs))
+	for _, baseDir := range baseDirs {
+		projects, err := joblist.Projects(baseDir, projectFilter)
+		if errors.Is(err, state.ErrBaseDirMissing) {
+			continue
+		}
+		if err != nil {
+			printError(err)
+			return 1
+		}
+		scopes = append(scopes, usage.Scope{BaseDir: baseDir, Projects: projects})
+	}
+	report, err := usage.Collect(jsonStore(), scopes, usage.Options{
+		By: []string(by), Since: window, SinceText: *since, SuccessOnly: *successOnly, Now: time.Now(),
+	})
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	if *jsonOutput {
+		encoder := json.NewEncoder(os.Stdout)
+		encoder.SetIndent("", "  ")
+		if err := encoder.Encode(report); err != nil {
+			printError(err)
+			return 1
+		}
+		return 0
+	}
+	if len(report.Groups) == 0 {
+		fmt.Printf("No started attempts matched in the selected projects (started within %s).\n", *since)
+		return 0
+	}
+	printUsageTable(report)
+	return 0
+}
+
+func printUsageTable(report usage.Report) {
+	table := textTable{rowNoun: "usage groups"}
+	for _, key := range report.By {
+		table.columns = append(table.columns, tableColumn{header: strings.ToUpper(strings.ReplaceAll(key, "-", "_"))})
+	}
+	table.columns = append(table.columns,
+		tableColumn{header: "JOBS"},
+		tableColumn{header: "ATTEMPTS"},
+		tableColumn{header: "FAILED"},
+		tableColumn{header: "WALL"},
+		tableColumn{header: "GPU HOURS"},
+		tableColumn{header: "GPU UNKNOWN"},
+	)
+	for _, group := range report.Groups {
+		row := make([]string, 0, len(report.By)+6)
+		for _, key := range report.By {
+			row = append(row, group.By[key])
+		}
+		row = append(row, fmt.Sprint(group.Jobs), fmt.Sprint(group.Attempts), fmt.Sprint(group.Failed), formatUsageWall(group.WallSeconds, group.Running), formatUsageGPUHours(group.GPUHours), formatUnknownJobs(group.GPUUnknownJobs))
+		table.rows = append(table.rows, row)
+	}
+	total := make([]string, len(report.By))
+	total[0] = "total"
+	total = append(total, fmt.Sprint(report.Total.Jobs), fmt.Sprint(report.Total.Attempts), fmt.Sprint(report.Total.Failed), formatUsageWall(report.Total.WallSeconds, report.Total.Running), formatUsageGPUHours(report.Total.GPUHours), formatUnknownJobs(report.Total.GPUUnknownJobs))
+	table.rows = append(table.rows, total)
+	table.write(os.Stdout)
+	if report.Total.Running {
+		fmt.Println("* includes running attempts measured up to now")
+	}
+}
+
+func formatUsageWall(seconds float64, running bool) string {
+	duration := time.Duration(seconds * float64(time.Second))
+	hours := int64(duration / time.Hour)
+	minutes := int64(duration % time.Hour / time.Minute)
+	var value string
+	switch {
+	case hours > 0:
+		value = fmt.Sprintf("%dh%02dm", hours, minutes)
+	case minutes > 0:
+		value = fmt.Sprintf("%dm%02ds", minutes, int64(duration%time.Minute/time.Second))
+	default:
+		value = fmt.Sprintf("%ds", int64(duration/time.Second))
+	}
+	if running {
+		value += "*"
+	}
+	return value
+}
+
+func formatUsageGPUHours(hours *float64) string {
+	if hours == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%.1f", *hours)
+}
+
+func formatUnknownJobs(count int) string {
+	if count == 1 {
+		return "1 job"
+	}
+	return fmt.Sprintf("%d jobs", count)
+}

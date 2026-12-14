@@ -598,6 +598,23 @@ Usage: `rotari jobs [PROJECT]`
 | `--filter-unknown` | `` | `CLI only` | select jobs in the unknown state |
 | `--unknown` | `` | `CLI only` | short form of --filter-unknown |
 
+### `rotari usage`
+
+summarize wall time and recorded GPU use across job attempts
+
+Usage: `rotari usage [PROJECT]`
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--config` | `FILE` | `CLI only` | config file to use |
+| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
+| `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
+| `--masterdir` | `DIR` | `ROTARI_MASTERDIR` | master registry directory |
+| `--by` | `KEY (repeatable)` | `ROTARI_USAGE_BY` | group by a tag key, project, script, stage, or job-name; may be repeated |
+| `--since` | `DURATION` | `ROTARI_USAGE_SINCE` | include attempts started within this window (default 30d), such as 24h or 7d |
+| `--success` | `` | `CLI only` | include only successful attempts |
+| `--json` | `` | `ROTARI_USAGE_JSON` | print machine-readable JSON |
+
 ### `rotari wait`
 
 wait for selected runs; a project snapshots its currently active runs

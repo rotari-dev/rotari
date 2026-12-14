@@ -1,0 +1,204 @@
+package usage
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
+)
+
+func TestCollectCountsAttemptsByGroupAndLeavesCarriedJobsOut(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	tags := map[string]string{"idea": "I-14"}
+	runUsageFixture(t, store, base, "alpha", "20261214", []model.QueuedCommand{
+		{ID: "retry", Command: []string{"python", "train.py"}, Name: "retry", Stage: "train", Tags: tags},
+		{ID: "failed", Command: []string{"python", "train.py"}, Name: "failed", Stage: "train", Tags: tags},
+		{ID: "old", Command: []string{"python", "train.py"}, Tags: map[string]string{"idea": "I-15"}},
+		{ID: "carried", Command: []string{"python", "train.py"}, Tags: tags},
+	}, map[string][]attemptFixture{
+		"retry": {
+			{number: 0, start: now.Add(-4 * time.Hour), finish: now.Add(-3 * time.Hour), exitCode: 1, gpus: intPointer(2)},
+			{number: 1, start: now.Add(-3 * time.Hour), finish: now.Add(-2 * time.Hour), exitCode: 0, gpus: intPointer(2)},
+		},
+		"failed": {{number: 0, start: now.Add(-90 * time.Minute), finish: now.Add(-time.Hour), exitCode: 1}},
+		"old":    {{number: 0, start: now.Add(-31 * 24 * time.Hour), finish: now.Add(-31*24*time.Hour + time.Hour), exitCode: 0, gpus: intPointer(4)}},
+	})
+	runUsageFixture(t, store, base, "beta", "20261214", []model.QueuedCommand{
+		{ID: "known-zero", Command: []string{"python", "train.py"}},
+		{ID: "known", Command: []string{"python", "train.py"}, Tags: tags},
+	}, map[string][]attemptFixture{
+		"known-zero": {{number: 0, start: now.Add(-time.Hour), finish: now.Add(-45 * time.Minute), exitCode: 0, gpus: intPointer(0)}},
+		"known":      {{number: 0, start: now.Add(-45 * time.Minute), finish: now.Add(-15 * time.Minute), exitCode: 0, gpus: intPointer(1)}},
+	})
+
+	report, err := Collect(store, []Scope{
+		{BaseDir: base, Projects: []string{"alpha", "beta"}},
+	}, Options{By: []string{"idea", "script"}, Since: 30 * 24 * time.Hour, SinceText: "30d", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Groups) != 2 {
+		t.Fatalf("groups = %#v, want tagged and untagged groups", report.Groups)
+	}
+	tagged := groupWithValue(report.Groups, "idea", "I-14")
+	if tagged.By["idea"] != "I-14" || tagged.By["script"] != "train.py" || tagged.Jobs != 3 || tagged.Attempts != 4 || tagged.Failed != 2 || tagged.WallSeconds != 3*60*60 || tagged.GPUHours == nil || *tagged.GPUHours != 4.5 || tagged.GPUUnknownJobs != 1 {
+		t.Errorf("tagged usage = %+v, want 3 jobs, 4 attempts, 2 failed, 3 wall hours, 4.5 GPU hours, and 1 unknown-GPU job", tagged)
+	}
+	untagged := groupWithValue(report.Groups, "idea", "(none)")
+	if untagged.By["idea"] != "(none)" || untagged.Jobs != 1 || untagged.Attempts != 1 || untagged.GPUHours == nil || *untagged.GPUHours != 0 {
+		t.Errorf("untagged usage = %+v, want one known zero-GPU attempt", untagged)
+	}
+	if report.Total.Jobs != 4 || report.Total.Attempts != 5 || report.Total.Failed != 2 || report.Total.GPUHours == nil || *report.Total.GPUHours != 4.5 || report.Total.GPUUnknownJobs != 1 {
+		t.Errorf("total = %+v, want 4 jobs, 5 attempts, 2 failed, 4.5 GPU hours, and 1 unknown-GPU job", report.Total)
+	}
+
+	successes, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"alpha", "beta"}}}, Options{
+		By: []string{"idea", "script"}, Since: 30 * 24 * time.Hour, SinceText: "30d", SuccessOnly: true, Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(successes.Groups) != 2 || successes.Total.Jobs != 3 || successes.Total.Attempts != 3 || successes.Total.Failed != 0 || successes.Total.GPUHours == nil || *successes.Total.GPUHours != 2.5 || successes.Total.GPUUnknownJobs != 0 {
+		t.Errorf("success-only usage = %+v, want only three successful attempts and 2.5 GPU hours", successes)
+	}
+}
+
+func groupWithValue(groups []Group, key, value string) Group {
+	for _, group := range groups {
+		if group.By[key] == value {
+			return group
+		}
+	}
+	return Group{}
+}
+
+func TestCollectMarksRunningAttemptAndUsesCurrentTime(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	runUsageFixture(t, store, base, "live", "20261214", []model.QueuedCommand{
+		{ID: "job", Command: []string{"python", "train.py"}, Tags: map[string]string{"idea": "I-14"}},
+	}, map[string][]attemptFixture{
+		"job": {{number: 0, start: now.Add(-15 * time.Minute), running: true}},
+	})
+	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"live"}}}, Options{
+		By: []string{"idea"}, Since: time.Hour, SinceText: "1h", Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Groups) != 1 || report.Groups[0].WallSeconds != 15*60 || !report.Groups[0].Running || report.Groups[0].GPUHours != nil || report.Groups[0].GPUUnknownJobs != 1 {
+		t.Fatalf("running usage = %+v, want 15 minutes, marked running, GPU hours unknown", report.Groups)
+	}
+}
+
+func TestCollectCountsArrayTasksAndMatrixMembers(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	commands := []model.QueuedCommand{
+		{ID: "array", Name: "array", Command: []string{"python", "train.py"}, Tags: map[string]string{"idea": "I-14"}, Array: &model.ArraySpec{First: 1, Last: 2}},
+		{ID: "matrix-1", Name: "matrix-1", Command: []string{"python", "train.py"}, Tags: map[string]string{"idea": "I-15"}, Matrix: &model.MatrixSpec{GroupID: "matrix", Values: []model.MatrixValue{{Name: "SEED", Value: "1"}}}},
+		{ID: "matrix-2", Name: "matrix-2", Command: []string{"python", "train.py"}, Tags: map[string]string{"idea": "I-16"}, Matrix: &model.MatrixSpec{GroupID: "matrix", Values: []model.MatrixValue{{Name: "SEED", Value: "2"}}}},
+	}
+	attempts := make(map[string][]attemptFixture)
+	for _, job := range model.QueueToJobs(commands) {
+		attempts[job.ID] = []attemptFixture{{number: 0, start: now.Add(-time.Minute), finish: now, exitCode: 0, gpus: intPointer(1)}}
+	}
+	runUsageFixture(t, store, base, "expanded", "20261214", commands, attempts)
+
+	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"expanded"}}}, Options{
+		By: []string{"idea"}, Since: time.Hour, SinceText: "1h", Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Groups) != 3 || report.Total.Jobs != 4 || report.Total.Attempts != 4 {
+		t.Fatalf("expanded usage = %+v, want four jobs across three tag groups", report)
+	}
+	if got := groupWithValue(report.Groups, "idea", "I-14"); got.Jobs != 2 || got.Attempts != 2 {
+		t.Errorf("array usage = %+v, want both tasks", got)
+	}
+	for _, tag := range []string{"I-15", "I-16"} {
+		if got := groupWithValue(report.Groups, "idea", tag); got.Jobs != 1 || got.Attempts != 1 {
+			t.Errorf("matrix member %s usage = %+v, want one attempt", tag, got)
+		}
+	}
+}
+
+func TestValidateByRequiresDistinctTagOrBuiltInKeys(t *testing.T) {
+	for _, test := range []struct {
+		keys []string
+		ok   bool
+	}{
+		{nil, false},
+		{[]string{"idea"}, true},
+		{[]string{"project", "script"}, true},
+		{[]string{"bad/key"}, false},
+		{[]string{"idea", "idea"}, false},
+	} {
+		err := ValidateBy(test.keys)
+		if (err == nil) != test.ok {
+			t.Errorf("ValidateBy(%q) error = %v, want success %t", test.keys, err, test.ok)
+		}
+	}
+}
+
+type attemptFixture struct {
+	number   int
+	start    time.Time
+	finish   time.Time
+	exitCode int
+	gpus     *int
+	running  bool
+}
+
+func runUsageFixture(t *testing.T, store state.Store, baseDir, projectName, runID string, commands []model.QueuedCommand, attempts map[string][]attemptFixture) {
+	t.Helper()
+	runDir := filepath.Join(baseDir, "projects", projectName, "runs", runID)
+	if err := os.MkdirAll(runDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteJSON(filepath.Join(runDir, "commands.json"), model.Queue{Commands: commands}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteJSON(filepath.Join(runDir, "summary.json"), model.RunSummary{
+		RunID: runID, StartedAt: "2026-12-14T00:00:00Z", FinishedAt: "2026-12-14T12:00:00Z", Status: model.StatusSuccess,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for jobID, jobAttempts := range attempts {
+		for _, fixture := range jobAttempts {
+			attemptID := state.MakeAttemptID(runID, jobID, fixture.number)
+			attemptDir, err := state.SpecificAttemptJobDir(runDir, jobID, attemptID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(attemptDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			status := executor.WrapperStatus{
+				Phase: "finished", StartedAt: fixture.start.Format(time.RFC3339Nano),
+				GPUs: fixture.gpus, ExitCode: fixture.exitCode,
+			}
+			if fixture.running {
+				status.Phase = "running"
+			} else {
+				status.FinishedAt = fixture.finish.Format(time.RFC3339Nano)
+			}
+			if err := store.WriteJSON(filepath.Join(attemptDir, "status.json"), status); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func intPointer(value int) *int {
+	return &value
+}

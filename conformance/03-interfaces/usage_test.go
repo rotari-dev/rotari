@@ -1,0 +1,111 @@
+package interfaces
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
+	covers(t, "CLI-38")
+	e := support.NewEnv(t)
+	const alpha, beta, gamma = "usage-alpha", "usage-beta", "usage-other"
+	flag := filepath.Join(e.Root, "retry-flag")
+	carried := support.AddedJobID(t, e.MustRotari(
+		"add", "-p", alpha, "--job-name", "carried", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "2", "--", "true",
+	))
+	failed := support.AddedJobID(t, e.MustRotari(
+		"add", "-p", alpha, "--job-name", "retry", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "1",
+		"--", "sh", "-c", `test -e "$1" && sleep 30 || exit 1`, "sh", flag,
+	))
+	if carried == failed {
+		t.Fatal("added jobs have the same ID")
+	}
+	e.RotariRun("run", "-p", alpha, "--quiet")
+	e.MustRotari("add", "-p", beta, "--job-name", "known", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "1", "--", "true")
+	e.MustRotari("add", "-p", beta, "--job-name", "unknown", "--tag", "idea=I-14", "--stage", "train", "--", "true")
+	e.MustRotari("run", "-p", beta, "--quiet")
+	otherBase := filepath.Join(e.Root, "other-basedir")
+	e.MustRotari("basedirs", "create", otherBase)
+	e.MustRotari("add", "--basedir", otherBase, "-p", gamma, "--job-name", "registered", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "1", "--", "true")
+	e.MustRotari("run", "--basedir", otherBase, "-p", gamma, "--quiet")
+
+	type usageGroup struct {
+		By             map[string]string `json:"by"`
+		Jobs           int               `json:"jobs"`
+		Attempts       int               `json:"attempts"`
+		Failed         int               `json:"failed"`
+		GPUHours       *float64          `json:"gpu_hours"`
+		GPUUnknownJobs int               `json:"gpu_unknown_jobs"`
+		Running        bool              `json:"running"`
+	}
+	type usageReport struct {
+		By     []string     `json:"by"`
+		Since  string       `json:"since"`
+		Groups []usageGroup `json:"groups"`
+		Total  usageGroup   `json:"total"`
+	}
+	read := func(args ...string) usageReport {
+		t.Helper()
+		output := e.MustRotari(args...).Stdout
+		var report usageReport
+		if err := json.Unmarshal([]byte(output), &report); err != nil {
+			t.Fatalf("usage JSON is invalid: %v\n%s", err, output)
+		}
+		return report
+	}
+	report := read("usage", "--by", "idea", "--by", "project", "--json")
+	if report.Since != "30d" || len(report.Groups) != 3 || report.Total.Jobs != 5 || report.Total.Attempts != 5 || report.Total.Failed != 1 || report.Total.GPUHours == nil || report.Total.GPUUnknownJobs != 1 {
+		t.Fatalf("usage report = %+v, want all registered projects, 5 jobs/attempts, one failure, and one unknown-GPU job", report)
+	}
+	for _, group := range report.Groups {
+		switch group.By["project"] {
+		case alpha:
+			if group.Jobs != 2 || group.Attempts != 2 || group.Failed != 1 {
+				t.Errorf("alpha group = %+v, want 2 jobs/attempts and one failed attempt", group)
+			}
+		case beta:
+			if group.Jobs != 2 || group.Attempts != 2 || group.GPUUnknownJobs != 1 {
+				t.Errorf("beta group = %+v, want 2 jobs/attempts and one unknown-GPU job", group)
+			}
+		case gamma:
+			if group.Jobs != 1 || group.Attempts != 1 || group.Failed != 0 {
+				t.Errorf("registered-basedir group = %+v, want one successful attempt", group)
+			}
+		default:
+			t.Errorf("unexpected usage group: %+v", group)
+		}
+	}
+	successes := read("usage", "--by", "project", "--success", "--json")
+	if successes.Total.Jobs != 4 || successes.Total.Attempts != 4 || successes.Total.Failed != 0 || successes.Total.GPUUnknownJobs != 1 {
+		t.Errorf("successful usage = %+v, want only four successful attempts", successes.Total)
+	}
+	emptyWindow := read("usage", "--by", "project", "--since", "0s", "--json")
+	if len(emptyWindow.Groups) != 0 || emptyWindow.Total.Attempts != 0 {
+		t.Errorf("usage --since 0s = %+v, want no attempts", emptyWindow)
+	}
+	positionalProject := read("usage", gamma, "--by", "project", "--json")
+	if positionalProject.Total.Jobs != 1 || len(positionalProject.Groups) != 1 || positionalProject.Groups[0].By["project"] != gamma {
+		t.Errorf("usage positional project = %+v, want only %q", positionalProject, gamma)
+	}
+	if result := e.Rotari("usage", "--basedir", e.Base, "--json"); result.Code == 0 {
+		t.Fatalf("usage accepted a missing --by key:\n%s", result.Stdout)
+	}
+
+	if err := os.WriteFile(flag, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { e.Rotari("cancel", "-p", alpha, "--wait") })
+	e.MustRotari("retry", "-p", alpha, "--async", "--quiet")
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		return support.JobProcesses(t, e.Root, "") == 1, "the retried attempt did not start"
+	})
+	retried := read("usage", "--by", "idea", "--by", "project", "--since", "30d", "--json")
+	if retried.Total.Jobs != 6 || retried.Total.Attempts != 6 || retried.Total.Failed != 1 || !retried.Total.Running {
+		t.Fatalf("usage during retry = %+v, want the new started attempt but not a duplicate carried result", retried.Total)
+	}
+}

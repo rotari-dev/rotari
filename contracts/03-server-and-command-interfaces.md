@@ -286,6 +286,21 @@ does not promise to detect a lost remote client.
   jobs belong in `[add]`. Implemented in
   [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go), with a built-binary
   check in [`conformance/03-interfaces/change_config_test.go`](../conformance/03-interfaces/change_config_test.go).
+- **CLI-38** `rotari usage --by KEY [--by KEY ...]` groups recorded execution
+  time by tag keys or `project`, `script`, `stage`, and `job-name`, across
+  registered basedirs by default or one selected basedir/project. Its default
+  window is `30d`; `--since` accepts the same duration syntax as `jobs`.
+  Every started attempt whose `started_at` is in the window counts, including
+  retries and failures; `--success` keeps only successful attempts. Failed
+  attempts are counted separately, while cancelled and unknown outcomes are
+  not failed. Carried results add no attempt. Wall time is from `started_at`
+  to `finished_at`, or to now for a running attempt; GPU hours multiply that
+  time by the recorded GPU count. An attempt with no GPU count contributes to
+  wall time but not GPU hours and increments `GPU UNKNOWN` once per distinct
+  project/run/job in the group. `--json` returns the same groups and totals.
+  Implemented by [`internal/usage`](../internal/usage/usage.go), called from
+  [`cmd/rotari/usage.go`](../cmd/rotari/usage.go), and covered by
+  [`conformance/03-interfaces/usage_test.go`](../conformance/03-interfaces/usage_test.go).
 - **CLI-31** A run's coordinator records the rotari binary it runs in the run's
   `context.json` (`coordinator.binary`: `version`, `executable`, `size`, `modified`), and a detached
   `rotari web` records the same in its record (WEB-40); both are optional, absent in records an older rotari
