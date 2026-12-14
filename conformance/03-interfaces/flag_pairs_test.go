@@ -46,7 +46,7 @@ var pairInventory = map[string]struct {
 	"jobs":          {24, "11236a65e2e34346"},
 	"runs":          {18, "3640b9f30d85b81d"},
 	"notifications": {7, "4d1579944fb2c3dd"},
-	"usage":         {8, "a7844bfadf8c2250"},
+	"usage":         {9, "c387504e96bab67f"},
 	"wait":          {11, "11f567588a987695"},
 	"add":           {35, "48f392606ef24f57"},
 	"copy":          {38, "e031d6e4d237c975"},
@@ -143,7 +143,7 @@ func pairReadBase(command string, f pairFixture, explicitBasedir bool) []string 
 		return []string{command, "--basedir", f.e.Base}
 	}
 	if command == "usage" {
-		return []string{command, "--by", "idea"}
+		return []string{command, "--by", "script"}
 	}
 	if command == "lineage" {
 		return []string{command, f.run}

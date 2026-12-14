@@ -24,6 +24,7 @@ type Options struct {
 	Since       time.Duration
 	SinceText   string
 	SuccessOnly bool
+	Estimate    bool
 	Now         time.Time
 }
 
@@ -41,13 +42,15 @@ type Group struct {
 	GPUHours       *float64          `json:"gpu_hours"`
 	GPUUnknownJobs int               `json:"gpu_unknown_jobs"`
 	Running        bool              `json:"running"`
+	Estimate       *DurationEstimate `json:"estimate,omitempty"`
 }
 
 type Report struct {
-	By     []string `json:"by"`
-	Since  string   `json:"since"`
-	Groups []Group  `json:"groups"`
-	Total  Group    `json:"total"`
+	By       []string `json:"by"`
+	Since    string   `json:"since"`
+	Estimate bool     `json:"estimate,omitempty"`
+	Groups   []Group  `json:"groups"`
+	Total    Group    `json:"total"`
 }
 
 type aggregate struct {
@@ -109,6 +112,9 @@ func Collect(store state.Store, scopes []Scope, options Options) (Report, error)
 	if err := ValidateBy(options.By); err != nil {
 		return Report{}, err
 	}
+	if options.Estimate && (len(options.By) != 1 || options.By[0] != "script") {
+		return Report{}, fmt.Errorf("duration estimates require exactly one --by script")
+	}
 	if options.Since < 0 {
 		return Report{}, fmt.Errorf("since duration must not be negative")
 	}
@@ -163,14 +169,37 @@ func Collect(store state.Store, scopes []Scope, options Options) (Report, error)
 		}
 	}
 
+	var scriptEstimates map[string]DurationEstimate
+	if options.Estimate {
+		var estimateErr error
+		scriptEstimates, estimateErr = EstimateScripts(store, scopes)
+		if estimateErr != nil {
+			return Report{}, estimateErr
+		}
+		for script := range scriptEstimates {
+			values := map[string]string{"script": script}
+			encoded, err := json.Marshal(valuesInOrder(options.By, values))
+			if err != nil {
+				return Report{}, fmt.Errorf("encode script estimate group: %w", err)
+			}
+			if groups[string(encoded)] == nil {
+				groups[string(encoded)] = newAggregate(values)
+			}
+		}
+	}
 	keys := make([]string, 0, len(groups))
 	for key := range groups {
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	report := Report{By: append([]string(nil), options.By...), Since: options.SinceText}
+	report := Report{By: append([]string(nil), options.By...), Since: options.SinceText, Estimate: options.Estimate}
 	for _, key := range keys {
-		report.Groups = append(report.Groups, groups[key].result())
+		group := groups[key].result()
+		if estimate, ok := scriptEstimates[group.By["script"]]; ok {
+			copy := estimate
+			group.Estimate = &copy
+		}
+		report.Groups = append(report.Groups, group)
 	}
 	report.Total = total.result()
 	return report, nil

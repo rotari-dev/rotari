@@ -2390,7 +2390,7 @@ CLI_SCHEMA: dict[str, Any] = {
         },
         {
             "description": "summarize wall time and recorded GPU use across job "
-            "attempts",
+            "attempts, with optional duration estimates by script",
             "flags": [
                 {
                     "command_line_only": True,
@@ -2437,6 +2437,13 @@ CLI_SCHEMA: dict[str, Any] = {
                     "command_line_only": True,
                     "description": "include only successful attempts",
                     "name": "success",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "estimate median, range, sample count, and "
+                    "match level for each script using all "
+                    "successful history",
+                    "name": "estimate",
                 },
                 {
                     "description": "print machine-readable JSON",

@@ -301,6 +301,15 @@ does not promise to detect a lost remote client.
   Implemented by [`internal/usage`](../internal/usage/usage.go), called from
   [`cmd/rotari/usage.go`](../cmd/rotari/usage.go), and covered by
   [`conformance/03-interfaces/usage_test.go`](../conformance/03-interfaces/usage_test.go).
+- **CLI-39** `rotari usage --by script --estimate` adds each script's median,
+  range, successful-attempt sample count, and `script` match level from all
+  successful history in the selected projects. `--since` continues to limit
+  the usage totals, not the estimate; `--estimate` with any other grouping is
+  refused. JSON carries the same estimate per group. Implemented by
+  [`internal/usage.EstimateScripts`](../internal/usage/estimate.go) and
+  [`cmd/rotari/usage.go`](../cmd/rotari/usage.go); covered by
+  `TestRunPreviewAndUsageReportHistoricalDurationEstimates` in
+  [`conformance/03-interfaces/duration_estimate_test.go`](../conformance/03-interfaces/duration_estimate_test.go).
 - **CLI-31** A run's coordinator records the rotari binary it runs in the run's
   `context.json` (`coordinator.binary`: `version`, `executable`, `size`, `modified`), and a detached
   `rotari web` records the same in its record (WEB-40); both are optional, absent in records an older rotari

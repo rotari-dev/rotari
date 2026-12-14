@@ -268,10 +268,11 @@ func TestRunPreviewSaysWhyADependentJobExecutes(t *testing.T) {
 	after := support.AddedJobID(t, e.MustRotari("add", "-p", "p1", "--job-name", "after", "--depends-on", "prep", "--", "true"))
 	e.MustRotari("run", "-p", "p1", "--quiet")
 	preview := e.MustRotari("retry", "-p", "p1", "--dry-run", "-j", prep).Stdout
-	if !strings.Contains(preview, "execute job_id="+after+" job_name=after depends_on_rerun=prep\n") {
+	if !strings.Contains(preview, "execute job_id="+after+" job_name=after depends_on_rerun=prep ") {
 		t.Fatalf("the preview does not say why after executes:\n%s", preview)
 	}
-	if !strings.Contains(preview, "execute job_id="+prep+" job_name=prep\n") {
+	if !strings.Contains(preview, "execute job_id="+prep+" job_name=prep ") ||
+		strings.Contains(preview, "job_name=prep depends_on_rerun=") {
 		t.Fatalf("the preview gives the selected job a reason:\n%s", preview)
 	}
 }

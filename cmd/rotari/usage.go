@@ -38,6 +38,7 @@ func cmdUsage(args []string) int {
 	masterdir := cliString(fs, "masterdir", "")
 	since := cliString(fs, "since", usage.DefaultSinceText)
 	successOnly := cliBool(fs, "success", false)
+	estimate := cliBool(fs, "estimate", false)
 	jsonOutput := cliBool(fs, "json", false)
 	var by usageByFlag
 	cliValue(fs, &by, "by")
@@ -46,6 +47,10 @@ func cmdUsage(args []string) int {
 	}
 	if err := usage.ValidateBy(by); err != nil {
 		printError(err)
+		return 1
+	}
+	if *estimate && (len(by) != 1 || by[0] != "script") {
+		printError("--estimate requires exactly one --by script")
 		return 1
 	}
 	projectFilter := ""
@@ -102,7 +107,7 @@ func cmdUsage(args []string) int {
 		scopes = append(scopes, usage.Scope{BaseDir: baseDir, Projects: projects})
 	}
 	report, err := usage.Collect(jsonStore(), scopes, usage.Options{
-		By: []string(by), Since: window, SinceText: *since, SuccessOnly: *successOnly, Now: time.Now(),
+		By: []string(by), Since: window, SinceText: *since, SuccessOnly: *successOnly, Estimate: *estimate, Now: time.Now(),
 	})
 	if err != nil {
 		printError(err)
@@ -138,21 +143,50 @@ func printUsageTable(report usage.Report) {
 		tableColumn{header: "GPU HOURS"},
 		tableColumn{header: "GPU UNKNOWN"},
 	)
+	if report.Estimate {
+		table.columns = append(table.columns,
+			tableColumn{header: "MEDIAN"},
+			tableColumn{header: "RANGE"},
+			tableColumn{header: "SAMPLES"},
+			tableColumn{header: "MATCH"},
+		)
+	}
 	for _, group := range report.Groups {
-		row := make([]string, 0, len(report.By)+6)
+		row := make([]string, 0, len(report.By)+10)
 		for _, key := range report.By {
 			row = append(row, group.By[key])
 		}
 		row = append(row, fmt.Sprint(group.Jobs), fmt.Sprint(group.Attempts), fmt.Sprint(group.Failed), formatUsageWall(group.WallSeconds, group.Running), formatUsageGPUHours(group.GPUHours), formatUnknownJobs(group.GPUUnknownJobs))
+		if report.Estimate {
+			row = append(row, formatDurationEstimate(group.Estimate)...)
+		}
 		table.rows = append(table.rows, row)
 	}
 	total := make([]string, len(report.By))
 	total[0] = "total"
 	total = append(total, fmt.Sprint(report.Total.Jobs), fmt.Sprint(report.Total.Attempts), fmt.Sprint(report.Total.Failed), formatUsageWall(report.Total.WallSeconds, report.Total.Running), formatUsageGPUHours(report.Total.GPUHours), formatUnknownJobs(report.Total.GPUUnknownJobs))
+	if report.Estimate {
+		total = append(total, "-", "-", "-", "-")
+	}
 	table.rows = append(table.rows, total)
 	table.write(os.Stdout)
 	if report.Total.Running {
 		fmt.Println("* includes running attempts measured up to now")
+	}
+	if report.Estimate {
+		fmt.Println("Estimates use all successful history in the selected projects; --since filters usage totals only.")
+	}
+}
+
+func formatDurationEstimate(estimate *usage.DurationEstimate) []string {
+	if estimate == nil {
+		return []string{"-", "-", "-", "-"}
+	}
+	return []string{
+		formatUsageWall(estimate.MedianSeconds, false),
+		formatUsageWall(estimate.MinSeconds, false) + ".." + formatUsageWall(estimate.MaxSeconds, false),
+		fmt.Sprint(estimate.Samples),
+		estimate.MatchLevel,
 	}
 }
 

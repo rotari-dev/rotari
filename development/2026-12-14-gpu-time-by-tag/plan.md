@@ -479,3 +479,25 @@ total    23    26        3       43h32m    71.7       8 jobs
   MkDocs build passed. `pre-commit` was unavailable; Go formatting was checked
   directly.
 - Remaining: duration estimates (stage 4). No other usage work is pending.
+
+### 2026-12-14 (duration estimates)
+
+- Implemented stage 4 in the `gpu-usage` workspace based on local
+  `gpu-record-wip`; `main` and the remote bookmark remain untouched.
+- Added one shared estimate model: successful finished attempts match by
+  fingerprint, then same script with compatible shared environment/matrix
+  values, then same script. Each estimate reports median, range, sample count,
+  and match level.
+- Run/retry dry-run text, JSON, and MCP previews now show per-job estimates
+  and a concurrency-based total heuristic. Estimates remain informational
+  and do not change run-start or plan-revision behavior. `usage --by script
+  --estimate` reports historical per-script estimates independently of the
+  `--since` usage window.
+- Added RUN-26 and CLI-39 coverage and updated the CLI schema, generated
+  references, architecture notes, and user documentation.
+- Validation: full conformance passed with the shared `node_modules` path;
+  `scripts/check.sh` passed (`go vet`, Web typecheck, `go test ./...`, and
+  `go test -race ./...`). Python tests passed (69 passed, 3 skipped); Ruff
+  0.17.1, generated CLI/reference checks, README sync, and strict MkDocs build
+  passed. `pre-commit` was unavailable; `gofmt -l` reported no files.
+- Remaining: none. See [work-log.md](work-log.md) for the commit-level record.

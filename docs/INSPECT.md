@@ -227,11 +227,17 @@ project; `--basedir` selects one state directory.
 rotari usage --by idea
 rotari usage --by idea --by stage --since 90d
 rotari usage --by project --success --json
+rotari usage --by script --estimate
 ```
 
 `FAILED` counts failed attempts, not cancelled or unknown outcomes. `--success`
 includes only successful attempts. `--json` returns the same groups and total
 as structured output.
+
+`--estimate` is valid only with `--by script`. It adds the median, range,
+successful-attempt sample count, and match level for each script. Estimates
+use all successful history in the selected projects; `--since` limits the
+usage totals only.
 
 The project list shows each project's last run and its result, such as
 `failed 7/15` when 7 of its 15 jobs failed. Its suggested commands name the

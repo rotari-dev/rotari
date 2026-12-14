@@ -600,7 +600,7 @@ Usage: `rotari jobs [PROJECT]`
 
 ### `rotari usage`
 
-summarize wall time and recorded GPU use across job attempts
+summarize wall time and recorded GPU use across job attempts, with optional duration estimates by script
 
 Usage: `rotari usage [PROJECT]`
 
@@ -613,6 +613,7 @@ Usage: `rotari usage [PROJECT]`
 | `--by` | `KEY (repeatable)` | `ROTARI_USAGE_BY` | group by a tag key, project, script, stage, or job-name; may be repeated |
 | `--since` | `DURATION` | `ROTARI_USAGE_SINCE` | include attempts started within this window (default 30d), such as 24h or 7d |
 | `--success` | `` | `CLI only` | include only successful attempts |
+| `--estimate` | `` | `CLI only` | estimate median, range, sample count, and match level for each script using all successful history |
 | `--json` | `` | `ROTARI_USAGE_JSON` | print machine-readable JSON |
 
 ### `rotari wait`
