@@ -1803,7 +1803,11 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	fmt.Fprintf(writer, "%s %s\n", cyan("Execution state:"), colorJobStatus(resolved.DisplayStatus(jobSpec)))
 	if !neverRan {
 		startedAt := jobstatus.StartedAt("", resolved.Attempt, nil, false)
-		fmt.Fprintf(writer, "%s %s\n", cyan("Elapsed:"), showJobElapsed(jobstatus.RunStart(startedAt, submittedAt), finishedAt, resolved.Finished(), runDir, jobDir, time.Now()))
+		elapsedLabel := "Elapsed:"
+		if slurm := resolved.Attempt.Slurm; startedAt == "" && slurm != nil && slurm.ElapsedSeconds != nil {
+			elapsedLabel = "Elapsed since submission:"
+		}
+		fmt.Fprintf(writer, "%s %s\n", cyan(elapsedLabel), showJobElapsed(jobstatus.RunStart(startedAt, submittedAt), finishedAt, resolved.Finished(), runDir, jobDir, time.Now()))
 	}
 	// An older attempt has no summary result; its own status file names its
 	// hosts.
@@ -1886,7 +1890,7 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 		}
 		if !printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, why) {
 			if result, finished := resolved.Result(jobSpec); finished && !result.Accepted && (result.ExitCode != 0 || result.OutcomeUnknown) {
-				printSlurmLogHint(writer, result.Slurm)
+				printSlurmLogHint(writer, jobDir, result.Slurm, startupNodeHint(result, files.RecordedSummary()))
 			}
 		}
 	}
@@ -1941,7 +1945,25 @@ func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int
 	return hasContent
 }
 
-func printSlurmLogHint(writer io.Writer, evidence *model.SlurmEvidence) {
+func startupNodeHint(result model.JobResult, summary *model.RunSummary) string {
+	node := result.StartupFailureNode()
+	if node == "" || summary == nil {
+		return ""
+	}
+	count := 0
+	for _, other := range summary.Results {
+		if other.StartupFailureNode() != node {
+			continue
+		}
+		// A carried result's attempt belongs to another run.
+		if _, err := state.DecodeAttemptIDForRun(other.AttemptID, summary.RunID); err == nil {
+			count++
+		}
+	}
+	return runlineage.StartupNodeHint(node, count)
+}
+
+func printSlurmLogHint(writer io.Writer, jobDir string, evidence *model.SlurmEvidence, nodeHint string) {
 	if evidence == nil {
 		return
 	}
@@ -1949,6 +1971,9 @@ func printSlurmLogHint(writer io.Writer, evidence *model.SlurmEvidence) {
 	if !executor.ValidSlurmJobID(id) {
 		fmt.Fprintf(writer, "Invalid recorded Slurm job ID: %q\n", id)
 		return
+	}
+	if summary := evidence.LoglessFailure(); summary != "" {
+		printSlurmAllocation(writer, jobDir, summary, nodeHint)
 	}
 	fmt.Fprintf(writer, "Slurm job %s", id)
 	for _, query := range []struct {
@@ -1968,7 +1993,28 @@ func printSlurmLogHint(writer io.Writer, evidence *model.SlurmEvidence) {
 	} else {
 		fmt.Fprintf(writer, "By default sbatch writes to this attempt's output (merged) or stdout and stderr (separate), not slurm-%s.out.\n", id)
 	}
-	fmt.Fprintf(writer, "Check accounting and, if still available, the StdOut and StdErr paths:\n  sacct -j %s --format=JobID,State,ExitCode,Elapsed,MaxRSS\n  scontrol show job %s\n", id, id)
+	fmt.Fprintf(writer, "Check accounting and, if still available, the StdOut and StdErr paths:\n  sacct -j %s --format=JobID,State,ExitCode,NodeList,Elapsed,MaxRSS\n  scontrol show job %s\n", id, id)
+}
+
+func printSlurmAllocation(writer io.Writer, jobDir, summary, nodeHint string) {
+	// An empty selected stream does not mean the other stream is empty.
+	for _, name := range []string{"output", state.StdoutFileName, state.StderrFileName} {
+		info, err := os.Stat(filepath.Join(jobDir, name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			fmt.Fprintf(writer, "Cannot check job logs: %v\n", err)
+			return
+		}
+		if !info.Mode().IsRegular() || info.Size() != 0 {
+			return
+		}
+	}
+	fmt.Fprintf(writer, "Slurm: %s\n", summary)
+	if nodeHint != "" {
+		fmt.Fprintln(writer, nodeHint)
+	}
 }
 
 // jobAttemptStatusText renders a resolved job's status for `show` of one job.
@@ -2189,7 +2235,7 @@ func printExecutedJobLogs(writer io.Writer, runDir, jobID string, spec model.Job
 	}
 	fmt.Fprintf(writer, "Command: %s\n", command)
 	if !printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, "") && statusOK && (status != 0 || attempt.OutcomeUnknown()) {
-		printSlurmLogHint(writer, attempt.Slurm)
+		printSlurmLogHint(writer, jobDir, attempt.Slurm, "")
 	}
 	fmt.Fprintln(writer)
 }
@@ -2233,7 +2279,7 @@ func printCarriedForwardOutput(writer io.Writer, paths state.ProjectPaths, id, n
 		return
 	}
 	if !printJobStreams(writer, originDir, selectedStreamNames(selectedStreams...), tail, "") && origin.Status == model.StatusFailed {
-		printSlurmLogHint(writer, jobstatus.ReadAttempt(jsonStore(), originDir).Slurm)
+		printSlurmLogHint(writer, originDir, jobstatus.ReadAttempt(jsonStore(), originDir).Slurm, "")
 	}
 	fmt.Fprintln(writer)
 }

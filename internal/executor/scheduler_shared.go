@@ -580,6 +580,7 @@ type schedulerAccounting struct {
 	Status   WrapperStatus
 	Resolved bool
 	Err      error
+	Slurm    model.SlurmAllocation
 	// State is set when accounting shows the job has not ended yet.
 	State string
 }
@@ -699,10 +700,7 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 	accounting := policy.Accounting()
 	accountingFailed := accounting.Err != nil
 	if accounting.Resolved {
-		// Accounting names the outcome but not where or when the job
-		// started; keep what the wrapper recorded, such as the running
-		// record a hung node leaves or a cancel record, so host and start
-		// filters still find the attempt.
+		// Prefer the wrapper's own hosts and start to allocation information.
 		if recorded, ok := LoadWrapperStatus(store, statusPath); ok {
 			if len(accounting.Status.Hosts) == 0 {
 				accounting.Status.Hosts = recorded.Hosts
@@ -715,6 +713,12 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 			}
 			if accounting.Status.CPUs == nil {
 				accounting.Status.CPUs, accounting.Status.CPUsSource = recorded.CPUs, recorded.CPUsSource
+			}
+		}
+		if evidence := tracker.snapshot.Slurm; evidence != nil {
+			evidence.SlurmAllocation = accounting.Slurm
+			if node := evidence.SingleNode(); node != "" && len(accounting.Status.Hosts) == 0 {
+				accounting.Status.Hosts = []string{node}
 			}
 		}
 		_ = state.WriteJSON(statusPath, accounting.Status)

@@ -205,6 +205,83 @@ func TestMemoryDiagnosesAreFailureKindOOM(t *testing.T) {
 	}
 }
 
+func TestSlurmStartupFailuresNameNodeAndElapsedTime(t *testing.T) {
+	covers(t, "CLI-36", "CLI-4", "DUR-10", "CLI-34")
+	bin := t.TempDir()
+	for name, script := range map[string]string{
+		"sbatch": "echo 12345",
+		"squeue": "exit 0",
+		"sacct": `case "$*" in
+*State,ExitCode,NodeList,ElapsedRaw*) ;;
+*) echo 'FAILED|1:0'; exit 0 ;;
+esac
+case "$*" in
+*12345_1*) echo 'FAILED|1:0|ks602|1' ;;
+*12345_2*) echo 'FAILED|1:0|ks602|5' ;;
+*12345_3*) echo 'FAILED|1:0|ks602|6' ;;
+*) echo 'FAILED|1:0|ks603|0' ;;
+esac`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := support.NewEnv(t)
+	cluster := e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "startup"
+	id := support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--array", "1-4", "--", "train"))
+	if result := cluster.RotariRun("run", "-p", project, "--quiet"); result.Code != 1 {
+		t.Fatalf("expected failed array: %s", result)
+	}
+	const hint = "Possible node issue: 2 jobs failed at startup without logs on ks602"
+	for _, test := range []struct{ task, want string }{
+		{"1", "Failed at startup (1s), no logs, node ks602"},
+		{"2", "Failed at startup (5s), no logs, node ks602"},
+		{"3", "Failed after 6s, no logs, node ks602"},
+		{"4", "Failed at startup (0s), no logs, node ks603"},
+	} {
+		out := e.MustRotari("show", "-p", project, "-j", id+"-"+test.task).Stdout
+		if !strings.Contains(out, test.want) || strings.Contains(out, hint) != (test.task == "1" || test.task == "2") {
+			t.Errorf("expected %q and a node warning only for the two short failures on ks602:\n%s", test.want, out)
+		}
+	}
+	runID := e.LastRunID(project)
+	for view, out := range map[string]string{
+		"show":    e.MustRotari("show", "-p", project).Stdout,
+		"lineage": e.MustRotari("lineage", "-p", project, runID).Stdout,
+		"Web":     e.HTTPGet(e.StartWeb() + "/api/run?project_name=startup&run_id=" + runID).Body,
+	} {
+		if !strings.Contains(out, hint) || strings.Contains(out, "without logs on ks603") || !strings.Contains(out, "Failed at startup (1s), no logs, node ks602") {
+			t.Errorf("%s: incorrect node diagnosis:\n%s", view, out)
+		}
+	}
+	var shown struct {
+		Jobs []struct {
+			Evidence struct {
+				NodeList string `json:"node_list"`
+				Seconds  *int64 `json:"elapsed_seconds"`
+			} `json:"evidence"`
+		} `json:"jobs"`
+	}
+	out := e.MustRotari("show", "-p", project, "-j", id+"-1", "--json").Stdout
+	if err := json.Unmarshal([]byte(out), &shown); err != nil || len(shown.Jobs) != 1 {
+		t.Fatalf("job view: %v: %s", err, out)
+	}
+	if got := shown.Jobs[0].Evidence; got.NodeList != "ks602" || got.Seconds == nil || *got.Seconds != 1 {
+		t.Errorf("missing job accounting evidence: %s", out)
+	}
+	if filtered := e.MustRotari("show", "-p", project, "--filter-host", "ks603").Stdout; !strings.Contains(filtered, id+"-4") || strings.Contains(filtered, "Possible node issue") {
+		t.Errorf("filtered view used failures on another node: %s", filtered)
+	}
+	dir := filepath.Join(e.Base, "projects", project, "runs", runID, id+"-1", "attempts", lastAttemptID(t, e, project, id+"-1"))
+	if err := os.WriteFile(filepath.Join(dir, "stderr"), []byte("late error\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := e.MustRotari("show", "-p", project, "-j", id+"-1", "--stream", "stdout").Stdout; strings.Contains(out, "no logs") || strings.Contains(out, hint) {
+		t.Errorf("empty selected stream hid a nonempty stderr: %s", out)
+	}
+}
+
 // TestSchedulerTimeLimitIsNotRotarisTimeout runs a job that fake Slurm commands
 // report as TIMEOUT, as sacct does for a job stopped at its --time. It has the
 // failure kind timeout, but rotari did not stop it, so its group does not advise

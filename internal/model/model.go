@@ -723,6 +723,9 @@ type JobResult struct {
 	DiagnosisNote     string          `json:"diagnosis_note,omitempty"`
 	DiagnosisRules    string          `json:"diagnosis_rules,omitempty"`
 	LastOutputLine    string          `json:"last_output_line,omitempty"`
+	// NoLog records empty or absent logs at diagnosis of a Slurm accounting
+	// result. A read error is not evidence of empty logs.
+	NoLog bool `json:"no_log,omitempty"`
 	// RetrySkipped says which retry condition stopped a failed job from
 	// being retried while its retry limit allowed another attempt, such as
 	// "no-retry-on exit:3".
@@ -769,6 +772,7 @@ func (result *JobResult) ClearDiagnosis() {
 	result.DiagnosisNote = ""
 	result.DiagnosisRules = ""
 	result.LastOutputLine = ""
+	result.NoLog = false
 }
 
 // UnmarshalJSON decodes a job result and converts an analysis saved before

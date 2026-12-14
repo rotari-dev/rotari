@@ -27,7 +27,7 @@ printf '{"phase":"running","hosts":["gpu-hung"],"started_at":"2026-01-02T03:04:0
 echo 100001
 `,
 		"squeue": "#!/bin/sh\n",
-		"sacct":  "#!/bin/sh\necho 'CANCELLED by 0|0:15'\n",
+		"sacct":  "#!/bin/sh\necho 'CANCELLED by 0|0:15|allocation-host|1'\n",
 	}
 	for name, script := range scripts {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
@@ -57,7 +57,7 @@ func TestAccountingResultKeepsTheWrapperStart(t *testing.T) {
 			t.Errorf("show %s should select only the job its wrapper started on gpu-hung:\n%s", strings.Join(filter, " "), shown)
 		}
 	}
-	if shown := e.MustRotari("show", "-p", project, "-j", jobID).Stdout; !strings.Contains(shown, "gpu-hung") {
+	if shown := e.MustRotari("show", "-p", project, "-j", jobID).Stdout; !strings.Contains(shown, "Hosts: gpu-hung") || strings.Contains(shown, "Failed at startup") {
 		t.Errorf("show -j does not name the host:\n%s", shown)
 	}
 }

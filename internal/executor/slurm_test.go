@@ -336,9 +336,9 @@ func TestSlurmStatusCommandsWithFakeSlurm(t *testing.T) {
 	if err != nil || state != "pending" {
 		t.Fatalf("slurmJobState = %q, %v; want pending, nil", state, err)
 	}
-	exitCode, state, ok, err := slurmAccounting("12345")
-	if err != nil || !ok || exitCode != 1 || state != "failed" {
-		t.Fatalf("slurmAccounting = %d, %q, %v, %v; want 1, failed, true, nil", exitCode, state, ok, err)
+	record := slurmAccounting("12345")
+	if record.Err != nil || !record.Resolved || record.Status.ExitCode != 1 || record.Status.Phase != "failed" {
+		t.Fatalf("slurmAccounting = %+v; want exit 1, failed, resolved, no error", record)
 	}
 }
 
@@ -357,6 +357,15 @@ func TestWaitSlurmJobUsesWrapperStatus(t *testing.T) {
 	result := waitSlurmJob(store, runDir, job)
 	if result.ExitCode != 8 || result.Error != "failed" || len(result.Hosts) != 2 || result.Hosts[1] != "compute-02" {
 		t.Fatalf("result = %+v, want exit 8 and failed", result)
+	}
+}
+
+func TestSlurmAccountingKeepsUnknownAllocationFactsUnknown(t *testing.T) {
+	for _, row := range []string{"FAILED|1:0", "FAILED|1:0|None assigned|", "FAILED|1:0|Unknown|Unknown", "FAILED|1:0|gpu[1-2]|-1"} {
+		record := parseSlurmAccounting([]byte(row))
+		if !record.Resolved || record.Status.ExitCode != 1 || record.Slurm.ElapsedSeconds != nil || record.Slurm.SingleNode() != "" {
+			t.Errorf("%s: %+v", row, record)
+		}
 	}
 }
 

@@ -92,6 +92,7 @@ type machineAttempt struct {
 }
 
 type machineEvidence struct {
+	model.SlurmAllocation
 	JobID       string              `json:"job_id"`
 	Squeue      *machineObservation `json:"squeue"`
 	Sacct       *machineObservation `json:"sacct"`
@@ -256,7 +257,11 @@ func machineJob(spec model.JobSpec, id, dir string, resolved jobstatus.Job) (mac
 		}
 	}
 	if evidence != nil {
-		attempt.Evidence = &machineEvidence{evidence.JobID, machineObservationOf(evidence.Squeue), machineObservationOf(evidence.Sacct), evidence.WrapperExitCode, optionalString(evidence.Source)}
+		attempt.Evidence = &machineEvidence{
+			SlurmAllocation: evidence.SlurmAllocation, JobID: evidence.JobID,
+			Squeue: machineObservationOf(evidence.Squeue), Sacct: machineObservationOf(evidence.Sacct),
+			WrapperExit: evidence.WrapperExitCode, Source: optionalString(evidence.Source),
+		}
 		attempt.SlurmJobID = optionalString(evidence.JobID)
 		return attempt, nil
 	}

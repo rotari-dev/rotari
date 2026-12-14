@@ -94,7 +94,14 @@ Representative implementation and tests:
   attempt keeps the hosts and `started_at` its wrapper recorded: the
   `status.json` written from accounting and the attempt's result carry them,
   so `--filter-host`, the start-time filters, and `show -j` still find where
-  and when it ran. Implemented once for Slurm, PBS, SGE, and LSF in
+  and when it ran. Slurm also keeps the terminal allocation's `NodeList`
+  and nonnegative `ElapsedRaw` seconds when available. If the wrapper has
+  no hosts, a single allocated node supplies the host, never a compressed
+  list or an unallocated placeholder. These optional fields do not decide
+  the outcome. See [slurm.go](../internal/executor/slurm.go) and
+  `TestSlurmStartupFailuresNameNodeAndElapsedTime` in
+  [failure_groups_test.go](../conformance/03-interfaces/failure_groups_test.go).
+  Wrapper preservation is implemented once for Slurm, PBS, SGE, and LSF in
   `resolveMissingSchedulerState` in
   [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go);
   checked by `TestAccountingResultKeepsTheWrapperStart` in

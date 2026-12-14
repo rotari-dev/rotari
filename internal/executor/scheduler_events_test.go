@@ -172,7 +172,7 @@ func TestSlurmQueryErrorsKeepCommandOutput(t *testing.T) {
 	if _, err := slurmJobState("12345"); err == nil || !strings.Contains(err.Error(), "Socket timed out") {
 		t.Fatalf("slurmJobState error = %v, want squeue's message", err)
 	}
-	if _, _, _, err := slurmAccounting("12345"); err == nil || !strings.Contains(err.Error(), "Connection refused") {
+	if err := slurmAccounting("12345").Err; err == nil || !strings.Contains(err.Error(), "Connection refused") {
 		t.Fatalf("slurmAccounting error = %v, want sacct's message", err)
 	}
 }

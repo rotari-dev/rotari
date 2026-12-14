@@ -86,7 +86,9 @@ Representative implementation and tests:
   lifecycle, including when several runs are active. Machine state is
   `queued`, `running`, `succeeded`, `failed`,
   `cancelled`, or `unknown`. A missing native ID is null, not an invented
-  allocation. The JSON run/wait client exit codes are 0 for success or
+  allocation. Slurm `evidence` includes `node_list` and `elapsed_seconds`
+  when available from accounting (DUR-10), preserving zero seconds and
+  omitting missing fields. The JSON run/wait client exit codes are 0 for success or
   acceptance, 1 for confirmed failure/cancellation, 2 for usage, 3 for
   retryable submission failure, and 4 for an indeterminate outcome.
   Inspection of a known failed run is a successful read. `status` includes
@@ -404,8 +406,13 @@ does not promise to detect a lost remote client.
   kind `timeout`, but its cause comes from its diagnosis or its other kinds, so
   its group does not advise `change --timeout`. Groups
   list the most frequent cause first. A group's example line is its first
-  job's matched diagnosis line, else its recorded error, else its saved
-  `last_output_line`. Each group counts its jobs by the distinct hosts of
+  job's matched diagnosis line, else its single-node logless startup summary
+  (CLI-36), else its recorded error or saved `last_output_line`.
+  Two or more such failed jobs on the same single node in the displayed
+  run add a possible node issue to the first affected group's suggestion,
+  counting across causes. Count each executed job's final result once,
+  excluding carried results. This changes neither cause nor retry selection.
+  Each group counts its jobs by the distinct hosts of
   the attempts that produced their results, most first (`hosts` in JSON,
   `hosts: gpu12 ×5, gpu07 ×1` in text, the five most frequent and a count of
   the rest; RES-31); a job that never ran adds no host. In text, each group of the project's last
@@ -794,7 +801,17 @@ does not promise to detect a lost remote client.
   failed Slurm attempt have no content, `show -j`, `--logs` and `--failed-logs`
   show its recorded Slurm ID, any saved queue and accounting observations,
   the default output routing, and commands to check accounting and log paths.
-  This does not query Slurm or read a guessed file. Implemented in
+  For `FAILED`, `NODE_FAIL` or `BOOT_FAIL` from `sacct` with no logs,
+  summarize the recorded allocation node list and elapsed seconds (DUR-10)
+  when available. Zero through five seconds is a startup failure. An empty
+  selected stream alone does not establish that both logs are empty.
+  Diagnosis records `no_log` only for empty or absent output, never a read
+  error. A finished run's affected job also shows the same-node hint (CLI-4).
+  This does not query Slurm or read a guessed file. See
+  [scheduler.go](../internal/model/scheduler.go) and
+  `TestSlurmStartupFailuresNameNodeAndElapsedTime` in
+  [failure_groups_test.go](../conformance/03-interfaces/failure_groups_test.go).
+  Implemented in
   [`cmd/rotari/show.go`](../cmd/rotari/show.go), covered by
   [`conformance/03-interfaces/show_summary_failure_test.go`](../conformance/03-interfaces/show_summary_failure_test.go).
 - **CLI-20** Every command option has a corresponding CLI-default environment

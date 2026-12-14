@@ -26,6 +26,27 @@ func diagnosed(exitCode int, name, evidence, suggestion string) model.JobResult 
 		Diagnoses: []model.RuleDiagnosis{{Name: name, Evidence: evidence, Suggestion: suggestion}}}
 }
 
+func TestStartupNodeHintCountsOnlyNewLoglessFailures(t *testing.T) {
+	seconds := int64(1)
+	failure := func(task int) Job {
+		return failedTask(task, StatusFailed, model.JobResult{ExitCode: 1, NoLog: true, Slurm: &model.SlurmEvidence{
+			Source: "sacct", Sacct: &model.SchedulerObservation{State: "failed"},
+			SlurmAllocation: model.SlurmAllocation{NodeList: "ks602", ElapsedSeconds: &seconds},
+		}})
+	}
+	carried, withLogs, cancelled, timeout := failure(2), failure(3), failure(4), failure(5)
+	carried.Carried = true
+	withLogs.Result.NoLog = false
+	cancelled.Result.Error = "cancelled"
+	timeout.Result.Slurm.Sacct.State = "timeout"
+	run := Run{Jobs: []Job{failure(1), carried, withLogs, cancelled, timeout}}
+	for _, group := range FailureGroups(run) {
+		if strings.Contains(group.Suggestion, "Possible node issue") {
+			t.Fatalf("only one eligible failure: %+v", group)
+		}
+	}
+}
+
 func TestFailureGroupsClassifiesEachJobByCause(t *testing.T) {
 	oom := func(evidence string) model.JobResult {
 		return diagnosed(1, "CUDA/GPU memory exhausted", evidence, "Reduce batch size.")

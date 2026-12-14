@@ -329,11 +329,7 @@ func waitSlurmJob(store state.Store, runDir string, job slurmJobMetadata) model.
 			return schedulerQuery{State: state, Err: err, Terminal: slurmTerminalStates[strings.ToUpper(state)]}
 		},
 		Accounting: func() schedulerAccounting {
-			exitCode, state, ok, err := slurmAccounting(job.SlurmJobID)
-			if !ok {
-				return schedulerAccounting{State: state, Err: err}
-			}
-			return schedulerAccounting{Status: WrapperStatus{Phase: state, ExitCode: exitCode, Error: state, FinishedAt: nowRFC3339()}, Resolved: true}
+			return slurmAccounting(job.SlurmJobID)
 		},
 	})
 }
@@ -353,7 +349,7 @@ func slurmQueueCommand(jobID string) []string {
 }
 
 func slurmAccountingCommand(jobID string) []string {
-	return []string{"sacct", "--noheader", "--parsable2", "--allocations", "--jobs", jobID, "--format=State,ExitCode"}
+	return []string{"sacct", "--noheader", "--parsable2", "--allocations", "--jobs", jobID, "--format=State,ExitCode,NodeList,ElapsedRaw"}
 }
 
 func slurmJobState(jobID string) (string, error) {
@@ -377,18 +373,20 @@ var slurmTerminalStates = map[string]bool{
 	"NODE_FAIL": true, "OUT_OF_MEMORY": true, "PREEMPTED": true, "TIMEOUT": true,
 }
 
-// slurmAccounting reads the job's sacct record. ok reports an ended job;
-// otherwise a non-empty state is the state of a job that has not ended.
-func slurmAccounting(jobID string) (int, string, bool, error) {
+func slurmAccounting(jobID string) schedulerAccounting {
 	command := slurmAccountingCommand(jobID)
 	output, err := runSlurmCommand(command[0], command[1:]...)
 	if err != nil {
-		return 0, "", false, SchedulerCommandHint("sacct", output, err)
+		return schedulerAccounting{Err: SchedulerCommandHint("sacct", output, err)}
 	}
-	return parseSlurmAccounting(output)
+	accounting := parseSlurmAccounting(output)
+	if accounting.Resolved {
+		accounting.Status.FinishedAt = nowRFC3339()
+	}
+	return accounting
 }
 
-func parseSlurmAccounting(output []byte) (int, string, bool, error) {
+func parseSlurmAccounting(output []byte) schedulerAccounting {
 	scanner := bufio.NewScanner(strings.NewReader(string(output)))
 	for scanner.Scan() {
 		fields := strings.Split(strings.TrimSpace(scanner.Text()), "|")
@@ -398,7 +396,7 @@ func parseSlurmAccounting(output []byte) (int, string, bool, error) {
 		// sacct reports states such as "CANCELLED by 1234" or "CANCELLED+".
 		state := strings.TrimRight(strings.Fields(fields[0])[0], "+")
 		if !slurmTerminalStates[state] {
-			return 0, strings.ToLower(state), false, nil
+			return schedulerAccounting{State: strings.ToLower(state)}
 		}
 		exitCode := parseSlurmExitCode(fields[1])
 		if state == "COMPLETED" {
@@ -407,15 +405,32 @@ func parseSlurmAccounting(output []byte) (int, string, bool, error) {
 			// A job cancelled while pending, or ended by a time limit, can report 0:0.
 			exitCode = 1
 		}
-		return exitCode, strings.ToLower(state), true, nil
+		phase := strings.ToLower(state)
+		record := schedulerAccounting{Status: WrapperStatus{Phase: phase, ExitCode: exitCode, Error: phase}, Resolved: true}
+		// Optional fields must never invalidate a known outcome. Older
+		// clients and the recovery probes supply only State and ExitCode.
+		if len(fields) >= 3 {
+			nodes := strings.TrimSpace(fields[2])
+			switch strings.ToLower(nodes) {
+			case "", "unknown", "none", "(null)", "n/a", "none assigned", "null", "unassigned":
+			default:
+				record.Slurm.NodeList = schedulerSafeText(nodes)
+			}
+		}
+		if len(fields) >= 4 {
+			if seconds, err := strconv.ParseInt(strings.TrimSpace(fields[3]), 10, 64); err == nil && seconds >= 0 {
+				record.Slurm.ElapsedSeconds = &seconds
+			}
+		}
+		return record
 	}
 	if err := scanner.Err(); err != nil {
-		return 0, "", false, err
+		return schedulerAccounting{Err: err}
 	}
 	if text := strings.TrimSpace(string(output)); text != "" {
-		return 0, "", false, fmt.Errorf("unrecognized sacct record: %s", limitSchedulerEventText(text))
+		return schedulerAccounting{Err: fmt.Errorf("unrecognized sacct record: %s", limitSchedulerEventText(text))}
 	}
-	return 0, "", false, nil
+	return schedulerAccounting{}
 }
 
 func runSlurmCommand(name string, args ...string) ([]byte, error) {

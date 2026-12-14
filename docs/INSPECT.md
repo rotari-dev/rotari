@@ -42,6 +42,9 @@ On a Slurm attempt, `evidence.squeue` and `evidence.sacct` record the last
 observation from each command. `null` means not queried; `{"state":"missing"}`
 means an empty answer; `{"state":"unavailable","error":"..."}` means the
 command failed. `evidence.wrapper_exit` is null until a wrapper exit is known.
+When `sacct` supplies the outcome, `evidence.node_list` and
+`evidence.elapsed_seconds` give the allocation and its duration, excluding
+queue time. Missing values are omitted; zero seconds is a measured value.
 Use `attempts[].exit_code` for an individual job and `cli_exit_code` for the
 completed run's client outcome; the legacy summary's `exit_code` is not a
 substitute for either. A failed submission includes `failure_stage: "submit"`,
@@ -407,6 +410,12 @@ Failures by cause:
     e.g. timed out after 5s
 ```
 
+If at least two jobs in the same run failed at startup without logs on the
+same single Slurm node, the failure groups suggest comparing with another
+node. This is a clue, not a diagnosis of faulty hardware. Only the final
+failure of each executed job in the view counts, not retries or results
+carried from another run. The hint does not change retry selection.
+
 Each job is classified on its own result: a block by a failed dependency, a
 cancellation, or a `--timeout` that rotari enforced comes first, then the job's
 latest saved rule diagnosis, and otherwise its failure kind (`oom`, `signal`, or
@@ -415,7 +424,8 @@ exit 124, as from GNU `timeout`, is not rotari's timeout, so it appears under it
 diagnosis, such as `Slurm time limit exceeded`, or its other failure kinds, and
 `--filter-failure-kind timeout` selects them too. The most frequent cause is
 listed first. The example
-line is the matched rule's line, else the error rotari recorded, such as
+line is the matched rule's line, else a single-node startup failure summary
+when available, else the error rotari recorded, such as
 `timed out after 5s`, else the job's last output line, so a script that only
 exits nonzero still shows how its output ended:
 
@@ -485,6 +495,20 @@ Jobs are listed in the order the run defines them, so the members of a matrix
 and the tasks of an array stay together. `--tail N` prints only the last N
 lines of each log, here or for one job, which collects a sweep's final results
 without searching the logs.
+
+When a Slurm job fails before its wrapper records a result, `show` can
+summarize the node and execution time even if both logs are empty:
+
+```text
+Slurm: Failed at startup (1s), no logs, node ks602
+Possible node issue: 2 jobs failed at startup without logs on ks602. Compare with another node.
+```
+
+The first line uses the allocation's `NodeList` and `ElapsedRaw` saved
+from `sacct`, not the time since submission. `FAILED`, `NODE_FAIL` and
+`BOOT_FAIL` within five seconds count as startup failures. The second line
+appears only for repeated failures as described above. Older runs without
+these records do not acquire them when viewed.
 
 If a failed Slurm job has no output in the selected logs, `show` gives its
 Slurm job or array task ID, the last recorded `squeue` and `sacct` observations

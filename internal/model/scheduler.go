@@ -1,5 +1,10 @@
 package model
 
+import (
+	"fmt"
+	"regexp"
+)
+
 // SlurmEvidence contains observations from a single submitted attempt. A nil
 // observation means the command was not queried, not that it failed.
 type SlurmEvidence struct {
@@ -9,6 +14,73 @@ type SlurmEvidence struct {
 	WrapperExitCode *int                  `json:"wrapper_exit"`
 	// Source identifies terminal evidence: wrapper, squeue, sacct, or cancel_marker.
 	Source string `json:"source,omitempty"`
+	SlurmAllocation
+}
+
+// SlurmAllocation comes from the terminal sacct row, not time spent
+// waiting after submission. A missing elapsed time is distinct from zero.
+type SlurmAllocation struct {
+	NodeList       string `json:"node_list,omitempty"`
+	ElapsedSeconds *int64 `json:"elapsed_seconds,omitempty"`
+}
+
+var singleSlurmNode = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
+
+// SingleNode excludes compressed host lists and unallocated placeholders.
+func (a SlurmAllocation) SingleNode() string {
+	if !singleSlurmNode.MatchString(a.NodeList) {
+		return ""
+	}
+	return a.NodeList
+}
+
+// allocationFailed excludes a cancellation, timeout or failure inferred
+// only from losing track of a job.
+func (e *SlurmEvidence) allocationFailed() bool {
+	if e == nil || e.Source != "sacct" || e.Sacct == nil {
+		return false
+	}
+	switch e.Sacct.State {
+	case "failed", "node_fail", "boot_fail":
+		return true
+	}
+	return false
+}
+
+func (e *SlurmEvidence) startupFailure() bool {
+	return e.allocationFailed() && e.ElapsedSeconds != nil && *e.ElapsedSeconds >= 0 && *e.ElapsedSeconds <= 5
+}
+
+// StartupFailureNode identifies only an unambiguous node for a failed job
+// whose diagnosis found no output.
+func (result JobResult) StartupFailureNode() string {
+	if !result.NoLog || result.Accepted || ResultStatus(result, true) != StatusFailed || !result.Slurm.startupFailure() {
+		return ""
+	}
+	return result.Slurm.SingleNode()
+}
+
+// LoglessFailure describes the allocation once the caller has checked both
+// output streams. Older records may have neither a node nor a duration.
+func (e *SlurmEvidence) LoglessFailure() string {
+	if !e.allocationFailed() || (e.NodeList == "" && e.ElapsedSeconds == nil) {
+		return ""
+	}
+	outcome := "Failed"
+	if seconds := e.ElapsedSeconds; seconds != nil {
+		if e.startupFailure() {
+			outcome = fmt.Sprintf("Failed at startup (%ds)", *seconds)
+		} else {
+			outcome += fmt.Sprintf(" after %ds", *seconds)
+		}
+	}
+	outcome += ", no logs"
+	if node := e.SingleNode(); node != "" {
+		outcome += ", node " + node
+	} else if e.NodeList != "" {
+		outcome += fmt.Sprintf(", nodes %q", e.NodeList)
+	}
+	return outcome
 }
 
 // SchedulerObservation records the latest query. State is the reported state,

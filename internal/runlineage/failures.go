@@ -1,8 +1,11 @@
 package runlineage
 
 import (
+	"fmt"
+	"maps"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
 )
@@ -88,6 +91,14 @@ type FailureMember struct {
 	LabelError string `json:"label_error,omitempty"`
 }
 
+// StartupNodeHint describes a pattern across jobs, not a proven failure cause.
+func StartupNodeHint(node string, count int) string {
+	if count < 2 {
+		return ""
+	}
+	return fmt.Sprintf("Possible node issue: %d jobs failed at startup without logs on %s. Compare with another node.", count, node)
+}
+
 // FailureGroups groups a run's failed and blocked jobs by cause, largest
 // group first and otherwise in job order. Each job is classified on its own
 // result, so the tasks of an array and the members of a matrix fall into
@@ -95,6 +106,8 @@ type FailureMember struct {
 func FailureGroups(run Run) []FailureGroup {
 	groups := make([]FailureGroup, 0)
 	index := make(map[failureCause]int)
+	startups := make(map[string]int)
+	firstGroup := make(map[string]int)
 	for _, job := range run.Jobs {
 		if !failed(job) {
 			continue
@@ -110,6 +123,12 @@ func FailureGroups(run Run) []FailureGroup {
 			})
 		}
 		group := &groups[position]
+		if node := job.Result.StartupFailureNode(); node != "" && !job.Carried && job.Status == StatusFailed {
+			if startups[node] == 0 {
+				firstGroup[node] = position
+			}
+			startups[node]++
+		}
 		group.Count++
 		if job.Carried {
 			group.Carried++
@@ -119,6 +138,13 @@ func FailureGroups(run Run) []FailureGroup {
 		}
 		group.Jobs = append(group.Jobs, FailureMember{ID: job.Spec.ID, Name: job.Spec.Name, ArrayTaskID: job.Spec.ArrayTaskID, Carried: job.Carried, Label: job.Label, LabelError: job.LabelError})
 		group.Hosts = addHosts(group.Hosts, job.Result.Hosts)
+	}
+	// Count across causes without changing a job's cause or retry selection.
+	for _, node := range slices.Sorted(maps.Keys(startups)) {
+		if hint := StartupNodeHint(node, startups[node]); hint != "" {
+			group := &groups[firstGroup[node]]
+			group.Suggestion = strings.TrimSpace(group.Suggestion + " " + hint)
+		}
 	}
 	for index := range groups {
 		slices.Sort(groups[index].ExitCodes)
@@ -177,7 +203,7 @@ var recordedCauseSuggestions = map[string]string{
 
 // classifyFailure returns a failed job's cause, as model.FailureCause
 // decides it, the suggestion for it, and the line that shows it: the matched
-// diagnosis's line, else the recorded error, else the job's last output line.
+// diagnosis's line, else a logless startup summary, recorded error or last output line.
 func classifyFailure(job Job) (failureCause, string, string) {
 	result := job.Result
 	kind, name := model.FailureCause(result)
@@ -191,6 +217,9 @@ func classifyFailure(job Job) (failureCause, string, string) {
 		return failureCause{kind: kind, name: name}, diagnosis.Suggestion, diagnosis.Evidence
 	}
 	evidence := result.Error
+	if result.StartupFailureNode() != "" {
+		evidence = result.Slurm.LoglessFailure()
+	}
 	if evidence == "" {
 		evidence = result.LastOutputLine
 	}

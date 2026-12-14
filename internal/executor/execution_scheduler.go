@@ -24,8 +24,8 @@ func executionQueueState(backend, id string, output []byte) (active, known bool)
 		if schedulerActiveState(value) {
 			return true, true
 		}
-		_, _, terminal, err := parseSlurmAccounting([]byte(strings.ToUpper(value) + "|0:0"))
-		return false, err == nil && terminal
+		record := parseSlurmAccounting([]byte(strings.ToUpper(value) + "|0:0"))
+		return false, record.Resolved
 	case "pbs":
 		if text == "" {
 			return false, true
@@ -84,8 +84,8 @@ func executionAccountingState(backend, id string, output []byte) (terminal, acti
 		if len(fields) != 3 || strings.TrimSpace(fields[0]) != id {
 			return false, false
 		}
-		_, value, ended, err := parseSlurmAccounting([]byte(strings.Join(fields[1:], "|")))
-		return err == nil && ended, err == nil && schedulerActiveState(value)
+		record := parseSlurmAccounting([]byte(strings.Join(fields[1:], "|")))
+		return record.Resolved, record.Err == nil && schedulerActiveState(record.State)
 	case "pbs":
 		if !pbsProbeIdentity(text, id) {
 			return false, false
