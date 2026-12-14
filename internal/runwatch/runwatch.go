@@ -159,11 +159,7 @@ func ReportInterrupted(log notificationlog.Log, paths state.ProjectPaths, now ti
 // stop signal. Notification delivery is best effort after the durable claim:
 // a killed sender is not retried, which would risk running the command twice.
 func RecordInterrupted(ctx context.Context, log notificationlog.Log, paths state.ProjectPaths, run model.RunSummary, now time.Time, notify func(state.ProjectPaths, notification.Event) error) (bool, error) {
-	assessment, err := project.AssessExecutionsContext(ctx, paths, run.RunID)
-	if err != nil {
-		return false, fmt.Errorf("inspect interrupted run %s: %w", run.RunID, err)
-	}
-	details, err := runview.LoadInterruption(paths, run.RunID, &assessment)
+	details, err := runview.LoadInterruptionNotice(paths, run.RunID)
 	if err != nil {
 		return false, err
 	}

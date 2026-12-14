@@ -17,6 +17,7 @@ type cliSchema struct {
 type cliSchemaCommand struct {
 	Name        string              `json:"name"`
 	Description string              `json:"description,omitempty"`
+	Notes       string              `json:"notes,omitempty"`
 	Flags       []cliSchemaFlag     `json:"flags,omitempty"`
 	Subcommands []cliSubcommandSpec `json:"subcommands,omitempty"`
 	Positional  string              `json:"positional,omitempty"`
@@ -47,7 +48,7 @@ func cmdSchema(args []string) int {
 	}
 	for _, command := range cliCommandSpecs {
 		value := cliSchemaCommand{
-			Name: command.Name, Description: command.Description,
+			Name: command.Name, Description: command.Description, Notes: command.Notes,
 			Subcommands: command.Subcommands, Positional: command.Positional,
 		}
 		for _, flag := range command.Flags {

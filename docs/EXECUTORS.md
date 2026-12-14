@@ -153,6 +153,8 @@ are not warned about. `rotari change --env` warns when it leaves a job
 without a variable it had. To make a missing variable an error, have the
 script refuse to start without it, as in `: "${STEPS:?}"` in a shell script
 or `os.environ["STEPS"]` in Python, rather than give it a default.
+`rotari add --help` summarizes this automatic check and points to
+`rotari run --help` for output checks and finish hooks.
 
 `run` and `retry` default to `--env=ALL`, which propagates the caller's
 environment using each executor's native mechanism. Pass `--env=NONE` to

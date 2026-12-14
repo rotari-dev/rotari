@@ -1,6 +1,7 @@
 package projectrun
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -18,13 +19,14 @@ type writtenRecorder struct {
 	indexDir, project, runID string
 	// fingerprints maps each job ID to its definition's fingerprint.
 	fingerprints map[string]string
+	expected     []string
 	store        state.Store
 	now          func() time.Time
 }
 
 // newWrittenRecorder records into indexDir, relative to the basedir, or
 // state.WrittenIndexDirName when it is empty.
-func newWrittenRecorder(paths state.ProjectPaths, runID string, queue model.Queue, store state.Store, indexDir string) (*writtenRecorder, error) {
+func newWrittenRecorder(paths state.ProjectPaths, runID string, queue model.Queue, store state.Store, indexDir string, expected []string) (*writtenRecorder, error) {
 	if indexDir == "" {
 		indexDir = state.WrittenIndexDirName
 	}
@@ -43,7 +45,7 @@ func newWrittenRecorder(paths state.ProjectPaths, runID string, queue model.Queu
 	if err != nil {
 		return nil, err
 	}
-	return &writtenRecorder{indexDir: filepath.Join(baseDir, indexDir), project: paths.ProjectName, runID: runID, fingerprints: fingerprints, store: store, now: time.Now}, nil
+	return &writtenRecorder{indexDir: filepath.Join(baseDir, indexDir), project: paths.ProjectName, runID: runID, fingerprints: fingerprints, expected: expected, store: store, now: time.Now}, nil
 }
 
 // finished records the listing of job's latest attempt, in runDir, into
@@ -54,6 +56,13 @@ func (recorder *writtenRecorder) finished(runDir string, job model.JobSpec, resu
 	}
 	overlaps, err := recorder.record(runDir, job, *result)
 	result.WrittenOverlaps = overlaps
+	if len(recorder.expected) > 0 && model.ResultStatus(*result, true) == model.StatusSuccess {
+		attemptDir, checkErr := state.LatestAttemptJobDir(runDir, job.ID)
+		if checkErr == nil {
+			result.MissingWritten, checkErr = written.CheckExpected(attemptDir, job.WorkingDirectory, recorder.expected)
+		}
+		err = errors.Join(err, checkErr)
+	}
 	if err != nil {
 		result.WrittenError = err.Error()
 	}

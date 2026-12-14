@@ -73,9 +73,9 @@ type CoordinatorStop struct {
 
 type RunInterruption struct {
 	Stop           *CoordinatorStop `json:"stop,omitempty"`
-	NeverSubmitted int              `json:"never_submitted"`
-	Running        int              `json:"running"`
-	Unknown        int              `json:"unknown"`
+	NeverSubmitted *int             `json:"never_submitted,omitempty"`
+	Running        *int             `json:"running,omitempty"`
+	Unknown        *int             `json:"unknown,omitempty"`
 	Message        string           `json:"message"`
 	Recovery       string           `json:"recovery"`
 }

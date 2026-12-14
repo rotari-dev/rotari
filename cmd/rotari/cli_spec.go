@@ -34,6 +34,7 @@ type cliSubcommandSpec struct {
 type cliCommandSpec struct {
 	Name        string
 	Description string
+	Notes       string
 	Flags       []cliFlagSpec
 	Subcommands []cliSubcommandSpec
 	Positional  string
@@ -57,6 +58,7 @@ var cliEnvironmentVariables = map[string]string{
 	"executor":                 envExecutor,
 	"executor-option":          envExecutorOpts,
 	"watch-dir":                envWatchDir,
+	"expect-written":           envExpectWritten,
 	"disconnect-action":        envDisconnectAction,
 	"run-name":                 envRunName,
 	"actor":                    envActor,
@@ -107,6 +109,9 @@ func commonCLIFlags() []cliFlagSpec {
 		{Name: "project-name", Description: "project name", ValueName: "NAME"},
 	}
 }
+
+const runCommandNotes = "Output checks: --watch-dir warns about overlapping writes after execution; it does not prevent overwrites. --expect-written also warns about missing expected writes without changing success or retry selection.\n\n" +
+	"Finish hooks: run rotari config --notifications, then set argv in the [command] section of notifications.toml. The hook runs on the coordinator for selected events; hook errors do not change job/run outcomes."
 
 var cliCommandSpecs = []cliCommandSpec{
 	{
@@ -460,6 +465,7 @@ var cliCommandSpecs = []cliCommandSpec{
 	{
 		Name:        "add",
 		Description: "add a command to a queue",
+		Notes:       "Missing environment keys: add automatically warns when explicit --env keys used for the same script last time are omitted. It does not infer required variables from the script; validate them in the script.\n\nOutput checks and finish hooks: see rotari run --help.",
 		Flags: append(commonCLIFlags(),
 			cliFlagSpec{Name: "executor", Description: "job executor", ValueName: "EXECUTOR", Values: executorRegistry.Names()},
 			cliFlagSpec{Name: "executor-option", Description: "option passed to the executor (sbatch/qsub/bsub/ssh); each value is split into words by shell quoting rules; replaces the run's executor options for this job; may be repeated", ValueName: "OPTION"},
@@ -517,12 +523,14 @@ var cliCommandSpecs = []cliCommandSpec{
 	{
 		Name:        "run",
 		Description: "execute queued commands, optionally selecting jobs from a run; jobs that depend on a selected job execute too",
+		Notes:       runCommandNotes,
 		Flags:       runCommandFlags(false),
 		Positional:  "[RUN_ID]",
 	},
 	{
 		Name:        "retry",
 		Description: "run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend on them execute too",
+		Notes:       runCommandNotes,
 		Flags:       runCommandFlags(true),
 		Positional:  "[RUN_ID]",
 	},
@@ -740,6 +748,7 @@ func runCommandFlags(retry bool) []cliFlagSpec {
 		cliFlagSpec{Name: "match-by", Description: "job identity matching", ValueName: "MODE", Values: []string{"job-id", "fingerprint", "id-and-fingerprint"}, CommandLineOnly: true},
 		cliFlagSpec{Name: "executor-option", Description: "option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated", ValueName: "OPTION"},
 		cliFlagSpec{Name: "watch-dir", Description: "record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated", ValueName: "DIR", Repeated: true},
+		cliFlagSpec{Name: "expect-written", Description: "warn when a successful job wrote no file matching this pattern; relative to each job's working directory or absolute; requires --watch-dir, not supported for SSH; does not change success or retry selection; may be repeated", ValueName: "PATTERN", Repeated: true},
 		cliFlagSpec{Name: "smoke", Description: "instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a test partition) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file", CommandLineOnly: true},
 		cliFlagSpec{Name: "then-run", Description: "with --smoke, start the real run with the same selection and options once every job passed; when any failed, start nothing and exit non-zero", CommandLineOnly: true},
 		cliFlagSpec{Name: "smoke-env", Description: "with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated", ValueName: "NAME=VALUE", Repeated: true, CommandLineOnly: true},
@@ -857,6 +866,9 @@ func writeCommandHelp(w io.Writer, name string, fs *flag.FlagSet) {
 		usage = append(usage, command.Positional)
 	}
 	fmt.Fprintf(&builder, "usage: %s\n", strings.Join(usage, " "))
+	if command.Notes != "" {
+		fmt.Fprintf(&builder, "\n%s\n", command.Notes)
+	}
 	if len(command.Subcommands) > 0 {
 		width := 0
 		for _, subcommand := range command.Subcommands {

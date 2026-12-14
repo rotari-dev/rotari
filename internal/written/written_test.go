@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,59 @@ import (
 )
 
 var base = time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+
+func TestCheckExpectedUsesOnlyRecordedWrites(t *testing.T) {
+	work := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(work, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "out", "stale.csv"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "work")
+	if err := os.Symlink(work, link); err != nil {
+		t.Fatal(err)
+	}
+	patterns := []string{"out/**/*.{csv,tsv}", filepath.Join(work, "model.json"), "out/stale.csv"}
+	listed := filepath.Join(work, "out", "nested", "data.csv") + "\n" + filepath.Join(work, "model.json") + "\n"
+	for _, test := range []struct {
+		name, workingDir, listing, note string
+		patterns, missing               []string
+		noAttempt, noListing, broken    bool
+	}{
+		{name: "patterns", workingDir: work, listing: listed, patterns: patterns, missing: patterns[2:]},
+		{name: "symlink working directory", workingDir: link, listing: listed, patterns: patterns[:2]},
+		{name: "no attempt", noAttempt: true, patterns: patterns, missing: patterns, note: "no attempt"},
+		{name: "missing listing", noListing: true, patterns: patterns, missing: patterns, note: "no list"},
+		{name: "unreadable listing", broken: true, patterns: patterns, missing: patterns, note: "cannot read"},
+		{name: "truncated listing", workingDir: work, listing: strings.Repeat(filepath.Join(work, "model.json")+"\n", state.WrittenLimit+1),
+			patterns: patterns, missing: []string{patterns[0], patterns[2]}, note: "only the first"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			attemptDir := t.TempDir()
+			switch {
+			case test.noAttempt:
+				attemptDir = ""
+			case test.noListing:
+			case test.broken:
+				if err := os.Mkdir(filepath.Join(attemptDir, state.WrittenFileName), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if err := os.WriteFile(filepath.Join(attemptDir, state.WrittenFileName), []byte(test.listing), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			missing, err := CheckExpected(attemptDir, test.workingDir, test.patterns)
+			if !reflect.DeepEqual(missing, test.missing) {
+				t.Fatalf("missing = %q, want %q", missing, test.missing)
+			}
+			if test.note == "" && err != nil || test.note != "" && (err == nil || !strings.Contains(err.Error(), test.note)) {
+				t.Fatalf("error = %v, want %q", err, test.note)
+			}
+		})
+	}
+}
 
 func attempt(id, fingerprint string, start, end int, paths ...string) Attempt {
 	return Attempt{Project: "p", RunID: "r-" + id, JobID: "j-" + id, JobName: id, AttemptID: "att-" + id, Fingerprint: fingerprint,

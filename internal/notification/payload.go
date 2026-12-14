@@ -134,6 +134,8 @@ func eventFields(event Event, name string, successes, failures int, webURL, base
 		return add(result.ExitCode, true)
 	case "error":
 		return add(result.Error, result.Error != "")
+	case "missing_written":
+		return add(result.MissingWritten, len(result.MissingWritten) > 0)
 	case "written_overlaps":
 		// Each other job that wrote files this job wrote (run --watch-dir),
 		// one line each, and why they could not be compared.

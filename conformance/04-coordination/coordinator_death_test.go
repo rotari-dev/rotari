@@ -142,7 +142,13 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 		{"info", "-p", "p"},
 	} {
 		result := e.MustRotari(args...)
-		for _, want := range []string{"SIGTERM", "Slurm job 812345", "2 jobs never submitted", "1 running", "rotari unlock", "rotari run"} {
+		wants := []string{"SIGTERM", "Slurm job 812345", "rotari unlock", "rotari run"}
+		if args[0] == "runs" {
+			wants = append(wants, "execution counts not assessed")
+		} else {
+			wants = append(wants, "2 jobs never submitted", "1 running")
+		}
+		for _, want := range wants {
 			if !strings.Contains(result.Stdout, want) {
 				t.Errorf("%v omits %q:\n%s", args, want, result.Stdout)
 			}
@@ -171,6 +177,9 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 	if err := json.Unmarshal([]byte(e.MustRotari("runs", "--basedir", e.Base, "p", "--json").Stdout), &listed); err != nil || len(listed) != 1 {
 		t.Fatalf("runs JSON = %+v, %v", listed, err)
 	}
+	if !strings.Contains(string(listed[0].Interruption), "execution counts not assessed") {
+		t.Fatalf("runs JSON does not explain unassessed counts: %s", listed[0].Interruption)
+	}
 	var info struct {
 		Runs []struct {
 			Interruption json.RawMessage `json:"interruption"`
@@ -190,7 +199,7 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 	if err := json.Unmarshal([]byte(web.Body), &webRun); err != nil {
 		t.Fatal(err)
 	}
-	for _, data := range []json.RawMessage{listed[0].Interruption, info.Runs[0].Interruption, webRun.Interruption} {
+	for _, data := range []json.RawMessage{info.Runs[0].Interruption, webRun.Interruption} {
 		details := shown.Interruption
 		details.NeverSubmitted = -1
 		if err := json.Unmarshal(data, &details); err != nil || details != shown.Interruption {
@@ -207,6 +216,83 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 	})
 	e.MustRotari("run", "-p", "p", "--run-id", runID, "--unfinished", "--quiet")
 	assertInterruptedCommand(t, e, runDir)
+}
+
+func TestInterruptedListingsDoNotProbeExecutions(t *testing.T) {
+	covers(t, "CLI-40", "DUR-13", "NOT-4")
+	e := support.NewEnv(t)
+	projectDir := filepath.Join(e.Base, "projects", "p")
+	runDir := filepath.Join(projectDir, "runs", "old-run")
+	started := time.Now().UTC().Add(-30 * 24 * time.Hour)
+	files := map[string]string{
+		filepath.Join(projectDir, "meta.json"): fmt.Sprintf(
+			`{"phase":"concurrent","last_run_id":"old-run","runs":{"old-run":{"phase":"running","started_at":%q}}}`, started.Format(time.RFC3339)),
+		filepath.Join(runDir, "commands.json"):       `{"commands":[{"id":"job","executor":"slurm","command":["true"]}]}`,
+		filepath.Join(runDir, "job", "command.json"): `{"id":"job","executor":"slurm","command":["true"]}`,
+		filepath.Join(runDir, "job", "job.json"):     `{"executor":"slurm","slurm_job_id":"12345"}`,
+		filepath.Join(runDir, "context.json"): fmt.Sprintf(
+			`{"coordinator":{"stop":{"stopped_by":"signal SIGTERM","at":%q,"host":"worker"}}}`, started.Add(time.Minute).Format(time.RFC3339)),
+	}
+	for path, data := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	probes := filepath.Join(e.Root, "scheduler-probes")
+	bin := filepath.Join(e.Root, "bin")
+	if err := os.MkdirAll(bin, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"squeue", "sacct"} {
+		body := fmt.Sprintf("#!/bin/sh\nprintf 'probe\\n' >> %q\nprintf '12345|RUNNING\\n'\n", probes)
+		if err := os.WriteFile(filepath.Join(bin, command), []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	reply := e.MustRotari("runs", "--basedir", e.Base, "--json")
+	if calls, err := os.ReadFile(probes); err == nil {
+		t.Fatalf("run listing or its notification observer queried the scheduler: %s", calls)
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	var rows []struct {
+		Lifecycle    string                     `json:"lifecycle"`
+		Interruption map[string]json.RawMessage `json:"interruption"`
+	}
+	if err := json.Unmarshal([]byte(reply.Stdout), &rows); err != nil || len(rows) != 1 || rows[0].Lifecycle != "interrupted" {
+		t.Fatalf("old interruption was lost: %s (%v)", reply, err)
+	}
+	for _, name := range []string{"never_submitted", "running", "unknown"} {
+		if _, ok := rows[0].Interruption[name]; ok {
+			t.Fatalf("unassessed count %s was presented as known: %s", name, reply)
+		}
+	}
+	for _, want := range []string{"SIGTERM", "not assessed", "rotari unlock"} {
+		if !strings.Contains(reply.Stdout, want) {
+			t.Fatalf("notice omits %q: %s", want, reply)
+		}
+	}
+	baseURL := e.StartWeb()
+	activity := "/api/activity?from=" + started.Add(-time.Hour).Format(time.RFC3339) + "&to=" + started.Add(time.Hour).Format(time.RFC3339)
+	for _, endpoint := range []string{"/api/project?project_name=p", activity} {
+		response := e.HTTPGet(baseURL + endpoint)
+		if response.Status != 200 || !strings.Contains(response.Body, `"old-run"`) || !strings.Contains(response.Body, `"interrupted"`) {
+			t.Fatalf("%s lost the interrupted run: %+v", endpoint, response)
+		}
+	}
+	if calls, err := os.ReadFile(probes); err == nil {
+		t.Fatalf("Web listing or its notification observer queried the scheduler: %s", calls)
+	} else if !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	e.MustRotari("info", "-p", "p", "--json")
+	if calls, err := os.ReadFile(probes); err != nil || len(calls) == 0 {
+		t.Fatalf("detailed info stopped assessing executions: %s, %v", calls, err)
+	}
 }
 
 func TestReaderReportsKilledCoordinatorOnce(t *testing.T) {

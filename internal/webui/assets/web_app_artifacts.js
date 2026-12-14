@@ -165,6 +165,10 @@ function formatArtifactListing(listing) {
     (written.overlaps || []).forEach((overlap) =>
       lines.push("! " + describeWrittenOverlap(overlap)),
     );
+    if ((written.missing_written || []).length)
+      lines.push(
+        "! wrote nothing matching: " + written.missing_written.join(", "),
+      );
     if (written.error) lines.push("! " + written.error);
   }
   return lines.join("\n") + "\n";
@@ -325,6 +329,11 @@ function renderArtifactListing() {
           "</li>",
       )
       .join("") +
+    (written && written.missing_written && written.missing_written.length
+      ? '<li><span class="written-warning">⚠</span> wrote nothing matching: ' +
+        esc(written.missing_written.join(", ")) +
+        "</li>"
+      : "") +
     (written && written.error
       ? '<li><span class="written-warning">⚠</span> ' +
         esc(written.error) +

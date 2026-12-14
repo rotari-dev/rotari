@@ -76,6 +76,33 @@ func TestListArtifactsReportsAnUnreadableRecord(t *testing.T) {
 	}
 }
 
+func TestListArtifactsKeepsExpectedWarningsWithoutWrittenFiles(t *testing.T) {
+	for _, unreadable := range []bool{false, true} {
+		t.Run(map[bool]string{false: "absent", true: "unreadable"}[unreadable], func(t *testing.T) {
+			runsDir := t.TempDir()
+			const runID = "20260101-000000-aaaaaaaa"
+			attemptDir := filepath.Join(runsDir, runID, "job", "attempts", state.MakeAttemptID(runID, "job", 0))
+			writeFile(t, filepath.Join(attemptDir, state.FinalResultFileName),
+				`{"id":"job","missing_written":["out/*.csv"],"written_error":"recorded inspection problem"}`)
+			if unreadable {
+				if err := os.Mkdir(filepath.Join(attemptDir, state.WrittenFileName), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			listing := ListArtifacts(testStore(), runsDir, model.JobOrigin{RunID: runID, JobID: "job"})
+			written := listing.Written
+			if written == nil || len(written.Entries) != 0 ||
+				!reflect.DeepEqual(written.MissingWritten, []string{"out/*.csv"}) ||
+				!strings.Contains(written.Error, "recorded inspection problem") {
+				t.Fatalf("saved warnings were lost: %+v", listing)
+			}
+			if unreadable && !strings.Contains(written.Error, state.WrittenFileName) {
+				t.Fatalf("listing error was lost: %+v", written)
+			}
+		})
+	}
+}
+
 func TestListArtifactsObservesEachPath(t *testing.T) {
 	runsDir := t.TempDir()
 	work := t.TempDir()

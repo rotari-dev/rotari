@@ -49,6 +49,14 @@ lists all owners and supervisors and warns about unresolved interruptions.
 The next queue stays shared. Deleting a settled run is allowed beside active
 siblings, but deleting the whole project is disabled while any run is open.
 
+Project and activity summaries show recorded interruption notices without
+querying schedulers; open a run's detail for fresh remaining-work counts.
+Runs started with the CLI's
+[`--expect-written`](RUNNING.md#expected-outputs-in-ordinary-runs) show missing
+write warnings in their job table and Artifacts view, without changing job
+success. The same structured warnings are available through the run and
+artifact APIs, including for carried results.
+
 ## Options
 
 See the [CLI reference](CLI_REFERENCE.md#rotari-web) and

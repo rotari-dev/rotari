@@ -192,7 +192,7 @@ func readRun(paths state.ProjectPaths, projectName string, entry os.DirEntry, in
 		run.HeartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
 	}
 	if run.Lifecycle == "interrupted" {
-		if run.Interruption, err = runview.LoadInterruption(paths, runID, nil); err != nil {
+		if run.Interruption, err = runview.LoadInterruptionNotice(paths, runID); err != nil {
 			return Run{}, err
 		}
 	}

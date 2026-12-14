@@ -80,8 +80,9 @@ type WrittenListing struct {
 	Entries []WrittenEntry `json:"entries"`
 	// LimitReached means the wrapper stopped listing at state.WrittenLimit
 	// files.
-	LimitReached bool                   `json:"limit_reached,omitempty"`
-	Overlaps     []model.WrittenOverlap `json:"overlaps,omitempty"`
+	LimitReached   bool                   `json:"limit_reached,omitempty"`
+	Overlaps       []model.WrittenOverlap `json:"overlaps,omitempty"`
+	MissingWritten []string               `json:"missing_written,omitempty"`
 	// Error is why the listing, or the comparison with other attempts,
 	// failed.
 	Error string `json:"error,omitempty"`
@@ -172,23 +173,25 @@ func displayArtifactPath(workingDirectory, path string) string {
 	return relative
 }
 
-// listWritten reads the files the attempt origin names wrote, with the
-// overlaps its final result recorded, or returns nil when the attempt has no
-// listing.
+// listWritten reads an attempt's written files and saved warnings, returning
+// nil only when neither a listing nor a warning is available.
 func listWritten(store state.Store, attemptDir, workingDirectory string) *WrittenListing {
-	paths, limitReached, ok, err := written.ReadListing(filepath.Join(attemptDir, state.WrittenFileName))
-	if err != nil {
-		return &WrittenListing{Entries: []WrittenEntry{}, Error: err.Error()}
-	}
-	if !ok {
-		return nil
-	}
+	paths, limitReached, ok, listingErr := written.ReadListing(filepath.Join(attemptDir, state.WrittenFileName))
 	listing := &WrittenListing{Entries: make([]WrittenEntry, 0, len(paths)), LimitReached: limitReached}
 	var result model.JobResult
 	if err := store.ReadJSON(filepath.Join(attemptDir, state.FinalResultFileName), &result); err == nil {
-		listing.Overlaps, listing.Error = result.WrittenOverlaps, result.WrittenError
+		listing.Overlaps, listing.Error, listing.MissingWritten = result.WrittenOverlaps, result.WrittenError, result.MissingWritten
 	} else if !errors.Is(err, os.ErrNotExist) {
 		listing.Error = err.Error()
+	}
+	if listingErr != nil {
+		if listing.Error != "" {
+			listing.Error += "; "
+		}
+		listing.Error += listingErr.Error()
+	}
+	if !ok && listing.Error == "" && len(listing.MissingWritten) == 0 {
+		return nil
 	}
 	named := map[string][]int{}
 	for index, overlap := range listing.Overlaps {

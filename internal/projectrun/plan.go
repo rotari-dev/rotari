@@ -15,12 +15,15 @@ import (
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/usage"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // PlanRequest is what planning a run of a queue needs.
 type PlanRequest struct {
 	Executor        string
 	ExecutorOptions []string
+	WatchDirs       []string
+	ExpectWritten   []string
 	Settings        executor.RunSettingsMap
 	Selection       string
 	JobIDs          []string
@@ -66,6 +69,12 @@ type RunDurationEstimate = usage.RunDurationEstimate
 // preview shows what the run would do. The caller holds the project's state
 // lock and has checked that the project permits another run.
 func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, request PlanRequest) (PlannedRun, error) {
+	if err := model.ValidateWatchDirs(request.WatchDirs); err != nil {
+		return PlannedRun{}, err
+	}
+	if err := written.ValidateExpected(request.ExpectWritten, len(request.WatchDirs) > 0); err != nil {
+		return PlannedRun{}, fmt.Errorf("--expect-written: %w", err)
+	}
 	if !validSourcePolicy(request.SourcePolicy) {
 		return PlannedRun{}, fmt.Errorf("invalid run source policy %q", request.SourcePolicy)
 	}
@@ -85,6 +94,18 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	}
 	if err := checkExecutesAJob(paths, planned, request, copySource); err != nil {
 		return PlannedRun{}, err
+	}
+	if len(request.ExpectWritten) > 0 {
+		defaultExecutor := DefaultExecutor(planned.Queue, request.Executor)
+		for _, job := range model.QueueToJobs(planned.Queue.Commands) {
+			executor := job.Executor
+			if executor == "" {
+				executor = defaultExecutor
+			}
+			if planned.Plan.Execute[job.ID] && executor == "ssh" {
+				return PlannedRun{}, fmt.Errorf("--expect-written cannot check SSH job %s: SSH does not record --watch-dir writes", job.ID)
+			}
+		}
 	}
 	planned.SnapshotFromSource = copySource
 	planned.Request = request

@@ -139,9 +139,12 @@ Representative implementation and tests:
   Record writing and selected notifications share NOT-8's ten-second
   shutdown budget. SIGKILL cannot record a reason.
   Interrupted `show`, `runs`, `info`, their JSON, Web run/list views, and MCP
-  summary/wait results share the explanation in `runview.LoadInterruption`.
-  JSON's `interruption` contains `stop` when known, `never_submitted`,
-  `running`, `unknown`, `message`, and `recovery`. Counts use SAFE-7's
+  summary/wait results share recorded stop evidence and recovery guidance
+  from `runview`. JSON's `interruption` contains `stop` when known,
+  `message`, and `recovery`. Detailed `show`, `info`, Web run details, and
+  MCP use `runview.LoadInterruption` to add `never_submitted`, `running`,
+  and `unknown`. Lightweight listings and passive notifications omit those
+  unassessed counts and explain their absence (CLI-40). Counts use SAFE-7's
   execution inventory and bounded probes: expanded tasks/matrix members,
   deduplicated by producing run/job across attempts and carried origins.
   Positive undispatched evidence is required for `never_submitted`; partial
@@ -155,6 +158,7 @@ Representative implementation and tests:
   [runview/interruption.go](../internal/runview/interruption.go), and
   [coordinator_stop.go](../cmd/rotari/coordinator_stop.go); covered by
   `TestCoordinatorSIGTERMExplainsInterruptedRun`,
+  `TestInterruptedListingsDoNotProbeExecutions`,
   `TestCoordinatorNotificationHasTenSecondDeadline`, and
   `TestMCPWarnsAndExplainsCoordinatorInterruption`.
 

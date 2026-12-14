@@ -14,6 +14,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/sourcerev"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // Options selects and configures the work of one run.
@@ -35,6 +36,8 @@ type Options struct {
 	// directory, whose files an attempt changed are listed in the attempt's
 	// executor.WrittenFileName.
 	WatchDirs []string
+	// ExpectWritten warns when a successful final attempt wrote no match.
+	ExpectWritten []string
 	// WrittenIndexDir is the basedir directory whose index compares the
 	// files attempts wrote; empty means state.WrittenIndexDirName.
 	WrittenIndexDir string
@@ -73,6 +76,9 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	}
 	if err := model.ValidateWatchDirs(options.WatchDirs); err != nil {
 		return 1, err
+	}
+	if err := written.ValidateExpected(options.ExpectWritten, len(options.WatchDirs) > 0); err != nil {
+		return 1, fmt.Errorf("--expect-written: %w", err)
 	}
 	runID := options.RunID
 	if !state.IsValidPathElement(runID) {
@@ -131,7 +137,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	runner.PrepareJobEnvironments(paths, options, jobs)
 	var writtenFiles *writtenRecorder
 	if len(options.WatchDirs) > 0 {
-		writtenFiles, err = newWrittenRecorder(paths, runID, queue, runner.Store, options.WrittenIndexDir)
+		writtenFiles, err = newWrittenRecorder(paths, runID, queue, runner.Store, options.WrittenIndexDir, options.ExpectWritten)
 		if err != nil {
 			return 1, fmt.Errorf("prepare the written-files record: %w", err)
 		}

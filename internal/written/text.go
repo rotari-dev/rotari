@@ -10,6 +10,10 @@ import (
 // shownPaths bounds the paths one line of Describe names.
 const shownPaths = 3
 
+func DescribeMissing(patterns []string) string {
+	return "wrote nothing matching: " + strings.Join(patterns, ", ")
+}
+
 // Describe says, in one line, what overlap means for the attempt it belongs
 // to, naming the other job and how to show it.
 func Describe(overlap model.WrittenOverlap) string {

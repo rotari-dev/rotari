@@ -134,8 +134,10 @@ a crash between the claim and delivery can lose the notice. Claims share the
 notification log's ten-day retention; an unresolved run can be reported again
 after its record expires.
 
-Notifications include the stop evidence when available, remaining execution
-counts, and a safe recovery hint, regardless of selected display fields.
+Notifications include the stop evidence when available and a safe recovery
+hint, regardless of selected display fields. They do not probe job executions:
+remaining counts are explicitly unassessed and absent from JSON. Use `info`
+or `show` for a fresh assessment.
 Generic JSON exposes this as each event's `interruption`; Slack, Teams,
 Discord, and the inbox render the explanation. `ROTARI_EVENT` is
 `run.interrupted`, `ROTARI_RUN_STATUS` is `interrupted`, and
@@ -459,7 +461,7 @@ selected output fields.
 | Category | Fields |
 | --- | --- |
 | Identity | `project`, `run_id`, `run_name`, `job_id`, `job_name`, `stage`, `tags`, `array_task_id`, `attempt_id` |
-| Result | `run_status`, `job_status`, `exit_code`, `error`, `written_overlaps`, `success_count`, `failure_count`, `total_count` |
+| Result | `run_status`, `job_status`, `exit_code`, `error`, `written_overlaps`, `missing_written`, `success_count`, `failure_count`, `total_count` |
 | Time | `started_at`, `finished_at`, `duration` |
 | Execution | `executor`, `hosts`, `working_directory`, `command` |
 | Diagnosis | `diagnosis_status`, `diagnosis_name`, `diagnosis_evidence`, `diagnosis_suggestion`, `diagnosis_rules`, `diagnosis_outdated` |
@@ -470,6 +472,13 @@ job wrote in a run started with `--watch-dir` (see
 [Files two jobs both wrote](RUNNING.md#files-two-jobs-both-wrote)). Such a job
 usually succeeded, so it reaches a channel only when the channel includes
 successful jobs (`job_success = true`).
+
+`missing_written` lists unmatched patterns from
+[`run --expect-written`](RUNNING.md#expected-outputs-in-ordinary-runs).
+These warnings leave the job successful, so also require `job_success = true`.
+Both written-warning fields are included in the default field lists and
+retained for notifications read later from the inbox. Listing errors appear
+with `written_overlaps` as they do for overlap inspection.
 
 `tags` lists the job's tags (`add --tag`) as sorted `KEY=VALUE` entries.
 

@@ -24,7 +24,7 @@ const FileName = "notifications.toml"
 // happened to which job first, then run context and details, and opaque IDs
 // last. Defaults follow it, and the Web UI editor offers fields in this order.
 var fieldOrder = []string{
-	"project", "job_name", "job_status", "exit_code", "error", "written_overlaps",
+	"project", "job_name", "job_status", "exit_code", "error", "written_overlaps", "missing_written",
 	"diagnosis_name", "command", "started_at", "finished_at", "duration",
 	"run_name", "run_status", "success_count", "failure_count", "total_count",
 	"diagnosis_suggestion", "diagnosis_evidence", "diagnosis_status",
@@ -150,19 +150,19 @@ func Defaults() Settings {
 		Webhook: WebhookSettings{
 			ChannelSettings: ChannelSettings{
 				JobFailure: true, RunFailure: true, RunSuccess: true, MaxJobs: 20,
-				Fields: []string{"project", "job_name", "job_status", "exit_code", "written_overlaps", "diagnosis_name", "command", "started_at", "run_name", "run_status", "success_count", "failure_count", "run_id", "attempt_id", "link"},
+				Fields: []string{"project", "job_name", "job_status", "exit_code", "written_overlaps", "missing_written", "diagnosis_name", "command", "started_at", "run_name", "run_status", "success_count", "failure_count", "run_id", "attempt_id", "link"},
 			},
 			Format: "json",
 		},
 		Browser: ChannelSettings{
 			JobFailure: true, RunFailure: true, RunSuccess: true, MaxJobs: 10,
-			Fields: []string{"project", "job_name", "job_status", "exit_code", "written_overlaps", "diagnosis_name", "command", "started_at", "run_name", "run_status", "run_id", "attempt_id", "link"},
+			Fields: []string{"project", "job_name", "job_status", "exit_code", "written_overlaps", "missing_written", "diagnosis_name", "command", "started_at", "run_name", "run_status", "run_id", "attempt_id", "link"},
 		},
 		Terminal: TerminalSettings{CommandFailure: true, CommandSuccess: true, MinSeconds: 30},
 		Command: CommandSettings{
 			ChannelSettings: ChannelSettings{
 				RunFailure: true, RunSuccess: true, MaxJobs: 20,
-				Fields: []string{"project", "job_name", "job_status", "exit_code", "written_overlaps", "diagnosis_name", "command", "started_at", "finished_at", "duration", "run_name", "run_status", "success_count", "failure_count", "total_count", "run_id", "job_id", "attempt_id", "link"},
+				Fields: []string{"project", "job_name", "job_status", "exit_code", "written_overlaps", "missing_written", "diagnosis_name", "command", "started_at", "finished_at", "duration", "run_name", "run_status", "success_count", "failure_count", "total_count", "run_id", "job_id", "attempt_id", "link"},
 			},
 			Timeout: DefaultCommandTimeout,
 		},

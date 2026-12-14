@@ -2046,6 +2046,10 @@
           "value_name": "DIR"
         },
         {
+          "name": "expect-written",
+          "value_name": "PATTERN"
+        },
+        {
           "name": "smoke"
         },
         {
@@ -2380,6 +2384,10 @@
         {
           "name": "watch-dir",
           "value_name": "DIR"
+        },
+        {
+          "name": "expect-written",
+          "value_name": "PATTERN"
         },
         {
           "name": "smoke"

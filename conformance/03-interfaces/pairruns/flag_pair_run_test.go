@@ -20,6 +20,7 @@ func pairRunSample(t *testing.T, f pairMutationFixture, flag pairFlag) []string 
 	values := map[string]string{
 		"basedir": f.E.Base, "project-name": f.Project, "config": f.Config,
 		"run-id": f.Run, "run-name": "pair-preview", "note": "pair preview note", "actor": "pair-agent", "watch-dir": "results",
+		"expect-written": "results/*.csv",
 		// The source project itself, so the preview stays on the fixture.
 		"to-project":        f.Project,
 		"local-concurrency": "2", "batch-concurrency": "2", "retry": "2", "retry-on": "kind:signal", "no-retry-on": "exit:3",
@@ -87,6 +88,7 @@ func assertPairPreviewOutcome(t *testing.T, r support.Result) {
 		"usage: rotari run ", "usage: rotari retry ", "cannot be combined",
 		"cannot be combined with", "job IDs cannot be combined", "--stage, --matrix",
 		"invalid match mode", "needs --smoke",
+		"--expect-written: expected-written checks require --watch-dir",
 	} {
 		if usage && strings.Contains(r.Stderr, message) {
 			return

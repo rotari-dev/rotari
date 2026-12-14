@@ -559,6 +559,58 @@ the files under "Written by this attempt", marking with `!` those another job
 wrote, and `show --json`, the Web UI, and the `job.finished` notification
 carry them as `written_overlaps` in the job's result.
 
+## Expected outputs in ordinary runs
+
+Opt in when a successful exit should normally produce output, so a stale
+skip marker cannot make missing work go unnoticed:
+
+```sh
+rotari run -p sweep --watch-dir results --expect-written 'results/**/*.csv'
+rotari retry -p sweep --watch-dir results --expect-written 'results/**/*.csv'
+```
+
+Or set defaults for the workspace:
+
+```toml
+[run]
+watch-dir = ["results"]
+expect-written = ["results/**/*.csv", "results/summary.json"]
+```
+
+Repeat `--expect-written` for more patterns. Each executed job, array task,
+or matrix member must write at least one match for **every** pattern in its
+final successful attempt. Patterns are relative to that job's working
+directory, or absolute; `**` and alternatives such as `*.{csv,tsv}` work as
+in smoke expectations. Quote shell globs. A stale existing file, or a file
+written only by an earlier failed attempt, does not count. Carried results
+keep their original warnings and are not checked again.
+
+Missing matches produce a warning, **not a failure**. Exit codes, dependency
+release, `--failed`/`--success` selection, and retry behavior remain unchanged.
+For a required failure, validate output inside the job and exit nonzero.
+Missing or incomplete written listings also explain why the check could not
+be completed; an existing file alone is never used as substitute evidence.
+
+Progress and `show` display the warning. `show --json` and the Web API keep
+the unmatched patterns in each job result's `missing_written` and inspection
+problems in `written_error`; the job table and Artifacts view display them.
+[Notifications](NOTIFICATIONS.md#events-and-fields) can include
+`missing_written` when `job_success = true`.
+
+The option requires `--watch-dir` and refuses selected SSH jobs before a
+run starts. Web and MCP run-start forms do not take these options, but their
+result views retain the warnings. Directory watching is based on modification
+times, not process-level attribution: concurrent jobs should use separate
+working directories or job-specific output paths. Cached/no-output jobs are
+unchanged unless you opt in.
+
+With `--smoke`, this option warns in both the trial and the real run started
+by `--then-run`. It does not replace `[smoke].expect_written`, which remains
+the strict trial gate described below.
+
+`rotari run --help` and `rotari retry --help` summarize these checks and point
+to `rotari config --notifications` for coordinator-side finish hooks.
+
 ## Smoke runs
 
 A long run that fails after hours on a typo, a missing file, or a wrong

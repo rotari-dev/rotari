@@ -5,11 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
-	"github.com/rotari-dev/rotari/internal/pathglob"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/written"
@@ -124,7 +121,11 @@ func Evaluate(run runlineage.Run, runDir string, workingDirs map[string]string, 
 		}
 		verdict.Passed = job.Status == runlineage.StatusSuccess
 		if verdict.Passed && len(patterns) > 0 {
-			verdict.MissingWritten, verdict.WrittenNote = missingWritten(attemptDir, workingDirs[job.Spec.ID], patterns)
+			var err error
+			verdict.MissingWritten, err = written.CheckExpected(attemptDir, workingDirs[job.Spec.ID], patterns)
+			if err != nil {
+				verdict.WrittenNote = err.Error()
+			}
 			verdict.Passed = len(verdict.MissingWritten) == 0
 		}
 		verdicts = append(verdicts, verdict)
@@ -164,67 +165,4 @@ func logFiles(attemptDir string) []string {
 		}
 	}
 	return logs
-}
-
-// missingWritten returns the patterns that none of the files the attempt
-// in attemptDir wrote matches, with a note when its listing is incomplete.
-func missingWritten(attemptDir, workingDir string, patterns []string) ([]string, string) {
-	var listed []string
-	note := ""
-	if attemptDir == "" {
-		note = "the job has no attempt whose written files could be read"
-	} else {
-		paths, limitReached, ok, err := written.ReadListing(filepath.Join(attemptDir, state.WrittenFileName))
-		switch {
-		case err != nil:
-			note = fmt.Sprintf("cannot read the files the job wrote: %v", err)
-		case !ok:
-			note = "the job left no list of the files it wrote"
-		case limitReached:
-			note = fmt.Sprintf("the job wrote more than %d files; only the first %d were checked", state.WrittenLimit, state.WrittenLimit)
-		}
-		listed = paths
-	}
-	bases := []string{}
-	if workingDir != "" {
-		bases = append(bases, filepath.Clean(workingDir))
-		if resolved, err := filepath.EvalSymlinks(workingDir); err == nil && resolved != bases[0] {
-			bases = append(bases, resolved)
-		}
-	}
-	var missing []string
-	for _, pattern := range patterns {
-		if !matchesAny(pattern, listed, bases) {
-			missing = append(missing, pattern)
-		}
-	}
-	return missing, note
-}
-
-func matchesAny(pattern string, listed, bases []string) bool {
-	absolute := strings.HasPrefix(pattern, "/")
-	expanded, err := expandPattern(pattern)
-	if err != nil {
-		return false
-	}
-	for _, path := range listed {
-		var names []string
-		if absolute {
-			names = []string{strings.TrimPrefix(filepath.ToSlash(path), "/")}
-		} else {
-			for _, base := range bases {
-				if relative, err := filepath.Rel(base, path); err == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-					names = append(names, filepath.ToSlash(relative))
-				}
-			}
-		}
-		for _, name := range names {
-			for _, candidate := range expanded {
-				if pathglob.Match(candidate, name) {
-					return true
-				}
-			}
-		}
-	}
-	return false
 }

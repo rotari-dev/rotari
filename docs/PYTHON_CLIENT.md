@@ -42,6 +42,19 @@ arguments. For example, `rotari.add(["python", "train.py"], assume_cpus=8)`
 sets an accounting fallback; it does not reserve CPUs. See
 [CPU allocation and core-hours](RUNNING.md#cpu-allocation-and-core-hours).
 
+`run()` and `retry()` accept the same optional output checks as the CLI:
+
+```python
+run = rotari.run(
+    watch_dir=["results"],
+    expect_written=["results/**/*.csv", "results/summary.json"],
+)
+```
+
+These are [warnings, not failures](RUNNING.md#expected-outputs-in-ordinary-runs):
+they do not raise `RotariError` or make a successful job retryable.
+`show()` retains `missing_written` and any `written_error` in job results.
+
 ## Project operations
 
 `Rotari(project=...)` is a handle for a project. You can also set `basedir`,

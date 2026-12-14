@@ -20,6 +20,7 @@ const (
 	envExecutor                 = "ROTARI_EXECUTOR"
 	envExecutorOpts             = "ROTARI_EXECUTOR_OPTIONS"
 	envWatchDir                 = "ROTARI_WATCH_DIR"
+	envExpectWritten            = "ROTARI_EXPECT_WRITTEN"
 	envRunName                  = "ROTARI_RUN_NAME"
 	envActor                    = "ROTARI_ACTOR"
 	envRunLocalConc             = "ROTARI_RUN_LOCAL_CONCURRENCY"
@@ -124,6 +125,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envRunRetry, CLIDefault: true, Job: true, Array: true, Description: "Retry count; --retry default."},
 		{Name: envRunAsync, CLIDefault: true, Job: true, Array: true, Description: "Async run mode; --async default."},
 		{Name: envWatchDir, CLIDefault: true, Description: "One directory in which each attempt's changed files are recorded; --watch-dir default for run and retry."},
+		{Name: envExpectWritten, CLIDefault: true, Description: "One expected-written pattern; --expect-written default for run and retry. Requires watched directories and warns without changing job success."},
 		{Name: envDisconnectAction, CLIDefault: true, Description: "Default action when a synchronous run or wait client disconnects; detach or cancel."},
 		{Name: envQuiet, CLIDefault: true, Job: true, Array: true, Description: "Global quiet mode; --quiet default."},
 		{Name: envAddQuiet, CLIDefault: true, Description: "Add command quiet mode; --quiet default."},

@@ -726,6 +726,9 @@ type JobResult struct {
 	// compared. Neither changes the job's outcome.
 	WrittenOverlaps []WrittenOverlap `json:"written_overlaps,omitempty"`
 	WrittenError    string           `json:"written_error,omitempty"`
+	// MissingWritten contains run --expect-written patterns unmatched by
+	// this successful attempt's listing. It does not change the outcome.
+	MissingWritten []string `json:"missing_written,omitempty"`
 }
 
 // Rule-based analysis outcomes saved in JobResult.DiagnosisStatus.

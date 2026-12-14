@@ -2856,6 +2856,12 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
             ],
             "name": "add",
+            "notes": "Missing environment keys: add automatically warns when "
+            "explicit --env keys used for the same script last time are "
+            "omitted. It does not infer required variables from the "
+            "script; validate them in the script.\n"
+            "\n"
+            "Output checks and finish hooks: see rotari run --help.",
             "positional": "<command ...>",
         },
         {
@@ -3357,6 +3363,18 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DIR",
                 },
                 {
+                    "description": "warn when a successful job wrote no file "
+                    "matching this pattern; relative to each "
+                    "job's working directory or absolute; "
+                    "requires --watch-dir, not supported for SSH; "
+                    "does not change success or retry selection; "
+                    "may be repeated",
+                    "environment": "ROTARI_EXPECT_WRITTEN",
+                    "name": "expect-written",
+                    "repeated": True,
+                    "value_name": "PATTERN",
+                },
+                {
                     "command_line_only": True,
                     "description": "instead, try each job the run would execute "
                     "once, changed as the [smoke] config section "
@@ -3691,6 +3709,15 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
             ],
             "name": "run",
+            "notes": "Output checks: --watch-dir warns about overlapping writes "
+            "after execution; it does not prevent overwrites. "
+            "--expect-written also warns about missing expected writes "
+            "without changing success or retry selection.\n"
+            "\n"
+            "Finish hooks: run rotari config --notifications, then set "
+            "argv in the [command] section of notifications.toml. The hook "
+            "runs on the coordinator for selected events; hook errors do "
+            "not change job/run outcomes.",
             "positional": "[RUN_ID]",
         },
         {
@@ -3926,6 +3953,18 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "watch-dir",
                     "repeated": True,
                     "value_name": "DIR",
+                },
+                {
+                    "description": "warn when a successful job wrote no file "
+                    "matching this pattern; relative to each "
+                    "job's working directory or absolute; "
+                    "requires --watch-dir, not supported for SSH; "
+                    "does not change success or retry selection; "
+                    "may be repeated",
+                    "environment": "ROTARI_EXPECT_WRITTEN",
+                    "name": "expect-written",
+                    "repeated": True,
+                    "value_name": "PATTERN",
                 },
                 {
                     "command_line_only": True,
@@ -4262,6 +4301,15 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
             ],
             "name": "retry",
+            "notes": "Output checks: --watch-dir warns about overlapping writes "
+            "after execution; it does not prevent overwrites. "
+            "--expect-written also warns about missing expected writes "
+            "without changing success or retry selection.\n"
+            "\n"
+            "Finish hooks: run rotari config --notifications, then set "
+            "argv in the [command] section of notifications.toml. The hook "
+            "runs on the coordinator for selected events; hook errors do "
+            "not change job/run outcomes.",
             "positional": "[RUN_ID]",
         },
         {
@@ -4917,6 +4965,15 @@ CLI_SCHEMA: dict[str, Any] = {
             "retry.",
             "job": False,
             "name": "ROTARI_WATCH_DIR",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "One expected-written pattern; --expect-written "
+            "default for run and retry. Requires watched "
+            "directories and warns without changing job success.",
+            "job": False,
+            "name": "ROTARI_EXPECT_WRITTEN",
         },
         {
             "array": False,

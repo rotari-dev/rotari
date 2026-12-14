@@ -11,9 +11,17 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
-// LoadInterruption explains an interrupted run without changing its lifecycle.
-// A caller that already probed execution (such as info) passes that assessment.
-func LoadInterruption(paths state.ProjectPaths, runID string, assessment *project.ExecutionAssessment) (*model.RunInterruption, error) {
+// LoadInterruptionNotice reads stop evidence without probing job executions.
+func LoadInterruptionNotice(paths state.ProjectPaths, runID string) (*model.RunInterruption, error) {
+	result, err := loadInterruption(paths, runID)
+	if err != nil {
+		return nil, err
+	}
+	result.Message += "; execution counts not assessed (use rotari info or rotari show for details)"
+	return result, nil
+}
+
+func loadInterruption(paths state.ProjectPaths, runID string) (*model.RunInterruption, error) {
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
 		return nil, err
@@ -22,6 +30,28 @@ func LoadInterruption(paths state.ProjectPaths, runID string, assessment *projec
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("read coordinator stop evidence: %w", err)
 	}
+	result := &model.RunInterruption{Message: "coordinator stop reason was not recorded"}
+	if record.Coordinator != nil && record.Coordinator.Stop != nil {
+		result.Stop = record.Coordinator.Stop
+		result.Message = "coordinator stopped by " + result.Stop.StoppedBy + " at " + model.FormatDisplayTimestamp(result.Stop.At)
+		if result.Stop.Host != "" {
+			result.Message += " on " + result.Stop.Host
+		}
+		if result.Stop.Scheduler != nil {
+			result.Message += " inside " + result.Stop.Scheduler.Label() + " (possibly the allocation ending)"
+		}
+	}
+	result.Recovery = InterruptionRecovery(runID, project.ExplicitCommandLocation(paths))
+	return result, nil
+}
+
+// LoadInterruption assesses remaining executions without changing lifecycle.
+// A caller that already probed execution (such as info) passes that assessment.
+func LoadInterruption(paths state.ProjectPaths, runID string, assessment *project.ExecutionAssessment) (*model.RunInterruption, error) {
+	result, err := loadInterruption(paths, runID)
+	if err != nil {
+		return nil, err
+	}
 	if assessment == nil {
 		loaded, err := project.AssessExecutions(paths, runID)
 		if err != nil {
@@ -29,8 +59,8 @@ func LoadInterruption(paths state.ProjectPaths, runID string, assessment *projec
 		}
 		assessment = &loaded
 	}
-	result := &model.RunInterruption{NeverSubmitted: len(assessment.NeverSubmitted)}
-	unsubmitted := make(map[string]bool, result.NeverSubmitted)
+	neverSubmitted, running, unknown := len(assessment.NeverSubmitted), 0, 0
+	unsubmitted := make(map[string]bool, neverSubmitted)
 	for _, id := range assessment.NeverSubmitted {
 		unsubmitted[runID+"/"+id] = true
 	}
@@ -52,25 +82,14 @@ func LoadInterruption(paths state.ProjectPaths, runID string, assessment *projec
 	for _, status := range states {
 		switch status {
 		case "active":
-			result.Running++
+			running++
 		case "stopped":
 		default:
-			result.Unknown++
+			unknown++
 		}
 	}
-	result.Message = "coordinator stop reason was not recorded"
-	if record.Coordinator != nil && record.Coordinator.Stop != nil {
-		result.Stop = record.Coordinator.Stop
-		result.Message = "coordinator stopped by " + result.Stop.StoppedBy + " at " + model.FormatDisplayTimestamp(result.Stop.At)
-		if result.Stop.Host != "" {
-			result.Message += " on " + result.Stop.Host
-		}
-		if result.Stop.Scheduler != nil {
-			result.Message += " inside " + result.Stop.Scheduler.Label() + " (possibly the allocation ending)"
-		}
-	}
-	result.Message += fmt.Sprintf("; %d jobs never submitted, %d running, %d unknown", result.NeverSubmitted, result.Running, result.Unknown)
-	result.Recovery = InterruptionRecovery(runID, project.ExplicitCommandLocation(paths))
+	result.NeverSubmitted, result.Running, result.Unknown = &neverSubmitted, &running, &unknown
+	result.Message += fmt.Sprintf("; %d jobs never submitted, %d running, %d unknown", neverSubmitted, running, unknown)
 	return result, nil
 }
 

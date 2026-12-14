@@ -8,6 +8,24 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 )
 
+func TestExpectedWrittenWarningKeepsSuccessNotification(t *testing.T) {
+	now := time.Now()
+	event := NewJobEvent("demo", "run-1", "", model.JobSpec{ID: "job"},
+		model.JobResult{ID: "job", MissingWritten: []string{"results/*.csv"}}, now).Recordable()
+	settings := Defaults().Browser
+	settings.JobSuccess = true
+	settings.JobFailure = false
+	payload := NewPayload(NewBatch([]Event{event}, settings, now), []string{"job_status", "exit_code", "missing_written"}, "", "")
+	want := []Field{
+		{Name: "job_status", Value: model.StatusSuccess},
+		{Name: "exit_code", Value: 0},
+		{Name: "missing_written", Value: []string{"results/*.csv"}},
+	}
+	if len(payload.Events) != 1 || !reflect.DeepEqual(payload.Events[0].Fields, want) {
+		t.Fatalf("success warning payload = %+v, want %+v", payload, want)
+	}
+}
+
 func TestNewBatchFiltersAndLimitsJobs(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	events := []Event{

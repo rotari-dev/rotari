@@ -14,8 +14,8 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
-	"github.com/rotari-dev/rotari/internal/pathglob"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // EnvName is set to 1 in every trial job's environment, so a script can
@@ -260,13 +260,8 @@ func (settings Settings) Validate(watching bool) error {
 	default:
 		return fmt.Errorf("invalid smoke per_matrix %q (choose %s or %s)", settings.PerMatrix, PerMatrixAll, PerMatrixFirst)
 	}
-	for _, pattern := range settings.ExpectWritten {
-		if _, err := expandPattern(pattern); err != nil {
-			return fmt.Errorf("smoke expect_written: %w", err)
-		}
-	}
-	if len(settings.ExpectWritten) > 0 && !watching {
-		return errors.New("smoke expect_written checks the files each job wrote in the run's watched directories; give them with --watch-dir")
+	if err := written.ValidateExpected(settings.ExpectWritten, watching); err != nil {
+		return fmt.Errorf("smoke expect_written: %w", err)
 	}
 	return nil
 }
@@ -278,10 +273,4 @@ func validateOptions(options []string) error {
 		}
 	}
 	return nil
-}
-
-// expandPattern expands an expect_written pattern, which is relative to the
-// job's working directory or, starting with "/", absolute.
-func expandPattern(pattern string) ([]string, error) {
-	return pathglob.Expand(strings.TrimPrefix(pattern, "/"))
 }

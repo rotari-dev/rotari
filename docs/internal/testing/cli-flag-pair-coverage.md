@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 12,019 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 12,175 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -35,9 +35,11 @@ implementation imports. The staged rollout is tracked in the
   the same read-only fixture.
   `check` has a runnable restored queue, and `lineage` has a fixed run
   positional (no duplicate location flags are injected). It compares exit
-  code, stdout, and stderr exactly. Completed jobs, a fixed fixture, and
-  non-terminal output avoid dynamic elapsed-time and pager output. No fields or
-  IDs are scrubbed. A five-second per-process deadline fails the case and
+  code, stdout, and stderr exactly, except successful Usage JSON: its
+  `computed_at` must be a valid RFC3339 timestamp, then only that value is
+  excluded from the JSON comparison. Completed jobs, a fixed fixture, and
+  non-terminal output avoid other dynamic elapsed-time and pager output. No
+  other fields or IDs are scrubbed. A five-second per-process deadline fails the case and
   kills/waits for the child; it is not an accepted outcome.
 - `TestCLIFlagPairSamples` checks standalone samples, explicit boolean false,
   and representative repeated result/exit-code values. Only diagnosed mode
@@ -110,11 +112,13 @@ implementation imports. The staged rollout is tracked in the
   witness verifies `--matrix-exclude` persists its rule and removes the
   requested combination. These focused witnesses supplement the pair loop,
   rather than treating a successful exit as proof that each option took effect.
-- `TestCLIFlagPairPreviews` executes all 2,926 `run` and 2,926 `retry` pairs
+- `TestCLIFlagPairPreviews` executes all 3,081 `run` and 3,081 `retry` pairs
   in both orders through `--dry-run`. Four concurrent cases compare output and
   exit status and verify that fixture state stays unchanged. Standalone
   samples and dedicated async-conflict, run-name, and selection witnesses
   supplement this mode-specific matrix; no job or scheduler starts.
+  `--expect-written` has a glob sample and is rejected without `--watch-dir`;
+  the dedicated written-files lifecycle tests check its actual effects.
 - `TestCLIFlagPairWait` executes all 45 `wait` pairs in both orders against a
   single finished failed run, with an explicit two-second timeout on every
   invocation. The expected exit 1 is the fixture run's result, not a diagnosed

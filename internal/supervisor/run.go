@@ -307,7 +307,10 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 // project's last run, so a planning error creates no incomplete run.
 func (ops Operations) planProjectRun(paths state.ProjectPaths, request server.Request, trial *smokeTrial) (projectrun.PlannedRun, error) {
 	if trial != nil {
-		planned, err := ops.Runner.PlanRun(paths, trial.queue, projectrun.PlanRequest{Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings})
+		planned, err := ops.Runner.PlanRun(paths, trial.queue, projectrun.PlanRequest{
+			Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
+			WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
+		})
 		// The trial queue is the run's snapshot; the smoke project's own
 		// queue is left alone.
 		planned.SnapshotFromSource = true
@@ -374,6 +377,7 @@ func resolveQueueExecutor(executors executor.Registry, queue model.Queue, reques
 func planRequest(request server.Request) projectrun.PlanRequest {
 	return projectrun.PlanRequest{
 		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
+		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,
 		SourceRunID: request.SourceRunID, SourcePolicy: projectrun.SourcePolicy(request.SourcePolicy), SourceProject: request.SourceProject,
 		CopyAttempts: request.CopyAttempts, CopyJobIDs: request.CopyJobIDs,
@@ -397,7 +401,7 @@ func runRequestOptions(request server.Request, runID string) projectrun.Options 
 		RunID: runID, RunName: request.RunName,
 		LocalConcurrency: request.LocalConcurrency, BatchMaxActive: request.BatchMaxActive, Retry: request.Retry, RetryOn: request.RetryOn, NoRetryOn: request.NoRetryOn,
 		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
-		EnvMode: envMode, WatchDirs: request.WatchDirs,
+		EnvMode: envMode, WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,
 		SourceRunID: request.SourceRunID, PartialArray: request.PartialArray,
 		MatchBy: request.MatchBy,
@@ -504,10 +508,9 @@ func runObserver(request server.Request, runID string, progress func(server.Resp
 	}
 }
 
-// writtenWarning names the other jobs that wrote files result's attempt
-// wrote in the run's watched directories, and any failure to compare them.
+// writtenWarning describes overlaps, unmet expectations, and inspection errors.
 func writtenWarning(result model.JobResult) string {
-	if len(result.WrittenOverlaps) == 0 && result.WrittenError == "" {
+	if len(result.WrittenOverlaps) == 0 && len(result.MissingWritten) == 0 && result.WrittenError == "" {
 		return ""
 	}
 	job := result.Name
@@ -517,6 +520,9 @@ func writtenWarning(result model.JobResult) string {
 	lines := []string{fmt.Sprintf("WARNING: files written by job %s (rotari show -j %s --artifacts):", job, result.AttemptID)}
 	for _, overlap := range result.WrittenOverlaps {
 		lines = append(lines, "  "+written.Describe(overlap))
+	}
+	if len(result.MissingWritten) > 0 {
+		lines = append(lines, "  "+written.DescribeMissing(result.MissingWritten))
 	}
 	if result.WrittenError != "" {
 		lines = append(lines, "  "+result.WrittenError)

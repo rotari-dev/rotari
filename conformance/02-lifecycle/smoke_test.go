@@ -114,7 +114,7 @@ func TestSmokeRunTriesJobsInItsOwnProject(t *testing.T) {
 // then the real run. The Web API carries the verdicts, and the trial's
 // written files are kept out of the real projects' overlap index.
 func TestSmokeRunChecksWrittenFilesBeforeTheRealRun(t *testing.T) {
-	covers(t, "RUN-27", "RUN-29", "RUN-30")
+	covers(t, "RUN-27", "RUN-29", "RUN-30", "RUN-32")
 	e := support.NewEnv(t)
 	config := filepath.Join(e.Root, "smoke.toml")
 	writeFile(t, config, "[smoke]\nexpect_written = [\"results/*.json\"]\n")
@@ -153,7 +153,7 @@ func TestSmokeRunChecksWrittenFilesBeforeTheRealRun(t *testing.T) {
 	// The next trial writes the same file: it is warned about the earlier
 	// trial only, and the real run it starts about the real job only.
 	only := support.AddedJobID(t, e.MustRotari("add", "-p", "solo", "--job-name", "writer", "--working-directory", writerDir, "--", "sh", "-c", "echo 3 > results/out.json"))
-	passed := e.RotariRun("run", "-p", "solo", "--smoke", "--then-run", "--config", config, "--watch-dir", "results", "--json")
+	passed := e.RotariRun("run", "-p", "solo", "--smoke", "--then-run", "--config", config, "--watch-dir", "results", "--expect-written", "results/warning-only.csv", "--json")
 	lines := strings.Split(strings.TrimSpace(passed.Stdout), "\n")
 	if passed.Code != 0 || len(lines) != 2 {
 		t.Fatalf("a passing --then-run --json: want the smoke run, then the real run: %s", passed)
@@ -183,6 +183,12 @@ func TestSmokeRunChecksWrittenFilesBeforeTheRealRun(t *testing.T) {
 	}
 	if last := e.LastRunID("solo"); last != realRun.RunID || runCount(t, e, "solo") != 1 {
 		t.Fatalf("the real project's runs: last %s, %d runs; want only %s", last, runCount(t, e, "solo"), realRun.RunID)
+	}
+	for _, project := range []string{"solo.smoke", "solo"} {
+		result := readExpectedWrittenRun(t, e, project).Summary.Results[0]
+		if result.ExitCode != 0 || len(result.MissingWritten) != 1 || result.MissingWritten[0] != "results/warning-only.csv" {
+			t.Fatalf("warning option was lost in %s: %+v", project, result)
+		}
 	}
 	// Trials are compared with trials, and real runs with real runs.
 	if _, _, overlaps := lastResult(t, e, "solo.smoke"); len(overlaps) != 1 || overlaps[0].Project != "exp.smoke" {

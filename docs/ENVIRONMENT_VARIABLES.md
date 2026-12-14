@@ -69,6 +69,7 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_RUN_RETRY` | yes | yes | yes | Retry count; --retry default. |
 | `ROTARI_RUN_ASYNC` | yes | yes | yes | Async run mode; --async default. |
 | `ROTARI_WATCH_DIR` | yes | no | no | One directory in which each attempt's changed files are recorded; --watch-dir default for run and retry. |
+| `ROTARI_EXPECT_WRITTEN` | yes | no | no | One expected-written pattern; --expect-written default for run and retry. Requires watched directories and warns without changing job success. |
 | `ROTARI_DISCONNECT_ACTION` | yes | no | no | Default action when a synchronous run or wait client disconnects; detach or cancel. |
 | `ROTARI_QUIET` | yes | yes | yes | Global quiet mode; --quiet default. |
 | `ROTARI_ADD_QUIET` | yes | no | no | Add command quiet mode; --quiet default. |

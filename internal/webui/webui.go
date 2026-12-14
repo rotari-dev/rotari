@@ -1795,7 +1795,7 @@ func (s site) loadWebRunSummary(paths stateinternal.ProjectPaths, runID string, 
 	}
 	var interruption *model.RunInterruption
 	if lifecycle == "interrupted" {
-		if interruption, err = runview.LoadInterruption(paths, runID, nil); err != nil {
+		if interruption, err = runview.LoadInterruptionNotice(paths, runID); err != nil {
 			return webprojection.Run{}, err
 		}
 	}

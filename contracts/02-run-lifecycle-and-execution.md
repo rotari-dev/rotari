@@ -454,6 +454,38 @@
   with script-group estimates by
   `TestRunPreviewAndUsageReportHistoricalDurationEstimates` in
   [`conformance/03-interfaces/duration_estimate_test.go`](../conformance/03-interfaces/duration_estimate_test.go).
+- **RUN-32** `run`/`retry --expect-written PATTERN` is an opt-in warning
+  check, repeatable and available through normal command configuration,
+  `ROTARI_EXPECT_WRITTEN`, and Python's `expect_written` option. It requires
+  valid patterns and non-empty `--watch-dir` settings. Patterns match each
+  executed job's final successful attempt's written listing, relative to its
+  working directory or absolute, with the same `**` and `{a,b}` rules as
+  smoke expectations. Existing unchanged files and writes from earlier
+  attempts do not satisfy the check. Array tasks and matrix members are
+  checked individually; carried results keep their original warnings and
+  are not checked again. Unmatched patterns persist as `missing_written`;
+  incomplete or unreadable listing diagnostics persist as `written_error`.
+  Warnings never change exit codes, outcomes, dependency release, or
+  retry/result selection. Failed, cancelled, and never-started work is not
+  checked for successful output. SSH work selected for execution is refused
+  before run creation, including in dry-run previews.
+  CLI progress, `show`, attempt artifact listings, Web job/artifact views and
+  JSON expose the warnings. The notification field `missing_written` lists
+  the patterns and follows the channel's existing `job_success` selection.
+  The normal warning option applies to both a smoke trial and its
+  `--then-run` run; `[smoke].expect_written` remains an independent strict
+  trial verdict. Web/MCP start forms do not accept these CLI run options.
+  Directory watching remains mtime-based, not attribution to a process:
+  concurrent writers should use separate working directories or output
+  paths. Implemented by
+  [`internal/written/expected.go`](../internal/written/expected.go),
+  [`internal/projectrun/written.go`](../internal/projectrun/written.go), and
+  [`internal/projectrun/plan.go`](../internal/projectrun/plan.go); covered by
+  `TestRunExpectedWrittenWarnings`,
+  `TestExpectedWrittenWarningsFollowCarriedResults`,
+  `TestExpectedWrittenRejectsUncheckableRequests`, and
+  `TestSmokeRunChecksWrittenFilesBeforeTheRealRun` in
+  [`conformance/02-lifecycle`](../conformance/02-lifecycle/).
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a
@@ -1739,8 +1771,9 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   A detecting reader or a coordinator receiving SIGTERM records one
   `run.interrupted` event through the same cross-process once-only claim.
   The event carries the run's identity, `run_status: interrupted`, and the
-  explanation, execution counts, and recovery hint of DUR-13, not an
-  invented exit code or success/failure totals. `run_failure` selects it;
+  recorded explanation and recovery hint of DUR-13, without execution
+  probes or invented execution counts, exit codes, or success/failure
+  totals (CLI-40). `run_failure` selects it;
   the inbox titles it "rotari: run interrupted".
   After claiming the record, the winner invokes the run's saved `[command]`
   outside the project lock (NOT-8). Readers never send its Webhook; only

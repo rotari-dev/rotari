@@ -47,9 +47,10 @@ type Request struct {
 	EnvMode         string           `json:"env_mode,omitempty"`
 	// WatchDirs are the directories whose files each job's attempt changed
 	// are recorded; see model.ValidateWatchDirs.
-	WatchDirs []string `json:"watch_dirs,omitempty"`
-	JobIDs    []string `json:"job_ids,omitempty"`
-	Selection string   `json:"selection,omitempty"`
+	WatchDirs     []string `json:"watch_dirs,omitempty"`
+	ExpectWritten []string `json:"expect_written,omitempty"`
+	JobIDs        []string `json:"job_ids,omitempty"`
+	Selection     string   `json:"selection,omitempty"`
 	// ScopeStage and ScopeMatrix narrow Selection to one stage or matrix, and
 	// Filter narrows it further.
 	ScopeStage   string           `json:"scope_stage,omitempty"`

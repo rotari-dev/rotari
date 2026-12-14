@@ -643,6 +643,10 @@ Usage: `rotari wait [PROJECT_OR_RUN_NAME_OR_RUN_ID ...]`
 
 add a command to a queue
 
+Missing environment keys: add automatically warns when explicit --env keys used for the same script last time are omitted. It does not infer required variables from the script; validate them in the script.
+
+Output checks and finish hooks: see rotari run --help.
+
 Usage: `rotari add <command ...>`
 
 | Option | Value | Environment | Description |
@@ -735,6 +739,10 @@ Usage: `rotari copy [RUN_ID]`
 
 execute queued commands, optionally selecting jobs from a run; jobs that depend on a selected job execute too
 
+Output checks: --watch-dir warns about overlapping writes after execution; it does not prevent overwrites. --expect-written also warns about missing expected writes without changing success or retry selection.
+
+Finish hooks: run rotari config --notifications, then set argv in the [command] section of notifications.toml. The hook runs on the coordinator for selected events; hook errors do not change job/run outcomes.
+
 Usage: `rotari run [RUN_ID]`
 
 | Option | Value | Environment | Description |
@@ -769,6 +777,7 @@ Usage: `rotari run [RUN_ID]`
 | `--match-by` | `MODE` | `CLI only` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `--watch-dir` | `DIR (repeatable)` | `ROTARI_WATCH_DIR` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
+| `--expect-written` | `PATTERN (repeatable)` | `ROTARI_EXPECT_WRITTEN` | warn when a successful job wrote no file matching this pattern; relative to each job's working directory or absolute; requires --watch-dir, not supported for SSH; does not change success or retry selection; may be repeated |
 | `--smoke` | `` | `CLI only` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a test partition) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
 | `--then-run` | `` | `CLI only` | with --smoke, start the real run with the same selection and options once every job passed; when any failed, start nothing and exit non-zero |
 | `--smoke-env` | `NAME=VALUE (repeatable)` | `CLI only` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |
@@ -822,6 +831,10 @@ Usage: `rotari run [RUN_ID]`
 
 run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend on them execute too
 
+Output checks: --watch-dir warns about overlapping writes after execution; it does not prevent overwrites. --expect-written also warns about missing expected writes without changing success or retry selection.
+
+Finish hooks: run rotari config --notifications, then set argv in the [command] section of notifications.toml. The hook runs on the coordinator for selected events; hook errors do not change job/run outcomes.
+
 Usage: `rotari retry [RUN_ID]`
 
 | Option | Value | Environment | Description |
@@ -856,6 +869,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--match-by` | `MODE` | `CLI only` | job identity matching (choices: job-id, fingerprint, id-and-fingerprint) |
 | `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/ssh) of jobs without their own; each value is split into words by shell quoting rules; may be repeated |
 | `--watch-dir` | `DIR (repeatable)` | `ROTARI_WATCH_DIR` | record which files under this directory, absolute or relative to each job's working directory, each attempt changed, and warn when another job also wrote one; not for SSH jobs; may be repeated |
+| `--expect-written` | `PATTERN (repeatable)` | `ROTARI_EXPECT_WRITTEN` | warn when a successful job wrote no file matching this pattern; relative to each job's working directory or absolute; requires --watch-dir, not supported for SSH; does not change success or retry selection; may be repeated |
 | `--smoke` | `` | `CLI only` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a test partition) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
 | `--then-run` | `` | `CLI only` | with --smoke, start the real run with the same selection and options once every job passed; when any failed, start nothing and exit non-zero |
 | `--smoke-env` | `NAME=VALUE (repeatable)` | `CLI only` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |

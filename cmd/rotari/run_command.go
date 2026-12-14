@@ -24,6 +24,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/sourcerev"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/usage"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // cmdRun starts a run, optionally building its snapshot from historical run
@@ -78,8 +79,9 @@ func runJobs(args []string, defaultSelection string) int {
 	matchBy := cliString(fs, "match-by", model.MatchByIDAndFingerprint)
 	var executorOptions stringSliceFlag
 	cliValue(fs, &executorOptions, "executor-option")
-	var watchDirs stringSliceFlag
+	var watchDirs, expectWritten stringSliceFlag
 	cliValue(fs, &watchDirs, "watch-dir")
+	cliValue(fs, &expectWritten, "expect-written")
 	smokeOptions := cliSmokeFlags(fs)
 	guard := cliGuardFlags(fs)
 	if err := cliParse(fs, args); err != nil {
@@ -109,6 +111,10 @@ func runJobs(args []string, defaultSelection string) int {
 	}
 	if err := model.ValidateWatchDirs(watchDirs); err != nil {
 		printError(err)
+		return usageCode(*jsonOutput)
+	}
+	if err := written.ValidateExpected(expectWritten, len(watchDirs) > 0); err != nil {
+		printErrorf("--expect-written: %v", err)
 		return usageCode(*jsonOutput)
 	}
 	smokeSettings, err := smokeOptions.settings(fs, len(watchDirs) > 0)
@@ -332,6 +338,7 @@ func runJobs(args []string, defaultSelection string) int {
 
 	planRequest := projectrun.PlanRequest{
 		Executor: *executor, ExecutorOptions: executorOptions, Settings: executorSettings(),
+		WatchDirs: watchDirs, ExpectWritten: expectWritten,
 		Selection: selection, JobIDs: jobIDs, Scope: scope, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: sourcePolicy, SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,
 		PartialArray: *partialArray, MatchBy: *matchBy, LocalConcurrency: *localConcurrency,
@@ -397,7 +404,7 @@ func runJobs(args []string, defaultSelection string) int {
 	defer client.Close()
 	request := serverinternal.Request{
 		Op: serverinternal.OpRun, QueueName: destination, LocalConcurrency: *localConcurrency, BatchMaxActive: *batchConcurrency, ExecutorSettings: executorSettings(), Retry: *retry, RetryOn: retryOn, NoRetryOn: noRetryOn, Async: *async, DisconnectAction: *disconnectAction, Quiet: *quiet,
-		RunName: *runName, Note: note, Executor: *executor, ExecutorOptions: executorOptions, EnvMode: *envMode, WatchDirs: watchDirs, CWD: cwd, ConfigPath: cliConfigPath, FileConfig: fileConfig,
+		RunName: *runName, Note: note, Executor: *executor, ExecutorOptions: executorOptions, EnvMode: *envMode, WatchDirs: watchDirs, ExpectWritten: expectWritten, CWD: cwd, ConfigPath: cliConfigPath, FileConfig: fileConfig,
 		Selection: selection, JobIDs: jobIDs, ScopeStage: scope.Stage, ScopeMatrix: scope.Matrix, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: string(sourcePolicy), SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,
 		PartialArray: *partialArray, MatchBy: *matchBy,

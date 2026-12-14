@@ -9,6 +9,25 @@ import (
 	"github.com/rotari-dev/rotari/conformance/support"
 )
 
+func TestCommandHelpExplainsSafetyAndFinishHooks(t *testing.T) {
+	covers(t, "CLI-17")
+	e := support.NewEnv(t)
+	for _, command := range []string{"add", "run", "retry"} {
+		t.Run(command, func(t *testing.T) {
+			help := e.MustRotari(command, "--help").Stdout
+			wants := []string{"--watch-dir", "does not prevent overwrites", "--expect-written", "rotari config --notifications", "[command]", "coordinator", "outcomes"}
+			if command == "add" {
+				wants = []string{"automatically warns", "explicit --env keys", "same script", "does not infer required variables", "rotari run --help"}
+			}
+			for _, want := range wants {
+				if !strings.Contains(help, want) {
+					t.Errorf("%s help omits %q:\n%s", command, want, help)
+				}
+			}
+		})
+	}
+}
+
 func TestCommandHelpSurvivesConfigurationErrors(t *testing.T) {
 	covers(t, "CLI-17")
 	e := support.NewEnv(t)

@@ -40,6 +40,8 @@ def render_flag(flag: dict[str, object]) -> str:
 def render_command(command: dict[str, object]) -> list[str]:
     name = str(command["name"])
     sections = [f"### `rotari {name}`", "", str(command["description"]), ""]
+    if notes := command.get("notes"):
+        sections.extend([str(notes), ""])
     positional = command.get("positional")
     if positional:
         sections.extend([f"Usage: `rotari {name} {positional}`", ""])

@@ -28,7 +28,8 @@ func TestInterruptionDistinguishesUnsubmittedTasksFromPartialAttempts(t *testing
 		t.Fatal(err)
 	}
 	details, err := LoadInterruption(paths, "run-1", nil)
-	if err != nil || details.NeverSubmitted != 3 || details.Running != 0 || details.Unknown != 1 ||
+	if err != nil || details.NeverSubmitted == nil || *details.NeverSubmitted != 3 ||
+		details.Running == nil || *details.Running != 0 || details.Unknown == nil || *details.Unknown != 1 ||
 		!strings.Contains(details.Message, "stop reason was not recorded") {
 		t.Fatalf("interruption = %+v, %v", details, err)
 	}
@@ -50,7 +51,8 @@ func TestInterruptionCountsProducingJobsOnceAcrossCarriedAttempts(t *testing.T) 
 		},
 	}
 	details, err := LoadInterruption(paths, "run-2", &assessment)
-	if err != nil || details.NeverSubmitted != 1 || details.Running != 1 || details.Unknown != 1 {
+	if err != nil || details.NeverSubmitted == nil || *details.NeverSubmitted != 1 ||
+		details.Running == nil || *details.Running != 1 || details.Unknown == nil || *details.Unknown != 1 {
 		t.Fatalf("attempts were counted as separate jobs: %+v, %v", details, err)
 	}
 }

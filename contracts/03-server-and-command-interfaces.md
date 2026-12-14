@@ -323,6 +323,19 @@ does not promise to detect a lost remote client.
   [`cmd/rotari/usage.go`](../cmd/rotari/usage.go); covered by
   `TestRunPreviewAndUsageReportHistoricalDurationEstimates` in
   [`conformance/03-interfaces/duration_estimate_test.go`](../conformance/03-interfaces/duration_estimate_test.go).
+- **CLI-40** `rotari runs`, Web project/run-list and activity summaries, and
+  passive interruption notifications read recorded interruption notices
+  without probing job executions or contacting schedulers. Old interrupted
+  runs remain visible. Notices retain stop evidence and recovery guidance,
+  explicitly say execution counts were not assessed, and omit
+  `never_submitted`, `running`, and `unknown` rather than reporting false
+  zeros. Detailed `show`, `info`, and Web run details retain DUR-13's fresh
+  assessment; recovery checks are unchanged. Implemented in
+  [`internal/runview/interruption.go`](../internal/runview/interruption.go),
+  [`internal/runlist`](../internal/runlist/runlist.go), and
+  [`internal/runwatch`](../internal/runwatch/runwatch.go); covered by
+  `TestInterruptedListingsDoNotProbeExecutions` in
+  [`conformance/04-coordination/coordinator_death_test.go`](../conformance/04-coordination/coordinator_death_test.go).
 - **CLI-31** A run's coordinator records the rotari binary it runs in the run's
   `context.json` (`coordinator.binary`: `version`, `executable`, `size`, `modified`), and a detached
   `rotari web` records the same in its record (WEB-40); both are optional, absent in records an older rotari
@@ -629,7 +642,14 @@ does not promise to detect a lost remote client.
   built-in and environment defaults on stdout, and exit zero. Successfully
   loaded configuration still supplies help defaults. Normal execution fails
   on configuration errors; help tokens used as option values, after `--`, or
-  within `add`/`change` job commands do not bypass that failure. Implemented in
+  within `add`/`change` job commands do not bypass that failure.
+  `add --help` explains automatic comparison of explicit environment keys,
+  without promising required-variable inference. `run`/`retry --help`
+  distinguish post-execution overlap/expected-write warnings from prevention
+  and direct users to `rotari config --notifications` and `[command]` for
+  coordinator-side finish hooks. The same guidance is in `schema --json`
+  and the generated CLI reference.
+  Implemented in [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go) and
   [`cmd/rotari/config_help.go`](../cmd/rotari/config_help.go), with parser tests
   in [`cmd/rotari/config_help_test.go`](../cmd/rotari/config_help_test.go) and
   binary coverage in

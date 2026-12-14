@@ -100,12 +100,17 @@ runs, projects, or state directories, and `show` to inspect details.
 If the coordinator receives SIGTERM, it records the signal, time, host, and
 enclosing scheduler allocation before exiting. `show`, `runs`, `info`, their
 JSON, the Web run list/page, and MCP summary/wait results show this evidence
-with counts of jobs never submitted, still active, and unknown. JSON exposes
-them under `interruption`, including a `message` and `recovery` hint.
+under `interruption`, including a `message` and `recovery` hint.
 SIGKILL cannot record a reason; those runs explicitly say the reason was not
 recorded. An allocation ending is a possible explanation, not proof.
 
-These counts use the same execution evidence and bounded probes as recovery.
+Run lists, Web project/activity summaries, and interruption notifications
+do not contact schedulers to assess remaining work. They say that execution
+counts are not assessed; their JSON omits `never_submitted`, `running`, and
+`unknown`, rather than treating unassessed work as zero. Old interrupted runs
+remain in the list. Use `info`, `show`, or the Web run detail for fresh counts.
+
+Detailed counts use the same execution evidence and bounded probes as recovery.
 Array tasks and matrix members count individually, not as one aggregate;
 attempts and carried results are not double-counted. Missing or partial
 execution evidence stays unknown. The `running` count includes scheduler
@@ -305,6 +310,14 @@ rotari show RUN_ID # one run
 rotari show JOB_ID # one job from the resolved run or queue
 rotari show ATTEMPT_ID # one execution attempt, including its logs
 ```
+
+Jobs run with [`--expect-written`](RUNNING.md#expected-outputs-in-ordinary-runs)
+can show `wrote nothing matching: ...` warnings while still being successful.
+`show --json` retains unmatched patterns as `missing_written` in job results,
+with any listing-inspection problem in `written_error`. A carried result or
+an older attempt keeps its original warnings. `show ATTEMPT_ID --artifacts`
+includes these warnings beside the recorded writes, even when the listing is
+now missing or unreadable.
 
 ### Selecting the target
 

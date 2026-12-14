@@ -364,6 +364,28 @@ def test_run_builds_options_from_schema():
     ]
 
 
+@pytest.mark.parametrize("command", ["run", "retry"])
+def test_run_expected_written_options_are_repeatable(command):
+    with patch("subprocess.run", return_value=completed("  Run ID: run-2\n")) as run:
+        client = Rotari("rotari")
+        getattr(client, command)(
+            watch_dir=["results"],
+            expect_written=["results/*.csv", "/tmp/output.json"],
+        )
+
+    assert run.call_args.args[0] == [
+        "rotari",
+        command,
+        "--quiet=false",
+        "--watch-dir",
+        "results",
+        "--expect-written",
+        "results/*.csv",
+        "--expect-written",
+        "/tmp/output.json",
+    ]
+
+
 def test_run_passes_false_for_boolean_value_flag():
     with patch("subprocess.run", return_value=completed("  Run ID: run-2\n")) as run:
         Rotari().run(partial_array=False)

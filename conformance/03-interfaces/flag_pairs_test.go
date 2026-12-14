@@ -50,8 +50,8 @@ var pairInventory = map[string]struct {
 	"wait":          {11, "11f567588a987695"},
 	"add":           {36, "ca7e802663d7cad4"},
 	"copy":          {38, "e031d6e4d237c975"},
-	"run":           {78, "57beb31282a8fc0f"},
-	"retry":         {78, "57beb31282a8fc0f"},
+	"run":           {79, "99433b90f24ccf33"},
+	"retry":         {79, "99433b90f24ccf33"},
 	"server":        {3, "1bc5f18bd9dd276d"},
 	"web":           {23, "9203714407001852"},
 	"tableview":     {4, "b9b47c755d34b032"},
@@ -125,7 +125,16 @@ func TestCLIFlagPairs(t *testing.T) {
 					} else {
 						rejected++
 					}
-					if ab.Code != ba.Code || ab.Stdout != ba.Stdout || ab.Stderr != ba.Stderr {
+					jsonOutput := pair.A.Name == "json" || pair.B.Name == "json"
+					abOutput, err := pairComparableOutput(c.Name, jsonOutput, ab)
+					if err != nil {
+						t.Fatal(err)
+					}
+					baOutput, err := pairComparableOutput(c.Name, jsonOutput, ba)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if ab.Code != ba.Code || abOutput != baOutput || ab.Stderr != ba.Stderr {
 						t.Fatalf("order-dependent result:\n%s\n%s", ab, ba)
 					}
 				})
@@ -133,6 +142,61 @@ func TestCLIFlagPairs(t *testing.T) {
 		})
 	}
 	t.Logf("pairs accepted=%d explicitly rejected=%d invocations=%d elapsed=%s (includes fixture/schema)", accepted, rejected, invocations, time.Since(start))
+}
+
+func pairComparableOutput(command string, jsonOutput bool, result support.Result) (string, error) {
+	if command != "usage" || !jsonOutput || result.Code != 0 {
+		return result.Stdout, nil
+	}
+	var report map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(result.Stdout), &report); err != nil {
+		return "", fmt.Errorf("decode Usage JSON: %w", err)
+	}
+	var computedAt string
+	if err := json.Unmarshal(report["computed_at"], &computedAt); err != nil {
+		return "", fmt.Errorf("decode Usage computed_at: %w", err)
+	}
+	if _, err := time.Parse(time.RFC3339, computedAt); err != nil {
+		return "", fmt.Errorf("invalid Usage computed_at: %w", err)
+	}
+	delete(report, "computed_at")
+	data, err := json.Marshal(report)
+	return string(data), err
+}
+
+func TestUsageFlagPairComputedAt(t *testing.T) {
+	first := support.Result{Stdout: `{"computed_at":"2026-12-14T08:02:17Z","total":{"attempts":3,"wall_seconds":42}}`}
+	second := support.Result{Stdout: `{"computed_at":"2026-12-14T08:02:18Z","total":{"attempts":3,"wall_seconds":42}}`}
+	a, err := pairComparableOutput("usage", true, first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := pairComparableOutput("usage", true, second)
+	if err != nil || a != b {
+		t.Fatalf("a computation-time boundary changed equivalent usage data:\n%s\n%s\n%v", a, b, err)
+	}
+	second.Stdout = strings.Replace(second.Stdout, `"attempts":3`, `"attempts":4`, 1)
+	b, err = pairComparableOutput("usage", true, second)
+	if err != nil || a == b {
+		t.Fatalf("changed usage data was hidden: %s (%v)", b, err)
+	}
+	for _, invalid := range []string{`{"total":{}}`, `{"computed_at":null}`, `{"computed_at":42}`, `{"computed_at":"not-a-time"}`, `{"computed_at":`} {
+		if _, err := pairComparableOutput("usage", true, support.Result{Stdout: invalid}); err == nil {
+			t.Errorf("invalid Usage JSON was accepted: %s", invalid)
+		}
+	}
+	for _, command := range []string{"show", "runs"} {
+		got, err := pairComparableOutput(command, true, first)
+		if err != nil || got != first.Stdout {
+			t.Errorf("%s output changed: %s (%v)", command, got, err)
+		}
+	}
+	for _, result := range []support.Result{{Code: 1, Stdout: "error output"}, {Stdout: "text report"}} {
+		got, err := pairComparableOutput("usage", result.Code != 0, result)
+		if err != nil || got != result.Stdout {
+			t.Errorf("non-JSON or failed output changed: %s (%v)", got, err)
+		}
+	}
 }
 
 func pairReadBase(command string, f pairFixture, explicitBasedir bool) []string {

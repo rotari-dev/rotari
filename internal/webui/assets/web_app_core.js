@@ -2502,6 +2502,11 @@ function runJobCells(q, run, runID, j) {
               "</div>",
           )
           .join("") +
+        (result && result.missing_written && result.missing_written.length
+          ? '<div class="written-overlap"><span class="written-warning">⚠</span> wrote nothing matching: ' +
+            esc(result.missing_written.join(", ")) +
+            "</div>"
+          : "") +
         (result && result.written_error
           ? '<div class="written-overlap"><span class="written-warning">⚠</span> ' +
             esc(result.written_error) +
