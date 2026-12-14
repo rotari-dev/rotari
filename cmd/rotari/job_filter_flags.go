@@ -188,6 +188,7 @@ func jobFilterFlagSpecs(set jobFilterSet) []cliFlagSpec {
 	}
 	return append(specs,
 		cliFlagSpec{Name: "filter-command", Description: "select jobs whose argv matches this Go regexp", ValueName: "RE", CommandLineOnly: true},
+		cliFlagSpec{Name: "filter-tag", Description: "select jobs with this tag (see add --tag); when repeated, jobs with every one", ValueName: "KEY=VALUE", Repeated: true, CommandLineOnly: true},
 		cliFlagSpec{Name: "filter-stage", Description: "select jobs in this stage; same as --stage", ValueName: "NAME", CommandLineOnly: true},
 		cliFlagSpec{Name: "filter-not-stage", Description: "exclude jobs in this stage; may be repeated", ValueName: "NAME", Repeated: true, CommandLineOnly: true},
 		cliFlagSpec{Name: "filter-matrix", Description: "select jobs of this matrix, named by its base job name; same as --matrix", ValueName: "NAME", CommandLineOnly: true},
@@ -213,6 +214,7 @@ type jobFilterOptions struct {
 	finishedAfter, finishedBefore *timeFlag
 	longerThan, shorterThan       *durationFlag
 	notStages, notMatrices        stringSliceFlag
+	tags                          tagFilterFlag
 }
 
 // cliJobFilterOptions registers the job filter options of set on fs; see
@@ -251,6 +253,7 @@ func cliJobFilterOptions(fs *flag.FlagSet, set jobFilterSet) *jobFilterOptions {
 	}
 	options.command = new(string)
 	fs.Var(&regexFlag{value: options.command}, "filter-command", "select jobs whose argv matches this Go regexp")
+	cliValue(fs, &options.tags, "filter-tag")
 	options.stage = cliString(fs, "stage", "")
 	options.filterStage = cliString(fs, "filter-stage", "")
 	cliValue(fs, &options.notStages, "filter-not-stage")
@@ -310,7 +313,7 @@ func (options *jobFilterOptions) filter() jobfilter.Filter {
 	if options.failureKinds != nil {
 		failureKinds = append([]string(nil), (*options.failureKinds)...)
 	}
-	filter := jobfilter.Filter{NotStages: options.notStages, NotMatrices: options.notMatrices, Command: pattern, ExitCodes: exitCodes, FailureKinds: failureKinds, FailureCauses: append([]string(nil), options.failureCauses...), Diagnoses: append([]string(nil), options.diagnoses...), Changed: options.changed != nil && *options.changed, New: options.new != nil && *options.new, Hosts: append([]string(nil), options.hosts...)}
+	filter := jobfilter.Filter{NotStages: options.notStages, NotMatrices: options.notMatrices, Command: pattern, Tags: model.CloneTags(options.tags), ExitCodes: exitCodes, FailureKinds: failureKinds, FailureCauses: append([]string(nil), options.failureCauses...), Diagnoses: append([]string(nil), options.diagnoses...), Changed: options.changed != nil && *options.changed, New: options.new != nil && *options.new, Hosts: append([]string(nil), options.hosts...)}
 	if options.label != nil {
 		filter.Label = *options.label
 	}
@@ -380,6 +383,32 @@ func (flag *diagnosisFlag) Set(value string) error {
 		return err
 	}
 	*flag = append(*flag, value)
+	return nil
+}
+
+// tagFilterFlag collects --filter-tag KEY=VALUE pairs, refusing a key given
+// twice.
+type tagFilterFlag map[string]string
+
+func (flag *tagFilterFlag) String() string {
+	if flag == nil {
+		return ""
+	}
+	return strings.Join(model.FormatTags(*flag), ",")
+}
+
+func (flag *tagFilterFlag) Set(value string) error {
+	key, text, err := model.ParseTag(value)
+	if err != nil {
+		return err
+	}
+	if _, ok := (*flag)[key]; ok {
+		return fmt.Errorf("tag %q is given more than once", key)
+	}
+	if *flag == nil {
+		*flag = make(tagFilterFlag)
+	}
+	(*flag)[key] = text
 	return nil
 }
 

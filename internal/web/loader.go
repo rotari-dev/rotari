@@ -173,7 +173,7 @@ func buildLineageSummary(summary model.RunSummary, jobs []Job) runlineage.RunSum
 		}
 		run.Jobs = append(run.Jobs, runlineage.Job{
 			Spec: model.JobSpec{ID: job.ID, Name: job.Name, ArrayTaskID: job.ArrayTaskID, Command: job.Command, WorkingDirectory: job.WorkingDirectory,
-				Executor: job.Executor, ExecutorOptions: job.ExecutorOptions, Stage: job.Stage, DependsOn: job.DependsOn, DependsOnFinished: job.DependsOnFinished},
+				Executor: job.Executor, ExecutorOptions: job.ExecutorOptions, Stage: job.Stage, Tags: job.Tags, GPUs: job.GPUs, DependsOn: job.DependsOn, DependsOnFinished: job.DependsOnFinished},
 			Status: status, Origin: job.Origin, DiagnosisStatus: diagnosisStatus, Diagnoses: diagnoses, Result: result, Carried: job.Carried,
 			Label: job.Label, LabelError: job.LabelError,
 		})
@@ -244,7 +244,7 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 		attemptID := jobstatus.AttemptID(latestAttemptID, summaryResult, hasSummary)
 		attempt := jobstatus.ReadAttempt(store, jobDir)
 		_, finalErr := os.Stat(filepath.Join(jobDir, state.FinalResultFileName))
-		job := Job{ID: jobSpec.ID, AttemptID: attemptID, AttemptDir: jobDir, Name: jobSpec.Name, Stage: jobSpec.Stage, Command: jobSpec.Command, Environment: jobSpec.Environment, WorkingDirectory: jobSpec.WorkingDirectory, Executor: jobSpec.Executor, ExecutorOptions: jobSpec.ExecutorOptions, LogMode: jobSpec.LogMode, DependsOn: jobSpec.DependsOn, DependsOnFinished: jobSpec.DependsOnFinished, DependsOnTask: jobSpec.DependsOnTask, DependsOnTaskFinished: jobSpec.DependsOnTaskFinished, Origin: origin, ArrayTaskID: jobSpec.ArrayTaskID, ArrayFirst: jobSpec.ArrayFirst, ArrayLast: jobSpec.ArrayLast, ArrayConcurrency: jobSpec.ArrayConcurrency, SchedulerState: attempt.SchedulerState, Final: hasSummary || finalErr == nil}
+		job := Job{ID: jobSpec.ID, AttemptID: attemptID, AttemptDir: jobDir, Name: jobSpec.Name, Stage: jobSpec.Stage, Tags: jobSpec.Tags, GPUs: jobSpec.GPUs, Command: jobSpec.Command, Environment: jobSpec.Environment, WorkingDirectory: jobSpec.WorkingDirectory, Executor: jobSpec.Executor, ExecutorOptions: jobSpec.ExecutorOptions, LogMode: jobSpec.LogMode, DependsOn: jobSpec.DependsOn, DependsOnFinished: jobSpec.DependsOnFinished, DependsOnTask: jobSpec.DependsOnTask, DependsOnTaskFinished: jobSpec.DependsOnTaskFinished, Origin: origin, ArrayTaskID: jobSpec.ArrayTaskID, ArrayFirst: jobSpec.ArrayFirst, ArrayLast: jobSpec.ArrayLast, ArrayConcurrency: jobSpec.ArrayConcurrency, SchedulerState: attempt.SchedulerState, Final: hasSummary || finalErr == nil}
 		job.ResubmitExecutorOptions = resubmitOptions[jobSpec.ID]
 		job.Matrix = matrices[jobSpec.ID]
 		if jobSpec.ArrayGroup != "" {
@@ -325,7 +325,7 @@ func loadAttempts(store state.Store, runDir string, jobSpec model.JobSpec) []Att
 	for index := len(facts) - 1; index >= 0; index-- {
 		fact := facts[index]
 		attempt := Attempt{
-			ID: fact.ID, Number: fact.Number, Result: fact.Result, ExecutionStatus: fact.Status, Hosts: fact.Hosts,
+			ID: fact.ID, Number: fact.Number, Result: fact.Result, ExecutionStatus: fact.Status, Hosts: fact.Hosts, GPUs: fact.GPUs, GPUsSource: fact.GPUsSource,
 			SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, SchedulerState: fact.Outcome.SchedulerState,
 			Label: fact.Label,
 		}

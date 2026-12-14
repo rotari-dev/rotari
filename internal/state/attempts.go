@@ -161,14 +161,24 @@ func DecodeAttemptIDForRun(attemptID, runID string) (AttemptIDPayload, error) {
 
 // ListAttemptIDs lists a job's attempt IDs in the run, oldest first.
 func ListAttemptIDs(runDir, jobID string) []string {
+	attempts, _ := ListAttemptIDsChecked(runDir, jobID)
+	return attempts
+}
+
+// ListAttemptIDsChecked lists a job's attempt IDs in the run, oldest first,
+// returning errors other than a missing attempts directory.
+func ListAttemptIDsChecked(runDir, jobID string) ([]string, error) {
 	jobDir, err := SafeJoin(runDir, jobID)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	// codeql[go/path-injection]: jobDir is validated and attempts is a fixed directory.
 	entries, err := os.ReadDir(filepath.Join(jobDir, "attempts"))
 	if err != nil {
-		return nil
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
 	}
 	attempts := make([]string, 0, len(entries))
 	for _, entry := range entries {
@@ -184,7 +194,7 @@ func ListAttemptIDs(runDir, jobID string) []string {
 		}
 		return attempts[left] < attempts[right]
 	})
-	return attempts
+	return attempts, nil
 }
 
 func SpecificAttemptJobDir(runDir, jobID, attemptID string) (string, error) {

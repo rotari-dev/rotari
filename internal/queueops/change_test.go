@@ -202,3 +202,20 @@ func TestApplyMutationArtifacts(t *testing.T) {
 		t.Fatalf("cleared artifacts = %v %v", queue.Commands[0].Artifacts, err)
 	}
 }
+
+func TestApplyMutationTags(t *testing.T) {
+	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "a", Command: []string{"train"}, Tags: map[string]string{"idea": "I-14", "seed": "3"}}}}
+	original := queue.Commands[0].Tags
+	if err := applyMutation(queue, 0, Mutation{Tags: map[string]string{"idea": "I-15", "owner": "kamo"}, ClearTags: []string{"seed"}}); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]string{"idea": "I-15", "owner": "kamo"}; !reflect.DeepEqual(queue.Commands[0].Tags, want) {
+		t.Fatalf("changed tags = %v, want %v", queue.Commands[0].Tags, want)
+	}
+	if original["idea"] != "I-14" || original["seed"] != "3" {
+		t.Fatalf("change modified the previous tag map: %v", original)
+	}
+	if err := applyMutation(queue, 0, Mutation{ClearTags: []string{"idea", "owner"}}); err != nil || queue.Commands[0].Tags != nil {
+		t.Fatalf("clearing every tag left %v, %v", queue.Commands[0].Tags, err)
+	}
+}

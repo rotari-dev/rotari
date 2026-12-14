@@ -35,7 +35,7 @@ func pairRunSample(t *testing.T, f pairMutationFixture, flag pairFlag) []string 
 		"filter-started-after": "2000-01-01T00:00:00Z", "filter-started-before": "2000-01-01T00:00:00Z",
 		"filter-finished-after": "2000-01-01T00:00:00Z", "filter-finished-before": "2000-01-01T00:00:00Z",
 		"filter-longer-than": "1h", "filter-shorter-than": "1h", "filter-command": "exit 3",
-		"filter-stage": "training", "filter-not-stage": "setup", "filter-matrix": "train", "filter-not-matrix": "train",
+		"filter-tag": "pair=bad", "filter-stage": "training", "filter-not-stage": "setup", "filter-matrix": "train", "filter-not-matrix": "train",
 		"smoke-env": "STEPS=2", "smoke-executor-option": "--debug", "smoke-timeout": "5m",
 	}
 	if flag.Name == "if-revision" {

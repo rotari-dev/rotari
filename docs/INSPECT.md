@@ -12,6 +12,7 @@ Choose a command by what you want to see:
 | --- | --- |
 | Get a quick overview of the current context and active runs | `info` |
 | Find objects in a list | `jobs`, `runs`, `projects`, `basedirs` |
+| Aggregate recorded wall and GPU time | `usage` |
 | Inspect a selected object | `show` |
 | Trace execution history or compare runs | `lineage` |
 | Read all runs in this state directory, including old and interrupted runs | `status --json` |
@@ -240,6 +241,41 @@ recorded start and finish times, the working directory (`cwd`) and `host` it
 ran from, the recorded source revisions (`sources`), and the number of notes on
 the run itself (`note_count`).
 
+### Aggregate usage by tag
+
+`usage` aggregates time for every started attempt, including failures and
+retries. Carried results are not counted again because they have no attempt in
+the new run. The default window is 30 days, measured from each attempt's
+`started_at`; running attempts are measured through now and marked with `*`.
+Wall time is summed from `started_at` to `finished_at` (or now). GPU hours
+multiply that elapsed time by the attempt's recorded GPU count. Attempts
+without a recorded GPU count still contribute wall time, but their GPU time
+remains unknown and is counted once per project/run/job in `GPU UNKNOWN`. A
+recorded count of zero contributes zero GPU hours; `-` means no included
+attempt had a known GPU count.
+
+Group by a tag key or by the built-in `project`, `script`, `stage`, or
+`job-name` field. Repeat `--by` to form compound groups; `(none)` identifies a
+missing tag or field. By default, `usage` searches projects in the registered
+state directories. A project argument or `--project-name` narrows it to that
+project; `--basedir` selects one state directory.
+
+```sh
+rotari usage --by idea
+rotari usage --by idea --by stage --since 90d
+rotari usage --by project --success --json
+rotari usage --by script --estimate
+```
+
+`FAILED` counts failed attempts, not cancelled or unknown outcomes. `--success`
+includes only successful attempts. `--json` returns the same groups and total
+as structured output.
+
+`--estimate` is valid only with `--by script`. It adds the median, range,
+successful-attempt sample count, and match level for each script. Estimates
+use all successful history in the selected projects; `--since` limits the
+usage totals only.
+
 The project list shows each project's last run and its result, such as
 `failed 7/15` when 7 of its 15 jobs failed. Its suggested commands name the
 basedir (`-b BASEDIR`) when a listed project lies outside the default state
@@ -304,7 +340,8 @@ rotari show -p sweep --stage train
 rotari show -p sweep --matrix train
 ```
 
-`--matrix` names the matrix by its base job name. `--filter-label RE` selects
+`--matrix` names the matrix by its base job name. `--filter-tag KEY=VALUE`
+selects jobs with that [tag](RUNNING.md#tags). `--filter-label RE` selects
 jobs whose [label](RUNNING.md#array-and-matrix-jobs) matches RE, such as
 `rotari show -p sweep --failed --filter-label 'seed=3'`. For other result selections
 and per-job conditions, see the [CLI reference](CLI_REFERENCE.md#rotari-show).
@@ -455,9 +492,11 @@ Attempts:
 So a retry that moved a task off a bad node leaves that node in view. An
 attempt that never started has `-` for its hosts; so has the start of an
 attempt recorded before rotari kept the start in a finished attempt's
-status file. `show --json` gives the same rows as `attempts` (with
-`attempt_number`, `hosts`, `started_at`, and `finished_at`), and `/api/run`
-gives them newest first.
+status file. Once an attempt has recorded its [GPU count](RUNNING.md#gpu-counts),
+the table gains a GPUS column, such as `2 (slurm)`, and `GPUs:` gives the
+shown attempt's count. `show --json` gives the same rows as `attempts` (with
+`attempt_number`, `hosts`, `gpus`, `gpus_source`, `started_at`, and
+`finished_at`), and `/api/run` gives them newest first.
 
 ### JSON and reports
 

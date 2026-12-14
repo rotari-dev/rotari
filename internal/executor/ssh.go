@@ -93,7 +93,11 @@ func (ssh SSH) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 	}
 	remoteCommand := []string{"sh", "-s"}
 	cmd := exec.Command(SSHCommandPath, append(append(sshOptions, "--", host), remoteCommand...)...)
-	cmd.Stdin = strings.NewReader(sshWrapperScript(job.Command, jobEnvironment(job), job.WorkingDirectory, remoteToken, job.Timeout, job))
+	remoteEnvironment := MergeEnvironment(jobEnvironment(job), []string{
+		GPUsVariable + "=" + model.FormatGPUs(job.GPUs),
+		AssumedGPUsVariable + "=",
+	})
+	cmd.Stdin = strings.NewReader(sshWrapperScript(job.Command, remoteEnvironment, job.WorkingDirectory, remoteToken, job.Timeout, job))
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
@@ -108,8 +112,13 @@ func (ssh SSH) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 	if err == nil {
 		// The remote wrapper cannot write the local run directory, so the job
 		// is recorded as running on its target host once ssh has started, as
-		// the local wrapper records it once it starts.
-		err = state.WriteJSON(filepath.Join(jobDir, "status.json"), WrapperStatus{Phase: "running", Hosts: []string{host}, StartedAt: metadata.SubmittedAt})
+		// the local wrapper records it once it starts. The SSH wrapper does
+		// not detect GPUs, so only --assume-gpus gives a count.
+		running := WrapperStatus{Phase: "running", Hosts: []string{host}, StartedAt: metadata.SubmittedAt}
+		if job.GPUs != nil {
+			running.GPUs, running.GPUsSource = model.CloneGPUs(job.GPUs), GPUsFromAssumption
+		}
+		err = state.WriteJSON(filepath.Join(jobDir, "status.json"), running)
 	}
 	if err != nil {
 		_ = cmd.Process.Kill()
@@ -159,6 +168,7 @@ func (ssh SSH) Wait(runDir string, handle JobHandle) model.JobResult {
 	status := WrapperStatus{Phase: "finished", ExitCode: exitCode, FinishedAt: nowRFC3339(), Hosts: []string{metadata.Host}}
 	if running, ok := LoadWrapperStatus(ssh.Store, filepath.Join(jobDir, "status.json")); ok {
 		status.StartedAt = running.StartedAt
+		status.GPUs, status.GPUsSource = running.GPUs, running.GPUsSource
 	}
 	if err != nil {
 		status.Error = err.Error()

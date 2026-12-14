@@ -23,6 +23,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/sourcerev"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/usage"
 )
 
 // cmdRun starts a run, optionally building its snapshot from historical run
@@ -333,7 +334,7 @@ func runJobs(args []string, defaultSelection string) int {
 		Executor: *executor, ExecutorOptions: executorOptions, Settings: executorSettings(),
 		Selection: selection, JobIDs: jobIDs, Scope: scope, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: sourcePolicy, SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,
-		PartialArray: *partialArray, MatchBy: *matchBy,
+		PartialArray: *partialArray, MatchBy: *matchBy, LocalConcurrency: *localConcurrency,
 	}
 	if *guard.dryRun {
 		if trial != nil {
@@ -703,9 +704,10 @@ func (printer *runProgressPrinter) print(response serverinternal.Response) {
 }
 
 type previewJob struct {
-	JobID          string  `json:"job_id"`
-	JobName        *string `json:"job_name"`
-	DependsOnRerun *string `json:"depends_on_rerun"`
+	JobID          string                  `json:"job_id"`
+	JobName        *string                 `json:"job_name"`
+	DependsOnRerun *string                 `json:"depends_on_rerun"`
+	Estimate       *usage.DurationEstimate `json:"estimate"`
 }
 
 type runPreview struct {
@@ -723,9 +725,9 @@ type runPreview struct {
 	OmittedSourceJobs   []string     `json:"omitted_source_jobs"`
 	// UncommittedFiles are the files executed jobs run that the run's
 	// source record would not hold.
-	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files"`
-	// Smoke is the trial a smoke run would run first, in its own project.
-	Smoke *smokePreview `json:"smoke,omitempty"`
+	UncommittedFiles []projectrun.UncommittedFile    `json:"uncommitted_files"`
+	TotalEstimate    *projectrun.RunDurationEstimate `json:"total_estimate"`
+	Smoke            *smokePreview                   `json:"smoke,omitempty"`
 }
 
 // previewRun prints what a run of the project would execute, planned with
@@ -733,6 +735,7 @@ type runPreview struct {
 // when set, is an explicitly supplied replacement queue; saved-run snapshots
 // are prepared by the shared planner without changing queue.json.
 func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun.PlanRequest, ifRevision, runName, note string, jsonOutput bool) int {
+	request.IncludeEstimates = true
 	planned, revision, err := projectRunner().PreviewRun(paths, queue, request, ifRevision)
 	if err != nil {
 		printError(err)
@@ -744,6 +747,7 @@ func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun
 // previewSmokeRun prints what a smoke run of sourcePaths' project would try
 // in smokePaths' project, with the real run it tries.
 func previewSmokeRun(sourcePaths, smokePaths state.ProjectPaths, request projectrun.PlanRequest, ifRevision, runName, note string, trial smoke.Request, jsonOutput bool) int {
+	request.IncludeEstimates = true
 	planned, err := planSmokeTrial(sourcePaths, request, ifRevision, trial.Settings)
 	if err != nil {
 		printError(err)
@@ -767,11 +771,14 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 		SchemaVersion: machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
 		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
 		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
-		UncommittedFiles: projectrun.UncommittedCode(planned, cwd), Smoke: trial,
+		UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 	}
 	for _, job := range jobs {
 		if planned.Plan.Execute[job.ID] {
-			preview.Execute = append(preview.Execute, previewJob{job.ID, optionalString(job.Name), optionalString(planned.Plan.RerunDependencies[job.ID])})
+			preview.Execute = append(preview.Execute, previewJob{
+				JobID: job.ID, JobName: optionalString(job.Name), DependsOnRerun: optionalString(planned.Plan.RerunDependencies[job.ID]),
+				Estimate: planned.Estimates[job.ID],
+			})
 		}
 	}
 	if jsonOutput {
@@ -786,7 +793,21 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 		if job.DependsOnRerun != nil {
 			fmt.Printf(" depends_on_rerun=%s", *job.DependsOnRerun)
 		}
+		if job.Estimate == nil {
+			fmt.Print(" estimate=unavailable")
+		} else {
+			fmt.Printf(" estimate_median=%s estimate_range=%s..%s estimate_samples=%d estimate_match=%s",
+				formatUsageWall(job.Estimate.MedianSeconds, false),
+				formatUsageWall(job.Estimate.MinSeconds, false), formatUsageWall(job.Estimate.MaxSeconds, false),
+				job.Estimate.Samples, job.Estimate.MatchLevel)
+		}
 		fmt.Println()
+	}
+	if preview.TotalEstimate == nil {
+		fmt.Println("estimated run duration unavailable: one or more jobs have no successful history")
+	} else {
+		fmt.Printf("estimated run duration=%s method=%s concurrency=%d\n",
+			formatUsageWall(preview.TotalEstimate.Seconds, false), preview.TotalEstimate.Method, preview.TotalEstimate.Concurrency)
 	}
 	if note != "" {
 		fmt.Printf("  note: %s\n", note)

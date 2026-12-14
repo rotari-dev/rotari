@@ -710,6 +710,9 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 			if accounting.Status.StartedAt == "" {
 				accounting.Status.StartedAt = recorded.StartedAt
 			}
+			if accounting.Status.GPUs == nil {
+				accounting.Status.GPUs, accounting.Status.GPUsSource = recorded.GPUs, recorded.GPUsSource
+			}
 		}
 		_ = state.WriteJSON(statusPath, accounting.Status)
 		result := jobResultFromStatus(jobID, command, accounting.Status)

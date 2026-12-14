@@ -18,7 +18,7 @@ import (
 const controlProject = "pairs"
 
 // controlKeys are the five live jobs of a control run: a two-task array in
-// stage batch, a single job in stage single, and a two-member matrix grid in
+// stage batch with tag pair=hold, a single job in stage single, and a two-member matrix grid in
 // stage matrix. Every selector sample selects a distinguishing subset.
 var controlKeys = []string{"grid-SEED1", "grid-SEED2", "hold-1", "hold-2", "idle"}
 
@@ -38,7 +38,7 @@ func startControlRun(t *testing.T) controlRun {
 	if err := os.WriteFile(r.config, []byte("{}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r.ids["hold"] = support.AddedJobID(t, e.MustRotari("add", "--job-name", "hold", "--stage", "batch", "--array", "1-2", "--", "sleep", "300"))
+	r.ids["hold"] = support.AddedJobID(t, e.MustRotari("add", "--job-name", "hold", "--stage", "batch", "--tag", "pair=hold", "--array", "1-2", "--", "sleep", "300"))
 	e.MustRotari("add", "--job-name", "idle", "--stage", "single", "--", "sleep", "301")
 	e.MustRotari("add", "--job-name", "grid", "--stage", "matrix", "--matrix", "SEED=1,2", "--", "sleep", "302")
 	// The fixture's cleanup kills this client to cancel its run.
@@ -98,7 +98,7 @@ func (r controlRun) sample(t *testing.T, flag pairFlag) []string {
 		"stage": "single", "filter-stage": "single", "filter-not-stage": "batch",
 		"matrix": "grid", "filter-matrix": "grid", "filter-not-matrix": "grid",
 		"filter-state": "running", "filter-host": "*", "filter-label": ".*", "filter-command": "sleep",
-		"filter-started-after": "2000-01-01T00:00:00Z", "filter-started-before": "2099-01-01T00:00:00Z",
+		"filter-tag": "pair=hold", "filter-started-after": "2000-01-01T00:00:00Z", "filter-started-before": "2099-01-01T00:00:00Z",
 		"filter-longer-than": "1ns", "filter-shorter-than": "8760h",
 	}
 	value, ok := values[flag.Name]
@@ -141,6 +141,8 @@ func sampleKeys(name string) []string {
 		return []string{"grid-SEED1", "grid-SEED2"}
 	case "filter-not-matrix":
 		return []string{"hold-1", "hold-2", "idle"}
+	case "filter-tag":
+		return []string{"hold-1", "hold-2"}
 	}
 	return controlKeys
 }

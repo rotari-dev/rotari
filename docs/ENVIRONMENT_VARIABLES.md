@@ -85,6 +85,8 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_JOB_DIR` | no | yes | yes | Current job directory. |
 | `ROTARI_LABEL_FILE` | no | yes | yes | File the job may write one line to; rotari shows it as the attempt's label. |
 | `ROTARI_WATCHED_DIRS` | no | yes | yes | Directories, one per line, in which the job's wrapper lists the files the attempt changed (run --watch-dir); set only when the run watches some. |
+| `ROTARI_GPU_COUNT` | no | yes | yes | The GPU count detected by the wrapper or supplied by --assume-gpus; empty when unknown. |
+| `ROTARI_ASSUMED_GPU_COUNT` | no | yes | yes | Wrapper-only GPU count fallback supplied by --assume-gpus; the wrapper removes it before the job command starts. |
 | `ROTARI_CWD` | no | yes | yes | Working directory from which the run started. |
 | `ROTARI_ARRAY_TASK_ID` | no | no | yes | Current array task number. |
 | `ROTARI_ARRAY_FIRST` | no | no | yes | First array task number. |
@@ -151,6 +153,9 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_JOBS_SINCE` | yes | no | no | Default for rotari jobs --since. |
 | `ROTARI_JOBS_JSON` | yes | no | no | Default for rotari jobs --json. |
 | `ROTARI_JOBS_WIDE` | yes | no | no | Default for rotari jobs --wide. |
+| `ROTARI_USAGE_BY` | yes | no | no | Default for rotari usage --by. |
+| `ROTARI_USAGE_SINCE` | yes | no | no | Default for rotari usage --since. |
+| `ROTARI_USAGE_JSON` | yes | no | no | Default for rotari usage --json. |
 | `ROTARI_WAIT_UNTIL_FAILURE` | yes | no | no | Default for rotari wait --until-failure. |
 | `ROTARI_WAIT_JSON` | yes | no | no | Default for rotari wait --json. |
 | `ROTARI_WAIT_ALL` | yes | no | no | Default for rotari wait --all. |

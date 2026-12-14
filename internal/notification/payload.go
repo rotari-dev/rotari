@@ -113,6 +113,10 @@ func eventFields(event Event, name string, successes, failures int, webURL, base
 		return add(job.Name, job.Name != "")
 	case "stage":
 		return add(job.Stage, job.Stage != "")
+	case "tags":
+		// Sorted KEY=VALUE entries, so each channel lists them as it lists
+		// hosts.
+		return add(model.FormatTags(job.Tags), len(job.Tags) > 0)
 	case "array_task_id":
 		if job.ArrayTaskID == nil {
 			return nil

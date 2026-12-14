@@ -14,7 +14,11 @@ type AttemptFacts struct {
 	Number int
 	// Hosts are the hosts the attempt's wrapper recorded, empty until it
 	// started.
-	Hosts       []string
+	Hosts []string
+	// GPUs is the GPU count the attempt's wrapper recorded, nil when
+	// unknown, and GPUsSource where the count came from (executor.GPUsFrom*).
+	GPUs        *int
+	GPUsSource  string
 	SubmittedAt string
 	StartedAt   string
 	FinishedAt  string
@@ -48,6 +52,7 @@ func ListAttempts(store state.Store, runDir string, job model.JobSpec) []Attempt
 		fact.Label, fact.LabelErr = ReadLabel(jobDir)
 		if outcome.HasWrapper {
 			fact.Hosts = outcome.Wrapper.Hosts
+			fact.GPUs, fact.GPUsSource = outcome.Wrapper.GPUs, outcome.Wrapper.GPUsSource
 			fact.StartedAt = outcome.Wrapper.StartedAt
 			if fact.FinishedAt == "" && outcome.Finished() {
 				fact.FinishedAt = outcome.Wrapper.FinishedAt

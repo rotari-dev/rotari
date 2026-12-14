@@ -435,6 +435,25 @@
   `followThenRun` in [`cmd/rotari/run_command.go`](../cmd/rotari/run_command.go);
   covered by `TestSmokeRunChecksWrittenFilesBeforeTheRealRun` and
   `TestMCPSmokeRunTriesJobsThenStartsTheRealRun`.
+- **RUN-31** A run or retry preview (`--dry-run`, text or `--json`, and MCP
+  `rotari_preview_run`) estimates each executed job from successful, finished
+  attempts in the selected basedir's projects. It uses the first non-empty
+  match tier: identical fingerprint; the same script with at least one
+  shared environment or matrix value and no differing shared values; then
+  the same script. Each attempt is one sample. The estimate reports median,
+  minimum, maximum, sample count, and match level; no history is `null`, not
+  zero. The run estimate is present only when every executed job has one:
+  the longest median when `--local-concurrency` can run every job at once,
+  otherwise the greater of the longest median and the sum of medians divided
+  by concurrency. Its method and concurrency are reported. This is a
+  scheduling heuristic: it does not simulate dependencies or scheduler
+  queues. Estimates do not affect selection, the preview revision, or the
+  run's outcome. Implemented by
+  [`internal/usage.EstimateJobs`](../internal/usage/estimate.go) through
+  [`projectrun.Runner.PreviewRun`](../internal/projectrun/plan.go); covered
+  with script-group estimates by
+  `TestRunPreviewAndUsageReportHistoricalDurationEstimates` in
+  [`conformance/03-interfaces/duration_estimate_test.go`](../conformance/03-interfaces/duration_estimate_test.go).
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a

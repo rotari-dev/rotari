@@ -25,10 +25,10 @@ var pairInventory = map[string]struct {
 	"check":         {6, "bc250836712a03be"},
 	"info":          {5, "0c5bb2ced81140c9"},
 	"reset":         {6, "0f2241eed8e6f8d4"},
-	"cancel":        {21, "de8044b00b7e5319"},
-	"suspend":       {20, "a94d367e47bd6f3a"},
-	"resume":        {20, "a94d367e47bd6f3a"},
-	"resubmit":      {22, "7d660a90594676c7"},
+	"cancel":        {22, "b5eba95c5b8e5642"},
+	"suspend":       {21, "53b50e2024a24f95"},
+	"resume":        {21, "53b50e2024a24f95"},
+	"resubmit":      {23, "c0e7fcbd8533543f"},
 	"delete":        {8, "a85d5ef2735f5ffd"},
 	"basedirs":      {1, "9c7ab83027410026"},
 	"projects":      {2, "264d74c73d80792f"},
@@ -36,21 +36,22 @@ var pairInventory = map[string]struct {
 	"unlock":        {7, "d81c735b2003da67"},
 	"note":          {3, "c5333bbec5b4f9bc"},
 	"stickies":      {8, "73146d7f9c0a5863"},
-	"change":        {49, "32a25acacb66621f"},
+	"change":        {54, "03562fea65b4bd9b"},
 	"export":        {7, "36180bb4d09c2f4f"},
 	"import":        {7, "32eb87a68c1692c7"},
-	"remove":        {17, "83215b4518cebafa"},
-	"show":          {45, "72a1e6f3893796ed"},
+	"remove":        {18, "a25913721d730dcf"},
+	"show":          {46, "5c7233b19b4806cd"},
 	"lineage":       {4, "03f8539f8880af76"},
 	"status":        {4, "03f8539f8880af76"},
 	"jobs":          {24, "11236a65e2e34346"},
 	"runs":          {18, "3640b9f30d85b81d"},
 	"notifications": {7, "4d1579944fb2c3dd"},
+	"usage":         {9, "c387504e96bab67f"},
 	"wait":          {11, "11f567588a987695"},
-	"add":           {33, "a085d7d3eab9a876"},
-	"copy":          {37, "71e945d6ca547d54"},
-	"run":           {77, "b38d0861bf96c4eb"},
-	"retry":         {77, "b38d0861bf96c4eb"},
+	"add":           {35, "48f392606ef24f57"},
+	"copy":          {38, "e031d6e4d237c975"},
+	"run":           {78, "57beb31282a8fc0f"},
+	"retry":         {78, "57beb31282a8fc0f"},
 	"server":        {3, "1bc5f18bd9dd276d"},
 	"web":           {23, "9203714407001852"},
 	"tableview":     {4, "b9b47c755d34b032"},
@@ -140,6 +141,9 @@ func pairReadBase(command string, f pairFixture, explicitBasedir bool) []string 
 			return []string{command}
 		}
 		return []string{command, "--basedir", f.e.Base}
+	}
+	if command == "usage" {
+		return []string{command, "--by", "script"}
 	}
 	if command == "lineage" {
 		return []string{command, f.run}

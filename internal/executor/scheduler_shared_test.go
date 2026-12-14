@@ -865,14 +865,16 @@ func TestWaitForSchedulerResultUsesCancelMarkerWhenSchedulerForgetsJob(t *testin
 // from accounting after its wrapper recorded the start, as when a hung node
 // is killed before the wrapper can finish or when the wrapper recorded a
 // cancel: the persisted status and the result keep the hosts and start the
-// wrapper recorded, so host and start filters still find the attempt.
+// wrapper recorded, so host and start filters still find the attempt, and
+// the GPU count it found, so the attempt's GPU time stays known.
 func TestWaitForSchedulerResultKeepsTheWrapperStartOverAccounting(t *testing.T) {
 	for _, phase := range []string{"running", "cancelled"} {
 		t.Run(phase, func(t *testing.T) {
 			store := testStore()
 			jobDir := t.TempDir()
 			statusPath := filepath.Join(jobDir, "status.json")
-			if err := store.WriteJSON(statusPath, WrapperStatus{Phase: phase, Hosts: []string{"gpu12"}, StartedAt: "2026-12-09T01:02:03Z"}); err != nil {
+			gpus := 2
+			if err := store.WriteJSON(statusPath, WrapperStatus{Phase: phase, Hosts: []string{"gpu12"}, StartedAt: "2026-12-09T01:02:03Z", GPUs: &gpus, GPUsSource: GPUsFromSlurm}); err != nil {
 				t.Fatal(err)
 			}
 			result := waitForSchedulerResult(store, jobDir, "job-1", []string{"train"}, schedulerPollingPolicy{
@@ -886,7 +888,7 @@ func TestWaitForSchedulerResultKeepsTheWrapperStartOverAccounting(t *testing.T) 
 				t.Fatalf("result = %+v, want the accounting result on gpu12", result)
 			}
 			status, ok := LoadWrapperStatus(store, statusPath)
-			want := WrapperStatus{Phase: "finished", ExitCode: 143, Error: "CANCELLED", Hosts: []string{"gpu12"}, StartedAt: "2026-12-09T01:02:03Z", FinishedAt: "2026-12-09T02:00:00Z"}
+			want := WrapperStatus{Phase: "finished", ExitCode: 143, Error: "CANCELLED", Hosts: []string{"gpu12"}, StartedAt: "2026-12-09T01:02:03Z", FinishedAt: "2026-12-09T02:00:00Z", GPUs: &gpus, GPUsSource: GPUsFromSlurm}
 			if !ok || !reflect.DeepEqual(status, want) {
 				t.Fatalf("persisted status = %#v, ok=%v, want %#v", status, ok, want)
 			}

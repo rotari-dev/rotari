@@ -17,6 +17,11 @@ type WrapperStatus struct {
 	Hosts      []string `json:"hosts,omitempty"`
 	StartedAt  string   `json:"started_at,omitempty"`
 	FinishedAt string   `json:"finished_at,omitempty"`
+	// GPUs is the attempt's GPU count as the wrapper found it, and
+	// GPUsSource where from (GPU detection or assumption); nil when
+	// unknown.
+	GPUs       *int   `json:"gpus,omitempty"`
+	GPUsSource string `json:"gpus_source,omitempty"`
 }
 
 func LoadWrapperStatus(store state.Store, path string) (WrapperStatus, bool) {

@@ -28,7 +28,7 @@ var fieldOrder = []string{
 	"diagnosis_name", "command", "started_at", "finished_at", "duration",
 	"run_name", "run_status", "success_count", "failure_count", "total_count",
 	"diagnosis_suggestion", "diagnosis_evidence", "diagnosis_status",
-	"diagnosis_rules", "diagnosis_outdated", "stage", "array_task_id",
+	"diagnosis_rules", "diagnosis_outdated", "stage", "tags", "array_task_id",
 	"executor", "hosts", "working_directory",
 	"run_id", "job_id", "attempt_id", "link",
 }
