@@ -3,6 +3,15 @@
 Created: 2026-12-15 (before implementation)
 Status: Planned, not implemented. Step 0 (cluster probe) has not run.
 
+**Recommendation:** start one user-owned listener outside Slurm on a host
+where the site permits long-running submission and monitoring. Use a 0600
+Unix socket, not an unauthenticated TCP port. Short jobs connect directly
+on that host or via a stdio bridge over SSH from other hosts. Only the
+listener side starts runs. The listener is shared; the supervisor
+(`rotari __server`, the coordinator) is still one process per run.
+See [tool inputs](#d7-tool-inputs) and [results](#d8-output) for the wire
+contract.
+
 This plan covers request 2 of the experiment agent's 2026-12-14 feedback: a
 coordinator that lives outside the Slurm allocation. It also covers the
 user's 2026-12-15 specification for a resident `rotari mcp` that accepts
@@ -39,18 +48,18 @@ check on it.
      with mode 600. Localhost Streamable HTTP would also be acceptable.
    - Several clients may connect one after another or at the same time. A
      typical client connects, makes a few calls, and disconnects.
-   - A coordinator and `__server` started through the resident server live
-     under it, outside Slurm. The agent's Slurm job only connects, sends
+   - The coordinator (`__server`) starts on the listener side, outside
+     Slurm. The agent's Slurm job only connects, sends
      `add`/`run`, and ends.
    - **Acceptance test.** A short `lustre-test` job does `tools/list` →
      `add` → `run` (async) and ends. Hours later the run is still
      progressing, and another short job checks it with `status`/`show`.
 2. **Tool shapes, for ease of use by agents.**
-   - `add`: command, env (`KEY=VALUE` array), executor options, job name,
-     tags, `require_written`/`expect_written`, `depends_on`, stage. It
+   - `add`: `command`, `env` (`KEY=VALUE` array), `executor_options`, `job_name`,
+     `tags`, `require_written`/`expect_written`, `depends_on`, `stage`. It
      returns the same warnings as CLI `add`, for example for a forgotten
      `--env`.
-   - `run`: project, run name, note, and concurrency (slurm/batch). It
+   - `run`: `project`, `run_name`, `note`, `slurm_concurrency`, `batch_concurrency`. It
      returns the `run_id` at once (async).
    - `status`, `show` (run, job, attempt), `cancel`, `retry`, `unlock`,
      `usage`.
@@ -118,37 +127,17 @@ check on it.
    A CLI run records `started_by` as `cli` (`run_command.go:421`); MCP
    records `mcp` (`model.StartedByMCP`).
 
-### Cluster facts (probed read-only on ks001, 2026-12-15)
+### Deployment assumptions to verify in step 0
 
-7. **ks001 is a `lustre-test` node.**
-   - `sinfo -p lustre-test` lists `ks[000-001]`, and ks001 is also in `test`.
-   - The user works on ks001, where `rotari web` and a coordinator
-     (`rotari __server ... --project-name se-gen-zoo`, started 05:04) already
-     run outside Slurm.
-   - So a `lustre-test` job may land on ks001 or on ks000.
-   - Slurm uses `ProctrackType=proctrack/cgroup`. This login session is in
-     `user.slice/.../session-24262.scope`, not in a job cgroup.
-8. **Home directory and sockets.**
-   - Home is NFS (`clover:/vol/vol1/home/home2/kamo`).
-   - Binding a Unix socket there with umask 0177 worked, gave mode `0o600`,
-     and accepted a connection from ks001 (`hello from ks001`).
-   - A 120-character file name failed with `OSError AF_UNIX path too long`.
-   - `~/.local/state/rotari` has mode `drwxr-xr-x`. The default master
-     directory is `~/.local/state/rotari/master` (`internal/state/config.go:89`).
-9. **Unix sockets are host-local.** Connecting to the same NFS socket from
-   ks000 failed with `ConnectionRefusedError: [Errno 111] Connection refused`.
-10. **SSH between nodes works without an agent.** From ks001,
-    `ssh -o BatchMode=yes` reached ks000 and ks001.
-    `env -u SSH_AUTH_SOCK ssh -o BatchMode=yes -o IdentityAgent=none ks000
-    hostname` also worked.
-    *Not yet verified from inside a Slurm job.*
-11. **systemd user services are available.**
-    - `loginctl show-user`: `Linger=yes`; `KillUserProcesses` is not set in
-      `logind.conf`.
-    - `systemctl --user is-system-running`: `running`, and it already hosts
-      a user service (`claude-only-plugins-ks001...service`).
-    - So `systemd-run --user` can keep a process alive across logouts.
-      *Survival across a full logout is not yet verified.*
+- Unix sockets are host-local. A shared home makes the pathname visible
+  across nodes, not the listening kernel socket. Use ks001 as the example
+  listener host and ks000 as the other `lustre-test` node.
+- An interactive login is not proof of connectivity from an allocation.
+  Check both same-host access and permitted non-interactive SSH **from a
+  short job to the listener host**. Only endpoint discovery requires the
+  bridge to read shared state; explicit endpoints do not.
+- Verify user-service support, logout survival and actual cgroup membership
+  on the chosen host. `setsid` only changes the session, not the cgroup.
 
 ## Scope
 
@@ -163,8 +152,8 @@ check on it.
 
 ## Non-goals
 
-- No authentication system, multi-user service, TLS, or TCP listener in this
-  plan; see D2 for when TCP with a token would be added.
+- No application authentication, multi-user service, TLS or TCP listener.
+  A network endpoint would require a separate decision.
 - No change to stdio `rotari mcp` defaults or to the `agent` profile's
   tools; MCP-1 to MCP-7 stay as they are.
 - A supervisor is still never reused. Each run gets its own, started by the
@@ -198,8 +187,9 @@ check on it.
   - **"No paths in, none out" and redaction.** The `cli` tools take `cwd`
     and paths as the CLI does, and return the CLI's output unredacted. The
     client is the same user that the CLI would print to.
-  - **"Structured output."** The default is the CLI's text, bounded in
-    length (D8); `format=json` returns the CLI's JSON.
+  - **"Structured output."** The default is bounded text. Every tool also
+    offers `format=json`, using native results where available and a typed
+    cancellation receipt otherwise (D8).
   - **Unchanged:** principle 4 ("one rule, one owner; do not copy the
     handler") is kept. D6 runs the CLI itself rather than copying its
     handlers.
@@ -224,26 +214,28 @@ Each decision lists its options and the recommended one.
 - File permissions are the authentication, as the user asked.
 - The framing equals stdio, so the `--connect` bridge (D2) is a byte relay,
   and any MCP client that starts a stdio command can use it.
-- B is deferred to step 0's outcome (D2); C adds HTTP without benefit.
+- B requires additional authentication; C adds HTTP without a need for it.
 
 Details:
 
 - **Socket path.**
   - Form: `--listen unix:PATH`; a plain `--listen` uses the default path
     from D3.
-  - The parent directory is created with mode 0700; startup is refused if
-    it is accessible by group or others, or owned by another user.
-  - The socket is created with umask 0177, giving mode 0600.
-  - A path longer than the platform limit (108 bytes on Linux) fails with an
-    explicit error naming the limit. There is no silent fallback.
+  - Create the private default directory with mode 0700. For an explicit
+    path require a user-owned parent not writable by group or others; do
+    not silently change an existing directory's permissions.
+  - Bind with a restrictive umask before starting concurrent work. Set and
+    verify mode 0600 before accepting any connection or publishing the
+    endpoint. Reject an overlong path explicitly; never fall back to TCP.
 - **Peer check.**
   - Each connection's peer uid is checked: `SO_PEERCRED` on Linux,
     `getpeereid` on macOS.
   - A connection from another uid is closed and logged. This defends
     against a mistaken directory mode.
 - **Sessions.**
-  - One goroutine per connection runs `server.Connect`, and the session
-    ends on EOF.
+  - One goroutine per connection runs `server.Connect` and waits for that
+    session. Each client initializes independently. EOF, malformed input
+    or cancellation ends only that session, not the listener or other calls.
   - The number of concurrent sessions is capped, for example at 64. A
     client over the cap receives an explicit error, not a hang.
 - **Shutdown** (SIGTERM or SIGINT):
@@ -252,17 +244,16 @@ Details:
   3. close sessions;
   4. remove the socket and endpoint record (D3).
 
-  Runs are unaffected because their supervisors are separate sessions
-  (Finding 2).
+  Stopping just the listener is distinct from killing its service cgroup
+  (D4). Neither a client EOF nor a listener shutdown sends a run cancellation.
 - **Log.** Each call is logged as one line to stderr (the journal under
-  systemd). The line records the time, session, client name, tool, argv with
-  `--env` values masked, exit code, and duration. This answers "who started
-  this run".
+  systemd). Record time, session, client name, tool, run ID when known,
+  exit code and duration, not command arguments, environment or output.
 
 ### D2. Reaching the server from another host
 
-Finding 9 rules out a shared socket file across hosts, and `lustre-test`
-jobs also land on ks000.
+The job and the listener can be on different hosts even when their home
+directory is shared.
 
 - **A. A stdio bridge, `rotari mcp --connect`.**
   - It reads the endpoint record (D3).
@@ -274,11 +265,10 @@ jobs also land on ks000.
   directory.
 - **C. Same host only.** Pin jobs with `sbatch -w ks001`.
 
-**Recommendation: A, with C as the fallback that needs no code, and B only
-if step 0 shows SSH is blocked from inside a job.**
+**Recommendation: A, with C as the same-host fallback if SSH is not
+available.** B is outside this plan; do not fall back to TCP automatically.
 
-- SSH between nodes already works without an agent (Finding 10).
-- A adds no new authentication surface.
+- A uses the site's existing SSH access and needs no MCP credentials.
 - MCP clients configure stdio commands natively:
   `{"command": "rotari", "args": ["mcp", "--connect"]}`.
 
@@ -290,8 +280,9 @@ Bridge details:
 - The bridge exits when either side closes.
 - `--connect unix:PATH` and `--connect ssh:HOST:PATH` override the
   record.
-- SSH uses the user's `~/.ssh/config`. Rotari adds no SSH options of its own
-  unless step 0 shows that some are needed.
+- Use SSH in batch mode without a tty, retaining the site's host checks.
+  Relay only the MCP stream, not the client's environment. Neither a failed
+  connection nor a dropped session may start a local listener or replay a write.
 
 ### D3. Endpoint record, one listener, stale sockets
 
@@ -310,16 +301,16 @@ Bridge details:
   - tool profile.
 
   On exit, the record is removed only if it still names this process.
-- **One listener per master directory.** Clients need one place to go.
-  - Same-host exclusion uses `internal/lease` on
-    `MASTERDIR/mcp/HOST.lease`; flock is reliable within a host.
-  - If the record names another host, startup is refused with that host and
-    PID and how to stop it, unless `--replace` is given. Liveness on another
-    host cannot be checked locally.
-- **Stale socket.** A socket path that exists while the same-host lease is
-  free belongs to a dead server. It is removed and bound again. If the
-  lease is held, startup is refused with `already listening (pid N)`. A
-  socket named for another host is never removed.
+- **One listener per master directory.** Use `internal/lease` on a common
+  `MASTERDIR/mcp/listener.lease` before inspecting or publishing the record.
+  Check cross-host exclusion on the target filesystem in step 0. Refuse a
+  held lease or a record naming a different host; report the host and how
+  to check the listener. Do not infer remote liveness from a local PID.
+- **Stale socket.** A free lease alone does not identify the path. Only
+  replace an owned socket matching this host's prior endpoint record after
+  confirming the listener is gone. Refuse symlinks, regular files, live,
+  foreign or unrecognized endpoints. On shutdown remove only this instance's
+  socket and record, never a replacement.
 
 **Recommendation:** as above. The user's example path
 (`~/.local/state/rotari/mcp.sock`) also works through `--listen unix:PATH`,
@@ -342,8 +333,11 @@ but the default should carry the host name.
 
   Manage it with `systemctl --user status|restart|stop rotari-mcp` and
   `journalctl --user -u rotari-mcp`.
-- ks001 already runs a user service this way, with `Linger=yes` (Finding
-  11).
+- Check the site's policy and logout behavior first. A user service normally
+  manages the entire cgroup: stopping or restarting it can kill active
+  supervisors even though they detached from the terminal. Drain runs before
+  a service restart. The required lifetime is independence from **client**
+  allocations, not recovery after the host or service cgroup is terminated.
 - B would add another detach implementation (`web_detach.go`) for no gain
   where systemd user services exist. Revisit it if a host lacks them.
 
@@ -366,9 +360,9 @@ allocation and its end.
 
 - stdio clients and MCP-1 to MCP-7 are unchanged.
 - Socket clients get a short list of 8 tools, not 27. The existing
-  `rotari_cancel`/`rotari_unlock` (which need a preview revision) and the
-  CLI-shaped `cancel`/`unlock` differ in meaning, and a merged list would
-  invite the wrong one.
+  `rotari_cancel` targets a running run by ID after a selection preview;
+  `rotari_unlock` requires a preview revision. Keep them distinct from
+  the direct `cancel`/`unlock` tools.
 - `--tools cli` over stdio also works, for tests and for agents on the same
   host.
 
@@ -389,35 +383,31 @@ behaves like the same `rotari` command run in `cwd`, and point to
 
 **Recommendation: A.**
 
-- **Exact parity.** Validation, defaults, warnings, exit codes, text, and
-  JSON match the CLI exactly. This includes:
+- **Shared behavior.** Keep validation, defaults, warnings, state changes
+  and exit codes in the CLI. MCP maps inputs and presents bounded results
+  (D7–D8). This includes:
   - the env-drift warning (`internal/queueops/env_drift.go`);
   - output-collision warnings;
   - the new-project warning;
   - the scheduler warning;
   - RUN-23's "no job selected" exit 1.
-- **B is far more work.** It would need about 4,500 lines of `cmd/rotari`
-  handlers (Finding 6) extracted, or copied, which principle 4 forbids.
+- **B requires more extraction.** Some presentation and warning logic still
+  lives in the CLI handlers (Finding 6). Do not copy it into MCP.
 - **Isolation.** A crash or leak in one call cannot take down the resident
   server.
-- **Survival.** `run --async` already detaches its supervisor (Finding 2),
-  so the run outlives the subprocess and the resident server.
-- **Cost.** One process per call, tens of milliseconds, is negligible for
-  this use.
+- **Survival.** `run --async` already detaches its supervisor (Finding 2).
+  The listener launches the CLI locally, which starts `__server` in the
+  listener's environment and cgroup. The CLI exits at acceptance, so the
+  supervisor need not remain a direct child of the listener. The agent's
+  Slurm job owns only the client and optional bridge.
 
 Details:
 
 - **Injection.** `cmd/rotari` passes `mcp.Options.RunCLI func(ctx,
   Invocation) (Result, error)`. `internal/mcp` still does not import
   `cmd/rotari`, and tests can fake the function.
-- **Binary.** The executable path recorded at startup is used.
-  - After `go install` replaces the file, calls use the new binary while the
-    server keeps running the old one. Restart the server after an upgrade (a
-    restart does not affect runs).
-  - An install that overwrites the file in place, rather than renaming a new
-    file over it, can crash the running server. That may be what crashed two
-    coordinators on 2026-12-15 (unconfirmed). Restarting under systemd
-    recovers.
+- **Binary.** Use the executable path recorded at startup. Keep listener
+  and CLI versions aligned; drain runs before upgrading the service (D4).
 - **`cwd` (required, absolute).**
   - It is the subprocess directory, so config discovery, project
     resolution, relative paths, and the default job working directory behave
@@ -444,83 +434,156 @@ Details:
   - The actor is the tool's `actor` argument, or the client name from MCP
     `initialize`.
   - Spoofing the variable only changes a label.
-- **Always added:**
-  - `--async` for `run`/`retry`, so a call never waits for a run;
+- **Adapter-supplied flags:**
+  - `--json` for `add` to obtain added IDs and the revision in both formats;
+  - `--async --json` for actual `run`/`retry` starts, even for text clients,
+    to get the accepted `run_id` without parsing prose. A `dry_run` uses
+    `--dry-run --json` **without** `--async` and does not start a run;
   - `--yes` for `cancel`, because the tool call is the confirmation (marked
     `destructiveHint`);
   - `--no-pager` for `show`.
 - **Never offered:** `show --follow`/`--stream`, and `--config` (config
   comes from `cwd`).
-- **Deadline.** The default is 120 s per call; a run that exceeds it gets
-  SIGTERM and a reported error.
+- **Deadline.** The default is 120 s for the CLI call, never a limit on the
+  accepted run. A timeout stops the CLI subprocess, not the supervisor.
   - Read-only tools are cancelled when their client disconnects.
-  - Changing tools (`add`, `run`, `retry`, `cancel`, `unlock`) run to
-    completion within the deadline, so a disconnect never leaves a
-    half-started operation. The client can see the result with
-    `status`/`show`.
+  - Changing tools (`add`, `run`, `retry`, `cancel`, `unlock`) use a
+    listener-owned context, not the connection lifetime. If the reply is
+    lost or a write times out, its outcome may be unknown. Inspect `status`
+    or `show` before retrying; do not automatically repeat an operation.
 - **Process group.** Each subprocess runs in its own process group, so a
   Ctrl-C to a foreground server does not interrupt a write.
 
 ### D7. Tool inputs
 
-Property names are the CLI flag names with `-` replaced by `_`, so the CLI
-reference documents them. Each tool takes `cwd` (required), plus
-`project_name` and `basedir`.
+**Recommendation:** define the public MCP schema explicitly, independently
+of CLI flag spelling. All eight tools accept `cwd` (required absolute
+directory), `project` (string), `basedir` (string), `format` (`text` by
+default or `json`) and `max_lines` (text only). The table repeats `project`
+and `format` where useful. `[]` means an array of strings, not part of the
+property name. Reject unknown properties and unsupported combinations.
 
-| Tool | Inputs (flags unless noted) | Always added |
+| Tool | Public inputs in addition to the common fields | Behavior |
 | --- | --- | --- |
-| `add` | `command` (required, argv words after `--`), `env`, `executor`, `executor_option`, `job_name`, `tag`, `require_written`, `expect_written`, `depends_on`, `depends_on_finished`, `stage`, `working_directory`, `timeout`, `retry`, `array`, `dry_run`, `format` | |
-| `run` | `run_name`, `note`, `actor`, `local_concurrency`, `batch_concurrency`, `slurm_concurrency`, `executor`, `executor_option`, `slurm_options`, `stage`, `job_id`, `job_name`, `dry_run`, `format` | `--async` |
-| `retry` | `run_id`, `job_id`, `failed`, `unfinished`, `run_name`, `note`, `actor`, concurrency as `run`, `dry_run`, `format` | `--async` |
-| `status` | `run_id`, `format` | |
-| `show` | `selector` (positional: project, run, job, or attempt), `run_id`, `job_id`, `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report`, `max_lines`, `format` | `--no-pager` |
-| `cancel` | `run_id`, `job_id`, `job_name`, `stage` | `--yes` |
-| `unlock` | `run_id`, `assume_stopped`, `dry_run`, `format` | |
-| `usage` | `run_id`, `by`, `since`, `estimate`, `attempts`, `success`, `format` | |
+| `add` | `project`, `command` (required nonempty argv array), `env` [], `executor`, `executor_options` [], `job_name`, `tags` [], `require_written` [], `expect_written` [], `depends_on` [], `depends_on_finished` [], `stage`, `working_directory`, `timeout`, `retry`, `array`, `dry_run`, `if_revision` | Append to the queue, not import/replace. Return added IDs, revision and CLI warnings. |
+| `run` | `project`, `run_name`, `note`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `actor`, `executor`, `executor_options` [], `slurm_options` [], `stage`, `job_id` [], `job_name`, `dry_run`, `if_revision` | Start asynchronously and return `run_id` at acceptance. |
+| `retry` | `project`, `run_id`, `job_id` [], `failed`, `unfinished`, `run_name`, `note`, `actor`, concurrency as `run`, `dry_run`, `if_revision` | Use CLI retry selection; return the **new** `run_id` at acceptance. |
+| `status` | `project`, `run_id` | List run states; optionally select one exact run. |
+| `show` | `selector` (positional project, run, job or attempt ID), `run_id`, `job_id`, `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report` | `--no-pager`; use `selector` for an exact attempt, including an older attempt. |
+| `cancel` | `run_id` (required), `job_id` [], `job_name` [], `stage`, `format` (`text` or `json`) | Request cancellation once, without waiting; no job selection means the whole named run. |
+| `unlock` | `run_id`, `assume_stopped`, `dry_run` | Keep the CLI's live-owner and execution checks. Never infer `assume_stopped`. |
+| `usage` | `project`, `run_id`, `by` [], `since`, `estimate`, `attempts`, `success` | `run_id` requires `project`. |
 
-**Recommendation:** a curated allow-list per tool, in one table in
-`internal/mcp`. A test checks that every listed flag exists in
-`cmd/rotari/cli_spec.go` for that command, and the tool descriptions are
-taken from the spec. A flag missing from the list is added with one line.
+Keep one per-tool mapping in `internal/mcp`. Never derive the public
+schema by mechanically converting the CLI flag inventory:
 
-The alternative is to generate every flag from `cli_spec`, giving full
-parity automatically. That was rejected for now: `run` alone has 79 flags,
-and each schema is sent with every session's `tools/list`. The user also
-asked for a short, easy tool list.
+| MCP property | CLI mapping |
+| --- | --- |
+| `project` | `--project-name NAME` for every tool |
+| `executor_options` | Repeat `--executor-option` once per option, in order, on `add` and `run`. Preserve each string for the CLI's option parser. |
+| `tags`, `env` | Arrays of `KEY=VALUE` strings; repeat `--tag` and `--env` respectively, without splitting values at further `=` signs. |
+| `require_written`, `expect_written`, `depends_on`, `depends_on_finished` | Repeat the corresponding `--require-written`, `--expect-written`, `--depends-on`, `--depends-on-finished` flags. |
+| `command` | Append `--` and the argv elements unchanged. Never join them into a shell command. |
+| `run_name`, `note`, `slurm_concurrency`, `batch_concurrency` | `--run-name`, `--note`, `--slurm-concurrency`, `--batch-concurrency`. Pass the two integer limits independently and let the CLI validate them. |
+| `status.run_id` | Filter `status --json`'s `runs` by exact ID before bounding either presentation; error on no match. Do not invent a `status --run-id` flag. |
+| `cancel.run_id`, `cancel.job_id` | Pass positional `RUN_ID [JOB_ID ...]` after flags, not `--run-id`. Name or stage filters instead use `--job-name` or `--stage` with the positional run ID and no job IDs. Reject empty selections supplied explicitly rather than widening them to the whole run. |
+| `cwd`, `format`, `max_lines` | Adapter controls (D6, D8), not literal CLI flags. |
+
+For remaining allow-listed fields use the corresponding hyphenated flag,
+repeated for arrays. Check the mapped flags against `cmd/rotari/cli_spec.go`.
+For two clients sharing a project, the CLI serializes queue mutations but
+`add` followed by `run` is **not** an atomic pair. Use distinct projects for
+independent queues, or preview `run` and pass its `if_revision` to reject a
+concurrent change.
+
+Example MCP `tools/call` parameters for a short-lived client, after
+`initialize` and `tools/list`:
+
+```json
+{
+  "name": "add",
+  "arguments": {
+    "cwd": "/work/lab",
+    "project": "sweep",
+    "command": ["python", "train.py"],
+    "executor": "slurm",
+    "executor_options": ["--partition=lustre-test", "--time=00:10:00"],
+    "job_name": "train",
+    "env": ["STEPS=100"],
+    "tags": ["experiment=E204"],
+    "stage": "fit",
+    "require_written": ["out/summary.csv"],
+    "expect_written": ["out/log.txt"]
+  }
+}
+```
+
+```json
+{
+  "name": "run",
+  "arguments": {
+    "cwd": "/work/lab",
+    "project": "sweep",
+    "run_name": "trial-204",
+    "note": "Check required output",
+    "slurm_concurrency": 2,
+    "batch_concurrency": 4,
+    "format": "json"
+  }
+}
+```
+
+Save the returned `run_id`, then disconnect. A later session uses the same
+`cwd` and `project` with `status` or `show` and that ID.
 
 ### D8. Output
 
-- **Text (default).**
-  - The tool returns the CLI's stdout, up to `max_lines` lines (default 40,
-    at most 400).
-  - When more lines exist, it then returns `… N more lines (M in total).
-    Narrow with: …` with that tool's narrowing inputs. For example:
-    - `show`: `job_id`, `failed`, `stage`, `tail`;
-    - `status`: `run_id`;
-    - `usage`: `by`, `since`, `run_id`.
-- **Errors and warnings.**
-  - stderr is returned separately and bounded the same way (20 lines),
-    because it carries warnings and errors.
-  - Every result has `exit_code` and the command it ran, with `--env`
-    values masked, so the agent can reproduce the call in a shell.
-  - A non-zero exit returns a tool result with `isError: true`, not a
-    protocol error, so the agent reads the CLI's message.
-- **JSON (`format=json`).**
-  - Passes `--json`. Within the limit (64 KiB), the parsed JSON is
-    `structuredContent`.
-  - Over the limit, the tool never returns partial JSON. It returns the size,
-    the number of top-level items when the JSON is an array or has one, and
-    the narrowing inputs.
-  - Tools whose command has no `--json` (`cancel`) do not offer `format`.
+**Recommendation:** support `format=text` (default) and `format=json` on
+**all eight tools**, including `cancel`. Rendering never repeats a command.
 
-**Recommendation:** as above. Truncating text and refusing partial JSON
-follow principle 7 ("output states its scope, counts, and truncation") and
-the user's "stop and say how to narrow".
+- **Text:** one budget of `max_lines` (default 40, range 1–400) including
+  diagnostics and the omission notice. Prioritize an accepted `run_id`,
+  failures and warnings over detail. When output exceeds the budget, reserve
+  space for the count and a concrete next call, e.g. `62 lines omitted (101
+  total); narrow show with job_id, failed, stage or tail`. For `status`
+  suggest `project` or `run_id`; for `usage` suggest `project`, `since` or
+  `run_id`. For a write, suggest inspecting the result, not repeating it.
+- **JSON:** return an object in MCP `structuredContent` and its JSON
+  serialization in text content. Include `exit_code`, `warnings` (array),
+  and the command's result fields. Use native `--json` for the seven
+  commands that support it. Preserve `run_id` at the top level on both
+  `run` and `retry`, without waiting for a scheduler ID or completion.
+  Keep any accepted ID even if the subsequent snapshot read fails.
+- **`cancel` JSON:** the CLI has no `--json` switch. Invoke ordinary
+  `rotari cancel --yes` with the D7 selectors **once**. Wrap the requested
+  run ID, exit status and CLI message in a typed MCP receipt. Do not parse
+  prose to infer which jobs stopped. `accepted` means the request succeeded,
+  not that the jobs have exited. For example:
+
+  ```json
+  {"run_id":"20261215-073331-1234abcd","accepted":true,"exit_code":0,"message":"Cancellation requested","warnings":[]}
+  ```
+
+  On CLI failure return `accepted:false`, the actual nonzero `exit_code`
+  and diagnostic `message`, with MCP `isError:true`. A timeout after
+  dispatch has unknown acceptance, not a confirmed refusal.
+- **Warnings and failures:** collect CLI diagnostics from stderr as well
+  as native JSON warnings, without duplicating the same warning. Expose
+  `add`'s forgotten-environment, collision and other CLI warnings in both
+  formats. Nonzero exits are MCP tool errors (`isError:true`); never
+  turn a missing or malformed JSON response into success.
+- **Large responses:** bound captured output while draining the child
+  pipes. Apply a 64 KiB byte limit as well as the text line budget. Never
+  cut a JSON document mid-value. Replace oversized detail with a complete
+  summary containing `truncated:true`, total size, counts of records or
+  lines and omitted warnings, and valid narrowing inputs. Retain the
+  operation outcome and identifiers. A successful write with omitted detail
+  must not look like a failed write to be retried.
 
 ### D9. Security model
 
-- Only the owning user can connect: a 0700 directory, a 0600 socket, and a
-  peer uid check.
+- Only the owning user can connect: a private default directory (0700),
+  a 0600 socket and a peer uid check. See D1 for explicit paths.
 - Anyone who connects can run arbitrary commands as that user (`add` +
   `run`), exactly as with the user's shell. That is why no further
   authentication is added.
@@ -531,21 +594,26 @@ the user's "stop and say how to narrow".
 
 ### Step 0: Cluster probe (no code)
 
-From short `sbatch -p lustre-test` jobs pinned with `-w ks000` and `-w ks001`:
+After confirming site policy, test connectivity from short
+`sbatch -p lustre-test` jobs pinned with `-w ks000` and `-w ks001`. Start
+the test listener and the user service **outside** those allocations.
 
 1. From the ks000 job, run `ssh -o BatchMode=yes ks001 true`. Record success
    and how long it takes.
 2. From the ks001 job, connect to a test Unix socket served from a login
    session. This confirms that the job's cgroup does not block same-host
    sockets.
-3. Start a test process with `systemd-run --user` on ks001, log out of every
-   session, and check after the next login that it survived.
+3. Start a test process with `systemd-run --user` on ks001 and verify
+   logout survival in an isolated test session.
 4. Check that a process started from that unit, standing in for a
    supervisor, is in the `user@.service` cgroup, not a Slurm cgroup
    (`/proc/PID/cgroup`).
+5. Check that the two hosts cannot simultaneously acquire the same lease
+   on the shared master directory. If exclusion is not supported, require
+   a single designated listener host and explicit endpoint configuration.
 
-**Decides D2.** If 1 passes, use the SSH bridge. If it fails, use TCP with a
-token as a new plan section, or pin jobs to ks001 as an interim measure.
+**Decides D2.** If 1 passes, use the SSH bridge. Otherwise, test the
+same-host path only and report cross-host acceptance as blocked.
 
 ### Phase 1: Listener and bridge
 
@@ -555,9 +623,11 @@ token as a new plan section, or pin jobs to ks001 as an interim measure.
   shutdown, and call log.
 - At this point, the `agent` profile over the socket.
 - Conformance:
-  - concurrent and sequential sessions;
+  - two concurrent initialized sessions and a later reconnect; EOF or
+    malformed input on one must not interrupt calls on the other;
   - modes and peer check;
   - stale socket on the same host, and another host's record kept;
+    preserve unrelated files, symlinks and a replacement socket on exit;
   - a second listener refused;
   - the bridge relays locally and exits 1 with a message when nothing is
     listening.
@@ -568,12 +638,29 @@ token as a new plan section, or pin jobs to ks001 as an interim measure.
   started-by marker.
 - The D7 allow-list with its spec check, and D8's output bounds.
 - Conformance:
-  - the `add` result carries the env-drift warning;
-  - an async `run` continues after the client disconnects and the resident
-    server is killed, and `show` from a new session sees it finish;
+  - check `tools/list` for the eight public schemas, including `project` on
+    `run`, `executor_options` and `tags` on `add`, and `format` on every
+    tool. Use the examples and a second job with `depends_on: ["train"]`
+    with a test executor; inspect the queue, job environment, tags,
+    dependencies, stage and output declarations. Verify option order and
+    both concurrency settings with distinct limits;
+  - compare `add` warnings in both formats with CLI `add` on equivalent
+    fixtures, including an omitted `--env` and an output collision;
+  - `run` and `retry` return a nonempty `run_id` before a gated first job
+    can finish. End the submitting session, release the gate and prove that
+    a dependent job **starts after disconnect**. From another session
+    check `status` and `show` at run, job and attempt level. Separately
+    kill only the listener, restart it and check the accepted run;
+  - two clients editing a queue must not lose updates; a stale
+    `if_revision` must refuse the write without changing the queue;
+  - `format=json` succeeds for all eight tools. For `cancel`, verify one
+    invocation, the exact target, a successful receipt, refusal for a
+    settled run and no effect on a sibling run. Cover `unlock` refusal
+    while live and `usage` filtered to the named run;
   - job context `ROTARI_*` in the server's environment does not narrow a
     command;
-  - truncation with counts and hints, and no partial JSON;
+  - test 40 versus 41 lines and 64 KiB versus one byte over. Require counts,
+    narrowing hints, preserved acceptance IDs and no partial JSON;
   - `cwd` missing or relative fails explicitly;
   - `started_by` is `mcp`.
 
@@ -596,44 +683,49 @@ token as a new plan section, or pin jobs to ks001 as an interim measure.
 
 | ID | Rule |
 | --- | --- |
-| MCP-8 | `rotari mcp --listen` serves concurrent and sequential sessions on a Unix socket that only its owner can use: a 0700 directory, a 0600 socket, and a peer uid check. |
+| MCP-8 | `rotari mcp --listen` serves concurrent and sequential sessions on an owner-only 0600 Unix socket with peer uid checks and a 0700 default directory. |
 | MCP-9 | A listener removes a stale socket only when this host's previous listener is gone. It never removes another host's socket or record, and refuses to start a second listener. |
 | MCP-10 | `rotari mcp --connect` relays one session to the recorded listener, locally or through SSH. When none is reachable, it exits 1 with an explicit message before any MCP traffic. |
-| MCP-11 | A `cli` tool behaves like the same command typed in its absolute `cwd`: the same exit code, output, and warnings, with no `ROTARI_*` value inherited from the server's environment. |
-| MCP-12 | `run`/`retry` tools start asynchronously and record `started_by` `mcp`. The run continues after the client and the resident server exit. |
-| MCP-13 | `cli` tool output is bounded. Text stops at `max_lines` with the remaining count and narrowing inputs; JSON is whole or replaced by its size, never partial. |
+| MCP-11 | `cli` tools map `project`, `executor_options` and `tags` to their CLI flags. Preserve CLI validation, exit status and warnings in the requested `cwd`, without inheriting job selectors. |
+| MCP-12 | `run`/`retry` start asynchronously on the listener host and return `run_id` at acceptance with `started_by` `mcp`. The run continues after client disconnection or loss of just the listener process. |
+| MCP-13 | All eight tools support bounded text and `format=json`, including a typed `cancel` receipt. Overflow reports counts and narrowing inputs, never partial JSON or a lost accepted run ID. |
 
 ## Validation
 
 - `go test ./internal/mcp ./cmd/rotari` for the listener, bridge, profiles,
   allow-list spec check, environment and `cwd` rules, and output bounds.
 - `go test ./conformance/03-interfaces/...` for MCP-8 to MCP-13, then
-  `go test ./conformance`.
+  `go test ./conformance/...`.
 - `scripts/check.sh`, the regenerated CLI reference and schema golden, and
   the flag-pair inventory.
 - **Cluster acceptance:**
-  1. A `lustre-test` job runs `tools/list` → `add` → `run` through
-     `rotari mcp --connect` and ends.
-  2. After at least two hours, `squeue` shows the run's jobs being
-     submitted, and the supervisor's `/proc/PID/cgroup` is not a Slurm
-     cgroup.
-  3. Another short job's `status`/`show` sees the run.
+  1. Start the listener outside Slurm. Record its host and cgroup. A short
+     `lustre-test` job runs `tools/list` → `add` → `run` through
+     `rotari mcp --connect` and ends. Use an approved workload with a
+     predecessor and a dependent job not yet submitted. Save `run_id`
+     and the submitting allocation's end time.
+  2. Verify the supervisor on the listener host is outside Slurm using
+     `/proc/PID/cgroup`. After at least two hours, compare scheduler
+     accounting and rotari attempt records: a **new submission** must have
+     occurred after the client allocation ended, with progress still
+     observable hours later. A job already submitted before client exit
+     is not evidence that the coordinator survived.
+  3. From a different short job initialize a fresh session and call
+     `status`/`show` with the saved `run_id`. Match the later job and
+     attempt IDs to the scheduler evidence.
 
   Run this from both ks000 and ks001.
 
 ## Risks and open questions
 
-- **SSH from inside a job** is unverified (step 0). If it is blocked, D2
-  falls back to TCP with a token or to pinning jobs to ks001.
-- **Long-lived processes on a compute node.** ks001 is itself a Slurm node.
-  The resident server is small and idle between calls, and the coordinators
-  it starts already run there today outside Slurm (Finding 7). Site policy
-  on non-Slurm processes there should be confirmed by the user.
+- **SSH from inside a job** is unverified (step 0). Without it the socket
+  only supports clients on the same host (D2).
+- **Long-lived processes on a compute node.** Confirm site policy for the
+  listener and its supervisors. If they are not allowed there, use an
+  approved submission host; do not try to escape an allocation.
 - **Jobs inherit the server's environment, not the agent's.** This is
   documented, and `add`'s `env` is the remedy. A `run`-level `env`
   (`KEY=VALUE`) would need a CLI change first; it is deferred until an agent
   needs it.
-- **Binary upgrades.** Restart the server after `go install` (D6). Runs are
-  unaffected by the restart.
-- **Version skew between bridge and listener** is harmless. They exchange
-  only MCP JSON-RPC lines.
+- **Binary upgrades.** Drain the service before replacement (D4 and D6).
+  Test bridge/listener compatibility across supported versions.
