@@ -361,9 +361,9 @@ repeated, selects the jobs that have every given tag. Every command that takes
 
 ## GPU counts
 
-Each attempt records how many GPUs it had, and where that count came from, as
-`gpus` and `gpus_source` in its `status.json`. Without `add --gpus`, the job's
-wrapper detects the count from the job's environment, taking the first of:
+Each attempt records its GPU count and source as `gpus` and `gpus_source` in
+`status.json`. The wrapper detects the count from the job's environment,
+taking the first source it can identify:
 
 | `gpus_source` | Count |
 | --- | --- |
@@ -377,31 +377,32 @@ case on OpenPBS without its cgroups hook, on SGE, for a local job without
 but the job runs on more than one host, since it lists one node's GPUs only.
 The count is never guessed from executor options such as `--gres=gpu:2`.
 
-`add --gpus N`, from 0 to 100000, gives the count instead, and the attempt
-records it as `option`:
+`add --assume-gpus N`, from 0 to 100000, supplies a fallback only when the
+wrapper cannot detect a count; the attempt records it as `assumed`. Detected
+counts take precedence. `--assume-gpus` does not reserve GPUs: request them
+from the scheduler separately, for example with `--executor-option`:
 
 ```sh
-rotari add -p sweep -e pbs --executor-option="-l select=1:ngpus=2" --gpus 2 python train.py
-rotari change -p sweep --job-name train --gpus 4      # replace the count
-rotari change -p sweep --job-name train --clear-gpus  # detect it again
+rotari add -p sweep -e pbs --executor-option="-l select=1:ngpus=2" --assume-gpus 2 python train.py
+rotari change -p sweep --job-name train --assume-gpus 4      # replace the fallback
+rotari change -p sweep --job-name train --clear-assume-gpus  # detect it again
 ```
 
-rotari does not reserve or assign GPUs: still ask the scheduler for them. The
-job sees the count as `ROTARI_GPUS`, which is empty for a job without
-`--gpus`; a `ROTARI_GPUS` that `rotari run` itself inherits, as in a nested
-run, does not reach the job. Like tags, the count is not part of a job's
-definition, so changing it does not make a job count as changed for
-`--filter-changed`; `copy` and
+The job sees the resolved count as `ROTARI_GPU_COUNT`, or an empty value when
+it is unknown. The wrapper-only `ROTARI_ASSUMED_GPU_COUNT` is removed before the command
+starts. Inherited values of either variable do not pass through to the job.
+Like tags, the fallback is not part of a job's definition, so changing it
+does not make a job count as changed for `--filter-changed`; `copy` and
 [workflow manifests](WORKFLOW_MANIFESTS.md#gpu-counts) keep it. The
 [SSH executor](EXECUTORS.md#ssh-executor) does not detect GPUs; give its jobs
-`--gpus` to record a count.
+`--assume-gpus` to record a fallback count.
 
-`show JOB` prints a queued job's count as `GPUs: 2`, and an attempt's as
-`GPUs: 2 (slurm)`; a job given `--gpus` whose attempt has not recorded a count
-yet shows that count as `option`. The attempts table gains a GPUS column once
-an attempt has recorded a count. `show --json` and `/api/run` give the job's
-`gpus` and each attempt's `gpus` and `gpus_source`, and the Web UI's run page
-has a GPUs column.
+`show JOB` prints a queued job's fallback as `Assumed GPUs: 2`, and an
+attempt's resolved count as `GPUs: 2 (slurm)`; before the attempt records a
+count, the fallback is shown as `GPUs: 2 (assumed)`. The attempts table gains
+a GPUS column once an attempt has recorded a count. `show --json` and
+`/api/run` give the job's fallback as `gpus` and each attempt's resolved
+`gpus` and `gpus_source`, and the Web UI's run page has a GPUs column.
 
 ## Automatic retries
 

@@ -36,7 +36,7 @@ type Job struct {
 	Stage   string   `json:"stage,omitempty" yaml:"stage,omitempty" toml:"stage,omitempty"`
 	// Tags match add --tag.
 	Tags map[string]string `json:"tags,omitempty" yaml:"tags,omitempty" toml:"tags,omitempty"`
-	// GPUs matches add --gpus.
+	// GPUs matches add --assume-gpus.
 	GPUs      *int     `json:"gpus,omitempty" yaml:"gpus,omitempty" toml:"gpus,omitempty"`
 	DependsOn []string `json:"depends_on,omitempty" yaml:"depends_on,omitempty" toml:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that only need to finish.

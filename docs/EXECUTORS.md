@@ -268,5 +268,5 @@ the time `ssh` spends connecting.
 
 The script that runs an SSH job does not detect the job's
 [GPU count](RUNNING.md#gpu-counts), even when the job sets
-`CUDA_VISIBLE_DEVICES`; give the job `add --gpus N` for its attempts to
-record one.
+`CUDA_VISIBLE_DEVICES`; give the job `add --assume-gpus N` for its attempts
+to record a fallback count.

@@ -48,14 +48,17 @@ record_written() {
 `
 }
 
-// GPUsVariable is the run variable that gives a job's GPU count from add
-// --gpus; the wrapper then records it instead of detecting one.
-const GPUsVariable = "ROTARI_GPUS"
+// GPUsVariable is the resolved GPU count exposed to the job command.
+const GPUsVariable = "ROTARI_GPU_COUNT"
+
+// AssumedGPUsVariable is the wrapper-only fallback supplied by
+// add --assume-gpus when the wrapper cannot detect a count.
+const AssumedGPUsVariable = "ROTARI_ASSUMED_GPU_COUNT"
 
 // Sources of the GPU count a wrapper records in status.json, as
 // WrapperStatus.GPUsSource.
 const (
-	GPUsFromOption             = "option"
+	GPUsFromAssumption         = "assumed"
 	GPUsFromSlurm              = "slurm"
 	GPUsFromPBSGPUFile         = "pbs_gpufile"
 	GPUsFromCUDAVisibleDevices = "cuda_visible_devices"
@@ -63,12 +66,14 @@ const (
 
 // detectGPUsShell sets gpus_json to the GPU count of the attempt and where
 // it came from, as JSON fields to append to status.json, or to "" when the
-// count is unknown. In order: add --gpus; Slurm's SLURM_GPUS_ON_NODE, times
+// count is unknown. In order: Slurm's SLURM_GPUS_ON_NODE, times
 // SLURM_JOB_NUM_NODES, which Slurm unsets when no GPU was allocated;
 // Torque's PBS_GPUFILE, one line per GPU on every node, missing when none
 // was assigned; CUDA_VISIBLE_DEVICES (OpenPBS's cgroups hook, LSF, a local
 // setup), which lists this node's GPUs only, so a job on more than one host
-// is unknown. Other values are unknown rather than guessed. The count is
+// is unknown; finally add --assume-gpus when no source detected a count.
+// Other values are unknown rather than guessed. The resolved count is
+// exposed to the job as ROTARI_GPU_COUNT, empty when unknown. The count is
 // multiplied with expr, because a shell arithmetic error would end the
 // wrapper before it records the attempt; a count that is not a plain
 // decimal of at most six digits is unknown, so status.json stays valid JSON
@@ -76,10 +81,7 @@ const (
 func detectGPUsShell() string {
 	return `gpus=
 gpus_source=
-if [ -n "${` + GPUsVariable + `:-}" ]; then
-    gpus=$` + GPUsVariable + `
-    gpus_source=` + GPUsFromOption + `
-elif [ -n "${SLURM_JOB_ID:-}" ] && [ -n "${SLURM_GPUS_ON_NODE:-}" ]; then
+if [ -n "${SLURM_JOB_ID:-}" ] && [ -n "${SLURM_GPUS_ON_NODE:-}" ]; then
     gpus=$(expr "$SLURM_GPUS_ON_NODE" \* "${SLURM_JOB_NUM_NODES:-1}" 2>/dev/null)
     gpus_source=` + GPUsFromSlurm + `
 elif [ -n "${SLURM_JOB_ID:-}" ] && [ -z "${CUDA_VISIBLE_DEVICES:-}" ]; then
@@ -107,9 +109,18 @@ elif [ "${CUDA_VISIBLE_DEVICES+set}" = set ]; then
     fi
 fi
 case "$gpus" in
-"" | *[!0-9]* | 0?* | ???????*) gpus_json= ;;
-*) gpus_json=",\"gpus\":$gpus,\"gpus_source\":\"$gpus_source\"" ;;
+"" | *[!0-9]* | 0?* | ???????*) gpus=; gpus_source= ;;
 esac
+if [ -z "$gpus_source" ] && [ -n "${` + AssumedGPUsVariable + `:-}" ]; then
+    gpus=$` + AssumedGPUsVariable + `
+    gpus_source=` + GPUsFromAssumption + `
+fi
+case "$gpus" in
+"" | *[!0-9]* | 0?* | ???????*) gpus_json=; ` + GPUsVariable + `= ;;
+*) gpus_json=",\"gpus\":$gpus,\"gpus_source\":\"$gpus_source\""; ` + GPUsVariable + `=$gpus ;;
+esac
+export ` + GPUsVariable + `
+unset ` + AssumedGPUsVariable + `
 `
 }
 
@@ -142,12 +153,18 @@ func statusWrapperScript(commandLine, jobDir string, environment []string, worki
 	seconds := model.TimeoutSeconds(timeout)
 	if len(envMode) > 0 && envMode[0] == model.EnvModeNone {
 		cleanEnvironment := []string{"PATH=/usr/local/bin:/usr/bin:/bin"}
-		cleanEnvironment = append(cleanEnvironment, environment...)
+		for _, entry := range environment {
+			name, _, _ := strings.Cut(entry, "=")
+			if name == GPUsVariable || name == AssumedGPUsVariable {
+				continue
+			}
+			cleanEnvironment = append(cleanEnvironment, entry)
+		}
 		assignments := make([]string, 0, len(cleanEnvironment))
 		for _, entry := range cleanEnvironment {
 			assignments = append(assignments, ShellQuote(entry))
 		}
-		commandLine = "env -i " + strings.Join(assignments, " ") + " " + commandLine
+		commandLine = "env -i " + strings.Join(assignments, " ") + " " + GPUsVariable + "=\"$gpus\" " + commandLine
 	}
 	return "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "status_path=" + ShellQuote(statusPath) + "\n" + strings.Join(exports, "\n") + "\n" + changeDirectory +
 		statusWrapperBody(commandLine, seconds)

@@ -1422,7 +1422,7 @@ func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int
 			fmt.Printf("%s %s\n", cyan("Tags:"), strings.Join(model.FormatTags(job.Tags), ", "))
 		}
 		if job.GPUs != nil {
-			fmt.Printf("%s %d\n", cyan("GPUs:"), *job.GPUs)
+			fmt.Printf("%s %d\n", cyan("Assumed GPUs:"), *job.GPUs)
 		}
 		if job.ArrayTaskID != nil {
 			fmt.Printf("%s %d (range %d-%d)\n", cyan("Array task:"), *job.ArrayTaskID, job.ArrayFirst, job.ArrayLast)
@@ -1780,7 +1780,7 @@ func showJobAttempt(writer io.Writer, paths state.ProjectPaths, runID, jobID, at
 		fmt.Fprintf(writer, "%s %s\n", cyan("Hosts:"), hosts)
 	}
 	// The attempt's own record names its GPU count; before the wrapper
-	// records one, a job given --gpus has that count.
+	// records one, a job given --assume-gpus has that fallback count.
 	if gpus, source := attemptGPUs(resolved.Attempt, jobSpec); gpus != nil {
 		fmt.Fprintf(writer, "%s %s\n", cyan("GPUs:"), gpusCell(gpus, source))
 	}
@@ -2358,14 +2358,14 @@ func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, late
 }
 
 // attemptGPUs is the GPU count an attempt recorded and its source, or,
-// when it recorded none, the job's --gpus count, which the wrapper records
-// as executor.GPUsFromOption.
+// when it recorded none, the job's --assume-gpus count, which the wrapper
+// records as executor.GPUsFromAssumption.
 func attemptGPUs(attempt jobstatus.Attempt, job model.JobSpec) (*int, string) {
 	if attempt.HasWrapper && attempt.Wrapper.GPUs != nil {
 		return attempt.Wrapper.GPUs, attempt.Wrapper.GPUsSource
 	}
 	if job.GPUs != nil {
-		return job.GPUs, executor.GPUsFromOption
+		return job.GPUs, executor.GPUsFromAssumption
 	}
 	return nil, ""
 }

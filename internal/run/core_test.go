@@ -188,19 +188,25 @@ func TestPrepareJobEnvironmentsForSSHPropagatesCallerAndHonorsJobOverrides(t *te
 	}
 }
 
-func TestPrepareJobEnvironmentsSetsGPUCountOverInheritedValues(t *testing.T) {
+func TestPrepareJobEnvironmentsSetsGPUAssumptionAndClearsResolvedCount(t *testing.T) {
 	gpus := 2
-	jobs := []model.JobSpec{{ID: "with-gpus", GPUs: &gpus}, {ID: "without", Environment: []string{"ROTARI_GPUS=5"}}}
+	jobs := []model.JobSpec{{ID: "with-gpus", GPUs: &gpus}, {ID: "without", Environment: []string{"ROTARI_GPU_COUNT=5"}}}
 	PrepareJobEnvironments(jobs, EnvironmentConfig{
-		Names:     EnvironmentNames{GPUs: "ROTARI_GPUS"},
-		Inherited: map[string]string{"ROTARI_GPUS": "8"},
+		Names:     EnvironmentNames{GPUs: "ROTARI_GPU_COUNT", AssumedGPUs: "ROTARI_ASSUMED_GPU_COUNT"},
+		Inherited: map[string]string{"ROTARI_GPU_COUNT": "8", "ROTARI_ASSUMED_GPU_COUNT": "9"},
 		JobDir:    func(string, model.JobSpec) (string, error) { return "/runs/job", nil },
 	})
-	for index, want := range []string{"ROTARI_GPUS=2", "ROTARI_GPUS="} {
-		if !slices.Contains(jobs[index].Environment, want) || slices.ContainsFunc(jobs[index].Environment, func(entry string) bool {
-			return strings.HasPrefix(entry, "ROTARI_GPUS=") && entry != want
-		}) {
-			t.Errorf("job %s environment = %#v, want only %s", jobs[index].ID, jobs[index].Environment, want)
+	for index, wants := range [][]string{
+		{"ROTARI_GPU_COUNT=", "ROTARI_ASSUMED_GPU_COUNT=2"},
+		{"ROTARI_GPU_COUNT=", "ROTARI_ASSUMED_GPU_COUNT="},
+	} {
+		for _, want := range wants {
+			name := strings.SplitN(want, "=", 2)[0]
+			if !slices.Contains(jobs[index].Environment, want) || slices.ContainsFunc(jobs[index].Environment, func(entry string) bool {
+				return strings.HasPrefix(entry, name+"=") && entry != want
+			}) {
+				t.Errorf("job %s environment = %#v, want only %s", jobs[index].ID, jobs[index].Environment, want)
+			}
 		}
 	}
 }

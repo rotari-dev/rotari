@@ -100,9 +100,9 @@ type QueuedCommand struct {
 	Name      string            `json:"name,omitempty"`
 	Stage     string            `json:"stage,omitempty"`
 	Tags      map[string]string `json:"tags,omitempty"`
-	// GPUs is the add --gpus count of GPUs each job uses, nil when not
-	// given. The run passes it as ROTARI_GPUS and each attempt records it;
-	// it is not part of the job's fingerprint.
+	// GPUs is the fallback GPU count from add --assume-gpus, nil when not
+	// given. The wrapper uses it only when it cannot detect a count; it is
+	// not part of the job's fingerprint.
 	GPUs      *int     `json:"gpus,omitempty"`
 	DependsOn []string `json:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that must finish, whatever their
@@ -612,7 +612,8 @@ type JobSpec struct {
 	Name             string            `json:"name,omitempty"`
 	Stage            string            `json:"stage,omitempty"`
 	Tags             map[string]string `json:"tags,omitempty"`
-	// GPUs is the command's add --gpus count, nil when not given.
+	// GPUs is the command's fallback GPU count from --assume-gpus, nil when
+	// not given.
 	GPUs      *int     `json:"gpus,omitempty"`
 	DependsOn []string `json:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that must finish, whatever their

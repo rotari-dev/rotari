@@ -93,7 +93,11 @@ func (ssh SSH) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 	}
 	remoteCommand := []string{"sh", "-s"}
 	cmd := exec.Command(SSHCommandPath, append(append(sshOptions, "--", host), remoteCommand...)...)
-	cmd.Stdin = strings.NewReader(sshWrapperScript(job.Command, jobEnvironment(job), job.WorkingDirectory, remoteToken, job.Timeout, job))
+	remoteEnvironment := MergeEnvironment(jobEnvironment(job), []string{
+		GPUsVariable + "=" + model.FormatGPUs(job.GPUs),
+		AssumedGPUsVariable + "=",
+	})
+	cmd.Stdin = strings.NewReader(sshWrapperScript(job.Command, remoteEnvironment, job.WorkingDirectory, remoteToken, job.Timeout, job))
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
@@ -109,10 +113,10 @@ func (ssh SSH) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 		// The remote wrapper cannot write the local run directory, so the job
 		// is recorded as running on its target host once ssh has started, as
 		// the local wrapper records it once it starts. The SSH wrapper does
-		// not detect GPUs, so only add --gpus gives a count.
+		// not detect GPUs, so only --assume-gpus gives a count.
 		running := WrapperStatus{Phase: "running", Hosts: []string{host}, StartedAt: metadata.SubmittedAt}
 		if job.GPUs != nil {
-			running.GPUs, running.GPUsSource = model.CloneGPUs(job.GPUs), GPUsFromOption
+			running.GPUs, running.GPUsSource = model.CloneGPUs(job.GPUs), GPUsFromAssumption
 		}
 		err = state.WriteJSON(filepath.Join(jobDir, "status.json"), running)
 	}

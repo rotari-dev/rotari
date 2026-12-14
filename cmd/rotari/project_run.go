@@ -31,6 +31,7 @@ func projectRunner() projectrun.Runner {
 			ArraySize: envArraySize, RunName: envRunName, LocalConcurrency: envRunLocalConc,
 			BatchConcurrency: envRunBatchConc, Retry: envRunRetry, ExecutorOptions: envExecutorOpts,
 			WatchedDirs: executor.WatchedDirsVariable, GPUs: executor.GPUsVariable,
+			AssumedGPUs: executor.AssumedGPUsVariable,
 		},
 		AttemptIDName:       envAttemptID,
 		PropagatedVariables: propagatedEnvironmentVariables,

@@ -1151,14 +1151,15 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "replace the job's GPU count (see add --gpus)",
-                    "name": "gpus",
+                    "description": "replace the fallback GPU count (see add "
+                    "--assume-gpus)",
+                    "name": "assume-gpus",
                     "value_name": "N",
                 },
                 {
                     "command_line_only": True,
-                    "description": "remove the job's GPU count",
-                    "name": "clear-gpus",
+                    "description": "remove the fallback GPU count",
+                    "name": "clear-assume-gpus",
                 },
                 {
                     "command_line_only": True,
@@ -2597,12 +2598,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "the number of GPUs each job uses, 0 to "
-                    "100000; the job sees it as ROTARI_GPUS and "
-                    "each attempt records it, which show prints; "
-                    "not part of the job's definition, so "
-                    "--filter-changed ignores it",
-                    "name": "gpus",
+                    "description": "fallback GPU count if the wrapper cannot "
+                    "detect one, 0 to 100000; does not reserve "
+                    "GPUs; detected counts take precedence; the "
+                    "job sees the resolved count as "
+                    "ROTARI_GPU_COUNT; not part of the job's "
+                    "definition, so --filter-changed ignores it",
+                    "name": "assume-gpus",
                     "value_name": "N",
                 },
                 {
@@ -4848,11 +4850,19 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "array": True,
             "cli_default": False,
-            "description": "The job's add --gpus count, which each attempt "
-            "records as its GPU count; empty when the job has "
-            "none, and the wrapper then detects the count.",
+            "description": "The GPU count detected by the wrapper or supplied "
+            "by --assume-gpus; empty when unknown.",
             "job": True,
-            "name": "ROTARI_GPUS",
+            "name": "ROTARI_GPU_COUNT",
+        },
+        {
+            "array": True,
+            "cli_default": False,
+            "description": "Wrapper-only GPU count fallback supplied by "
+            "--assume-gpus; the wrapper removes it before the "
+            "job command starts.",
+            "job": True,
+            "name": "ROTARI_ASSUMED_GPU_COUNT",
         },
         {
             "array": True,

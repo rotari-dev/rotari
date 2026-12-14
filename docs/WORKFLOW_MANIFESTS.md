@@ -143,9 +143,9 @@ This keeps `SEED=1` tagged `idea=I-14`. Queue and run exports write
 
 ## GPU counts
 
-`gpus` is the job's [GPU count](RUNNING.md#gpu-counts), like
-`rotari add --gpus`, from 0 to 100000; for example, `gpus: 2`. It does not
-affect whether a job counts as changed.
+`gpus` is the job's [fallback GPU count](RUNNING.md#gpu-counts), like
+`rotari add --assume-gpus`, from 0 to 100000; for example, `gpus: 2`. It does
+not reserve GPUs or affect whether a job counts as changed.
 
 On a matrix job, `gpus` applies to every member unless `matrix_gpus` gives
 that member its own count, keyed like `matrix_tags`:

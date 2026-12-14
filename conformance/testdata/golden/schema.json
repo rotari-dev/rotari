@@ -721,11 +721,11 @@
           "value_name": "KEY"
         },
         {
-          "name": "gpus",
+          "name": "assume-gpus",
           "value_name": "N"
         },
         {
-          "name": "clear-gpus"
+          "name": "clear-assume-gpus"
         },
         {
           "name": "timeout",
@@ -1612,7 +1612,7 @@
           "value_name": "KEY=VALUE"
         },
         {
-          "name": "gpus",
+          "name": "assume-gpus",
           "value_name": "N"
         },
         {

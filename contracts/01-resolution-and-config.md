@@ -232,26 +232,31 @@ Implementation: [tags.go](../internal/model/tags.go),
 
 **RES-36** Each attempt's `status.json` records its GPU count as `gpus` with
 its source `gpus_source`, in every record the wrapper writes, or neither when
-the count is unknown; it is never guessed. A job's optional count, from 0 to
-100000, is set by `add --gpus N`, replaced by `change --gpus N`, removed by
-`change --clear-gpus` (both together are refused, as is an invalid count,
+the count is unknown; it is never guessed. A job's optional fallback, from 0
+to 100000, is set by `add --assume-gpus N`, replaced by
+`change --assume-gpus N`, removed by `change --clear-assume-gpus` (both
+together are refused, as is an invalid count,
 without changing the queue), and kept by `copy`, `export`, and `import`,
 including each matrix member's own count (`matrix_gpus`; a manifest whose
 members differ leaves out the base `gpus`). The count is not part of
-`model.Fingerprint`. `run.PrepareJobEnvironments` always sets `ROTARI_GPUS`
-to the job's count, empty without one, over the user's `--env` and an
-inherited value. The wrapper records `ROTARI_GPUS` as `option`; otherwise,
-in order, Slurm's `SLURM_GPUS_ON_NODE` × `SLURM_JOB_NUM_NODES` (0 in a Slurm
-job with neither it nor `CUDA_VISIBLE_DEVICES`) as `slurm`, the lines of
-`PBS_GPUFILE` (0 when missing) as `pbs_gpufile`, and the entries of
-`CUDA_VISIBLE_DEVICES` on one host as `cuda_visible_devices`; a value that is
-not a plain count is unknown, and the wrapper still records the attempt.
-Scheduler accounting keeps the recorded count. The SSH executor records only
-the `--gpus` count, as `option`. `show JOB` prints a queued job's `GPUs: N`,
-and the attempt's `GPUs: N (SOURCE)`, or the job's count as `option` before
-the attempt records one; its attempts table has a GPUS column once an attempt
-recorded a count; `show --json` and `/api/run` give the job's `gpus` and each
-attempt's `gpus` and `gpus_source`, read by `jobstatus.ListAttempts`.
+`model.Fingerprint`. `run.PrepareJobEnvironments` sets `ROTARI_GPU_COUNT`
+empty and `ROTARI_ASSUMED_GPU_COUNT` to the fallback, over user and inherited values. The
+wrapper detects Slurm's `SLURM_GPUS_ON_NODE` × `SLURM_JOB_NUM_NODES` (0 in a
+Slurm job with neither it nor `CUDA_VISIBLE_DEVICES`) as `slurm`, then
+`PBS_GPUFILE` lines (0 when missing) as `pbs_gpufile`, then
+`CUDA_VISIBLE_DEVICES` on one host as `cuda_visible_devices`; detected counts
+take precedence. Only when none is detectable does it use
+`ROTARI_ASSUMED_GPU_COUNT` as `assumed`. It exports the resolved count as
+`ROTARI_GPU_COUNT` to the job, empty when unknown, and removes the fallback
+variable before the command starts; a value that is not a plain count is
+unknown, and the wrapper still records the attempt. Scheduler accounting
+keeps the recorded count. The SSH executor records only the
+`--assume-gpus` fallback. `show JOB` prints a queued job's `Assumed GPUs: N`,
+and the attempt's `GPUs: N (SOURCE)`, or the fallback as `assumed` before the
+attempt records one; its attempts table has a GPUS column once an attempt
+recorded a count; `show --json` and `/api/run` give the job's `gpus` fallback
+and each attempt's resolved `gpus` and `gpus_source`, read by
+`jobstatus.ListAttempts`.
 Implementation: [wrapper.go](../internal/executor/wrapper.go),
 [gpus.go](../internal/model/gpus.go),
 [environment.go](../internal/run/environment.go),

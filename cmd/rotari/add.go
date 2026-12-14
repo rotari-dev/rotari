@@ -40,7 +40,7 @@ func cmdAdd(args []string) int {
 	stage := cliString(fs, "stage", "")
 	var tagValues stringSliceFlag
 	cliValue(fs, &tagValues, "tag")
-	gpus := cliInt(fs, "gpus", 0)
+	gpus := cliInt(fs, "assume-gpus", 0)
 	var dependsOn stringSliceFlag
 	cliValue(fs, &dependsOn, "depends-on")
 	var dependsOnFinished stringSliceFlag
@@ -146,9 +146,9 @@ func cmdAdd(args []string) int {
 		return usageCode(*jsonOutput)
 	}
 	var jobGPUs *int
-	if cliOptionSet(fs, "gpus") {
+	if cliOptionSet(fs, "assume-gpus") {
 		if err := model.ValidateGPUs(gpus); err != nil {
-			printErrorf("invalid --gpus: %v", err)
+			printErrorf("invalid --assume-gpus: %v", err)
 			return usageCode(*jsonOutput)
 		}
 		jobGPUs = gpus

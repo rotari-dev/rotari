@@ -5,8 +5,8 @@ import (
 	"strconv"
 )
 
-// MaxGPUs is the largest GPU count add --gpus accepts. The wrapper records
-// counts of up to six digits.
+// MaxGPUs is the largest GPU count add --assume-gpus accepts. The wrapper
+// records counts of up to six digits.
 const MaxGPUs = 100000
 
 // ValidateGPUs checks a job's GPU count: none, or 0 to MaxGPUs.

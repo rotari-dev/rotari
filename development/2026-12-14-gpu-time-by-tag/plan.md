@@ -106,9 +106,11 @@ in `status.json` at start, in this order:
    jobs): the number of entries, on this node only, so a multi-node job
    (more than one host in `PBS_NODEFILE` or `LSB_HOSTS`) is unknown
    (`cuda_visible_devices`).
-4. Otherwise unknown.
+4. Otherwise, `add --assume-gpus N` supplies a fallback (`assumed`); without
+   one, the count is unknown. A detected value takes precedence.
 
-`add --gpus N` overrides the detection (`option`).
+`--assume-gpus` does not reserve GPUs. Scheduler resources must be requested
+separately with the scheduler's executor options.
 
 ### `rotari usage`
 
@@ -154,11 +156,13 @@ total    23    26        3       43h32m    71.7       8 jobs
 - **D2. GPU count.** Recommended: detect it in the wrapper as in "GPU
   count per attempt" (Slurm, then Torque's GPU file, then
   `CUDA_VISIBLE_DEVICES` on one node), record the source, and let
-  `add --gpus N` override. On OpenPBS without the cgroups hook, and on SGE,
-  the count is unknown unless `--gpus` is given. Alternatives: parse `--gres`/`--gpus` from executor options
-  (fragile: `--gpus-per-node`, `--gres=gpu:a100:2`, defaults in sbatch
-  scripts), or ask `sacct` for `AllocTRES` after each Slurm job (exact, but
-  Slurm only and one more accounting query per job).
+  `add --assume-gpus N` fill in only when the wrapper cannot detect a count.
+  Detected values take precedence. `--assume-gpus` records a fallback; it
+  does not request scheduler resources, which remain explicit in
+  `--executor-option`. Alternatives: parse `--gres`/`--gpus` from executor
+  options (fragile: `--gpus-per-node`, `--gres=gpu:a100:2`, defaults in
+  sbatch scripts), or ask `sacct` for `AllocTRES` after each Slurm job (exact,
+  but Slurm only and one more accounting query per job).
 - **D3. Attempts before this change.** They have no `gpus`. Recommended:
   count their wall time and report their GPU hours as unknown (the
   `GPU UNKNOWN` column), never guessed. Optionally, `usage --assume-gpus N`
@@ -187,8 +191,8 @@ total    23    26        3       43h32m    71.7       8 jobs
   projects with retries, a failure, a carried result, and attempts with and
   without a GPU count; `--since`; JSON.
 - Wrapper tests: `gpus` from `SLURM_GPUS_ON_NODE × SLURM_JOB_NUM_NODES`,
-  from `CUDA_VISIBLE_DEVICES`, unknown, and the `--gpus` override, on local
-  and the fake schedulers.
+  from `CUDA_VISIBLE_DEVICES`, unknown, detected values over
+  `--assume-gpus`, and the assumption fallback on local and fake schedulers.
 - Estimates: each matching level, the median and range, and the run total
   under a concurrency limit.
 - A timing of `usage --since 30d` on the user's basedir.
@@ -430,3 +434,16 @@ total    23    26        3       43h32m    71.7       8 jobs
   counts in `GPU UNKNOWN`), then stage 4, duration estimates. A real Slurm
   or PBS job has not recorded a count yet; the scheduler paths are covered
   by the wrapper table test and the accounting test only.
+
+### Naming follow-up
+
+- Renamed the resolved job environment variable to `ROTARI_GPU_COUNT` and
+  the wrapper-only fallback to `ROTARI_ASSUMED_GPU_COUNT`. The names describe
+  counts rather than suggesting a scheduler GPU request or a list of GPUs.
+  Earlier work-log entries above retain the names used at the time.
+- Updated the CLI description, generated interface metadata, environment
+  variable docs, RES-36, and the GPU conformance/unit tests.
+- Focused executor, run, SSH, interface, and GPU conformance tests passed;
+  Python tests passed (69 passed, 3 skipped), Ruff checks passed, and generated
+  CLI/API docs and schema golden checks passed. `go vet`, Web typecheck, and
+  the full `go test ./...` passed; `go test -race ./...` is still running.

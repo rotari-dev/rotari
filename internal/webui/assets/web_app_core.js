@@ -2418,8 +2418,8 @@ function runJobCells(q, run, runID, j) {
   };
 }
 // attemptGPUs is the GPU count the shown attempt recorded, with its source,
-// such as "2 (slurm)"; before the attempt records one, a job given --gpus
-// has that count, as rotari show prints it.
+// such as "2 (slurm)"; before the attempt records one, a job given
+// --assume-gpus has that fallback count, as rotari show prints it.
 function attemptGPUs(j) {
   const attempt = (j.attempts || []).find((a) => a.id === j.attempt_id);
   if (attempt && attempt.gpus != null)
@@ -2427,7 +2427,7 @@ function attemptGPUs(j) {
       attempt.gpus +
       (attempt.gpus_source ? " (" + attempt.gpus_source + ")" : "")
     );
-  return j.gpus != null ? j.gpus + " (option)" : "";
+  return j.gpus != null ? j.gpus + " (assumed)" : "";
 }
 // runJobActions is a job row's actions cell, last in the row: the log, the
 // artifacts of a finished job and, where launching is available, a launch

@@ -85,7 +85,8 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_JOB_DIR` | no | yes | yes | Current job directory. |
 | `ROTARI_LABEL_FILE` | no | yes | yes | File the job may write one line to; rotari shows it as the attempt's label. |
 | `ROTARI_WATCHED_DIRS` | no | yes | yes | Directories, one per line, in which the job's wrapper lists the files the attempt changed (run --watch-dir); set only when the run watches some. |
-| `ROTARI_GPUS` | no | yes | yes | The job's add --gpus count, which each attempt records as its GPU count; empty when the job has none, and the wrapper then detects the count. |
+| `ROTARI_GPU_COUNT` | no | yes | yes | The GPU count detected by the wrapper or supplied by --assume-gpus; empty when unknown. |
+| `ROTARI_ASSUMED_GPU_COUNT` | no | yes | yes | Wrapper-only GPU count fallback supplied by --assume-gpus; the wrapper removes it before the job command starts. |
 | `ROTARI_CWD` | no | yes | yes | Working directory from which the run started. |
 | `ROTARI_ARRAY_TASK_ID` | no | no | yes | Current array task number. |
 | `ROTARI_ARRAY_FIRST` | no | no | yes | First array task number. |
