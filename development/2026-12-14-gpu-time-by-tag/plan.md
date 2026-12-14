@@ -1,5 +1,6 @@
 # Plan: GPU Time by Tag, and Duration Estimates
 
+
 Created: 2026-12-14 (before implementation)
 Status: In progress; the user accepted the recommendations for D1–D7 on
 2026-12-14. The separate Web usage page remains out of scope.
