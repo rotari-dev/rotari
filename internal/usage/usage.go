@@ -37,6 +37,9 @@ type Window struct {
 	Since time.Duration
 	Text  string
 	Now   time.Time
+	RunID string
+	// WholeRun includes every attempt of RunID regardless of its start time.
+	WholeRun bool
 }
 
 // Options choose how a report groups and filters a window's attempts.
@@ -112,8 +115,10 @@ type Attempt struct {
 type Report struct {
 	By         []string `json:"by"`
 	Since      string   `json:"since"`
+	RunID      string   `json:"run_id,omitempty"`
 	ComputedAt string   `json:"computed_at"`
 	TagKeys    []string `json:"tag_keys"`
+	Warnings   []string `json:"warnings,omitempty"`
 	Estimate   bool     `json:"estimate,omitempty"`
 	Groups     []Group  `json:"groups"`
 	Total      Group    `json:"total"`
@@ -127,6 +132,14 @@ type ProjectNotFoundError struct {
 
 func (err *ProjectNotFoundError) Error() string {
 	return fmt.Sprintf("project %q does not exist in the listed state directories", err.Project)
+}
+
+type RunNotFoundError struct {
+	RunID string
+}
+
+func (err *RunNotFoundError) Error() string {
+	return fmt.Sprintf("run %q does not exist in the selected project", err.RunID)
 }
 
 // Scan holds every started attempt of a window, read once, so that reports
@@ -181,8 +194,10 @@ type attemptRecord struct {
 	elapsed      time.Duration
 	cpus         *int
 	cpusSource   string
+	cpuHours     *float64
 	gpus         *int
 	gpusSource   string
+	gpuHours     *float64
 	outcome      string
 }
 
@@ -197,7 +212,7 @@ func ValidateBy(keys []string) error {
 	seen := make(map[string]bool, len(keys))
 	for _, key := range keys {
 		if !validBy(key) {
-			return fmt.Errorf("invalid --by key %q: use a tag key, project, script, stage, or job-name", key)
+			return fmt.Errorf("invalid --by key %q: use a tag key, project, script, stage, job-name, run-id, or job-id", key)
 		}
 		if seen[key] {
 			return fmt.Errorf("--by key %q is given more than once", key)
@@ -220,7 +235,7 @@ func (options Options) Validate() error {
 
 func validBy(key string) bool {
 	switch key {
-	case "project", "script", "stage", "job-name":
+	case "project", "script", "stage", "job-name", "run-id", "job-id":
 		return true
 	default:
 		return model.ValidTagKey(key)
@@ -281,15 +296,27 @@ func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, erro
 	if window.Since < 0 {
 		return nil, fmt.Errorf("since duration must not be negative")
 	}
+	if window.RunID != "" && !state.IsValidPathElement(window.RunID) {
+		return nil, fmt.Errorf("invalid run ID %q", window.RunID)
+	}
 	if window.Now.IsZero() {
 		window.Now = time.Now()
 	}
 	if window.Text == "" {
-		window.Text = DefaultSinceText
+		if window.WholeRun {
+			window.Text = "whole run"
+		} else {
+			window.Text = DefaultSinceText
+		}
 	}
 	cutoff := window.Now.Add(-window.Since)
 	scan := &Scan{window: window}
+	foundRun := window.RunID == ""
 	err := eachRun(scopes, func(run runRef) error {
+		if window.RunID != "" && run.id != window.RunID {
+			return nil
+		}
+		foundRun = true
 		head, err := state.LoadRunSummaryHead(filepath.Join(run.dir, "summary.json"))
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fmt.Errorf("read summary for run %q in project %q: %w", run.id, run.project, err)
@@ -299,7 +326,7 @@ func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, erro
 			if parseErr != nil {
 				return fmt.Errorf("invalid finish time for run %q in project %q: %w", run.id, run.project, parseErr)
 			}
-			if finishedAt.Before(cutoff) {
+			if !window.WholeRun && finishedAt.Before(cutoff) {
 				return nil
 			}
 		}
@@ -309,7 +336,7 @@ func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, erro
 		}
 		jobNames := make(map[string]string)
 		return eachAttempt(run, model.QueueToJobs(queue.Commands), func(job model.JobSpec, attemptID, attemptDir string) error {
-			record, include, err := readAttempt(store, attemptDir, job, window.Now, cutoff)
+			record, include, err := readAttempt(store, attemptDir, job, window.Now, cutoff, window.WholeRun)
 			if err != nil || !include {
 				return err
 			}
@@ -329,20 +356,17 @@ func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, erro
 				GPUs: model.CloneGPUs(record.gpus), GPUsSource: record.gpusSource,
 				Outcome: record.outcome,
 			}
-			if record.cpus != nil {
-				hours := record.elapsed.Seconds() * float64(*record.cpus) / 3600
-				attempt.CPUHours = &hours
-			}
-			if record.gpus != nil {
-				hours := record.elapsed.Seconds() * float64(*record.gpus) / 3600
-				attempt.GPUHours = &hours
-			}
+			attempt.CPUHours = record.cpuHours
+			attempt.GPUHours = record.gpuHours
 			scan.attempts = append(scan.attempts, scannedAttempt{Attempt: attempt, job: job, started: record.started, elapsed: record.elapsed})
 			return nil
 		})
 	})
 	if err != nil {
 		return nil, err
+	}
+	if !foundRun {
+		return nil, &RunNotFoundError{RunID: window.RunID}
 	}
 	return scan, nil
 }
@@ -364,12 +388,16 @@ func (scan *Scan) Report(options Options, history *History) (Report, error) {
 	groups := make(map[string]*aggregate)
 	total := newAggregate(nil)
 	tagKeys := make(map[string]bool)
+	warningSet := make(map[string]bool)
 	for _, attempt := range scan.attempts {
 		if options.SuccessOnly && attempt.Outcome != OutcomeSuccess {
 			continue
 		}
 		for key := range attempt.job.Tags {
 			tagKeys[key] = true
+			if key == "run-id" || key == "job-id" {
+				warningSet[fmt.Sprintf("tag key %q is shadowed by the built-in --by key", key)] = true
+			}
 		}
 		values := make(map[string]string, len(options.By))
 		for _, key := range options.By {
@@ -409,9 +437,18 @@ func (scan *Scan) Report(options Options, history *History) (Report, error) {
 	sort.Strings(keys)
 	report := Report{
 		By: append([]string(nil), options.By...), Since: scan.window.Text,
-		ComputedAt: scan.window.Now.UTC().Format(time.RFC3339), TagKeys: make([]string, 0, len(tagKeys)),
+		RunID: scan.window.RunID, ComputedAt: scan.window.Now.UTC().Format(time.RFC3339), TagKeys: make([]string, 0, len(tagKeys)),
 		Estimate: options.Estimate, Groups: make([]Group, 0, len(keys)),
 	}
+	for _, key := range options.By {
+		if !isBuiltInBy(key) && !tagKeys[key] {
+			warningSet[fmt.Sprintf("--by key %q is not present on any counted job", key)] = true
+		}
+	}
+	for warning := range warningSet {
+		report.Warnings = append(report.Warnings, warning)
+	}
+	sort.Strings(report.Warnings)
 	for key := range tagKeys {
 		report.TagKeys = append(report.TagKeys, key)
 	}
@@ -508,7 +545,7 @@ func eachAttempt(run runRef, jobs []model.JobSpec, visit func(job model.JobSpec,
 
 // readAttempt reads an attempt that started at or after cutoff; an attempt
 // that has not started or started earlier is not included.
-func readAttempt(store state.Store, attemptDir string, job model.JobSpec, now, cutoff time.Time) (attemptRecord, bool, error) {
+func readAttempt(store state.Store, attemptDir string, job model.JobSpec, now, cutoff time.Time, wholeRun bool) (attemptRecord, bool, error) {
 	startText, _, err := state.LoadAttemptTimestamp(attemptDir, "started_at")
 	if err != nil {
 		return attemptRecord{}, false, err
@@ -521,7 +558,7 @@ func readAttempt(store state.Store, attemptDir string, job model.JobSpec, now, c
 	if err != nil {
 		return attemptRecord{}, false, fmt.Errorf("invalid start time %q: %w", startText, err)
 	}
-	if started.Before(cutoff) {
+	if !wholeRun && started.Before(cutoff) {
 		return attemptRecord{}, false, nil
 	}
 	attempt := jobstatus.ReadAttempt(store, attemptDir)
@@ -529,40 +566,25 @@ func readAttempt(store state.Store, attemptDir string, job model.JobSpec, now, c
 	if err != nil {
 		return attemptRecord{}, false, err
 	}
-	record := attemptRecord{
-		startedText: startText, started: started,
-		cpus: attempt.Wrapper.CPUs, cpusSource: attempt.Wrapper.CPUsSource,
-		gpus: attempt.Wrapper.GPUs, gpusSource: attempt.Wrapper.GPUsSource,
-		outcome: OutcomeRunning,
+	input := AttemptInput{
+		StartedAt: startText, FinishedAt: finishedText, Finished: attempt.Finished(),
+		CPUs: attempt.Wrapper.CPUs, CPUsSource: attempt.Wrapper.CPUsSource,
+		GPUs: attempt.Wrapper.GPUs, GPUsSource: attempt.Wrapper.GPUsSource,
 	}
-	end := now
-	if attempt.Finished() {
-		finishedText = strings.TrimSpace(finishedText)
-		if finishedText == "" {
-			return attemptRecord{}, false, fmt.Errorf("finished attempt has no finished_at timestamp")
-		}
-		end, err = time.Parse(time.RFC3339Nano, finishedText)
-		if err != nil {
-			return attemptRecord{}, false, fmt.Errorf("invalid finish time %q: %w", finishedText, err)
-		}
-		record.finishedText = finishedText
-		record.outcome = OutcomeUnknown
-		if result, ok := attempt.Result(job); ok {
-			switch model.ResultStatus(result, true) {
-			case model.StatusSuccess:
-				record.outcome = OutcomeSuccess
-			case model.StatusFailed:
-				record.outcome = OutcomeFailed
-			case model.StatusCancelled:
-				record.outcome = OutcomeCancelled
-			}
-		}
+	if result, ok := attempt.Result(job); ok {
+		input.Result = &result
 	}
-	if end.Before(started) {
-		return attemptRecord{}, false, fmt.Errorf("finish time %s is before start time %s", end.Format(time.RFC3339Nano), started.Format(time.RFC3339Nano))
+	measurement, err := MeasureAttempt(input, now)
+	if err != nil {
+		return attemptRecord{}, false, err
 	}
-	record.elapsed = end.Sub(started)
-	return record, true, nil
+	return attemptRecord{
+		startedText: startText, finishedText: measurement.FinishedAt,
+		started: measurement.StartedAt, elapsed: time.Duration(measurement.WallSeconds * float64(time.Second)),
+		cpus: measurement.CPUs, cpusSource: measurement.CPUsSource, cpuHours: measurement.CPUHours,
+		gpus: measurement.GPUs, gpusSource: measurement.GPUsSource, gpuHours: measurement.GPUHours,
+		outcome: measurement.Outcome,
+	}, true, nil
 }
 
 func byValue(key string, attempt scannedAttempt) string {
@@ -576,13 +598,27 @@ func byValue(key string, attempt scannedAttempt) string {
 		value = attempt.job.Stage
 	case "job-name":
 		value = attempt.JobName
+	case "run-id":
+		value = attempt.RunID
+	case "job-id":
+		value = attempt.JobID
 	default:
 		value = attempt.job.Tags[key]
 	}
+
 	if value == "" {
 		return "(none)"
 	}
 	return value
+}
+
+func isBuiltInBy(key string) bool {
+	switch key {
+	case "project", "script", "stage", "job-name", "run-id", "job-id":
+		return true
+	default:
+		return false
+	}
 }
 
 func valuesInOrder(keys []string, values map[string]string) []string {

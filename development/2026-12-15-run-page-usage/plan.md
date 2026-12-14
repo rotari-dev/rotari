@@ -1,9 +1,8 @@
 # Plan: Per-Job Usage on the Run Page, `run-id`/`job-id` Usage Keys, and Usage Page Pickers
 
 Created: 2026-12-15 (before implementation)
-Status: Planning. The user confirmed the recommendations in D1, D5, D9, and
-D11 on 2026-12-15; the remaining decisions are proposed. Nothing is
-implemented.
+Status: Complete. The user confirmed D1, D5, D9, and D11, then approved
+implementation with “go.” The implementation and final validation are complete.
 
 Builds on [Usage in the Web UI](../2026-12-14-usage-web-ui/plan.md) (its D2:
 the browser computes no figure),
@@ -362,8 +361,14 @@ depend on the others and could land first.
   `rotari usage --run-id`.
 - Pre-commit on the changed files, then `scripts/check.sh`.
 
-## Open questions for review
+## Implementation status
 
-The user confirmed the recommendations in D1, D5, D9, and D11. D2–D4,
-D6–D8, D10, D12, and D13 remain proposed design decisions for review before
-implementation.
+- Shared per-attempt measurements, `run-id`/`job-id` grouping and
+  run-scoped CLI/API filtering are implemented.
+- Run page usage columns/totals and Usage page Project/Run pickers are
+  implemented and have focused browser tests.
+- `show --json` exposes shared per-attempt measures and per-job totals.
+- Contracts and user documentation have been updated. Focused package and
+  conformance tests pass; `scripts/check.sh` passes vet, Web UI typecheck, the
+  full Go suite, and the race suite. Pre-commit, generated-document checks,
+  README sync, and strict MkDocs build also pass.

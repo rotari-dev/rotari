@@ -1987,6 +1987,48 @@ function renderRun(q, runID) {
     : "";
   const cwd = run.cwd || "-";
   const host = run.context && run.context.hostname;
+  const usage = run.usage;
+  const basedirEntry = registeredBasedirs.find(
+    (entry) => entry.path === state.base_dir,
+  );
+  const usageLink = basedirEntry
+    ? basedirURL(
+        basedirEntry.id,
+        "/usage/?" +
+          new URLSearchParams({
+            basedir: basedirEntry.id,
+            project: q.project_name,
+            run: runID,
+            by: "job-id",
+          }).toString(),
+      )
+    : "";
+  const usageSummary =
+    usage &&
+    (usage.attempts || usage.cpu_unknown_attempts || usage.gpu_unknown_attempts)
+      ? fact(
+          "Usage",
+          (usage.cpu_hours == null
+            ? "CPU core-hours unknown"
+            : Number(usage.cpu_hours).toFixed(1) + " CPU core-hours") +
+            " · " +
+            (usage.gpu_hours == null
+              ? "GPU hours unknown"
+              : Number(usage.gpu_hours).toFixed(1) + " GPU hours") +
+            (usage.cpu_unknown_attempts || usage.gpu_unknown_attempts
+              ? " · unknown counts: " +
+                usage.cpu_unknown_attempts +
+                " CPU, " +
+                usage.gpu_unknown_attempts +
+                " GPU"
+              : "") +
+            (usageLink && typeof rewriteStaticLinks !== "function"
+              ? ' · <a class="link" href="' +
+                esc(usageLink) +
+                '">Usage details</a>'
+              : ""),
+        )
+      : "";
   document.getElementById("summary").innerHTML = [
     fact("Project", esc(q.project_name)),
     fact(
@@ -2010,6 +2052,7 @@ function renderRun(q, runID) {
     fact("Exit", run.finished_at ? esc(run.exit_code) : "-"),
     fact("Started", esc(run.started_at || "-")),
     fact("Finished", esc(run.finished_at || "-")),
+    usageSummary,
     host ? fact("Host", esc(host)) : "",
     run.context && run.context.started_by
       ? fact("Started by", esc(startedByLabel(run.context.started_by)))
@@ -2095,6 +2138,9 @@ const runJobColumns = [
   { key: "stage", label: "Stage", show: "auto" },
   { key: "tags", label: "Tags", show: "auto" },
   { key: "gpus", label: "GPUs", show: "auto" },
+  { key: "cpus", label: "CPUs", show: "auto" },
+  { key: "cpu_hours", label: "CPU core-hours", show: "hidden" },
+  { key: "gpu_hours", label: "GPU hours", show: "hidden" },
   { key: "depends", label: "Dependencies", show: "auto" },
   { key: "working_directory", label: "Working directory", show: "auto" },
   { key: "started", label: "Started", show: "shown" },
@@ -2396,6 +2442,61 @@ function elapsedSeconds(text) {
     total += Number(match[1]) * units[match[2]];
   return total;
 }
+function attemptCPUs(j) {
+  const attempt = (j.attempts || []).find((a) => a.id === j.attempt_id);
+  if (attempt && attempt.cpus != null)
+    return (
+      attempt.cpus +
+      (attempt.cpus_source ? " (" + attempt.cpus_source + ")" : "")
+    );
+  return j.cpus != null ? j.cpus + " (assumed)" : "";
+}
+function runUsageHoursCell(j, key) {
+  const carried = !!j.carried;
+  const attempt = carried
+    ? j.carried_usage
+    : (j.attempts || []).find((item) => item.id === j.attempt_id)?.usage;
+  const error =
+    j.usage_error ||
+    (j.attempts || []).find((item) => item.id === j.attempt_id)?.usage_error;
+  if (error)
+    return {
+      html:
+        '<span class="error" title="' +
+        esc(error) +
+        '">usage unavailable: ' +
+        esc(error) +
+        "</span>",
+    };
+  if (!attempt) return { html: "-" };
+  const value = attempt[key];
+  const formatted =
+    value == null
+      ? "unknown"
+      : Number(value).toFixed(1) + (attempt.running ? "*" : "");
+  const total = j.usage || {};
+  const totalLine =
+    !carried && total.attempts > 1
+      ? '<div class="meta">Σ ' +
+        total.attempts +
+        " attempts: " +
+        (total[key] == null ? "unknown" : Number(total[key]).toFixed(1)) +
+        "</div>"
+      : "";
+  const carriedLine =
+    carried && j.origin
+      ? '<div class="meta">carried from ' + esc(j.origin.run_id) + "</div>"
+      : "";
+  return {
+    sort: value == null ? "-" : String(value),
+    html:
+      '<span title="Allocated hours: wall time × recorded count">' +
+      formatted +
+      "</span>" +
+      totalLine +
+      carriedLine,
+  };
+}
 // runJobCells is a job's cell in each of runJobColumns: its HTML, and its
 // sort value when that differs from the text.
 function runJobCells(q, run, runID, j) {
@@ -2552,6 +2653,9 @@ function runJobCells(q, run, runID, j) {
     stage: plain(j.stage, "stage name"),
     tags: plain(formatTags(j.tags), "tags"),
     gpus: plain(attemptGPUs(j)),
+    cpus: plain(attemptCPUs(j)),
+    cpu_hours: runUsageHoursCell(j, "cpu_hours"),
+    gpu_hours: runUsageHoursCell(j, "gpu_hours"),
     depends: plain(formatDependencies(j)),
     working_directory: plain(j.working_directory, "working directory"),
     started: runTimeCell(j.submitted_at, run),

@@ -3318,8 +3318,12 @@ tr.artifact-row > td:first-child {
 .usage-since-custom {
   width: 11em;
 }
-.usage-project {
+.usage-project,
+.usage-project-fallback {
   width: 14em;
+}
+.usage-run {
+  max-width: 24em;
 }
 .usage-status {
   display: flex;

@@ -263,11 +263,20 @@ The report's JSON also gives `cpu_unknown_wall_seconds` and
 hours. A recorded GPU count of zero contributes zero GPU hours; a dash means
 no included attempt had a known count.
 
-Group by a tag key or by the built-in `project`, `script`, `stage`, or
-`job-name` field. Repeat `--by` to form compound groups; `(none)` identifies a
-missing tag or field. By default, `usage` searches projects in the registered
+Group by a tag key or by the built-in `project`, `script`, `stage`, `job-name`,
+`run-id`, or `job-id` field. Repeat `--by` to form compound groups; `(none)`
+identifies a missing tag or field. `job-id` groups matching IDs across runs
+and projects; combine it with `run-id` to keep jobs from different runs
+separate. Built-in keys take precedence over a same-named tag and produce a
+warning when that tag is present. A tag key absent from the counted jobs also
+produces a warning. By default, `usage` searches projects in the registered
 state directories. A project argument or `--project-name` narrows it to that
 project; `--basedir` selects one state directory.
+
+`--run-id ID` narrows the report to a single run and requires a project. With
+no explicit `--since`, the report covers the whole run; an explicit `--since`
+still narrows it. The option does not take a `ROTARI_RUN_ID` environment
+default, so running `usage` from inside a job does not silently filter it.
 
 ```sh
 rotari usage --by idea
@@ -275,6 +284,7 @@ rotari usage --by idea --by stage --since 90d
 rotari usage --by project --success --json
 rotari usage --by script --estimate
 rotari usage --by idea --since 7d --attempts
+rotari usage --project-name asr --run-id RUN_ID --by run-id --by job-id --attempts
 ```
 
 `FAILED` counts failed attempts, not cancelled or unknown outcomes. `--success`
@@ -284,6 +294,9 @@ failed, and other (cancelled, running, or unknown) attempts. It also reports
 the wall time of attempts without a known count. `--attempts` lists each
 group's attempts after the table: run, job, start, wall time, CPU count and
 core-hours, GPU count and hours, and outcome.
+
+`show --json` includes each started attempt's wall seconds and CPU/GPU
+resource-hours and each job's totals for attempts in that run.
 
 The Web UI's [Usage page](WEB.md#what-you-can-do) shows the same report as
 bars and a table, from the same JSON.

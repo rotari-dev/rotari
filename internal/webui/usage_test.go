@@ -15,32 +15,39 @@ import (
 )
 
 func TestParseUsageRequestRejectsInvalidQueries(t *testing.T) {
-	parsed, err := parseUsageRequest(url.Values{"by": {"project", "script"}, "since": {"7d"}, "success": {"true"}, "attempts": {"1"}, "basedir": {"b1"}, "project": {"asr"}, "refresh": {"true"}})
+	parsed, err := parseUsageRequest(url.Values{"by": {"project", "script"}, "since": {"7d"}, "success": {"true"}, "attempts": {"1"}, "basedir": {"b1"}, "project": {"asr"}, "run": {"run-1"}, "refresh": {"true"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(parsed.options.By, ",") != "project,script" || parsed.window.Text != "7d" || parsed.window.Since != 7*24*time.Hour ||
-		!parsed.options.SuccessOnly || !parsed.options.Attempts || parsed.options.Estimate || parsed.basedir != "b1" || parsed.project != "asr" || !parsed.refresh {
+		!parsed.options.SuccessOnly || !parsed.options.Attempts || parsed.options.Estimate || parsed.basedir != "b1" || parsed.project != "asr" || parsed.runID != "run-1" || parsed.window.RunID != "run-1" || parsed.window.WholeRun || !parsed.refresh {
 		t.Fatalf("parsed = %+v", parsed)
 	}
 	if parsed, err := parseUsageRequest(url.Values{"by": {"project"}}); err != nil || parsed.window.Text != "30d" {
 		t.Fatalf("default window = %+v, %v; want 30d", parsed.window, err)
 	}
+	if parsed, err := parseUsageRequest(url.Values{"by": {"job-id"}, "project": {"asr"}, "run": {"old-run"}}); err != nil ||
+		!parsed.window.WholeRun || parsed.window.RunID != "old-run" || parsed.window.Text != "whole run" {
+		t.Fatalf("run default window = %+v, %v; want whole run", parsed.window, err)
+	}
 	for query, want := range map[string]string{
-		"":                               "at least one --by key is required",
-		"by=project&color=red":           `unknown parameter "color"`,
-		"by=project&since=7d&since=30d":  "since is given more than once",
-		"by=project&since=":              `invalid since duration ""`,
-		"by=project&since=soon":          `invalid since duration "soon"`,
-		"by=project&success=maybe":       `success must be true or false, not "maybe"`,
-		"by=project&refresh=yes":         `refresh must be true or false, not "yes"`,
-		"by=project&project=":            "project must not be empty",
-		"by=project&by=project":          `--by key "project" is given more than once`,
-		"by=bad%20key":                   `invalid --by key "bad key"`,
-		"by=project&estimate=true":       "duration estimates require exactly one --by script",
-		"by=script&by=stage&estimate=1":  "duration estimates require exactly one --by script",
-		"by=project&attempts=true&by=":   `invalid --by key ""`,
-		"by=project&basedir=a&basedir=b": "basedir is given more than once",
+		"":                                   "at least one --by key is required",
+		"by=project&color=red":               `unknown parameter "color"`,
+		"by=project&since=7d&since=30d":      "since is given more than once",
+		"by=project&since=":                  `invalid since duration ""`,
+		"by=project&since=soon":              `invalid since duration "soon"`,
+		"by=project&success=maybe":           `success must be true or false, not "maybe"`,
+		"by=project&refresh=yes":             `refresh must be true or false, not "yes"`,
+		"by=project&project=":                "project must not be empty",
+		"by=project&by=project":              `--by key "project" is given more than once`,
+		"by=bad%20key":                       `invalid --by key "bad key"`,
+		"by=project&estimate=true":           "duration estimates require exactly one --by script",
+		"by=script&by=stage&estimate=1":      "duration estimates require exactly one --by script",
+		"by=project&attempts=true&by=":       `invalid --by key ""`,
+		"by=project&basedir=a&basedir=b":     "basedir is given more than once",
+		"by=project&run=":                    "run must not be empty",
+		"by=project&run=old-run":             "run requires project",
+		"by=project&project=asr&run=x&run=y": "run is given more than once",
 	} {
 		values, err := url.ParseQuery(query)
 		if err != nil {

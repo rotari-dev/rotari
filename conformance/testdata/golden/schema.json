@@ -1530,6 +1530,11 @@
           "value_name": "DURATION"
         },
         {
+          "name": "run-id",
+          "short": "r",
+          "value_name": "ID"
+        },
+        {
           "name": "success"
         },
         {

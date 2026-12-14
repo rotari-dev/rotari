@@ -3,6 +3,7 @@ package web
 import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/runlineage"
+	"github.com/rotari-dev/rotari/internal/usage"
 )
 
 type EnvironmentDefinition struct {
@@ -22,6 +23,7 @@ type Run struct {
 	Lifecycle      string                `json:"lifecycle,omitempty"`
 	// HeartbeatWarning is runview.HeartbeatWarning for a running run.
 	HeartbeatWarning string                 `json:"heartbeat_warning,omitempty"`
+	Usage            UsageTotals            `json:"usage"`
 	Interruption     *model.RunInterruption `json:"interruption,omitempty"`
 	ClientStatus     model.RunClientStatus  `json:"client_status"`
 	ClientLabel      string                 `json:"client_label,omitempty"`
@@ -146,7 +148,10 @@ type Job struct {
 	lineageStatus string
 	// startedAt is when the attempt SubmittedAt names started running
 	// (jobstatus.StartedAt), which Elapsed is measured from.
-	startedAt string
+	startedAt    string
+	Usage        UsageTotals               `json:"usage"`
+	CarriedUsage *usage.AttemptMeasurement `json:"carried_usage,omitempty"`
+	UsageError   string                    `json:"usage_error,omitempty"`
 }
 
 type Attempt struct {
@@ -170,9 +175,13 @@ type Attempt struct {
 	SchedulerState string `json:"scheduler_state,omitempty"`
 	// Label is the attempt's own label, and LabelError why its file
 	// cannot be read.
-	Label      string `json:"label,omitempty"`
-	LabelError string `json:"label_error,omitempty"`
+	Label      string                    `json:"label,omitempty"`
+	LabelError string                    `json:"label_error,omitempty"`
+	Usage      *usage.AttemptMeasurement `json:"usage,omitempty"`
+	UsageError string                    `json:"usage_error,omitempty"`
 }
+
+type UsageTotals = usage.UsageTotals
 
 type QueueState struct {
 	QueueName     string               `json:"project_name"`

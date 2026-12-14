@@ -10,9 +10,21 @@ const usageView = {
   loading: false,
   sequence: 0,
   expanded: new Set(),
-  projects: new Set(),
+  projects: new Map(),
+  projectErrors: [],
+  runs: [],
+  runError: "",
+  notice: "",
+  pickerSequence: 0,
 };
-const usageFieldKeys = ["project", "script", "stage", "job-name"];
+const usageFieldKeys = [
+  "project",
+  "script",
+  "stage",
+  "job-name",
+  "run-id",
+  "job-id",
+];
 const usageWindows = [
   ["7d", "7 days"],
   ["30d", "30 days"],
@@ -31,11 +43,13 @@ function usageIsStatic() {
 // usageChoices are the page's choices, read from its URL.
 function usageChoices() {
   const params = new URLSearchParams(location.search);
+  const run = params.get("run") || "";
   return {
     by: params.getAll("by").filter(Boolean),
-    since: params.get("since") || usageDefaultSince,
+    since: params.get("since") || (run ? "whole run" : usageDefaultSince),
     basedir: params.get("basedir") || "",
     project: params.get("project") || "",
+    run,
     metric: usageMetrics.some(([key]) => key === params.get("metric"))
       ? params.get("metric")
       : "wall",
@@ -45,9 +59,14 @@ function usageChoices() {
 function usageQuery(choices) {
   const params = new URLSearchParams();
   choices.by.forEach((key) => params.append("by", key));
-  if (choices.since !== usageDefaultSince) params.set("since", choices.since);
+  if (
+    choices.since !== "whole run" &&
+    (choices.run || choices.since !== usageDefaultSince)
+  )
+    params.set("since", choices.since);
   if (choices.basedir) params.set("basedir", choices.basedir);
   if (choices.project) params.set("project", choices.project);
+  if (choices.run) params.set("run", choices.run);
   if (choices.success) params.set("success", "true");
   return params;
 }
@@ -128,7 +147,13 @@ function usageCount(count, noun) {
   return count + " " + noun + (count === 1 ? "" : "s");
 }
 function usageKeyLabel(key) {
-  return key === "job-name" ? "job name" : key;
+  return key === "job-name"
+    ? "job name"
+    : key === "run-id"
+      ? "run ID"
+      : key === "job-id"
+        ? "job ID"
+        : key;
 }
 function usageGroupKey(report, group) {
   return JSON.stringify(report.by.map((key) => group.by?.[key] ?? ""));
@@ -137,7 +162,7 @@ function usageGroupKey(report, group) {
 function usageBasedir(path) {
   return registeredBasedirs.find((entry) => entry.path === path);
 }
-function usageAttemptURL(attempt) {
+function usageAttemptURL(attempt, includeJob = true) {
   const entry = usageBasedir(attempt.basedir);
   if (!entry) return "";
   return basedirURL(
@@ -146,9 +171,93 @@ function usageAttemptURL(attempt) {
       encodeURIComponent(attempt.project) +
       "/run/" +
       encodeURIComponent(attempt.run_id) +
-      "?job_id=" +
-      encodeURIComponent(attempt.job_id),
+      (includeJob ? "?job_id=" + encodeURIComponent(attempt.job_id) : ""),
   );
+}
+function usageRunEntry(project) {
+  const matches = usageView.projects.get(project) || [];
+  const choices = usageChoices();
+  const selected = choices.basedir
+    ? matches.filter((entry) => entry.id === choices.basedir)
+    : matches;
+  return selected.length === 1 ? selected[0] : null;
+}
+async function usageLoadProjects(sequence) {
+  const choices = usageChoices();
+  const entries = registeredBasedirs.filter(
+    (entry) =>
+      !entry.missing && (!choices.basedir || entry.id === choices.basedir),
+  );
+  const results = await Promise.all(
+    entries.map(async (entry) => {
+      try {
+        const response = await fetch(
+          "/api/projects?basedir_id=" + encodeURIComponent(entry.id),
+        );
+        if (!response.ok)
+          throw new Error(
+            (await response.text()).trim() || response.statusText,
+          );
+        const data = await response.json();
+        return { entry, projects: data.projects || [], error: "" };
+      } catch (error) {
+        return { entry, projects: [], error: error.message };
+      }
+    }),
+  );
+  if (sequence !== usageView.pickerSequence) return;
+  const projects = new Map();
+  usageView.projectErrors = [];
+  results.forEach(({ entry, projects: names, error }) => {
+    if (error) {
+      usageView.projectErrors.push(basedirLabelText(entry) + ": " + error);
+      return;
+    }
+    names.forEach((name) => {
+      const matches = projects.get(name) || [];
+      matches.push(entry);
+      projects.set(name, matches);
+    });
+  });
+  usageView.projects = projects;
+}
+async function usageLoadRuns(sequence) {
+  const choices = usageChoices();
+  usageView.runs = [];
+  usageView.runError = "";
+  if (!choices.project) return;
+  const entry = usageRunEntry(choices.project);
+  if (!entry) {
+    if ((usageView.projects.get(choices.project) || []).length > 1)
+      usageView.runError =
+        "Choose a state directory to choose one of this project's runs.";
+    return;
+  }
+  try {
+    const response = await fetch(
+      basedirURL(
+        entry.id,
+        "/api/project?project_name=" + encodeURIComponent(choices.project),
+      ),
+    );
+    if (!response.ok)
+      throw new Error((await response.text()).trim() || response.statusText);
+    const project = await response.json();
+    if (sequence !== usageView.pickerSequence) return;
+    usageView.runs = project.runs || [];
+  } catch (error) {
+    if (sequence !== usageView.pickerSequence) return;
+    usageView.runError = error.message;
+  }
+}
+async function usageLoadPickers() {
+  const sequence = ++usageView.pickerSequence;
+  await usageLoadProjects(sequence);
+  if (sequence !== usageView.pickerSequence) return;
+  await usageLoadRuns(sequence);
+  if (sequence !== usageView.pickerSequence) return;
+  const page = document.querySelector(".usage-page");
+  if (page) usageDrawControls(page);
 }
 
 function renderUsagePage() {
@@ -172,8 +281,8 @@ function renderUsagePage() {
     '<label>Measure <select class="usage-metric"></select></label>' +
     '<input class="usage-since-custom" type="text" placeholder="such as 14d or 36h" aria-label="Custom window" hidden>' +
     '<label>State directory <select class="usage-basedir"></select></label>' +
-    '<label>Project <input class="usage-project" type="search" list="usage-project-names" placeholder="all" autocomplete="off"></label>' +
-    '<datalist id="usage-project-names"></datalist>' +
+    '<label>Project <select class="usage-project"></select><input class="usage-project-fallback" type="search" placeholder="project name" autocomplete="off" hidden></label>' +
+    '<label class="usage-run-label" hidden>Run <select class="usage-run"></select></label>' +
     '<label class="usage-success-label"><input class="usage-success" type="checkbox"> successful attempts only</label>' +
     "</form>" +
     '<div class="usage-status"><span class="usage-computed" role="status"></span>' +
@@ -189,6 +298,7 @@ function renderUsagePage() {
   usageView.expanded = new Set();
   usageBindControls(page);
   usageDrawControls(page);
+  usageLoadPickers();
   usageLoad(false);
 }
 function usageBindControls(page) {
@@ -227,10 +337,48 @@ function usageBindControls(page) {
     const value = event.target.value.trim();
     if (value) update((choices) => (choices.since = value));
   };
-  page.querySelector(".usage-basedir").onchange = (event) =>
-    update((choices) => (choices.basedir = event.target.value));
+  page.querySelector(".usage-basedir").onchange = async (event) => {
+    const choices = usageChoices();
+    const previousProject = choices.project;
+    choices.basedir = event.target.value;
+    choices.run = "";
+    if (choices.since === "whole run") choices.since = usageDefaultSince;
+    usageWriteURL(choices);
+    usageView.notice = "";
+    await usageLoadPickers();
+    if (
+      previousProject &&
+      usageView.projectErrors.length === 0 &&
+      !(usageView.projects.get(previousProject) || []).length
+    ) {
+      choices.project = "";
+      usageView.notice =
+        "Project " +
+        previousProject +
+        " is not in the selected state directory; reset to All projects.";
+      usageWriteURL(choices);
+    }
+    usageLoad(false);
+  };
   page.querySelector(".usage-project").onchange = (event) =>
-    update((choices) => (choices.project = event.target.value.trim()));
+    update((choices) => {
+      choices.project = event.target.value;
+      choices.run = "";
+      if (choices.since === "whole run") choices.since = usageDefaultSince;
+      usageLoadPickers();
+    });
+  page.querySelector(".usage-project-fallback").onchange = (event) =>
+    update((choices) => {
+      choices.project = event.target.value.trim();
+      choices.run = "";
+      if (choices.since === "whole run") choices.since = usageDefaultSince;
+      usageLoadPickers();
+    });
+  page.querySelector(".usage-run").onchange = (event) =>
+    update((choices) => {
+      choices.run = event.target.value;
+      choices.since = choices.run ? "whole run" : usageDefaultSince;
+    });
   page.querySelector(".usage-success").onchange = (event) =>
     update((choices) => (choices.success = event.target.checked));
   page.querySelector(".usage-metric").onchange = (event) =>
@@ -344,9 +492,14 @@ function usageDrawControls(page) {
   second.innerHTML =
     '<option value="">none</option>' + usageKeyOptions(by[1] || "", by[0]);
   second.value = by[1] || "";
-  const preset = usageWindows.some(([value]) => value === choices.since);
+  const windows = [
+    ...(choices.run ? [["whole run", "Whole run"]] : []),
+    ...usageWindows,
+    ["custom", "Custom…"],
+  ];
+  const preset = windows.some(([value]) => value === choices.since);
   page.querySelector(".usage-since").innerHTML = usageOptions(
-    [...usageWindows, ["custom", "Custom…"]],
+    windows,
     preset ? choices.since : "custom",
   );
   const custom = page.querySelector(".usage-since-custom");
@@ -365,16 +518,46 @@ function usageDrawControls(page) {
     choices.basedir,
   );
   const project = page.querySelector(".usage-project");
-  if (document.activeElement !== project) project.value = choices.project;
-  (usageView.data?.groups || []).forEach((group) =>
-    (group.attempt_list || []).forEach((attempt) =>
-      usageView.projects.add(attempt.project),
-    ),
-  );
-  page.querySelector("#usage-project-names").innerHTML = [...usageView.projects]
-    .sort()
-    .map((name) => '<option value="' + esc(name) + '"></option>')
-    .join("");
+  const fallback = page.querySelector(".usage-project-fallback");
+  const projectsFailed = usageView.projectErrors.length > 0;
+  project.hidden = projectsFailed;
+  fallback.hidden = !projectsFailed;
+  if (projectsFailed) {
+    if (document.activeElement !== fallback) fallback.value = choices.project;
+  } else {
+    const projectOptions = [
+      ["", "All projects"],
+      ...[...usageView.projects.entries()]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([name, entries]) => [
+          name,
+          name +
+            (entries.length > 1
+              ? " (" + entries.length + " state directories)"
+              : ""),
+        ]),
+    ];
+    if (choices.project && !usageView.projects.has(choices.project))
+      projectOptions.push([choices.project, choices.project + " (not found)"]);
+    project.innerHTML = usageOptions(projectOptions, choices.project);
+    if (document.activeElement !== project) project.value = choices.project;
+  }
+  const runLabel = page.querySelector(".usage-run-label");
+  const runSelect = page.querySelector(".usage-run");
+  runLabel.hidden = !choices.project;
+  const runOptions = [
+    ["", "All runs"],
+    ...usageView.runs.map((run) => [
+      run.run_id,
+      (run.run_name ? run.run_name + " — " : "") +
+        run.run_id +
+        (run.started_at ? " (" + run.started_at + ")" : ""),
+    ]),
+  ];
+  if (choices.run && !usageView.runs.some((run) => run.run_id === choices.run))
+    runOptions.push([choices.run, choices.run + " (not found)"]);
+  runSelect.innerHTML = usageOptions(runOptions, choices.run);
+  runSelect.disabled = !usageRunEntry(choices.project) || !!usageView.runError;
   page.querySelector(".usage-success").checked = choices.success;
   page.querySelector(".usage-metric").innerHTML = usageOptions(
     usageMetrics,
@@ -385,7 +568,7 @@ function usageDrawControls(page) {
 // usageDrawProblems names the registered basedirs the report could not
 // read, as the Activity page does.
 function usageDrawProblems(page) {
-  page.querySelector(".usage-problems").innerHTML = registeredBasedirs
+  const problems = registeredBasedirs
     .filter((entry) => entry.missing)
     .map(
       (entry) =>
@@ -394,8 +577,26 @@ function usageDrawProblems(page) {
         " is registered but no longer exists (" +
         esc(entry.path) +
         "); its attempts are not counted.</div>",
-    )
-    .join("");
+    );
+  usageView.projectErrors.forEach((error) =>
+    problems.push(
+      '<div class="usage-notice">Could not list projects: ' +
+        esc(error) +
+        ". Project names can be entered manually.</div>",
+    ),
+  );
+  if (usageView.runError)
+    problems.push(
+      '<div class="usage-notice">' + esc(usageView.runError) + "</div>",
+    );
+  if (usageView.notice)
+    problems.push(
+      '<div class="usage-notice">' + esc(usageView.notice) + "</div>",
+    );
+  (usageView.data?.warnings || []).forEach((warning) =>
+    problems.push('<div class="usage-notice">' + esc(warning) + "</div>"),
+  );
+  page.querySelector(".usage-problems").innerHTML = problems.join("");
 }
 function usageDrawStatus(page) {
   const status = page.querySelector(".usage-computed");
@@ -409,8 +610,9 @@ function usageDrawStatus(page) {
       usageCount(data.total.runs, "run") +
       " in " +
       usageCount(data.total.projects, "project") +
-      ", attempts started within " +
-      data.since +
+      (data.run_id
+        ? ", run " + data.run_id + " (" + data.since + ")"
+        : ", attempts started within " + data.since) +
       ".";
   else status.textContent = "";
   page.querySelector(".usage-refresh").disabled = usageView.loading;
@@ -478,7 +680,35 @@ function usageBarText(group, metric) {
   );
 }
 function usageGroupLabel(report, group) {
-  return report.by.map((key) => group.by?.[key] ?? "").join(" / ");
+  const attempt = group.attempt_list?.[0];
+  return report.by
+    .map((key) => {
+      const value = group.by?.[key] ?? "";
+      if (key === "run-id" && attempt?.run_name)
+        return attempt.run_name + " (" + value + ")";
+      if (key === "job-id" && attempt?.job_name)
+        return attempt.job_name + " (" + value + ")";
+      return value;
+    })
+    .join(" / ");
+}
+function usageGroupHref(report, group) {
+  const attempt = group.attempt_list?.[0];
+  if (
+    !attempt ||
+    !report.by.some((key) => key === "run-id" || key === "job-id")
+  )
+    return "";
+  return usageAttemptURL(attempt, report.by.includes("job-id"));
+}
+function usageGroupValue(report, group, key) {
+  const value = group.by?.[key] ?? "";
+  const attempt = group.attempt_list?.[0];
+  if (key === "run-id" && attempt?.run_name)
+    return attempt.run_name + " (" + value + ")";
+  if (key === "job-id" && attempt?.job_name)
+    return attempt.job_name + " (" + value + ")";
+  return value;
 }
 function usageDrawChart(page) {
   const data = usageView.data;
@@ -494,9 +724,13 @@ function usageDrawChart(page) {
     data.by.map(usageKeyLabel).join(" and ");
   if (!data.groups.length) {
     chart.innerHTML =
-      '<div class="empty">No started attempts matched in the selected projects (started within ' +
-      esc(data.since) +
-      ").</div>";
+      '<div class="empty">No started attempts matched ' +
+      (data.run_id
+        ? "in run " + esc(data.run_id) + "."
+        : "in the selected projects (started within " +
+          esc(data.since) +
+          ").") +
+      "</div>";
     legend.innerHTML = "";
     return;
   }
@@ -506,13 +740,20 @@ function usageDrawChart(page) {
   chart.innerHTML = data.groups
     .map((group) => {
       const label = usageGroupLabel(data, group);
+      const href = usageGroupHref(data, group);
       return (
         '<div class="usage-row" data-group="' +
         esc(usageGroupKey(data, group)) +
         '"><span class="usage-label" title="' +
         esc(label) +
         '">' +
-        esc(label) +
+        (href
+          ? '<a class="usage-group-link" href="' +
+            esc(href) +
+            '">' +
+            esc(label) +
+            "</a>"
+          : esc(label)) +
         '</span><span class="usage-plot">' +
         usageBar(group, scale, metric, segments) +
         '</span><span class="usage-value">' +
@@ -637,6 +878,7 @@ function usageDrawTable(page) {
     .map((group) => {
       const key = usageGroupKey(data, group);
       const expanded = usageView.expanded.has(key);
+      const href = usageGroupHref(data, group);
       return (
         '<tr class="usage-group" data-group="' +
         esc(key) +
@@ -654,7 +896,13 @@ function usageDrawTable(page) {
                   (expanded ? "Hide" : "Show") +
                   ' attempts"></button>'
                 : "") +
-              esc(group.by?.[by] ?? "") +
+              (href && (by === "run-id" || by === "job-id")
+                ? '<a class="usage-group-link" href="' +
+                  esc(href) +
+                  '">' +
+                  esc(usageGroupValue(data, group, by)) +
+                  "</a>"
+                : esc(usageGroupValue(data, group, by))) +
               "</td>",
           )
           .join("") +
@@ -691,7 +939,8 @@ function usageCommand(data) {
   const choices = usageChoices();
   const words = ["rotari usage"];
   data.by.forEach((key) => words.push("--by " + shellQuote(key)));
-  if (data.since !== usageDefaultSince)
+  if (choices.run) words.push("--run-id " + shellQuote(choices.run));
+  if (data.since !== usageDefaultSince && data.since !== "whole run")
     words.push("--since " + shellQuote(data.since));
   const entry = registeredBasedirs.find((item) => item.id === choices.basedir);
   if (entry) words.push("-b " + shellQuote(entry.path));

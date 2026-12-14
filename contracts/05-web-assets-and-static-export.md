@@ -142,14 +142,16 @@ and [`TestHistorySearchAllBasedirs`](../conformance/05-web/history_search_test.g
 ## Usage
 
 **WEB-76** `GET /api/usage` answers exactly what `rotari usage --json` (CLI-38,
-CLI-39) prints for the same options, apart from `computed_at`: `by` (repeated),
-`since` (default `30d`), `success`, `estimate`, and `attempts` are the CLI's
+CLI-39, CLI-42) prints for the same options, apart from `computed_at`: `by`
+(repeated), `since` (default `30d`, or the whole run when `run` is set and
+`since` is absent), `success`, `estimate`, and `attempts` are the CLI's
 `--by`, `--since`, `--success`, `--estimate`, and `--attempts`; `project` is
 `--project-name`; `basedir` names one registered basedir by its ID instead of
-`--basedir PATH`. Without `basedir` it reads every registered basedir that
-exists, as the CLI does. Both build the report with `usage.ScanAttempts` and
-`Scan.Report`. The server keeps each scan of a window and set of basedirs,
-and each successful history, for one minute, so regrouping does not read the
+`--basedir PATH`; `run` is `--run-id` and requires `project`. Without `basedir`
+it reads every registered basedir that exists, as the CLI does. Both build the
+report with `usage.ScanAttempts` and `Scan.Report`. The server keeps each scan
+of a window, basedir set, and run filter, and each successful history, for one
+minute, so regrouping does not read the
 attempts again; `refresh=true` reads them again at once, and a failed read is
 not kept. `computed_at` is when the attempts were read, and a running
 attempt's wall time is measured up to it. Implemented by `handleUsage` and
@@ -165,7 +167,8 @@ without exactly `by=script`, a project in none of the basedirs), and also an
 unknown or repeated parameter, a `success`, `estimate`, `attempts`, or
 `refresh` value that is not a boolean (`true`, `false`, `1`, `0`), an empty
 `project`, and a `basedir` ID that is not registered or no longer
-exists; any method but GET is 405. It only reads, so it is served with and
+exists; `run` must not be empty, requires `project`, and an unknown run is
+refused; any method but GET is 405. It only reads, so it is served with and
 without `--allow-control`. `/usage/` is the Usage page, linked from the
 sidebar's Views, Recent jobs' included, and from each project's page, which
 opens it on that project (`basedir` and `project`); a static export has no
@@ -177,10 +180,10 @@ Usage page and hides those links. Covered by `TestParseUsageRequestRejectsInvali
 The Usage page ([web_app_usage.js](../internal/webui/assets/web_app_usage.js))
 lays out that response and computes no figure of its own. Its choices are its
 URL's query parameters, the API's: two grouping keys (the window's tag keys,
-then `project`, `script`, `stage`, and `job name`), a window of 7, 30, or 90
-days or a custom `--since` duration, one registered basedir or all, a
-project, and successful attempts only. Without a grouping in the URL it
-groups by the first tag key in
+then `project`, `script`, `stage`, `job name`, `run-id`, and `job-id`), a
+window of 7, 30, or 90 days or a custom `--since` duration, one registered
+basedir or all, a project, a run, and successful attempts only. Without a
+grouping in the URL it groups by the first tag key in
 the window, or by project when there is none, and writes that choice to the
 URL. Each group's bar splits its selected measure by outcome (succeeded,
 failed, other). Unknown CPU/GPU counts and their wall time are shown beside
@@ -199,6 +202,31 @@ never plotted as resource-hours. Covered by `TestUsagePage` in
 [usage_page_test.go](../internal/webui/usage_page_test.go) and by the
 page-serving check in `TestUsageAPIRejectsInvalidRequestsAndServesThePage`
 in [conformance/05-web/usage_test.go](../conformance/05-web/usage_test.go).
+
+**WEB-80** Each live and static run page's job row shows the selected
+attempt's CPU and GPU resource-hours when those columns are enabled, plus the
+job's total across attempts in this run when retried. CPU count is an
+auto-visible column; resource-hour columns start hidden. Run summary totals
+include only attempts executed in the run and report unknown resource counts;
+carried rows can show the origin attempt's usage but do not add it again. The
+live run summary links to Usage
+scoped to the run; static export shows totals without the link. The figures
+use `usage.MeasureAttempt`, so they match `/api/usage` and `rotari usage`.
+Covered by `TestWebRunJobsTable` in
+[`internal/webui/run_jobs_test.go`](../internal/webui/run_jobs_test.go) and
+[`TestRunPageUsageMatchesUsageReport`](../conformance/05-web/usage_test.go).
+
+**WEB-81** The Usage page's Project selector lists projects across its chosen
+state directories (with duplicate names identifying how many directories
+contain them); the Run selector lists that project's runs newest first and
+is disabled when the project does not identify one state directory. A project
+absent from a newly selected state directory resets to All projects with an
+explanation; project-list failures name the problem and retain a text-entry
+fallback. Run and job groups are labelled and link to their run page. Covered
+by `TestUsagePage` in
+[`internal/webui/usage_page_test.go`](../internal/webui/usage_page_test.go)
+and the project/run picker endpoint checks in
+[`TestUsageAPIRejectsInvalidRequestsAndServesThePage`](../conformance/05-web/usage_test.go).
 
 **WEB-78** `GET /api/queue-estimates?project_name=P` (optional `refresh`)
 estimates, for the mount's basedir, each job in P's queue as `rotari run

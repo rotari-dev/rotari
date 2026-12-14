@@ -246,7 +246,8 @@ func AssertPairOutcome(t *testing.T, r Result) {
 	text := r.Stderr
 	if r.Code != PairUsageCode(r.Args) || (!strings.Contains(text, "cannot be combined") && !strings.Contains(text, "requires --") && !strings.Contains(text, "filter the job table") &&
 		!strings.Contains(text, "--stream requires a job log") && !strings.Contains(text, "--filter-changed and --filter-new apply to the queue view") &&
-		!strings.Contains(text, "requires exactly one --by script")) {
+		!strings.Contains(text, "requires exactly one --by script") &&
+		!strings.Contains(text, "--run-id requires a project argument or --project-name")) {
 		t.Fatalf("unclassified failure (not a usage rejection): %s", r)
 	}
 }

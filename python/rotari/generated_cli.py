@@ -2460,7 +2460,7 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "group by a tag key, project, script, stage, "
-                    "or job-name; may be repeated",
+                    "job-name, run-id, or job-id; may be repeated",
                     "environment": "ROTARI_USAGE_BY",
                     "name": "by",
                     "repeated": True,
@@ -2472,6 +2472,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "environment": "ROTARI_USAGE_SINCE",
                     "name": "since",
                     "value_name": "DURATION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "limit usage to one run (requires a project); "
+                    "without --since, include the whole run",
+                    "name": "run-id",
+                    "short": "r",
+                    "value_name": "ID",
                 },
                 {
                     "command_line_only": True,

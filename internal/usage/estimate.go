@@ -222,7 +222,7 @@ func LoadHistory(store state.Store, scopes []Scope) (*History, error) {
 			fingerprintByID[job.ID] = job.Fingerprint
 		}
 		return eachAttempt(run, model.QueueToJobs(queue.Commands), func(job model.JobSpec, _, attemptDir string) error {
-			record, include, err := readAttempt(store, attemptDir, job, now, time.Time{})
+			record, include, err := readAttempt(store, attemptDir, job, now, time.Time{}, false)
 			if err != nil || !include || record.outcome != OutcomeSuccess {
 				return err
 			}

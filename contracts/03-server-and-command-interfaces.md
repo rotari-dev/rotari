@@ -314,6 +314,25 @@ does not promise to detect a lost remote client.
   Implemented by [`internal/usage`](../internal/usage/usage.go), called from
   [`cmd/rotari/usage.go`](../cmd/rotari/usage.go), and covered by
   [`conformance/03-interfaces/usage_test.go`](../conformance/03-interfaces/usage_test.go).
+- **CLI-42** `run-id` and `job-id` are built-in `--by` keys; `job-id` groups
+  matching IDs across runs and projects, while `--by run-id --by job-id`
+  keeps each run's job distinct. Built-ins take precedence over same-named
+  tags and warn when counted jobs have a shadowed tag; an unknown tag key
+  warns instead of presenting every value as `(none)`. `--run-id ID` requires
+  a project, refuses an empty or unknown run ID, and filters to that run; without an
+  explicit `--since`, it includes the whole run, otherwise the requested
+  window still applies. `--run-id` has no environment default, and JSON
+  reports `run_id`. Implemented in
+  [`internal/usage/usage.go`](../internal/usage/usage.go) and
+  [`cmd/rotari/usage.go`](../cmd/rotari/usage.go); covered by
+  [`TestUsageGroupsAndFiltersByRunAndJob`](../conformance/03-interfaces/usage_test.go).
+- **CLI-43** `show --json` includes each started attempt's `wall_seconds`,
+  `cpu_hours`, and `gpu_hours`, measured by the same function as `usage`, and
+  each job's totals for attempts in that run. Carried results add no usage.
+  Implemented by [`showJSONAttempts`](../cmd/rotari/show_json_job.go) with
+  [`usage.MeasureAttempt`](../internal/usage/measure.go).
+  Covered by
+  [`TestShowJSONIncludesSharedUsageMeasurements`](../conformance/03-interfaces/usage_test.go).
 - **CLI-39** `rotari usage --by script --estimate` adds each script's median,
   range, successful-attempt sample count, and `script` match level from all
   successful history in the selected projects. `--since` continues to limit

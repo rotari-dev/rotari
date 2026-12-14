@@ -207,6 +207,7 @@ func TestValidateByRequiresDistinctTagOrBuiltInKeys(t *testing.T) {
 		{nil, false},
 		{[]string{"idea"}, true},
 		{[]string{"project", "script"}, true},
+		{[]string{"run-id", "job-id"}, true},
 		{[]string{"bad/key"}, false},
 		{[]string{"idea", "idea"}, false},
 	} {
@@ -214,6 +215,82 @@ func TestValidateByRequiresDistinctTagOrBuiltInKeys(t *testing.T) {
 		if (err == nil) != test.ok {
 			t.Errorf("ValidateBy(%q) error = %v, want success %t", test.keys, err, test.ok)
 		}
+	}
+}
+
+func TestMeasureAttemptCalculatesResourceHoursAndValidatesTimes(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	four, one := 4, 1
+	input := AttemptInput{
+		StartedAt:  now.Add(-2 * time.Hour).Format(time.RFC3339Nano),
+		FinishedAt: now.Format(time.RFC3339Nano), Finished: true,
+		Result: &model.JobResult{ExitCode: 0},
+		CPUs:   &four, CPUsSource: "assumed", GPUs: &one, GPUsSource: "slurm",
+	}
+	measurement, err := MeasureAttempt(input, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if measurement.WallSeconds != 2*60*60 || measurement.CPUHours == nil || *measurement.CPUHours != 8 ||
+		measurement.GPUHours == nil || *measurement.GPUHours != 2 ||
+		measurement.Outcome != OutcomeSuccess || measurement.Running ||
+		measurement.CPUsSource != "assumed" || measurement.GPUsSource != "slurm" {
+		t.Fatalf("measurement = %+v, want 2 wall hours, 8 CPU hours, 2 GPU hours, success", measurement)
+	}
+	input.Finished, input.FinishedAt, input.Result = false, "", nil
+	running, err := MeasureAttempt(input, now)
+	if err != nil || running.Outcome != OutcomeRunning || !running.Running || running.WallSeconds != 2*60*60 {
+		t.Fatalf("running measurement = %+v, %v", running, err)
+	}
+	for _, invalid := range []AttemptInput{
+		{StartedAt: "not-a-time"},
+		{StartedAt: now.Format(time.RFC3339Nano), Finished: true},
+		{StartedAt: now.Format(time.RFC3339Nano), FinishedAt: now.Add(-time.Second).Format(time.RFC3339Nano), Finished: true},
+	} {
+		if _, err := MeasureAttempt(invalid, now); err == nil {
+			t.Errorf("MeasureAttempt(%+v) succeeded; want invalid timestamp error", invalid)
+		}
+	}
+}
+
+func TestScanRunUsageIncludesWholeRunAndGroupsByStableJobID(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	commands := []model.QueuedCommand{{ID: "stable", Name: "train", Command: []string{"python", "train.py"}}}
+	runUsageFixture(t, store, base, "alpha", "old-run", commands, map[string][]attemptFixture{
+		"stable": {{number: 0, start: now.Add(-31 * 24 * time.Hour), finish: now.Add(-31*24*time.Hour + time.Hour), exitCode: 0, cpus: intPointer(2)}},
+	})
+	runUsageFixture(t, store, base, "alpha", "new-run", commands, map[string][]attemptFixture{
+		"stable": {{number: 0, start: now.Add(-time.Hour), finish: now, exitCode: 0, cpus: intPointer(2)}},
+	})
+	scopes := []Scope{{BaseDir: base, Projects: []string{"alpha"}}}
+	scan, err := ScanAttempts(store, scopes, Window{Now: now, RunID: "old-run", WholeRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := scan.Report(Options{By: []string{"run-id", "job-id"}, Attempts: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Groups) != 1 || report.RunID != "old-run" || report.Since != "whole run" ||
+		report.Groups[0].By["run-id"] != "old-run" || report.Groups[0].By["job-id"] != "stable" ||
+		report.Groups[0].Attempts != 1 || report.Groups[0].AttemptList[0].RunID != "old-run" {
+		t.Fatalf("run-filtered report = %+v", report)
+	}
+	scan, err = ScanAttempts(store, scopes, Window{Since: 40 * 24 * time.Hour, Text: "40d", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	merged, err := scan.Report(Options{By: []string{"job-id"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(merged.Groups) != 1 || merged.Groups[0].Jobs != 2 || merged.Groups[0].Runs != 2 || merged.Groups[0].Attempts != 2 {
+		t.Fatalf("job-id report = %+v, want two runs merged for stable", merged)
+	}
+	if _, err := ScanAttempts(store, scopes, Window{Now: now, RunID: "missing", WholeRun: true}); err == nil {
+		t.Fatal("missing run succeeded")
 	}
 }
 

@@ -20,7 +20,9 @@ func TestWebRunJobsTable(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "index.html")
-	if err := os.WriteFile(htmlPath, []byte(testSite().webHTML()), 0o600); err != nil {
+	site := siteFor("/state")
+	site.BaseDirs = []string{"/state"}
+	if err := os.WriteFile(htmlPath, []byte(site.webHTML()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	script := `
@@ -34,11 +36,33 @@ const job = (id, extra) => ({
 });
 const run = {
   run_id: 'run-1', status: 'failed', lifecycle: 'failed', started_at: '2026-10-11 05:52:20 JST',
+  usage: { attempts: 3, cpu_hours: 3, gpu_hours: 1, cpu_unknown_attempts: 1, gpu_unknown_attempts: 1 },
   context: { config_snapshot_paths: ['/state/projects/default/runs/run-1/configs/config.toml'] },
   jobs: [
-    job('a', { result: { exit_code: 0, hosts: ['node1'] } }),
-    job('b', { result: { exit_code: 2, hosts: ['node2'], diagnosis_status: 'final', diagnoses: [{ name: 'oom' }] }, elapsed: '5s' }),
-    job('c', { result: { exit_code: 0 }, submitted_at: '2026-10-12 00:00:01 JST', note_labels: ['n1'] }),
+    job('a', {
+      attempt_id: 'att_20261010-205222-3185eff0-a-1',
+      attempts: [
+        { id: 'att_20261010-205222-3185eff0-a-1', number: 2, cpus: 4, cpus_source: 'assumed', usage: { cpu_hours: 2, gpu_hours: 0.5, running: false } },
+        { id: 'att_20261010-205222-3185eff0-a-0', number: 1, cpus: 4, cpus_source: 'assumed', usage: { cpu_hours: 1, gpu_hours: 0.5, running: false } },
+      ],
+      usage: { attempts: 2, cpu_hours: 3, gpu_hours: 1 },
+      result: { exit_code: 0, hosts: ['node1'] },
+    }),
+    job('b', {
+      attempts: [{ id: 'att_20261010-205222-3185eff0-b-0', number: 1, usage: { cpu_hours: null, gpu_hours: null, running: false } }],
+      usage: { attempts: 1, cpu_hours: null, gpu_hours: null },
+      result: { exit_code: 2, hosts: ['node2'], diagnosis_status: 'final', diagnoses: [{ name: 'oom' }] },
+      elapsed: '5s',
+    }),
+    job('c', {
+      carried: true,
+      origin: { run_id: 'old-run', job_id: 'c', attempt_id: 'origin-attempt' },
+      carried_usage: { cpu_hours: 0.25, gpu_hours: 0.5, running: false },
+      usage: { attempts: 0, cpu_hours: null, gpu_hours: null },
+      result: { exit_code: 0 },
+      submitted_at: '2026-10-12 00:00:01 JST',
+      note_labels: ['n1'],
+    }),
     job('d', { finished_at: '', elapsed: '' }),
     job('e', { attempt_id: '', submitted_at: '', finished_at: '', elapsed: '' }),
   ],
@@ -73,7 +97,9 @@ setTimeout(async () => {
 
     // Executor is the same for every job; Job ID and Finished start hidden;
     // the rest differ or are always shown.
-    assert.deepEqual(shown(), ['name', 'status', 'exit', 'attempt', 'hosts', 'working_directory', 'started', 'duration']);
+    assert.deepEqual(shown(), ['name', 'status', 'exit', 'attempt', 'hosts', 'cpus', 'working_directory', 'started', 'duration']);
+    assert(cell('a', 'cpu_hours').hidden && cell('a', 'gpu_hours').hidden, 'resource-hour columns should start hidden');
+    assert.equal(cell('a', 'cpus').textContent, '4 (assumed)');
     assert.equal(cell('a', 'executor').hidden, true, 'a hidden column keeps its cells, hidden');
 
     // The command is under the job name.
@@ -204,6 +230,26 @@ setTimeout(async () => {
     window.render();
     assert(shown().includes('finished') && !shown().includes('working_directory'), 'the choice was not kept');
     assert.equal(JSON.parse(window.localStorage.getItem('rotari-run-columns')).finished, true);
+    assert(cell('a', 'cpu_hours').textContent.includes('2.0'), 'the selected attempt hours are not shown');
+    window.selectJobAttempt('default', 'run-1', 'a', 'att_20261010-205222-3185eff0-a-0');
+    assert.equal(cell('a', 'attempt').querySelector('.id-tail').title, 'att_20261010-205222-3185eff0-a-0');
+    choice('cpu_hours').checked = true;
+    choice('cpu_hours').dispatchEvent(new window.Event('change'));
+    assert(!cell('a', 'cpu_hours').hidden);
+    assert.equal(cell('a', 'cpu_hours').textContent.trim(), '1.0Σ 2 attempts: 3.0');
+    assert.equal(cell('a', 'gpu_hours').textContent.trim(), '0.5Σ 2 attempts: 1.0');
+    assert(cell('b', 'cpu_hours').textContent.includes('unknown'), 'a missing count was rendered as zero');
+    assert(cell('c', 'cpu_hours').textContent.includes('carried from old-run'), 'carried usage has no origin label');
+    assert(document.querySelector('#summary').textContent.includes('3.0 CPU core-hours'));
+    const usageDetails = document.querySelector('#summary a[href*="/usage/"]');
+    assert(usageDetails, 'the run summary has no Usage link');
+    const usageURL = new URL(usageDetails.getAttribute('href'), window.location.href);
+    assert.equal(usageURL.searchParams.get('run'), 'run-1');
+    assert.equal(usageURL.searchParams.get('project'), 'default');
+    window.rewriteStaticLinks = () => {};
+    window.render();
+    assert(document.querySelector('#summary').textContent.includes('3.0 CPU core-hours'));
+    assert.equal(document.querySelector('#summary a[href*="/usage/"]'), null, 'the static run page links to the live Usage page');
     if (errors.length) throw new Error(errors.join('\n'));
   } catch (error) {
     console.error(error.stack || String(error));

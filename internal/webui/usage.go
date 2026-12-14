@@ -96,7 +96,7 @@ func (cache *usageCache) scan(store stateinternal.Store, scopes []usage.Scope, w
 	if err != nil {
 		return nil, err
 	}
-	value, _, err := cache.load("scan\x00"+window.Text+"\x00"+key, refresh, func(now time.Time) (any, error) {
+	value, _, err := cache.load("scan\x00"+window.Text+"\x00"+window.RunID+"\x00"+key, refresh, func(now time.Time) (any, error) {
 		window.Now = now
 		return usage.ScanAttempts(store, scopes, window)
 	})
@@ -138,6 +138,7 @@ type usageRequest struct {
 	window  usage.Window
 	basedir string
 	project string
+	runID   string
 	refresh bool
 }
 
@@ -145,7 +146,7 @@ type usageRequest struct {
 // repeat.
 var usageParameters = map[string]bool{
 	"by": true, "since": true, "success": true, "estimate": true, "attempts": true,
-	"basedir": true, "project": true, "refresh": true,
+	"basedir": true, "project": true, "run": true, "refresh": true,
 }
 
 // parseUsageRequest reads an /api/usage query. An unknown or repeated
@@ -164,17 +165,27 @@ func parseUsageRequest(query url.Values) (usageRequest, error) {
 			return usageRequest{}, fmt.Errorf("%s is given more than once", name)
 		}
 	}
-	parsed := usageRequest{basedir: query.Get("basedir"), project: query.Get("project")}
+	parsed := usageRequest{basedir: query.Get("basedir"), project: query.Get("project"), runID: query.Get("run")}
 	parsed.options.By = query["by"]
+	if query.Has("run") && parsed.runID == "" {
+		return usageRequest{}, fmt.Errorf("run must not be empty")
+	}
+	if parsed.runID != "" && parsed.project == "" {
+		return usageRequest{}, fmt.Errorf("run requires project")
+	}
 	since := usage.DefaultSinceText
-	if query.Has("since") {
-		since = query.Get("since")
+	if parsed.runID != "" && !query.Has("since") {
+		parsed.window = usage.Window{Text: "whole run", RunID: parsed.runID, WholeRun: true}
+	} else {
+		if query.Has("since") {
+			since = query.Get("since")
+		}
+		window, err := joblist.ParseSince(since)
+		if since == "" || err != nil {
+			return usageRequest{}, fmt.Errorf("invalid since duration %q", since)
+		}
+		parsed.window = usage.Window{Since: window, Text: since, RunID: parsed.runID}
 	}
-	window, err := joblist.ParseSince(since)
-	if since == "" || err != nil {
-		return usageRequest{}, fmt.Errorf("invalid since duration %q", since)
-	}
-	parsed.window = usage.Window{Since: window, Text: since}
 	for _, flag := range []struct {
 		name  string
 		value *bool

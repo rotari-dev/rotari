@@ -37,6 +37,7 @@ func cmdUsage(args []string) int {
 	projectName := cliString(fs, "project-name", "")
 	masterdir := cliString(fs, "masterdir", "")
 	since := cliString(fs, "since", usage.DefaultSinceText)
+	runID := cliString(fs, "run-id", "")
 	successOnly := cliBool(fs, "success", false)
 	estimate := cliBool(fs, "estimate", false)
 	attempts := cliBool(fs, "attempts", false)
@@ -65,10 +66,26 @@ func cmdUsage(args []string) int {
 	if len(fs.Args()) == 1 {
 		projectFilter = fs.Args()[0]
 	}
-	window, err := joblist.ParseSince(*since)
-	if err != nil {
-		printErrorf("invalid --since duration %q", *since)
+	if cliOptionSet(fs, "run-id") && *runID == "" {
+		printError("--run-id must not be empty")
 		return 1
+	}
+	if *runID != "" && projectFilter == "" {
+		printError("--run-id requires a project argument or --project-name")
+		return 1
+	}
+	wholeRun := *runID != "" && !cliOptionSet(fs, "since")
+	sinceText := *since
+	var window time.Duration
+	if wholeRun {
+		sinceText = "whole run"
+	} else {
+		parsedWindow, parseErr := joblist.ParseSince(*since)
+		if parseErr != nil {
+			printErrorf("invalid --since duration %q", *since)
+			return 1
+		}
+		window = parsedWindow
 	}
 	requestedBaseDir := valueIfSet(fs, "basedir", *basedir)
 	baseDirs, missingBaseDirs, err := jobsBaseDirs(requestedBaseDir, *masterdir)
@@ -95,7 +112,7 @@ func cmdUsage(args []string) int {
 		printError(err)
 		return 1
 	}
-	report, err := usage.Collect(jsonStore(), scopes, usage.Window{Since: window, Text: *since, Now: time.Now()}, usage.Options{
+	report, err := usage.Collect(jsonStore(), scopes, usage.Window{Since: window, Text: sinceText, Now: time.Now(), RunID: *runID, WholeRun: wholeRun}, usage.Options{
 		By: []string(by), SuccessOnly: *successOnly, Estimate: *estimate, Attempts: *attempts,
 	})
 	if err != nil {
@@ -111,8 +128,11 @@ func cmdUsage(args []string) int {
 		}
 		return 0
 	}
+	for _, warning := range report.Warnings {
+		printWarningf("WARNING: %s", warning)
+	}
 	if len(report.Groups) == 0 {
-		fmt.Printf("No started attempts matched in the selected projects (started within %s).\n", *since)
+		fmt.Printf("No started attempts matched in the selected projects (started within %s).\n", report.Since)
 		return 0
 	}
 	printUsageTable(report)

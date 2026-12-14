@@ -214,3 +214,156 @@ func TestUsageCountsResourceHoursByTagAndProject(t *testing.T) {
 		t.Fatalf("usage during retry = %+v, want the new started attempt but not a duplicate carried result", retried.Total)
 	}
 }
+
+func TestUsageGroupsAndFiltersByRunAndJob(t *testing.T) {
+	covers(t, "CLI-42")
+	e := support.NewEnv(t)
+	const project = "usage-run-filter"
+	marker := filepath.Join(e.Root, "first-attempt")
+	jobID := support.AddedJobID(t, e.MustRotari(
+		"add", "-p", project, "--job-name", "retry", "--tag", "run-id=legacy",
+		"--assume-cpus", "2", "--", "sh", "-c",
+		`test -e "$1" && exit 1; touch "$1"; exit 1`, "sh", marker,
+	))
+	e.RotariRun("run", "-p", project, "--retry", "1", "--quiet")
+	firstRun := e.LastRunID(project)
+	e.RotariRun("retry", "-p", project, "--quiet")
+	secondRun := e.LastRunID(project)
+	if firstRun == secondRun {
+		t.Fatal("retry used the same run ID")
+	}
+
+	type report struct {
+		RunID    string   `json:"run_id"`
+		Since    string   `json:"since"`
+		Warnings []string `json:"warnings"`
+		Groups   []struct {
+			By       map[string]string `json:"by"`
+			Jobs     int               `json:"jobs"`
+			Runs     int               `json:"runs"`
+			Attempts int               `json:"attempts"`
+		} `json:"groups"`
+	}
+	read := func(args ...string) report {
+		t.Helper()
+		output := e.MustRotari(args...).Stdout
+		var got report
+		if err := json.Unmarshal([]byte(output), &got); err != nil {
+			t.Fatalf("usage JSON is invalid: %v\n%s", err, output)
+		}
+		return got
+	}
+	filtered := read("usage", "--project-name", project, "--run-id", firstRun, "--by", "run-id", "--by", "job-id", "--json")
+	if filtered.RunID != firstRun || filtered.Since != "whole run" || len(filtered.Groups) != 1 ||
+		filtered.Groups[0].By["run-id"] != firstRun || filtered.Groups[0].By["job-id"] != jobID ||
+		filtered.Groups[0].Attempts != 2 {
+		t.Fatalf("run-filtered report = %+v, want both attempts in %s", filtered, firstRun)
+	}
+	if len(filtered.Warnings) != 1 || !strings.Contains(filtered.Warnings[0], `"run-id"`) {
+		t.Errorf("run-id tag collision warnings = %v, want a shadowing warning", filtered.Warnings)
+	}
+	byRun := read("usage", project, "--by", "run-id", "--by", "job-id", "--since", "40d", "--json")
+	if len(byRun.Groups) != 2 {
+		t.Fatalf("grouped by run and job = %+v, want two groups", byRun.Groups)
+	}
+	byJob := read("usage", project, "--by", "job-id", "--since", "40d", "--json")
+	if len(byJob.Groups) != 1 || byJob.Groups[0].By["job-id"] != jobID ||
+		byJob.Groups[0].Jobs != 2 || byJob.Groups[0].Runs != 2 || byJob.Groups[0].Attempts != 3 {
+		t.Fatalf("grouped by job ID = %+v, want both runs merged", byJob.Groups)
+	}
+	absentTag := read("usage", project, "--by", "missing-tag", "--json")
+	if !strings.Contains(strings.Join(absentTag.Warnings, "\n"), "missing-tag") {
+		t.Errorf("absent tag warnings = %v, want a no-match warning", absentTag.Warnings)
+	}
+	if result := e.Rotari("usage", "--by", "project", "--run-id", firstRun); result.Code == 0 ||
+		!strings.Contains(result.Stderr, "--run-id requires a project") {
+		t.Errorf("run filter without project = %d %q, want project requirement", result.Code, result.Stderr)
+	}
+	if result := e.Rotari("usage", "--project-name", project, "--run-id", "missing", "--by", "project"); result.Code == 0 ||
+		!strings.Contains(result.Stderr, `run "missing" does not exist`) {
+		t.Errorf("unknown run filter = %d %q, want missing-run error", result.Code, result.Stderr)
+	}
+	if result := e.Rotari("usage", "--project-name", project, "--run-id=", "--by", "project"); result.Code == 0 ||
+		!strings.Contains(result.Stderr, "--run-id must not be empty") {
+		t.Errorf("empty run filter = %d %q, want explicit empty-run error", result.Code, result.Stderr)
+	}
+	empty := read("usage", "--project-name", project, "--run-id", firstRun, "--since", "0s", "--by", "job-id", "--json")
+	if empty.RunID != firstRun || empty.Since != "0s" || len(empty.Groups) != 0 {
+		t.Errorf("explicit run window = %+v, want an empty 0s window", empty)
+	}
+}
+
+func TestShowJSONIncludesSharedUsageMeasurements(t *testing.T) {
+	covers(t, "CLI-43")
+	e := support.NewEnv(t)
+	const project = "show-json-usage"
+	e.MustRotari("add", "-p", project, "--job-name", "measured", "--assume-cpus", "2", "--assume-gpus", "1",
+		"--", "sleep", "1")
+	e.MustRotari("add", "-p", project, "--job-name", "unknown", "--", "true")
+	e.MustRotari("run", "-p", project, "--quiet")
+	runID := e.LastRunID(project)
+
+	var shown struct {
+		Jobs []struct {
+			Usage struct {
+				Attempts int      `json:"attempts"`
+				CPUHours *float64 `json:"cpu_hours"`
+				GPUHours *float64 `json:"gpu_hours"`
+			} `json:"usage"`
+			Attempts []struct {
+				WallSeconds *float64 `json:"wall_seconds"`
+				CPUHours    *float64 `json:"cpu_hours"`
+				GPUHours    *float64 `json:"gpu_hours"`
+			} `json:"attempts"`
+		} `json:"jobs"`
+	}
+	output := e.MustRotari("show", "-p", project, "--run-id", runID, "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &shown); err != nil {
+		t.Fatalf("show --json is invalid: %v\n%s", err, output)
+	}
+	var raw struct {
+		Jobs []struct {
+			Attempts []json.RawMessage `json:"attempts"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(output), &raw); err != nil {
+		t.Fatal(err)
+	}
+	reportOutput := e.MustRotari("usage", "--project-name", project, "--run-id", runID, "--by", "job-id", "--json").Stdout
+	var report struct {
+		Total struct {
+			Attempts int      `json:"attempts"`
+			CPUHours *float64 `json:"cpu_hours"`
+			GPUHours *float64 `json:"gpu_hours"`
+		} `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(reportOutput), &report); err != nil {
+		t.Fatalf("usage report is invalid: %v\n%s", err, reportOutput)
+	}
+	if len(shown.Jobs) != 2 || shown.Jobs[0].Usage.Attempts != 1 ||
+		shown.Jobs[0].Usage.CPUHours == nil || shown.Jobs[0].Usage.GPUHours == nil ||
+		report.Total.CPUHours == nil || report.Total.GPUHours == nil ||
+		math.Abs(*shown.Jobs[0].Usage.CPUHours-*report.Total.CPUHours) > 1e-9 ||
+		math.Abs(*shown.Jobs[0].Usage.GPUHours-*report.Total.GPUHours) > 1e-9 ||
+		len(shown.Jobs[0].Attempts) != 1 || shown.Jobs[0].Attempts[0].WallSeconds == nil ||
+		shown.Jobs[0].Attempts[0].CPUHours == nil || shown.Jobs[0].Attempts[0].GPUHours == nil {
+		t.Fatalf("show usage = %+v, report totals = %+v; want shared per-attempt and total measurements", shown, report.Total)
+	}
+	if shown.Jobs[1].Usage.Attempts != 1 || shown.Jobs[1].Usage.CPUHours != nil || shown.Jobs[1].Usage.GPUHours != nil ||
+		len(shown.Jobs[1].Attempts) != 1 || shown.Jobs[1].Attempts[0].WallSeconds == nil ||
+		shown.Jobs[1].Attempts[0].CPUHours != nil || shown.Jobs[1].Attempts[0].GPUHours != nil {
+		t.Errorf("unknown resource usage = %+v; want one started attempt with explicit unknown counts", shown.Jobs[1])
+	}
+	var unknownAttempt map[string]json.RawMessage
+	if err := json.Unmarshal(raw.Jobs[1].Attempts[0], &unknownAttempt); err != nil {
+		t.Fatal(err)
+	}
+	if string(unknownAttempt["cpu_hours"]) != "null" || string(unknownAttempt["gpu_hours"]) != "null" {
+		t.Errorf("unknown attempt hours = %s, want explicit null values", raw.Jobs[1].Attempts[0])
+	}
+	attempt := shown.Jobs[0].Attempts[0]
+	if math.Abs(*attempt.CPUHours-*attempt.WallSeconds*2/3600) > 1e-9 ||
+		math.Abs(*attempt.GPUHours-*attempt.WallSeconds/3600) > 1e-9 {
+		t.Errorf("show attempt = %+v; want CPU/GPU hours derived from wall seconds and recorded counts", attempt)
+	}
+}

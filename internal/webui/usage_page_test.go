@@ -44,7 +44,18 @@ const group = (by, fields) => ({
   succeeded_gpu_hours: 2, failed_gpu_hours: 0, other_gpu_hours: 0, gpu_unknown_jobs: 0,
   gpu_unknown_wall_seconds: 0, running: false, ...fields,
 });
-const report = by => {
+const report = (by, params) => {
+  if (by[0] === 'run-id' || by[0] === 'job-id') {
+    const value = by[0] === 'run-id' ? 'r1' : 'train';
+    const record = attempt(currentPath, 'asr', 'r1', 'train', 'success', { run_name: 'experiment', job_name: 'trainer' });
+    const fields = { attempt_list: [record] };
+    return {
+      by, since: params.has('run') && !params.has('since') ? 'whole run' : params.get('since') || '30d',
+      computed_at: '2026-12-14T09:30:00Z', tag_keys: ['exp'], estimate: false,
+      groups: [group({ [by[0]]: value }, fields)],
+      total: group({}, { projects: 1, runs: 1, jobs: 1, attempts: 1, wall_seconds: 3600, cpu_hours: 2, gpu_hours: 2 }),
+    };
+  }
   const groups = by[0] === 'exp' ? [
     group({ exp: 'lr', ...(by[1] ? { project: 'asr' } : {}) }, { attempts: 2, failed: 1, jobs: 2, wall_seconds: 7200, succeeded_wall_seconds: 3600, failed_wall_seconds: 3600, cpu_hours: 3, succeeded_cpu_hours: 2, failed_cpu_hours: 1, gpu_hours: 3, failed_gpu_hours: 1, attempt_list: [
       attempt(currentPath, 'asr', 'r1', 'train', 'success'),
@@ -55,7 +66,8 @@ const report = by => {
     ] }),
   ] : [group({ project: 'asr' }, { attempt_list: [] })];
   return {
-    by, since: new URLSearchParams(requests.at(-1).split('?')[1]).get('since') || '30d',
+    by, since: params.has('run') && !params.has('since') ? 'whole run' : params.get('since') || '30d',
+    ...(params.has('run') ? { run_id: params.get('run') } : {}),
     computed_at: '2026-12-14T09:30:00Z', tag_keys: ['exp'], estimate: false, groups,
     total: group({}, { projects: 2, runs: 3, jobs: 3, attempts: 3, failed: 1, wall_seconds: 10800, succeeded_wall_seconds: 7200, failed_wall_seconds: 3600, cpu_hours: 3, succeeded_cpu_hours: 2, failed_cpu_hours: 1, cpu_unknown_jobs: 1, cpu_unknown_wall_seconds: 7200, gpu_hours: 3, failed_gpu_hours: 1, gpu_unknown_jobs: 1, gpu_unknown_wall_seconds: 7200 }),
   };
@@ -72,11 +84,25 @@ const load = (url, beforeParse) => {
       window.setInterval = () => 1;
       window.fetch = async (url) => {
         if (url === '/api/state') return { ok: true, json: async () => state };
+        if (String(url).startsWith('/api/projects?basedir_id=')) {
+          const id = new URLSearchParams(String(url).split('?')[1]).get('basedir_id');
+          return {
+            ok: true,
+            json: async () => ({ projects: id === currentID ? ['asr'] : ['asr', 'tts'] }),
+          };
+        }
+        if (String(url).includes('/api/project?project_name=asr'))
+          return {
+            ok: true,
+            json: async () => ({ runs: [{ run_id: 'r 2', run_name: 'experiment', started_at: '2026-12-14' }] }),
+          };
+        if (String(url).startsWith('/api/project?project_name='))
+          return { ok: true, json: async () => ({ runs: [] }) };
         if (String(url).startsWith('/api/usage?')) {
           requests.push(String(url));
           const params = new URLSearchParams(String(url).split('?')[1]);
           if (params.get('since') === 'soon') return { ok: false, statusText: 'Bad Request', text: async () => 'invalid since duration "soon"\n' };
-          return { ok: true, json: async () => report(params.getAll('by')) };
+          return { ok: true, json: async () => report(params.getAll('by'), params) };
         }
         throw new Error('unexpected fetch: ' + url);
       };
@@ -101,6 +127,12 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(page.querySelector('.usage-computed').textContent, 'Computed ' + window.formatClock('2026-12-14T09:30:00Z') + ' from 3 runs in 2 projects, attempts started within 30d.');
   // Wall time is the default chart; both groups have two hours.
   assert.equal(page.querySelector('.usage-chart-title').textContent, 'Wall time by exp');
+  assert.deepEqual(
+    [...page.querySelector('.usage-project').options].map(option => option.value),
+    ['', 'asr', 'tts'],
+    'Project is a dropdown populated across state directories',
+  );
+  assert.equal(page.querySelector('.usage-project option[value="asr"]').textContent, 'asr (2 state directories)');
   const rows = [...page.querySelectorAll('.usage-row')];
   assert.deepEqual(rows.map(row => row.querySelector('.usage-label').textContent), ['lr', 'beam']);
   const width = (row, tone) => Number(row.querySelector('.usage-segment-' + tone)?.getAttribute('width') || 0);
@@ -145,6 +177,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   project.value = 'asr';
   project.dispatchEvent(new window.Event('change'));
   await settle();
+  const runSelect = page.querySelector('.usage-run');
+  assert.equal(page.querySelector('.usage-run-label').hidden, false);
+  assert.deepEqual([...runSelect.options].map(option => option.value), ['', 'r 2']);
   const success = page.querySelector('.usage-success');
   success.checked = true;
   success.dispatchEvent(new window.Event('change'));
@@ -177,6 +212,39 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(query(window.location.search).get('since'), 'soon');
   assert.equal(page.querySelector('.usage-error').textContent, 'invalid since duration "soon"');
   assert(page.querySelector('.usage-chart-panel').hidden);
+  page.querySelector('.usage-run').value = 'r 2';
+  page.querySelector('.usage-run').dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(query(window.location.search).get('run'), 'r 2');
+  assert.equal(query(window.location.search).has('since'), false);
+  assert.equal(query(requests.at(-1)).get('run'), 'r 2');
+  assert.equal(query(requests.at(-1)).has('since'), false);
+
+  const firstGroup = page.querySelector('.usage-by-first');
+  const secondGroup = page.querySelector('.usage-by-second');
+  secondGroup.value = '';
+  secondGroup.dispatchEvent(new window.Event('change'));
+  await settle();
+  firstGroup.value = 'run-id';
+  firstGroup.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(page.querySelector('.usage-group-link').textContent, 'experiment (r1)');
+  assert.equal(page.querySelector('.usage-group-link').getAttribute('href'), '/project/asr/run/r1');
+  firstGroup.value = 'job-id';
+  firstGroup.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(page.querySelector('.usage-group-link').textContent, 'trainer (train)');
+  assert.equal(page.querySelector('.usage-group-link').getAttribute('href'), '/project/asr/run/r1?job_id=train');
+
+  const projectPicker = page.querySelector('.usage-project');
+  projectPicker.value = 'tts';
+  projectPicker.dispatchEvent(new window.Event('change'));
+  await settle();
+  basedir.value = currentID;
+  basedir.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(page.querySelector('.usage-project').value, '');
+  assert(page.querySelector('.usage-problems').textContent.includes('Project tts is not in the selected state directory; reset to All projects.'));
 
   // A static export has no Usage page and no link to it.
   const before = requests.length;

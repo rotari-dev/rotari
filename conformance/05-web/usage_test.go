@@ -3,10 +3,12 @@ package web
 import (
 	"encoding/base64"
 	"encoding/json"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -49,7 +51,7 @@ func TestUsageAPIMatchesTheCLI(t *testing.T) {
 	e.MustRotari("add", "-b", other, "-p", "beta", "--job-name", "train", "--tag", "idea=I-1", "--", "true")
 	e.MustRotari("run", "-b", other, "-p", "beta", "--quiet")
 	base := e.StartWeb()
-	for _, test := range []struct {
+	tests := []struct {
 		query url.Values
 		args  []string
 	}{
@@ -58,7 +60,16 @@ func TestUsageAPIMatchesTheCLI(t *testing.T) {
 		{url.Values{"by": {"script"}, "estimate": {"true"}, "basedir": {basedirIDOf(t, e.Base)}, "project": {"alpha"}}, []string{"--by", "script", "--estimate", "-b", e.Base, "--project-name", "alpha"}},
 		{url.Values{"by": {"job-name"}, "attempts": {"true"}, "basedir": {basedirIDOf(t, other)}}, []string{"--by", "job-name", "--attempts", "-b", other}},
 		{url.Values{"by": {"stage"}, "since": {"0s"}}, []string{"--by", "stage", "--since", "0s"}},
-	} {
+	}
+	runID := e.LastRunID("alpha")
+	tests = append(tests, struct {
+		query url.Values
+		args  []string
+	}{
+		url.Values{"by": {"run-id", "job-id"}, "project": {"alpha"}, "run": {runID}},
+		[]string{"--by", "run-id", "--by", "job-id", "--project-name", "alpha", "--run-id", runID},
+	})
+	for _, test := range tests {
 		response := e.HTTPGet(base + "/api/usage?" + test.query.Encode())
 		if response.Status != 200 {
 			t.Fatalf("GET /api/usage?%s = %d %s", test.query.Encode(), response.Status, response.Body)
@@ -76,14 +87,115 @@ func TestUsageAPIMatchesTheCLI(t *testing.T) {
 	}
 }
 
+func TestRunPageUsageMatchesUsageReport(t *testing.T) {
+	covers(t, "WEB-80")
+	e := support.NewEnv(t)
+	const project = "run-page-usage"
+	marker := filepath.Join(e.Root, "first-attempt")
+	jobID := support.AddedJobID(t, e.MustRotari(
+		"add", "-p", project, "--job-name", "retry", "--assume-cpus", "4", "--assume-gpus", "1",
+		"--", "sh", "-c", `if [ ! -e "$1" ]; then touch "$1"; exit 1; fi; sleep 1`, "sh", marker,
+	))
+	e.RotariRun("run", "-p", project, "--retry", "1", "--quiet")
+	runID := e.LastRunID(project)
+	base := e.StartWeb()
+	query := url.Values{"project_name": {project}, "run_id": {runID}}
+	response := e.HTTPGet(base + "/api/run?" + query.Encode())
+	if response.Status != 200 {
+		t.Fatalf("GET /api/run?%s = %d %s", query.Encode(), response.Status, response.Body)
+	}
+	var run struct {
+		Usage struct {
+			Attempts           int      `json:"attempts"`
+			CPUHours           *float64 `json:"cpu_hours"`
+			GPUHours           *float64 `json:"gpu_hours"`
+			CPUUnknownAttempts int      `json:"cpu_unknown_attempts"`
+			GPUUnknownAttempts int      `json:"gpu_unknown_attempts"`
+		} `json:"usage"`
+		Jobs []struct {
+			ID    string `json:"id"`
+			Usage struct {
+				Attempts int      `json:"attempts"`
+				CPUHours *float64 `json:"cpu_hours"`
+				GPUHours *float64 `json:"gpu_hours"`
+			} `json:"usage"`
+			Attempts []struct {
+				ID    string `json:"id"`
+				Usage *struct {
+					WallSeconds float64  `json:"wall_seconds"`
+					CPUHours    *float64 `json:"cpu_hours"`
+					GPUHours    *float64 `json:"gpu_hours"`
+					Outcome     string   `json:"outcome"`
+				} `json:"usage"`
+			} `json:"attempts"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(response.Body), &run); err != nil {
+		t.Fatalf("run response is invalid JSON: %v\n%s", err, response.Body)
+	}
+	reportOutput := e.MustRotari(
+		"usage", "--project-name", project, "--run-id", runID, "--by", "job-id", "--attempts", "--json",
+	).Stdout
+	var report struct {
+		Groups []struct {
+			By          map[string]string `json:"by"`
+			Attempts    int               `json:"attempts"`
+			CPUHours    *float64          `json:"cpu_hours"`
+			GPUHours    *float64          `json:"gpu_hours"`
+			AttemptList []struct {
+				AttemptID   string   `json:"attempt_id"`
+				WallSeconds float64  `json:"wall_seconds"`
+				CPUHours    *float64 `json:"cpu_hours"`
+				GPUHours    *float64 `json:"gpu_hours"`
+				Outcome     string   `json:"outcome"`
+			} `json:"attempt_list"`
+		} `json:"groups"`
+		Total struct {
+			Attempts int      `json:"attempts"`
+			CPUHours *float64 `json:"cpu_hours"`
+			GPUHours *float64 `json:"gpu_hours"`
+		} `json:"total"`
+	}
+	if err := json.Unmarshal([]byte(reportOutput), &report); err != nil {
+		t.Fatalf("usage report is invalid JSON: %v\n%s", err, reportOutput)
+	}
+	if len(run.Jobs) != 1 || run.Jobs[0].ID != jobID || run.Jobs[0].Usage.Attempts != 2 ||
+		run.Usage.Attempts != 2 || run.Usage.CPUHours == nil || run.Usage.GPUHours == nil ||
+		len(report.Groups) != 1 || report.Groups[0].By["job-id"] != jobID || report.Groups[0].Attempts != 2 ||
+		report.Total.Attempts != run.Usage.Attempts || report.Total.CPUHours == nil || report.Total.GPUHours == nil ||
+		math.Abs(*run.Usage.CPUHours-*report.Total.CPUHours) > 1e-9 ||
+		math.Abs(*run.Usage.GPUHours-*report.Total.GPUHours) > 1e-9 {
+		t.Fatalf("run usage = %+v, report = %+v, want the same two-attempt resource totals", run, report)
+	}
+	if len(run.Jobs[0].Attempts) != 2 || len(report.Groups[0].AttemptList) != 2 {
+		t.Fatalf("run attempts = %+v, usage attempts = %+v", run.Jobs[0].Attempts, report.Groups[0].AttemptList)
+	}
+	for index, attempt := range run.Jobs[0].Attempts {
+		usageAttempt := attempt.Usage
+		expected := report.Groups[0].AttemptList[len(report.Groups[0].AttemptList)-1-index]
+		if usageAttempt == nil || attempt.ID != expected.AttemptID || math.Abs(usageAttempt.WallSeconds-expected.WallSeconds) > 1e-9 ||
+			usageAttempt.CPUHours == nil || expected.CPUHours == nil ||
+			math.Abs(*usageAttempt.CPUHours-*expected.CPUHours) > 1e-9 ||
+			usageAttempt.GPUHours == nil || expected.GPUHours == nil ||
+			math.Abs(*usageAttempt.GPUHours-*expected.GPUHours) > 1e-9 ||
+			usageAttempt.Outcome != expected.Outcome {
+			t.Errorf("run attempt %d usage = %+v, report attempt = %+v", index, usageAttempt, expected)
+		}
+	}
+	if run.Usage.CPUUnknownAttempts != 0 || run.Usage.GPUUnknownAttempts != 0 {
+		t.Errorf("known resource counts reported unknown: %+v", run.Usage)
+	}
+}
+
 // /api/usage refuses what `rotari usage` refuses, with 400 and the reason;
 // /usage/ is the Usage page, linked from the sidebar; a static export has no
 // Usage page.
 func TestUsageAPIRejectsInvalidRequestsAndServesThePage(t *testing.T) {
-	covers(t, "WEB-77", "WEB-79")
+	covers(t, "WEB-77", "WEB-79", "WEB-81")
 	e := support.NewEnv(t)
 	gone := filepath.Join(e.Root, "gone-state")
 	e.MustRotari("add", "-p", "alpha", "--", "true")
+	e.MustRotari("run", "-p", "alpha", "--quiet")
 	e.MustRotari("add", "-b", gone, "-p", "gamma", "--", "true")
 	if err := os.RemoveAll(gone); err != nil {
 		t.Fatal(err)
@@ -98,6 +210,9 @@ func TestUsageAPIRejectsInvalidRequestsAndServesThePage(t *testing.T) {
 		"by=project&estimate=true":                   "duration estimates require exactly one --by script",
 		"by=project&project=missing":                 `project "missing" does not exist`,
 		"by=project&project=":                        "project must not be empty",
+		"by=project&run=":                            "run must not be empty",
+		"by=project&run=missing":                     "run requires project",
+		"by=project&project=alpha&run=missing":       `run "missing" does not exist`,
 		"by=project&basedir=unknown":                 `unknown basedir "unknown"`,
 		"by=project&basedir=" + basedirIDOf(t, gone): "no longer exists",
 		"by=project&colour=red":                      `unknown parameter "colour"`,
@@ -114,6 +229,30 @@ func TestUsageAPIRejectsInvalidRequestsAndServesThePage(t *testing.T) {
 	if page.Status != 200 || !strings.Contains(page.Body, `class="sidebar-link sidebar-usage-link" href="/usage/"`) ||
 		!strings.Contains(page.Body, "function renderUsagePage") || !strings.Contains(page.Body, "usage-metric") {
 		t.Errorf("GET /usage/ = %d, want the page with its sidebar link", page.Status)
+	}
+	projects := e.HTTPGet(base + "/api/projects?basedir_id=" + basedirIDOf(t, e.Base))
+	var projectList struct {
+		Projects []string `json:"projects"`
+	}
+	if projects.Status != 200 {
+		t.Errorf("GET /api/projects for the Usage project picker = %d %s", projects.Status, projects.Body)
+	} else if err := json.Unmarshal([]byte(projects.Body), &projectList); err != nil {
+		t.Errorf("GET /api/projects returned invalid JSON: %v: %s", err, projects.Body)
+	} else if !slices.Contains(projectList.Projects, "alpha") {
+		t.Errorf("GET /api/projects for the Usage project picker = %v, want alpha", projectList.Projects)
+	}
+	project := e.HTTPGet(base + "/api/project?project_name=alpha")
+	var projectRuns struct {
+		Runs []struct {
+			RunID string `json:"run_id"`
+		} `json:"runs"`
+	}
+	if project.Status != 200 {
+		t.Errorf("GET /api/project for the Usage run picker = %d %s", project.Status, project.Body)
+	} else if err := json.Unmarshal([]byte(project.Body), &projectRuns); err != nil {
+		t.Errorf("GET /api/project returned invalid JSON: %v: %s", err, project.Body)
+	} else if len(projectRuns.Runs) == 0 || projectRuns.Runs[0].RunID != e.LastRunID("alpha") {
+		t.Errorf("GET /api/project runs = %+v, want latest run %s", projectRuns.Runs, e.LastRunID("alpha"))
 	}
 	jobs := e.HTTPGet(base + "/jobs/")
 	if jobs.Status != 200 || !strings.Contains(jobs.Body, `href="/usage/"`) {
