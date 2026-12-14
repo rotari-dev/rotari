@@ -1,7 +1,8 @@
 # Plan: Expected-Written Warnings for Ordinary Runs
 
 Created: 2026-12-14
-Status: Implementation and local validation complete. See
+Status: Implementation and local validation complete, including the
+directory-alias correction discovered by CI. See
 [work-log.md](work-log.md) for the implementation and verification record.
 
 ## Problem

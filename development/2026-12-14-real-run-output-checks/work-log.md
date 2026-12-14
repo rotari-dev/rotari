@@ -42,3 +42,39 @@ The plan is [plan.md](plan.md).
   because Chrome/Chromium was unavailable; Go CI requires those tests.
 - **Remaining:** No implementation work. The user's requested push and CI
   monitoring follow this completion record.
+
+## 2026-12-14 21:13:29 +09:00 - `589808ed`
+
+- **Change:** Corrected shared expected-written matching for directory
+  aliases. Relative checks retain literal matching first, then resolve
+  existing directory prefixes of recorded paths. Recorded files and removed
+  child directories need not exist. Parent-directory resolutions are cached
+  within a check; absolute patterns retain their recorded-path semantics.
+  Necessary inspection failures are reported, but an unrelated unreadable
+  path does not invalidate already-proven output.
+- **Reason:** The first [Go CI run](https://github.com/rotari-dev/rotari/actions/runs/49268969508)
+  failed the symlink-working-directory case on macOS. Resolving only the
+  working directory could not match a written listing that retained a
+  different logical path spelling, including macOS's symlinked temporary
+  directory. This was a real warning bug, not just a fixture problem: a
+  Linux CLI run using an aliased absolute watch directory wrote its expected
+  output but reported the relative pattern missing.
+- **Plan impact:** Strengthened the existing unit fixture to reproduce
+  ancestor aliases on Linux, covered aliases of watched subdirectories and
+  inspection errors, and added a real-CLI case under RUN-32. Updated the
+  contract and running guide. The shared correction also applies to smoke;
+  ordinary warning outcomes and the independent strict smoke gate remain
+  unchanged.
+- **Validation:** All six strengthened alias/error cases failed against
+  `0216d1eb` in an isolated baseline workspace, which was then forgotten and
+  removed. Focused recorded-write and smoke tests, the written/smoke/projectrun
+  package suites, lifecycle/root conformance, and changed-file pre-commit
+  passed. The full `GOMAXPROCS=4 scripts/check.sh` invocation completed both
+  normal and race suites, printed `==> all checks passed`, and exited zero.
+  Local browser execution remains unavailable without Chrome/Chromium.
+- **Remaining:** The same initial macOS CI job also timed out in
+  `TestTerminalAnswersOnceInBrowser` and `TestTerminalProjectLinkInBrowser`;
+  the Linux Go and race jobs and every other workflow passed. These separate
+  terminal failures are recorded in [ISSUES.md](../ISSUES.md), with their
+  cause still unconfirmed and no weakened assertions. The corrected commit
+  and this record still need the requested push and CI monitoring.
