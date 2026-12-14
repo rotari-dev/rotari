@@ -8,10 +8,10 @@ Python client) is committed locally at `d89e59d1`; the full local check
 passed. GPU recording is committed on `gpu-record-wip` through
 `6910f83a`, and its full local check, including race tests, passed. The
 `rotari usage` implementation is complete in the isolated `gpu-usage`
-workspace based on that bookmark. The collector, CLI, contract, docs, and
-conformance coverage are in place; the full Go/Web check, Python tests and
-lint, generated-file checks, and strict docs build passed. Duration estimates
-remain unimplemented.
+workspace based on that bookmark, committed as `ee0bf20b`. The collector,
+CLI, contract, docs, and conformance coverage are in place; the full Go/Web
+check, Python tests and lint, generated-file checks, and strict docs build
+passed. Duration estimates remain unimplemented.
 Revised: 2026-12-14 — D2 after reading how Slurm, Torque, and OpenPBS
 expose GPUs to a job (asked by the user for PBS).
 
@@ -453,3 +453,29 @@ total    23    26        3       43h32m    71.7       8 jobs
   Python tests passed (69 passed, 3 skipped), Ruff checks passed, and generated
   CLI/API docs and schema golden checks passed. `go vet`, Web typecheck, and
   the full `go test ./...` and `go test -race ./...` passed.
+
+### 2026-12-14 (rotari usage)
+
+- At 11:26:48 +0900, `ee0bf20b` completed the `rotari usage` milestone on
+  `gpu-record-wip`.
+- Added `internal/usage.Collect` to aggregate every started attempt by tag or
+  `project`, `script`, `stage`, and `job-name`, across known basedirs by
+  default. Retries and failed attempts count; carried results do not. Wall
+  time uses each attempt's start/finish (or now while running), GPU hours use
+  only recorded GPU counts, and unknown GPU jobs remain explicit.
+- Added `rotari usage` with repeatable `--by`, `--since` (default `30d`),
+  `--success`, and `--json`; command config and completion follow the
+  cross-basedir listing behavior. Extracted command-script identification to
+  `internal/jobscript` for both usage grouping and environment-drift checks,
+  and added checked attempt-directory enumeration for usage errors.
+- Added CLI-38, user documentation, architecture ownership, generated CLI
+  metadata/reference, schema/help goldens, flag-pair coverage, and conformance
+  for multiple projects across registered basedirs, failures, retries,
+  `--success`, `--since`, JSON, and a live retry with a carried result.
+- Validation: `scripts/check.sh` passed, including `go vet`, Web typecheck,
+  `go test ./...`, and `go test -race ./...`. Focused usage and CLI flag-pair
+  conformance passed after the final changes; Python tests passed (69 passed,
+  3 skipped), Ruff check/format and generated-file checks passed, and strict
+  MkDocs build passed. `pre-commit` was unavailable; Go formatting was checked
+  directly.
+- Remaining: duration estimates (stage 4). No other usage work is pending.
