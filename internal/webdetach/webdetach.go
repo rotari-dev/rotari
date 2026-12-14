@@ -63,6 +63,7 @@ type Settings struct {
 	AllowTerminal               bool     `json:"allow_terminal"`
 	AllowedHosts                []string `json:"allowed_hosts"`
 	ArtifactRoots               []string `json:"artifact_roots"`
+	AdditionalMasterDirs        []string `json:"additional_masterdirs,omitempty"`
 	TerminalIdleTimeout         string   `json:"terminal_idle_timeout,omitempty"`
 	TerminalMaxShells           int      `json:"terminal_max_shells,omitempty"`
 	TerminalMaxShellsPerProject int      `json:"terminal_max_shells_per_project,omitempty"`
@@ -104,6 +105,7 @@ func (s Settings) Differences(want Settings, portExplicit bool) []string {
 	add(s.AllowTerminal != want.AllowTerminal, "allow-terminal")
 	add(!sameSet(s.AllowedHosts, want.AllowedHosts), "allowed-host")
 	add(!sameSet(s.ArtifactRoots, want.ArtifactRoots), "artifact-root")
+	add(!sameSet(s.AdditionalMasterDirs, want.AdditionalMasterDirs), "add-masterdir")
 	// The terminal's own settings matter only when both have a terminal.
 	terminal := s.AllowTerminal && want.AllowTerminal
 	add(terminal && s.TerminalIdleTimeout != want.TerminalIdleTimeout, "terminal-idle-timeout")

@@ -4,6 +4,9 @@ const mountedBasedirID = (() => {
   const parts = location.pathname.split("/").filter(Boolean);
   return parts[0] === "_basedir" ? parts[1] : "";
 })();
+const mountedMasterID = mountedBasedirID.includes(".")
+  ? mountedBasedirID.split(".")[0]
+  : "";
 const sidebarScrollKey =
   "rotari-sidebar-scroll:" +
   (registeredBasedirs.find((item) => item.current)?.id || mountedBasedirID);
@@ -251,7 +254,8 @@ function appURL(path) {
 // The server root, without a basedir mount: notification links add the
 // mount of each run's own basedir.
 function currentWebBaseURL() {
-  return new URL("/", location.origin).href;
+  const prefix = mountedMasterID ? "/_masterdir/" + mountedMasterID + "/" : "/";
+  return new URL(prefix, location.origin).href;
 }
 const nativeFetch = window.fetch.bind(window);
 window.fetch = function (input, options) {
@@ -1808,7 +1812,9 @@ function projectUsageLink(projectName) {
   if (basedir) params.set("basedir", basedir);
   params.set("project", projectName);
   return (
-    '<a class="link project-usage-link basedir-switch" href="/usage/?' +
+    '<a class="link project-usage-link basedir-switch" href="' +
+    (mountedMasterID ? appURL("/usage/") : "/usage/") +
+    "?" +
     esc(params.toString()) +
     '">Usage</a>'
   );

@@ -132,6 +132,11 @@ func TestDifferences(t *testing.T) {
 		t.Fatalf("Differences of shell integration = %v", names)
 	}
 	other := running
+	other.AdditionalMasterDirs = []string{"/more"}
+	if names := running.Differences(other, false); !reflect.DeepEqual(names, []string{"add-masterdir"}) {
+		t.Fatalf("Differences of additional registries = %v", names)
+	}
+	other = running
 	other.AllowTerminal = false
 	other.BaseDir = "/c"
 	other.TokenSHA256 = TokenDigest("u")

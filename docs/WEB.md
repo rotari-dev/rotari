@@ -228,7 +228,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   not undo a line added to it since. When the note was edited in the browser
   at the same time, the text in the state directory wins and the note shows
   it.
-- **Settings:** theme, editor, **Stop server** (with job control), and the
+- **Settings:** [Masterdir](#switching-masterdirs), theme, editor, **Stop server** (with job control), and the
   version and path of the running `rotari`, with **Check for updates**.
   The check asks GitHub for the latest release only when you click it, and
   says whether a newer one exists, with a link to its release notes. It does
@@ -239,6 +239,34 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   a browser, or point `HTTPS_PROXY` of `rotari web` at a proxy that reaches
   GitHub. `ROTARI_UPDATE_CHECK_URL` points it at another
   latest-release address in GitHub's format.
+
+## Switching masterdirs
+
+If you keep separate registries, start one server with the others you want to
+use. For example:
+
+```sh
+ROTARI_MASTERDIR=/data/lab/master rotari web --add-masterdir /data/personal/master
+```
+
+Open **Settings → Masterdir** and choose a path. The check mark shows the
+current registry. You can open a link in another tab or bookmark it. The
+choice stays in the URL; it does not switch other tabs or change the CLI.
+The server home page always opens the startup registry.
+
+Repeat `--add-masterdir DIR` for more choices. Each additional registry opens
+at its first available registered basedir in path order, not the server's
+`--basedir`. If there are none, register one first, for example with
+`ROTARI_MASTERDIR=/data/personal/master rotari basedirs create /data/personal/state`.
+The sidebar, searches, usage, notifications and new basedir registrations
+use the selected masterdir. If two registries list the same basedir, they
+share its jobs and files.
+
+Only add trusted registries: everyone with access to the server can switch
+to any of them, including in read-only mode. This is not a separate sign-in.
+Terminals and launches belong to the server; switching does not stop them or
+change their environment. A **new** terminal in an additional registry
+starts with `ROTARI_MASTERDIR` set to that directory.
 
 ## Terminal
 

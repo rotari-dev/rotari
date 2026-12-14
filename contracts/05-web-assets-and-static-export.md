@@ -846,7 +846,7 @@ projects overview and a project page by
 
 **WEB-3** `rotari web --static-dir DIR` writes a static export and exits; it
 does not start the live HTTP server. Options that configure that server
-(`--host`, `--port`, `--auth-token`, `--artifact-root`), its control endpoints
+(`--host`, `--port`, `--auth-token`, `--artifact-root`, `--add-masterdir`), its control endpoints
 (`--allow-control`), launching (`--allow-exec`, `--allowed-host`), or the
 terminal (`--allow-terminal` and the `--terminal-*` options) are
 rejected when explicitly supplied by flag, environment, or config, rather than
@@ -2474,6 +2474,23 @@ command's own checks. It needs the terminal and the connection the terminal need
 beside **Open in the Table viewer**, opens the dialog for it. Implemented by
 `explorerLaunchStart` in `internal/webui/launches.go`; covered by the unit test
 `TestLaunchOnAnExplorerPath`.
+
+**WEB-82** The Settings menu on live application and Recent jobs pages
+identifies the current masterdir and links to the others. `rotari web` adds
+only directories explicitly named by `--add-masterdir DIR` (repeatable,
+command line only). The startup registry keeps the original URLs and
+`--basedir`. `GET /_masterdir/ID/` opens the first non-missing registered
+basedir in path order, or answers 404 if none is available. Additional
+registries use `/_basedir/ID.BASEDIR/` mounts: the registry and basedir must
+both be known to the server. Their pages and API use that registry for
+discovery, registration, run removal and the inbox, without switching any
+other tab. All choices share the server's authentication, permissions,
+shells and launches. A new shell on an additional registry's mount receives
+its `ROTARI_MASTERDIR`; existing shells keep their environment. A static
+export has no switcher.
+Implemented by [web.go](../cmd/rotari/web.go) and
+[masterdirs.go](../internal/webui/masterdirs.go); covered by
+[`TestWebSwitchesMasterDirs` and `TestTerminalStartsInSelectedMasterDir`](../conformance/05-web/basedir_reload_test.go).
 
 **WEB-37** The Settings menu of a live application or Recent jobs page ends with
 which rotari serves it: the version `rotari version` prints, and the path of the

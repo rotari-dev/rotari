@@ -51,7 +51,7 @@ func (s site) handleCreateBaseDir(allowControl bool) http.HandlerFunc {
 		if err := s.reloadBaseDirs(); err != nil {
 			warnings = append(warnings, "the basedir was created, but the sidebar could not reread the registry: "+err.Error())
 		}
-		entry := newWebBaseDir(basedirID(created.BaseDir), created.BaseDir, false)
+		entry := newWebBaseDir(s.mountedID(created.BaseDir), created.BaseDir, false)
 		for _, listed := range s.basedirEntries() {
 			if listed.Path == created.BaseDir {
 				entry = listed

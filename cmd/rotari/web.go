@@ -20,6 +20,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
+	"github.com/rotari-dev/rotari/internal/runregistry"
 	"github.com/rotari-dev/rotari/internal/runwatch"
 	stateinternal "github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/updatecheck"
@@ -121,7 +122,8 @@ type webCommandFlags struct {
 	allowTerminal bool
 	terminal      webTerminalSettings
 	// artifactRoots are absolute --artifact-root directories.
-	artifactRoots []string
+	artifactRoots        []string
+	additionalMasterDirs []string
 	// staticArtifactContents copies artifact files into a static export.
 	staticArtifactContents bool
 	// detach starts the server in the background; detached is set in that
@@ -147,6 +149,8 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 	notifications := cliBool(fs, "notifications", true)
 	var artifactRoots stringSliceFlag
 	cliValue(fs, &artifactRoots, "artifact-root")
+	var masterDirs stringSliceFlag
+	cliValue(fs, &masterDirs, "add-masterdir")
 	staticArtifactContents := cliBool(fs, "static-artifact-contents", false)
 	detach := cliBool(fs, "detach", false)
 	disconnectAction := fs.String("disconnect-action", webDisconnectActionDefault(fs), webFlagUsage("disconnect-action"))
@@ -250,6 +254,27 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 		}
 		flags.artifactRoots = append(flags.artifactRoots, absolute)
 	}
+	for _, dir := range masterDirs {
+		if dir == "" {
+			printError("--add-masterdir requires a directory")
+			return webCommandFlags{}, 1
+		}
+		path, err := stateinternal.ResolveMasterDir(dir)
+		if err != nil {
+			printErrorf("--add-masterdir: %v", err)
+			return webCommandFlags{}, 1
+		}
+		if info, err := os.Stat(path); err != nil {
+			printErrorf("--add-masterdir: %v", err)
+			return webCommandFlags{}, 1
+		} else if !info.IsDir() {
+			printErrorf("--add-masterdir %s is not a directory", path)
+			return webCommandFlags{}, 1
+		}
+		if !slices.Contains(flags.additionalMasterDirs, path) {
+			flags.additionalMasterDirs = append(flags.additionalMasterDirs, path)
+		}
+	}
 	fs.Visit(func(flag *flag.Flag) {
 		flags.portExplicit = flags.portExplicit || flag.Name == "port"
 	})
@@ -275,7 +300,7 @@ func watchInterruptedRuns(log notificationlog.Log, baseDir string, registered fu
 	lastProblem := ""
 	for {
 		baseDirs, err := registered()
-		if err == nil {
+		if err == nil && baseDir != "" {
 			var current string
 			if current, err = filepath.Abs(baseDir); err == nil && !slices.Contains(baseDirs, current) {
 				baseDirs = append(baseDirs, current)
@@ -296,26 +321,29 @@ func watchInterruptedRuns(log notificationlog.Log, baseDir string, registered fu
 	}
 }
 
-func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int {
-	registry, err := basedirregistry.Default()
+func webMasterOptions(options webui.Options, masterDir string) (webui.Options, error) {
+	registry := basedirregistry.Open(masterDir)
+	dirs, err := registry.BaseDirs()
 	if err != nil {
-		printErrorf("failed to resolve base directory registry: %v", err)
-		return 1
+		return webui.Options{}, fmt.Errorf("failed to list registered base directories in %s: %w", masterDir, err)
 	}
-	options.BaseDirs, err = registry.BaseDirs()
-	if err != nil {
-		printErrorf("failed to list registered base directories: %v", err)
-		return 1
-	}
+	options.MasterDir = masterDir
+	options.BaseDirs = dirs
 	options.ReloadBaseDirs = registry.BaseDirs
 	options.CreateBaseDir = registry.Create
-	notificationLog, err := notificationlog.Default()
+	options.Editor.RegisterBaseDir = registry.Register
+	options.Editor.UnregisterRun = runregistry.Open(masterDir).Unregister
+	log := notificationlog.Open(masterDir)
+	options.NotificationLog = &log
+	return options, nil
+}
+
+func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int {
+	masterDir, err := stateinternal.ResolveMasterDir("")
 	if err != nil {
-		printErrorf("failed to resolve notification history: %v", err)
+		printErrorf("failed to resolve master directory: %v", err)
 		return 1
 	}
-	options.NotificationLog = &notificationLog
-	go watchInterruptedRuns(notificationLog, baseDir, registry.BaseDirs)
 	options.ArtifactRoots = flags.artifactRoots
 	if flags.allowExec {
 		launches, err := newWebLaunches()
@@ -353,20 +381,32 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 	if flags.authToken != "" {
 		options.AuthEnabled = true
 	}
-	masterDir, err := stateinternal.ResolveMasterDir("")
-	if err != nil {
-		printErrorf("WARNING: cannot record Web events: %v", err)
-	}
-	var webLog *weblog.Recorder
-	if err == nil {
-		webLog = weblog.New(masterDir, "web", os.Stderr)
-		defer webLog.Close()
-	}
+	webLog := weblog.New(masterDir, "web", os.Stderr)
+	defer webLog.Close()
 	// One shutdown, however it is asked for: SIGINT, SIGTERM, or the Web UI.
 	shutdownRequested := make(chan struct{})
 	var shutdownOnce sync.Once
 	options.Shutdown = func() { shutdownOnce.Do(func() { close(shutdownRequested) }) }
-	handler := webui.Handler(options)
+	var registries []webui.Options
+	for _, path := range append([]string{masterDir}, flags.additionalMasterDirs...) {
+		if path == masterDir && len(registries) > 0 {
+			continue
+		}
+		scope, err := webMasterOptions(options, path)
+		if err != nil {
+			printError(err)
+			return 1
+		}
+		if path != masterDir {
+			// Only the startup registry has an implicit --basedir.
+			scope.BaseDir, scope.RootBaseDir = "", ""
+		}
+		registries = append(registries, scope)
+	}
+	for _, scope := range registries {
+		go watchInterruptedRuns(*scope.NotificationLog, scope.BaseDir, scope.ReloadBaseDirs)
+	}
+	handler := webui.Handler(registries[0], registries[1:]...)
 	if flags.authToken != "" {
 		var onSignOut []func()
 		if options.Terminal != nil {
@@ -415,7 +455,7 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 			Version: versionString(), ExecutableSHA256: identity.SHA256, ExecutableModified: identity.Modified,
 			Host: host, Port: port, Auth: auth, AllowExec: flags.allowExec, AllowTerminal: flags.allowTerminal,
 			AllowControl: flags.allowControl, Notifications: flags.notifications,
-			ArtifactRootCount: len(flags.artifactRoots), RegisteredBaseDirCount: len(options.BaseDirs),
+			ArtifactRootCount: len(flags.artifactRoots), RegisteredBaseDirCount: len(registries[0].BaseDirs),
 		})
 	}
 	go func() {
@@ -496,7 +536,7 @@ func warnUnauthenticatedHost(flags webCommandFlags, token string) {
 }
 
 func webStaticServerOptions(fs *flag.FlagSet) []string {
-	return staticServerOptions(fs, "web", append([]string{"allow-control", "allow-exec", "allow-terminal", "allowed-host", "artifact-root", "auth-token", "detach", "disconnect-action", "host", "port", "shutdown", "yes"}, webTerminalOptions...))
+	return staticServerOptions(fs, "web", append([]string{"add-masterdir", "allow-control", "allow-exec", "allow-terminal", "allowed-host", "artifact-root", "auth-token", "detach", "disconnect-action", "host", "port", "shutdown", "yes"}, webTerminalOptions...))
 }
 
 // staticServerOptions lists the names, options of command that only a live

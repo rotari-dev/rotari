@@ -170,6 +170,7 @@ func composeWebHTMLWithSession(executors []string, notifications bool, bootstrap
 // livePage is what only a page from the live server has. Its zero value is a
 // static export's: no response headers to carry a policy, and nothing to connect to.
 type livePage struct {
+	masterMenu string
 	// nonce is the one the page's scripts run under.
 	nonce string
 	// terminal offers the terminal panel.
@@ -289,6 +290,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 		scriptNonceSlot, scriptNonceAttribute(page.nonce),
 		"__ROTARI_TERMINAL_CONTROL__", page.terminalControl(),
 		"__ROTARI_ABOUT__", page.aboutSection(),
+		"__ROTARI_MASTERDIRS__", page.masterMenu,
 		"__ROTARI_EDITOR__", page.editorControl(),
 		"__ROTARI_STOP_SERVER__", page.stopServerControl(),
 		"__ROTARI_BASEDIRS__", string(basedirJSON),
@@ -420,6 +422,7 @@ func jobsPage(page livePage, homePath string, projects []string, rows []joblist.
 		scriptNonceSlot, scriptNonceAttribute(page.nonce),
 		"__ROTARI_TERMINAL_CONTROL__", page.terminalControl(),
 		"__ROTARI_ABOUT__", page.aboutSection(),
+		"__ROTARI_MASTERDIRS__", page.masterMenu,
 		"__ROTARI_EDITOR__", page.editorControl(),
 		"__ROTARI_STOP_SERVER__", page.stopServerControl(),
 		"__ROTARI_JOBS_PROJECTS__", sidebar.String(),

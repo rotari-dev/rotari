@@ -2702,6 +2702,10 @@
           "value_name": "DIR"
         },
         {
+          "name": "add-masterdir",
+          "value_name": "DIR"
+        },
+        {
           "name": "allow-exec"
         },
         {

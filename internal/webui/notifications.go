@@ -94,13 +94,13 @@ func (s site) handleNotifications(writer http.ResponseWriter, request *http.Requ
 	}
 	shown := make([]notificationlog.Record, 0, len(records))
 	for _, record := range records {
-		id := notification.WebBaseDirID(record.BaseDir)
+		id := s.mountedID(record.BaseDir)
 		if _, ok := selected[id]; ok && record.Cursor().After(inbox.For(record.BaseDir).Cleared) {
 			shown = append(shown, record)
 		}
 	}
 	for _, rendered := range notificationlog.Entries(shown, inboxLimit) {
-		id := notification.WebBaseDirID(rendered.BaseDir)
+		id := s.mountedID(rendered.BaseDir)
 		entry := inboxEntry{Cursor: rendered.Cursor, BaseDir: id, Title: rendered.Title, Body: rendered.Body}
 		if rendered.Link {
 			entry.URL = notification.WebBaseDirRoutePrefix + id + "/project/" + url.PathEscape(rendered.Project) + "/run/" + url.PathEscape(rendered.RunID)

@@ -458,7 +458,14 @@ function shellWord(value) {
   // application script's wrapper, which puts a mounted basedir's prefix on every path.
   // This script runs first.
   const rootFetch = window.fetch;
-  const serverFetch = (...args) => rootFetch.apply(window, args);
+  const serverFetch = (path, ...args) => {
+    // Terminal project lookups and links need the page's registry, even in
+    // the separate terminal window where there is no application script.
+    const mount = pagePath().match(/^\/_basedir\/[^/]+\.[^/]+/);
+    if (mount && (path.startsWith("/_terminal/") || path.startsWith("/api/")))
+      path = mount[0] + path;
+    return rootFetch.call(window, path, ...args);
+  };
   let panel,
     panesBox,
     groups,

@@ -154,7 +154,7 @@ func (s site) terminalChosenGroup(writer http.ResponseWriter, request *http.Requ
 		return terminalGroupChoice{}, false
 	}
 	choice.Group = baseDir + "\x00" + project
-	choice.Basedir = basedirID(baseDir)
+	choice.Basedir = s.mountedID(baseDir)
 	choice.Project = project
 	choice.Projects = append(choice.Projects, names...)
 	choice.Basedirs = s.basedirEntries()

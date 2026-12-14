@@ -120,6 +120,12 @@ flowchart LR
   its job has started, examining only expired state. Both finalization and ordinary release use the
   execution assessment; stale snapshots are rejected after lock reacquisition.
 - **Web server.** `rotari web` ([cmd/rotari/web.go](../cmd/rotari/web.go) parses flags; [internal/webui](../internal/webui/) serves).
+   `webMasterOptions` binds the registry callbacks, queue editor and inbox for
+   the startup masterdir and each `--add-masterdir`. Each gets its own watcher,
+   basedir list and usage cache. [masterdirs.go](../internal/webui/masterdirs.go)
+   routes additional registries by a prefix on the basedir ID, not by changing
+   the process environment. Authentication, terminals, launches, event log
+   and server lifetime remain server-wide.
    It lists registered basedirs and lightweight project/run metadata, checks
    project locks across the selected basedir, and loads a project's queue and
    run summaries only when that project is opened. Job/attempt details load

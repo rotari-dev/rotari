@@ -237,20 +237,37 @@ func webJobIDs(single string, multiple []string) ([]string, error) {
 
 func (s site) handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/_masterdir/{id}/{tail...}", func(writer http.ResponseWriter, request *http.Request) {
+		scope, ok := s.masters[request.PathValue("id")]
+		if !ok {
+			http.NotFound(writer, request)
+			return
+		}
+		scope.openMasterDir(writer, request)
+	})
 	mux.HandleFunc(basedirRoutePrefix, func(writer http.ResponseWriter, request *http.Request) {
 		value := strings.TrimPrefix(request.URL.Path, basedirRoutePrefix)
 		id, remainder, _ := strings.Cut(value, "/")
-		baseDir, ok := s.basedirPath(id)
-		if !ok && s.reloadBaseDirs() == nil {
+		child := s
+		// A dot never occurs in a plain base64url basedir ID.
+		if prefix, _, scoped := strings.Cut(id, "."); scoped {
+			var found bool
+			child, found = s.masters[prefix]
+			if !found {
+				http.NotFound(writer, request)
+				return
+			}
+		}
+		baseDir, ok := child.basedirPath(id)
+		if !ok && child.reloadBaseDirs() == nil {
 			// A page opened directly at a newly registered basedir.
-			baseDir, ok = s.basedirPath(id)
+			baseDir, ok = child.basedirPath(id)
 		}
 		if !ok {
 			http.NotFound(writer, request)
 			return
 		}
-		child := s
-		// baseDir is looked up from s.basedirEntries(), a server-side allow-list
+		// baseDir is looked up from child.basedirEntries(), a server-side allow-list
 		// read from the basedir registry; id is used only as a lookup key,
 		// never as a path or URL, so this does not forward attacker-controlled
 		// destinations.
@@ -265,6 +282,10 @@ func (s site) handler() http.Handler {
 		// clone is dispatched in-process to child.baseHandler(), not sent as an
 		// outbound request, so this is not an SSRF sink.
 		clone.URL = &urlCopy // NOSONAR
+		if child.masterPrefix != "" && strings.HasPrefix(urlCopy.Path, terminalPrefix) {
+			child.serveTerminal(writer, clone)
+			return
+		}
 		child.baseHandler().ServeHTTP(writer, clone)
 	})
 	mux.HandleFunc(launchProxyPrefix, s.serveLaunchProxy)
@@ -344,7 +365,7 @@ func (s site) basedirEntries() []webBaseDir {
 	currentDir, currentErr := filepath.Abs(rootBaseDir)
 	currentDir = filepath.Clean(currentDir)
 	for _, path := range paths {
-		entry := newWebBaseDir(basedirID(path), path, currentErr == nil && path == currentDir)
+		entry := newWebBaseDir(s.mountedID(path), path, s.masterPrefix == "" && currentErr == nil && path == currentDir)
 		// The server's own basedir may not exist before its first run.
 		entry.Missing = !entry.Current && stateinternal.RequireBaseDir(path) != nil
 		entries = append(entries, entry)
@@ -365,6 +386,9 @@ func (s site) projectNames(baseDir string) ([]string, error) {
 }
 
 func (s site) isRootBaseDir(baseDir string) bool {
+	if s.masterPrefix != "" {
+		return false
+	}
 	root := s.RootBaseDir
 	if root == "" {
 		root = s.BaseDir
@@ -409,14 +433,22 @@ func (s site) currentBaseID() string {
 	return ""
 }
 
+func (s site) livePage(writer http.ResponseWriter) livePage {
+	return livePage{
+		nonce: setPagePolicy(writer), terminal: s.Terminal != nil, about: s.About,
+		stoppable: s.AllowControl && s.Shutdown != nil, updateCheck: s.UpdateCheck != nil,
+		editor: currentEditorConnection(), logout: s.AuthEnabled, masterMenu: s.masterMenu,
+		createBaseDir: s.AllowControl && s.CreateBaseDir != nil,
+	}
+}
+
 func (s site) baseHandler() http.Handler {
 	baseDir, allowControl := s.BaseDir, s.AllowControl
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(writer http.ResponseWriter, request *http.Request) {
 		_ = s.reloadBaseDirs()
-		nonce := setPagePolicy(writer)
 		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
-		_, _ = writer.Write([]byte(s.webPage(livePage{nonce: nonce, terminal: s.Terminal != nil, about: s.About, stoppable: s.AllowControl && s.Shutdown != nil, updateCheck: s.UpdateCheck != nil, editor: currentEditorConnection(), createBaseDir: s.AllowControl && s.CreateBaseDir != nil}, "")))
+		_, _ = writer.Write([]byte(s.webPage(s.livePage(writer), "")))
 	})
 	// Without this, "/" would answer an unknown API path with the page.
 	mux.HandleFunc("/api/", func(writer http.ResponseWriter, request *http.Request) {
@@ -470,9 +502,8 @@ func (s site) baseHandler() http.Handler {
 		}
 		joblist.Sort(rows)
 		_ = s.reloadBaseDirs()
-		nonce := setPagePolicy(writer)
 		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
-		_, _ = writer.Write([]byte(jobsPage(livePage{nonce: nonce, terminal: s.Terminal != nil, about: s.About, stoppable: s.AllowControl && s.Shutdown != nil, updateCheck: s.UpdateCheck != nil, editor: currentEditorConnection(), logout: s.AuthEnabled}, s.currentBasePrefix()+"/", projects, rows, selection, true, s.Notifications, s.notificationSession, s.basedirEntries())))
+		_, _ = writer.Write([]byte(jobsPage(s.livePage(writer), s.currentBasePrefix()+"/", projects, rows, selection, true, s.Notifications, s.notificationSession, s.basedirEntries())))
 	})
 	mux.HandleFunc("/jobs", func(writer http.ResponseWriter, request *http.Request) {
 		http.Redirect(writer, request, s.currentBasePrefix()+"/jobs/", http.StatusMovedPermanently)

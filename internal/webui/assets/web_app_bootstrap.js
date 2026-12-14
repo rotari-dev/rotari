@@ -241,7 +241,10 @@ render = function () {
   if (runtimeDetails) projectRuntimeDetailsOpen = runtimeDetails.open;
   originalRender();
   const parts = pageParts();
-  if (["search", "activity", "usage"].includes(parts[0])) return;
+  if (["search", "activity", "usage"].includes(parts[0])) {
+    if (mountedMasterID) applyBasedirLinks();
+    return;
+  }
   renderRunGraphics();
   addRunJobSelection();
   enableTableSorting();

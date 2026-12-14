@@ -474,6 +474,9 @@ func (s site) serveTerminalShells(writer http.ResponseWriter, request *http.Requ
 			start.Env = []string{stateinternal.BaseDirEnv + "=" + place.BaseDir}
 			start.Unset = []string{stateinternal.ProjectNameEnv}
 		}
+		if s.masterPrefix != "" {
+			start.Env = append(start.Env, stateinternal.MasterDirEnv+"="+s.MasterDir)
+		}
 		if place.note != "" {
 			start.Banner = "rotari: " + place.note + ", so this shell opened in your home directory.\r\n"
 		}

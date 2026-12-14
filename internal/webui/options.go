@@ -2,7 +2,6 @@ package webui
 
 import (
 	"context"
-	"net/http"
 	"os"
 
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
@@ -18,6 +17,8 @@ import (
 // Options configures the Web UI for one base directory.
 type Options struct {
 	BaseDir string
+	// MasterDir names the registry these callbacks and the inbox belong to.
+	MasterDir string
 	// WorkspaceDir is captured at server startup, never a viewed job's cwd.
 	WorkspaceDir string
 	// RootBaseDir is the Web process's original state directory and anchors
@@ -94,8 +95,11 @@ type About struct {
 
 type site struct {
 	Options
+	masters             map[string]site
+	masterPrefix        string
+	masterMenu          string
 	notificationSession string
-	// registered is shared by every basedir mount of one server.
+	// registered is shared by every basedir mount of one registry.
 	registered *registeredBaseDirs
 	// shellTableViews holds the Table viewer sources issued for terminal
 	// shells' directories; nil for a static export.
@@ -109,13 +113,12 @@ func (s site) environments() []web.EnvironmentDefinition {
 	return append([]web.EnvironmentDefinition(nil), s.Environments...)
 }
 
-// Handler serves the Web UI and its JSON API.
-func Handler(options Options) http.Handler {
+func newSite(options Options) site {
 	if options.WorkspaceDir == "" {
 		options.WorkspaceDir, _ = os.Getwd()
 	}
 	registered := &registeredBaseDirs{dirs: options.BaseDirs, reload: options.ReloadBaseDirs}
-	return site{Options: options, notificationSession: newNotificationSession(), registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache()}.handler()
+	return site{Options: options, notificationSession: newNotificationSession(), registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache()}
 }
 
 // GenerateStatic writes a read-only static export of the Web UI to

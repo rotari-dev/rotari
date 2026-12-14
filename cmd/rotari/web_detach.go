@@ -82,7 +82,7 @@ func webDetachSettings(flags webCommandFlags, baseDir, token string, port int) (
 	settings := webdetach.Settings{
 		BaseDir: absolute, Host: flags.host, Port: port, AllowControl: flags.allowControl, Notifications: flags.notifications,
 		AllowExec: flags.allowExec, AllowTerminal: flags.allowTerminal, AllowedHosts: flags.allowedHosts, ArtifactRoots: flags.artifactRoots,
-		TokenSHA256: webdetach.TokenDigest(token),
+		AdditionalMasterDirs: flags.additionalMasterDirs, TokenSHA256: webdetach.TokenDigest(token),
 	}
 	if flags.allowTerminal {
 		settings.TerminalIdleTimeout = flags.terminal.idleLimit.String()

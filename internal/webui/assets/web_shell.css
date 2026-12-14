@@ -563,6 +563,8 @@ html.stickies-menu-open .content > .topbar {
   z-index: 20;
   display: flex;
   width: 270px;
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
   flex-direction: column;
   gap: 8px;
   padding: 10px;
@@ -573,6 +575,26 @@ html.stickies-menu-open .content > .topbar {
 }
 .settings-panel[hidden] {
   display: none;
+}
+.settings-masterdirs {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--text-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.settings-masterdirs :is(span, a) {
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.settings-masterdirs :is(span, a:hover) {
+  background: var(--surface-2);
+}
+.settings-masterdirs span::before {
+  content: "✓ ";
 }
 /* Which rotari serves the page, at the foot of the Settings menu. Its buttons are drawn
    here too, since the application page does not have the Recent jobs page's styles, and

@@ -4521,6 +4521,15 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DIR",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "offer another trusted master registry "
+                    "directory in Settings to everyone using this "
+                    "server (live server only; may be repeated)",
+                    "name": "add-masterdir",
+                    "repeated": True,
+                    "value_name": "DIR",
+                },
+                {
                     "description": "let the Web UI run the commands registered "
                     "in the global launchers.toml against "
                     "artifacts; requires job control and a token "

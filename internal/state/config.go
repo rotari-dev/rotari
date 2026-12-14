@@ -8,7 +8,7 @@ import (
 
 const (
 	BaseDirEnv      = "ROTARI_BASEDIR"
-	masterDirEnv    = "ROTARI_MASTERDIR"
+	MasterDirEnv    = "ROTARI_MASTERDIR"
 	privateStateEnv = "ROTARI_PRIVATE_STATE"
 	xdgStateHomeEnv = "XDG_STATE_HOME"
 )
@@ -76,7 +76,7 @@ func resolveMasterDir(cliMasterDir string) (string, error) {
 	if cliMasterDir != "" {
 		return cliMasterDir, nil
 	}
-	if value := os.Getenv(masterDirEnv); value != "" {
+	if value := os.Getenv(MasterDirEnv); value != "" {
 		return value, nil
 	}
 	if value := os.Getenv(xdgStateHomeEnv); value != "" {
