@@ -3257,3 +3257,235 @@ tr.artifact-row > td:first-child {
     grid-template-columns: 120px minmax(0, 1fr);
   }
 }
+
+/* The Usage page (web_app_usage.js): GPU hours and wall time by group, as
+   bars and as the rotari usage table, across registered basedirs. */
+.usage-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.usage-page > section {
+  margin: 0;
+}
+.usage-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.usage-problems:empty,
+.usage-error:empty {
+  display: none;
+}
+.usage-notice {
+  padding: 8px 12px;
+  border: 1px solid color-mix(in oklab, var(--link) 40%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--link) 8%, var(--surface));
+  color: var(--text-2);
+  font-size: 13px;
+}
+.usage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.usage-controls label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.usage-controls select,
+.usage-controls input[type="text"],
+.usage-controls input[type="search"] {
+  min-height: 0;
+  padding: 3px 6px;
+  font-size: 12.5px;
+}
+.usage-controls input[type="checkbox"] {
+  box-sizing: border-box;
+  width: 13px;
+  height: 13px;
+  min-width: 13px;
+  min-height: 13px;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 13px;
+}
+.usage-since-custom {
+  width: 11em;
+}
+.usage-project {
+  width: 14em;
+}
+.usage-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.usage-page button {
+  min-height: 0;
+  padding: 4px 11px;
+  font-size: 12.5px;
+}
+.usage-chart {
+  display: grid;
+  grid-template-columns: minmax(6em, max-content) minmax(120px, 1fr) minmax(
+      12em,
+      max-content
+    );
+  align-items: center;
+  gap: 6px 12px;
+}
+.usage-row {
+  display: contents;
+}
+.usage-label {
+  max-width: 22em;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.usage-plot {
+  display: block;
+  min-width: 0;
+}
+.usage-bar {
+  display: block;
+  width: 100%;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+.usage-defs {
+  position: absolute;
+}
+.usage-segment-ok {
+  fill: var(--s-ok);
+}
+.usage-segment-bad {
+  fill: var(--s-bad);
+}
+.usage-segment-off {
+  fill: var(--s-off);
+}
+.usage-segment-unknown {
+  fill: url(#usage-hatch);
+}
+.usage-hatch-ground {
+  fill: var(--surface-2);
+}
+.usage-hatch-line {
+  fill: var(--s-off);
+}
+.usage-value {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.usage-hours {
+  font-weight: 600;
+}
+.usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.usage-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.usage-swatch {
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+}
+.usage-swatch-ok {
+  background: var(--s-ok);
+}
+.usage-swatch-bad {
+  background: var(--s-bad);
+}
+.usage-swatch-off {
+  background: var(--s-off);
+}
+.usage-swatch-unknown {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--s-off) 0 2px,
+    var(--surface-2) 2px 5px
+  );
+}
+.usage-table-scroll {
+  overflow-x: auto;
+}
+.usage-page .usage-number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.usage-page .usage-expand {
+  width: 22px;
+  margin-right: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.usage-expand::before {
+  content: "▸";
+}
+.usage-expand[aria-expanded="true"]::before {
+  content: "▾";
+}
+.usage-total th,
+.usage-total td {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.usage-attempts-row > td {
+  padding: 4px 0 10px 28px;
+  background: var(--surface-2);
+}
+/* Zero width keeps the attempts' own width out of the groups table's, so a
+   wide list scrolls by itself instead of widening every row. */
+.usage-attempts-scroll {
+  width: 0;
+  min-width: 100%;
+  overflow-x: auto;
+}
+.usage-attempts {
+  margin: 0;
+  font-size: 12.5px;
+}
+.queue-estimate .meta {
+  white-space: nowrap;
+}
+.queue-estimate-median {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.queue-estimate-total {
+  margin: 8px 0 0;
+}
+@media (max-width: 640px) {
+  .usage-chart {
+    grid-template-columns: minmax(5em, max-content) minmax(80px, 1fr);
+  }
+  .usage-value {
+    grid-column: 1 / -1;
+    padding-bottom: 4px;
+    white-space: normal;
+  }
+}

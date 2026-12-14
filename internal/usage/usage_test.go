@@ -39,7 +39,7 @@ func TestCollectCountsAttemptsByGroupAndLeavesCarriedJobsOut(t *testing.T) {
 
 	report, err := Collect(store, []Scope{
 		{BaseDir: base, Projects: []string{"alpha", "beta"}},
-	}, Options{By: []string{"idea", "script"}, Since: 30 * 24 * time.Hour, SinceText: "30d", Now: now})
+	}, Window{Since: 30 * 24 * time.Hour, Text: "30d", Now: now}, Options{By: []string{"idea", "script"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,9 +58,7 @@ func TestCollectCountsAttemptsByGroupAndLeavesCarriedJobsOut(t *testing.T) {
 		t.Errorf("total = %+v, want 4 jobs, 5 attempts, 2 failed, 4.5 GPU hours, and 1 unknown-GPU job", report.Total)
 	}
 
-	successes, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"alpha", "beta"}}}, Options{
-		By: []string{"idea", "script"}, Since: 30 * 24 * time.Hour, SinceText: "30d", SuccessOnly: true, Now: now,
-	})
+	successes, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"alpha", "beta"}}}, Window{Since: 30 * 24 * time.Hour, Text: "30d", Now: now}, Options{By: []string{"idea", "script"}, SuccessOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,9 +85,7 @@ func TestCollectMarksRunningAttemptAndUsesCurrentTime(t *testing.T) {
 	}, map[string][]attemptFixture{
 		"job": {{number: 0, start: now.Add(-15 * time.Minute), running: true}},
 	})
-	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"live"}}}, Options{
-		By: []string{"idea"}, Since: time.Hour, SinceText: "1h", Now: now,
-	})
+	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"live"}}}, Window{Since: time.Hour, Text: "1h", Now: now}, Options{By: []string{"idea"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,9 +109,7 @@ func TestCollectCountsArrayTasksAndMatrixMembers(t *testing.T) {
 	}
 	runUsageFixture(t, store, base, "expanded", "20261214", commands, attempts)
 
-	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"expanded"}}}, Options{
-		By: []string{"idea"}, Since: time.Hour, SinceText: "1h", Now: now,
-	})
+	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"expanded"}}}, Window{Since: time.Hour, Text: "1h", Now: now}, Options{By: []string{"idea"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +123,76 @@ func TestCollectCountsArrayTasksAndMatrixMembers(t *testing.T) {
 		if got := groupWithValue(report.Groups, "idea", tag); got.Jobs != 1 || got.Attempts != 1 {
 			t.Errorf("matrix member %s usage = %+v, want one attempt", tag, got)
 		}
+	}
+}
+
+func TestScanReportsOutcomeGPUHoursAndAttemptList(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	runUsageFixture(t, store, base, "alpha", "run-a", []model.QueuedCommand{
+		{ID: "retry", Name: "retry", Command: []string{"python", "train.py"}, Tags: map[string]string{"idea": "I-14"}},
+		{ID: "stopped", Command: []string{"python", "train.py"}, Tags: map[string]string{"idea": "I-14", "seed": "1"}},
+	}, map[string][]attemptFixture{
+		"retry": {
+			{number: 0, start: now.Add(-4 * time.Hour), finish: now.Add(-3 * time.Hour), exitCode: 1, gpus: intPointer(2)},
+			{number: 1, start: now.Add(-3 * time.Hour), finish: now.Add(-2 * time.Hour), exitCode: 0, gpus: intPointer(2)},
+		},
+		"stopped": {{number: 0, start: now.Add(-2 * time.Hour), finish: now.Add(-90 * time.Minute), exitCode: 130, errorText: "cancelled", gpus: intPointer(1)}},
+	})
+	runUsageFixture(t, store, base, "beta", "run-b", []model.QueuedCommand{
+		{ID: "live", Command: []string{"python", "eval.py"}, Tags: map[string]string{"idea": "I-14"}},
+	}, map[string][]attemptFixture{
+		"live": {{number: 0, start: now.Add(-30 * time.Minute), running: true}},
+	})
+	scan, err := ScanAttempts(store, []Scope{{BaseDir: base, Projects: []string{"alpha", "beta"}}}, Window{Since: 24 * time.Hour, Text: "1d", Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := scan.Report(Options{By: []string{"idea"}, Attempts: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.ComputedAt != "2026-12-14T12:00:00Z" || len(report.TagKeys) != 2 || report.TagKeys[0] != "idea" || report.TagKeys[1] != "seed" || len(report.Groups) != 1 {
+		t.Fatalf("report = %+v, want one group, computed at now, with tag keys idea and seed", report)
+	}
+	group := report.Groups[0]
+	if group.Projects != 2 || group.Runs != 2 || group.Jobs != 3 || group.Attempts != 4 || group.Failed != 1 || !group.Running {
+		t.Errorf("group counts = %+v, want 2 projects, 2 runs, 3 jobs, 4 attempts, 1 failed, running", group)
+	}
+	if group.GPUHours == nil || *group.GPUHours != 4.5 || group.SucceededGPUHours != 2 || group.FailedGPUHours != 2 || group.OtherGPUHours != 0.5 || group.GPUUnknownWallSeconds != 1800 || group.GPUUnknownJobs != 1 {
+		t.Errorf("group GPU time = %+v, want 4.5 GPU hours split 2/2/0.5 and 30 unknown-GPU minutes", group)
+	}
+	wantOutcomes := []string{OutcomeFailed, OutcomeSuccess, OutcomeCancelled, OutcomeRunning}
+	if len(group.AttemptList) != len(wantOutcomes) {
+		t.Fatalf("attempt list = %+v, want four attempts", group.AttemptList)
+	}
+	for index, want := range wantOutcomes {
+		if got := group.AttemptList[index].Outcome; got != want {
+			t.Errorf("attempt %d outcome = %q, want %q", index, got, want)
+		}
+	}
+	first, live := group.AttemptList[0], group.AttemptList[3]
+	if first.BaseDir != base || first.Project != "alpha" || first.RunID != "run-a" || first.RunName != "name-run-a" || first.JobID != "retry" || first.JobName != "retry" ||
+		first.AttemptID != state.MakeAttemptID("run-a", "retry", 0) || first.FinishedAt == "" || first.WallSeconds != 3600 || first.GPUs == nil || *first.GPUs != 2 || first.GPUHours == nil || *first.GPUHours != 2 {
+		t.Errorf("first attempt = %+v, want the failed 2-GPU hour of alpha's retry", first)
+	}
+	if live.Project != "beta" || live.FinishedAt != "" || live.WallSeconds != 1800 || live.GPUs != nil || live.GPUHours != nil {
+		t.Errorf("running attempt = %+v, want 30 minutes up to now with no GPU count", live)
+	}
+	if report.Total.AttemptList != nil {
+		t.Errorf("total attempt list = %+v, want none", report.Total.AttemptList)
+	}
+
+	successes, err := scan.Report(Options{By: []string{"project"}, SuccessOnly: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(successes.Groups) != 1 || successes.Groups[0].By["project"] != "alpha" || successes.Total.Attempts != 1 || successes.Total.AttemptList != nil || len(successes.TagKeys) != 1 {
+		t.Errorf("success-only report from the same scan = %+v, want alpha's one successful attempt and tag key idea", successes)
+	}
+	if _, err := scan.Report(Options{By: []string{"script"}, Estimate: true}, nil); err == nil {
+		t.Error("estimate report without history succeeded")
 	}
 }
 
@@ -151,12 +215,13 @@ func TestValidateByRequiresDistinctTagOrBuiltInKeys(t *testing.T) {
 }
 
 type attemptFixture struct {
-	number   int
-	start    time.Time
-	finish   time.Time
-	exitCode int
-	gpus     *int
-	running  bool
+	number    int
+	start     time.Time
+	finish    time.Time
+	exitCode  int
+	errorText string
+	gpus      *int
+	running   bool
 }
 
 func runUsageFixture(t *testing.T, store state.Store, baseDir, projectName, runID string, commands []model.QueuedCommand, attempts map[string][]attemptFixture) {
@@ -169,7 +234,7 @@ func runUsageFixture(t *testing.T, store state.Store, baseDir, projectName, runI
 		t.Fatal(err)
 	}
 	if err := store.WriteJSON(filepath.Join(runDir, "summary.json"), model.RunSummary{
-		RunID: runID, StartedAt: "2026-12-14T00:00:00Z", FinishedAt: "2026-12-14T12:00:00Z", Status: model.StatusSuccess,
+		RunID: runID, RunName: "name-" + runID, StartedAt: "2026-12-14T00:00:00Z", FinishedAt: "2026-12-14T12:00:00Z", Status: model.StatusSuccess,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +250,7 @@ func runUsageFixture(t *testing.T, store state.Store, baseDir, projectName, runI
 			}
 			status := executor.WrapperStatus{
 				Phase: "finished", StartedAt: fixture.start.Format(time.RFC3339Nano),
-				GPUs: fixture.gpus, ExitCode: fixture.exitCode,
+				GPUs: fixture.gpus, ExitCode: fixture.exitCode, Error: fixture.errorText,
 			}
 			if fixture.running {
 				status.Phase = "running"

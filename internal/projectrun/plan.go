@@ -58,11 +58,7 @@ type PlannedRun struct {
 	TotalEstimate *RunDurationEstimate
 }
 
-type RunDurationEstimate struct {
-	Seconds     float64 `json:"seconds"`
-	Method      string  `json:"method"`
-	Concurrency int     `json:"concurrency"`
-}
+type RunDurationEstimate = usage.RunDurationEstimate
 
 // PlanRun plans a run of queue as the run itself will: it validates the
 // queue, resolves the reference run, applies fingerprint matching, and plans
@@ -102,8 +98,6 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	return planned, nil
 }
 
-const defaultEstimateConcurrency = 8
-
 func (runner Runner) estimateDurations(paths state.ProjectPaths, planned *PlannedRun, request PlanRequest) error {
 	projects, err := joblist.Projects(paths.BaseDir, "")
 	if err != nil {
@@ -121,42 +115,8 @@ func (runner Runner) estimateDurations(paths state.ProjectPaths, planned *Planne
 		return fmt.Errorf("estimate run durations: %w", err)
 	}
 	planned.Estimates = estimates
-	concurrency := request.LocalConcurrency
-	if concurrency < 1 {
-		concurrency = defaultEstimateConcurrency
-	}
-	planned.TotalEstimate = estimateRunDuration(executed, estimates, concurrency)
+	planned.TotalEstimate = usage.EstimateTotal(executed, estimates, request.LocalConcurrency)
 	return nil
-}
-
-func estimateRunDuration(jobs []model.JobSpec, estimates map[string]*usage.DurationEstimate, concurrency int) *RunDurationEstimate {
-	if len(jobs) == 0 {
-		return nil
-	}
-	if concurrency < 1 {
-		concurrency = defaultEstimateConcurrency
-	}
-	var sum, longest float64
-	for _, job := range jobs {
-		estimate := estimates[job.ID]
-		if estimate == nil {
-			return nil
-		}
-		sum += estimate.MedianSeconds
-		if estimate.MedianSeconds > longest {
-			longest = estimate.MedianSeconds
-		}
-	}
-	method := "sum-divided-by-concurrency"
-	seconds := sum / float64(concurrency)
-	if seconds < longest {
-		seconds = longest
-	}
-	if len(jobs) <= concurrency {
-		method = "longest-job"
-		seconds = longest
-	}
-	return &RunDurationEstimate{Seconds: seconds, Method: method, Concurrency: concurrency}
 }
 
 // checkExecutesAJob refuses a plan that executes no job: a run of it would

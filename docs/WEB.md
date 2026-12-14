@@ -141,6 +141,24 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   directory is only registered; any other directory that is not empty is
   refused. An empty state directory's page says how to add its first
   project, and its stickies and shells work before it has one.
+- **Usage:** **Usage** in the sidebar shows where GPU and wall time went, as
+  [`rotari usage`](INSPECT.md#aggregate-usage-by-tag) does (live server only,
+  read-only included). Group by two of the tag keys, `project`, `script`,
+  `stage`, and job name, over the last 7, 30, or 90 days or any `--since`
+  duration, in every state directory or one, and for one project or
+  successful attempts only. Each group's bar splits GPU hours into
+  succeeded, failed, and other attempts, with the wall time of attempts that
+  recorded no GPU count hatched; expand a group to list its attempts, each
+  linked to its run. The choices are in the page's address, so a link shows
+  the same table, and the page gives the `rotari usage` command for it. A
+  project's page links to its usage. The server keeps what it read for a
+  minute; **Refresh** reads it again.
+- **Duration estimates:** a project's queue gives each job its estimated
+  duration from the successful history of its state directory, with the
+  range, sample count, and how the job was matched, and below it about how
+  long the queue takes if every job runs, as
+  [`rotari run --dry-run`](CLI_REFERENCE.md#rotari-run) estimates. A run skips jobs whose
+  result it can carry, so it may take less.
 - **Control:** change jobs, and create or append to a queue, which a separate
   `rotari run` executes. **Recover…** on an interrupted run does what
   `rotari unlock` does; see
@@ -225,7 +243,7 @@ and project** to keep the terminal's project while you visit other pages.
 | A project's page | Where its latest run started |
 | A run's page | Where that run started |
 | A state directory's All projects or Recent jobs | The workspace it belongs to, otherwise your home directory |
-| Activity or History search | Your home directory |
+| Activity, History search, or Usage | Your home directory |
 
 A state directory belongs to a workspace when it is named `.rotari-state` or
 when the `.rotari.toml` beside it names it as `basedir`.
@@ -554,7 +572,8 @@ them. Its filters are fixed and it has no export. `DIR` is replaced.
 offline. It contains the raw config sources and saved config snapshots of the
 runs, so share it only with readers you trust. It holds artifact paths only,
 unless `--static-artifact-contents` copies the previewable files in. History
-search, launching, and control are not available in it. See the
+search, Usage, duration estimates, launching, and control are not available
+in it. See the
 [Security model](SECURITY.md).
 
 Options of the live server are refused with `--static-dir`, except that an

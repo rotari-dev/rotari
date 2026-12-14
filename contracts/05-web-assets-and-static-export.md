@@ -139,6 +139,81 @@ are covered by
 [`TestHistorySearchFindsRecordedUnfinishedJobStatus`](../conformance/05-web/history_search_test.go),
 and [`TestHistorySearchAllBasedirs`](../conformance/05-web/history_search_test.go).
 
+## Usage
+
+**WEB-76** `GET /api/usage` answers exactly what `rotari usage --json` (CLI-38,
+CLI-39) prints for the same options, apart from `computed_at`: `by` (repeated),
+`since` (default `30d`), `success`, `estimate`, and `attempts` are the CLI's
+`--by`, `--since`, `--success`, `--estimate`, and `--attempts`; `project` is
+`--project-name`; `basedir` names one registered basedir by its ID instead of
+`--basedir PATH`. Without `basedir` it reads every registered basedir that
+exists, as the CLI does. Both build the report with `usage.ScanAttempts` and
+`Scan.Report`. The server keeps each scan of a window and set of basedirs,
+and each successful history, for one minute, so regrouping does not read the
+attempts again; `refresh=true` reads them again at once, and a failed read is
+not kept. `computed_at` is when the attempts were read, and a running
+attempt's wall time is measured up to it. Implemented by `handleUsage` and
+`usageCache` in [usage.go](../internal/webui/usage.go); covered by
+`TestUsageCacheReusesRefreshesAndExpires` and `TestUsageAPI` in
+[usage_test.go](../internal/webui/usage_test.go), and
+`TestUsageAPIMatchesTheCLI` in
+[conformance/05-web/usage_test.go](../conformance/05-web/usage_test.go).
+
+**WEB-77** `/api/usage` refuses, with 400 and the reason, what `rotari usage`
+refuses (no `by`, an invalid or repeated key, an invalid `since`, `estimate`
+without exactly `by=script`, a project in none of the basedirs), and also an
+unknown or repeated parameter, a `success`, `estimate`, `attempts`, or
+`refresh` value that is not a boolean (`true`, `false`, `1`, `0`), an empty
+`project`, and a `basedir` ID that is not registered or no longer
+exists; any method but GET is 405. It only reads, so it is served with and
+without `--allow-control`. `/usage/` is the Usage page, linked from the
+sidebar's Views, Recent jobs' included, and from each project's page, which
+opens it on that project (`basedir` and `project`); a static export has no
+Usage page and hides those links. Covered by `TestParseUsageRequestRejectsInvalidQueries` in
+[usage_test.go](../internal/webui/usage_test.go) and
+`TestUsageAPIRejectsInvalidRequestsAndServesThePage` in
+[conformance/05-web/usage_test.go](../conformance/05-web/usage_test.go).
+
+The Usage page ([web_app_usage.js](../internal/webui/assets/web_app_usage.js))
+lays out that response and computes no figure of its own. Its choices are its
+URL's query parameters, the API's: two grouping keys (the window's tag keys,
+then `project`, `script`, `stage`, and `job name`), a window of 7, 30, or 90
+days or a custom `--since` duration, one registered basedir or all, a
+project, and successful attempts only. Without a grouping in the URL it
+groups by the first tag key in the window, or by project when there is none,
+and writes that choice to the URL. Each group is a bar of GPU hours by outcome
+(succeeded, failed, other), followed by the wall hours of attempts without a
+GPU count, hatched, all on one scale; a table repeats the CLI's columns and
+total, and a group expands to its attempts (`attempts=true`), each linked to
+its run page with the job selected. The page says when the report was
+computed, shows "Computing usage…" while it waits, offers Refresh
+(`refresh=true`), names a registered basedir that no longer exists, and shows
+the `rotari usage` command for the same table. Covered by `TestUsagePage` in
+[usage_page_test.go](../internal/webui/usage_page_test.go).
+
+**WEB-78** `GET /api/queue-estimates?project_name=P` (optional `refresh`)
+estimates, for the mount's basedir, each job in P's queue as `rotari run
+--dry-run --json` does when it would execute every queued job (RUN-31):
+`{"computed_at", "jobs": [{"job_id", "array_group", "estimate"}],
+"total_estimate"}`, one entry per job and array task in queue order, an array
+task naming its array in `array_group`, from the successful attempts of every
+project in the basedir, with the total at the default local concurrency of 8.
+A job without successful history has a null `estimate`, and the total is then
+null. It shares WEB-76's one-minute cache of the history. A project that does
+not exist, a missing `project_name`, or an unknown or repeated parameter is
+400. A project page's queue shows each job's estimated median (with range,
+sample count, and match level, or the range of an array's task medians), and
+below it the total, saying that a run skips jobs whose result it can carry;
+it asks again when the queue changes, when one of the project's runs starts
+or finishes (then with `refresh=true`), or after a minute, and writes the
+answer into the table without redrawing it. A static export shows no estimates. Implemented by
+`handleQueueEstimates` in [usage.go](../internal/webui/usage.go); covered by
+`TestQueueEstimatesAPIListsQueuedJobsAndArrayTasks` in
+[usage_test.go](../internal/webui/usage_test.go), `TestQueueEstimates` in
+[usage_page_test.go](../internal/webui/usage_page_test.go), and
+`TestQueueEstimatesMatchTheRunPreview` in
+[conformance/05-web/usage_test.go](../conformance/05-web/usage_test.go).
+
 ## Asset layout
 
 Web assets live under `internal/webui/assets/`:

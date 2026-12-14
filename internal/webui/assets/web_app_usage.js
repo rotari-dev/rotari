@@ -1,0 +1,771 @@
+// The Usage page: the wall time and GPU hours of job attempts, grouped by a
+// tag key, project, script, stage, or job name, across the registered
+// basedirs. It reads /api/usage, which returns what `rotari usage --json`
+// prints for the same options (WEB-76); the page lays the report out and
+// works out no figure of its own. Its choices are its URL's query
+// parameters, which are the API's.
+const usageView = {
+  data: null,
+  error: "",
+  loading: false,
+  sequence: 0,
+  expanded: new Set(),
+  projects: new Set(),
+};
+const usageFieldKeys = ["project", "script", "stage", "job-name"];
+const usageWindows = [
+  ["7d", "7 days"],
+  ["30d", "30 days"],
+  ["90d", "90 days"],
+];
+const usageDefaultSince = "30d";
+// The bars' segments: GPU hours by outcome, then the wall time of attempts
+// with no GPU count, hatched.
+const usageSegments = [
+  ["ok", "succeeded", (group) => group.succeeded_gpu_hours],
+  ["bad", "failed", (group) => group.failed_gpu_hours],
+  ["off", "cancelled, running, or unknown", (group) => group.other_gpu_hours],
+  [
+    "unknown",
+    "wall time, GPUs unknown",
+    (group) => group.gpu_unknown_wall_seconds / 3600,
+  ],
+];
+
+function usageIsStatic() {
+  return typeof rewriteStaticLinks === "function";
+}
+// usageChoices are the page's choices, read from its URL.
+function usageChoices() {
+  const params = new URLSearchParams(location.search);
+  return {
+    by: params.getAll("by").filter(Boolean),
+    since: params.get("since") || usageDefaultSince,
+    basedir: params.get("basedir") || "",
+    project: params.get("project") || "",
+    success: params.get("success") === "true",
+  };
+}
+function usageQuery(choices) {
+  const params = new URLSearchParams();
+  choices.by.forEach((key) => params.append("by", key));
+  if (choices.since !== usageDefaultSince) params.set("since", choices.since);
+  if (choices.basedir) params.set("basedir", choices.basedir);
+  if (choices.project) params.set("project", choices.project);
+  if (choices.success) params.set("success", "true");
+  return params;
+}
+function usageWriteURL(choices) {
+  const query = usageQuery(choices).toString();
+  history.replaceState(
+    null,
+    "",
+    location.pathname + (query ? "?" + query : "") + location.hash,
+  );
+}
+// usageWall writes seconds as the CLI's WALL column does (formatUsageWall
+// in cmd/rotari/usage.go): 31h20m, 5m03s, or 12s, with * while running.
+function usageWall(seconds, running) {
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const value =
+    hours > 0
+      ? hours + "h" + String(minutes).padStart(2, "0") + "m"
+      : minutes > 0
+        ? minutes + "m" + String(total % 60).padStart(2, "0") + "s"
+        : total + "s";
+  return value + (running ? "*" : "");
+}
+function usageGPUHours(hours) {
+  return hours === null || hours === undefined ? "-" : hours.toFixed(1);
+}
+function usageCount(count, noun) {
+  return count + " " + noun + (count === 1 ? "" : "s");
+}
+function usageKeyLabel(key) {
+  return key === "job-name" ? "job name" : key;
+}
+function usageGroupKey(report, group) {
+  return JSON.stringify(report.by.map((key) => group.by?.[key] ?? ""));
+}
+// usageBasedir is the registered basedir an attempt's state directory is.
+function usageBasedir(path) {
+  return registeredBasedirs.find((entry) => entry.path === path);
+}
+function usageAttemptURL(attempt) {
+  const entry = usageBasedir(attempt.basedir);
+  if (!entry) return "";
+  return basedirURL(
+    entry.id,
+    "/project/" +
+      encodeURIComponent(attempt.project) +
+      "/run/" +
+      encodeURIComponent(attempt.run_id) +
+      "?job_id=" +
+      encodeURIComponent(attempt.job_id),
+  );
+}
+
+function renderUsagePage() {
+  setCrumbs([["Usage"]], "");
+  document.getElementById("page-title").textContent = "Usage";
+  document.getElementById("summary").textContent =
+    "Wall time and GPU hours of job attempts across every registered state directory.";
+  const app = document.getElementById("app");
+  if (app.querySelector(".usage-page")) return;
+  if (usageIsStatic()) {
+    app.innerHTML =
+      '<div class="usage-page"><div class="empty">Usage needs the rotari web server; a static export has no Usage page. Run <code>rotari usage</code> instead.</div></div>';
+    return;
+  }
+  app.innerHTML =
+    '<div class="usage-page"><div class="usage-problems"></div>' +
+    '<form class="usage-controls" aria-label="Usage options">' +
+    '<label>Group by <select class="usage-by-first"></select></label>' +
+    '<label>then <select class="usage-by-second"></select></label>' +
+    '<label>Window <select class="usage-since"></select></label>' +
+    '<input class="usage-since-custom" type="text" placeholder="such as 14d or 36h" aria-label="Custom window" hidden>' +
+    '<label>State directory <select class="usage-basedir"></select></label>' +
+    '<label>Project <input class="usage-project" type="search" list="usage-project-names" placeholder="all" autocomplete="off"></label>' +
+    '<datalist id="usage-project-names"></datalist>' +
+    '<label class="usage-success-label"><input class="usage-success" type="checkbox"> successful attempts only</label>' +
+    "</form>" +
+    '<div class="usage-status"><span class="usage-computed" role="status"></span>' +
+    '<button type="button" class="usage-refresh">Refresh</button></div>' +
+    '<div class="usage-error"></div>' +
+    '<section class="usage-chart-panel" aria-label="GPU hours by group"><div class="table-bar"><h2 class="usage-chart-title">GPU hours</h2></div>' +
+    '<div class="usage-chart"></div><div class="usage-legend"></div></section>' +
+    '<section class="usage-table-panel" aria-label="Usage table"><div class="usage-table"></div></section>' +
+    '<div class="usage-command"></div></div>';
+  const page = app.querySelector(".usage-page");
+  usageView.data = null;
+  usageView.error = "";
+  usageView.expanded = new Set();
+  usageBindControls(page);
+  usageDrawControls(page);
+  usageLoad(false);
+}
+function usageBindControls(page) {
+  const update = (change) => {
+    const choices = usageChoices();
+    if (!choices.by.length && usageView.data) choices.by = usageView.data.by;
+    change(choices);
+    usageWriteURL(choices);
+    usageView.expanded = new Set();
+    usageLoad(false);
+  };
+  page.querySelector(".usage-controls").onsubmit = (event) =>
+    event.preventDefault();
+  page.querySelector(".usage-by-first").onchange = (event) =>
+    update((choices) => {
+      const second = choices.by[1];
+      choices.by = [event.target.value];
+      if (second && second !== event.target.value) choices.by.push(second);
+    });
+  page.querySelector(".usage-by-second").onchange = (event) =>
+    update((choices) => {
+      choices.by = [choices.by[0]];
+      if (event.target.value) choices.by.push(event.target.value);
+    });
+  page.querySelector(".usage-since").onchange = (event) => {
+    const custom = page.querySelector(".usage-since-custom");
+    if (event.target.value === "custom") {
+      custom.hidden = false;
+      custom.focus();
+      return;
+    }
+    custom.hidden = true;
+    update((choices) => (choices.since = event.target.value));
+  };
+  page.querySelector(".usage-since-custom").onchange = (event) => {
+    const value = event.target.value.trim();
+    if (value) update((choices) => (choices.since = value));
+  };
+  page.querySelector(".usage-basedir").onchange = (event) =>
+    update((choices) => (choices.basedir = event.target.value));
+  page.querySelector(".usage-project").onchange = (event) =>
+    update((choices) => (choices.project = event.target.value.trim()));
+  page.querySelector(".usage-success").onchange = (event) =>
+    update((choices) => (choices.success = event.target.checked));
+  page.querySelector(".usage-refresh").onclick = () => usageLoad(true);
+  page.querySelector(".usage-table").addEventListener("click", (event) => {
+    const button = event.target.closest(".usage-expand");
+    if (!button) return;
+    const key = button.dataset.group;
+    if (usageView.expanded.has(key)) usageView.expanded.delete(key);
+    else usageView.expanded.add(key);
+    usageDrawTable(page);
+  });
+}
+async function usageFetch(choices, refresh) {
+  const params = usageQuery(choices);
+  params.set("attempts", "true");
+  if (refresh) params.set("refresh", "true");
+  const response = await fetch("/api/usage?" + params);
+  if (!response.ok)
+    throw new Error((await response.text()).trim() || response.statusText);
+  return response.json();
+}
+// usageLoad asks for the URL's report. Without a grouping it groups by the
+// first tag key found in the window, or else by project, and writes that
+// choice to the URL; the server keeps the scan, so the second request
+// reads nothing again.
+async function usageLoad(refresh) {
+  const page = document.querySelector(".usage-page");
+  if (!page) return;
+  const choices = usageChoices();
+  const defaulted = !choices.by.length;
+  if (defaulted) choices.by = ["project"];
+  const sequence = ++usageView.sequence;
+  usageView.loading = true;
+  usageDrawStatus(page);
+  let data = null;
+  let error = "";
+  try {
+    data = await usageFetch(choices, refresh);
+    if (defaulted && data.tag_keys.length) {
+      choices.by = [data.tag_keys[0]];
+      data = await usageFetch(choices, false);
+    }
+  } catch (failure) {
+    error = failure.message;
+  }
+  if (sequence !== usageView.sequence) return;
+  if (defaulted && data) usageWriteURL(choices);
+  usageView.loading = false;
+  usageView.data = data;
+  usageView.error = error;
+  usageDraw();
+}
+
+function usageDraw() {
+  const page = document.querySelector(".usage-page");
+  if (!page) return;
+  usageDrawControls(page);
+  usageDrawProblems(page);
+  usageDrawStatus(page);
+  usageDrawChart(page);
+  usageDrawTable(page);
+  usageDrawCommand(page);
+}
+function usageOptions(values, selected) {
+  return values
+    .map(
+      ([value, label]) =>
+        '<option value="' +
+        esc(value) +
+        '"' +
+        (value === selected ? " selected" : "") +
+        ">" +
+        esc(label) +
+        "</option>",
+    )
+    .join("");
+}
+// usageKeyOptions offers the tag keys found in the window, then the job
+// fields, keeping a chosen key that is neither.
+function usageKeyOptions(selected, exclude) {
+  const tags = [...(usageView.data?.tag_keys || [])];
+  if (
+    selected &&
+    !tags.includes(selected) &&
+    !usageFieldKeys.includes(selected)
+  )
+    tags.push(selected);
+  const group = (label, keys) => {
+    const options = keys
+      .filter((key) => key !== exclude)
+      .map((key) => [key, usageKeyLabel(key)]);
+    return options.length
+      ? '<optgroup label="' +
+          label +
+          '">' +
+          usageOptions(options, selected) +
+          "</optgroup>"
+      : "";
+  };
+  return group("Tags", tags) + group("Job fields", usageFieldKeys);
+}
+function usageDrawControls(page) {
+  const choices = usageChoices();
+  const by = choices.by.length ? choices.by : usageView.data?.by || [];
+  const first = page.querySelector(".usage-by-first");
+  first.innerHTML = usageKeyOptions(by[0] || "project", "");
+  first.value = by[0] || "project";
+  const second = page.querySelector(".usage-by-second");
+  second.innerHTML =
+    '<option value="">none</option>' + usageKeyOptions(by[1] || "", by[0]);
+  second.value = by[1] || "";
+  const preset = usageWindows.some(([value]) => value === choices.since);
+  page.querySelector(".usage-since").innerHTML = usageOptions(
+    [...usageWindows, ["custom", "Custom…"]],
+    preset ? choices.since : "custom",
+  );
+  const custom = page.querySelector(".usage-since-custom");
+  if (!preset) {
+    custom.hidden = false;
+    custom.value = choices.since;
+  } else if (document.activeElement !== custom) custom.hidden = true;
+  const basedirs = registeredBasedirs.filter(
+    (entry) => !entry.missing || entry.id === choices.basedir,
+  );
+  page.querySelector(".usage-basedir").innerHTML = usageOptions(
+    [
+      ["", "all"],
+      ...basedirs.map((entry) => [entry.id, basedirLabelText(entry)]),
+    ],
+    choices.basedir,
+  );
+  const project = page.querySelector(".usage-project");
+  if (document.activeElement !== project) project.value = choices.project;
+  (usageView.data?.groups || []).forEach((group) =>
+    (group.attempt_list || []).forEach((attempt) =>
+      usageView.projects.add(attempt.project),
+    ),
+  );
+  page.querySelector("#usage-project-names").innerHTML = [...usageView.projects]
+    .sort()
+    .map((name) => '<option value="' + esc(name) + '"></option>')
+    .join("");
+  page.querySelector(".usage-success").checked = choices.success;
+}
+// usageDrawProblems names the registered basedirs the report could not
+// read, as the Activity page does.
+function usageDrawProblems(page) {
+  page.querySelector(".usage-problems").innerHTML = registeredBasedirs
+    .filter((entry) => entry.missing)
+    .map(
+      (entry) =>
+        '<div class="usage-notice">' +
+        basedirLabelHTML(entry) +
+        " is registered but no longer exists (" +
+        esc(entry.path) +
+        "); its attempts are not counted.</div>",
+    )
+    .join("");
+}
+function usageDrawStatus(page) {
+  const status = page.querySelector(".usage-computed");
+  const data = usageView.data;
+  if (usageView.loading) status.textContent = "Computing usage…";
+  else if (data)
+    status.textContent =
+      "Computed " +
+      formatClock(data.computed_at) +
+      " from " +
+      usageCount(data.total.runs, "run") +
+      " in " +
+      usageCount(data.total.projects, "project") +
+      ", attempts started within " +
+      data.since +
+      ".";
+  else status.textContent = "";
+  page.querySelector(".usage-refresh").disabled = usageView.loading;
+  page.querySelector(".usage-error").innerHTML = usageView.error
+    ? '<div class="empty error">' + esc(usageView.error) + "</div>"
+    : "";
+}
+// usageBar is one group's bar: its segments, in hours, on scale hours.
+function usageBar(group, scale) {
+  let x = 0;
+  const rects = usageSegments
+    .map(([tone, label, value]) => {
+      const hours = value(group);
+      if (!(hours > 0) || !(scale > 0)) return "";
+      const width = (hours / scale) * 1000;
+      const rect =
+        '<rect class="usage-segment usage-segment-' +
+        tone +
+        '" x="' +
+        x.toFixed(2) +
+        '" y="0" width="' +
+        width.toFixed(2) +
+        '" height="10"><title>' +
+        esc(label) +
+        ": " +
+        hours.toFixed(1) +
+        (tone === "unknown" ? " wall hours" : " GPU hours") +
+        "</title></rect>";
+      x += width;
+      return rect;
+    })
+    .join("");
+  return (
+    '<svg class="usage-bar" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true">' +
+    rects +
+    "</svg>"
+  );
+}
+function usageBarText(group) {
+  const notes = [usageCount(group.attempts, "attempt")];
+  if (group.failed) notes.push(group.failed + " failed");
+  if (group.gpu_unknown_jobs)
+    notes.push(
+      usageCount(group.gpu_unknown_jobs, "job") +
+        " GPUs unknown, " +
+        usageWall(group.gpu_unknown_wall_seconds, false) +
+        " wall",
+    );
+  return (
+    '<span class="usage-hours">' +
+    (group.gpu_hours === null ? "-" : group.gpu_hours.toFixed(1) + " h") +
+    (group.running ? "*" : "") +
+    '</span> <span class="meta">(' +
+    esc(notes.join(", ")) +
+    ")</span>"
+  );
+}
+function usageGroupLabel(report, group) {
+  return report.by.map((key) => group.by?.[key] ?? "").join(" / ");
+}
+function usageDrawChart(page) {
+  const data = usageView.data;
+  const chart = page.querySelector(".usage-chart");
+  const legend = page.querySelector(".usage-legend");
+  page.querySelector(".usage-chart-panel").hidden = !data;
+  if (!data) return;
+  page.querySelector(".usage-chart-title").textContent =
+    "GPU hours by " + data.by.map(usageKeyLabel).join(" and ");
+  if (!data.groups.length) {
+    chart.innerHTML =
+      '<div class="empty">No started attempts matched in the selected projects (started within ' +
+      esc(data.since) +
+      ").</div>";
+    legend.innerHTML = "";
+    return;
+  }
+  const sum = (group) =>
+    usageSegments.reduce((total, [, , value]) => total + value(group), 0);
+  const scale = Math.max(...data.groups.map(sum));
+  chart.innerHTML =
+    '<svg class="usage-defs" width="0" height="0" aria-hidden="true"><defs><pattern id="usage-hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect class="usage-hatch-ground" width="6" height="6"></rect><rect class="usage-hatch-line" width="2.5" height="6"></rect></pattern></defs></svg>' +
+    data.groups
+      .map((group) => {
+        const label = usageGroupLabel(data, group);
+        return (
+          '<div class="usage-row" data-group="' +
+          esc(usageGroupKey(data, group)) +
+          '"><span class="usage-label" title="' +
+          esc(label) +
+          '">' +
+          esc(label) +
+          '</span><span class="usage-plot">' +
+          usageBar(group, scale) +
+          '</span><span class="usage-value">' +
+          usageBarText(group) +
+          "</span></div>"
+        );
+      })
+      .join("");
+  legend.innerHTML =
+    usageSegments
+      .map(
+        ([tone, label]) =>
+          '<span class="usage-legend-item"><span class="usage-swatch usage-swatch-' +
+          tone +
+          '" aria-hidden="true"></span>' +
+          esc(label) +
+          (tone === "unknown" ? "" : " GPU hours") +
+          "</span>",
+      )
+      .join("") +
+    (data.total.running
+      ? '<span class="usage-legend-item">* includes running attempts measured up to now</span>'
+      : "");
+}
+function usageAttemptsTable(group) {
+  const rows = (group.attempt_list || [])
+    .map((attempt) => {
+      const url = usageAttemptURL(attempt);
+      const job =
+        attempt.job_name && attempt.job_name !== attempt.job_id
+          ? attempt.job_id + " (" + attempt.job_name + ")"
+          : attempt.job_id;
+      const gpus =
+        attempt.gpus === null
+          ? "-"
+          : attempt.gpus +
+            (attempt.gpus_source ? " (" + attempt.gpus_source + ")" : "");
+      return (
+        "<tr><td>" +
+        esc(attempt.project) +
+        '</td><td class="mono">' +
+        esc(
+          attempt.run_name
+            ? attempt.run_name + " (" + attempt.run_id + ")"
+            : attempt.run_id,
+        ) +
+        "</td><td>" +
+        (url
+          ? '<a class="link usage-attempt-link" href="' +
+            esc(url) +
+            '">' +
+            esc(job) +
+            "</a>"
+          : esc(job)) +
+        '</td><td class="mono">' +
+        esc(attempt.attempt_id) +
+        '</td><td class="time-cell">' +
+        esc(formatDateTime(attempt.started_at)) +
+        '</td><td class="usage-number">' +
+        usageWall(attempt.wall_seconds, attempt.outcome === "running") +
+        '</td><td class="usage-number">' +
+        esc(gpus) +
+        '</td><td class="usage-number">' +
+        usageGPUHours(attempt.gpu_hours) +
+        "</td><td>" +
+        statusPill(attempt.outcome) +
+        "</td></tr>"
+      );
+    })
+    .join("");
+  return (
+    '<div class="usage-attempts-scroll"><table class="runs usage-attempts"><thead><tr><th>Project</th><th>Run</th><th>Job</th><th>Attempt</th><th>Started</th><th>Wall</th><th>GPUs</th><th>GPU hours</th><th>Outcome</th></tr></thead><tbody>' +
+    rows +
+    "</tbody></table></div>"
+  );
+}
+function usageCells(group) {
+  return (
+    '<td class="usage-number">' +
+    group.jobs +
+    '</td><td class="usage-number">' +
+    group.attempts +
+    '</td><td class="usage-number">' +
+    group.failed +
+    '</td><td class="usage-number">' +
+    usageWall(group.wall_seconds, group.running) +
+    '</td><td class="usage-number">' +
+    usageGPUHours(group.gpu_hours) +
+    '</td><td class="usage-number">' +
+    usageCount(group.gpu_unknown_jobs, "job") +
+    "</td>"
+  );
+}
+// usageDrawTable is the CLI's table, one row per group with its attempts
+// a click away, then the total.
+function usageDrawTable(page) {
+  const data = usageView.data;
+  const container = page.querySelector(".usage-table");
+  if (!data || !data.groups.length) {
+    container.innerHTML = "";
+    return;
+  }
+  const width = data.by.length + 6;
+  const rows = data.groups
+    .map((group) => {
+      const key = usageGroupKey(data, group);
+      const expanded = usageView.expanded.has(key);
+      return (
+        '<tr class="usage-group" data-group="' +
+        esc(key) +
+        '">' +
+        data.by
+          .map(
+            (by, index) =>
+              "<td>" +
+              (index === 0
+                ? '<button type="button" class="usage-expand" data-group="' +
+                  esc(key) +
+                  '" aria-expanded="' +
+                  expanded +
+                  '" aria-label="' +
+                  (expanded ? "Hide" : "Show") +
+                  ' attempts"></button>'
+                : "") +
+              esc(group.by?.[by] ?? "") +
+              "</td>",
+          )
+          .join("") +
+        usageCells(group) +
+        "</tr>" +
+        (expanded
+          ? '<tr class="usage-attempts-row"><td colspan="' +
+            width +
+            '">' +
+            usageAttemptsTable(group) +
+            "</td></tr>"
+          : "")
+      );
+    })
+    .join("");
+  container.innerHTML =
+    '<div class="table-bar"><h2>Groups</h2><span class="meta">' +
+    usageCount(data.groups.length, "group") +
+    "</span></div>" +
+    '<div class="usage-table-scroll"><table class="runs usage-groups"><thead><tr>' +
+    data.by.map((key) => "<th>" + esc(usageKeyLabel(key)) + "</th>").join("") +
+    '<th class="usage-number">Jobs</th><th class="usage-number">Attempts</th><th class="usage-number">Failed</th><th class="usage-number">Wall</th><th class="usage-number">GPU hours</th><th class="usage-number">GPU unknown</th></tr></thead><tbody>' +
+    rows +
+    '</tbody><tfoot><tr class="usage-total"><th>total</th>' +
+    "<td></td>".repeat(data.by.length - 1) +
+    usageCells(data.total) +
+    "</tr></tfoot></table></div>" +
+    (data.total.running
+      ? '<p class="meta">* includes running attempts measured up to now</p>'
+      : "");
+}
+// usageCommand is the rotari usage command that prints the page's table.
+function usageCommand(data) {
+  const choices = usageChoices();
+  const words = ["rotari usage"];
+  data.by.forEach((key) => words.push("--by " + shellQuote(key)));
+  if (data.since !== usageDefaultSince)
+    words.push("--since " + shellQuote(data.since));
+  const entry = registeredBasedirs.find((item) => item.id === choices.basedir);
+  if (entry) words.push("-b " + shellQuote(entry.path));
+  if (choices.success) words.push("--success");
+  if (choices.project)
+    words.push("--project-name " + shellQuote(choices.project));
+  return words.join(" ");
+}
+function usageDrawCommand(page) {
+  const data = usageView.data;
+  if (!data) {
+    page.querySelector(".usage-command").innerHTML = "";
+    return;
+  }
+  const command = usageCommand(data);
+  page.querySelector(".usage-command").innerHTML =
+    '<p class="meta">The same table in a terminal (add <code>--attempts</code> to list each group\'s attempts):</p>' +
+    commandGuideHTML(command, [command]);
+}
+
+// The queue's duration estimates (WEB-78): /api/queue-estimates estimates
+// each queued job from the basedir's successful history, as run --dry-run
+// does. A project page renders whenever its state changes, so the answers
+// are kept by project and fetched again only when the queue or the
+// project's runs change or the answer is a minute old; a run that finished
+// since asks the server to read the history again.
+const queueEstimateCache = new Map();
+const queueEstimateTTL = 60000;
+function queueEstimateEntry(queue) {
+  if (usageIsStatic()) return null;
+  const key = mountedBasedirID + "\0" + queue.project_name;
+  const commands = JSON.stringify(queue.queue.commands || []);
+  const runs = (queue.runs || [])
+    .map((run) => run.run_id + ":" + (run.finished_at || ""))
+    .join(",");
+  let entry = queueEstimateCache.get(key);
+  const stale =
+    !entry ||
+    entry.commands !== commands ||
+    entry.runs !== runs ||
+    (!entry.loading && Date.now() - entry.at > queueEstimateTTL);
+  if (stale) {
+    const refresh = !!entry && entry.runs !== runs;
+    entry = {
+      commands,
+      runs,
+      at: Date.now(),
+      loading: true,
+      data: entry && entry.commands === commands ? entry.data : null,
+      error: "",
+    };
+    queueEstimateCache.set(key, entry);
+    void queueEstimatesLoad(queue.project_name, entry, refresh);
+  }
+  return entry;
+}
+async function queueEstimatesLoad(project, entry, refresh) {
+  try {
+    const response = await fetch(
+      "/api/queue-estimates?project_name=" +
+        encodeURIComponent(project) +
+        (refresh ? "&refresh=true" : ""),
+    );
+    if (!response.ok)
+      throw new Error((await response.text()).trim() || response.statusText);
+    entry.data = await response.json();
+    entry.error = "";
+  } catch (error) {
+    entry.error = error.message;
+  }
+  entry.loading = false;
+  entry.at = Date.now();
+  queueEstimatesPatch(project, entry);
+}
+// queueEstimatesPatch writes arrived estimates into a shown queue in place,
+// so an edit in progress in the queue's editors survives.
+function queueEstimatesPatch(project, entry) {
+  const section = document.querySelector(".web-queue-commands");
+  if (!section || section.dataset.project !== project) return;
+  section.querySelectorAll(".queue-estimate[data-job-id]").forEach((cell) => {
+    cell.innerHTML = queueEstimateHTML(entry, cell.dataset.jobId);
+  });
+  const total = section.querySelector(".queue-estimate-total");
+  if (total) total.innerHTML = queueEstimateTotalHTML(entry);
+}
+// queueJobEstimates are a queued job's task estimates: the job's own, or
+// each task's for an array.
+function queueJobEstimates(data, jobID) {
+  return (data.jobs || []).filter(
+    (job) => job.job_id === jobID || job.array_group === jobID,
+  );
+}
+function queueEstimateHTML(entry, jobID) {
+  if (!entry) return "-";
+  if (!entry.data) return entry.loading ? "…" : "-";
+  const jobs = queueJobEstimates(entry.data, jobID);
+  const estimates = jobs.map((job) => job.estimate);
+  if (!jobs.length || estimates.some((estimate) => !estimate))
+    return '<span class="meta" title="No successful attempt of this script in the basedir\'s history">no history</span>';
+  const medians = estimates.map((estimate) => estimate.median_seconds);
+  const low = Math.min(...medians);
+  const high = Math.max(...medians);
+  const median =
+    low === high
+      ? usageWall(low, false)
+      : usageWall(low, false) + "–" + usageWall(high, false);
+  if (estimates.length > 1)
+    return (
+      '<span class="queue-estimate-median">' +
+      median +
+      '</span><div class="meta">median per task, ' +
+      estimates.length +
+      " tasks</div>"
+    );
+  const estimate = estimates[0];
+  return (
+    '<span class="queue-estimate-median">' +
+    median +
+    '</span><div class="meta">' +
+    usageWall(estimate.min_seconds, false) +
+    "–" +
+    usageWall(estimate.max_seconds, false) +
+    '</div><div class="meta">' +
+    usageCount(estimate.samples, "sample") +
+    ", " +
+    esc(estimate.match_level) +
+    "</div>"
+  );
+}
+function queueEstimateTotalHTML(entry) {
+  if (!entry) return "";
+  if (entry.error)
+    return (
+      '<span class="error">Estimates could not be read: ' +
+      esc(entry.error) +
+      "</span>"
+    );
+  const data = entry.data;
+  if (!data) return entry.loading ? "Estimating durations…" : "";
+  const total = data.total_estimate;
+  return (
+    (total
+      ? "If every queued job runs, up to " +
+        total.concurrency +
+        " at a time: about <strong>" +
+        usageWall(total.seconds, false) +
+        "</strong> (" +
+        (total.method === "longest-job"
+          ? "the longest job"
+          : "the jobs' medians divided by " + total.concurrency) +
+        ")."
+      : "No total estimate: a queued job has no successful history.") +
+    " Estimated from successful history read " +
+    esc(formatClock(data.computed_at)) +
+    "; a run skips jobs whose result it can carry."
+  );
+}

@@ -521,6 +521,8 @@ func (s site) baseHandler() http.Handler {
 		writeWebJSON(writer, run)
 	})
 	mux.HandleFunc("/api/activity", s.handleActivity)
+	mux.HandleFunc("/api/usage", s.handleUsage)
+	mux.HandleFunc("/api/queue-estimates", s.handleQueueEstimates)
 	mux.HandleFunc("/api/history-search", s.handleHistorySearch)
 	mux.HandleFunc("/api/history-search-options", s.handleHistorySearchOptions)
 	mux.HandleFunc("/api/history-search-diagnoses", s.handleHistorySearchDiagnoses)

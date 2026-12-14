@@ -614,6 +614,7 @@ Usage: `rotari usage [PROJECT]`
 | `--since` | `DURATION` | `ROTARI_USAGE_SINCE` | include attempts started within this window (default 30d), such as 24h or 7d |
 | `--success` | `` | `CLI only` | include only successful attempts |
 | `--estimate` | `` | `CLI only` | estimate median, range, sample count, and match level for each script using all successful history |
+| `--attempts` | `` | `CLI only` | also list each group's attempts with run, job, start, wall time, GPU count, GPU hours, and outcome |
 | `--json` | `` | `ROTARI_USAGE_JSON` | print machine-readable JSON |
 
 ### `rotari wait`

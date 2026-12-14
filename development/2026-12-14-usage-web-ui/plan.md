@@ -1,7 +1,7 @@
 # Plan: Usage in the Web UI
 
 Created: 2026-12-14 (before implementation)
-Status: Proposed; D1–D8 open. Depends on
+Status: Implemented; D1–D8 accepted; all code and tests done; validation and integration in progress. Depends on
 [GPU time by tag](../2026-12-14-gpu-time-by-tag/plan.md) (#5), whose D7
 left the Web UI out of that plan; the user asked for it as a plan of its own.
 

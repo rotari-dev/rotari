@@ -2,8 +2,10 @@ package interfaces
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,6 +89,83 @@ func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
 	emptyWindow := read("usage", "--by", "project", "--since", "0s", "--json")
 	if len(emptyWindow.Groups) != 0 || emptyWindow.Total.Attempts != 0 {
 		t.Errorf("usage --since 0s = %+v, want no attempts", emptyWindow)
+	}
+	if output := e.MustRotari("usage", "--by", "project", "--since", "0s", "--json").Stdout; !strings.Contains(output, `"groups": []`) || !strings.Contains(output, `"tag_keys": []`) {
+		t.Errorf("an empty usage report does not list empty groups and tag keys:\n%s", output)
+	}
+
+	// --attempts lists each group's attempts; GPU hours split by outcome.
+	var listed struct {
+		TagKeys []string `json:"tag_keys"`
+		Groups  []struct {
+			By                map[string]string `json:"by"`
+			GPUHours          *float64          `json:"gpu_hours"`
+			SucceededGPUHours float64           `json:"succeeded_gpu_hours"`
+			FailedGPUHours    float64           `json:"failed_gpu_hours"`
+			OtherGPUHours     float64           `json:"other_gpu_hours"`
+			AttemptList       []struct {
+				BaseDir     string   `json:"basedir"`
+				Project     string   `json:"project"`
+				RunID       string   `json:"run_id"`
+				JobID       string   `json:"job_id"`
+				JobName     string   `json:"job_name"`
+				AttemptID   string   `json:"attempt_id"`
+				StartedAt   string   `json:"started_at"`
+				FinishedAt  string   `json:"finished_at"`
+				WallSeconds float64  `json:"wall_seconds"`
+				GPUs        *int     `json:"gpus"`
+				GPUHours    *float64 `json:"gpu_hours"`
+				Outcome     string   `json:"outcome"`
+			} `json:"attempt_list"`
+		} `json:"groups"`
+	}
+	attemptsOutput := e.MustRotari("usage", "--by", "project", "--attempts", "--json").Stdout
+	if err := json.Unmarshal([]byte(attemptsOutput), &listed); err != nil {
+		t.Fatalf("usage --attempts JSON is invalid: %v\n%s", err, attemptsOutput)
+	}
+	if strings.Join(listed.TagKeys, ",") != "idea" || len(listed.Groups) != 3 {
+		t.Fatalf("usage --attempts = %s, want three project groups and the idea tag key", attemptsOutput)
+	}
+	for _, group := range listed.Groups {
+		outcomes := map[string]string{}
+		for _, attempt := range group.AttemptList {
+			outcomes[attempt.JobName] = attempt.Outcome
+			if attempt.Project != group.By["project"] || attempt.BaseDir == "" || attempt.RunID == "" || attempt.JobID == "" || attempt.AttemptID == "" ||
+				attempt.StartedAt == "" || attempt.FinishedAt == "" || attempt.WallSeconds < 0 || (attempt.GPUs == nil) != (attempt.GPUHours == nil) {
+				t.Errorf("attempt = %+v, want its project, run, job, attempt, times, and GPU hours only with a GPU count", attempt)
+			}
+		}
+		split := group.SucceededGPUHours + group.FailedGPUHours + group.OtherGPUHours
+		if group.GPUHours == nil || math.Abs(*group.GPUHours-split) > 1e-9 || group.OtherGPUHours != 0 {
+			t.Errorf("%s GPU hours %v != succeeded %v + failed %v + other %v", group.By["project"], group.GPUHours, group.SucceededGPUHours, group.FailedGPUHours, group.OtherGPUHours)
+		}
+		switch group.By["project"] {
+		case alpha:
+			if len(group.AttemptList) != 2 || outcomes["carried"] != "success" || outcomes["retry"] != "failed" {
+				t.Errorf("alpha attempts = %+v, want its success and its failure", group.AttemptList)
+			}
+		case beta:
+			unknown := 0
+			for _, attempt := range group.AttemptList {
+				if attempt.GPUs == nil {
+					unknown++
+				}
+			}
+			if len(group.AttemptList) != 2 || unknown != 1 || outcomes["known"] != "success" || outcomes["unknown"] != "success" || group.FailedGPUHours != 0 {
+				t.Errorf("beta attempts = %+v, want two successes, one without a GPU count", group)
+			}
+		case gamma:
+			if len(group.AttemptList) != 1 || group.AttemptList[0].BaseDir != otherBase {
+				t.Errorf("registered-basedir attempts = %+v, want one in %s", group.AttemptList, otherBase)
+			}
+		}
+	}
+	if output := e.MustRotari("usage", "--by", "project", "--json").Stdout; strings.Contains(output, "attempt_list") {
+		t.Errorf("usage without --attempts lists attempts:\n%s", output)
+	}
+	table := e.MustRotari("usage", alpha, "--by", "project", "--attempts").Stdout
+	if !strings.Contains(table, "ATTEMPT") || !strings.Contains(table, "OUTCOME") || !strings.Contains(table, "failed") || !strings.Contains(table, failed) {
+		t.Errorf("usage --attempts does not print the attempts table:\n%s", table)
 	}
 	positionalProject := read("usage", gamma, "--by", "project", "--json")
 	if positionalProject.Total.Jobs != 1 || len(positionalProject.Groups) != 1 || positionalProject.Groups[0].By["project"] != gamma {

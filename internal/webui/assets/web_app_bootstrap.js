@@ -235,13 +235,13 @@ renderSidebar = function (...args) {
 };
 const originalRender = render;
 render = function () {
-  if (pageParts()[0] !== "search" && pageParts()[0] !== "activity")
+  if (!["search", "activity", "usage"].includes(pageParts()[0]))
     document.getElementById("page-title").closest(".page-head").hidden = false;
   const runtimeDetails = document.querySelector(".project-runtime details");
   if (runtimeDetails) projectRuntimeDetailsOpen = runtimeDetails.open;
   originalRender();
   const parts = pageParts();
-  if (parts[0] === "search" || parts[0] === "activity") return;
+  if (["search", "activity", "usage"].includes(parts[0])) return;
   renderRunGraphics();
   addRunJobSelection();
   enableTableSorting();

@@ -44,6 +44,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
     window.alert = message => errors.push('alert: ' + message);
     window.fetch = async (url, options = {}) => {
       if (url === '/api/state') return { ok: true, json: async () => state };
+      if (url.startsWith('/api/queue-estimates')) return { ok: true, json: async () => ({ computed_at: '2026-12-14T00:00:00Z', jobs: [], total_estimate: null }) };
       requests.push({ url, body: JSON.parse(options.body) });
       return { ok: true, text: async () => '{}', json: async () => state };
     };
@@ -54,7 +55,7 @@ setTimeout(async () => {
     const window = dom.window, document = window.document;
     const table = () => document.querySelector('#app table.web-queue-jobs');
     const shown = () => [...table().querySelectorAll('thead th')].filter(th => !th.hidden && th.dataset.sort).map(th => th.dataset.sort);
-    assert.deepEqual(shown(), ['name', 'depends', 'command', 'source_run', 'source_status']);
+    assert.deepEqual(shown(), ['name', 'depends', 'command', 'estimate', 'source_run', 'source_status']);
     assert.deepEqual([...document.querySelectorAll('#app section h2')].map(h => h.textContent), ['Queue', 'Runs', 'Project runtime']);
 
     // Save sends the hidden editors' values too.

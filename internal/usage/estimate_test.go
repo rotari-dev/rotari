@@ -149,9 +149,7 @@ func TestCollectAddsPerScriptEstimateFromSuccessfulHistory(t *testing.T) {
 			{number: 1, start: now.Add(-50 * time.Minute), finish: now.Add(-50*time.Minute + 20*time.Second), exitCode: 1},
 		},
 	})
-	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, Options{
-		By: []string{"script"}, Since: 30 * 24 * time.Hour, SinceText: "30d", Estimate: true, Now: now,
-	})
+	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, Window{Since: 30 * 24 * time.Hour, Text: "30d", Now: now}, Options{By: []string{"script"}, Estimate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,14 +160,35 @@ func TestCollectAddsPerScriptEstimateFromSuccessfulHistory(t *testing.T) {
 	if estimate.MatchLevel != MatchScript || estimate.Samples != 1 || estimate.MedianSeconds != 10 || estimate.MinSeconds != 10 || estimate.MaxSeconds != 10 {
 		t.Errorf("script estimate = %+v, want the one successful 10-second attempt", estimate)
 	}
-	oldHistory, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, Options{
-		By: []string{"script"}, Since: 0, SinceText: "0s", Estimate: true, Now: now,
-	})
+	oldHistory, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, Window{Since: 0, Text: "0s", Now: now}, Options{By: []string{"script"}, Estimate: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(oldHistory.Groups) != 1 || oldHistory.Groups[0].Attempts != 0 ||
 		oldHistory.Groups[0].Estimate == nil || oldHistory.Groups[0].Estimate.Samples != 1 {
 		t.Errorf("estimate outside --since window = %+v, want the script estimate with zero window attempts", oldHistory)
+	}
+}
+
+func TestEstimateTotalUsesLongestJobOrConcurrencyAverage(t *testing.T) {
+	jobs := []model.JobSpec{{ID: "a"}, {ID: "b"}, {ID: "c"}}
+	estimates := map[string]*DurationEstimate{
+		"a": {MedianSeconds: 60},
+		"b": {MedianSeconds: 60},
+		"c": {MedianSeconds: 60},
+	}
+	if got := EstimateTotal(jobs, estimates, 4); got == nil || got.Seconds != 60 || got.Method != "longest-job" || got.Concurrency != 4 {
+		t.Errorf("estimate with concurrency 4 = %+v, want 60s longest-job", got)
+	}
+	if got := EstimateTotal(jobs, estimates, 2); got == nil || got.Seconds != 90 || got.Method != "sum-divided-by-concurrency" || got.Concurrency != 2 {
+		t.Errorf("estimate with concurrency 2 = %+v, want 90s sum-divided-by-concurrency", got)
+	}
+	estimates["a"].MedianSeconds = 120
+	if got := EstimateTotal(jobs, estimates, 2); got == nil || got.Seconds != 120 {
+		t.Errorf("estimate with a longer job = %+v, want the 120s longest-job lower bound", got)
+	}
+	estimates["b"] = nil
+	if got := EstimateTotal(jobs, estimates, 2); got != nil {
+		t.Errorf("estimate with a job without history = %+v, want unavailable", got)
 	}
 }

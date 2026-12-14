@@ -10,22 +10,44 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/joblist"
 	"github.com/rotari-dev/rotari/internal/jobscript"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
 const DefaultSince = 30 * 24 * time.Hour
 const DefaultSinceText = "30d"
 
+// Outcomes of an attempt in an attempt list. Only failed attempts count as
+// failed: cancelled, running, and unknown outcomes do not.
+const (
+	OutcomeSuccess   = "success"
+	OutcomeFailed    = "failed"
+	OutcomeCancelled = "cancelled"
+	OutcomeRunning   = "running"
+	OutcomeUnknown   = "unknown"
+)
+
+// Window is the period whose started attempts usage counts: those started at
+// or after Now minus Since. Text is Since as given, such as 30d.
+type Window struct {
+	Since time.Duration
+	Text  string
+	Now   time.Time
+}
+
+// Options choose how a report groups and filters a window's attempts.
 type Options struct {
 	By          []string
-	Since       time.Duration
-	SinceText   string
 	SuccessOnly bool
-	Estimate    bool
-	Now         time.Time
+	// Estimate adds each script's duration estimate and requires By to be
+	// exactly script.
+	Estimate bool
+	// Attempts lists each group's attempts in its attempt_list.
+	Attempts bool
 }
 
 type Scope struct {
@@ -33,36 +55,98 @@ type Scope struct {
 	Projects []string
 }
 
+// Group sums the attempts that share By's values. GPU hours count only
+// attempts with a recorded GPU count; GPUHours is nil when none has one.
+// The succeeded, failed, and other GPU hours split those hours by outcome.
 type Group struct {
-	By             map[string]string `json:"by,omitempty"`
-	Jobs           int               `json:"jobs"`
-	Attempts       int               `json:"attempts"`
-	Failed         int               `json:"failed"`
-	WallSeconds    float64           `json:"wall_seconds"`
-	GPUHours       *float64          `json:"gpu_hours"`
-	GPUUnknownJobs int               `json:"gpu_unknown_jobs"`
-	Running        bool              `json:"running"`
-	Estimate       *DurationEstimate `json:"estimate,omitempty"`
+	By                    map[string]string `json:"by,omitempty"`
+	Projects              int               `json:"projects"`
+	Runs                  int               `json:"runs"`
+	Jobs                  int               `json:"jobs"`
+	Attempts              int               `json:"attempts"`
+	Failed                int               `json:"failed"`
+	WallSeconds           float64           `json:"wall_seconds"`
+	GPUHours              *float64          `json:"gpu_hours"`
+	SucceededGPUHours     float64           `json:"succeeded_gpu_hours"`
+	FailedGPUHours        float64           `json:"failed_gpu_hours"`
+	OtherGPUHours         float64           `json:"other_gpu_hours"`
+	GPUUnknownJobs        int               `json:"gpu_unknown_jobs"`
+	GPUUnknownWallSeconds float64           `json:"gpu_unknown_wall_seconds"`
+	Running               bool              `json:"running"`
+	Estimate              *DurationEstimate `json:"estimate,omitempty"`
+	AttemptList           []Attempt         `json:"attempt_list,omitempty"`
 }
 
+// Attempt is one started attempt a group counts. A running attempt has no
+// FinishedAt and its wall time is measured up to the report's ComputedAt.
+type Attempt struct {
+	BaseDir     string   `json:"basedir"`
+	Project     string   `json:"project"`
+	RunID       string   `json:"run_id"`
+	RunName     string   `json:"run_name,omitempty"`
+	JobID       string   `json:"job_id"`
+	JobName     string   `json:"job_name,omitempty"`
+	AttemptID   string   `json:"attempt_id"`
+	StartedAt   string   `json:"started_at"`
+	FinishedAt  string   `json:"finished_at,omitempty"`
+	WallSeconds float64  `json:"wall_seconds"`
+	GPUs        *int     `json:"gpus"`
+	GPUsSource  string   `json:"gpus_source,omitempty"`
+	GPUHours    *float64 `json:"gpu_hours"`
+	Outcome     string   `json:"outcome"`
+}
+
+// Report is a usage report. TagKeys are the tag keys of the jobs whose
+// attempts it counts, which --by accepts besides the built-in keys.
 type Report struct {
-	By       []string `json:"by"`
-	Since    string   `json:"since"`
-	Estimate bool     `json:"estimate,omitempty"`
-	Groups   []Group  `json:"groups"`
-	Total    Group    `json:"total"`
+	By         []string `json:"by"`
+	Since      string   `json:"since"`
+	ComputedAt string   `json:"computed_at"`
+	TagKeys    []string `json:"tag_keys"`
+	Estimate   bool     `json:"estimate,omitempty"`
+	Groups     []Group  `json:"groups"`
+	Total      Group    `json:"total"`
+}
+
+// ProjectNotFoundError is a project filter that names no project in the
+// listed state directories.
+type ProjectNotFoundError struct {
+	Project string
+}
+
+func (err *ProjectNotFoundError) Error() string {
+	return fmt.Sprintf("project %q does not exist in the listed state directories", err.Project)
+}
+
+// Scan holds every started attempt of a window, read once, so that reports
+// with different groupings and filters can be made from it. It is not
+// changed after ScanAttempts returns and may be shared.
+type Scan struct {
+	window   Window
+	attempts []scannedAttempt
+}
+
+type scannedAttempt struct {
+	Attempt
+	job     model.JobSpec
+	started time.Time
+	elapsed time.Duration
 }
 
 type aggregate struct {
 	values         map[string]string
+	projects       map[[2]string]bool
+	runs           map[[3]string]bool
 	jobs           map[jobIdentity]*jobAggregate
 	attempts       int
 	failed         int
 	wall           time.Duration
 	gpuSeconds     float64
+	outcomeSeconds [3]float64
 	hasGPUCount    bool
-	unknownGPUJobs int
+	unknownGPUWall time.Duration
 	running        bool
+	list           []scannedAttempt
 }
 
 type jobIdentity struct {
@@ -73,13 +157,18 @@ type jobAggregate struct {
 	hasUnknownGPU bool
 }
 
-type attemptUsage struct {
-	started time.Time
-	elapsed time.Duration
-	gpus    *int
-	running bool
-	success bool
-	failed  bool
+type attemptRecord struct {
+	startedText  string
+	finishedText string
+	started      time.Time
+	elapsed      time.Duration
+	gpus         *int
+	gpusSource   string
+	outcome      string
+}
+
+type runRef struct {
+	baseDir, project, id, dir string
 }
 
 func ValidateBy(keys []string) error {
@@ -99,6 +188,17 @@ func ValidateBy(keys []string) error {
 	return nil
 }
 
+// Validate checks options before any attempt is read.
+func (options Options) Validate() error {
+	if err := ValidateBy(options.By); err != nil {
+		return err
+	}
+	if options.Estimate && (len(options.By) != 1 || options.By[0] != "script") {
+		return fmt.Errorf("duration estimates require exactly one --by script")
+	}
+	return nil
+}
+
 func validBy(key string) bool {
 	switch key {
 	case "project", "script", "stage", "job-name":
@@ -108,82 +208,173 @@ func validBy(key string) bool {
 	}
 }
 
-func Collect(store state.Store, scopes []Scope, options Options) (Report, error) {
-	if err := ValidateBy(options.By); err != nil {
+// Scopes lists the projects usage reads in baseDirs: every project, or only
+// project when it is set. A state directory that no longer exists is left
+// out; a project in none of them is a *ProjectNotFoundError.
+func Scopes(baseDirs []string, project string) ([]Scope, error) {
+	if project != "" {
+		found := false
+		for _, baseDir := range baseDirs {
+			found = found || resolve.ProjectExists(baseDir, project)
+		}
+		if !found {
+			return nil, &ProjectNotFoundError{Project: project}
+		}
+	}
+	scopes := make([]Scope, 0, len(baseDirs))
+	for _, baseDir := range baseDirs {
+		projects, err := joblist.Projects(baseDir, project)
+		if errors.Is(err, state.ErrBaseDirMissing) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		scopes = append(scopes, Scope{BaseDir: baseDir, Projects: projects})
+	}
+	return scopes, nil
+}
+
+// Collect reads the attempts of window in scopes and reports them as options
+// choose.
+func Collect(store state.Store, scopes []Scope, window Window, options Options) (Report, error) {
+	if err := options.Validate(); err != nil {
 		return Report{}, err
 	}
-	if options.Estimate && (len(options.By) != 1 || options.By[0] != "script") {
-		return Report{}, fmt.Errorf("duration estimates require exactly one --by script")
+	scan, err := ScanAttempts(store, scopes, window)
+	if err != nil {
+		return Report{}, err
 	}
-	if options.Since < 0 {
-		return Report{}, fmt.Errorf("since duration must not be negative")
+	var history *History
+	if options.Estimate {
+		history, err = LoadHistory(store, scopes)
+		if err != nil {
+			return Report{}, err
+		}
 	}
-	now := options.Now
-	if now.IsZero() {
-		now = time.Now()
+	return scan.Report(options, history)
+}
+
+// ScanAttempts reads every attempt in scopes started within window. A run
+// that finished before the window starts is not opened. Running attempts are
+// measured up to window.Now, which is the current time when it is zero.
+func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, error) {
+	if window.Since < 0 {
+		return nil, fmt.Errorf("since duration must not be negative")
 	}
-	if options.SinceText == "" {
-		options.SinceText = DefaultSinceText
+	if window.Now.IsZero() {
+		window.Now = time.Now()
 	}
-	cutoff := now.Add(-options.Since)
-	groups := make(map[string]*aggregate)
-	total := newAggregate(nil)
-	for _, scope := range scopes {
-		for _, projectName := range scope.Projects {
-			paths, err := state.ResolveProjectPaths(scope.BaseDir, projectName)
-			if err != nil {
-				if errors.Is(err, state.ErrBaseDirMissing) {
-					continue
-				}
-				return Report{}, fmt.Errorf("resolve project %q in state directory %q: %w", projectName, scope.BaseDir, err)
+	if window.Text == "" {
+		window.Text = DefaultSinceText
+	}
+	cutoff := window.Now.Add(-window.Since)
+	scan := &Scan{window: window}
+	err := eachRun(scopes, func(run runRef) error {
+		head, err := state.LoadRunSummaryHead(filepath.Join(run.dir, "summary.json"))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("read summary for run %q in project %q: %w", run.id, run.project, err)
+		}
+		if err == nil && head.FinishedAt != "" {
+			finishedAt, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(head.FinishedAt))
+			if parseErr != nil {
+				return fmt.Errorf("invalid finish time for run %q in project %q: %w", run.id, run.project, parseErr)
 			}
-			runEntries, err := os.ReadDir(paths.RunsDir)
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			if err != nil {
-				return Report{}, fmt.Errorf("read runs for project %q: %w", projectName, err)
-			}
-			for _, runEntry := range runEntries {
-				if !runEntry.IsDir() || !state.IsValidPathElement(runEntry.Name()) {
-					continue
-				}
-				runDir := filepath.Join(paths.RunsDir, runEntry.Name())
-				head, err := state.LoadRunSummaryHead(filepath.Join(runDir, "summary.json"))
-				if err != nil && !errors.Is(err, os.ErrNotExist) {
-					return Report{}, fmt.Errorf("read summary for run %q in project %q: %w", runEntry.Name(), projectName, err)
-				}
-				if err == nil && head.FinishedAt != "" {
-					finishedAt, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(head.FinishedAt))
-					if parseErr != nil {
-						return Report{}, fmt.Errorf("invalid finish time for run %q in project %q: %w", runEntry.Name(), projectName, parseErr)
-					}
-					if finishedAt.Before(cutoff) {
-						continue
-					}
-				}
-				if err := collectRun(store, paths.BaseDir, projectName, runEntry.Name(), runDir, now, cutoff, options, groups, total); err != nil {
-					return Report{}, err
-				}
+			if finishedAt.Before(cutoff) {
+				return nil
 			}
 		}
+		queue, ok, err := loadRunQueue(run)
+		if err != nil || !ok {
+			return err
+		}
+		jobNames := make(map[string]string)
+		return eachAttempt(run, model.QueueToJobs(queue.Commands), func(job model.JobSpec, attemptID, attemptDir string) error {
+			record, include, err := readAttempt(store, attemptDir, job, window.Now, cutoff)
+			if err != nil || !include {
+				return err
+			}
+			name, ok := jobNames[job.ID]
+			if !ok {
+				name = job.Name
+				if name == "" {
+					name = state.ReadJobName(filepath.Dir(filepath.Dir(attemptDir)))
+				}
+				jobNames[job.ID] = name
+			}
+			attempt := Attempt{
+				BaseDir: run.baseDir, Project: run.project, RunID: run.id, RunName: head.RunName,
+				JobID: job.ID, JobName: name, AttemptID: attemptID,
+				StartedAt: record.startedText, FinishedAt: record.finishedText,
+				WallSeconds: record.elapsed.Seconds(), GPUs: model.CloneGPUs(record.gpus), GPUsSource: record.gpusSource,
+				Outcome: record.outcome,
+			}
+			if record.gpus != nil {
+				hours := record.elapsed.Seconds() * float64(*record.gpus) / 3600
+				attempt.GPUHours = &hours
+			}
+			scan.attempts = append(scan.attempts, scannedAttempt{Attempt: attempt, job: job, started: record.started, elapsed: record.elapsed})
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return scan, nil
+}
+
+// ComputedAt is the time the scan measured running attempts up to.
+func (scan *Scan) ComputedAt() time.Time {
+	return scan.window.Now
+}
+
+// Report groups the scan's attempts as options choose. history supplies the
+// script estimates options.Estimate asks for.
+func (scan *Scan) Report(options Options, history *History) (Report, error) {
+	if err := options.Validate(); err != nil {
+		return Report{}, err
+	}
+	if options.Estimate && history == nil {
+		return Report{}, fmt.Errorf("duration estimates need the successful attempt history")
+	}
+	groups := make(map[string]*aggregate)
+	total := newAggregate(nil)
+	tagKeys := make(map[string]bool)
+	for _, attempt := range scan.attempts {
+		if options.SuccessOnly && attempt.Outcome != OutcomeSuccess {
+			continue
+		}
+		for key := range attempt.job.Tags {
+			tagKeys[key] = true
+		}
+		values := make(map[string]string, len(options.By))
+		for _, key := range options.By {
+			values[key] = byValue(key, attempt)
+		}
+		groupKey, err := encodeGroupKey(options.By, values)
+		if err != nil {
+			return Report{}, err
+		}
+		group := groups[groupKey]
+		if group == nil {
+			group = newAggregate(values)
+			groups[groupKey] = group
+		}
+		group.add(attempt, options.Attempts)
+		total.add(attempt, false)
 	}
 
 	var scriptEstimates map[string]DurationEstimate
 	if options.Estimate {
-		var estimateErr error
-		scriptEstimates, estimateErr = EstimateScripts(store, scopes)
-		if estimateErr != nil {
-			return Report{}, estimateErr
-		}
+		scriptEstimates = history.EstimateScripts()
 		for script := range scriptEstimates {
 			values := map[string]string{"script": script}
-			encoded, err := json.Marshal(valuesInOrder(options.By, values))
+			groupKey, err := encodeGroupKey(options.By, values)
 			if err != nil {
-				return Report{}, fmt.Errorf("encode script estimate group: %w", err)
+				return Report{}, err
 			}
-			if groups[string(encoded)] == nil {
-				groups[string(encoded)] = newAggregate(values)
+			if groups[groupKey] == nil {
+				groups[groupKey] = newAggregate(values)
 			}
 		}
 	}
@@ -192,7 +383,15 @@ func Collect(store state.Store, scopes []Scope, options Options) (Report, error)
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	report := Report{By: append([]string(nil), options.By...), Since: options.SinceText, Estimate: options.Estimate}
+	report := Report{
+		By: append([]string(nil), options.By...), Since: scan.window.Text,
+		ComputedAt: scan.window.Now.UTC().Format(time.RFC3339), TagKeys: make([]string, 0, len(tagKeys)),
+		Estimate: options.Estimate, Groups: make([]Group, 0, len(keys)),
+	}
+	for key := range tagKeys {
+		report.TagKeys = append(report.TagKeys, key)
+	}
+	sort.Strings(report.TagKeys)
 	for _, key := range keys {
 		group := groups[key].result()
 		if estimate, ok := scriptEstimates[group.By["script"]]; ok {
@@ -205,122 +404,151 @@ func Collect(store state.Store, scopes []Scope, options Options) (Report, error)
 	return report, nil
 }
 
-func collectRun(store state.Store, baseDir, projectName, runID, runDir string, now, cutoff time.Time, options Options, groups map[string]*aggregate, total *aggregate) error {
-	snapshot, err := state.LoadRunSnapshot(runDir)
+func encodeGroupKey(by []string, values map[string]string) (string, error) {
+	encoded, err := json.Marshal(valuesInOrder(by, values))
 	if err != nil {
-		return fmt.Errorf("read run %q in project %q: %w", runID, projectName, err)
+		return "", fmt.Errorf("encode usage group: %w", err)
 	}
-	queue, err := snapshot.Queue()
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return fmt.Errorf("read commands for run %q in project %q: %w", runID, projectName, err)
-	}
-	for _, job := range model.QueueToJobs(queue.Commands) {
-		attemptIDs, err := state.ListAttemptIDsChecked(runDir, job.ID)
-		if err != nil {
-			return fmt.Errorf("list attempts for job %q in run %q: %w", job.ID, runID, err)
-		}
-		for _, attemptID := range attemptIDs {
-			attemptDir, err := state.SpecificAttemptJobDir(runDir, job.ID, attemptID)
+	return string(encoded), nil
+}
+
+// eachRun calls visit for each run directory of scopes' projects. A state
+// directory that no longer exists and a project with no runs are skipped.
+func eachRun(scopes []Scope, visit func(run runRef) error) error {
+	for _, scope := range scopes {
+		for _, projectName := range scope.Projects {
+			paths, err := state.ResolveProjectPaths(scope.BaseDir, projectName)
 			if err != nil {
-				return fmt.Errorf("locate attempt %q for job %q in run %q: %w", attemptID, job.ID, runID, err)
+				if errors.Is(err, state.ErrBaseDirMissing) {
+					continue
+				}
+				return fmt.Errorf("resolve project %q in state directory %q: %w", projectName, scope.BaseDir, err)
 			}
-			record, include, err := readAttempt(store, attemptDir, job, now, cutoff, options.SuccessOnly)
-			if err != nil {
-				return fmt.Errorf("read attempt %q for job %q in run %q: %w", attemptID, job.ID, runID, err)
-			}
-			if !include {
+			runEntries, err := os.ReadDir(paths.RunsDir)
+			if errors.Is(err, os.ErrNotExist) {
 				continue
 			}
-			identity := jobIdentity{baseDir: baseDir, project: projectName, runID: runID, jobID: job.ID}
-			values := make(map[string]string, len(options.By))
-			for _, key := range options.By {
-				values[key] = byValue(key, projectName, job, attemptDir)
-			}
-			encoded, err := json.Marshal(valuesInOrder(options.By, values))
 			if err != nil {
-				return fmt.Errorf("encode usage group: %w", err)
+				return fmt.Errorf("read runs for project %q: %w", projectName, err)
 			}
-			groupKey := string(encoded)
-			group := groups[groupKey]
-			if group == nil {
-				group = newAggregate(values)
-				groups[groupKey] = group
+			for _, runEntry := range runEntries {
+				if !runEntry.IsDir() || !state.IsValidPathElement(runEntry.Name()) {
+					continue
+				}
+				run := runRef{baseDir: paths.BaseDir, project: projectName, id: runEntry.Name(), dir: filepath.Join(paths.RunsDir, runEntry.Name())}
+				if err := visit(run); err != nil {
+					return err
+				}
 			}
-			group.add(identity, record)
-			total.add(identity, record)
 		}
 	}
 	return nil
 }
 
-func readAttempt(store state.Store, attemptDir string, job model.JobSpec, now, cutoff time.Time, successOnly bool) (attemptUsage, bool, error) {
+// loadRunQueue reads a run's commands; a run without them reports false.
+func loadRunQueue(run runRef) (model.Queue, bool, error) {
+	snapshot, err := state.LoadRunSnapshot(run.dir)
+	if err != nil {
+		return model.Queue{}, false, fmt.Errorf("read run %q in project %q: %w", run.id, run.project, err)
+	}
+	queue, err := snapshot.Queue()
+	if errors.Is(err, os.ErrNotExist) {
+		return model.Queue{}, false, nil
+	}
+	if err != nil {
+		return model.Queue{}, false, fmt.Errorf("read commands for run %q in project %q: %w", run.id, run.project, err)
+	}
+	return queue, true, nil
+}
+
+// eachAttempt calls visit for each recorded attempt of jobs in run. A carried
+// result has no attempt directory in run, so it is not visited.
+func eachAttempt(run runRef, jobs []model.JobSpec, visit func(job model.JobSpec, attemptID, attemptDir string) error) error {
+	for _, job := range jobs {
+		attemptIDs, err := state.ListAttemptIDsChecked(run.dir, job.ID)
+		if err != nil {
+			return fmt.Errorf("list attempts for job %q in run %q: %w", job.ID, run.id, err)
+		}
+		for _, attemptID := range attemptIDs {
+			attemptDir, err := state.SpecificAttemptJobDir(run.dir, job.ID, attemptID)
+			if err != nil {
+				return fmt.Errorf("locate attempt %q for job %q in run %q: %w", attemptID, job.ID, run.id, err)
+			}
+			if err := visit(job, attemptID, attemptDir); err != nil {
+				return fmt.Errorf("read attempt %q for job %q in run %q: %w", attemptID, job.ID, run.id, err)
+			}
+		}
+	}
+	return nil
+}
+
+// readAttempt reads an attempt that started at or after cutoff; an attempt
+// that has not started or started earlier is not included.
+func readAttempt(store state.Store, attemptDir string, job model.JobSpec, now, cutoff time.Time) (attemptRecord, bool, error) {
 	startText, _, err := state.LoadAttemptTimestamp(attemptDir, "started_at")
 	if err != nil {
-		return attemptUsage{}, false, err
+		return attemptRecord{}, false, err
 	}
+	startText = strings.TrimSpace(startText)
 	if startText == "" {
-		return attemptUsage{}, false, nil
+		return attemptRecord{}, false, nil
 	}
-	started, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(startText))
+	started, err := time.Parse(time.RFC3339Nano, startText)
 	if err != nil {
-		return attemptUsage{}, false, fmt.Errorf("invalid start time %q: %w", startText, err)
+		return attemptRecord{}, false, fmt.Errorf("invalid start time %q: %w", startText, err)
 	}
 	if started.Before(cutoff) {
-		return attemptUsage{}, false, nil
+		return attemptRecord{}, false, nil
 	}
 	attempt := jobstatus.ReadAttempt(store, attemptDir)
 	finishedText, _, err := state.LoadAttemptTimestamp(attemptDir, "finished_at")
 	if err != nil {
-		return attemptUsage{}, false, err
+		return attemptRecord{}, false, err
 	}
-	record := attemptUsage{started: started, gpus: attempt.Wrapper.GPUs}
+	record := attemptRecord{startedText: startText, started: started, gpus: attempt.Wrapper.GPUs, gpusSource: attempt.Wrapper.GPUsSource, outcome: OutcomeRunning}
 	end := now
 	if attempt.Finished() {
+		finishedText = strings.TrimSpace(finishedText)
 		if finishedText == "" {
-			return attemptUsage{}, false, fmt.Errorf("finished attempt has no finished_at timestamp")
+			return attemptRecord{}, false, fmt.Errorf("finished attempt has no finished_at timestamp")
 		}
-		end, err = time.Parse(time.RFC3339Nano, strings.TrimSpace(finishedText))
+		end, err = time.Parse(time.RFC3339Nano, finishedText)
 		if err != nil {
-			return attemptUsage{}, false, fmt.Errorf("invalid finish time %q: %w", finishedText, err)
+			return attemptRecord{}, false, fmt.Errorf("invalid finish time %q: %w", finishedText, err)
 		}
-		result, ok := attempt.Result(job)
-		if ok {
-			status := model.ResultStatus(result, true)
-			record.success = status == model.StatusSuccess
-			record.failed = status == model.StatusFailed
+		record.finishedText = finishedText
+		record.outcome = OutcomeUnknown
+		if result, ok := attempt.Result(job); ok {
+			switch model.ResultStatus(result, true) {
+			case model.StatusSuccess:
+				record.outcome = OutcomeSuccess
+			case model.StatusFailed:
+				record.outcome = OutcomeFailed
+			case model.StatusCancelled:
+				record.outcome = OutcomeCancelled
+			}
 		}
-	} else {
-		record.running = true
 	}
 	if end.Before(started) {
-		return attemptUsage{}, false, fmt.Errorf("finish time %s is before start time %s", end.Format(time.RFC3339Nano), started.Format(time.RFC3339Nano))
+		return attemptRecord{}, false, fmt.Errorf("finish time %s is before start time %s", end.Format(time.RFC3339Nano), started.Format(time.RFC3339Nano))
 	}
 	record.elapsed = end.Sub(started)
-	if successOnly && !record.success {
-		return attemptUsage{}, false, nil
-	}
 	return record, true, nil
 }
 
-func byValue(key, projectName string, job model.JobSpec, attemptDir string) string {
+func byValue(key string, attempt scannedAttempt) string {
 	var value string
 	switch key {
 	case "project":
-		value = projectName
+		value = attempt.Project
 	case "script":
-		value = jobscript.CommandScript(job.Command)
+		value = jobscript.CommandScript(attempt.job.Command)
 	case "stage":
-		value = job.Stage
+		value = attempt.job.Stage
 	case "job-name":
-		value = job.Name
-		if value == "" {
-			value = state.ReadJobName(filepath.Dir(filepath.Dir(attemptDir)))
-		}
+		value = attempt.JobName
 	default:
-		value = job.Tags[key]
+		value = attempt.job.Tags[key]
 	}
 	if value == "" {
 		return "(none)"
@@ -337,26 +565,45 @@ func valuesInOrder(keys []string, values map[string]string) []string {
 }
 
 func newAggregate(values map[string]string) *aggregate {
-	return &aggregate{values: values, jobs: make(map[jobIdentity]*jobAggregate)}
+	return &aggregate{
+		values: values, projects: make(map[[2]string]bool), runs: make(map[[3]string]bool),
+		jobs: make(map[jobIdentity]*jobAggregate),
+	}
 }
 
-func (group *aggregate) add(identity jobIdentity, attempt attemptUsage) {
+func (group *aggregate) add(attempt scannedAttempt, list bool) {
+	identity := jobIdentity{baseDir: attempt.BaseDir, project: attempt.Project, runID: attempt.RunID, jobID: attempt.JobID}
 	job := group.jobs[identity]
 	if job == nil {
 		job = &jobAggregate{}
 		group.jobs[identity] = job
 	}
+	group.projects[[2]string{attempt.BaseDir, attempt.Project}] = true
+	group.runs[[3]string{attempt.BaseDir, attempt.Project, attempt.RunID}] = true
 	group.attempts++
 	group.wall += attempt.elapsed
-	group.running = group.running || attempt.running
-	if attempt.failed {
+	group.running = group.running || attempt.Outcome == OutcomeRunning
+	if attempt.Outcome == OutcomeFailed {
 		group.failed++
 	}
-	if attempt.gpus == nil {
+	if attempt.GPUs == nil {
 		job.hasUnknownGPU = true
+		group.unknownGPUWall += attempt.elapsed
 	} else {
+		seconds := attempt.elapsed.Seconds() * float64(*attempt.GPUs)
 		group.hasGPUCount = true
-		group.gpuSeconds += attempt.elapsed.Seconds() * float64(*attempt.gpus)
+		group.gpuSeconds += seconds
+		switch attempt.Outcome {
+		case OutcomeSuccess:
+			group.outcomeSeconds[0] += seconds
+		case OutcomeFailed:
+			group.outcomeSeconds[1] += seconds
+		default:
+			group.outcomeSeconds[2] += seconds
+		}
+	}
+	if list {
+		group.list = append(group.list, attempt)
 	}
 }
 
@@ -368,12 +615,23 @@ func (group *aggregate) result() Group {
 		}
 	}
 	result := Group{
-		By: group.values, Jobs: len(group.jobs), Attempts: group.attempts, Failed: group.failed,
-		WallSeconds: group.wall.Seconds(), GPUUnknownJobs: unknown, Running: group.running,
+		By: group.values, Projects: len(group.projects), Runs: len(group.runs), Jobs: len(group.jobs),
+		Attempts: group.attempts, Failed: group.failed, WallSeconds: group.wall.Seconds(),
+		SucceededGPUHours: group.outcomeSeconds[0] / 3600, FailedGPUHours: group.outcomeSeconds[1] / 3600,
+		OtherGPUHours: group.outcomeSeconds[2] / 3600, GPUUnknownJobs: unknown,
+		GPUUnknownWallSeconds: group.unknownGPUWall.Seconds(), Running: group.running,
 	}
 	if group.hasGPUCount {
 		hours := group.gpuSeconds / 3600
 		result.GPUHours = &hours
+	}
+	if len(group.list) > 0 {
+		list := append([]scannedAttempt(nil), group.list...)
+		sort.SliceStable(list, func(i, j int) bool { return list[i].started.Before(list[j].started) })
+		result.AttemptList = make([]Attempt, len(list))
+		for index, attempt := range list {
+			result.AttemptList[index] = attempt.Attempt
+		}
 	}
 	return result
 }

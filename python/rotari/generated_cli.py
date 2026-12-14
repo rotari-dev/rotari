@@ -2446,6 +2446,13 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "estimate",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "also list each group's attempts with run, "
+                    "job, start, wall time, GPU count, GPU hours, "
+                    "and outcome",
+                    "name": "attempts",
+                },
+                {
                     "description": "print machine-readable JSON",
                     "environment": "ROTARI_USAGE_JSON",
                     "name": "json",

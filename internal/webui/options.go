@@ -100,6 +100,9 @@ type site struct {
 	// shellTableViews holds the Table viewer sources issued for terminal
 	// shells' directories; nil for a static export.
 	shellTableViews *shellTableViews
+	// usageCache keeps /api/usage scans and duration histories for a
+	// minute; nil for a static export.
+	usageCache *usageCache
 }
 
 func (s site) environments() []web.EnvironmentDefinition {
@@ -112,7 +115,7 @@ func Handler(options Options) http.Handler {
 		options.WorkspaceDir, _ = os.Getwd()
 	}
 	registered := &registeredBaseDirs{dirs: options.BaseDirs, reload: options.ReloadBaseDirs}
-	return site{Options: options, notificationSession: newNotificationSession(), registered: registered, shellTableViews: newShellTableViews()}.handler()
+	return site{Options: options, notificationSession: newNotificationSession(), registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache()}.handler()
 }
 
 // GenerateStatic writes a read-only static export of the Web UI to

@@ -482,6 +482,10 @@ function render() {
     renderActivityPage();
     return;
   }
+  if (parts[0] === "usage") {
+    renderUsagePage();
+    return;
+  }
   if (parts[0] !== "project") {
     renderOverview(queues);
     return;
@@ -694,7 +698,8 @@ function sidebarBasedirHTML(
     !activeProject &&
     page !== "jobs" &&
     page !== "search" &&
-    page !== "activity";
+    page !== "activity" &&
+    page !== "usage";
   if (!Object.hasOwn(expandedSidebarBasedirs, entry.id))
     expandedSidebarBasedirs[entry.id] = isActive;
   const isExpanded = !!expandedSidebarBasedirs[entry.id];
@@ -768,6 +773,12 @@ function renderSidebar(queues) {
     searchLink.classList.toggle("active", parts[0] === "search");
     // History search runs on the server; a static export has none.
     searchLink.hidden = typeof rewriteStaticLinks === "function";
+  }
+  const usageLink = sidebar.querySelector(".sidebar-usage-link");
+  if (usageLink) {
+    usageLink.classList.toggle("active", parts[0] === "usage");
+    // Usage is computed by the server; a static export has none.
+    usageLink.hidden = typeof rewriteStaticLinks === "function";
   }
   const activeProject =
     parts[0] === "project" ? decodeURIComponent(parts[1]) : "";
@@ -1779,10 +1790,28 @@ function renderQueue(q) {
     q.runs.length +
     " runs</span><span>" +
     q.runs.filter((r) => r.running).length +
-    " running</span>";
+    " running</span>" +
+    projectUsageLink(q.project_name);
   const app = document.getElementById("app");
   app.innerHTML = projectRunsHTML(q) + projectRuntimeHTML(q);
   app.prepend(renderQueueCommands(q));
+}
+// projectUsageLink opens the Usage page on the project's attempts; a static
+// export has no Usage page.
+function projectUsageLink(projectName) {
+  if (typeof rewriteStaticLinks === "function") return "";
+  const basedir =
+    mountedBasedirID ||
+    registeredBasedirs.find((item) => item.current)?.id ||
+    "";
+  const params = new URLSearchParams();
+  if (basedir) params.set("basedir", basedir);
+  params.set("project", projectName);
+  return (
+    '<a class="link project-usage-link basedir-switch" href="/usage/?' +
+    esc(params.toString()) +
+    '">Usage</a>'
+  );
 }
 // projectRunsHTML is a project page's runs: name over ID, status, client,
 // exit code, and times, with Path and Delete last in each row.
@@ -2965,6 +2994,7 @@ const queueJobColumns = [
   { key: "depends", label: "Dependencies", show: "auto" },
   { key: "working_directory", label: "Working directory", show: "auto" },
   { key: "command", label: "Command", show: "fixed" },
+  { key: "estimate", label: "Estimate", show: "shown" },
   { key: "source_run", label: "Source run", show: "auto" },
   { key: "source_status", label: "Source status", show: "shown" },
   { key: "source_started", label: "Source started", show: "hidden" },
@@ -2999,7 +3029,7 @@ function queueJobActions(queue, j) {
   ]);
 }
 // queueJobCells is a queued job's cell in each of queueJobColumns.
-function queueJobCells(j, executorOptions, input) {
+function queueJobCells(j, executorOptions, input, estimates) {
   const origin = j.origin;
   const recorded = queuedStatusText(
     origin ? origin.status : "",
@@ -3041,6 +3071,14 @@ function queueJobCells(j, executorOptions, input) {
       ),
     },
     command: { html: input("command-input", JSON.stringify(j.command)) },
+    estimate: {
+      html:
+        '<div class="queue-estimate" data-job-id="' +
+        esc(j.id) +
+        '">' +
+        queueEstimateHTML(estimates, j.id) +
+        "</div>",
+    },
     source_run: {
       html: origin ? esc(origin.run_id + "/" + origin.job_id) : "-",
     },
@@ -3070,13 +3108,17 @@ function renderQueueCommands(queue) {
     ' value="' +
     esc(value) +
     '">';
+  section.dataset.project = queue.project_name;
+  const estimates = commands.length ? queueEstimateEntry(queue) : null;
   const { menu, table } = columnTable(
     "queue",
-    queueJobColumns,
+    estimates
+      ? queueJobColumns
+      : queueJobColumns.filter((column) => column.key !== "estimate"),
     commands.map((j) => ({
       attributes: ' data-job-id="' + esc(j.id) + '"',
       lead: queueJobActions(queue, j),
-      cells: queueJobCells(j, executorOptions, input),
+      cells: queueJobCells(j, executorOptions, input, estimates),
     })),
     {
       lead: '<th class="actions">Actions</th>',
@@ -3102,7 +3144,12 @@ function renderQueueCommands(queue) {
         esc(sourceDirectories.join(", ") || "-") +
         "</p>"
       : "") +
-    (commands.length ? table : '<div class="empty">Queue is empty.</div>');
+    (commands.length ? table : '<div class="empty">Queue is empty.</div>') +
+    (estimates
+      ? '<p class="meta queue-estimate-total">' +
+        queueEstimateTotalHTML(estimates) +
+        "</p>"
+      : "");
   const directories = [
     ...new Set(
       commands.map((job) => job.origin && job.origin.cwd).filter(Boolean),

@@ -1328,8 +1328,8 @@ function shellWord(value) {
   const pagePath = () =>
     inWindow ? location.pathname.slice(windowPath.length) : location.pathname;
   // pageOfPath is whose shells a page shows, as the application script routes it: a
-  // project's page or a run's belongs to the project; Activity and History search, which
-  // cover every basedir, to no project (global); and any other page, such as All projects
+  // project's page or a run's belongs to the project; Activity, History search, and Usage,
+  // which cover every basedir, to no project (global); and any other page, such as All projects
   // or Recent jobs, to its basedir. mounted is the basedir's ID, empty for the server's own.
   const pageOfPath = (path) => {
     const parts = path.split("/").filter(Boolean);
@@ -1341,7 +1341,7 @@ function shellWord(value) {
         project: parts[1],
         run: parts[2] === "run" ? parts[3] || "" : "",
       };
-    if (parts[0] === "activity" || parts[0] === "search")
+    if (["activity", "search", "usage"].includes(parts[0]))
       return { global: parts[0] };
     return { mounted };
   };
@@ -3075,8 +3075,12 @@ function shellWord(value) {
     launchHere.onclick = () => openLaunchDialog(shell);
     const viewHere = document.createElement("button");
     viewHere.type = "button";
-    viewHere.setAttribute("aria-label", "Open " + label + " in the Table viewer");
-    viewHere.title = "Open the directory this shell is in now in the Table viewer";
+    viewHere.setAttribute(
+      "aria-label",
+      "Open " + label + " in the Table viewer",
+    );
+    viewHere.title =
+      "Open the directory this shell is in now in the Table viewer";
     drawIcon(viewHere, explorerIcons.open);
     viewHere.onclick = () => openShellInViewer(shell);
     const editorHere = [];
@@ -5075,7 +5079,10 @@ function shellWord(value) {
       const size = box.getBoundingClientRect();
       box.style.left =
         Math.max(0, Math.min(near.left, innerWidth - size.width)) + "px";
-      const room = { below: innerHeight - near.bottom - 8, above: near.top - 8 };
+      const room = {
+        below: innerHeight - near.bottom - 8,
+        above: near.top - 8,
+      };
       const below = size.height <= room.below || room.below >= room.above;
       const height = Math.min(size.height, below ? room.below : room.above);
       box.style.maxHeight = Math.max(height, 120) + "px";

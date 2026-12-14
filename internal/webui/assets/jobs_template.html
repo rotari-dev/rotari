@@ -37,6 +37,9 @@
           href="__ROTARI_SEARCH_PATH__"
           >History search</a
         >
+        <a class="sidebar-link sidebar-usage-link" href="__ROTARI_USAGE_PATH__"
+          >Usage</a
+        >
         <div class="sidebar-section-heading basedir-heading">
           <span>Registered basedirs</span>__ROTARI_ALL_BASEDIRS_BELL__
         </div>
@@ -571,11 +574,12 @@
       if (jobsRange) renderJobsRange(jobsRange);
 
       const jobsPageIsLive = __ROTARI_JOBS_LIVE__;
-      // History search runs on the server; a static export has none.
+      // History search and Usage run on the server; a static export has
+      // neither.
       if (!jobsPageIsLive)
         document
-          .querySelector(".sidebar-search-link")
-          ?.setAttribute("hidden", "");
+          .querySelectorAll(".sidebar-search-link, .sidebar-usage-link")
+          .forEach((link) => link.setAttribute("hidden", ""));
       const jobsNotificationsDefaultOn = __ROTARI_NOTIFICATION_DEFAULT__;
       const jobsNotificationIcon = "__ROTARI_NOTIFICATION_ICON__";
       const jobsNotificationsEnabledKey = "rotari-notifications-enabled";

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/joblist"
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/resolve"
-	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/usage"
 )
 
@@ -39,6 +39,7 @@ func cmdUsage(args []string) int {
 	since := cliString(fs, "since", usage.DefaultSinceText)
 	successOnly := cliBool(fs, "success", false)
 	estimate := cliBool(fs, "estimate", false)
+	attempts := cliBool(fs, "attempts", false)
 	jsonOutput := cliBool(fs, "json", false)
 	var by usageByFlag
 	cliValue(fs, &by, "by")
@@ -76,38 +77,26 @@ func cmdUsage(args []string) int {
 		return 1
 	}
 	warnMissingBaseDirs(missingBaseDirs)
-	if projectFilter != "" {
-		found := false
-		for _, baseDir := range baseDirs {
-			found = found || resolve.ProjectExists(baseDir, projectFilter)
-		}
-		if !found {
-			message := fmt.Sprintf("project %q does not exist in the listed state directories", projectFilter)
-			if elsewhere := resolve.RegisteredProjectBaseDirs(projectFilter, ""); len(elsewhere) > 0 {
-				verb := "have"
-				if len(elsewhere) == 1 {
-					verb = "has"
-				}
-				message += fmt.Sprintf("; %d registered state director%s %s it (select one with --basedir, or inspect the registry with rotari basedirs)", len(elsewhere), pluralSuffix(len(elsewhere)), verb)
+	scopes, err := usage.Scopes(baseDirs, projectFilter)
+	var notFound *usage.ProjectNotFoundError
+	if errors.As(err, &notFound) {
+		message := err.Error()
+		if elsewhere := resolve.RegisteredProjectBaseDirs(projectFilter, ""); len(elsewhere) > 0 {
+			verb := "have"
+			if len(elsewhere) == 1 {
+				verb = "has"
 			}
-			printError(message)
-			return 1
+			message += fmt.Sprintf("; %d registered state director%s %s it (select one with --basedir, or inspect the registry with rotari basedirs)", len(elsewhere), pluralSuffix(len(elsewhere)), verb)
 		}
+		printError(message)
+		return 1
 	}
-	scopes := make([]usage.Scope, 0, len(baseDirs))
-	for _, baseDir := range baseDirs {
-		projects, err := joblist.Projects(baseDir, projectFilter)
-		if errors.Is(err, state.ErrBaseDirMissing) {
-			continue
-		}
-		if err != nil {
-			printError(err)
-			return 1
-		}
-		scopes = append(scopes, usage.Scope{BaseDir: baseDir, Projects: projects})
+	if err != nil {
+		printError(err)
+		return 1
 	}
-	report, err := usage.Collect(jsonStore(), scopes, usage.Options{
-		By: []string(by), Since: window, SinceText: *since, SuccessOnly: *successOnly, Estimate: *estimate, Now: time.Now(),
+	report, err := usage.Collect(jsonStore(), scopes, usage.Window{Since: window, Text: *since, Now: time.Now()}, usage.Options{
+		By: []string(by), SuccessOnly: *successOnly, Estimate: *estimate, Attempts: *attempts,
 	})
 	if err != nil {
 		printError(err)
@@ -127,6 +116,7 @@ func cmdUsage(args []string) int {
 		return 0
 	}
 	printUsageTable(report)
+	printUsageAttempts(report)
 	return 0
 }
 
@@ -176,6 +166,47 @@ func printUsageTable(report usage.Report) {
 	if report.Estimate {
 		fmt.Println("Estimates use all successful history in the selected projects; --since filters usage totals only.")
 	}
+}
+
+// printUsageAttempts lists each group's attempts, oldest first, under the
+// group's values, as --attempts asks.
+func printUsageAttempts(report usage.Report) {
+	table := textTable{rowNoun: "attempts"}
+	for _, key := range report.By {
+		table.columns = append(table.columns, tableColumn{header: strings.ToUpper(strings.ReplaceAll(key, "-", "_"))})
+	}
+	table.columns = append(table.columns,
+		tableColumn{header: "PROJECT"},
+		tableColumn{header: "RUN"},
+		tableColumn{header: "JOB"},
+		tableColumn{header: "ATTEMPT"},
+		tableColumn{header: "STARTED"},
+		tableColumn{header: "WALL"},
+		tableColumn{header: "GPUS"},
+		tableColumn{header: "GPU HOURS"},
+		tableColumn{header: "OUTCOME"},
+	)
+	for _, group := range report.Groups {
+		for _, attempt := range group.AttemptList {
+			row := make([]string, 0, len(report.By)+9)
+			for _, key := range report.By {
+				row = append(row, group.By[key])
+			}
+			job := attempt.JobID
+			if attempt.JobName != "" && attempt.JobName != attempt.JobID {
+				job += " (" + attempt.JobName + ")"
+			}
+			row = append(row, attempt.Project, attempt.RunID, job, attempt.AttemptID,
+				model.FormatDisplayTimestamp(attempt.StartedAt), formatUsageWall(attempt.WallSeconds, attempt.Outcome == usage.OutcomeRunning),
+				gpusCell(attempt.GPUs, attempt.GPUsSource), formatUsageGPUHours(attempt.GPUHours), attempt.Outcome)
+			table.rows = append(table.rows, row)
+		}
+	}
+	if len(table.rows) == 0 {
+		return
+	}
+	fmt.Println()
+	table.write(os.Stdout)
 }
 
 func formatDurationEstimate(estimate *usage.DurationEstimate) []string {

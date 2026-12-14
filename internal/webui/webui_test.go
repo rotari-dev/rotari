@@ -640,7 +640,8 @@ setTimeout(() => {
 	const viewsHeading = [...dom.window.document.querySelectorAll('.sidebar-section-heading')].find(heading => heading.textContent.trim() === 'Views');
 	const activityLink = viewsHeading?.nextElementSibling;
 	const historySearchLink = activityLink?.nextElementSibling;
-	if (!activityLink || !activityLink.classList.contains('sidebar-activity-link') || activityLink.textContent.trim() !== 'Activity' || !historySearchLink || !historySearchLink.classList.contains('sidebar-search-link') || historySearchLink.textContent.trim() !== 'History search' || historySearchLink.nextElementSibling.textContent.trim() !== 'Registered basedirs') process.exit(36);
+	const usageLink = historySearchLink?.nextElementSibling;
+	if (!activityLink || !activityLink.classList.contains('sidebar-activity-link') || activityLink.textContent.trim() !== 'Activity' || !historySearchLink || !historySearchLink.classList.contains('sidebar-search-link') || historySearchLink.textContent.trim() !== 'History search' || !usageLink || !usageLink.classList.contains('sidebar-usage-link') || usageLink.textContent.trim() !== 'Usage' || usageLink.hidden || usageLink.nextElementSibling.textContent.trim() !== 'Registered basedirs') process.exit(36);
 	const settingsActions = dom.window.document.getElementById('settings-actions');
 	if (notificationConfigButtons[0].parentElement !== settingsActions || generateNotificationConfigButton.parentElement !== settingsActions) process.exit(37);
 	const toolbar = dom.window.document.querySelector('.topbar .toolbar');
@@ -2073,6 +2074,9 @@ func TestWebSidebarStylesAreSharedWithJobsPage(t *testing.T) {
 	jobsHTML := jobsHTML("/", []string{"demo"}, nil, jobsSelection{}, true, true)
 	if !strings.Contains(jobsHTML, `sidebar-search-link"`) || !strings.Contains(jobsHTML, `href="/search/"`) || !strings.Contains(jobsHTML, `History search`) {
 		t.Fatal("Recent jobs sidebar does not link to history search")
+	}
+	if !strings.Contains(jobsHTML, `sidebar-usage-link"`) || !strings.Contains(jobsHTML, `href="/usage/"`) {
+		t.Fatal("Recent jobs sidebar does not link to Usage")
 	}
 	for _, marker := range []string{".sidebar-brand {", ".sidebar-project-row {", ".sidebar-link.active,", ".content > .topbar {", ".settings-panel {", ".page-head {"} {
 		if !strings.Contains(jobsHTML, marker) || !strings.Contains(webShellCSS, marker) {

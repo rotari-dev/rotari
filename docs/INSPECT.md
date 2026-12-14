@@ -265,11 +265,19 @@ rotari usage --by idea
 rotari usage --by idea --by stage --since 90d
 rotari usage --by project --success --json
 rotari usage --by script --estimate
+rotari usage --by idea --since 7d --attempts
 ```
 
 `FAILED` counts failed attempts, not cancelled or unknown outcomes. `--success`
 includes only successful attempts. `--json` returns the same groups and total
-as structured output.
+as structured output, and also splits each group's GPU hours into succeeded,
+failed, and other (cancelled, running, or unknown) attempts and gives the wall
+time of attempts without a GPU count. `--attempts` lists each group's attempts
+after the table: run, job, start, wall time, GPU count, GPU hours, and
+outcome.
+
+The Web UI's [Usage page](WEB.md#what-you-can-do) shows the same report as
+bars and a table, from the same JSON.
 
 `--estimate` is valid only with `--by script`. It adds the median, range,
 successful-attempt sample count, and match level for each script. Estimates
