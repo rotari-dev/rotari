@@ -3,6 +3,7 @@ package written
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -54,16 +55,87 @@ func CheckExpected(attemptDir, workingDir string, patterns []string) ([]string, 
 		}
 	}
 	var missing []string
+	relativePaths := listed
+	aliasesChecked := false
+	var aliasErr error
 	for _, pattern := range patterns {
 		expanded, expandErr := expandExpected(pattern)
 		if expandErr != nil {
 			return slices.Clone(patterns), expandErr
 		}
-		if !matchesExpected(strings.HasPrefix(pattern, "/"), expanded, listed, bases) {
+		absolute := strings.HasPrefix(pattern, "/")
+		paths := listed
+		if !absolute {
+			paths = relativePaths
+		}
+		matched := matchesExpected(absolute, expanded, paths, bases)
+		if !matched && !absolute && !aliasesChecked && workingDir != "" && len(listed) > 0 {
+			base, aliases, resolveErr := expectedPathAliases(workingDir, listed)
+			if base != "" && !slices.Contains(bases, base) {
+				bases = append(bases, base)
+			}
+			relativePaths = append(relativePaths, aliases...)
+			aliasErr = resolveErr
+			aliasesChecked = true
+			matched = matchesExpected(false, expanded, relativePaths, bases)
+		}
+		if !matched {
 			missing = append(missing, pattern)
+			if !absolute && aliasErr != nil {
+				err = errors.Join(err, aliasErr)
+				aliasErr = nil
+			}
 		}
 	}
 	return missing, err
+}
+
+func expectedPathAliases(workingDir string, listed []string) (string, []string, error) {
+	work, err := resolveExpectedDirectory(workingDir)
+	if err != nil {
+		return "", nil, fmt.Errorf("cannot inspect working directory %q: %w", workingDir, err)
+	}
+	directories := map[string]string{filepath.Clean(workingDir): work}
+	var aliases []string
+	var inspectionErr error
+	for _, path := range listed {
+		parent := filepath.Dir(path)
+		resolved, checked := directories[parent]
+		if !checked {
+			var resolveErr error
+			resolved, resolveErr = resolveExpectedDirectory(parent)
+			directories[parent] = resolved
+			if resolveErr != nil {
+				inspectionErr = errors.Join(inspectionErr, fmt.Errorf("cannot inspect recorded path %q: %w", parent, resolveErr))
+			}
+		}
+		if resolved != "" {
+			canonical := filepath.Join(resolved, filepath.Base(path))
+			if canonical != path {
+				aliases = append(aliases, canonical)
+			}
+		}
+	}
+	return work, aliases, inspectionErr
+}
+
+// Only existing directory prefixes are resolved: recorded files and their child
+// directories may already be gone, but their saved names still count as writes.
+func resolveExpectedDirectory(dir string) (string, error) {
+	dir = filepath.Clean(dir)
+	for prefix := dir; ; prefix = filepath.Dir(prefix) {
+		resolved, err := filepath.EvalSymlinks(prefix)
+		if err == nil {
+			suffix, relErr := filepath.Rel(prefix, dir)
+			if relErr != nil {
+				return "", relErr
+			}
+			return filepath.Join(resolved, suffix), nil
+		}
+		if !os.IsNotExist(err) || filepath.Dir(prefix) == prefix {
+			return "", err
+		}
+	}
 }
 
 func expandExpected(pattern string) ([]string, error) {

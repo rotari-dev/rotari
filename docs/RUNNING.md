@@ -585,6 +585,10 @@ in smoke expectations. Quote shell globs. A stale existing file, or a file
 written only by an earlier failed attempt, does not count. Carried results
 keep their original warnings and are not checked again.
 
+Relative patterns also recognize existing directory symlink aliases in
+watched paths. Matching still uses the saved written list; recorded files
+need not remain on disk.
+
 Missing matches produce a warning, **not a failure**. Exit codes, dependency
 release, `--failed`/`--success` selection, and retry behavior remain unchanged.
 For a required failure, validate output inside the job and exit nonzero.

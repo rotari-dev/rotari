@@ -16,8 +16,17 @@ import (
 var base = time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
 
 func TestCheckExpectedUsesOnlyRecordedWrites(t *testing.T) {
-	work := t.TempDir()
+	root := t.TempDir()
+	parent := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(root, parent); err != nil {
+		t.Fatal(err)
+	}
+	work := filepath.Join(parent, "work")
 	if err := os.MkdirAll(filepath.Join(work, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	physicalWork, err := filepath.EvalSymlinks(work)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(work, "out", "stale.csv"), nil, 0o600); err != nil {
@@ -27,6 +36,15 @@ func TestCheckExpectedUsesOnlyRecordedWrites(t *testing.T) {
 	if err := os.Symlink(work, link); err != nil {
 		t.Fatal(err)
 	}
+	outLink := filepath.Join(t.TempDir(), "outputs")
+	if err := os.Symlink(filepath.Join(work, "out"), outLink); err != nil {
+		t.Fatal(err)
+	}
+	brokenLink := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink("loop", brokenLink); err != nil {
+		t.Fatal(err)
+	}
+	brokenListing := filepath.Join(brokenLink, "data.csv") + "\n"
 	patterns := []string{"out/**/*.{csv,tsv}", filepath.Join(work, "model.json"), "out/stale.csv"}
 	listed := filepath.Join(work, "out", "nested", "data.csv") + "\n" + filepath.Join(work, "model.json") + "\n"
 	for _, test := range []struct {
@@ -36,6 +54,13 @@ func TestCheckExpectedUsesOnlyRecordedWrites(t *testing.T) {
 	}{
 		{name: "patterns", workingDir: work, listing: listed, patterns: patterns, missing: patterns[2:]},
 		{name: "symlink working directory", workingDir: link, listing: listed, patterns: patterns[:2]},
+		{name: "physical working directory with aliased writes", workingDir: physicalWork, listing: listed, patterns: patterns[:2]},
+		{name: "watched subdirectory alias", workingDir: work, listing: filepath.Join(outLink, "nested", "data.csv") + "\n", patterns: patterns[:1]},
+		{name: "unreadable alias prefix", workingDir: work, listing: brokenListing,
+			patterns: patterns[:1], missing: patterns[:1], note: "cannot inspect recorded path"},
+		{name: "matched alias needs no unrelated paths", workingDir: physicalWork, listing: listed + brokenListing, patterns: patterns[:2]},
+		{name: "unreadable working directory", workingDir: filepath.Join(work, "out", "stale.csv", "child"),
+			listing: listed, patterns: patterns[:1], missing: patterns[:1], note: "cannot inspect working directory"},
 		{name: "no attempt", noAttempt: true, patterns: patterns, missing: patterns, note: "no attempt"},
 		{name: "missing listing", noListing: true, patterns: patterns, missing: patterns, note: "no list"},
 		{name: "unreadable listing", broken: true, patterns: patterns, missing: patterns, note: "cannot read"},

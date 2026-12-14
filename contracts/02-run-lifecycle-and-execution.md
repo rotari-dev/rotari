@@ -460,11 +460,13 @@
   valid patterns and non-empty `--watch-dir` settings. Patterns match each
   executed job's final successful attempt's written listing, relative to its
   working directory or absolute, with the same `**` and `{a,b}` rules as
-  smoke expectations. Existing unchanged files and writes from earlier
-  attempts do not satisfy the check. Array tasks and matrix members are
-  checked individually; carried results keep their original warnings and
-  are not checked again. Unmatched patterns persist as `missing_written`;
-  incomplete or unreadable listing diagnostics persist as `written_error`.
+  smoke expectations. Relative checks recognize existing directory symlink
+  aliases without requiring recorded files to still exist. Existing unchanged
+  files and writes from earlier attempts do not satisfy the check. Array tasks
+  and matrix members are checked individually; carried results keep their
+  original warnings and are not checked again. Unmatched patterns persist as
+  `missing_written`; incomplete or unreadable listings and failures of needed
+  directory inspection persist as `written_error`.
   Warnings never change exit codes, outcomes, dependency release, or
   retry/result selection. Failed, cancelled, and never-started work is not
   checked for successful output. SSH work selected for execution is refused

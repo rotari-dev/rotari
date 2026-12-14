@@ -148,9 +148,11 @@ func TestRunExpectedWrittenWarnings(t *testing.T) {
 		name, command, invocation, settings string
 		addFlags, runFlags                  []string
 		jobs, missing, exit                 int
+		watchAlias                          bool
 	}{
 		{name: "stale output", command: "true", jobs: 1, missing: 1},
 		{name: "written output via config", command: "echo new > results/data.csv", settings: "config", jobs: 1},
+		{name: "watched directory alias", command: "echo new > results/data.csv", watchAlias: true, jobs: 1},
 		{name: "environment defaults", command: "true", settings: "env", jobs: 1, missing: 1},
 		{name: "retry command", command: `if [ ! -e retry.marker ]; then touch retry.marker; exit 1; fi`, invocation: "retry", jobs: 1, missing: 1},
 		{name: "array tasks", command: `if [ "$ROTARI_ARRAY_TASK_ID" = 1 ]; then echo new > results/data.csv; fi`, addFlags: []string{"--array", "1-2"}, jobs: 2, missing: 1},
@@ -172,6 +174,15 @@ func TestRunExpectedWrittenWarnings(t *testing.T) {
 			if err := os.Chtimes(output, old, old); err != nil {
 				t.Fatal(err)
 			}
+			watchedDir, absolutePattern := "results", output
+			if test.watchAlias {
+				link := filepath.Join(e.Root, "watch-link")
+				if err := os.Symlink(work, link); err != nil {
+					t.Fatal(err)
+				}
+				watchedDir = filepath.Join(link, "results")
+				absolutePattern = filepath.Join(watchedDir, "data.csv")
+			}
 			in := e.In(work)
 			add := append([]string{"add", "-p", "p"}, test.addFlags...)
 			in.MustRotari(append(add, "--", "sh", "-c", test.command)...)
@@ -185,7 +196,7 @@ func TestRunExpectedWrittenWarnings(t *testing.T) {
 				command = "run"
 			}
 			args := append([]string{command, "-p", "p", "--local-concurrency", "1"}, test.runFlags...)
-			patterns := []string{"results/*.{csv,tsv}", output}
+			patterns := []string{"results/*.{csv,tsv}", absolutePattern}
 			switch test.settings {
 			case "config":
 				path := filepath.Join(e.Root, "expect.json")
@@ -202,7 +213,7 @@ func TestRunExpectedWrittenWarnings(t *testing.T) {
 				in.Setenv("ROTARI_EXPECT_WRITTEN", patterns[0])
 				patterns = patterns[:1]
 			default:
-				args = append(args, "--watch-dir", "results", "--expect-written", patterns[0], "--expect-written", patterns[1])
+				args = append(args, "--watch-dir", watchedDir, "--expect-written", patterns[0], "--expect-written", patterns[1])
 			}
 			result := in.RotariRun(args...)
 			if result.Code != test.exit {
