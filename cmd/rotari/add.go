@@ -41,6 +41,7 @@ func cmdAdd(args []string) int {
 	var tagValues stringSliceFlag
 	cliValue(fs, &tagValues, "tag")
 	gpus := cliInt(fs, "assume-gpus", 0)
+	cpus := cliInt(fs, "assume-cpus", 0)
 	var dependsOn stringSliceFlag
 	cliValue(fs, &dependsOn, "depends-on")
 	var dependsOnFinished stringSliceFlag
@@ -153,6 +154,14 @@ func cmdAdd(args []string) int {
 		}
 		jobGPUs = gpus
 	}
+	var jobCPUs *int
+	if cliOptionSet(fs, "assume-cpus") {
+		if err := model.ValidateCPUs(cpus); err != nil {
+			printErrorf("invalid --assume-cpus: %v", err)
+			return usageCode(*jsonOutput)
+		}
+		jobCPUs = cpus
+	}
 	if *timeout != "" {
 		if _, err := model.ParseTimeout(*timeout); err != nil {
 			printErrorf("invalid --timeout: %v", err)
@@ -186,6 +195,7 @@ func cmdAdd(args []string) int {
 		commands[index].Artifacts = append([]string(nil), artifacts...)
 		commands[index].Tags = model.CloneTags(tags)
 		commands[index].GPUs = model.CloneGPUs(jobGPUs)
+		commands[index].CPUs = model.CloneCPUs(jobCPUs)
 		if cliOptionSet(fs, "log-mode") {
 			commands[index].LogMode = *logMode
 		}

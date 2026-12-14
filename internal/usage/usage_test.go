@@ -23,8 +23,8 @@ func TestCollectCountsAttemptsByGroupAndLeavesCarriedJobsOut(t *testing.T) {
 		{ID: "carried", Command: []string{"python", "train.py"}, Tags: tags},
 	}, map[string][]attemptFixture{
 		"retry": {
-			{number: 0, start: now.Add(-4 * time.Hour), finish: now.Add(-3 * time.Hour), exitCode: 1, gpus: intPointer(2)},
-			{number: 1, start: now.Add(-3 * time.Hour), finish: now.Add(-2 * time.Hour), exitCode: 0, gpus: intPointer(2)},
+			{number: 0, start: now.Add(-4 * time.Hour), finish: now.Add(-3 * time.Hour), exitCode: 1, cpus: intPointer(4), gpus: intPointer(2)},
+			{number: 1, start: now.Add(-3 * time.Hour), finish: now.Add(-2 * time.Hour), exitCode: 0, cpus: intPointer(4), gpus: intPointer(2)},
 		},
 		"failed": {{number: 0, start: now.Add(-90 * time.Minute), finish: now.Add(-time.Hour), exitCode: 1}},
 		"old":    {{number: 0, start: now.Add(-31 * 24 * time.Hour), finish: now.Add(-31*24*time.Hour + time.Hour), exitCode: 0, gpus: intPointer(4)}},
@@ -33,8 +33,8 @@ func TestCollectCountsAttemptsByGroupAndLeavesCarriedJobsOut(t *testing.T) {
 		{ID: "known-zero", Command: []string{"python", "train.py"}},
 		{ID: "known", Command: []string{"python", "train.py"}, Tags: tags},
 	}, map[string][]attemptFixture{
-		"known-zero": {{number: 0, start: now.Add(-time.Hour), finish: now.Add(-45 * time.Minute), exitCode: 0, gpus: intPointer(0)}},
-		"known":      {{number: 0, start: now.Add(-45 * time.Minute), finish: now.Add(-15 * time.Minute), exitCode: 0, gpus: intPointer(1)}},
+		"known-zero": {{number: 0, start: now.Add(-time.Hour), finish: now.Add(-45 * time.Minute), exitCode: 0, cpus: intPointer(2), gpus: intPointer(0)}},
+		"known":      {{number: 0, start: now.Add(-45 * time.Minute), finish: now.Add(-15 * time.Minute), exitCode: 0, cpus: intPointer(6), gpus: intPointer(1)}},
 	})
 
 	report, err := Collect(store, []Scope{
@@ -47,22 +47,22 @@ func TestCollectCountsAttemptsByGroupAndLeavesCarriedJobsOut(t *testing.T) {
 		t.Fatalf("groups = %#v, want tagged and untagged groups", report.Groups)
 	}
 	tagged := groupWithValue(report.Groups, "idea", "I-14")
-	if tagged.By["idea"] != "I-14" || tagged.By["script"] != "train.py" || tagged.Jobs != 3 || tagged.Attempts != 4 || tagged.Failed != 2 || tagged.WallSeconds != 3*60*60 || tagged.GPUHours == nil || *tagged.GPUHours != 4.5 || tagged.GPUUnknownJobs != 1 {
-		t.Errorf("tagged usage = %+v, want 3 jobs, 4 attempts, 2 failed, 3 wall hours, 4.5 GPU hours, and 1 unknown-GPU job", tagged)
+	if tagged.By["idea"] != "I-14" || tagged.By["script"] != "train.py" || tagged.Jobs != 3 || tagged.Attempts != 4 || tagged.Failed != 2 || tagged.WallSeconds != 3*60*60 || tagged.CPUHours == nil || *tagged.CPUHours != 11 || tagged.SucceededCPUHours != 7 || tagged.FailedCPUHours != 4 || tagged.CPUUnknownJobs != 1 || tagged.CPUUnknownWallSeconds != 1800 || tagged.GPUHours == nil || *tagged.GPUHours != 4.5 || tagged.GPUUnknownJobs != 1 {
+		t.Errorf("tagged usage = %+v, want 3 jobs, 4 attempts, 11 CPU hours, and 4.5 GPU hours", tagged)
 	}
 	untagged := groupWithValue(report.Groups, "idea", "(none)")
-	if untagged.By["idea"] != "(none)" || untagged.Jobs != 1 || untagged.Attempts != 1 || untagged.GPUHours == nil || *untagged.GPUHours != 0 {
-		t.Errorf("untagged usage = %+v, want one known zero-GPU attempt", untagged)
+	if untagged.By["idea"] != "(none)" || untagged.Jobs != 1 || untagged.Attempts != 1 || untagged.CPUHours == nil || *untagged.CPUHours != 0.5 || untagged.GPUHours == nil || *untagged.GPUHours != 0 {
+		t.Errorf("untagged usage = %+v, want one 0.5 CPU-hour and zero-GPU attempt", untagged)
 	}
-	if report.Total.Jobs != 4 || report.Total.Attempts != 5 || report.Total.Failed != 2 || report.Total.GPUHours == nil || *report.Total.GPUHours != 4.5 || report.Total.GPUUnknownJobs != 1 {
-		t.Errorf("total = %+v, want 4 jobs, 5 attempts, 2 failed, 4.5 GPU hours, and 1 unknown-GPU job", report.Total)
+	if report.Total.Jobs != 4 || report.Total.Attempts != 5 || report.Total.Failed != 2 || report.Total.CPUHours == nil || *report.Total.CPUHours != 11.5 || report.Total.CPUUnknownJobs != 1 || report.Total.CPUUnknownWallSeconds != 1800 || report.Total.GPUHours == nil || *report.Total.GPUHours != 4.5 || report.Total.GPUUnknownJobs != 1 {
+		t.Errorf("total = %+v, want 4 jobs, 5 attempts, 11.5 CPU hours, and 4.5 GPU hours", report.Total)
 	}
 
 	successes, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"alpha", "beta"}}}, Window{Since: 30 * 24 * time.Hour, Text: "30d", Now: now}, Options{By: []string{"idea", "script"}, SuccessOnly: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(successes.Groups) != 2 || successes.Total.Jobs != 3 || successes.Total.Attempts != 3 || successes.Total.Failed != 0 || successes.Total.GPUHours == nil || *successes.Total.GPUHours != 2.5 || successes.Total.GPUUnknownJobs != 0 {
+	if len(successes.Groups) != 2 || successes.Total.Jobs != 3 || successes.Total.Attempts != 3 || successes.Total.Failed != 0 || successes.Total.CPUHours == nil || *successes.Total.CPUHours != 7.5 || successes.Total.CPUUnknownJobs != 0 || successes.Total.GPUHours == nil || *successes.Total.GPUHours != 2.5 || successes.Total.GPUUnknownJobs != 0 {
 		t.Errorf("success-only usage = %+v, want only three successful attempts and 2.5 GPU hours", successes)
 	}
 }
@@ -135,10 +135,10 @@ func TestScanReportsOutcomeGPUHoursAndAttemptList(t *testing.T) {
 		{ID: "stopped", Command: []string{"python", "train.py"}, Tags: map[string]string{"idea": "I-14", "seed": "1"}},
 	}, map[string][]attemptFixture{
 		"retry": {
-			{number: 0, start: now.Add(-4 * time.Hour), finish: now.Add(-3 * time.Hour), exitCode: 1, gpus: intPointer(2)},
-			{number: 1, start: now.Add(-3 * time.Hour), finish: now.Add(-2 * time.Hour), exitCode: 0, gpus: intPointer(2)},
+			{number: 0, start: now.Add(-4 * time.Hour), finish: now.Add(-3 * time.Hour), exitCode: 1, cpus: intPointer(4), gpus: intPointer(2)},
+			{number: 1, start: now.Add(-3 * time.Hour), finish: now.Add(-2 * time.Hour), exitCode: 0, cpus: intPointer(4), gpus: intPointer(2)},
 		},
-		"stopped": {{number: 0, start: now.Add(-2 * time.Hour), finish: now.Add(-90 * time.Minute), exitCode: 130, errorText: "cancelled", gpus: intPointer(1)}},
+		"stopped": {{number: 0, start: now.Add(-2 * time.Hour), finish: now.Add(-90 * time.Minute), exitCode: 130, errorText: "cancelled", cpus: intPointer(1), gpus: intPointer(1)}},
 	})
 	runUsageFixture(t, store, base, "beta", "run-b", []model.QueuedCommand{
 		{ID: "live", Command: []string{"python", "eval.py"}, Tags: map[string]string{"idea": "I-14"}},
@@ -163,6 +163,9 @@ func TestScanReportsOutcomeGPUHoursAndAttemptList(t *testing.T) {
 	if group.GPUHours == nil || *group.GPUHours != 4.5 || group.SucceededGPUHours != 2 || group.FailedGPUHours != 2 || group.OtherGPUHours != 0.5 || group.GPUUnknownWallSeconds != 1800 || group.GPUUnknownJobs != 1 {
 		t.Errorf("group GPU time = %+v, want 4.5 GPU hours split 2/2/0.5 and 30 unknown-GPU minutes", group)
 	}
+	if group.CPUHours == nil || *group.CPUHours != 8.5 || group.SucceededCPUHours != 4 || group.FailedCPUHours != 4 || group.OtherCPUHours != 0.5 || group.CPUUnknownWallSeconds != 1800 || group.CPUUnknownJobs != 1 {
+		t.Errorf("group CPU time = %+v, want 8.5 CPU hours split 4/4/0.5 and 30 unknown-CPU minutes", group)
+	}
 	wantOutcomes := []string{OutcomeFailed, OutcomeSuccess, OutcomeCancelled, OutcomeRunning}
 	if len(group.AttemptList) != len(wantOutcomes) {
 		t.Fatalf("attempt list = %+v, want four attempts", group.AttemptList)
@@ -174,10 +177,10 @@ func TestScanReportsOutcomeGPUHoursAndAttemptList(t *testing.T) {
 	}
 	first, live := group.AttemptList[0], group.AttemptList[3]
 	if first.BaseDir != base || first.Project != "alpha" || first.RunID != "run-a" || first.RunName != "name-run-a" || first.JobID != "retry" || first.JobName != "retry" ||
-		first.AttemptID != state.MakeAttemptID("run-a", "retry", 0) || first.FinishedAt == "" || first.WallSeconds != 3600 || first.GPUs == nil || *first.GPUs != 2 || first.GPUHours == nil || *first.GPUHours != 2 {
+		first.AttemptID != state.MakeAttemptID("run-a", "retry", 0) || first.FinishedAt == "" || first.WallSeconds != 3600 || first.CPUs == nil || *first.CPUs != 4 || first.CPUHours == nil || *first.CPUHours != 4 || first.GPUs == nil || *first.GPUs != 2 || first.GPUHours == nil || *first.GPUHours != 2 {
 		t.Errorf("first attempt = %+v, want the failed 2-GPU hour of alpha's retry", first)
 	}
-	if live.Project != "beta" || live.FinishedAt != "" || live.WallSeconds != 1800 || live.GPUs != nil || live.GPUHours != nil {
+	if live.Project != "beta" || live.FinishedAt != "" || live.WallSeconds != 1800 || live.CPUs != nil || live.CPUHours != nil || live.GPUs != nil || live.GPUHours != nil {
 		t.Errorf("running attempt = %+v, want 30 minutes up to now with no GPU count", live)
 	}
 	if report.Total.AttemptList != nil {
@@ -221,6 +224,7 @@ type attemptFixture struct {
 	exitCode  int
 	errorText string
 	gpus      *int
+	cpus      *int
 	running   bool
 }
 
@@ -250,7 +254,7 @@ func runUsageFixture(t *testing.T, store state.Store, baseDir, projectName, runI
 			}
 			status := executor.WrapperStatus{
 				Phase: "finished", StartedAt: fixture.start.Format(time.RFC3339Nano),
-				GPUs: fixture.gpus, ExitCode: fixture.exitCode, Error: fixture.errorText,
+				GPUs: fixture.gpus, CPUs: fixture.cpus, ExitCode: fixture.exitCode, Error: fixture.errorText,
 			}
 			if fixture.running {
 				status.Phase = "running"

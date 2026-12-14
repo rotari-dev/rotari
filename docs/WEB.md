@@ -141,18 +141,20 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   directory is only registered; any other directory that is not empty is
   refused. An empty state directory's page says how to add its first
   project, and its stickies and shells work before it has one.
-- **Usage:** **Usage** in the sidebar shows where GPU and wall time went, as
+- **Usage:** **Usage** in the sidebar shows wall time, CPU core-hours, and
+  GPU hours, as
   [`rotari usage`](INSPECT.md#aggregate-usage-by-tag) does (live server only,
   read-only included). Group by two of the tag keys, `project`, `script`,
   `stage`, and job name, over the last 7, 30, or 90 days or any `--since`
   duration, in every state directory or one, and for one project or
-  successful attempts only. Each group's bar splits GPU hours into
-  succeeded, failed, and other attempts, with the wall time of attempts that
-  recorded no GPU count hatched; expand a group to list its attempts, each
-  linked to its run. The choices are in the page's address, so a link shows
-  the same table, and the page gives the `rotari usage` command for it. A
-  project's page links to its usage. The server keeps what it read for a
-  minute; **Refresh** reads it again.
+  successful attempts only. The chart defaults to wall time and can switch
+  to CPU core-hours or GPU hours; each measure's bars split succeeded, failed,
+  and other attempts. Unknown CPU/GPU counts and their wall time appear beside
+  the bars but are not plotted as resource-hours. Expand a group to list its
+  attempts, each linked to its run. The choices are in the page's address, so
+  a link shows the same table, and the page gives the `rotari usage` command
+  for it. A project's page links to its usage. The server keeps what it read
+  for a minute; **Refresh** reads it again.
 - **Duration estimates:** a project's queue gives each job its estimated
   duration from the successful history of its state directory, with the
   range, sample count, and how the job was matched, and below it about how

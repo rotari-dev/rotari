@@ -55,6 +55,13 @@ const GPUsVariable = "ROTARI_GPU_COUNT"
 // add --assume-gpus when the wrapper cannot detect a count.
 const AssumedGPUsVariable = "ROTARI_ASSUMED_GPU_COUNT"
 
+// CPUsVariable is the resolved CPU count exposed to the job command.
+const CPUsVariable = "ROTARI_CPU_COUNT"
+
+// AssumedCPUsVariable is the wrapper-only fallback supplied by
+// add --assume-cpus when the wrapper cannot detect a count.
+const AssumedCPUsVariable = "ROTARI_ASSUMED_CPU_COUNT"
+
 // Sources of the GPU count a wrapper records in status.json, as
 // WrapperStatus.GPUsSource.
 const (
@@ -62,6 +69,14 @@ const (
 	GPUsFromSlurm              = "slurm"
 	GPUsFromPBSGPUFile         = "pbs_gpufile"
 	GPUsFromCUDAVisibleDevices = "cuda_visible_devices"
+)
+
+// Sources of the CPU count a wrapper records in status.json, as
+// WrapperStatus.CPUsSource.
+const (
+	CPUsFromAssumption = "assumed"
+	CPUsFromSlurm      = "slurm"
+	CPUsFromLSF        = "lsf"
 )
 
 // detectGPUsShell sets gpus_json to the GPU count of the attempt and where
@@ -124,6 +139,58 @@ unset ` + AssumedGPUsVariable + `
 `
 }
 
+// detectCPUsShell records verified scheduler allocation counts or the
+// explicit fallback. Slurm's per-node list is summed, while LSF provides the
+// total directly. Other scheduler values are left unknown.
+func detectCPUsShell() string {
+	return `cpus=
+cpus_source=
+if [ -n "${SLURM_JOB_ID:-}" ]; then
+    cpus=$(printf '%s\n' "${SLURM_JOB_CPUS_PER_NODE:-}" | awk -F, '
+        {
+            total = 0
+            for (i = 1; i <= NF; i++) {
+                count = $i
+                repeat = 1
+                if ($i ~ /^[0-9]+\(x[0-9]+\)$/) {
+                    sub(/\(x[0-9]+\)$/, "", count)
+                    repeat = $i
+                    sub(/^[0-9]+\(x/, "", repeat)
+                    sub(/\)$/, "", repeat)
+                } else if ($i !~ /^[0-9]+$/) {
+                    bad = 1
+                    break
+                }
+                if (count !~ /^[0-9]+$/ || repeat !~ /^[0-9]+$/ || count < 1 || repeat < 1) {
+                    bad = 1
+                    break
+                }
+                total += count * repeat
+                if (total > 100000) {
+                    bad = 1
+                    break
+                }
+            }
+            if (!bad && total > 0) printf "%.0f", total
+        }')
+    [ -n "$cpus" ] && cpus_source=` + CPUsFromSlurm + `
+elif [ -n "${LSB_DJOB_NUMPROC:-}" ]; then
+    cpus=$(printf '%s\n' "$LSB_DJOB_NUMPROC" | awk '/^[0-9]+$/ && $0 >= 1 && $0 <= 100000 { printf "%.0f", $0 }')
+    [ -n "$cpus" ] && cpus_source=` + CPUsFromLSF + `
+fi
+if [ -z "$cpus_source" ] && [ -n "${` + AssumedCPUsVariable + `:-}" ]; then
+    cpus=$(printf '%s\n' "$` + AssumedCPUsVariable + `" | awk '/^[0-9]+$/ && $0 >= 1 && $0 <= 100000 { printf "%.0f", $0 }')
+    [ -n "$cpus" ] && cpus_source=` + CPUsFromAssumption + `
+fi
+case "$cpus" in
+"" | *[!0-9]* | 0* | ???????*) cpus_json=; ` + CPUsVariable + `= ;;
+*) cpus_json=",\"cpus\":$cpus,\"cpus_source\":\"$cpus_source\""; ` + CPUsVariable + `=$cpus ;;
+esac
+export ` + CPUsVariable + `
+unset ` + AssumedCPUsVariable + `
+`
+}
+
 // TimeoutMessage describes a job stopped by a timeout of seconds.
 func TimeoutMessage(seconds int) string {
 	return fmt.Sprintf("timed out after %s", time.Duration(seconds)*time.Second)
@@ -155,7 +222,7 @@ func statusWrapperScript(commandLine, jobDir string, environment []string, worki
 		cleanEnvironment := []string{"PATH=/usr/local/bin:/usr/bin:/bin"}
 		for _, entry := range environment {
 			name, _, _ := strings.Cut(entry, "=")
-			if name == GPUsVariable || name == AssumedGPUsVariable {
+			if name == GPUsVariable || name == AssumedGPUsVariable || name == CPUsVariable || name == AssumedCPUsVariable {
 				continue
 			}
 			cleanEnvironment = append(cleanEnvironment, entry)
@@ -164,7 +231,7 @@ func statusWrapperScript(commandLine, jobDir string, environment []string, worki
 		for _, entry := range cleanEnvironment {
 			assignments = append(assignments, ShellQuote(entry))
 		}
-		commandLine = "env -i " + strings.Join(assignments, " ") + " " + GPUsVariable + "=\"$gpus\" " + commandLine
+		commandLine = "env -i " + strings.Join(assignments, " ") + " " + GPUsVariable + "=\"$gpus\" " + CPUsVariable + "=\"$cpus\" " + commandLine
 	}
 	return "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "status_path=" + ShellQuote(statusPath) + "\n" + strings.Join(exports, "\n") + "\n" + changeDirectory +
 		statusWrapperBody(commandLine, seconds)
@@ -260,15 +327,15 @@ write_status() {
     # outlives its running record.
     if [ "$phase" = "running" ]; then
 	started_at=$now
-	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"%s}\n' "$hostname" "$now" "$gpus_json" > "$tmp"
+	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"%s%s}\n' "$hostname" "$now" "$gpus_json" "$cpus_json" > "$tmp"
     elif [ -n "$error" ]; then
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s}\n' "$phase" "$hostname" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
     else
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"%s}\n' "$phase" "$hostname" "$code" "${started_at:-}" "$now" "$gpus_json" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname" "$code" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
     fi
     mv -f "$tmp" "$status_path"
 }
-` + detectGPUsShell() + `write_status running 0
+` + detectGPUsShell() + detectCPUsShell() + `write_status running 0
 ` + recordWrittenShell() + `timed_out_marker="${status_path}.timed_out"
 cancelled_marker="${status_path%/*}/cancelled"
 stopping_marker="${status_path}.stopping"

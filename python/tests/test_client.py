@@ -110,7 +110,10 @@ def test_add_builds_safe_argv_with_location_options():
     )
     with patch("subprocess.run", return_value=completed(output)) as run:
         job = client.add(
-            ["./train.sh", "--epochs", "3"], job_name="train", env=["GPU=0"]
+            ["./train.sh", "--epochs", "3"],
+            job_name="train",
+            env=["GPU=0"],
+            assume_cpus=8,
         )
 
     assert isinstance(job, Job)
@@ -132,6 +135,8 @@ def test_add_builds_safe_argv_with_location_options():
         "GPU=0",
         "--job-name",
         "train",
+        "--assume-cpus",
+        "8",
         "--",
         "./train.sh",
         "--epochs",

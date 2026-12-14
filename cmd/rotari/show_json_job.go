@@ -48,6 +48,8 @@ type showJSONAttempt struct {
 	Hosts        []string         `json:"hosts,omitempty"`
 	GPUs         *int             `json:"gpus,omitempty"`
 	GPUsSource   string           `json:"gpus_source,omitempty"`
+	CPUs         *int             `json:"cpus,omitempty"`
+	CPUsSource   string           `json:"cpus_source,omitempty"`
 	SubmittedAt  string           `json:"submitted_at,omitempty"`
 	StartedAt    string           `json:"started_at,omitempty"`
 	FinishedAt   string           `json:"finished_at,omitempty"`
@@ -61,7 +63,7 @@ func showJSONAttempts(runDir string, spec model.JobSpec, latest string, saved mo
 	facts := jobstatus.ListAttempts(jsonStore(), runDir, spec)
 	attempts := make([]showJSONAttempt, 0, len(facts))
 	for _, fact := range facts {
-		attempt := showJSONAttempt{ID: fact.ID, Number: fact.Number, Status: fact.Status, Hosts: fact.Hosts, GPUs: fact.GPUs, GPUsSource: fact.GPUsSource, SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, Result: fact.Result}
+		attempt := showJSONAttempt{ID: fact.ID, Number: fact.Number, Status: fact.Status, Hosts: fact.Hosts, GPUs: fact.GPUs, GPUsSource: fact.GPUsSource, CPUs: fact.CPUs, CPUsSource: fact.CPUsSource, SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, Result: fact.Result}
 		dir, err := state.SpecificAttemptJobDir(runDir, spec.ID, fact.ID)
 		if err != nil {
 			return nil, err

@@ -247,12 +247,16 @@ the run itself (`note_count`).
 retries. Carried results are not counted again because they have no attempt in
 the new run. The default window is 30 days, measured from each attempt's
 `started_at`; running attempts are measured through now and marked with `*`.
-Wall time is summed from `started_at` to `finished_at` (or now). GPU hours
-multiply that elapsed time by the attempt's recorded GPU count. Attempts
-without a recorded GPU count still contribute wall time, but their GPU time
-remains unknown and is counted once per project/run/job in `GPU UNKNOWN`. A
-recorded count of zero contributes zero GPU hours; `-` means no included
-attempt had a known GPU count.
+Wall time is summed from `started_at` to `finished_at` (or now). CPU
+core-hours multiply elapsed seconds by the recorded CPU allocation count and
+divide by 3600; this is allocated capacity, not process CPU utilization.
+GPU hours multiply that elapsed time by the attempt's recorded GPU count.
+Attempts without a recorded resource count still contribute wall time, but
+their CPU/GPU hours remain unknown and are counted once per project/run/job.
+The report's JSON also gives `cpu_unknown_wall_seconds` and
+`gpu_unknown_wall_seconds`; unknown wall time is not treated as resource
+hours. A recorded GPU count of zero contributes zero GPU hours; a dash means
+no included attempt had a known count.
 
 Group by a tag key or by the built-in `project`, `script`, `stage`, or
 `job-name` field. Repeat `--by` to form compound groups; `(none)` identifies a
@@ -270,11 +274,11 @@ rotari usage --by idea --since 7d --attempts
 
 `FAILED` counts failed attempts, not cancelled or unknown outcomes. `--success`
 includes only successful attempts. `--json` returns the same groups and total
-as structured output, and also splits each group's GPU hours into succeeded,
-failed, and other (cancelled, running, or unknown) attempts and gives the wall
-time of attempts without a GPU count. `--attempts` lists each group's attempts
-after the table: run, job, start, wall time, GPU count, GPU hours, and
-outcome.
+as structured output, and splits CPU core-hours and GPU hours into succeeded,
+failed, and other (cancelled, running, or unknown) attempts. It also reports
+the wall time of attempts without a known count. `--attempts` lists each
+group's attempts after the table: run, job, start, wall time, CPU count and
+core-hours, GPU count and hours, and outcome.
 
 The Web UI's [Usage page](WEB.md#what-you-can-do) shows the same report as
 bars and a table, from the same JSON.

@@ -87,6 +87,8 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_WATCHED_DIRS` | no | yes | yes | Directories, one per line, in which the job's wrapper lists the files the attempt changed (run --watch-dir); set only when the run watches some. |
 | `ROTARI_GPU_COUNT` | no | yes | yes | The GPU count detected by the wrapper or supplied by --assume-gpus; empty when unknown. |
 | `ROTARI_ASSUMED_GPU_COUNT` | no | yes | yes | Wrapper-only GPU count fallback supplied by --assume-gpus; the wrapper removes it before the job command starts. |
+| `ROTARI_CPU_COUNT` | no | yes | yes | The CPU count detected by the wrapper or supplied by --assume-cpus; empty when unknown. |
+| `ROTARI_ASSUMED_CPU_COUNT` | no | yes | yes | Wrapper-only CPU count fallback supplied by --assume-cpus; the wrapper removes it before the job command starts. |
 | `ROTARI_CWD` | no | yes | yes | Working directory from which the run started. |
 | `ROTARI_ARRAY_TASK_ID` | no | no | yes | Current array task number. |
 | `ROTARI_ARRAY_FIRST` | no | no | yes | First array task number. |

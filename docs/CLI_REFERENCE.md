@@ -299,6 +299,8 @@ Usage: `rotari change <command ...>`
 | `--clear-tag` | `KEY (repeatable)` | `CLI only` | remove the tag with this key; may be repeated |
 | `--assume-gpus` | `N` | `CLI only` | replace the fallback GPU count (see add --assume-gpus) |
 | `--clear-assume-gpus` | `` | `CLI only` | remove the fallback GPU count |
+| `--assume-cpus` | `N` | `CLI only` | replace the fallback CPU count (see add --assume-cpus) |
+| `--clear-assume-cpus` | `` | `CLI only` | remove the fallback CPU count |
 | `--timeout` | `DURATION` | `CLI only` | replace the job timeout, such as 90m or 2h |
 | `--clear-timeout` | `` | `CLI only` | remove the job timeout |
 | `--retry` | `N` | `CLI only` | replace the job's retry limit; 0 disables retries |
@@ -600,7 +602,7 @@ Usage: `rotari jobs [PROJECT]`
 
 ### `rotari usage`
 
-summarize wall time and recorded GPU use across job attempts, with optional duration estimates by script
+summarize wall time and allocated CPU/GPU resource-hours across job attempts, with optional duration estimates by script
 
 Usage: `rotari usage [PROJECT]`
 
@@ -614,7 +616,7 @@ Usage: `rotari usage [PROJECT]`
 | `--since` | `DURATION` | `ROTARI_USAGE_SINCE` | include attempts started within this window (default 30d), such as 24h or 7d |
 | `--success` | `` | `CLI only` | include only successful attempts |
 | `--estimate` | `` | `CLI only` | estimate median, range, sample count, and match level for each script using all successful history |
-| `--attempts` | `` | `CLI only` | also list each group's attempts with run, job, start, wall time, GPU count, GPU hours, and outcome |
+| `--attempts` | `` | `CLI only` | also list each group's attempts with run, job, start, wall time, CPU/GPU counts, resource-hours, and outcome |
 | `--json` | `` | `ROTARI_USAGE_JSON` | print machine-readable JSON |
 
 ### `rotari wait`
@@ -661,6 +663,7 @@ Usage: `rotari add <command ...>`
 | `--stage` | `NAME` | `ROTARI_ADD_STAGE` | stage that contains the job |
 | `--tag` | `KEY=VALUE (repeatable)` | `CLI only` | a KEY=VALUE tag on the job, shown by show and selected by --filter-tag; KEY is up to 64 letters, digits, '_', '-', or '.'; not part of the job's definition, so --filter-changed ignores it; may be repeated |
 | `--assume-gpus` | `N` | `CLI only` | fallback GPU count if the wrapper cannot detect one, 0 to 100000; does not reserve GPUs; detected counts take precedence; the job sees the resolved count as ROTARI_GPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
+| `--assume-cpus` | `N` | `CLI only` | fallback CPU core count if the wrapper cannot detect one, 1 to 100000; does not reserve CPUs; detected counts take precedence; the job sees the resolved count as ROTARI_CPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
 | `--depends-on` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON` | name of a prerequisite job or stage; may be repeated |
 | `--depends-on-finished` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_FINISHED` | name of a prerequisite job or stage that must finish, whatever its result; may be repeated |
 | `--depends-on-task` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |

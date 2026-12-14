@@ -46,6 +46,9 @@ type Mutation struct {
 	// GPUs replaces the GPU count when set; ClearGPUs removes it.
 	GPUs      *int
 	ClearGPUs bool
+	// CPUs replaces the CPU count when set; ClearCPUs removes it.
+	CPUs      *int
+	ClearCPUs bool
 	// Timeout replaces Timeout when non-empty.
 	Timeout      string
 	ClearTimeout bool
@@ -112,6 +115,12 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	}
 	if mutation.GPUs != nil && mutation.ClearGPUs {
 		return "", errors.New("a GPU count and clearing the GPU count cannot be combined")
+	}
+	if err := model.ValidateCPUs(mutation.CPUs); err != nil {
+		return "", err
+	}
+	if mutation.CPUs != nil && mutation.ClearCPUs {
+		return "", errors.New("a CPU count and clearing the CPU count cannot be combined")
 	}
 	paths, err := state.ResolveProjectPaths(baseDir, projectName)
 	if err != nil {
@@ -306,6 +315,9 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	}
 	if mutation.GPUs != nil || mutation.ClearGPUs {
 		changed.GPUs = model.CloneGPUs(mutation.GPUs)
+	}
+	if mutation.CPUs != nil || mutation.ClearCPUs {
+		changed.CPUs = model.CloneCPUs(mutation.CPUs)
 	}
 	if mutation.Timeout != "" || mutation.ClearTimeout {
 		changed.Timeout = mutation.Timeout

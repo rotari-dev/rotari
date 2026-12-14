@@ -180,16 +180,25 @@ URL's query parameters, the API's: two grouping keys (the window's tag keys,
 then `project`, `script`, `stage`, and `job name`), a window of 7, 30, or 90
 days or a custom `--since` duration, one registered basedir or all, a
 project, and successful attempts only. Without a grouping in the URL it
-groups by the first tag key in the window, or by project when there is none,
-and writes that choice to the URL. Each group is a bar of GPU hours by outcome
-(succeeded, failed, other), followed by the wall hours of attempts without a
-GPU count, hatched, all on one scale; a table repeats the CLI's columns and
-total, and a group expands to its attempts (`attempts=true`), each linked to
-its run page with the job selected. The page says when the report was
-computed, shows "Computing usage…" while it waits, offers Refresh
+groups by the first tag key in
+the window, or by project when there is none, and writes that choice to the
+URL. Each group's bar splits its selected measure by outcome (succeeded,
+failed, other). Unknown CPU/GPU counts and their wall time are shown beside
+the chart but are not plotted as resource-hours. A table repeats the CLI's
+columns and total, and a group expands to its attempts (`attempts=true`), each
+linked to its run page with the job selected. The page says when the report
+was computed, shows "Computing usage…" while it waits, offers Refresh
 (`refresh=true`), names a registered basedir that no longer exists, and shows
 the `rotari usage` command for the same table. Covered by `TestUsagePage` in
 [usage_page_test.go](../internal/webui/usage_page_test.go).
+
+**WEB-79** The Usage page's `metric` URL parameter selects wall time (the
+default), CPU core-hours, or GPU hours; it is not sent to `/api/usage`.
+Unknown CPU/GPU counts and their wall time are shown beside the chart but are
+never plotted as resource-hours. Covered by `TestUsagePage` in
+[usage_page_test.go](../internal/webui/usage_page_test.go) and by the
+page-serving check in `TestUsageAPIRejectsInvalidRequestsAndServesThePage`
+in [conformance/05-web/usage_test.go](../conformance/05-web/usage_test.go).
 
 **WEB-78** `GET /api/queue-estimates?project_name=P` (optional `refresh`)
 estimates, for the mount's basedir, each job in P's queue as `rotari run

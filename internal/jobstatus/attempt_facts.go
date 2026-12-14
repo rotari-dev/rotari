@@ -19,6 +19,8 @@ type AttemptFacts struct {
 	// unknown, and GPUsSource where the count came from (executor.GPUsFrom*).
 	GPUs        *int
 	GPUsSource  string
+	CPUs        *int
+	CPUsSource  string
 	SubmittedAt string
 	StartedAt   string
 	FinishedAt  string
@@ -53,6 +55,7 @@ func ListAttempts(store state.Store, runDir string, job model.JobSpec) []Attempt
 		if outcome.HasWrapper {
 			fact.Hosts = outcome.Wrapper.Hosts
 			fact.GPUs, fact.GPUsSource = outcome.Wrapper.GPUs, outcome.Wrapper.GPUsSource
+			fact.CPUs, fact.CPUsSource = outcome.Wrapper.CPUs, outcome.Wrapper.CPUsSource
 			fact.StartedAt = outcome.Wrapper.StartedAt
 			if fact.FinishedAt == "" && outcome.Finished() {
 				fact.FinishedAt = outcome.Wrapper.FinishedAt

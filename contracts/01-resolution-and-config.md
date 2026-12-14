@@ -265,6 +265,28 @@ Implementation: [wrapper.go](../internal/executor/wrapper.go),
 [unit](../internal/executor/gpus_test.go) and
 [built-binary conformance](../conformance/01-resolution/attempt_gpus_test.go).
 
+**RES-37** Each attempt's `status.json` records a verified CPU allocation as
+`cpus` with `cpus_source`, or neither when unknown. The wrapper totals
+`SLURM_JOB_CPUS_PER_NODE` (including compressed multi-node values) as
+`slurm`, then `LSB_DJOB_NUMPROC` as `lsf`; these take precedence over the
+optional `add --assume-cpus N` fallback (1 to 100000, source `assumed`).
+Other scheduler, local, and SSH values are not guessed. The fallback is
+replaced by `change --assume-cpus`, removed by
+`change --clear-assume-cpus`, and kept by `copy`, `export`, and `import`,
+including individual matrix members (`matrix_cpus`). It is not part of
+`model.Fingerprint` and does not reserve CPUs. `run.PrepareJobEnvironments`
+sets `ROTARI_CPU_COUNT` to the resolved count (empty when unknown) and
+`ROTARI_ASSUMED_CPU_COUNT` to the fallback, over user and inherited values;
+the wrapper removes the fallback variable before starting the command.
+`show JOB`, `show --json`, `/api/run`, and each attempt's facts expose the
+fallback or recorded count and its source.
+Implementation: [wrapper.go](../internal/executor/wrapper.go),
+[cpus.go](../internal/model/cpus.go),
+[environment.go](../internal/run/environment.go),
+[attempt_facts.go](../internal/jobstatus/attempt_facts.go); tests:
+[unit](../internal/executor/cpus_test.go) and
+[built-binary conformance](../conformance/01-resolution/attempt_cpus_test.go).
+
 **RES-28** A basedir that does not exist is told apart from one that exists
 without projects, once, by `state.ProjectNames`; each reader decides what a
 missing basedir means for it:

@@ -1163,6 +1163,18 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "replace the fallback CPU count (see add "
+                    "--assume-cpus)",
+                    "name": "assume-cpus",
+                    "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "remove the fallback CPU count",
+                    "name": "clear-assume-cpus",
+                },
+                {
+                    "command_line_only": True,
                     "description": "replace the job timeout, such as 90m or 2h",
                     "name": "timeout",
                     "value_name": "DURATION",
@@ -2389,8 +2401,9 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[PROJECT]",
         },
         {
-            "description": "summarize wall time and recorded GPU use across job "
-            "attempts, with optional duration estimates by script",
+            "description": "summarize wall time and allocated CPU/GPU "
+            "resource-hours across job attempts, with optional "
+            "duration estimates by script",
             "flags": [
                 {
                     "command_line_only": True,
@@ -2448,8 +2461,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "also list each group's attempts with run, "
-                    "job, start, wall time, GPU count, GPU hours, "
-                    "and outcome",
+                    "job, start, wall time, CPU/GPU counts, "
+                    "resource-hours, and outcome",
                     "name": "attempts",
                 },
                 {
@@ -2678,6 +2691,17 @@ CLI_SCHEMA: dict[str, Any] = {
                     "ROTARI_GPU_COUNT; not part of the job's "
                     "definition, so --filter-changed ignores it",
                     "name": "assume-gpus",
+                    "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "fallback CPU core count if the wrapper "
+                    "cannot detect one, 1 to 100000; does not "
+                    "reserve CPUs; detected counts take "
+                    "precedence; the job sees the resolved count "
+                    "as ROTARI_CPU_COUNT; not part of the job's "
+                    "definition, so --filter-changed ignores it",
+                    "name": "assume-cpus",
                     "value_name": "N",
                 },
                 {
@@ -5026,6 +5050,23 @@ CLI_SCHEMA: dict[str, Any] = {
             "job command starts.",
             "job": True,
             "name": "ROTARI_ASSUMED_GPU_COUNT",
+        },
+        {
+            "array": True,
+            "cli_default": False,
+            "description": "The CPU count detected by the wrapper or supplied "
+            "by --assume-cpus; empty when unknown.",
+            "job": True,
+            "name": "ROTARI_CPU_COUNT",
+        },
+        {
+            "array": True,
+            "cli_default": False,
+            "description": "Wrapper-only CPU count fallback supplied by "
+            "--assume-cpus; the wrapper removes it before the "
+            "job command starts.",
+            "job": True,
+            "name": "ROTARI_ASSUMED_CPU_COUNT",
         },
         {
             "array": True,

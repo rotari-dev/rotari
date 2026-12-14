@@ -50,6 +50,8 @@ func cmdChange(args []string) int {
 	cliValue(fs, &clearTags, "clear-tag")
 	gpus := cliInt(fs, "assume-gpus", 0)
 	clearGPUs := cliBool(fs, "clear-assume-gpus", false)
+	cpus := cliInt(fs, "assume-cpus", 0)
+	clearCPUs := cliBool(fs, "clear-assume-cpus", false)
 	timeout := cliString(fs, "timeout", "")
 	clearTimeout := cliBool(fs, "clear-timeout", false)
 	retry := cliInt(fs, "retry", 0)
@@ -88,7 +90,7 @@ func cmdChange(args []string) int {
 	if selector.Kinds() != 1 ||
 		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && !*clearExecutorOptions && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && !*clearEnvironment &&
 			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished &&
-			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
+			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
 			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && len(retryOn) == 0 && len(noRetryOn) == 0 && !*clearRetryOn && !cliOptionSet(fs, "array-concurrency") && !*clearArrayConcurrency && *status == "" && !*clearStatus) ||
 		(*executor != "" && !executorRegistry.Known(*executor)) {
 		printError("usage: " + cliUsage("change"))
@@ -122,6 +124,18 @@ func cmdChange(args []string) int {
 			return 1
 		}
 		jobGPUs = gpus
+	}
+	var jobCPUs *int
+	if cliOptionSet(fs, "assume-cpus") {
+		if err := model.ValidateCPUs(cpus); err != nil {
+			printErrorf("invalid --assume-cpus: %v", err)
+			return 1
+		}
+		if *clearCPUs {
+			printError("--assume-cpus and --clear-assume-cpus cannot be combined")
+			return 1
+		}
+		jobCPUs = cpus
 	}
 	if cliOptionSet(fs, "array-concurrency") && *arrayConcurrency < 1 {
 		printError("invalid --array-concurrency: must be 1 or more")
@@ -173,6 +187,7 @@ func cmdChange(args []string) int {
 		Artifacts: artifacts, ClearArtifacts: *clearArtifacts,
 		Tags: tags, ClearTags: clearTags,
 		GPUs: jobGPUs, ClearGPUs: *clearGPUs,
+		CPUs: jobCPUs, ClearCPUs: *clearCPUs,
 		Timeout: *timeout, ClearTimeout: *clearTimeout, Retry: optionalRetry(fs, *retry), ClearRetry: *clearRetry,
 		RetryDelay: *retryDelay, RetryBackoff: retryBackoff, RetryMaxDelay: *retryMaxDelay,
 		RetryOn: retryOn, NoRetryOn: noRetryOn, ClearRetryOn: *clearRetryOn,

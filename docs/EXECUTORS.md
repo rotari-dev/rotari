@@ -313,7 +313,7 @@ remote host does not need to share it. While `ssh` runs, `rotari show` and the
 Web UI list the job as `running (recorded)` on its destination; this includes
 the time `ssh` spends connecting.
 
-The script that runs an SSH job does not detect the job's
-[GPU count](RUNNING.md#gpu-counts), even when the job sets
-`CUDA_VISIBLE_DEVICES`; give the job `add --assume-gpus N` for its attempts
-to record a fallback count.
+The script that runs an SSH job cannot detect the remote job's
+[GPU count](RUNNING.md#gpu-counts) or [CPU allocation](RUNNING.md#cpu-allocation-and-core-hours),
+even when it sets `CUDA_VISIBLE_DEVICES`; give the job `add --assume-gpus N`
+or `add --assume-cpus N` for its attempts to record fallback counts.

@@ -24,6 +24,7 @@ func EquivalentCommand(left, right model.QueuedCommand) bool {
 		left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
 		reflect.DeepEqual(left.Environment, right.Environment) &&
 		left.Name == right.Name && left.Stage == right.Stage && maps.Equal(left.Tags, right.Tags) && model.EqualGPUs(left.GPUs, right.GPUs) &&
+		model.EqualCPUs(left.CPUs, right.CPUs) &&
 		reflect.DeepEqual(left.DependsOn, right.DependsOn) &&
 		sameNames(left.DependsOnFinished, right.DependsOnFinished) &&
 		sameNames(left.DependsOnTask, right.DependsOnTask) && sameNames(left.DependsOnTaskFinished, right.DependsOnTaskFinished) && left.Timeout == right.Timeout && reflect.DeepEqual(left.Retry, right.Retry) &&
@@ -89,6 +90,10 @@ func fromQueue(queue model.Queue, results map[string]model.JobResult) (Manifest,
 		if job.MatrixGPUs != nil {
 			job.GPUs = nil
 		}
+		job.MatrixCPUs = matrixCPUs(queue.Commands, groupID)
+		if job.MatrixCPUs != nil {
+			job.CPUs = nil
+		}
 		for _, member := range queue.Commands {
 			if member.Matrix == nil || member.Matrix.GroupID != groupID {
 				continue
@@ -138,6 +143,32 @@ func matrixGPUs(commands []model.QueuedCommand, groupID string) map[string]int {
 	return counts
 }
 
+func matrixCPUs(commands []model.QueuedCommand, groupID string) map[string]int {
+	var first *model.QueuedCommand
+	differ := false
+	for index := range commands {
+		member := &commands[index]
+		if member.Matrix == nil || member.Matrix.GroupID != groupID {
+			continue
+		}
+		if first == nil {
+			first = member
+		} else if !model.EqualCPUs(first.CPUs, member.CPUs) {
+			differ = true
+		}
+	}
+	if !differ {
+		return nil
+	}
+	counts := make(map[string]int)
+	for _, member := range commands {
+		if member.Matrix != nil && member.Matrix.GroupID == groupID && member.CPUs != nil {
+			counts[matrixTagKey(member.Matrix.Values)] = *member.CPUs
+		}
+	}
+	return counts
+}
+
 func matrixExclusionsToManifest(exclusions []model.MatrixExclusion) []map[string]string {
 	if len(exclusions) == 0 {
 		return nil
@@ -160,7 +191,7 @@ func exportJob(command model.QueuedCommand, matrixBase bool) Job {
 		environment = command.Matrix.BaseEnvironment
 	}
 	return Job{
-		Name: name, Command: append([]string(nil), command.Command...), Stage: command.Stage, Tags: model.CloneTags(command.Tags), GPUs: model.CloneGPUs(command.GPUs),
+		Name: name, Command: append([]string(nil), command.Command...), Stage: command.Stage, Tags: model.CloneTags(command.Tags), GPUs: model.CloneGPUs(command.GPUs), CPUs: model.CloneCPUs(command.CPUs),
 		DependsOn: append([]string(nil), command.DependsOn...), DependsOnFinished: append([]string(nil), command.DependsOnFinished...),
 		DependsOnTask: append([]string(nil), command.DependsOnTask...), DependsOnTaskFinished: append([]string(nil), command.DependsOnTaskFinished...),
 		Timeout: command.Timeout, Retry: cloneRetry(command.Retry),

@@ -37,6 +37,11 @@ summary = run.wait()
 details = job.show(run=run)
 ```
 
+`add(**options)` accepts the CLI schema's flags as snake_case keyword
+arguments. For example, `rotari.add(["python", "train.py"], assume_cpus=8)`
+sets an accounting fallback; it does not reserve CPUs. See
+[CPU allocation and core-hours](RUNNING.md#cpu-allocation-and-core-hours).
+
 ## Project operations
 
 `Rotari(project=...)` is a handle for a project. You can also set `basedir`,

@@ -96,6 +96,8 @@ func (ssh SSH) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 	remoteEnvironment := MergeEnvironment(jobEnvironment(job), []string{
 		GPUsVariable + "=" + model.FormatGPUs(job.GPUs),
 		AssumedGPUsVariable + "=",
+		CPUsVariable + "=" + model.FormatCPUs(job.CPUs),
+		AssumedCPUsVariable + "=",
 	})
 	cmd.Stdin = strings.NewReader(sshWrapperScript(job.Command, remoteEnvironment, job.WorkingDirectory, remoteToken, job.Timeout, job))
 	cmd.Stdout = stdout
@@ -117,6 +119,9 @@ func (ssh SSH) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 		running := WrapperStatus{Phase: "running", Hosts: []string{host}, StartedAt: metadata.SubmittedAt}
 		if job.GPUs != nil {
 			running.GPUs, running.GPUsSource = model.CloneGPUs(job.GPUs), GPUsFromAssumption
+		}
+		if job.CPUs != nil {
+			running.CPUs, running.CPUsSource = model.CloneCPUs(job.CPUs), CPUsFromAssumption
 		}
 		err = state.WriteJSON(filepath.Join(jobDir, "status.json"), running)
 	}
@@ -169,6 +174,7 @@ func (ssh SSH) Wait(runDir string, handle JobHandle) model.JobResult {
 	if running, ok := LoadWrapperStatus(ssh.Store, filepath.Join(jobDir, "status.json")); ok {
 		status.StartedAt = running.StartedAt
 		status.GPUs, status.GPUsSource = running.GPUs, running.GPUsSource
+		status.CPUs, status.CPUsSource = running.CPUs, running.CPUsSource
 	}
 	if err != nil {
 		status.Error = err.Error()

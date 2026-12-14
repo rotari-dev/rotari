@@ -130,6 +130,8 @@ func printUsageTable(report usage.Report) {
 		tableColumn{header: "ATTEMPTS"},
 		tableColumn{header: "FAILED"},
 		tableColumn{header: "WALL"},
+		tableColumn{header: "CPU CORE-HOURS"},
+		tableColumn{header: "CPU UNKNOWN"},
 		tableColumn{header: "GPU HOURS"},
 		tableColumn{header: "GPU UNKNOWN"},
 	)
@@ -146,7 +148,7 @@ func printUsageTable(report usage.Report) {
 		for _, key := range report.By {
 			row = append(row, group.By[key])
 		}
-		row = append(row, fmt.Sprint(group.Jobs), fmt.Sprint(group.Attempts), fmt.Sprint(group.Failed), formatUsageWall(group.WallSeconds, group.Running), formatUsageGPUHours(group.GPUHours), formatUnknownJobs(group.GPUUnknownJobs))
+		row = append(row, fmt.Sprint(group.Jobs), fmt.Sprint(group.Attempts), fmt.Sprint(group.Failed), formatUsageWall(group.WallSeconds, group.Running), formatUsageGPUHours(group.CPUHours), formatUnknownJobs(group.CPUUnknownJobs), formatUsageGPUHours(group.GPUHours), formatUnknownJobs(group.GPUUnknownJobs))
 		if report.Estimate {
 			row = append(row, formatDurationEstimate(group.Estimate)...)
 		}
@@ -154,7 +156,7 @@ func printUsageTable(report usage.Report) {
 	}
 	total := make([]string, len(report.By))
 	total[0] = "total"
-	total = append(total, fmt.Sprint(report.Total.Jobs), fmt.Sprint(report.Total.Attempts), fmt.Sprint(report.Total.Failed), formatUsageWall(report.Total.WallSeconds, report.Total.Running), formatUsageGPUHours(report.Total.GPUHours), formatUnknownJobs(report.Total.GPUUnknownJobs))
+	total = append(total, fmt.Sprint(report.Total.Jobs), fmt.Sprint(report.Total.Attempts), fmt.Sprint(report.Total.Failed), formatUsageWall(report.Total.WallSeconds, report.Total.Running), formatUsageGPUHours(report.Total.CPUHours), formatUnknownJobs(report.Total.CPUUnknownJobs), formatUsageGPUHours(report.Total.GPUHours), formatUnknownJobs(report.Total.GPUUnknownJobs))
 	if report.Estimate {
 		total = append(total, "-", "-", "-", "-")
 	}
@@ -182,6 +184,8 @@ func printUsageAttempts(report usage.Report) {
 		tableColumn{header: "ATTEMPT"},
 		tableColumn{header: "STARTED"},
 		tableColumn{header: "WALL"},
+		tableColumn{header: "CPUS"},
+		tableColumn{header: "CPU CORE-HOURS"},
 		tableColumn{header: "GPUS"},
 		tableColumn{header: "GPU HOURS"},
 		tableColumn{header: "OUTCOME"},
@@ -198,6 +202,7 @@ func printUsageAttempts(report usage.Report) {
 			}
 			row = append(row, attempt.Project, attempt.RunID, job, attempt.AttemptID,
 				model.FormatDisplayTimestamp(attempt.StartedAt), formatUsageWall(attempt.WallSeconds, attempt.Outcome == usage.OutcomeRunning),
+				cpusCell(attempt.CPUs, attempt.CPUsSource), formatUsageGPUHours(attempt.CPUHours),
 				gpusCell(attempt.GPUs, attempt.GPUsSource), formatUsageGPUHours(attempt.GPUHours), attempt.Outcome)
 			table.rows = append(table.rows, row)
 		}
@@ -252,4 +257,14 @@ func formatUnknownJobs(count int) string {
 		return "1 job"
 	}
 	return fmt.Sprintf("%d jobs", count)
+}
+
+func cpusCell(cpus *int, source string) string {
+	if cpus == nil {
+		return "-"
+	}
+	if source == "" {
+		return fmt.Sprint(*cpus)
+	}
+	return fmt.Sprintf("%d (%s)", *cpus, source)
 }

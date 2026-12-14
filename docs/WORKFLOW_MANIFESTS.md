@@ -162,6 +162,25 @@ Here `SEED=3` has no count. A manifest cannot give one member no count while
 out `gpus` and list every member that has a count in `matrix_gpus`; the
 matrix stays intact.
 
+## CPU counts
+
+`cpus` is the [CPU accounting fallback](RUNNING.md#cpu-allocation-and-core-hours)
+for a job, from 1 to 100000. It does not reserve CPUs or affect whether a job
+counts as changed. On a matrix job it applies to each member unless
+`matrix_cpus` gives a member its own fallback, keyed like `matrix_tags`:
+
+```yaml
+matrix: ["SEED=1,2,3"]
+matrix_cpus:
+  "SEED=1": 4
+  "SEED=2": 8
+```
+
+`SEED=3` has no fallback. When matrix members have differing CPU fallbacks,
+an export leaves out `cpus` and writes each member that has a count to
+`matrix_cpus`; importing it restores those per-member settings. Detected
+scheduler counts still take precedence over the fallback.
+
 ## Import preview and exports
 
 Run `rotari import --dry-run FILE` to validate a manifest and preview `execute`,

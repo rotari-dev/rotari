@@ -367,8 +367,8 @@ func TestSSHWrapperScriptChangesWorkingDirectory(t *testing.T) {
 }
 
 // A submitted SSH job records a running phase on its target host, as the
-// local wrapper does, with its --assume-gpus fallback, which the SSH wrapper does
-// not detect, and keeps both once it finishes.
+// local wrapper does, with its explicit resource fallbacks, which the SSH
+// wrapper does not detect, and keeps both once it finishes.
 func TestSSHExecutorRecordsRunningPhaseAtSubmission(t *testing.T) {
 	requireLinuxRemote(t)
 	binDir := t.TempDir()
@@ -384,7 +384,8 @@ exec sh -s
 
 	runDir := filepath.Join(t.TempDir(), "runs", "run-1")
 	gpus := 2
-	job := model.JobSpec{ID: "job-1", AttemptID: "att-1", LogMode: model.LogModeSeparate, Command: []string{"sh", "-c", `printf '%s|%s' "$ROTARI_GPU_COUNT" "${ROTARI_ASSUMED_GPU_COUNT-}"`}, GPUs: &gpus}
+	cpus := 4
+	job := model.JobSpec{ID: "job-1", AttemptID: "att-1", LogMode: model.LogModeSeparate, Command: []string{"sh", "-c", `printf '%s|%s|%s|%s' "$ROTARI_GPU_COUNT" "${ROTARI_ASSUMED_GPU_COUNT-}" "$ROTARI_CPU_COUNT" "${ROTARI_ASSUMED_CPU_COUNT-}"`}, GPUs: &gpus, CPUs: &cpus}
 	ssh := SSH{Store: testStore()}
 	handle, err := ssh.Submit(runDir, job, []string{"builder@example.test"})
 	if err != nil {
@@ -393,8 +394,9 @@ exec sh -s
 	statusPath := filepath.Join(runDir, "job-1", "attempts", "att-1", "status.json")
 	running, ok := LoadWrapperStatus(testStore(), statusPath)
 	if !ok || running.Phase != "running" || running.StartedAt == "" || len(running.Hosts) != 1 || running.Hosts[0] != "builder@example.test" ||
-		running.GPUs == nil || *running.GPUs != 2 || running.GPUsSource != GPUsFromAssumption {
-		t.Errorf("status after submission = %#v, %v, want running on builder@example.test with a start time and 2 assumed GPUs", running, ok)
+		running.GPUs == nil || *running.GPUs != 2 || running.GPUsSource != GPUsFromAssumption ||
+		running.CPUs == nil || *running.CPUs != 4 || running.CPUsSource != CPUsFromAssumption {
+		t.Errorf("status after submission = %#v, %v, want running on builder@example.test with a start time and assumed resource counts", running, ok)
 	}
 	if err := os.WriteFile(release, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -404,12 +406,13 @@ exec sh -s
 	}
 	finished, ok := LoadWrapperStatus(testStore(), statusPath)
 	if !ok || finished.Phase != "finished" || finished.StartedAt != running.StartedAt || finished.FinishedAt == "" ||
-		finished.GPUs == nil || *finished.GPUs != 2 || finished.GPUsSource != GPUsFromAssumption {
-		t.Fatalf("status after Wait = %#v, want finished with start time %q and 2 assumed GPUs", finished, running.StartedAt)
+		finished.GPUs == nil || *finished.GPUs != 2 || finished.GPUsSource != GPUsFromAssumption ||
+		finished.CPUs == nil || *finished.CPUs != 4 || finished.CPUsSource != CPUsFromAssumption {
+		t.Fatalf("status after Wait = %#v, want finished with start time %q and assumed resource counts", finished, running.StartedAt)
 	}
 	output, err := os.ReadFile(filepath.Join(runDir, "job-1", "attempts", "att-1", state.StdoutFileName))
-	if err != nil || string(output) != "2|" {
-		t.Fatalf("remote job environment output = %q, %v; want resolved count and no assumption variable", output, err)
+	if err != nil || string(output) != "2||4|" {
+		t.Fatalf("remote job environment output = %q, %v; want resolved counts and no assumption variables", output, err)
 	}
 }
 

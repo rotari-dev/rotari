@@ -103,6 +103,7 @@ type Job struct {
 	Tags map[string]string `json:"tags,omitempty"`
 	// GPUs is the job's assumed fallback count.
 	GPUs *int `json:"gpus,omitempty"`
+	CPUs *int `json:"cpus,omitempty"`
 	// Label is the label of the attempt the job shows (the one that
 	// produced a carried result), and LabelError why its file cannot be
 	// read.
@@ -160,6 +161,8 @@ type Attempt struct {
 	// came from (jobstatus.AttemptFacts).
 	GPUs           *int   `json:"gpus,omitempty"`
 	GPUsSource     string `json:"gpus_source,omitempty"`
+	CPUs           *int   `json:"cpus,omitempty"`
+	CPUsSource     string `json:"cpus_source,omitempty"`
 	StartedAt      string `json:"started_at,omitempty"`
 	SubmittedAt    string `json:"submitted_at,omitempty"`
 	FinishedAt     string `json:"finished_at,omitempty"`

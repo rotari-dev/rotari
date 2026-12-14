@@ -728,6 +728,13 @@
           "name": "clear-assume-gpus"
         },
         {
+          "name": "assume-cpus",
+          "value_name": "N"
+        },
+        {
+          "name": "clear-assume-cpus"
+        },
+        {
           "name": "timeout",
           "value_name": "DURATION"
         },
@@ -1656,6 +1663,10 @@
         },
         {
           "name": "assume-gpus",
+          "value_name": "N"
+        },
+        {
+          "name": "assume-cpus",
           "value_name": "N"
         },
         {

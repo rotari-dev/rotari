@@ -190,15 +190,16 @@ func TestPrepareJobEnvironmentsForSSHPropagatesCallerAndHonorsJobOverrides(t *te
 
 func TestPrepareJobEnvironmentsSetsGPUAssumptionAndClearsResolvedCount(t *testing.T) {
 	gpus := 2
-	jobs := []model.JobSpec{{ID: "with-gpus", GPUs: &gpus}, {ID: "without", Environment: []string{"ROTARI_GPU_COUNT=5"}}}
+	cpus := 4
+	jobs := []model.JobSpec{{ID: "with-gpus", GPUs: &gpus, CPUs: &cpus}, {ID: "without", Environment: []string{"ROTARI_GPU_COUNT=5", "ROTARI_CPU_COUNT=5"}}}
 	PrepareJobEnvironments(jobs, EnvironmentConfig{
-		Names:     EnvironmentNames{GPUs: "ROTARI_GPU_COUNT", AssumedGPUs: "ROTARI_ASSUMED_GPU_COUNT"},
-		Inherited: map[string]string{"ROTARI_GPU_COUNT": "8", "ROTARI_ASSUMED_GPU_COUNT": "9"},
+		Names:     EnvironmentNames{GPUs: "ROTARI_GPU_COUNT", AssumedGPUs: "ROTARI_ASSUMED_GPU_COUNT", CPUs: "ROTARI_CPU_COUNT", AssumedCPUs: "ROTARI_ASSUMED_CPU_COUNT"},
+		Inherited: map[string]string{"ROTARI_GPU_COUNT": "8", "ROTARI_ASSUMED_GPU_COUNT": "9", "ROTARI_CPU_COUNT": "8", "ROTARI_ASSUMED_CPU_COUNT": "9"},
 		JobDir:    func(string, model.JobSpec) (string, error) { return "/runs/job", nil },
 	})
 	for index, wants := range [][]string{
-		{"ROTARI_GPU_COUNT=", "ROTARI_ASSUMED_GPU_COUNT=2"},
-		{"ROTARI_GPU_COUNT=", "ROTARI_ASSUMED_GPU_COUNT="},
+		{"ROTARI_GPU_COUNT=", "ROTARI_ASSUMED_GPU_COUNT=2", "ROTARI_CPU_COUNT=", "ROTARI_ASSUMED_CPU_COUNT=4"},
+		{"ROTARI_GPU_COUNT=", "ROTARI_ASSUMED_GPU_COUNT=", "ROTARI_CPU_COUNT=", "ROTARI_ASSUMED_CPU_COUNT="},
 	} {
 		for _, want := range wants {
 			name := strings.SplitN(want, "=", 2)[0]

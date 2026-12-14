@@ -404,6 +404,29 @@ a GPUS column once an attempt has recorded a count. `show --json` and
 `/api/run` give the job's fallback as `gpus` and each attempt's resolved
 `gpus` and `gpus_source`, and the Web UI's run page has a GPUs column.
 
+## CPU allocation and core-hours
+
+CPU core-hours measure allocated CPU capacity over elapsed time, not CPU
+utilization: allocated cores multiplied by wall seconds and divided by 3600.
+The wrapper records Slurm's `SLURM_JOB_CPUS_PER_NODE` total (including
+compressed multi-node forms such as `72(x2),36`) and LSF's
+`LSB_DJOB_NUMPROC`. PBS/Torque and SGE values are left unknown because the
+available per-node or slot values do not prove a portable job-wide CPU-core
+total. Local and SSH jobs are also unknown unless given an explicit fallback.
+Thread settings, visible host CPUs, affinity, and executor options are not
+used to guess an allocation.
+
+`add --assume-cpus N`, from 1 to 100000, supplies an accounting fallback only
+when the wrapper has no verified count. A detected count takes precedence.
+The option does not reserve CPUs, change scheduler requests, or affect
+`--filter-changed`; `change --assume-cpus` replaces it and
+`change --clear-assume-cpus` removes it. The job sees the resolved count as
+`ROTARI_CPU_COUNT`, empty when unknown; the attempt stores `cpus` and
+`cpus_source` in its `status.json`. `rotari usage` computes CPU core-hours
+only for recorded counts and reports unknown counts and their wall time
+separately. See [workflow manifests](WORKFLOW_MANIFESTS.md#cpu-counts) for
+`cpus` and `matrix_cpus`.
+
 ## Automatic retries
 
 `run --retry N` retries failed jobs in the same run, up to N additional

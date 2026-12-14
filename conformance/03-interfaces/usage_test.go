@@ -12,28 +12,28 @@ import (
 	"github.com/rotari-dev/rotari/conformance/support"
 )
 
-func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
+func TestUsageCountsResourceHoursByTagAndProject(t *testing.T) {
 	covers(t, "CLI-38")
 	e := support.NewEnv(t)
 	const alpha, beta, gamma = "usage-alpha", "usage-beta", "usage-other"
 	flag := filepath.Join(e.Root, "retry-flag")
 	carried := support.AddedJobID(t, e.MustRotari(
-		"add", "-p", alpha, "--job-name", "carried", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "2", "--", "true",
+		"add", "-p", alpha, "--job-name", "carried", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "2", "--assume-cpus", "2", "--", "true",
 	))
 	failed := support.AddedJobID(t, e.MustRotari(
-		"add", "-p", alpha, "--job-name", "retry", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "1",
+		"add", "-p", alpha, "--job-name", "retry", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "1", "--assume-cpus", "1",
 		"--", "sh", "-c", `test -e "$1" && sleep 30 || exit 1`, "sh", flag,
 	))
 	if carried == failed {
 		t.Fatal("added jobs have the same ID")
 	}
 	e.RotariRun("run", "-p", alpha, "--quiet")
-	e.MustRotari("add", "-p", beta, "--job-name", "known", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "1", "--", "true")
+	e.MustRotari("add", "-p", beta, "--job-name", "known", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "1", "--assume-cpus", "1", "--", "true")
 	e.MustRotari("add", "-p", beta, "--job-name", "unknown", "--tag", "idea=I-14", "--stage", "train", "--", "true")
 	e.MustRotari("run", "-p", beta, "--quiet")
 	otherBase := filepath.Join(e.Root, "other-basedir")
 	e.MustRotari("basedirs", "create", otherBase)
-	e.MustRotari("add", "--basedir", otherBase, "-p", gamma, "--job-name", "registered", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "1", "--", "true")
+	e.MustRotari("add", "--basedir", otherBase, "-p", gamma, "--job-name", "registered", "--tag", "idea=I-14", "--stage", "train", "--assume-gpus", "1", "--assume-cpus", "1", "--", "true")
 	e.MustRotari("run", "--basedir", otherBase, "-p", gamma, "--quiet")
 
 	type usageGroup struct {
@@ -41,6 +41,8 @@ func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
 		Jobs           int               `json:"jobs"`
 		Attempts       int               `json:"attempts"`
 		Failed         int               `json:"failed"`
+		CPUHours       *float64          `json:"cpu_hours"`
+		CPUUnknownJobs int               `json:"cpu_unknown_jobs"`
 		GPUHours       *float64          `json:"gpu_hours"`
 		GPUUnknownJobs int               `json:"gpu_unknown_jobs"`
 		Running        bool              `json:"running"`
@@ -61,21 +63,22 @@ func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
 		return report
 	}
 	report := read("usage", "--by", "idea", "--by", "project", "--json")
-	if report.Since != "30d" || len(report.Groups) != 3 || report.Total.Jobs != 5 || report.Total.Attempts != 5 || report.Total.Failed != 1 || report.Total.GPUHours == nil || report.Total.GPUUnknownJobs != 1 {
-		t.Fatalf("usage report = %+v, want all registered projects, 5 jobs/attempts, one failure, and one unknown-GPU job", report)
+	if report.Since != "30d" || len(report.Groups) != 3 || report.Total.Jobs != 5 || report.Total.Attempts != 5 || report.Total.Failed != 1 ||
+		report.Total.CPUHours == nil || report.Total.CPUUnknownJobs != 1 || report.Total.GPUHours == nil || report.Total.GPUUnknownJobs != 1 {
+		t.Fatalf("usage report = %+v, want all registered projects, 5 jobs/attempts, one failure, and one unknown-CPU and unknown-GPU job", report)
 	}
 	for _, group := range report.Groups {
 		switch group.By["project"] {
 		case alpha:
-			if group.Jobs != 2 || group.Attempts != 2 || group.Failed != 1 {
+			if group.Jobs != 2 || group.Attempts != 2 || group.Failed != 1 || group.CPUHours == nil || group.CPUUnknownJobs != 0 {
 				t.Errorf("alpha group = %+v, want 2 jobs/attempts and one failed attempt", group)
 			}
 		case beta:
-			if group.Jobs != 2 || group.Attempts != 2 || group.GPUUnknownJobs != 1 {
-				t.Errorf("beta group = %+v, want 2 jobs/attempts and one unknown-GPU job", group)
+			if group.Jobs != 2 || group.Attempts != 2 || group.CPUUnknownJobs != 1 || group.GPUUnknownJobs != 1 {
+				t.Errorf("beta group = %+v, want 2 jobs/attempts and one unknown-CPU and unknown-GPU job", group)
 			}
 		case gamma:
-			if group.Jobs != 1 || group.Attempts != 1 || group.Failed != 0 {
+			if group.Jobs != 1 || group.Attempts != 1 || group.Failed != 0 || group.CPUHours == nil || group.CPUUnknownJobs != 0 {
 				t.Errorf("registered-basedir group = %+v, want one successful attempt", group)
 			}
 		default:
@@ -83,7 +86,7 @@ func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
 		}
 	}
 	successes := read("usage", "--by", "project", "--success", "--json")
-	if successes.Total.Jobs != 4 || successes.Total.Attempts != 4 || successes.Total.Failed != 0 || successes.Total.GPUUnknownJobs != 1 {
+	if successes.Total.Jobs != 4 || successes.Total.Attempts != 4 || successes.Total.Failed != 0 || successes.Total.CPUUnknownJobs != 1 || successes.Total.GPUUnknownJobs != 1 {
 		t.Errorf("successful usage = %+v, want only four successful attempts", successes.Total)
 	}
 	emptyWindow := read("usage", "--by", "project", "--since", "0s", "--json")
@@ -99,6 +102,12 @@ func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
 		TagKeys []string `json:"tag_keys"`
 		Groups  []struct {
 			By                map[string]string `json:"by"`
+			CPUHours          *float64          `json:"cpu_hours"`
+			SucceededCPUHours float64           `json:"succeeded_cpu_hours"`
+			FailedCPUHours    float64           `json:"failed_cpu_hours"`
+			OtherCPUHours     float64           `json:"other_cpu_hours"`
+			CPUUnknownJobs    int               `json:"cpu_unknown_jobs"`
+			CPUUnknownWall    float64           `json:"cpu_unknown_wall_seconds"`
 			GPUHours          *float64          `json:"gpu_hours"`
 			SucceededGPUHours float64           `json:"succeeded_gpu_hours"`
 			FailedGPUHours    float64           `json:"failed_gpu_hours"`
@@ -113,6 +122,9 @@ func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
 				StartedAt   string   `json:"started_at"`
 				FinishedAt  string   `json:"finished_at"`
 				WallSeconds float64  `json:"wall_seconds"`
+				CPUs        *int     `json:"cpus"`
+				CPUsSource  string   `json:"cpus_source"`
+				CPUHours    *float64 `json:"cpu_hours"`
 				GPUs        *int     `json:"gpus"`
 				GPUHours    *float64 `json:"gpu_hours"`
 				Outcome     string   `json:"outcome"`
@@ -131,9 +143,18 @@ func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
 		for _, attempt := range group.AttemptList {
 			outcomes[attempt.JobName] = attempt.Outcome
 			if attempt.Project != group.By["project"] || attempt.BaseDir == "" || attempt.RunID == "" || attempt.JobID == "" || attempt.AttemptID == "" ||
-				attempt.StartedAt == "" || attempt.FinishedAt == "" || attempt.WallSeconds < 0 || (attempt.GPUs == nil) != (attempt.GPUHours == nil) {
-				t.Errorf("attempt = %+v, want its project, run, job, attempt, times, and GPU hours only with a GPU count", attempt)
+				attempt.StartedAt == "" || attempt.FinishedAt == "" || attempt.WallSeconds < 0 ||
+				(attempt.CPUs == nil) != (attempt.CPUHours == nil) || (attempt.CPUs == nil) != (attempt.CPUsSource == "") ||
+				(attempt.GPUs == nil) != (attempt.GPUHours == nil) {
+				t.Errorf("attempt = %+v, want its project, run, job, attempt, times, and resource hours only with a recorded count", attempt)
 			}
+			if attempt.CPUs != nil && math.Abs(*attempt.CPUHours-attempt.WallSeconds*float64(*attempt.CPUs)/3600) > 1e-9 {
+				t.Errorf("attempt CPU hours = %v, want wall seconds %v * CPUs %d / 3600", *attempt.CPUHours, attempt.WallSeconds, *attempt.CPUs)
+			}
+		}
+		cpuSplit := group.SucceededCPUHours + group.FailedCPUHours + group.OtherCPUHours
+		if group.CPUHours == nil || math.Abs(*group.CPUHours-cpuSplit) > 1e-9 {
+			t.Errorf("%s CPU hours %v != succeeded %v + failed %v + other %v", group.By["project"], group.CPUHours, group.SucceededCPUHours, group.FailedCPUHours, group.OtherCPUHours)
 		}
 		split := group.SucceededGPUHours + group.FailedGPUHours + group.OtherGPUHours
 		if group.GPUHours == nil || math.Abs(*group.GPUHours-split) > 1e-9 || group.OtherGPUHours != 0 {
@@ -146,12 +167,17 @@ func TestUsageCountsGPUTimeByTagAndProject(t *testing.T) {
 			}
 		case beta:
 			unknown := 0
+			unknownCPUWall := 0.0
 			for _, attempt := range group.AttemptList {
 				if attempt.GPUs == nil {
 					unknown++
 				}
+				if attempt.CPUs == nil {
+					unknownCPUWall += attempt.WallSeconds
+				}
 			}
-			if len(group.AttemptList) != 2 || unknown != 1 || outcomes["known"] != "success" || outcomes["unknown"] != "success" || group.FailedGPUHours != 0 {
+			if len(group.AttemptList) != 2 || unknown != 1 || group.CPUUnknownJobs != 1 || math.Abs(group.CPUUnknownWall-unknownCPUWall) > 1e-9 ||
+				outcomes["known"] != "success" || outcomes["unknown"] != "success" || group.FailedGPUHours != 0 {
 				t.Errorf("beta attempts = %+v, want two successes, one without a GPU count", group)
 			}
 		case gamma:

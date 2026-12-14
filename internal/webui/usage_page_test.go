@@ -9,7 +9,7 @@ import (
 
 // The Usage page groups by the first tag key when the URL names none and
 // writes that choice to the URL; it draws one bar and one table row per
-// group from the report, hatches wall time without a GPU count, links each
+// group from the report, keeps unknown resource counts off the hours chart, links each
 // attempt to its run, reports a missing basedir, keeps its choices in the
 // URL, and shows the CLI command. A static export has no Usage page.
 func TestUsagePage(t *testing.T) {
@@ -33,27 +33,31 @@ const [, html, currentPath, currentID, otherPath, otherID] = process.argv;
 const attempt = (basedir, project, run, job, outcome, extra = {}) => ({
   basedir, project, run_id: run, run_name: '', job_id: job, job_name: job, attempt_id: '0',
   started_at: '2026-12-14T08:00:00Z', finished_at: '2026-12-14T09:00:00Z', wall_seconds: 3600,
+  cpus: 4, cpus_source: 'detected', cpu_hours: 4,
   gpus: 2, gpus_source: 'detected', gpu_hours: 2, outcome, ...extra,
 });
 const group = (by, fields) => ({
   by, projects: 1, runs: 1, jobs: 1, attempts: 1, failed: 0, wall_seconds: 3600, gpu_hours: 2,
+  succeeded_wall_seconds: 3600, failed_wall_seconds: 0, other_wall_seconds: 0,
+  cpu_hours: 2, succeeded_cpu_hours: 2, failed_cpu_hours: 0, other_cpu_hours: 0,
+  cpu_unknown_jobs: 0, cpu_unknown_wall_seconds: 0,
   succeeded_gpu_hours: 2, failed_gpu_hours: 0, other_gpu_hours: 0, gpu_unknown_jobs: 0,
   gpu_unknown_wall_seconds: 0, running: false, ...fields,
 });
 const report = by => {
   const groups = by[0] === 'exp' ? [
-    group({ exp: 'lr', ...(by[1] ? { project: 'asr' } : {}) }, { attempts: 2, failed: 1, jobs: 2, gpu_hours: 3, failed_gpu_hours: 1, attempt_list: [
+    group({ exp: 'lr', ...(by[1] ? { project: 'asr' } : {}) }, { attempts: 2, failed: 1, jobs: 2, wall_seconds: 7200, succeeded_wall_seconds: 3600, failed_wall_seconds: 3600, cpu_hours: 3, succeeded_cpu_hours: 2, failed_cpu_hours: 1, gpu_hours: 3, failed_gpu_hours: 1, attempt_list: [
       attempt(currentPath, 'asr', 'r1', 'train', 'success'),
       attempt(otherPath, 'asr', 'r 2', 'train', 'failed', { gpus: 1, gpu_hours: 1 }),
     ] }),
-    group({ exp: 'beam', ...(by[1] ? { project: 'tts' } : {}) }, { gpu_hours: 0, succeeded_gpu_hours: 0, gpu_unknown_jobs: 1, gpu_unknown_wall_seconds: 7200, wall_seconds: 7200, attempt_list: [
-      attempt(otherPath, 'tts', 'r3', 'decode', 'success', { gpus: null, gpus_source: '', gpu_hours: null, wall_seconds: 7200 }),
+    group({ exp: 'beam', ...(by[1] ? { project: 'tts' } : {}) }, { cpu_hours: null, cpu_unknown_jobs: 1, cpu_unknown_wall_seconds: 7200, succeeded_cpu_hours: 0, gpu_hours: 0, succeeded_gpu_hours: 0, gpu_unknown_jobs: 1, gpu_unknown_wall_seconds: 7200, wall_seconds: 7200, succeeded_wall_seconds: 7200, attempt_list: [
+      attempt(otherPath, 'tts', 'r3', 'decode', 'success', { cpus: null, cpus_source: '', cpu_hours: null, gpus: null, gpus_source: '', gpu_hours: null, wall_seconds: 7200 }),
     ] }),
   ] : [group({ project: 'asr' }, { attempt_list: [] })];
   return {
     by, since: new URLSearchParams(requests.at(-1).split('?')[1]).get('since') || '30d',
     computed_at: '2026-12-14T09:30:00Z', tag_keys: ['exp'], estimate: false, groups,
-    total: group({}, { projects: 2, runs: 3, jobs: 3, attempts: 3, failed: 1, wall_seconds: 10800, gpu_hours: 3, failed_gpu_hours: 1, gpu_unknown_jobs: 1, gpu_unknown_wall_seconds: 7200 }),
+    total: group({}, { projects: 2, runs: 3, jobs: 3, attempts: 3, failed: 1, wall_seconds: 10800, succeeded_wall_seconds: 7200, failed_wall_seconds: 3600, cpu_hours: 3, succeeded_cpu_hours: 2, failed_cpu_hours: 1, cpu_unknown_jobs: 1, cpu_unknown_wall_seconds: 7200, gpu_hours: 3, failed_gpu_hours: 1, gpu_unknown_jobs: 1, gpu_unknown_wall_seconds: 7200 }),
   };
 };
 const state = { base_dir: currentPath, projects: [] };
@@ -95,23 +99,20 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(window.location.search, '?by=exp');
   assert.equal(page.querySelector('.usage-by-first').value, 'exp');
   assert.equal(page.querySelector('.usage-computed').textContent, 'Computed ' + window.formatClock('2026-12-14T09:30:00Z') + ' from 3 runs in 2 projects, attempts started within 30d.');
-  // One bar per group, scaled to the largest: lr is 2 succeeded and 1 failed
-  // GPU hours; beam is 2 hatched wall hours with no GPU count.
+  // Wall time is the default chart; both groups have two hours.
+  assert.equal(page.querySelector('.usage-chart-title').textContent, 'Wall time by exp');
   const rows = [...page.querySelectorAll('.usage-row')];
   assert.deepEqual(rows.map(row => row.querySelector('.usage-label').textContent), ['lr', 'beam']);
   const width = (row, tone) => Number(row.querySelector('.usage-segment-' + tone)?.getAttribute('width') || 0);
-  assert.deepEqual([width(rows[0], 'ok'), width(rows[0], 'bad'), width(rows[0], 'unknown')], [666.67, 333.33, 0]);
-  assert.deepEqual([width(rows[1], 'ok'), width(rows[1], 'unknown')], [0, 666.67]);
-  assert(rows[1].querySelector('.usage-segment-unknown title').textContent.includes('2.0 wall hours'));
-  assert(page.querySelector('#usage-hatch'), 'the hatch pattern is missing');
-  assert(rows[1].querySelector('.usage-value').textContent.includes('1 job GPUs unknown, 2h00m wall'));
+  assert.deepEqual([width(rows[0], 'ok'), width(rows[0], 'bad')], [500, 500]);
+  assert.deepEqual([width(rows[1], 'ok'), width(rows[1], 'unknown')], [1000, 0]);
   // The table: one row per group, then the total.
   const groups = [...page.querySelectorAll('.usage-groups tbody tr.usage-group')];
   assert.deepEqual(groups.map(row => [...row.cells].map(cell => cell.textContent)), [
-    ['lr', '2', '2', '1', '1h00m', '3.0', '0 jobs'],
-    ['beam', '1', '1', '0', '2h00m', '0.0', '1 job'],
+    ['lr', '2', '2', '1', '2h00m', '3.0', '0 jobs', '3.0', '0 jobs'],
+    ['beam', '1', '1', '0', '2h00m', '-', '1 job', '0.0', '1 job'],
   ]);
-  assert.deepEqual([...page.querySelector('.usage-total').cells].map(cell => cell.textContent), ['total', '3', '3', '1', '3h00m', '3.0', '1 job']);
+  assert.deepEqual([...page.querySelector('.usage-total').cells].map(cell => cell.textContent), ['total', '3', '3', '1', '3h00m', '3.0', '1 job', '3.0', '1 job']);
   // Expanding a group lists its attempts, linked to their runs.
   groups[0].querySelector('.usage-expand').click();
   const links = [...page.querySelectorAll('.usage-attempts .usage-attempt-link')].map(link => link.getAttribute('href'));
@@ -151,6 +152,16 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(window.location.search, '?by=exp&by=project&since=7d&basedir=' + otherID + '&project=asr&success=true');
   assert.equal(requests.at(-1), '/api/usage?by=exp&by=project&since=7d&basedir=' + otherID + '&project=asr&success=true&attempts=true');
   assert(page.querySelector('.usage-command').textContent.includes("rotari usage --by 'exp' --by 'project' --since '7d' -b '" + otherPath + "' --success --project-name 'asr'"), page.querySelector('.usage-command').textContent);
+  const metric = page.querySelector('.usage-metric');
+  metric.value = 'cpu';
+  metric.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(window.location.search, '?by=exp&by=project&since=7d&basedir=' + otherID + '&project=asr&success=true&metric=cpu');
+  assert(!new URLSearchParams(requests.at(-1).split('?')[1]).has('metric'), 'chart metric was sent to the report API');
+  assert.equal(page.querySelector('.usage-chart-title').textContent, 'CPU core-hours by exp and project');
+  assert.deepEqual([width(page.querySelectorAll('.usage-row')[0], 'ok'), width(page.querySelectorAll('.usage-row')[0], 'bad')], [666.67, 333.33]);
+  assert.equal(page.querySelectorAll('.usage-segment-unknown').length, 0, 'unknown wall time was mixed into CPU core-hours');
+  assert(page.querySelectorAll('.usage-row')[1].querySelector('.usage-value').textContent.includes('2h00m wall omitted'));
   // Refresh asks the server to read the attempts again.
   page.querySelector('.usage-refresh').click();
   await settle();

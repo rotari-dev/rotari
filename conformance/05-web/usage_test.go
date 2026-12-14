@@ -43,8 +43,8 @@ func TestUsageAPIMatchesTheCLI(t *testing.T) {
 	covers(t, "WEB-76")
 	e := support.NewEnv(t)
 	other := filepath.Join(e.Root, "other-state")
-	e.MustRotari("add", "-p", "alpha", "--job-name", "prep", "--tag", "idea=I-1", "--assume-gpus", "2", "--", "true")
-	e.MustRotari("add", "-p", "alpha", "--job-name", "broken", "--tag", "idea=I-2", "--assume-gpus", "1", "--", "false")
+	e.MustRotari("add", "-p", "alpha", "--job-name", "prep", "--tag", "idea=I-1", "--assume-gpus", "2", "--assume-cpus", "4", "--", "true")
+	e.MustRotari("add", "-p", "alpha", "--job-name", "broken", "--tag", "idea=I-2", "--assume-gpus", "1", "--assume-cpus", "2", "--", "false")
 	e.RotariRun("run", "-p", "alpha", "--quiet")
 	e.MustRotari("add", "-b", other, "-p", "beta", "--job-name", "train", "--tag", "idea=I-1", "--", "true")
 	e.MustRotari("run", "-b", other, "-p", "beta", "--quiet")
@@ -80,7 +80,7 @@ func TestUsageAPIMatchesTheCLI(t *testing.T) {
 // /usage/ is the Usage page, linked from the sidebar; a static export has no
 // Usage page.
 func TestUsageAPIRejectsInvalidRequestsAndServesThePage(t *testing.T) {
-	covers(t, "WEB-77")
+	covers(t, "WEB-77", "WEB-79")
 	e := support.NewEnv(t)
 	gone := filepath.Join(e.Root, "gone-state")
 	e.MustRotari("add", "-p", "alpha", "--", "true")
@@ -111,7 +111,8 @@ func TestUsageAPIRejectsInvalidRequestsAndServesThePage(t *testing.T) {
 		t.Errorf("POST /api/usage = %d, want 405", response.Status)
 	}
 	page := e.HTTPGet(base + "/usage/")
-	if page.Status != 200 || !strings.Contains(page.Body, `class="sidebar-link sidebar-usage-link" href="/usage/"`) || !strings.Contains(page.Body, "function renderUsagePage") {
+	if page.Status != 200 || !strings.Contains(page.Body, `class="sidebar-link sidebar-usage-link" href="/usage/"`) ||
+		!strings.Contains(page.Body, "function renderUsagePage") || !strings.Contains(page.Body, "usage-metric") {
 		t.Errorf("GET /usage/ = %d, want the page with its sidebar link", page.Status)
 	}
 	jobs := e.HTTPGet(base + "/jobs/")

@@ -21,6 +21,10 @@ type EnvironmentNames struct {
 	GPUs string
 	// AssumedGPUs is a wrapper-only fallback set by add --assume-gpus.
 	AssumedGPUs string
+	// CPUs is the resolved count exposed to the job by its wrapper.
+	CPUs string
+	// AssumedCPUs is a wrapper-only fallback set by add --assume-cpus.
+	AssumedCPUs string
 }
 
 type EnvironmentConfig struct {
@@ -95,6 +99,12 @@ func PrepareJobEnvironments(jobs []model.JobSpec, config EnvironmentConfig) {
 		}
 		if config.Names.AssumedGPUs != "" {
 			environment = append(environment, config.Names.AssumedGPUs+"="+model.FormatGPUs(job.GPUs))
+		}
+		if config.Names.CPUs != "" {
+			environment = append(environment, config.Names.CPUs+"=")
+		}
+		if config.Names.AssumedCPUs != "" {
+			environment = append(environment, config.Names.AssumedCPUs+"="+model.FormatCPUs(job.CPUs))
 		}
 		for name, value := range config.Inherited {
 			if _, exists := EnvironmentEntry(environment, name); !exists {

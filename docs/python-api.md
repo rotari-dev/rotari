@@ -46,6 +46,7 @@ Add a command to a queue.
 | `stage` | `str` | stage that contains the job |
 | `tag` | `Sequence[str]` | a KEY=VALUE tag on the job, shown by show and selected by --filter-tag; KEY is up to 64 letters, digits, '_', '-', or '.'; not part of the job's definition, so --filter-changed ignores it; may be repeated |
 | `assume_gpus` | `str` | fallback GPU count if the wrapper cannot detect one, 0 to 100000; does not reserve GPUs; detected counts take precedence; the job sees the resolved count as ROTARI_GPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
+| `assume_cpus` | `str` | fallback CPU core count if the wrapper cannot detect one, 1 to 100000; does not reserve CPUs; detected counts take precedence; the job sees the resolved count as ROTARI_CPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
 | `depends_on` | `Sequence[str]` | name of a prerequisite job or stage; may be repeated |
 | `depends_on_finished` | `Sequence[str]` | name of a prerequisite job or stage that must finish, whatever its result; may be repeated |
 | `depends_on_task` | `Sequence[str]` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |

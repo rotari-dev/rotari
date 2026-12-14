@@ -55,9 +55,8 @@ type Scope struct {
 	Projects []string
 }
 
-// Group sums the attempts that share By's values. GPU hours count only
-// attempts with a recorded GPU count; GPUHours is nil when none has one.
-// The succeeded, failed, and other GPU hours split those hours by outcome.
+// Group sums the attempts that share By's values. Resource hours count only
+// attempts with a recorded count; their pointers are nil when none has one.
 type Group struct {
 	By                    map[string]string `json:"by,omitempty"`
 	Projects              int               `json:"projects"`
@@ -66,6 +65,15 @@ type Group struct {
 	Attempts              int               `json:"attempts"`
 	Failed                int               `json:"failed"`
 	WallSeconds           float64           `json:"wall_seconds"`
+	SucceededWallSeconds  float64           `json:"succeeded_wall_seconds"`
+	FailedWallSeconds     float64           `json:"failed_wall_seconds"`
+	OtherWallSeconds      float64           `json:"other_wall_seconds"`
+	CPUHours              *float64          `json:"cpu_hours"`
+	SucceededCPUHours     float64           `json:"succeeded_cpu_hours"`
+	FailedCPUHours        float64           `json:"failed_cpu_hours"`
+	OtherCPUHours         float64           `json:"other_cpu_hours"`
+	CPUUnknownJobs        int               `json:"cpu_unknown_jobs"`
+	CPUUnknownWallSeconds float64           `json:"cpu_unknown_wall_seconds"`
 	GPUHours              *float64          `json:"gpu_hours"`
 	SucceededGPUHours     float64           `json:"succeeded_gpu_hours"`
 	FailedGPUHours        float64           `json:"failed_gpu_hours"`
@@ -90,6 +98,9 @@ type Attempt struct {
 	StartedAt   string   `json:"started_at"`
 	FinishedAt  string   `json:"finished_at,omitempty"`
 	WallSeconds float64  `json:"wall_seconds"`
+	CPUs        *int     `json:"cpus"`
+	CPUsSource  string   `json:"cpus_source,omitempty"`
+	CPUHours    *float64 `json:"cpu_hours"`
 	GPUs        *int     `json:"gpus"`
 	GPUsSource  string   `json:"gpus_source,omitempty"`
 	GPUHours    *float64 `json:"gpu_hours"`
@@ -134,19 +145,24 @@ type scannedAttempt struct {
 }
 
 type aggregate struct {
-	values         map[string]string
-	projects       map[[2]string]bool
-	runs           map[[3]string]bool
-	jobs           map[jobIdentity]*jobAggregate
-	attempts       int
-	failed         int
-	wall           time.Duration
-	gpuSeconds     float64
-	outcomeSeconds [3]float64
-	hasGPUCount    bool
-	unknownGPUWall time.Duration
-	running        bool
-	list           []scannedAttempt
+	values            map[string]string
+	projects          map[[2]string]bool
+	runs              map[[3]string]bool
+	jobs              map[jobIdentity]*jobAggregate
+	attempts          int
+	failed            int
+	wall              time.Duration
+	wallOutcome       [3]time.Duration
+	cpuSeconds        float64
+	cpuOutcomeSeconds [3]float64
+	hasCPUCount       bool
+	unknownCPUWall    time.Duration
+	gpuSeconds        float64
+	outcomeSeconds    [3]float64
+	hasGPUCount       bool
+	unknownGPUWall    time.Duration
+	running           bool
+	list              []scannedAttempt
 }
 
 type jobIdentity struct {
@@ -154,6 +170,7 @@ type jobIdentity struct {
 }
 
 type jobAggregate struct {
+	hasUnknownCPU bool
 	hasUnknownGPU bool
 }
 
@@ -162,6 +179,8 @@ type attemptRecord struct {
 	finishedText string
 	started      time.Time
 	elapsed      time.Duration
+	cpus         *int
+	cpusSource   string
 	gpus         *int
 	gpusSource   string
 	outcome      string
@@ -306,8 +325,13 @@ func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, erro
 				BaseDir: run.baseDir, Project: run.project, RunID: run.id, RunName: head.RunName,
 				JobID: job.ID, JobName: name, AttemptID: attemptID,
 				StartedAt: record.startedText, FinishedAt: record.finishedText,
-				WallSeconds: record.elapsed.Seconds(), GPUs: model.CloneGPUs(record.gpus), GPUsSource: record.gpusSource,
+				WallSeconds: record.elapsed.Seconds(), CPUs: model.CloneCPUs(record.cpus), CPUsSource: record.cpusSource,
+				GPUs: model.CloneGPUs(record.gpus), GPUsSource: record.gpusSource,
 				Outcome: record.outcome,
+			}
+			if record.cpus != nil {
+				hours := record.elapsed.Seconds() * float64(*record.cpus) / 3600
+				attempt.CPUHours = &hours
 			}
 			if record.gpus != nil {
 				hours := record.elapsed.Seconds() * float64(*record.gpus) / 3600
@@ -505,7 +529,12 @@ func readAttempt(store state.Store, attemptDir string, job model.JobSpec, now, c
 	if err != nil {
 		return attemptRecord{}, false, err
 	}
-	record := attemptRecord{startedText: startText, started: started, gpus: attempt.Wrapper.GPUs, gpusSource: attempt.Wrapper.GPUsSource, outcome: OutcomeRunning}
+	record := attemptRecord{
+		startedText: startText, started: started,
+		cpus: attempt.Wrapper.CPUs, cpusSource: attempt.Wrapper.CPUsSource,
+		gpus: attempt.Wrapper.GPUs, gpusSource: attempt.Wrapper.GPUsSource,
+		outcome: OutcomeRunning,
+	}
 	end := now
 	if attempt.Finished() {
 		finishedText = strings.TrimSpace(finishedText)
@@ -582,6 +611,14 @@ func (group *aggregate) add(attempt scannedAttempt, list bool) {
 	group.runs[[3]string{attempt.BaseDir, attempt.Project, attempt.RunID}] = true
 	group.attempts++
 	group.wall += attempt.elapsed
+	switch attempt.Outcome {
+	case OutcomeSuccess:
+		group.wallOutcome[0] += attempt.elapsed
+	case OutcomeFailed:
+		group.wallOutcome[1] += attempt.elapsed
+	default:
+		group.wallOutcome[2] += attempt.elapsed
+	}
 	group.running = group.running || attempt.Outcome == OutcomeRunning
 	if attempt.Outcome == OutcomeFailed {
 		group.failed++
@@ -602,6 +639,22 @@ func (group *aggregate) add(attempt scannedAttempt, list bool) {
 			group.outcomeSeconds[2] += seconds
 		}
 	}
+	if attempt.CPUs == nil {
+		job.hasUnknownCPU = true
+		group.unknownCPUWall += attempt.elapsed
+	} else {
+		seconds := attempt.elapsed.Seconds() * float64(*attempt.CPUs)
+		group.hasCPUCount = true
+		group.cpuSeconds += seconds
+		switch attempt.Outcome {
+		case OutcomeSuccess:
+			group.cpuOutcomeSeconds[0] += seconds
+		case OutcomeFailed:
+			group.cpuOutcomeSeconds[1] += seconds
+		default:
+			group.cpuOutcomeSeconds[2] += seconds
+		}
+	}
 	if list {
 		group.list = append(group.list, attempt)
 	}
@@ -609,17 +662,30 @@ func (group *aggregate) add(attempt scannedAttempt, list bool) {
 
 func (group *aggregate) result() Group {
 	unknown := 0
+	cpuUnknown := 0
 	for _, job := range group.jobs {
 		if job.hasUnknownGPU {
 			unknown++
+		}
+		if job.hasUnknownCPU {
+			cpuUnknown++
 		}
 	}
 	result := Group{
 		By: group.values, Projects: len(group.projects), Runs: len(group.runs), Jobs: len(group.jobs),
 		Attempts: group.attempts, Failed: group.failed, WallSeconds: group.wall.Seconds(),
-		SucceededGPUHours: group.outcomeSeconds[0] / 3600, FailedGPUHours: group.outcomeSeconds[1] / 3600,
+		SucceededWallSeconds: group.wallOutcome[0].Seconds(), FailedWallSeconds: group.wallOutcome[1].Seconds(),
+		OtherWallSeconds:  group.wallOutcome[2].Seconds(),
+		SucceededCPUHours: group.cpuOutcomeSeconds[0] / 3600, FailedCPUHours: group.cpuOutcomeSeconds[1] / 3600,
+		OtherCPUHours: group.cpuOutcomeSeconds[2] / 3600, CPUUnknownJobs: cpuUnknown,
+		CPUUnknownWallSeconds: group.unknownCPUWall.Seconds(),
+		SucceededGPUHours:     group.outcomeSeconds[0] / 3600, FailedGPUHours: group.outcomeSeconds[1] / 3600,
 		OtherGPUHours: group.outcomeSeconds[2] / 3600, GPUUnknownJobs: unknown,
 		GPUUnknownWallSeconds: group.unknownGPUWall.Seconds(), Running: group.running,
+	}
+	if group.hasCPUCount {
+		hours := group.cpuSeconds / 3600
+		result.CPUHours = &hours
 	}
 	if group.hasGPUCount {
 		hours := group.gpuSeconds / 3600

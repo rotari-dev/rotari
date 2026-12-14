@@ -294,20 +294,23 @@ does not promise to detect a lost remote client.
   retries and failures; `--success` keeps only successful attempts. Failed
   attempts are counted separately, while cancelled and unknown outcomes are
   not failed. Carried results add no attempt. Wall time is from `started_at`
-  to `finished_at`, or to now for a running attempt; GPU hours multiply that
-  time by the recorded GPU count. An attempt with no GPU count contributes to
-  wall time but not GPU hours and increments `GPU UNKNOWN` once per distinct
-  project/run/job in the group. `--json` returns the same groups and totals;
-  each group and the total also split GPU hours into `succeeded_gpu_hours`,
-  `failed_gpu_hours`, and `other_gpu_hours` (cancelled, running, or unknown)
-  and give `gpu_unknown_wall_seconds`, the wall time of attempts without a
-  GPU count. `tag_keys` lists the tag keys of the counted jobs, and `groups`
-  and `tag_keys` are `[]`, not null, when there are none. `--attempts` lists
-  each group's attempts after the table (in JSON, `attempt_list`), each with
-  its basedir, project, run, job, attempt ID, start and finish, wall time, GPU
-  count and its source, GPU hours, and outcome (`success`, `failed`,
-  `cancelled`, `running`, or `unknown`). The Web UI's `/api/usage` returns the
-  same JSON (WEB-76).
+  to `finished_at`, or to now for a running attempt; CPU core-hours multiply
+  that time by the recorded CPU count and divide by 3600, and GPU hours
+  multiply it by the recorded GPU count. These are allocated resource-hours,
+  not process utilization. An attempt without a recorded count contributes to
+  wall time but not the corresponding resource-hours, and increments
+  `CPU UNKNOWN` or `GPU UNKNOWN` once per distinct project/run/job in the
+  group. `--json` returns the same groups and totals; each group and total
+  split CPU and GPU hours into succeeded, failed, and other outcomes
+  (`succeeded_cpu_hours`, `failed_cpu_hours`, `other_cpu_hours`, and the
+  corresponding GPU fields), and give `cpu_unknown_wall_seconds` and
+  `gpu_unknown_wall_seconds`. `tag_keys` lists the tag keys of the counted
+  jobs, and `groups` and `tag_keys` are `[]`, not null, when there are none.
+  `--attempts` lists each group's attempts after the table (in JSON,
+  `attempt_list`), each with its basedir, project, run, job, attempt ID, start
+  and finish, wall time, CPU and GPU counts and sources, resource-hours, and
+  outcome (`success`, `failed`, `cancelled`, `running`, or `unknown`). The Web
+  UI's `/api/usage` returns the same JSON (WEB-76).
   Implemented by [`internal/usage`](../internal/usage/usage.go), called from
   [`cmd/rotari/usage.go`](../cmd/rotari/usage.go), and covered by
   [`conformance/03-interfaces/usage_test.go`](../conformance/03-interfaces/usage_test.go).

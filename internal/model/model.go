@@ -103,7 +103,10 @@ type QueuedCommand struct {
 	// GPUs is the fallback GPU count from add --assume-gpus, nil when not
 	// given. The wrapper uses it only when it cannot detect a count; it is
 	// not part of the job's fingerprint.
-	GPUs      *int     `json:"gpus,omitempty"`
+	GPUs *int `json:"gpus,omitempty"`
+	// CPUs is the fallback CPU count from add --assume-cpus, nil when not
+	// given. It is not part of the job's fingerprint.
+	CPUs      *int     `json:"cpus,omitempty"`
 	DependsOn []string `json:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that must finish, whatever their
 	// result, before the job starts (Slurm's afterany).
@@ -614,7 +617,10 @@ type JobSpec struct {
 	Tags             map[string]string `json:"tags,omitempty"`
 	// GPUs is the command's fallback GPU count from --assume-gpus, nil when
 	// not given.
-	GPUs      *int     `json:"gpus,omitempty"`
+	GPUs *int `json:"gpus,omitempty"`
+	// CPUs is the command's fallback CPU count from --assume-cpus, nil when
+	// not given.
+	CPUs      *int     `json:"cpus,omitempty"`
 	DependsOn []string `json:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that must finish, whatever their
 	// result, before the job starts.
@@ -955,7 +961,7 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 	job := JobSpec{
 		ID: id, Command: queued.Command, WorkingDirectory: queued.WorkingDirectory, Name: name,
 		Executor: queued.Executor, ExecutorOptions: queued.ExecutorOptions, Environment: queued.Environment, Stage: queued.Stage, DependsOn: queued.DependsOn,
-		Tags: queued.Tags, GPUs: queued.GPUs,
+		Tags: queued.Tags, GPUs: queued.GPUs, CPUs: queued.CPUs,
 		DependsOnFinished: queued.DependsOnFinished, DependsOnTask: queued.DependsOnTask, DependsOnTaskFinished: queued.DependsOnTaskFinished,
 		Timeout: queued.Timeout, Retry: queued.Retry,
 		RetryDelay: queued.RetryDelay, RetryBackoff: queued.RetryBackoff, RetryMaxDelay: queued.RetryMaxDelay,

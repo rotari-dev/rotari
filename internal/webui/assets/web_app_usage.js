@@ -1,4 +1,4 @@
-// The Usage page: the wall time and GPU hours of job attempts, grouped by a
+// The Usage page: the wall time, CPU core-hours, and GPU hours of job attempts, grouped by a
 // tag key, project, script, stage, or job name, across the registered
 // basedirs. It reads /api/usage, which returns what `rotari usage --json`
 // prints for the same options (WEB-76); the page lays the report out and
@@ -19,17 +19,10 @@ const usageWindows = [
   ["90d", "90 days"],
 ];
 const usageDefaultSince = "30d";
-// The bars' segments: GPU hours by outcome, then the wall time of attempts
-// with no GPU count, hatched.
-const usageSegments = [
-  ["ok", "succeeded", (group) => group.succeeded_gpu_hours],
-  ["bad", "failed", (group) => group.failed_gpu_hours],
-  ["off", "cancelled, running, or unknown", (group) => group.other_gpu_hours],
-  [
-    "unknown",
-    "wall time, GPUs unknown",
-    (group) => group.gpu_unknown_wall_seconds / 3600,
-  ],
+const usageMetrics = [
+  ["wall", "Wall time"],
+  ["cpu", "CPU core-hours"],
+  ["gpu", "GPU hours"],
 ];
 
 function usageIsStatic() {
@@ -43,6 +36,9 @@ function usageChoices() {
     since: params.get("since") || usageDefaultSince,
     basedir: params.get("basedir") || "",
     project: params.get("project") || "",
+    metric: usageMetrics.some(([key]) => key === params.get("metric"))
+      ? params.get("metric")
+      : "wall",
     success: params.get("success") === "true",
   };
 }
@@ -56,7 +52,9 @@ function usageQuery(choices) {
   return params;
 }
 function usageWriteURL(choices) {
-  const query = usageQuery(choices).toString();
+  const params = usageQuery(choices);
+  if (choices.metric !== "wall") params.set("metric", choices.metric);
+  const query = params.toString();
   history.replaceState(
     null,
     "",
@@ -79,6 +77,52 @@ function usageWall(seconds, running) {
 }
 function usageGPUHours(hours) {
   return hours === null || hours === undefined ? "-" : hours.toFixed(1);
+}
+function usageMetricSegments(metric) {
+  if (metric === "cpu")
+    return [
+      ["ok", "succeeded", (group) => group.succeeded_cpu_hours],
+      ["bad", "failed", (group) => group.failed_cpu_hours],
+      [
+        "off",
+        "cancelled, running, or unknown",
+        (group) => group.other_cpu_hours,
+      ],
+    ];
+  if (metric === "gpu")
+    return [
+      ["ok", "succeeded", (group) => group.succeeded_gpu_hours],
+      ["bad", "failed", (group) => group.failed_gpu_hours],
+      [
+        "off",
+        "cancelled, running, or unknown",
+        (group) => group.other_gpu_hours,
+      ],
+    ];
+  return [
+    ["ok", "succeeded", (group) => group.succeeded_wall_seconds / 3600],
+    ["bad", "failed", (group) => group.failed_wall_seconds / 3600],
+    [
+      "off",
+      "cancelled, running, or unknown",
+      (group) => group.other_wall_seconds / 3600,
+    ],
+  ];
+}
+function usageMetricHours(group, metric) {
+  if (metric === "cpu") return group.cpu_hours;
+  if (metric === "gpu") return group.gpu_hours;
+  return group.wall_seconds / 3600;
+}
+function usageMetricLabel(metric) {
+  return usageMetrics.find(([key]) => key === metric)?.[1] || "Wall time";
+}
+function usageMetricUnit(metric) {
+  return metric === "cpu"
+    ? "CPU core-hours"
+    : metric === "gpu"
+      ? "GPU hours"
+      : "wall hours";
 }
 function usageCount(count, noun) {
   return count + " " + noun + (count === 1 ? "" : "s");
@@ -111,7 +155,7 @@ function renderUsagePage() {
   setCrumbs([["Usage"]], "");
   document.getElementById("page-title").textContent = "Usage";
   document.getElementById("summary").textContent =
-    "Wall time and GPU hours of job attempts across every registered state directory.";
+    "Wall time, CPU core-hours, and GPU hours of job attempts across every registered state directory.";
   const app = document.getElementById("app");
   if (app.querySelector(".usage-page")) return;
   if (usageIsStatic()) {
@@ -125,6 +169,7 @@ function renderUsagePage() {
     '<label>Group by <select class="usage-by-first"></select></label>' +
     '<label>then <select class="usage-by-second"></select></label>' +
     '<label>Window <select class="usage-since"></select></label>' +
+    '<label>Measure <select class="usage-metric"></select></label>' +
     '<input class="usage-since-custom" type="text" placeholder="such as 14d or 36h" aria-label="Custom window" hidden>' +
     '<label>State directory <select class="usage-basedir"></select></label>' +
     '<label>Project <input class="usage-project" type="search" list="usage-project-names" placeholder="all" autocomplete="off"></label>' +
@@ -134,7 +179,7 @@ function renderUsagePage() {
     '<div class="usage-status"><span class="usage-computed" role="status"></span>' +
     '<button type="button" class="usage-refresh">Refresh</button></div>' +
     '<div class="usage-error"></div>' +
-    '<section class="usage-chart-panel" aria-label="GPU hours by group"><div class="table-bar"><h2 class="usage-chart-title">GPU hours</h2></div>' +
+    '<section class="usage-chart-panel" aria-label="Usage by group"><div class="table-bar"><h2 class="usage-chart-title">Usage</h2></div>' +
     '<div class="usage-chart"></div><div class="usage-legend"></div></section>' +
     '<section class="usage-table-panel" aria-label="Usage table"><div class="usage-table"></div></section>' +
     '<div class="usage-command"></div></div>';
@@ -188,6 +233,8 @@ function usageBindControls(page) {
     update((choices) => (choices.project = event.target.value.trim()));
   page.querySelector(".usage-success").onchange = (event) =>
     update((choices) => (choices.success = event.target.checked));
+  page.querySelector(".usage-metric").onchange = (event) =>
+    update((choices) => (choices.metric = event.target.value));
   page.querySelector(".usage-refresh").onclick = () => usageLoad(true);
   page.querySelector(".usage-table").addEventListener("click", (event) => {
     const button = event.target.closest(".usage-expand");
@@ -329,6 +376,11 @@ function usageDrawControls(page) {
     .map((name) => '<option value="' + esc(name) + '"></option>')
     .join("");
   page.querySelector(".usage-success").checked = choices.success;
+  page.querySelector(".usage-metric").innerHTML = usageOptions(
+    usageMetrics,
+    choices.metric,
+  );
+  page.querySelector(".usage-metric").value = choices.metric;
 }
 // usageDrawProblems names the registered basedirs the report could not
 // read, as the Activity page does.
@@ -366,10 +418,10 @@ function usageDrawStatus(page) {
     ? '<div class="empty error">' + esc(usageView.error) + "</div>"
     : "";
 }
-// usageBar is one group's bar: its segments, in hours, on scale hours.
-function usageBar(group, scale) {
+// usageBar is one group's bar: outcome segments of the selected measure.
+function usageBar(group, scale, metric, segments) {
   let x = 0;
-  const rects = usageSegments
+  const rects = segments
     .map(([tone, label, value]) => {
       const hours = value(group);
       if (!(hours > 0) || !(scale > 0)) return "";
@@ -385,7 +437,8 @@ function usageBar(group, scale) {
         esc(label) +
         ": " +
         hours.toFixed(1) +
-        (tone === "unknown" ? " wall hours" : " GPU hours") +
+        " " +
+        usageMetricUnit(metric) +
         "</title></rect>";
       x += width;
       return rect;
@@ -397,19 +450,27 @@ function usageBar(group, scale) {
     "</svg>"
   );
 }
-function usageBarText(group) {
+function usageBarText(group, metric) {
   const notes = [usageCount(group.attempts, "attempt")];
   if (group.failed) notes.push(group.failed + " failed");
-  if (group.gpu_unknown_jobs)
+  if (metric === "cpu" && group.cpu_unknown_jobs)
+    notes.push(
+      usageCount(group.cpu_unknown_jobs, "job") +
+        " CPU counts unknown, " +
+        usageWall(group.cpu_unknown_wall_seconds, false) +
+        " wall omitted",
+    );
+  if (metric === "gpu" && group.gpu_unknown_jobs)
     notes.push(
       usageCount(group.gpu_unknown_jobs, "job") +
-        " GPUs unknown, " +
+        " GPU counts unknown, " +
         usageWall(group.gpu_unknown_wall_seconds, false) +
-        " wall",
+        " wall omitted",
     );
+  const hours = usageMetricHours(group, metric);
   return (
     '<span class="usage-hours">' +
-    (group.gpu_hours === null ? "-" : group.gpu_hours.toFixed(1) + " h") +
+    (hours === null ? "-" : hours.toFixed(1) + " h") +
     (group.running ? "*" : "") +
     '</span> <span class="meta">(' +
     esc(notes.join(", ")) +
@@ -423,10 +484,14 @@ function usageDrawChart(page) {
   const data = usageView.data;
   const chart = page.querySelector(".usage-chart");
   const legend = page.querySelector(".usage-legend");
+  const metric = usageChoices().metric;
+  const segments = usageMetricSegments(metric);
   page.querySelector(".usage-chart-panel").hidden = !data;
   if (!data) return;
   page.querySelector(".usage-chart-title").textContent =
-    "GPU hours by " + data.by.map(usageKeyLabel).join(" and ");
+    usageMetricLabel(metric) +
+    " by " +
+    data.by.map(usageKeyLabel).join(" and ");
   if (!data.groups.length) {
     chart.innerHTML =
       '<div class="empty">No started attempts matched in the selected projects (started within ' +
@@ -436,40 +501,42 @@ function usageDrawChart(page) {
     return;
   }
   const sum = (group) =>
-    usageSegments.reduce((total, [, , value]) => total + value(group), 0);
+    segments.reduce((total, [, , value]) => total + value(group), 0);
   const scale = Math.max(...data.groups.map(sum));
-  chart.innerHTML =
-    '<svg class="usage-defs" width="0" height="0" aria-hidden="true"><defs><pattern id="usage-hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)"><rect class="usage-hatch-ground" width="6" height="6"></rect><rect class="usage-hatch-line" width="2.5" height="6"></rect></pattern></defs></svg>' +
-    data.groups
-      .map((group) => {
-        const label = usageGroupLabel(data, group);
-        return (
-          '<div class="usage-row" data-group="' +
-          esc(usageGroupKey(data, group)) +
-          '"><span class="usage-label" title="' +
-          esc(label) +
-          '">' +
-          esc(label) +
-          '</span><span class="usage-plot">' +
-          usageBar(group, scale) +
-          '</span><span class="usage-value">' +
-          usageBarText(group) +
-          "</span></div>"
-        );
-      })
-      .join("");
+  chart.innerHTML = data.groups
+    .map((group) => {
+      const label = usageGroupLabel(data, group);
+      return (
+        '<div class="usage-row" data-group="' +
+        esc(usageGroupKey(data, group)) +
+        '"><span class="usage-label" title="' +
+        esc(label) +
+        '">' +
+        esc(label) +
+        '</span><span class="usage-plot">' +
+        usageBar(group, scale, metric, segments) +
+        '</span><span class="usage-value">' +
+        usageBarText(group, metric) +
+        "</span></div>"
+      );
+    })
+    .join("");
   legend.innerHTML =
-    usageSegments
+    segments
       .map(
         ([tone, label]) =>
           '<span class="usage-legend-item"><span class="usage-swatch usage-swatch-' +
           tone +
           '" aria-hidden="true"></span>' +
           esc(label) +
-          (tone === "unknown" ? "" : " GPU hours") +
+          " " +
+          usageMetricUnit(metric) +
           "</span>",
       )
       .join("") +
+    (metric !== "wall"
+      ? '<span class="usage-legend-item">Unknown counts and their wall time are listed, not plotted.</span>'
+      : "") +
     (data.total.running
       ? '<span class="usage-legend-item">* includes running attempts measured up to now</span>'
       : "");
@@ -487,6 +554,11 @@ function usageAttemptsTable(group) {
           ? "-"
           : attempt.gpus +
             (attempt.gpus_source ? " (" + attempt.gpus_source + ")" : "");
+      const cpus =
+        attempt.cpus === null
+          ? "-"
+          : attempt.cpus +
+            (attempt.cpus_source ? " (" + attempt.cpus_source + ")" : "");
       return (
         "<tr><td>" +
         esc(attempt.project) +
@@ -511,6 +583,10 @@ function usageAttemptsTable(group) {
         '</td><td class="usage-number">' +
         usageWall(attempt.wall_seconds, attempt.outcome === "running") +
         '</td><td class="usage-number">' +
+        esc(cpus) +
+        '</td><td class="usage-number">' +
+        usageGPUHours(attempt.cpu_hours) +
+        '</td><td class="usage-number">' +
         esc(gpus) +
         '</td><td class="usage-number">' +
         usageGPUHours(attempt.gpu_hours) +
@@ -521,7 +597,7 @@ function usageAttemptsTable(group) {
     })
     .join("");
   return (
-    '<div class="usage-attempts-scroll"><table class="runs usage-attempts"><thead><tr><th>Project</th><th>Run</th><th>Job</th><th>Attempt</th><th>Started</th><th>Wall</th><th>GPUs</th><th>GPU hours</th><th>Outcome</th></tr></thead><tbody>' +
+    '<div class="usage-attempts-scroll"><table class="runs usage-attempts"><thead><tr><th>Project</th><th>Run</th><th>Job</th><th>Attempt</th><th>Started</th><th>Wall</th><th>CPUs</th><th>CPU core-hours</th><th>GPUs</th><th>GPU hours</th><th>Outcome</th></tr></thead><tbody>' +
     rows +
     "</tbody></table></div>"
   );
@@ -536,6 +612,10 @@ function usageCells(group) {
     group.failed +
     '</td><td class="usage-number">' +
     usageWall(group.wall_seconds, group.running) +
+    '</td><td class="usage-number">' +
+    usageGPUHours(group.cpu_hours) +
+    '</td><td class="usage-number">' +
+    usageCount(group.cpu_unknown_jobs, "job") +
     '</td><td class="usage-number">' +
     usageGPUHours(group.gpu_hours) +
     '</td><td class="usage-number">' +
@@ -552,7 +632,7 @@ function usageDrawTable(page) {
     container.innerHTML = "";
     return;
   }
-  const width = data.by.length + 6;
+  const width = data.by.length + 8;
   const rows = data.groups
     .map((group) => {
       const key = usageGroupKey(data, group);
@@ -596,7 +676,7 @@ function usageDrawTable(page) {
     "</span></div>" +
     '<div class="usage-table-scroll"><table class="runs usage-groups"><thead><tr>' +
     data.by.map((key) => "<th>" + esc(usageKeyLabel(key)) + "</th>").join("") +
-    '<th class="usage-number">Jobs</th><th class="usage-number">Attempts</th><th class="usage-number">Failed</th><th class="usage-number">Wall</th><th class="usage-number">GPU hours</th><th class="usage-number">GPU unknown</th></tr></thead><tbody>' +
+    '<th class="usage-number">Jobs</th><th class="usage-number">Attempts</th><th class="usage-number">Failed</th><th class="usage-number">Wall</th><th class="usage-number">CPU core-hours</th><th class="usage-number">CPU unknown</th><th class="usage-number">GPU hours</th><th class="usage-number">GPU unknown</th></tr></thead><tbody>' +
     rows +
     '</tbody><tfoot><tr class="usage-total"><th>total</th>' +
     "<td></td>".repeat(data.by.length - 1) +

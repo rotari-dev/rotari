@@ -22,6 +22,9 @@ type WrapperStatus struct {
 	// unknown.
 	GPUs       *int   `json:"gpus,omitempty"`
 	GPUsSource string `json:"gpus_source,omitempty"`
+	// CPUs is the attempt's CPU count from scheduler detection or assumption.
+	CPUs       *int   `json:"cpus,omitempty"`
+	CPUsSource string `json:"cpus_source,omitempty"`
 }
 
 func LoadWrapperStatus(store state.Store, path string) (WrapperStatus, bool) {

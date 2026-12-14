@@ -337,9 +337,14 @@ func TestCompileRejectsInvalidManifestValues(t *testing.T) {
 		{name: "tags for excluded member", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, Matrix: []string{"SEED=1,2"}, MatrixExclude: []map[string]string{{"SEED": "2"}}, MatrixTags: map[string]map[string]string{"SEED=2": {"idea": "other"}}}}}},
 		{name: "invalid member tags", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, Matrix: []string{"SEED=1"}, MatrixTags: map[string]map[string]string{"SEED=1": {"idea": ""}}}}}},
 		{name: "negative gpus", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, GPUs: intPointer(-1)}}}},
+		{name: "zero cpus", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, CPUs: intPointer(0)}}}},
+		{name: "cpus above maximum", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, CPUs: intPointer(model.MaxCPUs + 1)}}}},
 		{name: "gpus for excluded member", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, Matrix: []string{"SEED=1,2"}, MatrixExclude: []map[string]string{{"SEED": "2"}}, MatrixGPUs: map[string]int{"SEED=2": 1}}}}},
 		{name: "gpus without matrix", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, MatrixGPUs: map[string]int{"SEED=1": 1}}}}},
 		{name: "invalid member gpus", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, Matrix: []string{"SEED=1"}, MatrixGPUs: map[string]int{"SEED=1": model.MaxGPUs + 1}}}}},
+		{name: "cpus for excluded member", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, Matrix: []string{"SEED=1,2"}, MatrixExclude: []map[string]string{{"SEED": "2"}}, MatrixCPUs: map[string]int{"SEED=2": 1}}}}},
+		{name: "cpus without matrix", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, MatrixCPUs: map[string]int{"SEED=1": 1}}}}},
+		{name: "invalid member cpus", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, Matrix: []string{"SEED=1"}, MatrixCPUs: map[string]int{"SEED=1": model.MaxCPUs + 1}}}}},
 		{name: "environment", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, Environment: []string{"INVALID"}}}}},
 		{name: "status", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, Status: "running"}}}},
 		{name: "status without source", manifest: Manifest{Version: 1, Jobs: []Job{{Command: []string{"true"}, Status: "success"}}}},
@@ -558,6 +563,7 @@ func TestMatrixGPUsRoundTripAcrossFormats(t *testing.T) {
 		if command.GPUs == nil || *command.GPUs != 2 {
 			t.Fatalf("compiled member %v gpus = %v, want 2", command.Matrix.Values, command.GPUs)
 		}
+
 	}
 	shared, err := FromQueue(queue)
 	if err != nil {
@@ -582,6 +588,42 @@ func TestMatrixGPUsRoundTripAcrossFormats(t *testing.T) {
 			for i, want := range queue.Commands {
 				if got := again.Commands[i]; !EquivalentCommand(got, want) {
 					t.Errorf("member %v: got gpus %v, want %v\n%s", want.Matrix.Values, model.FormatGPUs(got.GPUs), model.FormatGPUs(want.GPUs), encoded)
+				}
+			}
+		})
+	}
+}
+
+func TestMatrixCPUsRoundTripAcrossFormats(t *testing.T) {
+	queue := compileFormatFixture(t, "yaml", "version: 1\njobs:\n  - command: [train]\n    matrix: [\"SEED=1,2,3\"]\n    cpus: 2\n")
+	for _, command := range queue.Commands {
+		if command.CPUs == nil || *command.CPUs != 2 {
+			t.Fatalf("compiled member %v cpus = %v, want 2", command.Matrix.Values, command.CPUs)
+		}
+	}
+	shared, err := FromQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job := shared.Jobs[0]; job.CPUs == nil || *job.CPUs != 2 || job.MatrixCPUs != nil {
+		t.Fatalf("shared count exported as cpus=%v matrix_cpus=%v, want cpus=2 only", job.CPUs, job.MatrixCPUs)
+	}
+	queue.Commands[1].CPUs = nil
+	queue.Commands[2].CPUs = intPointer(4)
+	manifest, err := FromQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"json", "toml", "yaml"} {
+		t.Run(format, func(t *testing.T) {
+			encoded, err := Encode(manifest, format)
+			if err != nil {
+				t.Fatal(err)
+			}
+			again := compileFormatFixture(t, format, string(encoded))
+			for i, want := range queue.Commands {
+				if got := again.Commands[i]; !EquivalentCommand(got, want) {
+					t.Errorf("member %v: got cpus %v, want %v\n%s", want.Matrix.Values, model.FormatCPUs(got.CPUs), model.FormatCPUs(want.CPUs), encoded)
 				}
 			}
 		})

@@ -1431,6 +1431,9 @@ func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int
 		if job.GPUs != nil {
 			fmt.Printf("%s %d\n", cyan("Assumed GPUs:"), *job.GPUs)
 		}
+		if job.CPUs != nil {
+			fmt.Printf("%s %d\n", cyan("Assumed CPUs:"), *job.CPUs)
+		}
 		if job.ArrayTaskID != nil {
 			fmt.Printf("%s %d (range %d-%d)\n", cyan("Array task:"), *job.ArrayTaskID, job.ArrayFirst, job.ArrayLast)
 		}
@@ -1794,6 +1797,9 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	// records one, a job given --assume-gpus has that fallback count.
 	if gpus, source := attemptGPUs(resolved.Attempt, jobSpec); gpus != nil {
 		fmt.Fprintf(writer, "%s %s\n", cyan("GPUs:"), gpusCell(gpus, source))
+	}
+	if cpus, source := attemptCPUs(resolved.Attempt, jobSpec); cpus != nil {
+		fmt.Fprintf(writer, "%s %s\n", cyan("CPUs:"), gpusCell(cpus, source))
 	}
 	if status, ok := jobAttemptStatusText(resolved); ok {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Status:"), status)
@@ -2330,6 +2336,10 @@ func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, late
 	if withGPUs {
 		table.columns = append(table.columns, tableColumn{header: "GPUS"})
 	}
+	withCPUs := slices.ContainsFunc(attempts, func(attempt jobstatus.AttemptFacts) bool { return attempt.CPUs != nil })
+	if withCPUs {
+		table.columns = append(table.columns, tableColumn{header: "CPUS"})
+	}
 	for _, attempt := range attempts {
 		label := attempt.ID
 		marks := make([]string, 0, 2)
@@ -2364,6 +2374,9 @@ func writeAttemptTable(writer io.Writer, attempts []jobstatus.AttemptFacts, late
 		if withGPUs {
 			row = append(row, gpusCell(attempt.GPUs, attempt.GPUsSource))
 		}
+		if withCPUs {
+			row = append(row, gpusCell(attempt.CPUs, attempt.CPUsSource))
+		}
 		table.rows = append(table.rows, row)
 	}
 	var buffer strings.Builder
@@ -2384,6 +2397,16 @@ func attemptGPUs(attempt jobstatus.Attempt, job model.JobSpec) (*int, string) {
 	}
 	if job.GPUs != nil {
 		return job.GPUs, executor.GPUsFromAssumption
+	}
+	return nil, ""
+}
+
+func attemptCPUs(attempt jobstatus.Attempt, job model.JobSpec) (*int, string) {
+	if attempt.HasWrapper && attempt.Wrapper.CPUs != nil {
+		return attempt.Wrapper.CPUs, attempt.Wrapper.CPUsSource
+	}
+	if job.CPUs != nil {
+		return job.CPUs, executor.CPUsFromAssumption
 	}
 	return nil, ""
 }
