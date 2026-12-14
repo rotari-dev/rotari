@@ -22,3 +22,24 @@
   passed. The generated Python CLI matched the schema. `pre-commit` was
   unavailable; `gofmt -l` reported no files.
 - **Remaining:** None.
+
+## Local `main` integration
+
+**Commit:** `a13dda8f` — 2026-12-14 15:00:02 +0900
+
+- **Change:** Integrated the GPU time and duration estimate work with the
+  newer scheduler-warning and smoke-run work on `main`. Kept the estimate
+  contract as RUN-31, reconciled CLI flag-pair inventory fingerprints, and
+  added estimate parity assertions for CLI and MCP smoke previews.
+- **Reason:** Bring the completed plan onto the local `main` bookmark without
+  losing the work that had advanced there independently.
+- **Plan impact:** Stage 4 is complete and integrated into local `main`. No
+  push was requested.
+- **Validation:** Focused flag-pair and historical-estimate conformance tests
+  passed; `go test -timeout 15m ./conformance` passed; `scripts/check.sh`
+  passed with Web typecheck, all Go tests, and race tests. Generated CLI,
+  Python API, README, and MkDocs helper checks passed. `gofmt` and trailing
+  whitespace checks passed. `pre-commit` was unavailable, and
+  `mkdocs build --strict` could not run because MkDocs was not installed and
+  this environment has no `pip`/`ensurepip`.
+- **Remaining:** None.

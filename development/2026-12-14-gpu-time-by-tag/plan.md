@@ -2,17 +2,17 @@
 
 
 Created: 2026-12-14 (before implementation)
-Status: In progress; the user accepted the recommendations for D1–D7 on
-2026-12-14. The separate Web usage page remains out of scope.
+Status: Complete; historical duration estimates are integrated into local
+`main` via `a13dda8f`. The separate Web usage page remains out of scope.
 The tag stage (CLI, Web UI/API, manifests, notifications and generated
 Python client) is committed locally at `d89e59d1`; the full local check
 passed. GPU recording is committed on `gpu-record-wip` through
 `6910f83a`, and its full local check, including race tests, passed. The
 `rotari usage` implementation is complete in the isolated `gpu-usage`
-workspace based on that bookmark, committed as `ee0bf20b`. The collector,
-CLI, contract, docs, and conformance coverage are in place; the full Go/Web
-check, Python tests and lint, generated-file checks, and strict docs build
-passed. Duration estimates remain unimplemented.
+workspace based on that bookmark, committed as `ee0bf20b`. Historical
+duration estimates are implemented and integrated into local `main`; the
+collector, CLI, contract, docs, and conformance coverage are in place. The
+full Go/Web check, Python tests and lint, and generated-file checks passed.
 Revised: 2026-12-14 — D2 after reading how Slurm, Torque, and OpenPBS
 expose GPUs to a job (asked by the user for PBS).
 
