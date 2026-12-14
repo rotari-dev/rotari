@@ -443,6 +443,8 @@ total    23    26        3       43h32m    71.7       8 jobs
   Earlier work-log entries above retain the names used at the time.
 - Updated the CLI description, generated interface metadata, environment
   variable docs, RES-36, and the GPU conformance/unit tests.
+- Implementation committed as `0347f5ad` at 10:49:15 +0900; `gpu-record-wip`
+  points to it. `main` was not changed and nothing was pushed.
 - Focused executor, run, SSH, interface, and GPU conformance tests passed;
   Python tests passed (69 passed, 3 skipped), Ruff checks passed, and generated
   CLI/API docs and schema golden checks passed. `go vet`, Web typecheck, and
