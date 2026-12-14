@@ -195,12 +195,10 @@ func webRunURL(base, project, runID string) string {
 }
 
 type statusWebJob struct {
-	ID              string `json:"id"`
-	AttemptID       string `json:"attempt_id"`
-	ExecutionStatus string `json:"execution_status"`
-	Result          *struct {
-		ExitCode int `json:"exit_code"`
-	} `json:"result"`
+	ID              string           `json:"id"`
+	AttemptID       string           `json:"attempt_id"`
+	ExecutionStatus string           `json:"execution_status"`
+	Result          *model.JobResult `json:"result"`
 }
 
 var jobsColumnGap = regexp.MustCompile(`\s{2,}`)
@@ -555,6 +553,45 @@ func TestNotStartedJobsAgreeAcrossViews(t *testing.T) {
 	}
 	if len(info.ActiveRuns) != 1 || info.ActiveRuns[0].RunID != run.RunID || info.ActiveRuns[0].Jobs.Pending != 2 || info.ActiveRuns[0].Jobs.Alive != 1 {
 		t.Fatalf("info active runs = %+v, want run %s with two pending jobs and one alive", info.ActiveRuns, run.RunID)
+	}
+}
+
+func TestDiagnosisBeforeRunFinishes(t *testing.T) {
+	covers(t, "DUR-5")
+	e := support.NewEnv(t)
+	project := "early-diagnosis"
+	failed := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--", "sh", "-c", "echo 'CUDA out of memory'; exit 3"))
+	run := e.StartRun(project, 1, true)
+	runDir := filepath.Join(e.Base, "projects", project, "runs", run.RunID)
+	support.WaitUntil(t, 30*time.Second, func() (bool, string) {
+		_, dir, err := state.LatestAttempt(runDir, failed)
+		if err == nil {
+			_, err = os.Stat(filepath.Join(dir, state.FinalResultFileName))
+		}
+		return err == nil, fmt.Sprintf("waiting for final result of %s: %v", failed, err)
+	})
+	base := e.StartWeb()
+	jobs := loadWebJobs(t, e.HTTPGet(webRunURL(base, project, run.RunID)).Body, project, run.RunID)
+	if got := jobs[run.Jobs[0]].ExecutionStatus; got != "running (recorded)" {
+		t.Fatalf("other job = %q, want running (recorded)", got)
+	}
+	result := jobs[failed].Result
+	if result == nil || result.ExitCode != 3 || result.DiagnosisStatus != "matched" || len(result.Diagnoses) == 0 || result.Diagnoses[0].Evidence != "CUDA out of memory" {
+		t.Errorf("Web result before run completion = %+v, want saved CUDA diagnosis", result)
+	}
+	if shown := e.MustRotari("show", "-p", project, "-r", run.RunID, "-j", failed, "--no-logs").Stdout; !strings.Contains(shown, "CUDA/GPU memory exhausted") {
+		t.Errorf("show before run completion lacks the saved diagnosis:\n%s", shown)
+	}
+	var shown struct {
+		Jobs []struct {
+			Result model.JobResult `json:"result"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "-r", run.RunID, "-j", failed, "--json").Stdout), &shown); err != nil {
+		t.Fatal(err)
+	}
+	if len(shown.Jobs) != 1 || shown.Jobs[0].Result.DiagnosisStatus != "matched" {
+		t.Errorf("show --json before run completion = %+v, want saved diagnosis", shown)
 	}
 }
 

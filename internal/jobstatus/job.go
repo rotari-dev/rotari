@@ -1,6 +1,9 @@
 package jobstatus
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -212,6 +215,32 @@ func (job Job) Result(spec model.JobSpec) (model.JobResult, bool) {
 		return result, true
 	}
 	return job.Attempt.Result(spec)
+}
+
+// DetailResult adds the latest failed attempt's saved analysis before the
+// run has a summary, without changing the resolved outcome or retry decisions.
+func (job Job) DetailResult(store state.Store, jobDir string, spec model.JobSpec, latest bool) *model.JobResult {
+	result, finished := job.Result(spec)
+	if !finished {
+		return nil
+	}
+	if !latest || job.HasSummary || job.Source == SourceFinalResult || result.ExitCode == 0 || result.OutcomeUnknown || job.Attempt.Resubmitted {
+		return &result
+	}
+	var saved model.JobResult
+	if err := store.ReadJSON(filepath.Join(jobDir, state.FinalResultFileName), &saved); err != nil {
+		// A retryable failure has no final record yet. An unreadable one
+		// should not prevent inspecting the rest of the run.
+		if !errors.Is(err, os.ErrNotExist) {
+			result.DiagnosisStatus = model.DiagnosisUnavailable
+			result.DiagnosisNote = "the saved diagnosis could not be read: " + err.Error()
+		}
+		return &result
+	}
+	result.Diagnoses, result.DiagnosisStatus = saved.Diagnoses, saved.DiagnosisStatus
+	result.DiagnosisNote, result.DiagnosisRules = saved.DiagnosisNote, saved.DiagnosisRules
+	result.LastOutputLine, result.NoLog = saved.LastOutputLine, saved.NoLog
+	return &result
 }
 
 // AttemptID is the attempt a job's row shows: its latest attempt in the run,

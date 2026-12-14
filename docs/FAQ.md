@@ -428,7 +428,7 @@ No. Dependencies are limited to the current queue. Chain separate runs with `rot
 
 ### Does rotari diagnose failed jobs?
 
-Yes. When a run finishes, each failed job is checked locally against [diagnosis rules](LOCAL_DIAGNOSIS.md), and the result is shown by `rotari show --run-id RUN_ID --job-id JOB_ID`, reports, and the Web UI. It needs no network access or API key and does not affect execution or retries.
+Yes. As soon as a job's failure is final, you can open `Diagnosis` in the Web UI, run `rotari show --run-id RUN_ID --job-id JOB_ID`, or view a report without waiting for the other jobs to finish. The [diagnosis rules](LOCAL_DIAGNOSIS.md) run locally and need no network access or API key.
 
 ### How do I report a bug in rotari itself?
 

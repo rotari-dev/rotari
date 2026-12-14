@@ -59,6 +59,33 @@ func TestResolveJobPrefersAttemptOverSummary(t *testing.T) {
 	}
 }
 
+func TestDetailResultUsesOnlyTheFinalDiagnosisBeforeSummary(t *testing.T) {
+	dir := t.TempDir()
+	store := testStore()
+	spec := model.JobSpec{ID: "failed"}
+	attempt := Attempt{Source: SourceStatus, ExitCode: 3}
+	job := ResolveJob(attempt, model.JobResult{}, false)
+	if got := job.DetailResult(store, dir, spec, true); got == nil || got.DiagnosisStatus != "" {
+		t.Fatalf("failure awaiting retry = %+v, want no diagnosis", got)
+	}
+	path := filepath.Join(dir, state.FinalResultFileName)
+	writeFile(t, path, `{"id":"failed","exit_code":1,"diagnosis_status":"no_match","diagnosis_rules":"old","last_output_line":"oops"}`)
+	if got := job.DetailResult(store, dir, spec, true); got == nil || got.ExitCode != 3 || got.DiagnosisStatus != model.DiagnosisNoMatch || got.DiagnosisRules != "old" || got.LastOutputLine != "oops" {
+		t.Fatalf("final failure = %+v, want attempt exit code with saved analysis", got)
+	}
+	if got := job.DetailResult(store, dir, spec, false); got == nil || got.DiagnosisStatus != "" {
+		t.Fatalf("older attempt = %+v, want no job diagnosis", got)
+	}
+	writeFile(t, path, "{")
+	if got := job.DetailResult(store, dir, spec, true); got == nil || got.ExitCode != 3 || got.DiagnosisStatus != model.DiagnosisUnavailable || got.DiagnosisNote == "" {
+		t.Fatalf("unreadable analysis = %+v, want unavailable with reason", got)
+	}
+	job = ResolveJob(attempt, model.JobResult{ID: spec.ID, DiagnosisStatus: model.DiagnosisMatched}, true)
+	if got := job.DetailResult(store, dir, spec, true); got == nil || got.DiagnosisStatus != model.DiagnosisMatched {
+		t.Fatalf("completed run = %+v, want summary diagnosis", got)
+	}
+}
+
 func TestResolveJobFallsBackToSummary(t *testing.T) {
 	jobDir := filepath.Join(t.TempDir(), "missing")
 	tests := []struct {

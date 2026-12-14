@@ -44,7 +44,11 @@ Representative implementation and tests:
   `jobstatus.DisplayLabel`, including `success (accepted)` and `(carried)`. The summary result belongs to the latest attempt, so
   a selected older attempt (`show ATTEMPT_ID`, its `--json` view, or the Web
   UI attempt selector)
-  resolves from its own files only and shows its own timestamps.
+  resolves from its own files only and shows its own timestamps. Before
+  the summary exists, job details in `show` and the Web API take a finalized
+  failure's diagnosis from the latest attempt's `final_result.json`, without
+  changing the resolved exit code. A missing file supplies no diagnosis;
+  an unreadable one reports `unavailable` with the read error.
 - **DUR-6** This does not kill or reconcile leftover jobs during recovery;
   `unlock` requires the operator to confirm that jobs have stopped, and a job
   that was still running keeps running and records its result.
@@ -175,16 +179,18 @@ Implementation and tests: the wrapper is built in
 [`cmd/rotari/job_executor_test.go`](../cmd/rotari/job_executor_test.go).
 DUR-3, DUR-4, and DUR-6 are checked through the binary by
 [`conformance/04-coordination/durability_test.go`](../conformance/04-coordination/durability_test.go), which
-kills a run's supervisor with SIGKILL. For DUR-5, `jobstatus.ReadAttempt` and
-`jobstatus.ResolveAttempt` in [`internal/jobstatus`](../internal/jobstatus/),
-with [`internal/jobstatus/attempt_test.go`](../internal/jobstatus/attempt_test.go),
+kills a run's supervisor with SIGKILL. DUR-5 is implemented by
+`jobstatus.ReadAttempt`, `jobstatus.ResolveAttempt`, and `jobstatus.Job.DetailResult`
+in [`internal/jobstatus`](../internal/jobstatus/), with tests in
+[`internal/jobstatus/attempt_test.go`](../internal/jobstatus/attempt_test.go),
 [`internal/jobstatus/job_test.go`](../internal/jobstatus/job_test.go),
 `TestLoadJobsSelectedOlderAttemptIgnoresSummary` in
 [`internal/web/loader_test.go`](../internal/web/loader_test.go), and
 `TestShowJobOlderAttemptIgnoresLatestSummary` in
 [`cmd/rotari/show_test.go`](../cmd/rotari/show_test.go). Every step of the
 chain is checked across `show`, `jobs`, reports, and the Web API by
-`TestStatusFallbackChainAgreesAcrossViews` in
+`TestStatusFallbackChainAgreesAcrossViews`, and saved diagnoses during a run by
+`TestDiagnosisBeforeRunFinishes` in
 [`conformance/04-coordination/status_views_test.go`](../conformance/04-coordination/status_views_test.go).
 
 ## Shared-state coordination

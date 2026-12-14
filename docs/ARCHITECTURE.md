@@ -714,7 +714,9 @@ real run with `followThenRun`.
    run and job directories through `internal/state`.
 2. Each job's outcome comes from `internal/jobstatus` (`ReadJob`,
    `ResolveAttempt`, `Timestamps`), which falls back from the attempt's
-   `status` file to its wrapper `status.json` to `summary.json`.
+   `status` file to its wrapper `status.json`, scheduler status, and recorded
+   run result. Before the run summary exists, `Job.DetailResult` also reads
+   the latest failed attempt's saved diagnosis from `final_result.json`.
 3. The CLI passes concurrency option sources to the supervisor. At admission
    it saves the executor limits from `RunSettingsMap.LaneLimit` (also used by
    the dispatcher) and array limits in `context.json`. `status` and `show`

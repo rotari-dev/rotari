@@ -1937,10 +1937,10 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   ([analysis.go](../internal/diagnose/analysis.go),
   [analysis_test.go](../internal/diagnose/analysis_test.go),
   [job_result_test.go](../internal/model/job_result_test.go)). `showJob`
-  reads the saved analysis for CLI job detail, while the Web UI always shows a
-  `Diagnosis` control and enables it for finalized failed jobs with a saved
-  analysis; it is disabled for live fallback results that have no finalized
-  summary analysis.
+  reads the saved analysis for CLI job detail. The Web UI shows `Diagnosis`
+  on failed jobs and enables it as soon as the job's final analysis is
+  recorded, even while the run continues (DUR-5). A failed attempt awaiting
+  retry has no final analysis and the control stays disabled.
 - **NOT-5** A failed job needs no recognized output of its own to be diagnosed.
   The lines that the job wrapper's shell reports when the command is missing or
   dies by a crash signal are recognized. When nothing in the error or log is,

@@ -275,11 +275,9 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 			job.SubmittedAt, job.FinishedAt = jobstatus.Timestamps(runDir, jobDir, origin, job.Carried)
 			job.startedAt = jobstatus.StartedAt(runDir, attempt, origin, job.Carried)
 		}
-		if result, ok := resolved.Result(jobSpec); ok {
-			if selected {
-				result.AttemptID = selectedAttemptID
-			}
-			job.Result = &result
+		job.Result = resolved.DetailResult(store, jobDir, jobSpec, latest)
+		if selected && job.Result != nil {
+			job.Result.AttemptID = selectedAttemptID
 		}
 		job.ExecutionStatus = jobstatus.DisplayLabel(resolved.DisplayStatus(jobSpec), resolved.Accepted(), job.Carried)
 		job.lineageStatus = runview.LineageStatus(resolved)

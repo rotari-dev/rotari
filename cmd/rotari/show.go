@@ -1902,13 +1902,13 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	if neverRan {
 		command = strings.Join(jobSpec.Command, " ")
 	}
-	if resolved.HasSummary {
-		writeJobDiagnoses(writer, resolved.Summary)
-	}
-	result, finished := resolved.Result(jobSpec)
+	result := resolved.DetailResult(jsonStore(), jobDir, jobSpec, latest)
 	nodeHint := ""
-	if latest && finished && !result.Accepted && result.Slurm.LoglessFailure() != "" {
-		nodeHint, err = startupNodeHint(paths, runID, result, files.RecordedSummary())
+	if result != nil {
+		writeJobDiagnoses(writer, *result)
+	}
+	if latest && result != nil && !result.Accepted && result.Slurm.LoglessFailure() != "" {
+		nodeHint, err = startupNodeHint(paths, runID, *result, files.RecordedSummary())
 		if err != nil {
 			fmt.Fprintf(writer, "Cannot check other startup failures: %v\n", err)
 		}
@@ -1945,7 +1945,7 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 			why = resolved.Summary.Error
 		}
 		if !printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, why) {
-			if finished && !result.Accepted && (result.ExitCode != 0 || result.OutcomeUnknown) {
+			if result != nil && !result.Accepted && (result.ExitCode != 0 || result.OutcomeUnknown) {
 				printSlurmLogHint(writer, jobDir, result.Slurm, nodeHint)
 			}
 		}

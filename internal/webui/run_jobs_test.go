@@ -51,7 +51,7 @@ const run = {
     job('b', {
       attempts: [{ id: 'att_20261010-205222-3185eff0-b-0', number: 1, usage: { cpu_hours: null, gpu_hours: null, running: false } }],
       usage: { attempts: 1, cpu_hours: null, gpu_hours: null },
-      result: { exit_code: 2, hosts: ['node2'], diagnosis_status: 'final', diagnoses: [{ name: 'oom' }] },
+      result: { exit_code: 2, hosts: ['node2'], diagnosis_status: 'matched', diagnoses: [{ name: 'oom', evidence: 'CUDA out of memory', suggestion: 'Reduce batch size' }] },
       elapsed: '5s',
     }),
     job('c', {
@@ -180,6 +180,10 @@ setTimeout(async () => {
     window.eval("state.projects[0].runs[0].running = true");
     window.render();
     assert.equal(button('View config snapshot').nextElementSibling, button('Cancel run'));
+    actionButton('b', 'diagnosis').click();
+    assert.equal(document.getElementById('output-modal').dataset.view, 'diagnosis');
+    assert(window.ensureModalOutput().textContent.includes('Evidence: CUDA out of memory'));
+    window.closeOutputModal();
     window.eval("state.projects[0].runs[0].running = false");
     window.render();
     assert(!button('View config snapshot').disabled, 'snapshot action needs no job selection');

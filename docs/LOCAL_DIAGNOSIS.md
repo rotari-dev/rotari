@@ -1,7 +1,8 @@
 # Local rule-based diagnosis
 
 When a failed job is finalized, rotari examines its scheduler error and output
-locally and stores the result in that run's `summary.json`. It sends no log
+locally and saves the diagnosis in `final_result.json` beside the attempt.
+The run's `summary.json` includes it when the run finishes. Rotari sends no log
 content over the network, does not need an API key or model, and never reruns
 the job.
 
@@ -59,9 +60,10 @@ error and output, so it can select a job whose saved result differs.
 do; see [Filtering jobs and inspecting failures](INSPECT.md#filtering-jobs-and-inspecting-failures).
 
 View saved diagnoses in the CLI with `rotari show --run-id RUN_ID --job-id
-JOB_ID`. The Web UI always shows a `Diagnosis` button beside each job's log
-button; it is enabled for finalized failed jobs with saved analysis and opens
-the evidence and suggested next steps.
+JOB_ID` or click `Diagnosis` beside a failed job's `Log` button in the Web UI.
+You can inspect the evidence and suggested next steps as soon as the job's
+failure is final, even while other jobs are running. The button stays disabled
+while the job is awaiting an automatic retry.
 
 | Diagnosis | Recognized log signatures | Suggested next step |
 | --- | --- | --- |

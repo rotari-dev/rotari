@@ -263,9 +263,7 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 		}
 		item := showJSONJob{Job: spec, Finished: resolved.Finished(), Status: status, Carried: carried,
 			Artifacts: jobstatus.ListArtifacts(jsonStore(), filepath.Dir(runDir), model.JobOrigin{RunID: filepath.Base(runDir), JobID: spec.ID, AttemptID: attemptID})}
-		if result, ok := resolved.Result(spec); ok {
-			item.Result = &result
-		}
+		item.Result = resolved.DetailResult(jsonStore(), jobDir, spec, latest)
 		id := attemptID
 		if id == "" {
 			id = jobstatus.AttemptID(latestAttemptID, saved, hasSummary)
