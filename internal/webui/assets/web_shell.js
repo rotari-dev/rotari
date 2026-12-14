@@ -10022,6 +10022,22 @@ function shellWord(value) {
     return "";
   };
 
+  // watchNotificationPermission redraws the notification toggle with update
+  // whenever the browser's permission may have changed since it was drawn.
+  // A browser can withdraw a granted permission while the page is open
+  // (Chrome does for sites that send many notifications that are rarely
+  // clicked), and the toggle must not keep saying "Notification on".
+  window.watchNotificationPermission = (update) => {
+    document.addEventListener("visibilitychange", update);
+    window.addEventListener("focus", update);
+    // Browsers without a queryable notifications permission still redraw on
+    // the events above and before each desktop notification.
+    navigator.permissions
+      ?.query({ name: "notifications" })
+      .then((status) => status.addEventListener("change", update))
+      .catch(() => {});
+  };
+
   const widthKey = "rotari-sidebar-width";
   const clampWidth = (width) => Math.max(190, Math.min(520, width));
   const saveWidth = (width) => {

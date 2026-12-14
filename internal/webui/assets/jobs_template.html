@@ -625,6 +625,7 @@
       }
 
       function showJobsDesktopNotification(item) {
+        updateJobsNotifyToggleLabel();
         if (
           typeof Notification === "undefined" ||
           notificationUnavailableReason() ||
@@ -728,6 +729,7 @@
 
       restoreJobsNotificationTargets();
       updateJobsNotifyToggleLabel();
+      window.watchNotificationPermission(updateJobsNotifyToggleLabel);
       if (jobsPageIsLive)
         window.initializeNotificationInbox({
           basedirIDs: jobsNotificationBasedirIDs,

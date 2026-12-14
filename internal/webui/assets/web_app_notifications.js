@@ -50,6 +50,7 @@ function notificationBasedirIDs() {
   return ids;
 }
 function showDesktopNotification(item) {
+  updateNotifyToggleLabel();
   if (
     !notificationsSupported() ||
     notificationUnavailableReason() ||
@@ -68,6 +69,7 @@ function showDesktopNotification(item) {
     };
 }
 updateNotifyToggleLabel();
+window.watchNotificationPermission(updateNotifyToggleLabel);
 if (typeof rewriteStaticLinks !== "function")
   window.initializeNotificationInbox({
     basedirIDs: notificationBasedirIDs,

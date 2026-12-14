@@ -592,6 +592,15 @@ The permission itself (`Notification.permission`) cannot be revoked from
 JavaScript once granted, so the global on/off toggle is a separate
 `localStorage` flag (`rotari-notifications-enabled`) checked before showing
 each notification; it does not touch the browser's actual permission grant.
+The toggle shows on only while that permission is granted and the flag is on.
+Because a browser can withdraw a granted permission while a page is open
+(Chrome does for sites with many rarely clicked notifications), both pages
+redraw the toggle through `watchNotificationPermission` in
+[web_shell.js](../internal/webui/assets/web_shell.js) when the page becomes
+visible or focused and when `navigator.permissions` reports a change, and
+before each desktop notification, so it never keeps saying on while popups are
+withheld. Covered by `TestNotificationToggleFollowsRevokedPermission` in
+[run_notifications_test.go](../internal/webui/run_notifications_test.go).
 `--notifications`/`ROTARI_WEB_NOTIFICATIONS` (`webui.Options.Notifications`,
 injected into the app bundle and the Recent jobs page) only seeds the
 toggle's starting value for an origin that has never set the `localStorage`

@@ -235,6 +235,98 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 	}
 }
 
+// A browser can withdraw a granted notification permission while a page is
+// open; Chrome does so itself for sites that send many notifications that are
+// rarely clicked. Desktop notifications then stop, so the toggle must stop
+// saying "Notification on": it is redrawn before each desktop notification,
+// when the page is shown again, and when the browser reports the change.
+func TestNotificationToggleFollowsRevokedPermission(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+` + inboxServerJS + `
+const basedir = process.argv[2];
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+const shown = [];
+let permissionStatus;
+const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+  runScripts: 'dangerously', url: 'https://example.test/', virtualConsole,
+  beforeParse(window) {
+    window.Notification = class {
+      constructor(title) { shown.push(title); }
+    };
+    window.Notification.permission = 'granted';
+    window.Notification.requestPermission = async () => window.Notification.permission;
+    permissionStatus = new window.EventTarget();
+    Object.defineProperty(window.navigator, 'permissions', {
+      value: { query: async ({ name }) => name === 'notifications' ? permissionStatus : Promise.reject(new TypeError(name)) },
+    });
+    window.localStorage.setItem('rotari-notifications-enabled', 'true');
+    window.setInterval = () => 1;
+    window.fetch = fakeFetch;
+  },
+});
+const settle = () => new Promise(resolve => setTimeout(resolve, 20));
+(async () => {
+  try {
+    await settle();
+    const w = dom.window, d = w.document;
+    const toggle = d.getElementById('notify-toggle');
+    const expect = (label, when) => {
+      if (toggle.textContent !== label || toggle.getAttribute('aria-pressed') !== String(label === 'Notification on'))
+        throw Error(when + ': toggle says ' + toggle.textContent + ', want ' + label);
+    };
+    expect('Notification on', 'granted at load');
+    w.Notification.permission = 'default';
+    addEntry(basedir, 'after revoke', '');
+    await w.refreshNotificationInbox();
+    await settle();
+    if (shown.length) throw Error('popped up without permission: ' + shown);
+    expect('Notification off', 'a notification arrived after the permission was withdrawn');
+    w.Notification.permission = 'granted';
+    d.dispatchEvent(new w.Event('visibilitychange'));
+    expect('Notification on', 'shown again after the permission was granted again');
+    w.Notification.permission = 'default';
+    permissionStatus.dispatchEvent(new w.Event('change'));
+    expect('Notification off', 'the browser reported the withdrawn permission');
+    w.Notification.permission = 'granted';
+    w.dispatchEvent(new w.Event('focus'));
+    expect('Notification on', 'focused after the permission was granted again');
+    addEntry(basedir, 'granted again', '');
+    await w.refreshNotificationInbox();
+    await settle();
+    if (shown.join('\n') !== 'granted again') throw Error('popups after granting again: ' + shown);
+    if (errors.length) throw Error(errors.join('\n'));
+    dom.window.close();
+  } catch (error) { console.error(error); process.exit(1); }
+})();
+`
+	basedirs := []webBaseDir{newWebBaseDir("current", "/state", true)}
+	for name, page := range map[string]string{
+		"application": siteFor("/state").webHTML(),
+		"recent jobs": jobsHTML("/", nil, nil, jobsSelection{}, true, true, basedirs),
+	} {
+		t.Run(name, func(t *testing.T) {
+			id := "current"
+			if name == "application" {
+				id = siteFor("/state").currentBaseID()
+			}
+			path := filepath.Join(t.TempDir(), "index.html")
+			if err := os.WriteFile(path, []byte(page), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if output, err := exec.Command("node", "-e", script, path, id).CombinedOutput(); err != nil {
+				t.Fatalf("notification toggle: %v\n%s", err, output)
+			}
+		})
+	}
+}
+
 // Browsers allow notifications only in a secure context, and an insecure page
 // may not expose Notification at all. The toggle on the application and Recent
 // jobs pages then stays visible but disabled, and says why, instead of

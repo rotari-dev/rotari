@@ -188,7 +188,13 @@ Open `rotari web` and click `Enable notifications` in the top bar.
 After browser permission is
 granted, the button becomes a `Notification on`/`Notification off` toggle.
 The toggle is stored in the browser's `localStorage`, scoped by protocol,
-host, and port.
+host, and port. It shows `Notification on` only while the browser's
+permission is granted. A browser can withdraw that permission while a page is
+open: Chrome does so on its own for sites that send many notifications that
+are rarely clicked. The toggle then changes to `Notification off` before the
+next desktop notification, when the page is shown or focused again, or when
+the browser reports the change. Entries still reach the inbox. Click the
+toggle to allow notifications again.
 
 Use `--notifications=false` or `ROTARI_WEB_NOTIFICATIONS=false` on `rotari web`
 to make the initial toggle state off. Once a browser has changed the toggle,
