@@ -1,7 +1,9 @@
 # Plan: Per-Job Usage on the Run Page, `run-id`/`job-id` Usage Keys, and Usage Page Pickers
 
 Created: 2026-12-15 (before implementation)
-Status: Proposed. Decisions D1–D13 await review; nothing is implemented.
+Status: Planning. The user confirmed the recommendations in D1, D5, D9, and
+D11 on 2026-12-15; the remaining decisions are proposed. Nothing is
+implemented.
 
 Builds on [Usage in the Web UI](../2026-12-14-usage-web-ui/plan.md) (its D2:
 the browser computes no figure),
@@ -142,14 +144,18 @@ the `--by` keys.
 
 ## Decisions
 
-- **D1. Which attempt a row's figures describe.** Recommended:
+- **D1. Which attempt a row's figures describe.** Confirmed:
   - The cells follow the attempt the row shows (the latest by default, or the
     one chosen in the attempt menu), as Duration and GPUs already do.
   - When the job has more than one counted attempt in the run, the cell adds
     a second line with the job's total over them, e.g. `Σ 3 attempts: 5.2`.
 
-  Alternatives: the total only, which would not match the row's Duration and
-  attempt; or the shown attempt only, which hides the cost of retries.
+  For example, with 4 CPUs, a 2-hour failed attempt and a 3-hour successful
+  retry show `12.0` core-hours for the latest attempt and
+  `Σ 2 attempts: 20.0` for the total. Selecting the older attempt changes
+  the first line to `8.0`, but not the total. This keeps the selected
+  attempt's figures aligned with its Duration while still showing retry
+  cost.
 - **D2. Where figures come from.** Recommended:
   - An exported pure function in `internal/usage` (e.g.
     `MeasureAttempt(AttemptInput, now) (Measure, error)`). It takes the start
@@ -180,15 +186,15 @@ the `--by` keys.
   - **Result without a snapshot job:** `-`.
   - **Array tasks and matrix members:** rows of their own; there is no
     parent sum, and the matrix panels are unchanged.
-- **D5. Columns and visibility.** Recommended:
+- **D5. Columns and visibility.** Confirmed:
   - Add `cpus` (`auto`, like `gpus`), plus `cpu_hours` ("CPU core-hours")
     and `gpu_hours` ("GPU hours"), which start hidden. The Columns menu turns
     them on, and the choice is remembered per browser.
   - No separate wall-time column: Duration stays, and an hours cell's title
     explains `wall × count`.
 
-  Alternative: make the hours columns `auto`, so they appear whenever the
-  values differ between rows, which is nearly always.
+  This avoids making an already wide table wider by default. Users who want
+  the figures can enable the columns once in Columns.
 - **D6. Run totals and link.** Recommended:
   - The run's summary shows the CPU core-hours and GPU hours of the attempts
     executed in the run, and how many attempts have unknown counts.
@@ -213,7 +219,7 @@ the `--by` keys.
 
   Alternative: an implicit project/run/job composite, rejected because a
   key's meaning would then differ from its name.
-- **D9. Run filter.** Recommended:
+- **D9. Run filter.** Confirmed:
   - `rotari usage --run-id ID` takes no environment default, like
     `--success`, so `rotari usage` inside a job does not narrow to that
     job's run unnoticed.
@@ -223,14 +229,15 @@ the `--by` keys.
   - With a run and no explicit `--since`, the window is the whole run. An
     explicit `--since` narrows it, and the JSON gives `run_id`.
 
-  Alternative: keep the 30-day default, so that an old run's usage is
-  silently empty unless the caller widens the window.
+  This makes a run-specific report include old attempts without requiring
+  the user to know or calculate the run's age. An explicit `--since` remains
+  available when a narrower window is wanted.
 - **D10. Keys that match nothing.** Recommended: a key that is neither
   built-in nor a tag key of a counted job is a warning, not an error. The CLI
   prints it on stderr, the JSON gives it in `warnings`, and the Usage page
   shows it. A tag may legitimately be absent from a window. An error would
   break `--by idea` on a window without tagged jobs.
-- **D11. Project pull-down.** Recommended:
+- **D11. Project pull-down.** Confirmed:
   - A `<select>` with **All projects** and the project names from
     `/api/projects?basedir_id=`. With All state directories, it lists the
     union over the existing registered basedirs, fetched in parallel when the
@@ -243,7 +250,10 @@ the `--by` keys.
   - A projects list that cannot be read falls back to the text field rather
     than offering an empty pull-down.
   - If the chosen project is not in a newly chosen state directory, the
-    choice resets to All projects and the status line says so.
+    choice resets to All projects and the status line says that it reset
+    because the project is not present there. For example, choosing state
+    directory `b2` while `Q` is selected, when `Q` exists only in `b1`,
+    switches Project to All projects and shows `Q` is not in `b2`.
 
   Alternative: keep the text field and fill its suggestions from
   `/api/projects`. That still requires typing to discover names.
@@ -354,8 +364,6 @@ depend on the others and could land first.
 
 ## Open questions for review
 
-- D1: shown attempt plus Σ, or the job's total only?
-- D5: hours columns hidden by default, or `auto`?
-- D9: should a run filter's default window really be the whole run?
-- D11: when the state directory changes, reset the project, or keep it and
-  let the API refuse it?
+The user confirmed the recommendations in D1, D5, D9, and D11. D2–D4,
+D6–D8, D10, D12, and D13 remain proposed design decisions for review before
+implementation.
