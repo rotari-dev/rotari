@@ -26,6 +26,23 @@ func TestExpectedWrittenWarningKeepsSuccessNotification(t *testing.T) {
 	}
 }
 
+func TestRequiredWrittenFailureIncludesPatternsInFailureNotification(t *testing.T) {
+	now := time.Now()
+	event := NewJobEvent("demo", "run-1", "", model.JobSpec{ID: "job"},
+		model.JobResult{ID: "job", ExitCode: 1, RequiredWrittenMissing: []string{"results/summary.json"}}, now).Recordable()
+	settings := Defaults().Browser
+	settings.JobFailure = true
+	settings.JobSuccess = false
+	payload := NewPayload(NewBatch([]Event{event}, settings, now), []string{"job_status", "missing_written"}, "", "")
+	want := []Field{
+		{Name: "job_status", Value: model.StatusFailed},
+		{Name: "missing_written", Value: []string{"results/summary.json"}},
+	}
+	if len(payload.Events) != 1 || !reflect.DeepEqual(payload.Events[0].Fields, want) {
+		t.Fatalf("required-output failure payload = %+v, want %+v", payload, want)
+	}
+}
+
 func TestNewBatchFiltersAndLimitsJobs(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	events := []Event{

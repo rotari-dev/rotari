@@ -2,10 +2,12 @@ package projectrun
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // Check is what `rotari check` reports about a project.
@@ -25,6 +27,7 @@ type Check struct {
 	Lock        string
 	// Revision is the project's revision, for --if-revision.
 	Revision string
+	Warnings []string
 }
 
 // Check reports whether the project's queued run can start, without changing
@@ -87,6 +90,10 @@ func (runner Runner) Check(paths state.ProjectPaths, deep func(model.Queue) erro
 	}
 	result.Queued = len(queue.Commands)
 	result.QueuedKnown = true
+	result.Warnings, err = written.QueueDeclaredCollisions(queue, paths.ProjectName, paths.BaseDir, time.Now())
+	if err != nil {
+		return Check{}, fmt.Errorf("check declared output collisions: %w", err)
+	}
 	if result.Queued == 0 {
 		result.State = "empty"
 		return result, nil

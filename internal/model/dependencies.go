@@ -177,7 +177,9 @@ func equalMatrixValues(left, right []MatrixValue) bool {
 func equalMatrixCommandBase(left, right QueuedCommand) bool {
 	return equalStrings(left.Command, right.Command) && left.WorkingDirectory == right.WorkingDirectory &&
 		left.Executor == right.Executor && equalStrings(left.ExecutorOptions, right.ExecutorOptions) &&
-		equalStrings(left.Output, right.Output) && equalStrings(left.Error, right.Error) && equalStrings(left.Artifacts, right.Artifacts) && left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
+		equalStrings(left.Output, right.Output) && equalStrings(left.Error, right.Error) && equalStrings(left.Artifacts, right.Artifacts) &&
+		equalStrings(left.ExpectWritten, right.ExpectWritten) && equalStrings(left.RequireWritten, right.RequireWritten) &&
+		left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
 		left.Stage == right.Stage && equalStrings(left.DependsOn, right.DependsOn) &&
 		equalStrings(left.DependsOnFinished, right.DependsOnFinished) &&
 		equalStrings(left.DependsOnTask, right.DependsOnTask) && equalStrings(left.DependsOnTaskFinished, right.DependsOnTaskFinished) && left.Timeout == right.Timeout && equalRetry(left.Retry, right.Retry) &&

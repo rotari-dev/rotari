@@ -80,9 +80,10 @@ type WrittenListing struct {
 	Entries []WrittenEntry `json:"entries"`
 	// LimitReached means the wrapper stopped listing at state.WrittenLimit
 	// files.
-	LimitReached   bool                   `json:"limit_reached,omitempty"`
-	Overlaps       []model.WrittenOverlap `json:"overlaps,omitempty"`
-	MissingWritten []string               `json:"missing_written,omitempty"`
+	LimitReached           bool                   `json:"limit_reached,omitempty"`
+	Overlaps               []model.WrittenOverlap `json:"overlaps,omitempty"`
+	MissingWritten         []string               `json:"missing_written,omitempty"`
+	RequiredWrittenMissing []string               `json:"required_written_missing,omitempty"`
 	// Error is why the listing, or the comparison with other attempts,
 	// failed.
 	Error string `json:"error,omitempty"`
@@ -181,8 +182,22 @@ func listWritten(store state.Store, attemptDir, workingDirectory string) *Writte
 	var result model.JobResult
 	if err := store.ReadJSON(filepath.Join(attemptDir, state.FinalResultFileName), &result); err == nil {
 		listing.Overlaps, listing.Error, listing.MissingWritten = result.WrittenOverlaps, result.WrittenError, result.MissingWritten
+		listing.RequiredWrittenMissing = result.RequiredWrittenMissing
 	} else if !errors.Is(err, os.ErrNotExist) {
 		listing.Error = err.Error()
+	}
+	var outputCheck model.OutputCheck
+	if err := store.ReadJSON(filepath.Join(attemptDir, model.OutputCheckFileName), &outputCheck); err == nil {
+		listing.MissingWritten = append([]string(nil), outputCheck.MissingExpected...)
+		listing.RequiredWrittenMissing = append([]string(nil), outputCheck.MissingRequired...)
+		if outputCheck.Error != "" {
+			listing.Error = outputCheck.Error
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		if listing.Error != "" {
+			listing.Error += "; "
+		}
+		listing.Error += err.Error()
 	}
 	if listingErr != nil {
 		if listing.Error != "" {
@@ -190,7 +205,7 @@ func listWritten(store state.Store, attemptDir, workingDirectory string) *Writte
 		}
 		listing.Error += listingErr.Error()
 	}
-	if !ok && listing.Error == "" && len(listing.MissingWritten) == 0 {
+	if !ok && listing.Error == "" && len(listing.MissingWritten) == 0 && len(listing.RequiredWrittenMissing) == 0 {
 		return nil
 	}
 	named := map[string][]int{}

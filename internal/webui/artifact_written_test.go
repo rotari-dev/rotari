@@ -28,11 +28,16 @@ func writeWrittenFiles(t *testing.T, f artifactFixture) {
 	if err := os.WriteFile(filepath.Join(attemptDir, stateinternal.WrittenFileName), []byte(listing), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	result := model.JobResult{ID: "job-1", MissingWritten: []string{"missing-<output>.csv"}, WrittenOverlaps: []model.WrittenOverlap{{
+	result := model.JobResult{ID: "job-1", MissingWritten: []string{"missing-<output>.csv"}, RequiredWrittenMissing: []string{"required-<output>.csv"}, WrittenOverlaps: []model.WrittenOverlap{{
 		Kind: model.WrittenOverwrote, Project: "older", RunID: "20260901-000000-aaaaaaaa", JobID: "e72-id", JobName: "e72",
 		AttemptID: "att_20260901-000000-aaaaaaaa-e72-id-0", Paths: []string{filepath.Join(f.work, "data.csv")}, PathCount: 1,
 	}}}
 	if err := stateinternal.WriteJSON(filepath.Join(attemptDir, stateinternal.FinalResultFileName), result); err != nil {
+		t.Fatal(err)
+	}
+	if err := stateinternal.WriteJSON(filepath.Join(attemptDir, model.OutputCheckFileName), model.OutputCheck{
+		MissingExpected: []string{"missing-<output>.csv"}, MissingRequired: []string{"required-<output>.csv"},
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -53,7 +58,8 @@ func TestArtifactListingServesWrittenFiles(t *testing.T) {
 	written := listing.Written
 	if written == nil || len(written.Entries) != 2 || written.Entries[0].DisplayPath != "data.csv" || len(written.Entries[0].Overlaps) != 1 ||
 		len(written.Entries[1].Overlaps) != 0 || len(written.Overlaps) != 1 || written.Overlaps[0].JobName != "e72" ||
-		len(written.MissingWritten) != 1 || written.MissingWritten[0] != "missing-<output>.csv" {
+		len(written.MissingWritten) != 1 || written.MissingWritten[0] != "missing-<output>.csv" ||
+		len(written.RequiredWrittenMissing) != 1 || written.RequiredWrittenMissing[0] != "required-<output>.csv" {
 		t.Fatalf("written = %+v", written)
 	}
 	if len(listing.WrittenPreviewable) != 2 || !listing.WrittenPreviewable[0] || !listing.WrittenPreviewable[1] {
@@ -101,11 +107,11 @@ const settle = async (check) => {
   const window = dom.window;
   const document = window.document;
   await settle(() => window.eval('state') !== undefined);
-  const cells = window.runJobCells({project_name: 'default'}, {}, runID, {id: 'job-1', status: 'success', result: {exit_code: 0, missing_written: ['missing-<output>.csv']}});
+  const cells = window.runJobCells({project_name: 'default'}, {}, runID, {id: 'job-1', status: 'failed', result: {exit_code: 1, missing_written: ['missing-<output>.csv'], required_written_missing: ['required-<output>.csv']}});
   const exitCell = document.createElement('div');
   exitCell.innerHTML = cells.exit.html;
-  if (!exitCell.textContent.includes('wrote nothing matching: missing-<output>.csv') || exitCell.querySelector('output')) fail('job table warning', cells.exit.html);
-  if (!cells.status.html.includes('success')) fail('warning changed status', cells.status.html);
+  if (!exitCell.textContent.includes('wrote nothing matching: missing-<output>.csv') || !exitCell.textContent.includes('required output missing: required-<output>.csv') || exitCell.querySelector('output')) fail('job table warning', cells.exit.html);
+  if (!cells.status.html.includes('failed')) fail('required output did not change status', cells.status.html);
   await window.showArtifacts('default', runID, 'job-1', '');
   const view = document.getElementById('artifact-view');
   const group = view.querySelector('.artifact-group');
@@ -117,7 +123,8 @@ const settle = async (check) => {
   const link = marked[0].querySelector('a.written-overlap-link');
   if (!link || link.getAttribute('href') !== '/project/older/run/20260901-000000-aaaaaaaa?job_id=e72-id') fail('link', link && link.getAttribute('href'));
   const note = view.querySelector('.written-overlaps');
-  if (!note || !note.textContent.includes('overwrote 1 file written by job e72 (project older')) fail('note', note && note.textContent);
+  if (!note || !note.textContent.includes('overwrote 1 file written by job e72 (project older') ||
+      !note.textContent.includes('required output missing: required-<output>.csv')) fail('note', note && note.textContent);
   if (!note.textContent.includes('wrote nothing matching: missing-<output>.csv') || note.querySelector('output')) fail('missing expected output', note.innerHTML);
   if (!window.eval('selectedOutput').includes('wrote nothing matching: missing-<output>.csv')) fail('copied missing output', window.eval('selectedOutput'));
   if (!window.eval('selectedOutput').includes('Written by this attempt: 2')) fail('copied text', window.eval('selectedOutput'));

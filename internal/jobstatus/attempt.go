@@ -2,6 +2,7 @@ package jobstatus
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -30,6 +31,12 @@ const (
 	// SourceFinalResult is a classified submission/tracking failure whose
 	// attempt produced neither a wrapper nor a terminal scheduler state.
 	SourceFinalResult
+	// SourceOutputCheck is a successful process exit classified as failed by
+	// the attempt's required-output verdict.
+	SourceOutputCheck
+	// SourceOutputCheckUnknown means the per-attempt verdict exists but could
+	// not be read, so its successful process exit is not trusted.
+	SourceOutputCheckUnknown
 )
 
 // Attempt is what one attempt directory records about its outcome.
@@ -52,11 +59,13 @@ type Attempt struct {
 	neverRan *model.JobResult
 	// Wrapper is the attempt's `status.json`, valid when HasWrapper is set,
 	// whether or not its phase is terminal.
-	Wrapper        executor.WrapperStatus
-	HasWrapper     bool
-	SchedulerState string
-	Slurm          *model.SlurmEvidence
-	finalResult    *model.JobResult
+	Wrapper          executor.WrapperStatus
+	HasWrapper       bool
+	SchedulerState   string
+	Slurm            *model.SlurmEvidence
+	finalResult      *model.JobResult
+	outputCheck      *model.OutputCheck
+	outputCheckError string
 	// Resubmitted marks a failed attempt that a resubmit request stopped;
 	// its job ran again in the same run.
 	Resubmitted bool
@@ -74,16 +83,29 @@ func (attempt Attempt) Result(job model.JobSpec) (model.JobResult, bool) {
 		return model.JobResult{}, false
 	}
 	if attempt.finalResult != nil {
-		return *attempt.finalResult, true
+		result := *attempt.finalResult
+		applyOutputCheck(&result, attempt.outputCheck)
+		applyMissingOutputCheck(&result, job, attempt)
+		if attempt.outputCheckError != "" {
+			result.OutcomeUnknown = true
+			result.Error = attempt.outputCheckError
+		}
+		return result, true
 	}
 	result := model.JobResult{ID: job.ID, Command: job.Command, ExitCode: attempt.ExitCode, Slurm: attempt.Slurm,
 		OutcomeUnknown: attempt.OutcomeUnknown()}
+	applyOutputCheck(&result, attempt.outputCheck)
+	if attempt.outputCheckError != "" {
+		result.OutcomeUnknown = true
+		result.Error = attempt.outputCheckError
+	}
 	if attempt.HasWrapper {
 		result.Hosts = attempt.Wrapper.Hosts
 		if attempt.Source == SourceWrapper {
 			result.Error = attempt.Wrapper.Error
 		}
 	}
+	applyMissingOutputCheck(&result, job, attempt)
 	return result, true
 }
 
@@ -92,6 +114,8 @@ func (attempt Attempt) Result(job model.JobSpec) (model.JobResult, bool) {
 // wrapper `status.json` written from accounting, of `unknown`.
 func (attempt Attempt) OutcomeUnknown() bool {
 	switch attempt.Source {
+	case SourceOutputCheckUnknown:
+		return true
 	case SourceScheduler:
 		return strings.EqualFold(strings.TrimSpace(attempt.SchedulerState), model.StatusUnknown)
 	case SourceWrapper:
@@ -120,6 +144,7 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 	if path, err := state.ValidatedStateFile(jobDir, "status.json"); err == nil {
 		attempt.Wrapper, attempt.HasWrapper = executor.LoadWrapperStatus(store, path)
 	}
+
 	if attempt.Slurm != nil && attempt.HasWrapper && attempt.Wrapper.Phase == "finished" {
 		attempt.Slurm.WrapperExitCode = &attempt.Wrapper.ExitCode
 		attempt.Slurm.Source = "wrapper"
@@ -139,6 +164,25 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 			}
 		}
 	}
+	if attempt.Finished() && attempt.ExitCode == 0 && !attempt.OutcomeUnknown() {
+		if path, err := state.ValidatedStateFile(jobDir, model.OutputCheckFileName); err == nil {
+			if _, statErr := os.Stat(path); statErr == nil {
+				var check model.OutputCheck
+				if err := store.ReadJSON(path, &check); err != nil {
+					attempt.ExitCode, attempt.Source = 1, SourceOutputCheckUnknown
+					attempt.outputCheckError = fmt.Sprintf("output check record is unreadable: %v", err)
+				} else {
+					attempt.outputCheck = &check
+					if len(check.MissingRequired) > 0 {
+						attempt.ExitCode, attempt.Source = 1, SourceOutputCheck
+					}
+				}
+			} else if !errors.Is(statErr, os.ErrNotExist) {
+				attempt.ExitCode, attempt.Source = 1, SourceOutputCheckUnknown
+				attempt.outputCheckError = fmt.Sprintf("output check record is unreadable: %v", statErr)
+			}
+		}
+	}
 	// Only a failed attempt can have been stopped by a resubmit request.
 	if attempt.HasAttempt && attempt.Finished() && attempt.ExitCode != 0 {
 		// codeql[go/path-injection]: jobDir is a validated attempt directory and the name is fixed.
@@ -147,6 +191,43 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 		}
 	}
 	return attempt
+}
+
+func applyMissingOutputCheck(result *model.JobResult, job model.JobSpec, attempt Attempt) {
+	if attempt.outputCheck != nil || attempt.outputCheckError != "" || len(job.ExpectWritten)+len(job.RequireWritten) == 0 {
+		return
+	}
+	if attempt.OutcomeUnknown() {
+		result.WrittenError = "declared outputs were not checked because the attempt outcome is unknown"
+		return
+	}
+	if attempt.ExitCode != 0 {
+		return
+	}
+	result.WrittenError = "declared outputs were not checked: output check record is missing"
+	if len(job.RequireWritten) > 0 {
+		result.ExitCode = 1
+		result.RequiredWrittenMissing = append([]string(nil), job.RequireWritten...)
+		result.Error = "required output could not be verified: " + result.WrittenError
+	}
+}
+
+func applyOutputCheck(result *model.JobResult, check *model.OutputCheck) {
+	if check == nil {
+		return
+	}
+	result.MissingWritten = append([]string(nil), check.MissingExpected...)
+	result.RequiredWrittenMissing = append([]string(nil), check.MissingRequired...)
+	if check.Error != "" {
+		result.WrittenError = check.Error
+	}
+	if len(check.MissingRequired) > 0 {
+		result.ExitCode = 1
+		result.Error = "required output missing: " + strings.Join(check.MissingRequired, ", ")
+		if check.Error != "" {
+			result.Error += " (" + check.Error + ")"
+		}
+	}
 }
 
 // ResubmittedMarkerName is the file a run writes into an attempt that a

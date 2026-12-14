@@ -2,12 +2,15 @@ package workflowstate
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
+	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/workflow"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // Plan is what an import does to a project's queue: the jobs it queues and
@@ -19,7 +22,8 @@ type Plan struct {
 	Removed []workflow.RemovedJob `json:"removed"`
 	// Revision is the project's revision: for a dry run the one to pass as
 	// project.Guard.IfRevision, and after an import the one it produced.
-	Revision string `json:"revision"`
+	Revision string   `json:"revision"`
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // PlanJob is one queued job of a Plan.
@@ -59,6 +63,7 @@ type PlanSummary struct {
 	Jobs     []PlanJobSummary      `json:"jobs"`
 	Removed  []workflow.RemovedJob `json:"removed"`
 	Revision string                `json:"revision"`
+	Warnings []string              `json:"warnings,omitempty"`
 }
 
 // PlanJobSummary is one job of a PlanSummary.
@@ -71,7 +76,7 @@ type PlanJobSummary struct {
 
 // Summary summarizes plan.
 func (plan Plan) Summary() PlanSummary {
-	summary := PlanSummary{Project: plan.Project, Counts: map[string]int{}, Jobs: make([]PlanJobSummary, 0, len(plan.Jobs)), Removed: plan.Removed, Revision: plan.Revision}
+	summary := PlanSummary{Project: plan.Project, Counts: map[string]int{}, Jobs: make([]PlanJobSummary, 0, len(plan.Jobs)), Removed: plan.Removed, Revision: plan.Revision, Warnings: plan.Warnings}
 	for _, job := range plan.Jobs {
 		brief := PlanJobSummary{ID: job.ID, Name: job.Name, Status: job.Status}
 		if len(job.Tasks) == 0 {
@@ -135,7 +140,18 @@ func (request Import) Apply() (Plan, error) {
 	if err := request.Validate(queue); err != nil {
 		return Plan{}, fmt.Errorf("invalid workflow queue: %w", err)
 	}
+	now := time.Now()
+	warnings, err := written.QueueDeclaredCollisions(queue, request.Project, request.BaseDir, now)
+	if err != nil {
+		return Plan{}, fmt.Errorf("check declared output collisions: %w", err)
+	}
+	changedIDs := make([]string, 0, len(queue.Commands))
+	for _, command := range queue.Commands {
+		changedIDs = append(changedIDs, command.ID)
+	}
+	warnings = append(warnings, queueops.DeclaredOutputCollisionWarnings(request.BaseDir, request.Project, queue, changedIDs, now)...)
 	plan := NewPlan(request.Project, queue, removed)
+	plan.Warnings = warnings
 	outcome, err := writeQueue(request.BaseDir, request.Project, queue, request.Overwrite, request.Guard)
 	if err != nil {
 		return Plan{}, err

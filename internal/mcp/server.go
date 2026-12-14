@@ -77,7 +77,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_check_project",
-		Description: "Report whether a project's queued run can start: its state (ready, empty, running, locked, or interrupted), queued job count, and lock, after validating the queue's jobs, dependencies, and executors.",
+		Description: "Report whether a project's queued run can start: its state (ready, empty, running, locked, or interrupted), queued job count, lock, and declared-output collision warnings, after validating the queue's jobs, dependencies, and executors.",
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
 	}, func(_ context.Context, input CheckProjectInput) (CheckProjectOutput, error) {
 		output, err := checkProject(masterDir, input)

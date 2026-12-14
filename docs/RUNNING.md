@@ -612,6 +612,53 @@ With `--smoke`, this option warns in both the trial and the real run started
 by `--then-run`. It does not replace `[smoke].expect_written`, which remains
 the strict trial gate described below.
 
+## Declaring outputs on a job
+
+The run-level `--expect-written` above applies the same warning pattern to
+every executed job. When jobs produce different files, put the declaration on
+each job instead:
+
+```sh
+EXP_ID=I-24
+rotari add -p sweep --job-name "train-$EXP_ID" --env "EXP_ID=$EXP_ID" \
+  --expect-written 'results/$EXP_ID/metrics.csv' \
+  --require-written 'results/$EXP_ID/summary.json' -- python train.py
+```
+
+`add --expect-written PATTERN` warns when a successful attempt does not write
+a match. `add --require-written PATTERN` makes a missing match a job failure;
+each pattern is checked separately on every array task and matrix member.
+Patterns expand from the job's `--env`, array-task, and matrix variables, and
+are relative to that job's working directory unless absolute. The same fields
+are available on workflow manifests and Python `add()` calls. `change
+--expect-written` and `--require-written` replace the corresponding lists;
+`--clear-expect-written` and `--clear-require-written` clear them.
+
+Each declaration with a directory prefix automatically watches that literal
+directory for the job. A pattern in the working directory itself, such as
+`summary.json`, needs a covering run `--watch-dir` (for example
+`--watch-dir .`). Declarations on SSH jobs are refused because SSH does not
+record the files written by an attempt. These checks also work for Web and MCP
+starts when the job has a directory-prefixed declaration.
+
+A required-output miss fails the attempt before dependencies and retry rules
+are evaluated. Ordinary retry limits apply; use
+`--no-retry-on kind:missing_written` to opt out. `--depends-on` jobs wait for
+the required output and are blocked on a miss, while `--depends-on-finished`
+jobs still run. `retry --failed` selects the failed job. `show` and
+`show --artifacts` identify the missing required patterns; JSON and the Web
+API expose them as `required_written_missing`. Warning-only job patterns
+remain successful and appear as `missing_written`.
+
+Rotari warns, but does not prevent queue changes or runs, when declarations
+may name the same output. Add/change/import compare with queued declarations
+and recent explicit declarations in other projects of the same basedir;
+`check` and run previews also report collisions. Run planning can resolve
+relative paths from the run's working directory, and previews compare
+absolute declarations with the recent written-files index. Different globs
+whose intersection cannot be established are not reported as safe or
+colliding.
+
 `rotari run --help` and `rotari retry --help` summarize these checks and point
 to `rotari config --notifications` for coordinator-side finish hooks.
 

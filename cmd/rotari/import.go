@@ -111,6 +111,9 @@ func cmdImport(args []string) int {
 }
 
 func writeImportPlan(plan importPlan, jsonOutput bool) error {
+	for _, warning := range plan.Warnings {
+		printWarningf("%s", warning)
+	}
 	if jsonOutput {
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")

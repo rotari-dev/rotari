@@ -317,6 +317,8 @@
   and the Web run page marks the job; notifications of the `job.finished` event
   carry them as the `written_overlaps` field. An empty value, or one with a newline or NUL,
   is refused. Without `--watch-dir` nothing is listed and no index is kept.
+  Per-job `expect_written` and `require_written` declarations also add their
+  literal directory prefixes to that job's watched directories (RUN-33).
   SSH jobs, Web UI and MCP run starts do not watch. Implemented by
   [`internal/executor/wrapper.go`](../internal/executor/wrapper.go) and
   [`internal/written`](../internal/written/written.go), recorded in
@@ -393,9 +395,10 @@
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
 - **RUN-29** When a smoke run's jobs have ended, each is judged and the
   verdicts are kept in the run's `smoke.json`. A job passes when it
-  succeeded (so within its smoke timeout) and, when `expect_written` lists
-  patterns, its final attempt's `--watch-dir` listing (RUN-25) holds a file
-  matching each one. A pattern is relative to the job's working directory,
+  succeeded (so within its smoke timeout) and its final attempt's listing
+  (RUN-25) holds a file matching each `[smoke].expect_written` and each
+  per-job `expect_written` and `require_written` declaration (RUN-33). A
+  pattern is relative to the job's working directory,
   or absolute when it starts with `/`; `*` and `?` match within a name,
   `**` any number of names, and `{a,b}` alternatives. `expect_written`
   without `--watch-dir` is refused, and MCP, whose run starts do not watch,
@@ -447,8 +450,9 @@
   otherwise the greater of the longest median and the sum of medians divided
   by concurrency. Its method and concurrency are reported. This is a
   scheduling heuristic: it does not simulate dependencies or scheduler
-  queues. Estimates do not affect selection, the preview revision, or the
-  run's outcome. Implemented by
+  queues. Estimates and non-blocking declared-output collision warnings do
+  not affect selection, the preview revision, or the run's outcome (RUN-34).
+  Implemented by
   [`internal/usage.EstimateJobs`](../internal/usage/estimate.go) through
   [`projectrun.Runner.PreviewRun`](../internal/projectrun/plan.go); covered
   with script-group estimates by
@@ -476,7 +480,9 @@
   the patterns and follows the channel's existing `job_success` selection.
   The normal warning option applies to both a smoke trial and its
   `--then-run` run; `[smoke].expect_written` remains an independent strict
-  trial verdict. Web/MCP start forms do not accept these CLI run options.
+  trial verdict. Per-job `expect_written` and `require_written` declarations
+  are separate from this run-wide warning option (RUN-33). Web/MCP start
+  forms do not accept these CLI run options.
   Directory watching remains mtime-based, not attribution to a process:
   concurrent writers should use separate working directories or output
   paths. Implemented by
@@ -488,6 +494,27 @@
   `TestExpectedWrittenRejectsUncheckableRequests`, and
   `TestSmokeRunChecksWrittenFilesBeforeTheRealRun` in
   [`conformance/02-lifecycle`](../conformance/02-lifecycle/).
+- **RUN-33** Jobs may declare repeatable `expect_written` (warning-only) and
+  `require_written` (failure) patterns through `add`, `change`, workflow
+  manifests, and the Web change API. Values expand from each job's environment,
+  array task, and matrix member. Their literal directory prefixes are watched
+  automatically; root-level patterns require a covering run `--watch-dir`,
+  and declarations on SSH jobs are refused before run creation. Each successful
+  attempt is checked before the run engine processes it: a required miss or an
+  uncheckable listing fails the attempt as `missing_written`, so retries,
+  dependency release, filters, and `retry --failed` agree. Warnings and
+  required misses persist per attempt and are resolved by the shared
+  `jobstatus` chain; carried results are not checked again. Smoke verdicts
+  check both declarations. Covered by
+  `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable` in
+  [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
+- **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
+  colliding declared outputs among selected jobs and against recent written
+  history. Literal equality, literal/glob matches, and identical globs are
+  reported; unresolved variables and intersections between different globs
+  are not compared. Covered by
+  `TestDeclaredOutputCollisionsWarnAtAddAndRunPreview` in
+  [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a

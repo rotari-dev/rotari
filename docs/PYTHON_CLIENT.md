@@ -42,6 +42,21 @@ arguments. For example, `rotari.add(["python", "train.py"], assume_cpus=8)`
 sets an accounting fallback; it does not reserve CPUs. See
 [CPU allocation and core-hours](RUNNING.md#cpu-allocation-and-core-hours).
 
+Per-job output declarations are available on `add()` and `change()`:
+
+```python
+job = rotari.add(
+    ["python", "train.py"],
+    expect_written=["results/metrics.csv"],
+    require_written=["results/summary.json"],
+)
+```
+
+`expect_written` on a job warns; `require_written` fails the attempt when the
+write is missing. In contrast, `run(expect_written=...)` and
+`retry(expect_written=...)` remain run-wide warnings applied to every
+executed job.
+
 `run()` and `retry()` accept the same optional output checks as the CLI:
 
 ```python

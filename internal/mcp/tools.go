@@ -270,6 +270,7 @@ type CheckProjectOutput struct {
 	Revision        string   `json:"revision"`
 	ActiveRuns      []string `json:"active_runs"`
 	InterruptedRuns []string `json:"interrupted_runs"`
+	Warnings        []string `json:"warnings,omitempty"`
 }
 
 // checkProject reports whether a project's queued run can start, as
@@ -293,7 +294,7 @@ func checkProject(masterDir string, input CheckProjectInput) (CheckProjectOutput
 		return CheckProjectOutput{}, err
 	}
 	output := CheckProjectOutput{BaseDirRef: input.BaseDirRef, Project: input.Project, State: result.State, Runnable: result.Runnable, Lock: result.Lock, RunID: result.RunID, Revision: result.Revision,
-		ActiveRuns: result.ActiveRuns, InterruptedRuns: result.InterruptedRuns}
+		ActiveRuns: result.ActiveRuns, InterruptedRuns: result.InterruptedRuns, Warnings: result.Warnings}
 	if result.QueuedKnown {
 		output.Queued = &result.Queued
 	}

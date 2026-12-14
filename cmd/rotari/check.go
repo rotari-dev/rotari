@@ -59,6 +59,9 @@ func cmdCheck(args []string) int {
 	if len(result.InterruptedRuns) > 0 {
 		reportInterruptedProject(paths)
 	}
+	for _, warning := range result.Warnings {
+		printWarningf("%s", warning)
+	}
 
 	if *jsonOutput || !*quiet || !result.Runnable {
 		if err := writeProjectCheck(os.Stdout, projectName, result, *jsonOutput); err != nil {
@@ -88,7 +91,8 @@ func writeProjectCheck(writer io.Writer, projectName string, result projectCheck
 			Revision        string   `json:"revision"`
 			ActiveRuns      []string `json:"active_runs"`
 			InterruptedRuns []string `json:"interrupted_runs"`
-		}{projectName, result.State, result.Runnable, queued, result.Lock, result.RunID, result.Revision, result.ActiveRuns, result.InterruptedRuns})
+			Warnings        []string `json:"warnings,omitempty"`
+		}{projectName, result.State, result.Runnable, queued, result.Lock, result.RunID, result.Revision, result.ActiveRuns, result.InterruptedRuns, result.Warnings})
 	}
 
 	fmt.Fprintf(writer, "project=%s state=%s runnable=%t queued=", projectName, result.State, result.Runnable)

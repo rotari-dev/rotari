@@ -23,7 +23,29 @@ func ValidateExpected(patterns []string, watching bool) error {
 	if len(patterns) > 0 && !watching {
 		return errors.New("expected-written checks require --watch-dir to record the files each job wrote")
 	}
+
 	return nil
+}
+
+// DeclaredDirectory returns the literal directory prefix that can be watched
+// without expanding any glob component.
+func DeclaredDirectory(pattern string) string {
+	magic := strings.IndexAny(pattern, "*?[{")
+	literal := pattern
+	if magic >= 0 {
+		literal = pattern[:magic]
+	}
+	return filepath.Clean(filepath.Dir(literal))
+}
+
+// WatchCovers reports whether a watched directory contains the declared
+// prefix, comparing absolute and working-directory-relative paths separately.
+func WatchCovers(watchDir, declaredDir string) bool {
+	if filepath.IsAbs(watchDir) != filepath.IsAbs(declaredDir) {
+		return false
+	}
+	relative, err := filepath.Rel(filepath.Clean(watchDir), filepath.Clean(declaredDir))
+	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }
 
 // CheckExpected matches only recorded writes, relative to the job's working

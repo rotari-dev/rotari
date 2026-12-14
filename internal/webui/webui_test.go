@@ -4427,21 +4427,34 @@ func TestWebChangeEndpointUpdatesQueueJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := stateinternal.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "job-1", Command: []string{"old"}}}}); err != nil {
+	if err := stateinternal.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{
+		{ID: "job-1", Command: []string{"old"}},
+		{ID: "job-2", Command: []string{"other"}, RequireWritten: []string{"out/result.csv"}},
+	}}); err != nil {
 		t.Fatal(err)
 	}
-	request := httptest.NewRequest(http.MethodPost, "/api/change", strings.NewReader(`{"project_name":"default","job_id":"job-1","command":["new","arg"],"executor_options":["-p","gpu"]}`))
+	request := httptest.NewRequest(http.MethodPost, "/api/change", strings.NewReader(`{"project_name":"default","job_id":"job-1","command":["new","arg"],"executor_options":["-p","gpu"],"expect_written":["out/result.csv"]}`))
 	recorder := httptest.NewRecorder()
 	Handler(testOptions(baseDir, true)).ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var response struct {
+		Warnings []string `json:"warnings"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.Warnings) == 0 || !strings.Contains(response.Warnings[0], "out/result.csv") {
+		t.Fatalf("warnings = %q, want declared-output collision", response.Warnings)
 	}
 	queue, err := stateinternal.LoadQueue(paths.QueueFile)
 	if err != nil {
 		t.Fatal(err)
 	}
 	job := queue.Commands[0]
-	if len(job.Command) != 2 || job.Command[0] != "new" || len(job.ExecutorOptions) != 2 || job.ExecutorOptions[1] != "gpu" {
+	if len(job.Command) != 2 || job.Command[0] != "new" || len(job.ExecutorOptions) != 2 || job.ExecutorOptions[1] != "gpu" ||
+		len(job.ExpectWritten) != 1 || job.ExpectWritten[0] != "out/result.csv" {
 		t.Fatalf("job = %#v, want updated command and executor options", job)
 	}
 }

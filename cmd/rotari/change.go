@@ -7,6 +7,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/resolve"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // cmdChange updates queued jobs or prepares a modified follow-up run from a
@@ -45,6 +46,11 @@ func cmdChange(args []string) int {
 	var artifacts stringSliceFlag
 	cliValue(fs, &artifacts, "artifact")
 	clearArtifacts := cliBool(fs, "clear-artifacts", false)
+	var expectWritten, requireWritten stringSliceFlag
+	cliValue(fs, &expectWritten, "expect-written")
+	clearExpectWritten := cliBool(fs, "clear-expect-written", false)
+	cliValue(fs, &requireWritten, "require-written")
+	clearRequireWritten := cliBool(fs, "clear-require-written", false)
 	var tagValues, clearTags stringSliceFlag
 	cliValue(fs, &tagValues, "tag")
 	cliValue(fs, &clearTags, "clear-tag")
@@ -90,7 +96,7 @@ func cmdChange(args []string) int {
 	if selector.Kinds() != 1 ||
 		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && !*clearExecutorOptions && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && !*clearEnvironment &&
 			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished &&
-			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
+			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(expectWritten) == 0 && !*clearExpectWritten && len(requireWritten) == 0 && !*clearRequireWritten && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
 			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && len(retryOn) == 0 && len(noRetryOn) == 0 && !*clearRetryOn && !cliOptionSet(fs, "array-concurrency") && !*clearArrayConcurrency && *status == "" && !*clearStatus) ||
 		(*executor != "" && !executorRegistry.Known(*executor)) {
 		printError("usage: " + cliUsage("change"))
@@ -106,6 +112,14 @@ func cmdChange(args []string) int {
 	}
 	if err := model.ValidateArtifacts(artifacts); err != nil {
 		printErrorf("invalid --artifact: %v", err)
+		return 1
+	}
+	if err := written.ValidateDeclaredPatterns(append(append([]string(nil), expectWritten...), requireWritten...)); err != nil {
+		printErrorf("invalid output declaration: %v", err)
+		return 1
+	}
+	if *clearExpectWritten && len(expectWritten) > 0 || *clearRequireWritten && len(requireWritten) > 0 {
+		printError("a written pattern and clearing that pattern cannot be combined")
 		return 1
 	}
 	tags, err := model.ParseTags(tagValues)
@@ -185,6 +199,8 @@ func cmdChange(args []string) int {
 		DependsOnTask: dependsOnTask, ClearDependsOnTask: *clearDependsOnTask,
 		DependsOnTaskFinished: dependsOnTaskFinished, ClearDependsOnTaskFinished: *clearDependsOnTaskFinished,
 		Artifacts: artifacts, ClearArtifacts: *clearArtifacts,
+		ExpectWritten: expectWritten, ClearExpectWritten: *clearExpectWritten,
+		RequireWritten: requireWritten, ClearRequireWritten: *clearRequireWritten,
 		Tags: tags, ClearTags: clearTags,
 		GPUs: jobGPUs, ClearGPUs: *clearGPUs,
 		CPUs: jobCPUs, ClearCPUs: *clearCPUs,

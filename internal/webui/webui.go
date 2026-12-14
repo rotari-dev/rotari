@@ -123,8 +123,12 @@ type webChangeRequest struct {
 	ClearDependsOnTaskFinished bool     `json:"clear_depends_on_task_finished"`
 	// Artifacts and ClearArtifacts mirror change --artifact and
 	// --clear-artifacts.
-	Artifacts      []string `json:"artifacts,omitempty"`
-	ClearArtifacts bool     `json:"clear_artifacts"`
+	Artifacts           []string `json:"artifacts,omitempty"`
+	ClearArtifacts      bool     `json:"clear_artifacts"`
+	ExpectWritten       []string `json:"expect_written,omitempty"`
+	RequireWritten      []string `json:"require_written,omitempty"`
+	ClearExpectWritten  bool     `json:"clear_expect_written"`
+	ClearRequireWritten bool     `json:"clear_require_written"`
 }
 
 type webRemoveRequest struct {
@@ -1012,7 +1016,10 @@ func (s site) baseHandler() http.Handler {
 			writeWebError(writer, fmt.Errorf("project_name, job_id, and command are required"))
 			return
 		}
-		message, err := s.Editor.Change(baseDir, change.QueueName, "", model.CommandSelector{IDs: []string{change.JobID}}, queueops.Mutation{
+		editor := s.Editor
+		var warnings []string
+		editor.Warn = func(warning string) { warnings = append(warnings, warning) }
+		message, err := editor.Change(baseDir, change.QueueName, "", model.CommandSelector{IDs: []string{change.JobID}}, queueops.Mutation{
 			Executor: change.Executor, ExecutorOptions: change.ExecutorOptions, ClearExecutorOptions: change.ClearExecutorOptions,
 			Environment: change.Environment, ClearEnvironment: change.ClearEnvironment,
 			WorkingDirectory: change.WorkingDirectory, ClearWorkingDirectory: change.ClearWorkingDirectory, SetJobName: change.SetJobName,
@@ -1020,13 +1027,15 @@ func (s site) baseHandler() http.Handler {
 			DependsOnFinished: change.DependsOnFinished, ClearDependsOnFinished: change.ClearDependsOnFinished,
 			DependsOnTask: change.DependsOnTask, ClearDependsOnTask: change.ClearDependsOnTask,
 			DependsOnTaskFinished: change.DependsOnTaskFinished, ClearDependsOnTaskFinished: change.ClearDependsOnTaskFinished,
-			Artifacts: change.Artifacts, ClearArtifacts: change.ClearArtifacts, Command: change.Command,
+			Artifacts: change.Artifacts, ClearArtifacts: change.ClearArtifacts,
+			ExpectWritten: change.ExpectWritten, ClearExpectWritten: change.ClearExpectWritten,
+			RequireWritten: change.RequireWritten, ClearRequireWritten: change.ClearRequireWritten, Command: change.Command,
 		})
 		if err != nil {
 			writeWebError(writer, err)
 			return
 		}
-		writeWebJSON(writer, map[string]string{"message": message})
+		writeWebJSON(writer, map[string]any{"message": message, "warnings": warnings})
 	})
 	mux.HandleFunc("/api/remove", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {

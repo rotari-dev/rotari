@@ -228,7 +228,7 @@ func TestMCPWarnsAndExplainsCoordinatorInterruption(t *testing.T) {
 }
 
 func TestMCPWritesApplyOnlyAtThePreviewedRevision(t *testing.T) {
-	covers(t, "MCP-1", "MCP-3")
+	covers(t, "MCP-1", "MCP-3", "CLI-41", "RUN-34")
 	e := support.NewEnv(t)
 	run := e.CreateFinishedRun()
 	session := startMCP(t, e)
@@ -274,12 +274,14 @@ func TestMCPWritesApplyOnlyAtThePreviewedRevision(t *testing.T) {
 	}
 
 	// An import preview gives a revision that the import then needs.
-	manifest := `{"version":1,"jobs":[{"name":"imported","command":["true"]}]}`
+	manifest := `{"version":1,"jobs":[{"name":"imported","command":["true"],"expect_written":["results/*.csv"]},{"name":"second","command":["true"],"require_written":["results/summary.csv"]}]}`
 	importInput := map[string]any{"basedir_ref": ref, "project": "fresh", "manifest": manifest, "format": "json"}
 	var plan struct {
-		Revision string `json:"revision"`
+		Revision string   `json:"revision"`
+		Warnings []string `json:"warnings"`
 	}
-	if message := session.call("rotari_preview_import", importInput, &plan); message != "" || plan.Revision == "" {
+	if message := session.call("rotari_preview_import", importInput, &plan); message != "" || plan.Revision == "" ||
+		len(plan.Warnings) == 0 || !strings.Contains(strings.Join(plan.Warnings, "\n"), "may name the same output") {
 		t.Fatalf("import preview: %q %+v", message, plan)
 	}
 	if _, err := os.Stat(filepath.Join(e.Base, "projects", "fresh")); !os.IsNotExist(err) {
@@ -289,8 +291,37 @@ func TestMCPWritesApplyOnlyAtThePreviewedRevision(t *testing.T) {
 	if message := session.call("rotari_import", importInput, &plan); message != "" {
 		t.Fatalf("import at the previewed revision: %q", message)
 	}
+	var checked struct {
+		Warnings []string `json:"warnings"`
+	}
+	if message := session.call("rotari_check_project", map[string]any{"basedir_ref": ref, "project": "fresh"}, &checked); message != "" ||
+		len(checked.Warnings) == 0 || !strings.Contains(strings.Join(checked.Warnings, "\n"), "may name the same output") {
+		t.Fatalf("check did not report imported output collisions: %q %+v", message, checked)
+	}
 	if output := e.MustRotari("show", "-p", "fresh", "--queue").Stdout; !strings.Contains(output, "imported") {
 		t.Fatalf("the imported queue does not hold the job:\n%s", output)
+	}
+	var runPreview struct {
+		Revision string   `json:"revision"`
+		Warnings []string `json:"warnings"`
+	}
+	runInput := map[string]any{"basedir_ref": ref, "project": "fresh"}
+	if message := session.call("rotari_preview_run", runInput, &runPreview); message != "" ||
+		len(runPreview.Warnings) == 0 || !strings.Contains(strings.Join(runPreview.Warnings, "\n"), "may name the same output") {
+		t.Fatalf("run preview did not report declared-output collisions: %q %+v", message, runPreview)
+	}
+	runInput["if_revision"] = runPreview.Revision
+	var startResponse struct {
+		RunID    string   `json:"run_id"`
+		Warnings []string `json:"warnings"`
+	}
+	if message := session.call("rotari_start_run", runInput, &startResponse); message != "" ||
+		startResponse.RunID == "" || len(startResponse.Warnings) == 0 ||
+		!strings.Contains(strings.Join(startResponse.Warnings, "\n"), "may name the same output") {
+		t.Fatalf("run start did not report declared-output collisions: %q %+v", message, startResponse)
+	}
+	if summary := waitWithMCP(t, session, startResponse.RunID, false); summary.State != "finished" {
+		t.Fatalf("collision-warning run did not finish: %+v", summary)
 	}
 	if message := session.call("rotari_import", importInput, nil); !strings.Contains(message, "project changed since the planned revision") {
 		t.Fatalf("a second import at the old revision: %q", message)

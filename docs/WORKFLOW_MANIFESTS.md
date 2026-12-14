@@ -118,6 +118,29 @@ Each attempt records these as artifact candidates, expanding `$SEED`-style job
 variables, `$ROTARI_ARRAY_TASK_ID`, and `$ROTARI_JOB_DIR`. Artifact declarations
 do not affect whether a job counts as changed when matching runs.
 
+## Declared outputs
+
+`expect_written` and `require_written` declare paths the job is expected to
+write, unlike `artifacts`, which may also name files the job reads. For
+example:
+
+```yaml
+jobs:
+  - name: train
+    command: [python, train.py]
+    env:
+      EXP_ID: "I-24"
+    expect_written: ["results/$EXP_ID/metrics.csv"]
+    require_written: ["results/$EXP_ID/summary.json"]
+```
+
+An `expect_written` miss warns without changing success. A
+`require_written` miss fails the job and is eligible for normal retries.
+Patterns expand from job environment, array-task, and matrix values. Their
+literal directory prefixes are watched automatically; a root-level pattern
+requires a covering `run --watch-dir`, and SSH jobs cannot use declarations.
+See [Declaring outputs on a job](RUNNING.md#declaring-outputs-on-a-job).
+
 ## Tags
 
 `tags` maps keys to values, like `rotari add --tag`; for example,

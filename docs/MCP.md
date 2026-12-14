@@ -85,8 +85,10 @@ registered state directory replaced by `BASEDIR`, for example
 `BASEDIR/projects/PROJECT.smoke/runs/RUN_ID/JOB_ID/attempts/ATTEMPT_ID/output`.
 Jobs that never ran have no logs. Evidence still redacts paths and hostnames.
 With `then_run`, once every job passed, the real run starts in the project; its
-ID is `smoke.then_run_id`, to follow with `rotari_wait_run`. MCP run starts
-do not watch files, so a smoke run whose config sets `expect_written` is
+ID is `smoke.then_run_id`, to follow with `rotari_wait_run`. Per-job
+`expect_written` and `require_written` declarations watch their literal
+directory prefixes automatically. MCP run starts do not accept run-level
+`--watch-dir`, so a smoke run whose config sets `[smoke].expect_written` is
 refused; start it with `rotari run --smoke --watch-dir DIR` instead.
 
 Several runs can execute concurrently in the same project. Starts need no
@@ -96,6 +98,8 @@ and those runs need recovery before reuse, but unrelated starts are allowed.
 Project overviews and `rotari_check` expose active/interrupted run ID arrays;
 the overview's `last_run_lifecycle` describes only the latest-started run.
 Queue readiness is independent of those collections.
+`rotari_check_project` also reports collisions among queued declared outputs
+and against recent written history.
 
 To stop or pause a running run, preview first with
 `rotari_preview_job_control` (`run_id`, `operation`: `cancel`, `suspend`, or

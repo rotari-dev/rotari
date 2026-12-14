@@ -375,6 +375,7 @@ func TestPlanRunRefusesASelectionThatExecutesNoJob(t *testing.T) {
 		if err := runner.Begin(paths, Start{RunID: runID, CWD: t.TempDir()}); err != nil {
 			t.Fatal(err)
 		}
+
 		if code, err := runner.Run(paths, Options{RunID: runID, LocalConcurrency: 1, EnvMode: model.EnvModeNone}, Observer{}); err != nil || (code != 0) != wantFailed {
 			t.Fatalf("run %s = %d, %v", runID, code, err)
 		}
@@ -409,5 +410,24 @@ func TestPlanRunRefusesASelectionThatExecutesNoJob(t *testing.T) {
 	if err := retry("", SourceCopyIfEmpty, jobfilter.Filter{}); err == nil ||
 		!strings.HasPrefix(err.Error(), `queue "demo" has no jobs matching selection`+"\n") {
 		t.Fatalf("retry of a queue whose jobs passed: error %v, want no match", err)
+	}
+}
+
+func TestPlanRunUsesRequestedCWDForOutputWatchCoverage(t *testing.T) {
+	runner, paths := testRunner(t)
+	workDir := t.TempDir()
+	queue := model.Queue{Commands: []model.QueuedCommand{{
+		ID: "job", Command: []string{"true"}, WorkingDirectory: "work", RequireWritten: []string{"summary.csv"},
+	}}}
+
+	watchDir := filepath.Join(workDir, "work")
+	_, err := runner.PlanRun(paths, queue, PlanRequest{CWD: workDir, WatchDirs: []string{watchDir}})
+	if err != nil {
+		t.Fatalf("plan with a watch directory relative to the request CWD: %v", err)
+	}
+
+	_, err = runner.PlanRun(paths, queue, PlanRequest{WatchDirs: []string{watchDir}})
+	if err == nil || !strings.Contains(err.Error(), "has no directory prefix") {
+		t.Fatalf("plan without a matching request CWD = %v; want root-level output refusal", err)
 	}
 }

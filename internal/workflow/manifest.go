@@ -12,6 +12,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/written"
 	"gopkg.in/yaml.v3"
 )
 
@@ -65,6 +66,8 @@ type Job struct {
 	Error           []string `json:"error,omitempty" yaml:"error,omitempty" toml:"error,omitempty"`
 	// Artifacts matches add --artifact.
 	Artifacts        []string `json:"artifacts,omitempty" yaml:"artifacts,omitempty" toml:"artifacts,omitempty"`
+	ExpectWritten    []string `json:"expect_written,omitempty" yaml:"expect_written,omitempty" toml:"expect_written,omitempty"`
+	RequireWritten   []string `json:"require_written,omitempty" yaml:"require_written,omitempty" toml:"require_written,omitempty"`
 	LogMode          string   `json:"log_mode,omitempty" yaml:"log_mode,omitempty" toml:"log_mode,omitempty"`
 	OpenMode         string   `json:"open_mode,omitempty" yaml:"open_mode,omitempty" toml:"open_mode,omitempty"`
 	WorkingDirectory string   `json:"working_directory,omitempty" yaml:"working_directory,omitempty" toml:"working_directory,omitempty"`
@@ -497,6 +500,9 @@ func validateJob(job Job, index int, hasSource bool, seenNames map[string]bool) 
 	if err := model.ValidateArtifacts(job.Artifacts); err != nil {
 		return fmt.Errorf("%s: %w", label, err)
 	}
+	if err := written.ValidateDeclaredPatterns(append(append([]string(nil), job.ExpectWritten...), job.RequireWritten...)); err != nil {
+		return fmt.Errorf("%s: %w", label, err)
+	}
 	if err := model.ValidateTags(job.Tags); err != nil {
 		return fmt.Errorf("%s: %w", label, err)
 	}
@@ -602,6 +608,7 @@ func Compile(manifest Manifest, nextID func() string) (model.Queue, error) {
 				RetryOn: canonicalRetryConditions(job.RetryOn), NoRetryOn: canonicalRetryConditions(job.NoRetryOn),
 				Executor: job.Executor, ExecutorOptions: append([]string(nil), job.ExecutorOptions...),
 				Output: append([]string(nil), job.Output...), Error: append([]string(nil), job.Error...), Artifacts: append([]string(nil), job.Artifacts...),
+				ExpectWritten: append([]string(nil), job.ExpectWritten...), RequireWritten: append([]string(nil), job.RequireWritten...),
 				LogMode: job.LogMode, OpenMode: job.OpenMode,
 				WorkingDirectory: job.WorkingDirectory, Environment: environment, Array: cloneArray(array),
 				ArrayConcurrency: job.ArrayConcurrency,

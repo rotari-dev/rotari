@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 12,175 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 12,478 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -98,8 +98,8 @@ implementation imports. The staged rollout is tracked in the
   distinct current queue with file output, and template/notification modes
   produce their own distinct content. These are not blanket equal-output
   exceptions.
-- `TestCLIFlagPairEdits` executes all 630 `add`, 1,540 `change`, 703 `copy`,
-  and 21 `import` pairs (2,894 pairs; 5,788 invocations). Each flag order starts
+- `TestCLIFlagPairEdits` executes all 703 `add`, 1,770 `change`, 703 `copy`,
+  and 21 `import` pairs (3,197 pairs; 6,394 invocations). Each flag order starts
   from the restored root, and rejected edits/previews must leave it
   byte-identical. Import plan revisions are checked against `check` before
   normalization. Newly allocated command/matrix IDs use a one-to-one mapping

@@ -27,7 +27,8 @@ const (
 // KnownExitCode returns the result's exit code unless tracking ended without
 // an outcome, or submission failed before a job exit could be observed.
 func (result JobResult) KnownExitCode() (int, bool) {
-	if result.OutcomeUnknown || result.SubmissionFailure != "" || (result.Slurm != nil && result.Slurm.Source == "squeue") {
+	if result.OutcomeUnknown || result.SubmissionFailure != "" || (result.Slurm != nil && result.Slurm.Source == "squeue") ||
+		result.ExitCode != 0 && len(result.RequiredWrittenMissing) > 0 {
 		return 0, false
 	}
 	return result.ExitCode, true

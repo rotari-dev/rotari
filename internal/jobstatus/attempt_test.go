@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +99,61 @@ func TestAttemptResultCarriesWrapperDetails(t *testing.T) {
 	result, ok = ReadAttempt(testStore(), jobDir).Result(job)
 	if !ok || result.ExitCode != 0 || result.Error != "" || !reflect.DeepEqual(result.Hosts, []string{"node1"}) {
 		t.Fatalf("Result() from status file = %#v, %v, want exit 0 with wrapper hosts and no wrapper error", result, ok)
+	}
+}
+
+func TestReadAttemptAppliesRequiredOutputCheck(t *testing.T) {
+	jobDir := t.TempDir()
+	writeFile(t, filepath.Join(jobDir, "status"), "0\n")
+	check := model.OutputCheck{
+		MissingExpected: []string{"optional.csv"},
+		MissingRequired: []string{"required.csv"},
+	}
+	if err := state.WriteJSON(filepath.Join(jobDir, model.OutputCheckFileName), check); err != nil {
+		t.Fatal(err)
+	}
+	attempt := ReadAttempt(testStore(), jobDir)
+	result, ok := attempt.Result(model.JobSpec{ID: "job", Command: []string{"true"}})
+	if !ok || attempt.Source != SourceOutputCheck || result.ExitCode == 0 ||
+		!reflect.DeepEqual(result.MissingWritten, check.MissingExpected) ||
+		!reflect.DeepEqual(result.RequiredWrittenMissing, check.MissingRequired) ||
+		!reflect.DeepEqual(model.FailureKinds(result), []string{model.FailureKindMissingWritten}) {
+		t.Fatalf("attempt result = %#v, %v; attempt=%#v", result, ok, attempt)
+	}
+	if _, known := result.KnownExitCode(); known {
+		t.Fatalf("synthetic failure reported a process exit code: %+v", result)
+	}
+}
+
+func TestReadAttemptFailsClosedWhenRequiredOutputWasNotChecked(t *testing.T) {
+	jobDir := t.TempDir()
+	writeFile(t, filepath.Join(jobDir, "status"), "0\n")
+	attempt := ReadAttempt(testStore(), jobDir)
+	result, ok := attempt.Result(model.JobSpec{
+		ID: "job", RequireWritten: []string{"required.csv"},
+	})
+	if !ok || result.ExitCode == 0 || !reflect.DeepEqual(result.RequiredWrittenMissing, []string{"required.csv"}) ||
+		!strings.Contains(result.WrittenError, "output check record is missing") ||
+		!strings.Contains(result.Error, "could not be verified") {
+		t.Fatalf("attempt result = %#v, %v; attempt=%#v", result, ok, attempt)
+	}
+	if _, known := result.KnownExitCode(); known {
+		t.Fatalf("unverified required output reported a process exit code: %+v", result)
+	}
+	warning, ok := attempt.Result(model.JobSpec{ID: "job", ExpectWritten: []string{"optional.csv"}})
+	if !ok || warning.ExitCode != 0 || !strings.Contains(warning.WrittenError, "output check record is missing") {
+		t.Fatalf("unverified warning-only output = %#v, %v; want success with an inspection warning", warning, ok)
+	}
+}
+
+func TestReadAttemptTreatsUnreadableOutputCheckAsUnknown(t *testing.T) {
+	jobDir := t.TempDir()
+	writeFile(t, filepath.Join(jobDir, "status"), "0\n")
+	writeFile(t, filepath.Join(jobDir, model.OutputCheckFileName), "{")
+	attempt := ReadAttempt(testStore(), jobDir)
+	result, ok := attempt.Result(model.JobSpec{ID: "job"})
+	if !ok || !result.OutcomeUnknown || attempt.Source != SourceOutputCheckUnknown || result.Error == "" {
+		t.Fatalf("attempt result = %#v, %v; attempt=%#v", result, ok, attempt)
 	}
 }
 

@@ -101,7 +101,6 @@ func WriteRecord(store state.Store, runDir string, record Record) error {
 // settings. workingDirs holds each job's working directory, against which
 // relative expect_written patterns match.
 func Evaluate(run runlineage.Run, runDir string, workingDirs map[string]string, settings Settings) []JobVerdict {
-	patterns := settings.ExpectWritten
 	verdicts := make([]JobVerdict, 0, len(run.Jobs))
 	for _, job := range run.Jobs {
 		verdict := JobVerdict{ID: job.Spec.ID, Name: job.Spec.Name, Status: job.Status, AttemptID: job.Result.AttemptID}
@@ -120,13 +119,15 @@ func Evaluate(run runlineage.Run, runDir string, workingDirs map[string]string, 
 			}
 		}
 		verdict.Passed = job.Status == runlineage.StatusSuccess
+		patterns := append(append([]string(nil), settings.ExpectWritten...), job.Spec.ExpectWritten...)
+		patterns = append(patterns, job.Spec.RequireWritten...)
 		if verdict.Passed && len(patterns) > 0 {
 			var err error
 			verdict.MissingWritten, err = written.CheckExpected(attemptDir, workingDirs[job.Spec.ID], patterns)
 			if err != nil {
 				verdict.WrittenNote = err.Error()
 			}
-			verdict.Passed = len(verdict.MissingWritten) == 0
+			verdict.Passed = err == nil && len(verdict.MissingWritten) == 0
 		}
 		verdicts = append(verdicts, verdict)
 	}

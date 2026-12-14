@@ -713,6 +713,20 @@
           "name": "clear-artifacts"
         },
         {
+          "name": "expect-written",
+          "value_name": "PATTERN"
+        },
+        {
+          "name": "clear-expect-written"
+        },
+        {
+          "name": "require-written",
+          "value_name": "PATTERN"
+        },
+        {
+          "name": "clear-require-written"
+        },
+        {
           "name": "tag",
           "value_name": "KEY=VALUE"
         },
@@ -1215,6 +1229,7 @@
             "blocked",
             "oom",
             "signal",
+            "missing_written",
             "error"
           ]
         },
@@ -1626,6 +1641,14 @@
           "value_name": "PATH"
         },
         {
+          "name": "expect-written",
+          "value_name": "PATTERN"
+        },
+        {
+          "name": "require-written",
+          "value_name": "PATTERN"
+        },
+        {
           "name": "log-mode",
           "value_name": "MODE",
           "values": [
@@ -1827,6 +1850,7 @@
             "blocked",
             "oom",
             "signal",
+            "missing_written",
             "error"
           ]
         },
@@ -2161,6 +2185,7 @@
             "blocked",
             "oom",
             "signal",
+            "missing_written",
             "error"
           ]
         },
@@ -2501,6 +2526,7 @@
             "blocked",
             "oom",
             "signal",
+            "missing_written",
             "error"
           ]
         },

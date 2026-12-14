@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -13,6 +14,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // Mutation is what change sets on each selected job. Empty values leave a
@@ -38,8 +40,12 @@ type Mutation struct {
 	DependsOnTaskFinished      []string
 	ClearDependsOnTaskFinished bool
 	// Artifacts replaces the declared artifact paths when non-empty.
-	Artifacts      []string
-	ClearArtifacts bool
+	Artifacts           []string
+	ClearArtifacts      bool
+	ExpectWritten       []string
+	ClearExpectWritten  bool
+	RequireWritten      []string
+	ClearRequireWritten bool
 	// Tags sets or replaces each of its keys; ClearTags removes keys.
 	Tags      map[string]string
 	ClearTags []string
@@ -93,6 +99,9 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	if err := model.ValidateEnvironment(mutation.Environment); err != nil {
 		return "", fmt.Errorf("invalid environment: %w", err)
 	}
+	if err := written.ValidateDeclaredPatterns(append(append([]string(nil), mutation.ExpectWritten...), mutation.RequireWritten...)); err != nil {
+		return "", err
+	}
 	if mutation.Status != "" && !model.ValidMarkedStatus(mutation.Status) {
 		return "", fmt.Errorf("invalid status %q (choose success, failed, cancelled, or unfinished)", mutation.Status)
 	}
@@ -129,6 +138,8 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	var changedIDs, lines []string
 	var restored string
 	var envLabels []string
+	var declaredWarnings []string
+	var changedQueue model.Queue
 	envBefore, envAfter := make(map[string][]string), make(map[string][]string)
 	err = project.EditQueueGuarded(paths, editor.Guard, func(queue *model.Queue) error {
 		var err error
@@ -196,6 +207,13 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 			lines = append(lines, fmt.Sprintf("changed queue=%s job=%s%s", projectName, queue.Commands[jobIndex].ID,
 				formatChanges(runlineage.SpecChanges(before[jobIndex], commandSpec(queue.Commands[jobIndex])))))
 		}
+		if editor.Warn != nil {
+			declaredWarnings, err = written.QueueDeclaredCollisions(*queue, projectName, paths.BaseDir, time.Now(), changedIDs...)
+			if err != nil {
+				return fmt.Errorf("check declared output collisions: %w", err)
+			}
+		}
+		changedQueue = *queue
 		return nil
 	})
 	if err != nil {
@@ -211,6 +229,12 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	}
 	if editor.Warn != nil {
 		for _, warning := range changedEnvWarnings(envBefore, envAfter, envLabels) {
+			editor.Warn(warning)
+		}
+		for _, warning := range declaredWarnings {
+			editor.Warn(warning)
+		}
+		for _, warning := range DeclaredOutputCollisionWarnings(paths.BaseDir, projectName, changedQueue, changedIDs, time.Now()) {
 			editor.Warn(warning)
 		}
 	}
@@ -301,6 +325,12 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	}
 	if len(mutation.Artifacts) > 0 || mutation.ClearArtifacts {
 		changed.Artifacts = append([]string(nil), mutation.Artifacts...)
+	}
+	if len(mutation.ExpectWritten) > 0 || mutation.ClearExpectWritten {
+		changed.ExpectWritten = append([]string(nil), mutation.ExpectWritten...)
+	}
+	if len(mutation.RequireWritten) > 0 || mutation.ClearRequireWritten {
+		changed.RequireWritten = append([]string(nil), mutation.RequireWritten...)
 	}
 	if len(mutation.Tags) > 0 || len(mutation.ClearTags) > 0 {
 		tags := model.CloneTags(changed.Tags)

@@ -38,6 +38,8 @@ Add a command to a queue.
 | `output` | `Sequence[str]` | stdout destination; stderr also goes here unless --error is specified; may be repeated |
 | `error` | `Sequence[str]` | stderr destination; defaults to --output destinations; may be repeated |
 | `artifact` | `Sequence[str]` | a file or directory the job writes or reads, recorded as an artifact candidate of each attempt besides the paths found statically in the job definition, which misses paths built at runtime; $ROTARI_ARRAY_TASK_ID, $ROTARI_JOB_DIR, and the job's --env and matrix variables expand; may be repeated |
+| `expect_written` | `Sequence[str]` | warn when this job does not write a file matching the pattern; may be repeated |
+| `require_written` | `Sequence[str]` | fail this job when it does not write a file matching the pattern; may be repeated |
 | `log_mode` | `str` | internal log mode (choices: merge, separate) |
 | `open_mode` | `str` | external output file mode (choices: append, truncate) |
 | `working_directory` | `str` | working directory for the job; by default, the directory where rotari run or retry is started |
@@ -133,7 +135,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |
 | `filter_exit_code` | `Sequence[str]` | select jobs with this exit code; may be repeated |
-| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, error) |
+| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, error) |
 | `filter_diagnosis` | `Sequence[str]` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
@@ -221,7 +223,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |
 | `filter_exit_code` | `Sequence[str]` | select jobs with this exit code; may be repeated |
-| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, error) |
+| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, error) |
 | `filter_diagnosis` | `Sequence[str]` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
@@ -311,7 +313,7 @@ Show details for a project, run, job, or attempt.
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |
 | `filter_exit_code` | `Sequence[str]` | select jobs with this exit code; may be repeated |
-| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, error) |
+| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, error) |
 | `filter_diagnosis` | `Sequence[str]` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |

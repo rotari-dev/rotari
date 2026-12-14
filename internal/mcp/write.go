@@ -95,6 +95,7 @@ type RunPreviewOutput struct {
 	SourceRun         string                          `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
 	OmittedSourceJobs []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
 	Revision          string                          `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
+	Warnings          []string                        `json:"warnings,omitempty" jsonschema:"non-blocking collisions among declared outputs"`
 	TotalEstimate     *projectrun.RunDurationEstimate `json:"total_estimate" jsonschema:"estimated run duration from the job medians and local concurrency; null when any job has no estimate"`
 	// UncommittedFiles is always a list, empty when every file is held.
 	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files" jsonschema:"scripts and Python files the executed jobs run that the commit the run records would not hold: commit them first to record the code the run executes"`
@@ -108,7 +109,7 @@ type StartRunOutput struct {
 	SourceRun         string   `json:"source_run,omitempty"`
 	OmittedSourceJobs []string `json:"omitted_source_jobs,omitempty"`
 	InterruptedRuns   []string `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
-	Warnings          []string `json:"warnings,omitempty" jsonschema:"warnings about the scheduler allocation enclosing the new coordinator"`
+	Warnings          []string `json:"warnings,omitempty" jsonschema:"scheduler allocation and declared-output collision warnings"`
 }
 
 // projectPaths resolves a project named by basedir_ref and name.
@@ -238,7 +239,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	output := RunPreviewOutput{
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
-		UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		Warnings: planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 	}
 	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
 		output.Jobs++

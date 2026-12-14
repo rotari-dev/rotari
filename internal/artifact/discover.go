@@ -320,20 +320,37 @@ var declaredVariable = regexp.MustCompile(`\$(\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Z
 // an array task or matrix member can declare its own path; any other $ text,
 // and a variable without a value, stays literal. Globs are not expanded.
 func (c *collector) declared(paths []string) {
-	for index, value := range paths {
-		expanded := false
-		value = declaredVariable.ReplaceAllStringFunc(value, func(reference string) string {
-			match := declaredVariable.FindStringSubmatch(reference)
-			name := match[2] + match[3]
-			if replacement, ok := c.variables[name]; ok {
-				expanded = true
-				return replacement
-			}
-			return reference
-		})
+	for index, original := range paths {
+		value, expanded := ExpandDeclaredPath(original, c.variables)
 		if strings.TrimSpace(value) == "" || IsSpecialSink(value) {
 			continue
 		}
 		c.add(value, Source{Kind: KindDeclared, Rule: RuleDeclared, Index: indexOf(index), Expanded: expanded})
 	}
+}
+
+// ExpandDeclaredPaths expands plain environment references in declared paths.
+// Unknown references remain literal so callers can report or compare them
+// without silently guessing a value.
+func ExpandDeclaredPaths(paths []string, variables map[string]string) []string {
+	expanded := make([]string, len(paths))
+	for index, value := range paths {
+		expanded[index], _ = ExpandDeclaredPath(value, variables)
+	}
+	return expanded
+}
+
+// ExpandDeclaredPath expands a declared path and reports whether any variable
+// was resolved.
+func ExpandDeclaredPath(value string, variables map[string]string) (string, bool) {
+	expanded := false
+	value = declaredVariable.ReplaceAllStringFunc(value, func(reference string) string {
+		match := declaredVariable.FindStringSubmatch(reference)
+		if replacement, ok := variables[match[2]+match[3]]; ok {
+			expanded = true
+			return replacement
+		}
+		return reference
+	})
+	return value, expanded
 }

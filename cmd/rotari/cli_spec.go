@@ -110,7 +110,7 @@ func commonCLIFlags() []cliFlagSpec {
 	}
 }
 
-const runCommandNotes = "Output checks: --watch-dir warns about overlapping writes after execution; it does not prevent overwrites. --expect-written also warns about missing expected writes without changing success or retry selection.\n\n" +
+const runCommandNotes = "Output checks: --watch-dir warns about overlapping writes after execution; it does not prevent overwrites. Run-level --expect-written warns about missing writes without changing success or retry selection; add --require-written to fail a job when one of its declared outputs is missing.\n\n" +
 	"Finish hooks: run rotari config --notifications, then set argv in the [command] section of notifications.toml. The hook runs on the coordinator for selected events; hook errors do not change job/run outcomes."
 
 var cliCommandSpecs = []cliCommandSpec{
@@ -265,6 +265,10 @@ var cliCommandSpecs = []cliCommandSpec{
 			cliFlagSpec{Name: "clear-depends-on-task-finished", Description: "clear task dependencies whose counterparts only need to finish", CommandLineOnly: true},
 			cliFlagSpec{Name: "artifact", Description: "replace the declared artifact paths (see add --artifact); may be repeated", ValueName: "PATH", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "clear-artifacts", Description: "clear the declared artifact paths", CommandLineOnly: true},
+			cliFlagSpec{Name: "expect-written", Description: "replace per-job output patterns that warn when missing; may be repeated", ValueName: "PATTERN", Repeated: true, CommandLineOnly: true},
+			cliFlagSpec{Name: "clear-expect-written", Description: "clear per-job warning-only output patterns", CommandLineOnly: true},
+			cliFlagSpec{Name: "require-written", Description: "replace per-job output patterns that fail the job when missing; may be repeated", ValueName: "PATTERN", Repeated: true, CommandLineOnly: true},
+			cliFlagSpec{Name: "clear-require-written", Description: "clear per-job required output patterns", CommandLineOnly: true},
 			cliFlagSpec{Name: "tag", Description: "set or replace one KEY=VALUE tag (see add --tag), keeping the job's other tags; may be repeated", ValueName: "KEY=VALUE", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "clear-tag", Description: "remove the tag with this key; may be repeated", ValueName: "KEY", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "assume-gpus", Description: "replace the fallback GPU count (see add --assume-gpus)", ValueName: "N", CommandLineOnly: true},
@@ -472,6 +476,8 @@ var cliCommandSpecs = []cliCommandSpec{
 			cliFlagSpec{Name: "output", Description: "stdout destination; stderr also goes here unless --error is specified; may be repeated", ValueName: "FILE", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "error", Description: "stderr destination; defaults to --output destinations; may be repeated", ValueName: "FILE", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "artifact", Description: "a file or directory the job writes or reads, recorded as an artifact candidate of each attempt besides the paths found statically in the job definition, which misses paths built at runtime; $ROTARI_ARRAY_TASK_ID, $ROTARI_JOB_DIR, and the job's --env and matrix variables expand; may be repeated", ValueName: "PATH", Repeated: true, CommandLineOnly: true},
+			cliFlagSpec{Name: "expect-written", Description: "warn when this job does not write a file matching the pattern; may be repeated", ValueName: "PATTERN", Repeated: true, CommandLineOnly: true},
+			cliFlagSpec{Name: "require-written", Description: "fail this job when it does not write a file matching the pattern; may be repeated", ValueName: "PATTERN", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "log-mode", Description: "internal log mode", ValueName: "MODE", Values: []string{"merge", "separate"}, CommandLineOnly: true},
 			cliFlagSpec{Name: "open-mode", Description: "external output file mode", ValueName: "MODE", Values: []string{"append", "truncate"}, CommandLineOnly: true},
 			cliFlagSpec{Name: "working-directory", Description: "working directory for the job; by default, the directory where rotari run or retry is started", ValueName: "DIR"},

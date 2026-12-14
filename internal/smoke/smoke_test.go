@@ -194,6 +194,7 @@ func TestEvaluate(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
+
 		if err := os.WriteFile(filepath.Join(dir, "output"), []byte("log\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -253,5 +254,28 @@ func TestEvaluate(t *testing.T) {
 	}
 	if read, err := ReadRecord(t.TempDir()); read != nil || err != nil {
 		t.Fatalf("ReadRecord without a record = %#v, %v", read, err)
+	}
+}
+
+func TestEvaluateIncludesPerJobOutputDeclarations(t *testing.T) {
+	runDir := filepath.Join(t.TempDir(), "run")
+	attemptDir := filepath.Join(runDir, "job", "attempts", "att_job")
+	if err := os.MkdirAll(attemptDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(attemptDir, state.WrittenFileName), []byte("/work/out/result.csv\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	job := runlineage.Job{
+		Spec: model.JobSpec{
+			ID: "job", ExpectWritten: []string{"out/optional.csv"}, RequireWritten: []string{"out/*.csv"},
+		},
+		Status: runlineage.StatusSuccess,
+		Result: model.JobResult{ID: "job", ExitCode: 0, AttemptID: "att_job"},
+	}
+	verdicts := Evaluate(runlineage.Run{Jobs: []runlineage.Job{job}}, runDir, map[string]string{"job": "/work"}, Settings{})
+	if len(verdicts) != 1 || verdicts[0].Passed ||
+		!reflect.DeepEqual(verdicts[0].MissingWritten, []string{"out/optional.csv"}) {
+		t.Fatalf("verdicts = %#v, want smoke failure for the per-job optional declaration", verdicts)
 	}
 }

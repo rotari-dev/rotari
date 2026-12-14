@@ -298,6 +298,11 @@ The remote host must run Linux: the script rotari runs there uses `setsid`,
 GNU `stat`, and `/proc` to start, track, and cancel the job's process group.
 The machine running `rotari` can be Linux or macOS.
 
+SSH does not record per-attempt written-file listings. Jobs with
+`expect_written` or `require_written` output declarations are therefore
+refused before a run starts; see
+[Declaring outputs on a job](RUNNING.md#declaring-outputs-on-a-job).
+
 ```sh
 rotari add -p sweep \
   -e ssh \

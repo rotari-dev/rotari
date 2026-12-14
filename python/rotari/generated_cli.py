@@ -1135,6 +1135,32 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "replace per-job output patterns that warn "
+                    "when missing; may be repeated",
+                    "name": "expect-written",
+                    "repeated": True,
+                    "value_name": "PATTERN",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "clear per-job warning-only output patterns",
+                    "name": "clear-expect-written",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "replace per-job output patterns that fail "
+                    "the job when missing; may be repeated",
+                    "name": "require-written",
+                    "repeated": True,
+                    "value_name": "PATTERN",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "clear per-job required output patterns",
+                    "name": "clear-require-written",
+                },
+                {
+                    "command_line_only": True,
                     "description": "set or replace one KEY=VALUE tag (see add "
                     "--tag), keeping the job's other tags; may be "
                     "repeated",
@@ -1948,6 +1974,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "blocked",
                         "oom",
                         "signal",
+                        "missing_written",
                         "error",
                     ],
                 },
@@ -2632,6 +2659,22 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "warn when this job does not write a file "
+                    "matching the pattern; may be repeated",
+                    "name": "expect-written",
+                    "repeated": True,
+                    "value_name": "PATTERN",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "fail this job when it does not write a file "
+                    "matching the pattern; may be repeated",
+                    "name": "require-written",
+                    "repeated": True,
+                    "value_name": "PATTERN",
+                },
+                {
+                    "command_line_only": True,
                     "description": "internal log mode",
                     "name": "log-mode",
                     "value_name": "MODE",
@@ -2994,6 +3037,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "blocked",
                         "oom",
                         "signal",
+                        "missing_written",
                         "error",
                     ],
                 },
@@ -3570,6 +3614,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "blocked",
                         "oom",
                         "signal",
+                        "missing_written",
                         "error",
                     ],
                 },
@@ -3710,9 +3755,10 @@ CLI_SCHEMA: dict[str, Any] = {
             ],
             "name": "run",
             "notes": "Output checks: --watch-dir warns about overlapping writes "
-            "after execution; it does not prevent overwrites. "
-            "--expect-written also warns about missing expected writes "
-            "without changing success or retry selection.\n"
+            "after execution; it does not prevent overwrites. Run-level "
+            "--expect-written warns about missing writes without changing "
+            "success or retry selection; add --require-written to fail a "
+            "job when one of its declared outputs is missing.\n"
             "\n"
             "Finish hooks: run rotari config --notifications, then set "
             "argv in the [command] section of notifications.toml. The hook "
@@ -4162,6 +4208,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "blocked",
                         "oom",
                         "signal",
+                        "missing_written",
                         "error",
                     ],
                 },
@@ -4302,9 +4349,10 @@ CLI_SCHEMA: dict[str, Any] = {
             ],
             "name": "retry",
             "notes": "Output checks: --watch-dir warns about overlapping writes "
-            "after execution; it does not prevent overwrites. "
-            "--expect-written also warns about missing expected writes "
-            "without changing success or retry selection.\n"
+            "after execution; it does not prevent overwrites. Run-level "
+            "--expect-written warns about missing writes without changing "
+            "success or retry selection; add --require-written to fail a "
+            "job when one of its declared outputs is missing.\n"
             "\n"
             "Finish hooks: run rotari config --notifications, then set "
             "argv in the [command] section of notifications.toml. The hook "

@@ -46,6 +46,7 @@ func TestFailureKindsAddSavedDiagnosisKinds(t *testing.T) {
 		{name: "timeout before oom", result: JobResult{ExitCode: TimeoutExitCode, Diagnoses: []RuleDiagnosis{oom}}, want: []string{FailureKindTimeout, FailureKindOOM}},
 		{name: "saved before kinds", result: JobResult{ExitCode: 1, Diagnoses: []RuleDiagnosis{{Name: "Python memory error"}}}, want: []string{FailureKindError}},
 		{name: "a success has none", result: JobResult{Diagnoses: []RuleDiagnosis{oom}}, want: nil},
+		{name: "required output missing", result: JobResult{ExitCode: 1, RequiredWrittenMissing: []string{"results/a.csv"}}, want: []string{FailureKindMissingWritten}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := FailureKinds(test.result); !slices.Equal(got, test.want) {

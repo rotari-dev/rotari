@@ -84,6 +84,8 @@ func TestListArtifactsKeepsExpectedWarningsWithoutWrittenFiles(t *testing.T) {
 			attemptDir := filepath.Join(runsDir, runID, "job", "attempts", state.MakeAttemptID(runID, "job", 0))
 			writeFile(t, filepath.Join(attemptDir, state.FinalResultFileName),
 				`{"id":"job","missing_written":["out/*.csv"],"written_error":"recorded inspection problem"}`)
+			writeFile(t, filepath.Join(attemptDir, model.OutputCheckFileName),
+				`{"missing_expected":["out/*.csv"],"missing_required":["out/required.csv"]}`)
 			if unreadable {
 				if err := os.Mkdir(filepath.Join(attemptDir, state.WrittenFileName), 0o700); err != nil {
 					t.Fatal(err)
@@ -93,6 +95,7 @@ func TestListArtifactsKeepsExpectedWarningsWithoutWrittenFiles(t *testing.T) {
 			written := listing.Written
 			if written == nil || len(written.Entries) != 0 ||
 				!reflect.DeepEqual(written.MissingWritten, []string{"out/*.csv"}) ||
+				!reflect.DeepEqual(written.RequiredWrittenMissing, []string{"out/required.csv"}) ||
 				!strings.Contains(written.Error, "recorded inspection problem") {
 				t.Fatalf("saved warnings were lost: %+v", listing)
 			}

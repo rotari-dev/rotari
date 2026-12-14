@@ -2507,6 +2507,13 @@ function runJobCells(q, run, runID, j) {
             esc(result.missing_written.join(", ")) +
             "</div>"
           : "") +
+        (result &&
+        result.required_written_missing &&
+        result.required_written_missing.length
+          ? '<div class="written-overlap"><span class="written-warning">⚠</span> required output missing: ' +
+            esc(result.required_written_missing.join(", ")) +
+            "</div>"
+          : "") +
         (result && result.written_error
           ? '<div class="written-overlap"><span class="written-warning">⚠</span> ' +
             esc(result.written_error) +

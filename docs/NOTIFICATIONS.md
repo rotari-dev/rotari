@@ -476,6 +476,10 @@ successful jobs (`job_success = true`).
 `missing_written` lists unmatched patterns from
 [`run --expect-written`](RUNNING.md#expected-outputs-in-ordinary-runs).
 These warnings leave the job successful, so also require `job_success = true`.
+The same field lists missing per-job `expect_written` patterns and
+`require_written` patterns. Required misses fail the job, so they follow
+`job_failure = true`; ordinary warning-only misses still follow
+`job_success = true`.
 Both written-warning fields are included in the default field lists and
 retained for notifications read later from the inbox. Listing errors appear
 with `written_overlaps` as they do for overlap inspection.

@@ -91,8 +91,12 @@ func PrepareJobEnvironments(jobs []model.JobSpec, config EnvironmentConfig) {
 		if len(config.ExecutorOptions) > 0 {
 			environment = append(environment, config.Names.ExecutorOptions+"="+strings.Join(config.ExecutorOptions, " "))
 		}
-		if len(config.WatchDirs) > 0 && config.Names.WatchedDirs != "" {
-			environment = append(environment, config.Names.WatchedDirs+"="+strings.Join(config.WatchDirs, "\n"))
+		watchDirs := config.WatchDirs
+		if len(job.WatchedDirs) > 0 {
+			watchDirs = job.WatchedDirs
+		}
+		if len(watchDirs) > 0 && config.Names.WatchedDirs != "" {
+			environment = append(environment, config.Names.WatchedDirs+"="+strings.Join(watchDirs, "\n"))
 		}
 		if config.Names.GPUs != "" {
 			environment = append(environment, config.Names.GPUs+"=")

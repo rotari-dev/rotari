@@ -9,6 +9,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // AddInputError reports an invalid add request, rather than a failure to
@@ -38,6 +39,7 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 	}
 	var warnings []string
 	var drift *envDriftCheck
+	var collisionQueue model.Queue
 	err = project.CreateQueueGuarded(paths, editor.Guard, func(queue *model.Queue) error {
 		for index := range commands {
 			if commands[index].Executor != "" && !editor.Executors.Known(commands[index].Executor) {
@@ -74,11 +76,21 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 			if err != nil {
 				return err
 			}
+			ids := make([]string, 0, len(commands))
+			for _, command := range commands {
+				ids = append(ids, command.ID)
+			}
+			outputWarnings, err := written.QueueDeclaredCollisions(model.Queue{Commands: combined}, projectName, paths.BaseDir, time.Now(), ids...)
+			if err != nil {
+				return fmt.Errorf("check declared output collisions: %w", err)
+			}
+			warnings = append(warnings, outputWarnings...)
 			warnings = append(warnings, unexpandedVariableWarning(commands)...)
 			drift = newEnvDriftCheck(projectName, commands)
 			drift.findIn(projectName, queue.Commands)
 		}
 		queue.Commands = append(queue.Commands, commands...)
+		collisionQueue = *queue
 		return nil
 	})
 	if err != nil {
@@ -91,6 +103,13 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 		// Other projects are read after this project's lock is released.
 		warnings = append(warnings, drift.findInOtherProjects(paths.BaseDir, time.Now())...)
 		warnings = append(warnings, drift.warnings()...)
+	}
+	if editor.Warn != nil {
+		ids := make([]string, 0, len(commands))
+		for _, command := range commands {
+			ids = append(ids, command.ID)
+		}
+		warnings = append(warnings, DeclaredOutputCollisionWarnings(paths.BaseDir, projectName, collisionQueue, ids, time.Now())...)
 	}
 	for _, warning := range warnings {
 		editor.Warn(warning)

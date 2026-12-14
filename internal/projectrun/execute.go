@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
@@ -134,9 +135,14 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	// Taken before the run adds its variables to each job's environment.
 	artifacts := newArtifactRecorder(runDir, jobs, []string{runner.Environment.ArrayTaskID, runner.Environment.JobDir}, runner.Store, runner.logf)
 	runner.ResolveJobWorkingDirectories(paths, options, jobs)
+	for index := range jobs {
+		if err := prepareOutputWatches(runDir, &jobs[index], options.WatchDirs, runner.Environment); err != nil {
+			return 1, err
+		}
+	}
 	runner.PrepareJobEnvironments(paths, options, jobs)
 	var writtenFiles *writtenRecorder
-	if len(options.WatchDirs) > 0 {
+	if len(options.WatchDirs) > 0 || hasOutputDeclarations(jobs) {
 		writtenFiles, err = newWrittenRecorder(paths, runID, queue, runner.Store, options.WrittenIndexDir, options.ExpectWritten)
 		if err != nil {
 			return 1, fmt.Errorf("prepare the written-files record: %w", err)
@@ -153,6 +159,28 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	plan, err := runner.PlanSelection(paths, queue, options.Selection, options.JobIDs, options.Scope, options.Filter, options.SourceRunID, options.PartialArray)
 	if err != nil {
 		return 1, fmt.Errorf("failed to prepare job selection: %w", err)
+	}
+	fingerprints, err := model.QueueFingerprintJobs(queue)
+	if err != nil {
+		return 1, fmt.Errorf("fingerprint declared output jobs: %w", err)
+	}
+	fingerprintByID := make(map[string]string, len(fingerprints))
+	var selectedIDs []string
+	for _, job := range fingerprints {
+		fingerprintByID[job.ID] = job.Fingerprint
+	}
+	for _, job := range jobs {
+		if plan.Execute[job.ID] {
+			selectedIDs = append(selectedIDs, job.ID)
+		}
+	}
+	declarations := written.DeclarationsFromJobs(jobs, paths.ProjectName, fingerprintByID)
+	outputWarnings, err := written.DeclaredCollisions(declarations, filepath.Join(paths.BaseDir, state.WrittenIndexDirName), time.Now(), selectedIDs...)
+	if err != nil {
+		return 1, fmt.Errorf("check declared output collisions: %w", err)
+	}
+	for _, warning := range outputWarnings {
+		runner.logf("%s", warning)
 	}
 	run.ApplyCarriedOrigins(queue.Commands, plan.CarriedOrigins)
 	// The first snapshot keeps a failed plan inspectable; this one records origins.
@@ -279,7 +307,18 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	pending = run.ExecuteJobs(pending, jobsByName, finalResults, run.EngineOptions{
 		Interrupt: runner.Interrupt,
 		RunRetry:  options.Retry,
-		Start:     dispatcher.Start,
+		Start: func(jobs []model.JobSpec, done func(model.JobResult)) {
+			jobByID := make(map[string]model.JobSpec, len(jobs))
+			for _, job := range jobs {
+				jobByID[job.ID] = job
+			}
+			dispatcher.Start(jobs, func(result model.JobResult) {
+				if job, ok := jobByID[result.ID]; ok {
+					result = runner.classifyOutputCheck(runDir, job, result)
+				}
+				done(result)
+			})
+		},
 		AssignAttemptID: func(job *model.JobSpec, attempt int) {
 			attempts := []model.JobSpec{*job}
 			runner.AssignAttemptIDs(attempts, runID, attempt)

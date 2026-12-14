@@ -446,6 +446,8 @@ async function cancelRun(queue, run) {
     alert(text);
     return;
   }
+  const result = JSON.parse(text);
+  if ((result.warnings || []).length) alert(result.warnings.join("\n"));
   await refresh();
 }
 // queuedStatusText mirrors model.QueuedStatusText: a status the job was

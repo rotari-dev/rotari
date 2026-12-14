@@ -336,7 +336,13 @@ func runJobs(args []string, defaultSelection string) int {
 		jobIDs = nil
 	}
 
+	cwd, err := os.Getwd()
+	if err != nil {
+		printErrorf("failed to determine working directory: %v", err)
+		return 1
+	}
 	planRequest := projectrun.PlanRequest{
+		CWD:      cwd,
 		Executor: *executor, ExecutorOptions: executorOptions, Settings: executorSettings(),
 		WatchDirs: watchDirs, ExpectWritten: expectWritten,
 		Selection: selection, JobIDs: jobIDs, Scope: scope, Filter: filter, SourceRunID: sourceRunID,
@@ -369,11 +375,6 @@ func runJobs(args []string, defaultSelection string) int {
 			return 1
 		}
 	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		printErrorf("failed to determine working directory: %v", err)
-		return 1
-	}
 	fileConfig, err := cliFileConfig.Snapshot()
 	if err != nil {
 		printErrorf("failed to serialize file configuration: %v", err)
@@ -393,7 +394,8 @@ func runJobs(args []string, defaultSelection string) int {
 		}
 		defer runSession.Close("")
 	}
-	for _, warning := range model.DetectSchedulerJob(os.Getenv).Warnings() {
+	schedulerWarnings := model.DetectSchedulerJob(os.Getenv).Warnings()
+	for _, warning := range schedulerWarnings {
 		printWarningf("%s", warning)
 	}
 	client, err := startSupervisor(paths)
@@ -432,6 +434,20 @@ func runJobs(args []string, defaultSelection string) int {
 		printError(response.Message)
 		return 1
 	}
+	var additionalWarnings []string
+	for _, warning := range response.Warnings {
+		isSchedulerWarning := false
+		for _, schedulerWarning := range schedulerWarnings {
+			if warning == schedulerWarning {
+				isSchedulerWarning = true
+				break
+			}
+		}
+		if !isSchedulerWarning {
+			additionalWarnings = append(additionalWarnings, warning)
+			printWarningf("%s", warning)
+		}
+	}
 	if *async {
 		printInterruptedStartWarning(paths, response.InterruptedRuns)
 	}
@@ -458,6 +474,7 @@ func runJobs(args []string, defaultSelection string) int {
 			}
 			return 4
 		}
+		result.Warnings = append(result.Warnings, additionalWarnings...)
 		return printMachineJSON(result)
 	}
 	if !*quiet {
@@ -730,6 +747,7 @@ type runPreview struct {
 	SourceRunID         *string      `json:"source_run_id"`
 	UsedQueueWithSource bool         `json:"used_queue_with_source"`
 	OmittedSourceJobs   []string     `json:"omitted_source_jobs"`
+	Warnings            []string     `json:"warnings,omitempty"`
 	// UncommittedFiles are the files executed jobs run that the run's
 	// source record would not hold.
 	UncommittedFiles []projectrun.UncommittedFile    `json:"uncommitted_files"`
@@ -778,7 +796,7 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 		SchemaVersion: machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
 		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
 		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
-		UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		Warnings: planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 	}
 	for _, job := range jobs {
 		if planned.Plan.Execute[job.ID] {
@@ -809,6 +827,9 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 				job.Estimate.Samples, job.Estimate.MatchLevel)
 		}
 		fmt.Println()
+	}
+	for _, warning := range preview.Warnings {
+		fmt.Println(yellow(warning))
 	}
 	if preview.TotalEstimate == nil {
 		fmt.Println("estimated run duration unavailable: one or more jobs have no successful history")

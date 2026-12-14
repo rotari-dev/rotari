@@ -21,6 +21,8 @@ func EquivalentCommand(left, right model.QueuedCommand) bool {
 		reflect.DeepEqual(left.ExecutorOptions, right.ExecutorOptions) &&
 		reflect.DeepEqual(left.Output, right.Output) && reflect.DeepEqual(left.Error, right.Error) &&
 		reflect.DeepEqual(left.Artifacts, right.Artifacts) &&
+		reflect.DeepEqual(left.ExpectWritten, right.ExpectWritten) &&
+		reflect.DeepEqual(left.RequireWritten, right.RequireWritten) &&
 		left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
 		reflect.DeepEqual(left.Environment, right.Environment) &&
 		left.Name == right.Name && left.Stage == right.Stage && maps.Equal(left.Tags, right.Tags) && model.EqualGPUs(left.GPUs, right.GPUs) &&
@@ -200,8 +202,9 @@ func exportJob(command model.QueuedCommand, matrixBase bool) Job {
 		Executor:        command.Executor,
 		ExecutorOptions: append([]string(nil), command.ExecutorOptions...),
 		Output:          append([]string(nil), command.Output...), Error: append([]string(nil), command.Error...),
-		Artifacts: append([]string(nil), command.Artifacts...),
-		LogMode:   command.LogMode, OpenMode: command.OpenMode, WorkingDirectory: command.WorkingDirectory,
+		Artifacts:     append([]string(nil), command.Artifacts...),
+		ExpectWritten: append([]string(nil), command.ExpectWritten...), RequireWritten: append([]string(nil), command.RequireWritten...),
+		LogMode: command.LogMode, OpenMode: command.OpenMode, WorkingDirectory: command.WorkingDirectory,
 		Environment: append([]string(nil), environment...), Array: formatArray(command.Array),
 		ArrayConcurrency: command.ArrayConcurrency,
 	}

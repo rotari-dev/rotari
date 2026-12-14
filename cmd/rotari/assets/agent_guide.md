@@ -210,6 +210,9 @@ projects and removed basedirs out of the normal registry. Use
   one's results. Run with `--watch-dir results` (or `watch-dir` in
   `.rotari.toml`) for the project's results directory: rotari then records
   the files each job wrote and warns when a job overwrote another job's files.
+  Declare each job's output with `--require-written`, for example
+  `--require-written 'results/$EXP_ID/summary.json'`, so an empty successful
+  run fails before dependent jobs consume its result.
 
 ## Typical loop
 

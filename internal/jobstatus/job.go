@@ -191,6 +191,13 @@ func (job Job) Result(spec model.JobSpec) (model.JobResult, bool) {
 	if job.HasSummary {
 		result := job.Summary
 		result.ExitCode = job.ExitCode
+		if job.Attempt.outputCheck != nil {
+			applyOutputCheck(&result, job.Attempt.outputCheck)
+		}
+		if job.Attempt.outputCheckError != "" {
+			result.OutcomeUnknown = true
+			result.Error = job.Attempt.outputCheckError
+		}
 		if job.Attempt.Slurm != nil && (result.Slurm == nil || job.Attempt.Slurm.Source != "" || job.Source != SourceSummary) {
 			result.Slurm = job.Attempt.Slurm
 		}

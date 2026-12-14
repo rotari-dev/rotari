@@ -1061,6 +1061,9 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		if len(result.MissingWritten) > 0 {
 			fmt.Printf("%s job %s %s\n", yellow("Written files:"), jobDisplayName(result), written.DescribeMissing(result.MissingWritten))
 		}
+		if len(result.RequiredWrittenMissing) > 0 {
+			fmt.Printf("%s job %s required output missing: %s\n", yellow("Written files:"), jobDisplayName(result), strings.Join(result.RequiredWrittenMissing, ", "))
+		}
 		if result.WrittenError != "" {
 			fmt.Printf("%s job %s: %s\n", yellow("Written files:"), jobDisplayName(result), result.WrittenError)
 		}
@@ -1374,6 +1377,7 @@ func showQueueContent(paths state.ProjectPaths, queue model.Queue, jobs []model.
 		{header: "TAGS", wideOnly: true},
 		{header: "DEPENDS ON", fold: "Depends on"},
 		{header: "EXECUTOR", fold: "Executor", color: colorExecutorCell},
+		{header: "OUTPUTS", fold: "Outputs"},
 		{header: "SOURCE RUN", fold: "Source run"},
 		{header: "SOURCE STATUS", fold: "Source status"},
 		{header: "COMMAND", fold: "Command"},
@@ -1404,11 +1408,25 @@ func showQueueContent(paths state.ProjectPaths, queue model.Queue, jobs []model.
 		if !wide {
 			command = joblist.ShortenText(command, showCommandWidth)
 		}
-		table.rows = append(table.rows, []string{job.ID, name, stage, tagsCell(job.Tags), dependsOn, executorLabel(queue, job), sourceRun, sourceStatus, command})
+		table.rows = append(table.rows, []string{job.ID, name, stage, tagsCell(job.Tags), dependsOn, executorLabel(queue, job), outputDeclarationsCell(job), sourceRun, sourceStatus, command})
 	}
 	table.write(os.Stdout)
 	fmt.Printf("\n%s\n  rotari run -b %s -p %s\n", cyan("To execute these jobs:"), executor.ShellQuote(paths.BaseDir), executor.ShellQuote(paths.ProjectName))
 	return 0
+}
+
+func outputDeclarationsCell(job model.JobSpec) string {
+	var declarations []string
+	if len(job.ExpectWritten) > 0 {
+		declarations = append(declarations, "expect:"+strings.Join(job.ExpectWritten, ","))
+	}
+	if len(job.RequireWritten) > 0 {
+		declarations = append(declarations, "require:"+strings.Join(job.RequireWritten, ","))
+	}
+	if len(declarations) == 0 {
+		return "-"
+	}
+	return strings.Join(declarations, " ")
 }
 
 func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int {
@@ -1823,6 +1841,9 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 		}
 		if len(resolved.Summary.MissingWritten) > 0 {
 			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), written.DescribeMissing(resolved.Summary.MissingWritten))
+		}
+		if len(resolved.Summary.RequiredWrittenMissing) > 0 {
+			fmt.Fprintf(writer, "%s required output missing: %s\n", yellow("Written files:"), strings.Join(resolved.Summary.RequiredWrittenMissing, ", "))
 		}
 		if resolved.Summary.WrittenError != "" {
 			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), resolved.Summary.WrittenError)

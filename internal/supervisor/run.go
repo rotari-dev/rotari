@@ -45,7 +45,8 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (server.Re
 	}()
 	message := fmt.Sprintf("=== Run started ===\n  Project: %s\n%s  Run: %s\n  Directory: %s\n\nWait for it:\n  rotari wait -r %s\n\nCheck status:\n  rotari show -r %s\n\nCancel run:\n  rotari cancel %s\n",
 		request.QueueName, smokeStartDetails(started.smoke), model.RunLabel(started.runID, request.RunName), runDir, started.runID, started.runID, started.runID)
-	return server.Response{RunID: started.runID, Message: message, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Warnings: model.DetectSchedulerJob(os.Getenv).Warnings()}, nil
+	warnings := append(append([]string(nil), started.warnings...), model.DetectSchedulerJob(os.Getenv).Warnings()...)
+	return server.Response{RunID: started.runID, Message: message, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Warnings: warnings}, nil
 }
 
 // runWithAttachmentMonitor keeps cancellation-on-disconnect enforceable even
@@ -133,6 +134,7 @@ type startedRun struct {
 	usedQueueWithSource bool
 	omittedSourceJobs   []string
 	interruptedRunIDs   []string
+	warnings            []string
 	// hintLocation renders the location options of printed commands as the
 	// requesting CLI would; empty names --basedir.
 	hintLocation string
@@ -201,6 +203,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		sourceRunID: prepared.sourceRunID, usedQueueWithSource: prepared.usedQueueWithSource,
 		omittedSourceJobs:      prepared.omittedSourceJobs,
 		interruptedRunIDs:      prepared.interruptedRunIDs,
+		warnings:               prepared.warnings,
 		hintLocation:           request.HintLocation,
 		progressJobIDCollision: progressJobIDCollision,
 		smoke:                  prepared.smoke,
@@ -218,6 +221,7 @@ type preparedRun struct {
 	usedQueueWithSource bool
 	omittedSourceJobs   []string
 	interruptedRunIDs   []string
+	warnings            []string
 	// sourceRunID is the request's reference run, resolved before the new
 	// run is recorded; see projectrun.ReferenceRun.
 	sourceRunID string
@@ -297,7 +301,7 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 		paths: paths, queue: queue, plan: plan, executor: resolvedExecutor,
 		snapshotFromSource: planned.SnapshotFromSource, usedQueueWithSource: planned.UsedQueueWithSource,
 		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, release: release,
-		interruptedRunIDs: interrupted, smoke: trial,
+		interruptedRunIDs: interrupted, warnings: planned.Warnings, smoke: trial,
 	}, nil
 }
 
@@ -308,6 +312,7 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 func (ops Operations) planProjectRun(paths state.ProjectPaths, request server.Request, trial *smokeTrial) (projectrun.PlannedRun, error) {
 	if trial != nil {
 		planned, err := ops.Runner.PlanRun(paths, trial.queue, projectrun.PlanRequest{
+			CWD:      request.CWD,
 			Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
 			WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		})
@@ -376,6 +381,7 @@ func resolveQueueExecutor(executors executor.Registry, queue model.Queue, reques
 // planRequest returns what planning request's run needs.
 func planRequest(request server.Request) projectrun.PlanRequest {
 	return projectrun.PlanRequest{
+		CWD:      request.CWD,
 		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
 		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,
@@ -510,7 +516,8 @@ func runObserver(request server.Request, runID string, progress func(server.Resp
 
 // writtenWarning describes overlaps, unmet expectations, and inspection errors.
 func writtenWarning(result model.JobResult) string {
-	if len(result.WrittenOverlaps) == 0 && len(result.MissingWritten) == 0 && result.WrittenError == "" {
+	if len(result.WrittenOverlaps) == 0 && len(result.MissingWritten) == 0 &&
+		len(result.RequiredWrittenMissing) == 0 && result.WrittenError == "" {
 		return ""
 	}
 	job := result.Name
@@ -523,6 +530,9 @@ func writtenWarning(result model.JobResult) string {
 	}
 	if len(result.MissingWritten) > 0 {
 		lines = append(lines, "  "+written.DescribeMissing(result.MissingWritten))
+	}
+	if len(result.RequiredWrittenMissing) > 0 {
+		lines = append(lines, "  required output missing: "+strings.Join(result.RequiredWrittenMissing, ", "))
 	}
 	if result.WrittenError != "" {
 		lines = append(lines, "  "+result.WrittenError)

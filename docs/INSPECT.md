@@ -319,6 +319,11 @@ an older attempt keeps its original warnings. `show ATTEMPT_ID --artifacts`
 includes these warnings beside the recorded writes, even when the listing is
 now missing or unreadable.
 
+Jobs with `require_written` declarations fail when an expected write is
+missing. `show` identifies the `required output missing` patterns, and the
+JSON result includes them as `required_written_missing`; the shared
+`missing_written` notification field also includes required misses.
+
 ### Selecting the target
 
 With no selector, `show` resolves one project from explicit options,

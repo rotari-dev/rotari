@@ -11,19 +11,20 @@ const TimeoutExitCode = 124
 
 // Failure kinds that --filter-failure-kind selects.
 const (
-	FailureKindTimeout   = "timeout"
-	FailureKindCancelled = "cancelled"
-	FailureKindBlocked   = "blocked"
-	FailureKindOOM       = "oom"
-	FailureKindSignal    = "signal"
-	FailureKindError     = "error"
+	FailureKindTimeout        = "timeout"
+	FailureKindCancelled      = "cancelled"
+	FailureKindBlocked        = "blocked"
+	FailureKindOOM            = "oom"
+	FailureKindSignal         = "signal"
+	FailureKindMissingWritten = "missing_written"
+	FailureKindError          = "error"
 )
 
 // oomWord matches OOM as a word, or the OOM killer's forms such as oom-kill and
 // OOMKilled, and not words that contain the letters, such as room or zoom.
 var oomWord = regexp.MustCompile(`\boom(?:[-_ ]?kill(?:ed|er)?)?\b`)
 
-var failureKinds = []string{FailureKindTimeout, FailureKindCancelled, FailureKindBlocked, FailureKindOOM, FailureKindSignal, FailureKindError}
+var failureKinds = []string{FailureKindTimeout, FailureKindCancelled, FailureKindBlocked, FailureKindOOM, FailureKindSignal, FailureKindMissingWritten, FailureKindError}
 
 // FailureKindValues returns the failure kinds in the order the CLI lists them.
 func FailureKindValues() []string {
@@ -39,6 +40,9 @@ func FailureKinds(result JobResult) []string {
 		return nil
 	}
 	found := map[string]bool{}
+	if len(result.RequiredWrittenMissing) > 0 {
+		found[FailureKindMissingWritten] = true
+	}
 	text := strings.ToLower(strings.TrimSpace(result.Error))
 	if result.ExitCode == TimeoutExitCode || strings.Contains(text, "timed out") || strings.Contains(text, "timeout") {
 		found[FailureKindTimeout] = true

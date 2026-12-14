@@ -441,6 +441,8 @@ attempt**, the files the job actually changed there, including paths built
 at runtime. A file another job also wrote is marked ⚠ with a link to that
 job, and the run page shows the warning in the job's row. See
 [Files two jobs both wrote](RUNNING.md#files-two-jobs-both-wrote).
+Per-job `expect_written` and `require_written` declarations also show missing
+outputs in the job and Artifacts views; required misses make the job fail.
 
 Only files under the job's working directory or the directory holding the
 basedir are served, and only when no other user can write the project's

@@ -8,6 +8,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // ValidateJobs checks every queued command on its own and the job IDs they
@@ -56,6 +57,9 @@ func ValidateJobs(queue model.Queue) error {
 			}
 		}
 		if err := model.ValidateArtifacts(command.Artifacts); err != nil {
+			return fmt.Errorf("job %q: %w", command.ID, err)
+		}
+		if err := written.ValidateDeclaredPatterns(append(append([]string(nil), command.ExpectWritten...), command.RequireWritten...)); err != nil {
 			return fmt.Errorf("job %q: %w", command.ID, err)
 		}
 		if err := model.ValidateTags(command.Tags); err != nil {

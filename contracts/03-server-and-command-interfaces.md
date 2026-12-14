@@ -698,6 +698,14 @@ does not promise to detect a lost remote client.
   covered by `TestAddWarnsAboutAForgottenEnvironmentVariable` and
   `TestChangeWarnsWhenEnvDropsAVariable` in
   [`conformance/03-interfaces/add_warning_test.go`](../conformance/03-interfaces/add_warning_test.go).
+- **CLI-41** `add`, `change`, and workflow import warn without refusing when
+  per-job `expect_written` or `require_written` declarations may collide with
+  another queued job or a recent declaration in another project of the same
+  basedir. `check` and MCP `rotari_check_project` report queued collisions;
+  run/retry previews report collisions among selected jobs and against recent
+  written history (RUN-34). Covered by
+  `TestDeclaredOutputCollisionsWarnAtAddAndRunPreview` in
+  [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
 - **CLI-26** `bug-report` collects evidence for a rotari bug report: the
   build and executable SHA-256 and modification time, the host, the basedir's
   filesystem type and clock offset from the host, registered basedirs and

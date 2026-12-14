@@ -94,12 +94,14 @@ type QueuedCommand struct {
 	// Artifacts are files or directories the user declared with add
 	// --artifact, recorded as artifact candidates of each attempt. They are
 	// not part of the job's fingerprint.
-	Artifacts []string          `json:"artifacts,omitempty"`
-	LogMode   string            `json:"log_mode,omitempty"`
-	OpenMode  string            `json:"open_mode,omitempty"`
-	Name      string            `json:"name,omitempty"`
-	Stage     string            `json:"stage,omitempty"`
-	Tags      map[string]string `json:"tags,omitempty"`
+	Artifacts      []string          `json:"artifacts,omitempty"`
+	ExpectWritten  []string          `json:"expect_written,omitempty"`
+	RequireWritten []string          `json:"require_written,omitempty"`
+	LogMode        string            `json:"log_mode,omitempty"`
+	OpenMode       string            `json:"open_mode,omitempty"`
+	Name           string            `json:"name,omitempty"`
+	Stage          string            `json:"stage,omitempty"`
+	Tags           map[string]string `json:"tags,omitempty"`
 	// GPUs is the fallback GPU count from add --assume-gpus, nil when not
 	// given. The wrapper uses it only when it cannot detect a count; it is
 	// not part of the job's fingerprint.
@@ -656,8 +658,13 @@ type JobSpec struct {
 	Output               []string `json:"output,omitempty"`
 	Error                []string `json:"error,omitempty"`
 	Artifacts            []string `json:"artifacts,omitempty"`
-	LogMode              string   `json:"log_mode,omitempty"`
-	OpenMode             string   `json:"open_mode,omitempty"`
+	ExpectWritten        []string `json:"expect_written,omitempty"`
+	RequireWritten       []string `json:"require_written,omitempty"`
+	// WatchedDirs are execution-only directories derived from this job's
+	// output declarations and merged with run-level watch directories.
+	WatchedDirs []string `json:"-"`
+	LogMode     string   `json:"log_mode,omitempty"`
+	OpenMode    string   `json:"open_mode,omitempty"`
 }
 
 const (
@@ -728,7 +735,17 @@ type JobResult struct {
 	WrittenError    string           `json:"written_error,omitempty"`
 	// MissingWritten contains run --expect-written patterns unmatched by
 	// this successful attempt's listing. It does not change the outcome.
-	MissingWritten []string `json:"missing_written,omitempty"`
+	MissingWritten         []string `json:"missing_written,omitempty"`
+	RequiredWrittenMissing []string `json:"required_written_missing,omitempty"`
+}
+
+const OutputCheckFileName = "output_check.json"
+
+// OutputCheck is the durable verdict for one attempt's declared outputs.
+type OutputCheck struct {
+	MissingExpected []string `json:"missing_expected,omitempty"`
+	MissingRequired []string `json:"missing_required,omitempty"`
+	Error           string   `json:"error,omitempty"`
 }
 
 // Rule-based analysis outcomes saved in JobResult.DiagnosisStatus.
@@ -969,7 +986,8 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 		Timeout: queued.Timeout, Retry: queued.Retry,
 		RetryDelay: queued.RetryDelay, RetryBackoff: queued.RetryBackoff, RetryMaxDelay: queued.RetryMaxDelay,
 		RetryOn: queued.RetryOn, NoRetryOn: queued.NoRetryOn,
-		Output: queued.Output, Error: queued.Error, Artifacts: queued.Artifacts, LogMode: queued.LogMode,
+		Output: queued.Output, Error: queued.Error, Artifacts: queued.Artifacts,
+		ExpectWritten: queued.ExpectWritten, RequireWritten: queued.RequireWritten, LogMode: queued.LogMode,
 		OpenMode: queued.OpenMode,
 	}
 	if taskID != nil {
@@ -1262,6 +1280,7 @@ func ValidateArtifacts(artifacts []string) error {
 		if strings.TrimSpace(artifact) == "" || strings.ContainsAny(artifact, "\x00\n") {
 			return fmt.Errorf("invalid artifact path %q", artifact)
 		}
+
 		cleaned := path.Clean(artifact)
 		if seen[cleaned] {
 			return fmt.Errorf("artifact path %q is declared twice", artifact)

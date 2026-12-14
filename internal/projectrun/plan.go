@@ -2,8 +2,10 @@ package projectrun
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
@@ -20,6 +22,7 @@ import (
 
 // PlanRequest is what planning a run of a queue needs.
 type PlanRequest struct {
+	CWD             string
 	Executor        string
 	ExecutorOptions []string
 	WatchDirs       []string
@@ -59,6 +62,7 @@ type PlannedRun struct {
 	Request       PlanRequest
 	Estimates     map[string]*usage.DurationEstimate
 	TotalEstimate *RunDurationEstimate
+	Warnings      []string
 }
 
 type RunDurationEstimate = usage.RunDurationEstimate
@@ -95,17 +99,51 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	if err := checkExecutesAJob(paths, planned, request, copySource); err != nil {
 		return PlannedRun{}, err
 	}
-	if len(request.ExpectWritten) > 0 {
-		defaultExecutor := DefaultExecutor(planned.Queue, request.Executor)
-		for _, job := range model.QueueToJobs(planned.Queue.Commands) {
-			executor := job.Executor
-			if executor == "" {
-				executor = defaultExecutor
-			}
-			if planned.Plan.Execute[job.ID] && executor == "ssh" {
-				return PlannedRun{}, fmt.Errorf("--expect-written cannot check SSH job %s: SSH does not record --watch-dir writes", job.ID)
+	defaultExecutor := DefaultExecutor(planned.Queue, request.Executor)
+	cwd := request.CWD
+	if cwd == "" {
+		cwd, err = os.Getwd()
+		if err != nil {
+			return PlannedRun{}, fmt.Errorf("determine the run working directory: %w", err)
+		}
+	}
+	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
+		if !planned.Plan.Execute[job.ID] {
+			continue
+		}
+		executorName := job.Executor
+		if executorName == "" {
+			executorName = defaultExecutor
+		}
+		if len(request.ExpectWritten) > 0 && executorName == "ssh" {
+			return PlannedRun{}, fmt.Errorf("--expect-written cannot check SSH job %s: SSH does not record --watch-dir writes", job.ID)
+		}
+		patterns := append(append([]string(nil), job.ExpectWritten...), job.RequireWritten...)
+		if err := written.ValidateDeclaredPatterns(patterns); err != nil {
+			return PlannedRun{}, fmt.Errorf("job %s output declaration: %w", job.ID, err)
+		}
+		if len(patterns) == 0 {
+			continue
+		}
+		if executorName == "ssh" {
+			return PlannedRun{}, fmt.Errorf("output declarations cannot check SSH job %s: SSH does not record --watch-dir writes", job.ID)
+		}
+		for _, pattern := range patterns {
+			workingDirectory := resolveWorkingDirectory(cwd, job.WorkingDirectory)
+			if written.DeclaredDirectory(pattern) == "." && !hasCoveringWatchDir(request.WatchDirs, ".", workingDirectory) {
+				return PlannedRun{}, fmt.Errorf("job %s output pattern %q has no directory prefix; add a covering --watch-dir (such as --watch-dir .)", job.ID, pattern)
 			}
 		}
+	}
+	var selectedIDs []string
+	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
+		if planned.Plan.Execute[job.ID] {
+			selectedIDs = append(selectedIDs, job.ID)
+		}
+	}
+	planned.Warnings, err = written.QueueDeclaredCollisions(planned.Queue, paths.ProjectName, paths.BaseDir, time.Now(), selectedIDs...)
+	if err != nil {
+		return PlannedRun{}, fmt.Errorf("check declared output collisions: %w", err)
 	}
 	planned.SnapshotFromSource = copySource
 	planned.Request = request
@@ -117,6 +155,22 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		}
 	}
 	return planned, nil
+}
+
+func hasCoveringWatchDir(watchDirs []string, directory, workingDirectory string) bool {
+	resolve := func(path string) string {
+		if filepath.IsAbs(path) {
+			return filepath.Clean(path)
+		}
+		return filepath.Clean(filepath.Join(workingDirectory, path))
+	}
+	directory = resolve(directory)
+	for _, watchDir := range watchDirs {
+		if written.WatchCovers(resolve(watchDir), directory) {
+			return true
+		}
+	}
+	return false
 }
 
 func (runner Runner) estimateDurations(paths state.ProjectPaths, planned *PlannedRun, request PlanRequest) error {

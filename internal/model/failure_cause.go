@@ -31,6 +31,9 @@ func FailureCause(result JobResult) (kind, name string) {
 			return recorded, recorded
 		}
 	}
+	if slices.Contains(kinds, FailureKindMissingWritten) {
+		return FailureKindMissingWritten, FailureKindMissingWritten
+	}
 	if result.ExitCode == TimeoutExitCode && isTimedOutError(result.Error) {
 		return FailureKindTimeout, FailureKindTimeout
 	}

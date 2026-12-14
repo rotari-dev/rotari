@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -130,6 +131,9 @@ func writeWrittenListing(writer io.Writer, listing *jobstatus.WrittenListing, li
 	}
 	if len(listing.MissingWritten) > 0 {
 		fmt.Fprintf(writer, "%s %s\n", yellow("!"), written.DescribeMissing(listing.MissingWritten))
+	}
+	if len(listing.RequiredWrittenMissing) > 0 {
+		fmt.Fprintf(writer, "%s required output missing: %s\n", yellow("!"), strings.Join(listing.RequiredWrittenMissing, ", "))
 	}
 	if listing.Error != "" {
 		fmt.Fprintf(writer, "%s %s\n", yellow("!"), listing.Error)

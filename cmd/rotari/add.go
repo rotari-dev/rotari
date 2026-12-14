@@ -14,6 +14,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // cmdAdd appends a command to the current project queue under the state lock.
@@ -32,6 +33,9 @@ func cmdAdd(args []string) int {
 	cliValue(fs, &errorPaths, "error")
 	var artifacts stringSliceFlag
 	cliValue(fs, &artifacts, "artifact")
+	var expectWritten, requireWritten stringSliceFlag
+	cliValue(fs, &expectWritten, "expect-written")
+	cliValue(fs, &requireWritten, "require-written")
 	logMode := cliString(fs, "log-mode", model.LogModeMerge)
 	openMode := cliString(fs, "open-mode", model.OpenModeAppend)
 	var environment stringSliceFlag
@@ -141,6 +145,10 @@ func cmdAdd(args []string) int {
 		printErrorf("invalid --artifact: %v", err)
 		return usageCode(*jsonOutput)
 	}
+	if err := written.ValidateDeclaredPatterns(append(append([]string(nil), expectWritten...), requireWritten...)); err != nil {
+		printErrorf("invalid output declaration: %v", err)
+		return usageCode(*jsonOutput)
+	}
 	tags, err := model.ParseTags(tagValues)
 	if err != nil {
 		printErrorf("invalid --tag: %v", err)
@@ -193,6 +201,8 @@ func cmdAdd(args []string) int {
 		commands[index].Output = normalizeOutputPaths(outputPaths)
 		commands[index].Error = normalizeOutputPaths(errorPaths)
 		commands[index].Artifacts = append([]string(nil), artifacts...)
+		commands[index].ExpectWritten = append([]string(nil), expectWritten...)
+		commands[index].RequireWritten = append([]string(nil), requireWritten...)
 		commands[index].Tags = model.CloneTags(tags)
 		commands[index].GPUs = model.CloneGPUs(jobGPUs)
 		commands[index].CPUs = model.CloneCPUs(jobCPUs)

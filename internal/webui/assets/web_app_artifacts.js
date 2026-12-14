@@ -169,6 +169,11 @@ function formatArtifactListing(listing) {
       lines.push(
         "! wrote nothing matching: " + written.missing_written.join(", "),
       );
+    if ((written.required_written_missing || []).length)
+      lines.push(
+        "! required output missing: " +
+          written.required_written_missing.join(", "),
+      );
     if (written.error) lines.push("! " + written.error);
   }
   return lines.join("\n") + "\n";
@@ -332,6 +337,13 @@ function renderArtifactListing() {
     (written && written.missing_written && written.missing_written.length
       ? '<li><span class="written-warning">⚠</span> wrote nothing matching: ' +
         esc(written.missing_written.join(", ")) +
+        "</li>"
+      : "") +
+    (written &&
+    written.required_written_missing &&
+    written.required_written_missing.length
+      ? '<li><span class="written-warning">⚠</span> required output missing: ' +
+        esc(written.required_written_missing.join(", ")) +
         "</li>"
       : "") +
     (written && written.error
