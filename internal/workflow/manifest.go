@@ -31,9 +31,13 @@ type Source struct {
 }
 
 type Job struct {
-	Name      string   `json:"name,omitempty" yaml:"name,omitempty" toml:"name,omitempty"`
-	Command   []string `json:"command" yaml:"command" toml:"command"`
-	Stage     string   `json:"stage,omitempty" yaml:"stage,omitempty" toml:"stage,omitempty"`
+	Name    string   `json:"name,omitempty" yaml:"name,omitempty" toml:"name,omitempty"`
+	Command []string `json:"command" yaml:"command" toml:"command"`
+	Stage   string   `json:"stage,omitempty" yaml:"stage,omitempty" toml:"stage,omitempty"`
+	// Tags match add --tag.
+	Tags map[string]string `json:"tags,omitempty" yaml:"tags,omitempty" toml:"tags,omitempty"`
+	// GPUs matches add --assume-gpus.
+	GPUs      *int     `json:"gpus,omitempty" yaml:"gpus,omitempty" toml:"gpus,omitempty"`
 	DependsOn []string `json:"depends_on,omitempty" yaml:"depends_on,omitempty" toml:"depends_on,omitempty"`
 	// DependsOnFinished names prerequisites that only need to finish.
 	DependsOnFinished []string `json:"depends_on_finished,omitempty" yaml:"depends_on_finished,omitempty" toml:"depends_on_finished,omitempty"`
@@ -65,12 +69,16 @@ type Job struct {
 	Environment      []string `json:"environment,omitempty" yaml:"env,omitempty" toml:"environment,omitempty"`
 	Array            string   `json:"array,omitempty" yaml:"array,omitempty" toml:"array,omitempty"`
 	// ArrayConcurrency matches add --array-concurrency.
-	ArrayConcurrency int                 `json:"array_concurrency,omitempty" yaml:"array_concurrency,omitempty" toml:"array_concurrency,omitempty"`
-	Matrix           []string            `json:"matrix,omitempty" yaml:"matrix,omitempty" toml:"matrix,omitempty"`
-	MatrixExclude    []map[string]string `json:"matrix_exclude,omitempty" yaml:"matrix_exclude,omitempty" toml:"matrix_exclude,omitempty"`
-	Status           string              `json:"status,omitempty" yaml:"status,omitempty" toml:"status,omitempty"`
-	AttemptID        string              `json:"attempt_id,omitempty" yaml:"attempt_id,omitempty" toml:"attempt_id,omitempty"`
-	Instances        []Instance          `json:"instances,omitempty" yaml:"instances,omitempty" toml:"instances,omitempty"`
+	ArrayConcurrency int                          `json:"array_concurrency,omitempty" yaml:"array_concurrency,omitempty" toml:"array_concurrency,omitempty"`
+	Matrix           []string                     `json:"matrix,omitempty" yaml:"matrix,omitempty" toml:"matrix,omitempty"`
+	MatrixExclude    []map[string]string          `json:"matrix_exclude,omitempty" yaml:"matrix_exclude,omitempty" toml:"matrix_exclude,omitempty"`
+	MatrixTags       map[string]map[string]string `json:"matrix_tags,omitempty" yaml:"matrix_tags,omitempty" toml:"matrix_tags,omitempty"`
+	// MatrixGPUs gives matrix members their own GPU count in place of
+	// GPUs, keyed like MatrixTags.
+	MatrixGPUs map[string]int `json:"matrix_gpus,omitempty" yaml:"matrix_gpus,omitempty" toml:"matrix_gpus,omitempty"`
+	Status     string         `json:"status,omitempty" yaml:"status,omitempty" toml:"status,omitempty"`
+	AttemptID  string         `json:"attempt_id,omitempty" yaml:"attempt_id,omitempty" toml:"attempt_id,omitempty"`
+	Instances  []Instance     `json:"instances,omitempty" yaml:"instances,omitempty" toml:"instances,omitempty"`
 }
 
 type Instance struct {
@@ -484,6 +492,12 @@ func validateJob(job Job, index int, hasSource bool, seenNames map[string]bool) 
 	if err := model.ValidateArtifacts(job.Artifacts); err != nil {
 		return fmt.Errorf("%s: %w", label, err)
 	}
+	if err := model.ValidateTags(job.Tags); err != nil {
+		return fmt.Errorf("%s: %w", label, err)
+	}
+	if err := model.ValidateGPUs(job.GPUs); err != nil {
+		return fmt.Errorf("%s: %w", label, err)
+	}
 	if job.LogMode != "" && job.LogMode != model.LogModeMerge && job.LogMode != model.LogModeSeparate {
 		return fmt.Errorf("%s has invalid log mode %q", label, job.LogMode)
 	}
@@ -560,9 +574,16 @@ func Compile(manifest Manifest, nextID func() string) (model.Queue, error) {
 		for _, combination := range combinations {
 			name := model.MatrixJobName(job.Name, combination)
 			environment := model.MatrixEnvironment(job.Environment, combination)
+			tags, gpus := job.Tags, job.GPUs
+			if override, ok := job.MatrixTags[matrixTagKey(combination)]; ok {
+				tags = override
+			}
+			if override, ok := job.MatrixGPUs[matrixTagKey(combination)]; ok {
+				gpus = &override
+			}
 			command := model.QueuedCommand{
 				ID: nextID(), Command: append([]string(nil), job.Command...), Name: name,
-				Stage: job.Stage, DependsOn: append([]string(nil), job.DependsOn...),
+				Stage: job.Stage, Tags: model.CloneTags(tags), GPUs: model.CloneGPUs(gpus), DependsOn: append([]string(nil), job.DependsOn...),
 				DependsOnFinished: append([]string(nil), job.DependsOnFinished...),
 				DependsOnTask:     append([]string(nil), job.DependsOnTask...), DependsOnTaskFinished: append([]string(nil), job.DependsOnTaskFinished...),
 				Timeout: job.Timeout, Retry: cloneRetry(job.Retry),
@@ -638,10 +659,43 @@ func parseExpansion(job Job) (jobExpansion, error) {
 	if err != nil {
 		return jobExpansion{}, fmt.Errorf("invalid matrix_exclude: %w", err)
 	}
+	members := make(map[string]bool, len(combinations))
+	if len(job.MatrixTags) > 0 || len(job.MatrixGPUs) > 0 {
+		for _, combination := range combinations {
+			members[matrixTagKey(combination)] = true
+		}
+	}
+	if len(job.MatrixTags) > 0 {
+		for member, tags := range job.MatrixTags {
+			if !members[member] {
+				return jobExpansion{}, fmt.Errorf("matrix_tags: %q is not an expanded matrix combination", member)
+			}
+			if tags == nil {
+				return jobExpansion{}, fmt.Errorf("matrix_tags[%q] must be a tag mapping", member)
+			}
+			if err := model.ValidateTags(tags); err != nil {
+				return jobExpansion{}, fmt.Errorf("matrix_tags[%q]: %w", member, err)
+			}
+		}
+	}
+	for member, gpus := range job.MatrixGPUs {
+		if !members[member] {
+			return jobExpansion{}, fmt.Errorf("matrix_gpus: %q is not an expanded matrix combination", member)
+		}
+		if err := model.ValidateGPUs(&gpus); err != nil {
+			return jobExpansion{}, fmt.Errorf("matrix_gpus[%q]: %w", member, err)
+		}
+	}
 	expansion.dimensions = dimensions
 	expansion.exclusions = normalizedExclusions
 	expansion.combinations = combinations
 	return expansion, nil
+}
+
+// Matrix values cannot contain commas, so the ordered KEY=VALUE list
+// identifies the member even for an unnamed matrix.
+func matrixTagKey(values []model.MatrixValue) string {
+	return strings.Join(model.MatrixEnvironment(nil, values), ",")
 }
 
 func cloneArray(array *model.ArraySpec) *model.ArraySpec {

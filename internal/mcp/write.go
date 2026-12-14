@@ -15,6 +15,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/usage"
 	"github.com/rotari-dev/rotari/internal/workflow"
 	"github.com/rotari-dev/rotari/internal/workflowstate"
 )
@@ -82,17 +83,19 @@ type PlannedJob struct {
 	Name string `json:"name,omitempty"`
 	// DependsOnRerun names the dependency that executes, for a job the
 	// selection left out but that executes because of it.
-	DependsOnRerun string `json:"depends_on_rerun,omitempty" jsonschema:"for a job that executes only because a job it depends on executes: that dependency"`
+	DependsOnRerun string                  `json:"depends_on_rerun,omitempty" jsonschema:"for a job that executes only because a job it depends on executes: that dependency"`
+	Estimate       *usage.DurationEstimate `json:"estimate" jsonschema:"median, range, successful sample count, and historical match level; null when there is no successful history"`
 }
 
 type RunPreviewOutput struct {
-	Project           string       `json:"project"`
-	Execute           []PlannedJob `json:"execute" jsonschema:"jobs the run would execute"`
-	Jobs              int          `json:"jobs" jsonschema:"jobs in the run snapshot"`
-	Carried           int          `json:"carried" jsonschema:"results the run would carry forward instead of executing"`
-	SourceRun         string       `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
-	OmittedSourceJobs []string     `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
-	Revision          string       `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
+	Project           string                          `json:"project"`
+	Execute           []PlannedJob                    `json:"execute" jsonschema:"jobs the run would execute"`
+	Jobs              int                             `json:"jobs" jsonschema:"jobs in the run snapshot"`
+	Carried           int                             `json:"carried" jsonschema:"results the run would carry forward instead of executing"`
+	SourceRun         string                          `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
+	OmittedSourceJobs []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
+	Revision          string                          `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
+	TotalEstimate     *projectrun.RunDurationEstimate `json:"total_estimate" jsonschema:"estimated run duration from the job medians and local concurrency; null when any job has no estimate"`
 	// UncommittedFiles is always a list, empty when every file is held.
 	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files" jsonschema:"scripts and Python files the executed jobs run that the commit the run records would not hold: commit them first to record the code the run executes"`
 	Smoke            *SmokePreviewOutput          `json:"smoke,omitempty" jsonschema:"with smoke: the trial that runs first"`
@@ -174,7 +177,7 @@ func (tools writeTools) importPlan(input ImportInput, guard project.Guard) (work
 // runPlanRequest returns the plan request of a run as `rotari run`, or with
 // retry `rotari retry`, would make with its default options.
 func runPlanRequest(retry bool) projectrun.PlanRequest {
-	request := projectrun.PlanRequest{PartialArray: true, MatchBy: model.MatchByIDAndFingerprint}
+	request := projectrun.PlanRequest{PartialArray: true, MatchBy: model.MatchByIDAndFingerprint, LocalConcurrency: 8}
 	if retry {
 		request.Selection = model.ResultSelection(true, true, false)
 	}
@@ -210,6 +213,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 		return RunPreviewOutput{}, errors.New("then_run needs smoke")
 	}
 	request := runPlanRequest(input.Retry)
+	request.IncludeEstimates = true
 	if err := configureRunSource(paths, &request, input.RunID); err != nil {
 		return RunPreviewOutput{}, err
 	}
@@ -234,12 +238,14 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	output := RunPreviewOutput{
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
-		UncommittedFiles: projectrun.UncommittedCode(planned, cwd), Smoke: trial,
+		UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 	}
 	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
 		output.Jobs++
 		if planned.Plan.Execute[job.ID] {
-			output.Execute = append(output.Execute, PlannedJob{ID: job.ID, Name: job.Name, DependsOnRerun: planned.Plan.RerunDependencies[job.ID]})
+			output.Execute = append(output.Execute, PlannedJob{
+				ID: job.ID, Name: job.Name, DependsOnRerun: planned.Plan.RerunDependencies[job.ID], Estimate: planned.Estimates[job.ID],
+			})
 		}
 	}
 	return output, nil

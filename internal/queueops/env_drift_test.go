@@ -7,30 +7,6 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 )
 
-func TestCommandScriptNamesTheScriptAJobRuns(t *testing.T) {
-	for _, test := range []struct {
-		command []string
-		want    string
-	}{
-		{[]string{"python", "train.py", "--lr", "0.1"}, "train.py"},
-		{[]string{"/usr/bin/python3.11", "-u", "./train.py"}, "train.py"},
-		{[]string{"python", "-m", "pkg.train"}, "-m pkg.train"},
-		{[]string{"python", "-c", "print(1)"}, ""},
-		{[]string{"uv", "run", "--frozen", "python", "scripts/train.py"}, "scripts/train.py"},
-		{[]string{"env", "-i", "A=1", "bash", "run.sh"}, "run.sh"},
-		{[]string{"sh", "-c", "STEPS=1 python train.py --x"}, "train.py"},
-		{[]string{"bash", "-c", "cd exp && python train.py"}, ""},
-		{[]string{"bash", "-lc"}, ""},
-		{[]string{"./run.sh", "a"}, "run.sh"},
-		{[]string{"torchrun", "--nproc", "2", "train.py"}, "torchrun"},
-		{nil, ""},
-	} {
-		if got := commandScript(test.command); got != test.want {
-			t.Errorf("commandScript(%q) = %q, want %q", test.command, got, test.want)
-		}
-	}
-}
-
 func TestEnvDriftComparesKeysGivenWithEnv(t *testing.T) {
 	earlier := model.QueuedCommand{ID: "a", Name: "e174", Command: []string{"python", "train.py"}, Environment: []string{"STEPS=1", "ROTARI_X=1", "SEED=0"},
 		Matrix: &model.MatrixSpec{Dimensions: []model.MatrixDimension{{Name: "SEED", Values: []string{"0"}}}}}

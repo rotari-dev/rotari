@@ -306,6 +306,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this stage; same as --stage",
                     "name": "filter-stage",
                     "value_name": "NAME",
@@ -465,6 +473,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this stage; same as --stage",
                     "name": "filter-stage",
                     "value_name": "NAME",
@@ -607,6 +623,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this stage; same as --stage",
                     "name": "filter-stage",
                     "value_name": "NAME",
@@ -745,6 +769,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -1103,6 +1135,34 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "set or replace one KEY=VALUE tag (see add "
+                    "--tag), keeping the job's other tags; may be "
+                    "repeated",
+                    "name": "tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "remove the tag with this key; may be repeated",
+                    "name": "clear-tag",
+                    "repeated": True,
+                    "value_name": "KEY",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "replace the fallback GPU count (see add "
+                    "--assume-gpus)",
+                    "name": "assume-gpus",
+                    "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "remove the fallback GPU count",
+                    "name": "clear-assume-gpus",
+                },
+                {
+                    "command_line_only": True,
                     "description": "replace the job timeout, such as 90m or 2h",
                     "name": "timeout",
                     "value_name": "DURATION",
@@ -1205,6 +1265,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -1429,6 +1497,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -1950,6 +2026,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this stage; same as --stage",
                     "name": "filter-stage",
                     "value_name": "NAME",
@@ -2305,6 +2389,72 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[PROJECT]",
         },
         {
+            "description": "summarize wall time and recorded GPU use across job "
+            "attempts, with optional duration estimates by script",
+            "flags": [
+                {
+                    "command_line_only": True,
+                    "description": "config file to use",
+                    "name": "config",
+                    "value_name": "FILE",
+                },
+                {
+                    "description": "state directory",
+                    "environment": "ROTARI_BASEDIR",
+                    "name": "basedir",
+                    "short": "b",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "project name",
+                    "environment": "ROTARI_PROJECT_NAME",
+                    "name": "project-name",
+                    "short": "p",
+                    "value_name": "NAME",
+                },
+                {
+                    "description": "master registry directory",
+                    "environment": "ROTARI_MASTERDIR",
+                    "name": "masterdir",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "group by a tag key, project, script, stage, "
+                    "or job-name; may be repeated",
+                    "environment": "ROTARI_USAGE_BY",
+                    "name": "by",
+                    "repeated": True,
+                    "value_name": "KEY",
+                },
+                {
+                    "description": "include attempts started within this window "
+                    "(default 30d), such as 24h or 7d",
+                    "environment": "ROTARI_USAGE_SINCE",
+                    "name": "since",
+                    "value_name": "DURATION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "include only successful attempts",
+                    "name": "success",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "estimate median, range, sample count, and "
+                    "match level for each script using all "
+                    "successful history",
+                    "name": "estimate",
+                },
+                {
+                    "description": "print machine-readable JSON",
+                    "environment": "ROTARI_USAGE_JSON",
+                    "name": "json",
+                },
+            ],
+            "name": "usage",
+            "positional": "[PROJECT]",
+        },
+        {
             "description": "wait for selected runs; a project snapshots its "
             "currently active runs",
             "flags": [
@@ -2500,6 +2650,28 @@ CLI_SCHEMA: dict[str, Any] = {
                     "environment": "ROTARI_ADD_STAGE",
                     "name": "stage",
                     "value_name": "NAME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "a KEY=VALUE tag on the job, shown by show "
+                    "and selected by --filter-tag; KEY is up to "
+                    "64 letters, digits, '_', '-', or '.'; not "
+                    "part of the job's definition, so "
+                    "--filter-changed ignores it; may be repeated",
+                    "name": "tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "fallback GPU count if the wrapper cannot "
+                    "detect one, 0 to 100000; does not reserve "
+                    "GPUs; detected counts take precedence; the "
+                    "job sees the resolved count as "
+                    "ROTARI_GPU_COUNT; not part of the job's "
+                    "definition, so --filter-changed ignores it",
+                    "name": "assume-gpus",
+                    "value_name": "N",
                 },
                 {
                     "description": "name of a prerequisite job or stage; may be "
@@ -2860,6 +3032,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -3431,6 +3611,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this stage; same as --stage",
                     "name": "filter-stage",
                     "value_name": "NAME",
@@ -3991,6 +4179,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "select jobs whose argv matches this Go regexp",
                     "name": "filter-command",
                     "value_name": "RE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "select jobs with this tag (see add --tag); "
+                    "when repeated, jobs with every one",
+                    "name": "filter-tag",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -4810,6 +5006,23 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "array": True,
             "cli_default": False,
+            "description": "The GPU count detected by the wrapper or supplied "
+            "by --assume-gpus; empty when unknown.",
+            "job": True,
+            "name": "ROTARI_GPU_COUNT",
+        },
+        {
+            "array": True,
+            "cli_default": False,
+            "description": "Wrapper-only GPU count fallback supplied by "
+            "--assume-gpus; the wrapper removes it before the "
+            "job command starts.",
+            "job": True,
+            "name": "ROTARI_ASSUMED_GPU_COUNT",
+        },
+        {
+            "array": True,
+            "cli_default": False,
             "description": "Working directory from which the run started.",
             "job": True,
             "name": "ROTARI_CWD",
@@ -5273,6 +5486,27 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari jobs --wide.",
             "job": False,
             "name": "ROTARI_JOBS_WIDE",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari usage --by.",
+            "job": False,
+            "name": "ROTARI_USAGE_BY",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari usage --since.",
+            "job": False,
+            "name": "ROTARI_USAGE_SINCE",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari usage --json.",
+            "job": False,
+            "name": "ROTARI_USAGE_JSON",
         },
         {
             "array": False,

@@ -48,6 +48,82 @@ record_written() {
 `
 }
 
+// GPUsVariable is the resolved GPU count exposed to the job command.
+const GPUsVariable = "ROTARI_GPU_COUNT"
+
+// AssumedGPUsVariable is the wrapper-only fallback supplied by
+// add --assume-gpus when the wrapper cannot detect a count.
+const AssumedGPUsVariable = "ROTARI_ASSUMED_GPU_COUNT"
+
+// Sources of the GPU count a wrapper records in status.json, as
+// WrapperStatus.GPUsSource.
+const (
+	GPUsFromAssumption         = "assumed"
+	GPUsFromSlurm              = "slurm"
+	GPUsFromPBSGPUFile         = "pbs_gpufile"
+	GPUsFromCUDAVisibleDevices = "cuda_visible_devices"
+)
+
+// detectGPUsShell sets gpus_json to the GPU count of the attempt and where
+// it came from, as JSON fields to append to status.json, or to "" when the
+// count is unknown. In order: Slurm's SLURM_GPUS_ON_NODE, times
+// SLURM_JOB_NUM_NODES, which Slurm unsets when no GPU was allocated;
+// Torque's PBS_GPUFILE, one line per GPU on every node, missing when none
+// was assigned; CUDA_VISIBLE_DEVICES (OpenPBS's cgroups hook, LSF, a local
+// setup), which lists this node's GPUs only, so a job on more than one host
+// is unknown; finally add --assume-gpus when no source detected a count.
+// Other values are unknown rather than guessed. The resolved count is
+// exposed to the job as ROTARI_GPU_COUNT, empty when unknown. The count is
+// multiplied with expr, because a shell arithmetic error would end the
+// wrapper before it records the attempt; a count that is not a plain
+// decimal of at most six digits is unknown, so status.json stays valid JSON
+// that fits an int.
+func detectGPUsShell() string {
+	return `gpus=
+gpus_source=
+if [ -n "${SLURM_JOB_ID:-}" ] && [ -n "${SLURM_GPUS_ON_NODE:-}" ]; then
+    gpus=$(expr "$SLURM_GPUS_ON_NODE" \* "${SLURM_JOB_NUM_NODES:-1}" 2>/dev/null)
+    gpus_source=` + GPUsFromSlurm + `
+elif [ -n "${SLURM_JOB_ID:-}" ] && [ -z "${CUDA_VISIBLE_DEVICES:-}" ]; then
+    gpus=0
+    gpus_source=` + GPUsFromSlurm + `
+elif [ -n "${PBS_GPUFILE:-}" ]; then
+    gpus=0
+    [ -f "$PBS_GPUFILE" ] && gpus=$(grep -c . "$PBS_GPUFILE" 2>/dev/null)
+    gpus_source=` + GPUsFromPBSGPUFile + `
+elif [ "${CUDA_VISIBLE_DEVICES+set}" = set ]; then
+    gpus_hosts=1
+    if [ -n "${SLURM_JOB_ID:-}" ]; then
+        gpus_hosts=${SLURM_JOB_NUM_NODES:-1}
+    elif [ -n "${PBS_NODEFILE:-}" ] && [ -f "$PBS_NODEFILE" ]; then
+        gpus_hosts=$(sort -u "$PBS_NODEFILE" | grep -c .)
+    elif [ -n "${LSB_HOSTS:-}" ]; then
+        gpus_hosts=$(printf '%s\n' "$LSB_HOSTS" | tr -s ' \t' '\n\n' | sort -u | grep -c .)
+    fi
+    if [ "$gpus_hosts" = 1 ]; then
+        case "$CUDA_VISIBLE_DEVICES" in
+        "" | NoDevFiles | -1) gpus=0 ;;
+        *) gpus=$(printf '%s\n' "$CUDA_VISIBLE_DEVICES" | tr ',' '\n' | grep -c .) ;;
+        esac
+        gpus_source=` + GPUsFromCUDAVisibleDevices + `
+    fi
+fi
+case "$gpus" in
+"" | *[!0-9]* | 0?* | ???????*) gpus=; gpus_source= ;;
+esac
+if [ -z "$gpus_source" ] && [ -n "${` + AssumedGPUsVariable + `:-}" ]; then
+    gpus=$` + AssumedGPUsVariable + `
+    gpus_source=` + GPUsFromAssumption + `
+fi
+case "$gpus" in
+"" | *[!0-9]* | 0?* | ???????*) gpus_json=; ` + GPUsVariable + `= ;;
+*) gpus_json=",\"gpus\":$gpus,\"gpus_source\":\"$gpus_source\""; ` + GPUsVariable + `=$gpus ;;
+esac
+export ` + GPUsVariable + `
+unset ` + AssumedGPUsVariable + `
+`
+}
+
 // TimeoutMessage describes a job stopped by a timeout of seconds.
 func TimeoutMessage(seconds int) string {
 	return fmt.Sprintf("timed out after %s", time.Duration(seconds)*time.Second)
@@ -77,12 +153,18 @@ func statusWrapperScript(commandLine, jobDir string, environment []string, worki
 	seconds := model.TimeoutSeconds(timeout)
 	if len(envMode) > 0 && envMode[0] == model.EnvModeNone {
 		cleanEnvironment := []string{"PATH=/usr/local/bin:/usr/bin:/bin"}
-		cleanEnvironment = append(cleanEnvironment, environment...)
+		for _, entry := range environment {
+			name, _, _ := strings.Cut(entry, "=")
+			if name == GPUsVariable || name == AssumedGPUsVariable {
+				continue
+			}
+			cleanEnvironment = append(cleanEnvironment, entry)
+		}
 		assignments := make([]string, 0, len(cleanEnvironment))
 		for _, entry := range cleanEnvironment {
 			assignments = append(assignments, ShellQuote(entry))
 		}
-		commandLine = "env -i " + strings.Join(assignments, " ") + " " + commandLine
+		commandLine = "env -i " + strings.Join(assignments, " ") + " " + GPUsVariable + "=\"$gpus\" " + commandLine
 	}
 	return "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "status_path=" + ShellQuote(statusPath) + "\n" + strings.Join(exports, "\n") + "\n" + changeDirectory +
 		statusWrapperBody(commandLine, seconds)
@@ -178,15 +260,15 @@ write_status() {
     # outlives its running record.
     if [ "$phase" = "running" ]; then
 	started_at=$now
-	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"}\n' "$hostname" "$now" > "$tmp"
+	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"%s}\n' "$hostname" "$now" "$gpus_json" > "$tmp"
     elif [ -n "$error" ]; then
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"}\n' "$phase" "$hostname" "$code" "$error" "${started_at:-}" "$now" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s}\n' "$phase" "$hostname" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" > "$tmp"
     else
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"}\n' "$phase" "$hostname" "$code" "${started_at:-}" "$now" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"%s}\n' "$phase" "$hostname" "$code" "${started_at:-}" "$now" "$gpus_json" > "$tmp"
     fi
     mv -f "$tmp" "$status_path"
 }
-write_status running 0
+` + detectGPUsShell() + `write_status running 0
 ` + recordWrittenShell() + `timed_out_marker="${status_path}.timed_out"
 cancelled_marker="${status_path%/*}/cancelled"
 stopping_marker="${status_path}.stopping"

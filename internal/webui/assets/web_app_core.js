@@ -2064,6 +2064,8 @@ const runJobColumns = [
   { key: "executor", label: "Executor", show: "auto" },
   { key: "options", label: "Executor options", show: "auto" },
   { key: "stage", label: "Stage", show: "auto" },
+  { key: "tags", label: "Tags", show: "auto" },
+  { key: "gpus", label: "GPUs", show: "auto" },
   { key: "depends", label: "Dependencies", show: "auto" },
   { key: "working_directory", label: "Working directory", show: "auto" },
   { key: "started", label: "Started", show: "shown" },
@@ -2507,6 +2509,8 @@ function runJobCells(q, run, runID, j) {
       "executor options",
     ),
     stage: plain(j.stage, "stage name"),
+    tags: plain(formatTags(j.tags), "tags"),
+    gpus: plain(attemptGPUs(j)),
     depends: plain(formatDependencies(j)),
     working_directory: plain(j.working_directory, "working directory"),
     started: runTimeCell(j.submitted_at, run),
@@ -2517,6 +2521,18 @@ function runJobCells(q, run, runID, j) {
       html: esc(j.elapsed || "-"),
     },
   };
+}
+// attemptGPUs is the GPU count the shown attempt recorded, with its source,
+// such as "2 (slurm)"; before the attempt records one, a job given
+// --assume-gpus has that fallback count, as rotari show prints it.
+function attemptGPUs(j) {
+  const attempt = (j.attempts || []).find((a) => a.id === j.attempt_id);
+  if (attempt && attempt.gpus != null)
+    return (
+      attempt.gpus +
+      (attempt.gpus_source ? " (" + attempt.gpus_source + ")" : "")
+    );
+  return j.gpus != null ? j.gpus + " (assumed)" : "";
 }
 // runJobActions is a job row's actions cell, last in the row: the log, the
 // artifacts of a finished job and, where launching is available, a launch
@@ -2945,6 +2961,7 @@ const queueJobColumns = [
   { key: "executor", label: "Executor", show: "auto" },
   { key: "options", label: "Executor options", show: "auto" },
   { key: "stage", label: "Stage", show: "auto" },
+  { key: "tags", label: "Tags", show: "auto" },
   { key: "depends", label: "Dependencies", show: "auto" },
   { key: "working_directory", label: "Working directory", show: "auto" },
   { key: "command", label: "Command", show: "fixed" },
@@ -3010,6 +3027,7 @@ function queueJobCells(j, executorOptions, input) {
         esc(j.stage || "-") +
         (j.stage ? copyIconForValue(j.stage, "stage name") : ""),
     },
+    tags: { html: esc(formatTags(j.tags) || "-") },
     depends: {
       same: depends,
       html: input("depends-input", depends) + taskDependenciesMeta(j),
@@ -3136,5 +3154,13 @@ function taskDependenciesMeta(j) {
 function formatDependencies(job) {
   return (job.depends_on || [])
     .concat((job.depends_on_finished || []).map((name) => "finished:" + name))
+    .join(", ");
+}
+// formatTags lists a job's tags (add --tag) as sorted KEY=VALUE entries,
+// like the CLI.
+function formatTags(tags) {
+  return Object.keys(tags || {})
+    .sort()
+    .map((key) => key + "=" + tags[key])
     .join(", ");
 }

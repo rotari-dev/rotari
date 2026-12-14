@@ -207,6 +207,64 @@ Implementation: [label.go](../internal/jobstatus/label.go),
 [unit](../internal/jobstatus/label_test.go) and
 [built-binary conformance](../conformance/01-resolution/task_labels_test.go).
 
+**RES-35** A job carries KEY=VALUE tags: `add --tag KEY=VALUE` sets them,
+`change --tag KEY=VALUE` sets or replaces one key and keeps the others,
+`change --clear-tag KEY` removes one, and `copy`, `export`, and `import`
+keep them. Queue and run manifest round trips keep the matrix group and
+each member's own tags, including a member whose tags were cleared.
+A key is 1 to 64 ASCII letters, digits, `_`, `-`, or `.`; a
+value is trimmed, valid UTF-8, without control characters, and 1 to 200
+characters. `model.ParseTags` refuses an invalid tag and a key given twice,
+and `change` refuses a key both set and cleared, each without changing the
+queue. Tags are not part of `model.Fingerprint`, so retagging a job does not
+make it changed work for `--filter-changed` or `--match-by`. `show JOB`
+prints `Tags:`, the queue and run tables of `show --wide` have a TAGS
+column, `show --json` and `/api/run` give `tags` on each job, change output
+lists `tag+=` and `tag-=` entries, and the `tags` notification field gives
+them as sorted KEY=VALUE entries. `--filter-tag KEY=VALUE`, repeatable,
+selects the jobs holding every given tag through
+`jobfilter.Filter.MatchesCommand`, for each command that takes definition
+filters.
+Implementation: [tags.go](../internal/model/tags.go),
+[change.go](../internal/queueops/change.go),
+[filter.go](../internal/jobfilter/filter.go); tests:
+[unit](../internal/model/tags_test.go) and
+[built-binary conformance](../conformance/01-resolution/job_tags_test.go).
+
+**RES-36** Each attempt's `status.json` records its GPU count as `gpus` with
+its source `gpus_source`, in every record the wrapper writes, or neither when
+the count is unknown; it is never guessed. A job's optional fallback, from 0
+to 100000, is set by `add --assume-gpus N`, replaced by
+`change --assume-gpus N`, removed by `change --clear-assume-gpus` (both
+together are refused, as is an invalid count,
+without changing the queue), and kept by `copy`, `export`, and `import`,
+including each matrix member's own count (`matrix_gpus`; a manifest whose
+members differ leaves out the base `gpus`). The count is not part of
+`model.Fingerprint`. `run.PrepareJobEnvironments` sets `ROTARI_GPU_COUNT`
+empty and `ROTARI_ASSUMED_GPU_COUNT` to the fallback, over user and inherited values. The
+wrapper detects Slurm's `SLURM_GPUS_ON_NODE` × `SLURM_JOB_NUM_NODES` (0 in a
+Slurm job with neither it nor `CUDA_VISIBLE_DEVICES`) as `slurm`, then
+`PBS_GPUFILE` lines (0 when missing) as `pbs_gpufile`, then
+`CUDA_VISIBLE_DEVICES` on one host as `cuda_visible_devices`; detected counts
+take precedence. Only when none is detectable does it use
+`ROTARI_ASSUMED_GPU_COUNT` as `assumed`. It exports the resolved count as
+`ROTARI_GPU_COUNT` to the job, empty when unknown, and removes the fallback
+variable before the command starts; a value that is not a plain count is
+unknown, and the wrapper still records the attempt. Scheduler accounting
+keeps the recorded count. The SSH executor records only the
+`--assume-gpus` fallback. `show JOB` prints a queued job's `Assumed GPUs: N`,
+and the attempt's `GPUs: N (SOURCE)`, or the fallback as `assumed` before the
+attempt records one; its attempts table has a GPUS column once an attempt
+recorded a count; `show --json` and `/api/run` give the job's `gpus` fallback
+and each attempt's resolved `gpus` and `gpus_source`, read by
+`jobstatus.ListAttempts`.
+Implementation: [wrapper.go](../internal/executor/wrapper.go),
+[gpus.go](../internal/model/gpus.go),
+[environment.go](../internal/run/environment.go),
+[attempt_facts.go](../internal/jobstatus/attempt_facts.go); tests:
+[unit](../internal/executor/gpus_test.go) and
+[built-binary conformance](../conformance/01-resolution/attempt_gpus_test.go).
+
 **RES-28** A basedir that does not exist is told apart from one that exists
 without projects, once, by `state.ProjectNames`; each reader decides what a
 missing basedir means for it:

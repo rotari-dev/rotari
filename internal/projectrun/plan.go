@@ -7,12 +7,14 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
+	"github.com/rotari-dev/rotari/internal/joblist"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/queueedit"
 	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/usage"
 )
 
 // PlanRequest is what planning a run of a queue needs.
@@ -28,11 +30,13 @@ type PlanRequest struct {
 	SourcePolicy    SourcePolicy
 	// SourceProject, when it names another project, holds SourceRunID; see
 	// sourceSnapshot.
-	SourceProject string
-	CopyAttempts  bool
-	CopyJobIDs    []string
-	PartialArray  bool
-	MatchBy       string
+	SourceProject    string
+	CopyAttempts     bool
+	CopyJobIDs       []string
+	PartialArray     bool
+	MatchBy          string
+	LocalConcurrency int
+	IncludeEstimates bool
 }
 
 // PlannedRun is a planned run: the queue it runs, with fingerprint matches
@@ -49,7 +53,15 @@ type PlannedRun struct {
 	OmittedSourceJobs []string
 	// Request is the request as planned, which the run executes with. A run
 	// from another project's saved run has its selection applied already.
-	Request PlanRequest
+	Request       PlanRequest
+	Estimates     map[string]*usage.DurationEstimate
+	TotalEstimate *RunDurationEstimate
+}
+
+type RunDurationEstimate struct {
+	Seconds     float64 `json:"seconds"`
+	Method      string  `json:"method"`
+	Concurrency int     `json:"concurrency"`
 }
 
 // PlanRun plans a run of queue as the run itself will: it validates the
@@ -88,6 +100,63 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		}
 	}
 	return planned, nil
+}
+
+const defaultEstimateConcurrency = 8
+
+func (runner Runner) estimateDurations(paths state.ProjectPaths, planned *PlannedRun, request PlanRequest) error {
+	projects, err := joblist.Projects(paths.BaseDir, "")
+	if err != nil {
+		return fmt.Errorf("list projects for duration estimates: %w", err)
+	}
+	jobs := model.QueueToJobs(planned.Queue.Commands)
+	executed := make([]model.JobSpec, 0, len(jobs))
+	for _, job := range jobs {
+		if planned.Plan.Execute[job.ID] {
+			executed = append(executed, job)
+		}
+	}
+	estimates, err := usage.EstimateJobs(runner.Store, []usage.Scope{{BaseDir: paths.BaseDir, Projects: projects}}, planned.Queue, executed)
+	if err != nil {
+		return fmt.Errorf("estimate run durations: %w", err)
+	}
+	planned.Estimates = estimates
+	concurrency := request.LocalConcurrency
+	if concurrency < 1 {
+		concurrency = defaultEstimateConcurrency
+	}
+	planned.TotalEstimate = estimateRunDuration(executed, estimates, concurrency)
+	return nil
+}
+
+func estimateRunDuration(jobs []model.JobSpec, estimates map[string]*usage.DurationEstimate, concurrency int) *RunDurationEstimate {
+	if len(jobs) == 0 {
+		return nil
+	}
+	if concurrency < 1 {
+		concurrency = defaultEstimateConcurrency
+	}
+	var sum, longest float64
+	for _, job := range jobs {
+		estimate := estimates[job.ID]
+		if estimate == nil {
+			return nil
+		}
+		sum += estimate.MedianSeconds
+		if estimate.MedianSeconds > longest {
+			longest = estimate.MedianSeconds
+		}
+	}
+	method := "sum-divided-by-concurrency"
+	seconds := sum / float64(concurrency)
+	if seconds < longest {
+		seconds = longest
+	}
+	if len(jobs) <= concurrency {
+		method = "longest-job"
+		seconds = longest
+	}
+	return &RunDurationEstimate{Seconds: seconds, Method: method, Concurrency: concurrency}
 }
 
 // checkExecutesAJob refuses a plan that executes no job: a run of it would
@@ -316,6 +385,11 @@ func (runner Runner) PreviewRun(paths state.ProjectPaths, queue *model.Queue, re
 	planned, err := runner.PlanRun(paths, *queue, request)
 	if err != nil {
 		return PlannedRun{}, "", err
+	}
+	if request.IncludeEstimates {
+		if err := runner.estimateDurations(paths, &planned, planned.Request); err != nil {
+			return PlannedRun{}, "", err
+		}
 	}
 	if err := CheckRunPlanRevision(ifRevision, revision, planned); err != nil {
 		return PlannedRun{}, "", err

@@ -3,12 +3,11 @@ package queueops
 import (
 	"fmt"
 	"os"
-	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/jobscript"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -36,7 +35,7 @@ type envDriftCheck struct {
 func newEnvDriftCheck(projectName string, added []model.QueuedCommand) *envDriftCheck {
 	check := &envDriftCheck{project: projectName, added: added, previous: make(map[string]*envDriftJob)}
 	for _, command := range added {
-		if script := commandScript(command.Command); script != "" {
+		if script := jobscript.CommandScript(command.Command); script != "" {
 			check.previous[script] = nil
 		}
 	}
@@ -48,7 +47,7 @@ func newEnvDriftCheck(projectName string, added []model.QueuedCommand) *envDrift
 // added.
 func (check *envDriftCheck) findIn(projectName string, commands []model.QueuedCommand) {
 	for index := len(commands) - 1; index >= 0; index-- {
-		script := commandScript(commands[index].Command)
+		script := jobscript.CommandScript(commands[index].Command)
 		if found, wanted := check.previous[script]; wanted && found == nil {
 			check.previous[script] = &envDriftJob{project: projectName, command: commands[index]}
 		}
@@ -125,7 +124,7 @@ func (check *envDriftCheck) warnings() []string {
 	var order []string
 	groups := make(map[string]*group)
 	for _, command := range check.added {
-		script := commandScript(command.Command)
+		script := jobscript.CommandScript(command.Command)
 		earlier := check.previous[script]
 		if script == "" || earlier == nil {
 			continue
@@ -244,86 +243,4 @@ func jobLabel(command model.QueuedCommand) string {
 		return fmt.Sprintf("%q", command.Name)
 	}
 	return command.ID
-}
-
-var pythonInterpreter = regexp.MustCompile(`^python[0-9.]*$`)
-
-// commandScript names the script a command runs, so jobs of the same script
-// can be compared: the program, or for an interpreter (python, a shell, uv
-// run, env) the script it is given. "python -m MODULE" gives "-m MODULE";
-// "sh -c SCRIPT" gives the first word of SCRIPT. A path is compared cleaned
-// but as written, relative or not. A command with no script gives "".
-func commandScript(command []string) string {
-	for len(command) > 0 {
-		program := filepath.Base(command[0])
-		switch {
-		case program == "env":
-			command = command[1:]
-			for len(command) > 0 && (strings.HasPrefix(command[0], "-") || strings.Contains(command[0], "=")) {
-				command = command[1:]
-			}
-			continue
-		case program == "uv" && len(command) > 1 && command[1] == "run":
-			command = skipOptions(command[2:])
-			continue
-		case pythonInterpreter.MatchString(program):
-			rest := command[1:]
-			for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
-				if rest[0] == "-m" && len(rest) > 1 {
-					return "-m " + rest[1]
-				}
-				if rest[0] == "-c" {
-					return ""
-				}
-				rest = rest[1:]
-			}
-			return scriptPath(rest)
-		case program == "sh" || program == "bash" || program == "dash" || program == "zsh" || program == "ksh":
-			rest := command[1:]
-			for len(rest) > 0 && strings.HasPrefix(rest[0], "-") {
-				if rest[0] == "-c" {
-					if len(rest) < 2 {
-						return ""
-					}
-					return shellScriptCommand(strings.Fields(rest[1]))
-				}
-				rest = rest[1:]
-			}
-			return scriptPath(rest)
-		default:
-			return filepath.Clean(command[0])
-		}
-	}
-	return ""
-}
-
-// shellScriptCommand is commandScript of the first command of a shell
-// script, after any VAR=value assignments. A script that starts with a
-// builtin such as cd gives "": its first word says nothing about the job.
-func shellScriptCommand(words []string) string {
-	for len(words) > 0 && strings.Contains(words[0], "=") && !strings.HasPrefix(words[0], "=") {
-		words = words[1:]
-	}
-	if len(words) == 0 {
-		return ""
-	}
-	switch words[0] {
-	case "cd", "set", "export", "source", ".", "exec", "eval", "if", "for", "while", "{", "(":
-		return ""
-	}
-	return commandScript(words)
-}
-
-func skipOptions(args []string) []string {
-	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
-		args = args[1:]
-	}
-	return args
-}
-
-func scriptPath(args []string) string {
-	if len(args) == 0 {
-		return ""
-	}
-	return filepath.Clean(args[0])
 }

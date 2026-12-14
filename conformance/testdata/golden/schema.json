@@ -199,6 +199,10 @@
           "value_name": "RE"
         },
         {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "filter-stage",
           "value_name": "NAME"
         },
@@ -298,6 +302,10 @@
           "value_name": "RE"
         },
         {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "filter-stage",
           "value_name": "NAME"
         },
@@ -388,6 +396,10 @@
           "value_name": "RE"
         },
         {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "filter-stage",
           "value_name": "NAME"
         },
@@ -476,6 +488,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",
@@ -697,6 +713,21 @@
           "name": "clear-artifacts"
         },
         {
+          "name": "tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
+          "name": "clear-tag",
+          "value_name": "KEY"
+        },
+        {
+          "name": "assume-gpus",
+          "value_name": "N"
+        },
+        {
+          "name": "clear-assume-gpus"
+        },
+        {
           "name": "timeout",
           "value_name": "DURATION"
         },
@@ -759,6 +790,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",
@@ -905,6 +940,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",
@@ -1223,6 +1262,10 @@
           "value_name": "RE"
         },
         {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "filter-stage",
           "value_name": "NAME"
         },
@@ -1453,6 +1496,46 @@
           "value_name": "NAME"
         },
         {
+          "name": "masterdir",
+          "value_name": "DIR"
+        },
+        {
+          "name": "by",
+          "value_name": "KEY"
+        },
+        {
+          "name": "since",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "success"
+        },
+        {
+          "name": "estimate"
+        },
+        {
+          "name": "json"
+        }
+      ],
+      "name": "usage"
+    },
+    {
+      "flags": [
+        {
+          "name": "config",
+          "value_name": "FILE"
+        },
+        {
+          "name": "basedir",
+          "short": "b",
+          "value_name": "DIR"
+        },
+        {
+          "name": "project-name",
+          "short": "p",
+          "value_name": "NAME"
+        },
+        {
           "name": "disconnect-action",
           "value_name": "ACTION",
           "values": [
@@ -1563,6 +1646,14 @@
         {
           "name": "stage",
           "value_name": "NAME"
+        },
+        {
+          "name": "tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
+          "name": "assume-gpus",
+          "value_name": "N"
         },
         {
           "name": "depends-on",
@@ -1768,6 +1859,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",
@@ -2102,6 +2197,10 @@
           "value_name": "RE"
         },
         {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "filter-stage",
           "value_name": "NAME"
         },
@@ -2432,6 +2531,10 @@
         {
           "name": "filter-command",
           "value_name": "RE"
+        },
+        {
+          "name": "filter-tag",
+          "value_name": "KEY=VALUE"
         },
         {
           "name": "filter-stage",

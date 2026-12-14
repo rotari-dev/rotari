@@ -47,3 +47,22 @@ func TestTagsPropagateWithoutChangingFingerprint(t *testing.T) {
 		}
 	}
 }
+
+func TestParseTagsAndFormatTags(t *testing.T) {
+	tags, err := ParseTags([]string{"seed=3", "idea=I-14"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(FormatTags(tags), ","); got != "idea=I-14,seed=3" {
+		t.Fatalf("FormatTags = %q", got)
+	}
+	if _, err := ParseTags([]string{"idea=a", "idea=b"}); err == nil || !strings.Contains(err.Error(), "more than once") {
+		t.Fatalf("repeated key error = %v", err)
+	}
+	if !ValidTagKey(strings.Repeat("k", 64)) || ValidTagKey(strings.Repeat("k", 65)) {
+		t.Fatal("tag key length limit is not 64")
+	}
+	if err := ValidateTags(map[string]string{"idea": " I-14"}); err == nil {
+		t.Fatal("ValidateTags accepted an untrimmed value")
+	}
+}

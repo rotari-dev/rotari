@@ -33,7 +33,7 @@ type FlagPair struct{ A, B PairFlag }
 // adapters are deferred explicitly rather than counted as passing tests.
 func PairAdapter(command string) string {
 	switch command {
-	case "show", "basedirs", "projects", "runs", "notifications", "jobs", "check", "info", "lineage", "status":
+	case "show", "basedirs", "projects", "runs", "notifications", "jobs", "usage", "check", "info", "lineage", "status":
 		return "read"
 	case "config", "export":
 		return "file"
@@ -108,7 +108,7 @@ func NewPairFixture(t *testing.T) PairFixture {
 		return AddedJobID(t, e.MustRotari(append([]string{"add", "--job-name", name}, args...)...))
 	}
 	add("ok", "--stage", "setup", "--", "sh", "-c", "echo ok; echo ok-error >&2")
-	f.Bad = add("bad", "--stage", "training", "--", "sh", "-c", "echo bad; echo bad-error >&2; exit 3")
+	f.Bad = add("bad", "--stage", "training", "--tag", "pair=bad", "--", "sh", "-c", "echo bad; echo bad-error >&2; exit 3")
 	f.Array = add("array", "--stage", "evaluation", "--array", "1-3", "--", "sh", "-c", `echo task-$ROTARI_ARRAY_TASK_ID; case "$ROTARI_ARRAY_TASK_ID" in 2) exit 7;; 3) exit 9;; esac`)
 	e.MustRotari("add", "--job-name", "train", "--matrix", "SEED=1,2", "--stage", "training", "--", "sh", "-c", `echo seed-$SEED; test "$SEED" = 1`)
 	r := e.Rotari("run", "--quiet")
@@ -145,9 +145,10 @@ func (f PairFixture) Sample(t *testing.T, flag PairFlag) []string {
 	values := map[string]string{
 		"config": f.Config, "basedir": f.E.Base, "project-name": f.Project,
 		"masterdir": f.E.Master, "run-id": f.Run, "job-id": f.Bad, "job-name": "bad",
+		"by":    "project",
 		"stage": "training", "filter-stage": "training", "matrix": "train", "filter-matrix": "train",
 		"filter-not-stage": "setup", "filter-not-matrix": "train", "filter-command": "exit 3",
-		"filter-exit-code": "7", "filter-failure-kind": "error", "filter-failure-cause": "error",
+		"filter-tag": "pair=bad", "filter-exit-code": "7", "filter-failure-kind": "error", "filter-failure-cause": "error",
 		"filter-diagnosis": "CUDA/GPU memory exhausted", "filter-host": "*", "filter-label": ".*", "filter-started-after": "2000-01-01T00:00:00Z",
 		"filter-started-before": "2000-01-01T00:00:00Z", "filter-finished-after": "2000-01-01T00:00:00Z",
 		"filter-finished-before": "2000-01-01T00:00:00Z", "filter-longer-than": "1h", "filter-shorter-than": "1h",
@@ -244,7 +245,8 @@ func AssertPairOutcome(t *testing.T, r Result) {
 	// Recognize only diagnosed option incompatibility, not arbitrary exit 1.
 	text := r.Stderr
 	if r.Code != PairUsageCode(r.Args) || (!strings.Contains(text, "cannot be combined") && !strings.Contains(text, "requires --") && !strings.Contains(text, "filter the job table") &&
-		!strings.Contains(text, "--stream requires a job log") && !strings.Contains(text, "--filter-changed and --filter-new apply to the queue view")) {
+		!strings.Contains(text, "--stream requires a job log") && !strings.Contains(text, "--filter-changed and --filter-new apply to the queue view") &&
+		!strings.Contains(text, "requires exactly one --by script")) {
 		t.Fatalf("unclassified failure (not a usage rejection): %s", r)
 	}
 }

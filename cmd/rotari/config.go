@@ -83,7 +83,7 @@ func loadCLIConfig(args []string) error {
 	if help {
 		cliIgnoreImplicitLocationDefaults = nil
 	}
-	if len(positional) > 0 && (cliConfigCommand == "check" || cliConfigCommand == "reset" || cliConfigCommand == "unlock" || cliConfigCommand == "jobs" || cliConfigCommand == "status" || projectRunListing(cliConfigCommand)) && projectName == "" {
+	if len(positional) > 0 && (cliConfigCommand == "check" || cliConfigCommand == "reset" || cliConfigCommand == "unlock" || cliConfigCommand == "jobs" || cliConfigCommand == "usage" || cliConfigCommand == "status" || projectRunListing(cliConfigCommand)) && projectName == "" {
 		projectName = positional[0]
 	}
 	cliLocationExplicit = map[string]bool{
@@ -206,7 +206,7 @@ func loadCLIConfig(args []string) error {
 			resolvedBaseDir, cliLocatedBaseDir = found, found
 		}
 	}
-	skipAggregateBaseLayer := aggregate && cliConfigCommand == "show" && len(invocationOptions["basedir"]) == 0 || cliConfigCommand == "jobs" && !cliLocationExplicit["basedir"]
+	skipAggregateBaseLayer := aggregate && cliConfigCommand == "show" && len(invocationOptions["basedir"]) == 0 || (cliConfigCommand == "jobs" || cliConfigCommand == "usage") && !cliLocationExplicit["basedir"]
 	if !skipAggregateBaseLayer {
 		layer, err := config.LoadScope("basedir", resolvedBaseDir)
 		if err != nil {
@@ -233,9 +233,9 @@ func loadCLIConfig(args []string) error {
 			return err
 		}
 	}
-	skipProjectConfig := cliConfigCommand == "projects" || (projectRunListing(cliConfigCommand) || cliConfigCommand == "jobs") && !cliLocationExplicit["basedir"]
+	skipProjectConfig := cliConfigCommand == "projects" || (projectRunListing(cliConfigCommand) || cliConfigCommand == "jobs" || cliConfigCommand == "usage") && !cliLocationExplicit["basedir"]
 	if projectName != "" && !skipProjectConfig {
-		if aggregate && cliConfigCommand == "jobs" && len(positional) == 0 && len(invocationOptions["project-name"]) == 0 {
+		if aggregate && (cliConfigCommand == "jobs" || cliConfigCommand == "usage") && len(positional) == 0 && len(invocationOptions["project-name"]) == 0 {
 			projectName = ""
 		} else {
 			projectDir, err := state.SafeJoin(filepath.Join(resolvedBaseDir, "projects"), projectName)
@@ -288,7 +288,7 @@ func aggregateCommandInvocation(command string, options map[string][]string, pos
 	switch command {
 	case "basedirs", "projects", "runs", "notifications":
 		return true
-	case "jobs":
+	case "jobs", "usage":
 		return true
 	case "lineage", "status":
 		return len(positional) == 0 && len(options["run-id"]) == 0 && len(options["project-name"]) == 0
@@ -314,7 +314,7 @@ func ignoredImplicitLocationDefaults(command string, aggregate bool) map[string]
 		return ignored
 	}
 	switch command {
-	case "jobs":
+	case "jobs", "usage":
 		ignored["basedir"] = true
 		ignored["project-name"] = true
 	case "lineage", "status", "config", "wait":

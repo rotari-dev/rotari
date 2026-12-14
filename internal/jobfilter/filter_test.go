@@ -328,3 +328,20 @@ func TestLabelFilterMatchesTheAttemptLabel(t *testing.T) {
 		t.Fatal("an unreadable label was taken as a non-match")
 	}
 }
+
+func TestFilterMatchesCommandRequiresEveryTag(t *testing.T) {
+	filter := Filter{Tags: map[string]string{"idea": "I-14", "seed": "3"}}
+	for _, test := range []struct {
+		tags map[string]string
+		want bool
+	}{
+		{map[string]string{"idea": "I-14", "seed": "3", "extra": "x"}, true},
+		{map[string]string{"idea": "I-14"}, false},
+		{map[string]string{"idea": "I-15", "seed": "3"}, false},
+		{nil, false},
+	} {
+		if got := filter.MatchesCommand(model.QueuedCommand{Command: []string{"train"}, Tags: test.tags}); got != test.want {
+			t.Errorf("MatchesCommand(tags %v) = %v, want %v", test.tags, got, test.want)
+		}
+	}
+}

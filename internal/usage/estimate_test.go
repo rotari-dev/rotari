@@ -1,0 +1,175 @@
+package usage
+
+import (
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
+)
+
+func TestEstimateJobsUsesFingerprintSharedEnvironmentAndScriptFallbacks(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	history := []model.QueuedCommand{
+		{
+			ID: "exact", Command: []string{"python", "train.py", "--steps", "10"},
+			WorkingDirectory: "/work", Environment: []string{"SEED=1", "DATA=x"},
+		},
+		{
+			ID: "near", Command: []string{"python", "train.py", "--steps", "20"},
+			WorkingDirectory: "/work", Environment: []string{"SEED=1", "DATA=x"},
+		},
+		{
+			ID: "failed", Command: []string{"python", "train.py", "--steps", "30"},
+			WorkingDirectory: "/work", Environment: []string{"SEED=1", "DATA=x"},
+		},
+	}
+	runUsageFixture(t, store, base, "training", "history", history, map[string][]attemptFixture{
+		"exact":  {{number: 0, start: now.Add(-time.Hour), finish: now.Add(-time.Hour + 10*time.Second)}},
+		"near":   {{number: 0, start: now.Add(-50 * time.Minute), finish: now.Add(-50*time.Minute + 20*time.Second)}},
+		"failed": {{number: 0, start: now.Add(-40 * time.Minute), finish: now.Add(-40*time.Minute + 100*time.Second), exitCode: 1}},
+	})
+	targetQueue := model.Queue{Commands: []model.QueuedCommand{
+		{
+			ID: "target-exact", Command: []string{"python", "train.py", "--steps", "10"},
+			WorkingDirectory: "/work", Environment: []string{"SEED=1", "DATA=x"},
+		},
+		{
+			ID: "target-environment", Command: []string{"python", "train.py", "--steps", "11"},
+			WorkingDirectory: "/work", Environment: []string{"SEED=1", "DATA=x", "NEW=target-only"},
+		},
+		{
+			ID: "target-script", Command: []string{"python", "train.py", "--steps", "99"},
+			WorkingDirectory: "/work", Environment: []string{"SEED=2", "DATA=x"},
+		},
+	}}
+	estimates, err := EstimateJobs(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, targetQueue, model.QueueToJobs(targetQueue.Commands))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		id          string
+		match       string
+		samples     int
+		median, min float64
+		max         float64
+	}{
+		{id: "target-exact", match: MatchFingerprint, samples: 1, median: 10, min: 10, max: 10},
+		{id: "target-environment", match: MatchScriptEnvironment, samples: 2, median: 15, min: 10, max: 20},
+		{id: "target-script", match: MatchScript, samples: 2, median: 15, min: 10, max: 20},
+	} {
+		estimate := estimates[test.id]
+		if estimate == nil || estimate.MatchLevel != test.match || estimate.Samples != test.samples ||
+			estimate.MedianSeconds != test.median || estimate.MinSeconds != test.min || estimate.MaxSeconds != test.max {
+			t.Errorf("%s estimate = %+v, want match %s, %d samples, median %g, range %g..%g",
+				test.id, estimate, test.match, test.samples, test.median, test.min, test.max)
+		}
+	}
+}
+
+func TestEstimateJobsTreatsMatrixValuesAsSharedEnvironment(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	history := []model.QueuedCommand{{
+		ID: "matrix-old", Command: []string{"python", "train.py"}, WorkingDirectory: "/work",
+		Matrix: &model.MatrixSpec{GroupID: "seed", Values: []model.MatrixValue{{Name: "SEED", Value: "1"}}},
+	}}
+	oldJobs := model.QueueToJobs(history)
+	runUsageFixture(t, store, base, "training", "matrix-history", history, map[string][]attemptFixture{
+		oldJobs[0].ID: {{number: 0, start: now.Add(-time.Hour), finish: now.Add(-time.Hour + 12*time.Second)}},
+	})
+	target := model.Queue{Commands: []model.QueuedCommand{
+		{
+			ID: "matrix-new", Command: []string{"python", "train.py"}, WorkingDirectory: "/work",
+			Matrix: &model.MatrixSpec{GroupID: "seed", Values: []model.MatrixValue{{Name: "SEED", Value: "2"}}},
+		},
+		{
+			ID: "matrix-matching", Command: []string{"python", "train.py", "--steps", "2"}, WorkingDirectory: "/work",
+			Matrix: &model.MatrixSpec{GroupID: "seed", Values: []model.MatrixValue{{Name: "SEED", Value: "1"}}},
+		},
+	}}
+	estimates, err := EstimateJobs(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, target, model.QueueToJobs(target.Commands))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range model.QueueToJobs(target.Commands) {
+		estimate := estimates[job.ID]
+		wantMatch := MatchScript
+		for _, value := range job.Environment {
+			if value == "SEED=1" {
+				wantMatch = MatchScriptEnvironment
+			}
+		}
+		if estimate == nil || estimate.MatchLevel != wantMatch || estimate.Samples != 1 || estimate.MedianSeconds != 12 {
+			t.Errorf("%s matrix estimate = %+v, want one %s sample of 12 seconds", job.ID, estimate, wantMatch)
+		}
+	}
+}
+
+func TestEstimateJobsMatchesArrayTaskFingerprintsIndependently(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	history := []model.QueuedCommand{{
+		ID: "array-old", Command: []string{"python", "train.py"}, Array: &model.ArraySpec{First: 1, Last: 2},
+	}}
+	historicalJobs := model.QueueToJobs(history)
+	runUsageFixture(t, store, base, "training", "array-history", history, map[string][]attemptFixture{
+		historicalJobs[0].ID: {{number: 0, start: now.Add(-time.Hour), finish: now.Add(-time.Hour + 10*time.Second)}},
+		historicalJobs[1].ID: {{number: 0, start: now.Add(-50 * time.Minute), finish: now.Add(-50*time.Minute + 20*time.Second)}},
+	})
+	target := model.Queue{Commands: []model.QueuedCommand{{
+		ID: "array-new", Command: []string{"python", "train.py"}, Array: &model.ArraySpec{First: 1, Last: 2},
+	}}}
+	targetJobs := model.QueueToJobs(target.Commands)
+	estimates, err := EstimateJobs(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, target, targetJobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index, job := range targetJobs {
+		estimate := estimates[job.ID]
+		if estimate == nil || estimate.MatchLevel != MatchFingerprint || estimate.Samples != 1 ||
+			estimate.MedianSeconds != float64((index+1)*10) {
+			t.Errorf("%s array estimate = %+v, want its own exact-fingerprint sample", job.ID, estimate)
+		}
+	}
+}
+
+func TestCollectAddsPerScriptEstimateFromSuccessfulHistory(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	commands := []model.QueuedCommand{{ID: "train", Command: []string{"python", "train.py"}}}
+	runUsageFixture(t, store, base, "training", "history", commands, map[string][]attemptFixture{
+		"train": {
+			{number: 0, start: now.Add(-time.Hour), finish: now.Add(-time.Hour + 10*time.Second)},
+			{number: 1, start: now.Add(-50 * time.Minute), finish: now.Add(-50*time.Minute + 20*time.Second), exitCode: 1},
+		},
+	})
+	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, Options{
+		By: []string{"script"}, Since: 30 * 24 * time.Hour, SinceText: "30d", Estimate: true, Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.Estimate || len(report.Groups) != 1 || report.Groups[0].Estimate == nil {
+		t.Fatalf("usage estimate report = %+v, want one script estimate", report)
+	}
+	estimate := report.Groups[0].Estimate
+	if estimate.MatchLevel != MatchScript || estimate.Samples != 1 || estimate.MedianSeconds != 10 || estimate.MinSeconds != 10 || estimate.MaxSeconds != 10 {
+		t.Errorf("script estimate = %+v, want the one successful 10-second attempt", estimate)
+	}
+	oldHistory, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, Options{
+		By: []string{"script"}, Since: 0, SinceText: "0s", Estimate: true, Now: now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(oldHistory.Groups) != 1 || oldHistory.Groups[0].Attempts != 0 ||
+		oldHistory.Groups[0].Estimate == nil || oldHistory.Groups[0].Estimate.Samples != 1 {
+		t.Errorf("estimate outside --since window = %+v, want the script estimate with zero window attempts", oldHistory)
+	}
+}
