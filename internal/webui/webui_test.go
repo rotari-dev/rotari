@@ -818,6 +818,8 @@ setTimeout(() => {
 		if (notificationForm.querySelector('.notification-webhook-format-label').textContent.trim() !== 'Webhook format jsonslackteamsdiscord') process.exit(57);
 		const webURL = notificationForm.elements['webhook-web-url'];
 		if (!webURL || webURL.value !== 'https://rotari.example.test') process.exit(70);
+		const webURLHint = dom.window.document.getElementById(webURL.getAttribute('aria-describedby'));
+		if (!webURLHint || !webURLHint.textContent.startsWith('Optional.') || !webURLHint.textContent.includes('without that link')) process.exit(79);
 		const useCurrentWebURL = notificationForm.querySelector('.notification-web-base-url-control button');
 		if (!useCurrentWebURL || useCurrentWebURL.type !== 'button') process.exit(72);
 		const eventCheckbox = notificationForm.querySelector('input[type="checkbox"]');

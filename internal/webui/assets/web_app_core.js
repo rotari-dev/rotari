@@ -1587,6 +1587,12 @@ async function showNotificationConfig() {
     webURLLabel.className =
       "notification-webhook-url-label notification-web-base-url-label";
     webURLLabel.append("Rotari Web URL ", webURL);
+    const webURLHint = document.createElement("p");
+    webURLHint.className = "notification-field-hint";
+    webURLHint.id = "notification-web-url-hint";
+    webURLHint.textContent =
+      "Optional. When set, Webhook messages, and the JSON a [command] reads, include a link (the link field) that opens the run or job on the Rotari Web server at this URL. Leave it empty to send them without that link; desktop notifications open their runs either way.";
+    webURL.setAttribute("aria-describedby", webURLHint.id);
     const webURLControl = document.createElement("div");
     webURLControl.className = "notification-web-base-url-control";
     const useCurrentWebURL = document.createElement("button");
@@ -1596,7 +1602,7 @@ async function showNotificationConfig() {
       webURL.value = currentWebBaseURL();
       webURL.dispatchEvent(new Event("input", { bubbles: true }));
     };
-    webURLControl.append(webURLLabel, useCurrentWebURL);
+    webURLControl.append(webURLLabel, webURLHint, useCurrentWebURL);
     webhookExtras.append(formatLabel, urlLabel, webURLControl);
     const webhook = notificationChannelEditor(
       "webhook",

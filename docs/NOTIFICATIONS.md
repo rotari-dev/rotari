@@ -301,7 +301,8 @@ run_success = true
   the defaults, once when the run ends.
 - Its stdin is the batch as the Webhook's generic JSON (see
   [Generic JSON](#generic-json)), with the section's own `fields` and
-  `max_jobs`. Its environment adds `ROTARI_EVENT` (`run.finished`, or
+  `max_jobs`; its `link` uses the Webhook's `web_url`, and is left out when
+  that is empty. Its environment adds `ROTARI_EVENT` (`run.finished`, or
   `run.interrupted`, or `job.finished` for a batch of jobs only), `ROTARI_PROJECT`,
   `ROTARI_RUN_ID`, and, for a run's end, `ROTARI_RUN_STATUS` and
   `ROTARI_EXIT_CODE`.
@@ -351,7 +352,12 @@ run's own basedir (`/_basedir/<id>/`), so a global or basedir
 `notifications.toml` links runs from any basedir; the server must know that
 basedir to open the link. If the server is behind a reverse-proxy path, include
 that prefix in `web_url`. The default `webhook.fields` includes `link`; remove
-it to omit links, or leave `web_url` empty to disable link generation. In the
+it to omit links, or leave `web_url` empty to disable link generation.
+`web_url` is optional: without it, Webhook messages carry the same fields
+without the link (Slack's **open in Rotari** line, Teams' **Open in Rotari**
+button, and Discord's title link are left out), and command notifications'
+JSON has no `link`. Browser notifications do not use it; they open runs on the
+page's own server either way. In the
 Web UI notification settings, **Use current Web URL** fills the field with the
 root of the currently open Rotari Web server, without the path of the page or
 basedir being viewed.
