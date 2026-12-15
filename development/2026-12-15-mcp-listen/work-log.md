@@ -51,7 +51,7 @@ The plan is [plan.md](plan.md).
 - **Remaining:** the full `scripts/check.sh` had not finished when this was
   pushed; the Slurm/SSH acceptance has still not run.
 
-## 2026-12-15 11:09 — `10824942` Refuse MCP socket paths too long for the system and keep test sockets short
+## 2026-12-15 12:08 — `e188e01d` Refuse MCP socket paths too long for the system and keep test sockets short
 
 - **Change:**
   - Go CI on macOS failed for `f67f64b9`: four `internal/mcptransport`
@@ -71,7 +71,7 @@ The plan is [plan.md](plan.md).
 - **Remaining:** the default socket under a deep master directory still
   needs `--listen unix:PATH`; a shorter default location was not added.
 
-## 2026-12-15 11:09 — `a4c37a89` Fix rotari mcp --connect over SSH
+## 2026-12-15 12:08 — `8a92b58b` Fix rotari mcp --connect over SSH
 
 - **Change:**
   - The SSH bridge ran `rotari mcp --connect 'unix:SOCKET'` remotely;
@@ -90,7 +90,7 @@ The plan is [plan.md](plan.md).
 - **Remaining:** a real SSH hop between a compute node and a login host
   (the plan's acceptance) has still not run.
 
-## 2026-12-15 11:52 — `a12b1b7d` Add rotari mcp --call and --list-tools for one-shot calls from a shell
+## 2026-12-15 12:08 — `cce8a1b3` Add rotari mcp --call and --list-tools for one-shot calls from a shell
 
 - **Change** (from agent feedback that a short job had no MCP client):
   - `rotari mcp --call TOOL --arguments JSON` makes one call on the

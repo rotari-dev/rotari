@@ -75,7 +75,7 @@ accepted all five recommendations on 2026-12-13.
   measure `sleep 0.3` as shorter than 0.3 s". A try on the user's cluster
   login node, where the coordinator runs.
 
-## 2026-12-15 12:06 +09:00 — `a0163386` Let the Web UI set, replace, and remove the notification command
+## 2026-12-15 12:08 +09:00 — `eec44753` Let the Web UI set, replace, and remove the notification command
 
 - **Change:**
   - `internal/webui/webui.go`: `GET /api/notification-config` adds
