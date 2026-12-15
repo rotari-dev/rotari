@@ -7,10 +7,15 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/notification"
+	"github.com/rotari-dev/rotari/internal/notifydelivery"
 	"github.com/rotari-dev/rotari/internal/projectrun"
 	runcontract "github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/state"
 )
+
+// runNotifications batches and delivers the notifications of the runs this
+// process coordinates.
+var runNotifications = notifydelivery.NewManager("", printErrorf)
 
 // projectRunner connects the shared run lifecycle to this command's executor
 // registry, environment names, config discovery, run registry, webhooks, and
@@ -46,11 +51,18 @@ func projectRunner() projectrun.Runner {
 			}
 			return pathsForRun
 		},
-		RegisterRun:   registerRun,
-		UnregisterRun: unregisterRun,
-		Diagnose:      diagnoseJobResult,
-		JobFinished:   runNotifications.JobFinished,
-		RunFinished:   runNotifications.RunFinished,
+		RegisterRun:      registerRun,
+		UnregisterRun:    unregisterRun,
+		ListsCoordinator: true,
+		Diagnose:         diagnoseJobResult,
+		JobFinished:      runNotifications.JobFinished,
+		RunFinished: func(paths state.ProjectPaths, runID string, exitCode int) {
+			// The run is final: no checker needs to watch its coordinator.
+			if err := unlistCoordinator(runID); err != nil {
+				notifydelivery.Warn("", runNotifications.Warnf, "cannot take run %s off the coordinator list: %v", runID, err)
+			}
+			runNotifications.RunFinished(paths, runID, exitCode)
+		},
 	}
 }
 

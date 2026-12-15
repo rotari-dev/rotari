@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/notification"
+	"github.com/rotari-dev/rotari/internal/notifydelivery"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -63,7 +65,12 @@ func isolateUserSettings(masterDir, configDir string) error {
 	if err := os.Unsetenv(envWebhookURL); err != nil {
 		return err
 	}
-	runNotifications.after = func(time.Duration, func()) *time.Timer { return time.NewTimer(time.Hour) }
+	runNotifications.After = func(time.Duration, func()) *time.Timer { return time.NewTimer(time.Hour) }
+	// The test binary is not rotari: deliver in this process instead of
+	// starting rotari __notify.
+	startNotify = func(paths state.ProjectPaths, event notification.Event) error {
+		return notifydelivery.DeliverCommand(context.Background(), paths, event)
+	}
 	return nil
 }
 
@@ -110,17 +117,18 @@ func probeTestNotifications(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings, err := loadRunWebhookSettings(paths, "run-1")
+	loaded, err := notifydelivery.LoadRunSettings(paths, "run-1")
 	if err != nil {
 		t.Fatal(err)
 	}
+	settings := notifydelivery.WebhookChannel(loaded)
 	if settings.URL != "" {
 		t.Errorf("test binary reads webhook URL %q, want none", settings.URL)
 	}
 	// A batch left pending by a test must not flush later in its own goroutine,
 	// where it would read os.Stderr while another test swaps it.
 	fired := make(chan struct{})
-	timer := runNotifications.after(time.Millisecond, func() { close(fired) })
+	timer := runNotifications.After(time.Millisecond, func() { close(fired) })
 	defer timer.Stop()
 	select {
 	case <-fired:
@@ -203,4 +211,11 @@ func reportedTestMasterDir(t *testing.T, output []byte) string {
 	}
 	t.Fatalf("child did not report its masterdir:\n%s", output)
 	return ""
+}
+
+// The documented variable name is the one delivery reads.
+func TestWebhookURLVariableMatchesDelivery(t *testing.T) {
+	if envWebhookURL != notifydelivery.WebhookURLVariable {
+		t.Fatalf("%s documented, %s read", envWebhookURL, notifydelivery.WebhookURLVariable)
+	}
 }

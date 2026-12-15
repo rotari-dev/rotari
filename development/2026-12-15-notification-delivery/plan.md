@@ -1,8 +1,10 @@
 # Plan: Notification Delivery as One Internal Package
 
 Created: 2026-12-15
-Status: D2 (detached delivery) and D2b (coordinator list checked by every
-command) decided 2026-12-15; not started.
+Status: implemented 2026-12-15 (all phases); see [work-log.md](work-log.md).
+D1, D2, D2b, and D4 were decided by the user on 2026-12-15; D3 is merged
+into D2b. Deviations and choices made while implementing are under
+"Implementation notes" below.
 
 ## Problem
 
@@ -133,3 +135,51 @@ The rule for keeping/replacing/removing argv on a Web save is in
 4. D4; extend `TestWebSetsButNeverRevealsTheNotificationCommand` to the run
    snapshot and static export.
 5. NOT-4/NOT-8 contract text, `docs/NOTIFICATIONS.md`, `docs/SECURITY.md`.
+
+## Implementation notes (2026-12-15)
+
+- **D1** as decided: `internal/notifydelivery` holds the batching
+  `Manager`, `LoadRunSettings`, the Webhook encoders and `SendWebhook`,
+  `RunCommand`, `DeliverInterrupted`, detached delivery, and `Warn`. The
+  coordinator list and its checker are detection, so they live in
+  `internal/runwatch` (`List`, `Checker`, `StopInterrupted`), which hands
+  delivery to a callback.
+- **Registration hook.** No change to `projectrun/lifecycle.go` was needed:
+  the existing `Runner.RegisterRun` callback (cmd/rotari `registerRun`) also
+  lists the coordinator, `UnregisterRun` takes it off, and the
+  `RunFinished` callback removes the entry once the run is finalized. A new
+  `Runner.ListsCoordinator` field makes `WriteContext` record
+  `coordinator.listed` in the run context, which is how readers tell a run
+  that older coordinators started (not listed, still served by the
+  per-project pass) from a listed one.
+- **Per-host observation.** The decision put "per host, when that host first
+  saw the current heartbeat value" in the entry. It is kept beside the entry
+  instead, one file per host in `<run-id>.d/seen-<host hash>.json`, written
+  by write and rename: hosts rewriting one shared entry would lose each
+  other's records, restarting each other's wait. The meaning is unchanged.
+- **Claims** are `<run-id>.d/interrupted`, `unresponsive-N`, and
+  `responsive-N`; a claim never makes the directory again, so a run that
+  left the list stays unreported.
+- **Who delivers what.** Checkers record the event in their master
+  directory's notification file and start `rotari __notify` for the
+  `[command]`; they never send the Webhook, as readers never did. The
+  stopping coordinator's SIGTERM path shares the `interrupted` claim
+  (`runwatch.StopInterrupted`) and still sends both within its ten-second
+  budget. `run.unresponsive` and `run.responsive` now reach `[command]`
+  (selected by `run_failure`), not only the inbox.
+- **Compatibility.** Unlisted runs keep the per-project pass in `show`,
+  `info`, `check`, `lineage`, `wait`, `run`/`retry`, MCP starts, and the Web
+  watcher (with detached delivery); `jobs`, `runs`, and `projects` no longer
+  inspect projects. The pass can be removed once no older coordinator can
+  still be running.
+- **Delivery warnings** go through `notifydelivery.Warn`: the run's
+  `notify-command.log`, plus `server.log` in the project server (the
+  coordinator sets `runNotifications.Warnf = logger.Writef`) or stderr
+  elsewhere. When the run journal of the
+  [supervisor diagnostics](../2026-12-15-supervisor-diagnostics/plan.md)
+  lands, `Warn` is the one function to point at it.
+- **D4.** A `timeout` over 10 minutes is a configuration error, not a
+  silent clamp (`RunCommand` also clamps, for safety). The private copy is
+  `notifications.private.toml` in the run directory, mode 0600; a redacted
+  snapshot without it is an error, never the defaults. A Webhook failure is
+  reported without its URL, which may hold a token (unasked hardening).

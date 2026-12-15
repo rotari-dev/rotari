@@ -2,6 +2,12 @@
 // whose coordinator was killed, and records them once for the Web inbox and
 // a configured notification command. A run whose coordinator is on another
 // host is judged by its heartbeat, which only suggests that it stopped.
+//
+// A coordinator lists itself in its master directory's coordinator list
+// (List) while its run is active, and every command checks the list at most
+// once per Interval (Checker). Runs that older coordinators started are not
+// listed; the per-project passes (Watcher, ReportInterrupted) serve them
+// until they end.
 package runwatch
 
 import (
@@ -22,7 +28,9 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
-// Interval is how often rotari web looks for interrupted runs.
+// Interval is how often rotari web and the MCP server check for stopped
+// runs, and how long a command skips the coordinator list after a check on
+// its host: the heartbeat interval.
 const Interval = 30 * time.Second
 
 // UnresponsiveAfter is how long a remote run's heartbeat must stay unchanged,
@@ -159,14 +167,9 @@ func ReportInterrupted(log notificationlog.Log, paths state.ProjectPaths, now ti
 // stop signal. Notification delivery is best effort after the durable claim:
 // a killed sender is not retried, which would risk running the command twice.
 func RecordInterrupted(ctx context.Context, log notificationlog.Log, paths state.ProjectPaths, run model.RunSummary, now time.Time, notify func(state.ProjectPaths, notification.Event) error) (bool, error) {
-	details, err := runview.LoadInterruptionNotice(paths, run.RunID)
+	event, err := interruptedEvent(paths, run, now)
 	if err != nil {
 		return false, err
-	}
-	event := notification.NewInterruptedRunEvent(paths.ProjectName, run, now)
-	event.Interruption = details
-	if details.Stop != nil {
-		event.OccurredAt = details.Stop.At
 	}
 	added, err := log.AppendOnceContext(ctx, paths.BaseDir, event)
 	if err != nil {
@@ -176,6 +179,50 @@ func RecordInterrupted(ctx context.Context, log notificationlog.Log, paths state
 		return true, notify(paths, event)
 	}
 	return added, nil
+}
+
+// interruptedEvent is run's run.interrupted event with the explanation and
+// recovery hint its project records (DUR-13).
+func interruptedEvent(paths state.ProjectPaths, run model.RunSummary, now time.Time) (notification.Event, error) {
+	details, err := runview.LoadInterruptionNotice(paths, run.RunID)
+	if err != nil {
+		return notification.Event{}, err
+	}
+	event := notification.NewInterruptedRunEvent(paths.ProjectName, run, now)
+	event.Interruption = details
+	if details.Stop != nil {
+		event.OccurredAt = details.Stop.At
+	}
+	return event, nil
+}
+
+// StopInterrupted is a stopping coordinator's report of its own run: it
+// takes the run's interrupted claim beside its coordinator entry, records
+// the event for the Web inbox, delivers it through notify, and takes the run
+// off the list. A run that was never listed, as when its registration
+// failed, shares the notification log's claim instead. It reports whether
+// this process recorded the event.
+func StopInterrupted(ctx context.Context, list List, log notificationlog.Log, paths state.ProjectPaths, run model.RunSummary, now time.Time, notify func(state.ProjectPaths, notification.Event) error) (bool, error) {
+	claimed, err := list.Claim(run.RunID, ClaimInterrupted)
+	if errors.Is(err, ErrNotListed) {
+		return RecordInterrupted(ctx, log, paths, run, now, notify)
+	}
+	if err != nil {
+		return false, err
+	}
+	var errs []error
+	if claimed {
+		event, err := interruptedEvent(paths, run, now)
+		if err == nil {
+			err = log.Append(paths.BaseDir, []notification.Event{event})
+			if notify != nil {
+				err = errors.Join(err, notify(paths, event))
+			}
+		}
+		errs = append(errs, err)
+	}
+	errs = append(errs, list.Remove(run.RunID))
+	return claimed, errors.Join(errs...)
 }
 
 // observe notes beat for key at now, and reports how long the beat has been
@@ -237,6 +284,10 @@ func inspectRuns(paths state.ProjectPaths) ([]foundRun, error) {
 		found := foundRun{run: model.RunSummary{
 			RunID: current.RunID, RunName: current.Info.RunName, StartedAt: current.Info.StartedAt,
 		}}
+		if listed(runDir) {
+			// The coordinator list's checkers watch it (Checker).
+			continue
+		}
 		switch {
 		case current.State == project.Interrupted:
 			found.interrupted = true
@@ -261,4 +312,13 @@ func inspectRuns(paths state.ProjectPaths) ([]foundRun, error) {
 		runs = append(runs, found)
 	}
 	return runs, errors.Join(errs...)
+}
+
+// listed reports whether the run in runDir has a coordinator that listed
+// itself in a coordinator list. Such runs are left to the list's checkers;
+// the passes here serve only runs that older coordinators started. A context
+// that cannot be read is not listed, as before the list existed.
+func listed(runDir string) bool {
+	context, err := state.LoadContext(state.NewStore(state.DirectoryMode(), state.FileMode()), runDir)
+	return err == nil && context.Coordinator != nil && context.Coordinator.Listed
 }

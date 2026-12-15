@@ -66,7 +66,15 @@ These checks come before the token and before any handler reads the body.
 Environment variable values are never exposed over HTTP. Project and run
 pages do show raw global/workspace/basedir/project config sources and saved
 merged run file-config snapshots, which may contain secrets. Static exports
-include those contents as well; share them only with trusted readers.
+include those contents as well; share them only with trusted readers. A
+run's `notifications.toml` snapshot is the exception: it, the run's
+`/api/config?run_id=`, and static exports show the notification command's
+`argv` and the Webhook URL as `<redacted>`, also for runs started before this
+rule. The whole file is kept as `notifications.private.toml` in the run
+directory with mode 0600, and `notify-command.log` names the program
+without its arguments. A notification command never receives
+`ROTARI_WEB_AUTH_TOKEN` or `ROTARI_WEBHOOK_URL`, and a failed Webhook is
+reported without its URL.
 
 The notification settings UI visually masks a saved webhook URL and does not
 return it from its read API. This does not encrypt the connection: a

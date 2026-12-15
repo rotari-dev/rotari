@@ -889,6 +889,11 @@ type RunCoordinator struct {
 	Binary    *RunBinary       `json:"binary,omitempty"`
 	Scheduler *SchedulerJob    `json:"scheduler,omitempty"`
 	Stop      *CoordinatorStop `json:"stop,omitempty"`
+	// Listed is true when the coordinator lists itself in its master
+	// directory's coordinator list, whose checkers notice when it stops;
+	// readers leave such a run's interruption notice to them. Runs started by
+	// an older rotari are not listed.
+	Listed bool `json:"listed,omitempty"`
 }
 
 type RunRecovery struct {

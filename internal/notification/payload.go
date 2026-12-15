@@ -20,6 +20,9 @@ type PayloadEvent struct {
 	Event        EventKind              `json:"event"`
 	Fields       []Field                `json:"fields"`
 	Interruption *model.RunInterruption `json:"interruption,omitempty"`
+	// Message explains an unresponsive or responsive run, whatever fields
+	// are selected.
+	Message string `json:"message,omitempty"`
 }
 
 type Payload struct {
@@ -62,7 +65,7 @@ func NewPayload(batch Batch, selected []string, webURL, baseDir string) Payload 
 		for _, name := range selected {
 			fields = append(fields, eventFields(event, name, successes, failures, webURL, baseDir)...)
 		}
-		payload.Events = append(payload.Events, PayloadEvent{Event: event.Kind, Fields: fields, Interruption: event.Interruption})
+		payload.Events = append(payload.Events, PayloadEvent{Event: event.Kind, Fields: fields, Interruption: event.Interruption, Message: event.Message})
 	}
 	return payload
 }

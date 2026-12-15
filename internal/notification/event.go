@@ -16,9 +16,16 @@ const (
 	RunInterrupted EventKind = "run.interrupted"
 	// RunUnresponsive is an active run whose coordinator, on another host or
 	// in another PID namespace, has stopped writing its heartbeat. Nothing
-	// proves that it stopped; it is recorded for the Web inbox only.
+	// proves that it stopped.
 	RunUnresponsive EventKind = "run.unresponsive"
+	// RunResponsive is an unresponsive run whose heartbeat moved again.
+	RunResponsive EventKind = "run.responsive"
 )
+
+// IsRunKind reports whether kind is about a whole run rather than a job.
+func IsRunKind(kind EventKind) bool {
+	return kind == RunFinished || kind == RunInterrupted || kind == RunUnresponsive || kind == RunResponsive
+}
 
 type Event struct {
 	Kind              EventKind        `json:"event"`
@@ -44,6 +51,9 @@ type Event struct {
 	// was found unresponsive, by the clock of the process that found it.
 	SilentSeconds int64                  `json:"silent_seconds,omitempty"`
 	Interruption  *model.RunInterruption `json:"interruption,omitempty"`
+	// Message explains an unresponsive or responsive run: what was seen,
+	// that it proves nothing, and how to check.
+	Message string `json:"message,omitempty"`
 }
 
 type Batch struct {
@@ -98,8 +108,20 @@ func NewUnresponsiveRunEvent(project string, run model.RunSummary, host, lastBea
 		RunStatus: "unresponsive", StartedAt: run.StartedAt, Host: host, LastHeartbeatAt: lastBeatAt, SilentSeconds: int64(silent / time.Second)}
 }
 
+// NewResponsiveRunEvent reports that run, found unresponsive before, writes
+// its heartbeat on host again, last at lastBeatAt by that host's clock.
+func NewResponsiveRunEvent(project string, run model.RunSummary, host, lastBeatAt string, occurredAt time.Time) Event {
+	event := Event{Kind: RunResponsive, OccurredAt: occurredAt.UTC().Format(time.RFC3339Nano), Project: project, RunID: run.RunID, RunName: run.RunName,
+		RunStatus: "running", StartedAt: run.StartedAt, Host: host, LastHeartbeatAt: lastBeatAt}
+	event.Message = ResponsiveExplanation(event)
+	return event
+}
+
+// Includes reports whether the channel delivers event. Interrupted,
+// unresponsive, and responsive runs are run failures; a responsive run
+// follows an unresponsive one to the same channels.
 func (settings ChannelSettings) Includes(event Event) bool {
-	if event.Kind == RunInterrupted || event.Kind == RunUnresponsive {
+	if event.Kind == RunInterrupted || event.Kind == RunUnresponsive || event.Kind == RunResponsive {
 		return settings.RunFailure
 	}
 	if event.Kind == JobFinished {

@@ -1,4 +1,4 @@
-package main
+package notifydelivery
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 )
 
 func TestInterruptedDeliveryUsesSavedSettingsAndSelectedChannels(t *testing.T) {
-	t.Setenv(envWebhookURL, "")
+	t.Setenv(WebhookURLVariable, "")
 	for _, test := range []struct {
 		name                          string
 		webhook, enabled, snapshotted bool
@@ -49,7 +49,7 @@ func TestInterruptedDeliveryUsesSavedSettingsAndSelectedChannels(t *testing.T) {
 				record.ConfigSnapshotFiles = []string{notification.FileName}
 				configPath = filepath.Join(runDir, "configs", notification.FileName)
 			}
-			if err := state.SaveContext(jsonStore(), runDir, record); err != nil {
+			if err := state.SaveContext(store(), runDir, record); err != nil {
 				t.Fatal(err)
 			}
 			if err := os.MkdirAll(filepath.Dir(configPath), 0o700); err != nil {
@@ -64,7 +64,7 @@ func TestInterruptedDeliveryUsesSavedSettingsAndSelectedChannels(t *testing.T) {
 			event.Interruption = &model.RunInterruption{Message: "signal SIGTERM", Recovery: "check jobs before rotari unlock"}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			if err := deliverInterrupted(ctx, paths, event, test.webhook); err != nil {
+			if err := DeliverInterrupted(ctx, paths, event, test.webhook); err != nil {
 				t.Fatal(err)
 			}
 			deliver := test.enabled && test.snapshotted

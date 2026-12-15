@@ -274,9 +274,13 @@ was started. Preview and start return `cwd_source`: `request` or `server`.
 For an interrupted run, summary and wait results add `interruption` with
 the recorded stop reason, remaining execution counts, and a path-free
 recovery hint. Missing evidence stays unknown and never authorizes recovery.
-MCP read tools and previews do not invoke notification commands; starts can
-report an interrupted sibling through its saved command under the
-[interruption notification rules](NOTIFICATIONS.md#interrupted-coordinators).
+The MCP server, over stdio or `--listen`, checks the master directory's
+coordinator list at start and every 30 seconds, whoever started the listed
+runs, and delivers an interrupted, unresponsive, or responsive run to its
+saved notification command in a separate process under the
+[interruption notification rules](NOTIFICATIONS.md#interrupted-coordinators),
+so an agent hears that a run stopped without polling. An unresponsive notice
+does not establish that the run stopped.
 With `retry`, the run executes only the failed and unfinished jobs and
 carries the other results, as `rotari retry` does: those of the queue, such
 as one just imported, or of the newest-started settled run when the queue is empty.

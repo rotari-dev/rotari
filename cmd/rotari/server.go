@@ -320,6 +320,9 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 		return fail(fmt.Errorf("failed to register state directory: %w", err))
 	}
 
+	// Notification warnings of the runs this process coordinates go to the
+	// run's notify-command.log and to server.log; stderr is not kept.
+	runNotifications.Warnf = logger.Writef
 	ops := supervisorOperations(paths, logger)
 	interrupt := make(chan struct{})
 	ops.Runner.Interrupt = interrupt

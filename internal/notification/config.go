@@ -20,6 +20,11 @@ import (
 
 const FileName = "notifications.toml"
 
+// PrivateSnapshotName is the file in a run's directory that keeps the whole
+// notifications.toml the run started with, readable only by its owner; the
+// run's config snapshot keeps it redacted (Redact).
+const PrivateSnapshotName = "notifications.private.toml"
+
 // fieldOrder lists every field from most to least useful at a glance: what
 // happened to which job first, then run context and details, and opaque IDs
 // last. Defaults follow it, and the Web UI editor offers fields in this order.
@@ -303,8 +308,16 @@ func validate(settings Settings) error {
 		if settings.Command.Argv[0] == "" {
 			return errors.New("command argv must start with the program to run")
 		}
+		for _, arg := range settings.Command.Argv {
+			if strings.ContainsRune(arg, 0) {
+				return errors.New("command argv must not contain NUL characters")
+			}
+		}
 		if settings.Command.Timeout <= 0 {
 			return errors.New("command timeout must be positive")
+		}
+		if settings.Command.Timeout > MaxCommandTimeout {
+			return fmt.Errorf("command timeout must be at most %s", MaxCommandTimeout)
 		}
 		if err := validateChannel("command", settings.Command.ChannelSettings); err != nil {
 			return err
@@ -417,4 +430,79 @@ func tomlString(text string) string {
 func Template() []byte {
 	data, _ := Marshal(Defaults())
 	return data
+}
+
+// MaxCommandTimeout bounds a notification command's timeout: a reader that
+// finds a stopped run starts the command apart from itself, and nothing may
+// keep it running for longer.
+const MaxCommandTimeout = 10 * time.Minute
+
+// RedactedValue replaces the secrets of a notifications.toml in what others
+// can read: the command's argv and the Webhook URL.
+const RedactedValue = "<redacted>"
+
+// Redact returns data, a notifications.toml, with the command's argv and the
+// Webhook URL replaced by RedactedValue, in the canonical form Marshal
+// writes. Its other settings stay readable. A file that does not parse is an
+// error: its content is not shown, since it may hold secrets.
+func Redact(data []byte) ([]byte, error) {
+	settings, err := Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	return Marshal(Redacted(settings))
+}
+
+// Redacted returns settings without their secrets (Redact).
+func Redacted(settings Settings) Settings {
+	if settings.Webhook.URL != "" {
+		settings.Webhook.URL = RedactedValue
+	}
+	if len(settings.Command.Argv) > 0 {
+		settings.Command.Argv = []string{RedactedValue}
+	}
+	return settings
+}
+
+// IsRedacted reports whether settings are a redacted copy, which cannot run
+// a command or send a Webhook.
+func IsRedacted(settings Settings) bool {
+	return settings.Webhook.URL == RedactedValue || slices.Equal(settings.Command.Argv, []string{RedactedValue})
+}
+
+// CommandSave is a change to the [command] section that the Web UI asks
+// for: it never carries the current argv, which is never sent to a browser.
+type CommandSave struct {
+	// Settings, when set, replace the section's events, fields, and timeout
+	// (a Go duration); without them a save keeps the file's.
+	Settings *ChannelSettings
+	Timeout  string
+	// Argv replaces the program the section runs when ChangeArgv is set;
+	// an empty one removes the section.
+	Argv       []string
+	ChangeArgv bool
+}
+
+// ApplyCommandSave returns the [command] section that saving change over
+// current, the file's section, leaves: the file's argv unless change
+// replaces it, and an error for section settings without a program, which
+// would be dropped.
+func ApplyCommandSave(current CommandSettings, change CommandSave) (CommandSettings, error) {
+	command := current
+	if change.Settings != nil {
+		timeout, err := time.ParseDuration(change.Timeout)
+		if err != nil {
+			return CommandSettings{}, fmt.Errorf("command timeout: %w", err)
+		}
+		command.ChannelSettings = *change.Settings
+		command.Timeout = timeout
+	}
+	if change.ChangeArgv {
+		command.Argv = change.Argv
+	}
+	if change.Settings != nil && len(command.Argv) == 0 {
+		// A file without argv keeps no [command] settings: refuse rather than drop them.
+		return CommandSettings{}, fmt.Errorf("command settings need a command to run: set command_argv")
+	}
+	return command, nil
 }

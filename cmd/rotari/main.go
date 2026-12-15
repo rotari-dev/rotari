@@ -13,6 +13,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/launcher"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/notifydelivery"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -65,6 +66,10 @@ func dispatch(args []string) int {
 	if args[0] == "__log-forward" {
 		return executor.RunLogForward(args[1:])
 	}
+	// Delivers one notification a reader found, apart from it.
+	if args[0] == notifydelivery.DetachedCommand {
+		return notifydelivery.RunDetached(args[1:], os.Stdin)
+	}
 	// The wrapper of one launched command; it loads no configuration.
 	if args[0] == launcher.WrapperCommand {
 		return launcher.RunWrapper(args[1:])
@@ -98,6 +103,8 @@ func dispatch(args []string) int {
 	if args[0] != "__server" && args[0] != "web" && args[0] != "mcp" && args[0] != "tableview" {
 		project.SetCommandLocation(hintLocation)
 	}
+
+	checkCoordinatorsAtStart(args[0], args[1:])
 
 	switch args[0] {
 	case "init":

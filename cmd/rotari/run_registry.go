@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/runregistry"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -23,7 +26,14 @@ func registerRun(paths state.ProjectPaths, runID string) error {
 	if err != nil {
 		return err
 	}
-	return registry.Register(runregistry.Location{BaseDir: paths.BaseDir, ProjectName: paths.ProjectName, RunID: runID})
+	if err := registry.Register(runregistry.Location{BaseDir: paths.BaseDir, ProjectName: paths.ProjectName, RunID: runID}); err != nil {
+		return err
+	}
+	// The run is accepted: list its coordinator, which is this process.
+	if err := listCoordinator(paths, runID); err != nil {
+		return errors.Join(fmt.Errorf("list the run's coordinator: %w", err), registry.Unregister(runID))
+	}
+	return nil
 }
 
 // unregisterRun removes a deleted run from the default run registry.
@@ -32,7 +42,7 @@ func unregisterRun(runID string) error {
 	if err != nil {
 		return err
 	}
-	return registry.Unregister(runID)
+	return errors.Join(registry.Unregister(runID), unlistCoordinator(runID))
 }
 
 // resolveRunLocation looks runID up in the default run registry.

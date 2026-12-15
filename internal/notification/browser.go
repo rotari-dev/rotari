@@ -52,7 +52,7 @@ func NewBrowserMessage(events []Event, settings ChannelSettings) (BrowserMessage
 			continue
 		}
 		switch {
-		case event.Kind == RunFinished || event.Kind == RunInterrupted || event.Kind == RunUnresponsive:
+		case IsRunKind(event.Kind):
 			run = &events[index]
 		case event.JobStatus == model.StatusSuccess:
 			if len(succeeded) < settings.MaxJobs {
@@ -78,6 +78,8 @@ func NewBrowserMessage(events []Event, settings ChannelSettings) (BrowserMessage
 			outcome = "interrupted"
 		} else if run.Kind == RunUnresponsive {
 			outcome = "unresponsive"
+		} else if run.Kind == RunResponsive {
+			outcome = "responsive again"
 		} else if run.ExitCode != 0 {
 			outcome = "failed"
 		}
@@ -103,9 +105,13 @@ func NewBrowserMessage(events []Event, settings ChannelSettings) (BrowserMessage
 		if run.Interruption != nil {
 			lines = append(lines, run.Interruption.Message, run.Interruption.Recovery)
 		}
-		if run.Kind == RunUnresponsive {
+		switch {
+		case run.Message != "":
 			// Whatever fields are chosen, say what was seen and that it
 			// proves nothing.
+			lines = append(lines, run.Message)
+		case run.Kind == RunUnresponsive:
+			// Recorded before events carried their message.
 			lines = append(lines, UnresponsiveExplanation(*run))
 		}
 		if len(lines) > 0 {
@@ -175,4 +181,62 @@ func UnresponsiveExplanation(event Event) string {
 		silent = fmt.Sprintf("%dm", event.SilentSeconds/60)
 	}
 	return fmt.Sprintf("No heartbeat from %s for %s. The run may have stopped, or its host may be unreachable or suspended; check on %s before running rotari unlock.", host, silent, host)
+}
+
+// UnresponsiveCheckExplanation is UnresponsiveExplanation for a run whose
+// coordinator's process ID, and allocation when it ran in one, are known: it
+// says that the coordinator's death is not established, how to check, and
+// not to unlock or resubmit on this notice alone.
+func UnresponsiveCheckExplanation(event Event, pid int, scheduler *model.SchedulerJob) string {
+	host := event.Host
+	if host == "" {
+		host = "its host"
+	}
+	silent := fmt.Sprintf("%ds", event.SilentSeconds)
+	if event.SilentSeconds >= 60 {
+		silent = fmt.Sprintf("%dm", event.SilentSeconds/60)
+	}
+	checks := []string{}
+	if pid > 0 {
+		checks = append(checks, fmt.Sprintf("ssh %s ps -p %d", host, pid))
+	}
+	if command := schedulerCheck(scheduler); command != "" {
+		checks = append(checks, command)
+	}
+	check := "check on " + host
+	if len(checks) > 0 {
+		check = "check with " + strings.Join(checks, " and ")
+	}
+	return fmt.Sprintf("No heartbeat from %s for %s. The coordinator's death is not established: it may still be running, or its host may be unreachable or suspended, or the shared file system stalled. Before acting, %s. Do not run rotari unlock or resubmit its jobs on this notice alone.", host, silent, check)
+}
+
+// ResponsiveExplanation says that an unresponsive run's heartbeat moved
+// again.
+func ResponsiveExplanation(event Event) string {
+	host := event.Host
+	if host == "" {
+		host = "its host"
+	}
+	return fmt.Sprintf("The run's coordinator on %s writes its heartbeat again; the run is still active.", host)
+}
+
+// schedulerCheck is the command that shows the allocation a coordinator ran
+// in, or "" when it ran in none rotari recognizes.
+func schedulerCheck(scheduler *model.SchedulerJob) string {
+	// The ID comes from the coordinator's environment; quote nothing odd
+	// into a command for someone to paste.
+	if scheduler == nil || scheduler.JobID == "" || strings.Trim(scheduler.JobID, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-[]") != "" || len(scheduler.JobID) > 64 {
+		return ""
+	}
+	switch scheduler.Name {
+	case "Slurm":
+		return "squeue -j " + scheduler.JobID
+	case "PBS":
+		return "qstat " + scheduler.JobID
+	case "LSF":
+		return "bjobs " + scheduler.JobID
+	case "SGE":
+		return "qstat -j " + scheduler.JobID
+	}
+	return ""
 }

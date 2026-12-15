@@ -1785,7 +1785,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   finalizing reports no completion, and `unlock` recovering it reports
   nothing (SAFE-15). Implemented in
   [notificationlog](../internal/notificationlog/log.go) and
-  [webhook_batch.go](../cmd/rotari/webhook_batch.go); covered by
+  [notifydelivery](../internal/notifydelivery/manager.go); covered by
   `TestWebInboxShowsNotificationsRecordedWhileClosed`.
 - **NOT-3** `rotari notifications [PROJECT]` lists run notifications and
   explicit sticky messages oldest first, rendered as the Web inbox renders them
@@ -1801,36 +1801,45 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `run_id` is empty); an unreadable record is a warning on stderr.
   Implemented in [notifications.go](../cmd/rotari/notifications.go); covered
   by `TestNotificationsListRecordedNotificationsWithoutReadingThem`.
-- **NOT-4** `show` (except queue-only views), `runs`, `jobs`, `projects`,
-  `info`, `check`, `lineage`, `wait`, and a new run/retry inspect their
-  resolved projects for interruption. MCP starts do the same; MCP read tools,
-  previews, `status --json`, and notification listing remain observational.
-  `rotari web` also inspects its basedir and registered basedirs at startup
-  and every 30 seconds. All use `project.Inspect` under the shared state lock,
-  skipping a busy project. Only its existing interrupted classification
-  (SAFE-1), not a stale heartbeat or stop record alone, permits detection.
-  A detecting reader or a coordinator receiving SIGTERM records one
-  `run.interrupted` event through the same cross-process once-only claim.
+- **NOT-4** A run whose coordinator stopped without finishing it is
+  reported once as `run.interrupted`. A coordinator receiving SIGTERM reports
+  its own run. Otherwise a checker of the coordinator list (NOT-9) on the
+  coordinator's host and in its PID namespace finds the listed process gone
+  by its PID and start time, and then inspects the run's project with
+  `project.Inspect` under the shared state lock, leaving a busy project to
+  its next check. Only the interrupted classification (SAFE-1), not a stale
+  heartbeat or stop record alone, permits detection; a run that finished or
+  was removed only leaves the list. Whoever first takes the run's
+  `interrupted` claim, an `O_EXCL` file beside its list entry, records one
+  `run.interrupted` event in its master directory's notification file and
+  delivers it, and the entry and its claims are then removed, so neither a
+  later checker nor another master directory reports it again.
   The event carries the run's identity, `run_status: interrupted`, and the
   recorded explanation and recovery hint of DUR-13, without execution
   probes or invented execution counts, exit codes, or success/failure
   totals (CLI-40). `run_failure` selects it;
   the inbox titles it "rotari: run interrupted".
-  After claiming the record, the winner invokes the run's saved `[command]`
-  outside the project lock (NOT-8). Readers never send its Webhook; only
-  the signal handler can do that. A failed or killed sender is not retried:
-  the claim precedes external delivery, so this is at-most-once invocation,
-  not guaranteed delivery. The claim lasts as long as the notification
-  record; after the ten-day retention expires, an unresolved run can be
-  recorded again. Remote/other-namespace coordinators remain running or
-  unknown; NOT-6 does not invoke `[command]`. Missing projects are skipped
-  without warnings or creation. Inspection and delivery errors are warnings
-  (the Web watcher logs when an error appears or changes).
-  Implemented in [runwatch](../internal/runwatch/runwatch.go),
-  [coordinator_stop.go](../cmd/rotari/coordinator_stop.go), and
-  `notificationlog.Log.AppendOnceContext`; covered by
+  The signal handler delivers the saved `[command]` and Webhook within its
+  shutdown budget (NOT-8); a checker starts the `[command]` detached
+  (NOT-10) and never sends the Webhook. A failed or killed sender is not
+  retried: the claim precedes external delivery, so this is at-most-once
+  invocation, not guaranteed delivery. Runs whose coordinator an older
+  rotari started are not listed (their context has no `coordinator.listed`);
+  until they end, `show` (except queue-only views), `info`, `check`,
+  `lineage`, `wait`, a new run/retry, MCP starts, and `rotari web` (its
+  basedir and registered basedirs, at startup and every 30 seconds) inspect
+  their resolved projects for them as before, claiming through the
+  notification file's once-only record, which lasts its ten-day retention,
+  and deliver detached. `jobs`, `runs`, and `projects` no longer inspect
+  projects. Missing projects are skipped without warnings or creation.
+  Inspection and delivery errors are warnings (the Web watcher logs when an
+  error appears or changes).
+  Implemented in [runwatch](../internal/runwatch/check.go) and
+  [coordinator_stop.go](../cmd/rotari/coordinator_stop.go); covered by
   `TestCoordinatorSIGTERMExplainsInterruptedRun`,
   `TestReaderReportsKilledCoordinatorOnce`,
+  `TestKilledCoordinatorIsReportedOnceAcrossCheckers`,
+  `TestMCPServersReportKilledCoordinators`,
   `TestWebRecordsInterruptedRunsOnce`, and
   `TestWebOnFreshBasedirDoesNotWarnAboutInterruptedRuns`.
 - **NOT-6** While a run is active, its coordinator rewrites `heartbeat.json`
@@ -1841,31 +1850,45 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   reported on the coordinator's log when writing starts to fail and when it
   recovers, and never stops the run. A run directory removed meanwhile is
   such a failure, and no beat makes it again
-  (`TestHeartbeatDoesNotMakeARemovedRunDirectoryAgain`). During the passes of NOT-4, `rotari web`
-  reads the heartbeat of each active run whose lock names another host or
-  PID namespace, and remembers its sequence number and when, by the server's
-  own clock, it last saw it change, so clocks that differ between hosts do
-  not matter. A run whose sequence number has not changed for 5 minutes (ten
-  beats), as seen by that server, gets one `run.unresponsive` event in its
-  notification file unless the file already has one, recorded once across
-  servers as in NOT-4. The event carries the run's project, ID, name and
-  start time, `run_status` `unresponsive`, the heartbeat's host and time, and
-  `silent_seconds`; `[browser]` `run_failure` selects it, and the inbox
-  titles it "rotari: run unresponsive". Whatever fields are chosen, its body
-  says which host stopped writing for how long, that the run may still be
-  running, and to check on that host before `rotari unlock`. A stale heartbeat
-  proves nothing: the event never changes the run, its lock, or what
-  `unlock` requires (SAFE-16), and it never invokes `[command]` or sends a Webhook. A
-  heartbeat that moves again, in either direction, starts the wait again; a
-  server that starts waits 5 minutes before it can report a run; a run
-  without `heartbeat.json`, started by a rotari that wrote none, is never
-  reported; a heartbeat that cannot be read or decoded is a pass warning
-  that names it. Implemented in
+  (`TestHeartbeatDoesNotMakeARemovedRunDirectoryAgain`). A checker of the
+  coordinator list (NOT-9) on another host or PID namespace than a listed
+  coordinator cannot settle its death. It reads the run's heartbeat and
+  keeps, per checking host and beside the run's entry, the sequence number
+  it last saw change and when, by its own clock, so clocks that differ
+  between hosts do not matter. Once the number has not changed for 6
+  minutes (ten beats plus NOT-7's minute) by that host's clock, the first
+  checker to claim the occurrence records `run.unresponsive` and delivers it
+  detached to the saved `[command]` (NOT-10), never the Webhook; when the
+  number moves again, `run.responsive` (`run_status` `running`) follows the
+  same way. Each (run, event kind, occurrence) is delivered once: a run may
+  go unresponsive, recover, go unresponsive again, and then be found dead.
+  The events carry the run's project, ID, name and start time, the
+  heartbeat's host and time, and, for `run.unresponsive`, `run_status`
+  `unresponsive`, `silent_seconds`, and a `message`, rendered whatever
+  fields are chosen: no heartbeat from that host for that long, that the
+  coordinator's death is not established, how to check (`ssh HOST ps -p
+  PID`, and the allocation's `squeue -j`, `qstat`, `bjobs`, or `qstat -j`
+  when the coordinator ran in one), and not to unlock or resubmit on that
+  notice alone. `run_failure` selects both; the inbox titles them "rotari:
+  run unresponsive" and "rotari: run responsive again". A stale heartbeat
+  proves nothing: the events never change the run, its lock, or what
+  `unlock` requires (SAFE-16). A run whose metadata no longer records it
+  running or cancelling leaves the list. A run without `heartbeat.json` is
+  never reported; one that cannot be read or decoded is a check warning
+  that names it. For an unlisted remote run (NOT-4), `rotari web` keeps its
+  older pass: during the passes of NOT-4 it remembers each such run's
+  sequence number and when, by its own clock, it last saw it change, and
+  records one `run.unresponsive`, for the Web inbox and
+  `rotari notifications` only, once it has seen the number unchanged for 5
+  minutes, unless the run's notification file already has one; a server
+  that starts waits 5 minutes before it can report a run. Implemented in
   [heartbeat.go](../internal/projectrun/heartbeat.go),
   [state/heartbeat.go](../internal/state/heartbeat.go), and
-  [runwatch](../internal/runwatch/runwatch.go); covered through the binary by
+  [runwatch](../internal/runwatch/check.go); covered through the binary by
+  `TestOtherHostCoordinatorGoesUnresponsiveThenResponsive` and
   `TestWebWaitsForAStoppedRemoteHeartbeat` (the heartbeat a run writes, and
   no report within 5 minutes) and, with an injected clock, by runwatch's
+  `TestCheckerReportsAnUnresponsiveRemoteCoordinatorPerOccurrence` and
   `TestWatcherReportsARemoteRunWhoseHeartbeatStopped`.
 - **NOT-8** A `[command]` section in the `notifications.toml` a run started
   with makes the run's coordinator run `argv`, without a shell, once for each
@@ -1873,30 +1896,38 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   once, when the run ends), on its host and in the directory `run` was
   started in. The batch is on stdin as the Webhook's generic JSON, and
   `ROTARI_EVENT`, `ROTARI_PROJECT`, `ROTARI_RUN_ID`, and for a run's end
-  `ROTARI_RUN_STATUS` and `ROTARI_EXIT_CODE` are in its environment. The
-  coordinator waits for it up to `timeout` (default 5 minutes), then kills
-  its process group. On SIGTERM, stop recording and selected interruption
+  `ROTARI_RUN_STATUS` and `ROTARI_EXIT_CODE` are in its environment, which
+  never holds `ROTARI_WEB_AUTH_TOKEN` or `ROTARI_WEBHOOK_URL`. The
+  coordinator waits for it up to `timeout` (default 5 minutes, at most 10),
+  then kills its process group. On SIGTERM, stop recording and selected interruption
   notifications have a shared ten-second shutdown budget, regardless of a
   longer command timeout; command and Webhook delivery run concurrently.
   For `run.interrupted`, `ROTARI_RUN_STATUS=interrupted` and
-  `ROTARI_EXIT_CODE` is unset, including when the parent inherited it.
-  The signal handler or the first detecting reader/Web watcher invokes the
-  saved command once under NOT-4; a reader uses its own environment and
-  the original run's working directory. A context with no notification
-  snapshot uses defaults, not a command configured after the run started.
+  `ROTARI_EXIT_CODE` is unset, including when the parent inherited it; for
+  `run.unresponsive` and `run.responsive` (NOT-6), `ROTARI_RUN_STATUS` is
+  `unresponsive` or `running`. The signal handler or the checker that claims
+  the event invokes the saved command once under NOT-4 and NOT-6; a checker
+  starts it detached (NOT-10) with its own environment, less the variables
+  above, in the original run's working directory. A context with no
+  notification snapshot uses defaults, not a command configured after the
+  run started.
   Interrupted payloads include the DUR-13 explanation and recovery even
   when those details are not among the selected fields.
-  Its output and outcome are appended to
-  `notify-command.log` in the run directory; neither its failure nor its
-  time-out changes the run's result. A `[command]` section without a program
-  in `argv`, a non-positive or unparsable `timeout`, or an unknown key is a
-  configuration error. The Web API reports whether a command is set and the
+  Its outcome, and at most 256 KiB of its output per run, are appended to
+  `notify-command.log` in the run directory, which names the program but
+  not its arguments and, past 1 MiB, is moved to `notify-command.log.1`
+  before the next write; neither its failure nor its time-out changes the
+  run's result. The coordinator's other delivery warnings, such as a
+  Webhook that fails or settings it cannot load, go to the same log and to
+  the project server's `server.log`. A `[command]` section without a program
+  in `argv`, an argument holding NUL, a non-positive, unparsable, or over-10-minute
+  `timeout`, or an unknown key is a configuration error. The Web API reports whether a command is set and the
   section's other settings, never `argv`. A save through it, which needs
   control, keeps the file's `argv` unless it asks to replace it; it then
   sets the new `argv`, or removes the section when that is empty, and
   refuses the section's settings without a program. Implemented in
   [notification/config.go](../internal/notification/config.go),
-  [notify_command.go](../cmd/rotari/notify_command.go),
+  [notifydelivery/command.go](../internal/notifydelivery/command.go),
   [coordinator_stop.go](../cmd/rotari/coordinator_stop.go), and
   [webui.go](../internal/webui/webui.go); covered by
   `TestNotificationCommandRunsWhenARunEnds` in
@@ -1907,6 +1938,61 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   [conformance/04-coordination/coordinator_death_test.go](../conformance/04-coordination/coordinator_death_test.go),
   and `TestWebSetsButNeverRevealsTheNotificationCommand` in
   [conformance/05-web/notify_command_config_test.go](../conformance/05-web/notify_command_config_test.go).
+- **NOT-9** A run's coordinator lists itself in its master directory once
+  its run is accepted: `<masterdir>/coordinators/<run-id>.json` names the
+  basedir, project, run ID, host, PID namespace, PID and process start time,
+  and the allocation it runs in, with a `<run-id>.d` directory beside it for
+  the run's once-only claims and per-host heartbeat observations; the run's
+  context records `coordinator.listed`. The coordinator keeps rewriting the
+  run's `heartbeat.json` (NOT-6) and removes the entry when the run is
+  finalized, or after reporting its own interruption (NOT-4). Every
+  `rotari` command a person or agent runs checks the default master
+  directory's list at its start, whoever started the listed runs, except
+  internal `__*` commands (the project server, detached delivery, the job
+  wrapper and its log helper), `completion`, `--help`, `version`, and any
+  command inside a rotari job (`ROTARI_RUN_DIR` or `ROTARI_JOB_ID` set),
+  such as one an array task runs. A command skips the check when this host
+  checked within the last 30 seconds by its own clock, as a per-host stamp
+  beside the entries records; the stamp is rewritten by write and rename
+  without a lock, so parallel commands never wait for each other, and a
+  master directory where no coordinator was ever listed costs one `stat`.
+  `rotari web` (each of its master directories) and `rotari mcp` (stdio and
+  `--listen`) check at start and every 30 seconds instead. An entry, list,
+  or heartbeat that cannot be read is a warning on stderr that names it,
+  never written to `--json` stdout and never skipped silently, at most once
+  per check (the servers warn when a problem appears or changes).
+  Implemented in [runwatch](../internal/runwatch/coordinators.go) and
+  [coordinator_check.go](../cmd/rotari/coordinator_check.go); covered by
+  `TestKilledCoordinatorIsReportedOnceAcrossCheckers`,
+  `TestJobsAndCommandLoopsDoNotCheckTheCoordinatorList`,
+  `TestOtherHostCoordinatorGoesUnresponsiveThenResponsive`,
+  `TestReaderReportsKilledCoordinatorOnce`, and
+  `TestMCPServersReportKilledCoordinators`, and runwatch's
+  `TestDueRateLimitsChecksPerHost` and `TestCheckerReportsAnUnreadableEntry`.
+- **NOT-10** A command or server that finds a stopped run (NOT-4) or an
+  unresponsive or responsive one (NOT-6) records the event and starts its
+  delivery to the run's saved `[command]` in a separate `rotari __notify`
+  process in its own session, and returns without waiting for it; the
+  event reaches that process through an unlinked file on stdin. The process
+  runs the command under NOT-8's rules, up to its timeout, and writes its
+  own failures to the run's `notify-command.log`. Implemented in
+  [notifydelivery/detach.go](../internal/notifydelivery/detach.go); covered
+  by `TestReaderDoesNotWaitForTheNotificationCommand`.
+- **NOT-11** A run's config snapshot keeps its `notifications.toml` with the
+  command's `argv` and the Webhook URL replaced by `<redacted>`, in the
+  canonical form the Web UI writes; the whole file is kept as
+  `notifications.private.toml` in the run directory, mode 0600, which only
+  delivery reads. `/api/config?run_id=` and static exports serve the
+  redacted form, also for runs whose snapshot predates redaction, and an
+  unparsable snapshot not at all. A run with a redacted snapshot and no
+  private copy fails to load its notification settings with an error,
+  never falling back to defaults. A Webhook failure is reported without
+  its URL. The Web save rule for `argv` (NOT-8) is
+  `notification.ApplyCommandSave`. Implemented in
+  [notification/config.go](../internal/notification/config.go),
+  [projectrun/context.go](../internal/projectrun/context.go), and
+  [notifydelivery/settings.go](../internal/notifydelivery/settings.go);
+  covered by `TestWebSetsButNeverRevealsTheNotificationCommand`.
 - **NOT-7** A running run whose lock names another host or PID namespace,
   and whose heartbeat's own time is at least 6 minutes (NOT-6's 5, plus a
   minute for clock skew) before the reader's clock, is marked where its

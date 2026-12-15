@@ -13,6 +13,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -131,12 +132,13 @@ func TestClientMetadataCannotPreventRunOrDetach(t *testing.T) {
 }
 
 func TestBeginSnapshotsLoadedConfigWithCanonicalName(t *testing.T) {
+	const notificationFile = "[webhook]\nurl = \"https://hooks.example.test/hook-token\"\nrun_failure = false\n[command]\nargv = [\"notify\", \"argv-token\"]\n"
 	runner, paths := testRunner(t)
 	configPath := filepath.Join(t.TempDir(), "chosen.toml")
 	notificationPath := filepath.Join(t.TempDir(), "notifications.toml")
 	for path, content := range map[string]string{
 		configPath:       "[run]\nretry = 2\n",
-		notificationPath: "[webhook]\nrun_failure = false\n",
+		notificationPath: notificationFile,
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
@@ -160,14 +162,24 @@ func TestBeginSnapshotsLoadedConfigWithCanonicalName(t *testing.T) {
 	if !reflect.DeepEqual(context.ConfigSnapshotFiles, wantFiles) {
 		t.Fatalf("config snapshot files = %#v, want %#v", context.ConfigSnapshotFiles, wantFiles)
 	}
-	for name, want := range map[string]string{
-		"config.toml":        "[run]\nretry = 2\n",
-		"notifications.toml": "[webhook]\nrun_failure = false\n",
-	} {
-		data, err := os.ReadFile(filepath.Join(paths.RunsDir, "run-1", "configs", name))
-		if err != nil || string(data) != want {
-			t.Fatalf("snapshot %s = %q, err = %v; want %q", name, data, err, want)
-		}
+	data, err := os.ReadFile(filepath.Join(paths.RunsDir, "run-1", "configs", "config.toml"))
+	if err != nil || string(data) != "[run]\nretry = 2\n" {
+		t.Fatalf("snapshot config.toml = %q, err = %v", data, err)
+	}
+	// The notification snapshot others can read leaves out the command's
+	// argv and the Webhook URL; the whole file is kept for its owner only.
+	data, err = os.ReadFile(filepath.Join(paths.RunsDir, "run-1", "configs", "notifications.toml"))
+	if err != nil || strings.Contains(string(data), "token") {
+		t.Fatalf("snapshot notifications.toml = %q, err = %v", data, err)
+	}
+	if settings, err := notification.Parse(data); err != nil || settings.Webhook.RunFailure || !notification.IsRedacted(settings) {
+		t.Fatalf("snapshot notifications.toml settings = %+v, %v", settings, err)
+	}
+	privatePath := filepath.Join(paths.RunsDir, "run-1", notification.PrivateSnapshotName)
+	data, err = os.ReadFile(privatePath)
+	info, statErr := os.Stat(privatePath)
+	if err != nil || statErr != nil || string(data) != notificationFile || info.Mode().Perm() != 0o600 {
+		t.Fatalf("private notification settings = %q (%v), %v, %v", data, info, err, statErr)
 	}
 }
 

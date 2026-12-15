@@ -41,6 +41,9 @@ type Runner struct {
 	// RegisterRun records where runID lives so other commands can find it.
 	// Optional.
 	RegisterRun func(paths state.ProjectPaths, runID string) error
+	// ListsCoordinator says that RegisterRun also lists the run's coordinator
+	// for notification checks; WriteContext records it in the run context.
+	ListsCoordinator bool
 	// UnregisterRun rolls back a successful registration when Begin fails.
 	// Optional for runners whose registration has no persistent side effect.
 	UnregisterRun func(runID string) error

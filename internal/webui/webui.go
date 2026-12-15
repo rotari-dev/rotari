@@ -1479,9 +1479,25 @@ func (s site) loadRunConfigFiles(baseDir, projectName, runID string) ([]webproje
 		if err != nil {
 			return nil, err
 		}
+		if fileName == notification.FileName {
+			// The command's argv and the Webhook URL may hold secrets. Runs
+			// started before snapshots were redacted kept them whole.
+			data = redactedNotificationSnapshot(data)
+		}
 		files = append(files, webprojection.ConfigFile{Path: snapshotPath, Content: string(data)})
 	}
 	return files, nil
+}
+
+// redactedNotificationSnapshot is a run's notifications.toml snapshot
+// without the command's argv and the Webhook URL; one that does not parse is
+// not shown at all.
+func redactedNotificationSnapshot(data []byte) []byte {
+	redacted, err := notification.Redact(data)
+	if err != nil {
+		return []byte("# This notifications.toml snapshot does not parse; its content is not shown, since it may hold secrets.\n")
+	}
+	return redacted
 }
 
 func webConfigTargets(baseDir, projectName string, workspaceDirs ...string) ([]webConfigTarget, error) {
@@ -1576,21 +1592,13 @@ func saveWebNotificationConfig(baseDir string, request webSaveNotificationConfig
 	} else {
 		request.Settings.Webhook.URL = loaded.Settings.Webhook.URL
 	}
-	command := loaded.Settings.Command
+	change := notification.CommandSave{Argv: request.CommandArgv, ChangeArgv: request.ChangeCommandArgv}
 	if request.Command != nil {
-		timeout, err := time.ParseDuration(request.Command.Timeout)
-		if err != nil {
-			return "", fmt.Errorf("command timeout: %w", err)
-		}
-		command.ChannelSettings = request.Command.ChannelSettings
-		command.Timeout = timeout
+		change.Settings, change.Timeout = &request.Command.ChannelSettings, request.Command.Timeout
 	}
-	if request.ChangeCommandArgv {
-		command.Argv = request.CommandArgv
-	}
-	if request.Command != nil && len(command.Argv) == 0 {
-		// A file without argv keeps no [command] settings: refuse rather than drop them.
-		return "", fmt.Errorf("command settings need a command to run: set command_argv")
+	command, err := notification.ApplyCommandSave(loaded.Settings.Command, change)
+	if err != nil {
+		return "", err
 	}
 	request.Settings.Command = command
 	data, err := notification.Marshal(request.Settings)
