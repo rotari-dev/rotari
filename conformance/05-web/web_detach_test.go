@@ -215,7 +215,11 @@ func TestWebDetachStartsAgainAfterACrash(t *testing.T) {
 	if second.pid == first.pid || strings.Contains(result.Stdout, "already running") {
 		t.Errorf("--detach after a crash reported the dead server:\n%s", result)
 	}
-	if status := e.HTTPGet(second.url + "/").Status; status != http.StatusOK {
+	token := regexp.MustCompile(`(?m)^  ([0-9a-f]{32,})$`).FindStringSubmatch(result.Stderr)
+	if token == nil {
+		t.Fatalf("the new server printed no generated token:\n%s", result)
+	}
+	if status := e.HTTPDo(http.MethodGet, second.url+"/", map[string]string{"X-Rotari-Token": token[1]}, "").Status; status != http.StatusOK {
 		t.Errorf("GET / of the new server returned: %d", status)
 	}
 }

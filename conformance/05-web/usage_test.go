@@ -222,7 +222,7 @@ func TestUsageAPIRejectsInvalidRequestsAndServesThePage(t *testing.T) {
 			t.Errorf("GET /api/usage?%s = %d %q, want 400 naming %q", query, response.Status, response.Body, want)
 		}
 	}
-	if response := e.HTTPDo("POST", base+"/api/usage?by=project", nil, ""); response.Status != 405 {
+	if response := e.HTTPDo("POST", base+"/api/usage?by=project", nil, "{}"); response.Status != 405 {
 		t.Errorf("POST /api/usage = %d, want 405", response.Status)
 	}
 	page := e.HTTPGet(base + "/usage/")

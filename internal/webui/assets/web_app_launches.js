@@ -706,6 +706,8 @@ async function showLauncherConfig(message) {
 async function generateLauncherConfig() {
   const response = await fetch("/api/generate-launcher-config", {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
   });
   const text = await response.text();
   let message = text.trim();

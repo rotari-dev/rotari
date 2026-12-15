@@ -125,6 +125,7 @@ func TestWebNotificationInboxWithoutDesktopPermission(t *testing.T) {
 const {JSDOM, VirtualConsole} = require('jsdom');
 const fs = require('fs');
 const base = process.argv[2];
+const token = process.argv[4];
 const errors = [];
 const console = new VirtualConsole();
 console.on('jsdomError', error => errors.push(String(error)));
@@ -135,7 +136,7 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
     w.isSecureContext = false;
     w.setInterval = () => 1;
     w.fetch = (url, init) => String(url).startsWith('/api/notifications')
-      ? fetch(base + url, init)
+      ? fetch(base + url, { ...init, headers: { ...(init?.headers || {}), 'X-Rotari-Token': token } })
       : Promise.reject(Error('offline'));
   },
 });
@@ -157,7 +158,7 @@ const until = async (check, what) => {
     if (panel.hidden || button().textContent !== 'Inbox (0)' || !panel.querySelector('a'))
       throw Error('inbox not readable');
     await until(async () => {
-      const shared = await (await fetch(base + '/api/notifications?basedirs=' + process.argv[3])).json();
+      const shared = await (await fetch(base + '/api/notifications?basedirs=' + process.argv[3], { headers: { 'X-Rotari-Token': token } })).json();
       return !!shared.basedirs[process.argv[3]].read.id;
     }, 'opening the inbox did not mark it read on the server');
     if (errors.length) throw Error(errors.join('\n'));
@@ -178,7 +179,7 @@ const until = async (check, what) => {
 			if err := os.WriteFile(path, []byte(response.Body), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if output, err := exec.Command("node", "-e", script, path, base, currentBasedirID(t, e, base)).CombinedOutput(); err != nil {
+			if output, err := exec.Command("node", "-e", script, path, base, currentBasedirID(t, e, base), support.WebTokenFor(base)).CombinedOutput(); err != nil {
 				t.Fatalf("inbox: %v\n%s", err, output)
 			}
 		})

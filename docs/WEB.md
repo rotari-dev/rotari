@@ -13,7 +13,18 @@ rotari web --allow-exec     # also launch TensorBoard and other viewers
 rotari web --allow-terminal # also a terminal panel
 ```
 
-On a remote machine, forward the port:
+With job control, which is on by default, the server requires a token. Unless
+you set one, it generates one and prints a URL that signs you in with it:
+
+```text
+Job control (on by default; --allow-control=false turns it off) requires authentication. Open this URL to sign in:
+  http://127.0.0.1:8787/_auth/login?token=3f9c...
+```
+
+Open that URL; the token leaves the address bar once you are signed in.
+
+On a remote machine, forward the port, then open the printed URL on your
+machine. Forward the same port number, so the URL works as printed:
 
 ```sh
 # on the remote machine
@@ -34,7 +45,7 @@ what you need.
 | --- | --- | --- | --- |
 | Static export | `rotari web --static-dir DIR` | Browse a snapshot as plain files; nothing is served live. | n/a |
 | Read-only | `rotari web --allow-control=false` | View everything the live server serves; control and file-write APIs return `403`. | Recommended beyond loopback |
-| Control (default) | `rotari web` | Also copy, change, remove, cancel, and clear jobs, edit queues, and save config files. | Required beyond loopback |
+| Control (default) | `rotari web` | Also copy, change, remove, cancel, and clear jobs, edit queues, and save config files and notification commands. | Always required |
 | Terminal | `rotari web --allow-terminal` | Also open a shell on this host, as you. | Always required |
 | Launching | `rotari web --allow-exec` | Also run registered commands and built-in services against artifacts. | Always required |
 
@@ -109,21 +120,33 @@ file directly.
 
 ## Reaching the UI
 
-- **Same machine:** the default `127.0.0.1` binding needs no token unless you
-  use `--allow-exec` or `--allow-terminal`.
-- **Remote machine:** keep the loopback binding and forward the printed port
-  (8787 unless it is taken) with `ssh -L`. Launched services use the same port.
+- **Same machine:** open the sign-in URL `rotari web` prints. Every user of
+  the host can reach a loopback port, so job control always requires the
+  token; only `--allow-control=false` serves without one.
+- **Remote machine:** keep the loopback binding, forward the printed port
+  (8787 unless it is taken) with `ssh -L` to the same local port, and open the
+  printed sign-in URL. Launched services use the same port.
 - **Shared network:** set a token and put an HTTPS reverse proxy in front;
   sign-in is refused over plain HTTP except on a direct loopback connection.
-  With `--allow-exec` or `--allow-terminal`, allow its `Host` name with
-  `--allowed-host`. The terminal needs WebSocket connections to
+  Allow its `Host` name with `--allowed-host`: without it, requests that change
+  state, and with `--allow-exec` or `--allow-terminal` every request, are
+  refused with `421`. The terminal needs WebSocket connections to
   `/_terminal/ws`.
 
-Sign in with the user name `rotari` and the token as the password; the session
-lasts 12 hours. API clients send `Authorization: Bearer TOKEN` or
-`X-Rotari-Token: TOKEN`. Where a token is always required, one is generated and
-printed unless you set it. Prefer `ROTARI_WEB_AUTH_TOKEN` to `--auth-token`,
-which shows in the process list.
+The printed URL, `/_auth/login?token=TOKEN`, signs you in with the token; you
+can also sign in on the form with the user name `rotari` and the token as the
+password. The session lasts 12 hours. API clients send
+`Authorization: Bearer TOKEN` or `X-Rotari-Token: TOKEN`. Whenever a token is
+required, one is generated and printed, with its URL, unless you set it; set
+`ROTARI_WEB_AUTH_TOKEN` to keep one token across restarts. Prefer it to
+`--auth-token`, which shows in the process list. With a token you set, rotari
+prints the URL with `TOKEN` in place of the token, which it never prints.
+
+Every request that changes state must come from the Web UI's own page or an
+API client: it needs an `Origin` equal to the server's own address, or, without
+one, the `X-Rotari-Token` or bearer header, and a request to `/api/` must be
+`Content-Type: application/json`. A page on another site therefore cannot
+change anything, even in a browser that is signed in.
 
 The token is authentication, not encryption. See
 [Security model](SECURITY.md) before exposing the server, and
@@ -448,8 +471,9 @@ Leave `--terminal-idle-timeout` unset, or longer than you will be away.
 **Finding it again:** run the same command. `--detach` prints the running
 server's URL, or fails naming the options that differ. After an upgrade, it
 notes that the server runs another binary; stop it and start it again to use the
-new one. A generated token is not shown again, so keep it or set
-`ROTARI_WEB_AUTH_TOKEN`.
+new one. A generated token, and its sign-in URL, is printed only when the
+server starts, never again and never in its log, so keep it or set
+`ROTARI_WEB_AUTH_TOKEN`; a browser stays signed in for 12 hours.
 
 **Stopping it:** `rotari web --shutdown`, or **Stop server** in Settings. Both
 end its shells and ask first when anything runs in them; without a terminal,

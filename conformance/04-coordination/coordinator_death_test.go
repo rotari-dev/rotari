@@ -88,6 +88,8 @@ func TestSchedulerAllocationWarnsBeforeWebStartup(t *testing.T) {
 	covers(t, "RUN-26")
 	e := support.NewEnv(t)
 	e.Setenv("PBS_JOBID", "812345.server")
+	// Job control requires a token; this one is sent with the request below.
+	e.Setenv("ROTARI_WEB_AUTH_TOKEN", support.WebToken)
 	result := e.MustRotari("web", "--detach", "--port", "0")
 	t.Cleanup(func() { e.MustRotari("web", "--shutdown", "--yes") })
 	if strings.Count(result.Stderr, "coordinator starts inside PBS job 812345.server") != 1 {
@@ -103,7 +105,7 @@ func TestSchedulerAllocationWarnsBeforeWebStartup(t *testing.T) {
 	if baseURL == "" {
 		t.Fatalf("detached Web server did not report its address: %s", result)
 	}
-	if reply := e.HTTPGet(baseURL + "/api/state"); reply.Status != 200 {
+	if reply := e.HTTPDo("GET", baseURL+"/api/state", map[string]string{"X-Rotari-Token": support.WebToken}, ""); reply.Status != 200 {
 		t.Fatalf("Web did not start inside the allocation: %+v", reply)
 	}
 	if repeat := e.MustRotari("web", "--detach", "--port", "0"); strings.Contains(repeat.Stderr, "coordinator starts inside") {

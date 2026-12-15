@@ -131,8 +131,11 @@ func addedJobID(t *testing.T, r result) string {
 	}
 	return m[1]
 }
+
+// startWeb starts rotari web with support.WebToken, which job control
+// requires and the HTTP helpers send.
 func (e *env) startWeb(a ...string) string {
-	cmd := e.command(append([]string{"web", "--port", "0"}, a...)...)
+	cmd := e.withVar("ROTARI_WEB_AUTH_TOKEN", support.WebToken).command(append([]string{"web", "--port", "0"}, a...)...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		e.t.Fatal(err)
@@ -162,7 +165,12 @@ func (e *env) startWeb(a ...string) string {
 	}
 }
 func (e *env) httpGet(u string) httpResult {
-	r, err := (&http.Client{Timeout: 10 * time.Second}).Get(u)
+	request, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	request.Header.Set("X-Rotari-Token", support.WebToken)
+	r, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -172,7 +180,13 @@ func (e *env) httpGet(u string) httpResult {
 }
 func (e *env) httpPostJSON(u string, v any) httpResult {
 	b, _ := json.Marshal(v)
-	r, err := http.Post(u, "application/json", bytes.NewReader(b))
+	request, err := http.NewRequest(http.MethodPost, u, bytes.NewReader(b))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-Rotari-Token", support.WebToken)
+	r, err := http.DefaultClient.Do(request)
 	if err != nil {
 		e.t.Fatal(err)
 	}

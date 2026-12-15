@@ -20,7 +20,10 @@ func followMasterDirLink(t *testing.T, address string, headers http.Header) stri
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.Header = headers.Clone()
+	if headers != nil {
+		request.Header = headers.Clone()
+	}
+	support.AuthorizeWebRequest(request)
 	response, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
 	if err != nil {
 		t.Fatal(err)

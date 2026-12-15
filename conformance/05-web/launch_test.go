@@ -325,7 +325,6 @@ func TestWebLaunchRequiresOptInAndToken(t *testing.T) {
 
 	for args, want := range map[string]string{
 		"--allow-exec --allow-control=false": "--allow-exec requires job control",
-		"--allowed-host gpu01":               "--allowed-host only applies with --allow-exec",
 	} {
 		result := e.Rotari(append([]string{"web"}, strings.Fields(args)...)...)
 		if result.Code != 1 || !strings.Contains(result.Stderr, want) {

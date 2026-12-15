@@ -80,6 +80,17 @@ const extract = `(() => {
   };
 })()`;
 
+// signIn sends the live server's token, which job control requires, with
+// every request of the page.
+const token = process.env.ROTARI_WEB_AUTH_TOKEN || "";
+async function signIn(page) {
+  if (!token) return;
+  await page.send("Network.enable");
+  await page.send("Network.setExtraHTTPHeaders", {
+    headers: { "X-Rotari-Token": token },
+  });
+}
+
 const chromeSession = await launchChrome(chrome);
 const result = {};
 let failed = false;
@@ -93,7 +104,12 @@ try {
         result[name + " (" + mode + ")"] = await withPage(
           chromeSession.cdp,
           url,
-          { width: 1400, height: 900, settleMs: mode === "live" ? 3000 : 1500 },
+          {
+            width: 1400,
+            height: 900,
+            settleMs: mode === "live" ? 3000 : 1500,
+            beforeNavigate: mode === "live" ? signIn : undefined,
+          },
           (page) => page.evaluate(extract),
         );
       } catch (error) {

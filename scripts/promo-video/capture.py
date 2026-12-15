@@ -48,7 +48,10 @@ ENV = {
     "ROTARI_RUN_LOCAL_CONCURRENCY": "12",
     # Narrow squeue columns so its output fits half a vertical frame.
     "SQUEUE_FORMAT": "%.5i %.4P %.10j %.5u %.2t %.5M %R",
+    # Job control requires a token; the browser sends it with every request.
+    "ROTARI_WEB_AUTH_TOKEN": "promo-capture-token-0123456789",
 }
+AUTH = {"X-Rotari-Token": ENV["ROTARI_WEB_AUTH_TOKEN"]}
 S = Session(ENV, HOME, OUT)
 
 
@@ -130,7 +133,12 @@ def main():
     try:
         with sync_playwright() as p:
             b = p.chromium.launch(args=["--no-sandbox"])
-            wide = b.new_page(viewport=VIEW, device_scale_factor=2, color_scheme="dark")
+            wide = b.new_page(
+                extra_http_headers=AUTH,
+                viewport=VIEW,
+                device_scale_factor=2,
+                color_scheme="dark",
+            )
             phone = wide
 
             # Act 1b: submit the four projects with rotari, then watch them on one page.

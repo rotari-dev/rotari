@@ -258,7 +258,7 @@ func TestPagePolicyBlocksPlantedScript(t *testing.T) {
 		{Name: "recent jobs", URL: live + "/jobs/", Plant: true},
 		{Name: "Table viewer", URL: e.StartTableView(table), Plant: true},
 	}
-	renderHostilePagesInBrowser(t, node, chrome, helper, pages, "")
+	renderHostilePagesInBrowser(t, node, chrome, helper, pages, support.WebTokenFor(live))
 }
 
 func renderHostilePagesInBrowser(t *testing.T, node, chrome, helper string, pages []hostilePage, token string) {

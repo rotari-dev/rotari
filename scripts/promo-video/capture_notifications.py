@@ -47,7 +47,10 @@ ENV = {
     "ROTARI_MASTERDIR": f"{HOME}/.rotari-master",
     "TTS_SAMPLES": f"{HOME}/.cache/tts-samples",
     "MPLCONFIGDIR": f"{HOME}/.cache/matplotlib",
+    # Job control requires a token; the browser sends it with every request.
+    "ROTARI_WEB_AUTH_TOKEN": "promo-capture-token-0123456789",
 }
+AUTH = {"X-Rotari-Token": ENV["ROTARI_WEB_AUTH_TOKEN"]}
 S = Session(ENV, HOME, OUT)
 
 # The fields of the user's own Slack notifications; the URL points at the
@@ -243,6 +246,7 @@ def main():
                 ],
                 env={**os.environ, "LANG": "en_US.UTF-8", "LANGUAGE": "en_US"},
                 color_scheme="dark",
+                extra_http_headers=AUTH,
             )
             ctx.grant_permissions(["notifications"], origin=BASE)
             page = ctx.pages[0] if ctx.pages else ctx.new_page()

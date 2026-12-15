@@ -28,14 +28,40 @@ next to it. A failed start is recorded in `<basedir>/server.log`.
 
 ## Web UI authentication and transport
 
-Without `ROTARI_WEB_AUTH_TOKEN` or `--auth-token`, bind the Web UI to
-`127.0.0.1`. With a token, browser login and session cookies work over plain
+With job control, which is on by default, `rotari web` always requires a
+token, even on `127.0.0.1`: other users of a shared host can reach loopback
+ports, and a job-control request can change what runs, including the command
+rotari runs when a run ends. Without `ROTARI_WEB_AUTH_TOKEN` or
+`--auth-token`, it generates one and prints, once, on stderr, a URL that signs
+in with it (`/_auth/login?token=TOKEN`); opening it starts a session and
+redirects to a URL without the token, with no `Referer`. A token you set is
+never printed. Only `--allow-control=false` serves without a token; bind such
+a read-only server to `127.0.0.1`.
+
+Browser login and session cookies work over plain
 HTTP only on a direct loopback connection: a browser on the same host opening
 `http://localhost` or `http://127.0.0.1`, with no proxy headers. Everywhere
 else, use HTTPS through a trusted reverse proxy; browser login is refused over
 other plain HTTP. API token credentials are also unencrypted over HTTP, so use them only on a
 trusted network or over HTTPS. Prefer the environment variable so the token
 does not appear in the process list.
+
+### Requests from other sites
+
+A browser sends a page's requests to any address, loopback included, and a
+form or simple request from another site needs no CORS preflight. So every
+request that is not `GET` or `HEAD` must, whatever the flags:
+
+- name a `Host` of `localhost`, `127.0.0.1`, `[::1]`, a specific `--host`, or
+  an `--allowed-host` name, against DNS rebinding (else `421`);
+- carry an `Origin` equal to its own scheme and host, or, without `Origin`,
+  authenticate with `X-Rotari-Token` or a bearer token, which a browser never
+  adds by itself (else `403`);
+- for `/api/` and `/_server/`, be `Content-Type: application/json`, which a
+  page on another site cannot send without a preflight the server never grants
+  (else `415`).
+
+These checks come before the token and before any handler reads the body.
 
 Environment variable values are never exposed over HTTP. Project and run
 pages do show raw global/workspace/basedir/project config sources and saved
@@ -162,12 +188,10 @@ artifact roots limit what can be selected, not what a command does: a command
 has all your file permissions, and a path can change between the check and
 the command opening it.
 
-With launching enabled, `rotari web` always requires a token, even on
-`127.0.0.1`, since other users of a shared host can reach loopback ports. It
-accepts only `localhost`, `127.0.0.1`, `[::1]`, a specific `--host`, and
-`--allowed-host` names as the `Host` header, against DNS rebinding. It rejects
-a POST from another origin, or one without `Origin` unless it authenticates
-with `X-Rotari-Token` or a bearer token, which a browser never adds by itself.
+Launching needs job control, so it always has a token. With launching enabled,
+`rotari web` applies the `Host` check to every request, `GET` included, and
+the `Origin` check to WebSocket handshakes as well as to every request that is
+not `GET` or `HEAD` (see [Requests from other sites](#requests-from-other-sites)).
 Launched commands get neither the Web token nor stdin.
 
 A launched service is served from the Web UI's own origin under `/_launch/ID/`,
@@ -205,7 +229,7 @@ writable by group or others, unless sticky like `/tmp`.
 
 The terminal is off by default. `rotari web --allow-terminal` gives anyone who can sign in a shell
 as you, with all your file permissions, so a leaked token is worth more with it on. Like launching,
-it always requires a token and checks `Host` and `Origin`. Its connection also requires HTTPS or
+it requires job control, so always a token, and checks `Host` and `Origin`. Its connection also requires HTTPS or
 a direct loopback connection, even with an API token, which the rest of the API accepts over plain
 HTTP. The shell's environment leaves out the Web token.
 
@@ -288,7 +312,7 @@ is running; stop one you no longer use with `rotari web --shutdown`. The token i
 environment, not its command line, and its record under the master directory holds only a digest of it.
 
 Anyone who may control jobs can also stop the server: **Stop server** in Settings sends `POST /_server/shutdown`,
-which needs job control, and the token when the server has one. It also needs a JSON content type, which a page on
+which needs job control, and so the token. It also needs a JSON content type, which a page on
 another site cannot send without a preflight the server never grants.
 
 ## Limits

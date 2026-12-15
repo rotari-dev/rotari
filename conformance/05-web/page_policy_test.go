@@ -38,7 +38,12 @@ func TestLivePagesSendContentSecurityPolicy(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			nonces := map[string]bool{}
 			for range 2 {
-				response, err := http.Get(address)
+				request, err := http.NewRequest(http.MethodGet, address, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				support.AuthorizeWebRequest(request)
+				response, err := http.DefaultClient.Do(request)
 				if err != nil {
 					t.Fatal(err)
 				}

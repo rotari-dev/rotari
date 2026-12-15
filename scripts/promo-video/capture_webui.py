@@ -45,7 +45,10 @@ ENV = {
     "LC_ALL": "C",
     "TZ": "UTC",
     "ROTARI_MASTERDIR": f"{HOME}/.rotari-master",
+    # Job control requires a token; the browser sends it with every request.
+    "ROTARI_WEB_AUTH_TOKEN": "promo-capture-token-0123456789",
 }
+AUTH = {"X-Rotari-Token": ENV["ROTARI_WEB_AUTH_TOKEN"]}
 S = Session(ENV, HOME, OUT)
 
 
@@ -112,7 +115,12 @@ def main():
     try:
         with sync_playwright() as p:
             b = p.chromium.launch(args=["--no-sandbox"])
-            page = b.new_page(viewport=VIEW, device_scale_factor=2, color_scheme="dark")
+            page = b.new_page(
+                extra_http_headers=AUTH,
+                viewport=VIEW,
+                device_scale_factor=2,
+                color_scheme="dark",
+            )
 
             page.goto(f"{BASE}/")
             page.wait_for_timeout(1500)

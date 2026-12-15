@@ -33,7 +33,6 @@ func TestWebLaunchFlagsRejectConflicts(t *testing.T) {
 		{[]string{"--allow-exec", "--allow-control=false"}, "--allow-exec requires job control"},
 		{[]string{"--allow-terminal", "--allow-control=false"}, "--allow-terminal requires job control"},
 		{[]string{"--allow-terminal", "--static-dir", t.TempDir()}, "--allow-terminal cannot be combined with --static-dir"},
-		{[]string{"--allowed-host", "gpu01"}, "--allowed-host only applies with --allow-exec"},
 		{[]string{"--allow-exec", "--allowed-host", "gpu01:8765"}, "without a port"},
 		{[]string{"--allow-exec", "--allowed-host", "a/b"}, "host name or IP address"},
 		{[]string{"--allow-exec", "--static-dir", t.TempDir()}, "--allow-exec cannot be combined with --static-dir"},
@@ -49,6 +48,11 @@ func TestWebLaunchFlagsRejectConflicts(t *testing.T) {
 	}
 	if flags, code := parseWebFlags([]string{"--allow-terminal", "--allowed-host", "gpu01"}); code != 0 || !flags.allowTerminal || flags.allowExec || len(flags.allowedHosts) != 1 {
 		t.Fatalf("parseWebFlags with --allow-terminal = %+v, %d", flags, code)
+	}
+	// The control guard checks Host on state-changing requests whatever the
+	// flags, so --allowed-host applies without launching or the terminal.
+	if flags, code := parseWebFlags([]string{"--allowed-host", "gpu01"}); code != 0 || len(flags.allowedHosts) != 1 {
+		t.Fatalf("parseWebFlags with only --allowed-host = %+v, %d", flags, code)
 	}
 	flags, code := parseWebFlags([]string{"--allow-exec", "--allowed-host", "gpu01.example", "--allowed-host", "[fe80::1]"})
 	if code != 0 || !flags.allowExec || len(flags.allowedHosts) != 2 {
