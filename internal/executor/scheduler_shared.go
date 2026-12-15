@@ -503,7 +503,7 @@ func schedulerArrayWrapperScript(jobs []model.JobSpec, taskVariable string) stri
 		commandLine = wrapEnvironment(jobEnvironment(job), job.EnvMode, logForwardCommandLine("rotari", job.OpenMode, job.Output, job.Error, job.Command))
 	}
 	script := "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "case \"$" + taskVariable + "\" in\n" + strings.Join(caseLines, "\n") + "\n    *) exit 1 ;;\nesac\n" + redirect + "status_path=\"$job_dir/status.json\"\n" +
-		statusWrapperBody(commandLine, seconds)
+		statusWrapperBody(commandLine, seconds, schedulerDetectionShell())
 	return script
 }
 

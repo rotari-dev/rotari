@@ -440,7 +440,8 @@
   `TestMCPSmokeRunTriesJobsThenStartsTheRealRun`.
 - **RUN-31** A run or retry preview (`--dry-run`, text or `--json`, and MCP
   `rotari_preview_run`) estimates each executed job from successful, finished
-  attempts in the selected basedir's projects. It uses the first non-empty
+  attempts in the selected basedir's projects that started within the last
+  90 days, skipping one that cannot be measured (CLI-45). It uses the first non-empty
   match tier: identical fingerprint; the same script with at least one
   shared environment or matrix value and no differing shared values; then
   the same script. Each attempt is one sample. The estimate reports median,

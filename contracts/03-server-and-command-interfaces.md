@@ -302,7 +302,8 @@ does not promise to detect a lost remote client.
   not process utilization. An attempt without a recorded count contributes to
   wall time but not the corresponding resource-hours, and increments
   `CPU UNKNOWN` or `GPU UNKNOWN` once per distinct project/run/job in the
-  group. `--json` returns the same groups and totals; each group and total
+  group. CLI-45 says how an attempt without a recorded end, or one that
+  cannot be measured, counts. `--json` returns the same groups and totals; each group and total
   split CPU and GPU hours into succeeded, failed, and other outcomes
   (`succeeded_cpu_hours`, `failed_cpu_hours`, `other_cpu_hours`, and the
   corresponding GPU fields), and give `cpu_unknown_wall_seconds` and
@@ -318,8 +319,10 @@ does not promise to detect a lost remote client.
   [`conformance/03-interfaces/usage_test.go`](../conformance/03-interfaces/usage_test.go).
 - **CLI-42** `run-id` and `job-id` are built-in `--by` keys; `job-id` groups
   matching IDs across runs and projects, while `--by run-id --by job-id`
-  keeps each run's job distinct. Built-ins take precedence over same-named
-  tags and warn when counted jobs have a shadowed tag; an unknown tag key
+  keeps each run's job distinct. Built-ins (`project`, `script`, `stage`,
+  `job-name`, `run-id`, `job-id`) take precedence over same-named tags: each
+  shadowed tag on a counted job warns, and `tag_keys` does not list it, so
+  the Web does not offer it as a grouping; an unknown tag key
   warns instead of presenting every value as `(none)`, and the warning names
   the built-in keys. `--run-id ID` requires
   a project, refuses an empty or unknown run ID, and filters to that run; without an
@@ -344,12 +347,42 @@ does not promise to detect a lost remote client.
   `cpu_hours`, and `gpu_hours`, measured by the same function as `usage`, and
   each job's totals for attempts in that run. Carried results add no usage.
   Implemented by [`showJSONAttempts`](../cmd/rotari/show_json_job.go) with
-  [`usage.MeasureAttempt`](../internal/usage/measure.go).
+  [`jobstatus.RunUsage`](../internal/jobstatus/measure.go).
   Covered by
   [`TestShowJSONIncludesSharedUsageMeasurements`](../conformance/03-interfaces/usage_test.go).
+- **CLI-45** One attempt is measured by one function,
+  [`jobstatus.RunUsage`](../internal/jobstatus/measure.go), for `usage`,
+  `/api/usage`, duration estimates (`run --dry-run`, previews, and
+  `/api/queue-estimates`), `show --json`, and the run page, and one attempt
+  that cannot be measured fails none of them. An attempt starts at its
+  wrapper's `started_at`. One the shared status chain finished without a
+  finish time, such as an attempt the scheduler recorded as out of memory
+  while its wrapper's `status.json` still says running, or one finalized as
+  `OutcomeUnknown`, is measured up to its run's end: the summary's
+  `finished_at`, or for a run `unlock` released without a summary, the
+  recovery time. So is a still-running attempt of a run that has ended,
+  whose outcome is then `unknown`, not running. Such an attempt is marked
+  `end_estimated` and counted in `estimated_ends`. A running attempt whose
+  start is after the reader's clock has run for no time. An attempt whose
+  records cannot be read or parsed, whose finish is before its start, or
+  that finished without a finish time while its run has not ended, is
+  counted as an attempt (and as failed when it failed) but `unmeasured`,
+  with no wall time or resource-hours: `usage` names it, with the reason, in
+  a warning and in `unmeasured_attempts`, counts it in each group's
+  `unmeasured`, and lists it with `--attempts`; `show --json` gives the
+  attempt's `usage_error` and the job's `usage.unmeasured_attempts`; the run
+  page shows the reason in the job row and the count in the run summary.
+  Duration estimates use only measured successful attempts.
+  Covered by
+  [`TestOneUnmeasurableAttemptDoesNotFailUsage`](../conformance/03-interfaces/usage_test.go)
+  and the unit tests in
+  [`measure_test.go`](../internal/jobstatus/measure_test.go).
 - **CLI-39** `rotari usage --by script --estimate` adds each script's median,
-  range, successful-attempt sample count, and `script` match level from all
-  successful history in the selected projects. `--since` continues to limit
+  range, successful-attempt sample count, and `script` match level from the
+  successful attempts in the selected projects that started within the last
+  90 days, the history every duration estimate reads (a run that finished
+  earlier is not opened, and a finished run's samples are kept in the
+  process while its summary is unchanged). `--since` continues to limit
   the usage totals, not the estimate; `--estimate` with any other grouping is
   refused. JSON carries the same estimate per group. Implemented by
   [`internal/usage.EstimateScripts`](../internal/usage/estimate.go) and

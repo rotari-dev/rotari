@@ -2153,6 +2153,12 @@ function renderRun(q, runID) {
                 usage.gpu_unknown_attempts +
                 " GPU"
               : "") +
+            (usage.unmeasured_attempts
+              ? ' · <span class="error" title="Their records cannot be measured; the job rows give each reason. Their time is in no total.">' +
+                usage.unmeasured_attempts +
+                (usage.unmeasured_attempts === 1 ? " attempt" : " attempts") +
+                " unmeasured</span>"
+              : "") +
             (usageLink && typeof rewriteStaticLinks !== "function"
               ? ' · <a class="link" href="' +
                 esc(usageLink) +
@@ -2604,7 +2610,9 @@ function runUsageHoursCell(j, key) {
   const formatted =
     value == null
       ? "unknown"
-      : Number(value).toFixed(1) + (attempt.running ? "*" : "");
+      : Number(value).toFixed(1) +
+        (attempt.running ? "*" : "") +
+        (attempt.end_estimated ? "~" : "");
   const total = j.usage || {};
   const totalLine =
     !carried && total.attempts > 1
@@ -2612,6 +2620,9 @@ function runUsageHoursCell(j, key) {
         total.attempts +
         " attempts: " +
         (total[key] == null ? "unknown" : Number(total[key]).toFixed(1)) +
+        (total.unmeasured_attempts
+          ? " (" + total.unmeasured_attempts + " unmeasured)"
+          : "") +
         "</div>"
       : "";
   const carriedLine =
@@ -2621,7 +2632,11 @@ function runUsageHoursCell(j, key) {
   return {
     sort: value == null ? "-" : String(value),
     html:
-      '<span title="Allocated hours: wall time × recorded count">' +
+      '<span title="Allocated hours: wall time × recorded count' +
+      (attempt.end_estimated
+        ? "; ~ measured up to the run's end, since the attempt recorded no end"
+        : "") +
+      '">' +
       formatted +
       "</span>" +
       totalLine +

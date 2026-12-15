@@ -243,9 +243,9 @@ func startLocalJob(runDir string, job model.JobSpec, store state.Store, logf fun
 		if err != nil {
 			return failed(fmt.Errorf("locate rotari log helper: %w", err))
 		}
-		wrapper = StatusWrapperScriptWithLogForwarder(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.Timeout, job.OpenMode, job.Output, job.Error, helper, job.EnvMode)
+		wrapper = LocalStatusWrapperScriptWithLogForwarder(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.Timeout, job.OpenMode, job.Output, job.Error, helper, job.EnvMode)
 	} else {
-		wrapper = StatusWrapperScript(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.Timeout, job.EnvMode)
+		wrapper = LocalStatusWrapperScript(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.Timeout, job.EnvMode)
 	}
 	wrapperPath := filepath.Join(jobDir, "local-wrapper.sh")
 	if err := os.WriteFile(wrapperPath, []byte(wrapper), store.ScriptMode); err != nil {

@@ -297,12 +297,33 @@ The report's JSON also gives `cpu_unknown_wall_seconds` and
 hours. A recorded GPU count of zero contributes zero GPU hours; a dash means
 no included attempt had a known count.
 
+An attempt that finished without recording when, such as one Slurm killed out
+of memory before its wrapper could write the end, is measured up to the end
+of its run (the run's finish time, or when `unlock` released it). So is an
+attempt still marked running in a run that has ended, whose outcome is then
+`unknown`. The table notes how many attempts were measured this way, and
+`--attempts` marks each `(to run end)`; JSON gives `end_estimated` per
+attempt and `estimated_ends` per group. A running attempt whose start is
+after this host's clock, as when its node's clock is ahead, counts no time
+yet.
+
+An attempt whose records cannot be measured, for example an unreadable
+`status.json`, an invalid start time, or a finished attempt without a finish
+time in a run that is still going, does not fail the report. It still counts
+as an attempt, and as failed when it failed, but adds no wall time or
+resource-hours: `ATTEMPTS` shows it as `3 (1 unmeasured)`, and a warning
+names each such attempt and why. JSON counts them in each group's
+`unmeasured` and lists them, with the reason in `unmeasured`, in
+`unmeasured_attempts`.
+
 Group by a tag key or by the built-in `project`, `script`, `stage`, `job-name`,
 `run-id`, or `job-id` field. Repeat `--by` to form compound groups; `(none)`
 identifies a missing tag or field. `job-id` groups matching IDs across runs
 and projects; combine it with `run-id` to keep jobs from different runs
-separate. Built-in keys take precedence over a same-named tag and produce a
-warning when that tag is present. A tag key absent from the counted jobs also
+separate. Built-in keys take precedence over a same-named tag: a tag named
+`project`, `script`, `stage`, `job-name`, `run-id`, or `job-id` produces a
+warning when a counted job has it, and is not listed in the JSON `tag_keys`,
+which the Web UI offers as groupings. A tag key absent from the counted jobs also
 produces a warning that names the built-in keys, so a mistyped `--by run` for
 `--by run-id` shows up. By default, `usage` searches projects in the registered
 state directories. A project argument or `--project-name` narrows it to that
@@ -331,15 +352,20 @@ group's attempts after the table: run, job, start, wall time, CPU count and
 core-hours, GPU count and hours, and outcome.
 
 `show --json` includes each started attempt's wall seconds and CPU/GPU
-resource-hours and each job's totals for attempts in that run.
+resource-hours and each job's totals for attempts in that run, measured the
+same way: an attempt measured up to its run's end has `end_estimated`, and one
+that cannot be measured has `usage_error` instead and is counted in the job's
+`usage.unmeasured_attempts`.
 
 The Web UI's [Usage page](WEB.md#what-you-can-do) shows the same report as
 bars and a table, from the same JSON.
 
 `--estimate` is valid only with `--by script`. It adds the median, range,
 successful-attempt sample count, and match level for each script. Estimates
-use all successful history in the selected projects; `--since` limits the
-usage totals only.
+use the successful attempts of the last 90 days in the selected projects,
+like every duration estimate (`run --dry-run` and the Web UI's queue), and
+skip an attempt that cannot be measured; `--since` limits the usage totals
+only.
 
 The project list shows each project's last run and its result, such as
 `failed 7/15` when 7 of its 15 jobs failed. Its suggested commands name the

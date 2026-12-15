@@ -22,16 +22,6 @@ import (
 const DefaultSince = 30 * 24 * time.Hour
 const DefaultSinceText = "30d"
 
-// Outcomes of an attempt in an attempt list. Only failed attempts count as
-// failed: cancelled, running, and unknown outcomes do not.
-const (
-	OutcomeSuccess   = "success"
-	OutcomeFailed    = "failed"
-	OutcomeCancelled = "cancelled"
-	OutcomeRunning   = "running"
-	OutcomeUnknown   = "unknown"
-)
-
 // Window is the period whose started attempts usage counts: those started at
 // or after Now minus Since. Text is Since as given, such as 30d.
 type Window struct {
@@ -85,12 +75,21 @@ type Group struct {
 	GPUUnknownJobs        int               `json:"gpu_unknown_jobs"`
 	GPUUnknownWallSeconds float64           `json:"gpu_unknown_wall_seconds"`
 	Running               bool              `json:"running"`
-	Estimate              *DurationEstimate `json:"estimate,omitempty"`
-	AttemptList           []Attempt         `json:"attempt_list,omitempty"`
+	// Unmeasured counts the attempts in Attempts whose records cannot be
+	// measured; their time is in no total.
+	Unmeasured int `json:"unmeasured"`
+	// EstimatedEnds counts the measured attempts without an end of their
+	// own, measured up to the end of their run.
+	EstimatedEnds int               `json:"estimated_ends"`
+	Estimate      *DurationEstimate `json:"estimate,omitempty"`
+	AttemptList   []Attempt         `json:"attempt_list,omitempty"`
 }
 
 // Attempt is one started attempt a group counts. A running attempt has no
 // FinishedAt and its wall time is measured up to the report's ComputedAt.
+// One without an end of its own is measured up to its run's end, which
+// FinishedAt then gives, with EndEstimated. Unmeasured is why an attempt
+// whose records cannot be measured has no wall time or resource-hours.
 type Attempt struct {
 	BaseDir     string   `json:"basedir"`
 	Project     string   `json:"project"`
@@ -109,6 +108,9 @@ type Attempt struct {
 	GPUsSource  string   `json:"gpus_source,omitempty"`
 	GPUHours    *float64 `json:"gpu_hours"`
 	Outcome     string   `json:"outcome"`
+	// EndEstimated and Unmeasured are as jobstatus.AttemptUsage gives them.
+	EndEstimated bool   `json:"end_estimated,omitempty"`
+	Unmeasured   string `json:"unmeasured,omitempty"`
 }
 
 // Report is a usage report. TagKeys are the tag keys of the jobs whose
@@ -123,6 +125,9 @@ type Report struct {
 	Estimate   bool     `json:"estimate,omitempty"`
 	Groups     []Group  `json:"groups"`
 	Total      Group    `json:"total"`
+	// UnmeasuredAttempts lists the counted attempts whose records cannot be
+	// measured, each with the reason.
+	UnmeasuredAttempts []Attempt `json:"unmeasured_attempts,omitempty"`
 }
 
 // ProjectNotFoundError is a project filter that names no project in the
@@ -158,6 +163,10 @@ type scannedAttempt struct {
 	elapsed time.Duration
 }
 
+func (attempt scannedAttempt) measured() bool {
+	return attempt.Unmeasured == ""
+}
+
 type aggregate struct {
 	values            map[string]string
 	projects          map[[2]string]bool
@@ -176,6 +185,8 @@ type aggregate struct {
 	hasGPUCount       bool
 	unknownGPUWall    time.Duration
 	running           bool
+	unmeasured        int
+	estimatedEnds     int
 	list              []scannedAttempt
 }
 
@@ -186,20 +197,6 @@ type jobIdentity struct {
 type jobAggregate struct {
 	hasUnknownCPU bool
 	hasUnknownGPU bool
-}
-
-type attemptRecord struct {
-	startedText  string
-	finishedText string
-	started      time.Time
-	elapsed      time.Duration
-	cpus         *int
-	cpusSource   string
-	cpuHours     *float64
-	gpus         *int
-	gpusSource   string
-	gpuHours     *float64
-	outcome      string
 }
 
 type runRef struct {
@@ -337,10 +334,11 @@ func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, erro
 			return err
 		}
 		jobNames := make(map[string]string)
+		measure := jobstatus.NewRunUsage(store, run.dir, window.Now)
 		return eachAttempt(run, model.QueueToJobs(queue.Commands), func(job model.JobSpec, attemptID, attemptDir string) error {
-			record, include, err := readAttempt(store, attemptDir, job, window.Now, cutoff, window.WholeRun)
-			if err != nil || !include {
-				return err
+			measured, include := readAttempt(measure, attemptDir, job, cutoff, window.WholeRun)
+			if !include {
+				return nil
 			}
 			name, ok := jobNames[job.ID]
 			if !ok {
@@ -350,17 +348,10 @@ func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, erro
 				}
 				jobNames[job.ID] = name
 			}
-			attempt := Attempt{
-				BaseDir: run.baseDir, Project: run.project, RunID: run.id, RunName: head.RunName,
-				JobID: job.ID, JobName: name, AttemptID: attemptID,
-				StartedAt: record.startedText, FinishedAt: record.finishedText,
-				WallSeconds: record.elapsed.Seconds(), CPUs: model.CloneCPUs(record.cpus), CPUsSource: record.cpusSource,
-				GPUs: model.CloneGPUs(record.gpus), GPUsSource: record.gpusSource,
-				Outcome: record.outcome,
-			}
-			attempt.CPUHours = record.cpuHours
-			attempt.GPUHours = record.gpuHours
-			scan.attempts = append(scan.attempts, scannedAttempt{Attempt: attempt, job: job, started: record.started, elapsed: record.elapsed})
+			measured.Attempt.BaseDir, measured.Project, measured.RunID, measured.RunName = run.baseDir, run.project, run.id, head.RunName
+			measured.JobID, measured.JobName, measured.AttemptID = job.ID, name, attemptID
+			measured.job = job
+			scan.attempts = append(scan.attempts, measured)
 			return nil
 		})
 	})
@@ -391,15 +382,22 @@ func (scan *Scan) Report(options Options, history *History) (Report, error) {
 	total := newAggregate(nil)
 	tagKeys := make(map[string]bool)
 	warningSet := make(map[string]bool)
+	var unmeasured []Attempt
 	for _, attempt := range scan.attempts {
 		if options.SuccessOnly && attempt.Outcome != OutcomeSuccess {
 			continue
 		}
 		for key := range attempt.job.Tags {
-			tagKeys[key] = true
-			if key == "run-id" || key == "job-id" {
+			// A built-in key takes precedence, so a same-named tag cannot be
+			// grouped by.
+			if isBuiltInBy(key) {
 				warningSet[fmt.Sprintf("tag key %q is shadowed by the built-in --by key", key)] = true
+			} else {
+				tagKeys[key] = true
 			}
+		}
+		if !attempt.measured() {
+			unmeasured = append(unmeasured, attempt.Attempt)
 		}
 		values := make(map[string]string, len(options.By))
 		for _, key := range options.By {
@@ -451,6 +449,10 @@ func (scan *Scan) Report(options Options, history *History) (Report, error) {
 		report.Warnings = append(report.Warnings, warning)
 	}
 	sort.Strings(report.Warnings)
+	if len(unmeasured) > 0 {
+		report.UnmeasuredAttempts = unmeasured
+		report.Warnings = append(report.Warnings, unmeasuredWarning(unmeasured))
+	}
 	for key := range tagKeys {
 		report.TagKeys = append(report.TagKeys, key)
 	}
@@ -465,6 +467,29 @@ func (scan *Scan) Report(options Options, history *History) (Report, error) {
 	}
 	report.Total = total.result()
 	return report, nil
+}
+
+// maxUnmeasuredInWarning bounds how many unmeasured attempts the warning
+// names; unmeasured_attempts lists them all.
+const maxUnmeasuredInWarning = 3
+
+// unmeasuredWarning names the unmeasured attempts and why, the first few in
+// full.
+func unmeasuredWarning(attempts []Attempt) string {
+	noun := "attempt"
+	if len(attempts) != 1 {
+		noun = "attempts"
+	}
+	reasons := make([]string, 0, maxUnmeasuredInWarning)
+	for index, attempt := range attempts {
+		if index == maxUnmeasuredInWarning {
+			reasons = append(reasons, fmt.Sprintf("and %d more", len(attempts)-index))
+			break
+		}
+		reasons = append(reasons, fmt.Sprintf("attempt %s of job %s in run %s of project %s: %s", attempt.AttemptID, attempt.JobID, attempt.RunID, attempt.Project, attempt.Unmeasured))
+	}
+	return fmt.Sprintf("%d started %s could not be measured and %s counted without wall time or resource-hours: %s",
+		len(attempts), noun, map[bool]string{true: "is", false: "are"}[len(attempts) == 1], strings.Join(reasons, "; "))
 }
 
 func encodeGroupKey(by []string, values map[string]string) (string, error) {
@@ -545,48 +570,36 @@ func eachAttempt(run runRef, jobs []model.JobSpec, visit func(job model.JobSpec,
 	return nil
 }
 
-// readAttempt reads an attempt that started at or after cutoff; an attempt
-// that has not started or started earlier is not included.
-func readAttempt(store state.Store, attemptDir string, job model.JobSpec, now, cutoff time.Time, wholeRun bool) (attemptRecord, bool, error) {
-	startText, _, err := state.LoadAttemptTimestamp(attemptDir, "started_at")
-	if err != nil {
-		return attemptRecord{}, false, err
+// readAttempt measures an attempt that started at or after cutoff; an
+// attempt that has not started or started earlier is not included. An
+// attempt whose records cannot be measured is included, with the reason,
+// unless a start it records is before cutoff.
+func readAttempt(measure *jobstatus.RunUsage, attemptDir string, job model.JobSpec, cutoff time.Time, wholeRun bool) (scannedAttempt, bool) {
+	usage := measure.Measure(attemptDir, job)
+	if !usage.Started {
+		return scannedAttempt{}, false
 	}
-	startText = strings.TrimSpace(startText)
-	if startText == "" {
-		return attemptRecord{}, false, nil
+	attempt := scannedAttempt{Attempt: Attempt{StartedAt: usage.StartedText, Outcome: usage.Outcome, Unmeasured: usage.Unmeasured}}
+	measurement := usage.Measurement
+	if measurement == nil {
+		if started, err := time.Parse(time.RFC3339Nano, usage.StartedText); err == nil {
+			attempt.started = started
+			if !wholeRun && started.Before(cutoff) {
+				return scannedAttempt{}, false
+			}
+		}
+		return attempt, true
 	}
-	started, err := time.Parse(time.RFC3339Nano, startText)
-	if err != nil {
-		return attemptRecord{}, false, fmt.Errorf("invalid start time %q: %w", startText, err)
+	if !wholeRun && measurement.StartedAt.Before(cutoff) {
+		return scannedAttempt{}, false
 	}
-	if !wholeRun && started.Before(cutoff) {
-		return attemptRecord{}, false, nil
-	}
-	attempt := jobstatus.ReadAttempt(store, attemptDir)
-	finishedText, _, err := state.LoadAttemptTimestamp(attemptDir, "finished_at")
-	if err != nil {
-		return attemptRecord{}, false, err
-	}
-	input := AttemptInput{
-		StartedAt: startText, FinishedAt: finishedText, Finished: attempt.Finished(),
-		CPUs: attempt.Wrapper.CPUs, CPUsSource: attempt.Wrapper.CPUsSource,
-		GPUs: attempt.Wrapper.GPUs, GPUsSource: attempt.Wrapper.GPUsSource,
-	}
-	if result, ok := attempt.Result(job); ok {
-		input.Result = &result
-	}
-	measurement, err := MeasureAttempt(input, now)
-	if err != nil {
-		return attemptRecord{}, false, err
-	}
-	return attemptRecord{
-		startedText: startText, finishedText: measurement.FinishedAt,
-		started: measurement.StartedAt, elapsed: time.Duration(measurement.WallSeconds * float64(time.Second)),
-		cpus: measurement.CPUs, cpusSource: measurement.CPUsSource, cpuHours: measurement.CPUHours,
-		gpus: measurement.GPUs, gpusSource: measurement.GPUsSource, gpuHours: measurement.GPUHours,
-		outcome: measurement.Outcome,
-	}, true, nil
+	attempt.started = measurement.StartedAt
+	attempt.elapsed = time.Duration(measurement.WallSeconds * float64(time.Second))
+	attempt.FinishedAt, attempt.EndEstimated = measurement.FinishedAt, measurement.EndEstimated
+	attempt.WallSeconds = measurement.WallSeconds
+	attempt.CPUs, attempt.CPUsSource, attempt.CPUHours = measurement.CPUs, measurement.CPUsSource, measurement.CPUHours
+	attempt.GPUs, attempt.GPUsSource, attempt.GPUHours = measurement.GPUs, measurement.GPUsSource, measurement.GPUHours
+	return attempt, true
 }
 
 func byValue(key string, attempt scannedAttempt) string {
@@ -643,6 +656,20 @@ func (group *aggregate) add(attempt scannedAttempt, list bool) {
 	group.projects[[2]string{attempt.BaseDir, attempt.Project}] = true
 	group.runs[[3]string{attempt.BaseDir, attempt.Project, attempt.RunID}] = true
 	group.attempts++
+	group.running = group.running || attempt.Outcome == OutcomeRunning
+	if attempt.Outcome == OutcomeFailed {
+		group.failed++
+	}
+	if list {
+		group.list = append(group.list, attempt)
+	}
+	if !attempt.measured() {
+		group.unmeasured++
+		return
+	}
+	if attempt.EndEstimated {
+		group.estimatedEnds++
+	}
 	group.wall += attempt.elapsed
 	switch attempt.Outcome {
 	case OutcomeSuccess:
@@ -651,10 +678,6 @@ func (group *aggregate) add(attempt scannedAttempt, list bool) {
 		group.wallOutcome[1] += attempt.elapsed
 	default:
 		group.wallOutcome[2] += attempt.elapsed
-	}
-	group.running = group.running || attempt.Outcome == OutcomeRunning
-	if attempt.Outcome == OutcomeFailed {
-		group.failed++
 	}
 	if attempt.GPUs == nil {
 		job.hasUnknownGPU = true
@@ -688,9 +711,6 @@ func (group *aggregate) add(attempt scannedAttempt, list bool) {
 			group.cpuOutcomeSeconds[2] += seconds
 		}
 	}
-	if list {
-		group.list = append(group.list, attempt)
-	}
 }
 
 func (group *aggregate) result() Group {
@@ -715,6 +735,7 @@ func (group *aggregate) result() Group {
 		SucceededGPUHours:     group.outcomeSeconds[0] / 3600, FailedGPUHours: group.outcomeSeconds[1] / 3600,
 		OtherGPUHours: group.outcomeSeconds[2] / 3600, GPUUnknownJobs: unknown,
 		GPUUnknownWallSeconds: group.unknownGPUWall.Seconds(), Running: group.running,
+		Unmeasured: group.unmeasured, EstimatedEnds: group.estimatedEnds,
 	}
 	if group.hasCPUCount {
 		hours := group.cpuSeconds / 3600

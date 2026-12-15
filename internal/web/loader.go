@@ -15,7 +15,6 @@ import (
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
-	"github.com/rotari-dev/rotari/internal/usage"
 )
 
 type QueueLoader struct {
@@ -118,7 +117,7 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 		}
 		state.Runs = append(state.Runs, Run{
 			RunSummary: summary, LineageSummary: buildLineageSummary(summary, jobs), Jobs: jobs,
-			Usage:     usageTotals(jobs),
+			Usage:     runUsageTotals(jobs),
 			Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus,
 			Interruption: interruption,
 			ClientLabel:  runview.ClientStatusLabel(clientStatus),
@@ -221,6 +220,7 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 	origins := model.QueueOriginsByJobID(commands)
 	taskJobs := model.QueueToJobs(commands.Commands)
 	usageNow := time.Now()
+	measure := jobstatus.NewRunUsage(store, runDir, usageNow)
 	selectedJobID := ""
 	if selectedAttemptID != "" {
 		if payload, err := state.DecodeAttemptID(selectedAttemptID); err == nil {
@@ -292,14 +292,11 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 		if job.Result != nil && job.FinishedAt == "" && attempt.HasWrapper {
 			job.FinishedAt = attempt.Wrapper.FinishedAt
 		}
-		job.Attempts = loadAttempts(store, runDir, jobSpec, usageNow)
-		job.Usage = usageTotals([]Job{job})
+		var usages []jobstatus.AttemptUsage
+		job.Attempts, usages = loadAttempts(store, runDir, jobSpec, measure)
+		job.Usage = jobstatus.SumUsage(usages)
 		if job.Carried && origin != nil {
-			carriedMeasure, carriedErr := carriedUsage(store, runDir, jobSpec, *origin, usageNow)
-			job.CarriedUsage = carriedMeasure
-			if carriedErr != nil {
-				job.UsageError = carriedErr.Error()
-			}
+			job.CarriedUsage, job.UsageError = carriedUsage(store, runDir, jobSpec, *origin, usageNow)
 		}
 		return job, nil
 	}
@@ -329,13 +326,15 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 }
 
 // loadAttempts lists a job's attempts newest first, each with its own
-// hosts and times (jobstatus.ListAttempts).
-func loadAttempts(store state.Store, runDir string, jobSpec model.JobSpec, now time.Time) []Attempt {
+// hosts and times (jobstatus.ListAttempts) and usage, which measure gives;
+// it also returns their usage for the job's totals.
+func loadAttempts(store state.Store, runDir string, jobSpec model.JobSpec, measure *jobstatus.RunUsage) ([]Attempt, []jobstatus.AttemptUsage) {
 	facts := jobstatus.ListAttempts(store, runDir, jobSpec)
 	if len(facts) == 0 {
-		return nil
+		return nil, nil
 	}
 	attempts := make([]Attempt, 0, len(facts))
+	usages := make([]jobstatus.AttemptUsage, 0, len(facts))
 	for index := len(facts) - 1; index >= 0; index-- {
 		fact := facts[index]
 		attempt := Attempt{
@@ -346,68 +345,41 @@ func loadAttempts(store state.Store, runDir string, jobSpec model.JobSpec, now t
 		if fact.LabelErr != nil {
 			attempt.LabelError = fact.LabelErr.Error()
 		}
-		if fact.StartedAt != "" {
-			input := usage.AttemptInput{
-				StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt,
-				Finished: fact.Outcome.Finished(), CPUs: fact.CPUs, CPUsSource: fact.CPUsSource,
-				GPUs: fact.GPUs, GPUsSource: fact.GPUsSource, Result: fact.Result,
-			}
-			measurement, err := usage.MeasureAttempt(input, now)
-			if err != nil {
-				attempt.UsageError = err.Error()
-			} else {
-				attempt.Usage = &measurement
-			}
+		if dir, err := state.SpecificAttemptJobDir(runDir, jobSpec.ID, fact.ID); err != nil {
+			attempt.UsageError = err.Error()
+			usages = append(usages, jobstatus.AttemptUsage{Started: true, Unmeasured: attempt.UsageError})
+		} else {
+			usage := measure.MeasureRead(dir, jobSpec, fact.Outcome)
+			attempt.Usage, attempt.UsageError = usage.Measurement, usage.Unmeasured
+			usages = append(usages, usage)
 		}
 		attempts = append(attempts, attempt)
 	}
-	return attempts
+	return attempts, usages
 }
 
-func carriedUsage(store state.Store, runDir string, job model.JobSpec, origin model.JobOrigin, now time.Time) (*usage.AttemptMeasurement, error) {
-	dir, err := jobstatus.ResultAttemptDir(filepath.Dir(runDir), origin)
-	if err != nil || dir == "" {
-		return nil, err
-	}
-	startedAt, _, err := state.LoadAttemptTimestamp(dir, "started_at")
+// carriedUsage measures the attempt a carried job's result came from, or
+// says why it cannot.
+func carriedUsage(store state.Store, runDir string, job model.JobSpec, origin model.JobOrigin, now time.Time) (*jobstatus.Measurement, string) {
+	usage, err := jobstatus.MeasureResultAttempt(store, filepath.Dir(runDir), origin, job, now)
 	if err != nil {
-		return nil, err
+		return nil, err.Error()
 	}
-	if startedAt == "" {
-		return nil, nil
-	}
-	finishedAt, _, err := state.LoadAttemptTimestamp(dir, "finished_at")
-	if err != nil {
-		return nil, err
-	}
-	attempt := jobstatus.ReadAttempt(store, dir)
-	result, ok := attempt.Result(job)
-	var resultPtr *model.JobResult
-	if ok {
-		resultPtr = &result
-	}
-	measurement, err := usage.MeasureAttempt(usage.AttemptInput{
-		StartedAt: startedAt, FinishedAt: finishedAt,
-		Finished: attempt.Finished(), Result: resultPtr,
-		CPUs: attempt.Wrapper.CPUs, CPUsSource: attempt.Wrapper.CPUsSource,
-		GPUs: attempt.Wrapper.GPUs, GPUsSource: attempt.Wrapper.GPUsSource,
-	}, now)
-	if err != nil {
-		return nil, err
-	}
-	return &measurement, nil
+	return usage.Measurement, usage.Unmeasured
 }
 
-func usageTotals(jobs []Job) UsageTotals {
-	var measurements []usage.AttemptMeasurement
+// runUsageTotals sums the usage of the run's own attempts of jobs, as
+// jobstatus.SumUsage does; carried results add none.
+func runUsageTotals(jobs []Job) UsageTotals {
+	var usages []jobstatus.AttemptUsage
 	for _, job := range jobs {
 		for _, attempt := range job.Attempts {
-			if attempt.Usage != nil {
-				measurements = append(measurements, *attempt.Usage)
+			if attempt.Usage != nil || attempt.UsageError != "" {
+				usages = append(usages, jobstatus.AttemptUsage{Started: true, Measurement: attempt.Usage, Unmeasured: attempt.UsageError})
 			}
 		}
 	}
-	return usage.SumMeasurements(measurements)
+	return jobstatus.SumUsage(usages)
 }
 
 // timelineInputs are the facts the job timeline reads from each job.

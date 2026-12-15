@@ -206,8 +206,22 @@ func TestUsageCountsResourceHoursByTagAndProject(t *testing.T) {
 	}
 	t.Cleanup(func() { e.Rotari("cancel", "-p", alpha, "--wait") })
 	e.MustRotari("retry", "-p", alpha, "--async", "--quiet")
+	// usage counts an attempt once its status.json records the start, which
+	// the wrapper writes after its process exists.
 	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
-		return support.JobProcesses(t, e.Root, "") == 1, "the retried attempt did not start"
+		statuses, err := filepath.Glob(filepath.Join(e.Base, "projects", alpha, "runs", "*", failed, "attempts", "*", "status.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range statuses {
+			var status struct {
+				Phase string `json:"phase"`
+			}
+			if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &status) == nil && status.Phase == "running" {
+				return true, ""
+			}
+		}
+		return false, "the retried attempt did not record its start"
 	})
 	retried := read("usage", "--by", "idea", "--by", "project", "--since", "30d", "--json")
 	if retried.Total.Jobs != 6 || retried.Total.Attempts != 6 || retried.Total.Failed != 1 || !retried.Total.Running {
@@ -365,5 +379,179 @@ func TestShowJSONIncludesSharedUsageMeasurements(t *testing.T) {
 	if math.Abs(*attempt.CPUHours-*attempt.WallSeconds*2/3600) > 1e-9 ||
 		math.Abs(*attempt.GPUHours-*attempt.WallSeconds/3600) > 1e-9 {
 		t.Errorf("show attempt = %+v; want CPU/GPU hours derived from wall seconds and recorded counts", attempt)
+	}
+}
+
+// TestOneUnmeasurableAttemptDoesNotFailUsage checks that an attempt the
+// scheduler finished without a finish time, as when Slurm kills a job out of
+// memory before its wrapper records the end, is measured up to the end of
+// its run and marked estimated; that an attempt whose record cannot be
+// measured is counted as unmeasured with its reason; and that neither fails
+// `usage`, `/api/usage`, `show --json`, dry-run estimates, queue estimates,
+// or the run page (CLI-45).
+func TestOneUnmeasurableAttemptDoesNotFailUsage(t *testing.T) {
+	covers(t, "CLI-45")
+	e := support.NewEnv(t)
+	const project = "unmeasurable"
+	oom := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "oom", "--assume-gpus", "2", "--", "true"))
+	broken := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "broken", "--", "true"))
+	fine := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "fine", "--assume-cpus", "1", "--", "true"))
+	e.RotariRun("run", "-p", project, "--quiet")
+	runID := e.LastRunID(project)
+	runDir := filepath.Join(e.Base, "projects", project, "runs", runID)
+	attemptDir := func(jobID string) string {
+		t.Helper()
+		dirs, err := filepath.Glob(filepath.Join(runDir, jobID, "attempts", "*"))
+		if err != nil || len(dirs) != 1 {
+			t.Fatalf("attempts of %s = %v, %v; want one", jobID, dirs, err)
+		}
+		return dirs[0]
+	}
+	started := time.Now().UTC().Add(-2 * time.Hour).Format(time.RFC3339)
+	rewrite := func(dir, status string) {
+		t.Helper()
+		for _, name := range []string{"status", "finished_at"} {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "status.json"), []byte(status), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The scheduler recorded the end; the wrapper never did.
+	oomDir := attemptDir(oom)
+	rewrite(oomDir, `{"phase":"running","hosts":["node1"],"started_at":"`+started+`","gpus":2,"gpus_source":"assumed"}`)
+	if err := os.WriteFile(filepath.Join(oomDir, "scheduler_status.json"), []byte(`{"state":"out_of_memory"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rewrite(attemptDir(broken), `{"phase":"finished","exit_code":0,"started_at":"not a time","finished_at":"`+started+`"}`)
+
+	type attempt struct {
+		JobID        string  `json:"job_id"`
+		WallSeconds  float64 `json:"wall_seconds"`
+		Outcome      string  `json:"outcome"`
+		EndEstimated bool    `json:"end_estimated"`
+		Unmeasured   string  `json:"unmeasured"`
+	}
+	var report struct {
+		Warnings []string `json:"warnings"`
+		Total    struct {
+			Attempts   int  `json:"attempts"`
+			Unmeasured int  `json:"unmeasured"`
+			Failed     int  `json:"failed"`
+			Running    bool `json:"running"`
+		} `json:"total"`
+		Groups []struct {
+			By          map[string]string `json:"by"`
+			AttemptList []attempt         `json:"attempt_list"`
+		} `json:"groups"`
+		UnmeasuredAttempts []attempt `json:"unmeasured_attempts"`
+	}
+	output := e.MustRotari("usage", project, "--by", "job-id", "--attempts", "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &report); err != nil {
+		t.Fatalf("usage JSON is invalid: %v\n%s", err, output)
+	}
+	if report.Total.Attempts != 3 || report.Total.Unmeasured != 1 || report.Total.Failed != 1 || report.Total.Running {
+		t.Errorf("usage total = %+v, want three attempts, one unmeasured, the out-of-memory one failed, none running", report.Total)
+	}
+	if len(report.UnmeasuredAttempts) != 1 || report.UnmeasuredAttempts[0].JobID != broken || !strings.Contains(report.UnmeasuredAttempts[0].Unmeasured, "start time") {
+		t.Errorf("unmeasured attempts = %+v, want %s with its reason", report.UnmeasuredAttempts, broken)
+	}
+	if warnings := strings.Join(report.Warnings, "\n"); !strings.Contains(warnings, "1 started attempt could not be measured") {
+		t.Errorf("warnings = %q, want the unmeasured attempt", report.Warnings)
+	}
+	for _, group := range report.Groups {
+		if group.By["job-id"] != oom {
+			continue
+		}
+		if len(group.AttemptList) != 1 || !group.AttemptList[0].EndEstimated || group.AttemptList[0].Outcome != "failed" || group.AttemptList[0].WallSeconds < 3600 {
+			t.Errorf("out-of-memory attempt = %+v, want it failed and measured to the run's end, marked estimated", group.AttemptList)
+		}
+	}
+	if result := e.MustRotari("usage", project, "--by", "job-id"); !strings.Contains(result.Stderr, "could not be measured") || !strings.Contains(result.Stderr, "start time") {
+		t.Errorf("usage table stderr = %q, want the unmeasured attempt and its reason", result.Stderr)
+	}
+
+	var shown struct {
+		Jobs []struct {
+			Job struct {
+				ID string `json:"id"`
+			} `json:"job"`
+			Usage struct {
+				Attempts   int `json:"attempts"`
+				Unmeasured int `json:"unmeasured_attempts"`
+			} `json:"usage"`
+			Attempts []struct {
+				WallSeconds *float64 `json:"wall_seconds"`
+				UsageError  string   `json:"usage_error"`
+			} `json:"attempts"`
+		} `json:"jobs"`
+	}
+	output = e.MustRotari("show", "-p", project, "--run-id", runID, "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &shown); err != nil || len(shown.Jobs) != 3 {
+		t.Fatalf("show --json: %v\n%s", err, output)
+	}
+	for _, job := range shown.Jobs {
+		unmeasured := job.Job.ID == broken
+		if len(job.Attempts) != 1 || (job.Attempts[0].UsageError != "") != unmeasured || (job.Attempts[0].WallSeconds == nil) != unmeasured ||
+			job.Usage.Attempts != 1 || (job.Usage.Unmeasured == 1) != unmeasured {
+			t.Errorf("show --json job %s = %+v, want unmeasured %t", job.Job.ID, job, unmeasured)
+		}
+	}
+	// Estimates read the history, which holds the unmeasurable attempt.
+	e.MustRotari("add", "-p", project, "--job-name", "next", "--", "true")
+	if result := e.Rotari("run", "-p", project, "--dry-run"); result.Code != 0 {
+		t.Errorf("run --dry-run with an unmeasurable attempt = %d\n%s%s", result.Code, result.Stdout, result.Stderr)
+	}
+
+	base := e.StartWeb()
+	if response := e.HTTPGet(base + "/api/usage?by=job-id&project=" + project); response.Status != 200 || !strings.Contains(response.Body, `"unmeasured_attempts"`) {
+		t.Errorf("GET /api/usage = %d %s, want the unmeasured attempt", response.Status, response.Body)
+	}
+	if response := e.HTTPGet(base + "/api/queue-estimates?project_name=" + project); response.Status != 200 {
+		t.Errorf("GET /api/queue-estimates = %d %s", response.Status, response.Body)
+	}
+	response := e.HTTPGet(base + "/api/run?project_name=" + project + "&run_id=" + runID)
+	var run struct {
+		Usage struct {
+			Attempts   int `json:"attempts"`
+			Unmeasured int `json:"unmeasured_attempts"`
+		} `json:"usage"`
+		Jobs []struct {
+			ID       string `json:"id"`
+			Attempts []struct {
+				UsageError string `json:"usage_error"`
+				Usage      *struct {
+					EndEstimated bool `json:"end_estimated"`
+				} `json:"usage"`
+			} `json:"attempts"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(response.Body), &run); response.Status != 200 || err != nil {
+		t.Fatalf("GET /api/run = %d %v\n%s", response.Status, err, response.Body)
+	}
+	if run.Usage.Attempts != 3 || run.Usage.Unmeasured != 1 {
+		t.Errorf("run page usage = %+v, want three attempts, one unmeasured", run.Usage)
+	}
+	for _, job := range run.Jobs {
+		if len(job.Attempts) != 1 {
+			continue
+		}
+		got := job.Attempts[0]
+		switch job.ID {
+		case broken:
+			if got.UsageError == "" || got.Usage != nil {
+				t.Errorf("run page attempt of %s = %+v, want its usage error", job.ID, got)
+			}
+		case oom:
+			if got.Usage == nil || !got.Usage.EndEstimated {
+				t.Errorf("run page attempt of %s = %+v, want an estimated end", job.ID, got)
+			}
+		case fine:
+			if got.Usage == nil || got.UsageError != "" {
+				t.Errorf("run page attempt of %s = %+v, want its usage", job.ID, got)
+			}
+		}
 	}
 }

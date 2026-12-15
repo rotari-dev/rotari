@@ -627,7 +627,7 @@ Usage: `rotari usage [PROJECT]`
 | `--since` | `DURATION` | `ROTARI_USAGE_SINCE` | include attempts started within this window (default 30d), such as 24h or 7d |
 | `-r` / `--run-id` | `ID` | `CLI only` | limit usage to one run (requires a project); without --since, include the whole run |
 | `--success` | `` | `CLI only` | include only successful attempts |
-| `--estimate` | `` | `CLI only` | estimate median, range, sample count, and match level for each script using all successful history |
+| `--estimate` | `` | `CLI only` | estimate median, range, sample count, and match level for each script using successful attempts of the last 90 days |
 | `--attempts` | `` | `CLI only` | also list each group's attempts with run, job, start, wall time, CPU/GPU counts, resource-hours, and outcome |
 | `--json` | `` | `ROTARI_USAGE_JSON` | print machine-readable JSON |
 

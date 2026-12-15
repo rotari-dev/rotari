@@ -1,6 +1,8 @@
 package usage
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -190,5 +192,51 @@ func TestEstimateTotalUsesLongestJobOrConcurrencyAverage(t *testing.T) {
 	estimates["b"] = nil
 	if got := EstimateTotal(jobs, estimates, 2); got != nil {
 		t.Errorf("estimate with a job without history = %+v, want unavailable", got)
+	}
+}
+
+// LoadHistory reads only successful attempts that started within
+// HistoryWindow, does not open a run that finished before it, and keeps a
+// finished run's samples until its summary changes.
+func TestLoadHistoryReadsTheRecentWindowAndKeepsFinishedRuns(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	old := now.Add(-HistoryWindow - 24*time.Hour)
+	commands := []model.QueuedCommand{{ID: "job", Command: []string{"python", "train.py"}}}
+	runUsageFixtureEnding(t, store, base, "p", "before-window", old.Add(time.Hour).Format(time.RFC3339Nano), commands, map[string][]attemptFixture{
+		"job": {{number: 0, start: old, finish: old.Add(time.Minute)}},
+	})
+	runUsageFixtureEnding(t, store, base, "p", "straddles", now.Add(-time.Hour).Format(time.RFC3339Nano), commands, map[string][]attemptFixture{
+		"job": {
+			{number: 0, start: old, finish: old.Add(2 * time.Minute)},
+			{number: 1, start: now.Add(-2 * time.Hour), finish: now.Add(-2*time.Hour + 3*time.Minute)},
+		},
+	})
+	scopes := []Scope{{BaseDir: base, Projects: []string{"p"}}}
+	history, err := loadHistory(store, scopes, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history.samples) != 1 || history.samples[0].seconds != 180 {
+		t.Fatalf("samples = %+v, want only the recent 3-minute attempt", history.samples)
+	}
+	// A finished run is read once while its summary is unchanged.
+	runDir := filepath.Join(base, "projects", "p", "runs", "straddles")
+	attemptDir, err := state.SpecificAttemptJobDir(runDir, "job", state.MakeAttemptID("straddles", "job", 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(attemptDir, "status.json"), []byte(`{"phase":"finished","exit_code":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if history, err = loadHistory(store, scopes, now); err != nil || len(history.samples) != 1 {
+		t.Fatalf("cached samples = %+v, %v; want the run's sample kept", history.samples, err)
+	}
+	if err := store.WriteJSON(filepath.Join(runDir, "summary.json"), model.RunSummary{RunID: "straddles", FinishedAt: now.Add(-30 * time.Minute).Format(time.RFC3339Nano)}); err != nil {
+		t.Fatal(err)
+	}
+	if history, err = loadHistory(store, scopes, now); err != nil || len(history.samples) != 0 {
+		t.Fatalf("samples after the summary changed = %+v, %v; want the run read again", history.samples, err)
 	}
 }
