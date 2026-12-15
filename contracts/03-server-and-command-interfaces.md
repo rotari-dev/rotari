@@ -975,8 +975,13 @@ as the CLI and hold no rules of their own.
   `TestListenRefusesUnrecognizedSocketPath`.
 - **MCP-10** `rotari mcp --connect` bridges stdio to the recorded local or
   SSH listener; `--endpoint` can name an explicit `unix:` or `ssh:` address.
+  Over SSH it runs `rotari mcp --connect --endpoint unix:SOCKET` on the
+  listener's host: the recorded executable for a recorded endpoint, and
+  `rotari` from the remote `PATH` for an explicit `ssh:` address.
   An unavailable endpoint exits nonzero with a connection error before any
-  MCP protocol output. The bridge never starts a listener or replays a call.
+  MCP protocol output; when the SSH command ends, the bridge ends with it
+  even if its stdin is still open. The bridge never starts a listener or
+  replays a call.
   Options the chosen mode would ignore are errors: `--tools` with
   `--connect` (the listener chooses its tools), a command-line `--masterdir`
   with `--endpoint`, and `--listen` with `--connect`. TCP addresses are
@@ -987,6 +992,7 @@ as the CLI and hold no rules of their own.
   covered by `TestConnectRelaysACompleteMCPSession`,
   `TestConnectRejectsSSHOptionInjection`,
   `TestMCPConnectMissingListenerFailsBeforeProtocolTraffic`,
+  `TestMCPConnectOverSSHReachesTheListener`,
   `TestMCPRejectsOptionsTheModeWouldIgnore`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-11** The `cli` profile exposes `add`, `run`, `retry`, `status`,

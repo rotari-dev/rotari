@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -235,6 +236,126 @@ func TestMCPListenRefusesSocketPathsTooLongForTheSystem(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMCPConnectOverSSHReachesTheListener(t *testing.T) {
+	covers(t, "MCP-10")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	endpoint, err := mcptransport.EndpointRecord(e.Master)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The fake ssh runs the remote command here, as sshd would on the
+	// listener's host, and finds rotari on PATH there.
+	bin := filepath.Join(e.Root, "fake-ssh-bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(e.Binary(), filepath.Join(bin, "rotari")); err != nil {
+		t.Fatal(err)
+	}
+	remoteCommands := filepath.Join(e.Root, "ssh-remote-commands")
+	fakeSSH := `#!/bin/sh
+if [ "$4" = "unreachable-host" ]; then
+	echo "ssh: connect to host unreachable-host port 22: Connection refused" >&2
+	exit 255
+fi
+if [ "$#" -ne 5 ] || [ "$1 $2 $3 $4" != "-T -o BatchMode=yes listener-host" ]; then
+	echo "fake ssh: unexpected arguments: $*" >&2
+	exit 255
+fi
+printf '%s\n' "$5" >> ` + "'" + remoteCommands + "'" + `
+exec /bin/sh -c "$5"
+`
+	if err := os.WriteFile(filepath.Join(bin, "ssh"), []byte(fakeSSH), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	client := e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	// A listener recorded on another host is reached through SSH, as from a
+	// compute node to a login host.
+	elsewhere := filepath.Join(support.ShortTempDir(t), "master")
+	recorded := endpoint
+	recorded.Host = "listener-host"
+	data, err := json.Marshal(recorded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(elsewhere, "mcp"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(mcptransport.EndpointPath(elsewhere), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, args := range map[string][]string{
+		"explicit ssh endpoint": {"--connect", "--endpoint", "ssh:listener-host:" + endpoint.Socket},
+		"recorded remote host":  {"--connect"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := client
+			if name == "recorded remote host" {
+				env = client.WithVar("ROTARI_MASTERDIR", elsewhere)
+			}
+			session, bridge := startMCPWithArgs(t, env, args...)
+			var listed struct {
+				Tools []struct {
+					Name string `json:"name"`
+				} `json:"tools"`
+			}
+			if err := json.Unmarshal(session.request("tools/list", map[string]any{}), &listed); err != nil {
+				t.Fatal(err)
+			}
+			names := make([]string, 0, len(listed.Tools))
+			for _, tool := range listed.Tools {
+				names = append(names, tool.Name)
+			}
+			if !slices.Contains(names, "add") || !slices.Contains(names, "run") {
+				t.Fatalf("tools over SSH = %v; want the listener's cli tools", names)
+			}
+			_ = session.stdin.Close()
+			if err := bridge.Wait(); err != nil {
+				t.Fatalf("SSH bridge exit: %v", err)
+			}
+		})
+	}
+	commands, err := os.ReadFile(remoteCommands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(commands), " mcp --connect --endpoint 'unix:"+endpoint.Socket+"'"); got != 2 {
+		t.Fatalf("remote commands:\n%s\nwant two that connect to unix:%s", commands, endpoint.Socket)
+	}
+
+	// When SSH fails, the bridge exits with its error while the client still
+	// holds stdin open, as an agent does, instead of waiting for a reply.
+	unreachable := client.Command("mcp", "--connect", "--endpoint", "ssh:unreachable-host:"+endpoint.Socket)
+	stdin, err := unreachable.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stdin.Close()
+	var stdout, stderr synchronizedBuffer
+	unreachable.Stdout, unreachable.Stderr = &stdout, &stderr
+	if err := unreachable.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- unreachable.Wait() }()
+	select {
+	case err := <-exited:
+		if err == nil || stdout.String() != "" || !strings.Contains(stderr.String(), "Connection refused") || !strings.Contains(stderr.String(), "SSH MCP bridge failed") {
+			t.Fatalf("unreachable SSH endpoint: error=%v stdout=%q stderr=%q; want a nonzero exit with the SSH error", err, stdout.String(), stderr.String())
+		}
+	case <-time.After(10 * time.Second):
+		_ = unreachable.Process.Kill()
+		<-exited
+		t.Fatalf("the bridge kept running after SSH failed; stderr=%q", stderr.String())
 	}
 }
 

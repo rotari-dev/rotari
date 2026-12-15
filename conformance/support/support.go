@@ -160,6 +160,14 @@ func (e *Env) UseBinary(path string) {
 	e.bin = path
 }
 
+// Binary is the rotari binary e's commands run.
+func (e *Env) Binary() string {
+	if e.bin != "" {
+		return e.bin
+	}
+	return binary
+}
+
 var trackBuildInputs = sync.OnceValue(statBuildInputs)
 
 // TrackBuildInputs makes a cached test result depend on rotari's sources.

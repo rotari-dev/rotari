@@ -111,7 +111,7 @@ func runSSHBridge(ctx context.Context, host, executable, socketPath string, stdi
 	if socketPath == "" || !strings.HasPrefix(socketPath, "/") || strings.ContainsRune(socketPath, '\x00') {
 		return errors.New("MCP endpoint has no valid absolute socket path")
 	}
-	remote := "exec " + shellQuote(executable) + " mcp --connect " + shellQuote("unix:"+socketPath)
+	remote := "exec " + shellQuote(executable) + " mcp --connect --endpoint " + shellQuote("unix:"+socketPath)
 	command := exec.CommandContext(ctx, "ssh", "-T", "-o", "BatchMode=yes", host, remote)
 	command.Stderr = stderr
 	remoteStdin, err := command.StdinPipe()
@@ -138,19 +138,22 @@ func runSSHBridge(ctx context.Context, host, executable, socketPath string, stdi
 		_, err := io.Copy(stdout, remoteStdout)
 		outputDone <- err
 	}()
-	inputErr, outputErr := error(nil), error(nil)
-	for completed := 0; completed < 2; {
+	// The remote side's output ending means no reply can follow, so the
+	// bridge ends then rather than waiting for its own stdin to close.
+	var inputErr, outputErr error
+	select {
+	case <-ctx.Done():
+		_ = command.Process.Kill()
+		_ = command.Wait()
+		return ctx.Err()
+	case outputErr = <-outputDone:
+	case inputErr = <-inputDone:
 		select {
 		case <-ctx.Done():
 			_ = command.Process.Kill()
 			_ = command.Wait()
 			return ctx.Err()
-		case inputErr = <-inputDone:
-			inputDone = nil
-			completed++
 		case outputErr = <-outputDone:
-			outputDone = nil
-			completed++
 		}
 	}
 	waitErr := command.Wait()

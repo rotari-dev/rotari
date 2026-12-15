@@ -76,6 +76,10 @@ going after the job ends.
    With no `--endpoint`, `--connect` reads the listener's location from the
    master directory and uses SSH when the listener is on another host. If
    the job cannot see the master directory, pass `--endpoint ssh:HOST:PATH`.
+   Over SSH it runs `rotari mcp --connect --endpoint unix:PATH` on HOST,
+   with non-interactive key authentication (`BatchMode=yes`); for
+   `ssh:HOST:PATH`, `rotari` must be on HOST's `PATH`. If SSH fails, the
+   bridge exits non-zero with SSH's error.
 
 3. The agent calls [`add`, then `run`](#cli-tools). `run` returns a run ID
    at once. The run keeps going on the listener's host after the connection
