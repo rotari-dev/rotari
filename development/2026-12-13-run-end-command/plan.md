@@ -111,6 +111,15 @@ start sooner, without external services.
   whether one is set (`command_set`), since the arguments may hold secrets,
   as the Webhook URL may. `Settings.Command` has no JSON form, so a request
   cannot carry one, and a save copies the file's command back in.
+- **D5 reversed on 2026-12-15.** At the user's request, the Web UI can now
+  set, replace, and remove the command. D5's reason does not hold: a Web
+  client with control can already change a queued job's command through
+  **Change**, which the next `rotari run` executes, so setting a
+  notification command, which likewise runs only for runs started later,
+  gives it nothing new. The arguments stay write-only, as the Webhook URL
+  is: the Web API carries the section's other settings in `command` and a
+  new `argv` only in `command_argv` with `change_command_argv`. See
+  [work-log.md](work-log.md).
 - **Template.** `rotari config --notifications` and **Generate
   notification config** write the `[command]` section commented out, with
   an example.

@@ -8,18 +8,19 @@ the same event and field vocabulary, while keeping independent settings.
 
 The Web UI is the easiest way to change these settings. In `rotari web`, open
 **Settings** on a project or run page and choose **Notification config**. It
-edits both channels' events, fields, `max_jobs`, and Webhook destination as a
-form, and saves to the file that is currently in effect. Selected fields are
-listed in the order notifications show them: move one with its up and down
+edits both channels' events, fields, `max_jobs`, and Webhook destination, and
+the program and settings of [command notifications](#command-notifications),
+as a form, and saves to the file that is currently in effect. Selected fields
+are listed in the order notifications show them: move one with its up and down
 buttons, or choose **Use default order**. A newly checked field is added at the
 end, and unselected fields follow in their default order. When no file exists
 yet, it offers the global, basedir, and (on a project) project locations to
 create one from the template; **Generate notification config** creates or
-replaces a template at a chosen location. A saved Webhook URL is never sent
-back to the browser: the field only says that one is set, and you can replace
-or clear it. Saving and generating need a live server with control enabled
-(the default); a server started with `--allow-control=false` and static
-exports cannot write.
+replaces a template at a chosen location. A saved Webhook URL and a saved
+command's program and arguments are never sent back to the browser: the form
+only says that one is set, and you can replace or remove it. Saving and
+generating need a live server with control enabled (the default); a server
+started with `--allow-control=false` and static exports cannot write.
 
 From the command line, generate the file with `rotari config --notifications`
 and edit it directly. Rotari uses the first file it finds in the project, the
@@ -313,10 +314,17 @@ run_success = true
   `notify-command.log` in the run's directory. The coordinator waits for it
   within the timeout. Nothing it does changes the run's result.
 - The run uses the settings it started with, as for the Webhook.
-- Only editing the file sets the command. The Web UI's **Notification
-  config** says whether one is set, without showing its arguments, which may
-  hold secrets, and saving there keeps it. **Generate notification config**
-  writes the section commented out.
+- The Web UI's **Notification config** can also set it: type the program and
+  its arguments as a JSON array, such as `["/home/me/bin/on-run-end.sh"]` or
+  `["sh", "-c", "…"]`. Once set, they are never shown again, since they may
+  hold secrets; the form says that a command is set, and you can type a new
+  array to replace it or choose **Remove the command**. A save that types
+  nothing keeps the file's program. The section's events, fields, `max_jobs`,
+  and `timeout` are shown and edited like the other channels', and are
+  disabled until a program is set. As with the rest of the form, this needs a
+  server with control enabled, which can already change what queued jobs
+  run; a command set there takes effect for runs started afterwards.
+  **Generate notification config** writes the section commented out.
 - For `run.interrupted`, the signal handler or first detecting reader invokes
   the saved command under the [interruption rules](#interrupted-coordinators).
   A merely unresponsive remote run does not execute it.

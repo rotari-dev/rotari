@@ -726,6 +726,7 @@ setTimeout(() => {
 	dom.window.history.pushState({}, '', '/project/default/run/run-1');
 	dom.window.addConfigButton();
 	let notificationConfigReads = 0;
+	let notificationCommandSet = true;
 	let generatedNotificationRequest = null;
 	const notificationSaveRequests = [];
 	dom.window.confirm = () => true;
@@ -750,7 +751,7 @@ setTimeout(() => {
 			notificationConfigReads++;
 			const payload = notificationConfigReads === 1
 				? { path: '', targets: [{ location: 'basedir', path: '/state/notifications.toml' }] }
-				: { path: '/state/notifications.toml', url_set: true, fields: [], settings: {
+				: { path: '/state/notifications.toml', url_set: true, command_set: notificationCommandSet, fields: [], command: { job_failure: false, job_success: false, run_failure: true, run_success: true, max_jobs: 20, fields: [], timeout: '5m0s' }, settings: {
 					webhook: { format: 'json', web_url: 'https://rotari.example.test', job_failure: true, job_success: false, run_failure: true, run_success: true, max_jobs: 20, fields: [] },
 					browser: { job_failure: true, job_success: false, run_failure: true, run_success: true, max_jobs: 10, fields: [] },
 					terminal: { command_failure: true, command_success: false, min_seconds: 45 },
@@ -808,7 +809,7 @@ setTimeout(() => {
 		if (notificationPath.hidden || !notificationPath.textContent.includes('/state/notifications.toml')) process.exit(54);
 		if (notificationPath.querySelector('[data-copy-value="/state/notifications.toml"]') === null) process.exit(55);
 		const channelTitles = [...dom.window.document.querySelectorAll('#notification-config-editor > fieldset > legend')].map(legend => legend.textContent);
-		if (JSON.stringify(channelTitles) !== JSON.stringify(['Desktop notifications (this browser)', 'External notifications (webhook)', 'Terminal commands (this browser)'])) process.exit(40);
+		if (JSON.stringify(channelTitles) !== JSON.stringify(['Desktop notifications (this browser)', 'External notifications (webhook)', 'Terminal commands (this browser)', "Command notifications (the run's coordinator)"])) process.exit(40);
 		const notificationForm = dom.window.document.getElementById('notification-config-editor');
 		const webhookURL = notificationForm.elements['webhook-url'];
 		const savedURLMessage = 'Webhook URL is set — edit to replace or clear';
@@ -864,6 +865,57 @@ setTimeout(() => {
 		updatedURL.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
 		await dom.window.document.getElementById('notification-config-editor').onsubmit({ preventDefault() {} });
 		if (notificationSaveRequests.at(-1).change_webhook_url !== true || notificationSaveRequests.at(-1).webhook_url !== 'https://hooks.example.test/new') process.exit(51);
+		// The command's program is never shown: a typed JSON array replaces it, and Remove takes it out.
+		const commandEditor = () => dom.window.document.getElementById('notification-config-editor');
+		const submitCommandEditor = async () => commandEditor().onsubmit({ preventDefault() {} });
+		let commandForm = commandEditor();
+		const commandArgv = commandForm.elements['command-argv'];
+		const commandSettings = commandForm.querySelector('.notification-command-settings');
+		if (!commandArgv || commandArgv.value !== '' || commandArgv.disabled || commandSettings.disabled || commandForm.elements['command-timeout'].value !== '5m0s') process.exit(80);
+		const commandArgvHint = dom.window.document.getElementById(commandArgv.getAttribute('aria-describedby'));
+		if (!commandArgvHint || !commandArgvHint.textContent.includes('not shown')) process.exit(81);
+		commandForm.elements['command-timeout'].value = '90s';
+		await submitCommandEditor();
+		const keptCommand = notificationSaveRequests.at(-1);
+		if ('change_command_argv' in keptCommand || 'command_argv' in keptCommand || keptCommand.command?.timeout !== '90s' || keptCommand.command.run_success !== true) process.exit(82);
+		let commandAlert = '';
+		dom.window.alert = text => { commandAlert = String(text); };
+		const savesBeforeBadArgv = notificationSaveRequests.length;
+		commandForm = commandEditor();
+		for (const typed of ['["sh", 1]', '[]', '[""]', '"sh"', '[sh']) {
+			commandAlert = '';
+			commandForm.elements['command-argv'].value = typed;
+			await submitCommandEditor();
+			if (notificationSaveRequests.length !== savesBeforeBadArgv || !commandAlert.startsWith('Command: ')) { console.error('typed ' + typed + ' alerted ' + commandAlert); process.exit(83); }
+		}
+		commandForm.elements['command-argv'].value = ' ["/bin/notify", "--token", "x"] ';
+		await submitCommandEditor();
+		const replacedCommand = notificationSaveRequests.at(-1);
+		if (replacedCommand.change_command_argv !== true || JSON.stringify(replacedCommand.command_argv) !== '["/bin/notify","--token","x"]' || replacedCommand.command?.timeout !== '5m0s') process.exit(84);
+		commandForm = commandEditor();
+		const removeCommand = commandForm.elements['command-remove'];
+		removeCommand.checked = true;
+		removeCommand.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+		if (!commandForm.elements['command-argv'].disabled || !commandForm.querySelector('.notification-command-settings').disabled) process.exit(85);
+		await submitCommandEditor();
+		const removedCommand = notificationSaveRequests.at(-1);
+		if (removedCommand.change_command_argv !== true || JSON.stringify(removedCommand.command_argv) !== '[]' || 'command' in removedCommand) process.exit(86);
+		// Without a command, its settings wait for a program, and a save leaves the section alone.
+		notificationCommandSet = false;
+		await dom.window.showNotificationConfig();
+		commandForm = commandEditor();
+		const unsetSettings = commandForm.querySelector('.notification-command-settings');
+		if (commandForm.elements['command-remove'] || !unsetSettings.disabled || !dom.window.document.getElementById('notification-command-argv-hint').textContent.startsWith('No command is set')) process.exit(87);
+		await submitCommandEditor();
+		const untouchedCommand = notificationSaveRequests.at(-1);
+		if ('change_command_argv' in untouchedCommand || 'command' in untouchedCommand) process.exit(88);
+		commandForm = commandEditor();
+		commandForm.elements['command-argv'].value = '["/bin/notify"]';
+		commandForm.elements['command-argv'].dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+		if (commandForm.querySelector('.notification-command-settings').disabled || !commandForm.classList.contains('dirty')) process.exit(89);
+		await submitCommandEditor();
+		const setCommand = notificationSaveRequests.at(-1);
+		if (setCommand.change_command_argv !== true || JSON.stringify(setCommand.command_argv) !== '["/bin/notify"]' || setCommand.command?.run_failure !== true || setCommand.command.timeout !== '5m0s') process.exit(90);
 	})().catch(error => { console.error(error); process.exit(35); });
 }, 50);
 `
@@ -4701,7 +4753,7 @@ func TestWebSaveConfigCannotChangeAuthToken(t *testing.T) {
 	}
 }
 
-func TestWebNotificationConfigCannotSetOrRevealTheCommand(t *testing.T) {
+func TestWebNotificationConfigSetsButNeverRevealsTheCommand(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	baseDir := t.TempDir()
 	handler := Handler(testOptions(baseDir, true))
@@ -4709,36 +4761,98 @@ func TestWebNotificationConfigCannotSetOrRevealTheCommand(t *testing.T) {
 	if err := os.WriteFile(path, []byte("[command]\nargv = [\"notify\", \"--token\", \"hunter2\"]\n"), stateinternal.FileMode()); err != nil {
 		t.Fatal(err)
 	}
-
-	loaded := httptest.NewRecorder()
-	handler.ServeHTTP(loaded, httptest.NewRequest(http.MethodGet, "/api/notification-config", nil))
-	if loaded.Code != http.StatusOK || strings.Contains(loaded.Body.String(), "hunter2") || !strings.Contains(loaded.Body.String(), `"command_set":true`) {
-		t.Fatalf("load status = %d, body = %q", loaded.Code, loaded.Body.String())
+	get := func() map[string]any {
+		t.Helper()
+		loaded := httptest.NewRecorder()
+		handler.ServeHTTP(loaded, httptest.NewRequest(http.MethodGet, "/api/notification-config", nil))
+		if loaded.Code != http.StatusOK || strings.Contains(loaded.Body.String(), "hunter2") || strings.Contains(loaded.Body.String(), "s3cret") {
+			t.Fatalf("load status = %d, body = %q", loaded.Code, loaded.Body.String())
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(loaded.Body.Bytes(), &payload); err != nil {
+			t.Fatal(err)
+		}
+		return payload
+	}
+	save := func(request map[string]any) *httptest.ResponseRecorder {
+		t.Helper()
+		body, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		saved := httptest.NewRecorder()
+		handler.ServeHTTP(saved, httptest.NewRequest(http.MethodPost, "/api/save-notification-config", bytes.NewReader(body)))
+		return saved
+	}
+	command := func() notification.CommandSettings {
+		t.Helper()
+		loaded, err := notification.Load(baseDir, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return loaded.Settings.Command
 	}
 
-	// A client that sends a command of its own changes nothing about it.
-	var payload map[string]any
-	if err := json.Unmarshal(loaded.Body.Bytes(), &payload); err != nil {
-		t.Fatal(err)
+	payload := get()
+	shown, _ := payload["command"].(map[string]any)
+	if payload["command_set"] != true || shown["timeout"] != "5m0s" || shown["run_success"] != true || shown["argv"] != nil {
+		t.Fatalf("GET command_set = %v, command = %v", payload["command_set"], shown)
 	}
+	// A command inside settings, as a client from before the command could be set might send, changes nothing.
 	settings := payload["settings"].(map[string]any)
 	settings["command"] = map[string]any{"Argv": []string{"rm", "-rf", "/"}, "argv": []string{"rm", "-rf", "/"}}
-	body, err := json.Marshal(map[string]any{"settings": settings})
-	if err != nil {
-		t.Fatal(err)
-	}
-	save := httptest.NewRequest(http.MethodPost, "/api/save-notification-config", bytes.NewReader(body))
-	save.Header.Set("Content-Type", "application/json")
-	saved := httptest.NewRecorder()
-	handler.ServeHTTP(saved, save)
-	if saved.Code != http.StatusOK {
+	if saved := save(map[string]any{"settings": settings}); saved.Code != http.StatusOK {
 		t.Fatalf("save status = %d, body = %q", saved.Code, saved.Body.String())
 	}
-	updated, err := notification.Load(baseDir, "")
+	if got := command(); strings.Join(got.Argv, " ") != "notify --token hunter2" || got.Timeout != 5*time.Minute {
+		t.Fatalf("command after a save without one = %+v, want the file's", got)
+	}
+
+	// The section's events and timeout change without its argv.
+	shown["job_failure"] = true
+	shown["timeout"] = "90s"
+	if saved := save(map[string]any{"settings": settings, "command": shown}); saved.Code != http.StatusOK {
+		t.Fatalf("save status = %d, body = %q", saved.Code, saved.Body.String())
+	}
+	if got := command(); strings.Join(got.Argv, " ") != "notify --token hunter2" || got.Timeout != 90*time.Second || !got.JobFailure {
+		t.Fatalf("command after changing its settings = %+v", got)
+	}
+
+	// A new argv replaces the old one and is not shown either.
+	if saved := save(map[string]any{"settings": settings, "command": shown, "change_command_argv": true, "command_argv": []string{"notify", "--token", "s3cret"}}); saved.Code != http.StatusOK {
+		t.Fatalf("save status = %d, body = %q", saved.Code, saved.Body.String())
+	}
+	if got := command(); strings.Join(got.Argv, " ") != "notify --token s3cret" || got.Timeout != 90*time.Second {
+		t.Fatalf("command after replacing it = %+v", got)
+	}
+	if get()["command_set"] != true {
+		t.Fatal("command_set is false after replacing the command")
+	}
+
+	// Mistakes are refused and leave the file as it was.
+	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(updated.Settings.Command.Argv, " "); got != "notify --token hunter2" {
-		t.Fatalf("command after a Web save = %q, want the file's", got)
+	for name, request := range map[string]map[string]any{
+		"empty program":     {"settings": settings, "change_command_argv": true, "command_argv": []string{"", "x"}},
+		"bad timeout":       {"settings": settings, "command": map[string]any{"run_success": true, "max_jobs": 20, "timeout": "soon"}},
+		"zero timeout":      {"settings": settings, "command": map[string]any{"run_success": true, "max_jobs": 20, "timeout": "0s"}},
+		"settings, no argv": {"settings": settings, "command": shown, "change_command_argv": true},
+	} {
+		if saved := save(request); saved.Code != http.StatusBadRequest {
+			t.Errorf("%s: save status = %d, body = %q, want 400", name, saved.Code, saved.Body.String())
+		}
+		if after, err := os.ReadFile(path); err != nil || string(after) != string(before) {
+			t.Fatalf("%s: file changed to %q, err = %v", name, after, err)
+		}
+	}
+
+	// An empty argv removes the section.
+	if saved := save(map[string]any{"settings": settings, "change_command_argv": true, "command_argv": []string{}}); saved.Code != http.StatusOK {
+		t.Fatalf("save status = %d, body = %q", saved.Code, saved.Body.String())
+	}
+	if got := command(); len(got.Argv) != 0 || get()["command_set"] != false {
+		t.Fatalf("command after removing it = %+v", got)
 	}
 }

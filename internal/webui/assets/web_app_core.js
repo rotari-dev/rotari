@@ -1283,16 +1283,25 @@ function notificationFieldEditor(channel, settings, fields) {
 function notificationChannelEditor(name, settings, fields, maxJobsContainer) {
   const fieldset = document.createElement("fieldset");
   const legend = document.createElement("legend");
-  const isWebhook = name === "webhook";
-  legend.textContent = isWebhook
-    ? "External notifications (webhook)"
-    : "Desktop notifications (this browser)";
+  const [title, summary] = {
+    browser: [
+      "Desktop notifications (this browser)",
+      "Display selected events as desktop notifications from this browser.",
+    ],
+    webhook: [
+      "External notifications (webhook)",
+      "Deliver selected events to a webhook URL, for example Slack or Discord.",
+    ],
+    command: [
+      "Command notifications (the run's coordinator)",
+      "Run a program for selected events of a run, on the coordinator's host and in the directory rotari run was started in, with the events as JSON on stdin. A run uses the command it started with.",
+    ],
+  }[name];
+  legend.textContent = title;
   fieldset.append(legend);
   const description = document.createElement("p");
   description.className = "notification-channel-description";
-  description.textContent = isWebhook
-    ? "Deliver selected events to a webhook URL, for example Slack or Discord."
-    : "Display selected events as desktop notifications from this browser.";
+  description.textContent = summary;
   fieldset.append(description);
   const eventGroup = document.createElement("div");
   eventGroup.className = "notification-setting-group";
@@ -1383,6 +1392,116 @@ function readNotificationTerminal(form) {
     command_success: form.elements["terminal-command_success"].checked,
     min_seconds: Number(form.elements["terminal-min-seconds"].value),
   };
+}
+// notificationCommandEditor is the form's group for the [command] section. Its argv is never
+// shown, as its arguments may hold secrets: a JSON array typed here replaces it, and Remove
+// takes the section out. The section's other settings exist only while it names a program,
+// so they are disabled until it does. read returns the save request's command fields and
+// throws when the typed array is not a command.
+function notificationCommandEditor(payload) {
+  const fieldset = notificationChannelEditor(
+    "command",
+    payload.command,
+    payload.fields,
+  );
+  const settings = document.createElement("fieldset");
+  settings.className = "notification-command-settings";
+  settings.append(
+    ...fieldset.querySelectorAll(":scope > .notification-setting-group"),
+  );
+  const limits = document.createElement("div");
+  limits.className = "notification-setting-group";
+  const limitsHeading = document.createElement("h3");
+  limitsHeading.textContent = "Time limit";
+  const timeout = document.createElement("input");
+  timeout.type = "text";
+  timeout.name = "command-timeout";
+  timeout.value = payload.command.timeout;
+  timeout.title = "A duration such as 5m or 90s";
+  const timeoutLabel = document.createElement("label");
+  timeoutLabel.className = "notification-max-jobs";
+  const timeoutText = document.createElement("span");
+  timeoutText.textContent = "Kill the program after";
+  timeoutLabel.append(timeoutText, timeout);
+  limits.append(limitsHeading, timeoutLabel);
+  settings.append(limits);
+
+  const program = document.createElement("div");
+  program.className = "notification-setting-group notification-command-program";
+  const programHeading = document.createElement("h3");
+  programHeading.textContent = "Program";
+  const argv = document.createElement("input");
+  argv.type = "text";
+  argv.name = "command-argv";
+  argv.autocomplete = "off";
+  argv.spellcheck = false;
+  argv.placeholder = payload.command_set
+    ? "A command is set; type a JSON array to replace it"
+    : '["/home/me/bin/on-run-end.sh"]';
+  const argvLabel = document.createElement("label");
+  argvLabel.className = "notification-command-argv-label";
+  argvLabel.append("Program and arguments (JSON array) ", argv);
+  const hint = document.createElement("p");
+  hint.className = "notification-field-hint";
+  hint.id = "notification-command-argv-hint";
+  hint.textContent = payload.command_set
+    ? "A command is set in " +
+      payload.path +
+      ". Its program and arguments are not shown, since they may hold secrets; type a new array to replace them, or remove the command."
+    : 'No command is set. Type the program and its arguments to set one. It runs without a shell; to use one, write ["sh", "-c", "..."].';
+  argv.setAttribute("aria-describedby", hint.id);
+  program.append(programHeading, argvLabel, hint);
+  let remove = null;
+  if (payload.command_set) {
+    remove = document.createElement("input");
+    remove.type = "checkbox";
+    remove.name = "command-remove";
+    const removeLabel = document.createElement("label");
+    removeLabel.append(remove, "Remove the command");
+    program.append(removeLabel);
+  }
+  const sync = () => {
+    argv.disabled = !!remove?.checked;
+    settings.disabled =
+      !!remove?.checked || (!payload.command_set && !argv.value.trim());
+  };
+  argv.addEventListener("input", sync);
+  remove?.addEventListener("change", sync);
+  sync();
+  fieldset
+    .querySelector(".notification-channel-description")
+    .after(program, settings);
+  const read = (form) => {
+    if (remove?.checked) return { change_command_argv: true, command_argv: [] };
+    const text = argv.value.trim();
+    const request = {};
+    if (text) {
+      let value;
+      try {
+        value = JSON.parse(text);
+      } catch (error) {
+        throw new Error("Command: " + error.message);
+      }
+      if (
+        !Array.isArray(value) ||
+        !value.length ||
+        value.some((arg) => typeof arg !== "string") ||
+        value[0] === ""
+      )
+        throw new Error(
+          'Command: type a JSON array of strings that starts with the program, for example ["/home/me/bin/on-run-end.sh"]',
+        );
+      request.change_command_argv = true;
+      request.command_argv = value;
+    }
+    if (payload.command_set || text)
+      request.command = {
+        ...readNotificationChannel(form, "command"),
+        timeout: timeout.value.trim(),
+      };
+    return request;
+  };
+  return { fieldset, read };
 }
 function readNotificationChannel(form, name) {
   const checked = (suffix) => form.elements[name + "-" + suffix].checked;
@@ -1616,21 +1735,20 @@ async function showNotificationConfig() {
     );
     form.append(webhook);
     form.append(notificationTerminalEditor(settings.terminal));
-    const command = document.createElement("p");
-    command.className = "notification-command-note";
-    command.textContent = payload.command_set
-      ? "A command runs when runs end ([command] in " +
-        payload.path +
-        "). Change it by editing that file; saving here keeps it."
-      : "To run a local command when a run ends, add a [command] section to " +
-        payload.path +
-        " by editing the file; it cannot be set here.";
-    form.append(command);
+    const command = notificationCommandEditor(payload);
+    form.append(command.fieldset);
     setModalConfigPaths([payload.path]);
     initializeNotificationConfigDirtyState(form);
     const save = document.getElementById("notification-config-save");
     form.onsubmit = async (event) => {
       event.preventDefault();
+      let commandRequest;
+      try {
+        commandRequest = command.read(form);
+      } catch (error) {
+        alert(error.message);
+        return;
+      }
       save.disabled = true;
       const webhookSettings = readNotificationChannel(form, "webhook");
       webhookSettings.format = format.value;
@@ -1648,6 +1766,7 @@ async function showNotificationConfig() {
           },
           webhook_url: webhookURLChanged ? url.value : "",
           change_webhook_url: webhookURLChanged,
+          ...commandRequest,
         }),
       });
       const saveText = await saveResponse.text();

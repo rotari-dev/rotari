@@ -876,6 +876,34 @@ section {
   width: 100%;
   min-width: 0;
 }
+.notification-config-editor fieldset.notification-command-settings {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.notification-command-settings:disabled {
+  opacity: 0.55;
+}
+.notification-command-argv-label {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.notification-command-argv-label input {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+.notification-command-program .notification-field-hint {
+  grid-column: 1 / -1;
+}
 .config-generator p {
   margin: 0 0 16px;
 }

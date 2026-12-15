@@ -99,9 +99,9 @@ type Settings struct {
 	Webhook  WebhookSettings  `json:"webhook"`
 	Browser  ChannelSettings  `json:"browser"`
 	Terminal TerminalSettings `json:"terminal"`
-	// Command is never sent to or taken from the Web UI: only the file sets
-	// it, so a Web client cannot make runs execute programs, and its
-	// arguments, which may hold secrets, stay on the server.
+	// Command has no JSON form: the Web API carries its events, fields, and
+	// timeout on their own and takes a new argv only when asked to replace
+	// it, so its arguments, which may hold secrets, stay on the server.
 	Command CommandSettings `json:"-"`
 }
 
@@ -378,13 +378,13 @@ func Marshal(settings Settings) ([]byte, error) {
 }
 
 // commandTemplate is the [command] section written when none is set: a
-// commented example, since only someone editing the file may set it.
+// commented example, since a command runs a program for every run.
 const commandTemplate = `
 # A local program the run's coordinator runs when a run ends, on its host,
 # in the directory run was started in. It reads the events as JSON on stdin;
 # ROTARI_EVENT, ROTARI_PROJECT, ROTARI_RUN_ID, ROTARI_RUN_STATUS, and
 # ROTARI_EXIT_CODE are set. Its output goes to notify-command.log in the
-# run's directory. Only editing this file sets it; the Web UI cannot.
+# run's directory. The Web UI's Notification config can also set it.
 # [command]
 # argv = ["sh", "-c", "echo \"$ROTARI_RUN_ID $ROTARI_RUN_STATUS\" >> ~/rotari-ended.txt"]
 # timeout = "5m"

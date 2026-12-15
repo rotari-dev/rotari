@@ -1879,9 +1879,11 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `notify-command.log` in the run directory; neither its failure nor its
   time-out changes the run's result. A `[command]` section without a program
   in `argv`, a non-positive or unparsable `timeout`, or an unknown key is a
-  configuration error. The Web API reports only whether a command is set,
-  never its arguments, and a save through it keeps the file's command
-  whatever the request holds. Implemented in
+  configuration error. The Web API reports whether a command is set and the
+  section's other settings, never `argv`. A save through it, which needs
+  control, keeps the file's `argv` unless it asks to replace it; it then
+  sets the new `argv`, or removes the section when that is empty, and
+  refuses the section's settings without a program. Implemented in
   [notification/config.go](../internal/notification/config.go),
   [notify_command.go](../cmd/rotari/notify_command.go),
   [coordinator_stop.go](../cmd/rotari/coordinator_stop.go), and
@@ -1892,7 +1894,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `TestCoordinatorNotificationHasTenSecondDeadline`, and
   `TestReaderReportsKilledCoordinatorOnce` in
   [conformance/04-coordination/coordinator_death_test.go](../conformance/04-coordination/coordinator_death_test.go),
-  and `TestWebNeitherRevealsNorSetsTheNotificationCommand` in
+  and `TestWebSetsButNeverRevealsTheNotificationCommand` in
   [conformance/05-web/notify_command_config_test.go](../conformance/05-web/notify_command_config_test.go).
 - **NOT-7** A running run whose lock names another host or PID namespace,
   and whose heartbeat's own time is at least 6 minutes (NOT-6's 5, plus a

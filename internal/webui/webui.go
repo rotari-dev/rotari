@@ -84,6 +84,21 @@ type webSaveNotificationConfigRequest struct {
 	Settings         notification.Settings `json:"settings"`
 	WebhookURL       string                `json:"webhook_url"`
 	ChangeWebhookURL bool                  `json:"change_webhook_url"`
+	// Command, when sent, replaces the [command] section's events, fields,
+	// and timeout; without it a save keeps the file's.
+	Command *webNotificationCommand `json:"command,omitempty"`
+	// CommandArgv replaces the program the section runs when
+	// ChangeCommandArgv is set; an empty one removes the section.
+	CommandArgv       []string `json:"command_argv,omitempty"`
+	ChangeCommandArgv bool     `json:"change_command_argv"`
+}
+
+// webNotificationCommand is the [command] section as the Web API carries
+// it: everything but argv, whose arguments may hold secrets and are never
+// sent to a browser. Timeout is a Go duration such as "5m0s".
+type webNotificationCommand struct {
+	notification.ChannelSettings
+	Timeout string `json:"timeout"`
 }
 
 type webCopyRequest struct {
@@ -646,9 +661,10 @@ func (s site) baseHandler() http.Handler {
 		}
 		urlSet := loaded.Settings.Webhook.URL != ""
 		loaded.Settings.Webhook.URL = ""
-		// Only whether a command is set: its arguments may hold secrets.
+		// Only whether a command is set, not its argv: its arguments may hold secrets.
 		commandSet := len(loaded.Settings.Command.Argv) > 0
-		writeWebJSON(writer, map[string]any{"settings": loaded.Settings, "path": loaded.Path, "url_set": urlSet, "command_set": commandSet, "targets": targets, "fields": notification.AvailableFields()})
+		command := webNotificationCommand{ChannelSettings: loaded.Settings.Command.ChannelSettings, Timeout: loaded.Settings.Command.Timeout.String()}
+		writeWebJSON(writer, map[string]any{"settings": loaded.Settings, "path": loaded.Path, "url_set": urlSet, "command_set": commandSet, "command": command, "targets": targets, "fields": notification.AvailableFields()})
 	})
 	mux.HandleFunc("/api/generate-notification-config", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
@@ -1560,8 +1576,23 @@ func saveWebNotificationConfig(baseDir string, request webSaveNotificationConfig
 	} else {
 		request.Settings.Webhook.URL = loaded.Settings.Webhook.URL
 	}
-	// The command channel is set only by editing the file; a save keeps it.
-	request.Settings.Command = loaded.Settings.Command
+	command := loaded.Settings.Command
+	if request.Command != nil {
+		timeout, err := time.ParseDuration(request.Command.Timeout)
+		if err != nil {
+			return "", fmt.Errorf("command timeout: %w", err)
+		}
+		command.ChannelSettings = request.Command.ChannelSettings
+		command.Timeout = timeout
+	}
+	if request.ChangeCommandArgv {
+		command.Argv = request.CommandArgv
+	}
+	if request.Command != nil && len(command.Argv) == 0 {
+		// A file without argv keeps no [command] settings: refuse rather than drop them.
+		return "", fmt.Errorf("command settings need a command to run: set command_argv")
+	}
+	request.Settings.Command = command
 	data, err := notification.Marshal(request.Settings)
 	if err != nil {
 		return "", err
