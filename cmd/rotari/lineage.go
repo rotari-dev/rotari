@@ -492,6 +492,9 @@ func writeRunSummary(writer io.Writer, paths state.ProjectPaths, summary runline
 		fmt.Fprintf(writer, "%s %s\n", cyan("Source:"), model.SourceLabel(source))
 	}
 	writeRunNotes(writer, summary.Run.Notes, nil)
+	if summary.Run.Error != "" {
+		fmt.Fprintf(writer, "%s %s\n", red("Run error:"), summary.Run.Error)
+	}
 	counts := summary.Counts
 	fmt.Fprintf(writer, "%s jobs %d, succeeded %d, failed %d, blocked %d, unfinished %d", cyan("Summary:"),
 		counts.Jobs, counts.Succeeded, counts.Failed, counts.Blocked, counts.Unfinished)

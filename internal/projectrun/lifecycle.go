@@ -25,6 +25,10 @@ type Start struct {
 	// Snapshot, when non-nil, is already built from a saved run. Begin writes
 	// it to the new run and leaves queue.json untouched.
 	Snapshot *model.Queue
+	// Plan is what PlanRun accepted for the run; Begin keeps it in the run
+	// directory (AcceptedPlanFileName) for Execute, which runs only a run
+	// that has one.
+	Plan *PlannedRun
 	// CWD is the working directory the run was requested from.
 	CWD string
 	// ConfigPath is the command config file that the client loaded.
@@ -90,7 +94,7 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 		return fmt.Errorf("create run lock directory: %w", err)
 	}
 	registered, ownsLock, recorded := false, false, false
-	contextWritten, commandsWritten := false, false
+	contextWritten, commandsWritten, planWritten := false, false, false
 	defer func() {
 		if err == nil {
 			return
@@ -123,7 +127,7 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 			return
 		}
 		// Do not remove pre-existing diagnostic or optional metadata paths.
-		for name, written := range map[string]bool{"context.json": contextWritten, "commands.json": commandsWritten} {
+		for name, written := range map[string]bool{"context.json": contextWritten, "commands.json": commandsWritten, AcceptedPlanFileName: planWritten} {
 			if written {
 				if removeErr := os.Remove(filepath.Join(runDir, name)); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 					err = errors.Join(err, fmt.Errorf("remove failed run's %s: %w", name, removeErr))
@@ -139,6 +143,12 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 		return fmt.Errorf("failed to save run commands: %w", err)
 	}
 	commandsWritten = true
+	if start.Plan != nil {
+		if err := state.WriteJSON(filepath.Join(runDir, AcceptedPlanFileName), newAcceptedPlan(*start.Plan)); err != nil {
+			return fmt.Errorf("failed to save the run's accepted plan: %w", err)
+		}
+		planWritten = true
+	}
 	if start.Note != "" {
 		if err := state.AppendRunNote(runDir, model.RunNote{At: runner.timestamp(), Text: start.Note}); err != nil {
 			return fmt.Errorf("failed to save run note: %w", err)
@@ -247,27 +257,50 @@ func queueForStart(paths state.ProjectPaths, start Start) (model.Queue, bool, er
 
 // Run executes a run that Begin recorded and then finishes it. It samples
 // load while the jobs run, and writes the run's heartbeat until the run is
-// finished.
+// finished. A run whose execution failed after Begin accepted it is still
+// finished, with exit code 1 and the failure in its summary (see Execute),
+// and Run returns that failure.
 func (runner Runner) Run(paths state.ProjectPaths, options Options, observer Observer) (int, error) {
 	stopHeartbeat := runner.startHeartbeat(paths, options.RunID, state.HeartbeatInterval)
 	defer stopHeartbeat()
 	stopSampling := runner.startLoadSampling(paths, options.RunID)
-	exitCode, err := runner.Execute(paths, options, observer)
+	exitCode, executeErr := runner.Execute(paths, options, observer)
 	stopSampling()
 	if runner.interrupted() {
 		return 1, ErrCoordinatorStopped
 	}
-	if err != nil {
-		runner.errorf("run %s failed: %v", options.RunID, err)
+	if executeErr != nil {
+		runner.errorf("run %s failed: %v", options.RunID, executeErr)
+		exitCode = 1
+		if observer.RunFailed != nil {
+			observer.RunFailed(runFailureMessage(executeErr))
+		}
 	}
 	if runner.ExecutionEnded != nil {
-		runner.ExecutionEnded(paths)
+		runner.ExecutionEnded(paths, executeErr)
 	}
 	if err := runner.Finish(paths, options.RunID, exitCode); err != nil {
-		return 1, err
+		return 1, errors.Join(executeErr, err)
+	}
+	if executeErr != nil {
+		return 1, &ExecutionError{RunID: options.RunID, Err: executeErr}
 	}
 	return exitCode, nil
 }
+
+// ExecutionError is Run's error for a run that failed after it was accepted.
+// Run has already reported it to Errorf, recorded it in the run's summary,
+// and finished the run.
+type ExecutionError struct {
+	RunID string
+	Err   error
+}
+
+func (err *ExecutionError) Error() string {
+	return fmt.Sprintf("run %s failed: %v", err.RunID, err.Err)
+}
+
+func (err *ExecutionError) Unwrap() error { return err.Err }
 
 // Finish records the run's final context, finalizes its lifecycle, and
 // releases its ownership. A failed finalization leaves only this run

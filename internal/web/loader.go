@@ -99,6 +99,7 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 		}
 		phase := project.PhaseFrom(loader.Inspection, runID, summaryErr == nil)
 		lifecycle := runview.LifecycleLabel(phase, summary)
+		summary.Error = runview.RunError(summary)
 		heartbeatWarning := ""
 		var interruption *model.RunInterruption
 		clientStatus := model.RunClientStatus{State: "unknown"}

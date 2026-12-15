@@ -108,6 +108,7 @@ type RunSummaryOutput struct {
 	Summary      runlineage.RunSummary  `json:"summary"`
 	Interruption *model.RunInterruption `json:"interruption,omitempty"`
 	Smoke        *SmokeOutput           `json:"smoke,omitempty" jsonschema:"for a smoke run: whether each trial job passed, why a failed one failed, and the real run then_run started"`
+	Warnings     *state.RunWarnings     `json:"warnings,omitempty" jsonschema:"warnings the run's supervisor recorded, such as a result it failed to record or a notification it could not deliver: their count and the most recent, redacted by pattern"`
 }
 
 // runSummary describes one run as `rotari lineage RUN_ID` does: counts and
@@ -143,6 +144,20 @@ func runSummary(masterDir string, input RunSummaryInput) (RunSummaryOutput, erro
 	summary.Run.Sources = sourcesWithoutPaths(summary.Run.Sources)
 	summary.Run.Notes = notesWithoutPaths(summary.Run.Notes)
 	output.Summary = summary
+	runDir, err := state.SafeJoin(paths.RunsDir, location.RunID)
+	if err != nil {
+		return RunSummaryOutput{}, err
+	}
+	warnings, err := runview.RunWarnings(runDir)
+	if err != nil {
+		return RunSummaryOutput{}, fmt.Errorf("read the warnings of run %s: %w", location.RunID, err)
+	}
+	if warnings.Count > 0 {
+		for index := range warnings.Recent {
+			warnings.Recent[index] = report.RedactPatterns(warnings.Recent[index])
+		}
+		output.Warnings = &warnings
+	}
 	if output.Smoke, err = runSmokeOutput(paths, location.RunID); err != nil {
 		return RunSummaryOutput{}, err
 	}

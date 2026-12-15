@@ -209,9 +209,7 @@ func TestPlanRunReadsResultsOfARunWithoutSummary(t *testing.T) {
 		{ID: "bad", Command: []string{"sh", "-c", "exit 3"}},
 	}
 	writePlanQueue(t, paths, commands...)
-	if err := runner.Begin(paths, Start{RunID: "run-1", CWD: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
+	beginPlanned(t, runner, paths, Start{RunID: "run-1", CWD: t.TempDir()}, PlanRequest{})
 	if _, err := runner.Run(paths, Options{RunID: "run-1", LocalConcurrency: 1, EnvMode: model.EnvModeNone}, Observer{}); err != nil {
 		t.Fatal(err)
 	}
@@ -244,9 +242,7 @@ func TestPreviewRunCopiesSavedSourceWithoutChangingNextQueue(t *testing.T) {
 	if err := state.WriteJSON(paths.QueueFile, source); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Begin(paths, Start{RunID: "source-run", CWD: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
+	beginPlanned(t, runner, paths, Start{RunID: "source-run", CWD: t.TempDir()}, PlanRequest{})
 	if code, err := runner.Run(paths, Options{RunID: "source-run", LocalConcurrency: 1, EnvMode: model.EnvModeNone}, Observer{}); err != nil || code != 0 {
 		t.Fatalf("source run = %d, %v", code, err)
 	}
@@ -285,9 +281,7 @@ func TestPlanRunFromAnotherProjectAppliesTheSelectionToTheSource(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Begin(source, Start{RunID: "source-run", CWD: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
+	beginPlanned(t, runner, source, Start{RunID: "source-run", CWD: t.TempDir()}, PlanRequest{})
 	if code, err := runner.Run(source, Options{RunID: "source-run", LocalConcurrency: 1, EnvMode: model.EnvModeNone}, Observer{}); err != nil || code == 0 {
 		t.Fatalf("source run = %d, %v; want failed run", code, err)
 	}
@@ -334,9 +328,7 @@ func TestPlanRunReportsFailedSourceJobsOmittedByNonEmptyQueue(t *testing.T) {
 	if err := state.WriteJSON(paths.QueueFile, source); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Begin(paths, Start{RunID: "source-run", CWD: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
+	beginPlanned(t, runner, paths, Start{RunID: "source-run", CWD: t.TempDir()}, PlanRequest{})
 	if code, err := runner.Run(paths, Options{RunID: "source-run", LocalConcurrency: 1, EnvMode: model.EnvModeNone}, Observer{}); err != nil || code == 0 {
 		t.Fatalf("source run = %d, %v; want failed run", code, err)
 	}
@@ -372,9 +364,7 @@ func TestPlanRunRefusesASelectionThatExecutesNoJob(t *testing.T) {
 	runSource := func(runID string, wantFailed bool, commands ...model.QueuedCommand) {
 		t.Helper()
 		writePlanQueue(t, paths, commands...)
-		if err := runner.Begin(paths, Start{RunID: runID, CWD: t.TempDir()}); err != nil {
-			t.Fatal(err)
-		}
+		beginPlanned(t, runner, paths, Start{RunID: runID, CWD: t.TempDir()}, PlanRequest{})
 
 		if code, err := runner.Run(paths, Options{RunID: runID, LocalConcurrency: 1, EnvMode: model.EnvModeNone}, Observer{}); err != nil || (code != 0) != wantFailed {
 			t.Fatalf("run %s = %d, %v", runID, code, err)

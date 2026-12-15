@@ -638,15 +638,21 @@ rotari add -p sweep --job-name "train-$EXP_ID" --env "EXP_ID=$EXP_ID" \
 `add --expect-written PATTERN` warns when a successful attempt does not write
 a match. `add --require-written PATTERN` makes a missing match a job failure;
 each pattern is checked separately on every array task and matrix member.
-Patterns expand from the job's `--env`, array-task, and matrix variables, and
-are relative to that job's working directory unless absolute. The same fields
+Patterns expand from exactly these variables: the job's `--env` and matrix
+variables, `$ROTARI_ARRAY_TASK_ID` on an array task, and `$ROTARI_JOB_DIR`,
+the attempt's own job directory. A run refuses, before it is accepted, a
+pattern naming any other variable, such as `$PWD`, `$ROTARI_RUN_DIR`, or one
+the job would only inherit from your shell. Patterns are relative to that
+job's working directory unless absolute; the working directory is taken
+literally, so glob characters in its name match only themselves. The same fields
 are available on workflow manifests and Python `add()` calls. `change
 --expect-written` and `--require-written` replace the corresponding lists;
 `--clear-expect-written` and `--clear-require-written` clear them.
 
 Each declaration with a directory prefix automatically watches that literal
 directory for the job. A pattern in the working directory itself, such as
-`summary.json`, needs a covering run `--watch-dir` (for example
+`summary.json`, or one a variable expands into it, such as `$OUT/x.txt` with
+`--env OUT=.`, needs a covering run `--watch-dir` (for example
 `--watch-dir .`) in a run that executes the job; a queued job the run's
 selection leaves out is not checked. Declarations on SSH jobs are refused because SSH does not
 record the files written by an attempt. These checks also work for Web and MCP
@@ -713,7 +719,12 @@ per_matrix = "first"                   # one member of each matrix or array
   [Files two jobs both wrote](#files-two-jobs-both-wrote)): a job passes
   only when it wrote a file matching each pattern, relative to its working
   directory or absolute. `**` matches any number of directories and `{a,b}`
-  alternatives.
+  alternatives. Each pattern is added to every trial job's own
+  `--expect-written` declarations, so it is checked before the trial is
+  accepted as they are: SSH jobs are refused, and its literal directory is
+  watched. A trial judges a job's own `--expect-written` and
+  `--require-written` declarations from the same check the real run makes,
+  with their variables expanded.
 - `per_matrix = "first"` tries only the first member of each matrix and the
   first task of each array, which differ only in their values; the default,
   `all`, tries every one.

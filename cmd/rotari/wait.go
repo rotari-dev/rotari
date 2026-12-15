@@ -1027,13 +1027,14 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 				}
 				err = json.NewEncoder(output.stdoutWriter()).Encode(struct {
 					model.RunSummary
-					SchemaVersion int              `json:"schema_version"`
-					State         string           `json:"state"`
-					CLIExitCode   int              `json:"cli_exit_code"`
-					Attempts      []machineAttempt `json:"attempts"`
-					Warnings      []string         `json:"warnings,omitempty"`
-					Smoke         *smoke.Record    `json:"smoke,omitempty"`
-				}{summary, machineSchemaVersion, run.State, cliCode, run.Attempts, run.Warnings, run.Smoke})
+					SchemaVersion int                `json:"schema_version"`
+					State         string             `json:"state"`
+					CLIExitCode   int                `json:"cli_exit_code"`
+					Attempts      []machineAttempt   `json:"attempts"`
+					Warnings      []string           `json:"warnings,omitempty"`
+					RunWarnings   *state.RunWarnings `json:"run_warnings,omitempty"`
+					Smoke         *smoke.Record      `json:"smoke,omitempty"`
+				}{summary, machineSchemaVersion, run.State, cliCode, run.Attempts, run.Warnings, run.RunWarnings, run.Smoke})
 				if err != nil {
 					output.error(err)
 					return waitResult{exitCode: 4}
@@ -1113,7 +1114,7 @@ func readWaitProgress(cursor *state.ProgressCursor, runDir string, printer *runP
 		events, err := cursor.Read(runDir)
 		for _, event := range events {
 			printer.print(serverinternal.Response{
-				OK: event.OK, Message: event.Message, Progress: event.Progress, RunID: event.RunID, Notice: event.Notice,
+				OK: event.OK, Level: event.Level, Message: event.Message, Progress: event.Progress, RunID: event.RunID, Notice: event.Notice,
 				InterruptedRuns: event.InterruptedRuns,
 				JobID:           event.JobID, Completed: event.Completed, Total: event.Total,
 				Succeeded: event.Succeeded, Failed: event.Failed,

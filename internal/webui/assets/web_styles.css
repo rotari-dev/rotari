@@ -3521,3 +3521,18 @@ tr.artifact-row > td:first-child {
     white-space: normal;
   }
 }
+/* The error that stopped a run after it was accepted. */
+.run-error {
+  color: var(--s-bad);
+}
+.run-warnings {
+  display: inline-block;
+  vertical-align: top;
+}
+.run-warnings summary {
+  color: var(--s-warn);
+  cursor: pointer;
+}
+.run-warnings li {
+  white-space: pre-wrap;
+}

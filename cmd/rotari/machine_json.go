@@ -66,16 +66,22 @@ func optionalString(value string) *string {
 }
 
 type machineRunResult struct {
-	Concurrency   *model.RunConcurrency  `json:"concurrency,omitempty"`
-	SchemaVersion int                    `json:"schema_version"`
-	Project       string                 `json:"project"`
-	RunID         string                 `json:"run_id"`
-	State         string                 `json:"state"`
-	StartedAt     *string                `json:"started_at"`
-	FinishedAt    *string                `json:"finished_at"`
-	Attempts      []machineAttempt       `json:"attempts"`
-	Warnings      []string               `json:"warnings,omitempty"`
-	Interruption  *model.RunInterruption `json:"interruption,omitempty"`
+	Concurrency   *model.RunConcurrency `json:"concurrency,omitempty"`
+	SchemaVersion int                   `json:"schema_version"`
+	Project       string                `json:"project"`
+	RunID         string                `json:"run_id"`
+	State         string                `json:"state"`
+	StartedAt     *string               `json:"started_at"`
+	FinishedAt    *string               `json:"finished_at"`
+	// Error is why the run failed after it was accepted; see
+	// runview.RunError.
+	Error    string           `json:"error,omitempty"`
+	Attempts []machineAttempt `json:"attempts"`
+	Warnings []string         `json:"warnings,omitempty"`
+	// RunWarnings are the warnings the run journaled in its progress; see
+	// runview.RunWarnings.
+	RunWarnings  *state.RunWarnings     `json:"run_warnings,omitempty"`
+	Interruption *model.RunInterruption `json:"interruption,omitempty"`
 	// Smoke is a smoke run's trial and verdicts.
 	Smoke *smoke.Record `json:"smoke,omitempty"`
 }
@@ -122,7 +128,8 @@ func machineState(status string) string {
 		return "running"
 	case jobstatus.StatusPending, "waiting":
 		return "queued"
-	case "blocked", model.StatusFailed:
+	case "blocked", jobstatus.StatusNotStarted, model.StatusFailed:
+		// A job that never ran, blocked or not started, failed for the run.
 		return "failed"
 	case model.StatusCancelled, model.StatusResubmitted:
 		return "cancelled"
@@ -200,6 +207,12 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 	output.State = machineState(runview.LifecycleLabel(phase, files.Summary))
 	output.StartedAt = optionalString(files.Summary.StartedAt)
 	output.FinishedAt = optionalString(files.Summary.FinishedAt)
+	output.Error = runview.RunError(files.Summary)
+	if warnings, err := runview.RunWarnings(dir); err != nil {
+		return output, fmt.Errorf("failed to read the warnings of run %s: %w", runID, err)
+	} else if warnings.Count > 0 {
+		output.RunWarnings = &warnings
+	}
 	if output.StartedAt == nil {
 		if current, ok := inspection.Run(runID); ok && current.Info.RunID == runID {
 			output.StartedAt = optionalString(current.Info.StartedAt)
@@ -255,6 +268,9 @@ func machineSelectedJob(runsDir string, spec model.JobSpec, id, dir string, reso
 func machineJob(spec model.JobSpec, id, dir string, resolved jobstatus.Job) (machineAttempt, error) {
 	attempt := machineAttempt{JobID: spec.ID, AttemptID: optionalString(id), State: machineState(resolved.DisplayStatus(spec))}
 	evidence := resolved.Attempt.Slurm
+	if resolved.NotStarted != "" {
+		attempt.Message = optionalString(model.NotStartedPrefix + resolved.NotStarted)
+	}
 	if result, ok := resolved.Result(spec); ok {
 		attempt.Message = optionalString(result.Error)
 		if code, known := result.KnownExitCode(); known && attempt.State != "unknown" && !model.IsBlockedResult(result) {

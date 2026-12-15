@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 // loggedError is an error RunCommand has already written to the run's
@@ -43,4 +45,10 @@ func Warn(runDir string, also func(string, ...any), format string, args ...any) 
 	}
 	defer file.Close()
 	fmt.Fprintf(file, "%s WARNING: %s\n", time.Now().Format(time.RFC3339), strings.TrimSpace(message))
+	// The run's journal is where show, wait, the Web run page, and bug-report
+	// list a run's warnings. A run without one (its journal was disabled, or
+	// an older rotari started it) keeps the warning in notify-command.log only.
+	if err := state.AppendRunDirWarning(runDir, message); err != nil && !errors.Is(err, os.ErrNotExist) && also != nil {
+		also("WARNING: cannot record the warning in the run's journal: %v", err)
+	}
 }

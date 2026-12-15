@@ -75,7 +75,10 @@ type Request struct {
 }
 
 type Response struct {
-	OK        bool   `json:"ok"`
+	OK bool `json:"ok"`
+	// Level marks a progress response that reports a problem; see
+	// model.ProgressEvent.Level.
+	Level     string `json:"level,omitempty"`
 	Message   string `json:"message,omitempty"`
 	PID       int    `json:"pid,omitempty"`
 	Protocol  int    `json:"protocol,omitempty"`

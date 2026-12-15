@@ -28,14 +28,9 @@ func ValidateExpected(patterns []string, watching bool) error {
 }
 
 // DeclaredDirectory returns the literal directory prefix that can be watched
-// without expanding any glob component.
+// without expanding any glob component, with the pattern's escapes removed.
 func DeclaredDirectory(pattern string) string {
-	magic := strings.IndexAny(pattern, "*?[{")
-	literal := pattern
-	if magic >= 0 {
-		literal = pattern[:magic]
-	}
-	return filepath.Clean(filepath.Dir(literal))
+	return filepath.Clean(filepath.Dir(pathglob.LiteralPrefix(pattern)))
 }
 
 // WatchCovers reports whether a watched directory contains the declared

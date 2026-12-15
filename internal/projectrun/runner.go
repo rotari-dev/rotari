@@ -24,6 +24,10 @@ type Runner struct {
 	NewJobID func() string
 	// Logf receives job submission, completion, and failure lines.
 	Logf func(string, ...any)
+	// Warnf receives the run's warnings, such as a result it failed to
+	// record, without a "WARNING: " prefix; the supervisor journals them in
+	// the run's progress. Optional: nil sends them to Logf with the prefix.
+	Warnf func(string, ...any)
 	// Errorf reports a run that failed to prepare or record its jobs; the run
 	// still finishes with a failing exit code. Optional.
 	Errorf func(string, ...any)
@@ -56,8 +60,9 @@ type Runner struct {
 	// RunFinished is called after the project is finalized. Optional.
 	RunFinished func(paths state.ProjectPaths, runID string, exitCode int)
 	// ExecutionEnded is called by Run once the jobs have ended, before
-	// Finish finalizes the project and removes the run lock. Optional.
-	ExecutionEnded func(paths state.ProjectPaths)
+	// Finish finalizes the project and removes the run lock, with Execute's
+	// error: nil when the run ran its jobs and wrote its summary. Optional.
+	ExecutionEnded func(paths state.ProjectPaths, executeErr error)
 
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
@@ -94,6 +99,14 @@ func (runner Runner) logf(format string, args ...any) {
 	if runner.Logf != nil {
 		runner.Logf(format, args...)
 	}
+}
+
+func (runner Runner) warnf(format string, args ...any) {
+	if runner.Warnf != nil {
+		runner.Warnf(format, args...)
+		return
+	}
+	runner.logf("WARNING: "+format, args...)
 }
 
 func (runner Runner) errorf(format string, args ...any) {

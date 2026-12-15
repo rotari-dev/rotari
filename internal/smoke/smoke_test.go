@@ -187,38 +187,38 @@ func TestBuildQueueRefusesMatrixDimensionOverride(t *testing.T) {
 
 func TestEvaluate(t *testing.T) {
 	runDir := filepath.Join(t.TempDir(), "run1")
-	workDir := t.TempDir()
-	attempt := func(jobID string, listing ...string) string {
+	// attempt makes jobID's attempt with a log and, when check is not nil,
+	// the output check the run recorded for it.
+	attempt := func(jobID string, check *model.OutputCheck) string {
 		attemptID := "att_" + jobID
 		dir := filepath.Join(runDir, jobID, "attempts", attemptID)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-
 		if err := os.WriteFile(filepath.Join(dir, "output"), []byte("log\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if listing != nil {
-			if err := os.WriteFile(filepath.Join(dir, state.WrittenFileName), []byte(strings.Join(listing, "\n")+"\n"), 0o644); err != nil {
+		if check != nil {
+			if err := state.WriteJSON(filepath.Join(dir, model.OutputCheckFileName), *check); err != nil {
 				t.Fatal(err)
 			}
 		}
 		return attemptID
 	}
+	declared := []string{"out/*.csv", "/data/**/*.pt"}
 	job := func(id, status string, exitCode int, attemptID string) runlineage.Job {
-		return runlineage.Job{Spec: model.JobSpec{ID: id, Name: id}, Status: status, Result: model.JobResult{ID: id, ExitCode: exitCode, AttemptID: attemptID, LastOutputLine: "boom"}}
+		return runlineage.Job{Spec: model.JobSpec{ID: id, Name: id, ExpectWritten: declared}, Status: status, Result: model.JobResult{ID: id, ExitCode: exitCode, AttemptID: attemptID, LastOutputLine: "boom"}}
 	}
 	blockedJob := job("blocked", runlineage.StatusBlocked, 1, "")
 	blockedJob.Result.Error = "blocked by failed dependency bad"
 	trial := runlineage.Run{Jobs: []runlineage.Job{
-		job("good", runlineage.StatusSuccess, 0, attempt("good", filepath.Join(workDir, "out", "a.csv"), "/data/ckpt/model.pt")),
-		job("nowrite", runlineage.StatusSuccess, 0, attempt("nowrite", filepath.Join(workDir, "out", "a.txt"))),
-		job("nolist", runlineage.StatusSuccess, 0, attempt("nolist")),
-		job("bad", runlineage.StatusFailed, 2, attempt("bad")),
+		job("good", runlineage.StatusSuccess, 0, attempt("good", &model.OutputCheck{})),
+		job("nowrite", runlineage.StatusSuccess, 0, attempt("nowrite", &model.OutputCheck{MissingExpected: declared})),
+		job("nolist", runlineage.StatusSuccess, 0, attempt("nolist", nil)),
+		job("bad", runlineage.StatusFailed, 2, attempt("bad", nil)),
 		blockedJob,
 	}}
-	workingDirs := map[string]string{"good": workDir, "nowrite": workDir, "nolist": workDir, "bad": workDir}
-	verdicts := Evaluate(trial, runDir, workingDirs, Settings{ExpectWritten: []string{"out/*.csv", "/data/**/*.pt"}})
+	verdicts := Evaluate(trial, runDir, Settings{ExpectWritten: declared})
 
 	passed := map[string]bool{}
 	for _, verdict := range verdicts {
@@ -263,7 +263,8 @@ func TestEvaluateIncludesPerJobOutputDeclarations(t *testing.T) {
 	if err := os.MkdirAll(attemptDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(attemptDir, state.WrittenFileName), []byte("/work/out/result.csv\n"), 0o644); err != nil {
+	// The run recorded that the job's warning-only declaration had no match.
+	if err := state.WriteJSON(filepath.Join(attemptDir, model.OutputCheckFileName), model.OutputCheck{MissingExpected: []string{"out/optional.csv"}}); err != nil {
 		t.Fatal(err)
 	}
 	job := runlineage.Job{
@@ -273,9 +274,38 @@ func TestEvaluateIncludesPerJobOutputDeclarations(t *testing.T) {
 		Status: runlineage.StatusSuccess,
 		Result: model.JobResult{ID: "job", ExitCode: 0, AttemptID: "att_job"},
 	}
-	verdicts := Evaluate(runlineage.Run{Jobs: []runlineage.Job{job}}, runDir, map[string]string{"job": "/work"}, Settings{})
+	verdicts := Evaluate(runlineage.Run{Jobs: []runlineage.Job{job}}, runDir, Settings{})
 	if len(verdicts) != 1 || verdicts[0].Passed ||
 		!reflect.DeepEqual(verdicts[0].MissingWritten, []string{"out/optional.csv"}) {
 		t.Fatalf("verdicts = %#v, want smoke failure for the per-job optional declaration", verdicts)
+	}
+}
+
+// TestBuildQueueDeclaresTheSmokeExpectWrittenOnEachJob checks that a smoke
+// expect_written pattern becomes each trial job's warning declaration, so
+// the trial checks it before acceptance as it checks the job's own, without
+// repeating a pattern the job already declares.
+func TestBuildQueueDeclaresTheSmokeExpectWrittenOnEachJob(t *testing.T) {
+	source, plan := trialSource()
+	for index := range source.Commands {
+		if source.Commands[index].ID == "eval" {
+			source.Commands[index].ExpectWritten = []string{"out/own.txt"}
+			source.Commands[index].RequireWritten = []string{"./out/a.csv"}
+		}
+	}
+	trial, err := BuildQueue("demo", source, plan, Settings{ExpectWritten: []string{"out/a.csv", "out/b.csv"}}, "slurm", sequentialIDs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := commandByID(t, trial, "eval").ExpectWritten; !reflect.DeepEqual(got, []string{"out/own.txt", "out/b.csv"}) {
+		t.Fatalf("eval expect_written = %q, want its own then the smoke pattern it lacks", got)
+	}
+	if got := commandByID(t, trial, "t2").ExpectWritten; !reflect.DeepEqual(got, []string{"out/a.csv", "out/b.csv"}) {
+		t.Fatalf("t2 expect_written = %q, want the smoke patterns", got)
+	}
+	for _, command := range source.Commands {
+		if command.ID != "eval" && len(command.ExpectWritten) > 0 {
+			t.Fatalf("BuildQueue changed the source queue: %#v", command)
+		}
 	}
 }

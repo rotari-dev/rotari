@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rotari-dev/rotari/internal/artifact"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/pathglob"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -33,8 +32,9 @@ func ValidateDeclaredPatterns(patterns []string) error {
 	return nil
 }
 
-// DeclarationsFromQueue expands each job's declared patterns using its
-// explicit environment and returns them with queue fingerprint metadata.
+// DeclarationsFromQueue expands each job's declared patterns, as
+// ExpandDeclarations does before the run exists, and returns them with
+// queue fingerprint metadata.
 func DeclarationsFromQueue(queue model.Queue, project string) ([]DeclaredOutput, error) {
 	fingerprints, err := model.QueueFingerprintJobs(queue)
 	if err != nil {
@@ -44,28 +44,29 @@ func DeclarationsFromQueue(queue model.Queue, project string) ([]DeclaredOutput,
 	for _, job := range fingerprints {
 		fingerprintByID[job.ID] = job.Fingerprint
 	}
-	return DeclarationsFromJobs(model.QueueToJobs(queue.Commands), project, fingerprintByID), nil
+	return DeclarationsFromJobs(model.QueueToJobs(queue.Commands), project, fingerprintByID, nil), nil
 }
 
-// DeclarationsFromJobs expands each job's declared patterns using its
-// prepared environment and returns them with fingerprint metadata.
-func DeclarationsFromJobs(jobs []model.JobSpec, project string, fingerprints map[string]string) []DeclaredOutput {
+// DeclarationsFromJobs expands each job's declared patterns with
+// ExpandDeclarations and returns them with fingerprint metadata. jobDir
+// gives a job's directory in its run, or nil before the run exists. A job
+// whose declarations name an unknown variable is left out: a run refuses
+// it before acceptance, and a collision warning cannot compare it.
+func DeclarationsFromJobs(jobs []model.JobSpec, project string, fingerprints map[string]string, jobDir func(model.JobSpec) string) []DeclaredOutput {
 	var declarations []DeclaredOutput
 	for _, job := range jobs {
-		variables := make(map[string]string)
-		for _, entry := range job.Environment {
-			name, value, ok := strings.Cut(entry, "=")
-			if ok {
-				variables[name] = value
-			}
+		dir := ""
+		if jobDir != nil {
+			dir = jobDir(job)
 		}
-		if job.ArrayTaskID != nil {
-			variables["ROTARI_ARRAY_TASK_ID"] = fmt.Sprint(*job.ArrayTaskID)
+		declared, err := ExpandDeclarations(job, dir)
+		if err != nil {
+			continue
 		}
-		for _, pattern := range append(append([]string(nil), job.ExpectWritten...), job.RequireWritten...) {
+		for _, pattern := range declared.Patterns() {
 			declarations = append(declarations, DeclaredOutput{
 				Project: project, JobID: job.ID, JobName: job.Name, Fingerprint: fingerprints[job.ID],
-				Pattern: artifact.ExpandDeclaredPaths([]string{pattern}, variables)[0], WorkingDirectory: job.WorkingDirectory,
+				Pattern: pattern, WorkingDirectory: job.WorkingDirectory,
 			})
 		}
 	}

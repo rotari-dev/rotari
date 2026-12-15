@@ -190,6 +190,9 @@
   [internal/projectrun/plan_test.go](../internal/projectrun/plan_test.go) and
   through the CLI by `TestRerunOfAnInterruptedRun` in
   [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go).
+  A run that failed after acceptance has a summary, and its jobs that never
+  started have no result in it, so they are unfinished in the same way
+  (RUN-35).
 - **RUN-13** `run --run-id RUN` and `retry --run-id RUN` build the new run's
   command snapshot from the settled source run without copying it through
   `queue.json`; the next queue's bytes remain unchanged. The project revision
@@ -497,11 +500,17 @@
   [`conformance/02-lifecycle`](../conformance/02-lifecycle/).
 - **RUN-33** Jobs may declare repeatable `expect_written` (warning-only) and
   `require_written` (failure) patterns through `add`, `change`, workflow
-  manifests, and the Web change API. Values expand from each job's environment,
-  array task, and matrix member. Their literal directory prefixes are watched
-  automatically; root-level patterns require a covering run `--watch-dir`
-  (MCP `watch_dirs`),
-  and declarations on SSH jobs are refused before run creation. Only the
+  manifests, and the Web change API. One expansion, shared by planning,
+  watching, the after-attempt check, collision warnings, and smoke verdicts,
+  substitutes exactly the job's `--env` and matrix variables,
+  `$ROTARI_ARRAY_TASK_ID` on an array task, and `$ROTARI_JOB_DIR` (the
+  attempt's directory); a pattern naming any other variable, such as `$PWD`,
+  is refused before the run is accepted. The working directory is joined
+  literally, never globbed. Their literal directory prefixes are watched
+  automatically; patterns that expand to the working directory itself require
+  a covering run `--watch-dir` (MCP `watch_dirs`), checked on the expanded
+  pattern before the run is accepted, and declarations on SSH jobs are refused
+  before run creation. Only the
   jobs a run executes are checked, before and after it is accepted: a queued
   job its selection leaves out never stops it. Each successful
   attempt is checked before the run engine processes it: a required miss or an
@@ -512,9 +521,15 @@
   a required miss as the job's `Status:` and its `Written files:` from that
   resolved result, for the latest and an older attempt, before and after the
   run's summary. Smoke verdicts
-  check both declarations. Covered by
-  `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable` and
-  `TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly` in
+  read the verdict the trial recorded for each attempt, so they check both
+  declarations as the real run would; a smoke `expect_written` setting is
+  added to each trial job's warning declarations and checked before the trial
+  is accepted like run-level `--expect-written`. Covered by
+  `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable`,
+  `TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly`,
+  `TestOutputPatternVariablesAreRefusedOrExpandedBeforeAcceptance`,
+  `TestDeclaredOutputsInAWorkingDirectoryWithGlobCharacters`, and
+  `TestSmokeVerdictExpandsOutputPatternVariables` in
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go),
   `TestShowJobStatusFollowsTheResolvedOutcome` in
   [`conformance/03-interfaces/show_summary_failure_test.go`](../conformance/03-interfaces/show_summary_failure_test.go),
@@ -522,10 +537,72 @@
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are
-  reported; unresolved variables and intersections between different globs
-  are not compared. Covered by
-  `TestDeclaredOutputCollisionsWarnAtAddAndRunPreview` in
+  reported, after the shared RUN-33 expansion (`$ROTARI_JOB_DIR` as the job's
+  directory in the run, the working directory joined literally); patterns
+  still naming a variable, as before a run exists, and intersections between
+  different globs are not compared. Covered by
+  `TestDeclaredOutputCollisionsWarnAtAddAndRunPreview` and
+  `TestDeclaredOutputsInAWorkingDirectoryWithGlobCharacters` in
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
+- **RUN-35** A run that fails after the supervisor accepted it, before it
+  could run its jobs or record their results, is finished, not left looking
+  unfinished: `summary.json` records exit code 1, status `failed`, the
+  error as the run-level `error` field (one line, control characters
+  removed, bounded), and the results the run had (carried ones before
+  dispatch, every job's after it). Each job it was to execute and never
+  started gets a final result marked `not_started` with that cause in its
+  job directory; the shared jobstatus chain reads such a job as `not
+  started` and unfinished, never as finished, so `--unfinished` reruns
+  select it (RUN-12) and machine `state` reports it `failed` with the cause
+  as its message. `Runner.Run` returns the failure; the supervisor answers a
+  synchronous request with it and journals it in `progress.jsonl` as an
+  `error`-level event before finishing the run, so `run` and `wait` print
+  it. `show`, `status`, `lineage`, `run`/`wait`/`show`/`status --json`, MCP
+  `rotari_run_summary` and `rotari_wait_run`, the Web API and run page, and
+  `bug-report` read the error through `runview.RunError`. A smoke run whose
+  execution failed is not judged: its trial fails and `--then-run` starts
+  nothing. A failure to write the summary itself leaves the run without one,
+  for `unlock` to repair. Implemented by `Runner.Execute` /
+  `recordFailure` in
+  [internal/projectrun/execute.go](../internal/projectrun/execute.go),
+  `Runner.Run` in
+  [internal/projectrun/lifecycle.go](../internal/projectrun/lifecycle.go),
+  and `jobstatus.ResolveJob` in
+  [internal/jobstatus/job.go](../internal/jobstatus/job.go); covered by
+  `TestRunRecordsAFailureAfterAcceptance` in
+  [internal/projectrun/failure_test.go](../internal/projectrun/failure_test.go),
+  `TestRunFailureAfterAcceptanceIsJournaledAndReturned` and
+  `TestSmokeTrialWhoseRunFailedIsNotJudged` in
+  [internal/supervisor](../internal/supervisor/), and through the binary by
+  `TestAcceptedRunFailureIsRecorded` in
+  [conformance/03-interfaces/run_failure_test.go](../conformance/03-interfaces/run_failure_test.go),
+  which runs a binary built with the `rotari_fault_injection` tag
+  (`ROTARI_FAULT_EXECUTE`), since planning refuses every known input that
+  would reach this point.
+- **RUN-36** A run's own warnings, such as a final result, output verdict,
+  or resubmit request its supervisor failed to record, a job it failed to
+  cancel, or a notification it could not deliver, are journaled in the run's
+  `progress.jsonl` as events with level `warning`, one per warning, with
+  control characters other than newlines and tabs removed and the text cut
+  at 4096 bytes. A synchronous run prints them as they come, also with
+  `--quiet`; the `run` and `wait` completion counts them; `show` lists the
+  last 20; the JSON results give `run_warnings` (`count`, `recent`),
+  `rotari_run_summary` and the Web run detail give `warnings`, and
+  `bug-report` counts them. Other writers append with
+  `state.AppendRunWarning`, which never creates a journal the supervisor did
+  not start. `server.log` gets one count line per run with warnings, or the
+  warnings themselves when the run has no journal. Implemented by
+  `progressStream` in
+  [internal/supervisor/run.go](../internal/supervisor/run.go) and
+  [internal/state/run_warnings.go](../internal/state/run_warnings.go);
+  covered by `TestRunWarningsAreJournaledAndCounted`,
+  `TestRunWarningsGoToServerLogWithoutAJournal`, and
+  `TestSupervisorPanicIsLoggedWithItsRun` in
+  [internal/supervisor](../internal/supervisor/), and through the binary by
+  `TestRunWarningsReachEveryInterface` in
+  [conformance/03-interfaces/run_warnings_test.go](../conformance/03-interfaces/run_warnings_test.go),
+  with a binary built with the `rotari_fault_injection` tag
+  (`ROTARI_FAULT_WARNING`).
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a
@@ -686,13 +763,22 @@
 - The supervisor resolves the reference run and checks selection planning under
   the project state lock before `Begin` creates a run, for both synchronous and
   asynchronous starts. A planning error leaves the queue and metadata unchanged,
-  with no new run or lock. Execution plans the selection again against the run's
-  queue snapshot. If a source becomes unreadable after preflight, execution
-  has already written `commands.json` before replanning, so the run is still
-  inspectable. See [run preparation](../internal/supervisor/run.go),
-  [execution](../internal/projectrun/execute.go),
+  with no new run or lock. `Begin` keeps the accepted plan (the queue with
+  fingerprint matches applied, the jobs to execute, and the carried results)
+  in the run's `accepted_plan.json`, and execution runs it without planning
+  again, so a source that becomes unreadable after acceptance changes
+  nothing and no check made before acceptance is repeated with other
+  inputs. A run without an accepted plan (started by an older rotari, which
+  only happens to a run interrupted across an upgrade; or recorded without
+  one) is refused at execution and finishes failed (RUN-35); its jobs rerun
+  with `retry --unfinished`. A run's context that cannot be read also fails
+  execution instead of running its jobs from no directory. See
+  [run preparation](../internal/supervisor/run.go),
+  [execution](../internal/projectrun/execute.go) and
+  [accepted plan](../internal/projectrun/accepted.go),
   [preflight tests](../internal/supervisor/supervisor_test.go), and
-  [snapshot tests](../internal/projectrun/lifecycle_test.go).
+  `TestExecuteRunsThePlanAcceptedBeforeItsSourceDisappeared` in
+  [lifecycle tests](../internal/projectrun/lifecycle_test.go).
 - Retries and filtered runs always create new history and never modify their
   source run. `--retry N` retries a failed job up to N additional times within
   the same run. A job's own `Retry` (`add --retry`, manifest `retry`) replaces
@@ -1918,8 +2004,9 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   not its arguments and, past 1 MiB, is moved to `notify-command.log.1`
   before the next write; neither its failure nor its time-out changes the
   run's result. The coordinator's other delivery warnings, such as a
-  Webhook that fails or settings it cannot load, go to the same log and to
-  the project server's `server.log`. A `[command]` section without a program
+  Webhook that fails or settings it cannot load, go to the same log, to the
+  project server's `server.log`, and to the run's progress journal (RUN-36),
+  where `show`, `wait`, the Web run page, and `bug-report` list them. A `[command]` section without a program
   in `argv`, an argument holding NUL, a non-positive, unparsable, or over-10-minute
   `timeout`, or an unknown key is a configuration error. The Web API reports whether a command is set and the
   section's other settings, never `argv`. A save through it, which needs

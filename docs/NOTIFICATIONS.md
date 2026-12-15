@@ -413,7 +413,9 @@ event are combined, and run completion flushes the pending batch immediately.
 cover the whole run.
 
 Delivery errors are warnings and do not change the run result. Rotari keeps no
-delivery record and does not retry.
+delivery record and does not retry. Each warning is written to the run's
+`notify-command.log` and its progress journal, so `show`, `wait`, the Web run
+page, and `rotari bug-report` list it with the run's other warnings.
 
 ### Slack
 

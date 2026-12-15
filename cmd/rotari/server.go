@@ -327,7 +327,7 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 	interrupt := make(chan struct{})
 	ops.Runner.Interrupt = interrupt
 	ops.NewRunID = func() string { return instanceID }
-	ops.Runner.ExecutionEnded = func(state.ProjectPaths) {
+	ops.Runner.ExecutionEnded = func(state.ProjectPaths, error) {
 		if err := serverinternal.Withdraw(leaseDir); err != nil {
 			logger.Writef("%v", err)
 		}

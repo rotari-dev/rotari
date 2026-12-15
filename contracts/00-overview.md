@@ -51,10 +51,11 @@ The normal state layout is:
     │   ├── server.lock   # this supervisor's lease
     │   └── server.pid
     └── runs/<run-id>/
+        ├── accepted_plan.json # what planning accepted; execution runs it
         ├── commands.json
         ├── carried.json  # results carried from earlier runs, written at start
         ├── context.json
-        ├── progress.jsonl # optional append-only display events for run/wait
+        ├── progress.jsonl # optional append-only display events for run/wait, and the run's warnings
         ├── summary.json
         └── <job-id>/
             └── attempts/<attempt-id>/

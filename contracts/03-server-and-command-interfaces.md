@@ -72,7 +72,11 @@ Representative implementation and tests:
 - Every supervisor of a base directory writes lifecycle, request, and error
   events, each prefixed with its project, to `<basedir>/server.log`. Before an
   event would make the regular file exceed 1 MiB, it is truncated and the new
-  event is written.
+  event is written. A run's own warnings go to its progress journal, not to
+  `server.log`, which gets one line with their count when the run ends, or
+  the warnings themselves when the run has no journal; a panic while a run
+  executes is written there with the run ID and its stack before it ends
+  the supervisor (RUN-36).
 - The optional Python interface invokes the installed CLI with `subprocess` and
   must not implement queue or execution semantics itself.
 - `wait --json` emits one versioned run result per selected run, using NDJSON
@@ -611,7 +615,8 @@ does not promise to detect a lost remote client.
   progress for an already finished run. An absent journal remains compatible
   with old runs. Partial lines are deferred; malformed complete lines are
   reported and skipped without losing later events. Quiet suppresses normal
-  progress and completion but keeps diagnostics, errors, and timeouts. JSON
+  progress and completion but keeps diagnostics, errors, run warnings, and
+  timeouts. JSON
   never emits text progress, still holds a session while following an active
   run, and emits results in selector order. Ctrl-D releases only the caller's
   session, and a detached synchronous `run`/`retry` names its run ID and the

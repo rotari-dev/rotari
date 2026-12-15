@@ -128,11 +128,17 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		if executorName == "ssh" {
 			return PlannedRun{}, fmt.Errorf("output declarations cannot check SSH job %s: SSH does not record --watch-dir writes", job.ID)
 		}
-		for _, pattern := range patterns {
-			workingDirectory := resolveWorkingDirectory(cwd, job.WorkingDirectory)
-			if written.DeclaredDirectory(pattern) == "." && !hasCoveringWatchDir(request.WatchDirs, ".", workingDirectory) {
-				return PlannedRun{}, fmt.Errorf("job %s output pattern %q has no directory prefix; add a covering --watch-dir (such as --watch-dir .)", job.ID, pattern)
-			}
+		// The run expands and watches what this checks; see
+		// prepareOutputWatches.
+		declared, err := written.ExpandDeclarations(job, "")
+		if err != nil {
+			return PlannedRun{}, err
+		}
+		if err := written.ValidateDeclaredPatterns(declared.Patterns()); err != nil {
+			return PlannedRun{}, fmt.Errorf("job %s output declaration, expanded: %w", job.ID, err)
+		}
+		if err := checkCoveredDeclarations(job.ID, declared, request.WatchDirs, resolveWorkingDirectory(cwd, job.WorkingDirectory)); err != nil {
+			return PlannedRun{}, err
 		}
 	}
 	var selectedIDs []string
@@ -155,6 +161,19 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		}
 	}
 	return planned, nil
+}
+
+// checkCoveredDeclarations refuses a declared pattern with no directory
+// that no run watch directory covers in workingDirectory: the run could not
+// see whether the job wrote it.
+func checkCoveredDeclarations(jobID string, declared written.Declared, watchDirs []string, workingDirectory string) error {
+	_, undirected := declared.WatchDirectories()
+	for _, pattern := range undirected {
+		if !hasCoveringWatchDir(watchDirs, ".", workingDirectory) {
+			return fmt.Errorf("job %s output pattern %q has no directory prefix; add a covering --watch-dir (such as --watch-dir .)", jobID, pattern)
+		}
+	}
+	return nil
 }
 
 func hasCoveringWatchDir(watchDirs []string, directory, workingDirectory string) bool {

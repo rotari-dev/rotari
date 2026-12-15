@@ -1,6 +1,9 @@
 package main
 
 import (
+	"errors"
+	"github.com/rotari-dev/rotari/internal/jobfilter"
+	"os"
 	"path/filepath"
 
 	"github.com/rotari-dev/rotari/internal/config"
@@ -27,6 +30,25 @@ func executeMixedRun(paths state.ProjectPaths, runID, runName string, localConcu
 	queue, err := state.LoadQueue(paths.QueueFile)
 	if err == nil {
 		err = state.WriteJSON(filepath.Join(paths.RunsDir, runID, "commands.json"), queue)
+	}
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	// Begin would have written the run's context; a test that wrote none
+	// runs from no particular directory.
+	if _, statErr := os.Stat(filepath.Join(paths.RunsDir, runID, "context.json")); errors.Is(statErr, os.ErrNotExist) {
+		if err := writeRunContext(paths, runID, ""); err != nil {
+			printError(err)
+			return 1
+		}
+	}
+	// The plan Begin would keep for the run. Its selection is planned as
+	// PlanRun plans it, without PlanRun's refusals, so these tests reach
+	// Execute with any selection.
+	plan, err := projectRunner().PlanSelection(paths, queue, selection, jobIDs, model.CommandSelector{}, jobfilter.Filter{}, referenceRunID, partialArray)
+	if err == nil {
+		err = projectrun.WriteAcceptedPlan(filepath.Join(paths.RunsDir, runID), projectrun.PlannedRun{Queue: queue, Plan: plan})
 	}
 	if err != nil {
 		printError(err)

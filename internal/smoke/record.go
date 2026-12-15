@@ -9,7 +9,6 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/state"
-	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // Record is a smoke run's record, kept in its run directory: what it tried,
@@ -98,9 +97,12 @@ func WriteRecord(store state.Store, runDir string, record Record) error {
 }
 
 // Evaluate judges each job of a finished trial run in runDir, tried with
-// settings. workingDirs holds each job's working directory, against which
-// relative expect_written patterns match.
-func Evaluate(run runlineage.Run, runDir string, workingDirs map[string]string, settings Settings) []JobVerdict {
+// settings. A job passes
+// when it succeeded and, if it declares outputs (its own and the trial's
+// expect_written, which BuildQueue adds to each job), the run's recorded
+// output check of its attempt found every one: Evaluate reads that verdict
+// (written.Judge, recorded by the run) rather than judging the files again.
+func Evaluate(run runlineage.Run, runDir string, settings Settings) []JobVerdict {
 	verdicts := make([]JobVerdict, 0, len(run.Jobs))
 	for _, job := range run.Jobs {
 		verdict := JobVerdict{ID: job.Spec.ID, Name: job.Spec.Name, Status: job.Status, AttemptID: job.Result.AttemptID}
@@ -119,19 +121,41 @@ func Evaluate(run runlineage.Run, runDir string, workingDirs map[string]string, 
 			}
 		}
 		verdict.Passed = job.Status == runlineage.StatusSuccess
-		patterns := append(append([]string(nil), settings.ExpectWritten...), job.Spec.ExpectWritten...)
-		patterns = append(patterns, job.Spec.RequireWritten...)
-		if verdict.Passed && len(patterns) > 0 {
-			var err error
-			verdict.MissingWritten, err = written.CheckExpected(attemptDir, workingDirs[job.Spec.ID], patterns)
-			if err != nil {
+		if verdict.Passed && len(job.Spec.ExpectWritten)+len(job.Spec.RequireWritten) > 0 {
+			check, err := readOutputCheck(attemptDir)
+			switch {
+			case err != nil:
 				verdict.WrittenNote = err.Error()
+				verdict.Passed = false
+			default:
+				verdict.MissingWritten = append(append([]string(nil), check.MissingExpected...), check.MissingRequired...)
+				verdict.WrittenNote = check.Error
+				verdict.Passed = len(verdict.MissingWritten) == 0 && check.Error == ""
 			}
-			verdict.Passed = err == nil && len(verdict.MissingWritten) == 0
 		}
 		verdicts = append(verdicts, verdict)
 	}
 	return verdicts
+}
+
+// readOutputCheck reads the output check the run recorded for the attempt
+// in attemptDir.
+func readOutputCheck(attemptDir string) (model.OutputCheck, error) {
+	if attemptDir == "" {
+		return model.OutputCheck{}, errors.New("the job has no attempt whose written files were checked")
+	}
+	path, err := state.ValidatedStateFile(attemptDir, model.OutputCheckFileName)
+	if err != nil {
+		return model.OutputCheck{}, err
+	}
+	var check model.OutputCheck
+	if err := state.NewStore(state.DirectoryMode(), state.FileMode()).ReadJSON(path, &check); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return model.OutputCheck{}, errors.New("the run recorded no check of the files the job wrote")
+		}
+		return model.OutputCheck{}, fmt.Errorf("the run's check of the files the job wrote is unreadable: %w", err)
+	}
+	return check, nil
 }
 
 // trialSuggestion returns the fix for a trial job's failure. The real

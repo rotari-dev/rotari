@@ -67,7 +67,20 @@ func SanitizeLabel(data []byte) string {
 	if index := bytes.IndexAny(data, "\r\n"); index >= 0 {
 		data = data[:index]
 	}
-	text := strings.ToValidUTF8(string(data), "�")
+	return sanitize(string(data), LabelLimit)
+}
+
+// SanitizeText makes text from outside rotari, such as an error that quotes
+// a file or a scheduler, one line every view can show: line breaks and tabs
+// become spaces, runs of spaces one, ANSI escape sequences and other control
+// characters are removed, invalid UTF-8 is replaced, and the result is cut
+// at a character boundary to limit bytes, ending in an ellipsis when cut.
+func SanitizeText(text string, limit int) string {
+	return sanitize(strings.Join(strings.Fields(strings.ToValidUTF8(text, "\uFFFD")), " "), limit)
+}
+
+func sanitize(text string, limit int) string {
+	text = strings.ToValidUTF8(text, "\uFFFD")
 	var builder strings.Builder
 	for index := 0; index < len(text); {
 		r, size := utf8.DecodeRuneInString(text[index:])
@@ -86,11 +99,11 @@ func SanitizeLabel(data []byte) string {
 		builder.WriteRune(r)
 	}
 	label := strings.TrimSpace(builder.String())
-	if len(label) <= LabelLimit {
+	if len(label) <= limit {
 		return label
 	}
-	const ellipsis = "…"
-	cut := LabelLimit - len(ellipsis)
+	const ellipsis = "\u2026"
+	cut := limit - len(ellipsis)
 	for cut > 0 && !utf8.RuneStart(label[cut]) {
 		cut--
 	}

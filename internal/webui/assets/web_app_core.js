@@ -2187,6 +2187,10 @@ function renderRun(q, runID) {
       esc(run.client_label || clientStatusLabel(run.client_status)),
     ),
     fact("Exit", run.finished_at ? esc(run.exit_code) : "-"),
+    run.error
+      ? fact("Run error", '<span class="run-error">' + esc(run.error) + "</span>")
+      : "",
+    runWarningsFact(run.warnings),
     fact("Started", esc(run.started_at || "-")),
     fact("Finished", esc(run.finished_at || "-")),
     usageSummary,
@@ -2955,6 +2959,27 @@ function startedByLabel(startedBy) {
   return startedBy.actor
     ? startedBy.interface + " · " + startedBy.actor
     : startedBy.interface;
+}
+// runWarningsFact gives the warnings the run journaled in its progress
+// (runview.RunWarnings): their count, opening to the most recent of them.
+function runWarningsFact(warnings) {
+  if (!warnings || !warnings.count) {
+    return "";
+  }
+  const recent = warnings.recent || [];
+  const shown =
+    recent.length < warnings.count
+      ? " (the last " + recent.length + " shown)"
+      : "";
+  return fact(
+    "Warnings",
+    '<details class="run-warnings"><summary>' +
+      esc(warnings.count) +
+      esc(shown) +
+      "</summary><ul>" +
+      recent.map((warning) => "<li>" + esc(warning) + "</li>").join("") +
+      "</ul></details>",
+  );
 }
 // fact is one "Label: value" entry of a page's facts line; valueHTML is
 // already escaped.

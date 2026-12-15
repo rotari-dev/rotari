@@ -62,9 +62,7 @@ func TestExecuteRecordsArtifactCandidatesPerAttempt(t *testing.T) {
 	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Begin(paths, Start{RunID: "run-1", CWD: work}); err != nil {
-		t.Fatal(err)
-	}
+	beginPlanned(t, runner, paths, Start{RunID: "run-1", CWD: work}, PlanRequest{})
 	if _, err := runner.Execute(paths, Options{RunID: "run-1", EnvMode: model.EnvModeNone}, Observer{}); err != nil {
 		t.Fatal(err)
 	}
@@ -224,9 +222,7 @@ func TestExecuteExpandsTaskVariablesInShellSource(t *testing.T) {
 	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Begin(paths, Start{RunID: "run-1", CWD: work}); err != nil {
-		t.Fatal(err)
-	}
+	beginPlanned(t, runner, paths, Start{RunID: "run-1", CWD: work}, PlanRequest{})
 	if _, err := runner.Execute(paths, Options{RunID: "run-1", EnvMode: model.EnvModeNone}, Observer{}); err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -231,6 +232,47 @@ func TestRunProgressJournalJobIDCollision(t *testing.T) {
 			}
 			if !async && (len(forwarded) != 3 || forwarded[1].JobID != state.ProgressFileName || forwarded[2].Completed != 1 || forwarded[2].Succeeded != 1 || forwarded[2].Failed != 0) {
 				t.Fatalf("sync progress not forwarded: %+v", forwarded)
+			}
+		})
+	}
+}
+
+// TestRunFailureAfterAcceptanceIsJournaledAndReturned checks that a run whose
+// execution fails after it was accepted, here because its accepted plan
+// disappears once Begin has recorded the run, answers a synchronous request
+// with the failure and journals it as an error event for sync and async
+// runs, so wait shows it.
+func TestRunFailureAfterAcceptanceIsJournaledAndReturned(t *testing.T) {
+	for _, async := range []bool{false, true} {
+		t.Run(fmt.Sprintf("async=%t", async), func(t *testing.T) {
+			ops, paths := progressTestOperations(t)
+			if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "job-1", Command: []string{"false"}}}}); err != nil {
+				t.Fatal(err)
+			}
+			// Its accepted plan disappears after Begin kept it, before
+			// the run executes.
+			ops.Runner.RegisterRun = func(paths state.ProjectPaths, runID string) error {
+				return os.Remove(filepath.Join(paths.RunsDir, runID, projectrun.AcceptedPlanFileName))
+			}
+			request := server.Request{QueueName: "demo", LocalConcurrency: 1, Async: async, CWD: t.TempDir()}
+			if async {
+				executeProgressTestRun(t, ops, request, 1)
+			} else {
+				_, code, err := ops.Run(request, func(server.Response) {})
+				var failure *projectrun.ExecutionError
+				if code != 1 || !errors.As(err, &failure) {
+					t.Fatalf("Run = %d, %v; want the run's failure", code, err)
+				}
+			}
+			runDir := filepath.Join(paths.RunsDir, "run-1")
+			events := progressResponses(t, runDir)
+			last := events[len(events)-1]
+			if last.Level != model.ProgressLevelError || !strings.HasPrefix(last.Message, "Run failed:\n  Error: ") || !strings.Contains(last.Message, "no accepted plan") {
+				t.Fatalf("last journal event = %+v; want the run's failure", last)
+			}
+			summary, err := state.LoadRunSummary(filepath.Join(runDir, "summary.json"))
+			if err != nil || summary.Error == "" || summary.ExitCode != 1 {
+				t.Fatalf("summary = %+v, %v; want the run's failure", summary, err)
 			}
 		})
 	}

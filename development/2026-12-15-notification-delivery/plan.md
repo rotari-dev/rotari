@@ -175,9 +175,11 @@ The rule for keeping/replacing/removing argv on a Web save is in
 - **Delivery warnings** go through `notifydelivery.Warn`: the run's
   `notify-command.log`, plus `server.log` in the project server (the
   coordinator sets `runNotifications.Warnf = logger.Writef`) or stderr
-  elsewhere. When the run journal of the
-  [supervisor diagnostics](../2026-12-15-supervisor-diagnostics/plan.md)
-  lands, `Warn` is the one function to point at it.
+  elsewhere. Since the integration merge (2026-12-15), `Warn` also appends
+  to the run's journal through `state.AppendRunDirWarning` from
+  [supervisor diagnostics](../2026-12-15-supervisor-diagnostics/plan.md);
+  a run without a journal keeps the warning in `notify-command.log` only
+  (`TestWarnJournalsTheWarningOfARunWithAJournal`).
 - **D4.** A `timeout` over 10 minutes is a configuration error, not a
   silent clamp (`RunCommand` also clamps, for safety). The private copy is
   `notifications.private.toml` in the run directory, mode 0600; a redacted

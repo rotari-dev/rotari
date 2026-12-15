@@ -1864,6 +1864,7 @@ func (s site) loadWebRunSummary(paths stateinternal.ProjectPaths, runID string, 
 	}
 	phase := projectinternal.PhaseFrom(inspection, runID, hasSummary)
 	lifecycle := runview.LifecycleLabel(phase, summary)
+	summary.Error = runview.RunError(summary)
 	clientStatus, clientErr := runview.ClientStatusIn(paths, runID, phase)
 	if clientErr != nil {
 		clientStatus = model.RunClientStatus{State: "unknown"}
@@ -1893,6 +1894,17 @@ func (s site) loadWebRunDetail(baseDir, projectName, runID string) (webprojectio
 	run, err := s.loadWebRunDetailWithInspection(paths, runID, inspection)
 	if err != nil {
 		return webprojection.Run{}, err
+	}
+	runDir, err := stateinternal.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return webprojection.Run{}, err
+	}
+	warnings, err := runview.RunWarnings(runDir)
+	if err != nil {
+		return webprojection.Run{}, fmt.Errorf("read the warnings of run %s: %w", runID, err)
+	}
+	if warnings.Count > 0 {
+		run.Warnings = &warnings
 	}
 	projection := webprojection.QueueState{Runs: []webprojection.Run{run}}
 	webprojection.FormatQueueDisplayTimes(&projection)

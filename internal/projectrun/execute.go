@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/sourcerev"
@@ -62,13 +62,126 @@ type Observer struct {
 	Started func(job model.JobSpec)
 	// Finished is called once when a job reaches its final result.
 	Finished func(job model.JobSpec, result model.JobResult)
+	// RunFailed is called by Run, before it finishes the run, when the run
+	// failed after it was accepted, with the error its summary records.
+	RunFailed func(message string)
 }
 
 // Execute reads the command snapshot Begin took from the queue, plans the
 // selected work, runs local and batch jobs through the shared run engine,
 // and writes the run summary. It returns the run's exit code. An error means
-// the run could not be prepared or recorded; its exit code is then 1.
+// the run could not be prepared or recorded; its exit code is then 1, and
+// Execute records the error in the run's summary (see recordFailure) unless
+// the coordinator was stopped, which leaves the run interrupted.
 func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer Observer) (int, error) {
+	var progress executionProgress
+	exitCode, err := runner.execute(paths, options, observer, &progress)
+	if err == nil || errors.Is(err, ErrCoordinatorStopped) {
+		return exitCode, err
+	}
+	if recordErr := runner.recordFailure(paths, options, progress, err); recordErr != nil {
+		err = errors.Join(err, fmt.Errorf("record the run's failure: %w", recordErr))
+	}
+	return 1, err
+}
+
+// executionProgress is what execute had established when it failed, which
+// recordFailure records.
+type executionProgress struct {
+	// runDir is the run's directory, once its ID is known valid.
+	runDir    string
+	startedAt string
+	// jobs are the run's jobs, once their IDs are known valid.
+	jobs []model.JobSpec
+	// results are the jobs' final results so far: the carried ones before
+	// dispatch, and every job's after it.
+	results map[string]model.JobResult
+	// execute, once planned, says which jobs the run executes; before it
+	// every job without a result would have been.
+	execute map[string]bool
+	// dispatched is set once jobs may have been submitted. A failure after
+	// it comes only once every dispatched job has its final result.
+	dispatched bool
+}
+
+// recordFailure writes the summary of a run that execute failed after Begin
+// accepted it: exit code 1, the error, and the results the run has. Each job
+// without a result, which the run never started, gets a final result in its
+// directory that says why (model.JobResult.NotStarted), so readers show it
+// not started rather than pending, and reruns treat it as unfinished. A run
+// that already has a summary, or whose directory is unknown, is left alone.
+func (runner Runner) recordFailure(paths state.ProjectPaths, options Options, progress executionProgress, cause error) error {
+	if progress.runDir == "" {
+		return nil
+	}
+	summaryPath := filepath.Join(progress.runDir, "summary.json")
+	if _, err := os.Lstat(summaryPath); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	message := runFailureMessage(cause)
+	var errs []error
+	if progress.jobs == nil {
+		// The run failed before it read its accepted plan: none of the jobs
+		// Begin took started.
+		if queue, err := state.ReadQueueFile(filepath.Join(progress.runDir, "commands.json")); err == nil {
+			progress.jobs = model.QueueToJobs(queue.Commands)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("read the run's jobs: %w", err))
+		}
+	}
+	for _, job := range progress.jobs {
+		if !state.IsValidPathElement(job.ID) {
+			continue
+		}
+		if _, ok := progress.results[job.ID]; ok {
+			continue
+		}
+		if progress.execute != nil && !progress.execute[job.ID] {
+			continue
+		}
+		if progress.dispatched {
+			// Every dispatched job has a final result before a failure
+			// after dispatch; one without is not known to be unstarted.
+			continue
+		}
+		jobDir, err := state.SafeJoin(progress.runDir, job.ID)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if err := os.MkdirAll(jobDir, state.DirectoryMode()); err != nil {
+			errs = append(errs, fmt.Errorf("record job %s not started: %w", job.ID, err))
+			continue
+		}
+		result := model.JobResult{ID: job.ID, Name: job.Name, Command: job.Command, ExitCode: 1, NotStarted: true, Error: model.NotStartedPrefix + message}
+		if err := state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result); err != nil {
+			errs = append(errs, fmt.Errorf("record job %s not started: %w", job.ID, err))
+		}
+	}
+	startedAt := progress.startedAt
+	if startedAt == "" {
+		startedAt = runner.timestamp()
+	}
+	summary := run.BuildRunSummary(options.RunID, options.RunName, startedAt, progress.jobs, progress.results, false, nil)
+	summary.ExitCode, summary.Status, summary.Error = 1, model.StatusFailed, message
+	if err := state.WriteJSON(summaryPath, summary); err != nil {
+		errs = append(errs, fmt.Errorf("write the run summary: %w", err))
+	}
+	return errors.Join(errs...)
+}
+
+// runFailureMessage is the run-level error recorded for cause: one line,
+// without control characters, and bounded, since it can quote a file or a
+// scheduler.
+func runFailureMessage(cause error) string {
+	return jobstatus.SanitizeText(cause.Error(), runFailureLimit)
+}
+
+const runFailureLimit = 4096
+
+func (runner Runner) execute(paths state.ProjectPaths, options Options, observer Observer, progress *executionProgress) (int, error) {
 	if options.EnvMode == "" {
 		options.EnvMode = model.EnvModeAll
 	}
@@ -96,32 +209,25 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 		return 1, fmt.Errorf("read run start: %w", err)
 	}
 	runDir := filepath.Join(paths.RunsDir, runID)
-	// Begin moved the queue into the run's snapshot; later queue edits
-	// belong to the next run.
-	queue, err := state.ReadQueueFile(filepath.Join(runDir, "commands.json"))
-	if err != nil {
-		return 1, fmt.Errorf("failed to load run commands: %w", err)
-	}
-	jobs := model.QueueToJobs(queue.Commands)
-	if len(jobs) == 0 {
-		return 1, fmt.Errorf("queue '%s' has no valid commands", paths.ProjectName)
-	}
-	options.Filter, err = ClassifyDefinitions(paths, queue, options.Filter, options.SourceRunID, options.MatchBy)
+	progress.runDir, progress.startedAt = runDir, startedAt
+	// PlanRun accepted the run's queue, with fingerprint matches applied,
+	// and its selection; Begin kept them for this, so nothing is planned
+	// again after acceptance.
+	accepted, err := readAcceptedPlan(runDir)
 	if err != nil {
 		return 1, err
 	}
-	if options.MatchBy != "" {
-		queue, err = runner.MatchFingerprintQueue(paths, queue, options.MatchBy, options.SourceRunID)
-		if err != nil {
-			return 1, err
-		}
-		jobs = model.QueueToJobs(queue.Commands)
+	queue := accepted.Queue
+	jobs := model.QueueToJobs(queue.Commands)
+	if len(jobs) == 0 {
+		return 1, fmt.Errorf("queue '%s' has no valid commands", paths.ProjectName)
 	}
 	for _, job := range jobs {
 		if !state.IsValidPathElement(job.ID) {
 			return 1, fmt.Errorf("invalid job ID %q", job.ID)
 		}
 	}
+	progress.jobs = jobs
 	if err := model.ValidateQueueDependencies(queue.Commands); err != nil {
 		return 1, fmt.Errorf("invalid dependencies: %w", err)
 	}
@@ -132,16 +238,26 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 		}
 		jobs[index].EnvMode = options.EnvMode
 	}
+	plan := accepted.plan()
+	progress.execute = plan.Execute
+	progress.results = plan.CarriedResults
 	// Taken before the run adds its variables to each job's environment.
-	artifacts := newArtifactRecorder(runDir, jobs, []string{runner.Environment.ArrayTaskID, runner.Environment.JobDir}, runner.Store, runner.logf)
-	runner.ResolveJobWorkingDirectories(paths, options, jobs)
-	// Only the jobs the run executes must be watchable, as PlanRun checked;
-	// the selection below decides which those are.
-	watchErrors := make([]error, len(jobs))
-	for index := range jobs {
-		watchErrors[index] = prepareOutputWatches(runDir, &jobs[index], options.WatchDirs, runner.Environment)
+	artifacts := newArtifactRecorder(runDir, jobs, []string{runner.Environment.ArrayTaskID, runner.Environment.JobDir}, runner.Store, runner.warnf)
+	if err := runner.ResolveJobWorkingDirectories(paths, options, jobs); err != nil {
+		return 1, err
 	}
-	runner.PrepareJobEnvironments(paths, options, jobs)
+	// PlanRun checked the declarations of the jobs the run executes; this
+	// adds the directories they need to each one's watched directories.
+	for index := range jobs {
+		if plan.Execute[jobs[index].ID] {
+			if err := prepareOutputWatches(runDir, &jobs[index], options.WatchDirs); err != nil {
+				return 1, err
+			}
+		}
+	}
+	if err := runner.PrepareJobEnvironments(paths, options, jobs); err != nil {
+		return 1, err
+	}
 	var writtenFiles *writtenRecorder
 	if len(options.WatchDirs) > 0 || hasOutputDeclarations(jobs) {
 		writtenFiles, err = newWrittenRecorder(paths, runID, queue, runner.Store, options.WrittenIndexDir, options.ExpectWritten)
@@ -157,36 +273,14 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 		return 1, fmt.Errorf("failed to save run commands: %w", err)
 	}
 
-	plan, err := runner.PlanSelection(paths, queue, options.Selection, options.JobIDs, options.Scope, options.Filter, options.SourceRunID, options.PartialArray)
-	if err != nil {
-		return 1, fmt.Errorf("failed to prepare job selection: %w", err)
-	}
-	for index, job := range jobs {
-		if watchErrors[index] != nil && plan.Execute[job.ID] {
-			return 1, watchErrors[index]
+	if injectExecuteFault != nil {
+		warning, err := injectExecuteFault()
+		if warning != "" {
+			runner.warnf("%s", warning)
 		}
-	}
-	fingerprints, err := model.QueueFingerprintJobs(queue)
-	if err != nil {
-		return 1, fmt.Errorf("fingerprint declared output jobs: %w", err)
-	}
-	fingerprintByID := make(map[string]string, len(fingerprints))
-	var selectedIDs []string
-	for _, job := range fingerprints {
-		fingerprintByID[job.ID] = job.Fingerprint
-	}
-	for _, job := range jobs {
-		if plan.Execute[job.ID] {
-			selectedIDs = append(selectedIDs, job.ID)
+		if err != nil {
+			return 1, err
 		}
-	}
-	declarations := written.DeclarationsFromJobs(jobs, paths.ProjectName, fingerprintByID)
-	outputWarnings, err := written.DeclaredCollisions(declarations, filepath.Join(paths.BaseDir, state.WrittenIndexDirName), time.Now(), selectedIDs...)
-	if err != nil {
-		return 1, fmt.Errorf("check declared output collisions: %w", err)
-	}
-	for _, warning := range outputWarnings {
-		runner.logf("%s", warning)
 	}
 	run.ApplyCarriedOrigins(queue.Commands, plan.CarriedOrigins)
 	// The first snapshot keeps a failed plan inspectable; this one records origins.
@@ -260,6 +354,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	if err != nil {
 		return 1, err
 	}
+	progress.results, progress.dispatched = finalResults, true
 	dispatcher = run.NewDispatcher(runDir, queue, run.DispatchOptions{
 		Interrupt:            runner.Interrupt,
 		ExtraExecutorOptions: resubmits.extraOptions,
@@ -289,7 +384,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 					return
 				}
 				if err := executor.CancelJob(attemptDir, canceller); err != nil {
-					runner.logf("WARNING: failed to cancel job %s, cancelled while it was submitted: %v", job.ID, err)
+					runner.warnf("failed to cancel job %s, cancelled while it was submitted: %v", job.ID, err)
 				}
 			},
 			// A native array task has started once its wrapper wrote a
@@ -358,7 +453,7 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 			if jobDir, err := state.LatestAttemptJobDir(runDir, job.ID); err == nil {
 				if err := os.MkdirAll(jobDir, state.DirectoryMode()); err == nil {
 					if err := state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result); err != nil {
-						runner.logf("WARNING: failed to record final result for job %s: %v", job.ID, err)
+						runner.warnf("failed to record final result for job %s: %v", job.ID, err)
 					}
 				}
 			}
@@ -450,7 +545,7 @@ func (runner Runner) decideRetry(runDir string, job model.JobSpec, result model.
 		return result, false
 	}
 	if len(decision.Undecided) > 0 {
-		runner.logf("WARNING: job %s: %s could not be checked: the job's log could not be read; retrying", job.ID, strings.Join(decision.Undecided, ", "))
+		runner.warnf("job %s: %s could not be checked: the job's log could not be read; retrying", job.ID, strings.Join(decision.Undecided, ", "))
 	}
 	return result, true
 }
@@ -479,12 +574,15 @@ func cancellationRequested(jobDir string) bool {
 }
 
 // PrepareJobEnvironments sets the rotari variables every job of the run sees.
-func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Options, jobs []model.JobSpec) {
+// The run's working directory comes from its context.json, which Begin
+// wrote; a context that cannot be read is an error, not an empty directory.
+func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Options, jobs []model.JobSpec) error {
 	runDir := filepath.Join(paths.RunsDir, options.RunID)
-	cwd := ""
-	if context, err := state.LoadContext(runner.Store, runDir); err == nil {
-		cwd = context.CWD
+	context, err := state.LoadContext(runner.Store, runDir)
+	if err != nil {
+		return fmt.Errorf("read the run's context: %w", err)
 	}
+	cwd := context.CWD
 	bin, _ := os.Executable()
 	inherited := make(map[string]string)
 	for _, name := range runner.PropagatedVariables {
@@ -511,17 +609,22 @@ func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Op
 			return state.SafeJoin(runDir, job.ID)
 		},
 	})
+	return nil
 }
 
-func (runner Runner) ResolveJobWorkingDirectories(paths state.ProjectPaths, options Options, jobs []model.JobSpec) {
+// ResolveJobWorkingDirectories resolves each job's working directory
+// against the run's, from its context.json, as PlanRun did against the
+// request's; a context that cannot be read is an error.
+func (runner Runner) ResolveJobWorkingDirectories(paths state.ProjectPaths, options Options, jobs []model.JobSpec) error {
 	runDir := filepath.Join(paths.RunsDir, options.RunID)
 	context, err := state.LoadContext(runner.Store, runDir)
 	if err != nil {
-		return
+		return fmt.Errorf("read the run's context: %w", err)
 	}
 	for index := range jobs {
 		jobs[index].WorkingDirectory = resolveWorkingDirectory(context.CWD, jobs[index].WorkingDirectory)
 	}
+	return nil
 }
 
 // resolveWorkingDirectory returns the directory a job runs in: the run's

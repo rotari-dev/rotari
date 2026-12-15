@@ -22,6 +22,7 @@ var statusTones = map[string]string{
 	"running":     "run",
 	"in progress": "run",
 	"blocked":     "warn",
+	"not started": "warn",
 	"interrupted": "warn",
 	"pending":     "off",
 	"unfinished":  "off",
