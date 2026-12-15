@@ -50,3 +50,42 @@ The plan is [plan.md](plan.md).
   with the old `mcp.go` and `connect.go`.
 - **Remaining:** the full `scripts/check.sh` had not finished when this was
   pushed; the Slurm/SSH acceptance has still not run.
+
+## 2026-12-15 10:47 — `cb44dade` Refuse MCP socket paths too long for the system and keep test sockets short
+
+- **Change:**
+  - Go CI on macOS failed for `f67f64b9`: four `internal/mcptransport`
+    tests got `bind: invalid argument`. macOS allows 103 bytes in a Unix
+    socket path, and the default `MASTERDIR/mcp/HOST.sock` under
+    `t.TempDir()` with the runner's 59-byte host name was longer.
+  - `Listen` (explicit or default path) and `Connect` with `unix:` now
+    refuse a path over the limit before binding, naming the path, its
+    length, and the limit; `rotari mcp --listen` adds "choose a shorter path
+    with --listen unix:/absolute/path" (MCP-8).
+  - Tests that listen keep their master directory under `/tmp`
+    (`shortTempDir`, `support.ShortTempDir`, `Env.UseShortMaster`).
+- **Validation:** the new unit test reproduced `bind: invalid argument` on
+  Linux with the check disabled; `internal/mcptransport`, `TestMCP*`
+  conformance, the contract status test, and pre-commit passed. macOS is
+  verified only by CI after a push.
+- **Remaining:** the default socket under a deep master directory still
+  needs `--listen unix:PATH`; a shorter default location was not added.
+
+## 2026-12-15 10:54 — `9004d6d3` Fix rotari mcp --connect over SSH
+
+- **Change:**
+  - The SSH bridge ran `rotari mcp --connect 'unix:SOCKET'` remotely;
+    `--connect` takes no value, so the remote rotari printed usage and
+    every `ssh:` endpoint and every `--connect` from another host failed.
+    It now passes `--endpoint 'unix:SOCKET'`.
+  - When the SSH command ended, the bridge still waited for its stdin to
+    close, so a client that kept stdin open (an agent) hung with no reply
+    and no exit. It now ends with the remote output, as the Unix relay does
+    (MCP-10).
+- **Validation:** `TestMCPConnectOverSSHReachesTheListener` uses a fake
+  `ssh` that runs the remote command locally. It failed with the old
+  command (remote usage error, both the explicit and the recorded remote
+  endpoint), and its unreachable-host case was still running after 10
+  seconds with the old loop; both pass now.
+- **Remaining:** a real SSH hop between a compute node and a login host
+  (the plan's acceptance) has still not run.
