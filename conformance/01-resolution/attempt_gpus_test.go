@@ -185,3 +185,68 @@ func TestMatrixMemberGPUsSurviveManifestRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+// TestLocalJobsInsideAnAllocationRecordTheirOwnCounts checks that a local
+// job started inside a scheduler allocation does not record the
+// allocation's GPU and CPU counts as its own: the scheduler variables and
+// CUDA_VISIBLE_DEVICES it inherits are not read, so it records its
+// fallback, or the CUDA_VISIBLE_DEVICES its definition sets, and the job
+// still sees the inherited variables (RES-38).
+func TestLocalJobsInsideAnAllocationRecordTheirOwnCounts(t *testing.T) {
+	covers(t, "RES-38")
+	e := support.NewEnv(t)
+	const project = "inside-allocation"
+	echo := []string{"sh", "-c", `echo "slurm=[$SLURM_JOB_ID] cuda=[$CUDA_VISIBLE_DEVICES] gpus=[$ROTARI_GPU_COUNT] cpus=[$ROTARI_CPU_COUNT]"`}
+	assumed := support.AddedJobID(t, e.MustRotari(append([]string{"add", "-p", project, "--job-name", "assumed", "--assume-gpus", "1", "--assume-cpus", "2", "--"}, echo...)...))
+	given := support.AddedJobID(t, e.MustRotari(append([]string{"add", "-p", project, "--job-name", "given", "--env", "CUDA_VISIBLE_DEVICES=3", "--"}, echo...)...))
+	unknown := support.AddedJobID(t, e.MustRotari(append([]string{"add", "-p", project, "--job-name", "unknown", "--"}, echo...)...))
+	allocation := e.WithVar("SLURM_JOB_ID", "4242").WithVar("SLURM_GPUS_ON_NODE", "8").WithVar("SLURM_JOB_NUM_NODES", "1").
+		WithVar("SLURM_JOB_CPUS_PER_NODE", "64").WithVar("CUDA_VISIBLE_DEVICES", "0,1,2,3,4,5,6,7")
+	if r := allocation.RotariRun("run", "-p", project, "--quiet"); r.Code != 0 {
+		t.Fatal(r)
+	}
+	var shown struct {
+		RunID string `json:"run_id"`
+		Jobs  []struct {
+			Job struct {
+				ID string `json:"id"`
+			} `json:"job"`
+			Attempts []struct {
+				GPUs       *int   `json:"gpus"`
+				GPUsSource string `json:"gpus_source"`
+				CPUs       *int   `json:"cpus"`
+				CPUsSource string `json:"cpus_source"`
+			} `json:"attempts"`
+		} `json:"jobs"`
+	}
+	output := e.MustRotari("show", "-p", project, "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &shown); err != nil || len(shown.Jobs) != 3 {
+		t.Fatalf("show --json: %v\n%s", err, output)
+	}
+	want := map[string]string{
+		assumed: "1 assumed, 2 assumed",
+		given:   "1 cuda_visible_devices, - ",
+		unknown: "- , - ",
+	}
+	for _, job := range shown.Jobs {
+		if len(job.Attempts) != 1 {
+			t.Errorf("job %s has %d attempts, want one", job.Job.ID, len(job.Attempts))
+			continue
+		}
+		attempt := job.Attempts[0]
+		got := countText(attempt.GPUs, attempt.GPUsSource) + ", " + countText(attempt.CPUs, attempt.CPUsSource)
+		if got != want[job.Job.ID] {
+			t.Errorf("job %s recorded %q, want %q (not the allocation's 8 GPUs and 64 CPUs)", job.Job.ID, got, want[job.Job.ID])
+		}
+	}
+	if detail := e.MustRotari("show", "-p", project, "-r", shown.RunID, "-j", assumed).Stdout; !strings.Contains(detail, "slurm=[4242] cuda=[0,1,2,3,4,5,6,7] gpus=[1] cpus=[2]") {
+		t.Errorf("the job did not see the inherited allocation and its own counts:\n%s", detail)
+	}
+}
+
+func countText(count *int, source string) string {
+	if count == nil {
+		return "- " + source
+	}
+	return strconv.Itoa(*count) + " " + source
+}

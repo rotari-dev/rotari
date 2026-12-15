@@ -287,6 +287,24 @@ Implementation: [wrapper.go](../internal/executor/wrapper.go),
 [unit](../internal/executor/cpus_test.go) and
 [built-binary conformance](../conformance/01-resolution/attempt_cpus_test.go).
 
+**RES-38** The local executor's wrapper does not read an enclosing scheduler
+allocation as the job's own counts. A local job started inside a Slurm, PBS,
+LSF, or SGE allocation inherits variables such as `SLURM_JOB_ID`,
+`SLURM_GPUS_ON_NODE`, `SLURM_JOB_CPUS_PER_NODE`, `PBS_GPUFILE`, and
+`LSB_DJOB_NUMPROC`, which describe the whole allocation; with several local
+jobs at once each would claim all of it. So the local wrapper reads no
+scheduler variable: its GPU count is `CUDA_VISIBLE_DEVICES` when the job's
+own environment (`--env` or an inherited run value the wrapper exports) sets
+it, or when no allocation encloses the job (no `SLURM_JOB_ID`, `PBS_JOBID`,
+`PBS_GPUFILE`, `LSB_JOBID`, or SGE `JOB_ID`), then the `--assume-gpus`
+fallback; its CPU count is only the `--assume-cpus` fallback. The job still
+sees the inherited variables. Scheduler executors' wrappers detect as RES-36
+and RES-37 describe.
+Implementation: [wrapper.go](../internal/executor/wrapper.go)
+(`LocalStatusWrapperScript`) and [local.go](../internal/executor/local.go);
+tests: [unit](../internal/executor/gpus_test.go) and
+[built-binary conformance](../conformance/01-resolution/attempt_gpus_test.go).
+
 **RES-28** A basedir that does not exist is told apart from one that exists
 without projects, once, by `state.ProjectNames`; each reader decides what a
 missing basedir means for it:

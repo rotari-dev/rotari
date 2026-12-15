@@ -191,6 +191,71 @@ unset ` + AssumedCPUsVariable + `
 `
 }
 
+// inheritedAllocationVariables are the scheduler variables the wrapper's
+// detection reads, which a local job inherits from an enclosing allocation.
+var inheritedAllocationVariables = []string{
+	"SLURM_JOB_ID", "SLURM_GPUS_ON_NODE", "SLURM_JOB_NUM_NODES", "SLURM_JOB_CPUS_PER_NODE",
+	"PBS_GPUFILE", "PBS_NODEFILE", "LSB_HOSTS", "LSB_DJOB_NUMPROC",
+}
+
+// allocationIDVariables identify an enclosing Slurm, PBS, or LSF
+// allocation; SGE's JOB_ID counts only with SGE_ROOT.
+var allocationIDVariables = []string{"SLURM_JOB_ID", "PBS_JOBID", "PBS_GPUFILE", "LSB_JOBID"}
+
+// localDetectionShell is the detection of a job the local executor runs on
+// this host, whose wrapper exports environment. A local job started inside
+// a scheduler allocation inherits the allocation's variables, which
+// describe the whole allocation, not the job: with several local jobs at
+// once, each would claim all of it. So the scheduler variables the job's
+// own environment does not set are hidden from detection, as is an
+// inherited CUDA_VISIBLE_DEVICES inside an allocation, and restored before
+// the command starts; the job sees them as before. What remains is a count
+// the job's environment gives, CUDA_VISIBLE_DEVICES outside an allocation,
+// or the --assume-gpus and --assume-cpus fallbacks.
+func localDetectionShell(environment []string) string {
+	own := make(map[string]bool, len(environment))
+	for _, entry := range environment {
+		name, _, _ := strings.Cut(entry, "=")
+		own[name] = true
+	}
+	var hidden, ids []string
+	for _, name := range inheritedAllocationVariables {
+		if !own[name] {
+			hidden = append(hidden, name)
+		}
+	}
+	for _, name := range allocationIDVariables {
+		if !own[name] {
+			ids = append(ids, "${"+name+":-}")
+		}
+	}
+	if !own["JOB_ID"] {
+		ids = append(ids, "${SGE_ROOT:+${JOB_ID:-}}")
+	}
+	script := `rotari_hidden=
+rotari_hide() {
+    eval "rotari_set=\${$1+set}"
+    if [ -n "$rotari_set" ]; then
+        eval "rotari_saved_$1=\$$1"
+        rotari_hidden="$rotari_hidden $1"
+        unset "$1"
+    fi
+}
+`
+	if !own["CUDA_VISIBLE_DEVICES"] && len(ids) > 0 {
+		script += `[ -n "` + strings.Join(ids, "") + `" ] && rotari_hide CUDA_VISIBLE_DEVICES
+`
+	}
+	for _, name := range hidden {
+		script += "rotari_hide " + name + "\n"
+	}
+	return script + detectGPUsShell() + detectCPUsShell() + `for rotari_name in $rotari_hidden; do
+    eval "$rotari_name=\$rotari_saved_$rotari_name; export $rotari_name; unset rotari_saved_$rotari_name"
+done
+unset rotari_hidden rotari_set rotari_name
+`
+}
+
 // TimeoutMessage describes a job stopped by a timeout of seconds.
 func TimeoutMessage(seconds int) string {
 	return fmt.Sprintf("timed out after %s", time.Duration(seconds)*time.Second)
@@ -198,12 +263,32 @@ func TimeoutMessage(seconds int) string {
 
 // StatusWrapperScript runs a job's command and records its progress in
 // status.json. A positive timeout (a model.ParseTimeout duration) stops the
-// command that long after it starts.
+// command that long after it starts. It detects the job's GPU and CPU
+// counts from the scheduler allocation it runs in.
 func StatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory, timeout string, envMode ...string) string {
-	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, timeout, envMode...)
+	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, timeout, schedulerDetectionShell(), envMode...)
 }
 
-func statusWrapperScript(commandLine, jobDir string, environment []string, workingDirectory, timeout string, envMode ...string) string {
+// LocalStatusWrapperScript is StatusWrapperScript for a job the local
+// executor runs: it does not read an enclosing scheduler allocation's
+// variables as the job's counts (localDetectionShell).
+func LocalStatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory, timeout string, envMode ...string) string {
+	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, timeout, localDetectionShell(environment), envMode...)
+}
+
+// LocalStatusWrapperScriptWithLogForwarder is
+// StatusWrapperScriptWithLogForwarder with the local executor's detection.
+func LocalStatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
+	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, timeout, localDetectionShell(environment), envMode...)
+}
+
+// schedulerDetectionShell detects an attempt's GPU and CPU counts from its
+// scheduler allocation.
+func schedulerDetectionShell() string {
+	return detectGPUsShell() + detectCPUsShell()
+}
+
+func statusWrapperScript(commandLine, jobDir string, environment []string, workingDirectory, timeout, detection string, envMode ...string) string {
 	statusPath := filepath.Join(jobDir, "status.json")
 	exports := make([]string, 0, len(environment))
 	for _, entry := range environment {
@@ -234,7 +319,7 @@ func statusWrapperScript(commandLine, jobDir string, environment []string, worki
 		commandLine = "env -i " + strings.Join(assignments, " ") + " " + GPUsVariable + "=\"$gpus\" " + CPUsVariable + "=\"$cpus\" " + commandLine
 	}
 	return "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "status_path=" + ShellQuote(statusPath) + "\n" + strings.Join(exports, "\n") + "\n" + changeDirectory +
-		statusWrapperBody(commandLine, seconds)
+		statusWrapperBody(commandLine, seconds, detection)
 }
 
 func StatusWrapperScriptWithDestinations(command []string, jobDir string, environment []string, workingDirectory, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
@@ -242,14 +327,19 @@ func StatusWrapperScriptWithDestinations(command []string, jobDir string, enviro
 }
 
 func StatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
-	commandLine := shellCommandLine(command)
-	if len(outputPaths) > 0 || len(errorPaths) > 0 {
-		if openMode == "" {
-			openMode = model.OpenModeAppend
-		}
-		commandLine = logForwardCommandLine(helper, openMode, outputPaths, errorPaths, command)
+	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, timeout, schedulerDetectionShell(), envMode...)
+}
+
+// forwardedCommandLine runs command, through helper's log forwarder when
+// it has output or error destinations.
+func forwardedCommandLine(command []string, openMode string, outputPaths, errorPaths []string, helper string) string {
+	if len(outputPaths) == 0 && len(errorPaths) == 0 {
+		return shellCommandLine(command)
 	}
-	return statusWrapperScript(commandLine, jobDir, environment, workingDirectory, timeout, envMode...)
+	if openMode == "" {
+		openMode = model.OpenModeAppend
+	}
+	return logForwardCommandLine(helper, openMode, outputPaths, errorPaths, command)
 }
 
 func logForwardCommandLine(helper, openMode string, outputPaths, errorPaths, command []string) string {
@@ -302,10 +392,10 @@ func shellCommandLine(command []string) string {
 }
 
 // statusWrapperBody records status around commandLine for the local and
-// scheduler wrappers; the caller sets status_path. Signals mark the job
-// cancelled unless the timeout watchdog stopped it, which records a failure
-// with TimeoutExitCode.
-func statusWrapperBody(commandLine string, timeoutSeconds int) string {
+// scheduler wrappers, with the GPU and CPU counts detection finds; the
+// caller sets status_path. Signals mark the job cancelled unless the timeout
+// watchdog stopped it, which records a failure with TimeoutExitCode.
+func statusWrapperBody(commandLine string, timeoutSeconds int, detection string) string {
 	message := TimeoutMessage(timeoutSeconds)
 	watchdog := ""
 	if timeoutSeconds > 0 {
@@ -335,7 +425,7 @@ write_status() {
     fi
     mv -f "$tmp" "$status_path"
 }
-` + detectGPUsShell() + detectCPUsShell() + `write_status running 0
+` + detection + `write_status running 0
 ` + recordWrittenShell() + `timed_out_marker="${status_path}.timed_out"
 cancelled_marker="${status_path%/*}/cancelled"
 stopping_marker="${status_path}.stopping"

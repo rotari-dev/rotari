@@ -13,13 +13,20 @@ import (
 // (plus PATH) and returns the GPU count and source it recorded.
 func runGPUWrapper(t *testing.T, environment []string, runEnvironment []string) (*int, string) {
 	t.Helper()
+	status := runWrapperStatus(t, StatusWrapperScript, environment, runEnvironment)
+	return status.GPUs, status.GPUsSource
+}
+
+// runWrapperStatus runs the wrapper script makes with exactly the given
+// environment (plus PATH) and returns the status.json it recorded.
+func runWrapperStatus(t *testing.T, script func([]string, string, []string, string, string, ...string) string, environment []string, runEnvironment []string) WrapperStatus {
+	t.Helper()
 	jobDir := filepath.Join(t.TempDir(), "job")
 	if err := os.MkdirAll(jobDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	wrapperPath := filepath.Join(jobDir, "local-wrapper.sh")
-	script := StatusWrapperScript([]string{"true"}, jobDir, runEnvironment, t.TempDir(), "")
-	if err := os.WriteFile(wrapperPath, []byte(script), 0o755); err != nil {
+	if err := os.WriteFile(wrapperPath, []byte(script([]string{"true"}, jobDir, runEnvironment, t.TempDir(), "")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("/bin/sh", wrapperPath)
@@ -38,7 +45,7 @@ func runGPUWrapper(t *testing.T, environment []string, runEnvironment []string) 
 	if status.ExitCode != 0 || status.FinishedAt == "" {
 		t.Fatalf("unexpected status %s", data)
 	}
-	return status.GPUs, status.GPUsSource
+	return status
 }
 
 func TestWrapperRecordsGPUCount(t *testing.T) {
@@ -109,4 +116,51 @@ func describeGPUs(gpus *int) string {
 		return "nil"
 	}
 	return fmt.Sprint(*gpus)
+}
+
+// A local job inside a scheduler allocation inherits its variables, which
+// describe the allocation, so the local wrapper hides them from detection
+// and records what the job's own environment gives or its fallback, while a
+// scheduler wrapper still detects the allocation's counts.
+func TestLocalWrapperDoesNotRecordAnEnclosingAllocation(t *testing.T) {
+	slurm := []string{"SLURM_JOB_ID=7", "SLURM_GPUS_ON_NODE=8", "SLURM_JOB_NUM_NODES=1", "SLURM_JOB_CPUS_PER_NODE=64", "CUDA_VISIBLE_DEVICES=0,1,2,3,4,5,6,7"}
+	cases := []struct {
+		name        string
+		local       bool
+		env, runEnv []string
+		gpus, cpus  string
+	}{
+		{"scheduler wrapper reads the allocation", false, slurm, nil, "8 slurm", "64 slurm"},
+		{"local job in Slurm falls back", true, slurm, []string{AssumedGPUsVariable + "=1", AssumedCPUsVariable + "=2"}, "1 assumed", "2 assumed"},
+		{"local job in Slurm is unknown without a fallback", true, slurm, nil, "-", "-"},
+		{"local job in Slurm counts its own CUDA_VISIBLE_DEVICES", true, slurm, []string{"CUDA_VISIBLE_DEVICES=3"}, "1 cuda_visible_devices", "-"},
+		{"local job reads scheduler variables its own environment sets", true, nil, []string{"SLURM_JOB_ID=1", "SLURM_GPUS_ON_NODE=2", "SLURM_JOB_CPUS_PER_NODE=4(x2)"}, "2 slurm", "8 slurm"},
+		{"local job in PBS ignores PBS_GPUFILE", true, []string{"PBS_JOBID=1", "PBS_GPUFILE=/nonexistent", "CUDA_VISIBLE_DEVICES=0,1"}, nil, "-", "-"},
+		{"local job in LSF ignores its CPUs", true, []string{"LSB_JOBID=1", "LSB_DJOB_NUMPROC=24", "CUDA_VISIBLE_DEVICES=0"}, nil, "-", "-"},
+		{"local job in SGE ignores CUDA_VISIBLE_DEVICES", true, []string{"SGE_ROOT=/sge", "JOB_ID=5", "CUDA_VISIBLE_DEVICES=0"}, nil, "-", "-"},
+		{"local job outside an allocation reads CUDA_VISIBLE_DEVICES", true, []string{"CUDA_VISIBLE_DEVICES=0,1"}, nil, "2 cuda_visible_devices", "-"},
+		{"local job outside an allocation ignores a stray JOB_ID", true, []string{"JOB_ID=5", "CUDA_VISIBLE_DEVICES=0"}, nil, "1 cuda_visible_devices", "-"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			script := StatusWrapperScript
+			if tc.local {
+				script = LocalStatusWrapperScript
+			}
+			status := runWrapperStatus(t, script, tc.env, tc.runEnv)
+			if got := countDescription(status.GPUs, status.GPUsSource); got != tc.gpus {
+				t.Errorf("GPUs = %q, want %q", got, tc.gpus)
+			}
+			if got := countDescription(status.CPUs, status.CPUsSource); got != tc.cpus {
+				t.Errorf("CPUs = %q, want %q", got, tc.cpus)
+			}
+		})
+	}
+}
+
+func countDescription(count *int, source string) string {
+	if count == nil {
+		return "-" + source
+	}
+	return fmt.Sprintf("%d %s", *count, source)
 }

@@ -371,6 +371,14 @@ taking the first source it can identify:
 | `pbs_gpufile` | the lines of Torque's `PBS_GPUFILE`, one per GPU on every node; 0 when the file is missing |
 | `cuda_visible_devices` | the entries of `CUDA_VISIBLE_DEVICES`, as OpenPBS's cgroups hook, LSF, or a local setup gives it; 0 when it is empty, `NoDevFiles`, or `-1` |
 
+A local job reads none of the scheduler variables, so a local job started
+inside a scheduler allocation does not record the allocation's GPUs as its
+own; with several local jobs at once, each would otherwise claim all of them.
+Its count is `CUDA_VISIBLE_DEVICES` when the job's own environment sets it
+(for example with `--env`), or when no Slurm, PBS, LSF, or SGE allocation
+encloses it, and otherwise its `--assume-gpus` fallback. The job still sees
+the variables it inherits.
+
 Otherwise the count is unknown, and the attempt records none. That is the
 case on OpenPBS without its cgroups hook, on SGE, for a local job without
 `CUDA_VISIBLE_DEVICES`, and when `CUDA_VISIBLE_DEVICES` would be the source
@@ -412,7 +420,9 @@ The wrapper records Slurm's `SLURM_JOB_CPUS_PER_NODE` total (including
 compressed multi-node forms such as `72(x2),36`) and LSF's
 `LSB_DJOB_NUMPROC`. PBS/Torque and SGE values are left unknown because the
 available per-node or slot values do not prove a portable job-wide CPU-core
-total. Local and SSH jobs are also unknown unless given an explicit fallback.
+total. Local and SSH jobs are also unknown unless given an explicit fallback,
+even when a local job runs inside a Slurm or LSF allocation, whose counts are
+the allocation's, not the job's.
 Thread settings, visible host CPUs, affinity, and executor options are not
 used to guess an allocation.
 
