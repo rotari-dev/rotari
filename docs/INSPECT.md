@@ -57,7 +57,7 @@ substitute for either. A failed submission includes `failure_stage: "submit"`,
 `submission_failure`, and the scheduler's diagnostic in `message`.
 
 A run can fail after rotari accepted it but before it ran its jobs, for
-example when the run it reruns disappeared in between. It still finishes
+example when its run directory cannot be written. It still finishes
 as `failed` with exit code 1, and its summary's `error` field says why:
 `run`, `wait`, `show`, `status`, and `lineage` print it as `Error:` or
 `Run error:`, and the JSON results, MCP, and the Web run page give it as

@@ -25,6 +25,10 @@ type Start struct {
 	// Snapshot, when non-nil, is already built from a saved run. Begin writes
 	// it to the new run and leaves queue.json untouched.
 	Snapshot *model.Queue
+	// Plan is what PlanRun accepted for the run; Begin keeps it in the run
+	// directory (AcceptedPlanFileName) for Execute, which runs only a run
+	// that has one.
+	Plan *PlannedRun
 	// CWD is the working directory the run was requested from.
 	CWD string
 	// ConfigPath is the command config file that the client loaded.
@@ -90,7 +94,7 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 		return fmt.Errorf("create run lock directory: %w", err)
 	}
 	registered, ownsLock, recorded := false, false, false
-	contextWritten, commandsWritten := false, false
+	contextWritten, commandsWritten, planWritten := false, false, false
 	defer func() {
 		if err == nil {
 			return
@@ -123,7 +127,7 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 			return
 		}
 		// Do not remove pre-existing diagnostic or optional metadata paths.
-		for name, written := range map[string]bool{"context.json": contextWritten, "commands.json": commandsWritten} {
+		for name, written := range map[string]bool{"context.json": contextWritten, "commands.json": commandsWritten, AcceptedPlanFileName: planWritten} {
 			if written {
 				if removeErr := os.Remove(filepath.Join(runDir, name)); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 					err = errors.Join(err, fmt.Errorf("remove failed run's %s: %w", name, removeErr))
@@ -139,6 +143,12 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 		return fmt.Errorf("failed to save run commands: %w", err)
 	}
 	commandsWritten = true
+	if start.Plan != nil {
+		if err := state.WriteJSON(filepath.Join(runDir, AcceptedPlanFileName), newAcceptedPlan(*start.Plan)); err != nil {
+			return fmt.Errorf("failed to save the run's accepted plan: %w", err)
+		}
+		planWritten = true
+	}
 	if start.Note != "" {
 		if err := state.AppendRunNote(runDir, model.RunNote{At: runner.timestamp(), Text: start.Note}); err != nil {
 			return fmt.Errorf("failed to save run note: %w", err)

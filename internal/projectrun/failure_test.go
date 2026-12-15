@@ -13,7 +13,7 @@ import (
 )
 
 // TestRunRecordsAFailureAfterAcceptance checks that a run whose execution
-// fails after Begin accepted it, here because its source run disappeared,
+// fails after Begin accepted it, here because Begin kept no accepted plan,
 // is finished with a summary that records the error, that the jobs it was
 // to execute read as not started (unfinished) with that cause, and that Run
 // returns the error and tells the observer and ExecutionEnded.
@@ -30,14 +30,14 @@ func TestRunRecordsAFailureAfterAcceptance(t *testing.T) {
 	endedCalled := false
 	runner.ExecutionEnded = func(_ state.ProjectPaths, err error) { ended, endedCalled = err, true }
 	var observed string
-	code, err := runner.Run(paths, Options{RunID: "run-1", Selection: "failed", SourceRunID: "missing-run"}, Observer{
+	code, err := runner.Run(paths, Options{RunID: "run-1"}, Observer{
 		RunFailed: func(message string) { observed = message },
 	})
 	var failure *ExecutionError
-	if code != 1 || !errors.As(err, &failure) || !strings.Contains(err.Error(), "missing-run") {
+	if code != 1 || !errors.As(err, &failure) || !strings.Contains(err.Error(), "no accepted plan") {
 		t.Fatalf("Run = %d, %v; want exit 1 and the run's failure", code, err)
 	}
-	if !endedCalled || ended == nil || !strings.Contains(observed, "missing-run") {
+	if !endedCalled || ended == nil || !strings.Contains(observed, "no accepted plan") {
 		t.Fatalf("ExecutionEnded error = %v (called %v), observer = %q; want the failure", ended, endedCalled, observed)
 	}
 	runDir := filepath.Join(paths.RunsDir, "run-1")
@@ -45,7 +45,7 @@ func TestRunRecordsAFailureAfterAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatalf("summary: %v", err)
 	}
-	if summary.ExitCode != 1 || summary.Status != model.StatusFailed || !strings.Contains(summary.Error, `origin run "missing-run"`) || len(summary.Results) != 0 {
+	if summary.ExitCode != 1 || summary.Status != model.StatusFailed || !strings.Contains(summary.Error, "no accepted plan") || len(summary.Results) != 0 {
 		t.Fatalf("summary = %+v; want a failed run with the error and no results", summary)
 	}
 	if phase, err := project.RunPhaseOf(paths, "run-1"); err != nil || phase == project.RunPhaseRunning || phase == project.RunPhaseInterrupted {
@@ -56,7 +56,7 @@ func TestRunRecordsAFailureAfterAcceptance(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := jobstatus.ReadJob(runner.Store, jobDir, model.JobResult{}, false)
-	if job.Finished() || job.DisplayStatus(model.JobSpec{ID: "job-1"}) != jobstatus.StatusNotStarted || !strings.Contains(job.NotStarted, "missing-run") {
+	if job.Finished() || job.DisplayStatus(model.JobSpec{ID: "job-1"}) != jobstatus.StatusNotStarted || !strings.Contains(job.NotStarted, "no accepted plan") {
 		t.Fatalf("job = finished %v, status %q, cause %q; want not started with the run's error", job.Finished(), job.DisplayStatus(model.JobSpec{ID: "job-1"}), job.NotStarted)
 	}
 }

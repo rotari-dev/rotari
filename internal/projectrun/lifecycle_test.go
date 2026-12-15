@@ -329,9 +329,7 @@ func TestRunExecutesOnlyTheJobsItTook(t *testing.T) {
 	if err := state.WriteJSON(paths.QueueFile, taken); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Begin(paths, Start{RunID: "run-1", CWD: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
+	beginPlanned(t, runner, paths, Start{RunID: "run-1", CWD: t.TempDir()}, PlanRequest{})
 	next := model.Queue{Commands: []model.QueuedCommand{{ID: "next", Command: []string{"true"}}}}
 	if err := state.WriteJSON(paths.QueueFile, next); err != nil {
 		t.Fatal(err)
@@ -437,24 +435,49 @@ func TestBeginDoesNotOverwriteExistingRun(t *testing.T) {
 	}
 }
 
-func TestExecuteSnapshotsCommandsBeforeReplanning(t *testing.T) {
+// TestExecuteRunsThePlanAcceptedBeforeItsSourceDisappeared checks that
+// Execute runs what PlanRun accepted and Begin kept, without planning
+// again: a rerun of a run's failed jobs still runs them and carries the
+// rest after that run's directory is gone, and the run's queue snapshot
+// is the accepted one.
+func TestExecuteRunsThePlanAcceptedBeforeItsSourceDisappeared(t *testing.T) {
 	runner, paths := testRunner(t)
-	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job-1", Command: []string{"true"}}}}
+	runner.Executors = executor.NewRegistry(runner.Store, func(string, ...any) {})
+	queue := model.Queue{Commands: []model.QueuedCommand{
+		{ID: "ok", Command: []string{"true"}},
+		{ID: "bad", Command: []string{"sh", "-c", "test -f flag"}},
+	}}
 	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Begin(paths, Start{RunID: "run-1"}); err != nil {
+	work := t.TempDir()
+	beginPlanned(t, runner, paths, Start{RunID: "source", CWD: work}, PlanRequest{})
+	if code, err := runner.Run(paths, Options{RunID: "source", LocalConcurrency: 1, EnvMode: model.EnvModeNone}, Observer{}); err != nil || code != 1 {
+		t.Fatalf("source run = %d, %v; want its failure", code, err)
+	}
+	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
 		t.Fatal(err)
 	}
-	// The source summary can disappear between the supervisor's preflight
-	// plan and Execute's second planning pass.
-	_, err := runner.Execute(paths, Options{RunID: "run-1", Selection: "failed", SourceRunID: "missing-run"}, Observer{})
-	if err == nil || !strings.Contains(err.Error(), `failed to load run summary for origin run "missing-run"`) {
-		t.Fatalf("Execute error = %v", err)
+	beginPlanned(t, runner, paths, Start{RunID: "rerun", CWD: work}, PlanRequest{Selection: "failed", SourceRunID: "source"})
+	if err := os.RemoveAll(filepath.Join(paths.RunsDir, "source")); err != nil {
+		t.Fatal(err)
 	}
-	snapshot, err := state.ReadQueueFile(filepath.Join(paths.RunsDir, "run-1", "commands.json"))
-	if err != nil || !reflect.DeepEqual(snapshot.Commands, queue.Commands) {
-		t.Fatalf("snapshot = %+v, err = %v", snapshot, err)
+	if err := os.WriteFile(filepath.Join(work, "flag"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := runner.Run(paths, Options{RunID: "rerun", LocalConcurrency: 1, EnvMode: model.EnvModeNone, Selection: "failed", SourceRunID: "source"}, Observer{}); err != nil || code != 0 {
+		t.Fatalf("rerun = %d, %v; want the accepted plan run", code, err)
+	}
+	summary, err := state.LoadRunSummary(filepath.Join(paths.RunsDir, "rerun", "summary.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := map[string]model.JobResult{}
+	for _, result := range summary.Results {
+		results[result.ID] = result
+	}
+	if len(results) != 2 || results["bad"].ExitCode != 0 || !strings.Contains(results["bad"].AttemptID, "rerun") || !strings.Contains(results["ok"].AttemptID, "source") {
+		t.Fatalf("rerun results = %+v; want bad executed and ok carried from source", summary.Results)
 	}
 }
 

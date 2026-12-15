@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
@@ -123,7 +122,19 @@ func (runner Runner) recordFailure(paths state.ProjectPaths, options Options, pr
 	}
 	message := runFailureMessage(cause)
 	var errs []error
+	if progress.jobs == nil {
+		// The run failed before it read its accepted plan: none of the jobs
+		// Begin took started.
+		if queue, err := state.ReadQueueFile(filepath.Join(progress.runDir, "commands.json")); err == nil {
+			progress.jobs = model.QueueToJobs(queue.Commands)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("read the run's jobs: %w", err))
+		}
+	}
 	for _, job := range progress.jobs {
+		if !state.IsValidPathElement(job.ID) {
+			continue
+		}
 		if _, ok := progress.results[job.ID]; ok {
 			continue
 		}
@@ -199,26 +210,17 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	}
 	runDir := filepath.Join(paths.RunsDir, runID)
 	progress.runDir, progress.startedAt = runDir, startedAt
-	// Begin moved the queue into the run's snapshot; later queue edits
-	// belong to the next run.
-	queue, err := state.ReadQueueFile(filepath.Join(runDir, "commands.json"))
-	if err != nil {
-		return 1, fmt.Errorf("failed to load run commands: %w", err)
-	}
-	jobs := model.QueueToJobs(queue.Commands)
-	if len(jobs) == 0 {
-		return 1, fmt.Errorf("queue '%s' has no valid commands", paths.ProjectName)
-	}
-	options.Filter, err = ClassifyDefinitions(paths, queue, options.Filter, options.SourceRunID, options.MatchBy)
+	// PlanRun accepted the run's queue, with fingerprint matches applied,
+	// and its selection; Begin kept them for this, so nothing is planned
+	// again after acceptance.
+	accepted, err := readAcceptedPlan(runDir)
 	if err != nil {
 		return 1, err
 	}
-	if options.MatchBy != "" {
-		queue, err = runner.MatchFingerprintQueue(paths, queue, options.MatchBy, options.SourceRunID)
-		if err != nil {
-			return 1, err
-		}
-		jobs = model.QueueToJobs(queue.Commands)
+	queue := accepted.Queue
+	jobs := model.QueueToJobs(queue.Commands)
+	if len(jobs) == 0 {
+		return 1, fmt.Errorf("queue '%s' has no valid commands", paths.ProjectName)
 	}
 	for _, job := range jobs {
 		if !state.IsValidPathElement(job.ID) {
@@ -236,16 +238,26 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		}
 		jobs[index].EnvMode = options.EnvMode
 	}
+	plan := accepted.plan()
+	progress.execute = plan.Execute
+	progress.results = plan.CarriedResults
 	// Taken before the run adds its variables to each job's environment.
 	artifacts := newArtifactRecorder(runDir, jobs, []string{runner.Environment.ArrayTaskID, runner.Environment.JobDir}, runner.Store, runner.warnf)
-	runner.ResolveJobWorkingDirectories(paths, options, jobs)
-	// Only the jobs the run executes must be watchable, as PlanRun checked;
-	// the selection below decides which those are.
-	watchErrors := make([]error, len(jobs))
-	for index := range jobs {
-		watchErrors[index] = prepareOutputWatches(runDir, &jobs[index], options.WatchDirs)
+	if err := runner.ResolveJobWorkingDirectories(paths, options, jobs); err != nil {
+		return 1, err
 	}
-	runner.PrepareJobEnvironments(paths, options, jobs)
+	// PlanRun checked the declarations of the jobs the run executes; this
+	// adds the directories they need to each one's watched directories.
+	for index := range jobs {
+		if plan.Execute[jobs[index].ID] {
+			if err := prepareOutputWatches(runDir, &jobs[index], options.WatchDirs); err != nil {
+				return 1, err
+			}
+		}
+	}
+	if err := runner.PrepareJobEnvironments(paths, options, jobs); err != nil {
+		return 1, err
+	}
 	var writtenFiles *writtenRecorder
 	if len(options.WatchDirs) > 0 || hasOutputDeclarations(jobs) {
 		writtenFiles, err = newWrittenRecorder(paths, runID, queue, runner.Store, options.WrittenIndexDir, options.ExpectWritten)
@@ -261,17 +273,6 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		return 1, fmt.Errorf("failed to save run commands: %w", err)
 	}
 
-	plan, err := runner.PlanSelection(paths, queue, options.Selection, options.JobIDs, options.Scope, options.Filter, options.SourceRunID, options.PartialArray)
-	if err != nil {
-		return 1, fmt.Errorf("failed to prepare job selection: %w", err)
-	}
-	progress.execute = plan.Execute
-	progress.results = plan.CarriedResults
-	for index, job := range jobs {
-		if watchErrors[index] != nil && plan.Execute[job.ID] {
-			return 1, watchErrors[index]
-		}
-	}
 	if injectExecuteFault != nil {
 		warning, err := injectExecuteFault()
 		if warning != "" {
@@ -280,32 +281,6 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		if err != nil {
 			return 1, err
 		}
-	}
-	fingerprints, err := model.QueueFingerprintJobs(queue)
-	if err != nil {
-		return 1, fmt.Errorf("fingerprint declared output jobs: %w", err)
-	}
-	fingerprintByID := make(map[string]string, len(fingerprints))
-	var selectedIDs []string
-	for _, job := range fingerprints {
-		fingerprintByID[job.ID] = job.Fingerprint
-	}
-	for _, job := range jobs {
-		if plan.Execute[job.ID] {
-			selectedIDs = append(selectedIDs, job.ID)
-		}
-	}
-	declarations := written.DeclarationsFromJobs(jobs, paths.ProjectName, fingerprintByID, func(job model.JobSpec) string {
-		dir, _ := state.SafeJoin(runDir, job.ID)
-		return dir
-	})
-	outputWarnings, err := written.DeclaredCollisions(declarations, filepath.Join(paths.BaseDir, state.WrittenIndexDirName), time.Now(), selectedIDs...)
-	if err != nil {
-		return 1, fmt.Errorf("check declared output collisions: %w", err)
-	}
-	for _, warning := range outputWarnings {
-		// PlanRun reported these before acceptance; see its warnings.
-		runner.logf("%s", warning)
 	}
 	run.ApplyCarriedOrigins(queue.Commands, plan.CarriedOrigins)
 	// The first snapshot keeps a failed plan inspectable; this one records origins.
@@ -599,12 +574,15 @@ func cancellationRequested(jobDir string) bool {
 }
 
 // PrepareJobEnvironments sets the rotari variables every job of the run sees.
-func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Options, jobs []model.JobSpec) {
+// The run's working directory comes from its context.json, which Begin
+// wrote; a context that cannot be read is an error, not an empty directory.
+func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Options, jobs []model.JobSpec) error {
 	runDir := filepath.Join(paths.RunsDir, options.RunID)
-	cwd := ""
-	if context, err := state.LoadContext(runner.Store, runDir); err == nil {
-		cwd = context.CWD
+	context, err := state.LoadContext(runner.Store, runDir)
+	if err != nil {
+		return fmt.Errorf("read the run's context: %w", err)
 	}
+	cwd := context.CWD
 	bin, _ := os.Executable()
 	inherited := make(map[string]string)
 	for _, name := range runner.PropagatedVariables {
@@ -631,17 +609,22 @@ func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Op
 			return state.SafeJoin(runDir, job.ID)
 		},
 	})
+	return nil
 }
 
-func (runner Runner) ResolveJobWorkingDirectories(paths state.ProjectPaths, options Options, jobs []model.JobSpec) {
+// ResolveJobWorkingDirectories resolves each job's working directory
+// against the run's, from its context.json, as PlanRun did against the
+// request's; a context that cannot be read is an error.
+func (runner Runner) ResolveJobWorkingDirectories(paths state.ProjectPaths, options Options, jobs []model.JobSpec) error {
 	runDir := filepath.Join(paths.RunsDir, options.RunID)
 	context, err := state.LoadContext(runner.Store, runDir)
 	if err != nil {
-		return
+		return fmt.Errorf("read the run's context: %w", err)
 	}
 	for index := range jobs {
 		jobs[index].WorkingDirectory = resolveWorkingDirectory(context.CWD, jobs[index].WorkingDirectory)
 	}
+	return nil
 }
 
 // resolveWorkingDirectory returns the directory a job runs in: the run's

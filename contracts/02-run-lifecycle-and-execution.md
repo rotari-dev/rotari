@@ -755,13 +755,22 @@
 - The supervisor resolves the reference run and checks selection planning under
   the project state lock before `Begin` creates a run, for both synchronous and
   asynchronous starts. A planning error leaves the queue and metadata unchanged,
-  with no new run or lock. Execution plans the selection again against the run's
-  queue snapshot. If a source becomes unreadable after preflight, execution
-  has already written `commands.json` before replanning, so the run is still
-  inspectable. See [run preparation](../internal/supervisor/run.go),
-  [execution](../internal/projectrun/execute.go),
+  with no new run or lock. `Begin` keeps the accepted plan (the queue with
+  fingerprint matches applied, the jobs to execute, and the carried results)
+  in the run's `accepted_plan.json`, and execution runs it without planning
+  again, so a source that becomes unreadable after acceptance changes
+  nothing and no check made before acceptance is repeated with other
+  inputs. A run without an accepted plan (started by an older rotari, which
+  only happens to a run interrupted across an upgrade; or recorded without
+  one) is refused at execution and finishes failed (RUN-35); its jobs rerun
+  with `retry --unfinished`. A run's context that cannot be read also fails
+  execution instead of running its jobs from no directory. See
+  [run preparation](../internal/supervisor/run.go),
+  [execution](../internal/projectrun/execute.go) and
+  [accepted plan](../internal/projectrun/accepted.go),
   [preflight tests](../internal/supervisor/supervisor_test.go), and
-  [snapshot tests](../internal/projectrun/lifecycle_test.go).
+  `TestExecuteRunsThePlanAcceptedBeforeItsSourceDisappeared` in
+  [lifecycle tests](../internal/projectrun/lifecycle_test.go).
 - Retries and filtered runs always create new history and never modify their
   source run. `--retry N` retries a failed job up to N additional times within
   the same run. A job's own `Retry` (`add --retry`, manifest `retry`) replaces

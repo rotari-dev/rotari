@@ -96,3 +96,26 @@ func TestSupervisorPanicIsLoggedWithItsRun(t *testing.T) {
 		t.Fatalf("server.log = %q; want the panic with the run and its stack", logs)
 	}
 }
+
+// beginAndRun records and runs runID of paths' queue directly, with the plan
+// PlanRun accepts for it, as a source run for a test.
+func beginAndRun(t *testing.T, runner projectrun.Runner, paths state.ProjectPaths, runID string) int {
+	t.Helper()
+	queue, err := state.LoadQueue(paths.QueueFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	planned, err := runner.PlanRun(paths, queue, projectrun.PlanRequest{CWD: cwd})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Begin(paths, projectrun.Start{RunID: runID, CWD: cwd, Plan: &planned}); err != nil {
+		t.Fatal(err)
+	}
+	code, err := runner.Run(paths, projectrun.Options{RunID: runID, LocalConcurrency: 1, EnvMode: model.EnvModeNone}, projectrun.Observer{})
+	if err != nil {
+		t.Fatalf("run %s: %v", runID, err)
+	}
+	return code
+}

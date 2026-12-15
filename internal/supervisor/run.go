@@ -192,6 +192,8 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 	if prepared.snapshotFromSource {
 		start.Snapshot = &prepared.queue
 	}
+	// Execute runs what was planned here, under this lock.
+	start.Plan = &projectrun.PlannedRun{Queue: prepared.queue, Plan: prepared.plan}
 	if err := ops.Runner.Begin(prepared.paths, start); err != nil {
 		return startedRun{}, err
 	}

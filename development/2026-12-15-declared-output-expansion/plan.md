@@ -2,8 +2,8 @@
 
 Created: 2026-12-15
 Status: D3 decided (2026-12-15): shared expansion first, then the
-persisted accepted plan. Stage (B), the shared expansion and judgement
-(phases 1, 2, and 4), implemented 2026-12-15; stage (A) (phase 3) follows.
+persisted accepted plan. Implemented 2026-12-15: stage (B), the shared
+expansion and judgement (phases 1, 2, and 4), then stage (A) (phase 3).
 See the [work log](work-log.md). D1, D2, D2b, and D2c: adopted the
 recommendation on 2026-12-15 when the user asked to implement all plans. Split from
 [reliable run acceptance](../2026-12-15-reliable-run-acceptance/plan.md)
@@ -150,3 +150,37 @@ checked to fail on the pre-change revision.
   no warning a user can observe; `TestDeclaredCollisionsJoinTheWorkingDirectoryLiterally`
   and `TestExpandDeclarationsUsesTheDocumentedVariables` cover it in
   `internal/written`.
+
+## Implementation notes, stage (A) (2026-12-15)
+
+- **Accepted plan.** `Start.Plan` carries `PlanRun`'s result into `Begin`,
+  which writes `accepted_plan.json` (version 1: the planned queue with
+  fingerprint matches applied, the executed job IDs, carried results and
+  origins) next to `commands.json`, and removes it again when `Begin` fails.
+  The supervisor passes the plan it made under the state lock.
+- **Execute** reads it and no longer calls `ClassifyDefinitions`,
+  `MatchFingerprintQueue`, `PlanSelection`, or `QueueDeclaredCollisions`
+  (whose warnings `PlanRun` already reported). Declared-output watches are
+  prepared only for the executed jobs, with the same shared expansion;
+  expanded declarations are not persisted, since they follow from the
+  persisted queue and the run directory, which `PlanRun` does not know.
+- **Working directory.** `ResolveJobWorkingDirectories` and
+  `PrepareJobEnvironments` now return an error when `context.json` cannot be
+  read, which fails the run (RUN-35), instead of running jobs from relative
+  directories.
+- **Compatibility (chosen).** `Execute` runs only in the supervisor that
+  called `Begin`, right after it, so a run directory without
+  `accepted_plan.json` can only come from a run interrupted across an
+  upgrade whose supervisor restarted execution (which rotari does not do:
+  interrupted runs are recovered with `unlock` and rerun with `retry`), or
+  from a caller that records runs without a plan. Such a run is refused with
+  an error naming `retry --run-id RUN --unfinished`, and finishes failed
+  with all the jobs it took `not started` (RUN-35). No fallback re-planning
+  is kept.
+- **Tests.** `TestExecuteRunsThePlanAcceptedBeforeItsSourceDisappeared`
+  replaces `TestExecuteSnapshotsCommandsBeforeReplanning`: a rerun of failed
+  jobs now runs after its source run is deleted post-acceptance. Tests that
+  record runs directly plan them first (`beginPlanned`, `beginSelected`,
+  `beginAndRun`, and the `executeMixedRun` helper, which uses
+  `projectrun.WriteAcceptedPlan`). The RUN-35 unit triggers changed from a
+  disappearing source run to a missing accepted plan.

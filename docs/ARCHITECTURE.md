@@ -642,7 +642,8 @@ Supervisor side:
    state lock, validate/migrate the project and source, and plan the run. Then
    `projectrun.Runner.Begin`
    ([internal/projectrun/lifecycle.go](../internal/projectrun/lifecycle.go))
-   writes `context.json` and the queue as `runs/<run-id>/commands.json`, takes
+   writes `context.json`, the queue as `runs/<run-id>/commands.json`, and the
+   accepted plan as `accepted_plan.json` (`projectrun/accepted.go`), takes
    run ownership at `run-locks/<run-id>`, registers the run, adds its lifecycle
    to `meta.json`'s `runs` map, and records the latest-started ID. It consumes
    the queue only when the queue was the source, keeping its defaults.
@@ -656,10 +657,14 @@ Supervisor side:
 Execution, in `Runner.Execute`
 ([internal/projectrun/execute.go](../internal/projectrun/execute.go)):
 
-1. Load the run's `commands.json`, the queue `Begin` took, convert it to
-   `model.JobSpec`s, and validate IDs and dependencies.
-2. `Runner.PlanSelection` → `run.PlanRerun`: decide which jobs execute and
-   which results are carried from an earlier run.
+1. Read the run's `accepted_plan.json`: the queue `PlanRun` accepted, with
+   fingerprint matches applied, and its selection (`Runner.PlanSelection` →
+   `run.PlanRerun`, run once, before acceptance): which jobs execute and
+   which results are carried from an earlier run. Nothing is planned again;
+   a run without the file fails. Convert the queue to `model.JobSpec`s and
+   validate IDs and dependencies.
+2. Resolve working directories from `context.json` and add each executed
+   job's declared-output directories to its watches.
 3. Rewrite `runs/<run-id>/commands.json` with fingerprint matches and carried
    origins.
 4. `run.NewDispatcher` builds one lane per executor with its own concurrency.

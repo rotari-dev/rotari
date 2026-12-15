@@ -29,9 +29,7 @@ func TestCancellingOneRunDoesNotCancelItsSibling(t *testing.T) {
 	runner.Executors = executor.NewRegistry(runner.Store, func(string, ...any) {})
 	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "same-job", Command: []string{"true"}}}}
 	for _, id := range []string{"cancelled-run", "other-run"} {
-		if err := runner.Begin(paths, Start{RunID: id, Snapshot: &queue, CWD: t.TempDir()}); err != nil {
-			t.Fatal(err)
-		}
+		beginPlanned(t, runner, paths, Start{RunID: id, Snapshot: &queue, CWD: t.TempDir()}, PlanRequest{})
 	}
 	controller := jobcontrol.Controller{Store: runner.Store, Executors: runner.Executors}
 	if _, err := controller.Cancel(paths.BaseDir, paths.ProjectName, "", nil, false, jobcontrol.CancelFromCLI); err == nil || !strings.Contains(err.Error(), "multiple active runs") {
@@ -157,9 +155,7 @@ func TestCancelReachingJobDuringSubmissionStopsIt(t *testing.T) {
 				if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{command}}); err != nil {
 					t.Fatal(err)
 				}
-				if err := runner.Begin(paths, Start{RunID: "run-1"}); err != nil {
-					t.Fatal(err)
-				}
+				beginSelected(t, runner, paths, Start{RunID: "run-1"})
 				if _, err := runner.Execute(paths, Options{RunID: "run-1", LocalConcurrency: 2, BatchMaxActive: 2}, Observer{}); err != nil {
 					t.Fatal(err)
 				}

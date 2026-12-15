@@ -238,7 +238,7 @@ func TestRunProgressJournalJobIDCollision(t *testing.T) {
 }
 
 // TestRunFailureAfterAcceptanceIsJournaledAndReturned checks that a run whose
-// execution fails after it was accepted, here because its source run
+// execution fails after it was accepted, here because its accepted plan
 // disappears once Begin has recorded the run, answers a synchronous request
 // with the failure and journals it as an error event for sync and async
 // runs, so wait shows it.
@@ -249,25 +249,12 @@ func TestRunFailureAfterAcceptanceIsJournaledAndReturned(t *testing.T) {
 			if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "job-1", Command: []string{"false"}}}}); err != nil {
 				t.Fatal(err)
 			}
-			source := ops.Runner
-			if err := source.Begin(paths, projectrun.Start{RunID: "source", CWD: t.TempDir()}); err != nil {
-				t.Fatal(err)
-			}
-			if code, err := source.Run(paths, projectrun.Options{RunID: "source", LocalConcurrency: 1, EnvMode: model.EnvModeNone}, projectrun.Observer{}); err != nil || code != 1 {
-				t.Fatalf("source run = %d, %v", code, err)
-			}
-			if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "job-1", Command: []string{"false"}}}}); err != nil {
-				t.Fatal(err)
-			}
-			// The source run disappears after planning accepted
-			// the run, before it executes.
+			// Its accepted plan disappears after Begin kept it, before
+			// the run executes.
 			ops.Runner.RegisterRun = func(paths state.ProjectPaths, runID string) error {
-				if runID == "run-1" {
-					return os.RemoveAll(filepath.Join(paths.RunsDir, "source"))
-				}
-				return nil
+				return os.Remove(filepath.Join(paths.RunsDir, runID, projectrun.AcceptedPlanFileName))
 			}
-			request := server.Request{QueueName: "demo", LocalConcurrency: 1, Async: async, CWD: t.TempDir(), Selection: "failed", SourceRunID: "source"}
+			request := server.Request{QueueName: "demo", LocalConcurrency: 1, Async: async, CWD: t.TempDir()}
 			if async {
 				executeProgressTestRun(t, ops, request, 1)
 			} else {
@@ -280,7 +267,7 @@ func TestRunFailureAfterAcceptanceIsJournaledAndReturned(t *testing.T) {
 			runDir := filepath.Join(paths.RunsDir, "run-1")
 			events := progressResponses(t, runDir)
 			last := events[len(events)-1]
-			if last.Level != model.ProgressLevelError || !strings.HasPrefix(last.Message, "Run failed:\n  Error: ") || !strings.Contains(last.Message, "source") {
+			if last.Level != model.ProgressLevelError || !strings.HasPrefix(last.Message, "Run failed:\n  Error: ") || !strings.Contains(last.Message, "no accepted plan") {
 				t.Fatalf("last journal event = %+v; want the run's failure", last)
 			}
 			summary, err := state.LoadRunSummary(filepath.Join(runDir, "summary.json"))

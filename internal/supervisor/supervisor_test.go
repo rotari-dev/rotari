@@ -155,11 +155,8 @@ func TestBeginRunUsesSavedSnapshotAndLeavesQueueUntouched(t *testing.T) {
 	if err := state.WriteJSON(paths.QueueFile, sourceQueue); err != nil {
 		t.Fatal(err)
 	}
-	if err := runner.Begin(paths, projectrun.Start{RunID: "source-run", CWD: t.TempDir()}); err != nil {
-		t.Fatal(err)
-	}
-	if code, err := runner.Run(paths, projectrun.Options{RunID: "source-run", LocalConcurrency: 1, EnvMode: model.EnvModeNone}, projectrun.Observer{}); err != nil || code != 0 {
-		t.Fatalf("source run = %d, %v", code, err)
+	if code := beginAndRun(t, runner, paths, "source-run"); code != 0 {
+		t.Fatalf("source run = %d", code)
 	}
 	nextQueue := model.Queue{DefaultExecutor: "local", Commands: []model.QueuedCommand{{ID: "next-job", Command: []string{"false"}}}}
 	if err := state.WriteJSON(paths.QueueFile, nextQueue); err != nil {
