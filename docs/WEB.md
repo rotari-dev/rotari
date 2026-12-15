@@ -163,7 +163,9 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   run unless a narrower window is chosen. If changing state directory makes the selected
   project unavailable, the page resets to All projects and explains why.
   Unknown CPU/GPU counts and their wall time appear beside the bars but are not
-  plotted as resource-hours. Expand a group to list its attempts, each linked
+  plotted as resource-hours. An attempt that cannot be measured is counted
+  as unmeasured and named, with the reason, above the chart, as `rotari usage`
+  warns. Expand a group to list its attempts, each linked
   to its run. Run/job groups are labelled with their names and link to the run.
   The choices are in the page's address, so
   a link shows the same table, and the page gives the `rotari usage` command
@@ -173,9 +175,13 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   in its job table. The count column appears automatically when values differ;
   hour columns start hidden and can be enabled in Columns. The displayed
   hours follow the selected attempt; retried jobs also show their total for
-  the run. The run summary shows totals and links to Usage for that run.
+  the run. The run summary shows totals, and how many attempts could not be
+  measured, whose job rows give the reason; it links to Usage for that run.
+  Hours marked `~` are measured up to the run's end because the attempt
+  recorded no end of its own.
 - **Duration estimates:** a project's queue gives each job its estimated
-  duration from the successful history of its state directory, with the
+  duration from the last 90 days of successful history of its state
+  directory, with the
   range, sample count, and how the job was matched, and below it about how
   long the queue takes if every job runs, as
   [`rotari run --dry-run`](CLI_REFERENCE.md#rotari-run) estimates. A run skips jobs whose

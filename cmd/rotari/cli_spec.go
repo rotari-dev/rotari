@@ -449,7 +449,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			cliFlagSpec{Name: "since", Description: "include attempts started within this window (default 30d), such as 24h or 7d", ValueName: "DURATION"},
 			cliFlagSpec{Name: "run-id", Description: "limit usage to one run (requires a project); without --since, include the whole run", ValueName: "ID", CommandLineOnly: true},
 			cliFlagSpec{Name: "success", Description: "include only successful attempts", CommandLineOnly: true},
-			cliFlagSpec{Name: "estimate", Description: "estimate median, range, sample count, and match level for each script using all successful history", CommandLineOnly: true},
+			cliFlagSpec{Name: "estimate", Description: "estimate median, range, sample count, and match level for each script using successful attempts of the last 90 days", CommandLineOnly: true},
 			cliFlagSpec{Name: "attempts", Description: "also list each group's attempts with run, job, start, wall time, CPU/GPU counts, resource-hours, and outcome", CommandLineOnly: true},
 			cliFlagSpec{Name: "json", Description: "print machine-readable JSON"},
 		),

@@ -655,6 +655,7 @@ function usageBar(group, scale, metric, segments) {
 function usageBarText(group, metric) {
   const notes = [usageCount(group.attempts, "attempt")];
   if (group.failed) notes.push(group.failed + " failed");
+  if (group.unmeasured) notes.push(group.unmeasured + " unmeasured");
   if (metric === "cpu" && group.cpu_unknown_jobs)
     notes.push(
       usageCount(group.cpu_unknown_jobs, "job") +
@@ -780,7 +781,29 @@ function usageDrawChart(page) {
       : "") +
     (data.total.running
       ? '<span class="usage-legend-item">* includes running attempts measured up to now</span>'
-      : "");
+      : "") +
+    usageEstimatedEndsNote(data, "span", "usage-legend-item");
+}
+// usageEstimatedEndsNote says how many attempts recorded no end and were
+// measured up to their run's end, in a tag element of class className.
+function usageEstimatedEndsNote(data, tag, className) {
+  const count = data.total.estimated_ends;
+  if (!count) return "";
+  return (
+    "<" +
+    tag +
+    ' class="' +
+    className +
+    '">' +
+    esc(usageCount(count, "attempt")) +
+    " recorded no end and " +
+    (count === 1 ? "is" : "are") +
+    " measured up to the end of " +
+    (count === 1 ? "its run" : "their runs") +
+    "</" +
+    tag +
+    ">"
+  );
 }
 function usageAttemptsTable(group) {
   const rows = (group.attempt_list || [])
@@ -822,7 +845,16 @@ function usageAttemptsTable(group) {
         '</td><td class="time-cell">' +
         esc(formatDateTime(attempt.started_at)) +
         '</td><td class="usage-number">' +
-        usageWall(attempt.wall_seconds, attempt.outcome === "running") +
+        (attempt.unmeasured
+          ? '<span class="error" title="' +
+            esc(attempt.unmeasured) +
+            '">unmeasured: ' +
+            esc(attempt.unmeasured) +
+            "</span>"
+          : usageWall(attempt.wall_seconds, attempt.outcome === "running") +
+            (attempt.end_estimated
+              ? ' <span class="meta" title="No end was recorded; measured up to the run\'s end">to run end</span>'
+              : "")) +
         '</td><td class="usage-number">' +
         esc(cpus) +
         '</td><td class="usage-number">' +
@@ -849,6 +881,7 @@ function usageCells(group) {
     group.jobs +
     '</td><td class="usage-number">' +
     group.attempts +
+    (group.unmeasured ? " (" + group.unmeasured + " unmeasured)" : "") +
     '</td><td class="usage-number">' +
     group.failed +
     '</td><td class="usage-number">' +
@@ -932,7 +965,8 @@ function usageDrawTable(page) {
     "</tr></tfoot></table></div>" +
     (data.total.running
       ? '<p class="meta">* includes running attempts measured up to now</p>'
-      : "");
+      : "") +
+    usageEstimatedEndsNote(data, "p", "meta");
 }
 // usageCommand is the rotari usage command that prints the page's table.
 function usageCommand(data) {

@@ -207,11 +207,12 @@ in [conformance/05-web/usage_test.go](../conformance/05-web/usage_test.go).
 attempt's CPU and GPU resource-hours when those columns are enabled, plus the
 job's total across attempts in this run when retried. CPU count is an
 auto-visible column; resource-hour columns start hidden. Run summary totals
-include only attempts executed in the run and report unknown resource counts;
+include only attempts executed in the run and report unknown resource counts
+and attempts that cannot be measured (CLI-45);
 carried rows can show the origin attempt's usage but do not add it again. The
 live run summary links to Usage
 scoped to the run; static export shows totals without the link. The figures
-use `usage.MeasureAttempt`, so they match `/api/usage` and `rotari usage`.
+use `jobstatus.RunUsage`, so they match `/api/usage` and `rotari usage`.
 Covered by `TestWebRunJobsTable` in
 [`internal/webui/run_jobs_test.go`](../internal/webui/run_jobs_test.go) and
 [`TestRunPageUsageMatchesUsageReport`](../conformance/05-web/usage_test.go).

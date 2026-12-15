@@ -2545,8 +2545,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "estimate median, range, sample count, and "
-                    "match level for each script using all "
-                    "successful history",
+                    "match level for each script using successful "
+                    "attempts of the last 90 days",
                     "name": "estimate",
                 },
                 {

@@ -1,12 +1,17 @@
 package usage
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/jobscript"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -30,10 +35,11 @@ type durationSample struct {
 	script      string
 	environment map[string]string
 	seconds     float64
+	started     time.Time
 }
 
-// History holds the durations of every successful attempt in some scopes,
-// read once, for estimating jobs and scripts. It is not changed after
+// History holds the durations of the recent successful attempts in some
+// scopes (HistoryWindow), read once, for estimating jobs and scripts. It is not changed after
 // LoadHistory returns and may be shared.
 type History struct {
 	samples []durationSample
@@ -50,7 +56,8 @@ type RunDurationEstimate struct {
 // DefaultEstimateConcurrency is the local concurrency a run uses by default.
 const DefaultEstimateConcurrency = 8
 
-// EstimateJobs estimates each target from all successful attempts in scopes.
+// EstimateJobs estimates each target from the successful attempts in scopes
+// that LoadHistory reads.
 // The target queue supplies the persisted fingerprints for its expanded jobs.
 func EstimateJobs(store state.Store, scopes []Scope, queue model.Queue, targets []model.JobSpec) (map[string]*DurationEstimate, error) {
 	history, err := LoadHistory(store, scopes)
@@ -204,37 +211,135 @@ func summarizeDurations(values []float64, matchLevel string) DurationEstimate {
 	}
 }
 
-// LoadHistory reads the durations of every successful attempt in scopes.
+// HistoryWindow is how far back LoadHistory reads successful attempts, by
+// their start, so that a duration estimate does not read every run ever
+// recorded.
+const HistoryWindow = 90 * 24 * time.Hour
+
+// HistoryWindowText is HistoryWindow as usage and the docs give it.
+const HistoryWindowText = "90d"
+
+// LoadHistory reads the durations of the successful attempts in scopes that
+// started within HistoryWindow. A run that finished before the window is not
+// opened, and the samples of a finished run are kept for later calls while
+// its summary is unchanged. An attempt that cannot be measured is no sample.
 func LoadHistory(store state.Store, scopes []Scope) (*History, error) {
+	return loadHistory(store, scopes, time.Now())
+}
+
+func loadHistory(store state.Store, scopes []Scope, now time.Time) (*History, error) {
 	history := &History{samples: make([]durationSample, 0)}
-	now := time.Now()
+	cutoff := now.Add(-HistoryWindow)
 	err := eachRun(scopes, func(run runRef) error {
-		queue, ok, err := loadRunQueue(run)
-		if err != nil || !ok {
-			return err
+		summaryPath := filepath.Join(run.dir, "summary.json")
+		head, err := state.LoadRunSummaryHead(summaryPath)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("read summary for run %q in project %q: %w", run.id, run.project, err)
 		}
-		fingerprints, err := model.QueueFingerprintJobs(queue)
-		if err != nil {
-			return fmt.Errorf("fingerprint jobs for run %q in project %q: %w", run.id, run.project, err)
+		finished := err == nil && strings.TrimSpace(head.FinishedAt) != ""
+		var version string
+		if finished {
+			finishedAt, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(head.FinishedAt))
+			if err != nil {
+				return fmt.Errorf("invalid finish time for run %q in project %q: %w", run.id, run.project, err)
+			}
+			if finishedAt.Before(cutoff) {
+				return nil
+			}
+			if info, err := os.Stat(summaryPath); err == nil {
+				version = head.FinishedAt + "\x00" + info.ModTime().UTC().Format(time.RFC3339Nano) + "\x00" + fmt.Sprint(info.Size())
+			}
 		}
-		fingerprintByID := make(map[string]string, len(fingerprints))
-		for _, job := range fingerprints {
-			fingerprintByID[job.ID] = job.Fingerprint
-		}
-		return eachAttempt(run, model.QueueToJobs(queue.Commands), func(job model.JobSpec, _, attemptDir string) error {
-			record, include, err := readAttempt(store, attemptDir, job, now, time.Time{}, false)
-			if err != nil || !include || record.outcome != OutcomeSuccess {
+		samples, cached := runHistoryCache.get(run.dir, version)
+		if !cached {
+			samples, err = runSamples(store, run, now)
+			if err != nil {
 				return err
 			}
-			history.samples = append(history.samples, durationSample{
-				fingerprint: fingerprintByID[job.ID], script: jobscript.CommandScript(job.Command),
-				environment: environmentValues(job.Environment), seconds: record.elapsed.Seconds(),
-			})
-			return nil
-		})
+			if version != "" {
+				runHistoryCache.put(run.dir, version, samples)
+			}
+		}
+		for _, sample := range samples {
+			if !sample.started.Before(cutoff) {
+				history.samples = append(history.samples, sample)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return history, nil
+}
+
+// runSamples reads the duration of each successful attempt of run.
+func runSamples(store state.Store, run runRef, now time.Time) ([]durationSample, error) {
+	queue, ok, err := loadRunQueue(run)
+	if err != nil || !ok {
+		return nil, err
+	}
+	fingerprints, err := model.QueueFingerprintJobs(queue)
+	if err != nil {
+		return nil, fmt.Errorf("fingerprint jobs for run %q in project %q: %w", run.id, run.project, err)
+	}
+	fingerprintByID := make(map[string]string, len(fingerprints))
+	for _, job := range fingerprints {
+		fingerprintByID[job.ID] = job.Fingerprint
+	}
+	measure := jobstatus.NewRunUsage(store, run.dir, now)
+	var samples []durationSample
+	err = eachAttempt(run, model.QueueToJobs(queue.Commands), func(job model.JobSpec, _, attemptDir string) error {
+		usage := measure.Measure(attemptDir, job)
+		if usage.Measurement == nil || usage.Outcome != OutcomeSuccess {
+			return nil
+		}
+		samples = append(samples, durationSample{
+			fingerprint: fingerprintByID[job.ID], script: jobscript.CommandScript(job.Command),
+			environment: environmentValues(job.Environment), seconds: usage.Measurement.WallSeconds,
+			started: usage.Measurement.StartedAt,
+		})
+		return nil
+	})
+	return samples, err
+}
+
+// maxCachedHistoryRuns bounds the runs whose samples are kept; past it the
+// cache starts again.
+const maxCachedHistoryRuns = 20000
+
+// historyCache keeps the samples of finished runs, by run directory, for
+// as long as the run's summary is unchanged.
+type historyCache struct {
+	mu   sync.Mutex
+	runs map[string]cachedRunSamples
+}
+
+type cachedRunSamples struct {
+	version string
+	samples []durationSample
+}
+
+var runHistoryCache = &historyCache{}
+
+func (cache *historyCache) get(runDir, version string) ([]durationSample, bool) {
+	if version == "" {
+		return nil, false
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	cached, ok := cache.runs[runDir]
+	if !ok || cached.version != version {
+		return nil, false
+	}
+	return cached.samples, true
+}
+
+func (cache *historyCache) put(runDir, version string, samples []durationSample) {
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if cache.runs == nil || len(cache.runs) >= maxCachedHistoryRuns {
+		cache.runs = make(map[string]cachedRunSamples)
+	}
+	cache.runs[runDir] = cachedRunSamples{version: version, samples: samples}
 }

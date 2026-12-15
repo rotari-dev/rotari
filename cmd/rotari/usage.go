@@ -168,7 +168,7 @@ func printUsageTable(report usage.Report) {
 		for _, key := range report.By {
 			row = append(row, group.By[key])
 		}
-		row = append(row, fmt.Sprint(group.Jobs), fmt.Sprint(group.Attempts), fmt.Sprint(group.Failed), formatUsageWall(group.WallSeconds, group.Running), formatUsageGPUHours(group.CPUHours), formatUnknownJobs(group.CPUUnknownJobs), formatUsageGPUHours(group.GPUHours), formatUnknownJobs(group.GPUUnknownJobs))
+		row = append(row, fmt.Sprint(group.Jobs), formatUsageAttempts(group), fmt.Sprint(group.Failed), formatUsageWall(group.WallSeconds, group.Running), formatUsageGPUHours(group.CPUHours), formatUnknownJobs(group.CPUUnknownJobs), formatUsageGPUHours(group.GPUHours), formatUnknownJobs(group.GPUUnknownJobs))
 		if report.Estimate {
 			row = append(row, formatDurationEstimate(group.Estimate)...)
 		}
@@ -176,7 +176,7 @@ func printUsageTable(report usage.Report) {
 	}
 	total := make([]string, len(report.By))
 	total[0] = "total"
-	total = append(total, fmt.Sprint(report.Total.Jobs), fmt.Sprint(report.Total.Attempts), fmt.Sprint(report.Total.Failed), formatUsageWall(report.Total.WallSeconds, report.Total.Running), formatUsageGPUHours(report.Total.CPUHours), formatUnknownJobs(report.Total.CPUUnknownJobs), formatUsageGPUHours(report.Total.GPUHours), formatUnknownJobs(report.Total.GPUUnknownJobs))
+	total = append(total, fmt.Sprint(report.Total.Jobs), formatUsageAttempts(report.Total), fmt.Sprint(report.Total.Failed), formatUsageWall(report.Total.WallSeconds, report.Total.Running), formatUsageGPUHours(report.Total.CPUHours), formatUnknownJobs(report.Total.CPUUnknownJobs), formatUsageGPUHours(report.Total.GPUHours), formatUnknownJobs(report.Total.GPUUnknownJobs))
 	if report.Estimate {
 		total = append(total, "-", "-", "-", "-")
 	}
@@ -185,8 +185,14 @@ func printUsageTable(report usage.Report) {
 	if report.Total.Running {
 		fmt.Println("* includes running attempts measured up to now")
 	}
+	if report.Total.EstimatedEnds > 0 {
+		fmt.Printf("%s measured up to the end of %s run: no end of %s own was recorded\n", usageCount(report.Total.EstimatedEnds, "attempt"), pluralWord(report.Total.EstimatedEnds, "its", "their"), pluralWord(report.Total.EstimatedEnds, "its", "their"))
+	}
+	if report.Total.Unmeasured > 0 {
+		fmt.Printf("%s could not be measured and %s in no wall time or resource-hours (see the warning)\n", usageCount(report.Total.Unmeasured, "attempt"), pluralWord(report.Total.Unmeasured, "is", "are"))
+	}
 	if report.Estimate {
-		fmt.Println("Estimates use all successful history in the selected projects; --since filters usage totals only.")
+		fmt.Printf("Estimates use successful attempts of the last %s in the selected projects; --since filters usage totals only.\n", usage.HistoryWindowText)
 	}
 }
 
@@ -220,8 +226,14 @@ func printUsageAttempts(report usage.Report) {
 			if attempt.JobName != "" && attempt.JobName != attempt.JobID {
 				job += " (" + attempt.JobName + ")"
 			}
+			wall := formatUsageWall(attempt.WallSeconds, attempt.Outcome == usage.OutcomeRunning)
+			if attempt.Unmeasured != "" {
+				wall = "unmeasured"
+			} else if attempt.EndEstimated {
+				wall += " (to run end)"
+			}
 			row = append(row, attempt.Project, attempt.RunID, job, attempt.AttemptID,
-				model.FormatDisplayTimestamp(attempt.StartedAt), formatUsageWall(attempt.WallSeconds, attempt.Outcome == usage.OutcomeRunning),
+				model.FormatDisplayTimestamp(attempt.StartedAt), wall,
 				cpusCell(attempt.CPUs, attempt.CPUsSource), formatUsageGPUHours(attempt.CPUHours),
 				gpusCell(attempt.GPUs, attempt.GPUsSource), formatUsageGPUHours(attempt.GPUHours), attempt.Outcome)
 			table.rows = append(table.rows, row)
@@ -263,6 +275,29 @@ func formatUsageWall(seconds float64, running bool) string {
 		value += "*"
 	}
 	return value
+}
+
+// formatUsageAttempts is a group's attempt count, noting those that could
+// not be measured.
+func formatUsageAttempts(group usage.Group) string {
+	if group.Unmeasured == 0 {
+		return fmt.Sprint(group.Attempts)
+	}
+	return fmt.Sprintf("%d (%d unmeasured)", group.Attempts, group.Unmeasured)
+}
+
+func usageCount(count int, noun string) string {
+	if count == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", count, noun)
+}
+
+func pluralWord(count int, one, many string) string {
+	if count == 1 {
+		return one
+	}
+	return many
 }
 
 func formatUsageGPUHours(hours *float64) string {

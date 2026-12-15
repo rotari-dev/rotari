@@ -147,13 +147,18 @@ flowchart LR
    without being opened, and details are read for listed runs only.
    The usage API (`/api/usage`, [internal/webui/usage.go](../internal/webui/usage.go))
    builds the report `rotari usage --json` prints with the same
-   `internal/usage` calls (`Scopes`, `ScanAttempts`, `Scan.Report`); run-page
-   loading and `show --json` use its `MeasureAttempt` for per-attempt usage,
-   and run/job totals use the shared aggregation. The API's `run` filter maps
+   `internal/usage` calls (`Scopes`, `ScanAttempts`, `Scan.Report`). Every
+   reader measures an attempt with `jobstatus.RunUsage`, which reads it
+   through the shared status chain and its run's end: usage scans, duration
+   history, run-page loading, carried usage, and `show --json`. An attempt it
+   cannot measure is reported as unmeasured with its reason rather than
+   failing the reader, and run/job totals use `jobstatus.SumUsage`. The API's `run` filter maps
    to `usage --run-id`. `/api/queue-estimates` estimates a project's queued jobs with
-   `History.EstimateJobs` and `EstimateTotal`, as `run --dry-run` does. The
-   server keeps each scan and successful history for a minute, so regrouping
-   reads no run again.
+   `History.EstimateJobs` and `EstimateTotal`, as `run --dry-run` does.
+   `LoadHistory` reads the successful attempts of the last 90 days, opens no
+   run that finished earlier, and keeps each finished run's samples in the
+   process while its summary is unchanged. The server keeps each scan and
+   successful history for a minute, so regrouping reads no run again.
    Expanding another basedir reads only its project directory names. Static
    export remains a complete snapshot. Its control endpoints (`/api/copy`,
    `/api/cancel-job`, ...) call the same internal operations as the CLI.

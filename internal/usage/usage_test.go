@@ -1,8 +1,10 @@
 package usage
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,7 +82,7 @@ func TestCollectMarksRunningAttemptAndUsesCurrentTime(t *testing.T) {
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	store := state.NewStore(0o700, 0o600)
 	base := t.TempDir()
-	runUsageFixture(t, store, base, "live", "20261214", []model.QueuedCommand{
+	runUsageFixtureEnding(t, store, base, "live", "20261214", "", []model.QueuedCommand{
 		{ID: "job", Command: []string{"python", "train.py"}, Tags: map[string]string{"idea": "I-14"}},
 	}, map[string][]attemptFixture{
 		"job": {{number: 0, start: now.Add(-15 * time.Minute), running: true}},
@@ -140,7 +142,7 @@ func TestScanReportsOutcomeGPUHoursAndAttemptList(t *testing.T) {
 		},
 		"stopped": {{number: 0, start: now.Add(-2 * time.Hour), finish: now.Add(-90 * time.Minute), exitCode: 130, errorText: "cancelled", cpus: intPointer(1), gpus: intPointer(1)}},
 	})
-	runUsageFixture(t, store, base, "beta", "run-b", []model.QueuedCommand{
+	runUsageFixtureEnding(t, store, base, "beta", "run-b", "", []model.QueuedCommand{
 		{ID: "live", Command: []string{"python", "eval.py"}, Tags: map[string]string{"idea": "I-14"}},
 	}, map[string][]attemptFixture{
 		"live": {{number: 0, start: now.Add(-30 * time.Minute), running: true}},
@@ -194,6 +196,9 @@ func TestScanReportsOutcomeGPUHoursAndAttemptList(t *testing.T) {
 	if len(successes.Groups) != 1 || successes.Groups[0].By["project"] != "alpha" || successes.Total.Attempts != 1 || successes.Total.AttemptList != nil || len(successes.TagKeys) != 1 {
 		t.Errorf("success-only report from the same scan = %+v, want alpha's one successful attempt and tag key idea", successes)
 	}
+	if successes.Total.Running {
+		t.Errorf("success-only report = %+v, want no running attempt", successes.Total)
+	}
 	if _, err := scan.Report(Options{By: []string{"script"}, Estimate: true}, nil); err == nil {
 		t.Error("estimate report without history succeeded")
 	}
@@ -214,41 +219,6 @@ func TestValidateByRequiresDistinctTagOrBuiltInKeys(t *testing.T) {
 		err := ValidateBy(test.keys)
 		if (err == nil) != test.ok {
 			t.Errorf("ValidateBy(%q) error = %v, want success %t", test.keys, err, test.ok)
-		}
-	}
-}
-
-func TestMeasureAttemptCalculatesResourceHoursAndValidatesTimes(t *testing.T) {
-	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
-	four, one := 4, 1
-	input := AttemptInput{
-		StartedAt:  now.Add(-2 * time.Hour).Format(time.RFC3339Nano),
-		FinishedAt: now.Format(time.RFC3339Nano), Finished: true,
-		Result: &model.JobResult{ExitCode: 0},
-		CPUs:   &four, CPUsSource: "assumed", GPUs: &one, GPUsSource: "slurm",
-	}
-	measurement, err := MeasureAttempt(input, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if measurement.WallSeconds != 2*60*60 || measurement.CPUHours == nil || *measurement.CPUHours != 8 ||
-		measurement.GPUHours == nil || *measurement.GPUHours != 2 ||
-		measurement.Outcome != OutcomeSuccess || measurement.Running ||
-		measurement.CPUsSource != "assumed" || measurement.GPUsSource != "slurm" {
-		t.Fatalf("measurement = %+v, want 2 wall hours, 8 CPU hours, 2 GPU hours, success", measurement)
-	}
-	input.Finished, input.FinishedAt, input.Result = false, "", nil
-	running, err := MeasureAttempt(input, now)
-	if err != nil || running.Outcome != OutcomeRunning || !running.Running || running.WallSeconds != 2*60*60 {
-		t.Fatalf("running measurement = %+v, %v", running, err)
-	}
-	for _, invalid := range []AttemptInput{
-		{StartedAt: "not-a-time"},
-		{StartedAt: now.Format(time.RFC3339Nano), Finished: true},
-		{StartedAt: now.Format(time.RFC3339Nano), FinishedAt: now.Add(-time.Second).Format(time.RFC3339Nano), Finished: true},
-	} {
-		if _, err := MeasureAttempt(invalid, now); err == nil {
-			t.Errorf("MeasureAttempt(%+v) succeeded; want invalid timestamp error", invalid)
 		}
 	}
 }
@@ -303,9 +273,29 @@ type attemptFixture struct {
 	gpus      *int
 	cpus      *int
 	running   bool
+	// schedulerState is a scheduler_status.json state recorded beside a
+	// wrapper status.json that may still say running.
+	schedulerState string
 }
 
+// runUsageFixture writes a run that finished at 2026-12-14T12:00:00Z, or
+// when its last attempt finished if that is later.
 func runUsageFixture(t *testing.T, store state.Store, baseDir, projectName, runID string, commands []model.QueuedCommand, attempts map[string][]attemptFixture) {
+	t.Helper()
+	finished := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	for _, jobAttempts := range attempts {
+		for _, fixture := range jobAttempts {
+			if fixture.finish.After(finished) {
+				finished = fixture.finish
+			}
+		}
+	}
+	runUsageFixtureEnding(t, store, baseDir, projectName, runID, finished.Format(time.RFC3339Nano), commands, attempts)
+}
+
+// runUsageFixtureEnding writes a run that finished at finishedAt, or one
+// without a summary, still running or interrupted, when it is "".
+func runUsageFixtureEnding(t *testing.T, store state.Store, baseDir, projectName, runID, finishedAt string, commands []model.QueuedCommand, attempts map[string][]attemptFixture) {
 	t.Helper()
 	runDir := filepath.Join(baseDir, "projects", projectName, "runs", runID)
 	if err := os.MkdirAll(runDir, 0o700); err != nil {
@@ -314,10 +304,12 @@ func runUsageFixture(t *testing.T, store state.Store, baseDir, projectName, runI
 	if err := store.WriteJSON(filepath.Join(runDir, "commands.json"), model.Queue{Commands: commands}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.WriteJSON(filepath.Join(runDir, "summary.json"), model.RunSummary{
-		RunID: runID, RunName: "name-" + runID, StartedAt: "2026-12-14T00:00:00Z", FinishedAt: "2026-12-14T12:00:00Z", Status: model.StatusSuccess,
-	}); err != nil {
-		t.Fatal(err)
+	if finishedAt != "" {
+		if err := store.WriteJSON(filepath.Join(runDir, "summary.json"), model.RunSummary{
+			RunID: runID, RunName: "name-" + runID, StartedAt: "2026-12-14T00:00:00Z", FinishedAt: finishedAt, Status: model.StatusSuccess,
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for jobID, jobAttempts := range attempts {
 		for _, fixture := range jobAttempts {
@@ -335,11 +327,17 @@ func runUsageFixture(t *testing.T, store state.Store, baseDir, projectName, runI
 			}
 			if fixture.running {
 				status.Phase = "running"
+				status.ExitCode, status.Error = 0, ""
 			} else {
 				status.FinishedAt = fixture.finish.Format(time.RFC3339Nano)
 			}
 			if err := store.WriteJSON(filepath.Join(attemptDir, "status.json"), status); err != nil {
 				t.Fatal(err)
+			}
+			if fixture.schedulerState != "" {
+				if err := store.WriteJSON(filepath.Join(attemptDir, "scheduler_status.json"), executor.SchedulerStatus{State: fixture.schedulerState}); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
 	}
@@ -347,4 +345,118 @@ func runUsageFixture(t *testing.T, store state.Store, baseDir, projectName, runI
 
 func intPointer(value int) *int {
 	return &value
+}
+
+// An attempt the shared chain finishes without a finish time, such as one
+// the scheduler recorded as out of memory while its wrapper still says
+// running, ends when its run ended; a running attempt whose node clock is
+// ahead of the reader's has run for no time; and an attempt of a run that
+// unlock released ends at the release. None of them fails the report.
+func TestScanMeasuresAttemptsWithoutARecordedFinish(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	commands := func(ids ...string) []model.QueuedCommand {
+		var queued []model.QueuedCommand
+		for _, id := range ids {
+			queued = append(queued, model.QueuedCommand{ID: id, Command: []string{"python", "train.py"}})
+		}
+		return queued
+	}
+	runUsageFixtureEnding(t, store, base, "alpha", "ended", "2026-12-14T11:00:00Z", commands("oom", "interrupted"), map[string][]attemptFixture{
+		"oom":         {{number: 0, start: now.Add(-3 * time.Hour), running: true, schedulerState: "out_of_memory", gpus: intPointer(2)}},
+		"interrupted": {{number: 0, start: now.Add(-2 * time.Hour), running: true, gpus: intPointer(1)}},
+	})
+	runUsageFixtureEnding(t, store, base, "alpha", "live", "", commands("ahead", "oom-live"), map[string][]attemptFixture{
+		"ahead":    {{number: 0, start: now.Add(5 * time.Minute), running: true, gpus: intPointer(1)}},
+		"oom-live": {{number: 0, start: now.Add(-time.Hour), running: true, schedulerState: "out_of_memory"}},
+	})
+	runUsageFixtureEnding(t, store, base, "alpha", "released", "", commands("orphan"), map[string][]attemptFixture{
+		"orphan": {{number: 0, start: now.Add(-2 * time.Hour), running: true, gpus: intPointer(1)}},
+	})
+	releasedDir := filepath.Join(base, "projects", "alpha", "runs", "released")
+	if err := state.SaveContext(store, releasedDir, model.RunContext{Recovery: &model.RunRecovery{At: now.Add(-90 * time.Minute).Format(time.RFC3339Nano), Action: "release"}}); err != nil {
+		t.Fatal(err)
+	}
+	scopes := []Scope{{BaseDir: base, Projects: []string{"alpha"}}}
+	report, err := Collect(store, scopes, Window{Since: 24 * time.Hour, Text: "1d", Now: now}, Options{By: []string{"job-id"}, Attempts: true})
+	if err != nil {
+		t.Fatalf("usage with attempts lacking a finish time failed: %v", err)
+	}
+	want := map[string]struct {
+		wall    float64
+		outcome string
+	}{
+		"oom":         {2 * 3600, OutcomeFailed},
+		"interrupted": {3600, OutcomeUnknown},
+		"ahead":       {0, OutcomeRunning},
+		"orphan":      {1800, OutcomeUnknown},
+	}
+	for id, expected := range want {
+		group := groupWithValue(report.Groups, "job-id", id)
+		if group.Attempts != 1 || len(group.AttemptList) != 1 {
+			t.Errorf("%s group = %+v, want one attempt", id, group)
+			continue
+		}
+		attempt := group.AttemptList[0]
+		if attempt.WallSeconds != expected.wall || attempt.Outcome != expected.outcome {
+			t.Errorf("%s attempt = %+v, want %v wall seconds and outcome %s", id, attempt, expected.wall, expected.outcome)
+		}
+		if group.Running != (expected.outcome == OutcomeRunning) {
+			t.Errorf("%s running = %t, want %t", id, group.Running, expected.outcome == OutcomeRunning)
+		}
+	}
+	for id, estimated := range map[string]bool{"oom": true, "interrupted": true, "ahead": false, "orphan": true} {
+		if attempt := groupWithValue(report.Groups, "job-id", id).AttemptList[0]; attempt.EndEstimated != estimated || attempt.Unmeasured != "" {
+			t.Errorf("%s attempt = %+v, want end estimated %t and measured", id, attempt, estimated)
+		}
+	}
+	live := groupWithValue(report.Groups, "job-id", "oom-live")
+	if live.Attempts != 1 || live.Unmeasured != 1 || live.Failed != 1 || live.WallSeconds != 0 || live.Running ||
+		len(live.AttemptList) != 1 || !strings.Contains(live.AttemptList[0].Unmeasured, "run has not ended") {
+		t.Errorf("finished attempt without a finish time in a live run = %+v, want it counted unmeasured, with the reason", live)
+	}
+	if report.Total.Attempts != 5 || report.Total.Unmeasured != 1 || report.Total.EstimatedEnds != 3 || !report.Total.Running ||
+		len(report.UnmeasuredAttempts) != 1 || report.UnmeasuredAttempts[0].JobID != "oom-live" {
+		t.Errorf("total = %+v, unmeasured %+v; want five attempts, one unmeasured, three ends estimated", report.Total, report.UnmeasuredAttempts)
+	}
+	if warnings := strings.Join(report.Warnings, "\n"); !strings.Contains(warnings, "1 started attempt could not be measured") || !strings.Contains(warnings, "oom-live") {
+		t.Errorf("warnings = %q, want the unmeasured attempt named", report.Warnings)
+	}
+	if _, err := LoadHistory(store, scopes); err != nil {
+		t.Errorf("history with attempts lacking a finish time failed: %v", err)
+	}
+}
+
+// Every built-in --by key takes precedence over a same-named tag: each
+// shadowed tag warns, and tag_keys does not offer it as a grouping.
+func TestReportWarnsForEveryShadowedTagKey(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	tags := map[string]string{"idea": "I-1"}
+	for _, key := range BuiltInByKeys() {
+		tags[key] = "tagged-" + key
+	}
+	runUsageFixture(t, store, base, "alpha", "run", []model.QueuedCommand{
+		{ID: "job", Command: []string{"python", "train.py"}, Tags: tags},
+	}, map[string][]attemptFixture{
+		"job": {{number: 0, start: now.Add(-time.Hour), finish: now, exitCode: 0}},
+	})
+	report, err := Collect(store, []Scope{{BaseDir: base, Projects: []string{"alpha"}}}, Window{Since: 24 * time.Hour, Text: "1d", Now: now}, Options{By: []string{"project"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	warnings := strings.Join(report.Warnings, "\n")
+	for _, key := range BuiltInByKeys() {
+		if !strings.Contains(warnings, fmt.Sprintf("tag key %q is shadowed", key)) {
+			t.Errorf("warnings = %q, want one for shadowed tag %q", report.Warnings, key)
+		}
+	}
+	if len(report.TagKeys) != 1 || report.TagKeys[0] != "idea" {
+		t.Errorf("tag keys = %q, want only the groupable idea", report.TagKeys)
+	}
+	if len(report.Groups) != 1 || report.Groups[0].By["project"] != "alpha" {
+		t.Errorf("groups = %+v, want the built-in project value", report.Groups)
+	}
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
-	"github.com/rotari-dev/rotari/internal/usage"
 )
 
 type showJSONJob struct {
@@ -28,8 +27,8 @@ type showJSONJob struct {
 	Artifacts jobstatus.ArtifactListing `json:"artifacts"`
 	// Attempts lists the job's attempts in this run, oldest first, each
 	// with its own hosts, times, and allocated resource-hours.
-	Attempts []showJSONAttempt `json:"attempts,omitempty"`
-	Usage    usage.UsageTotals `json:"usage"`
+	Attempts []showJSONAttempt     `json:"attempts,omitempty"`
+	Usage    jobstatus.UsageTotals `json:"usage"`
 	// ResubmitExecutorOptions are the executor options resubmit requests
 	// added to the job's later attempts in this run.
 	ResubmitExecutorOptions []string `json:"resubmit_executor_options,omitempty"`
@@ -44,52 +43,54 @@ type showJSONJob struct {
 // it.
 type showJSONAttempt struct {
 	machineAttempt
-	ID           string           `json:"id"`
-	Number       int              `json:"attempt_number"`
-	Status       string           `json:"status"`
-	Hosts        []string         `json:"hosts,omitempty"`
-	GPUs         *int             `json:"gpus,omitempty"`
-	GPUsSource   string           `json:"gpus_source,omitempty"`
-	CPUs         *int             `json:"cpus,omitempty"`
-	CPUsSource   string           `json:"cpus_source,omitempty"`
-	SubmittedAt  string           `json:"submitted_at,omitempty"`
-	StartedAt    string           `json:"started_at,omitempty"`
-	FinishedAt   string           `json:"finished_at,omitempty"`
-	WallSeconds  *float64         `json:"wall_seconds,omitempty"`
-	CPUHours     *float64         `json:"cpu_hours"`
-	GPUHours     *float64         `json:"gpu_hours"`
+	ID          string   `json:"id"`
+	Number      int      `json:"attempt_number"`
+	Status      string   `json:"status"`
+	Hosts       []string `json:"hosts,omitempty"`
+	GPUs        *int     `json:"gpus,omitempty"`
+	GPUsSource  string   `json:"gpus_source,omitempty"`
+	CPUs        *int     `json:"cpus,omitempty"`
+	CPUsSource  string   `json:"cpus_source,omitempty"`
+	SubmittedAt string   `json:"submitted_at,omitempty"`
+	StartedAt   string   `json:"started_at,omitempty"`
+	FinishedAt  string   `json:"finished_at,omitempty"`
+	WallSeconds *float64 `json:"wall_seconds,omitempty"`
+	CPUHours    *float64 `json:"cpu_hours"`
+	GPUHours    *float64 `json:"gpu_hours"`
+	// EndEstimated marks wall time measured up to the run's end, and
+	// UsageError why a started attempt cannot be measured.
+	EndEstimated bool             `json:"end_estimated,omitempty"`
+	UsageError   string           `json:"usage_error,omitempty"`
 	FailureKinds []string         `json:"failure_kinds,omitempty"`
 	Result       *model.JobResult `json:"result,omitempty"`
 	Label        string           `json:"label,omitempty"`
 	LabelError   string           `json:"label_error,omitempty"`
 }
 
-func showJSONAttempts(runDir string, spec model.JobSpec, latest string, saved model.JobResult, hasSaved bool) ([]showJSONAttempt, error) {
+// showJSONAttempts lists the job's attempts in runDir, each measured by
+// measure, and their usage.
+func showJSONAttempts(runDir string, measure *jobstatus.RunUsage, spec model.JobSpec, latest string, saved model.JobResult, hasSaved bool) ([]showJSONAttempt, []jobstatus.AttemptUsage, error) {
 	facts := jobstatus.ListAttempts(jsonStore(), runDir, spec)
 	attempts := make([]showJSONAttempt, 0, len(facts))
+	usages := make([]jobstatus.AttemptUsage, 0, len(facts))
 	for _, fact := range facts {
 		attempt := showJSONAttempt{ID: fact.ID, Number: fact.Number, Status: fact.Status, Hosts: fact.Hosts, GPUs: fact.GPUs, GPUsSource: fact.GPUsSource, CPUs: fact.CPUs, CPUsSource: fact.CPUsSource, SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, Result: fact.Result}
-		if fact.StartedAt != "" {
-			measurement, err := usage.MeasureAttempt(usage.AttemptInput{
-				StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt,
-				Finished: fact.Outcome.Finished(), Result: fact.Result,
-				CPUs: fact.CPUs, CPUsSource: fact.CPUsSource,
-				GPUs: fact.GPUs, GPUsSource: fact.GPUsSource,
-			}, time.Now())
-			if err != nil {
-				return nil, fmt.Errorf("measure attempt %s: %w", fact.ID, err)
-			}
+		dir, err := state.SpecificAttemptJobDir(runDir, spec.ID, fact.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		usage := measure.MeasureRead(dir, spec, fact.Outcome)
+		usages = append(usages, usage)
+		if measurement := usage.Measurement; measurement != nil {
 			attempt.WallSeconds = &measurement.WallSeconds
 			attempt.CPUHours = measurement.CPUHours
 			attempt.GPUHours = measurement.GPUHours
+			attempt.EndEstimated = measurement.EndEstimated
 		}
-		dir, err := state.SpecificAttemptJobDir(runDir, spec.ID, fact.ID)
-		if err != nil {
-			return nil, err
-		}
+		attempt.UsageError = usage.Unmeasured
 		attempt.machineAttempt, err = machineJob(spec, fact.ID, dir, jobstatus.ResolveAttempt(fact.Outcome, fact.ID == latest, saved, hasSaved))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if fact.Result != nil && fact.Result.ExitCode != 0 {
 			attempt.FailureKinds = model.FailureKinds(*fact.Result)
@@ -100,7 +101,7 @@ func showJSONAttempts(runDir string, spec model.JobSpec, latest string, saved mo
 		}
 		attempts = append(attempts, attempt)
 	}
-	return attempts, nil
+	return attempts, usages, nil
 }
 
 func loadRunConcurrency(runDir string) (*model.RunConcurrency, error) {
@@ -242,6 +243,7 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 		return nil, fmt.Errorf("failed to read resubmit options: %w", err)
 	}
 	entries := make([]showJSONJob, 0, len(selected))
+	measure := jobstatus.NewRunUsage(jsonStore(), runDir, time.Now())
 	for _, spec := range selected {
 		latestAttemptID, jobDir, err := state.LatestAttempt(runDir, spec.ID)
 		if attemptID != "" {
@@ -272,22 +274,12 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 		if err != nil {
 			return nil, err
 		}
-		item.Attempts, err = showJSONAttempts(runDir, spec, latestAttemptID, saved, hasSummary)
+		var usages []jobstatus.AttemptUsage
+		item.Attempts, usages, err = showJSONAttempts(runDir, measure, spec, latestAttemptID, saved, hasSummary)
 		if err != nil {
 			return nil, err
 		}
-		measurements := make([]usage.AttemptMeasurement, 0, len(item.Attempts))
-		for _, attempt := range item.Attempts {
-			if attempt.WallSeconds == nil {
-				continue
-			}
-			measurements = append(measurements, usage.AttemptMeasurement{
-				WallSeconds: *attempt.WallSeconds,
-				CPUHours:    attempt.CPUHours,
-				GPUHours:    attempt.GPUHours,
-			})
-		}
-		item.Usage = usage.SumMeasurements(measurements)
+		item.Usage = jobstatus.SumUsage(usages)
 		item.ResubmitExecutorOptions = resubmitOptions[spec.ID]
 		var labelErr error
 		item.Label, labelErr = jobstatus.ShownLabel(filepath.Dir(runDir), jobDir, origins[spec.ID], carried)
