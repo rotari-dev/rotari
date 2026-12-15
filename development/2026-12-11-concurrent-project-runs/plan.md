@@ -1,8 +1,8 @@
 # Plan: Concurrent Runs in One Project
 
 Created: 2026-12-11 (before implementation)
-Status: Implemented, verified, and integrated into local `main` at
-`811a6649ae19`; not pushed. Active-run job admission is deferred and
+Status: Implemented, verified, and integrated into `main` as merge `0408d348`
+(`811a6649` before a later history rewrite); pushed. Active-run job admission is deferred and
 requires separate user confirmation.
 
 ## Purpose and history
