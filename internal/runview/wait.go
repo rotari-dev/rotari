@@ -78,7 +78,7 @@ func (snapshot *WaitSnapshot) Reasons(store state.Store, dir string, files state
 	}
 	specs := model.QueueToJobs(files.Commands.Commands)
 	active, arrays := map[string]int{}, map[string]int{}
-	byName := make(map[string]string)
+	byID := make(map[string]model.JobSpec, len(specs))
 	reasons := make(map[string]string)
 	results := jobstatus.RecordedResults(files)
 	for _, spec := range specs {
@@ -92,7 +92,7 @@ func (snapshot *WaitSnapshot) Reasons(store state.Store, dir string, files state
 			snapshot.Observe(spec, jobstatus.ReadJob(store, jobDir, result, saved))
 			job = snapshot.jobs[spec.ID]
 		}
-		byName[spec.Name] = spec.ID
+		byID[spec.ID] = spec
 		name := snapshot.executor(spec)
 		switch job.status {
 		case "waiting":
@@ -130,14 +130,13 @@ func (snapshot *WaitSnapshot) Reasons(store state.Store, dir string, files state
 		if limit := spec.ArrayConcurrency; limit > 0 && arrays[spec.ArrayGroup] >= limit {
 			reason = fmt.Sprintf("array concurrency limit (%d/%d)", arrays[spec.ArrayGroup], limit)
 		}
-		for _, dep := range spec.AllDependencies() {
-			id := byName[dep]
+		for _, id := range spec.AllPrerequisites() {
 			prerequisite := snapshot.jobs[id]
 			if prerequisite.finalErr != nil && prerequisite.unfinished {
-				return nil, fmt.Errorf("dependency %s: %w", dep, prerequisite.finalErr)
+				return nil, fmt.Errorf("dependency %s: %w", byID[id].Label(), prerequisite.finalErr)
 			}
 			if prerequisite.unfinished {
-				reason = "dependency: " + dep
+				reason = "dependency: " + byID[id].Label()
 				break
 			}
 		}

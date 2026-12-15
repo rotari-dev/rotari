@@ -107,37 +107,25 @@ func forceExecution(jobID, dependency string, plan *Plan) {
 // longer supports.
 func expandDownstream(queue model.Queue, plan *Plan) {
 	jobs := model.QueueToJobs(queue.Commands)
-	executing := func(job model.JobSpec) bool { return plan.Execute[job.ID] }
-	executingNames := make(map[string]bool)
+	byID := make(map[string]model.JobSpec, len(jobs))
 	for _, job := range jobs {
-		if executing(job) && job.Name != "" {
-			executingNames[job.Name] = true
-		}
+		byID[job.ID] = job
 	}
 	for changed := true; changed; {
 		changed = false
 		for _, job := range jobs {
-			dependency := firstName(job.AllDependencies(), executingNames)
-			if executing(job) || dependency == "" {
+			if plan.Execute[job.ID] {
 				continue
 			}
-			forceExecution(job.ID, dependency, plan)
-			if job.Name != "" {
-				executingNames[job.Name] = true
+			for _, prerequisite := range job.AllPrerequisites() {
+				if plan.Execute[prerequisite] {
+					forceExecution(job.ID, byID[prerequisite].Label(), plan)
+					changed = true
+					break
+				}
 			}
-			changed = true
 		}
 	}
-}
-
-// firstName returns the first of candidates that names holds, or "".
-func firstName(candidates []string, names map[string]bool) string {
-	for _, candidate := range candidates {
-		if names[candidate] {
-			return candidate
-		}
-	}
-	return ""
 }
 
 // originResolver looks up the result each queued job's origin names, caching

@@ -1503,7 +1503,7 @@ func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int
 			fmt.Printf("%s %d tasks at once\n", cyan("Array concurrency:"), job.ArrayConcurrency)
 		}
 		fmt.Printf("%s %s\n", cyan("Executor:"), queueExecutorText(queue, job))
-		if dependencies := model.FormatDependencies(job.DependsOn, job.DependsOnFinished, ", "); dependencies != "" {
+		if dependencies := model.FormatDependencies(model.NameDependencyIDs(job.DependsOn, queue.Commands), model.NameDependencyIDs(job.DependsOnFinished, queue.Commands), ", "); dependencies != "" {
 			fmt.Printf("%s %s\n", cyan("Depends on:"), dependencies)
 		}
 		if job.WorkingDirectory != "" {
@@ -1842,7 +1842,7 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	} else if len(added[jobSpec.ID]) > 0 {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Resubmit options:"), strings.Join(added[jobSpec.ID], " "))
 	}
-	if dependencies := model.FormatDependencies(jobSpec.DependsOn, jobSpec.DependsOnFinished, ", "); dependencies != "" {
+	if dependencies := model.FormatDependencies(model.NameDependencyIDs(jobSpec.DependsOn, runQueue.Commands), model.NameDependencyIDs(jobSpec.DependsOnFinished, runQueue.Commands), ", "); dependencies != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Depends on:"), dependencies)
 	}
 	if timeout := jobSpec.Timeout; timeout != "" {

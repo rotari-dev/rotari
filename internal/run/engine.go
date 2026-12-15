@@ -91,7 +91,7 @@ type engineEvent struct {
 // retries left) its dependents are blocked. A DependsOnFinished prerequisite
 // only needs a final result. ExecuteJobs returns the jobs that could never
 // become ready, for FinalizePendingResults.
-func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, results map[string]model.JobResult, options EngineOptions) []model.JobSpec {
+func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, options EngineOptions) []model.JobSpec {
 	after := options.After
 	if after == nil {
 		after = func(delay time.Duration, f func()) { time.AfterFunc(delay, f) }
@@ -132,8 +132,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 	running, delayed := 0, 0
 
 	readiness := func(job model.JobSpec) (ready bool, blockedReason string) {
-		for _, dependency := range job.DependsOn {
-			id := jobsByName[dependency].ID
+		for _, id := range job.Prerequisites {
 			result, done := results[id]
 			if !done || !final[id] {
 				return false, ""
@@ -145,8 +144,7 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 				return false, "blocked by failed dependency"
 			}
 		}
-		for _, dependency := range job.DependsOnFinished {
-			id := jobsByName[dependency].ID
+		for _, id := range job.FinishedPrerequisites {
 			if result, done := results[id]; !done || !final[id] {
 				return false, ""
 			} else if result.OutcomeUnknown {
@@ -245,10 +243,6 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 	// dependents returns the jobs of the run that depend on id, directly or
 	// through other dependents, by either kind of dependency.
 	dependents := func(id string) []string {
-		names := make(map[string]string, len(jobsByName))
-		for name, job := range jobsByName {
-			names[name] = job.ID
-		}
 		found := map[string]bool{id: true}
 		queue := []string{id}
 		var order []string
@@ -259,8 +253,8 @@ func ExecuteJobs(pending []model.JobSpec, jobsByName map[string]model.JobSpec, r
 				if found[job.ID] {
 					continue
 				}
-				for _, dependency := range append(append([]string(nil), job.DependsOn...), job.DependsOnFinished...) {
-					if names[dependency] == current {
+				for _, prerequisite := range job.AllPrerequisites() {
+					if prerequisite == current {
 						found[job.ID] = true
 						queue = append(queue, job.ID)
 						order = append(order, job.ID)

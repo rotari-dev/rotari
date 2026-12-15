@@ -319,20 +319,6 @@ func TestValidateMatrixGroupsRejectsInconsistentExpandedJob(t *testing.T) {
 	}
 }
 
-func TestDependenciesReady(t *testing.T) {
-	job := JobSpec{ID: "train", DependsOn: []string{"prepare"}}
-	jobs := map[string]JobSpec{"prepare": {ID: "prepare"}}
-	if ready, blockedBy := DependenciesReady(job, map[string]JobResult{}, jobs); ready || blockedBy != "" {
-		t.Fatalf("unfinished dependency = %t, %q", ready, blockedBy)
-	}
-	if ready, blockedBy := DependenciesReady(job, map[string]JobResult{"prepare": {ID: "prepare", ExitCode: 1}}, jobs); ready || blockedBy != "prepare" {
-		t.Fatalf("failed dependency = %t, %q", ready, blockedBy)
-	}
-	if ready, blockedBy := DependenciesReady(job, map[string]JobResult{"prepare": {ID: "prepare", ExitCode: 0}}, jobs); !ready || blockedBy != "" {
-		t.Fatalf("successful dependency = %t, %q", ready, blockedBy)
-	}
-}
-
 func TestResultSelectionAndAggregation(t *testing.T) {
 	if got := ResultSelection(true, true, false); got != "failed,unfinished" {
 		t.Fatalf("ResultSelection() = %q", got)

@@ -14,15 +14,11 @@ import (
 // Retries are immediate.
 func runAttempts(t *testing.T, jobs []model.JobSpec, retry int, exitCodes map[string][]int) (map[string]model.JobResult, []string) {
 	t.Helper()
-	byName := make(map[string]model.JobSpec, len(jobs))
-	for _, job := range jobs {
-		byName[job.Name] = job
-	}
 	results := make(map[string]model.JobResult)
 	runs := make(map[string]int)
 	var order []string
 	var mu sync.Mutex
-	pending := ExecuteJobs(jobs, byName, results, EngineOptions{
+	pending := ExecuteJobs(resolved(jobs), results, EngineOptions{
 		RunRetry: retry,
 		Start: func(ready []model.JobSpec, done func(model.JobResult)) {
 			go func() {
@@ -49,7 +45,7 @@ func TestExecuteJobsRunsDependenciesAndReportsRetries(t *testing.T) {
 	var progress []string
 	var mu sync.Mutex
 	results := make(map[string]model.JobResult)
-	ExecuteJobs(jobs, map[string]model.JobSpec{"first": jobs[0], "second": jobs[1]}, results, EngineOptions{
+	ExecuteJobs(resolved(jobs), results, EngineOptions{
 		RunRetry: 1,
 		Start: func(ready []model.JobSpec, done func(model.JobResult)) {
 			for _, job := range ready {
@@ -83,7 +79,7 @@ func TestExecuteJobsReportsOnlyFinalResults(t *testing.T) {
 	results := make(map[string]model.JobResult)
 	attempt := 0
 	var final []string
-	ExecuteJobs(jobs, map[string]model.JobSpec{"flaky": jobs[0], "blocked": jobs[1]}, results, EngineOptions{
+	ExecuteJobs(resolved(jobs), results, EngineOptions{
 		RunRetry: 1,
 		Start: func(ready []model.JobSpec, done func(model.JobResult)) {
 			attempt++
@@ -172,7 +168,7 @@ func TestExecuteJobsProgressCountsOnlyFinalExecutedResults(t *testing.T) {
 	var progress [][4]int
 	var mu sync.Mutex
 	attempts := make(map[string]int)
-	ExecuteJobs(jobs, map[string]model.JobSpec{"flaky": jobs[0], "failing": jobs[1]}, results, EngineOptions{
+	ExecuteJobs(resolved(jobs), results, EngineOptions{
 		RunRetry: 1,
 		Start: func(ready []model.JobSpec, done func(model.JobResult)) {
 			for _, job := range ready {
@@ -209,11 +205,10 @@ func TestExecuteJobsRetriesAndUnblocksWithoutWaitingForOtherJobs(t *testing.T) {
 		{ID: "flaky", Name: "flaky"},
 		{ID: "next", Name: "next", DependsOn: []string{"flaky"}},
 	}
-	byName := map[string]model.JobSpec{"slow": jobs[0], "flaky": jobs[1], "next": jobs[2]}
 	finished := make(chan map[string]model.JobResult)
 	go func() {
 		results := make(map[string]model.JobResult)
-		ExecuteJobs(jobs, byName, results, EngineOptions{RunRetry: 1, Start: gate.start})
+		ExecuteJobs(resolved(jobs), results, EngineOptions{RunRetry: 1, Start: gate.start})
 		finished <- results
 	}()
 	// While "slow" is still running, "flaky" is retried and "next" starts.
@@ -234,7 +229,7 @@ func TestExecuteJobsSpacesRetriesWithBackoff(t *testing.T) {
 	var delays []time.Duration
 	var attemptIDs []string
 	results := make(map[string]model.JobResult)
-	ExecuteJobs([]model.JobSpec{job}, map[string]model.JobSpec{"job": job}, results, EngineOptions{
+	ExecuteJobs(resolved([]model.JobSpec{job}), results, EngineOptions{
 		Start: func(ready []model.JobSpec, done func(model.JobResult)) {
 			attemptIDs = append(attemptIDs, ready[0].AttemptID)
 			go done(model.JobResult{ID: "job", ExitCode: 1})
@@ -258,7 +253,7 @@ func TestExecuteJobsStopsRetryingWhenStopped(t *testing.T) {
 	jobs := []model.JobSpec{{ID: "failing", Name: "failing"}, {ID: "later", Name: "later", DependsOnFinished: []string{"failing"}}}
 	stopped := false
 	results := make(map[string]model.JobResult)
-	pending := ExecuteJobs(jobs, map[string]model.JobSpec{"failing": jobs[0], "later": jobs[1]}, results, EngineOptions{
+	pending := ExecuteJobs(resolved(jobs), results, EngineOptions{
 		RunRetry: 5,
 		Start: func(ready []model.JobSpec, done func(model.JobResult)) {
 			stopped = true
@@ -339,7 +334,7 @@ func TestUnknownTrackingCannotRetryOrUnblockDependents(t *testing.T) {
 		jobs := []model.JobSpec{{ID: "train", Name: "train"}, {ID: "cleanup", DependsOnFinished: []string{"train"}}}
 		results := map[string]model.JobResult{}
 		attempts := 0
-		ExecuteJobs(jobs, map[string]model.JobSpec{"train": jobs[0]}, results, EngineOptions{
+		ExecuteJobs(resolved(jobs), results, EngineOptions{
 			RunRetry: 1,
 			Start: func(ready []model.JobSpec, done func(model.JobResult)) {
 				for _, job := range ready {
@@ -396,16 +391,12 @@ func TestShouldRetryKeepsTheResultItDecidedOn(t *testing.T) {
 		{ID: "flaky", Name: "flaky"},
 		{ID: "collect", Name: "collect", DependsOnFinished: []string{"bad-input"}},
 	}
-	byName := map[string]model.JobSpec{}
-	for _, job := range jobs {
-		byName[job.Name] = job
-	}
 	results := map[string]model.JobResult{}
 	var mu sync.Mutex
 	runs := map[string]int{}
 	asked := map[string]int{}
 	finals := map[string]model.JobResult{}
-	pending := ExecuteJobs(jobs, byName, results, EngineOptions{
+	pending := ExecuteJobs(resolved(jobs), results, EngineOptions{
 		RunRetry: 2,
 		Start: func(ready []model.JobSpec, done func(model.JobResult)) {
 			go func() {
@@ -447,4 +438,10 @@ func TestShouldRetryKeepsTheResultItDecidedOn(t *testing.T) {
 	if runs["flaky"] != 3 || asked["flaky"] != 2 || finals["flaky"].RetrySkipped != "" {
 		t.Fatalf("flaky ran %d times, hook asked %d times, final %#v; want 3 runs, 2 questions, no skip reason", runs["flaky"], asked["flaky"], finals["flaky"])
 	}
+}
+
+// resolved resolves jobs' dependencies, as QueueToJobs does for a queue.
+func resolved(jobs []model.JobSpec) []model.JobSpec {
+	model.ResolvePrerequisites(jobs)
+	return jobs
 }

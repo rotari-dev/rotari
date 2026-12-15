@@ -699,14 +699,14 @@
         },
         {
           "name": "depends-on",
-          "value_name": "NAME"
+          "value_name": "NAME|ID"
         },
         {
           "name": "clear-depends-on"
         },
         {
           "name": "depends-on-finished",
-          "value_name": "NAME"
+          "value_name": "NAME|ID"
         },
         {
           "name": "clear-depends-on-finished"
@@ -1734,11 +1734,11 @@
         },
         {
           "name": "depends-on",
-          "value_name": "NAME"
+          "value_name": "NAME|ID"
         },
         {
           "name": "depends-on-finished",
-          "value_name": "NAME"
+          "value_name": "NAME|ID"
         },
         {
           "name": "depends-on-task",

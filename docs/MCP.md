@@ -187,6 +187,10 @@ host. Every call needs `cwd`, an absolute directory on that host.
   cut.
 - `add` returns the CLI's warnings too, for example about environment
   variables or declared outputs.
+- `add` returns the new job IDs (`Added job IDs: …`). A later `add` can pass
+  one in `depends_on` or `depends_on_finished`, so jobs can be chained
+  without naming them; see
+  [Dependencies and stages](RUNNING.md#dependencies-and-stages).
 - `cancel` confirms that cancellation was accepted, not that jobs have
   exited.
 - A call that fails says why in its text, as well as in the structured

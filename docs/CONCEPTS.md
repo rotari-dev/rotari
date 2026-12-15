@@ -292,8 +292,8 @@ so a missed job selector falls back across projects.
 
 ## Dependencies and stages
 
-Jobs can depend on other jobs or on a stage: a dependent job waits until its
-prerequisites succeed, or, with `--depends-on-finished`, until they finish
+Jobs can depend on other jobs, named by their name or job ID, or on a stage:
+a dependent job waits until its prerequisites succeed, or, with `--depends-on-finished`, until they finish
 regardless of result. Stages group jobs that may run concurrently and provide
 a convenient dependency barrier. See
 [Dependencies and stages](RUNNING.md#dependencies-and-stages) for usage and

@@ -27,6 +27,56 @@ func ValidateStageNames(commands []QueuedCommand) error {
 			return err
 		}
 	}
+	return validateIDReferences(commands)
+}
+
+// validateIDReferences keeps job IDs, which a dependency may name, apart
+// from names: a job, stage, or matrix name may not be the ID of another job
+// or of an array task, so each dependency has one reading. (A job named as
+// its own ID is read the same either way.) A dependency may name an array
+// but not one of its tasks; --depends-on-task is for waiting on matching
+// tasks.
+func validateIDReferences(commands []QueuedCommand) error {
+	ids := make(map[string]bool, len(commands))
+	arrays := make(map[string]QueuedCommand)
+	for _, command := range commands {
+		ids[command.ID] = true
+		if command.Array != nil {
+			arrays[command.ID] = command
+		}
+	}
+	// arrayOfTask returns the array one of whose tasks has the ID value.
+	arrayOfTask := func(value string) (QueuedCommand, bool) {
+		separator := strings.LastIndex(value, "-")
+		if separator < 0 {
+			return QueuedCommand{}, false
+		}
+		array, ok := arrays[value[:separator]]
+		if !ok {
+			return QueuedCommand{}, false
+		}
+		_, ok = arrayTaskOf(array, value)
+		return array, ok
+	}
+	otherJobID := func(value string, command QueuedCommand) bool {
+		_, isTask := arrayOfTask(value)
+		return (ids[value] && value != command.ID) || isTask
+	}
+	for _, command := range commands {
+		for _, name := range []struct{ kind, value string }{{"job", command.Name}, {"stage", command.Stage}} {
+			if name.value != "" && otherJobID(name.value, command) {
+				return fmt.Errorf("%s name %q is also the ID of another job in the queue; choose another name", name.kind, name.value)
+			}
+		}
+		if command.Matrix != nil && command.Matrix.BaseName != "" && otherJobID(command.Matrix.BaseName, command) {
+			return fmt.Errorf("matrix name %q is also the ID of another job in the queue; choose another name", command.Matrix.BaseName)
+		}
+		for _, dependency := range command.AllDependencies() {
+			if array, isTask := arrayOfTask(dependency); isTask {
+				return fmt.Errorf("job %q depends on %q, a task of array %q: depend on the whole array, or use --depends-on-task", commandLabel(command), dependency, commandLabel(array))
+			}
+		}
+	}
 	return nil
 }
 
@@ -352,66 +402,58 @@ func equalStrings(left, right []string) bool {
 }
 
 func ValidateDependencies(jobs []JobSpec) error {
-	byName := make(map[string]JobSpec, len(jobs))
+	names := make(map[string]bool, len(jobs))
 	for _, job := range jobs {
 		if job.Name == "" {
 			continue
 		}
-		if _, exists := byName[job.Name]; exists {
+		if names[job.Name] {
 			return fmt.Errorf("duplicate job name: %s", job.Name)
 		}
-		byName[job.Name] = job
+		names[job.Name] = true
 	}
+	index := newDependencyIndex(jobs)
+	byID := make(map[string]JobSpec, len(jobs))
+	prerequisites := make(map[string][]string, len(jobs))
 	for _, job := range jobs {
-		for _, dependency := range job.AllDependencies() {
-			if _, exists := byName[dependency]; !exists {
-				return fmt.Errorf("job %q depends on unknown job %q", job.Name, dependency)
-			}
-			if dependency == job.Name {
-				return fmt.Errorf("job %q depends on itself", job.Name)
+		byID[job.ID] = job
+		ids, unknown := index.resolve(job.AllDependencies())
+		if len(unknown) > 0 {
+			return fmt.Errorf("job %q depends on unknown job %q", job.Label(), unknown[0])
+		}
+		for _, id := range ids {
+			if id == job.ID {
+				return fmt.Errorf("job %q depends on itself", job.Label())
 			}
 		}
+		prerequisites[job.ID] = ids
 	}
 	visiting := make(map[string]bool)
 	visited := make(map[string]bool)
 	var visit func(string) error
-	visit = func(name string) error {
-		if visiting[name] {
-			return fmt.Errorf("dependency cycle detected at job %q", name)
+	visit = func(id string) error {
+		if visiting[id] {
+			return fmt.Errorf("dependency cycle detected at job %q", byID[id].Label())
 		}
-		if visited[name] {
+		if visited[id] {
 			return nil
 		}
-		visiting[name] = true
-		for _, dependency := range byName[name].AllDependencies() {
-			if err := visit(dependency); err != nil {
+		visiting[id] = true
+		for _, prerequisite := range prerequisites[id] {
+			if err := visit(prerequisite); err != nil {
 				return err
 			}
 		}
-		delete(visiting, name)
-		visited[name] = true
+		delete(visiting, id)
+		visited[id] = true
 		return nil
 	}
-	for name := range byName {
-		if err := visit(name); err != nil {
+	for _, job := range jobs {
+		if err := visit(job.ID); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func DependenciesReady(job JobSpec, results map[string]JobResult, jobsByName map[string]JobSpec) (bool, string) {
-	for _, dependency := range job.DependsOn {
-		dependencyJob := jobsByName[dependency]
-		result, done := results[dependencyJob.ID]
-		if !done {
-			return false, ""
-		}
-		if result.ExitCode != 0 {
-			return false, dependency
-		}
-	}
-	return true, ""
 }
 
 func equalRetry(left, right *int) bool {

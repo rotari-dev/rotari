@@ -289,9 +289,9 @@ Usage: `rotari change <command ...>`
 | `--env` | `KEY=VALUE (repeatable)` | `CLI only` | replace job environment variables; may be repeated |
 | `--clear-env` | `` | `CLI only` | clear job environment variables |
 | `--set-job-name` | `NAME` | `CLI only` | replace job name |
-| `--depends-on` | `NAME (repeatable)` | `CLI only` | replace prerequisites; may be repeated |
+| `--depends-on` | `NAME\|ID (repeatable)` | `CLI only` | replace prerequisites, each a job, stage, array, or matrix name or a job ID; may be repeated |
 | `--clear-depends-on` | `` | `CLI only` | clear prerequisites |
-| `--depends-on-finished` | `NAME (repeatable)` | `CLI only` | replace prerequisites that only need to finish, whatever their result; may be repeated |
+| `--depends-on-finished` | `NAME\|ID (repeatable)` | `CLI only` | replace prerequisites that only need to finish, whatever their result, each a name or a job ID; may be repeated |
 | `--clear-depends-on-finished` | `` | `CLI only` | clear prerequisites that only need to finish |
 | `--depends-on-task` | `NAME (repeatable)` | `CLI only` | replace the arrays or matrices whose counterpart tasks must succeed first (see add --depends-on-task); may be repeated |
 | `--clear-depends-on-task` | `` | `CLI only` | clear task dependencies whose counterparts must succeed |
@@ -682,8 +682,8 @@ Usage: `rotari add <command ...>`
 | `--tag` | `KEY=VALUE (repeatable)` | `CLI only` | a KEY=VALUE tag on the job, shown by show and selected by --filter-tag; KEY is up to 64 letters, digits, '_', '-', or '.'; not part of the job's definition, so --filter-changed ignores it; may be repeated |
 | `--assume-gpus` | `N` | `CLI only` | fallback GPU count if the wrapper cannot detect one, 0 to 100000; does not reserve GPUs; detected counts take precedence; the job sees the resolved count as ROTARI_GPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
 | `--assume-cpus` | `N` | `CLI only` | fallback CPU core count if the wrapper cannot detect one, 1 to 100000; does not reserve CPUs; detected counts take precedence; the job sees the resolved count as ROTARI_CPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
-| `--depends-on` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON` | name of a prerequisite job or stage; may be repeated |
-| `--depends-on-finished` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_FINISHED` | name of a prerequisite job or stage that must finish, whatever its result; may be repeated |
+| `--depends-on` | `NAME\|ID (repeatable)` | `ROTARI_ADD_DEPENDS_ON` | a prerequisite that must succeed first: the name of a job, stage, array, or matrix, or a job ID (an array's ID stands for all its tasks); may be repeated |
+| `--depends-on-finished` | `NAME\|ID (repeatable)` | `ROTARI_ADD_DEPENDS_ON_FINISHED` | a prerequisite, by name or job ID, that must finish first, whatever its result; may be repeated |
 | `--depends-on-task` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
 | `--depends-on-task-finished` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK_FINISHED` | like --depends-on-task, but the counterparts only need to finish, whatever their result; may be repeated |
 | `--timeout` | `DURATION` | `CLI only` | stop the job this long after it starts, such as 90m or 2h; it then fails with exit code 124 |

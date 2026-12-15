@@ -267,7 +267,29 @@ rotari run
 ```
 
 A job name and stage name cannot be the same within one queue. An array job's
-name represents all its tasks, like a stage name. Use `--depends-on-finished`
+name represents all its tasks, like a stage name.
+
+A prerequisite can also be named by its job ID, which `add` prints. This
+works for jobs without a name, and survives renaming the prerequisite with
+`change --job-name`:
+
+```sh
+rotari add ./prepare.sh          # added project=default job_id=a1b2c3d4e …
+rotari add --depends-on a1b2c3d4e ./train.sh
+```
+
+An array's ID stands for all its tasks, as its name does; a matrix member's ID
+stands for that member only. A single task's ID (such as `a1b2c3d4e-3`) is
+refused: depend on the whole array, or use `--depends-on-task`. So that each
+value has one reading, a job, stage, or matrix name cannot be another job's
+ID. `show JOB` prints an ID dependency with the job's name after it, as
+`a1b2c3d4e (prepare)`. `remove` refuses a job that another job names by its ID,
+as it does one named by its name. `copy` keeps a dependency on a copied job's
+ID, following the job to its new ID if the destination already holds that ID.
+`export` writes an ID dependency as the job's name, since `import` gives jobs
+new IDs, and refuses one on a job without a name.
+
+Use `--depends-on-finished`
 for aggregation or cleanup that should run after prerequisites finish,
 whatever their result:
 

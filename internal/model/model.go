@@ -637,6 +637,12 @@ type JobSpec struct {
 	// DependsOn and DependsOnFinished.
 	DependsOnTask         []string `json:"depends_on_task,omitempty"`
 	DependsOnTaskFinished []string `json:"depends_on_task_finished,omitempty"`
+	// Prerequisites and FinishedPrerequisites are the IDs of the jobs that
+	// DependsOn and DependsOnFinished stand for, resolved by QueueToJobs
+	// (see dependencyIndex). Everything that follows the dependency graph
+	// uses them; DependsOn stays as written, for display. They are not saved.
+	Prerequisites         []string `json:"-"`
+	FinishedPrerequisites []string `json:"-"`
 	// Timeout limits how long the job may run once it starts.
 	Timeout string `json:"timeout,omitempty"`
 	// Retry overrides the run's --retry limit for this job when set.
@@ -993,6 +999,7 @@ func QueueToJobs(commands []QueuedCommand) []JobSpec {
 	expandStageDependencies(jobs, matrixJobs)
 	expandStageDependencies(jobs, arrayJobs)
 	applyTaskDependencies(commands, jobs)
+	ResolvePrerequisites(jobs)
 	return jobs
 }
 

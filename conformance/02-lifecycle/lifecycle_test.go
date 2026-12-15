@@ -1246,6 +1246,100 @@ func TestArrayNameDependsOnEveryTask(t *testing.T) {
 	}
 }
 
+// TestDependenciesByJobID checks that --depends-on and --depends-on-finished
+// name a prerequisite by its job ID as well as by its name: an unnamed job,
+// every task of an array, or one matrix member; that a rerun of the
+// prerequisite reruns the dependent; that the dependency survives renaming
+// the prerequisite and keeps it from being removed; and that a task's ID and
+// a name that is another job's ID are refused.
+func TestDependenciesByJobID(t *testing.T) {
+	covers(t, "RUN-37")
+	e := support.NewEnv(t)
+	added := func(result support.Result) []string {
+		t.Helper()
+		var ids []string
+		for _, line := range strings.Split(result.Stdout, "\n") {
+			if _, rest, ok := strings.Cut(line, "job_id="); ok && strings.HasPrefix(line, "added ") {
+				ids = append(ids, strings.Fields(rest)[0])
+			}
+		}
+		if len(ids) == 0 {
+			t.Fatalf("add did not print a job ID: %s", result)
+		}
+		return ids
+	}
+	add := func(args ...string) string {
+		t.Helper()
+		return added(e.MustRotari(append([]string{"add", "-p", "ids"}, args...)...))[0]
+	}
+	// Unnamed prerequisites: one succeeds, one fails.
+	good := add("--", "true")
+	bad := add("--", "false")
+	// An array whose task 2 fails, and a matrix whose member b fails.
+	array := add("--array", "1-2", "--", "sh", "-c", `test "$ROTARI_ARRAY_TASK_ID" = 1`)
+	var matrix struct {
+		JobIDs []string `json:"job_ids"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("add", "-p", "ids", "--json", "--job-name", "m", "--matrix", "V=a,b", "--", "sh", "-c", `test "$V" = a`).Stdout), &matrix); err != nil || len(matrix.JobIDs) != 2 {
+		t.Fatalf("matrix members = %q (%v)", matrix.JobIDs, err)
+	}
+	members := matrix.JobIDs
+	afterGood := add("--job-name", "after-good", "--depends-on", good, "--", "true")
+	afterBad := add("--depends-on", bad, "--", "true")
+	finishedBad := add("--depends-on-finished", bad, "--", "true")
+	afterArray := add("--depends-on", array, "--", "true")
+	finishedArray := add("--depends-on-finished", array, "--", "true")
+	afterMemberA := add("--depends-on", members[0], "--", "true")
+
+	// The prerequisite keeps its ID through a rename, and cannot be removed
+	// while a dependency names it.
+	e.MustRotari("change", "-p", "ids", "-j", good, "--set-job-name", "renamed")
+	if r := e.Rotari("remove", "-p", "ids", "-j", bad); r.Code == 0 || !strings.Contains(r.Stdout+r.Stderr, "referenced by dependency") {
+		t.Fatalf("remove of a prerequisite named by its ID: %s", r)
+	}
+	// One reading per value: no task IDs, no names that are other jobs' IDs.
+	if r := e.Rotari("add", "-p", "ids", "--depends-on", array+"-1", "--", "true"); r.Code == 0 || !strings.Contains(r.Stdout+r.Stderr, "a task of array") {
+		t.Fatalf("add with a task ID dependency: %s", r)
+	}
+	if r := e.Rotari("add", "-p", "ids", "--job-name", bad, "--", "true"); r.Code == 0 || !strings.Contains(r.Stdout+r.Stderr, "is also the ID of another job") {
+		t.Fatalf("add with a name that is a job ID: %s", r)
+	}
+	if shown := e.MustRotari("show", "-p", "ids", "-j", afterGood).Stdout; !strings.Contains(shown, "Depends on: "+good+" (renamed)") {
+		t.Fatalf("show of a job depending on an ID, want the prerequisite's name after it:\n%s", shown)
+	}
+
+	e.MustRotari("check", "ids")
+	if r := e.RotariRun("run", "-p", "ids", "--quiet"); r.Code == 0 {
+		t.Fatalf("run with failing prerequisites should exit 1: %s", r)
+	}
+	results := map[string]string{}
+	for _, result := range readSummary(t, e, "ids").Results {
+		results[result.ID] = fmt.Sprintf("exit %d %s", result.ExitCode, result.Error)
+	}
+	for _, want := range []struct {
+		name, id string
+		blocked  bool
+	}{
+		{"after a succeeded unnamed job", afterGood, false},
+		{"after a failed unnamed job", afterBad, true},
+		{"finished after a failed unnamed job", finishedBad, false},
+		{"after an array with a failed task", afterArray, true},
+		{"finished after every task of an array", finishedArray, false},
+		{"after the matrix member that succeeded", afterMemberA, false},
+	} {
+		got := results[want.id]
+		if blocked := strings.HasPrefix(got, "exit 1 blocked"); blocked != want.blocked || (!blocked && got != "exit 0 ") {
+			t.Errorf("%s: %q, want blocked=%t", want.name, got, want.blocked)
+		}
+	}
+
+	// A rerun of the prerequisite reruns the job that names it by its ID.
+	preview := e.MustRotari("retry", "-p", "ids", "-j", good, "--dry-run").Stdout
+	if !strings.Contains(preview, "execute job_id="+afterGood) || !strings.Contains(preview, "depends_on_rerun=renamed") {
+		t.Fatalf("retry of the prerequisite, want its dependent executed:\n%s", preview)
+	}
+}
+
 // TestRerunOfAnInterruptedRun checks that an interrupted run, which never
 // wrote summary.json, can be the source of a filtered rerun after unlock:
 // jobs that finished keep their results and jobs cut off stay unfinished.

@@ -41,11 +41,16 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 	var drift *envDriftCheck
 	var collisionQueue model.Queue
 	err = project.CreateQueueGuarded(paths, editor.Guard, func(queue *model.Queue) error {
+		taken := takenJobKeys(queue.Commands, commands)
 		for index := range commands {
 			if commands[index].Executor != "" && !editor.Executors.Known(commands[index].Executor) {
 				return AddInputError{fmt.Errorf("unsupported executor: %s", commands[index].Executor)}
 			}
-			commands[index].ID = editor.NewJobID()
+			id, err := newUnusedJobID(editor.NewJobID, taken)
+			if err != nil {
+				return err
+			}
+			commands[index].ID = id
 		}
 		if err := model.ValidateReservedNames(commands); err != nil {
 			return AddInputError{err}
@@ -151,4 +156,36 @@ func duplicateAddWarnings(queue model.Queue, commands []model.QueuedCommand) ([]
 		}
 	}
 	return warnings, nil
+}
+
+// takenJobKeys returns the IDs and the job, stage, and matrix names of the
+// commands, which a new job ID must not equal: a dependency may name either.
+func takenJobKeys(groups ...[]model.QueuedCommand) map[string]bool {
+	taken := make(map[string]bool)
+	for _, commands := range groups {
+		for _, command := range commands {
+			for _, key := range []string{command.ID, command.Name, command.Stage} {
+				if key != "" {
+					taken[key] = true
+				}
+			}
+			if command.Matrix != nil && command.Matrix.BaseName != "" {
+				taken[command.Matrix.BaseName] = true
+			}
+		}
+	}
+	return taken
+}
+
+// newUnusedJobID returns a new job ID that taken does not hold, and adds it.
+func newUnusedJobID(newJobID func() string, taken map[string]bool) (string, error) {
+	const attempts = 100
+	for range attempts {
+		id := newJobID()
+		if !taken[id] {
+			taken[id] = true
+			return id, nil
+		}
+	}
+	return "", fmt.Errorf("could not generate a job ID unused in the queue after %d attempts", attempts)
 }

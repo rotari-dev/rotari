@@ -182,7 +182,7 @@ guide uses either form. For options available to each command, see the
 [short option list](CLI_REFERENCE.md#short-options) in the CLI reference.
 
 Use `--depends-on NAME` to run a job only after a prerequisite job or stage
-succeeds:
+succeeds (a job ID that `add` printed works too):
 
 ```sh
 rotari add --job-name prepare ./prepare.sh

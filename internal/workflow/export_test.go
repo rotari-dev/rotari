@@ -169,3 +169,26 @@ func TestEncodeComplexManifestFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestExportNamesDependenciesOnJobIDs(t *testing.T) {
+	queue := model.Queue{Commands: []model.QueuedCommand{
+		{ID: "a00000001", Name: "prepare", Command: []string{"true"}},
+		{ID: "a00000002", Name: "train", Command: []string{"true"}, DependsOn: []string{"a00000001"}, DependsOnFinished: []string{"prepare-later"}},
+		{ID: "a00000003", Name: "prepare-later", Command: []string{"true"}},
+	}}
+	manifest, err := FromQueue(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := manifest.Jobs[1].DependsOn; len(got) != 1 || got[0] != "prepare" {
+		t.Fatalf("depends on %q, want the prerequisite's name", got)
+	}
+	if queue.Commands[1].DependsOn[0] != "a00000001" {
+		t.Fatalf("export changed the queue: %q", queue.Commands[1].DependsOn)
+	}
+
+	queue.Commands[0].Name = ""
+	if _, err := FromQueue(queue); err == nil || !strings.Contains(err.Error(), `job "train" depends on job a00000001, which has no name`) {
+		t.Fatalf("error = %v, want a dependency on an unnamed job refused", err)
+	}
+}

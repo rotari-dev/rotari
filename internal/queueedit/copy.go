@@ -158,6 +158,9 @@ func Copy(destination model.Queue, project string, source Run, request CopyReque
 			existingIDs[command.ID] = true
 		}
 	}
+	// A copied job's new ID, when its source ID was taken, so dependencies
+	// that name the source ID follow it.
+	reassigned := make(map[string]string)
 	for index := range selected {
 		command := &selected[index]
 		sourceJobID := command.ID
@@ -167,6 +170,7 @@ func Copy(destination model.Queue, project string, source Run, request CopyReque
 		// against the source run's results; only reassign on collision.
 		if existingIDs[sourceJobID] {
 			command.ID = newID()
+			reassigned[sourceJobID] = command.ID
 		}
 		existingIDs[command.ID] = true
 		command.DependsOn = dependencies
@@ -183,6 +187,10 @@ func Copy(destination model.Queue, project string, source Run, request CopyReque
 		if command.Array != nil {
 			command.TaskOrigins = taskOrigins(source, sourceJobID, command.Array, requestedAttempts)
 		}
+	}
+	for index := range selected {
+		selected[index].DependsOn = renamedIDs(selected[index].DependsOn, reassigned)
+		selected[index].DependsOnFinished = renamedIDs(selected[index].DependsOnFinished, reassigned)
 	}
 	if !request.Append {
 		destination.Commands = nil
@@ -274,6 +282,16 @@ func (source Run) job(id string) jobfilter.Job {
 	return source.FilterJob(id, result, finished)
 }
 
+// renamedIDs replaces each reference to a reassigned job ID with the new ID.
+func renamedIDs(references []string, reassigned map[string]string) []string {
+	for index, reference := range references {
+		if id, ok := reassigned[reference]; ok {
+			references[index] = id
+		}
+	}
+	return references
+}
+
 func keptNames(names []string, keep func(string) bool) []string {
 	if names == nil {
 		return nil
@@ -300,10 +318,12 @@ func keptNames(names []string, keep func(string) bool) []string {
 // ClearIncompleteMatrixGroups rewrites the dependency to the copied members.
 func checkOmittedDependencies(source Run, selected []model.QueuedCommand, selectedNames map[string]bool) (func(string) bool, error) {
 	commandsByName := make(map[string]model.QueuedCommand, len(source.Snapshot.Commands))
+	commandsByID := make(map[string]model.QueuedCommand, len(source.Snapshot.Commands))
 	stages := make(map[string]bool)
 	matrixMembers := make(map[string][]model.QueuedCommand)
 	for _, command := range source.Snapshot.Commands {
 		commandsByName[command.Name] = command
+		commandsByID[command.ID] = command
 		if command.Stage != "" {
 			stages[command.Stage] = true
 		}
@@ -339,7 +359,13 @@ func checkOmittedDependencies(source Run, selected []model.QueuedCommand, select
 	// ready, whose failure is described by outcome.
 	check := func(command model.QueuedCommand, dependencies []string, ready func(model.QueuedCommand) bool, outcome string) error {
 		for _, dependency := range dependencies {
-			if selectedNames[dependency] || completeMatrices[dependency] {
+			if selectedNames[dependency] || completeMatrices[dependency] || selectedIDs[dependency] {
+				continue
+			}
+			if prerequisite, isID := commandsByID[dependency]; isID {
+				if !ready(prerequisite) {
+					return fmt.Errorf("cannot copy job %q: excluded dependency %q did not %s in run %s", command.Name, dependency, outcome, source.ID)
+				}
 				continue
 			}
 			if members, isMatrix := matrixMembers[dependency]; isMatrix {
@@ -373,7 +399,7 @@ func checkOmittedDependencies(source Run, selected []model.QueuedCommand, select
 		}
 	}
 	keep := func(dependency string) bool {
-		return selectedNames[dependency] || keptStages[dependency] || completeMatrices[dependency]
+		return selectedNames[dependency] || keptStages[dependency] || completeMatrices[dependency] || selectedIDs[dependency]
 	}
 	return keep, nil
 }

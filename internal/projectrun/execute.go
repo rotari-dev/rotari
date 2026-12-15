@@ -314,13 +314,9 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		finalResults[id] = result
 	}
 	pending := make([]model.JobSpec, 0, len(jobs))
-	jobsByName := make(map[string]model.JobSpec, len(jobs))
 	for _, job := range jobs {
 		if plan.Execute[job.ID] {
 			pending = append(pending, job)
-		}
-		if job.Name != "" {
-			jobsByName[job.Name] = job
 		}
 	}
 	// Run cancel marks only this run cancelling; stop retrying and starting
@@ -405,7 +401,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			observer.Started(job)
 		}
 	})
-	pending = run.ExecuteJobs(pending, jobsByName, finalResults, run.EngineOptions{
+	pending = run.ExecuteJobs(pending, finalResults, run.EngineOptions{
 		Interrupt: runner.Interrupt,
 		RunRetry:  options.Retry,
 		Start: func(jobs []model.JobSpec, done func(model.JobResult)) {

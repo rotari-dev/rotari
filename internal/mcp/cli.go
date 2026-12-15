@@ -60,8 +60,8 @@ type addToolInput struct {
 	Tags              []string `json:"tags,omitempty" jsonschema:"One job tag per array element, in KEY=VALUE form"`
 	RequireWritten    []string `json:"require_written,omitempty"`
 	ExpectWritten     []string `json:"expect_written,omitempty"`
-	DependsOn         []string `json:"depends_on,omitempty"`
-	DependsOnFinished []string `json:"depends_on_finished,omitempty"`
+	DependsOn         []string `json:"depends_on,omitempty" jsonschema:"prerequisites that must succeed first: job, stage, array, or matrix names, or job IDs such as those an earlier add returned"`
+	DependsOnFinished []string `json:"depends_on_finished,omitempty" jsonschema:"prerequisites, by name or job ID, that must finish first, whatever their result"`
 	Stage             string   `json:"stage,omitempty"`
 	WorkingDirectory  string   `json:"working_directory,omitempty"`
 	Timeout           string   `json:"timeout,omitempty"`

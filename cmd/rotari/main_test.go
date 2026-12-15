@@ -2453,8 +2453,8 @@ func TestExecuteMixedRunCarriesForwardNonSelectedResults(t *testing.T) {
 
 func TestValidateDependencies(t *testing.T) {
 	valid := []model.JobSpec{
-		{Name: "job1", Command: []string{"echo", "1"}},
-		{Name: "job2", Command: []string{"echo", "2"}, DependsOn: []string{"job1"}},
+		{ID: "id1", Name: "job1", Command: []string{"echo", "1"}},
+		{ID: "id2", Name: "job2", Command: []string{"echo", "2"}, DependsOn: []string{"job1"}},
 	}
 	if err := model.ValidateDependencies(valid); err != nil {
 		t.Fatalf("valid dependencies returned error: %v", err)
@@ -2465,17 +2465,17 @@ func TestValidateDependencies(t *testing.T) {
 	}{
 		{
 			name: "unknown dependency",
-			jobs: []model.JobSpec{{Name: "job2", DependsOn: []string{"missing"}}},
+			jobs: []model.JobSpec{{ID: "id2", Name: "job2", DependsOn: []string{"missing"}}},
 		},
 		{
 			name: "duplicate name",
-			jobs: []model.JobSpec{{Name: "same"}, {Name: "same"}},
+			jobs: []model.JobSpec{{ID: "id1", Name: "same"}, {ID: "id2", Name: "same"}},
 		},
 		{
 			name: "cycle",
 			jobs: []model.JobSpec{
-				{Name: "job1", DependsOn: []string{"job2"}},
-				{Name: "job2", DependsOn: []string{"job1"}},
+				{ID: "id1", Name: "job1", DependsOn: []string{"job2"}},
+				{ID: "id2", Name: "job2", DependsOn: []string{"job1"}},
 			},
 		},
 	}

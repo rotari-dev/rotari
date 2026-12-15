@@ -69,6 +69,11 @@ func fromQueue(queue model.Queue, results map[string]model.JobResult) (Manifest,
 	if err := model.ValidateMatrixGroups(queue.Commands); err != nil {
 		return Manifest{}, err
 	}
+	commands, err := namedDependencies(queue.Commands)
+	if err != nil {
+		return Manifest{}, err
+	}
+	queue.Commands = commands
 	manifest := Manifest{Version: Version}
 	seenGroups := make(map[string]bool)
 	for _, command := range queue.Commands {
@@ -183,6 +188,54 @@ func matrixExclusionsToManifest(exclusions []model.MatrixExclusion) []map[string
 		}
 	}
 	return converted
+}
+
+// namedDependencies returns commands with each dependency that names a job
+// by its ID naming it by its name instead: an imported job gets a new ID.
+// It refuses a dependency on a job without a name, which a manifest cannot
+// refer to.
+func namedDependencies(commands []model.QueuedCommand) ([]model.QueuedCommand, error) {
+	byID := make(map[string]model.QueuedCommand, len(commands))
+	for _, command := range commands {
+		byID[command.ID] = command
+	}
+	rename := func(command model.QueuedCommand, references []string) ([]string, error) {
+		if references == nil {
+			return nil, nil
+		}
+		named := make([]string, len(references))
+		for index, reference := range references {
+			named[index] = reference
+			target, isID := byID[reference]
+			if !isID {
+				continue
+			}
+			if target.Name == "" {
+				return nil, fmt.Errorf("job %q depends on job %s, which has no name for the manifest to refer to; give it one with change --job-name", exportLabel(command), reference)
+			}
+			named[index] = target.Name
+		}
+		return named, nil
+	}
+	renamed := make([]model.QueuedCommand, len(commands))
+	for index, command := range commands {
+		var err error
+		if command.DependsOn, err = rename(command, command.DependsOn); err != nil {
+			return nil, err
+		}
+		if command.DependsOnFinished, err = rename(command, command.DependsOnFinished); err != nil {
+			return nil, err
+		}
+		renamed[index] = command
+	}
+	return renamed, nil
+}
+
+func exportLabel(command model.QueuedCommand) string {
+	if command.Name != "" {
+		return command.Name
+	}
+	return command.ID
 }
 
 func exportJob(command model.QueuedCommand, matrixBase bool) Job {

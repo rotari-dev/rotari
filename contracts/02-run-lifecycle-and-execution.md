@@ -99,6 +99,26 @@
   [internal/model/model.go](../internal/model/model.go); covered by
   `TestArrayNameDependsOnEveryTask` in
   [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go).
+- **RUN-37** `--depends-on` and `--depends-on-finished` name a prerequisite
+  by a job, stage, array, or matrix name, or by a job ID in the queue: a
+  plain job's or matrix member's ID stands for that job and an array's ID for
+  all its tasks, as the array's name does. One resolver,
+  `ResolvePrerequisites` in
+  [internal/model/prerequisites.go](../internal/model/prerequisites.go),
+  called from `QueueToJobs`, turns both into the job IDs that validation, the
+  engine, rerun expansion, and wait reasons follow; the queue keeps the
+  value as written. So that each value has one reading, `ValidateStageNames`
+  refuses a job, stage, or matrix name that is another job's ID or an array
+  task's ID, and a dependency on one array task (`--depends-on-task` is for
+  matching tasks); `add` never generates an ID that is a name in the queue.
+  An ID dependency survives `change --set-job-name`, keeps `remove` from
+  taking its prerequisite, follows a job `copy` gives a new ID, and is
+  exported as the prerequisite's name (refused for an unnamed one), since
+  `import` assigns new IDs. `show JOB` prints it with the job's name after
+  it. Covered by `TestDependenciesByJobID` in
+  [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go)
+  and `TestMCPAddDependsOnAReturnedJobID` in
+  [conformance/03-interfaces/mcp_cli_arguments_test.go](../conformance/03-interfaces/mcp_cli_arguments_test.go).
 - **RUN-22** With `--depends-on-task NAME` (and
   `--depends-on-task-finished NAME`), an array task waits only for the task of
   NAME with the same ID, and a matrix member only for the members of NAME with

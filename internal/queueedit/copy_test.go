@@ -201,7 +201,9 @@ func TestCopyAttemptNarrowsArray(t *testing.T) {
 }
 
 func TestCopyDestinationRules(t *testing.T) {
-	source := testRun([]model.QueuedCommand{{ID: "job", Name: "job", Command: []string{"true"}, MarkedStatus: model.StatusSuccess}}, model.JobResult{ID: "job", ExitCode: 0})
+	// The copied job's name is not the existing job's ID, which a name may
+	// not be (dependencies may name either).
+	source := testRun([]model.QueuedCommand{{ID: "job", Name: "copied", Command: []string{"true"}, MarkedStatus: model.StatusSuccess}}, model.JobResult{ID: "job", ExitCode: 0})
 	existing := model.Queue{Commands: []model.QueuedCommand{{ID: "job", Name: "other", Command: []string{"true"}}}}
 
 	if _, _, err := Copy(existing, "demo", source, CopyRequest{Selection: "all"}, sequentialIDs()); err == nil || !strings.Contains(err.Error(), `project "demo" has queued jobs`) {
@@ -355,4 +357,54 @@ func TestCopyRejectsJobIDsWithResultSelection(t *testing.T) {
 			t.Fatalf("Copy(%+v) error = %v, want job IDs rejected with a selection", request, err)
 		}
 	}
+}
+
+func TestCopyKeepsDependenciesOnJobIDs(t *testing.T) {
+	// Both jobs are unnamed, so only their IDs can name them.
+	source := testRun([]model.QueuedCommand{
+		{ID: "a00000001", Command: []string{"true"}},
+		{ID: "a00000002", Command: []string{"false"}, DependsOn: []string{"a00000001"}},
+	}, model.JobResult{ID: "a00000001", ExitCode: 0}, model.JobResult{ID: "a00000002", ExitCode: 1})
+
+	t.Run("a copied prerequisite that keeps its ID", func(t *testing.T) {
+		queue, _, err := Copy(model.Queue{}, "demo", source, CopyRequest{Selection: "all"}, sequentialIDs())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := queue.Commands[1].DependsOn; !reflect.DeepEqual(got, []string{"a00000001"}) {
+			t.Fatalf("depends on %q, want the prerequisite's ID", got)
+		}
+	})
+	t.Run("a copied prerequisite whose ID is taken", func(t *testing.T) {
+		existing := model.Queue{Commands: []model.QueuedCommand{{ID: "a00000001", Name: "other", Command: []string{"true"}}}}
+		queue, _, err := Copy(existing, "demo", source, CopyRequest{Selection: "all", Append: true}, sequentialIDs())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(commandIDs(queue), []string{"a00000001", "new-1", "a00000002"}) {
+			t.Fatalf("IDs = %q", commandIDs(queue))
+		}
+		if got := queue.Commands[2].DependsOn; !reflect.DeepEqual(got, []string{"new-1"}) {
+			t.Fatalf("depends on %q, want the copied prerequisite's new ID", got)
+		}
+	})
+	t.Run("an omitted prerequisite that succeeded", func(t *testing.T) {
+		queue, _, err := Copy(model.Queue{}, "demo", source, CopyRequest{Selection: "failed"}, sequentialIDs())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(commandIDs(queue), []string{"a00000002"}) || len(queue.Commands[0].DependsOn) != 0 {
+			t.Fatalf("queue = %#v, want the failed job without its succeeded prerequisite", queue.Commands)
+		}
+	})
+	t.Run("an omitted prerequisite that failed", func(t *testing.T) {
+		failed := testRun([]model.QueuedCommand{
+			{ID: "a00000001", Command: []string{"false"}},
+			{ID: "a00000002", Command: []string{"true"}, DependsOn: []string{"a00000001"}},
+		}, model.JobResult{ID: "a00000001", ExitCode: 1})
+		_, _, err := Copy(model.Queue{}, "demo", failed, CopyRequest{Selection: "job-id", JobIDs: []string{"a00000002"}}, sequentialIDs())
+		if err == nil || !strings.Contains(err.Error(), `excluded dependency "a00000001" did not succeed`) {
+			t.Fatalf("error = %v, want the omitted failed prerequisite refused", err)
+		}
+	})
 }

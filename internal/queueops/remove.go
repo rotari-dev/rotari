@@ -51,8 +51,10 @@ func (editor Editor) RemoveWithFilter(baseDir, projectName, requestedRunID strin
 		for _, index := range indexes {
 			removed = append(removed, queue.Commands[index])
 		}
-		removedNames := make(map[string]bool, len(removed))
+		// A dependency names a job by its name or its ID.
+		removedNames := make(map[string]bool, 2*len(removed))
 		for _, job := range removed {
+			removedNames[job.ID] = true
 			if job.Name != "" {
 				removedNames[job.Name] = true
 			}

@@ -36,13 +36,9 @@ func startControlledRun(t *testing.T, jobs []model.JobSpec, retry int) *controll
 		results: map[string]model.JobResult{}, finals: map[string][]model.JobResult{},
 		stopEnded: map[string]bool{}, options: map[string][]string{},
 	}
-	byName := map[string]model.JobSpec{}
-	for _, job := range jobs {
-		byName[job.Name] = job
-	}
 	go func() {
 		defer close(run.finished)
-		pending := ExecuteJobs(jobs, byName, run.results, EngineOptions{
+		pending := ExecuteJobs(resolved(jobs), run.results, EngineOptions{
 			RunRetry: retry,
 			Start: func(ready []model.JobSpec, done func(model.JobResult)) {
 				run.mu.Lock()

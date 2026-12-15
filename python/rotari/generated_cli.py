@@ -1098,10 +1098,12 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "replace prerequisites; may be repeated",
+                    "description": "replace prerequisites, each a job, stage, "
+                    "array, or matrix name or a job ID; may be "
+                    "repeated",
                     "name": "depends-on",
                     "repeated": True,
-                    "value_name": "NAME",
+                    "value_name": "NAME|ID",
                 },
                 {
                     "command_line_only": True,
@@ -1111,11 +1113,11 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "replace prerequisites that only need to "
-                    "finish, whatever their result; may be "
-                    "repeated",
+                    "finish, whatever their result, each a name "
+                    "or a job ID; may be repeated",
                     "name": "depends-on-finished",
                     "repeated": True,
-                    "value_name": "NAME",
+                    "value_name": "NAME|ID",
                 },
                 {
                     "command_line_only": True,
@@ -2818,21 +2820,23 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "N",
                 },
                 {
-                    "description": "name of a prerequisite job or stage; may be "
-                    "repeated",
+                    "description": "a prerequisite that must succeed first: the "
+                    "name of a job, stage, array, or matrix, or a "
+                    "job ID (an array's ID stands for all its "
+                    "tasks); may be repeated",
                     "environment": "ROTARI_ADD_DEPENDS_ON",
                     "name": "depends-on",
                     "repeated": True,
-                    "value_name": "NAME",
+                    "value_name": "NAME|ID",
                 },
                 {
-                    "description": "name of a prerequisite job or stage that "
-                    "must finish, whatever its result; may be "
+                    "description": "a prerequisite, by name or job ID, that must "
+                    "finish first, whatever its result; may be "
                     "repeated",
                     "environment": "ROTARI_ADD_DEPENDS_ON_FINISHED",
                     "name": "depends-on-finished",
                     "repeated": True,
-                    "value_name": "NAME",
+                    "value_name": "NAME|ID",
                 },
                 {
                     "description": "name of an array or matrix: each task of "

@@ -351,3 +351,46 @@ func TestMCPAgentRunStartsFromTheGivenCWD(t *testing.T) {
 		t.Fatalf("preview with a relative cwd: %q", message)
 	}
 }
+
+// TestMCPAddDependsOnAReturnedJobID checks that an agent can chain jobs by
+// the job IDs add returns, without naming them: the second job waits for the
+// first and is blocked when it fails.
+func TestMCPAddDependsOnAReturnedJobID(t *testing.T) {
+	covers(t, "RUN-37")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	workdir := mcpWorkdir(t, e)
+	code, stdout, stderr := mcpCLICall(t, e, workdir, "add", map[string]any{"project": "chain", "command": []string{"false"}})
+	first, found := strings.CutPrefix(strings.TrimSpace(stdout), "Added job IDs: ")
+	if code != 0 || !found || first == "" {
+		t.Fatalf("add: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "add", map[string]any{"project": "chain", "command": []string{"true"}, "depends_on": []string{first}})
+	second, found := strings.CutPrefix(strings.TrimSpace(stdout), "Added job IDs: ")
+	if code != 0 || !found || second == "" {
+		t.Fatalf("add depending on %s: exit %d stdout=%q stderr=%q", first, code, stdout, stderr)
+	}
+	if r := e.RotariRun("run", "-p", "chain", "--quiet"); r.Code == 0 {
+		t.Fatalf("run with a failing prerequisite should exit 1: %s", r)
+	}
+	var shown struct {
+		Summary struct {
+			Results []struct {
+				ID       string `json:"id"`
+				ExitCode int    `json:"exit_code"`
+				Error    string `json:"error"`
+			} `json:"results"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", "chain", "--json").Stdout), &shown); err != nil {
+		t.Fatal(err)
+	}
+	for _, result := range shown.Summary.Results {
+		if result.ID == second && result.ExitCode == 1 && strings.HasPrefix(result.Error, "blocked") {
+			return
+		}
+	}
+	t.Fatalf("results = %+v, want %s blocked by %s", shown.Summary.Results, second, first)
+}

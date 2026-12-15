@@ -49,8 +49,8 @@ Add a command to a queue.
 | `tag` | `Sequence[str]` | a KEY=VALUE tag on the job, shown by show and selected by --filter-tag; KEY is up to 64 letters, digits, '_', '-', or '.'; not part of the job's definition, so --filter-changed ignores it; may be repeated |
 | `assume_gpus` | `str` | fallback GPU count if the wrapper cannot detect one, 0 to 100000; does not reserve GPUs; detected counts take precedence; the job sees the resolved count as ROTARI_GPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
 | `assume_cpus` | `str` | fallback CPU core count if the wrapper cannot detect one, 1 to 100000; does not reserve CPUs; detected counts take precedence; the job sees the resolved count as ROTARI_CPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
-| `depends_on` | `Sequence[str]` | name of a prerequisite job or stage; may be repeated |
-| `depends_on_finished` | `Sequence[str]` | name of a prerequisite job or stage that must finish, whatever its result; may be repeated |
+| `depends_on` | `Sequence[str]` | a prerequisite that must succeed first: the name of a job, stage, array, or matrix, or a job ID (an array's ID stands for all its tasks); may be repeated |
+| `depends_on_finished` | `Sequence[str]` | a prerequisite, by name or job ID, that must finish first, whatever its result; may be repeated |
 | `depends_on_task` | `Sequence[str]` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
 | `depends_on_task_finished` | `Sequence[str]` | like --depends-on-task, but the counterparts only need to finish, whatever their result; may be repeated |
 | `timeout` | `str` | stop the job this long after it starts, such as 90m or 2h; it then fails with exit code 124 |
