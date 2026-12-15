@@ -1,7 +1,9 @@
 # Plan: `jobstatus` Owns an Attempt's Outcome Text and Finality
 
 Created: 2026-12-15
-Status: Proposed; not started.
+Status: Implemented on 2026-12-15 (see [work-log.md](work-log.md)).
+Adopted the recommendation on 2026-12-15 when the user asked to implement
+all plans: D1–D3 as written, with the refinements under "Implemented".
 
 ## Problem
 
@@ -40,3 +42,33 @@ deciding.
 2. `Outcome()`/`Final()` in `jobstatus`; switch `show`, Web loader, `runview`.
 3. Variants: plain, array task, matrix member, carried result, older attempt,
    resubmitted attempt; CLI, JSON, Web, MCP lineage.
+
+## Implemented
+
+- **D1.** `jobstatus.Job.Outcome(spec)` returns an `Outcome` (origin, finished,
+  exit code, phase, reason, accepted, blocked, unknown) derived from
+  `Job.Result`, with `Text()` and `Tone()`; `show -j` renders it for
+  `Status:`, the missing-log reason (`RecordedOnlyByRun`), and the
+  Attempts-table override, and no longer reads `Source`. Every `Source` maps
+  to an origin (`TestOutcomeMapsEverySource`; an unmapped source panics).
+  The exit code comes from `Result`, so a missing output-check record of a
+  job with required outputs also reads as its failure. Recorded text is
+  printed on one line with control characters replaced and is cut after 500
+  characters (hardening for scheduler output).
+- **D2.** `Job.Final()` returns `(bool, error)`: the run's recorded result,
+  or `final_result.json` beside the attempt, which `ReadAttempt` now checks
+  with one `stat`; an error other than "missing" is returned instead of
+  reading as "awaiting retry". The Web loader (`final`), `runview.LoadRun`
+  (failure groups, `wait --until-failure`), and `WaitSnapshot` (dependency
+  wait reasons) use it. `LoadRun` takes the result, `Diagnoses`, and
+  `DiagnosisStatus` from `Job.DetailResult`, so lineage, MCP lineage, and the
+  Web lineage summary count the diagnosis they group by.
+- Refinement: `DetailResult` also carries the saved record's `error` (the
+  run's classification, such as a cancellation), which the old lineage copy
+  of the rule read, so failure groups keep the `cancelled` cause before the
+  summary; `show --json` and the Web API now show that error before the
+  summary too, as they do after it.
+- **D3.** Human `Written files:` lines read `Job.Result`, so an attempt's
+  output check shows while the run is active and for an older attempt.
+  `written_overlaps`, which only the final record has, still appears once the
+  run records it.

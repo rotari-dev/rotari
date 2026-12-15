@@ -593,6 +593,35 @@ func TestDiagnosisBeforeRunFinishes(t *testing.T) {
 	if len(shown.Jobs) != 1 || shown.Jobs[0].Result.DiagnosisStatus != "matched" {
 		t.Errorf("show --json before run completion = %+v, want saved diagnosis", shown)
 	}
+	// The run's diagnosis counts and failure groups (lineage, which MCP
+	// lineage runs, and the Web's lineage summary) read the same saved
+	// diagnosis.
+	type diagnosisView struct {
+		Diagnoses []struct {
+			Name  string `json:"name"`
+			Count int    `json:"count"`
+		} `json:"diagnoses"`
+		Failures []struct {
+			Cause string `json:"cause"`
+			Count int    `json:"count"`
+		} `json:"failures"`
+	}
+	var lineage diagnosisView
+	if err := json.Unmarshal([]byte(e.MustRotari("lineage", "-p", project, "--json", run.RunID).Stdout), &lineage); err != nil {
+		t.Fatal(err)
+	}
+	var web struct {
+		LineageSummary diagnosisView `json:"lineage_summary"`
+	}
+	if err := json.Unmarshal([]byte(e.HTTPGet(webRunURL(base, project, run.RunID)).Body), &web); err != nil {
+		t.Fatal(err)
+	}
+	for view, got := range map[string]diagnosisView{"lineage": lineage, "Web": web.LineageSummary} {
+		if len(got.Diagnoses) != 1 || got.Diagnoses[0].Name != "CUDA/GPU memory exhausted" || got.Diagnoses[0].Count != 1 ||
+			len(got.Failures) != 1 || got.Failures[0].Cause != "CUDA/GPU memory exhausted" || got.Failures[0].Count != 1 {
+			t.Errorf("%s before run completion = %+v, want one CUDA diagnosis counted and grouped", view, got)
+		}
+	}
 }
 
 // TestBlockedJobsAgreeAcrossViewsWhileTheRunIsActive checks that show and

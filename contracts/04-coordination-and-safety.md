@@ -46,9 +46,17 @@ Representative implementation and tests:
   UI attempt selector)
   resolves from its own files only and shows its own timestamps. Before
   the summary exists, job details in `show` and the Web API take a finalized
-  failure's diagnosis from the latest attempt's `final_result.json`, without
-  changing the resolved exit code. A missing file supplies no diagnosis;
-  an unreadable one reports `unavailable` with the read error.
+  failure's diagnosis, and the error as the run classified it (such as a
+  cancellation), from the latest attempt's `final_result.json`, without
+  changing the resolved exit code (`jobstatus.Job.DetailResult`); `lineage`,
+  MCP lineage, `wait --until-failure`, and the Web lineage summary count
+  diagnoses and group failures from the same result. A missing file supplies
+  no diagnosis; an unreadable one reports `unavailable` with the read error.
+  Whether a job has its final result, which no retry replaces, is
+  `jobstatus.Job.Final`: the run's recorded result or that file beside the
+  latest attempt. The Web API's `final`, failure groups, and dependency wait
+  reasons read it; a file that cannot be checked is an error, not a job
+  awaiting retry.
 - **DUR-6** This does not kill or reconcile leftover jobs during recovery;
   `unlock` requires the operator to confirm that jobs have stopped, and a job
   that was still running keeps running and records its result.

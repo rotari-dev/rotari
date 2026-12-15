@@ -370,7 +370,13 @@ now missing or unreadable.
 Jobs with `require_written` declarations fail when an expected write is
 missing. `show` identifies the `required output missing` patterns, and the
 JSON result includes them as `required_written_missing`; the shared
-`missing_written` notification field also includes required misses.
+`missing_written` notification field also includes required misses. `show -j`
+prints such a job's `Status:` as `1 (required output missing: PATTERN)`, not
+the command's own successful exit, and lists the miss as `Written files:` as
+soon as the attempt is checked, while the run is still active.
+
+A job whose scheduler submission failed has no logs; `show -j` prints the
+scheduler's error as its `Status:` and as the reason each log is missing.
 
 ### Selecting the target
 

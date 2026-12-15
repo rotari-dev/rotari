@@ -83,21 +83,24 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 	status := LineageStatus(resolved)
 	origin := origins[spec.ID]
 	carried := runlineage.IsCarried(origin, attemptID, resolved.Blocked(), hasSummary)
-	diagnoses := make([]string, 0, len(summaryResult.Diagnoses))
-	for _, diagnosis := range summaryResult.Diagnoses {
-		diagnoses = append(diagnoses, diagnosis.Name)
-	}
-	result, _ := resolved.Result(spec)
 	// While the run is active, a job that reached its final result has
-	// recorded it, diagnosis included, beside its attempt.
-	var finalResult model.JobResult
-	final := hasSummary || store.ReadJSON(filepath.Join(jobDir, state.FinalResultFileName), &finalResult) == nil
-	if !hasSummary && final {
-		result, _ = jobstatus.ResolveJob(resolved.Attempt, finalResult, true).Result(spec)
+	// recorded it, diagnosis included, beside its attempt; DetailResult is
+	// the one rule that reads it, as show and the Web do.
+	final, err := resolved.Final()
+	if err != nil {
+		return runlineage.Job{}, fmt.Errorf("job %s: %w", spec.ID, err)
+	}
+	var result model.JobResult
+	if detail := resolved.DetailResult(store, jobDir, spec, true); detail != nil {
+		result = *detail
+	}
+	diagnoses := make([]string, 0, len(result.Diagnoses))
+	for _, diagnosis := range result.Diagnoses {
+		diagnoses = append(diagnoses, diagnosis.Name)
 	}
 	job := runlineage.Job{
 		Spec: spec, Status: status, Origin: origin, Carried: carried,
-		DiagnosisStatus: summaryResult.DiagnosisStatus, Diagnoses: diagnoses, Result: result, Final: final,
+		DiagnosisStatus: result.DiagnosisStatus, Diagnoses: diagnoses, Result: result, Final: final,
 	}
 	// Only failure groups list labels, so only a failed job's is read.
 	if status == runlineage.StatusFailed {

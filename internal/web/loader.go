@@ -246,8 +246,13 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 		summaryResult, hasSummary := results[jobSpec.ID]
 		attemptID := jobstatus.AttemptID(latestAttemptID, summaryResult, hasSummary)
 		attempt := jobstatus.ReadAttempt(store, jobDir)
-		_, finalErr := os.Stat(filepath.Join(jobDir, state.FinalResultFileName))
-		job := Job{ID: jobSpec.ID, AttemptID: attemptID, AttemptDir: jobDir, Name: jobSpec.Name, Stage: jobSpec.Stage, Tags: jobSpec.Tags, GPUs: jobSpec.GPUs, CPUs: jobSpec.CPUs, Command: jobSpec.Command, Environment: jobSpec.Environment, WorkingDirectory: jobSpec.WorkingDirectory, Executor: jobSpec.Executor, ExecutorOptions: jobSpec.ExecutorOptions, LogMode: jobSpec.LogMode, DependsOn: jobSpec.DependsOn, DependsOnFinished: jobSpec.DependsOnFinished, DependsOnTask: jobSpec.DependsOnTask, DependsOnTaskFinished: jobSpec.DependsOnTaskFinished, Origin: origin, ArrayTaskID: jobSpec.ArrayTaskID, ArrayFirst: jobSpec.ArrayFirst, ArrayLast: jobSpec.ArrayLast, ArrayConcurrency: jobSpec.ArrayConcurrency, SchedulerState: attempt.SchedulerState, Final: hasSummary || finalErr == nil}
+		// Whether the job has its final result is the job's, not the
+		// selected attempt's: an older attempt's own record has no summary.
+		final, finalErr := jobstatus.ResolveJob(attempt, summaryResult, hasSummary).Final()
+		if finalErr != nil {
+			return Job{}, fmt.Errorf("job %q: %w", jobSpec.ID, finalErr)
+		}
+		job := Job{ID: jobSpec.ID, AttemptID: attemptID, AttemptDir: jobDir, Name: jobSpec.Name, Stage: jobSpec.Stage, Tags: jobSpec.Tags, GPUs: jobSpec.GPUs, CPUs: jobSpec.CPUs, Command: jobSpec.Command, Environment: jobSpec.Environment, WorkingDirectory: jobSpec.WorkingDirectory, Executor: jobSpec.Executor, ExecutorOptions: jobSpec.ExecutorOptions, LogMode: jobSpec.LogMode, DependsOn: jobSpec.DependsOn, DependsOnFinished: jobSpec.DependsOnFinished, DependsOnTask: jobSpec.DependsOnTask, DependsOnTaskFinished: jobSpec.DependsOnTaskFinished, Origin: origin, ArrayTaskID: jobSpec.ArrayTaskID, ArrayFirst: jobSpec.ArrayFirst, ArrayLast: jobSpec.ArrayLast, ArrayConcurrency: jobSpec.ArrayConcurrency, SchedulerState: attempt.SchedulerState, Final: final}
 		job.ResubmitExecutorOptions = resubmitOptions[jobSpec.ID]
 		job.Matrix = matrices[jobSpec.ID]
 		if jobSpec.ArrayGroup != "" {

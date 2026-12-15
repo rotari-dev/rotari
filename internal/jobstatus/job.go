@@ -218,7 +218,11 @@ func (job Job) Result(spec model.JobSpec) (model.JobResult, bool) {
 }
 
 // DetailResult adds the latest failed attempt's saved analysis before the
-// run has a summary, without changing the resolved outcome or retry decisions.
+// run has a summary, without changing the resolved outcome or retry decisions:
+// the diagnosis and the error as the run classified it, such as a
+// cancellation, which its summary will record. It is the only rule for a
+// job's diagnosis; every view of a run's jobs, its diagnosis counts and
+// failure groups included, reads it.
 func (job Job) DetailResult(store state.Store, jobDir string, spec model.JobSpec, latest bool) *model.JobResult {
 	result, finished := job.Result(spec)
 	if !finished {
@@ -236,6 +240,9 @@ func (job Job) DetailResult(store state.Store, jobDir string, spec model.JobSpec
 			result.DiagnosisNote = "the saved diagnosis could not be read: " + err.Error()
 		}
 		return &result
+	}
+	if saved.Error != "" {
+		result.Error = saved.Error
 	}
 	result.Diagnoses, result.DiagnosisStatus = saved.Diagnoses, saved.DiagnosisStatus
 	result.DiagnosisNote, result.DiagnosisRules = saved.DiagnosisNote, saved.DiagnosisRules
