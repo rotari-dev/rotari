@@ -31,7 +31,7 @@ job_success = true
 
 	manager := NewManager(t.TempDir(), t.Logf)
 	var sent []notification.Batch
-	manager.send = func(_ notification.WebhookSettings, _ string, batch notification.Batch) {
+	manager.send = func(_ notification.WebhookSettings, _, _ string, batch notification.Batch) {
 		sent = append(sent, batch)
 	}
 	manager.now = func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC) }
@@ -54,7 +54,9 @@ job_success = false
 	}
 	manager := NewManager(t.TempDir(), t.Logf)
 	var sent []notification.Batch
-	manager.send = func(_ notification.WebhookSettings, _ string, batch notification.Batch) { sent = append(sent, batch) }
+	manager.send = func(_ notification.WebhookSettings, _, _ string, batch notification.Batch) {
+		sent = append(sent, batch)
+	}
 	manager.JobFinished(paths, "run-filter", "", model.JobSpec{ID: "ok"}, model.JobResult{ID: "ok"})
 
 	manager.mu.Lock()
@@ -98,7 +100,9 @@ func TestRunNotificationManagerRecordsEveryBatch(t *testing.T) {
 			masterDir := t.TempDir()
 			manager := NewManager(masterDir, t.Logf)
 			var sent []notification.Batch
-			manager.send = func(_ notification.WebhookSettings, _ string, batch notification.Batch) { sent = append(sent, batch) }
+			manager.send = func(_ notification.WebhookSettings, _, _ string, batch notification.Batch) {
+				sent = append(sent, batch)
+			}
 			manager.JobFinished(paths, runID, "", model.JobSpec{ID: "ok"}, model.JobResult{ID: "ok"})
 			manager.RunFinished(paths, runID, 0)
 

@@ -51,11 +51,18 @@ func projectRunner() projectrun.Runner {
 			}
 			return pathsForRun
 		},
-		RegisterRun:   registerRun,
-		UnregisterRun: unregisterRun,
-		Diagnose:      diagnoseJobResult,
-		JobFinished:   runNotifications.JobFinished,
-		RunFinished:   runNotifications.RunFinished,
+		RegisterRun:      registerRun,
+		UnregisterRun:    unregisterRun,
+		ListsCoordinator: true,
+		Diagnose:         diagnoseJobResult,
+		JobFinished:      runNotifications.JobFinished,
+		RunFinished: func(paths state.ProjectPaths, runID string, exitCode int) {
+			// The run is final: no checker needs to watch its coordinator.
+			if err := unlistCoordinator(runID); err != nil {
+				notifydelivery.Warn("", runNotifications.Warnf, "cannot take run %s off the coordinator list: %v", runID, err)
+			}
+			runNotifications.RunFinished(paths, runID, exitCode)
+		},
 	}
 }
 

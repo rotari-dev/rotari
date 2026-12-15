@@ -289,12 +289,13 @@ func generateStaticWeb(output string, options webui.Options) int {
 	return 0
 }
 
-// watchInterruptedRuns records the interrupted and unresponsive runs of
-// baseDir and the registered basedirs for the Web inbox now and every
-// runwatch.Interval
-// while rotari web serves. A failure is warned about when it first appears
-// or changes, not on every pass.
-func watchInterruptedRuns(log notificationlog.Log, baseDir string, registered func() ([]string, error)) {
+// watchInterruptedRuns checks masterDir's coordinator list, and records the
+// interrupted and unresponsive runs that older coordinators started in
+// baseDir and the registered basedirs for the Web inbox, now and every
+// runwatch.Interval while rotari web serves. A failure is warned about when
+// it first appears or changes, not on every pass.
+func watchInterruptedRuns(masterDir string, log notificationlog.Log, baseDir string, registered func() ([]string, error)) {
+	go watchCoordinatorList(masterDir)
 	watcher := runwatch.NewWatcher()
 	watcher.Interrupted = notifyObservedInterruption
 	lastProblem := ""
@@ -404,7 +405,7 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 		registries = append(registries, scope)
 	}
 	for _, scope := range registries {
-		go watchInterruptedRuns(*scope.NotificationLog, scope.BaseDir, scope.ReloadBaseDirs)
+		go watchInterruptedRuns(scope.MasterDir, *scope.NotificationLog, scope.BaseDir, scope.ReloadBaseDirs)
 	}
 	handler := webui.Handler(registries[0], registries[1:]...)
 	if flags.authToken != "" {

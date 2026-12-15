@@ -220,19 +220,6 @@ func cmdRuns(args []string) int {
 		printError(err)
 		return 1
 	}
-	reported := map[string]bool{}
-	for _, run := range runs {
-		key := run.BaseDir + "\x00" + run.Project
-		if run.Lifecycle == "interrupted" && !reported[key] {
-			paths, err := state.ResolveProjectPaths(run.BaseDir, run.Project)
-			if err != nil {
-				printError(err)
-				return 1
-			}
-			reportInterruptedProject(paths)
-			reported[key] = true
-		}
-	}
 	runs = filterRunsByLifecycle(runlist.Recent(runs, time.Now().Add(-window)), lifecycles)
 	if *jsonOutput {
 		return printRunRowsJSON(runs)

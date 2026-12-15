@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,7 +39,7 @@ type CommandRun struct {
 // when ctx ends, and appends its output and outcome to notify-command.log.
 // Its error says why it failed; it never changes the run's result.
 func RunCommand(parent context.Context, settings notification.CommandSettings, run CommandRun, batch notification.Batch) error {
-	logFile, err := os.OpenFile(filepath.Join(run.RunDir, CommandLogName), os.O_CREATE|os.O_WRONLY|os.O_APPEND, state.FileMode())
+	logFile, err := openCommandLog(filepath.Join(run.RunDir, CommandLogName))
 	if err != nil {
 		return fmt.Errorf("not run: cannot open its log: %w", err)
 	}
@@ -46,32 +47,37 @@ func RunCommand(parent context.Context, settings notification.CommandSettings, r
 	fail := func(format string, args ...any) error {
 		message := fmt.Sprintf(format, args...)
 		fmt.Fprintf(logFile, "%s %s\n", time.Now().Format(time.RFC3339), message)
-		return fmt.Errorf("%s; see %s", message, logFile.Name())
+		return loggedError{fmt.Errorf("%s; see %s", message, logFile.Name())}
 	}
 	data, err := json.Marshal(notification.NewPayload(batch, settings.Fields, run.WebURL, run.BaseDir))
 	if err != nil {
 		return fail("not run: cannot encode its events: %v", err)
 	}
-	ctx, cancel := context.WithTimeout(parent, settings.Timeout)
+	timeout := min(settings.Timeout, notification.MaxCommandTimeout)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	command := exec.CommandContext(ctx, settings.Argv[0], settings.Argv[1:]...)
 	command.Dir = run.WorkDir
 	command.Env = append(slices.DeleteFunc(os.Environ(), func(value string) bool {
-		return strings.HasPrefix(value, "ROTARI_RUN_STATUS=") || strings.HasPrefix(value, "ROTARI_EXIT_CODE=")
+		name, _, _ := strings.Cut(value, "=")
+		return slices.Contains(withheldVariables, name)
 	}), commandEnvironment(batch)...)
 	command.Stdin = bytes.NewReader(data)
-	command.Stdout, command.Stderr = logFile, logFile
+	output := &boundedWriter{writer: logFile, remaining: maxCommandOutput}
+	command.Stdout, command.Stderr = output, output
 	// A shell's children hold the log open; end them with it.
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
 	command.WaitDelay = 5 * time.Second
-	fmt.Fprintf(logFile, "%s run %s for %s\n", time.Now().Format(time.RFC3339), quoteArgv(settings.Argv), batchDescription(batch))
+	// The arguments may hold secrets, and the log is as readable as the
+	// run directory: name the program only.
+	fmt.Fprintf(logFile, "%s run %s (%d arguments) for %s\n", time.Now().Format(time.RFC3339), strconv.Quote(filepath.Base(settings.Argv[0])), len(settings.Argv)-1, batchDescription(batch))
 	err = command.Run()
 	switch {
 	case parent.Err() != nil:
 		return fail("killed at coordinator shutdown deadline: %v", parent.Err())
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return fail("killed after its timeout of %s", settings.Timeout)
+		return fail("killed after its timeout of %s", timeout)
 	case err != nil:
 		return fail("failed: %v", err)
 	default:
@@ -87,7 +93,7 @@ func commandEnvironment(batch notification.Batch) []string {
 	environment := []string{"ROTARI_PROJECT=" + batch.Project, "ROTARI_RUN_ID=" + batch.RunID}
 	kind := notification.JobFinished
 	for _, event := range batch.Events {
-		if event.Kind == notification.RunFinished || event.Kind == notification.RunInterrupted {
+		if notification.IsRunKind(event.Kind) {
 			kind = event.Kind
 			environment = append(environment, "ROTARI_RUN_STATUS="+event.RunStatus)
 			if event.Kind == notification.RunFinished {
@@ -106,10 +112,53 @@ func batchDescription(batch notification.Batch) string {
 	return fmt.Sprintf("run %s (%s)", batch.RunID, strings.Join(kinds, ", "))
 }
 
-func quoteArgv(argv []string) string {
-	quoted := make([]string, len(argv))
-	for index, arg := range argv {
-		quoted[index] = strconv.Quote(arg)
+// withheldVariables are not passed to a notification command: the run's
+// outcome, which the command gets for its own batch, and the secrets of a
+// process that may start it, such as rotari web's token.
+var withheldVariables = []string{"ROTARI_RUN_STATUS", "ROTARI_EXIT_CODE", "ROTARI_WEB_AUTH_TOKEN", WebhookURLVariable}
+
+const (
+	// maxCommandLog is the size past which notify-command.log is moved to
+	// notify-command.log.1, replacing an older one, before the next write.
+	maxCommandLog = 1 << 20
+	// maxCommandOutput bounds what one run of a command adds to the log.
+	maxCommandOutput = 256 << 10
+)
+
+// openCommandLog opens a run's notify-command.log for appending, keeping it
+// and its one older generation bounded.
+func openCommandLog(path string) (*os.File, error) {
+	if info, err := os.Stat(path); err == nil && info.Size() > maxCommandLog {
+		if err := os.Rename(path, path+".1"); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
 	}
-	return "[" + strings.Join(quoted, " ") + "]"
+	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, state.FileMode())
+}
+
+// boundedWriter writes up to remaining bytes, then notes once that the rest
+// was dropped. A command's stdout and stderr share one, so exec calls it
+// from one goroutine at a time.
+type boundedWriter struct {
+	writer    io.Writer
+	remaining int
+	truncated bool
+}
+
+func (bounded *boundedWriter) Write(data []byte) (int, error) {
+	if len(data) <= bounded.remaining {
+		bounded.remaining -= len(data)
+		return bounded.writer.Write(data)
+	}
+	if bounded.remaining > 0 {
+		if _, err := bounded.writer.Write(data[:bounded.remaining]); err != nil {
+			return 0, err
+		}
+		bounded.remaining = 0
+	}
+	if !bounded.truncated {
+		bounded.truncated = true
+		fmt.Fprintf(bounded.writer, "\n[output truncated after %d KiB]\n", maxCommandOutput>>10)
+	}
+	return len(data), nil
 }

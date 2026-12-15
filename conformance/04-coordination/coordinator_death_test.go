@@ -295,23 +295,21 @@ func TestInterruptedListingsDoNotProbeExecutions(t *testing.T) {
 	}
 }
 
+// Every command a person or agent runs checks the master directory's
+// coordinator list (NOT-4), observational ones too; whichever finds the
+// killed coordinator first delivers its notice once, apart from itself, and
+// later checkers, rotari web included, do not deliver it again.
 func TestReaderReportsKilledCoordinatorOnce(t *testing.T) {
-	covers(t, "NOT-4", "NOT-8")
-	for _, first := range []string{"show", "runs", "info", "wait", "run", "jobs", "check", "projects", "lineage"} {
+	covers(t, "NOT-4", "NOT-8", "NOT-9")
+	for _, first := range []string{"show", "runs", "info", "wait", "run", "jobs", "check", "projects", "lineage", "status", "add"} {
 		t.Run(first, func(t *testing.T) {
 			e, runID, runDir := interruptedNoticeFixture(t)
 			stopNoticeCoordinator(t, runDir, syscall.SIGKILL)
-			if first == "show" {
-				e.MustRotari("status", "--json")
-				e.MustRotari("show", "-p", "p", "--queue")
-				e.Rotari("run", "-p", "p", "--dry-run")
-				if _, err := os.Stat(filepath.Join(e.Root, "notice-calls")); !os.IsNotExist(err) {
-					t.Fatalf("an observational command delivered a notification: %v", err)
-				}
-			}
+			// A later file does not change the command the run started with.
 			if err := os.WriteFile(filepath.Join(e.Base, "notifications.toml"), []byte("[command]\nargv = [\"false\"]\nrun_failure = false\nrun_success = false\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
+			expireCoordinatorCheck(t, e)
 			switch first {
 			case "show":
 				e.MustRotari("show", "-r", runID)
@@ -325,8 +323,8 @@ func TestReaderReportsKilledCoordinatorOnce(t *testing.T) {
 					t.Fatalf("wait did not report interruption: %s", reply)
 				}
 			case "run":
-				e.MustRotari("add", "-p", "p", "--", "true")
-				e.MustRotari("run", "-p", "p", "--quiet")
+				e.MustRotari("add", "-p", "q", "--", "true")
+				e.MustRotari("run", "-p", "q", "--quiet")
 			case "jobs":
 				e.MustRotari("jobs", "--basedir", e.Base, "p")
 			case "check":
@@ -335,12 +333,18 @@ func TestReaderReportsKilledCoordinatorOnce(t *testing.T) {
 				e.MustRotari("projects", "--basedir", e.Base)
 			case "lineage":
 				e.MustRotari("lineage", "-p", "p", runID)
+			case "status":
+				e.MustRotari("status", "--json")
+			case "add":
+				e.MustRotari("add", "-p", "q", "--", "true")
 			}
-			assertInterruptedCommand(t, e, runDir)
-			e.MustRotari("show", "-r", runID)
-			e.MustRotari("runs", "--basedir", e.Base, "p")
-			e.MustRotari("info", "-p", "p")
+			waitInterruptedCommand(t, e, runDir)
+			for _, args := range [][]string{{"show", "-r", runID}, {"runs", "--basedir", e.Base, "p"}, {"info", "-p", "p"}} {
+				expireCoordinatorCheck(t, e)
+				e.MustRotari(args...)
+			}
 			e.StartWeb()
+			time.Sleep(time.Second)
 			assertInterruptedCommand(t, e, runDir)
 		})
 	}
@@ -463,6 +467,33 @@ func assertInterruptedCommand(t *testing.T, e *support.Env, runDir string) {
 	if err != nil || strings.Count(string(records), `"event":"run.interrupted"`) != 1 {
 		t.Fatalf("expected exactly one interrupted event: %s (%v)", records, err)
 	}
+}
+
+// expireCoordinatorCheck removes this host's coordinator check stamp, so
+// the next command checks the coordinator list instead of skipping it for
+// runwatch.Interval.
+func expireCoordinatorCheck(t *testing.T, e *support.Env) {
+	t.Helper()
+	stamps, err := filepath.Glob(filepath.Join(e.Master, "coordinators", "check-*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stamp := range stamps {
+		if err := os.Remove(stamp); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+	}
+}
+
+// waitInterruptedCommand waits for the detached notification command that
+// a checker started, then checks that it ran once.
+func waitInterruptedCommand(t *testing.T, e *support.Env, runDir string) {
+	t.Helper()
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		data, err := os.ReadFile(filepath.Join(e.Root, "notice-environment"))
+		return err == nil && strings.HasSuffix(string(data), "\n"), fmt.Sprintf("the interrupted notification command did not run: %v", err)
+	})
+	assertInterruptedCommand(t, e, runDir)
 }
 
 func readNoticeJSON(t *testing.T, path string, value any) {

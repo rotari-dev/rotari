@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -39,6 +40,11 @@ func SendWebhook(ctx context.Context, settings notification.WebhookSettings, bas
 	request.Header.Set("Content-Type", "application/json")
 	response, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
 	if err != nil {
+		// The URL may hold a secret token; report the failure without it.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
 		return fmt.Errorf("webhook notification failed: %w", err)
 	}
 	defer response.Body.Close()

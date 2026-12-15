@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -65,6 +66,11 @@ func isolateUserSettings(masterDir, configDir string) error {
 		return err
 	}
 	runNotifications.After = func(time.Duration, func()) *time.Timer { return time.NewTimer(time.Hour) }
+	// The test binary is not rotari: deliver in this process instead of
+	// starting rotari __notify.
+	startNotify = func(paths state.ProjectPaths, event notification.Event) error {
+		return notifydelivery.DeliverCommand(context.Background(), paths, event)
+	}
 	return nil
 }
 

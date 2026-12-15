@@ -36,11 +36,12 @@ func noticeCoordinatorStop(runner projectrun.Runner, paths state.ProjectPaths, r
 			done <- err
 			return
 		}
-		log, err := notificationlog.Default()
+		masterDir, err := state.ResolveMasterDir("")
 		if err == nil {
-			_, err = runwatch.RecordInterrupted(ctx, log, paths, summary, time.Now(), func(paths state.ProjectPaths, event notification.Event) error {
-				return notifydelivery.DeliverInterrupted(ctx, paths, event, true)
-			})
+			_, err = runwatch.StopInterrupted(ctx, runwatch.OpenList(masterDir), notificationlog.Open(masterDir), paths, summary, time.Now(),
+				func(paths state.ProjectPaths, event notification.Event) error {
+					return notifydelivery.DeliverInterrupted(ctx, paths, event, true)
+				})
 		}
 		done <- err
 	}()
@@ -52,10 +53,16 @@ func noticeCoordinatorStop(runner projectrun.Runner, paths state.ProjectPaths, r
 	}
 }
 
+// notifyObservedInterruption delivers an interruption a reader found to the
+// run's saved command, apart from the reader, which does not wait for it.
+// Readers never send the Webhook.
 func notifyObservedInterruption(paths state.ProjectPaths, event notification.Event) error {
-	return notifydelivery.DeliverInterrupted(context.Background(), paths, event, false)
+	return startNotify(paths, event)
 }
 
+// reportInterruptedProject is a reader's pass over paths' project for runs
+// that a coordinator started before coordinators listed themselves; listed
+// runs are left to the coordinator list's checkers.
 func reportInterruptedProject(paths state.ProjectPaths) {
 	log, err := notificationlog.Default()
 	if err == nil {

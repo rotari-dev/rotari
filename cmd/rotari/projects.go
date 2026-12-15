@@ -46,14 +46,6 @@ func showProjectsForBaseDirs(baseDirs []string) int {
 			return 1
 		}
 		for _, overview := range overviews {
-			if len(overview.InterruptedRuns) > 0 {
-				paths, err := state.ResolveProjectPaths(baseDir, overview.Name)
-				if err != nil {
-					printError(err)
-					return 1
-				}
-				reportInterruptedProject(paths)
-			}
 			lastRun := firstNonEmpty(overview.LastRun.ID, "-")
 			projects = append(projects, projectInfo{baseDir: baseDir, name: overview.Name, queued: overview.Queued, runs: overview.Runs,
 				state: projectStateName(overview.State), lastRun: lastRun, lastResult: lastRunResult(overview),

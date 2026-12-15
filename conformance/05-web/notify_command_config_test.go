@@ -16,7 +16,7 @@ import (
 // them; a command set this way runs when a later run ends; and replacing
 // them with none removes the section.
 func TestWebSetsButNeverRevealsTheNotificationCommand(t *testing.T) {
-	covers(t, "NOT-8")
+	covers(t, "NOT-8", "NOT-11")
 	e := support.NewEnv(t)
 	if err := os.MkdirAll(e.Base, 0o700); err != nil {
 		t.Fatal(err)
@@ -60,7 +60,11 @@ func TestWebSetsButNeverRevealsTheNotificationCommand(t *testing.T) {
 	}
 
 	command["timeout"] = "1m"
-	save(map[string]any{"settings": settings, "command": command, "change_command_argv": true, "command_argv": []string{"sh", "-c", "echo call >> '" + record + "'"}})
+	// The Webhook URL is a secret too; nothing listens on it, so the run's
+	// coordinator warns about it where its owner looks.
+	const hookURL = "http://127.0.0.1:9/hook-token"
+	save(map[string]any{"settings": settings, "command": command, "change_command_argv": true, "command_argv": []string{"sh", "-c", "echo call >> '" + record + "'"},
+		"change_webhook_url": true, "webhook_url": hookURL})
 	if payload := get(); payload["command_set"] != true || payload["command"].(map[string]any)["timeout"] != "1m0s" {
 		t.Fatalf("GET after setting the command = %v", payload)
 	}
@@ -70,6 +74,48 @@ func TestWebSetsButNeverRevealsTheNotificationCommand(t *testing.T) {
 	}
 	if calls, err := os.ReadFile(record); err != nil || strings.Count(string(calls), "call") != 1 {
 		t.Fatalf("the command set through the Web API ran %q, %v; want one call", calls, err)
+	}
+
+	// Neither the run's config snapshot, through the Web API or a static
+	// export, nor its notify-command.log reveals the command's arguments or
+	// the Webhook URL; the whole file is kept for its owner alone.
+	runID := e.LastRunID("p1")
+	runDir := filepath.Join(e.Base, "projects", "p1", "runs", runID)
+	secrets := []string{record, "hook-token", "hunter2"}
+	reveals := func(text string) string {
+		for _, secret := range secrets {
+			if strings.Contains(text, secret) {
+				return secret
+			}
+		}
+		return ""
+	}
+	configs := e.HTTPGet(base + "/api/config?project_name=p1&run_id=" + runID)
+	// JSON escapes "<" and ">", so look for the marker's word.
+	if configs.Status != 200 || reveals(configs.Body) != "" || !strings.Contains(configs.Body, "redacted") {
+		t.Fatalf("run config snapshot = %d %s", configs.Status, configs.Body)
+	}
+	log, err := os.ReadFile(filepath.Join(runDir, "notify-command.log"))
+	if err != nil || reveals(string(log)) != "" || !strings.Contains(string(log), `run "sh" (2 arguments)`) ||
+		!strings.Contains(string(log), "WARNING: webhook notification failed") {
+		t.Fatalf("notify-command.log = %q, %v", log, err)
+	}
+	if info, err := os.Stat(filepath.Join(runDir, "notifications.private.toml")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("private notification settings = %v, %v", info, err)
+	}
+	static := filepath.Join(e.Root, "static")
+	e.MustRotari("web", "--static-dir", static)
+	if err := filepath.WalkDir(static, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err == nil && reveals(string(data)) != "" {
+			t.Errorf("static export %s reveals %q", path, reveals(string(data)))
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 
 	save(map[string]any{"settings": settings, "change_command_argv": true, "command_argv": []string{}})

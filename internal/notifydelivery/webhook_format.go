@@ -181,7 +181,7 @@ func markdownEvent(event notification.PayloadEvent) string {
 
 func eventExplanation(event notification.PayloadEvent) string {
 	if event.Interruption == nil {
-		return ""
+		return event.Message
 	}
 	return event.Interruption.Message + "\n" + event.Interruption.Recovery
 }
@@ -212,6 +212,9 @@ func payloadColor[T ~string | ~int](payload notification.Payload, success, failu
 	for _, event := range payload.Events {
 		if event.Event == notification.RunInterrupted || event.Event == notification.RunUnresponsive {
 			return failure
+		}
+		if event.Event == notification.RunResponsive {
+			continue
 		}
 		for _, name := range []string{"run_status", "job_status"} {
 			if status, ok := fieldValue(event.Fields, name); ok && notification.FormatValue(status) != "success" {

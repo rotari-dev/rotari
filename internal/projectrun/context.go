@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -35,6 +36,7 @@ func (runner Runner) WriteContext(paths state.ProjectPaths, start Start) error {
 			ProcessStart: state.ProcessStart(os.Getpid()), RecordedAt: runner.timestampNano(),
 			Binary:    runner.Binary,
 			Scheduler: model.DetectSchedulerJob(os.Getenv),
+			Listed:    runner.ListsCoordinator && runner.RegisterRun != nil,
 		},
 	}
 	configPath, snapshot := start.ConfigPath, start.FileConfig
@@ -199,6 +201,17 @@ func snapshotRunConfigs(runDir string, configPaths []string) ([]string, []string
 		if err != nil {
 			return nil, nil, err
 		}
+		if fileName == notification.FileName {
+			// Delivery reads the whole file from a copy only its owner can
+			// read; the snapshot others can read leaves out the command's
+			// argv and the Webhook URL, which may hold secrets.
+			if err := writePrivateFile(filepath.Join(runDir, notification.PrivateSnapshotName), data); err != nil {
+				return nil, nil, fmt.Errorf("save the run's notification settings: %w", err)
+			}
+			if data, err = notification.Redact(data); err != nil {
+				return nil, nil, fmt.Errorf("redact %s: %w", configPath, err)
+			}
+		}
 		if err := os.WriteFile(snapshotPath, data, state.FileMode()); err != nil {
 			return nil, nil, err
 		}
@@ -206,6 +219,24 @@ func snapshotRunConfigs(runDir string, configPaths []string) ([]string, []string
 		snapshotPaths = append(snapshotPaths, snapshotPath)
 	}
 	return files, snapshotPaths, nil
+}
+
+// writePrivateFile writes data to path, readable only by its owner,
+// whatever the state directory's mode.
+func writePrivateFile(path string, data []byte) error {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := file.Chmod(0o600); err != nil {
+		file.Close()
+		return err
+	}
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
 }
 
 // startLoadSampling appends a load sample every LoadSampleInterval until the

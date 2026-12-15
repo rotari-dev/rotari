@@ -133,6 +133,9 @@ func cmdMCP(args []string) int {
 			return runMCPCLI(ctx, masterDir, invocation)
 		},
 	}
+	// The server checks every listed coordinator, not only the runs it
+	// starts, so an agent hears of a run that stopped.
+	go watchCoordinatorList(masterDir)
 	var server *mcpsdk.Server
 	if toolProfile == "cli" {
 		server = rotarimcp.NewCLIServer(masterDir, options)

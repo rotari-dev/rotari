@@ -38,11 +38,20 @@ func LoadRunSettings(paths state.ProjectPaths, runID string) (notification.Setti
 			if fileName != notification.FileName {
 				continue
 			}
-			data, err := os.ReadFile(filepath.Join(runDir, "configs", fileName))
+			// The whole file is kept apart from the redacted snapshot; runs
+			// started before that have only the snapshot, whole.
+			data, err := os.ReadFile(filepath.Join(runDir, notification.PrivateSnapshotName))
+			if errors.Is(err, os.ErrNotExist) {
+				data, err = os.ReadFile(filepath.Join(runDir, "configs", fileName))
+			}
 			if err != nil {
 				return notification.Settings{}, err
 			}
-			return notification.Parse(data)
+			settings, err := notification.Parse(data)
+			if err == nil && notification.IsRedacted(settings) {
+				err = fmt.Errorf("the run's notification settings are redacted and its %s is missing", notification.PrivateSnapshotName)
+			}
+			return settings, err
 		}
 		return notification.Defaults(), nil
 	}
