@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -112,6 +113,81 @@ func TestRunToolsPreviewAndStartTheRetry(t *testing.T) {
 	}
 	if queue, _ := state.LoadQueue(paths.QueueFile); len(queue.Commands) != 0 {
 		t.Fatal("the start copied the last run into the next queue")
+	}
+}
+
+// TestRunToolsStartFromTheGivenCWD checks that a run starts from the cwd
+// given, whose workspace config the starter loads, and that the result says
+// whether the cwd came from the request or the server.
+func TestRunToolsStartFromTheGivenCWD(t *testing.T) {
+	f := newToolFixture(t)
+	var started []server.Request
+	tools := testWriteTools(f, &started)
+	workspace := t.TempDir()
+	input := RunInput{BaseDirRef: basedirregistry.Ref(f.firstBaseDir), Project: "exp", Retry: true, CWD: workspace}
+	preview, err := tools.previewRun(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: preview.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.CWDSource != "request" || output.CWDSource != "request" || len(started) != 1 || started[0].CWD != workspace {
+		t.Fatalf("preview source %q, start %+v, requests %+v; want the run started from %s", preview.CWDSource, output, started, workspace)
+	}
+	input.CWD = ""
+	if preview, err = tools.previewRun(input); err != nil || preview.CWDSource != "server" {
+		t.Fatalf("preview without cwd: source %q, %v; want server", preview.CWDSource, err)
+	}
+	for _, cwd := range []string{"relative/dir", filepath.Join(workspace, "missing")} {
+		input.CWD = cwd
+		if _, err := tools.previewRun(input); err == nil || !strings.Contains(err.Error(), "cwd") {
+			t.Errorf("preview with cwd %q: %v, want a cwd error", cwd, err)
+		}
+		if _, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: preview.Revision}); err == nil || !strings.Contains(err.Error(), "cwd") {
+			t.Errorf("start with cwd %q: %v, want a cwd error", cwd, err)
+		}
+	}
+	if len(started) != 1 {
+		t.Fatalf("refused starts sent %d requests", len(started)-1)
+	}
+}
+
+// TestRunToolsPassWatchDirs checks that watch_dirs reach the plan and the
+// start as --watch-dir does, so a root-level output pattern can run, and
+// that the shared validation refuses a bad directory.
+func TestRunToolsPassWatchDirs(t *testing.T) {
+	f := newToolFixture(t)
+	var started []server.Request
+	tools := testWriteTools(f, &started)
+	ref := basedirregistry.Ref(f.firstBaseDir)
+	manifest := "version: 1\njobs:\n  - name: summarize\n    command: [\"true\"]\n    require_written: [\"summary.csv\"]\n"
+	preview, err := tools.importManifest(ImportInput{BaseDirRef: ref, Project: "outputs", Manifest: manifest}, project.Guard{DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tools.importManifest(ImportInput{BaseDirRef: ref, Project: "outputs", Manifest: manifest}, project.Guard{IfRevision: preview.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	input := RunInput{BaseDirRef: ref, Project: "outputs", CWD: t.TempDir()}
+	if _, err := tools.previewRun(input); err == nil || !strings.Contains(err.Error(), "has no directory prefix") {
+		t.Fatalf("preview without watch_dirs: %v, want the root-level pattern refused", err)
+	}
+	input.WatchDirs = []string{"bad\ndir"}
+	if _, err := tools.previewRun(input); err == nil || !strings.Contains(err.Error(), "must not contain a newline") {
+		t.Fatalf("preview with a bad watched directory: %v", err)
+	}
+	input.WatchDirs = []string{"."}
+	runPreview, err := tools.previewRun(input)
+	if err != nil {
+		t.Fatalf("preview with watch_dirs: %v", err)
+	}
+	if _, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: runPreview.Revision}); err != nil {
+		t.Fatalf("start with watch_dirs: %v", err)
+	}
+	if len(started) != 1 || strings.Join(started[0].WatchDirs, ",") != "." {
+		t.Fatalf("started %+v; want one run watching .", started)
 	}
 }
 

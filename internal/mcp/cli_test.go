@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,7 +21,7 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 		t.Fatal(err)
 	}
 	var invocations []CLIInvocation
-	server := NewCLIServer(t.TempDir(), Options{RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
+	server := NewCLIServer(t.TempDir(), Options{CLICommand: testCLICommand, RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
 		invocations = append(invocations, invocation)
 		if invocation.Args[0] == "add" {
 			return CLIResult{
@@ -107,7 +108,7 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 	if len(invocations) != 1 || invocations[0].CWD != cwd || !invocations[0].Mutating {
 		t.Fatalf("add invocation = %+v", invocations)
 	}
-	for _, want := range []string{"--env", "TOKEN=abc", "--executor-option", "--partition=short", "--expect-written", "summary.txt", "--depends-on", "prepare", "--stage", "fit", "--", "echo", "hello"} {
+	for _, want := range []string{"--env=TOKEN=abc", "--executor-option=--partition=short", "--expect-written=summary.txt", "--depends-on=prepare", "--stage=fit", "--", "echo", "hello"} {
 		if !containsSequence(invocations[0].Args, want) {
 			t.Errorf("add args %q do not contain %q", invocations[0].Args, want)
 		}
@@ -136,7 +137,7 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 	if len(invocations) != 2 || invocations[1].Args[0] != "run" || !invocations[1].Mutating {
 		t.Fatalf("run invocation = %+v", invocations)
 	}
-	for _, want := range []string{"--async", "--json", "--run-name", "nightly", "--note", "from MCP", "--slurm-concurrency", "3"} {
+	for _, want := range []string{"--async", "--json", "--run-name=nightly", "--note=from MCP", "--slurm-concurrency=3"} {
 		if !containsSequence(invocations[1].Args, want) {
 			t.Errorf("run args %q do not contain %q", invocations[1].Args, want)
 		}
@@ -152,8 +153,8 @@ func TestCLIStatusFiltersExactRunAndCapsText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewCLIServer(t.TempDir(), Options{RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
-		if invocation.Args[0] != "status" || !hasFlag(invocation.Args, "--json") {
+	server := NewCLIServer(t.TempDir(), Options{CLICommand: testCLICommand, RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
+		if invocation.Args[0] != "status" || !slices.Contains(invocation.Args, "--json") {
 			t.Fatalf("status invocation = %+v", invocation)
 		}
 		return CLIResult{Stdout: `{"runs":[{"project":"demo","run_id":"run-1","state":"running"},{"project":"demo","run_id":"run-10","state":"finished"}]}`}, nil
@@ -200,7 +201,7 @@ func TestCLIToolErrorTextStatesTheError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewCLIServer(t.TempDir(), Options{RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
+	server := NewCLIServer(t.TempDir(), Options{CLICommand: testCLICommand, RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
 		return CLIResult{Stdout: `{"schema_version":1,"runs":[]}`}, nil
 	}})
 	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
@@ -244,7 +245,7 @@ func TestCLIRunTruncationPreservesAcceptedRunID(t *testing.T) {
 		return CLIResult{
 			Stdout: stdout, StdoutBytes: int64(len(stdout)), StdoutTruncated: true,
 		}, nil
-	}, cliCommonInput{CWD: t.TempDir(), Format: "text"}, "run", []string{"--async", "--json"}, true)
+	}, cliCommonInput{CWD: t.TempDir(), Format: "text"}, testRunCall(t))
 	if output["run_id"] != "run-1" || output["outcome"] != "accepted" || output["truncated"] != true {
 		t.Fatalf("truncated run output = %#v; want accepted run-1 and truncated detail", output)
 	}
@@ -253,10 +254,115 @@ func TestCLIRunTruncationPreservesAcceptedRunID(t *testing.T) {
 	}
 }
 
+// TestCLIOutputBoundingKeepsALogsEnd checks the bounding of text: a log
+// keeps its last lines, other text its first, each with a line saying what
+// was left out; truncated JSON says so; and run says "truncated" only when
+// something was cut.
+func TestCLIOutputBoundingKeepsALogsEnd(t *testing.T) {
+	var logLines []string
+	for index := 1; index <= 100; index++ {
+		logLines = append(logLines, fmt.Sprintf("line%d", index))
+	}
+	logText := "=== Job: j1 ===\n" + strings.Join(logLines, "\n") + "\nREAL_ERROR\n"
+	invoke := func(result CLIResult) func(context.Context, CLIInvocation) (CLIResult, error) {
+		return func(context.Context, CLIInvocation) (CLIResult, error) { return result, nil }
+	}
+	show := func(log bool) cliCall {
+		return cliCall{command: "show", args: newCLIArguments(testCLICommand, "show"), log: log}
+	}
+	input := cliCommonInput{CWD: t.TempDir(), Format: "text", MaxLines: 10}
+
+	output := invokeCLITool(context.Background(), invoke(CLIResult{Stdout: logText}), input, show(true))
+	text, _ := output["text"].(string)
+	lines := strings.Split(text, "\n")
+	if len(lines) != 10 || lines[9] != "REAL_ERROR" || lines[8] != "line100" || !strings.HasPrefix(lines[0], "93 earlier lines omitted (102 total)") || output["truncated"] != true {
+		t.Fatalf("log text = %q, truncated %v; want the last 9 lines after the omission line", text, output["truncated"])
+	}
+	output = invokeCLITool(context.Background(), invoke(CLIResult{Stdout: logText}), input, show(false))
+	text, _ = output["text"].(string)
+	lines = strings.Split(text, "\n")
+	if len(lines) != 10 || lines[0] != "=== Job: j1 ===" || !strings.HasPrefix(lines[9], "93 lines omitted (102 total)") {
+		t.Fatalf("text = %q; want the first 9 lines, then the omission line", text)
+	}
+
+	// Output cut at the capture limit shows the captured end of a log.
+	head := strings.Repeat("early\n", maxCLIOutputBytes/6+10)
+	cut := CLIResult{
+		Stdout: head[:maxCLIOutputBytes], StdoutTail: "rly\nlate1\nREAL_ERROR\n", StdoutTruncated: true,
+		StdoutBytes: int64(len(head)) + 17, StdoutLines: strings.Count(head, "\n") + 2,
+	}
+	output = invokeCLITool(context.Background(), invoke(cut), input, show(true))
+	text, _ = output["text"].(string)
+	if !strings.HasSuffix(text, "late1\nREAL_ERROR") || strings.Contains(text, "rly\n") || output["truncated"] != true {
+		t.Fatalf("cut log text = %q; want its captured end", text)
+	}
+
+	// Truncated JSON is reported as truncated, not as missing.
+	jsonInput := input
+	jsonInput.Format = "json"
+	usage := newCLIArguments(testCLICommand, "usage")
+	usage.Flag("json", true)
+	big := `{"groups":[` + strings.Repeat(`"x",`, maxCLIOutputBytes/4) + `"x"]}`
+	output = invokeCLITool(context.Background(), invoke(CLIResult{Stdout: big[:maxCLIOutputBytes], StdoutBytes: int64(len(big)), StdoutTruncated: true}), jsonInput, cliCall{command: "usage", args: usage})
+	if message, _ := output["error"].(string); output["truncated"] != true || !strings.Contains(message, "exceeded the 65536-byte response limit and was truncated") || strings.Contains(message, "did not return JSON") {
+		t.Fatalf("truncated JSON output = %#v", output)
+	}
+
+	// A run whose JSON fits says only that it was accepted.
+	output = invokeCLITool(context.Background(), invoke(CLIResult{Stdout: `{"run_id":"run-1","state":"running"}`}), input, testRunCall(t))
+	if text, _ := output["text"].(string); text != "Run accepted: run-1 (running)" || output["truncated"] != false {
+		t.Fatalf("run text = %q, truncated %v; want no truncation note", text, output["truncated"])
+	}
+	// One whose JSON was cut keeps its run ID, also as JSON.
+	runJSON := `{"run_id":"run-1","attempts":[` + strings.Repeat("x", maxCLIOutputBytes)
+	output = invokeCLITool(context.Background(), invoke(CLIResult{Stdout: runJSON[:maxCLIOutputBytes], StdoutBytes: int64(len(runJSON)), StdoutTruncated: true}), jsonInput, testRunCall(t))
+	if result, _ := output["result"].(map[string]any); output["exit_code"] != 0 || result["run_id"] != "run-1" || output["truncated"] != true {
+		t.Fatalf("cut run JSON output = %#v; want the accepted run ID and truncated", output)
+	}
+}
+
+// TestCLIArgumentsRefuseOptionsTheCommandLacks checks that the argument
+// builder passes values as --name=value and after "--", and refuses an
+// option the command does not define or uses in another shape.
+func TestCLIArgumentsRefuseOptionsTheCommandLacks(t *testing.T) {
+	args := newCLIArguments(testCLICommand, "cancel")
+	args.Value("stage", "-s")
+	args.Flag("yes", true)
+	args.Positional("--help", "-j")
+	built, err := args.Build()
+	if err != nil || strings.Join(built, " ") != "--stage=-s --yes -- --help -j" {
+		t.Fatalf("Build() = %q, %v", built, err)
+	}
+	for _, test := range []struct {
+		name  string
+		build func(*cliArguments)
+		want  string
+	}{
+		{"unknown option", func(args *cliArguments) { args.Value("follow", "x") }, "rotari status has no option --follow"},
+		{"value for a flag", func(args *cliArguments) { args.Value("json", "x") }, "option --json takes no value"},
+		{"flag for a value", func(args *cliArguments) { args.Flag("basedir", true) }, "option --basedir needs a value"},
+		{"positional", func(args *cliArguments) { args.Positional("x") }, "rotari status takes no positional arguments"},
+	} {
+		args := newCLIArguments(testCLICommand, "status")
+		test.build(args)
+		if _, err := args.Build(); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s: %v, want %q", test.name, err, test.want)
+		}
+	}
+	repeated := newCLIArguments(testCLICommand, "add")
+	repeated.Values("stage", []string{"a", "b"})
+	if _, err := repeated.Build(); err == nil || !strings.Contains(err.Error(), "--stage cannot be repeated") {
+		t.Errorf("repeated single-value option: %v", err)
+	}
+	if _, err := newCLIArguments(nil, "status").Build(); err == nil {
+		t.Error("arguments built without the CLI's definitions")
+	}
+}
+
 func TestCLIMutatingTimeoutHasUnknownOutcome(t *testing.T) {
 	output := invokeCLITool(context.Background(), func(_ context.Context, _ CLIInvocation) (CLIResult, error) {
 		return CLIResult{}, context.DeadlineExceeded
-	}, cliCommonInput{CWD: t.TempDir()}, "run", []string{"--async", "--json"}, true)
+	}, cliCommonInput{CWD: t.TempDir()}, testRunCall(t))
 	if output["exit_code"] != 4 || output["outcome"] != "unknown" || output["is_error"] != true {
 		t.Fatalf("timed-out write output = %#v; want an explicit unknown outcome", output)
 	}
@@ -268,7 +374,7 @@ func TestEveryCLIToolSupportsJSONOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := NewCLIServer(t.TempDir(), Options{RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
+	server := NewCLIServer(t.TempDir(), Options{CLICommand: testCLICommand, RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
 		if invocation.Args[0] == "cancel" {
 			return CLIResult{Stdout: "Cancellation requested\n"}, nil
 		}
@@ -342,4 +448,56 @@ func containsSequence(values []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// testCLICommand defines, for these tests, the options the CLI-shaped tools
+// pass. cmd/rotari checks the tools against the CLI's own definitions.
+func testCLICommand(name string) (CLICommand, bool) {
+	value, repeated, flag := CLIOption{TakesValue: true}, CLIOption{TakesValue: true, Repeated: true}, CLIOption{}
+	common := map[string]CLIOption{"basedir": value, "project-name": value, "json": flag}
+	run := map[string]CLIOption{
+		"run-name": value, "note": value, "actor": value, "slurm-concurrency": value, "batch-concurrency": value,
+		"local-concurrency": value, "executor": value, "executor-option": repeated, "slurm-options": repeated,
+		"watch-dir": repeated, "stage": value, "job-id": repeated, "job-name": value, "dry-run": flag, "async": flag,
+		"if-revision": value, "run-id": value, "failed": flag, "unfinished": flag,
+	}
+	commands := map[string]CLICommand{
+		"add": {Positional: true, Options: map[string]CLIOption{
+			"executor": value, "executor-option": repeated, "env": repeated, "job-name": value, "tag": repeated,
+			"require-written": repeated, "expect-written": repeated, "depends-on": repeated, "depends-on-finished": repeated,
+			"stage": value, "working-directory": value, "timeout": value, "retry": value, "array": value, "dry-run": flag, "if-revision": value,
+		}},
+		"run":    {Options: run},
+		"retry":  {Options: run},
+		"status": {},
+		"show": {Positional: true, Options: map[string]CLIOption{
+			"run-id": value, "job-id": value, "failed": flag, "unfinished": flag, "success": flag, "logs": flag,
+			"failed-logs": flag, "report": flag, "stage": value, "tail": value, "no-pager": flag,
+		}},
+		"cancel": {Positional: true, Options: map[string]CLIOption{"yes": flag, "job-name": repeated, "stage": value}},
+		"unlock": {Positional: true, Options: map[string]CLIOption{"run-id": value, "assume-stopped": flag, "dry-run": flag}},
+		"usage": {Positional: true, Options: map[string]CLIOption{
+			"run-id": value, "since": value, "by": repeated, "estimate": flag, "attempts": flag, "success": flag,
+		}},
+	}
+	command, ok := commands[name]
+	if !ok {
+		return CLICommand{}, false
+	}
+	options := map[string]CLIOption{}
+	for _, set := range []map[string]CLIOption{common, command.Options} {
+		for key, option := range set {
+			options[key] = option
+		}
+	}
+	command.Options = options
+	return command, true
+}
+
+func testRunCall(t *testing.T) cliCall {
+	t.Helper()
+	args := newCLIArguments(testCLICommand, "run")
+	args.Flag("async", true)
+	args.Flag("json", true)
+	return cliCall{command: "run", args: args, mutating: true}
 }

@@ -18,7 +18,7 @@ func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
 	var started []server.Request
 	tools := testWriteTools(f, &started)
 	settings := smoke.Settings{Env: []string{"STEPS=2"}}
-	tools.options.SmokeSettings = func(state.ProjectPaths) (smoke.Settings, error) { return settings, nil }
+	tools.options.SmokeSettings = func(state.ProjectPaths, string) (smoke.Settings, error) { return settings, nil }
 	tools.options.StartRun = func(_ state.ProjectPaths, request server.Request) (server.Response, error) {
 		started = append(started, request)
 		return server.Response{OK: true, RunID: "20260101-000001-eeeeeeee"}, nil
@@ -46,13 +46,13 @@ func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
 	for _, refused := range []struct {
 		name     string
 		input    RunInput
-		settings func(state.ProjectPaths) (smoke.Settings, error)
+		settings func(state.ProjectPaths, string) (smoke.Settings, error)
 		want     string
 	}{
 		{"then_run alone", RunInput{BaseDirRef: input.BaseDirRef, Project: "exp", Retry: true, ThenRun: true}, tools.options.SmokeSettings, "then_run needs smoke"},
-		{"expect_written", input, func(state.ProjectPaths) (smoke.Settings, error) {
+		{"expect_written", input, func(state.ProjectPaths, string) (smoke.Settings, error) {
 			return smoke.Settings{ExpectWritten: []string{"results/*.json"}}, nil
-		}, "rotari run --smoke --watch-dir"},
+		}, "pass watch_dirs"},
 		{"no settings source", input, nil, "cannot start smoke runs"},
 	} {
 		refusing := tools
@@ -66,6 +66,19 @@ func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
 	}
 	if len(started) != 1 {
 		t.Fatalf("refused starts sent %d requests", len(started)-1)
+	}
+	// With watch_dirs, [smoke] expect_written can be checked.
+	watching := tools
+	watching.options.SmokeSettings = func(state.ProjectPaths, string) (smoke.Settings, error) {
+		return smoke.Settings{ExpectWritten: []string{"results/*.json"}}, nil
+	}
+	watched := input
+	watched.WatchDirs = []string{"results"}
+	if _, err := watching.startRun(StartRunInput{RunInput: watched, IfRevision: preview.Revision}); err != nil {
+		t.Fatalf("smoke start with watch_dirs: %v", err)
+	}
+	if request := started[len(started)-1]; strings.Join(request.WatchDirs, ",") != "results" || strings.Join(request.Smoke.Settings.ExpectWritten, ",") != "results/*.json" {
+		t.Fatalf("smoke request with watch_dirs = %+v", request)
 	}
 }
 

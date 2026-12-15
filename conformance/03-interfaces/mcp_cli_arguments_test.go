@@ -1,0 +1,353 @@
+package interfaces
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+// mcpCLICall makes one CLI-profile tool call through `rotari mcp --call`
+// from dir, adding the env's basedir, and returns the exit code, stdout,
+// and stderr.
+func mcpCLICall(t *testing.T, e *support.Env, dir, tool string, arguments map[string]any, extra ...string) (int, string, string) {
+	t.Helper()
+	if _, ok := arguments["basedir"]; !ok {
+		arguments["basedir"] = e.Base
+	}
+	data, err := json.Marshal(arguments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := e.Command(append([]string{"mcp", "--call", tool, "--arguments", string(data)}, extra...)...)
+	command.Dir = dir
+	command.Env = support.CommandEnv(command.Env, dir)
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
+	err = command.Run()
+	code := 0
+	if exitErr, ok := err.(*exec.ExitError); ok {
+		code = exitErr.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return code, stdout.String(), stderr.String()
+}
+
+// cliOptionError reports whether output holds an error of the CLI's option
+// parsing, which a CLI-shaped tool must never cause.
+func cliOptionError(output string) bool {
+	for _, marker := range []string{"unknown option", "needs a value", "invalid boolean value", "cannot be specified more than once", "flag provided but not defined", "usage: rotari", "Options:\n"} {
+		if strings.Contains(output, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func mcpWorkdir(t *testing.T, e *support.Env) string {
+	t.Helper()
+	workdir := filepath.Join(e.Root, "work")
+	if err := os.MkdirAll(workdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return workdir
+}
+
+// waitForMCPRun waits until status reports runID as no longer running.
+func waitForMCPRun(t *testing.T, e *support.Env, dir, project, runID string) {
+	t.Helper()
+	support.WaitUntil(t, 30*time.Second, func() (bool, string) {
+		code, stdout, stderr := mcpCLICall(t, e, dir, "status", map[string]any{"project": project, "run_id": runID})
+		return code == 0 && strings.Contains(stdout, runID) && !strings.Contains(stdout, "running"),
+			fmt.Sprintf("status exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	})
+}
+
+// TestMCPCLIPositionalValuesAreNeverOptions checks that a value an MCP
+// client gives, even one starting with "-", reaches the command as that
+// value: positional values follow "--" and option values are --name=VALUE.
+func TestMCPCLIPositionalValuesAreNeverOptions(t *testing.T) {
+	covers(t, "MCP-15")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	workdir := mcpWorkdir(t, e)
+	e.MustRotari("add", "-p", "demo", "--", "true")
+	e.MustRotari("add", "-p", "other", "--", "true")
+
+	// A selector that looks like an option is a selector, not another
+	// project.
+	code, stdout, stderr := mcpCLICall(t, e, workdir, "show", map[string]any{"project": "demo", "selector": "--project-name=other"})
+	if code == 0 || strings.Contains(stdout+stderr, "Project: other") || cliOptionError(stdout+stderr) {
+		t.Fatalf("show selector --project-name=other: exit %d stdout=%q stderr=%q; want an unknown selector, not project other", code, stdout, stderr)
+	}
+	// A run ID that looks like --help cancels nothing and fails.
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "cancel", map[string]any{"project": "demo", "run_id": "--help", "format": "json"}, "--json")
+	var cancelled struct {
+		Result struct {
+			Accepted bool `json:"accepted"`
+		} `json:"result"`
+	}
+	_ = json.Unmarshal([]byte(stdout), &cancelled)
+	if code == 0 || cancelled.Result.Accepted || cliOptionError(stdout+stderr) {
+		t.Fatalf("cancel run_id --help: exit %d stdout=%q stderr=%q; want a refused cancel, not help", code, stdout, stderr)
+	}
+	// Option values starting with "-" are values: the job's name and
+	// environment keep them, and a command word "--help" reaches the job.
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "add", map[string]any{
+		"project": "dash", "job_name": "-name", "env": []string{"V=-v"},
+		"command": []string{"sh", "-c", `echo "value=$V arg=$0"`, "--help"},
+	})
+	if code != 0 {
+		t.Fatalf("add with dash values: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "run", map[string]any{"project": "dash", "run_name": "-run"}, "--json")
+	var started struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &started); code != 0 || err != nil || started.RunID == "" {
+		t.Fatalf("run --run-name=-run: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	waitForMCPRun(t, e, workdir, "dash", started.RunID)
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "show", map[string]any{"project": "dash", "selector": started.RunID, "logs": true})
+	if code != 0 || !strings.Contains(stdout, "value=-v arg=--help") || !strings.Contains(stdout, "-name") {
+		t.Fatalf("show logs: exit %d stdout=%q stderr=%q; want the job's dash values", code, stdout, stderr)
+	}
+}
+
+// TestMCPCLIToolsAcceptEveryInput calls each CLI-shaped tool through the
+// real binary with each of its inputs set, and checks that the command
+// parsed every option: none is unknown, malformed, or repeated.
+func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
+	covers(t, "MCP-11", "MCP-15")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	workdir := mcpWorkdir(t, e)
+	prepare := support.AddedJobID(t, e.MustRotari("add", "-p", "every", "--job-name", "prepare", "--", "true"))
+	e.MustRotari("add", "-p", "every", "--job-name", "other", "--", "true")
+	revision := func() string {
+		var checked struct {
+			Revision string `json:"revision"`
+		}
+		if err := json.Unmarshal([]byte(e.MustRotari("check", "--json", "every").Stdout), &checked); err != nil || checked.Revision == "" {
+			t.Fatalf("check revision: %v", err)
+		}
+		return checked.Revision
+	}
+
+	type call struct {
+		tool      string
+		arguments map[string]any
+		// succeeds is set where the call must exit 0; elsewhere it may
+		// fail on its values, but never on its options.
+		succeeds bool
+	}
+	runInputs := func() map[string]any {
+		return map[string]any{
+			"project": "every", "run_name": "-every", "note": "-why", "actor": "agent", "slurm_concurrency": 2,
+			"batch_concurrency": 3, "local_concurrency": 4, "executor": "local", "stage": "fit", "dry_run": true,
+			"watch_dirs": []string{".", "-out"},
+		}
+	}
+	calls := []call{
+		{"add", map[string]any{
+			"project": "every", "command": []string{"sh", "-c", "echo work"}, "env": []string{"A=-1", "B=2"},
+			"executor": "local", "job_name": "work", "tags": []string{"k=-v", "l=w"},
+			"require_written": []string{"out/-a.txt", "out/b.txt"}, "expect_written": []string{"out/-c.txt", "out/d.txt"},
+			"depends_on": []string{"prepare"}, "depends_on_finished": []string{"other"}, "stage": "fit",
+			"working_directory": workdir, "timeout": "1m", "retry": 1, "array": "1-2", "max_lines": 5,
+		}, true},
+		{"add", map[string]any{
+			"project": "every", "command": []string{"true"}, "executor": "slurm", "executor_options": []string{"--partition=short", "-t 5"},
+			"dry_run": true, "format": "json",
+		}, true},
+		// Here the project's first run starts (see below), whose results
+		// the selections that follow need.
+		{"run", runInputs(), true},
+		{"run", map[string]any{"project": "every", "job_name": "work", "dry_run": true}, false},
+		{"run", map[string]any{"project": "every", "executor": "slurm", "executor_options": []string{"--partition=short", "-t 5"}, "slurm_options": []string{"--account=a", "--qos=b"}, "job_ids": []string{prepare, prepare + "x"}, "dry_run": true}, false},
+		{"retry", func() map[string]any {
+			inputs := runInputs()
+			inputs["failed"], inputs["unfinished"], inputs["run_id"] = true, true, "latest"
+			return inputs
+		}(), false},
+		{"status", map[string]any{"project": "every", "format": "json"}, true},
+		{"show", map[string]any{"project": "every", "failed": true, "unfinished": true, "success": true, "stage": "fit", "logs": true, "failed_logs": true, "tail": 5, "report": true}, false},
+		{"show", map[string]any{"project": "every", "run_id": "latest", "job_id": prepare, "format": "json"}, false},
+		{"cancel", map[string]any{"project": "every", "run_id": "nosuch", "job_ids": []string{"-a", "b"}}, false},
+		{"cancel", map[string]any{"project": "every", "run_id": "nosuch", "job_names": []string{"-a", "b"}, "stage": "fit"}, false},
+		{"unlock", map[string]any{"project": "every", "run_id": "nosuch", "assume_stopped": true, "dry_run": true, "format": "json"}, false},
+		{"usage", map[string]any{"project": "every", "run_id": "nosuch", "by": []string{"project", "script"}, "since": "1d", "estimate": true, "attempts": true, "success": true}, false},
+		{"usage", map[string]any{"project": "every", "by": []string{"project"}, "since": "7d", "attempts": true, "format": "json"}, true},
+	}
+	for index, test := range calls {
+		if index == 2 {
+			// A run at the project's revision starts.
+			code, stdout, stderr := mcpCLICall(t, e, workdir, "run", map[string]any{"project": "every", "if_revision": revision()}, "--json")
+			var started struct {
+				RunID string `json:"run_id"`
+			}
+			if err := json.Unmarshal([]byte(stdout), &started); code != 0 || err != nil || started.RunID == "" {
+				t.Fatalf("run at the revision: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+			}
+			waitForMCPRun(t, e, workdir, "every", started.RunID)
+		}
+		code, stdout, stderr := mcpCLICall(t, e, workdir, test.tool, test.arguments)
+		if cliOptionError(stdout+stderr) || (test.succeeds && code != 0) {
+			t.Errorf("%s %v: exit %d stdout=%q stderr=%q", test.tool, test.arguments, code, stdout, stderr)
+		}
+	}
+}
+
+// TestMCPCLIShowKeepsAFailedJobsLastLogLines checks that log output keeps
+// its end, where a failure's reason is, also beyond the capture limit, and
+// that a run's receipt says "truncated" only when something was cut.
+func TestMCPCLIShowKeepsAFailedJobsLastLogLines(t *testing.T) {
+	covers(t, "MCP-13")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	workdir := mcpWorkdir(t, e)
+	// About 100 KiB of log, more than one capture holds, then the reason.
+	script := `i=0; while [ $i -lt 2000 ]; do echo "line $i ....................................."; i=$((i+1)); done; echo REAL_ERROR; exit 1`
+	if code, stdout, stderr := mcpCLICall(t, e, workdir, "add", map[string]any{"project": "logs", "command": []string{"sh", "-c", script}}); code != 0 {
+		t.Fatalf("add: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr := mcpCLICall(t, e, workdir, "run", map[string]any{"project": "logs"})
+	runID := strings.TrimSpace(strings.TrimPrefix(strings.SplitN(stdout, " (", 2)[0], "Run accepted: "))
+	if code != 0 || runID == "" || strings.Contains(stdout, "truncated") {
+		t.Fatalf("run: exit %d stdout=%q stderr=%q; want its receipt without a truncation note", code, stdout, stderr)
+	}
+	waitForMCPRun(t, e, workdir, "logs", runID)
+	for _, arguments := range []map[string]any{
+		{"project": "logs", "selector": runID, "failed_logs": true},
+		{"project": "logs", "selector": runID, "logs": true, "max_lines": 5},
+	} {
+		code, stdout, stderr = mcpCLICall(t, e, workdir, "show", arguments, "--json")
+		var result struct {
+			Text      string `json:"text"`
+			Truncated bool   `json:"truncated"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &result); err != nil || code != 0 {
+			t.Fatalf("show %v: exit %d (%v) stdout=%q stderr=%q", arguments, code, err, stdout, stderr)
+		}
+		lines := strings.Split(result.Text, "\n")
+		if !result.Truncated || lines[len(lines)-1] != "REAL_ERROR" || !strings.Contains(lines[len(lines)-2], "line 1999") ||
+			!strings.Contains(lines[0], "earlier lines omitted") || strings.Contains(result.Text, "line 0 ") {
+			t.Fatalf("show %v text = %q; want the log's last lines after an omission line", arguments, result.Text)
+		}
+		if maxLines, ok := arguments["max_lines"].(int); ok && len(lines) != maxLines {
+			t.Fatalf("show %v returned %d lines, want %d", arguments, len(lines), maxLines)
+		}
+	}
+	// Text that is not a log keeps its first lines.
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "show", map[string]any{"project": "logs", "selector": runID, "max_lines": 3})
+	if code != 0 || !strings.HasPrefix(stdout, "=== ") || !strings.Contains(stdout, "lines omitted") {
+		t.Fatalf("show without logs: exit %d stdout=%q stderr=%q; want its first lines", code, stdout, stderr)
+	}
+}
+
+// TestMCPCLIEnvironmentKeepsUserDefaults checks that a listener started in
+// a job's environment drops the job-context variables, which would select
+// another project or job, and keeps the user's defaults.
+func TestMCPCLIEnvironmentKeepsUserDefaults(t *testing.T) {
+	covers(t, "MCP-11")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	watched := filepath.Join(e.Root, "watched")
+	if err := os.MkdirAll(watched, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.Setenv("ROTARI_WATCH_DIR", watched)
+	e.Setenv("ROTARI_PROJECT_NAME", "job-project")
+	e.Setenv("ROTARI_JOB_NAME", "job-name")
+	e.Setenv("ROTARI_RUN_ID", "20200101-000000-00000000")
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	workdir := mcpWorkdir(t, e)
+	if code, stdout, stderr := mcpCLICall(t, e, workdir, "add", map[string]any{"project": "env", "command": []string{"sh", "-c", `echo "watched=$ROTARI_WATCHED_DIRS name=$ROTARI_JOB_NAME"`}}); code != 0 {
+		t.Fatalf("add: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr := mcpCLICall(t, e, workdir, "run", map[string]any{"project": "env"}, "--json")
+	var started struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &started); code != 0 || err != nil || started.RunID == "" {
+		t.Fatalf("run: exit %d stdout=%q stderr=%q; want the job ROTARI_JOB_NAME did not select away", code, stdout, stderr)
+	}
+	waitForMCPRun(t, e, workdir, "env", started.RunID)
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "show", map[string]any{"project": "env", "selector": started.RunID, "logs": true})
+	if code != 0 || !strings.Contains(stdout, "watched="+watched+" ") || strings.Contains(stdout, "name=job-name") {
+		t.Fatalf("show logs: exit %d stdout=%q stderr=%q; want the run to watch ROTARI_WATCH_DIR's %s", code, stdout, stderr, watched)
+	}
+	if _, err := os.Stat(filepath.Join(e.Base, "projects", "job-project")); !os.IsNotExist(err) {
+		t.Fatalf("the inherited ROTARI_PROJECT_NAME selected a project: %v", err)
+	}
+}
+
+// TestMCPAgentRunStartsFromTheGivenCWD checks that rotari_preview_run and
+// rotari_start_run use the cwd given, with its workspace config, and say
+// whether the cwd came from the request or the server.
+func TestMCPAgentRunStartsFromTheGivenCWD(t *testing.T) {
+	covers(t, "MCP-16")
+	e := support.NewEnv(t)
+	workspace := filepath.Join(e.Root, "workspace")
+	if err := os.MkdirAll(workspace, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, ".rotari.toml"), []byte("[smoke]\nenv = { STEPS = \"2\" }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trace := filepath.Join(e.Root, "trace.txt")
+	e.MustRotari("add", "-p", "exp", "--env", "STEPS=1000", "--", "sh", "-c", `echo "$STEPS $(pwd)" >> "$0"`, trace)
+	session := startMCP(t, e)
+	ref := baseDirRef(t, session, "exp")
+	for _, test := range []struct {
+		cwd, source, want string
+	}{
+		{"", "server", "1000 " + e.Root},
+		{workspace, "request", "2 " + workspace},
+	} {
+		target := map[string]any{"basedir_ref": ref, "project": "exp", "smoke": true}
+		if test.cwd != "" {
+			target["cwd"] = test.cwd
+		}
+		var preview struct {
+			Revision  string `json:"revision"`
+			CWDSource string `json:"cwd_source"`
+		}
+		if message := session.call("rotari_preview_run", target, &preview); message != "" || preview.CWDSource != test.source {
+			t.Fatalf("preview with cwd %q: %q %+v", test.cwd, message, preview)
+		}
+		target["if_revision"] = preview.Revision
+		var started struct {
+			RunID     string `json:"run_id"`
+			CWDSource string `json:"cwd_source"`
+		}
+		if message := session.call("rotari_start_run", target, &started); message != "" || started.CWDSource != test.source {
+			t.Fatalf("start with cwd %q: %q %+v", test.cwd, message, started)
+		}
+		if summary := waitWithMCP(t, session, started.RunID, false); summary.State != "finished" {
+			t.Fatalf("smoke run from %q: %+v", test.cwd, summary)
+		}
+		got, err := os.ReadFile(trace)
+		if err != nil || !strings.HasSuffix(string(got), test.want+"\n") {
+			t.Fatalf("trace after the run from %q = %q (%v); want a last line %q", test.cwd, got, err, test.want)
+		}
+	}
+	if message := session.call("rotari_preview_run", map[string]any{"basedir_ref": ref, "project": "exp", "cwd": "relative"}, nil); !strings.Contains(message, "must be an absolute directory") {
+		t.Fatalf("preview with a relative cwd: %q", message)
+	}
+}

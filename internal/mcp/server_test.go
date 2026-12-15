@@ -58,8 +58,10 @@ func TestServerExposesJobInfoToolOverMCP(t *testing.T) {
 			t.Fatal(err)
 		}
 		// A project is named by basedir_ref and its name, never by a path.
+		// watch_dirs names directories the run's jobs write in, as
+		// --watch-dir does, not a state directory.
 		for property := range schema.Properties {
-			if property != "basedir_ref" && (strings.Contains(property, "dir") || strings.Contains(property, "path")) {
+			if property != "basedir_ref" && property != "watch_dirs" && (strings.Contains(property, "dir") || strings.Contains(property, "path")) {
 				t.Errorf("%s takes a path, %q: %s", tool.Name, property, encoded)
 			}
 		}

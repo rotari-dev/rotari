@@ -319,7 +319,8 @@
   is refused. Without `--watch-dir` nothing is listed and no index is kept.
   Per-job `expect_written` and `require_written` declarations also add their
   literal directory prefixes to that job's watched directories (RUN-33).
-  SSH jobs, Web UI and MCP run starts do not watch. Implemented by
+  SSH jobs and Web UI run starts do not watch; MCP run starts watch the
+  directories their `watch_dirs` name (MCP-17). Implemented by
   [`internal/executor/wrapper.go`](../internal/executor/wrapper.go) and
   [`internal/written`](../internal/written/written.go), recorded in
   [`internal/projectrun/written.go`](../internal/projectrun/written.go);
@@ -401,8 +402,7 @@
   pattern is relative to the job's working directory,
   or absolute when it starts with `/`; `*` and `?` match within a name,
   `**` any number of names, and `{a,b}` alternatives. `expect_written`
-  without `--watch-dir` is refused, and MCP, whose run starts do not watch,
-  refuses it. A listing that is missing, unreadable, or cut at its limit is
+  without `--watch-dir` is refused, and so is MCP's without `watch_dirs`. A listing that is missing, unreadable, or cut at its limit is
   noted with the verdict. The completion output prints `=== Smoke run
   passed ===` or `failed`, and for each job `PASS` or `FAIL`, its status and
   exit code, its log, and for a failure the cause, an evidence line, a fix
@@ -498,7 +498,8 @@
   `require_written` (failure) patterns through `add`, `change`, workflow
   manifests, and the Web change API. Values expand from each job's environment,
   array task, and matrix member. Their literal directory prefixes are watched
-  automatically; root-level patterns require a covering run `--watch-dir`,
+  automatically; root-level patterns require a covering run `--watch-dir`
+  (MCP `watch_dirs`),
   and declarations on SSH jobs are refused before run creation. Only the
   jobs a run executes are checked, before and after it is accepted: a queued
   job its selection leaves out never stops it. Each successful
@@ -514,8 +515,9 @@
   `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable` and
   `TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly` in
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go),
-  and `TestShowJobStatusFollowsTheResolvedOutcome` in
-  [`conformance/03-interfaces/show_summary_failure_test.go`](../conformance/03-interfaces/show_summary_failure_test.go).
+  `TestShowJobStatusFollowsTheResolvedOutcome` in
+  [`conformance/03-interfaces/show_summary_failure_test.go`](../conformance/03-interfaces/show_summary_failure_test.go),
+  and through MCP by `TestMCPRunWatchDirsCoverRootLevelOutputs`.
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are
