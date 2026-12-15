@@ -93,11 +93,11 @@ func runSmokeOutput(paths state.ProjectPaths, runID string) (*SmokeOutput, error
 
 // smokeSettings returns the [smoke] settings of paths' project for a smoke
 // run started over MCP, which watches no directories.
-func (tools writeTools) smokeSettings(paths state.ProjectPaths) (smoke.Settings, error) {
+func (tools writeTools) smokeSettings(paths state.ProjectPaths, cwd string) (smoke.Settings, error) {
 	if tools.options.SmokeSettings == nil {
 		return smoke.Settings{}, errors.New("this MCP server cannot start smoke runs")
 	}
-	settings, err := tools.options.SmokeSettings(paths)
+	settings, err := tools.options.SmokeSettings(paths, cwd)
 	if err != nil {
 		return smoke.Settings{}, err
 	}
@@ -108,8 +108,8 @@ func (tools writeTools) smokeSettings(paths state.ProjectPaths) (smoke.Settings,
 }
 
 // planSmoke plans input's trial of request in paths' project.
-func (tools writeTools) planSmoke(paths state.ProjectPaths, request projectrun.PlanRequest, ifRevision string) (smoke.Trial, smoke.Settings, error) {
-	settings, err := tools.smokeSettings(paths)
+func (tools writeTools) planSmoke(paths state.ProjectPaths, request projectrun.PlanRequest, ifRevision, cwd string) (smoke.Trial, smoke.Settings, error) {
+	settings, err := tools.smokeSettings(paths, cwd)
 	if err != nil {
 		return smoke.Trial{}, smoke.Settings{}, err
 	}

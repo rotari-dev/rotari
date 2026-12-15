@@ -998,10 +998,15 @@ as the CLI and hold no rules of their own.
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-11** The `cli` profile exposes `add`, `run`, `retry`, `status`,
   `show`, `cancel`, `unlock`, and `usage` as typed MCP inputs mapped to the
-  corresponding CLI argv. It runs the CLI in required absolute `cwd`, clears
-  inherited `ROTARI_*` command selectors, sets the listener's master
-  directory, and preserves CLI validation, warnings, and exit status rather
-  than duplicating command behavior. It passes `project` once, as
+  corresponding CLI argv. It runs the CLI in required absolute `cwd`, whose
+  workspace config the command reads, sets the listener's master directory,
+  and preserves CLI validation, warnings, and exit status rather than
+  duplicating command behavior. Of the inherited environment it drops only
+  the job-context variables (those `rotari env` marks Job or Array, such as
+  `ROTARI_PROJECT_NAME`, `ROTARI_RUN_ID`, and `ROTARI_JOB_NAME`), so a
+  listener started inside a job cannot redirect a call; the user's other
+  defaults, such as `ROTARI_RUN_SLURM_OPTIONS` and `ROTARI_WATCH_DIR`, apply
+  as on the command line. It passes `project` once, as
   `--project-name`, so `unlock` and `usage` (whose `run_id` needs it) accept
   it. `usage` requires `by`, and its schema names the built-in keys.
   `run` and `retry` record `started_by`
@@ -1010,7 +1015,9 @@ as the CLI and hold no rules of their own.
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID`,
   `TestEveryCLIToolSupportsJSONOutput`,
-  `TestMCPCLIEnvironmentRemovesClientSideOverrides`,
+  `TestMCPCLIEnvironmentDropsOnlyJobContextVariables`,
+  `TestMCPCLIEnvironmentKeepsUserDefaults`,
+  `TestMCPCLIToolsAcceptEveryInput`,
   `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-12** A non-dry-run `run` or `retry` from a resident listener is
@@ -1022,10 +1029,17 @@ as the CLI and hold no rules of their own.
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-13** All eight CLI-profile tools support concise text by default and
   `format=json`. Text defaults to 40 lines and accepts 1–400; output beyond
-  the limit reports omitted lines and narrowing inputs. Captured subprocess
-  output is bounded and drained. JSON is never returned partially: oversized
-  output is marked truncated with its size and narrowing hint, while an
-  accepted run ID is retained when present. A write whose result cannot be
+  the limit reports omitted lines and narrowing inputs. One bounding rule
+  applies to all text: log output (`show` with `logs`, `failed_logs`, or
+  `tail`) keeps its last lines after a line counting the earlier ones left
+  out, and other text keeps its first lines before such a line. Captured
+  subprocess output is bounded and drained, keeping both its start and its
+  end, so a log beyond the capture limit still shows its end. JSON is never
+  returned partially: oversized output is marked truncated with its size and
+  narrowing hint, and its error says that it was truncated, while an
+  accepted run ID is retained when present, also as `format=json`'s result.
+  `run` and `retry` text says `(details truncated)` only when output was
+  cut. A write whose result cannot be
   identified is reported as an unknown outcome, not a successful receipt.
   `cancel` JSON wraps its one CLI invocation in a typed acceptance receipt.
   A failed call's text content states its error, also when the command
@@ -1036,7 +1050,9 @@ as the CLI and hold no rules of their own.
   `TestCLIStatusFiltersExactRunAndCapsText`,
   `TestCLIToolErrorTextStatesTheError`,
   `TestCLIRunTruncationPreservesAcceptedRunID`,
+  `TestCLIOutputBoundingKeepsALogsEnd`,
   `TestCLIMutatingTimeoutHasUnknownOutcome`,
+  `TestMCPCLIShowKeepsAFailedJobsLastLogLines`,
   `TestLimitedCLIWriterDrainsAndCountsTruncatedOutput`,
   `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
@@ -1063,3 +1079,30 @@ as the CLI and hold no rules of their own.
   `TestMCPCallMakesOneToolCallFromAShell`,
   `TestMCPConnectOverSSHReachesTheListener`, and
   `TestMCPRejectsOptionsTheModeWouldIgnore`.
+- **MCP-15** Each CLI-profile tool builds its argv with one builder against
+  the CLI's own command definitions (`cliCommandSpecs`): every option value
+  is passed as `--name=VALUE`, every positional value (`show`'s `selector`,
+  `cancel`'s `run_id` and `job_ids`, `add`'s `command`) follows `--`, and an
+  option the command does not define, or one given in another shape, is
+  refused before the CLI runs. A value starting with `-` is therefore never
+  read as an option: `cancel` with `run_id` `--help` fails and cancels
+  nothing, and `show` with selector `--project-name=other` shows no other
+  project. Implemented in
+  [`internal/mcp/cliargs.go`](../internal/mcp/cliargs.go) and
+  [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go) (`mcpCLICommand`); covered by
+  `TestCLIArgumentsRefuseOptionsTheCommandLacks`,
+  `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`,
+  `TestMCPCLIPositionalValuesAreNeverOptions`, and
+  `TestMCPCLIToolsAcceptEveryInput`, which calls every tool with each of its
+  inputs through the binary.
+- **MCP-16** `rotari_preview_run` and `rotari_start_run` take an optional
+  absolute `cwd` on the server's host and plan and start the run as
+  `rotari run` run there would: its workspace config (including `[smoke]`)
+  applies, and jobs without a working directory run in it. Without `cwd`,
+  the server's own working directory is used. Both return `cwd_source`,
+  `request` or `server`. A relative or missing `cwd` is refused before
+  anything starts. Implemented in
+  [`internal/mcp/write.go`](../internal/mcp/write.go) and
+  [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
+  `TestRunToolsStartFromTheGivenCWD` and
+  `TestMCPAgentRunStartsFromTheGivenCWD`.

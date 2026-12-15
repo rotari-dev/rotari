@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -112,6 +113,44 @@ func TestRunToolsPreviewAndStartTheRetry(t *testing.T) {
 	}
 	if queue, _ := state.LoadQueue(paths.QueueFile); len(queue.Commands) != 0 {
 		t.Fatal("the start copied the last run into the next queue")
+	}
+}
+
+// TestRunToolsStartFromTheGivenCWD checks that a run starts from the cwd
+// given, whose workspace config the starter loads, and that the result says
+// whether the cwd came from the request or the server.
+func TestRunToolsStartFromTheGivenCWD(t *testing.T) {
+	f := newToolFixture(t)
+	var started []server.Request
+	tools := testWriteTools(f, &started)
+	workspace := t.TempDir()
+	input := RunInput{BaseDirRef: basedirregistry.Ref(f.firstBaseDir), Project: "exp", Retry: true, CWD: workspace}
+	preview, err := tools.previewRun(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: preview.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.CWDSource != "request" || output.CWDSource != "request" || len(started) != 1 || started[0].CWD != workspace {
+		t.Fatalf("preview source %q, start %+v, requests %+v; want the run started from %s", preview.CWDSource, output, started, workspace)
+	}
+	input.CWD = ""
+	if preview, err = tools.previewRun(input); err != nil || preview.CWDSource != "server" {
+		t.Fatalf("preview without cwd: source %q, %v; want server", preview.CWDSource, err)
+	}
+	for _, cwd := range []string{"relative/dir", filepath.Join(workspace, "missing")} {
+		input.CWD = cwd
+		if _, err := tools.previewRun(input); err == nil || !strings.Contains(err.Error(), "cwd") {
+			t.Errorf("preview with cwd %q: %v, want a cwd error", cwd, err)
+		}
+		if _, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: preview.Revision}); err == nil || !strings.Contains(err.Error(), "cwd") {
+			t.Errorf("start with cwd %q: %v, want a cwd error", cwd, err)
+		}
+	}
+	if len(started) != 1 {
+		t.Fatalf("refused starts sent %d requests", len(started)-1)
 	}
 }
 

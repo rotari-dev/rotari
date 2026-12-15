@@ -18,7 +18,7 @@ func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
 	var started []server.Request
 	tools := testWriteTools(f, &started)
 	settings := smoke.Settings{Env: []string{"STEPS=2"}}
-	tools.options.SmokeSettings = func(state.ProjectPaths) (smoke.Settings, error) { return settings, nil }
+	tools.options.SmokeSettings = func(state.ProjectPaths, string) (smoke.Settings, error) { return settings, nil }
 	tools.options.StartRun = func(_ state.ProjectPaths, request server.Request) (server.Response, error) {
 		started = append(started, request)
 		return server.Response{OK: true, RunID: "20260101-000001-eeeeeeee"}, nil
@@ -46,11 +46,11 @@ func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
 	for _, refused := range []struct {
 		name     string
 		input    RunInput
-		settings func(state.ProjectPaths) (smoke.Settings, error)
+		settings func(state.ProjectPaths, string) (smoke.Settings, error)
 		want     string
 	}{
 		{"then_run alone", RunInput{BaseDirRef: input.BaseDirRef, Project: "exp", Retry: true, ThenRun: true}, tools.options.SmokeSettings, "then_run needs smoke"},
-		{"expect_written", input, func(state.ProjectPaths) (smoke.Settings, error) {
+		{"expect_written", input, func(state.ProjectPaths, string) (smoke.Settings, error) {
 			return smoke.Settings{ExpectWritten: []string{"results/*.json"}}, nil
 		}, "rotari run --smoke --watch-dir"},
 		{"no settings source", input, nil, "cannot start smoke runs"},

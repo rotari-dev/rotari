@@ -132,6 +132,7 @@ func cmdMCP(args []string) int {
 		RunCLI: func(ctx context.Context, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
 			return runMCPCLI(ctx, masterDir, invocation)
 		},
+		CLICommand: mcpCLICommand,
 	}
 	var server *mcpsdk.Server
 	if toolProfile == "cli" {
@@ -211,9 +212,13 @@ func normalizeMCPListenArgs(args []string) []string {
 	return normalized
 }
 
+// limitedCLIWriter captures a command's output for an MCP response: its
+// first maxCLIOutputBytes and its last maxCLIOutputBytes, while counting all
+// of it, so log output can be shown by its end.
 type limitedCLIWriter struct {
 	mu           sync.Mutex
 	buffer       bytes.Buffer
+	tail         []byte
 	totalBytes   int64
 	newlineCount int
 	lastByte     byte
@@ -236,20 +241,34 @@ func (writer *limitedCLIWriter) Write(data []byte) (int, error) {
 			_, _ = writer.buffer.Write(data[:remaining])
 		}
 	}
+	if len(data) >= maxCLIOutputBytes {
+		writer.tail = append(writer.tail[:0], data[len(data)-maxCLIOutputBytes:]...)
+	} else {
+		writer.tail = append(writer.tail, data...)
+		if excess := len(writer.tail) - maxCLIOutputBytes; excess > 0 {
+			writer.tail = append(writer.tail[:0], writer.tail[excess:]...)
+		}
+	}
 	if writer.totalBytes > maxCLIOutputBytes {
 		writer.truncated = true
 	}
 	return len(data), nil
 }
 
-func (writer *limitedCLIWriter) result() (string, int64, int, bool) {
+// result returns the captured start, the byte and line counts, whether the
+// output was cut, and, when it was, its captured end.
+func (writer *limitedCLIWriter) result() (string, int64, int, bool, string) {
 	writer.mu.Lock()
 	defer writer.mu.Unlock()
 	lines := writer.newlineCount
 	if writer.totalBytes > 0 && writer.lastByte != '\n' {
 		lines++
 	}
-	return writer.buffer.String(), writer.totalBytes, lines, writer.truncated
+	tail := ""
+	if writer.truncated {
+		tail = string(writer.tail)
+	}
+	return writer.buffer.String(), writer.totalBytes, lines, writer.truncated, tail
 }
 
 const maxCLIOutputBytes = 64 * 1024
@@ -270,8 +289,8 @@ func runMCPCLI(ctx context.Context, masterDir string, invocation rotarimcp.CLIIn
 	command.Stdout, command.Stderr = stdout, stderr
 	err = command.Run()
 	result := rotarimcp.CLIResult{Stdout: "", Stderr: ""}
-	result.Stdout, result.StdoutBytes, result.StdoutLines, result.StdoutTruncated = stdout.result()
-	result.Stderr, result.StderrBytes, result.StderrLines, result.StderrTruncated = stderr.result()
+	result.Stdout, result.StdoutBytes, result.StdoutLines, result.StdoutTruncated, result.StdoutTail = stdout.result()
+	result.Stderr, result.StderrBytes, result.StderrLines, result.StderrTruncated, _ = stderr.result()
 	if err == nil {
 		return result, nil
 	}
@@ -286,16 +305,54 @@ func runMCPCLI(ctx context.Context, masterDir string, invocation rotarimcp.CLIIn
 	return result, fmt.Errorf("run rotari %v: %w", invocation.Args, err)
 }
 
+// mcpCLIEnvironment is the environment of a command an MCP CLI-shaped tool
+// runs. It drops the job-context variables (those environmentDefinitions
+// marks Job or Array) that a listener started inside a job inherits, such as
+// ROTARI_RUN_ID or ROTARI_PROJECT_NAME, so they cannot redirect a call, and
+// keeps the user's other defaults, such as ROTARI_RUN_SLURM_OPTIONS. It
+// sets the listener's master directory and marks runs as started by MCP.
 func mcpCLIEnvironment(masterDir string, environment []string) []string {
+	dropped := map[string]bool{envMasterDir: true, envInternalStartedBy: true}
+	for _, name := range mcpDroppedEnvironmentVariables() {
+		dropped[name] = true
+	}
 	clean := make([]string, 0, len(environment)+2)
 	for _, entry := range environment {
 		name, _, ok := strings.Cut(entry, "=")
-		if !ok || !strings.HasPrefix(name, "ROTARI_") {
+		if ok && !dropped[name] {
 			clean = append(clean, entry)
 		}
 	}
 	clean = append(clean, envMasterDir+"="+masterDir, envInternalStartedBy+"="+model.StartedByMCP)
 	return clean
+}
+
+// mcpDroppedEnvironmentVariables lists the job-context variables the MCP
+// CLI-shaped tools do not pass on: those a job's environment sets.
+func mcpDroppedEnvironmentVariables() []string {
+	var names []string
+	for _, definition := range environmentDefinitions() {
+		if definition.Job || definition.Array {
+			names = append(names, definition.Name)
+		}
+	}
+	return names
+}
+
+// mcpCLICommand returns command's definition from cliCommandSpecs, for the
+// MCP CLI-shaped tools to build their arguments against.
+func mcpCLICommand(name string) (rotarimcp.CLICommand, bool) {
+	for _, spec := range cliCommandSpecs {
+		if spec.Name != name {
+			continue
+		}
+		command := rotarimcp.CLICommand{Options: make(map[string]rotarimcp.CLIOption, len(spec.Flags)), Positional: spec.Positional != ""}
+		for _, flagSpec := range spec.Flags {
+			command.Options[flagSpec.Name] = rotarimcp.CLIOption{TakesValue: flagSpec.ValueName != "", Repeated: cliFlagRepeated(flagSpec)}
+		}
+		return command, true
+	}
+	return rotarimcp.CLICommand{}, false
 }
 
 // mcpStdioError treats the SDK's write-after-EOF shutdown race as a clean
@@ -312,12 +369,11 @@ func mcpStdioError(err error) error {
 	return err
 }
 
-// startRunForMCP starts paths' supervisor, as `rotari run` does, and sends
-// it request.
+// startRunForMCP starts paths' supervisor, as `rotari run` does in
+// request.CWD, and sends it request.
 func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (serverinternal.Response, error) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return serverinternal.Response{}, err
+	if request.CWD == "" {
+		return serverinternal.Response{}, errors.New("an MCP run start has no working directory")
 	}
 	// A smoke run runs with the configuration of the project it tries.
 	configProject := paths.ProjectName
@@ -327,7 +383,7 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 			return serverinternal.Response{}, err
 		}
 	}
-	loaded, err := config.Load(cwd, paths.BaseDir, configProject)
+	loaded, err := config.Load(request.CWD, paths.BaseDir, configProject)
 	if err != nil {
 		return serverinternal.Response{}, err
 	}
@@ -345,12 +401,9 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 }
 
 // smokeSettingsForMCP returns the [smoke] settings the configuration sets
-// for paths' project, as `rotari run --smoke` reads them without flags.
-func smokeSettingsForMCP(paths state.ProjectPaths) (smoke.Settings, error) {
-	cwd, err := os.Getwd()
-	if err != nil {
-		return smoke.Settings{}, err
-	}
+// for paths' project, as `rotari run --smoke` run in cwd reads them without
+// flags.
+func smokeSettingsForMCP(paths state.ProjectPaths, cwd string) (smoke.Settings, error) {
 	loaded, err := config.Load(cwd, paths.BaseDir, paths.ProjectName)
 	if err != nil {
 		return smoke.Settings{}, err

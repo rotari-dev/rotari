@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
@@ -39,10 +40,14 @@ type Options struct {
 	// them unlabelled.
 	Actor string
 	// SmokeSettings returns the [smoke] settings of paths' project, as its
-	// configuration sets them. Without it, smoke runs cannot be started.
-	SmokeSettings func(paths state.ProjectPaths) (smoke.Settings, error)
+	// configuration in cwd's workspace sets them. Without it, smoke runs
+	// cannot be started.
+	SmokeSettings func(paths state.ProjectPaths, cwd string) (smoke.Settings, error)
 	// RunCLI invokes a rotari command for the CLI-shaped MCP tool profile.
 	RunCLI func(context.Context, CLIInvocation) (CLIResult, error)
+	// CLICommand returns a rotari command's definition, as the CLI defines
+	// it, for the CLI-shaped profile to build arguments against.
+	CLICommand func(name string) (CLICommand, bool)
 }
 
 type ImportInput struct {
@@ -72,6 +77,7 @@ type RunInput struct {
 	Retry      bool   `json:"retry,omitempty" jsonschema:"run only failed and unfinished jobs and carry other results, as rotari retry does: use a non-empty next queue as-is, or build a run snapshot from the last run when the queue is empty"`
 	Smoke      bool   `json:"smoke,omitempty" jsonschema:"first try the jobs the run would execute, as rotari run --smoke does: copies run in project PROJECT.smoke with the project's [smoke] settings (shorter env values, executor options, timeout) and ROTARI_SMOKE=1, leaving the queue and the project's results untouched"`
 	ThenRun    bool   `json:"then_run,omitempty" jsonschema:"with smoke: once every trial job passed, start the real run in the project, as rotari run --smoke --then-run does"`
+	CWD        string `json:"cwd,omitempty" jsonschema:"absolute directory on the MCP server host to start the run from, as if rotari run were run there: its workspace config applies, and jobs without a working directory run in it; defaults to the MCP server's working directory, and cwd_source in the result says which was used"`
 }
 
 type StartRunInput struct {
@@ -103,6 +109,7 @@ type RunPreviewOutput struct {
 	// UncommittedFiles is always a list, empty when every file is held.
 	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files" jsonschema:"scripts and Python files the executed jobs run that the commit the run records would not hold: commit them first to record the code the run executes"`
 	Smoke            *SmokePreviewOutput          `json:"smoke,omitempty" jsonschema:"with smoke: the trial that runs first"`
+	CWDSource        string                       `json:"cwd_source" jsonschema:"request when the run is planned from the cwd given, server when from the MCP server's working directory"`
 }
 
 type StartRunOutput struct {
@@ -113,6 +120,7 @@ type StartRunOutput struct {
 	OmittedSourceJobs []string `json:"omitted_source_jobs,omitempty"`
 	InterruptedRuns   []string `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
 	Warnings          []string `json:"warnings,omitempty" jsonschema:"scheduler allocation and declared-output collision warnings"`
+	CWDSource         string   `json:"cwd_source" jsonschema:"request when the run started from the cwd given, server when from the MCP server's working directory"`
 }
 
 // projectPaths resolves a project named by basedir_ref and name.
@@ -179,9 +187,9 @@ func (tools writeTools) importPlan(input ImportInput, guard project.Guard) (work
 }
 
 // runPlanRequest returns the plan request of a run as `rotari run`, or with
-// retry `rotari retry`, would make with its default options.
-func runPlanRequest(retry bool) projectrun.PlanRequest {
-	request := projectrun.PlanRequest{PartialArray: true, MatchBy: model.MatchByIDAndFingerprint, LocalConcurrency: 8}
+// retry `rotari retry`, would make in cwd with its default options.
+func runPlanRequest(retry bool, cwd string) projectrun.PlanRequest {
+	request := projectrun.PlanRequest{CWD: cwd, PartialArray: true, MatchBy: model.MatchByIDAndFingerprint, LocalConcurrency: 8}
 	if retry {
 		request.Selection = model.ResultSelection(true, true, false)
 	}
@@ -207,6 +215,30 @@ func configureRunSource(paths state.ProjectPaths, request *projectrun.PlanReques
 	return nil
 }
 
+// runDirectory returns the directory a run is started from: input.CWD, an
+// existing absolute directory, or else this server's working directory.
+// The second result says which ("request" or "server").
+func runDirectory(input RunInput) (string, string, error) {
+	if input.CWD == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return "", "", fmt.Errorf("failed to determine the MCP server's working directory: %w", err)
+		}
+		return cwd, "server", nil
+	}
+	if !filepath.IsAbs(input.CWD) {
+		return "", "", fmt.Errorf("cwd %q must be an absolute directory on the MCP server host", input.CWD)
+	}
+	info, err := os.Stat(input.CWD)
+	if err != nil {
+		return "", "", fmt.Errorf("cwd: %w", err)
+	}
+	if !info.IsDir() {
+		return "", "", fmt.Errorf("cwd %q is not a directory", input.CWD)
+	}
+	return filepath.Clean(input.CWD), "request", nil
+}
+
 // previewRun plans a run as rotari_start_run would start it.
 func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	_, paths, err := projectPaths(tools.masterDir, input.BaseDirRef, input.Project)
@@ -216,7 +248,11 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	if input.ThenRun && !input.Smoke {
 		return RunPreviewOutput{}, errors.New("then_run needs smoke")
 	}
-	request := runPlanRequest(input.Retry)
+	cwd, cwdSource, err := runDirectory(input)
+	if err != nil {
+		return RunPreviewOutput{}, err
+	}
+	request := runPlanRequest(input.Retry, cwd)
 	request.IncludeEstimates = true
 	if err := configureRunSource(paths, &request, input.RunID); err != nil {
 		return RunPreviewOutput{}, err
@@ -225,7 +261,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	var planned projectrun.PlannedRun
 	var revision string
 	if input.Smoke {
-		smokeTrial, _, err := tools.planSmoke(paths, request, "")
+		smokeTrial, _, err := tools.planSmoke(paths, request, "", cwd)
 		if err != nil {
 			return RunPreviewOutput{}, err
 		}
@@ -234,15 +270,11 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	} else if planned, revision, err = tools.runner().PreviewRun(paths, nil, request, ""); err != nil {
 		return RunPreviewOutput{}, err
 	}
-	// rotari_start_run starts the run in this process's working directory.
-	cwd, err := os.Getwd()
-	if err != nil {
-		return RunPreviewOutput{}, fmt.Errorf("failed to determine working directory: %w", err)
-	}
 	output := RunPreviewOutput{
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
 		Warnings: planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		CWDSource: cwdSource,
 	}
 	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
 		output.Jobs++
@@ -277,7 +309,11 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 			return StartRunOutput{}, err
 		}
 	}
-	request := runPlanRequest(input.Retry)
+	cwd, cwdSource, err := runDirectory(input.RunInput)
+	if err != nil {
+		return StartRunOutput{}, err
+	}
+	request := runPlanRequest(input.Retry, cwd)
 	if err := configureRunSource(paths, &request, input.RunID); err != nil {
 		return StartRunOutput{}, err
 	}
@@ -285,7 +321,7 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	var trial *smoke.Request
 	var planned projectrun.PlannedRun
 	if input.Smoke {
-		smokeTrial, settings, err := tools.planSmoke(paths, request, input.IfRevision)
+		smokeTrial, settings, err := tools.planSmoke(paths, request, input.IfRevision, cwd)
 		if err != nil {
 			return StartRunOutput{}, err
 		}
@@ -296,10 +332,6 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		}
 	} else if planned, _, err = tools.runner().PreviewRun(paths, nil, request, input.IfRevision); err != nil {
 		return StartRunOutput{}, err
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		return StartRunOutput{}, fmt.Errorf("failed to determine working directory: %w", err)
 	}
 	response, err := tools.options.StartRun(runPaths, server.Request{
 		Op: server.OpRun, QueueName: runPaths.ProjectName, LocalConcurrency: 8, BatchMaxActive: 8, Async: true,
@@ -324,5 +356,6 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs,
 		InterruptedRuns: response.InterruptedRuns,
 		Warnings:        response.Warnings,
+		CWDSource:       cwdSource,
 	}, nil
 }

@@ -170,8 +170,21 @@ host. Every call needs `cwd`, an absolute directory on that host.
 
 - `project`, `basedir`, `format` (`text` or `json`) and `max_lines` are
   accepted where they apply. Text output stops at 40 lines by default and
-  then says how much was left out and how to narrow it.
-- `run` and `retry` return the `run_id` as soon as the run is accepted.
+  then says how much was left out and how to narrow it. Log output (`show`
+  with `logs`, `failed_logs`, or `tail`) keeps its last lines instead, where
+  a failure's reason usually is, and says first how many earlier lines were
+  left out; beyond 64 KiB, the kept end of the output is shown.
+- JSON output over 64 KiB is not returned in part: the result says that it
+  was truncated, with its size and how to narrow the call. A `run` or
+  `retry` whose JSON was cut still returns its `run_id`.
+- Every value is passed to the command as that value: options as
+  `--name=VALUE` and positional values (`show`'s `selector`, `cancel`'s
+  `run_id` and `job_ids`, `add`'s `command`) after `--`, so a value that
+  starts with `-` is never read as an option. The tools pass only options
+  that the command defines.
+- `run` and `retry` return the `run_id` as soon as the run is accepted;
+  their text says `(details truncated)` only when the command's output was
+  cut.
 - `add` returns the CLI's warnings too, for example about environment
   variables or declared outputs.
 - `cancel` confirms that cancellation was accepted, not that jobs have
@@ -180,9 +193,17 @@ host. Every call needs `cwd`, an absolute directory on that host.
   result's `error`.
 
 Jobs use the listener's environment plus `add`'s `env`, and the call's
-`cwd`, never the connecting client's. The listener
-drops inherited `ROTARI_*` selectors and sets its own master directory, so a
-job's `ROTARI_RUN_ID` or `ROTARI_PROJECT_NAME` cannot redirect a call.
+`cwd`, never the connecting client's; the command reads the workspace
+config of that `cwd`. The listener sets its own master directory
+(`ROTARI_MASTERDIR`) and drops the job-context variables, those marked
+**Job** or **Array** in [Environment variables](ENVIRONMENT_VARIABLES.md),
+such as `ROTARI_BASEDIR`, `ROTARI_PROJECT_NAME`, `ROTARI_RUN_ID`,
+`ROTARI_JOB_NAME`, `ROTARI_EXECUTOR_OPTIONS`, and `ROTARI_WATCHED_DIRS`. A
+listener started inside a job therefore cannot have a call redirected to
+that job's project, run, or job; pass `basedir` to use another state
+directory. It keeps your other defaults, such as `ROTARI_RUN_SLURM_OPTIONS`
+and the other scheduler options, `ROTARI_WATCH_DIR`, `ROTARI_ACTOR`, and
+`ROTARI_PRIVATE_STATE`, which apply as they do on the command line.
 
 The socket is the only access control. It is mode `0600` in a directory
 that must be yours and not writable by others, and the listener refuses
@@ -225,7 +246,7 @@ read-only tools are annotated as such.
 | Preview | Write | Input | CLI equivalent |
 | --- | --- | --- | --- |
 | `rotari_preview_import` | `rotari_import` | `basedir_ref`, `project`, `manifest` (text), optional `format` (`yaml`, `json`, or `toml`), `overwrite`, and `detail`; the write also `if_revision` | `rotari import --dry-run` / `--if-revision` |
-| `rotari_preview_run` | `rotari_start_run` | `basedir_ref`, `project`, optional `retry`, source `run_id`, `smoke`, and `then_run`; the write also `if_revision` and optional `run_name` and `note` (why the run is made, RUN-16) | `rotari run` or `retry`, with `--dry-run` / `--async --if-revision`; `rotari run --smoke [--then-run]` |
+| `rotari_preview_run` | `rotari_start_run` | `basedir_ref`, `project`, optional `retry`, source `run_id`, `smoke`, `then_run`, and `cwd`; the write also `if_revision` and optional `run_name` and `note` (why the run is made, RUN-16) | `rotari run` or `retry`, with `--dry-run` / `--async --if-revision`; `rotari run --smoke [--then-run]` |
 
 An import tool returns the plan's summary: each job with its status, an
 array's tasks counted by status, the statuses counted over the plan, the
@@ -245,6 +266,11 @@ copy, as the run would. `rotari_start_run` returns the
 the start, the run may have no jobs yet.
 Inside a scheduler allocation, the start still succeeds but includes the
 same `warnings` as the CLI; the coordinator cannot outlive that allocation.
+A run starts as `rotari run` run in `cwd` would: that directory's workspace
+config applies, and jobs without a working directory run in it. `cwd` must
+be an absolute directory on the MCP server's host; without it, the server's
+own working directory is used, which for a resident listener is wherever it
+was started. Preview and start return `cwd_source`: `request` or `server`.
 For an interrupted run, summary and wait results add `interruption` with
 the recorded stop reason, remaining execution counts, and a path-free
 recovery hint. Missing evidence stays unknown and never authorizes recovery.
@@ -261,8 +287,8 @@ jobs from that settled source left out by a non-empty queue.
 
 With `smoke`, the run first tries the jobs it would execute, as
 `rotari run --smoke` does ([Smoke runs](RUNNING.md#smoke-runs)): copies run in
-project `PROJECT.smoke`, changed as the `[smoke]` config section of the MCP
-server's working directory and the project says, with `ROTARI_SMOKE=1`. The
+project `PROJECT.smoke`, changed as the `[smoke]` config section of the run's
+`cwd` (by default the MCP server's working directory) and the project says, with `ROTARI_SMOKE=1`. The
 preview names the trial's project and jobs as `smoke`; `rotari_start_run`
 returns the smoke run's `run_id` with `project` `PROJECT.smoke` and
 `smoke_of` `PROJECT`. When the smoke run has ended, `rotari_run_summary` and
