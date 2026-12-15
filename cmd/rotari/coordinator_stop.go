@@ -2,15 +2,14 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
-	"sync"
 	"syscall"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
+	"github.com/rotari-dev/rotari/internal/notifydelivery"
 	"github.com/rotari-dev/rotari/internal/projectrun"
 	"github.com/rotari-dev/rotari/internal/runwatch"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -40,7 +39,7 @@ func noticeCoordinatorStop(runner projectrun.Runner, paths state.ProjectPaths, r
 		log, err := notificationlog.Default()
 		if err == nil {
 			_, err = runwatch.RecordInterrupted(ctx, log, paths, summary, time.Now(), func(paths state.ProjectPaths, event notification.Event) error {
-				return deliverInterrupted(ctx, paths, event, true)
+				return notifydelivery.DeliverInterrupted(ctx, paths, event, true)
 			})
 		}
 		done <- err
@@ -53,48 +52,8 @@ func noticeCoordinatorStop(runner projectrun.Runner, paths state.ProjectPaths, r
 	}
 }
 
-func deliverInterrupted(ctx context.Context, paths state.ProjectPaths, event notification.Event, webhook bool) error {
-	settings, err := loadRunNotificationSettings(paths, event.RunID)
-	if err != nil {
-		return err
-	}
-	events := []notification.Event{event}
-	var pending sync.WaitGroup
-	problems := make(chan error, 2)
-	send := func(deliver func() error) {
-		pending.Add(1)
-		go func() {
-			defer pending.Done()
-			if err := deliver(); err != nil {
-				problems <- err
-			}
-		}()
-	}
-	if batch := notification.NewBatch(events, settings.Command.ChannelSettings, time.Now()); len(settings.Command.Argv) > 0 && !batch.Empty() {
-		run, err := loadNotifyCommandRun(paths, event.RunID, paths.BaseDir, settings.Webhook.WebURL)
-		if err != nil {
-			problems <- err
-		} else {
-			send(func() error { return runNotificationCommandContext(ctx, settings.Command, run, batch) })
-		}
-	}
-	if webhook {
-		channel := runWebhookSettings(settings)
-		if batch := notification.NewBatch(events, channel.ChannelSettings, time.Now()); channel.URL != "" && !batch.Empty() {
-			send(func() error { return sendWebhookBatchContext(ctx, channel, paths.BaseDir, batch) })
-		}
-	}
-	pending.Wait()
-	close(problems)
-	var errs []error
-	for err := range problems {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
-}
-
 func notifyObservedInterruption(paths state.ProjectPaths, event notification.Event) error {
-	return deliverInterrupted(context.Background(), paths, event, false)
+	return notifydelivery.DeliverInterrupted(context.Background(), paths, event, false)
 }
 
 func reportInterruptedProject(paths state.ProjectPaths) {

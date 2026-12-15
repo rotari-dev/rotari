@@ -1,0 +1,175 @@
+package notifydelivery
+
+import (
+	"context"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/diagnose"
+	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/notification"
+	"github.com/rotari-dev/rotari/internal/notificationlog"
+	"github.com/rotari-dev/rotari/internal/state"
+)
+
+// BatchWindow is how long a run's coordinator collects events after the
+// first pending one before it delivers them as one batch.
+const BatchWindow = 10 * time.Second
+
+// pendingBatch is one run's events waiting for the batch window.
+// settingsErr is why the run's settings could not be loaded; the batch is
+// still recorded for the inbox.
+type pendingBatch struct {
+	baseDir     string
+	settings    notification.WebhookSettings
+	command     notification.CommandSettings
+	commandRun  CommandRun
+	settingsErr error
+	// commandErr is why the command channel cannot run; the webhook and
+	// inbox are unaffected.
+	commandErr error
+	events     []notification.Event
+	timer      *time.Timer
+}
+
+// Manager batches a run coordinator's notification events and delivers each
+// batch to the inbox record and, when configured, the Webhook and command.
+type Manager struct {
+	mu      sync.Mutex
+	pending map[string]*pendingBatch
+	// After starts a batch window; tests replace it.
+	After   func(time.Duration, func()) *time.Timer
+	now     func() time.Time
+	send    func(notification.WebhookSettings, string, notification.Batch)
+	command func(notification.CommandSettings, CommandRun, notification.Batch)
+	record  func(baseDir string, events []notification.Event) error
+	warnf   func(string, ...any)
+}
+
+// NewManager records batches under masterDir, or under the resolved master
+// directory when masterDir is empty, and reports delivery problems to warnf.
+func NewManager(masterDir string, warnf func(string, ...any)) *Manager {
+	manager := &Manager{
+		pending: make(map[string]*pendingBatch),
+		After:   time.AfterFunc,
+		now:     time.Now,
+		warnf:   warnf,
+	}
+	manager.send = func(settings notification.WebhookSettings, baseDir string, batch notification.Batch) {
+		if err := SendWebhook(context.Background(), settings, baseDir, batch); err != nil {
+			manager.warnf("WARNING: %v", err)
+		}
+	}
+	manager.command = func(settings notification.CommandSettings, run CommandRun, batch notification.Batch) {
+		if err := RunCommand(context.Background(), settings, run, batch); err != nil {
+			manager.warnf("WARNING: notification command %v", err)
+		}
+	}
+	manager.record = func(baseDir string, events []notification.Event) error {
+		log := notificationlog.Open(masterDir)
+		if masterDir == "" {
+			var err error
+			if log, err = notificationlog.Default(); err != nil {
+				return err
+			}
+		}
+		return log.Append(baseDir, events)
+	}
+	return manager
+}
+
+// JobFinished adds a job's final result to its run's pending batch.
+func (manager *Manager) JobFinished(paths state.ProjectPaths, runID, runName string, job model.JobSpec, result model.JobResult) {
+	event := notification.NewJobEvent(paths.ProjectName, runID, runName, job, result, manager.now())
+	event.SetDiagnosisOutdated(diagnose.Outdated(result))
+	if runDir, err := state.SafeJoin(paths.RunsDir, runID); err == nil {
+		event.SetTimestamps(state.ReadJobTimestamp(runDir, job.ID, "submitted_at"), state.ReadJobTimestamp(runDir, job.ID, "finished_at"))
+	}
+	manager.add(paths, runID, event, false)
+}
+
+// RunFinished adds the run's completion and delivers its batch at once.
+func (manager *Manager) RunFinished(paths state.ProjectPaths, runID string, _ int) {
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		manager.warnf("WARNING: cannot prepare run notification: %v", err)
+		return
+	}
+	summary, err := state.LoadRunSummary(filepath.Join(runDir, "summary.json"))
+	if err != nil {
+		manager.warnf("WARNING: cannot load run summary for notifications: %v", err)
+		return
+	}
+	manager.add(paths, runID, notification.NewRunEvent(paths.ProjectName, summary, manager.now()), true)
+}
+
+func (manager *Manager) add(paths state.ProjectPaths, runID string, event notification.Event, flush bool) {
+	key := paths.BaseDir + "\x00" + paths.ProjectName + "\x00" + runID
+	manager.mu.Lock()
+	pending := manager.pending[key]
+	if pending == nil {
+		baseDir, err := filepath.Abs(paths.BaseDir)
+		if err != nil {
+			manager.mu.Unlock()
+			manager.warnf("WARNING: cannot resolve basedir for notifications: %v", err)
+			return
+		}
+		pending = &pendingBatch{baseDir: baseDir}
+		var settings notification.Settings
+		settings, pending.settingsErr = LoadRunSettings(paths, runID)
+		if pending.settingsErr != nil {
+			manager.warnf("WARNING: cannot load webhook settings: %v", pending.settingsErr)
+		} else {
+			pending.settings = WebhookChannel(settings)
+			pending.command = settings.Command
+			if len(pending.command.Argv) > 0 {
+				pending.commandRun, pending.commandErr = LoadCommandRun(paths, runID, baseDir, settings.Webhook.WebURL)
+				if pending.commandErr != nil {
+					manager.warnf("WARNING: notification command not run: %v", pending.commandErr)
+				}
+			}
+		}
+		manager.pending[key] = pending
+		pending.timer = manager.After(BatchWindow, func() { manager.flush(key) })
+	}
+	pending.events = append(pending.events, event)
+	if !flush {
+		manager.mu.Unlock()
+		return
+	}
+	if pending.timer != nil {
+		pending.timer.Stop()
+	}
+	delete(manager.pending, key)
+	manager.mu.Unlock()
+	manager.deliver(pending)
+}
+
+func (manager *Manager) flush(key string) {
+	manager.mu.Lock()
+	pending := manager.pending[key]
+	delete(manager.pending, key)
+	manager.mu.Unlock()
+	if pending != nil {
+		manager.deliver(pending)
+	}
+}
+
+func (manager *Manager) deliver(pending *pendingBatch) {
+	if err := manager.record(pending.baseDir, pending.events); err != nil {
+		manager.warnf("WARNING: cannot record notification for the Web inbox: %v", err)
+	}
+	if pending.settingsErr != nil {
+		return
+	}
+	batch := notification.NewBatch(pending.events, pending.settings.ChannelSettings, manager.now())
+	if pending.settings.URL != "" && !batch.Empty() {
+		manager.send(pending.settings, pending.baseDir, batch)
+	}
+	if len(pending.command.Argv) > 0 && pending.commandErr == nil {
+		if batch := notification.NewBatch(pending.events, pending.command.ChannelSettings, manager.now()); !batch.Empty() {
+			manager.command(pending.command, pending.commandRun, batch)
+		}
+	}
+}

@@ -7,10 +7,15 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/notification"
+	"github.com/rotari-dev/rotari/internal/notifydelivery"
 	"github.com/rotari-dev/rotari/internal/projectrun"
 	runcontract "github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/state"
 )
+
+// runNotifications batches and delivers the notifications of the runs this
+// process coordinates.
+var runNotifications = notifydelivery.NewManager("", printErrorf)
 
 // projectRunner connects the shared run lifecycle to this command's executor
 // registry, environment names, config discovery, run registry, webhooks, and

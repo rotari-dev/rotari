@@ -1,6 +1,7 @@
-package main
+package notifydelivery
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -158,7 +159,9 @@ func TestSendWebhookBatchPostsEncodedPayload(t *testing.T) {
 	settings.URL = server.URL
 	settings.WebURL = "https://rotari.example.test"
 	settings.Format = "slack"
-	sendWebhookBatch(settings, "/state", testWebhookBatch(t, "failed"))
+	if err := SendWebhook(context.Background(), settings, "/state", testWebhookBatch(t, "failed")); err != nil {
+		t.Fatal(err)
+	}
 
 	if requests != 1 || received.Text != "rotari run finished: failed" || len(received.Blocks) != 3 {
 		t.Fatalf("requests = %d, payload = %#v", requests, received)
@@ -181,7 +184,9 @@ func TestSendWebhookBatchHonorsFieldsForGenericJSON(t *testing.T) {
 	settings := notification.Defaults().Webhook
 	settings.URL = server.URL
 	settings.Fields = []string{"job_name", "diagnosis_name", "diagnosis_suggestion", "run_status", "failure_count"}
-	sendWebhookBatch(settings, "/state", testWebhookBatch(t, "failed"))
+	if err := SendWebhook(context.Background(), settings, "/state", testWebhookBatch(t, "failed")); err != nil {
+		t.Fatal(err)
+	}
 
 	if len(received.Events) != 3 || len(received.Events[1].Fields) != 5 || len(received.Events[2].Fields) != 2 {
 		t.Fatalf("generic payload = %#v", received)
@@ -202,7 +207,9 @@ func TestSendWebhookBatchRejectsUnsupportedFormat(t *testing.T) {
 	settings := notification.Defaults().Webhook
 	settings.URL = server.URL
 	settings.Format = "unknown"
-	sendWebhookBatch(settings, "/state", testWebhookBatch(t, "success"))
+	if err := SendWebhook(context.Background(), settings, "/state", testWebhookBatch(t, "success")); err == nil || !strings.Contains(err.Error(), "unsupported webhook format") {
+		t.Fatalf("unsupported format error = %v", err)
+	}
 
 	if requests != 0 {
 		t.Fatalf("unsupported format requests = %d, want 0", requests)

@@ -1777,7 +1777,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   finalizing reports no completion, and `unlock` recovering it reports
   nothing (SAFE-15). Implemented in
   [notificationlog](../internal/notificationlog/log.go) and
-  [webhook_batch.go](../cmd/rotari/webhook_batch.go); covered by
+  [notifydelivery](../internal/notifydelivery/manager.go); covered by
   `TestWebInboxShowsNotificationsRecordedWhileClosed`.
 - **NOT-3** `rotari notifications [PROJECT]` lists run notifications and
   explicit sticky messages oldest first, rendered as the Web inbox renders them
@@ -1888,7 +1888,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   sets the new `argv`, or removes the section when that is empty, and
   refuses the section's settings without a program. Implemented in
   [notification/config.go](../internal/notification/config.go),
-  [notify_command.go](../cmd/rotari/notify_command.go),
+  [notifydelivery/command.go](../internal/notifydelivery/command.go),
   [coordinator_stop.go](../cmd/rotari/coordinator_stop.go), and
   [webui.go](../internal/webui/webui.go); covered by
   `TestNotificationCommandRunsWhenARunEnds` in

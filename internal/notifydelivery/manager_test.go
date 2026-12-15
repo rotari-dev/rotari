@@ -1,4 +1,4 @@
-package main
+package notifydelivery
 
 import (
 	"os"
@@ -29,7 +29,7 @@ job_success = true
 		t.Fatal(err)
 	}
 
-	manager := newRunNotificationManager(t.TempDir())
+	manager := NewManager(t.TempDir(), t.Logf)
 	var sent []notification.Batch
 	manager.send = func(_ notification.WebhookSettings, _ string, batch notification.Batch) {
 		sent = append(sent, batch)
@@ -52,7 +52,7 @@ job_success = false
 `), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	manager := newRunNotificationManager(t.TempDir())
+	manager := NewManager(t.TempDir(), t.Logf)
 	var sent []notification.Batch
 	manager.send = func(_ notification.WebhookSettings, _ string, batch notification.Batch) { sent = append(sent, batch) }
 	manager.JobFinished(paths, "run-filter", "", model.JobSpec{ID: "ok"}, model.JobResult{ID: "ok"})
@@ -80,7 +80,7 @@ func TestRunNotificationManagerRecordsEveryBatch(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-			t.Setenv(envWebhookURL, "")
+			t.Setenv(WebhookURLVariable, "")
 			paths := testWebhookPaths(t)
 			if config != "" {
 				if err := os.WriteFile(filepath.Join(paths.BaseDir, notification.FileName), []byte(config), 0o644); err != nil {
@@ -96,7 +96,7 @@ func TestRunNotificationManagerRecordsEveryBatch(t *testing.T) {
 				t.Fatal(err)
 			}
 			masterDir := t.TempDir()
-			manager := newRunNotificationManager(masterDir)
+			manager := NewManager(masterDir, t.Logf)
 			var sent []notification.Batch
 			manager.send = func(_ notification.WebhookSettings, _ string, batch notification.Batch) { sent = append(sent, batch) }
 			manager.JobFinished(paths, runID, "", model.JobSpec{ID: "ok"}, model.JobResult{ID: "ok"})
