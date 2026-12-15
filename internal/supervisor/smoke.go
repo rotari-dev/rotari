@@ -9,6 +9,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/projectrun"
+	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/smoke"
@@ -71,25 +72,32 @@ func smokeRunRequest(request server.Request) server.Request {
 // first judges the trial and starts the real run if it passed.
 func (ops Operations) smokeRunner(runner projectrun.Runner, options projectrun.Options, trial *smokeTrial) projectrun.Runner {
 	previous := runner.ExecutionEnded
-	runner.ExecutionEnded = func(paths state.ProjectPaths) {
-		ops.judgeSmoke(paths, options, trial)
+	runner.ExecutionEnded = func(paths state.ProjectPaths, executeErr error) {
+		ops.judgeSmoke(paths, options, trial, executeErr)
 		if previous != nil {
-			previous(paths)
+			previous(paths, executeErr)
 		}
 	}
 	return runner
 }
 
 // judgeSmoke records each trial job's verdict in the run's smoke record and,
-// when every job passed and the trial asked for it, starts the real run.
-func (ops Operations) judgeSmoke(paths state.ProjectPaths, options projectrun.Options, trial *smokeTrial) {
+// when every job passed and the trial asked for it, starts the real run. A
+// run whose execution failed (executeErr) is not judged: its jobs did not
+// all run, so the trial fails and no real run starts.
+func (ops Operations) judgeSmoke(paths state.ProjectPaths, options projectrun.Options, trial *smokeTrial, executeErr error) {
 	record := smoke.Record{SourceProject: trial.request.Project, Settings: trial.request.Settings, ThenRun: trial.request.ThenRun, Finished: true}
 	runDir, err := state.SafeJoin(paths.RunsDir, options.RunID)
 	if err != nil {
 		ops.logf("smoke run %s: %v", options.RunID, err)
 		return
 	}
-	loaded, err := runview.LoadRun(paths, options.RunID, ops.Runner.Store)
+	var loaded runlineage.Run
+	if executeErr != nil {
+		err = fmt.Errorf("the smoke run failed before it ran its jobs: %w", executeErr)
+	} else {
+		loaded, err = runview.LoadRun(paths, options.RunID, ops.Runner.Store)
+	}
 	if err != nil {
 		record.Error = fmt.Sprintf("cannot judge the smoke run: %v", err)
 	} else {

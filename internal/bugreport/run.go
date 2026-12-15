@@ -9,6 +9,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/report"
+	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
 	webprojection "github.com/rotari-dev/rotari/internal/web"
 )
@@ -77,6 +78,9 @@ func (collector *collector) run() error {
 	builder := &collector.summary
 	fmt.Fprintf(builder, "## Run %s\n\n", options.RunID)
 	fmt.Fprintf(builder, "- Status: %s, exit code %d\n", valueOr(summary.Status, "unknown"), summary.ExitCode)
+	if runError := runview.RunError(summary); runError != "" {
+		fmt.Fprintf(builder, "- Run error: %s\n", runError)
+	}
 	fmt.Fprintf(builder, "- Started: %s; finished: %s\n", valueOr(summary.StartedAt, "-"), valueOr(summary.FinishedAt, "-"))
 	selection := "jobs that did not succeed"
 	if len(options.JobIDs) > 0 {

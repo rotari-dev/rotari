@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/rotari-dev/rotari/internal/attachment"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -202,3 +203,13 @@ func LifecycleLabel(phase project.RunPhase, summary model.RunSummary) string {
 		return "incomplete"
 	}
 }
+
+// RunError is the error that stopped an accepted run before it could run or
+// record its jobs, as its summary records it (model.RunSummary.Error),
+// cleaned for display; "" for a run that ran its jobs. Every view reads it
+// here.
+func RunError(summary model.RunSummary) string {
+	return jobstatus.SanitizeText(summary.Error, runErrorLimit)
+}
+
+const runErrorLimit = 4096

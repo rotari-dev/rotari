@@ -70,6 +70,9 @@ type Run struct {
 	Notes []model.RunNote
 	// StartedBy is how the run was started, nil when it was not recorded.
 	StartedBy *model.StartedBy
+	// Error is why the run failed after it was accepted, before it could
+	// run or record its jobs; see runview.RunError.
+	Error string
 }
 
 // IsCarried reports whether a job's result came from its origin rather than
@@ -126,6 +129,9 @@ type RunInfo struct {
 	Notes   []model.RunNote        `json:"notes,omitempty"`
 	// StartedBy is how the run was started: interface and actor label.
 	StartedBy *model.StartedBy `json:"started_by,omitempty"`
+	// Error is why the run failed after it was accepted, before it could
+	// run or record its jobs; its jobs that never started are unfinished.
+	Error string `json:"error,omitempty"`
 }
 
 // Summary counts the transitions and changes.
@@ -303,6 +309,7 @@ func Info(run Run) RunInfo {
 	}
 	info.Notes = run.Notes
 	info.StartedBy = run.StartedBy
+	info.Error = run.Error
 	started, startErr := time.Parse(time.RFC3339, run.StartedAt)
 	finished, finishErr := time.Parse(time.RFC3339, run.FinishedAt)
 	if startErr == nil && finishErr == nil && !finished.Before(started) {

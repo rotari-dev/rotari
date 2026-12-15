@@ -153,6 +153,9 @@ can be waited on again. Explicit `show()` targets have the same single/list
 convention. Without a target, `show()` returns a project snapshot dict; when
 there are open runs, it contains `runs` and one `next_queue`. These are snapshots,
 not live-updating objects; lists may make one CLI call per target.
+A run that failed after it was accepted, before it ran its jobs, has its
+reason in the summary's `error` key, for example
+`summary.get("error")`; its jobs that never started are unfinished.
 Objects can be passed between `Rotari` instances when their executable,
 `basedir`, project, `cwd`, and `env` settings match. `check()`, `wait()`, and
 `show()` always return decoded JSON; their output format is managed by the

@@ -2181,6 +2181,9 @@ function renderRun(q, runID) {
       esc(run.client_label || clientStatusLabel(run.client_status)),
     ),
     fact("Exit", run.finished_at ? esc(run.exit_code) : "-"),
+    run.error
+      ? fact("Run error", '<span class="run-error">' + esc(run.error) + "</span>")
+      : "",
     fact("Started", esc(run.started_at || "-")),
     fact("Finished", esc(run.finished_at || "-")),
     usageSummary,

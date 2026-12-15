@@ -53,8 +53,9 @@ type Runner struct {
 	// RunFinished is called after the project is finalized. Optional.
 	RunFinished func(paths state.ProjectPaths, runID string, exitCode int)
 	// ExecutionEnded is called by Run once the jobs have ended, before
-	// Finish finalizes the project and removes the run lock. Optional.
-	ExecutionEnded func(paths state.ProjectPaths)
+	// Finish finalizes the project and removes the run lock, with Execute's
+	// error: nil when the run ran its jobs and wrote its summary. Optional.
+	ExecutionEnded func(paths state.ProjectPaths, executeErr error)
 
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time

@@ -111,6 +111,11 @@ func cmdStatus(args []string) int {
 	}
 
 	table.write(os.Stdout)
+	for _, row := range runs {
+		if row.Error != "" {
+			fmt.Fprintf(os.Stdout, "%s %s %s\n", red("Run error:"), row.RunID, row.Error)
+		}
+	}
 	return 0
 }
 

@@ -43,7 +43,7 @@ func LoadRun(paths state.ProjectPaths, runID string, store state.Store) (runline
 	}
 	results := jobstatus.RecordedResults(files)
 	origins := model.QueueOriginsByJobID(commands)
-	run := runlineage.Run{ID: runID, Name: summary.RunName, StartedAt: summary.StartedAt, FinishedAt: summary.FinishedAt}
+	run := runlineage.Run{ID: runID, Name: summary.RunName, StartedAt: summary.StartedAt, FinishedAt: summary.FinishedAt, Error: RunError(summary)}
 	sources, recordedSources, err := state.LoadRunSources(runDir)
 	if err != nil {
 		return runlineage.Run{}, fmt.Errorf("failed to load run %s sources: %w", runID, err)

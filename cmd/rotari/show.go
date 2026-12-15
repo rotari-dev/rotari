@@ -574,6 +574,9 @@ type showJobCounts struct {
 	pending   int
 	suspended int
 	unknown   int
+	// notStarted counts jobs a failed run never started; the summary line
+	// names them only when there are any.
+	notStarted int
 }
 
 // showJobFilter selects the rows of a run job table.
@@ -1048,6 +1051,9 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 	}
 	if summaryOK {
 		fmt.Printf("%s %s\n%s %s\n%s %s\n%s %d\n", cyan("Status:"), summary.Status, cyan("Started:"), model.FormatDisplayTimestamp(summary.StartedAt), cyan("Finished:"), model.FormatDisplayTimestamp(summary.FinishedAt), cyan("Exit code:"), summary.ExitCode)
+		if runError := runview.RunError(summary); runError != "" {
+			fmt.Printf("%s %s\n", red("Run error:"), runError)
+		}
 	}
 	fmt.Printf("%s %s\n", cyan("Output directory:"), runDir)
 	if sources, ok, err := state.LoadRunSources(runDir); err != nil {
@@ -1242,6 +1248,8 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 			jobCounts.pending++
 		case "suspended (recorded)":
 			jobCounts.suspended++
+		case jobstatus.StatusNotStarted:
+			jobCounts.notStarted++
 		default:
 			jobCounts.unknown++
 		}
@@ -1259,7 +1267,11 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		table.rows = append(table.rows, row.cells)
 	}
 	table.write(os.Stdout)
-	fmt.Printf("\n%s success: %d, failed: %d, blocked: %d, cancelled: %d, running (recorded): %d, waiting (recorded): %d, pending: %d, suspended (recorded): %d, unknown: %d\n", cyan("Job status:"), jobCounts.success, jobCounts.failed, jobCounts.blocked, jobCounts.cancelled, jobCounts.running, jobCounts.waiting, jobCounts.pending, jobCounts.suspended, jobCounts.unknown)
+	notStarted := ""
+	if jobCounts.notStarted > 0 {
+		notStarted = fmt.Sprintf(", not started: %d", jobCounts.notStarted)
+	}
+	fmt.Printf("\n%s success: %d, failed: %d, blocked: %d, cancelled: %d, running (recorded): %d, waiting (recorded): %d, pending: %d, suspended (recorded): %d, unknown: %d%s\n", cyan("Job status:"), jobCounts.success, jobCounts.failed, jobCounts.blocked, jobCounts.cancelled, jobCounts.running, jobCounts.waiting, jobCounts.pending, jobCounts.suspended, jobCounts.unknown, notStarted)
 	// Grouping needs the job definitions, which a run without a readable
 	// command snapshot lacks; its table above lists job IDs only.
 	if runQueueErr == nil {
@@ -1846,6 +1858,9 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	fmt.Fprintf(writer, "%s %s\n", cyan("Submitted:"), model.FormatDisplayTimestamp(submittedAt))
 	fmt.Fprintf(writer, "%s %s\n", cyan("Finished:"), model.FormatDisplayTimestamp(finishedAt))
 	fmt.Fprintf(writer, "%s %s\n", cyan("Execution state:"), colorJobStatus(resolved.DisplayStatus(jobSpec)))
+	if resolved.NotStarted != "" {
+		fmt.Fprintf(writer, "%s %s\n", cyan("Not started:"), jobstatus.SanitizeText(resolved.NotStarted, 4096))
+	}
 	if !neverRan {
 		startedAt := jobstatus.StartedAt("", resolved.Attempt, nil, false)
 		elapsedLabel := "Elapsed:"

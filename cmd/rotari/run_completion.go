@@ -30,6 +30,9 @@ func formatRunCompletion(paths state.ProjectPaths, runID string, summary model.R
 	var header bytes.Buffer
 	fmt.Fprintf(&header, "%s\n  Project: %s\n  Run: %s\n  Status: %s\n  Exit code: %d\n  Directory: %s\n",
 		title, paths.ProjectName, model.RunLabel(runID, summary.RunName), summary.Status, summary.ExitCode, filepath.Join(paths.RunsDir, runID))
+	if runError := runview.RunError(summary); runError != "" {
+		fmt.Fprintf(&header, "  Error: %s\n", runError)
+	}
 	inspect := fmt.Sprintf("\n%s\n  rotari show %s--run-id %s\n", cyan("Inspect run:"), runHintLocation(paths), executor.ShellQuote(runID))
 	run, err := runview.LoadRun(paths, runID, jsonStore())
 	if err != nil {

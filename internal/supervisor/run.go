@@ -39,7 +39,9 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (server.Re
 		if onDone != nil {
 			defer onDone()
 		}
-		if _, err := ops.runWithAttachmentMonitor(started.runner, started.paths, started.runID, started.options, observer); err != nil {
+		var failed *projectrun.ExecutionError
+		if _, err := ops.runWithAttachmentMonitor(started.runner, started.paths, started.runID, started.options, observer); err != nil && !errors.As(err, &failed) {
+			// Run logged a failure of the run itself already.
 			ops.logf("async run %s failed: %v", started.runID, err)
 		}
 	}()
@@ -465,7 +467,7 @@ func (ops Operations) progressObserver(request server.Request, started startedRu
 		defer mu.Unlock()
 		if journal != nil {
 			event := model.ProgressEvent{
-				OK: response.OK, Progress: response.Progress, Message: response.Message,
+				OK: response.OK, Level: response.Level, Progress: response.Progress, Message: response.Message,
 				RunID: response.RunID, Notice: response.Notice, InterruptedRuns: response.InterruptedRuns,
 				JobID: response.JobID, Completed: response.Completed, Total: response.Total,
 				Succeeded: response.Succeeded, Failed: response.Failed,
@@ -533,6 +535,9 @@ func runObserver(request server.Request, runID string, progress func(server.Resp
 				message = strings.TrimPrefix(message+"\n"+warning, "\n")
 			}
 			progress(server.Response{OK: true, Progress: true, Message: message, JobID: result.ID, Completed: completed, Total: total, Succeeded: succeeded, Failed: failed})
+		},
+		RunFailed: func(message string) {
+			progress(server.Response{Progress: true, Level: model.ProgressLevelError, RunID: runID, Message: "Run failed:\n  Error: " + message})
 		},
 		Started: func(job model.JobSpec) {
 			message := fmt.Sprintf("Job running:\n  ID: %s\n  Attempt ID: %s\n  Name: %s\n  Command: %s\n  Show:\n    rotari show -j %s",

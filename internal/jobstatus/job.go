@@ -18,6 +18,10 @@ type Job struct {
 	Attempt    Attempt
 	Summary    model.JobResult
 	HasSummary bool
+	// NotStarted is the cause recorded for a job its run was to execute but
+	// never started, because the run failed first; see
+	// model.JobResult.NotStarted. The job stays unfinished.
+	NotStarted string
 }
 
 // ResolveJob applies the job-level fallback chain to an attempt already read
@@ -26,6 +30,15 @@ type Job struct {
 func ResolveJob(attempt Attempt, summary model.JobResult, hasSummary bool) Job {
 	if !hasSummary && attempt.neverRan != nil {
 		summary, hasSummary = *attempt.neverRan, true
+	}
+	// A run that failed before starting a job records why, but the job has
+	// no outcome: it stays unfinished, so a rerun selects it as such.
+	if hasSummary && summary.NotStarted && !attempt.Finished() {
+		cause := strings.TrimPrefix(summary.Error, model.NotStartedPrefix)
+		if cause == "" {
+			cause = "the run failed before starting it"
+		}
+		return Job{Attempt: attempt, NotStarted: cause}
 	}
 	job := Job{Attempt: attempt, Summary: summary, HasSummary: hasSummary}
 	switch {
@@ -82,6 +95,10 @@ func DisplayLabel(status string, accepted, carried bool) string {
 	return status
 }
 
+// StatusNotStarted is the display status of a job its run was to execute
+// but never started, because the run failed first.
+const StatusNotStarted = "not started"
+
 // StatusPending is the display status of a job rotari has not dispatched
 // yet, such as one waiting for a dependency. A job queued by a scheduler is
 // "waiting (recorded)" instead.
@@ -108,6 +125,9 @@ func (job Job) DisplayStatus(spec model.JobSpec) string {
 	}
 	if state := recordedState(phase, schedulerState); state != "" {
 		return state
+	}
+	if job.NotStarted != "" {
+		return StatusNotStarted
 	}
 	if job.Attempt.Undispatched {
 		return StatusPending

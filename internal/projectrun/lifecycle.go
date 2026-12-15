@@ -247,27 +247,50 @@ func queueForStart(paths state.ProjectPaths, start Start) (model.Queue, bool, er
 
 // Run executes a run that Begin recorded and then finishes it. It samples
 // load while the jobs run, and writes the run's heartbeat until the run is
-// finished.
+// finished. A run whose execution failed after Begin accepted it is still
+// finished, with exit code 1 and the failure in its summary (see Execute),
+// and Run returns that failure.
 func (runner Runner) Run(paths state.ProjectPaths, options Options, observer Observer) (int, error) {
 	stopHeartbeat := runner.startHeartbeat(paths, options.RunID, state.HeartbeatInterval)
 	defer stopHeartbeat()
 	stopSampling := runner.startLoadSampling(paths, options.RunID)
-	exitCode, err := runner.Execute(paths, options, observer)
+	exitCode, executeErr := runner.Execute(paths, options, observer)
 	stopSampling()
 	if runner.interrupted() {
 		return 1, ErrCoordinatorStopped
 	}
-	if err != nil {
-		runner.errorf("run %s failed: %v", options.RunID, err)
+	if executeErr != nil {
+		runner.errorf("run %s failed: %v", options.RunID, executeErr)
+		exitCode = 1
+		if observer.RunFailed != nil {
+			observer.RunFailed(runFailureMessage(executeErr))
+		}
 	}
 	if runner.ExecutionEnded != nil {
-		runner.ExecutionEnded(paths)
+		runner.ExecutionEnded(paths, executeErr)
 	}
 	if err := runner.Finish(paths, options.RunID, exitCode); err != nil {
-		return 1, err
+		return 1, errors.Join(executeErr, err)
+	}
+	if executeErr != nil {
+		return 1, &ExecutionError{RunID: options.RunID, Err: executeErr}
 	}
 	return exitCode, nil
 }
+
+// ExecutionError is Run's error for a run that failed after it was accepted.
+// Run has already reported it to Errorf, recorded it in the run's summary,
+// and finished the run.
+type ExecutionError struct {
+	RunID string
+	Err   error
+}
+
+func (err *ExecutionError) Error() string {
+	return fmt.Sprintf("run %s failed: %v", err.RunID, err.Err)
+}
+
+func (err *ExecutionError) Unwrap() error { return err.Err }
 
 // Finish records the run's final context, finalizes its lifecycle, and
 // releases its ownership. A failed finalization leaves only this run

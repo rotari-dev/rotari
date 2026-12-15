@@ -904,8 +904,9 @@ func TestSupervisorLogsARunThatFailsAfterItStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The source run can disappear after the supervisor accepted the run.
-	if code, err := runner.Run(paths, projectrun.Options{RunID: "run-1", Selection: "failed", SourceRunID: "missing-run"}, projectrun.Observer{}); err != nil || code != 1 {
-		t.Fatalf("Run = %d, %v; want exit 1", code, err)
+	// Run returns the failure too; see projectrun.ExecutionError.
+	if code, err := runner.Run(paths, projectrun.Options{RunID: "run-1", Selection: "failed", SourceRunID: "missing-run"}, projectrun.Observer{}); err == nil || code != 1 {
+		t.Fatalf("Run = %d, %v; want exit 1 and the run's failure", code, err)
 	}
 	data, err := os.ReadFile(logger.Path)
 	if err != nil {

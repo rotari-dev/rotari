@@ -1,7 +1,9 @@
 # Plan: Record Why an Accepted Run Stopped
 
 Created: 2026-12-15
-Status: Proposed; not started. Split from
+Status: Implemented 2026-12-15 (all phases; see [work log](work-log.md)).
+D1–D5 adopted as recommended on 2026-12-15 when the user asked to implement
+all plans. Split from
 [reliable run acceptance](../2026-12-15-reliable-run-acceptance/plan.md)
 (its Phase 3).
 
@@ -80,3 +82,43 @@ recovered and takes the supervisor down, which also ends up interrupted.
 
 Changing retry policy, or inferring that an interrupted run's jobs were not
 submitted.
+
+## Implementation notes (2026-12-15)
+
+- **Contract RUN-35** covers the behavior; RUN-12 notes that a failed run's
+  never-started jobs are unfinished in the same way.
+- **Where "not started" lives.** The summary's `results` keep only the
+  results the run had (carried ones before dispatch, every job's after it),
+  so every direct reader of `summary.json` (carrying, copy, workflow export,
+  notifications) sees a never-started job as having no result, i.e.
+  unfinished, exactly as for an interrupted run. The per-job cause is a
+  `final_result.json` marked `not_started` in the job's directory, which the
+  shared chain already reads for jobs without an attempt; `ResolveJob` keeps
+  such a job unfinished and gives it the display status `not started` and
+  its cause (`Job.NotStarted`). A reader from before this change reads that
+  file as a failed result with the cause as its error.
+- **Versioning.** `RunSummary.Error` (`error`) and `JobResult.NotStarted`
+  (`not_started`) are optional fields added within state version 3, as the
+  `StateVersion` rule allows; an older reader ignores them and still reads
+  the run as failed with exit code 1. Bumping the version would have made
+  every new summary unreadable to older rotari.
+- **Reading.** `runview.RunError` cleans the recorded error (one line,
+  control characters removed, bounded) for every view; `runlineage.Run` and
+  `RunInfo` carry it to `lineage`, MCP `rotari_run_summary` /
+  `rotari_wait_run`; `show`, `status`, `run`/`wait` completion, the machine
+  JSON (`error`, and each never-started attempt `state: failed` with
+  `message: "not started: ..."`), the Web API and run page, and `bug-report`
+  read it there. The error is also cleaned where it is written
+  (`jobstatus.SanitizeText`, shared with labels).
+- **Run's error.** `Runner.Run` finishes the run and returns
+  `*ExecutionError`; `Observer.RunFailed` lets the supervisor journal an
+  `error`-level progress event (`model.ProgressEvent.Level`) before the run
+  is finished, so a synchronous `run` and `wait` print it. The async
+  supervisor goroutine no longer logs the same failure twice.
+- **D5.** `ExecutionEnded` now receives Execute's error; the smoke runner
+  records the trial as not judged and starts no real run.
+- **Conformance injection.** `TestAcceptedRunFailureIsRecorded` triggers the
+  failure through the binary with a working directory named `w[x`, the
+  declared-output collision bug that
+  [declared output expansion](../2026-12-15-declared-output-expansion/plan.md)
+  fixes next; that change replaces the trigger.

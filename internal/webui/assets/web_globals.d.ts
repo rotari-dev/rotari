@@ -85,6 +85,8 @@ interface WebFailureGroup {
 interface WebRun {
   run_id: string;
   run_name?: string;
+  // Why the run failed after it was accepted (model.RunSummary.Error).
+  error?: string;
   running?: boolean;
   cwd?: string;
   jobs?: WebJob[];

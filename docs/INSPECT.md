@@ -56,6 +56,15 @@ completed run's client outcome; the legacy summary's `exit_code` is not a
 substitute for either. A failed submission includes `failure_stage: "submit"`,
 `submission_failure`, and the scheduler's diagnostic in `message`.
 
+A run can fail after rotari accepted it but before it ran its jobs, for
+example when the run it reruns disappeared in between. It still finishes
+as `failed` with exit code 1, and its summary's `error` field says why:
+`run`, `wait`, `show`, `status`, and `lineage` print it as `Error:` or
+`Run error:`, and the JSON results, MCP, and the Web run page give it as
+`error`. Its jobs that never started show `not started` (machine `state`
+`failed`, with the cause as `message`) and count as unfinished, so
+`rotari retry -r RUN_ID --unfinished` runs them.
+
 Use the versioned `state` field for decisions. Its values are `queued`,
 `running`, `succeeded`, `failed`, `cancelled`, and `unknown`. Existing
 `status` and `lifecycle` fields retain their more detailed meanings. The

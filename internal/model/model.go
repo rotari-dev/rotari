@@ -740,7 +740,16 @@ type JobResult struct {
 	// this successful attempt's listing. It does not change the outcome.
 	MissingWritten         []string `json:"missing_written,omitempty"`
 	RequiredWrittenMissing []string `json:"required_written_missing,omitempty"`
+	// NotStarted marks the result a run records for a job it was to execute
+	// but never started, because the run failed first (RunSummary.Error);
+	// Error then says why. The job stays unfinished: see
+	// jobstatus.ResolveJob. Readers before this field read the result as a
+	// failure with that error.
+	NotStarted bool `json:"not_started,omitempty"`
 }
+
+// NotStartedPrefix starts the error of a NotStarted result.
+const NotStartedPrefix = "not started: "
 
 const OutputCheckFileName = "output_check.json"
 
@@ -801,14 +810,21 @@ func (result *JobResult) UnmarshalJSON(data []byte) error {
 
 type RunSummary struct {
 	// StateVersion is set by the state package when the summary is written.
-	StateVersion int         `json:"state_version,omitempty"`
-	RunID        string      `json:"run_id"`
-	RunName      string      `json:"run_name,omitempty"`
-	Status       string      `json:"status"`
-	StartedAt    string      `json:"started_at"`
-	FinishedAt   string      `json:"finished_at"`
-	ExitCode     int         `json:"exit_code"`
-	Results      []JobResult `json:"results"`
+	StateVersion int    `json:"state_version,omitempty"`
+	RunID        string `json:"run_id"`
+	RunName      string `json:"run_name,omitempty"`
+	Status       string `json:"status"`
+	StartedAt    string `json:"started_at"`
+	FinishedAt   string `json:"finished_at"`
+	ExitCode     int    `json:"exit_code"`
+	// Error is why the run failed after it was accepted, before it could
+	// run its jobs or record their results, such as a source run that
+	// disappeared. Results then holds only the results the run had: those
+	// it carries, and after dispatch every job's. It is an optional field,
+	// added within state version 3: an older reader ignores it and still
+	// reads the run as failed with exit code 1.
+	Error   string      `json:"error,omitempty"`
+	Results []JobResult `json:"results"`
 }
 
 // ConfigSource records the provenance of a file-config snapshot.

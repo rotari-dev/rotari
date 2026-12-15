@@ -190,6 +190,9 @@
   [internal/projectrun/plan_test.go](../internal/projectrun/plan_test.go) and
   through the CLI by `TestRerunOfAnInterruptedRun` in
   [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go).
+  A run that failed after acceptance has a summary, and its jobs that never
+  started have no result in it, so they are unfinished in the same way
+  (RUN-35).
 - **RUN-13** `run --run-id RUN` and `retry --run-id RUN` build the new run's
   command snapshot from the settled source run without copying it through
   `queue.json`; the next queue's bytes remain unchanged. The project revision
@@ -518,6 +521,38 @@
   are not compared. Covered by
   `TestDeclaredOutputCollisionsWarnAtAddAndRunPreview` in
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
+- **RUN-35** A run that fails after the supervisor accepted it, before it
+  could run its jobs or record their results, is finished, not left looking
+  unfinished: `summary.json` records exit code 1, status `failed`, the
+  error as the run-level `error` field (one line, control characters
+  removed, bounded), and the results the run had (carried ones before
+  dispatch, every job's after it). Each job it was to execute and never
+  started gets a final result marked `not_started` with that cause in its
+  job directory; the shared jobstatus chain reads such a job as `not
+  started` and unfinished, never as finished, so `--unfinished` reruns
+  select it (RUN-12) and machine `state` reports it `failed` with the cause
+  as its message. `Runner.Run` returns the failure; the supervisor answers a
+  synchronous request with it and journals it in `progress.jsonl` as an
+  `error`-level event before finishing the run, so `run` and `wait` print
+  it. `show`, `status`, `lineage`, `run`/`wait`/`show`/`status --json`, MCP
+  `rotari_run_summary` and `rotari_wait_run`, the Web API and run page, and
+  `bug-report` read the error through `runview.RunError`. A smoke run whose
+  execution failed is not judged: its trial fails and `--then-run` starts
+  nothing. A failure to write the summary itself leaves the run without one,
+  for `unlock` to repair. Implemented by `Runner.Execute` /
+  `recordFailure` in
+  [internal/projectrun/execute.go](../internal/projectrun/execute.go),
+  `Runner.Run` in
+  [internal/projectrun/lifecycle.go](../internal/projectrun/lifecycle.go),
+  and `jobstatus.ResolveJob` in
+  [internal/jobstatus/job.go](../internal/jobstatus/job.go); covered by
+  `TestRunRecordsAFailureAfterAcceptance` in
+  [internal/projectrun/failure_test.go](../internal/projectrun/failure_test.go),
+  `TestRunFailureAfterAcceptanceIsJournaledAndReturned` and
+  `TestSmokeTrialWhoseRunFailedIsNotJudged` in
+  [internal/supervisor](../internal/supervisor/), and through the binary by
+  `TestAcceptedRunFailureIsRecorded` in
+  [conformance/03-interfaces/run_failure_test.go](../conformance/03-interfaces/run_failure_test.go).
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a

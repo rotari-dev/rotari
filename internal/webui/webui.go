@@ -1856,6 +1856,7 @@ func (s site) loadWebRunSummary(paths stateinternal.ProjectPaths, runID string, 
 	}
 	phase := projectinternal.PhaseFrom(inspection, runID, hasSummary)
 	lifecycle := runview.LifecycleLabel(phase, summary)
+	summary.Error = runview.RunError(summary)
 	clientStatus, clientErr := runview.ClientStatusIn(paths, runID, phase)
 	if clientErr != nil {
 		clientStatus = model.RunClientStatus{State: "unknown"}

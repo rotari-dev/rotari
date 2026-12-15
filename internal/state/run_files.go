@@ -136,6 +136,7 @@ func LoadRunSummaryHead(path string) (model.RunSummary, error) {
 		StartedAt    string `json:"started_at"`
 		FinishedAt   string `json:"finished_at"`
 		ExitCode     int    `json:"exit_code"`
+		Error        string `json:"error"`
 	}
 	if err := NewStore(0o700, 0o600).ReadJSON(path, &head); err != nil {
 		return model.RunSummary{}, err
@@ -144,7 +145,7 @@ func LoadRunSummaryHead(path string) (model.RunSummary, error) {
 		return model.RunSummary{}, err
 	}
 	return model.RunSummary{StateVersion: head.StateVersion, RunID: head.RunID, RunName: head.RunName, Status: head.Status,
-		StartedAt: head.StartedAt, FinishedAt: head.FinishedAt, ExitCode: head.ExitCode}, nil
+		StartedAt: head.StartedAt, FinishedAt: head.FinishedAt, ExitCode: head.ExitCode, Error: head.Error}, nil
 }
 
 // RunSourcesFileName is the run file in which a run records, before it
