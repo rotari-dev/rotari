@@ -571,6 +571,30 @@
   which runs a binary built with the `rotari_fault_injection` tag
   (`ROTARI_FAULT_EXECUTE`), since planning refuses every known input that
   would reach this point.
+- **RUN-36** A run's own warnings, such as a final result, output verdict,
+  or resubmit request its supervisor failed to record, a job it failed to
+  cancel, or a notification it could not deliver, are journaled in the run's
+  `progress.jsonl` as events with level `warning`, one per warning, with
+  control characters other than newlines and tabs removed and the text cut
+  at 4096 bytes. A synchronous run prints them as they come, also with
+  `--quiet`; the `run` and `wait` completion counts them; `show` lists the
+  last 20; the JSON results give `run_warnings` (`count`, `recent`),
+  `rotari_run_summary` and the Web run detail give `warnings`, and
+  `bug-report` counts them. Other writers append with
+  `state.AppendRunWarning`, which never creates a journal the supervisor did
+  not start. `server.log` gets one count line per run with warnings, or the
+  warnings themselves when the run has no journal. Implemented by
+  `progressStream` in
+  [internal/supervisor/run.go](../internal/supervisor/run.go) and
+  [internal/state/run_warnings.go](../internal/state/run_warnings.go);
+  covered by `TestRunWarningsAreJournaledAndCounted`,
+  `TestRunWarningsGoToServerLogWithoutAJournal`, and
+  `TestSupervisorPanicIsLoggedWithItsRun` in
+  [internal/supervisor](../internal/supervisor/), and through the binary by
+  `TestRunWarningsReachEveryInterface` in
+  [conformance/03-interfaces/run_warnings_test.go](../conformance/03-interfaces/run_warnings_test.go),
+  with a binary built with the `rotari_fault_injection` tag
+  (`ROTARI_FAULT_WARNING`).
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a

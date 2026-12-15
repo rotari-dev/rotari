@@ -3,6 +3,7 @@ package web
 import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/runlineage"
+	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/usage"
 )
 
@@ -47,6 +48,9 @@ type Run struct {
 	// Smoke is set for a smoke run (rotari run --smoke): the run page
 	// labels it and shows each job's verdict.
 	Smoke *SmokeRun `json:"smoke,omitempty"`
+	// Warnings are the warnings the run journaled in its progress
+	// (runview.RunWarnings); the run detail sets them.
+	Warnings *state.RunWarnings `json:"warnings,omitempty"`
 }
 
 // SmokeRun is a smoke run's record (smoke.Record) as the run page shows it.

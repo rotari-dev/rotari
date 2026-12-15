@@ -87,6 +87,8 @@ interface WebRun {
   run_name?: string;
   // Why the run failed after it was accepted (model.RunSummary.Error).
   error?: string;
+  // The warnings the run journaled (state.RunWarnings), on the run detail.
+  warnings?: { count: number; recent?: string[] };
   running?: boolean;
   cwd?: string;
   jobs?: WebJob[];

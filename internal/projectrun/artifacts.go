@@ -25,7 +25,7 @@ type artifactRecorder struct {
 	// may expand (PATH-E1): the array task ID and the attempt directory.
 	variables []string
 	store     state.Store
-	logf      func(string, ...any)
+	logf      func(string, ...any) // the runner's warnf
 	// sources parses each configuration file once per version for the run.
 	sources *artifactsource.Cache
 	pending sync.Map // attempt ID -> artifact.Record
@@ -47,7 +47,7 @@ func (recorder *artifactRecorder) prepare(job model.JobSpec) {
 	// Discovery is best-effort; a defect in it must not stop the run.
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			recorder.logf("WARNING: artifact discovery failed for job %s: %v", job.ID, recovered)
+			recorder.logf("artifact discovery failed for job %s: %v", job.ID, recovered)
 		}
 	}()
 	variables := map[string]string{}
@@ -79,6 +79,6 @@ func (recorder *artifactRecorder) started(job model.JobSpec) {
 		err = recorder.store.WriteJSON(filepath.Join(attemptDir, state.ArtifactsFileName), value)
 	}
 	if err != nil {
-		recorder.logf("WARNING: failed to record artifact candidates for job %s: %v", job.ID, err)
+		recorder.logf("failed to record artifact candidates for job %s: %v", job.ID, err)
 	}
 }

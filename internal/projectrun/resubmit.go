@@ -67,7 +67,7 @@ func (service *resubmitService) poll() {
 		}
 		requests, errs, err := service.runner.Store.PendingResubmitRequests(service.runDir)
 		if err != nil && err.Error() != listError {
-			service.runner.logf("WARNING: failed to read resubmit requests: %v", err)
+			service.runner.warnf("failed to read resubmit requests: %v", err)
 		}
 		listError = ""
 		if err != nil {
@@ -135,10 +135,10 @@ func (service *resubmitService) respond(request model.ResubmitRequest, targets [
 		response.Error, record.Error = refused.Error(), refused.Error()
 	}
 	if err := state.AppendResubmitRecord(service.runDir, record); err != nil {
-		service.runner.logf("WARNING: failed to record resubmit request %s: %v", request.ID, err)
+		service.runner.warnf("failed to record resubmit request %s: %v", request.ID, err)
 	}
 	if err := service.runner.Store.WriteResubmitResponse(service.runDir, response); err != nil {
-		service.runner.logf("WARNING: failed to answer resubmit request %s: %v", request.ID, err)
+		service.runner.warnf("failed to answer resubmit request %s: %v", request.ID, err)
 	}
 }
 
@@ -157,7 +157,7 @@ func (service *resubmitService) resubmitting(jobID, action string, request run.R
 	defer service.mu.Unlock()
 	service.options[jobID] = append(service.options[jobID], request.ExecutorOptions...)
 	if err := service.runner.Store.SaveResubmitOptions(service.runDir, service.options); err != nil {
-		service.runner.logf("WARNING: failed to save resubmit options of job %s: %v", jobID, err)
+		service.runner.warnf("failed to save resubmit options of job %s: %v", jobID, err)
 	}
 }
 
@@ -181,14 +181,14 @@ func (service *resubmitService) stopEnded(job model.JobSpec, result model.JobRes
 		if attemptDir, err := state.LatestAttemptJobDir(service.runDir, job.ID); err == nil {
 			// codeql[go/path-injection]: attemptDir comes from validated job path helpers.
 			if err := os.WriteFile(filepath.Join(attemptDir, jobstatus.ResubmittedMarkerName), []byte(service.runner.now().UTC().Format(time.RFC3339)+"\n"), state.FileMode()); err != nil {
-				service.runner.logf("WARNING: failed to mark attempt of job %s resubmitted: %v", job.ID, err)
+				service.runner.warnf("failed to mark attempt of job %s resubmitted: %v", job.ID, err)
 			}
 		}
 		service.clearCancelMarker(job.ID)
 	}
 	record := model.ResubmitRecord{At: service.runner.now().UTC().Format(time.RFC3339Nano), RequestID: requestID, Stop: true, Targets: []model.ResubmitTarget{target}}
 	if err := state.AppendResubmitRecord(service.runDir, record); err != nil {
-		service.runner.logf("WARNING: failed to record the stop of job %s: %v", job.ID, err)
+		service.runner.warnf("failed to record the stop of job %s: %v", job.ID, err)
 	}
 }
 
@@ -201,7 +201,7 @@ func (service *resubmitService) clearCancelMarker(jobID string) {
 	}
 	// codeql[go/path-injection]: jobDir comes from validated job path helpers.
 	if err := os.Remove(filepath.Join(jobDir, "cancelled")); err != nil && !errors.Is(err, os.ErrNotExist) {
-		service.runner.logf("WARNING: failed to clear the cancel of job %s: %v", jobID, err)
+		service.runner.warnf("failed to clear the cancel of job %s: %v", jobID, err)
 	}
 }
 
@@ -218,7 +218,7 @@ func (service *resubmitService) reopened(jobID string) {
 	if err := os.Remove(filepath.Join(jobDir, state.FinalResultFileName)); errors.Is(err, os.ErrNotExist) {
 		return
 	} else if err != nil {
-		service.runner.logf("WARNING: failed to discard the result of reopened job %s: %v", jobID, err)
+		service.runner.warnf("failed to discard the result of reopened job %s: %v", jobID, err)
 		return
 	}
 	// A directory that still holds something, such as a cancel marker, stays.
@@ -232,7 +232,7 @@ func (service *resubmitService) close(runID string) {
 	<-service.done
 	requests, errs, err := service.runner.Store.PendingResubmitRequests(service.runDir)
 	if err != nil {
-		service.runner.logf("WARNING: failed to read resubmit requests left at the end of run %s: %v", runID, err)
+		service.runner.warnf("failed to read resubmit requests left at the end of run %s: %v", runID, err)
 	}
 	for index, request := range requests {
 		refusal := fmt.Errorf("run %s has finished; resubmit acts only on the active run, so use rotari retry", runID)

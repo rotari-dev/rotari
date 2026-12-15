@@ -33,6 +33,13 @@ func formatRunCompletion(paths state.ProjectPaths, runID string, summary model.R
 	if runError := runview.RunError(summary); runError != "" {
 		fmt.Fprintf(&header, "  Error: %s\n", runError)
 	}
+	// The warnings themselves are in the run's progress, which a sync run
+	// printed as they came; show lists them for a later look.
+	if warnings, err := runview.RunWarnings(filepath.Join(paths.RunsDir, runID)); err != nil {
+		fmt.Fprintf(&header, "  Warnings: unreadable (%v)\n", err)
+	} else if warnings.Count > 0 {
+		fmt.Fprintf(&header, "  Warnings: %d (rotari show %s--run-id %s lists them)\n", warnings.Count, runHintLocation(paths), executor.ShellQuote(runID))
+	}
 	inspect := fmt.Sprintf("\n%s\n  rotari show %s--run-id %s\n", cyan("Inspect run:"), runHintLocation(paths), executor.ShellQuote(runID))
 	run, err := runview.LoadRun(paths, runID, jsonStore())
 	if err != nil {

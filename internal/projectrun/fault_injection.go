@@ -7,15 +7,19 @@ import (
 	"os"
 )
 
-// FaultExecuteEnv names the variable that makes a fault-injection build fail
-// each accepted run with its value as the error, before it starts a job.
-const FaultExecuteEnv = "ROTARI_FAULT_EXECUTE"
+// Variables that make a fault-injection build, in each accepted run before
+// it starts a job, report a warning or fail with their values.
+const (
+	FaultExecuteEnv = "ROTARI_FAULT_EXECUTE"
+	FaultWarningEnv = "ROTARI_FAULT_WARNING"
+)
 
 func init() {
-	injectExecuteFault = func() error {
+	injectExecuteFault = func() (string, error) {
+		var err error
 		if message := os.Getenv(FaultExecuteEnv); message != "" {
-			return errors.New(message)
+			err = errors.New(message)
 		}
-		return nil
+		return os.Getenv(FaultWarningEnv), err
 	}
 }

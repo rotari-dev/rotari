@@ -1055,6 +1055,11 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 			fmt.Printf("%s %s\n", red("Run error:"), runError)
 		}
 	}
+	if warnings, err := runview.RunWarnings(runDir); err != nil {
+		fmt.Printf("%s unreadable (%v)\n", yellow("Warnings:"), err)
+	} else {
+		writeRunWarnings(os.Stdout, warnings)
+	}
 	fmt.Printf("%s %s\n", cyan("Output directory:"), runDir)
 	if sources, ok, err := state.LoadRunSources(runDir); err != nil {
 		fmt.Printf("%s unreadable (%v)\n", cyan("Source:"), err)
@@ -2756,4 +2761,20 @@ func jobDisplayName(result model.JobResult) string {
 		return result.Name
 	}
 	return result.ID
+}
+
+// writeRunWarnings lists the warnings the run journaled, most recent last,
+// noting when only the most recent are shown.
+func writeRunWarnings(output io.Writer, warnings state.RunWarnings) {
+	if warnings.Count == 0 {
+		return
+	}
+	shown := ""
+	if len(warnings.Recent) < warnings.Count {
+		shown = fmt.Sprintf(" (the last %d shown)", len(warnings.Recent))
+	}
+	fmt.Fprintf(output, "%s %d%s\n", yellow("Warnings:"), warnings.Count, shown)
+	for _, warning := range warnings.Recent {
+		fmt.Fprintf(output, "  %s\n", strings.ReplaceAll(warning, "\n", "\n    "))
+	}
 }

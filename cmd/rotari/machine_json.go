@@ -75,9 +75,12 @@ type machineRunResult struct {
 	FinishedAt    *string               `json:"finished_at"`
 	// Error is why the run failed after it was accepted; see
 	// runview.RunError.
-	Error        string                 `json:"error,omitempty"`
-	Attempts     []machineAttempt       `json:"attempts"`
-	Warnings     []string               `json:"warnings,omitempty"`
+	Error    string           `json:"error,omitempty"`
+	Attempts []machineAttempt `json:"attempts"`
+	Warnings []string         `json:"warnings,omitempty"`
+	// RunWarnings are the warnings the run journaled in its progress; see
+	// runview.RunWarnings.
+	RunWarnings  *state.RunWarnings     `json:"run_warnings,omitempty"`
 	Interruption *model.RunInterruption `json:"interruption,omitempty"`
 	// Smoke is a smoke run's trial and verdicts.
 	Smoke *smoke.Record `json:"smoke,omitempty"`
@@ -205,6 +208,11 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 	output.StartedAt = optionalString(files.Summary.StartedAt)
 	output.FinishedAt = optionalString(files.Summary.FinishedAt)
 	output.Error = runview.RunError(files.Summary)
+	if warnings, err := runview.RunWarnings(dir); err != nil {
+		return output, fmt.Errorf("failed to read the warnings of run %s: %w", runID, err)
+	} else if warnings.Count > 0 {
+		output.RunWarnings = &warnings
+	}
 	if output.StartedAt == nil {
 		if current, ok := inspection.Run(runID); ok && current.Info.RunID == runID {
 			output.StartedAt = optionalString(current.Info.StartedAt)

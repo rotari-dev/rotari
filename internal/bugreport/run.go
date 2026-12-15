@@ -81,6 +81,11 @@ func (collector *collector) run() error {
 	if runError := runview.RunError(summary); runError != "" {
 		fmt.Fprintf(builder, "- Run error: %s\n", runError)
 	}
+	if warnings, err := runview.RunWarnings(runDir); err != nil {
+		collector.note("warnings of run %s not read: %v", options.RunID, err)
+	} else if warnings.Count > 0 {
+		fmt.Fprintf(builder, "- Warnings: %d, in the run's %s\n", warnings.Count, state.ProgressFileName)
+	}
 	fmt.Fprintf(builder, "- Started: %s; finished: %s\n", valueOr(summary.StartedAt, "-"), valueOr(summary.FinishedAt, "-"))
 	selection := "jobs that did not succeed"
 	if len(options.JobIDs) > 0 {

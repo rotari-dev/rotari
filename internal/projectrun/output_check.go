@@ -90,7 +90,7 @@ func (runner Runner) classifyOutputCheck(runDir string, job model.JobSpec, resul
 		return failRequiredOutputCheck(result, job, check.MissingRequired, fmt.Errorf("create output verdict directory: %w", err))
 	}
 	if err := state.WriteJSON(filepath.Join(attemptDir, model.OutputCheckFileName), check); err != nil {
-		runner.logf("WARNING: failed to record output check for job %s: %v", job.ID, err)
+		runner.warnf("failed to record output check for job %s: %v", job.ID, err)
 		return failRequiredOutputCheck(result, job, check.MissingRequired, fmt.Errorf("record output check: %w", err))
 	}
 	return result

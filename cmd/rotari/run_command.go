@@ -702,7 +702,9 @@ type runProgressPrinter struct {
 
 func (printer *runProgressPrinter) print(response serverinternal.Response) {
 	var message strings.Builder
-	if printer.quiet && !strings.HasPrefix(response.Message, "Job failed") && response.Level != model.ProgressLevelError {
+	// Quiet keeps failures, the run's error, and its warnings, which say
+	// that something the run recorded may be missing.
+	if printer.quiet && !strings.HasPrefix(response.Message, "Job failed") && response.Level != model.ProgressLevelError && response.Level != model.ProgressLevelWarning {
 		return
 	}
 	if response.Message == "" {
@@ -716,6 +718,8 @@ func (printer *runProgressPrinter) print(response serverinternal.Response) {
 		case response.Level == model.ProgressLevelError:
 			title, details, _ := strings.Cut(response.Message, "\n")
 			fmt.Fprintf(&message, "%s\n%s\n", red(title), colorLabeledDetails(details, true))
+		case response.Level == model.ProgressLevelWarning:
+			fmt.Fprintf(&message, "%s\n", yellow(response.Message))
 		case strings.HasPrefix(response.Message, "Job failed"):
 			title, details, _ := strings.Cut(response.Message, "\n")
 			fmt.Fprintf(&message, "%s\n%s\n", red(title), colorLabeledDetails(details, true))

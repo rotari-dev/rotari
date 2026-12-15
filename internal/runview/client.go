@@ -213,3 +213,13 @@ func RunError(summary model.RunSummary) string {
 }
 
 const runErrorLimit = 4096
+
+// RecentRunWarnings is how many of a run's warnings show, the JSON results,
+// the Web run page, and bug-report give; all of them count.
+const RecentRunWarnings = 20
+
+// RunWarnings reads the warnings journaled in the progress of the run in
+// runDir: their count and the most recent RecentRunWarnings.
+func RunWarnings(runDir string) (state.RunWarnings, error) {
+	return state.ReadRunWarnings(runDir, RecentRunWarnings)
+}

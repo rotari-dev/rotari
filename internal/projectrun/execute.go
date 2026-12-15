@@ -237,7 +237,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		jobs[index].EnvMode = options.EnvMode
 	}
 	// Taken before the run adds its variables to each job's environment.
-	artifacts := newArtifactRecorder(runDir, jobs, []string{runner.Environment.ArrayTaskID, runner.Environment.JobDir}, runner.Store, runner.logf)
+	artifacts := newArtifactRecorder(runDir, jobs, []string{runner.Environment.ArrayTaskID, runner.Environment.JobDir}, runner.Store, runner.warnf)
 	runner.ResolveJobWorkingDirectories(paths, options, jobs)
 	// Only the jobs the run executes must be watchable, as PlanRun checked;
 	// the selection below decides which those are.
@@ -273,7 +273,11 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		}
 	}
 	if injectExecuteFault != nil {
-		if err := injectExecuteFault(); err != nil {
+		warning, err := injectExecuteFault()
+		if warning != "" {
+			runner.warnf("%s", warning)
+		}
+		if err != nil {
 			return 1, err
 		}
 	}
@@ -300,6 +304,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		return 1, fmt.Errorf("check declared output collisions: %w", err)
 	}
 	for _, warning := range outputWarnings {
+		// PlanRun reported these before acceptance; see its warnings.
 		runner.logf("%s", warning)
 	}
 	run.ApplyCarriedOrigins(queue.Commands, plan.CarriedOrigins)
@@ -404,7 +409,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 					return
 				}
 				if err := executor.CancelJob(attemptDir, canceller); err != nil {
-					runner.logf("WARNING: failed to cancel job %s, cancelled while it was submitted: %v", job.ID, err)
+					runner.warnf("failed to cancel job %s, cancelled while it was submitted: %v", job.ID, err)
 				}
 			},
 			// A native array task has started once its wrapper wrote a
@@ -473,7 +478,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			if jobDir, err := state.LatestAttemptJobDir(runDir, job.ID); err == nil {
 				if err := os.MkdirAll(jobDir, state.DirectoryMode()); err == nil {
 					if err := state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result); err != nil {
-						runner.logf("WARNING: failed to record final result for job %s: %v", job.ID, err)
+						runner.warnf("failed to record final result for job %s: %v", job.ID, err)
 					}
 				}
 			}
@@ -565,7 +570,7 @@ func (runner Runner) decideRetry(runDir string, job model.JobSpec, result model.
 		return result, false
 	}
 	if len(decision.Undecided) > 0 {
-		runner.logf("WARNING: job %s: %s could not be checked: the job's log could not be read; retrying", job.ID, strings.Join(decision.Undecided, ", "))
+		runner.warnf("job %s: %s could not be checked: the job's log could not be read; retrying", job.ID, strings.Join(decision.Undecided, ", "))
 	}
 	return result, true
 }

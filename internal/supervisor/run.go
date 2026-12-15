@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -34,16 +35,18 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (server.Re
 	if err != nil {
 		return server.Response{}, err
 	}
-	observer := ops.progressObserver(request, started, nil)
+	stream := ops.progressStream(request, started, nil)
+	started.runner.Warnf = stream.warnf
 	go func() {
 		if onDone != nil {
 			defer onDone()
 		}
 		var failed *projectrun.ExecutionError
-		if _, err := ops.runWithAttachmentMonitor(started.runner, started.paths, started.runID, started.options, observer); err != nil && !errors.As(err, &failed) {
+		if _, err := ops.runWithAttachmentMonitor(started.runner, started.paths, started.runID, started.options, stream.observer); err != nil && !errors.As(err, &failed) {
 			// Run logged a failure of the run itself already.
 			ops.logf("async run %s failed: %v", started.runID, err)
 		}
+		ops.logRunEnd(started.runID, stream)
 	}()
 	message := fmt.Sprintf("=== Run started ===\n  Project: %s\n%s  Run: %s\n  Directory: %s\n\nWait for it:\n  rotari wait -r %s\n\nCheck status:\n  rotari show -r %s\n\nCancel run:\n  rotari cancel %s\n",
 		request.QueueName, smokeStartDetails(started.smoke), model.RunLabel(started.runID, request.RunName), runDir, started.runID, started.runID, started.runID)
@@ -55,6 +58,15 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (server.Re
 // when a client is killed without running cleanup. Session locks remain held
 // across suspension; an unverifiable remote session is conservatively live.
 func (ops Operations) runWithAttachmentMonitor(runner projectrun.Runner, paths state.ProjectPaths, runID string, options projectrun.Options, observer projectrun.Observer) (int, error) {
+	// A panic would end the supervisor with its stderr discarded: log it
+	// with the run first, then let it end the supervisor, which leaves the
+	// run interrupted for the next command to find.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			ops.logf("run %s: supervisor panic: %v\n%s", runID, recovered, debug.Stack())
+			panic(recovered)
+		}
+	}()
 	stop := make(chan struct{})
 	monitorDone := make(chan struct{})
 	go func() {
@@ -113,7 +125,10 @@ func (ops Operations) Run(request server.Request, progress func(server.Response)
 		return "", 1, err
 	}
 	paths, runID := started.paths, started.runID
-	exitCode, err := ops.runWithAttachmentMonitor(started.runner, paths, runID, started.options, ops.progressObserver(request, started, progress))
+	stream := ops.progressStream(request, started, progress)
+	started.runner.Warnf = stream.warnf
+	exitCode, err := ops.runWithAttachmentMonitor(started.runner, paths, runID, started.options, stream.observer)
+	ops.logRunEnd(runID, stream)
 	if err != nil {
 		return "", 1, err
 	}
@@ -449,40 +464,99 @@ func runRequestOptions(request server.Request, runID string) projectrun.Options 
 // disables further writes (a failed write may have left a partial line), logs
 // once, and never prevents execution or forwarding.
 func (ops Operations) progressObserver(request server.Request, started startedRun, progress func(server.Response)) projectrun.Observer {
+	return ops.progressStream(request, started, progress).observer
+}
+
+// runProgress is one run's progress stream: the observer of its jobs, and
+// warnf, which journals the runner's warnings beside them.
+type runProgress struct {
+	observer projectrun.Observer
+	warnf    func(format string, args ...any)
+	// warningCount counts the warnings of the run: those in its journal, read
+	// back so that warnings others journaled (state.AppendRunWarning) count
+	// too, or, once the journal is gone, those that went to server.log.
+	warningCount func() int
+}
+
+// progressStream starts run's progress journal and returns its stream; see
+// progressObserver. Without a journal (disabled, or after a write failed),
+// warnings go to server.log with the run ID instead.
+func (ops Operations) progressStream(request server.Request, started startedRun, progress func(server.Response)) runProgress {
 	var journal *state.ProgressJournal
+	runDir, runDirErr := state.SafeJoin(started.paths.RunsDir, started.runID)
 	if started.progressJobIDCollision {
-		ops.logf("run %s progress journal disabled: job ID %s uses the journal path", started.runID, state.ProgressFileName)
+		ops.logf("run %s progress journal disabled: job ID %s uses the journal path; its warnings go to this log", started.runID, state.ProgressFileName)
 	} else {
-		runDir, err := state.SafeJoin(started.paths.RunsDir, started.runID)
+		err := runDirErr
 		if err == nil {
 			journal, err = state.NewProgressJournal(runDir)
 		}
 		if err != nil {
-			ops.logf("run %s progress journal failed: %v", started.runID, err)
+			ops.logf("run %s progress journal failed: %v; its warnings go to this log", started.runID, err)
 		}
 	}
 	var mu sync.Mutex
+	loggedWarnings := 0
+	record := func(response server.Response) {
+		if journal == nil {
+			return
+		}
+		event := model.ProgressEvent{
+			OK: response.OK, Level: response.Level, Progress: response.Progress, Message: response.Message,
+			RunID: response.RunID, Notice: response.Notice, InterruptedRuns: response.InterruptedRuns,
+			JobID: response.JobID, Completed: response.Completed, Total: response.Total,
+			Succeeded: response.Succeeded, Failed: response.Failed,
+		}
+		if err := journal.Append(event); err != nil {
+			ops.logf("run %s progress journal failed: %v; its warnings go to this log", started.runID, err)
+			journal = nil
+		}
+	}
 	emit := func(response server.Response) {
 		mu.Lock()
 		defer mu.Unlock()
-		if journal != nil {
-			event := model.ProgressEvent{
-				OK: response.OK, Level: response.Level, Progress: response.Progress, Message: response.Message,
-				RunID: response.RunID, Notice: response.Notice, InterruptedRuns: response.InterruptedRuns,
-				JobID: response.JobID, Completed: response.Completed, Total: response.Total,
-				Succeeded: response.Succeeded, Failed: response.Failed,
-			}
-			if err := journal.Append(event); err != nil {
-				ops.logf("run %s progress journal failed: %v", started.runID, err)
-				journal = nil
-			}
+		record(response)
+		if progress != nil {
+			progress(response)
+		}
+	}
+	warnf := func(format string, args ...any) {
+		event := state.WarningEvent(started.runID, fmt.Sprintf(format, args...))
+		response := server.Response{Progress: true, Level: event.Level, RunID: event.RunID, Message: event.Message}
+		mu.Lock()
+		defer mu.Unlock()
+		record(response)
+		if journal == nil {
+			loggedWarnings++
+			ops.logf("run %s %s", started.runID, event.Message)
 		}
 		if progress != nil {
 			progress(response)
 		}
 	}
+	warningCount := func() int {
+		mu.Lock()
+		defer mu.Unlock()
+		count := loggedWarnings
+		if journal != nil {
+			warnings, err := state.ReadRunWarnings(runDir, 0)
+			if err != nil {
+				ops.logf("run %s: read its warnings: %v", started.runID, err)
+			}
+			count += warnings.Count
+		}
+		return count
+	}
 	emit(server.Response{Progress: true, RunID: started.runID, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Total: started.submitted, Message: fmt.Sprintf("=== Run started ===\n  Project: %s\n%s  Run ID: %s\n  Submitted: %d\n  Excluded: %d\n  Total: %d", request.QueueName, smokeStartDetails(started.smoke), started.runID, started.submitted, started.total-started.submitted, started.total)})
-	return runObserver(request, started.runID, emit)
+	return runProgress{observer: runObserver(request, started.runID, emit), warnf: warnf, warningCount: warningCount}
+}
+
+// logRunEnd writes the run's warning count to server.log, so a look at the
+// basedir's log still points at the run whose progress holds them.
+func (ops Operations) logRunEnd(runID string, stream runProgress) {
+	if count := stream.warningCount(); count > 0 {
+		ops.logf("run %s ended with %d warning(s); rotari show --run-id %s lists them", runID, count, runID)
+	}
 }
 
 // progressJobName shows a job's name in a progress block, or "-" when it

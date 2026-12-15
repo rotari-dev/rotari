@@ -1887,6 +1887,17 @@ func (s site) loadWebRunDetail(baseDir, projectName, runID string) (webprojectio
 	if err != nil {
 		return webprojection.Run{}, err
 	}
+	runDir, err := stateinternal.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return webprojection.Run{}, err
+	}
+	warnings, err := runview.RunWarnings(runDir)
+	if err != nil {
+		return webprojection.Run{}, fmt.Errorf("read the warnings of run %s: %w", runID, err)
+	}
+	if warnings.Count > 0 {
+		run.Warnings = &warnings
+	}
 	projection := webprojection.QueueState{Runs: []webprojection.Run{run}}
 	webprojection.FormatQueueDisplayTimes(&projection)
 	return projection.Runs[0], nil
