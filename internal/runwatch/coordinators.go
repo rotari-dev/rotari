@@ -125,6 +125,12 @@ func (list List) Register(entry Entry) error {
 
 // Remove takes runID off the list with its claims and observations. A run
 // that is not listed is not an error.
+//
+// The claim directory leaves its place in one rename before anything in it
+// is deleted. Deleting it in place would delete a claim while the directory
+// still stood, so a checker that read the entry earlier could take the same
+// claim again and report the run twice, and a file it made meanwhile would
+// leave the directory not empty.
 func (list List) Remove(runID string) error {
 	path, err := list.entryPath(runID)
 	if err != nil {
@@ -134,7 +140,30 @@ func (list List) Remove(runID string) error {
 	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove coordinator entry: %w", err)
 	}
-	if err := os.RemoveAll(side); err != nil {
+	removed, err := os.MkdirTemp(list.dir, ".removed-")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil // the list itself is gone
+	}
+	if err != nil {
+		return fmt.Errorf("remove coordinator claims: %w", err)
+	}
+	// MkdirTemp only chose an unused name: os.Rename does not replace a
+	// directory.
+	if err := os.Remove(removed); err != nil {
+		return fmt.Errorf("remove coordinator claims: %w", err)
+	}
+	if err := os.Rename(side, removed); errors.Is(err, fs.ErrNotExist) {
+		return nil // another checker removed it
+	} else if err != nil {
+		return fmt.Errorf("remove coordinator claims: %w", err)
+	}
+	// A checker that opened the directory before the rename can still write
+	// a file into it, so the removal is tried again once.
+	err = os.RemoveAll(removed)
+	if err != nil {
+		err = os.RemoveAll(removed)
+	}
+	if err != nil {
 		return fmt.Errorf("remove coordinator claims: %w", err)
 	}
 	return nil
@@ -312,11 +341,31 @@ func writeReplacing(dir, name string, data []byte) error {
 	return os.Rename(temporary.Name(), filepath.Join(dir, name))
 }
 
+// createStamp makes host's check stamp at path unless another command made
+// it first. Its content names the host for a person reading the list; only
+// its time is read.
+func createStamp(path, host string) error {
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := file.WriteString(host + "\n"); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
+}
+
 // Due reports whether host should check the list at now: when the list
 // exists and host's stamp is not from the last Interval by host's own
-// clock. It then stamps the check, by write and rename without a lock, so
-// parallel commands never wait on each other; the last writer wins. A stamp
-// that cannot be written is an error, and the check is still due.
+// clock. It then stamps the check without a lock, so parallel commands never
+// wait on each other; the last writer wins. Only the stamp's time changes:
+// it is made once, and after that its time is set in place, so the list
+// never holds a half-written stamp or a temporary file for it. A stamp that
+// cannot be written is an error, and the check is still due.
 func (list List) Due(host string, now time.Time) (bool, error) {
 	stamp := filepath.Join(list.dir, stampPrefix+hostKey(host))
 	info, err := os.Stat(stamp)
@@ -329,9 +378,9 @@ func (list List) Due(host string, now time.Time) (bool, error) {
 		if _, dirErr := os.Stat(list.dir); errors.Is(dirErr, fs.ErrNotExist) {
 			return false, nil // no coordinator ever listed
 		}
-	}
-	if err := writeReplacing(list.dir, filepath.Base(stamp), []byte(host+"\n")); err != nil {
-		return true, fmt.Errorf("stamp the coordinator check: %w", err)
+		if err := createStamp(stamp, host); err != nil {
+			return true, fmt.Errorf("stamp the coordinator check: %w", err)
+		}
 	}
 	// The stamp's time is this host's clock, not the file server's.
 	if err := os.Chtimes(stamp, now, now); err != nil {

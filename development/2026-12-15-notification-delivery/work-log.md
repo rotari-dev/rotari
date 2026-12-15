@@ -100,3 +100,40 @@ The user decided D1, D2, D2b, and D4 on 2026-12-15 (recorded in the plan).
 - **Remaining:** browser tests were not run here. Delivery warnings still go
   to `notify-command.log`/stderr/`server.log` until the run-journal track
   points `Warn` at the journal. The `rotari bug-report` check was not run.
+
+## 2026-12-15 20:55 +09:00 — Fix two races in the coordinator list found by CI
+
+- **Found by:** [Go CI](https://github.com/rotari-dev/rotari/actions/runs/49524644945)
+  and [Scheduler integration](https://github.com/rotari-dev/rotari/actions/runs/49524645075)
+  for `05fb8793`. The pbs job failed
+  `TestCheckerReportsADeadLocalCoordinatorOnce` (`run.interrupted` delivered
+  twice; `remove coordinator claims: ... directory not empty`) and
+  `TestCLIFlagPairPreviews/run/match-by+sge-submit-retry-limit`
+  (`preview mutated fixture`).
+- **Cause 1:** `List.Remove` deleted the claim directory in place with
+  `RemoveAll`. It deleted the `interrupted` claim while the directory still
+  stood, so a checker that had read the entry earlier took the same O_EXCL
+  claim again and reported the run a second time; that new file left the
+  directory not empty. `Remove` now renames the directory to a hidden
+  `.removed-*` name (which `Entries` skips) in one step and deletes it there.
+  A claim after the rename finds no directory (`ErrNotListed`).
+- **Cause 2:** `List.Due` rewrote the check stamp through a temporary file
+  and a rename on every due check. The pair test snapshots the whole root,
+  master directory included, while four previews run in parallel, and its
+  run took longer than `Interval`, so a due check could leave a
+  `.check-*` temporary file in the snapshot. That the snapshot saw this file
+  is inferred, not observed: the test prints only the invocation. Its
+  content never changes, so `Due` now makes the stamp once with O_EXCL and
+  afterwards only sets its time. Under parallel use the old `Due` also
+  failed with `chtimes ...: no such file or directory`.
+- **Tests:** `TestDueOnlyRetimesItsStamp` and
+  `TestRemoveRacingClaimsNeverClaimsTwice` are new. With the old
+  `coordinators.go`, they and `TestCheckerReportsADeadLocalCoordinatorOnce`
+  failed under `-count=20`, with the same messages as CI. With the fix,
+  `go test -race -count=5 ./internal/runwatch/` passed. These also passed:
+  `TestCLIFlagPairPreview*` (58 s), and the coordinator, notification,
+  interruption, and unresponsive tests in `cmd/rotari`,
+  `internal/notifydelivery`, and `conformance/...`.
+- **Not ours:** the macOS leg's `TestTerminalFoldInBrowser` timed out
+  waiting for output. That is the open macOS terminal-browser item in
+  `development/ISSUES.md`, which now records it.

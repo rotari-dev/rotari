@@ -1,10 +1,13 @@
 package runwatch
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -215,6 +218,107 @@ func TestDueRateLimitsChecksPerHost(t *testing.T) {
 	// A stamp from a clock far ahead does not stop checks.
 	if due, _ := list.Due("h1", now.Add(-time.Hour)); !due {
 		t.Fatal("a stamp from the future stopped checks")
+	}
+}
+
+// A due check changes only its stamp's time: a command that reads the list
+// meanwhile, as parallel commands do, never sees a temporary file or a stamp
+// with other content.
+func TestDueOnlyRetimesItsStamp(t *testing.T) {
+	list := OpenList(t.TempDir())
+	if err := os.MkdirAll(list.Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+	if due, err := list.Due("h1", now); !due || err != nil {
+		t.Fatalf("first check: %v, %v", due, err)
+	}
+	stamp := filepath.Join(list.Dir(), stampPrefix+hostKey("h1"))
+	done := make(chan struct{})
+	var wait sync.WaitGroup
+	for worker := range 4 {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			for i := range 200 {
+				at := now.Add(time.Duration(i*4+worker+1) * Interval)
+				if due, err := list.Due("h1", at); !due || err != nil {
+					t.Errorf("Due at %s = %v, %v", at, due, err)
+					return
+				}
+			}
+		}()
+	}
+	go func() { wait.Wait(); close(done) }()
+	for finished := false; !finished; {
+		select {
+		case <-done:
+			finished = true
+		default:
+		}
+		files, err := os.ReadDir(list.Dir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) != 1 || files[0].Name() != filepath.Base(stamp) {
+			names := []string{}
+			for _, file := range files {
+				names = append(names, file.Name())
+			}
+			t.Fatalf("the list holds %v during checks, want only the stamp", names)
+		}
+		if data, err := os.ReadFile(stamp); err != nil || string(data) != "h1\n" {
+			t.Fatalf("stamp = %q, %v", data, err)
+		}
+	}
+}
+
+// Removing a run while checkers still claim it never lets a claim it held be
+// taken again: the run is reported at most once, and the removal succeeds
+// whatever the checkers write meanwhile.
+func TestRemoveRacingClaimsNeverClaimsTwice(t *testing.T) {
+	list := OpenList(t.TempDir())
+	for round := range 300 {
+		runID := fmt.Sprintf("run-%d", round)
+		listedEntry(t, list, "/base", "p", runID, "h", 1)
+		if claimed, err := list.Claim(runID, ClaimInterrupted); !claimed || err != nil {
+			t.Fatalf("first claim: %v, %v", claimed, err)
+		}
+		start := make(chan struct{})
+		var wait sync.WaitGroup
+		var again atomic.Int64
+		for range 4 {
+			wait.Add(1)
+			go func() {
+				defer wait.Done()
+				<-start
+				for {
+					claimed, err := list.Claim(runID, ClaimInterrupted)
+					if claimed {
+						again.Add(1)
+					}
+					if errors.Is(err, ErrNotListed) {
+						return
+					}
+					if err != nil {
+						t.Error(err)
+						return
+					}
+				}
+			}()
+		}
+		close(start)
+		if err := list.Remove(runID); err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		wait.Wait()
+		if n := again.Load(); n != 0 {
+			t.Fatalf("round %d: the interrupted claim was taken %d more times", round, n)
+		}
+	}
+	files, err := os.ReadDir(list.Dir())
+	if err != nil || len(files) != 0 {
+		t.Fatalf("left in the list: %v, %v", files, err)
 	}
 }
 
