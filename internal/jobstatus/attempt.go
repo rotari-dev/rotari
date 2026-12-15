@@ -37,6 +37,9 @@ const (
 	// SourceOutputCheckUnknown means the per-attempt verdict exists but could
 	// not be read, so its successful process exit is not trusted.
 	SourceOutputCheckUnknown
+	// sourceCount follows the last source; Job.Outcome maps every source
+	// before it, which a test checks.
+	sourceCount
 )
 
 // Attempt is what one attempt directory records about its outcome.
@@ -66,6 +69,11 @@ type Attempt struct {
 	finalResult      *model.JobResult
 	outputCheck      *model.OutputCheck
 	outputCheckError string
+	// finalRecorded reports that the run recorded the job's final result in
+	// this directory, which it does once no retry follows; finalRecordErr is
+	// why that could not be checked. See Job.Final.
+	finalRecorded  bool
+	finalRecordErr error
 	// Resubmitted marks a failed attempt that a resubmit request stopped;
 	// its job ran again in the same run.
 	Resubmitted bool
@@ -140,6 +148,9 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 		if store.ReadJSON(path, &result) == nil {
 			attempt.neverRan = &result
 		}
+	}
+	if path, err := state.ValidatedStateFile(jobDir, state.FinalResultFileName); err == nil {
+		attempt.finalRecorded, attempt.finalRecordErr = statFinalRecord(path)
 	}
 	if path, err := state.ValidatedStateFile(jobDir, "status.json"); err == nil {
 		attempt.Wrapper, attempt.HasWrapper = executor.LoadWrapperStatus(store, path)

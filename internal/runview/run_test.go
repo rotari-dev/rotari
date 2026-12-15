@@ -156,8 +156,16 @@ func TestLoadRunMarksFinalResultsOfAnActiveRun(t *testing.T) {
 	for _, job := range run.Jobs {
 		jobs[job.Spec.ID] = job
 	}
-	if job := jobs["final"]; !job.Final || job.Status != runlineage.StatusFailed || job.Result.ExitCode != 3 || len(job.Result.Diagnoses) != 1 {
+	if job := jobs["final"]; !job.Final || job.Status != runlineage.StatusFailed || job.Result.ExitCode != 3 || len(job.Result.Diagnoses) != 1 ||
+		job.DiagnosisStatus != model.DiagnosisMatched || len(job.Diagnoses) != 1 || job.Diagnoses[0] != oom[0].Name {
 		t.Errorf("final job = %+v, want a final failure with its diagnosis", job)
+	}
+	// The diagnosis counts read the diagnosis the failure groups do.
+	if counts := runlineage.SummarizeDiagnoses(run); len(counts) != 1 || counts[0].Name != oom[0].Name || counts[0].Count != 1 {
+		t.Errorf("SummarizeDiagnoses() = %+v, want the final job's diagnosis counted once", counts)
+	}
+	if groups := runlineage.FailureGroups(run); len(groups) != 2 || groups[0].Cause != oom[0].Name && groups[1].Cause != oom[0].Name {
+		t.Errorf("FailureGroups() = %+v, want the final job grouped by its diagnosis", groups)
 	}
 	if job := jobs["retrying"]; job.Final || job.Status != runlineage.StatusFailed {
 		t.Errorf("retrying job = %+v, want a failure that is not final", job)

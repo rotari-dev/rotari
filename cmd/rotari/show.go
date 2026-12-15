@@ -1789,10 +1789,11 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 			fmt.Fprintf(writer, "%s %s\n", cyan("Wait reason:"), reason)
 		}
 	}
+	outcome := resolved.Outcome(jobSpec)
 	if attempts := jobstatus.ListAttempts(jsonStore(), runDir, jobSpec); len(attempts) > 0 {
 		// A failure recorded only in the run's summary, such as a submission
 		// that failed, leaves the attempt's own record without an outcome.
-		if last := len(attempts) - 1; latest && resolved.Source == jobstatus.SourceSummary && resolved.Summary.Error != "" && !attempts[last].Outcome.Finished() && attempts[last].ID == latestAttemptID {
+		if last := len(attempts) - 1; latest && outcome.RecordedOnlyByRun() != "" && !attempts[last].Outcome.Finished() && attempts[last].ID == latestAttemptID {
 			attempts[last].Status = resolved.DisplayStatus(jobSpec)
 		}
 		fmt.Fprintln(writer, cyan("Attempts:"))
@@ -1871,7 +1872,7 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	if cpus, source := attemptCPUs(resolved.Attempt, jobSpec); cpus != nil {
 		fmt.Fprintf(writer, "%s %s\n", cyan("CPUs:"), gpusCell(cpus, source))
 	}
-	if status, ok := jobAttemptStatusText(resolved); ok {
+	if status, ok := jobAttemptStatusText(outcome); ok {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Status:"), status)
 	}
 	if !neverRan {
@@ -1884,18 +1885,20 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	if resolved.HasSummary && resolved.Summary.RetrySkipped != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Retry skipped:"), resolved.Summary.RetrySkipped)
 	}
-	if resolved.HasSummary {
-		for _, overlap := range resolved.Summary.WrittenOverlaps {
+	// The resolved result, not only the run's summary, names the declared
+	// outputs an attempt left out, so a run still in progress shows them.
+	if outputs, ok := resolved.Result(jobSpec); ok {
+		for _, overlap := range outputs.WrittenOverlaps {
 			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), written.Describe(overlap))
 		}
-		if len(resolved.Summary.MissingWritten) > 0 {
-			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), written.DescribeMissing(resolved.Summary.MissingWritten))
+		if len(outputs.MissingWritten) > 0 {
+			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), written.DescribeMissing(outputs.MissingWritten))
 		}
-		if len(resolved.Summary.RequiredWrittenMissing) > 0 {
-			fmt.Fprintf(writer, "%s required output missing: %s\n", yellow("Written files:"), strings.Join(resolved.Summary.RequiredWrittenMissing, ", "))
+		if len(outputs.RequiredWrittenMissing) > 0 {
+			fmt.Fprintf(writer, "%s required output missing: %s\n", yellow("Written files:"), strings.Join(outputs.RequiredWrittenMissing, ", "))
 		}
-		if resolved.Summary.WrittenError != "" {
-			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), resolved.Summary.WrittenError)
+		if outputs.WrittenError != "" {
+			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), outputs.WrittenError)
 		}
 	}
 	command := readJSONCommand(filepath.Join(jobDir, commandJSONName))
@@ -1941,8 +1944,8 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	writeArtifactListing(writer, listing, shownArtifacts, "rotari show -j "+selectedAttemptID+" --artifacts")
 	if !noLogs {
 		why := ""
-		if latest && resolved.Source == jobstatus.SourceSummary && resolved.Summary.Error != "" {
-			why = resolved.Summary.Error
+		if latest {
+			why = outcome.RecordedOnlyByRun()
 		}
 		if !printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, why) {
 			if result != nil && !result.Accepted && (result.ExitCode != 0 || result.OutcomeUnknown) {
@@ -2091,50 +2094,21 @@ func printSlurmAllocation(writer io.Writer, jobDir, summary, nodeHint string) {
 	}
 }
 
-// jobAttemptStatusText renders a resolved job's status for `show` of one job.
-func jobAttemptStatusText(resolved jobstatus.Job) (string, bool) {
-	switch resolved.Source {
-	case jobstatus.SourceStatus:
-		return exitCodeStatusText(resolved.ExitCode, strconv.Itoa(resolved.ExitCode)), true
-	case jobstatus.SourceScheduler:
-		return exitCodeStatusText(resolved.ExitCode, fmt.Sprintf("%s (exit code %d)", resolved.Attempt.SchedulerState, resolved.ExitCode)), true
-	case jobstatus.SourceSummary:
-		result := resolved.Summary
-		switch {
-		case result.Accepted:
-			return green("success (accepted)"), true
-		case resolved.Blocked():
-			return yellow("blocked (dependency failed)"), true
-		case result.Error != "":
-			// No terminal attempt state was ever recorded for this job (e.g. the
-			// scheduler and its accounting were both unreachable), so this is the
-			// only place the reason surfaces.
-			return red(fmt.Sprintf("%d (%s)", result.ExitCode, result.Error)), true
-		default:
-			return exitCodeStatusText(result.ExitCode, strconv.Itoa(result.ExitCode)), true
-		}
-	}
-	// A terminal wrapper, or a still-running one, shows its phase.
-	if !resolved.Attempt.HasWrapper {
+// jobAttemptStatusText colors a resolved job's outcome text for `show` of one
+// job, or reports false when nothing records an outcome yet.
+func jobAttemptStatusText(outcome jobstatus.Outcome) (string, bool) {
+	text := outcome.Text()
+	if text == "" {
 		return "", false
 	}
-	wrapper := resolved.Attempt.Wrapper
-	text := fmt.Sprintf("%s (exit code %d)", wrapper.Phase, wrapper.ExitCode)
-	switch {
-	case wrapper.Phase == "finished" && wrapper.ExitCode == 0:
+	switch outcome.Tone() {
+	case jobstatus.ToneSuccess:
 		return green(text), true
-	case wrapper.Phase == "finished":
+	case jobstatus.ToneFailure:
 		return red(text), true
 	default:
 		return yellow(text), true
 	}
-}
-
-func exitCodeStatusText(exitCode int, text string) string {
-	if exitCode == 0 {
-		return green(text)
-	}
-	return red(text)
 }
 
 // runLifecycleText is a run's colored lifecycle, followed for a running run
@@ -2276,7 +2250,8 @@ func printExecutedJobLogs(writer io.Writer, runDir, jobID string, spec model.Job
 		return
 	}
 	attempt := jobstatus.ReadAttempt(jsonStore(), jobDir)
-	status, statusOK := attempt.ExitCode, attempt.Finished()
+	outcome := jobstatus.ResolveJob(attempt, model.JobResult{}, false).Outcome(spec)
+	status, statusOK := outcome.ExitCode, outcome.Finished
 	if failedOnly && (!statusOK || status == 0) {
 		return
 	}
@@ -2308,7 +2283,7 @@ func printExecutedJobLogs(writer io.Writer, runDir, jobID string, spec model.Job
 		fmt.Fprintf(writer, "Working directory: %s\n", spec.WorkingDirectory)
 	}
 	fmt.Fprintf(writer, "Command: %s\n", command)
-	if !printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, "") && statusOK && (status != 0 || attempt.OutcomeUnknown()) {
+	if !printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, outcome.RecordedOnlyByRun()) && statusOK && (status != 0 || attempt.OutcomeUnknown()) {
 		printSlurmLogHint(writer, jobDir, attempt.Slurm, "")
 	}
 	fmt.Fprintln(writer)

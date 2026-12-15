@@ -506,11 +506,16 @@
   uncheckable listing fails the attempt as `missing_written`, so retries,
   dependency release, filters, and `retry --failed` agree. Warnings and
   required misses persist per attempt and are resolved by the shared
-  `jobstatus` chain; carried results are not checked again. Smoke verdicts
+  `jobstatus` chain; carried results are not checked again. `show -j` prints
+  a required miss as the job's `Status:` and its `Written files:` from that
+  resolved result, for the latest and an older attempt, before and after the
+  run's summary. Smoke verdicts
   check both declarations. Covered by
   `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable` and
   `TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly` in
-  [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
+  [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go),
+  and `TestShowJobStatusFollowsTheResolvedOutcome` in
+  [`conformance/03-interfaces/show_summary_failure_test.go`](../conformance/03-interfaces/show_summary_failure_test.go).
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are

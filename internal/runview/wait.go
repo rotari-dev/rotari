@@ -2,8 +2,6 @@ package runview
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 
@@ -25,7 +23,8 @@ type waitJob struct {
 	slurm      bool
 	native     bool
 	unfinished bool
-	checkFinal bool
+	// finalErr is why the job's final result could not be checked.
+	finalErr error
 }
 
 func NewWaitSnapshot(limits *model.RunConcurrency, running bool) *WaitSnapshot {
@@ -40,14 +39,17 @@ func (snapshot *WaitSnapshot) Observe(spec model.JobSpec, job jobstatus.Job) {
 		return
 	}
 	slurm := job.Attempt.Slurm
+	final, finalErr := job.Final()
 	snapshot.mu.Lock()
 	defer snapshot.mu.Unlock()
 	snapshot.jobs[spec.ID] = waitJob{
-		status:     jobstatus.WithoutRecordedMark(job.DisplayStatus(spec)),
-		slurm:      slurm != nil,
-		native:     slurm != nil && strings.Contains(slurm.JobID, "_"),
-		unfinished: !job.Finished() || job.Attempt.Resubmitted,
-		checkFinal: job.Finished() && job.ExitCode != 0 && !job.HasSummary && job.Source != jobstatus.SourceFinalResult,
+		status: jobstatus.WithoutRecordedMark(job.DisplayStatus(spec)),
+		slurm:  slurm != nil,
+		native: slurm != nil && strings.Contains(slurm.JobID, "_"),
+		// A failed attempt may be between retries. Even a dependency that
+		// accepts failure waits for the job's final result.
+		unfinished: !job.Finished() || job.Attempt.Resubmitted || job.ExitCode != 0 && !final,
+		finalErr:   finalErr,
 	}
 }
 
@@ -131,20 +133,8 @@ func (snapshot *WaitSnapshot) Reasons(store state.Store, dir string, files state
 		for _, dep := range spec.AllDependencies() {
 			id := byName[dep]
 			prerequisite := snapshot.jobs[id]
-			// A failed attempt may be between retries. Even a dependency
-			// that accepts failure waits for the job's final result.
-			if prerequisite.checkFinal {
-				_, jobDir, err := state.LatestAttempt(dir, id)
-				if err != nil {
-					return nil, err
-				}
-				if _, err := os.Stat(filepath.Join(jobDir, state.FinalResultFileName)); os.IsNotExist(err) {
-					prerequisite.unfinished = true
-				} else if err != nil {
-					return nil, err
-				}
-				prerequisite.checkFinal = false
-				snapshot.jobs[id] = prerequisite
+			if prerequisite.finalErr != nil && prerequisite.unfinished {
+				return nil, fmt.Errorf("dependency %s: %w", dep, prerequisite.finalErr)
 			}
 			if prerequisite.unfinished {
 				reason = "dependency: " + dep

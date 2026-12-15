@@ -806,10 +806,16 @@ does not promise to detect a lost remote client.
   Implemented in [`cmd/rotari/show.go`](../cmd/rotari/show.go), tested in
   [`cmd/rotari/show_no_logs_test.go`](../cmd/rotari/show_no_logs_test.go) and
   [`conformance/03-interfaces/show_no_logs_test.go`](../conformance/03-interfaces/show_no_logs_test.go).
-- **CLI-36** When a latest attempt has no terminal attempt record and the run
-  summary records an error, `show -j` shows that resolved failure in the
-  Attempts table and explains the error when its log is absent. Older attempts
-  do not inherit the latest summary result. When the selected logs of a
+- **CLI-36** `show -j` prints as `Status:` the outcome the shared chain
+  resolved (`jobstatus.Job.Outcome`), never a wrapper's process exit that a
+  later step overrode: a required-output miss reads as that failure (RUN-33).
+  When a latest attempt has no terminal attempt record and the run records an
+  error for it, in its summary or in the attempt's `final_result.json` (such
+  as a failed scheduler submission), `show -j` shows that resolved failure as
+  `Status: CODE (ERROR)` and in the Attempts table and explains the error when
+  its log is absent. Recorded text in the `Status:` line is printed on one
+  line, control characters replaced by spaces, and cut after 500 characters.
+  Older attempts do not inherit the latest summary result. When the selected logs of a
   failed Slurm attempt have no content, `show -j`, `--logs` and `--failed-logs`
   show its recorded Slurm ID, any saved queue and accounting observations,
   the default output routing, and commands to check accounting and log paths.
