@@ -71,13 +71,14 @@ type ApplyImportInput struct {
 }
 
 type RunInput struct {
-	BaseDirRef string `json:"basedir_ref" jsonschema:"basedir_ref of the project, from rotari_list_projects"`
-	Project    string `json:"project" jsonschema:"project name"`
-	RunID      string `json:"run_id,omitempty" jsonschema:"settled source run ID, or latest; build the new run from it without changing the next queue"`
-	Retry      bool   `json:"retry,omitempty" jsonschema:"run only failed and unfinished jobs and carry other results, as rotari retry does: use a non-empty next queue as-is, or build a run snapshot from the last run when the queue is empty"`
-	Smoke      bool   `json:"smoke,omitempty" jsonschema:"first try the jobs the run would execute, as rotari run --smoke does: copies run in project PROJECT.smoke with the project's [smoke] settings (shorter env values, executor options, timeout) and ROTARI_SMOKE=1, leaving the queue and the project's results untouched"`
-	ThenRun    bool   `json:"then_run,omitempty" jsonschema:"with smoke: once every trial job passed, start the real run in the project, as rotari run --smoke --then-run does"`
-	CWD        string `json:"cwd,omitempty" jsonschema:"absolute directory on the MCP server host to start the run from, as if rotari run were run there: its workspace config applies, and jobs without a working directory run in it; defaults to the MCP server's working directory, and cwd_source in the result says which was used"`
+	BaseDirRef string   `json:"basedir_ref" jsonschema:"basedir_ref of the project, from rotari_list_projects"`
+	Project    string   `json:"project" jsonschema:"project name"`
+	RunID      string   `json:"run_id,omitempty" jsonschema:"settled source run ID, or latest; build the new run from it without changing the next queue"`
+	Retry      bool     `json:"retry,omitempty" jsonschema:"run only failed and unfinished jobs and carry other results, as rotari retry does: use a non-empty next queue as-is, or build a run snapshot from the last run when the queue is empty"`
+	Smoke      bool     `json:"smoke,omitempty" jsonschema:"first try the jobs the run would execute, as rotari run --smoke does: copies run in project PROJECT.smoke with the project's [smoke] settings (shorter env values, executor options, timeout) and ROTARI_SMOKE=1, leaving the queue and the project's results untouched"`
+	ThenRun    bool     `json:"then_run,omitempty" jsonschema:"with smoke: once every trial job passed, start the real run in the project, as rotari run --smoke --then-run does"`
+	WatchDirs  []string `json:"watch_dirs,omitempty" jsonschema:"directories, absolute or relative to each job's working directory (by default cwd), in which each attempt's written files are recorded, as rotari run --watch-dir does; a job whose require_written or expect_written pattern has no directory prefix, such as summary.csv, needs one that covers it, such as ."`
+	CWD        string   `json:"cwd,omitempty" jsonschema:"absolute directory on the MCP server host to start the run from, as if rotari run were run there: its workspace config applies, and jobs without a working directory run in it; defaults to the MCP server's working directory, and cwd_source in the result says which was used"`
 }
 
 type StartRunInput struct {
@@ -187,9 +188,10 @@ func (tools writeTools) importPlan(input ImportInput, guard project.Guard) (work
 }
 
 // runPlanRequest returns the plan request of a run as `rotari run`, or with
-// retry `rotari retry`, would make in cwd with its default options.
-func runPlanRequest(retry bool, cwd string) projectrun.PlanRequest {
-	request := projectrun.PlanRequest{CWD: cwd, PartialArray: true, MatchBy: model.MatchByIDAndFingerprint, LocalConcurrency: 8}
+// retry `rotari retry`, would make in cwd with its default options and
+// watchDirs as --watch-dir. PlanRun validates watchDirs.
+func runPlanRequest(retry bool, cwd string, watchDirs []string) projectrun.PlanRequest {
+	request := projectrun.PlanRequest{CWD: cwd, WatchDirs: watchDirs, PartialArray: true, MatchBy: model.MatchByIDAndFingerprint, LocalConcurrency: 8}
 	if retry {
 		request.Selection = model.ResultSelection(true, true, false)
 	}
@@ -252,7 +254,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	if err != nil {
 		return RunPreviewOutput{}, err
 	}
-	request := runPlanRequest(input.Retry, cwd)
+	request := runPlanRequest(input.Retry, cwd, input.WatchDirs)
 	request.IncludeEstimates = true
 	if err := configureRunSource(paths, &request, input.RunID); err != nil {
 		return RunPreviewOutput{}, err
@@ -313,7 +315,7 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	if err != nil {
 		return StartRunOutput{}, err
 	}
-	request := runPlanRequest(input.Retry, cwd)
+	request := runPlanRequest(input.Retry, cwd, input.WatchDirs)
 	if err := configureRunSource(paths, &request, input.RunID); err != nil {
 		return StartRunOutput{}, err
 	}
@@ -335,7 +337,7 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	}
 	response, err := tools.options.StartRun(runPaths, server.Request{
 		Op: server.OpRun, QueueName: runPaths.ProjectName, LocalConcurrency: 8, BatchMaxActive: 8, Async: true,
-		RunName: input.RunName, Note: note, EnvMode: model.EnvModeAll, CWD: cwd,
+		RunName: input.RunName, Note: note, EnvMode: model.EnvModeAll, CWD: cwd, WatchDirs: request.WatchDirs,
 		StartedBy: &model.StartedBy{Interface: model.StartedByMCP, Actor: tools.options.Actor},
 		Selection: request.Selection, SourceRunID: request.SourceRunID, PartialArray: request.PartialArray, MatchBy: request.MatchBy,
 		SourcePolicy: string(request.SourcePolicy),

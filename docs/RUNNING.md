@@ -746,7 +746,8 @@ what was tried.
 
 Through MCP, `rotari_preview_run` and `rotari_start_run` take `smoke` and
 `then_run`, read `[smoke]` from the workspace config of their `cwd` (by
-default the MCP server's working directory) and the project, and refuse `expect_written`, as MCP run starts do not watch files.
+default the MCP server's working directory) and the project, and need
+`watch_dirs` for `[smoke].expect_written`, as the CLI needs `--watch-dir`.
 The Web UI labels a smoke run and shows the verdicts on its page.
 
 Two jobs that run at the same time in the same watched directory each list

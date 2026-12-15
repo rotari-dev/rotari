@@ -160,7 +160,7 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | Tool | Main inputs |
 | --- | --- |
 | `add` | `project`, `command` (argv array, not a shell string), `env` and `tags` (`KEY=VALUE` arrays), `executor_options`, `require_written`, `expect_written`, `depends_on`, `depends_on_finished`, `job_name`, `stage`, `working_directory`, `timeout`, `retry`, `array` |
-| `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `stage`, `job_ids`, `job_name` |
+| `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
 | `retry` | as `run`, plus `run_id`, `failed`, `unfinished` |
 | `status` | `run_id` |
 | `show` | `selector`, `run_id`, or `job_id`; `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report` |
@@ -246,7 +246,7 @@ read-only tools are annotated as such.
 | Preview | Write | Input | CLI equivalent |
 | --- | --- | --- | --- |
 | `rotari_preview_import` | `rotari_import` | `basedir_ref`, `project`, `manifest` (text), optional `format` (`yaml`, `json`, or `toml`), `overwrite`, and `detail`; the write also `if_revision` | `rotari import --dry-run` / `--if-revision` |
-| `rotari_preview_run` | `rotari_start_run` | `basedir_ref`, `project`, optional `retry`, source `run_id`, `smoke`, `then_run`, and `cwd`; the write also `if_revision` and optional `run_name` and `note` (why the run is made, RUN-16) | `rotari run` or `retry`, with `--dry-run` / `--async --if-revision`; `rotari run --smoke [--then-run]` |
+| `rotari_preview_run` | `rotari_start_run` | `basedir_ref`, `project`, optional `retry`, source `run_id`, `smoke`, `then_run`, `cwd`, and `watch_dirs` ([Watched directories](#watched-directories)); the write also `if_revision` and optional `run_name` and `note` (why the run is made, RUN-16) | `rotari run` or `retry`, with `--dry-run` / `--async --if-revision`; `rotari run --smoke [--then-run]` |
 
 An import tool returns the plan's summary: each job with its status, an
 array's tasks counted by status, the statuses counted over the plan, the
@@ -300,9 +300,25 @@ Jobs that never ran have no logs. Evidence still redacts paths and hostnames.
 With `then_run`, once every job passed, the real run starts in the project; its
 ID is `smoke.then_run_id`, to follow with `rotari_wait_run`. Per-job
 `expect_written` and `require_written` declarations watch their literal
-directory prefixes automatically. MCP run starts do not accept run-level
-`--watch-dir`, so a smoke run whose config sets `[smoke].expect_written` is
-refused; start it with `rotari run --smoke --watch-dir DIR` instead.
+directory prefixes automatically. A smoke run whose config sets
+`[smoke].expect_written` needs `watch_dirs`, as `rotari run --smoke` needs
+`--watch-dir`.
+
+### Watched directories
+
+`run`, `retry`, `rotari_preview_run`, and `rotari_start_run` take optional
+`watch_dirs`, the directories `rotari run --watch-dir` names: absolute, or
+relative to each job's working directory (by default the run's `cwd`). Each
+attempt's written files in them are recorded. A job whose `require_written`
+or `expect_written` pattern has no directory prefix, such as `summary.csv`,
+can run only with a watched directory that covers it, such as `["."]`;
+without one, the preview and the start refuse the run with
+`output pattern "summary.csv" has no directory prefix`. `add` still accepts
+such a job, since it can be run with `watch_dirs` or from the CLI. Each
+value is passed as `--watch-dir=VALUE` and checked as the CLI checks it (no
+empty value, newline, or NUL). Without `watch_dirs`, a run watches only the
+declared outputs' directories (and, for the `cli` tools, a
+`ROTARI_WATCH_DIR` default the listener inherited).
 
 Several runs can execute concurrently in the same project. Starts need no
 permission option and keep fixed membership. `rotari_start_run` reports

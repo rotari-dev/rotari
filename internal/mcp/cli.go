@@ -85,6 +85,7 @@ type runToolInput struct {
 	Stage            string   `json:"stage,omitempty"`
 	JobIDs           []string `json:"job_ids,omitempty"`
 	JobName          string   `json:"job_name,omitempty"`
+	WatchDirs        []string `json:"watch_dirs,omitempty" jsonschema:"directories, absolute or relative to each job's working directory (by default cwd), in which each attempt's written files are recorded, as --watch-dir does; a job whose require_written or expect_written pattern has no directory prefix, such as summary.csv, needs one that covers it, such as ."`
 	DryRun           bool     `json:"dry_run,omitempty"`
 	IfRevision       string   `json:"if_revision,omitempty"`
 }
@@ -197,7 +198,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Positional(input.Command...)
 		return run(ctx, input.cliCommonInput, cliCall{command: "add", args: args, mutating: !input.DryRun})
 	})
-	addCLITool(server, "run", "Start the queued run asynchronously on the MCP server host and return its run_id immediately. Use status or show to follow it.", runToolInput{}, func(ctx context.Context, input runToolInput) cliCallOutput {
+	addCLITool(server, "run", "Start the queued run asynchronously on the MCP server host and return its run_id immediately. Use status or show to follow it. A job whose require_written or expect_written pattern has no directory prefix runs only with watch_dirs covering it, such as [\".\"].", runToolInput{}, func(ctx context.Context, input runToolInput) cliCallOutput {
 		if input.Project == "" {
 			return cliInputError("project is required")
 		}
@@ -540,6 +541,7 @@ func runArguments(args *cliArguments, input runToolInput) {
 	args.Value("executor", input.Executor)
 	args.Values("executor-option", input.ExecutorOptions)
 	args.Values("slurm-options", input.SlurmOptions)
+	args.Values("watch-dir", input.WatchDirs)
 	args.Value("stage", input.Stage)
 	args.Values("job-id", input.JobIDs)
 	args.Value("job-name", input.JobName)

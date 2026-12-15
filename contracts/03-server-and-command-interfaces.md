@@ -1106,3 +1106,20 @@ as the CLI and hold no rules of their own.
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestRunToolsStartFromTheGivenCWD` and
   `TestMCPAgentRunStartsFromTheGivenCWD`.
+- **MCP-17** The CLI-profile `run` and `retry` and the agent profile's
+  `rotari_preview_run` and `rotari_start_run` take optional `watch_dirs`,
+  passed as the CLI's `--watch-dir` fills the run request (`--watch-dir=VALUE`
+  for the CLI profile, `PlanRequest.WatchDirs` and the start request's
+  `WatchDirs` for the agent profile) and validated only by
+  `model.ValidateWatchDirs` at that shared boundary. A relative directory is
+  relative to each job's working directory. A job whose declared output has
+  no directory prefix is refused by the preview and the start without a
+  covering directory and runs with one, such as `["."]`; MCP `add` still
+  accepts it. With `watch_dirs`, a smoke run may check `[smoke].expect_written`.
+  Without `watch_dirs`, behavior is unchanged. Implemented in
+  [`internal/mcp/cli.go`](../internal/mcp/cli.go),
+  [`internal/mcp/write.go`](../internal/mcp/write.go), and
+  [`internal/mcp/smoke.go`](../internal/mcp/smoke.go); covered by
+  `TestRunToolsPassWatchDirs`, `TestRunToolsPreviewAndStartASmokeRun`,
+  `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
+  `TestMCPRunWatchDirsCoverRootLevelOutputs`.

@@ -92,8 +92,8 @@ func runSmokeOutput(paths state.ProjectPaths, runID string) (*SmokeOutput, error
 }
 
 // smokeSettings returns the [smoke] settings of paths' project for a smoke
-// run started over MCP, which watches no directories.
-func (tools writeTools) smokeSettings(paths state.ProjectPaths, cwd string) (smoke.Settings, error) {
+// run started over MCP in cwd, which watches watchDirs.
+func (tools writeTools) smokeSettings(paths state.ProjectPaths, cwd string, watchDirs []string) (smoke.Settings, error) {
 	if tools.options.SmokeSettings == nil {
 		return smoke.Settings{}, errors.New("this MCP server cannot start smoke runs")
 	}
@@ -101,15 +101,15 @@ func (tools writeTools) smokeSettings(paths state.ProjectPaths, cwd string) (smo
 	if err != nil {
 		return smoke.Settings{}, err
 	}
-	if len(settings.ExpectWritten) > 0 {
-		return smoke.Settings{}, errors.New("the [smoke] expect_written patterns check the files jobs wrote in watched directories, which MCP run starts do not watch; start this smoke run with rotari run --smoke --watch-dir DIR")
+	if len(settings.ExpectWritten) > 0 && len(watchDirs) == 0 {
+		return smoke.Settings{}, errors.New("the [smoke] expect_written patterns check the files jobs wrote in watched directories; pass watch_dirs, as rotari run --smoke --watch-dir DIR does")
 	}
-	return settings, settings.Validate(false)
+	return settings, settings.Validate(len(watchDirs) > 0)
 }
 
 // planSmoke plans input's trial of request in paths' project.
 func (tools writeTools) planSmoke(paths state.ProjectPaths, request projectrun.PlanRequest, ifRevision, cwd string) (smoke.Trial, smoke.Settings, error) {
-	settings, err := tools.smokeSettings(paths, cwd)
+	settings, err := tools.smokeSettings(paths, cwd, request.WatchDirs)
 	if err != nil {
 		return smoke.Trial{}, smoke.Settings{}, err
 	}

@@ -157,6 +157,7 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 		return map[string]any{
 			"project": "every", "run_name": "-every", "note": "-why", "actor": "agent", "slurm_concurrency": 2,
 			"batch_concurrency": 3, "local_concurrency": 4, "executor": "local", "stage": "fit", "dry_run": true,
+			"watch_dirs": []string{".", "-out"},
 		}
 	}
 	calls := []call{

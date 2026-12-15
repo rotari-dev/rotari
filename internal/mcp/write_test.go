@@ -154,6 +154,43 @@ func TestRunToolsStartFromTheGivenCWD(t *testing.T) {
 	}
 }
 
+// TestRunToolsPassWatchDirs checks that watch_dirs reach the plan and the
+// start as --watch-dir does, so a root-level output pattern can run, and
+// that the shared validation refuses a bad directory.
+func TestRunToolsPassWatchDirs(t *testing.T) {
+	f := newToolFixture(t)
+	var started []server.Request
+	tools := testWriteTools(f, &started)
+	ref := basedirregistry.Ref(f.firstBaseDir)
+	manifest := "version: 1\njobs:\n  - name: summarize\n    command: [\"true\"]\n    require_written: [\"summary.csv\"]\n"
+	preview, err := tools.importManifest(ImportInput{BaseDirRef: ref, Project: "outputs", Manifest: manifest}, project.Guard{DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tools.importManifest(ImportInput{BaseDirRef: ref, Project: "outputs", Manifest: manifest}, project.Guard{IfRevision: preview.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	input := RunInput{BaseDirRef: ref, Project: "outputs", CWD: t.TempDir()}
+	if _, err := tools.previewRun(input); err == nil || !strings.Contains(err.Error(), "has no directory prefix") {
+		t.Fatalf("preview without watch_dirs: %v, want the root-level pattern refused", err)
+	}
+	input.WatchDirs = []string{"bad\ndir"}
+	if _, err := tools.previewRun(input); err == nil || !strings.Contains(err.Error(), "must not contain a newline") {
+		t.Fatalf("preview with a bad watched directory: %v", err)
+	}
+	input.WatchDirs = []string{"."}
+	runPreview, err := tools.previewRun(input)
+	if err != nil {
+		t.Fatalf("preview with watch_dirs: %v", err)
+	}
+	if _, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: runPreview.Revision}); err != nil {
+		t.Fatalf("start with watch_dirs: %v", err)
+	}
+	if len(started) != 1 || strings.Join(started[0].WatchDirs, ",") != "." {
+		t.Fatalf("started %+v; want one run watching .", started)
+	}
+}
+
 func TestStartRunKeepsInterruptedRunWarning(t *testing.T) {
 	f := newToolFixture(t)
 	tools := testWriteTools(f, &[]server.Request{})
