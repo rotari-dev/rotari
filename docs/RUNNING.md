@@ -637,7 +637,8 @@ are available on workflow manifests and Python `add()` calls. `change
 Each declaration with a directory prefix automatically watches that literal
 directory for the job. A pattern in the working directory itself, such as
 `summary.json`, needs a covering run `--watch-dir` (for example
-`--watch-dir .`). Declarations on SSH jobs are refused because SSH does not
+`--watch-dir .`) in a run that executes the job; a queued job the run's
+selection leaves out is not checked. Declarations on SSH jobs are refused because SSH does not
 record the files written by an attempt. These checks also work for Web and MCP
 starts when the job has a directory-prefixed declaration.
 

@@ -78,6 +78,44 @@ func TestRequiredWrittenFailureBlocksDependentsAndIsRetryable(t *testing.T) {
 	}
 }
 
+// A queued job the selection leaves out is not checked: its root-level
+// pattern, which would need --watch-dir, must not stop the accepted run.
+func TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly(t *testing.T) {
+	covers(t, "RUN-33")
+	e := support.NewEnv(t)
+	work := filepath.Join(e.Root, "work")
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	in := e.In(work)
+	in.MustRotari("add", "-p", "p", "--", "true")
+	if first := in.RotariRun("run", "-p", "p"); first.Code != 0 {
+		t.Fatalf("first run failed: %s", first)
+	}
+	in.MustRotari("add", "-p", "p", "--job-name", "left-out", "--require-written", "summary.csv", "--", "true")
+	in.MustRotari("add", "-p", "p", "--job-name", "selected", "--require-written", "results/selected.txt", "--", "sh", "-c", "mkdir -p results && echo ok > results/selected.txt")
+
+	run := in.RotariRun("run", "-p", "p", "--job-name", "selected")
+	if run.Code != 0 {
+		t.Fatalf("a left-out job's output declaration stopped the run: %s", run)
+	}
+	if _, err := os.Stat(filepath.Join(work, "results", "selected.txt")); err != nil {
+		t.Fatalf("selected job did not run: %v", err)
+	}
+	var shown struct {
+		Summary struct {
+			ExitCode int `json:"exit_code"`
+		} `json:"summary"`
+	}
+	output := e.MustRotari("show", "-p", "p", "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &shown); err != nil || shown.Summary.ExitCode != 0 {
+		t.Fatalf("run has no successful summary: %v\n%s", err, output)
+	}
+	if refused := in.Rotari("run", "-p", "p", "--job-name", "left-out"); refused.Code == 0 || !strings.Contains(refused.Stderr, "has no directory prefix") {
+		t.Fatalf("selecting the root-level declaration was not refused: %s", refused)
+	}
+}
+
 func TestRequiredWrittenExpandsForArrayTasksAndMatrixMembers(t *testing.T) {
 	covers(t, "RUN-33")
 	for _, test := range []struct {

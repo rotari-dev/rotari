@@ -499,14 +499,17 @@
   manifests, and the Web change API. Values expand from each job's environment,
   array task, and matrix member. Their literal directory prefixes are watched
   automatically; root-level patterns require a covering run `--watch-dir`,
-  and declarations on SSH jobs are refused before run creation. Each successful
+  and declarations on SSH jobs are refused before run creation. Only the
+  jobs a run executes are checked, before and after it is accepted: a queued
+  job its selection leaves out never stops it. Each successful
   attempt is checked before the run engine processes it: a required miss or an
   uncheckable listing fails the attempt as `missing_written`, so retries,
   dependency release, filters, and `retry --failed` agree. Warnings and
   required misses persist per attempt and are resolved by the shared
   `jobstatus` chain; carried results are not checked again. Smoke verdicts
   check both declarations. Covered by
-  `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable` in
+  `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable` and
+  `TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly` in
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written

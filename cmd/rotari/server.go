@@ -400,6 +400,8 @@ func newRotariServer(paths state.ProjectPaths) *serverinternal.Server {
 // supervisorOperations performs the run of paths' project.
 func supervisorOperations(paths state.ProjectPaths, logger *serverinternal.Logger) supervisor.Operations {
 	runner := projectRunner()
+	// The supervisor's stderr is discarded; its run errors belong in server.log.
+	runner.Errorf = logger.Writef
 	return supervisor.Operations{
 		BaseDir: paths.BaseDir, Project: paths.ProjectName, Controller: jobController(), Runner: runner,
 		NewRunID: makeRunID, Logf: logger.Writef, StartThenRun: startThenRun(paths.BaseDir),

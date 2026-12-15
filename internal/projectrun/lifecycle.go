@@ -258,7 +258,7 @@ func (runner Runner) Run(paths state.ProjectPaths, options Options, observer Obs
 		return 1, ErrCoordinatorStopped
 	}
 	if err != nil {
-		runner.errorf("%v", err)
+		runner.errorf("run %s failed: %v", options.RunID, err)
 	}
 	if runner.ExecutionEnded != nil {
 		runner.ExecutionEnded(paths)

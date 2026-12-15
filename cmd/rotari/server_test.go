@@ -16,6 +16,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/projectrun"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -888,6 +889,30 @@ func TestServerLoggerCapsFileSize(t *testing.T) {
 	}
 	if !strings.Contains(string(data), "latest event") {
 		t.Fatalf("server log does not contain latest event")
+	}
+}
+
+func TestSupervisorLogsARunThatFailsAfterItStarted(t *testing.T) {
+	t.Setenv("ROTARI_MASTERDIR", t.TempDir())
+	paths := testProjectPaths(t, t.TempDir(), "default")
+	logger := newServerLogger(paths)
+	runner := supervisorOperations(paths, logger).Runner
+	if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "job-1", Command: []string{"true"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.Begin(paths, projectrun.Start{RunID: "run-1"}); err != nil {
+		t.Fatal(err)
+	}
+	// The source run can disappear after the supervisor accepted the run.
+	if code, err := runner.Run(paths, projectrun.Options{RunID: "run-1", Selection: "failed", SourceRunID: "missing-run"}, projectrun.Observer{}); err != nil || code != 1 {
+		t.Fatalf("Run = %d, %v; want exit 1", code, err)
+	}
+	data, err := os.ReadFile(logger.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if log := string(data); !strings.Contains(log, "project=default run run-1 failed: ") || !strings.Contains(log, `origin run "missing-run"`) {
+		t.Fatalf("server.log = %q, want the run's failure", log)
 	}
 }
 

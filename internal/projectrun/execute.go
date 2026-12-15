@@ -135,10 +135,11 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	// Taken before the run adds its variables to each job's environment.
 	artifacts := newArtifactRecorder(runDir, jobs, []string{runner.Environment.ArrayTaskID, runner.Environment.JobDir}, runner.Store, runner.logf)
 	runner.ResolveJobWorkingDirectories(paths, options, jobs)
+	// Only the jobs the run executes must be watchable, as PlanRun checked;
+	// the selection below decides which those are.
+	watchErrors := make([]error, len(jobs))
 	for index := range jobs {
-		if err := prepareOutputWatches(runDir, &jobs[index], options.WatchDirs, runner.Environment); err != nil {
-			return 1, err
-		}
+		watchErrors[index] = prepareOutputWatches(runDir, &jobs[index], options.WatchDirs, runner.Environment)
 	}
 	runner.PrepareJobEnvironments(paths, options, jobs)
 	var writtenFiles *writtenRecorder
@@ -159,6 +160,11 @@ func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer
 	plan, err := runner.PlanSelection(paths, queue, options.Selection, options.JobIDs, options.Scope, options.Filter, options.SourceRunID, options.PartialArray)
 	if err != nil {
 		return 1, fmt.Errorf("failed to prepare job selection: %w", err)
+	}
+	for index, job := range jobs {
+		if watchErrors[index] != nil && plan.Execute[job.ID] {
+			return 1, watchErrors[index]
+		}
 	}
 	fingerprints, err := model.QueueFingerprintJobs(queue)
 	if err != nil {
