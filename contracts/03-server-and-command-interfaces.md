@@ -950,7 +950,9 @@ as the CLI and hold no rules of their own.
 - **MCP-8** `rotari mcp --listen` serves independent sequential and concurrent
   MCP sessions on a Unix socket with mode `0600`, in a private default
   directory with mode `0700`. Connections are limited to the owning UID.
-  Closing one client does not stop the listener or another session. The
+  Closing one client does not stop the listener or another session. On start
+  the listener prints its socket, master directory, tool set, and connect
+  commands on stdout, and it logs each session's start and end on stderr. The
   listener and endpoint lifecycle are implemented in
   [`internal/mcptransport`](../internal/mcptransport/); covered by
   `TestListenerServesMultipleIndependentSessions`,
@@ -968,11 +970,17 @@ as the CLI and hold no rules of their own.
   SSH listener; `--endpoint` can name an explicit `unix:` or `ssh:` address.
   An unavailable endpoint exits nonzero with a connection error before any
   MCP protocol output. The bridge never starts a listener or replays a call.
+  Options the chosen mode would ignore are errors: `--tools` with
+  `--connect` (the listener chooses its tools), a command-line `--masterdir`
+  with `--endpoint`, and `--listen` with `--connect`. TCP addresses are
+  rejected for both `--listen` and `--endpoint`.
   Implemented in
-  [`internal/mcptransport/connect.go`](../internal/mcptransport/connect.go);
+  [`internal/mcptransport/connect.go`](../internal/mcptransport/connect.go)
+  and [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go);
   covered by `TestConnectRelaysACompleteMCPSession`,
   `TestConnectRejectsSSHOptionInjection`,
-  `TestMCPConnectMissingListenerFailsBeforeProtocolTraffic`, and
+  `TestMCPConnectMissingListenerFailsBeforeProtocolTraffic`,
+  `TestMCPRejectsOptionsTheModeWouldIgnore`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-11** The `cli` profile exposes `add`, `run`, `retry`, `status`,
   `show`, `cancel`, `unlock`, and `usage` as typed MCP inputs mapped to the

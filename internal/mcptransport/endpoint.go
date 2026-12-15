@@ -293,6 +293,11 @@ func EndpointPath(masterDir string) string {
 	return filepath.Join(masterDir, "mcp", "endpoint.json")
 }
 
+// Endpoint returns the record this listener published.
+func (listener *Listener) Endpoint() Endpoint {
+	return listener.endpoint
+}
+
 // CurrentHost returns the short local hostname used by endpoint records.
 func CurrentHost() (string, error) {
 	host, err := os.Hostname()

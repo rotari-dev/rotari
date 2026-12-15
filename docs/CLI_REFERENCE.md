@@ -997,14 +997,22 @@ Usage: `rotari tableview PATH`
 
 serve rotari's tools over MCP on stdio or a Unix socket, or connect to a resident listener
 
+Modes: each process runs in one mode. With neither --listen nor --connect, rotari mcp serves one MCP client on its stdin/stdout and exits when that client disconnects. --listen is the server side: it keeps running and serves many clients on a Unix socket instead of stdin/stdout; it prints where it listens and how to connect on start. --connect is the client side: it relays its stdin/stdout to a running listener, so an MCP client can start rotari mcp --connect as its stdio server. --endpoint only tells --connect where the listener is; without it, --connect uses the listener recorded under the master directory. Stdio servers and a listener can run at the same time as separate processes, but only one listener may serve a master directory.
+
+Tool sets: --tools chooses which tools a server offers. agent (the default on stdin/stdout) offers rotari_* tools that read runs and preview each change before making it. cli (the default with --listen) offers add, run, retry, status, show, cancel, unlock and usage, shaped like the CLI commands; run and retry return a run ID at once. --connect uses the listener's tool set.
+
+Addresses: --listen with no value uses MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses the socket. --endpoint takes unix:/absolute/path on the listener's host, or ssh:HOST:/absolute/path from another host. TCP and HTTP are not supported, because the owner-only socket is the access control.
+
+Example: rotari mcp --listen unix:/home/me/.local/state/rotari/mcp.sock on a login host, and rotari mcp --connect --endpoint ssh:login1:/home/me/.local/state/rotari/mcp.sock in a job on another host.
+
 | Option | Value | Environment | Description |
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `--masterdir` | `DIR` | `ROTARI_MASTERDIR` | master registry directory whose runs and basedirs the tools serve |
-| `--listen` | `ENDPOINT` | `CLI only` | serve multiple MCP clients on a Unix socket; optionally specify unix:/absolute/path, or use the default socket with no value or unix: |
-| `--connect` | `` | `CLI only` | bridge stdio to the resident listener discovered under the master directory, or use --endpoint |
-| `--endpoint` | `ENDPOINT` | `CLI only` | explicit listener endpoint for --connect: unix:/absolute/path or ssh:HOST:/absolute/path |
-| `--tools` | `PROFILE` | `CLI only` | tool profile: agent (default for stdio) or cli (default with --listen) (choices: agent, cli) |
+| `--listen` | `SOCKET` | `CLI only` | server side: keep running and serve many MCP clients on a Unix socket instead of stdin/stdout; SOCKET is unix:/absolute/path, and no value uses MASTERDIR/mcp/HOST.sock (TCP is not supported) |
+| `--connect` | `` | `CLI only` | client side: relay stdin/stdout to a running listener, found under the master directory unless --endpoint is given |
+| `--endpoint` | `ENDPOINT` | `CLI only` | where --connect finds the listener: unix:/absolute/path on its host, or ssh:HOST:/absolute/path from another host (TCP is not supported) |
+| `--tools` | `PROFILE` | `CLI only` | which tools a server offers: agent (rotari_* tools with previews; default on stdin/stdout) or cli (add, run, retry, status, show, cancel, unlock, usage; default with --listen); not with --connect (choices: agent, cli) |
 
 ### `rotari completion`
 

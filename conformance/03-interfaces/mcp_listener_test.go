@@ -188,25 +188,68 @@ func TestMCPConnectMissingListenerFailsBeforeProtocolTraffic(t *testing.T) {
 	}
 }
 
+func TestMCPRejectsOptionsTheModeWouldIgnore(t *testing.T) {
+	covers(t, "MCP-10")
+	e := support.NewEnv(t)
+	missing := "unix:" + filepath.Join(e.Root, "missing.sock")
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"tools with connect", []string{"--connect", "--endpoint", missing, "--tools", "agent"}, "--tools cannot be used with --connect"},
+		{"masterdir with endpoint", []string{"--connect", "--endpoint", missing, "--masterdir", e.Master}, "--masterdir cannot be used with --endpoint"},
+		{"listen with connect", []string{"--listen", "--connect"}, "--listen and --connect cannot be used together"},
+		{"tcp listen", []string{"--listen", "tcp:127.0.0.1:9"}, "TCP is not supported"},
+		{"tcp endpoint", []string{"--connect", "--endpoint", "tcp:127.0.0.1:9"}, "TCP is not supported"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			command := e.Command(append([]string{"mcp"}, test.args...)...)
+			var stdout, stderr bytes.Buffer
+			command.Stdout, command.Stderr = &stdout, &stderr
+			err := command.Run()
+			if err == nil || stdout.Len() != 0 || !strings.Contains(stderr.String(), test.want) {
+				t.Fatalf("mcp %v: error=%v stdout=%q stderr=%q; want failure mentioning %q", test.args, err, stdout.String(), stderr.String(), test.want)
+			}
+		})
+	}
+}
+
 func startMCPListener(t *testing.T, e *support.Env) (*exec.Cmd, *synchronizedBuffer) {
 	t.Helper()
 	command := e.Command("mcp", "--listen")
-	stderr := &synchronizedBuffer{}
-	command.Stdout, command.Stderr = &bytes.Buffer{}, stderr
+	stdout, stderr := &synchronizedBuffer{}, &synchronizedBuffer{}
+	command.Stdout, command.Stderr = stdout, stderr
 	if err := command.Start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { stopMCPListener(command) })
+	var endpoint mcptransport.Endpoint
 	support.WaitUntil(t, 5*time.Second, func() (bool, string) {
 		data, err := os.ReadFile(mcptransport.EndpointPath(e.Master))
 		if err != nil {
 			return false, fmt.Sprintf("endpoint read: %v; stderr=%s", err, stderr.String())
 		}
-		var endpoint mcptransport.Endpoint
 		if err := json.Unmarshal(data, &endpoint); err != nil {
 			return false, fmt.Sprintf("endpoint decode: %v; stderr=%s", err, stderr.String())
 		}
 		return endpoint.PID == command.Process.Pid, fmt.Sprintf("endpoint PID %d, want %d; stderr=%s", endpoint.PID, command.Process.Pid, stderr.String())
+	})
+	// The listener announces where it is and how to reach it.
+	wantBanner := []string{
+		"rotari mcp listening on unix:" + endpoint.Socket,
+		"master directory: " + e.Master,
+		"tools: cli",
+		"rotari mcp --connect --endpoint unix:" + endpoint.Socket,
+		"rotari mcp --connect --endpoint ssh:" + endpoint.Host + ":" + endpoint.Socket,
+	}
+	support.WaitUntil(t, 5*time.Second, func() (bool, string) {
+		for _, want := range wantBanner {
+			if !strings.Contains(stdout.String(), want) {
+				return false, fmt.Sprintf("listener stdout lacks %q:\n%s", want, stdout.String())
+			}
+		}
+		return true, ""
 	})
 	return command, stderr
 }

@@ -50,7 +50,7 @@ func Connect(ctx context.Context, masterDir, address string, stdin io.Reader, st
 		}
 		return runSSHBridge(ctx, host, "rotari", path, stdin, stdout, stderr)
 	}
-	return errors.New("MCP endpoint must be unix:/absolute/socket/path or ssh:HOST:/absolute/socket/path")
+	return errors.New("MCP endpoint must be unix:/absolute/socket/path or ssh:HOST:/absolute/socket/path; TCP is not supported")
 }
 
 // Relay copies MCP's newline-delimited protocol in both directions. EOF on

@@ -50,6 +50,14 @@ func cmdMCP(args []string) int {
 		printError("--endpoint requires --connect")
 		return 1
 	}
+	if *connect && *tools != "" {
+		printError("--tools cannot be used with --connect; the listener's --tools chooses the tools")
+		return 1
+	}
+	if *endpoint != "" && cliOptionSet(fs, "masterdir") {
+		printError("--masterdir cannot be used with --endpoint; --endpoint names the listener directly")
+		return 1
+	}
 	if *connect {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
@@ -109,7 +117,7 @@ func cmdMCP(args []string) int {
 	if listening {
 		socketPath, ok := strings.CutPrefix(*listen, "unix:")
 		if !ok {
-			printError("MCP listener must use unix:/absolute/socket/path")
+			printError("MCP listener must use unix:/absolute/socket/path; TCP is not supported, so connect from another host with --connect --endpoint ssh:HOST:/absolute/socket/path")
 			return 1
 		}
 		executable, err := os.Executable()
@@ -125,10 +133,12 @@ func cmdMCP(args []string) int {
 		defer listener.Close()
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		announceMCPListener(os.Stdout, masterDir, listener.Endpoint())
 		if err := listener.Serve(ctx, server); err != nil {
 			printErrorf("MCP listener failed: %v", err)
 			return 1
 		}
+		fmt.Println("rotari mcp listener stopped")
 		return 0
 	}
 	if err := mcpStdioError(server.Run(context.Background(), &mcpsdk.StdioTransport{})); err != nil {
@@ -136,6 +146,28 @@ func cmdMCP(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// announceMCPListener tells the person who started a listener where it is
+// and how clients reach it. Stdout is free here: the protocol uses the socket.
+func announceMCPListener(writer io.Writer, masterDir string, endpoint mcptransport.Endpoint) {
+	fmt.Fprintf(writer, "rotari mcp listening on unix:%s\n", endpoint.Socket)
+	fmt.Fprintf(writer, "  master directory: %s\n", masterDir)
+	fmt.Fprintf(writer, "  tools: %s\n", endpoint.Tools)
+	fmt.Fprintf(writer, "  pid: %d\n", endpoint.PID)
+	fmt.Fprintln(writer, "Connect by configuring an MCP client to run one of:")
+	fmt.Fprintf(writer, "  rotari mcp --connect --masterdir %s    (any host that sees this master directory)\n", mcpShellWord(masterDir))
+	fmt.Fprintf(writer, "  rotari mcp --connect --endpoint %s    (this host)\n", mcpShellWord("unix:"+endpoint.Socket))
+	fmt.Fprintf(writer, "  rotari mcp --connect --endpoint %s    (another host, over SSH)\n", mcpShellWord("ssh:"+endpoint.Host+":"+endpoint.Socket))
+	fmt.Fprintln(writer, "Stop with Ctrl-C or SIGTERM. Sessions are logged on stderr.")
+}
+
+func mcpShellWord(value string) string {
+	const safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@%+=:,./_-"
+	if value != "" && strings.Trim(value, safe) == "" {
+		return value
+	}
+	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
 func normalizeMCPListenArgs(args []string) []string {

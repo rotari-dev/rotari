@@ -52,13 +52,15 @@ func (listener *Listener) Serve(ctx context.Context, server *mcpsdk.Server) erro
 			_ = connection.Close()
 			continue
 		}
-		listener.track(connection, true)
+		active := listener.track(connection, true)
+		log.Printf("MCP session started (%d active)", active)
 		workers.Add(1)
 		go func(connection *net.UnixConn) {
 			defer workers.Done()
 			defer func() {
-				listener.track(connection, false)
+				active := listener.track(connection, false)
 				<-sessions
+				log.Printf("MCP session ended (%d active)", active)
 			}()
 			session, err := server.Connect(ctx, &mcpsdk.IOTransport{Reader: connection, Writer: connection}, nil)
 			if err != nil {
@@ -72,15 +74,16 @@ func (listener *Listener) Serve(ctx context.Context, server *mcpsdk.Server) erro
 	}
 }
 
-func (listener *Listener) track(connection *net.UnixConn, add bool) {
+func (listener *Listener) track(connection *net.UnixConn, add bool) int {
 	listener.mu.Lock()
 	defer listener.mu.Unlock()
 	if add {
 		listener.connections[connection] = struct{}{}
-		return
+		return len(listener.connections)
 	}
 	delete(listener.connections, connection)
 	_ = connection.Close()
+	return len(listener.connections)
 }
 
 // Close stops the listener and removes only the socket and endpoint record
