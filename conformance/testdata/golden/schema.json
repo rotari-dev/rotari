@@ -2815,6 +2815,20 @@
           "name": "connect"
         },
         {
+          "name": "call",
+          "value_name": "TOOL"
+        },
+        {
+          "name": "list-tools"
+        },
+        {
+          "name": "arguments",
+          "value_name": "JSON"
+        },
+        {
+          "name": "json"
+        },
+        {
           "name": "endpoint",
           "value_name": "ENDPOINT"
         },

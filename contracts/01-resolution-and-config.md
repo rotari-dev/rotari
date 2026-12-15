@@ -678,6 +678,13 @@ Implemented by [internal/config/layers.go](../internal/config/layers.go),
   diagnosis, and forbids automatic resubmission when an outcome is unknown;
   `TestAgentGuideUsesJSONForHandoffsAndProtectsUnknownRuns` covers these
   instructions.
+- A workflow most agents do not need is a topic, embedded from
+  [`cmd/rotari/assets/guide/`](../cmd/rotari/assets/guide/) and registered
+  in `guideTopics`: `rotari guide TOPIC` prints only that topic, and the
+  guide lists every topic with a one-line summary. An unknown topic exits 1
+  and names the topics. `short-jobs` explains starting runs through
+  `rotari mcp --listen` when an agent reaches the cluster only through short
+  jobs. Covered by `TestCmdGuidePrintsGuideAndTopics`.
 - `rotari COMMAND --help` (or `-h`) prints, to stdout with exit 0, the
   command's description, usage, subcommands, and every option of its
   `cliCommandSpecs` entry, with `cliFlagDescription` and the option's

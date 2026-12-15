@@ -142,7 +142,7 @@ type usageToolInput struct {
 // socket. It invokes the installed CLI instead of duplicating its behavior.
 func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "rotari", Version: "0.1.0"}, &mcpsdk.ServerOptions{
-		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs inherit the server's environment, not the connecting client's. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost.",
+		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs inherit the server's environment, not the connecting client's: pass every variable a job needs in add's env, and read the warnings add returns before calling run. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run keeps at most 8 scheduler jobs at once by default; raise it with slurm_concurrency or batch_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail.",
 	})
 	run := func(ctx context.Context, input cliCommonInput, command string, flags []string, mutating bool) cliCallOutput {
 		input = normalizedCLIInput(input)
@@ -330,8 +330,19 @@ func addCLITool[In any](server *mcpsdk.Server, name, description string, _ In, h
 			}, cliCallOutput{"exit_code": 1, "error": err.Error()}, nil
 		}
 		isError := output["exit_code"] != 0
+		// The text content carries the error too, so a client that reads
+		// only the text still learns why the call failed.
+		message, _ := output["error"].(string)
 		text, ok := output["text"].(string)
-		if !ok {
+		switch {
+		case ok && message != "" && !strings.Contains(text, message):
+			if text != "" && !strings.HasSuffix(text, "\n") {
+				text += "\n"
+			}
+			text += message
+		case !ok && output["format"] == "text" && message != "":
+			text = message
+		case !ok:
 			text = string(encoded)
 		}
 		return &mcpsdk.CallToolResult{IsError: isError, Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: text}}, StructuredContent: map[string]any(output)}, output, nil

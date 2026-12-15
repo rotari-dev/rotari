@@ -600,17 +600,32 @@ var cliCommandSpecs = []cliCommandSpec{
 	{
 		Name:        "mcp",
 		Description: "serve rotari's tools over MCP on stdio or a Unix socket, or connect to a resident listener",
-		Notes: "Modes: each process runs in one mode. With neither --listen nor --connect, rotari mcp serves one MCP client on its stdin/stdout and exits when that client disconnects. --listen is the server side: it keeps running and serves many clients on a Unix socket instead of stdin/stdout; it prints where it listens and how to connect on start. --connect is the client side: it relays its stdin/stdout to a running listener, so an MCP client can start rotari mcp --connect as its stdio server. --endpoint only tells --connect where the listener is; without it, --connect uses the listener recorded under the master directory. Stdio servers and a listener can run at the same time as separate processes, but only one listener may serve a master directory.\n\n" +
-			"Tool sets: --tools chooses which tools a server offers. agent (the default on stdin/stdout) offers rotari_* tools that read runs and preview each change before making it. cli (the default with --listen) offers add, run, retry, status, show, cancel, unlock and usage, shaped like the CLI commands; run and retry return a run ID at once. --connect uses the listener's tool set.\n\n" +
+		Notes: "Modes: each process runs in one mode. With neither --listen nor --connect, rotari mcp serves one MCP client on its stdin/stdout and exits when that client disconnects. --listen is the server side: it keeps running and serves many clients on a Unix socket instead of stdin/stdout; it prints where it listens and how to connect on start. --connect is the client side: it relays its stdin/stdout to a running listener, so an MCP client can start rotari mcp --connect as its stdio server. --call TOOL and --list-tools are client sides for shells and scripts: each connects as --connect does, makes one request, prints the result, and exits. --endpoint only tells the client side where the listener is; without it, the client uses the listener recorded under the master directory. Stdio servers and a listener can run at the same time as separate processes, but only one listener may serve a master directory.\n\n" +
+			"Tool sets: --tools chooses which tools a server offers. agent (the default on stdin/stdout) offers rotari_* tools that read runs and preview each change before making it. cli (the default with --listen) offers add, run, retry, status, show, cancel, unlock and usage, shaped like the CLI commands; run and retry return a run ID at once. A client uses the listener's tool set.\n\n" +
 			"Addresses: --listen with no value uses MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses the socket. --endpoint takes unix:/absolute/path on the listener's host, or ssh:HOST:/absolute/path from another host. TCP and HTTP are not supported, because the owner-only socket is the access control.\n\n" +
-			"Example: rotari mcp --listen unix:/home/me/.local/state/rotari/mcp.sock on a login host, and rotari mcp --connect --endpoint ssh:login1:/home/me/.local/state/rotari/mcp.sock in a job on another host.",
+			"--call: --arguments is the tool's arguments as a JSON object, or - to read it from stdin; --list-tools shows each tool's arguments. A cli tool's cwd defaults to the current directory, which must also exist on the listener's host. The tool's text goes to stdout, or to stderr with its exit code when the tool reports an error; --json prints its structured result. Exit status 4 means the connection ended before the tool answered, so check status before repeating a run.\n\n" +
+			"Examples, for agents whose jobs end before their runs do:\n\n" +
+			"    # once, on a login host, in tmux or a service\n" +
+			"    rotari mcp --listen\n" +
+			"    # from a job on any host that sees the same master directory\n" +
+			"    rotari mcp --list-tools\n" +
+			"    rotari mcp --call add --arguments '{\"project\": \"demo\", \"executor\": \"slurm\", \"command\": [\"python\", \"train.py\"]}'\n" +
+			"    rotari mcp --call run --arguments '{\"project\": \"demo\"}'\n" +
+			"    rotari mcp --call status --arguments '{\"project\": \"demo\"}'\n" +
+			"    # from a host that does not see it, over SSH\n" +
+			"    rotari mcp --list-tools --endpoint ssh:login1:/home/me/.local/state/rotari/master/mcp/login1.sock\n\n" +
+			"rotari guide short-jobs explains this workflow.",
 		Flags: []cliFlagSpec{
 			{Name: "config", Description: "config file to use", ValueName: "FILE", CommandLineOnly: true},
 			{Name: "masterdir", Description: "master registry directory whose runs and basedirs the tools serve", ValueName: "DIR"},
 			{Name: "listen", Description: "server side: keep running and serve many MCP clients on a Unix socket instead of stdin/stdout; SOCKET is unix:/absolute/path, and no value uses MASTERDIR/mcp/HOST.sock (TCP is not supported)", ValueName: "SOCKET", CommandLineOnly: true},
 			{Name: "connect", Description: "client side: relay stdin/stdout to a running listener, found under the master directory unless --endpoint is given", CommandLineOnly: true},
-			{Name: "endpoint", Description: "where --connect finds the listener: unix:/absolute/path on its host, or ssh:HOST:/absolute/path from another host (TCP is not supported)", ValueName: "ENDPOINT", CommandLineOnly: true},
-			{Name: "tools", Description: "which tools a server offers: agent (rotari_* tools with previews; default on stdin/stdout) or cli (add, run, retry, status, show, cancel, unlock, usage; default with --listen); not with --connect", ValueName: "PROFILE", Values: []string{"agent", "cli"}, CommandLineOnly: true},
+			{Name: "call", Description: "client side: call one tool of a running listener, print its result, and exit with its status", ValueName: "TOOL", CommandLineOnly: true},
+			{Name: "list-tools", Description: "client side: list a running listener's tools and their arguments", CommandLineOnly: true},
+			{Name: "arguments", Description: "with --call: the tool's arguments as a JSON object, or - to read them from stdin", ValueName: "JSON", CommandLineOnly: true},
+			{Name: "json", Description: "with --call or --list-tools: print the structured result, or the tool list, as JSON", CommandLineOnly: true},
+			{Name: "endpoint", Description: "where the client side finds the listener: unix:/absolute/path on its host, or ssh:HOST:/absolute/path from another host (TCP is not supported)", ValueName: "ENDPOINT", CommandLineOnly: true},
+			{Name: "tools", Description: "which tools a server offers: agent (rotari_* tools with previews; default on stdin/stdout) or cli (add, run, retry, status, show, cancel, unlock, usage; default with --listen); not with --connect, --call, or --list-tools", ValueName: "PROFILE", Values: []string{"agent", "cli"}, CommandLineOnly: true},
 		},
 	},
 	{
@@ -631,6 +646,8 @@ var cliCommandSpecs = []cliCommandSpec{
 	{
 		Name:        "guide",
 		Description: "print a usage guide for coding agents",
+		Positional:  "[TOPIC]",
+		Notes:       "With TOPIC, prints that workflow's guide instead; the guide lists the topics.",
 	},
 	{
 		Name:        "version",

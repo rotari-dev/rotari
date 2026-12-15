@@ -191,7 +191,7 @@ func TestMCPConnectMissingListenerFailsBeforeProtocolTraffic(t *testing.T) {
 }
 
 func TestMCPRejectsOptionsTheModeWouldIgnore(t *testing.T) {
-	covers(t, "MCP-10")
+	covers(t, "MCP-10", "MCP-14")
 	e := support.NewEnv(t)
 	missing := "unix:" + filepath.Join(support.ShortTempDir(t), "missing.sock")
 	for _, test := range []struct {
@@ -204,6 +204,14 @@ func TestMCPRejectsOptionsTheModeWouldIgnore(t *testing.T) {
 		{"listen with connect", []string{"--listen", "--connect"}, "--listen and --connect cannot be used together"},
 		{"tcp listen", []string{"--listen", "tcp:127.0.0.1:9"}, "TCP is not supported"},
 		{"tcp endpoint", []string{"--connect", "--endpoint", "tcp:127.0.0.1:9"}, "TCP is not supported"},
+		{"call without tool", []string{"--call", ""}, "--call needs a tool name"},
+		{"call with list-tools", []string{"--call", "status", "--list-tools"}, "--call and --list-tools cannot be used together"},
+		{"call with listen", []string{"--call", "status", "--listen"}, "they cannot be used with --listen or --connect"},
+		{"list-tools with connect", []string{"--list-tools", "--connect"}, "they cannot be used with --listen or --connect"},
+		{"arguments without call", []string{"--list-tools", "--arguments", "{}"}, "--arguments requires --call"},
+		{"json without call", []string{"--connect", "--endpoint", missing, "--json"}, "--json requires --call or --list-tools"},
+		{"tools with call", []string{"--call", "status", "--endpoint", missing, "--tools", "cli"}, "--tools cannot be used with --connect, --call, or --list-tools"},
+		{"call arguments not an object", []string{"--call", "status", "--endpoint", missing, "--arguments", "[1]"}, "--arguments must be a JSON object"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			command := e.Command(append([]string{"mcp"}, test.args...)...)
@@ -214,6 +222,94 @@ func TestMCPRejectsOptionsTheModeWouldIgnore(t *testing.T) {
 				t.Fatalf("mcp %v: error=%v stdout=%q stderr=%q; want failure mentioning %q", test.args, err, stdout.String(), stderr.String(), test.want)
 			}
 		})
+	}
+}
+
+func TestMCPCallMakesOneToolCallFromAShell(t *testing.T) {
+	covers(t, "MCP-13", "MCP-14")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	listener, listenerStderr := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	workdir := filepath.Join(e.Root, "work")
+	if err := os.MkdirAll(workdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	call := func(stdin string, args ...string) (int, string, string) {
+		t.Helper()
+		command := e.Command(append([]string{"mcp"}, args...)...)
+		command.Dir = workdir
+		command.Stdin = strings.NewReader(stdin)
+		var stdout, stderr bytes.Buffer
+		command.Stdout, command.Stderr = &stdout, &stderr
+		err := command.Run()
+		code := 0
+		if exitErr, ok := err.(*exec.ExitError); ok {
+			code = exitErr.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		return code, stdout.String(), stderr.String()
+	}
+	arguments := func(values map[string]any) string {
+		values["basedir"] = e.Base
+		data, err := json.Marshal(values)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+
+	code, stdout, stderr := call("", "--list-tools")
+	if code != 0 || !strings.Contains(stdout, "\nrun: Start the queued run asynchronously") ||
+		!strings.Contains(stdout, "\n  arguments: cwd (default: the current directory), command (required), ") {
+		t.Fatalf("--list-tools exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = call("", "--list-tools", "--json")
+	var tools []struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &tools); code != 0 || err != nil || len(tools) != 8 {
+		t.Fatalf("--list-tools --json exit %d (%v) stdout=%q stderr=%q; want the listener's 8 tools", code, err, stdout, stderr)
+	}
+
+	// cwd defaults to the caller's directory, where the job then runs.
+	code, stdout, stderr = call("", "--call", "add", "--arguments", arguments(map[string]any{
+		"project": "demo", "job_name": "probe", "command": []string{"sh", "-c", "pwd; echo from-call; exit 3"},
+	}))
+	if code != 0 || !strings.Contains(stdout, "Added job IDs:") {
+		t.Fatalf("--call add exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = call(arguments(map[string]any{"project": "demo"}), "--call", "run", "--arguments", "-", "--json")
+	var started struct {
+		RunID    string  `json:"run_id"`
+		ExitCode float64 `json:"exit_code"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &started); code != 0 || err != nil || started.RunID == "" {
+		t.Fatalf("--call run --json exit %d (%v) stdout=%q stderr=%q; want its structured result with run_id", code, err, stdout, stderr)
+	}
+	support.WaitUntil(t, 20*time.Second, func() (bool, string) {
+		code, stdout, stderr := call("", "--call", "status", "--arguments", arguments(map[string]any{"project": "demo", "run_id": started.RunID}))
+		return code == 0 && strings.Contains(stdout, started.RunID) && strings.Contains(stdout, "failed"),
+			fmt.Sprintf("--call status exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	})
+	code, stdout, stderr = call("", "--call", "show", "--arguments", arguments(map[string]any{"run_id": started.RunID, "failed_logs": true, "tail": 5}))
+	if code != 0 || !strings.Contains(stdout, "from-call") || !strings.Contains(stdout, "/work\n") {
+		t.Fatalf("--call show exit %d stdout=%q stderr=%q; want the failed job's log, run in the caller's directory", code, stdout, stderr)
+	}
+
+	// A failed tool call prints its error on stderr and exits with the
+	// tool's exit_code.
+	code, stdout, stderr = call("", "--call", "status", "--arguments", arguments(map[string]any{"run_id": "nosuch"}))
+	if code != 1 || stdout != "" || !strings.Contains(stderr, `run "nosuch" was not found`) {
+		t.Fatalf("--call status of a missing run exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = call("", "--call", "nosuch")
+	if code != 1 || stdout != "" || !strings.Contains(stderr, `has no tool "nosuch"; it offers: add, cancel, retry, run, show, status, unlock, usage`) {
+		t.Fatalf("--call of an unknown tool exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if !strings.Contains(listenerStderr.String(), `client="rotari mcp --call" tool="run" run_id="`+started.RunID+`"`) {
+		t.Fatalf("listener log does not name the --call client:\n%s", listenerStderr.String())
 	}
 }
 
@@ -240,7 +336,7 @@ func TestMCPListenRefusesSocketPathsTooLongForTheSystem(t *testing.T) {
 }
 
 func TestMCPConnectOverSSHReachesTheListener(t *testing.T) {
-	covers(t, "MCP-10")
+	covers(t, "MCP-10", "MCP-14")
 	e := support.NewEnv(t)
 	e.UseShortMaster()
 	listener, _ := startMCPListener(t, e)
@@ -324,12 +420,19 @@ exec /bin/sh -c "$5"
 			}
 		})
 	}
+	// A one-shot request takes the same bridge.
+	listTools := client.Command("mcp", "--list-tools", "--endpoint", "ssh:listener-host:"+endpoint.Socket)
+	var listed, listErrors bytes.Buffer
+	listTools.Stdout, listTools.Stderr = &listed, &listErrors
+	if err := listTools.Run(); err != nil || !strings.Contains(listed.String(), "\nrun: ") {
+		t.Fatalf("--list-tools over SSH: error=%v stdout=%q stderr=%q", err, listed.String(), listErrors.String())
+	}
 	commands, err := os.ReadFile(remoteCommands)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Count(string(commands), " mcp --connect --endpoint 'unix:"+endpoint.Socket+"'"); got != 2 {
-		t.Fatalf("remote commands:\n%s\nwant two that connect to unix:%s", commands, endpoint.Socket)
+	if got := strings.Count(string(commands), " mcp --connect --endpoint 'unix:"+endpoint.Socket+"'"); got != 3 {
+		t.Fatalf("remote commands:\n%s\nwant three that connect to unix:%s", commands, endpoint.Socket)
 	}
 
 	// When SSH fails, the bridge exits with its error while the client still

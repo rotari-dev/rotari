@@ -35,6 +35,10 @@ func cmdMCP(args []string) int {
 	connect := cliBool(fs, "connect", false)
 	endpoint := cliString(fs, "endpoint", "")
 	tools := cliString(fs, "tools", "")
+	call := cliString(fs, "call", "")
+	listTools := cliBool(fs, "list-tools", false)
+	arguments := cliString(fs, "arguments", "")
+	jsonOutput := cliBool(fs, "json", false)
 	if err := cliParse(fs, normalizeMCPListenArgs(args)); err != nil {
 		return 1
 	}
@@ -42,23 +46,38 @@ func cmdMCP(args []string) int {
 		printError("usage: " + cliUsage("mcp"))
 		return 1
 	}
-	if *listen != "" && *connect {
+	calling := cliOptionSet(fs, "call")
+	oneRequest := calling || *listTools
+	switch {
+	case *listen != "" && *connect:
 		printError("--listen and --connect cannot be used together")
 		return 1
-	}
-	if *endpoint != "" && !*connect {
-		printError("--endpoint requires --connect")
+	case calling && *call == "":
+		printError("--call needs a tool name, such as --call status; --list-tools lists them")
 		return 1
-	}
-	if *connect && *tools != "" {
-		printError("--tools cannot be used with --connect; the listener's --tools chooses the tools")
+	case calling && *listTools:
+		printError("--call and --list-tools cannot be used together")
 		return 1
-	}
-	if *endpoint != "" && cliOptionSet(fs, "masterdir") {
+	case oneRequest && (*listen != "" || *connect):
+		printError("--call and --list-tools connect to a running listener themselves; they cannot be used with --listen or --connect")
+		return 1
+	case cliOptionSet(fs, "arguments") && !calling:
+		printError("--arguments requires --call")
+		return 1
+	case *jsonOutput && !oneRequest:
+		printError("--json requires --call or --list-tools")
+		return 1
+	case *endpoint != "" && !*connect && !oneRequest:
+		printError("--endpoint requires --connect, --call, or --list-tools")
+		return 1
+	case (*connect || oneRequest) && *tools != "":
+		printError("--tools cannot be used with --connect, --call, or --list-tools; the listener's --tools chooses the tools")
+		return 1
+	case *endpoint != "" && cliOptionSet(fs, "masterdir"):
 		printError("--masterdir cannot be used with --endpoint; --endpoint names the listener directly")
 		return 1
 	}
-	if *connect {
+	if *connect || oneRequest {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		masterDir := ""
@@ -69,6 +88,12 @@ func cmdMCP(args []string) int {
 				printErrorf("failed to resolve master directory: %v", err)
 				return 1
 			}
+		}
+		if oneRequest {
+			return runMCPCall(ctx, mcpCallRequest{
+				MasterDir: masterDir, Endpoint: *endpoint, Tool: *call,
+				Arguments: *arguments, ListTools: *listTools, JSON: *jsonOutput,
+			}, os.Stdin, os.Stdout, os.Stderr)
 		}
 		if err := mcptransport.Connect(ctx, masterDir, *endpoint, os.Stdin, os.Stdout, os.Stderr); err != nil {
 			printErrorf("MCP connection failed: %v", err)

@@ -492,7 +492,7 @@ are checked against this graph by
 | [internal/report](../internal/report/) | The redacted evidence report for AI-assisted diagnosis, shared by `show --report` and the Web UI. Reads jobs through `internal/web`'s projection. | `report.go` (`Build`) |
 | [internal/bugreport](../internal/bugreport/) | `rotari bug-report`: collects the executable identity, host, basedir filesystem and clock, registered basedirs, Web events, configuration, `server.log`, and a run's state files, job output, and scheduler queries (`executor.ProbeSchedulerJob`) into a Markdown summary or a `.tar.gz` bundle. Secrets are always removed; paths and hostnames unless asked not to. `info` and `check` results come from `cmd/rotari` as files. | `bugreport.go` (`Collect`), `environment.go`, `run.go`, `redact.go`, `tar.go` (`WriteTarGz`) |
 | [internal/mcp](../internal/mcp/) | MCP tools that `rotari mcp` (`cmd/rotari/mcp.go`) serves. The `agent` profile provides read-only project/run inspection, redacted export, previewed revision-guarded writes, job control, reset, and unlock through shared packages. The separate `cli` profile maps eight typed tools to the installed CLI subprocess, bounding its output without reproducing CLI rules. | `server.go` (`NewServer`), `cli.go` (`NewCLIServer`), `tools.go`, `wait.go`, `export.go`, `write.go`, `control.go`, `reset.go`, `unlock.go` |
-| [internal/mcptransport](../internal/mcptransport/) | Resident MCP transport: a single-user Unix socket listener with endpoint lease and record, peer UID checks, independent concurrent sessions, shutdown cleanup, and a stdio bridge that can reach a local socket or a listener over SSH. It owns transport only; MCP tools remain in `internal/mcp`. | `endpoint.go` (`Listen`), `serve.go` (`Listener.Serve`), `connect.go` (`Connect`, `Relay`) |
+| [internal/mcptransport](../internal/mcptransport/) | Resident MCP transport: a single-user Unix socket listener with endpoint lease and record, peer UID checks, independent concurrent sessions, shutdown cleanup, and a stdio bridge that can reach a local socket or a listener over SSH. It owns transport only; MCP tools remain in `internal/mcp`. | `endpoint.go` (`Listen`), `serve.go` (`Listener.Serve`), `connect.go` (`Connect`, `Relay`), `call.go` (`Dial`) |
 | [internal/runlineage](../internal/runlineage/) | Comparison and summaries of loaded runs for `lineage`, including whether each repository's code changed between two runs, and the grouping of a run's failures by cause that `show`, `lineage`, and the Web UI share. | `runlineage.go`, `failures.go` (`FailureGroups`), `sources.go` (`CompareSources`) |
 | [internal/jobfilter](../internal/jobfilter/) | The conditions of the `--filter-*` options that narrow a job selection, evaluated without file access; callers supply what a condition needs about each job, and an error when they cannot read it. | `filter.go` (`Filter`, `Selects`) |
 | [internal/artifact](../internal/artifact/) | Artifact candidate discovery: the one classifier that decides whether a command argument, environment value, or configuration string is a file or directory reference, with the accepting rule and provenance, the structural YAML/JSON/TOML walk of referenced configuration files, static inspection of shell code with `mvdan.cc/sh`, and lexical inspection of Python files. Reads no files; callers supply the job definition and a `SourceReader`. | `classify.go` (`Classify`), `command.go`, `discover.go` (`FromJob`), `config.go` (`Discover`, `CodeFiles`, `ConfigReader`), `shell.go`, `python.go` |
@@ -752,7 +752,10 @@ CLI and Web UI agree.
 `rotari mcp` ([mcp.go](../cmd/rotari/mcp.go)) serves either the `agent` MCP
 profile over stdio (the default) or the separate `cli` profile over stdio or
 a resident Unix socket. `--listen` serves multiple sessions; `--connect`
-bridges stdio to the endpoint record or an explicit local/SSH endpoint. The
+bridges stdio to the endpoint record or an explicit local/SSH endpoint.
+`--call` and `--list-tools` ([mcp_call.go](../cmd/rotari/mcp_call.go)) run
+an in-process MCP client over the same bridge (`mcptransport.Dial`) for one
+request, mapping the tool's `exit_code` to the process exit status. The
 listener defaults to `cli` tools, while `--tools agent` keeps the existing
 agent-facing interface. A `cli` tool runs a rotari subprocess in the supplied
 absolute `cwd`, after stripping inherited `ROTARI_*` variables and setting
@@ -766,7 +769,7 @@ the owning user; no application-level authentication is provided.
 The user guide is
 [docs/MCP.md](MCP.md), the rules are MCP-1 to MCP-7 in
 [contracts/03-server-and-command-interfaces.md](../contracts/03-server-and-command-interfaces.md),
-and the listener/CLI-profile contracts are MCP-8 to MCP-13. The original
+and the listener/CLI-profile contracts are MCP-8 to MCP-14. The original
 agent-profile design is in the
 [agent interface plan](../development/2026-10-02-mcp-agent-interface/plan.md).
 

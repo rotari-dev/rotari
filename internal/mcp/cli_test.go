@@ -174,6 +174,53 @@ func TestCLIStatusFiltersExactRunAndCapsText(t *testing.T) {
 	}
 }
 
+// TestCLIToolErrorTextStatesTheError checks that a client reading only the
+// text content learns why a call failed, also when the command printed no
+// text or never ran.
+func TestCLIToolErrorTextStatesTheError(t *testing.T) {
+	ctx := context.Background()
+	cwd, err := filepath.Abs(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := NewCLIServer(t.TempDir(), Options{RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
+		return CLIResult{Stdout: `{"schema_version":1,"runs":[]}`}, nil
+	}})
+	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
+	serverSession, err := server.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverSession.Close()
+	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	clientSession, err := client.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientSession.Close()
+
+	for _, test := range []struct {
+		name      string
+		tool      string
+		arguments map[string]any
+		want      string
+	}{
+		{"missing run", "status", map[string]any{"cwd": cwd, "run_id": "nosuch"}, `run "nosuch" was not found in rotari status`},
+		{"refused input", "add", map[string]any{"cwd": cwd, "command": []string{"true"}}, "project is required"},
+	} {
+		result, err := clientSession.CallTool(ctx, &mcpsdk.CallToolParams{Name: test.tool, Arguments: test.arguments})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text := result.Content[0].(*mcpsdk.TextContent).Text; !result.IsError || text != test.want {
+			t.Errorf("%s: error=%v text=%q; want the error %q as the text", test.name, result.IsError, text, test.want)
+		}
+		if structured := result.StructuredContent.(map[string]any); structured["error"] != test.want {
+			t.Errorf("%s: structured error = %#v", test.name, structured["error"])
+		}
+	}
+}
+
 func TestCLIRunTruncationPreservesAcceptedRunID(t *testing.T) {
 	output := invokeCLITool(context.Background(), func(_ context.Context, _ CLIInvocation) (CLIResult, error) {
 		stdout := `{"schema_version":1,"project":"demo","run_id":"run-1","attempts":[` + strings.Repeat("x", maxCLIOutputBytes)

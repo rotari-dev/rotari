@@ -4,7 +4,9 @@
 
 `rotari mcp` lets an MCP client, such as an AI agent in VS Code, read and
 start rotari runs. Agents that can run shell commands should use the
-`rotari` CLI instead, as `rotari guide` describes.
+`rotari` CLI instead, as `rotari guide` describes; if they reach the cluster
+only through short jobs, `rotari guide short-jobs` explains how they start
+runs through a listener with [`rotari mcp --call`](#calls-from-a-shell).
 
 ## Set up
 
@@ -86,6 +88,27 @@ going after the job ends.
    and the job end; any later connection can check it with `status` or
    `show`.
 
+### Calls from a shell
+
+An agent or script without an MCP client can make each call with
+`rotari mcp --call`, which connects like `--connect`, makes one tool call,
+prints the result, and exits:
+
+```sh
+rotari mcp --list-tools
+rotari mcp --call add --arguments '{"project": "sweep", "executor": "slurm", "env": ["LR=0.1"], "command": ["python", "train.py"]}'
+rotari mcp --call run --arguments '{"project": "sweep"}'
+rotari mcp --call status --arguments '{"project": "sweep"}'
+```
+
+`--arguments` is the tool's input as a JSON object (`-` reads it from
+stdin). `cwd` defaults to the current directory, which must also exist on
+the listener's host. The tool's text goes to stdout, or to stderr when the
+tool failed, and `--call` exits with the tool's exit code. Exit status 4
+means the connection ended before the result arrived, so the outcome is
+unknown: check `status` before repeating the call. `--json` prints the
+structured result instead of the text.
+
 To keep the listener running after you log out, start it with the site's
 approved service manager, for example:
 
@@ -104,13 +127,17 @@ started inside a Slurm allocation ends with it.
 | `rotari mcp` | Serves one client on stdin/stdout; exits when it disconnects. | `agent` |
 | `rotari mcp --listen` | Serves many clients on a Unix socket; keeps running. | `cli` |
 | `rotari mcp --connect` | Relays stdin/stdout to a running listener. | the listener's |
+| `rotari mcp --call TOOL` | Makes one tool call to a running listener and prints its result. | the listener's |
+| `rotari mcp --list-tools` | Lists a running listener's tools and their arguments. | the listener's |
 
 | Option | Meaning |
 | --- | --- |
 | `--listen [unix:PATH]` | Socket to listen on. Default: `MASTERDIR/mcp/HOST.sock`. A socket path holds at most 107 bytes on Linux and 103 on macOS; a longer one is refused, and a shorter `unix:PATH` avoids it. |
 | `--connect` | Connect to the listener recorded in the master directory. |
-| `--endpoint unix:PATH` or `ssh:HOST:PATH` | With `--connect`: connect to this listener instead. |
-| `--tools agent` or `cli` | Tool set a server offers, overriding the default above. Not with `--connect`. |
+| `--endpoint unix:PATH` or `ssh:HOST:PATH` | With `--connect`, `--call` or `--list-tools`: connect to this listener instead. |
+| `--arguments JSON` | With `--call`: the tool's input as a JSON object; `-` reads it from stdin. Default: `{}`. |
+| `--json` | With `--call` or `--list-tools`: print the structured result or the tool list as JSON. |
+| `--tools agent` or `cli` | Tool set a server offers, overriding the default above. Not with `--connect`, `--call` or `--list-tools`. |
 | `--masterdir DIR` | Master directory. Not with `--endpoint`. |
 
 The master directory is `--masterdir`, else `ROTARI_MASTERDIR`, else
@@ -149,6 +176,8 @@ host. Every call needs `cwd`, an absolute directory on that host.
   variables or declared outputs.
 - `cancel` confirms that cancellation was accepted, not that jobs have
   exited.
+- A call that fails says why in its text, as well as in the structured
+  result's `error`.
 
 Jobs use the listener's environment plus `add`'s `env`, and the call's
 `cwd`, never the connecting client's. The listener

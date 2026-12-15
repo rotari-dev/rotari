@@ -1023,11 +1023,38 @@ as the CLI and hold no rules of their own.
   accepted run ID is retained when present. A write whose result cannot be
   identified is reported as an unknown outcome, not a successful receipt.
   `cancel` JSON wraps its one CLI invocation in a typed acceptance receipt.
+  A failed call's text content states its error, also when the command
+  printed no text or its input was refused before the CLI ran.
   Implemented in [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestEveryCLIToolSupportsJSONOutput`,
   `TestCLIStatusFiltersExactRunAndCapsText`,
+  `TestCLIToolErrorTextStatesTheError`,
   `TestCLIRunTruncationPreservesAcceptedRunID`,
   `TestCLIMutatingTimeoutHasUnknownOutcome`,
-  `TestLimitedCLIWriterDrainsAndCountsTruncatedOutput`, and
+  `TestLimitedCLIWriterDrainsAndCountsTruncatedOutput`,
+  `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
+- **MCP-14** `rotari mcp --call TOOL` and `rotari mcp --list-tools` make one
+  request to the listener that `--connect` would reach, through the same
+  relay, and exit; they never start a listener or repeat a call.
+  `--arguments` takes a JSON object, `-` reads it from stdin, and omitting
+  it sends `{}`; when the tool takes `cwd` and the arguments omit it, the
+  caller's current directory is sent. `--call` prints the tool's text on
+  stdout, or on stderr when the tool failed, and exits with the tool's
+  `exit_code`, or 1 when a failed result has none; `--json` prints the
+  structured result instead. Invalid `--arguments`, a tool the listener does
+  not offer (the error lists the tools it offers), and a call the listener
+  refuses exit 1 without running the tool. When the connection ends before
+  the result arrives, `--call` exits 4: the outcome is unknown.
+  `--list-tools` prints each tool's description and argument names, or with
+  `--json` the tools as the listener describes them. `--call` and
+  `--list-tools` cannot be combined with each other, `--listen`,
+  `--connect`, or `--tools`; `--arguments` requires `--call`, and `--json`
+  requires one of them. Implemented in
+  [`cmd/rotari/mcp_call.go`](../cmd/rotari/mcp_call.go) and
+  [`internal/mcptransport/call.go`](../internal/mcptransport/call.go);
+  covered by `TestRunMCPCallExitsWithTheToolsOutcome`,
+  `TestMCPCallMakesOneToolCallFromAShell`,
+  `TestMCPConnectOverSSHReachesTheListener`, and
+  `TestMCPRejectsOptionsTheModeWouldIgnore`.

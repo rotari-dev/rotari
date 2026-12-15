@@ -96,6 +96,11 @@ projects and removed basedirs out of the normal registry. Use
   a job ID repeated in several runs, and `--yes` does not select more runs.
   `wait --until-failure` also returns as soon as a job fails with no retry
   left, so a long run's first failure can be fixed early.
+- A run's coordinator keeps running on the host that started it, even with
+  `--async`. If you reach the cluster only through short jobs, such as from
+  a sandbox that submits Slurm jobs, a run started inside one stops when
+  that job ends: read `rotari guide short-jobs` and start runs through a
+  resident `rotari mcp --listen` instead.
 - To wait on runs of several projects, even in other repositories, name them
   all in one `rotari wait A B C` instead of backgrounding one `wait` each or
   watching result files; it returns when all have ended. With `rotari wait

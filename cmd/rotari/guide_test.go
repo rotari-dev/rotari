@@ -129,7 +129,7 @@ func TestAgentGuideAsksBeforeWorkspaceInit(t *testing.T) {
 	}
 }
 
-func TestCmdGuidePrintsGuideAndRejectsArguments(t *testing.T) {
+func TestCmdGuidePrintsGuideAndTopics(t *testing.T) {
 	var output bytes.Buffer
 	if code := captureShowStdout(t, &output, func() int { return run([]string{"guide"}) }); code != 0 {
 		t.Fatalf("guide exit code = %d, want 0", code)
@@ -137,9 +137,46 @@ func TestCmdGuidePrintsGuideAndRejectsArguments(t *testing.T) {
 	if output.String() != agentGuide() {
 		t.Fatalf("guide output differs from agentGuide()")
 	}
-	output.Reset()
-	if code := captureShowStdout(t, &output, func() int { return run([]string{"guide", "extra"}) }); code != 1 {
-		t.Fatalf("guide with an argument exit code = %d, want 1", code)
+	for _, topic := range guideTopics {
+		if !strings.Contains(output.String(), "\n- `"+topic.Name+"`: "+topic.Summary+"\n") {
+			t.Errorf("guide does not list topic %q", topic.Name)
+		}
+		output.Reset()
+		if code := captureShowStdout(t, &output, func() int { return run([]string{"guide", topic.Name}) }); code != 0 {
+			t.Fatalf("guide %s exit code = %d, want 0", topic.Name, code)
+		}
+		if output.String() != topic.Text || !strings.HasPrefix(topic.Text, "# rotari guide "+topic.Name+":") {
+			t.Errorf("guide %s printed:\n%s", topic.Name, output.String())
+		}
+	}
+	for _, args := range [][]string{{"guide", "no-such-topic"}, {"guide", "short-jobs", "extra"}} {
+		output.Reset()
+		if code := captureShowStdout(t, &output, func() int { return run(args) }); code != 1 || output.Len() != 0 {
+			t.Fatalf("%q exit code = %d, want 1 with nothing on stdout:\n%s", args, code, output.String())
+		}
+	}
+}
+
+func TestGuideShortJobsTopicExplainsTheListenerWorkflow(t *testing.T) {
+	text := guideShortJobs
+	for _, want := range []string{
+		"rotari mcp --listen",
+		"rotari mcp --call TOOL --arguments JSON",
+		"rotari mcp --list-tools",
+		"rotari mcp --connect",
+		"--endpoint ssh:HOST:SOCKET",
+		"`env`",
+		"\"executor\": \"slurm\"",
+		"`slurm_concurrency`",
+		"\"failed_logs\": true",
+		"check `status` before\n  repeating the call",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("short-jobs topic does not mention %q", want)
+		}
+	}
+	if !strings.Contains(agentGuide(), "rotari guide short-jobs") {
+		t.Error("guide rules do not point agents in short jobs to the topic")
 	}
 }
 
