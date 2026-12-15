@@ -89,3 +89,35 @@ The plan is [plan.md](plan.md).
   seconds with the old loop; both pass now.
 - **Remaining:** a real SSH hop between a compute node and a login host
   (the plan's acceptance) has still not run.
+
+## 2026-12-15 11:52 — `a12b1b7d` Add rotari mcp --call and --list-tools for one-shot calls from a shell
+
+- **Change** (from agent feedback that a short job had no MCP client):
+  - `rotari mcp --call TOOL --arguments JSON` makes one call on the
+    listener (`unix:` or `ssh:` endpoint, via `mcptransport.Dial`), prints
+    the tool's text or, with `--json`, its structured result, and exits
+    with the tool's `exit_code`; a refused call exits 1 and a connection
+    that ends before the result exits 4. `--arguments -` reads stdin, and
+    `cwd` defaults to the current directory. `--list-tools` prints the
+    tools and their arguments (MCP-14).
+  - A cli tool's text now states an error that was only in the structured
+    `error` (an input error, `status` of a missing run) instead of an empty
+    line or raw JSON (MCP-13).
+  - The `cli` server instructions say to pass job variables in `add`'s
+    `env` and read its warnings, that the default executor runs on the
+    listener host, that runs keep 8 scheduler jobs unless
+    `slurm_concurrency`/`batch_concurrency` is raised, and how to read
+    failed logs with `show`.
+  - `rotari guide` takes a topic; `rotari guide short-jobs` explains the
+    listener workflow, and the guide lists its topics. `mcp --help` gained
+    examples.
+- **Validation:** `TestRunMCPCallExitsWithTheToolsOutcome` (exit codes 3,
+  1, 4 against a fake listener), `TestCLIToolErrorTextStatesTheError`
+  (failed before the fix with an empty text and a JSON blob),
+  `TestMCPCallMakesOneToolCallFromAShell`, the `--list-tools` call over the
+  fake SSH bridge, the guide tests, `TestContractStatus`, and pre-commit
+  passed. Full `scripts/check.sh` passed except two intermittent
+  conformance tests outside this change, each passing on rerun and
+  recorded in `development/ISSUES.md`.
+- **Remaining:** the Slurm acceptance probe and a real SSH hop have not
+  run.
