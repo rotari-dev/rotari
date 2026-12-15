@@ -37,3 +37,23 @@ against the pre-change code. The Web fact was not checked in a browser.
 **Remaining:** Executor-level lines (`executor.NewRegistry`'s `logf`) are
 not per run and still discarded by the supervisor; panics in dispatcher
 goroutines are not covered.
+
+## 2026-12-15 19:42 — `8c64e4aa` Integration merge: notification warnings reach the run journal
+
+- **Change:** In the merge of the run-pipeline track into `main`,
+  `internal/notifydelivery/warn.go` (`Warn`, from the notification delivery
+  plan) now also appends each delivery warning to the run's
+  `progress.jsonl` through the new `state.AppendRunDirWarning` (a
+  run-directory form of `AppendRunWarning`). NOT-8's contract text and row,
+  and `docs/NOTIFICATIONS.md`, say so. Added
+  `TestWarnJournalsTheWarningOfARunWithAJournal` and
+  `TestWarnWithoutAJournalKeepsTheCommandLog`.
+- **Reason:** Phase 2 of this plan; the two tracks were implemented in
+  parallel, so neither could do it alone.
+- **Plan impact:** Completes phase 2 and the plan.
+- **Validation:** `go test ./internal/notifydelivery ./internal/state`
+  passed; then the full `scripts/check.sh` (go vet, Web UI type check,
+  `go test`, `go test -race`) passed on the integrated tree, confined to 16
+  CPUs at nice 19.
+- **Remaining:** Executor-level log lines and dispatcher-goroutine panics
+  are still not kept (Open in `development/ISSUES.md`).
