@@ -63,10 +63,13 @@ unset ROTARI_PROJECT_NAME
 "${binary}" web --static-dir "${work_dir}/static" >/dev/null
 
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+# Job control requires a token; web-structure.mjs sends it to the live pages.
+ROTARI_WEB_AUTH_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(24))')
+export ROTARI_WEB_AUTH_TOKEN
 "${binary}" web --port "${port}" --notifications=false >"${work_dir}/server.log" 2>&1 &
 server_pid=$!
 for _ in $(seq 50); do
-    if curl -sf -m 2 --noproxy "*" "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
+    if curl -sf -m 2 --noproxy "*" -H "X-Rotari-Token: ${ROTARI_WEB_AUTH_TOKEN}" "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
         break
     fi
     sleep 0.2

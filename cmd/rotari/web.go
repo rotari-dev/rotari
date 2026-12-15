@@ -226,10 +226,6 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 		}
 		terminalSettings.integration = *terminalIntegration
 	}
-	if cliOptionSet(fs, "allowed-host") && !*allowExec && !*allowTerminal {
-		printError("--allowed-host only applies with --allow-exec or --allow-terminal")
-		return webCommandFlags{}, 1
-	}
 	for _, name := range allowedHosts {
 		if !validAllowedHost(name) {
 			printErrorf("--allowed-host %q must be a host name or IP address without a port", name)
@@ -363,19 +359,13 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 		defer keeper.Close()
 		options.Terminal = keeper
 	}
-	if flags.allowExec || flags.allowTerminal {
-		if flags.authToken == "" {
-			var err error
-			if flags.authToken, err = newWebAuthToken(); err != nil {
-				printErrorf("cannot generate a Web token: %v", err)
-				return 1
-			}
-			flags.authGenerated = true
+	if webRequiresToken(flags) && flags.authToken == "" {
+		var err error
+		if flags.authToken, err = newWebAuthToken(); err != nil {
+			printErrorf("cannot generate a Web token: %v", err)
+			return 1
 		}
-		printWebSignIn(flags, flags.authToken, flags.authGenerated)
-	}
-	if options.Launches != nil {
-		printLaunchRegistry(options.Launches.Registry)
+		flags.authGenerated = true
 	}
 	warnUnauthenticatedHost(flags, flags.authToken)
 	if flags.authToken != "" {
@@ -414,6 +404,9 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 		}
 		handler = webui.WithAuthToken(handler, flags.authToken, webui.AuthOptions{Recorder: webLog, OnSignOut: onSignOut})
 	}
+	// Every state-changing request, whatever the flags; launching and the
+	// terminal check every request.
+	handler = webui.WithControlGuard(handler, execAllowedHosts(flags))
 	if flags.allowExec || flags.allowTerminal {
 		handler = webui.WithExecGuard(handler, execAllowedHosts(flags))
 	}
@@ -421,6 +414,12 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 	if err != nil {
 		printErrorf("web server failed: %v", err)
 		return 1
+	}
+	if flags.authToken != "" {
+		printWebSignIn(flags, listener.Addr().String(), flags.authToken, flags.authGenerated)
+	}
+	if options.Launches != nil {
+		printLaunchRegistry(options.Launches.Registry)
 	}
 	// Taken before a detached server reports that it listens, so that SIGINT or SIGTERM
 	// sent as soon as --detach returns shuts it down, removing its record, rather than

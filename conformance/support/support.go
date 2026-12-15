@@ -493,9 +493,74 @@ func (e *Env) CreateFinishedRun() FinishedRun {
 	return run
 }
 
+// WebToken is the token StartWeb gives a live server that would otherwise
+// generate one, since job control, on by default, requires a token. The
+// HTTP helpers send it to such a server unless a request names its own
+// credentials.
+const WebToken = "conformance-web-token-5f3c9a1e"
+
+// webTokens maps the URL of each server StartWeb gave WebToken to it.
+var webTokens sync.Map
+
+// StartWeb starts rotari web on a free port and returns its URL. Unless args
+// or e give a token, or args ask for a static export, the server gets
+// WebToken, which the HTTP helpers then send it.
 func (e *Env) StartWeb(args ...string) string {
 	e.T.Helper()
-	return e.startServer(append([]string{"web", "--port", "0"}, args...)...)
+	command := e
+	injected := !e.webTokenGiven(args)
+	if injected {
+		command = e.WithVar("ROTARI_WEB_AUTH_TOKEN", WebToken)
+	}
+	url := command.startServer(append([]string{"web", "--port", "0"}, args...)...)
+	if injected {
+		webTokens.Store(url, WebToken)
+		e.T.Cleanup(func() { webTokens.Delete(url) })
+	}
+	return url
+}
+
+// webTokenGiven reports whether args or e's environment give rotari web a
+// token, or args ask for a static export, which has none.
+func (e *Env) webTokenGiven(args []string) bool {
+	for _, arg := range args {
+		if arg == "--auth-token" || strings.HasPrefix(arg, "--auth-token=") || arg == "--static-dir" || strings.HasPrefix(arg, "--static-dir=") {
+			return true
+		}
+	}
+	for _, entry := range e.vars {
+		if strings.HasPrefix(entry, "ROTARI_WEB_AUTH_TOKEN=") {
+			return true
+		}
+	}
+	return false
+}
+
+// WebTokenFor is the token StartWeb gave the server url belongs to, or "".
+func WebTokenFor(url string) string {
+	token := ""
+	webTokens.Range(func(key, value any) bool {
+		if base := key.(string); url == base || strings.HasPrefix(url, base+"/") || strings.HasPrefix(url, base+"?") {
+			token = value.(string)
+			return false
+		}
+		return true
+	})
+	return token
+}
+
+// AuthorizeWebRequest adds the token StartWeb gave request's server, unless
+// request already names credentials. An empty X-Rotari-Token header asks for
+// none, for a request that must go unauthenticated.
+func AuthorizeWebRequest(request *http.Request) {
+	for _, name := range []string{"X-Rotari-Token", "Authorization", "Cookie"} {
+		if _, named := request.Header[name]; named {
+			return
+		}
+	}
+	if token := WebTokenFor(request.URL.String()); token != "" {
+		request.Header.Set("X-Rotari-Token", token)
+	}
 }
 
 // StartTableView starts rotari tableview on path and returns its URL.
@@ -539,7 +604,12 @@ func (e *Env) startServer(args ...string) string {
 
 func (e *Env) HTTPGet(url string) HTTPResult {
 	e.T.Helper()
-	response, err := (&http.Client{Timeout: 10 * time.Second}).Get(url)
+	request, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	AuthorizeWebRequest(request)
+	response, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
 	if err != nil {
 		e.T.Fatal(err)
 	}
@@ -557,7 +627,13 @@ func (e *Env) HTTPPostJSON(url string, body any) HTTPResult {
 	if err != nil {
 		e.T.Fatal(err)
 	}
-	response, err := (&http.Client{Timeout: 10 * time.Second}).Post(url, "application/json", bytes.NewReader(data))
+	request, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(data))
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	AuthorizeWebRequest(request)
+	response, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
 	if err != nil {
 		e.T.Fatal(err)
 	}
@@ -587,6 +663,7 @@ func (e *Env) HTTPDo(method, url string, headers map[string]string, body string)
 		}
 		request.Header.Set(name, value)
 	}
+	AuthorizeWebRequest(request)
 	response, err := (&http.Client{Timeout: 30 * time.Second}).Do(request)
 	if err != nil {
 		e.T.Fatal(err)

@@ -211,8 +211,8 @@ localhost instead:
 ssh -L 8787:localhost:8787 HOST
 ```
 
-Then open `http://localhost:8787`. Use the port that `rotari web` prints if it
-differs.
+Then open the sign-in URL `rotari web` prints, with `localhost` or
+`127.0.0.1` and the port it prints.
 
 ### Browser events and details
 

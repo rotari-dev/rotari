@@ -282,9 +282,13 @@ registered commands against artifacts; see
 shell of the project you are viewing; see [Terminal](WEB.md#terminal). Anyone
 who can sign in gets a shell as you, so it always requires a token.
 
-Both options require authentication and sign in only on a direct loopback
-connection (or over HTTPS). To view a server on a remote machine, forward its
-port from the machine running the browser, then open `http://127.0.0.1:8787`:
+Job control, on by default, requires a token, and so do both options; a
+browser signs in only on a direct loopback connection (or over HTTPS). Unless
+you set `ROTARI_WEB_AUTH_TOKEN`, `rotari web` generates a token and prints a
+URL that signs you in with it, such as
+`http://127.0.0.1:8787/_auth/login?token=...`; open that URL. To view a server
+on a remote machine, forward its port to the same port on the machine running
+the browser, then open the printed URL there:
 
 ```sh
 # on the remote machine

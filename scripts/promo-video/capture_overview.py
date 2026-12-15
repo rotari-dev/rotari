@@ -51,7 +51,10 @@ ENV = {
     "LC_ALL": "C",
     "TZ": "UTC",
     "ROTARI_MASTERDIR": f"{HOME}/.rotari-master",
+    # Job control requires a token; the browser sends it with every request.
+    "ROTARI_WEB_AUTH_TOKEN": "promo-capture-token-0123456789",
 }
+AUTH = {"X-Rotari-Token": ENV["ROTARI_WEB_AUTH_TOKEN"]}
 S = Session(ENV, HOME, OUT, workdir=EXP)
 
 # Show only these columns of the run page's jobs table: the Columns menu
@@ -133,7 +136,12 @@ def main():
     try:
         with sync_playwright() as p:
             b = p.chromium.launch(args=["--no-sandbox"])
-            page = b.new_page(viewport=VIEW, device_scale_factor=2, color_scheme="dark")
+            page = b.new_page(
+                extra_http_headers=AUTH,
+                viewport=VIEW,
+                device_scale_factor=2,
+                color_scheme="dark",
+            )
 
             # With rotari: the same script, handed to it for Slurm.
             t = S.term("submit")
@@ -167,7 +175,10 @@ def main():
 
             # A failed job's log, in a smaller window so that it reads.
             close = b.new_page(
-                viewport=CLOSE_VIEW, device_scale_factor=2, color_scheme="dark"
+                extra_http_headers=AUTH,
+                viewport=CLOSE_VIEW,
+                device_scale_factor=2,
+                color_scheme="dark",
             )
             close.goto(f"{BASE}/project/resnet/run/{first}")
             close.wait_for_selector("table.runs")

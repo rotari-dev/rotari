@@ -96,13 +96,13 @@ func TestTerminalOptionsFromTrustedConfigs(t *testing.T) {
 		e := support.NewEnv(t)
 		workspace := filepath.Join(e.Root, "workspace")
 		writeConfig(t, filepath.Join(workspace, ".rotari.toml"), "[web]\nallow-terminal = true\nallow-exec = true\n")
-		base, stderr := startWebWithStderr(t, e.In(workspace))
+		base, stderr := startWebWithStderr(t, e.WithVar("ROTARI_WEB_AUTH_TOKEN", launchToken).In(workspace))
 		for _, want := range []string{"ignoring allow-terminal = true in workspace config", "ignoring allow-exec = true in workspace config", "ROTARI_WEB_ALLOW_TERMINAL"} {
 			if !strings.Contains(stderr, want) {
 				t.Errorf("stderr does not say %q:\n%s", want, stderr)
 			}
 		}
-		if got := e.HTTPGet(base + "/_terminal/xterm.js"); got.Status != http.StatusNotFound {
+		if got := e.HTTPDo(http.MethodGet, base+"/_terminal/xterm.js", token, ""); got.Status != http.StatusNotFound {
 			t.Errorf("GET /_terminal/xterm.js: status %d, want 404", got.Status)
 		}
 	})

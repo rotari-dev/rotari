@@ -20,6 +20,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 	stateinternal "github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/webdetach"
+	"github.com/rotari-dev/rotari/internal/webui"
 )
 
 const (
@@ -120,7 +121,7 @@ func startDetachedWeb(flags webCommandFlags, baseDir string) int {
 		printWarningf("%s", warning)
 	}
 	token, generated := flags.authToken, false
-	if token == "" && (flags.allowExec || flags.allowTerminal) {
+	if token == "" && webRequiresToken(flags) {
 		if token, err = newWebAuthToken(); err != nil {
 			printErrorf("cannot generate a Web token: %v", err)
 			return 1
@@ -133,8 +134,8 @@ func startDetachedWeb(flags webCommandFlags, baseDir string) int {
 		printErrorf("%v", err)
 		return 1
 	}
-	if flags.allowExec || flags.allowTerminal {
-		printWebSignIn(flags, token, generated)
+	if token != "" {
+		printWebSignIn(flags, ready.URL, token, generated)
 	}
 	fmt.Printf("rotari web listening at %s in the background (PID %d)\n", ready.URL, ready.PID)
 	printDetachedWebHelp(paths)
@@ -168,17 +169,49 @@ func printDetachedWebHelp(paths webdetach.Paths) {
 	fmt.Printf("Log: %s\nStop it with: rotari web --shutdown\n", paths.Log)
 }
 
-// printWebSignIn says how to sign in to a server that requires a token.
-func printWebSignIn(flags webCommandFlags, token string, generated bool) {
-	option := "--allow-exec"
-	if !flags.allowExec {
+// webRequiresToken reports whether the live server of flags requires the Web
+// token: with job control, and so with launching or the terminal, which need
+// it. Its listener is always TCP, which every user of the host can reach.
+func webRequiresToken(flags webCommandFlags) bool {
+	return flags.allowControl || flags.allowExec || flags.allowTerminal
+}
+
+// printWebSignIn says how to sign in to the server listening at address,
+// which requires token: with a generated token, the URL that signs in with
+// it and the token itself; with a configured one, which is never printed,
+// the URL to put it in.
+func printWebSignIn(flags webCommandFlags, address, token string, generated bool) {
+	option := "Job control (on by default; --allow-control=false turns it off)"
+	switch {
+	case flags.allowExec:
+		option = "--allow-exec"
+	case flags.allowTerminal:
 		option = "--allow-terminal"
 	}
+	base := webSignInBase(address)
 	if generated {
-		fmt.Fprintf(os.Stderr, "%s requires authentication. Sign in with user name %q and this token as the password:\n  %s\nSet %s to keep one token across restarts.\n", option, "rotari", token, envWebAuthToken)
+		fmt.Fprintf(os.Stderr, "%s requires authentication. Open this URL to sign in:\n  %s\nor sign in with user name %q and this token as the password:\n  %s\nSet %s to keep one token across restarts.\n",
+			option, base+webui.SignInPath(token), "rotari", token, envWebAuthToken)
 	} else {
-		fmt.Fprintf(os.Stderr, "%s requires authentication. Sign in with user name %q and the configured token as the password.\n", option, "rotari")
+		fmt.Fprintf(os.Stderr, "%s requires authentication. Sign in with user name %q and the configured token as the password, or open %s with the token in place of TOKEN.\n",
+			option, "rotari", base+"/_auth/login?token=TOKEN")
 	}
+}
+
+// webSignInBase is the URL of the server listening at address, given as
+// host:port or as a URL, for a browser on this host: an unspecified address
+// (0.0.0.0 or ::) becomes 127.0.0.1, since signing in over plain HTTP needs a
+// direct loopback connection.
+func webSignInBase(address string) string {
+	hostPort := strings.TrimPrefix(address, "http://")
+	host, port, err := net.SplitHostPort(hostPort)
+	if err != nil {
+		return "http://" + hostPort
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port)
 }
 
 // spawnDetachedWeb starts this command again in a session of its own, with

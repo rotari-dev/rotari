@@ -964,8 +964,8 @@ serve the web status UI
 | `--shutdown` | `` | `CLI only` | stop this host's detached server (see --detach): list what runs in its shells and ask first when anything does, send it SIGTERM, and wait for it to stop; takes no other server option |
 | `--yes` | `` | `CLI only` | with --shutdown, stop the server without asking, even when its shells run something |
 | `--static-dir` | `DIR` | `ROTARI_WEB_STATIC_DIR` | generate a static web UI |
-| `--allow-control` | `` | `ROTARI_WEB_ALLOW_CONTROL` | enable job control (copy/change/remove/cancel/clear) in the live server; false makes it read-only; incompatible with --static-dir |
-| `--auth-token` | `TOKEN` | `ROTARI_WEB_AUTH_TOKEN` | require this token in Authorization: Bearer or X-Rotari-Token on the live server; cannot be combined with --static-dir; prefer ROTARI_WEB_AUTH_TOKEN for secrets; with --allow-exec or --allow-terminal, not read from a workspace, basedir, or project config |
+| `--allow-control` | `` | `ROTARI_WEB_ALLOW_CONTROL` | enable job control (copy/change/remove/cancel/clear) in the live server, which then requires a token (generated and printed with a sign-in URL when none is set); false makes it read-only and serves it without a token unless one is set; incompatible with --static-dir |
+| `--auth-token` | `TOKEN` | `ROTARI_WEB_AUTH_TOKEN` | require this token on the live server: browsers sign in with it, API clients send it in Authorization: Bearer or X-Rotari-Token; with job control, one is generated when none is set; cannot be combined with --static-dir; prefer ROTARI_WEB_AUTH_TOKEN for secrets; with --allow-exec or --allow-terminal, not read from a workspace, basedir, or project config |
 | `--notifications` | `` | `ROTARI_WEB_NOTIFICATIONS` | default state of the browser desktop-notification toggle; pass --notifications=false to default it off |
 | `--static-artifact-contents` | `` | `CLI only` | copy previewable artifact files (up to 10 MiB each, 100 MiB in all) into the static export so previews work there; requires --static-dir |
 | `--artifact-root` | `DIR (repeatable)` | `CLI only` | also serve recorded artifact files under this directory, besides each job's working directory (live server only; may be repeated; cannot be combined with --static-dir) |
@@ -978,7 +978,7 @@ serve the web status UI
 | `--terminal-replay-size` | `SIZE` | `ROTARI_WEB_TERMINAL_REPLAY_SIZE` | with --allow-terminal, how much of each shell's recent output to show again after switching tabs or following a link, in bytes, KiB, or MiB, from 1KiB to 64MiB (default 256KiB) |
 | `--terminal-shell` | `PATH` | `ROTARI_WEB_TERMINAL_SHELL` | with --allow-terminal, the shell to run (default: $SHELL, or /bin/sh) |
 | `--terminal-shell-integration` | `` | `ROTARI_WEB_TERMINAL_SHELL_INTEGRATION` | with --allow-terminal, start bash and zsh with rotari's own startup files, which read yours and mark each prompt and command so that the terminal panel shows commands as blocks with their exit codes; your files are not changed, and other shells start as login shells either way (default true; pass --terminal-shell-integration=false to start bash and zsh as plain login shells) |
-| `--allowed-host` | `NAME (repeatable)` | `ROTARI_WEB_ALLOWED_HOST` | with --allow-exec or --allow-terminal, also accept this Host name besides localhost, 127.0.0.1, ::1, and a specific --host (may be repeated); read only from the command line, the environment, the global config, or --config FILE, not from a workspace, basedir, or project config |
+| `--allowed-host` | `NAME (repeatable)` | `ROTARI_WEB_ALLOWED_HOST` | also accept this Host name besides localhost, 127.0.0.1, ::1, and a specific --host: for every request with --allow-exec or --allow-terminal, otherwise for requests that change state (may be repeated); read only from the command line, the environment, the global config, or --config FILE, not from a workspace, basedir, or project config |
 
 ### `rotari tableview`
 

@@ -4534,15 +4534,21 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "description": "enable job control "
                     "(copy/change/remove/cancel/clear) in the "
-                    "live server; false makes it read-only; "
-                    "incompatible with --static-dir",
+                    "live server, which then requires a token "
+                    "(generated and printed with a sign-in URL "
+                    "when none is set); false makes it read-only "
+                    "and serves it without a token unless one is "
+                    "set; incompatible with --static-dir",
                     "environment": "ROTARI_WEB_ALLOW_CONTROL",
                     "name": "allow-control",
                 },
                 {
-                    "description": "require this token in Authorization: Bearer "
-                    "or X-Rotari-Token on the live server; cannot "
-                    "be combined with --static-dir; prefer "
+                    "description": "require this token on the live server: "
+                    "browsers sign in with it, API clients send "
+                    "it in Authorization: Bearer or "
+                    "X-Rotari-Token; with job control, one is "
+                    "generated when none is set; cannot be "
+                    "combined with --static-dir; prefer "
                     "ROTARI_WEB_AUTH_TOKEN for secrets; with "
                     "--allow-exec or --allow-terminal, not read "
                     "from a workspace, basedir, or project config",
@@ -4665,13 +4671,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "terminal-shell-integration",
                 },
                 {
-                    "description": "with --allow-exec or --allow-terminal, also "
-                    "accept this Host name besides localhost, "
-                    "127.0.0.1, ::1, and a specific --host (may "
-                    "be repeated); read only from the command "
-                    "line, the environment, the global config, or "
-                    "--config FILE, not from a workspace, "
-                    "basedir, or project config",
+                    "description": "also accept this Host name besides "
+                    "localhost, 127.0.0.1, ::1, and a specific "
+                    "--host: for every request with --allow-exec "
+                    "or --allow-terminal, otherwise for requests "
+                    "that change state (may be repeated); read "
+                    "only from the command line, the environment, "
+                    "the global config, or --config FILE, not "
+                    "from a workspace, basedir, or project config",
                     "environment": "ROTARI_WEB_ALLOWED_HOST",
                     "name": "allowed-host",
                     "repeated": True,

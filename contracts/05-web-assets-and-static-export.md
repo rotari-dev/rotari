@@ -479,9 +479,11 @@ and [`TestWebListsBasedirsRegisteredAfterStart`](../conformance/05-web/basedir_r
 - `web` binds `--host`/`--port`, defaulting to `127.0.0.1:8787`.
 - A busy default port scans upward for a free port. An explicit port,
   including `--port 0`, never falls back and fails immediately if unavailable.
-- The actually bound address is reported after listener creation. Non-loopback
-  hosts produce a warning when no Web UI token is configured.
-- `--auth-token` or `ROTARI_WEB_AUTH_TOKEN` protects every live Web route with
+- The actually bound address is reported after listener creation. A
+  non-loopback host produces a warning when the server has no Web UI token,
+  which only a read-only server (`--allow-control=false`) can lack (WEB-84).
+- `--auth-token` or `ROTARI_WEB_AUTH_TOKEN`, or with job control the token
+  generated without them (WEB-84), protects every live Web route with
   a login form and a revocable 12-hour session cookie; API clients authenticate
   with `Authorization: Bearer TOKEN` or `X-Rotari-Token: TOKEN`. Basic
   authentication is not supported. Browser login and session use require
@@ -519,13 +521,60 @@ and [`TestWebListsBasedirsRegisteredAfterStart`](../conformance/05-web/basedir_r
   started it can send it requests, over inherited pipes, so reaching it does
   not depend on `ROTARI_PRIVATE_STATE` or on socket permissions.
 - Web mutating routes are gated by `allowControl`, enabled by default and
-  configurable with `--allow-control` or `ROTARI_WEB_ALLOW_CONTROL`.
-  `--allow-control=false` rejects them with `403` before reading request bodies.
+  configurable with `--allow-control` or `ROTARI_WEB_ALLOW_CONTROL`. Every
+  request that is not `GET` or `HEAD` first passes the cross-site checks of
+  WEB-83, whatever the flags.
+  `--allow-control=false` rejects them with `403` before reading request bodies
+(after WEB-83's checks).
   Read-only `GET` routes and the read-only `POST /api/history-search` remain
   available.
 - Web state exposes only whether an environment variable is set. Raw values
   never cross the HTTP boundary; `Value` is populated only by the local
   `rotari env` CLI command.
+
+**WEB-83** A live `rotari web` wraps its handler in `WithControlGuard`
+([launch_guard.go](../internal/webui/launch_guard.go)) whatever its flags.
+Every request other than `GET` or `HEAD` gets 421 unless its `Host` is
+`localhost`, `127.0.0.1`, `[::1]` (any port), a specific `--host`, or an
+`--allowed-host` name; 403 unless its `Origin` equals its own scheme and host,
+or it has no `Origin` and sends `X-Rotari-Token` or `Authorization: Bearer`,
+which a browser never adds by itself (Basic authentication, which a browser
+resends, does not count, and a missing `Origin` is never taken as
+same-origin); and, for the control API, `/api/` and `/_server/`, directly or
+under `/_basedir/ID/`, 415 unless its `Content-Type` is `application/json`,
+which a form or simple cross-site request cannot send without a CORS
+preflight that the server never grants. The checks come before the token, so
+they hold for a signed-in browser, and before any handler reads the body.
+`--allowed-host` therefore applies without `--allow-exec` or
+`--allow-terminal` too. With either of those, `WithExecGuard` still applies
+WEB-14's wider checks. The Web UI's own requests send JSON from their own
+origin. Covered by `TestWebRefusesCrossSiteStateChanges` in
+[conformance/05-web/control_guard_test.go](../conformance/05-web/control_guard_test.go),
+with each check in `TestControlGuardRefusesCrossSiteRequests` in
+[internal/webui/control_guard_test.go](../internal/webui/control_guard_test.go).
+
+**WEB-84** Job control can change what runs, including the command rotari
+runs at a run's end, and every user of a host can reach its loopback ports. So
+with job control, on by default, a live `rotari web` requires the Web token on
+every route, as WEB-13 and WEB-34 do for launching and the terminal. Without
+`--auth-token` or `ROTARI_WEB_AUTH_TOKEN`, it generates one and prints on
+stderr, once when it starts, a URL `http://HOST:PORT/_auth/login?token=TOKEN`
+(an unspecified listen address as `127.0.0.1`) and the token, with the
+sign-in user name. `GET /_auth/login?token=TOKEN` over HTTPS or a direct
+loopback connection signs the browser in as the login form does and
+redirects to `next` (default `/`), so the token leaves the address bar, with
+`Referrer-Policy: no-referrer`; a wrong token gets the login form with 401 and
+no session, and the token is never echoed or recorded (WEB-35). A configured
+token is never printed: the notice names `TOKEN` in its place. `rotari web
+--detach` prints the URL with the address the server listens at, and the
+detached server's log never holds it. Only `--allow-control=false` serves
+without a token, and then only when none is set. Covered by
+`TestWebControlRequiresATokenAndPrintsASignInURL` in
+[conformance/05-web/control_guard_test.go](../conformance/05-web/control_guard_test.go)
+and `TestSignInURLStartsASession` in
+[internal/webui/control_guard_test.go](../internal/webui/control_guard_test.go);
+implemented in [auth.go](../internal/webui/auth.go) and
+[cmd/rotari/web.go](../cmd/rotari/web.go).
 
 **WEB-35** Each live `rotari web` and `rotari tableview` listener appends a
 `server_start` record to the private, bounded
@@ -1004,9 +1053,9 @@ The manager is [internal/launcher](../internal/launcher/), the Web side
 
 **WEB-13** Launching is off unless `rotari web` gets `--allow-exec` on the
 command line; no config file or environment variable enables it. It is
-rejected with `--allow-control=false`, `--allowed-host` is rejected without
-it or `--allow-terminal`, and both are rejected with `--static-dir` (WEB-3). With it, every route
-requires the Web token, on loopback listeners too: without
+rejected with `--allow-control=false` and with `--static-dir` (WEB-3), as
+`--allowed-host` is. With it, every route
+requires the Web token, on loopback listeners too, as job control already does (WEB-84): without
 `--auth-token` or `ROTARI_WEB_AUTH_TOKEN`, the server generates one and
 prints it on stderr; it always prints the sign-in user name and never prints a
 configured token. Browser users sign in through the login form over HTTPS, or
@@ -2407,7 +2456,8 @@ the unit test `TestShutdownRoute`, and `TestTerminalPanel`.
 live server in a session of its own, with no terminal and its output in `<masterdir>/web/<host>.log`, and returns only
 once it listens, printing `rotari web listening at URL in the background (PID N)`, the log, and `rotari web --shutdown`
 as the way to stop it; a server that exits or does not listen within 30 seconds makes it fail with the reason, the end of the log,
-and the log's path, and is stopped. A token it needs and was not given is generated, printed once, and reaches the
+and the log's path, and is stopped. A token it needs (with job control, the default; WEB-84) and was not given is generated,
+printed once with its sign-in URL by the command that returns, never in the log, and reaches the
 server in its environment, never in its arguments; the server's record, `<masterdir>/web/<host>.json` (mode 0600),
 holds a digest of the token, never the token, and the binary the server runs (CLI-31). There is at most one detached server per user and host: while one
 holds the host's lease, `--detach` reports it (`already running since ...`, without the token) and starts none, or,

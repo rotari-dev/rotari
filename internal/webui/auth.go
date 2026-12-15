@@ -15,10 +15,13 @@ import (
 )
 
 const (
-	webLoginPath       = "/_auth/login"
-	webLogoutPath      = "/_auth/logout"
-	webSessionCookie   = "rotari_web_session"
-	webSessionLifetime = 12 * time.Hour
+	webLoginPath  = "/_auth/login"
+	webLogoutPath = "/_auth/logout"
+	// webLoginTokenParameter carries the token in the sign-in URL rotari web
+	// prints.
+	webLoginTokenParameter = "token"
+	webSessionCookie       = "rotari_web_session"
+	webSessionLifetime     = 12 * time.Hour
 )
 
 type webSessions struct {
@@ -186,6 +189,12 @@ func WithAuthToken(next http.Handler, token string, options AuthOptions) http.Ha
 	})
 }
 
+// SignInPath is the path that signs a browser in with token, for the URL a
+// server prints when it starts.
+func SignInPath(token string) string {
+	return webLoginPath + "?" + webLoginTokenParameter + "=" + url.QueryEscape(token)
+}
+
 func handleWebLogin(writer http.ResponseWriter, request *http.Request, token string, sessions *webSessions, recorder AuthRecorder) {
 	noCacheAuthResponse(writer)
 	if !allowsBrowserSession(request) {
@@ -196,6 +205,10 @@ func handleWebLogin(writer http.ResponseWriter, request *http.Request, token str
 	nextPath := safeWebReturnPath(request.URL.Query().Get("next"))
 	switch request.Method {
 	case http.MethodGet, http.MethodHead:
+		if request.URL.Query().Has(webLoginTokenParameter) {
+			signInWithURLToken(writer, request, token, nextPath, sessions, recorder)
+			return
+		}
 		if sessions.accepts(request, time.Now()) {
 			http.Redirect(writer, request, nextPath, http.StatusSeeOther)
 			return
@@ -233,6 +246,27 @@ func handleWebLogin(writer http.ResponseWriter, request *http.Request, token str
 		writer.Header().Set("Allow", "GET, HEAD, POST")
 		http.Error(writer, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// signInWithURLToken signs a browser in from the URL `rotari web` prints,
+// /_auth/login?token=TOKEN: a right token starts a session and redirects to
+// next, so the token leaves the address bar at once; a wrong one shows the
+// login form with 401. The token is never echoed or recorded, and the answer
+// sends no Referer.
+func signInWithURLToken(writer http.ResponseWriter, request *http.Request, token, nextPath string, sessions *webSessions, recorder AuthRecorder) {
+	writer.Header().Set("Referrer-Policy", "no-referrer")
+	provided := request.URL.Query().Get(webLoginTokenParameter)
+	if len(provided) != len(token) || subtle.ConstantTimeCompare([]byte(provided), []byte(token)) != 1 {
+		recordAuth(recorder, AuthEvent{Event: "sign_in", Outcome: "wrong_credentials", Transport: authTransport(request), UserAgent: boundedUserAgent(request)})
+		serveWebLoginPageStatus(writer, nextPath, "Sign-in failed. The link's token is not this server's; check that the server was not restarted with a new token.", http.StatusUnauthorized)
+		return
+	}
+	if !sessions.issue(writer, request) {
+		return
+	}
+	secure := isSecureAuthRequest(request)
+	recordAuth(recorder, AuthEvent{Event: "sign_in", Outcome: "accepted", Transport: authTransport(request), CookieSecure: &secure, UserAgent: boundedUserAgent(request)})
+	http.Redirect(writer, request, nextPath, http.StatusSeeOther)
 }
 
 func handleWebLogout(writer http.ResponseWriter, request *http.Request, sessions *webSessions, options AuthOptions) {
