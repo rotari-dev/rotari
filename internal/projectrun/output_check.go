@@ -6,9 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/rotari-dev/rotari/internal/artifact"
 	"github.com/rotari-dev/rotari/internal/model"
-	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/written"
 )
@@ -22,52 +20,47 @@ func hasOutputDeclarations(jobs []model.JobSpec) bool {
 	return false
 }
 
-func prepareOutputWatches(runDir string, job *model.JobSpec, runWatchDirs []string, names run.EnvironmentNames) error {
-	patterns := append(append([]string(nil), job.ExpectWritten...), job.RequireWritten...)
-	if len(patterns) == 0 {
+// prepareOutputWatches expands job's output declarations, as PlanRun
+// checked them, and adds the directories they need to the job's watched
+// directories after the run's. $ROTARI_JOB_DIR names each attempt's own
+// directory, which is not known yet, so it is expanded here to the job's
+// directory in runDir, which holds every attempt's; classifyOutputCheck
+// expands it again for the attempt it judges.
+func prepareOutputWatches(runDir string, job *model.JobSpec, runWatchDirs []string) error {
+	if len(job.ExpectWritten)+len(job.RequireWritten) == 0 {
 		return nil
-	}
-	variables := make(map[string]string)
-	for _, entry := range job.Environment {
-		name, value, ok := strings.Cut(entry, "=")
-		if ok {
-			variables[name] = value
-		}
-	}
-	if job.ArrayTaskID != nil && names.ArrayTaskID != "" {
-		variables[names.ArrayTaskID] = fmt.Sprint(*job.ArrayTaskID)
 	}
 	jobDir, err := state.SafeJoin(runDir, job.ID)
 	if err != nil {
 		return err
 	}
-	if names.JobDir != "" {
-		variables[names.JobDir] = jobDir
+	declared, err := written.ExpandDeclarations(*job, jobDir)
+	if err != nil {
+		return err
 	}
-	patterns = artifact.ExpandDeclaredPaths(patterns, variables)
+	if err := checkCoveredDeclarations(job.ID, declared, runWatchDirs, job.WorkingDirectory); err != nil {
+		return err
+	}
+	directories, _ := declared.WatchDirectories()
 	watchDirs := append([]string(nil), runWatchDirs...)
 	seen := make(map[string]bool, len(watchDirs))
 	for _, dir := range watchDirs {
 		seen[filepath.Clean(dir)] = true
 	}
-	for _, pattern := range patterns {
-		directory := written.DeclaredDirectory(pattern)
-		if directory == "." {
-			if !hasCoveringWatchDir(runWatchDirs, directory, job.WorkingDirectory) {
-				return fmt.Errorf("job %s output pattern %q has no directory prefix; add a covering --watch-dir (such as --watch-dir .)", job.ID, pattern)
-			}
-			continue
-		}
-		cleaned := filepath.Clean(directory)
-		if !seen[cleaned] {
-			watchDirs = append(watchDirs, cleaned)
-			seen[cleaned] = true
+	for _, directory := range directories {
+		if !seen[directory] {
+			watchDirs = append(watchDirs, directory)
+			seen[directory] = true
 		}
 	}
 	job.WatchedDirs = watchDirs
 	return nil
 }
 
+// classifyOutputCheck judges an attempt's declared outputs, expanded as
+// PlanRun checked them with $ROTARI_JOB_DIR as the attempt's directory,
+// records the verdict beside the attempt, and applies it to the result: a
+// missing required output fails the attempt.
 func (runner Runner) classifyOutputCheck(runDir string, job model.JobSpec, result model.JobResult) model.JobResult {
 	if len(job.ExpectWritten)+len(job.RequireWritten) == 0 || result.ExitCode != 0 || result.OutcomeUnknown {
 		return result
@@ -76,40 +69,11 @@ func (runner Runner) classifyOutputCheck(runDir string, job model.JobSpec, resul
 	if err != nil {
 		return failRequiredOutputCheck(result, job, nil, fmt.Errorf("resolve attempt directory: %w", err))
 	}
-	variables := make(map[string]string)
-	for _, entry := range job.Environment {
-		name, value, ok := strings.Cut(entry, "=")
-		if ok {
-			variables[name] = value
-		}
+	declared, err := written.ExpandDeclarations(job, attemptDir)
+	if err != nil {
+		return failRequiredOutputCheck(result, job, nil, err)
 	}
-	expandedExpected := artifact.ExpandDeclaredPaths(job.ExpectWritten, variables)
-	expandedRequired := artifact.ExpandDeclaredPaths(job.RequireWritten, variables)
-	patterns := append(append([]string(nil), expandedExpected...), expandedRequired...)
-	missing, checkErr := written.CheckExpected(attemptDir, job.WorkingDirectory, patterns)
-	missingCounts := make(map[string]int, len(missing))
-	for _, pattern := range missing {
-		missingCounts[pattern]++
-	}
-	check := model.OutputCheck{}
-	for index, pattern := range expandedExpected {
-		if missingCounts[pattern] > 0 {
-			check.MissingExpected = append(check.MissingExpected, job.ExpectWritten[index])
-			missingCounts[pattern]--
-		}
-	}
-	for index, pattern := range expandedRequired {
-		if missingCounts[pattern] > 0 {
-			check.MissingRequired = append(check.MissingRequired, job.RequireWritten[index])
-			missingCounts[pattern]--
-		}
-	}
-	if checkErr != nil {
-		check.Error = checkErr.Error()
-		if len(job.RequireWritten) > 0 {
-			check.MissingRequired = append([]string(nil), job.RequireWritten...)
-		}
-	}
+	check := written.Judge(attemptDir, job.WorkingDirectory, job.ExpectWritten, job.RequireWritten, declared)
 	if len(check.MissingRequired) > 0 {
 		result.ExitCode = 1
 		result.RequiredWrittenMissing = append([]string(nil), check.MissingRequired...)

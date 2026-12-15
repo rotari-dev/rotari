@@ -41,8 +41,10 @@ func DeclaredCollisions(declarations []DeclaredOutput, indexDir string, now time
 			base, pattern = "", path.Clean(filepath.ToSlash(declaration.Pattern))
 		} else if declaration.WorkingDirectory != "" {
 			if filepath.IsAbs(declaration.WorkingDirectory) {
+				// The directory is a path, not a pattern: a glob character
+				// in it matches only itself.
 				base = ""
-				pattern = path.Clean(filepath.ToSlash(filepath.Join(declaration.WorkingDirectory, declaration.Pattern)))
+				pattern = joinLiteral(declaration.WorkingDirectory, declaration.Pattern)
 			} else {
 				base = filepath.Clean(declaration.WorkingDirectory)
 			}
@@ -126,23 +128,19 @@ func DeclaredCollisions(declarations []DeclaredOutput, indexDir string, now time
 }
 
 func declarationOverlap(left, right string) string {
-	leftGlob, rightGlob := hasGlob(left), hasGlob(right)
+	leftGlob, rightGlob := pathglob.HasMeta(left), pathglob.HasMeta(right)
 	switch {
-	case !leftGlob && !rightGlob && left == right:
+	case !leftGlob && !rightGlob && pathglob.Unescape(left) == pathglob.Unescape(right):
 		return "name the same output"
 	case leftGlob && rightGlob && left == right:
 		return "may write the same files"
-	case !leftGlob && rightGlob && matchesPattern(right, left):
+	case !leftGlob && rightGlob && matchesPattern(right, pathglob.Unescape(left)):
 		return "may name the same output"
-	case leftGlob && !rightGlob && matchesPattern(left, right):
+	case leftGlob && !rightGlob && matchesPattern(left, pathglob.Unescape(right)):
 		return "may name the same output"
 	default:
 		return ""
 	}
-}
-
-func hasGlob(pattern string) bool {
-	return strings.ContainsAny(pattern, "*?[{")
 }
 
 func matchesPattern(pattern, name string) bool {
@@ -150,6 +148,7 @@ func matchesPattern(pattern, name string) bool {
 	if err != nil {
 		return false
 	}
+	name = strings.TrimPrefix(name, "/")
 	for _, candidate := range expanded {
 		if pathglob.Match(candidate, name) {
 			return true

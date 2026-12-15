@@ -3,7 +3,6 @@ package interfaces
 import (
 	"encoding/json"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,20 +10,23 @@ import (
 	"github.com/rotari-dev/rotari/conformance/support"
 )
 
-// failAcceptedRun adds a job to project whose accepted run fails before it
-// starts the job, and returns the env to run it from. The failure is one
-// that planning does not catch, so the supervisor accepts the run first.
-func failAcceptedRun(t *testing.T, e *support.Env, project string) *support.Env {
+// injectedFault is the error the fault-injection build fails each accepted
+// run with.
+const injectedFault = "injected execute fault"
+
+// failAcceptedRun makes e run the fault-injection build, which fails each
+// accepted run after acceptance and before it starts a job, and adds a job to
+// project. No input reaches that point by design: planning refuses what it
+// can before the run is accepted.
+func failAcceptedRun(t *testing.T, e *support.Env, project string) {
 	t.Helper()
-	// The run's collision check globs its working directory, which a
-	// directory named with a glob character breaks after acceptance.
-	work := filepath.Join(e.Root, project, "w[x")
-	if err := os.MkdirAll(filepath.Join(work, "out"), 0o700); err != nil {
+	path := filepath.Join(t.TempDir(), "rotari")
+	if err := support.BuildFaultInjectionRotari(path); err != nil {
 		t.Fatal(err)
 	}
-	in := e.In(work)
-	in.MustRotari("add", "-p", project, "--job-name", "never", "--expect-written", "out/x.txt", "--", "sh", "-c", "echo > out/x.txt")
-	return in
+	e.UseBinary(path)
+	e.Setenv("ROTARI_FAULT_EXECUTE", injectedFault)
+	e.MustRotari("add", "-p", project, "--job-name", "never", "--", "true")
 }
 
 // TestAcceptedRunFailureIsRecorded checks that a run that fails after it was
@@ -36,15 +38,17 @@ func TestAcceptedRunFailureIsRecorded(t *testing.T) {
 	covers(t, "RUN-35")
 	e := support.NewEnv(t)
 
-	syncRun := failAcceptedRun(t, e, "sync").RotariRun("run", "-p", "sync", "--watch-dir", "out")
-	if syncRun.Code != 1 || !strings.Contains(syncRun.Stdout, "=== Run failed ===") || !strings.Contains(syncRun.Stdout, "Run failed:\n  Error: ") || !strings.Contains(syncRun.Stdout, "  Error: check declared output collisions") {
+	failAcceptedRun(t, e, "sync")
+	e.MustRotari("add", "-p", "async", "--job-name", "never", "--", "true")
+	syncRun := e.RotariRun("run", "-p", "sync")
+	if syncRun.Code != 1 || !strings.Contains(syncRun.Stdout, "=== Run failed ===") || !strings.Contains(syncRun.Stdout, "Run failed:\n  Error: ") || !strings.Contains(syncRun.Stdout, "  Error: "+injectedFault) {
 		t.Fatalf("synchronous run does not report its failure: %s", syncRun)
 	}
 
-	failAcceptedRun(t, e, "async").MustRotari("run", "-p", "async", "--watch-dir", "out", "--async")
+	e.MustRotari("run", "-p", "async", "--async")
 	runID := e.LastRunID("async")
 	waited := e.Rotari("wait", "-p", "async", "--run-id", runID)
-	if waited.Code != 1 || !strings.Contains(waited.Stdout, "=== Run failed ===") || !strings.Contains(waited.Stdout, "  Error: check declared output collisions") {
+	if waited.Code != 1 || !strings.Contains(waited.Stdout, "=== Run failed ===") || !strings.Contains(waited.Stdout, "  Error: "+injectedFault) {
 		t.Fatalf("wait does not report the failure: %s", waited)
 	}
 	var waitJSON struct {
@@ -54,12 +58,12 @@ func TestAcceptedRunFailureIsRecorded(t *testing.T) {
 		CLIExitCode int    `json:"cli_exit_code"`
 	}
 	r := e.Rotari("wait", "-p", "async", "--run-id", runID, "--json")
-	if err := json.Unmarshal([]byte(r.Stdout), &waitJSON); err != nil || r.Code != 1 || waitJSON.State != "failed" || waitJSON.CLIExitCode != 1 || !strings.Contains(waitJSON.Error, "check declared output collisions") {
+	if err := json.Unmarshal([]byte(r.Stdout), &waitJSON); err != nil || r.Code != 1 || waitJSON.State != "failed" || waitJSON.CLIExitCode != 1 || !strings.Contains(waitJSON.Error, injectedFault) {
 		t.Fatalf("wait --json = %+v, %v: %s", waitJSON, err, r)
 	}
 
 	shown := e.MustRotari("show", "-p", "async", "--run-id", runID)
-	if !strings.Contains(shown.Stdout, "Lifecycle: failed") || !strings.Contains(shown.Stdout, "Run error: check declared output collisions") || !strings.Contains(shown.Stdout, "not started") || strings.Contains(shown.Stdout, " pending ") {
+	if !strings.Contains(shown.Stdout, "Lifecycle: failed") || !strings.Contains(shown.Stdout, "Run error: "+injectedFault) || !strings.Contains(shown.Stdout, "not started") || strings.Contains(shown.Stdout, " pending ") {
 		t.Fatalf("show does not give the failure and the not-started job: %s", shown)
 	}
 	var status struct {
@@ -77,7 +81,7 @@ func TestAcceptedRunFailureIsRecorded(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.Stdout), &status); err != nil || len(status.Runs) != 1 || len(status.Runs[0].Attempts) != 1 {
 		t.Fatalf("status --json: %v: %s", err, r)
 	}
-	if run := status.Runs[0]; run.State != "failed" || !strings.Contains(run.Error, "check declared output collisions") || run.Attempts[0].State != "failed" || !strings.HasPrefix(run.Attempts[0].Message, "not started: check declared output collisions") {
+	if run := status.Runs[0]; run.State != "failed" || !strings.Contains(run.Error, injectedFault) || run.Attempts[0].State != "failed" || !strings.HasPrefix(run.Attempts[0].Message, "not started: "+injectedFault) {
 		t.Fatalf("status --json run = %+v", run)
 	}
 
@@ -93,7 +97,7 @@ func TestAcceptedRunFailureIsRecorded(t *testing.T) {
 			} `json:"counts"`
 		} `json:"summary"`
 	}
-	if message := session.call("rotari_run_summary", map[string]any{"run_id": runID}, &summary); message != "" || !strings.Contains(summary.Summary.Run.Error, "check declared output collisions") || summary.Summary.Counts.Unfinished != 1 {
+	if message := session.call("rotari_run_summary", map[string]any{"run_id": runID}, &summary); message != "" || !strings.Contains(summary.Summary.Run.Error, injectedFault) || summary.Summary.Counts.Unfinished != 1 {
 		t.Fatalf("rotari_run_summary = %+v, %q", summary, message)
 	}
 
@@ -105,7 +109,7 @@ func TestAcceptedRunFailureIsRecorded(t *testing.T) {
 			ExecutionStatus string `json:"execution_status"`
 		} `json:"jobs"`
 	}
-	if response.Status != 200 || json.Unmarshal([]byte(response.Body), &detail) != nil || !strings.Contains(detail.Error, "check declared output collisions") || len(detail.Jobs) != 1 || detail.Jobs[0].ExecutionStatus != "not started" {
+	if response.Status != 200 || json.Unmarshal([]byte(response.Body), &detail) != nil || !strings.Contains(detail.Error, injectedFault) || len(detail.Jobs) != 1 || detail.Jobs[0].ExecutionStatus != "not started" {
 		t.Fatalf("/api/run: status %d, %+v: %s", response.Status, detail, response.Body)
 	}
 

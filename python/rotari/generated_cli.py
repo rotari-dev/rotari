@@ -2724,7 +2724,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "warn when this job does not write a file "
-                    "matching the pattern; may be repeated",
+                    "matching the pattern, which may use the "
+                    "job's --env and matrix variables, "
+                    "$ROTARI_ARRAY_TASK_ID, and $ROTARI_JOB_DIR; "
+                    "may be repeated",
                     "name": "expect-written",
                     "repeated": True,
                     "value_name": "PATTERN",
@@ -2732,7 +2735,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "fail this job when it does not write a file "
-                    "matching the pattern; may be repeated",
+                    "matching the pattern, which may use the "
+                    "job's --env and matrix variables, "
+                    "$ROTARI_ARRAY_TASK_ID, and $ROTARI_JOB_DIR; "
+                    "may be repeated",
                     "name": "require-written",
                     "repeated": True,
                     "value_name": "PATTERN",

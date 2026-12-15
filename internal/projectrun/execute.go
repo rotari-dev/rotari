@@ -243,7 +243,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	// the selection below decides which those are.
 	watchErrors := make([]error, len(jobs))
 	for index := range jobs {
-		watchErrors[index] = prepareOutputWatches(runDir, &jobs[index], options.WatchDirs, runner.Environment)
+		watchErrors[index] = prepareOutputWatches(runDir, &jobs[index], options.WatchDirs)
 	}
 	runner.PrepareJobEnvironments(paths, options, jobs)
 	var writtenFiles *writtenRecorder
@@ -272,6 +272,11 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			return 1, watchErrors[index]
 		}
 	}
+	if injectExecuteFault != nil {
+		if err := injectExecuteFault(); err != nil {
+			return 1, err
+		}
+	}
 	fingerprints, err := model.QueueFingerprintJobs(queue)
 	if err != nil {
 		return 1, fmt.Errorf("fingerprint declared output jobs: %w", err)
@@ -286,7 +291,10 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			selectedIDs = append(selectedIDs, job.ID)
 		}
 	}
-	declarations := written.DeclarationsFromJobs(jobs, paths.ProjectName, fingerprintByID)
+	declarations := written.DeclarationsFromJobs(jobs, paths.ProjectName, fingerprintByID, func(job model.JobSpec) string {
+		dir, _ := state.SafeJoin(runDir, job.ID)
+		return dir
+	})
 	outputWarnings, err := written.DeclaredCollisions(declarations, filepath.Join(paths.BaseDir, state.WrittenIndexDirName), time.Now(), selectedIDs...)
 	if err != nil {
 		return 1, fmt.Errorf("check declared output collisions: %w", err)

@@ -2,6 +2,7 @@ package smoke
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -119,6 +120,10 @@ func BuildQueue(project string, source model.Queue, plan run.Plan, settings Sett
 		}
 		command.Retry = &noRetry
 		command.RetryOn, command.NoRetryOn = nil, nil
+		// The trial's expect_written become each job's own declarations,
+		// so the run plans, watches, and checks them as it does a job's,
+		// and Evaluate reads the run's verdict.
+		command.ExpectWritten = withDeclarations(command.ExpectWritten, command.RequireWritten, settings.ExpectWritten)
 	}
 	return trial, nil
 }
@@ -155,4 +160,21 @@ func keptCommand(command model.QueuedCommand, kept map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+// withDeclarations returns expected with each of added that the job does not
+// declare already, compared as cleaned paths.
+func withDeclarations(expected, required, added []string) []string {
+	seen := make(map[string]bool, len(expected)+len(required))
+	for _, pattern := range append(append([]string(nil), expected...), required...) {
+		seen[path.Clean(pattern)] = true
+	}
+	result := slices.Clone(expected)
+	for _, pattern := range added {
+		if !seen[path.Clean(pattern)] {
+			seen[path.Clean(pattern)] = true
+			result = append(result, pattern)
+		}
+	}
+	return result
 }

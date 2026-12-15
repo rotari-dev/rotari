@@ -145,6 +145,14 @@ func BuildReleaseRotari(path, version string) error {
 	return buildRotari(path, "-ldflags=-X main.version="+version)
 }
 
+// BuildFaultInjectionRotari builds cmd/rotari at path with the
+// rotari_fault_injection tag: with ROTARI_FAULT_EXECUTE set in the
+// supervisor's environment, each accepted run fails with that message
+// before it starts a job. Run it from e.UseBinary.
+func BuildFaultInjectionRotari(path string) error {
+	return buildRotari(path, "-tags=rotari_fault_injection")
+}
+
 func buildRotari(path string, flags ...string) error {
 	args := append(append([]string{"build"}, flags...), "-o", path, "github.com/rotari-dev/rotari/cmd/rotari")
 	build := exec.Command("go", args...)

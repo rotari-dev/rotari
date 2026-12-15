@@ -499,10 +499,16 @@
   [`conformance/02-lifecycle`](../conformance/02-lifecycle/).
 - **RUN-33** Jobs may declare repeatable `expect_written` (warning-only) and
   `require_written` (failure) patterns through `add`, `change`, workflow
-  manifests, and the Web change API. Values expand from each job's environment,
-  array task, and matrix member. Their literal directory prefixes are watched
-  automatically; root-level patterns require a covering run `--watch-dir`,
-  and declarations on SSH jobs are refused before run creation. Only the
+  manifests, and the Web change API. One expansion, shared by planning,
+  watching, the after-attempt check, collision warnings, and smoke verdicts,
+  substitutes exactly the job's `--env` and matrix variables,
+  `$ROTARI_ARRAY_TASK_ID` on an array task, and `$ROTARI_JOB_DIR` (the
+  attempt's directory); a pattern naming any other variable, such as `$PWD`,
+  is refused before the run is accepted. The working directory is joined
+  literally, never globbed. Their literal directory prefixes are watched
+  automatically; patterns that expand to the working directory itself require
+  a covering run `--watch-dir`, checked on the expanded pattern before the run
+  is accepted, and declarations on SSH jobs are refused before run creation. Only the
   jobs a run executes are checked, before and after it is accepted: a queued
   job its selection leaves out never stops it. Each successful
   attempt is checked before the run engine processes it: a required miss or an
@@ -510,16 +516,25 @@
   dependency release, filters, and `retry --failed` agree. Warnings and
   required misses persist per attempt and are resolved by the shared
   `jobstatus` chain; carried results are not checked again. Smoke verdicts
-  check both declarations. Covered by
-  `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable` and
-  `TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly` in
+  read the verdict the trial recorded for each attempt, so they check both
+  declarations as the real run would; a smoke `expect_written` setting is
+  added to each trial job's warning declarations and checked before the trial
+  is accepted like run-level `--expect-written`. Covered by
+  `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable`,
+  `TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly`,
+  `TestOutputPatternVariablesAreRefusedOrExpandedBeforeAcceptance`,
+  `TestDeclaredOutputsInAWorkingDirectoryWithGlobCharacters`, and
+  `TestSmokeVerdictExpandsOutputPatternVariables` in
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are
-  reported; unresolved variables and intersections between different globs
-  are not compared. Covered by
-  `TestDeclaredOutputCollisionsWarnAtAddAndRunPreview` in
+  reported, after the shared RUN-33 expansion (`$ROTARI_JOB_DIR` as the job's
+  directory in the run, the working directory joined literally); patterns
+  still naming a variable, as before a run exists, and intersections between
+  different globs are not compared. Covered by
+  `TestDeclaredOutputCollisionsWarnAtAddAndRunPreview` and
+  `TestDeclaredOutputsInAWorkingDirectoryWithGlobCharacters` in
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
 - **RUN-35** A run that fails after the supervisor accepted it, before it
   could run its jobs or record their results, is finished, not left looking
@@ -552,7 +567,10 @@
   `TestSmokeTrialWhoseRunFailedIsNotJudged` in
   [internal/supervisor](../internal/supervisor/), and through the binary by
   `TestAcceptedRunFailureIsRecorded` in
-  [conformance/03-interfaces/run_failure_test.go](../conformance/03-interfaces/run_failure_test.go).
+  [conformance/03-interfaces/run_failure_test.go](../conformance/03-interfaces/run_failure_test.go),
+  which runs a binary built with the `rotari_fault_injection` tag
+  (`ROTARI_FAULT_EXECUTE`), since planning refuses every known input that
+  would reach this point.
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a

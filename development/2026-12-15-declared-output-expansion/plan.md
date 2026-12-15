@@ -2,7 +2,10 @@
 
 Created: 2026-12-15
 Status: D3 decided (2026-12-15): shared expansion first, then the
-persisted accepted plan; not started. Split from
+persisted accepted plan. Stage (B), the shared expansion and judgement
+(phases 1, 2, and 4), implemented 2026-12-15; stage (A) (phase 3) follows.
+See the [work log](work-log.md). D1, D2, D2b, and D2c: adopted the
+recommendation on 2026-12-15 when the user asked to implement all plans. Split from
 [reliable run acceptance](../2026-12-15-reliable-run-acceptance/plan.md)
 (its Phase 1).
 
@@ -108,3 +111,42 @@ execution pass.
 Focused `internal/projectrun`, `internal/written` tests; `go test
 ./conformance/02-lifecycle/...`; `scripts/check.sh`. Each new test is
 checked to fail on the pre-change revision.
+
+## Implementation notes, stage (B) (2026-12-15)
+
+- **D1.** `written.ExpandDeclarations(job, jobDir)` in
+  [expand.go](../../internal/written/expand.go) is the one expansion; it takes
+  no `run.EnvironmentNames`, as the variable names are fixed
+  (`model.EnvArrayTaskID`, `model.EnvJobDir`). `PlanRun`,
+  `prepareOutputWatches`, `classifyOutputCheck`, and
+  `written.DeclarationsFromJobs` call it. `$ROTARI_JOB_DIR` is the attempt's
+  directory (what the job's command sees), so it has three values by
+  caller: unexpanded in `PlanRun` (no run yet; such a pattern needs no
+  `--watch-dir`), the job's directory in the run for watches and
+  collisions (it holds every attempt's directory), and the attempt's
+  directory for the check. Expanded patterns are `path.Clean`ed, so
+  `--env OUT=.` with `$OUT/x.txt` is `x.txt`, which needs a covering
+  `--watch-dir` as a literal `x.txt` does.
+- **D2.** Unknown references are refused by `PlanRun` only, not by `add`:
+  `change --env` can add the variable later, and `PlanRun` sees the queue
+  the run takes. The message names the variable and the documented set.
+- **D2b.** `written.Judge` is the one judgement: `classifyOutputCheck`
+  records it as `output_check.json`, run-level `--expect-written` warnings use
+  it, and `smoke.Evaluate` now reads the recorded verdict of each trial
+  attempt (a missing or unreadable verdict fails the job's trial verdict
+  rather than passing it).
+- **D2c.** The working directory and `$ROTARI_JOB_DIR` are escaped with
+  `pathglob.QuoteMeta` before joining; `pathglob.Expand` honors backslash
+  escapes, and `LiteralPrefix`/`HasMeta`/`Unescape` give the literal parts
+  for watch directories and collision comparison.
+- **Smoke `expect_written`.** `smoke.BuildQueue` appends the setting to each
+  trial job's `ExpectWritten` (skipping patterns the job already declares),
+  so `PlanRun` refuses SSH jobs and watches the literal directories before
+  the trial is accepted. `Settings.Validate` still requires a `--watch-dir`
+  for it, as `TestSmokeRunChecksWrittenFilesBeforeTheRealRun` (RUN-32)
+  promises; that check is kept rather than relaxed.
+- **Not covered by a conformance test:** `$ROTARI_JOB_DIR` in collision
+  warnings. Two jobs never share a job directory, so its expansion changes
+  no warning a user can observe; `TestDeclaredCollisionsJoinTheWorkingDirectoryLiterally`
+  and `TestExpandDeclarationsUsesTheDocumentedVariables` cover it in
+  `internal/written`.

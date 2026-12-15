@@ -73,7 +73,7 @@ const (
 	envRunDir                   = "ROTARI_RUN_DIR"
 	envJobDir                   = model.EnvJobDir
 	envCWD                      = "ROTARI_CWD"
-	envArrayTaskID              = "ROTARI_ARRAY_TASK_ID"
+	envArrayTaskID              = model.EnvArrayTaskID
 	envArrayFirst               = "ROTARI_ARRAY_FIRST"
 	envArrayLast                = "ROTARI_ARRAY_LAST"
 	envArraySize                = "ROTARI_ARRAY_SIZE"

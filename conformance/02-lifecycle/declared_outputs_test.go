@@ -231,3 +231,70 @@ jobs:
 		t.Fatalf("workflow import did not report declared-output collisions: %s", imported)
 	}
 }
+
+// TestOutputPatternVariablesAreRefusedOrExpandedBeforeAcceptance checks that
+// a run expands output patterns from the documented variables only, and
+// refuses what it cannot check before it accepts the run: a variable that
+// expands a pattern to the working directory needs a covering --watch-dir,
+// and a variable outside the documented set, such as $PWD, is refused. A
+// pattern under $ROTARI_JOB_DIR is checked in the attempt's job directory.
+func TestOutputPatternVariablesAreRefusedOrExpandedBeforeAcceptance(t *testing.T) {
+	covers(t, "RUN-33")
+	e := support.NewEnv(t)
+
+	e.MustRotari("add", "-p", "dot", "--env", "OUT=.", "--require-written", "$OUT/x.txt", "--", "sh", "-c", "echo > x.txt")
+	if r := e.Rotari("run", "-p", "dot"); r.Code == 0 || !strings.Contains(r.Stderr, "--watch-dir") || runCount(t, e, "dot") != 0 {
+		t.Fatalf("a pattern a variable expands to the working directory was not refused before acceptance (%d runs): %s", runCount(t, e, "dot"), r)
+	}
+	if r := e.RotariRun("run", "-p", "dot", "--watch-dir", "."); r.Code != 0 {
+		t.Fatalf("a covering --watch-dir did not let the run check the pattern: %s", r)
+	}
+
+	e.MustRotari("add", "-p", "pwd", "--require-written", "$PWD/x.txt", "--", "true")
+	if r := e.Rotari("run", "-p", "pwd"); r.Code == 0 || !strings.Contains(r.Stderr, "$PWD") || runCount(t, e, "pwd") != 0 {
+		t.Fatalf("an undocumented variable was not refused before acceptance (%d runs): %s", runCount(t, e, "pwd"), r)
+	}
+
+	e.MustRotari("add", "-p", "jobdir", "--require-written", "$ROTARI_JOB_DIR/made.txt", "--", "sh", "-c", `echo > "$ROTARI_JOB_DIR/made.txt"`)
+	if r := e.RotariRun("run", "-p", "jobdir"); r.Code != 0 {
+		t.Fatalf("a pattern under $ROTARI_JOB_DIR was not checked in the job directory: %s", r)
+	}
+	e.MustRotari("add", "-p", "jobdir-missing", "--require-written", "$ROTARI_JOB_DIR/made.txt", "--", "true")
+	if r := e.RotariRun("run", "-p", "jobdir-missing"); r.Code == 0 || !strings.Contains(r.Stdout+r.Stderr, "made.txt") {
+		t.Fatalf("a missing file under $ROTARI_JOB_DIR did not fail the job: %s", r)
+	}
+}
+
+// TestDeclaredOutputsInAWorkingDirectoryWithGlobCharacters checks that a
+// job's working directory is joined to its output patterns literally: a
+// directory named with a glob character neither breaks the run's checks nor
+// matches other files.
+func TestDeclaredOutputsInAWorkingDirectoryWithGlobCharacters(t *testing.T) {
+	covers(t, "RUN-33", "RUN-34")
+	e := support.NewEnv(t)
+	work := filepath.Join(e.Root, "w[x")
+	if err := os.MkdirAll(filepath.Join(work, "out"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	in := e.In(work)
+	in.MustRotari("add", "-p", "p", "--job-name", "writer", "--require-written", "out/x.txt", "--", "sh", "-c", "echo > out/x.txt")
+	if r := in.RotariRun("run", "-p", "p", "--watch-dir", "out"); r.Code != 0 {
+		t.Fatalf("a run in a working directory named with a glob character failed: %s", r)
+	}
+}
+
+// TestSmokeVerdictExpandsOutputPatternVariables checks that a smoke trial
+// judges a job's output declaration as the run checked it, with its
+// variables expanded.
+func TestSmokeVerdictExpandsOutputPatternVariables(t *testing.T) {
+	covers(t, "RUN-33")
+	e := support.NewEnv(t)
+	if err := os.MkdirAll(filepath.Join(e.Root, "results"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	job := support.AddedJobID(t, e.MustRotari("add", "-p", "p", "--job-name", "writer", "--env", "OUT=results", "--require-written", "$OUT/x.txt", "--", "sh", "-c", "echo > results/x.txt"))
+	r := e.RotariRun("run", "-p", "p", "--smoke")
+	if r.Code != 0 || !strings.Contains(r.Stdout+r.Stderr, "PASS "+job+" (writer)") {
+		t.Fatalf("the smoke trial did not pass a job whose output pattern uses a variable: %s", r)
+	}
+}

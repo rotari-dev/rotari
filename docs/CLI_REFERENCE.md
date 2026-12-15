@@ -671,8 +671,8 @@ Usage: `rotari add <command ...>`
 | `--output` | `FILE (repeatable)` | `CLI only` | stdout destination; stderr also goes here unless --error is specified; may be repeated |
 | `--error` | `FILE (repeatable)` | `CLI only` | stderr destination; defaults to --output destinations; may be repeated |
 | `--artifact` | `PATH (repeatable)` | `CLI only` | a file or directory the job writes or reads, recorded as an artifact candidate of each attempt besides the paths found statically in the job definition, which misses paths built at runtime; $ROTARI_ARRAY_TASK_ID, $ROTARI_JOB_DIR, and the job's --env and matrix variables expand; may be repeated |
-| `--expect-written` | `PATTERN (repeatable)` | `CLI only` | warn when this job does not write a file matching the pattern; may be repeated |
-| `--require-written` | `PATTERN (repeatable)` | `CLI only` | fail this job when it does not write a file matching the pattern; may be repeated |
+| `--expect-written` | `PATTERN (repeatable)` | `CLI only` | warn when this job does not write a file matching the pattern, which may use the job's --env and matrix variables, $ROTARI_ARRAY_TASK_ID, and $ROTARI_JOB_DIR; may be repeated |
+| `--require-written` | `PATTERN (repeatable)` | `CLI only` | fail this job when it does not write a file matching the pattern, which may use the job's --env and matrix variables, $ROTARI_ARRAY_TASK_ID, and $ROTARI_JOB_DIR; may be repeated |
 | `--log-mode` | `MODE` | `CLI only` | internal log mode (choices: merge, separate) |
 | `--open-mode` | `MODE` | `CLI only` | external output file mode (choices: append, truncate) |
 | `--working-directory` | `DIR` | `ROTARI_ADD_WORKING_DIRECTORY` | working directory for the job; by default, the directory where rotari run or retry is started |

@@ -101,16 +101,7 @@ func (ops Operations) judgeSmoke(paths state.ProjectPaths, options projectrun.Op
 	if err != nil {
 		record.Error = fmt.Sprintf("cannot judge the smoke run: %v", err)
 	} else {
-		jobs := make([]model.JobSpec, len(loaded.Jobs))
-		for index, job := range loaded.Jobs {
-			jobs[index] = job.Spec
-		}
-		ops.Runner.ResolveJobWorkingDirectories(paths, options, jobs)
-		workingDirs := make(map[string]string, len(jobs))
-		for _, job := range jobs {
-			workingDirs[job.ID] = job.WorkingDirectory
-		}
-		record.Jobs = smoke.Evaluate(loaded, runDir, workingDirs, trial.request.Settings)
+		record.Jobs = smoke.Evaluate(loaded, runDir, trial.request.Settings)
 		record.Passed = smoke.Passed(record.Jobs)
 	}
 	if record.Passed && trial.request.ThenRun {

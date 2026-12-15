@@ -117,8 +117,13 @@ submitted.
   supervisor goroutine no longer logs the same failure twice.
 - **D5.** `ExecutionEnded` now receives Execute's error; the smoke runner
   records the trial as not judged and starts no real run.
-- **Conformance injection.** `TestAcceptedRunFailureIsRecorded` triggers the
-  failure through the binary with a working directory named `w[x`, the
-  declared-output collision bug that
+- **Conformance injection.** `TestAcceptedRunFailureIsRecorded` first
+  triggered the failure through the binary with a working directory named
+  `w[x`, the declared-output collision bug that
   [declared output expansion](../2026-12-15-declared-output-expansion/plan.md)
-  fixes next; that change replaces the trigger.
+  fixes next. With that fixed, no known input reaches a failure after
+  acceptance, so the test now runs a binary built with the
+  `rotari_fault_injection` tag (`internal/projectrun/fault_injection.go`,
+  `support.BuildFaultInjectionRotari`): `ROTARI_FAULT_EXECUTE` fails each
+  accepted run with its value after the selection is known and before any
+  job is dispatched. Release builds do not contain the hook.

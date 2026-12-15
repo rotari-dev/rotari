@@ -59,9 +59,11 @@ func (recorder *writtenRecorder) finished(runDir string, job model.JobSpec, resu
 	if len(recorder.expected) > 0 && model.ResultStatus(*result, true) == model.StatusSuccess {
 		attemptDir, checkErr := state.LatestAttemptJobDir(runDir, job.ID)
 		if checkErr == nil {
-			var missing []string
-			missing, checkErr = written.CheckExpected(attemptDir, job.WorkingDirectory, recorder.expected)
-			result.MissingWritten = append(result.MissingWritten, missing...)
+			check := written.Judge(attemptDir, job.WorkingDirectory, recorder.expected, nil, written.Declared{Expected: recorder.expected})
+			result.MissingWritten = append(result.MissingWritten, check.MissingExpected...)
+			if check.Error != "" {
+				checkErr = errors.New(check.Error)
+			}
 		}
 		err = errors.Join(err, checkErr)
 	}

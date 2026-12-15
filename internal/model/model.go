@@ -596,6 +596,11 @@ type RunClientStatus struct {
 // with cmd/rotari's envJobDir constant.
 const EnvJobDir = "ROTARI_JOB_DIR"
 
+// EnvArrayTaskID is the environment variable that carries an array task's
+// ID; job output declarations may name it. It must stay in sync with
+// cmd/rotari's envArrayTaskID constant.
+const EnvArrayTaskID = "ROTARI_ARRAY_TASK_ID"
+
 // EnvLabelFile names the file, in each attempt's directory, that the job
 // may write one line to; rotari shows it as the attempt's label.
 const EnvLabelFile = "ROTARI_LABEL_FILE"
