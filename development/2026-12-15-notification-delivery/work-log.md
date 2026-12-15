@@ -1,0 +1,102 @@
+# Work log: Notification Delivery
+
+The plan is [plan.md](plan.md). Entries are added after each commit exists.
+
+## 2026-12-15 18:28 +09:00 — `15bbb325` Move notification delivery into internal/notifydelivery
+
+The user decided D1, D2, D2b, and D4 on 2026-12-15 (recorded in the plan).
+
+- **Change:** D1. `cmd/rotari/notify_command.go`, `webhook.go`,
+  `webhook_batch.go`, and the interrupted-run delivery in
+  `coordinator_stop.go` move into the new `internal/notifydelivery`
+  (`command.go`, `webhook.go`, `webhook_format.go`, `settings.go`,
+  `manager.go`, `interrupted.go`); `cmd/rotari` keeps one
+  `runNotifications` manager. Tests move with the code;
+  `TestWebhookURLVariableMatchesDelivery` keeps the environment's literal
+  variable name in step. `docs/ARCHITECTURE.md` gains the package row and
+  graph edge; contract links point at the new paths.
+- **Reason:** delivery must be reachable from a detached child and from
+  `internal/runwatch`, not only from the command package.
+- **Plan impact:** none; D1 as decided.
+- **Validation:** `go build ./...`, `go vet ./...`;
+  `go test ./internal/notifydelivery/ ./internal/doclinks/ ./internal/archtest/`
+  passed; `go test ./cmd/rotari/` passed except jsdom tests that needed
+  `NODE_PATH` (environment only; they passed in later runs with it set).
+- **Remaining:** D2, D2b, D4.
+
+## 2026-12-15 19:02 +09:00 — `9338d85d` Deliver run notifications from a masterdir coordinator list without waiting
+
+- **Change:**
+  - D2b: `internal/runwatch/coordinators.go` (list in
+    `<masterdir>/coordinators/`, `Register`/`Remove`, `Claim` with O_EXCL
+    files in `<run-id>.d/`, per-host `seen-*.json` observations, per-host
+    `check-*` stamp written by rename, `Due`) and `check.go` (`Checker`:
+    same host and PID namespace settle death by PID and start time, then
+    inspect under the state read lock and report `run.interrupted`; other
+    hosts report `run.unresponsive` after 6 minutes without heartbeat
+    movement by the reader's clock and `run.responsive` when it moves).
+    `projectrun.Runner.ListsCoordinator` marks the context
+    (`coordinator.listed`) and registration rides on the existing
+    `RegisterRun` hook, so `lifecycle.go` is unchanged. `cmd/rotari/
+    coordinator_check.go` checks at start of every command except `__*`,
+    completion, help, version, and commands inside a job; `rotari web` and
+    both MCP server forms check every 30 s. `jobs`, `runs`, and `projects`
+    no longer inspect projects; unlisted (older) runs keep the per-project
+    reader detection.
+  - D2: `internal/notifydelivery/detach.go` starts `rotari __notify` in its
+    own session with the event on stdin; readers never wait.
+  - D4: snapshot redaction (`notification.Redact`), private copy
+    `notifications.private.toml` (0600), Web `/api/config?run_id=` and the
+    static export redact snapshots; command log names the program only,
+    output bounded to 256 KiB per run and the log rotated past 1 MiB;
+    environment drops `ROTARI_WEB_AUTH_TOKEN` and `ROTARI_WEBHOOK_URL`;
+    timeout over 10 minutes and NUL in argv rejected; webhook errors drop
+    the URL; Web save rule moves to `notification.ApplyCommandSave`.
+  - Warnings go through `notifydelivery.Warn` (run's `notify-command.log`
+    plus stderr or `server.log`), the single point the run-journal work can
+    redirect.
+  - Messages: `run.unresponsive` says the coordinator's death is not
+    established and names `ssh HOST ps -p PID` and the scheduler's job
+    query (job ID restricted to a safe character set); the agent guide says
+    not to unlock or resubmit on it alone.
+  - Contracts NOT-4, NOT-6, NOT-8 changed; NOT-9, NOT-10, NOT-11 added;
+    `contracts/README.md`, `docs/NOTIFICATIONS.md`, `docs/SECURITY.md`,
+    `docs/MCP.md`, `docs/ARCHITECTURE.md` updated.
+  - Tests: runwatch `TestCheckerReportsADeadLocalCoordinatorOnce`,
+    `TestCheckerReportsAnUnresponsiveRemoteCoordinatorPerOccurrence`,
+    `TestDueRateLimitsChecksPerHost`, `TestCheckerReportsAnUnreadableEntry`,
+    `TestClaimAfterRemovalIsNotListed`; notification
+    `TestRedactKeepsSettingsButNotSecrets`, `TestCommandSettingsLimits`,
+    `TestApplyCommandSave`; notifydelivery
+    `TestRunCommandWithholdsSecretsAndBoundsItsLog`,
+    `TestLoadRunSettingsReadsThePrivateCopy`; conformance
+    `TestKilledCoordinatorIsReportedOnceAcrossCheckers`,
+    `TestReaderDoesNotWaitForTheNotificationCommand`,
+    `TestJobsAndCommandLoopsDoNotCheckTheCoordinatorList`,
+    `TestOtherHostCoordinatorGoesUnresponsiveThenResponsive`,
+    `TestMCPServersReportKilledCoordinators` (stdio and `--listen`), and
+    rewritten `TestReaderReportsKilledCoordinatorOnce` and extended
+    `TestWebSetsButNeverRevealsTheNotificationCommand`.
+- **Reason:** the five ISSUES items on synchronous, per-log, leaking, and
+  unseen notification delivery and on `jobs` inspecting every project.
+- **Plan impact:** per-host first-seen records live beside the entry
+  (`seen-<hostkey>.json`) rather than inside it, so concurrent hosts do not
+  lose each other's updates; recorded in the plan's implementation notes.
+- **Validation:** all under `taskset -c 20-23 nice -n 19`, `-p 4`:
+  `go test ./conformance/ ./conformance/02-lifecycle/ ./conformance/04-coordination/ ./conformance/05-web/`
+  passed except one assertion in
+  `TestWebSetsButNeverRevealsTheNotificationCommand` that looked for
+  `<redacted>` in JSON (escaped as `<`); fixed and rerun: passed.
+  `go test ./cmd/rotari/ ./conformance/03-interfaces/ ./internal/...`
+  (with `NODE_PATH`): 56 packages passed. `go vet` on cmd, internal, and
+  conformance passed; `gofmt` clean on changed files. Fail-before on a
+  scratch workspace at `b112dd76` with the new tests copied in:
+  `TestReaderReportsKilledCoordinatorOnce` (run, status, add),
+  `TestKilledCoordinatorIsReportedOnceAcrossCheckers`,
+  `TestReaderDoesNotWaitForTheNotificationCommand` (waited 20 s),
+  `TestJobsAndCommandLoopsDoNotCheckTheCoordinatorList`, and
+  `TestWebSetsButNeverRevealsTheNotificationCommand` (argv and URL in the
+  snapshot) all failed.
+- **Remaining:** browser tests were not run here. Delivery warnings still go
+  to `notify-command.log`/stderr/`server.log` until the run-journal track
+  points `Warn` at the journal. The `rotari bug-report` check was not run.
