@@ -74,3 +74,43 @@ accepted all five recommendations on 2026-12-13.
   warnings reach no one" and "`TestTerminalShellListSaysTheLastCommand` can
   measure `sleep 0.3` as shorter than 0.3 s". A try on the user's cluster
   login node, where the coordinator runs.
+
+## 2026-12-15 12:06 +09:00 — `a0163386` Let the Web UI set, replace, and remove the notification command
+
+- **Change:**
+  - `internal/webui/webui.go`: `GET /api/notification-config` adds
+    `command` (the section's events, fields, `max_jobs`, and `timeout`,
+    never `argv`). `POST /api/save-notification-config` takes `command`,
+    `command_argv`, and `change_command_argv`; without `command` it keeps
+    the file's section, without `change_command_argv` the file's `argv`,
+    an empty `command_argv` removes the section, and `command` with no
+    resulting program, or an unparsable timeout, is a 400.
+  - `web_app_core.js`/`web_styles.css`: a **Command notifications** group
+    with a write-only JSON-array input, **Remove the command** when one is
+    set, a time limit, and the channel settings, disabled until a program
+    is set. The input is checked in the browser before saving.
+  - `internal/notification/config.go`: comments and the template line no
+    longer say only the file can set the command.
+  - NOT-8, `contracts/README.md`, `docs/NOTIFICATIONS.md`, and
+    [plan.md](plan.md) (D5 reversed).
+- **Reason:** the user asked for it. D5's reason, that a Web client would
+  gain a way to make runs execute programs, did not hold: control already
+  lets it change a queued job's command, which the next `rotari run`
+  executes. The arguments stay hidden, as the Webhook URL is.
+- **Plan impact:** D5 is reversed. The `ISSUES.md` entry about **Generate
+  notification config** removing a command the Web could not set is
+  dropped: the Web can now set and remove it, and Generate's confirmation
+  says the file is replaced, as for the Webhook URL.
+- **Validation:** `TestWebNotificationConfigSetsButNeverRevealsTheCommand`,
+  the jsdom `TestWebHTMLRendersState` (new exits 80–90, checked to be
+  reached), and conformance
+  `TestWebSetsButNeverRevealsTheNotificationCommand`, which sets a command
+  through the API and sees a later `rotari run` execute it, passed.
+  `scripts/check.sh` passed vet, typecheck, and `go test`; its race step
+  failed only in `TestCoordinatorNotificationHasTenSecondDeadline`
+  (10.100 s against 10 s, an open `ISSUES.md` entry), which passed three
+  isolated race runs and a race rerun of its package. After rebasing onto
+  `main` (an `ISSUES.md` conflict on that entry, both notes kept),
+  `go vet ./...`, the targeted tests, and pre-commit passed again.
+- **Remaining:** the form was checked in jsdom only; no browser was
+  available here to see its layout.
