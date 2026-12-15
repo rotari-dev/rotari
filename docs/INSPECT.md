@@ -303,7 +303,8 @@ identifies a missing tag or field. `job-id` groups matching IDs across runs
 and projects; combine it with `run-id` to keep jobs from different runs
 separate. Built-in keys take precedence over a same-named tag and produce a
 warning when that tag is present. A tag key absent from the counted jobs also
-produces a warning. By default, `usage` searches projects in the registered
+produces a warning that names the built-in keys, so a mistyped `--by run` for
+`--by run-id` shows up. By default, `usage` searches projects in the registered
 state directories. A project argument or `--project-name` narrows it to that
 project; `--basedir` selects one state directory.
 

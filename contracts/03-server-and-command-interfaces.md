@@ -320,7 +320,8 @@ does not promise to detect a lost remote client.
   matching IDs across runs and projects, while `--by run-id --by job-id`
   keeps each run's job distinct. Built-ins take precedence over same-named
   tags and warn when counted jobs have a shadowed tag; an unknown tag key
-  warns instead of presenting every value as `(none)`. `--run-id ID` requires
+  warns instead of presenting every value as `(none)`, and the warning names
+  the built-in keys. `--run-id ID` requires
   a project, refuses an empty or unknown run ID, and filters to that run; without an
   explicit `--since`, it includes the whole run, otherwise the requested
   window still applies. `--run-id` has no environment default, and JSON
@@ -1000,13 +1001,17 @@ as the CLI and hold no rules of their own.
   corresponding CLI argv. It runs the CLI in required absolute `cwd`, clears
   inherited `ROTARI_*` command selectors, sets the listener's master
   directory, and preserves CLI validation, warnings, and exit status rather
-  than duplicating command behavior. `run` and `retry` record `started_by`
+  than duplicating command behavior. It passes `project` once, as
+  `--project-name`, so `unlock` and `usage` (whose `run_id` needs it) accept
+  it. `usage` requires `by`, and its schema names the built-in keys.
+  `run` and `retry` record `started_by`
   as `mcp`. Implemented in
   [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID`,
   `TestEveryCLIToolSupportsJSONOutput`,
-  `TestMCPCLIEnvironmentRemovesClientSideOverrides`, and
+  `TestMCPCLIEnvironmentRemovesClientSideOverrides`,
+  `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-12** A non-dry-run `run` or `retry` from a resident listener is
   asynchronous and returns the accepted `run_id` without waiting for job

@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/rotari-dev/rotari/internal/usage"
 )
 
 func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
@@ -46,6 +49,7 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 		t.Fatal(err)
 	}
 	schemas := make(map[string]map[string]any)
+	required := make(map[string][]string)
 	for _, tool := range tools.Tools {
 		encoded, err := json.Marshal(tool.InputSchema)
 		if err != nil {
@@ -53,16 +57,29 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 		}
 		var schema struct {
 			Properties map[string]any `json:"properties"`
+			Required   []string       `json:"required"`
 		}
 		if err := json.Unmarshal(encoded, &schema); err != nil {
 			t.Fatal(err)
 		}
 		schemas[tool.Name] = schema.Properties
+		required[tool.Name] = schema.Required
 	}
 	for _, property := range []string{"cwd", "project", "command", "env", "executor_options", "job_name", "tags", "require_written", "expect_written", "depends_on", "stage"} {
 		if _, ok := schemas["add"][property]; !ok {
 			t.Errorf("add schema has no %q property: %#v", property, schemas["add"])
 		}
+	}
+	// An agent cannot guess usage's group keys, and an unknown one is read
+	// as a tag key rather than refused.
+	byDescription, _ := schemas["usage"]["by"].(map[string]any)["description"].(string)
+	for _, key := range usage.BuiltInByKeys() {
+		if !strings.Contains(byDescription, key) {
+			t.Errorf("usage by description %q does not name built-in key %q", byDescription, key)
+		}
+	}
+	if !slices.Contains(required["usage"], "by") {
+		t.Errorf("usage schema required = %q, want by", required["usage"])
 	}
 
 	add, err := clientSession.CallTool(ctx, &mcpsdk.CallToolParams{
@@ -291,7 +308,7 @@ func TestEveryCLIToolSupportsJSONOutput(t *testing.T) {
 		{"show", map[string]any{"selector": "run-1"}},
 		{"cancel", map[string]any{"run_id": "run-1"}},
 		{"unlock", map[string]any{}},
-		{"usage", map[string]any{}},
+		{"usage", map[string]any{"by": []any{"project"}}},
 	} {
 		arguments := make(map[string]any, len(common)+len(test.args))
 		for key, value := range common {

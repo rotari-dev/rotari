@@ -130,12 +130,12 @@ type unlockToolInput struct {
 
 type usageToolInput struct {
 	cliCommonInput
-	RunID    string   `json:"run_id,omitempty"`
-	By       []string `json:"by,omitempty"`
-	Since    string   `json:"since,omitempty"`
-	Estimate bool     `json:"estimate,omitempty"`
-	Attempts bool     `json:"attempts,omitempty"`
-	Success  bool     `json:"success,omitempty"`
+	RunID    string   `json:"run_id,omitempty" jsonschema:"count only this run of project, which is then required; without since, the whole run"`
+	By       []string `json:"by" jsonschema:"one or more group keys, each once: project, script, stage, job-name, run-id, job-id, or a job tag's KEY; any other name is read as a tag key, and jobs without that tag are grouped as (none) with a warning"`
+	Since    string   `json:"since,omitempty" jsonschema:"count attempts started within this window, such as 24h or 7d (default 30d)"`
+	Estimate bool     `json:"estimate,omitempty" jsonschema:"add each script's historical duration estimate; by must be exactly script"`
+	Attempts bool     `json:"attempts,omitempty" jsonschema:"also list each group's attempts"`
+	Success  bool     `json:"success,omitempty" jsonschema:"count only successful attempts"`
 }
 
 // NewCLIServer creates the CLI-shaped tool profile served over the resident
@@ -275,12 +275,9 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		if input.Format == "json" {
 			flags = append(flags, "--json")
 		}
-		if input.Project != "" {
-			flags = append(flags, input.Project)
-		}
 		return run(ctx, input.cliCommonInput, "unlock", flags, !input.DryRun)
 	})
-	addCLITool(server, "usage", "Summarize resource use; run_id filters one project's whole run when since is omitted.", usageToolInput{}, func(ctx context.Context, input usageToolInput) cliCallOutput {
+	addCLITool(server, "usage", "Summarize resource use grouped by the by keys, such as [\"run-id\"]; run_id filters one project's whole run when since is omitted.", usageToolInput{}, func(ctx context.Context, input usageToolInput) cliCallOutput {
 		if input.RunID != "" && input.Project == "" {
 			return cliInputError("project is required when run_id is set")
 		}
@@ -298,9 +295,6 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		}
 		if input.Format == "json" {
 			flags = append(flags, "--json")
-		}
-		if input.Project != "" {
-			flags = append(flags, input.Project)
 		}
 		return run(ctx, input.cliCommonInput, "usage", flags, false)
 	})

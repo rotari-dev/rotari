@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -234,12 +235,13 @@ func (options Options) Validate() error {
 }
 
 func validBy(key string) bool {
-	switch key {
-	case "project", "script", "stage", "job-name", "run-id", "job-id":
-		return true
-	default:
-		return model.ValidTagKey(key)
-	}
+	return isBuiltInBy(key) || model.ValidTagKey(key)
+}
+
+// BuiltInByKeys lists the --by keys that name a recorded field rather than a
+// job tag.
+func BuiltInByKeys() []string {
+	return []string{"project", "script", "stage", "job-name", "run-id", "job-id"}
 }
 
 // Scopes lists the projects usage reads in baseDirs: every project, or only
@@ -442,7 +444,7 @@ func (scan *Scan) Report(options Options, history *History) (Report, error) {
 	}
 	for _, key := range options.By {
 		if !isBuiltInBy(key) && !tagKeys[key] {
-			warningSet[fmt.Sprintf("--by key %q is not present on any counted job", key)] = true
+			warningSet[fmt.Sprintf("--by key %q is not present on any counted job; it was read as a tag key (built-in keys: %s)", key, strings.Join(BuiltInByKeys(), ", "))] = true
 		}
 	}
 	for warning := range warningSet {
@@ -613,12 +615,7 @@ func byValue(key string, attempt scannedAttempt) string {
 }
 
 func isBuiltInBy(key string) bool {
-	switch key {
-	case "project", "script", "stage", "job-name", "run-id", "job-id":
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(BuiltInByKeys(), key)
 }
 
 func valuesInOrder(keys []string, values map[string]string) []string {

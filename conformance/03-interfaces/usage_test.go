@@ -272,8 +272,8 @@ func TestUsageGroupsAndFiltersByRunAndJob(t *testing.T) {
 		t.Fatalf("grouped by job ID = %+v, want both runs merged", byJob.Groups)
 	}
 	absentTag := read("usage", project, "--by", "missing-tag", "--json")
-	if !strings.Contains(strings.Join(absentTag.Warnings, "\n"), "missing-tag") {
-		t.Errorf("absent tag warnings = %v, want a no-match warning", absentTag.Warnings)
+	if warnings := strings.Join(absentTag.Warnings, "\n"); !strings.Contains(warnings, "missing-tag") || !strings.Contains(warnings, "run-id, job-id") {
+		t.Errorf("absent tag warnings = %v, want a no-match warning naming the built-in keys", absentTag.Warnings)
 	}
 	if result := e.Rotari("usage", "--by", "project", "--run-id", firstRun); result.Code == 0 ||
 		!strings.Contains(result.Stderr, "--run-id requires a project") {

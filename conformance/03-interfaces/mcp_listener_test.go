@@ -226,7 +226,7 @@ func TestMCPRejectsOptionsTheModeWouldIgnore(t *testing.T) {
 }
 
 func TestMCPCallMakesOneToolCallFromAShell(t *testing.T) {
-	covers(t, "MCP-13", "MCP-14")
+	covers(t, "MCP-11", "MCP-13", "MCP-14")
 	e := support.NewEnv(t)
 	e.UseShortMaster()
 	listener, listenerStderr := startMCPListener(t, e)
@@ -296,6 +296,20 @@ func TestMCPCallMakesOneToolCallFromAShell(t *testing.T) {
 	code, stdout, stderr = call("", "--call", "show", "--arguments", arguments(map[string]any{"run_id": started.RunID, "failed_logs": true, "tail": 5}))
 	if code != 0 || !strings.Contains(stdout, "from-call") || !strings.Contains(stdout, "/work\n") {
 		t.Fatalf("--call show exit %d stdout=%q stderr=%q; want the failed job's log, run in the caller's directory", code, stdout, stderr)
+	}
+	// usage and unlock accept project, which usage's run_id requires; a by
+	// key that is neither built in nor a tag names the built-in keys.
+	code, stdout, stderr = call("", "--call", "usage", "--arguments", arguments(map[string]any{"project": "demo", "run_id": started.RunID, "by": []string{"run-id"}}))
+	if code != 0 || !strings.Contains(stdout, started.RunID) {
+		t.Fatalf("--call usage of one run exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = call("", "--call", "usage", "--arguments", arguments(map[string]any{"project": "demo", "by": []string{"run"}}))
+	if code != 0 || !strings.Contains(stdout, `--by key "run" is not present on any counted job`) || !strings.Contains(stdout, "run-id, job-id") {
+		t.Fatalf("--call usage by an unknown key exit %d stdout=%q stderr=%q; want a warning naming the built-in keys", code, stdout, stderr)
+	}
+	code, stdout, stderr = call("", "--call", "unlock", "--arguments", arguments(map[string]any{"project": "demo", "dry_run": true}))
+	if code != 0 || !strings.Contains(stdout, "project=demo already unlocked") {
+		t.Fatalf("--call unlock of a project exit %d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 
 	// A failed tool call prints its error on stderr and exits with the

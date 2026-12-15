@@ -166,7 +166,7 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | `show` | `selector`, `run_id`, or `job_id`; `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report` |
 | `cancel` | `run_id`; optionally `job_ids`, `job_names`, or `stage` |
 | `unlock` | `run_id`, `assume_stopped`, `dry_run` |
-| `usage` | `run_id`, `by`, `since`, `estimate`, `attempts`, `success` |
+| `usage` | `by` (required array of `project`, `script`, `stage`, `job-name`, `run-id`, `job-id`, or tag keys), `run_id` (requires `project`), `since`, `estimate`, `attempts`, `success` |
 
 - `project`, `basedir`, `format` (`text` or `json`) and `max_lines` are
   accepted where they apply. Text output stops at 40 lines by default and
