@@ -137,3 +137,22 @@ The user decided D1, D2, D2b, and D4 on 2026-12-15 (recorded in the plan).
 - **Not ours:** the macOS leg's `TestTerminalFoldInBrowser` timed out
   waiting for output. That is the open macOS terminal-browser item in
   `development/ISSUES.md`, which now records it.
+
+## 2026-12-15 21:25 +09:00 — Let the RES-9/RES-10 Web walk outlast a coordinator leaving the list
+
+- **Found by:** [Scheduler integration](https://github.com/rotari-dev/rotari/actions/runs/49534311208)
+  for `a27d544b`, sge job: `TestWebAPIRejectsUnsafePathElements/POST_/api/clear-run`
+  failed with `readdirent .../master/coordinators/.removed-2491076187: no such
+  file or directory`.
+- **Cause:** `assertNoEscape` walks the whole test root while the run it
+  cancelled is still ending. That run's coordinator leaves the master
+  directory's list as it ends. The walk listed the claim directory and then
+  found it gone. In-place `RemoveAll` of `<run-id>.d` had the same window;
+  the rename in `a27d544b` added a second entry that can disappear.
+- **Change:** the walk no longer fails on an entry that disappears while it
+  is walked, other than the root. It still checks every name for `escape`,
+  including names whose reading failed. The test's purpose, that no unsafe
+  value reaches the filesystem, is unchanged. `snapshotTree` in
+  `04-coordination`, which must fail on any change, is left as it is.
+- **Validation:** `go test -count=3 -run TestWebAPIRejectsUnsafePathElements
+  ./conformance/06-selectors/` passed; `go vet` clean.

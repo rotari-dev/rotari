@@ -1,6 +1,7 @@
 package conformance
 
 import (
+	"errors"
 	"io/fs"
 	"net/url"
 	"path/filepath"
@@ -196,17 +197,20 @@ func copyValues(values map[string]string) map[string]string {
 }
 
 // assertNoEscape fails when anything named after an unsafe value exists
-// under root, which would mean a value reached the filesystem.
+// under root, which would mean a value reached the filesystem. The live
+// run's processes still change the tree, for example a stopped coordinator
+// leaving the master directory's list, so an entry that disappears while it
+// is walked is not an error; its name is still checked.
 func assertNoEscape(t *testing.T, root string) {
 	t.Helper()
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if strings.Contains(entry.Name(), "escape") {
+		if strings.Contains(filepath.Base(path), "escape") {
 			t.Errorf("unsafe value reached the filesystem: %s", path)
 		}
-		return nil
+		if errors.Is(err, fs.ErrNotExist) && path != root {
+			return nil
+		}
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
