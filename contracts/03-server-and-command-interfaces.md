@@ -952,11 +952,18 @@ as the CLI and hold no rules of their own.
   directory with mode `0700`. Connections are limited to the owning UID.
   Closing one client does not stop the listener or another session. On start
   the listener prints its socket, master directory, tool set, and connect
-  commands on stdout, and it logs each session's start and end on stderr. The
+  commands on stdout, and it logs each session's start and end on stderr. A
+  socket path longer than the system's Unix socket address holds (107 bytes
+  on Linux, 103 on macOS), whether explicit or the default
+  `MASTERDIR/mcp/HOST.sock`, is refused before binding with an error that
+  names the path, its length, and the limit, and suggests
+  `--listen unix:/absolute/path`. The
   listener and endpoint lifecycle are implemented in
   [`internal/mcptransport`](../internal/mcptransport/); covered by
   `TestListenerServesMultipleIndependentSessions`,
-  `TestListenSecuresSocketAndRefusesSecondListener`, and
+  `TestListenSecuresSocketAndRefusesSecondListener`,
+  `TestListenAndConnectRefuseSocketPathsTooLongForTheSystem`,
+  `TestMCPListenRefusesSocketPathsTooLongForTheSystem`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-9** A listener holds one lease per master directory, removes only a
   stale socket named by the previous endpoint record, and removes only its own

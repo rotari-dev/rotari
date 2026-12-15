@@ -379,6 +379,41 @@ func MemoryTempDir(t *testing.T) string {
 	return dir
 }
 
+// ShortTempDir returns a new directory under /tmp, for Unix socket paths. A
+// socket path holds at most 103 bytes on macOS, where t.TempDir() is under a
+// long $TMPDIR.
+func ShortTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "rt-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+// UseShortMaster moves e's master directory to a new directory under /tmp,
+// for a test whose MCP listener uses the default socket
+// MASTERDIR/mcp/HOST.sock. Call it before e's first command. A failed test
+// keeps the directory and logs its path.
+func (e *Env) UseShortMaster() {
+	e.T.Helper()
+	dir, err := os.MkdirTemp("/tmp", "rt-")
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	e.Master = filepath.Join(dir, "master")
+	e.Setenv("ROTARI_MASTERDIR", e.Master)
+	e.T.Cleanup(func() {
+		_ = e.command("server", "shutdown").Run()
+		if e.T.Failed() {
+			e.T.Logf("kept the master directory in %s", e.Master)
+			return
+		}
+		_ = os.RemoveAll(dir)
+	})
+}
+
 func (e *Env) Without(name string) *Env {
 	copied := *e
 	copied.vars = nil

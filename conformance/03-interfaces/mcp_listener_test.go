@@ -23,6 +23,7 @@ import (
 func TestMCPListenerCLIProfileSurvivesClientAndListenerExit(t *testing.T) {
 	covers(t, "MCP-8", "MCP-10", "MCP-11", "MCP-12", "MCP-13")
 	e := support.NewEnv(t)
+	e.UseShortMaster()
 	marker := filepath.Join(e.Root, "completed")
 	listener, listenerStderr := startMCPListener(t, e)
 	defer stopMCPListener(listener)
@@ -179,7 +180,7 @@ func TestMCPListenerCLIProfileSurvivesClientAndListenerExit(t *testing.T) {
 func TestMCPConnectMissingListenerFailsBeforeProtocolTraffic(t *testing.T) {
 	covers(t, "MCP-10")
 	e := support.NewEnv(t)
-	command := e.Command("mcp", "--connect", "--endpoint", "unix:"+filepath.Join(e.Root, "missing.sock"))
+	command := e.Command("mcp", "--connect", "--endpoint", "unix:"+filepath.Join(support.ShortTempDir(t), "missing.sock"))
 	var stdout, stderr bytes.Buffer
 	command.Stdout, command.Stderr = &stdout, &stderr
 	err := command.Run()
@@ -191,7 +192,7 @@ func TestMCPConnectMissingListenerFailsBeforeProtocolTraffic(t *testing.T) {
 func TestMCPRejectsOptionsTheModeWouldIgnore(t *testing.T) {
 	covers(t, "MCP-10")
 	e := support.NewEnv(t)
-	missing := "unix:" + filepath.Join(e.Root, "missing.sock")
+	missing := "unix:" + filepath.Join(support.ShortTempDir(t), "missing.sock")
 	for _, test := range []struct {
 		name string
 		args []string
@@ -210,6 +211,28 @@ func TestMCPRejectsOptionsTheModeWouldIgnore(t *testing.T) {
 			err := command.Run()
 			if err == nil || stdout.Len() != 0 || !strings.Contains(stderr.String(), test.want) {
 				t.Fatalf("mcp %v: error=%v stdout=%q stderr=%q; want failure mentioning %q", test.args, err, stdout.String(), stderr.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestMCPListenRefusesSocketPathsTooLongForTheSystem(t *testing.T) {
+	covers(t, "MCP-8")
+	e := support.NewEnv(t)
+	// Linux allows 107 bytes in a socket path and macOS 103.
+	long := strings.Repeat("s", 110)
+	explicit := e.Command("mcp", "--listen", "unix:"+filepath.Join(support.ShortTempDir(t), long+".sock"))
+	byDefault := e.Command("mcp", "--listen")
+	byDefault.Env = append(byDefault.Env, "ROTARI_MASTERDIR="+filepath.Join(e.Root, long))
+	for name, command := range map[string]*exec.Cmd{"explicit path": explicit, "default path": byDefault} {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			command.Stdout, command.Stderr = &stdout, &stderr
+			err := command.Run()
+			for _, want := range []string{"socket path is too long", "choose a shorter path with --listen unix:/absolute/path"} {
+				if err == nil || !strings.Contains(stderr.String(), want) {
+					t.Fatalf("listen error=%v stdout=%q stderr=%q; want failure mentioning %q", err, stdout.String(), stderr.String(), want)
+				}
 			}
 		})
 	}

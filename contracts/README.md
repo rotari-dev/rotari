@@ -308,7 +308,7 @@ the IDs, this table, and those calls disagree.
 | MCP-5 | MCP reset previews and applies at the revision, clearing only the queue and leaving runs untouched | conformance | `TestMCPResetOnlyClearsTheQueue` |
 | MCP-6 | MCP stdin EOF ends the session cleanly, even with responses in flight; malformed input remains an error | conformance | `TestMCPStdinEOF` |
 | MCP-7 | MCP unlock previews the interrupted run, applies at the revision, refuses a live run, and keeps the queue | conformance | `TestMCPUnlockRecoversAnInterruptedRun` |
-| MCP-8 | A resident listener serves independent MCP sessions on an owner-only Unix socket; one client's exit does not stop accepted runs | partial | `TestMCPListenerCLIProfileSurvivesClientAndListenerExit` |
+| MCP-8 | A resident listener serves independent MCP sessions on an owner-only Unix socket; one client's exit does not stop accepted runs | partial | `TestMCPListenRefusesSocketPathsTooLongForTheSystem`, `TestMCPListenerCLIProfileSurvivesClientAndListenerExit` |
 | MCP-9 | The listener holds one master-directory lease and safely handles recorded stale endpoints without removing unrelated sockets | pending | — |
 | MCP-10 | The stdio bridge connects to the recorded or explicit local/SSH endpoint, fails before protocol traffic when unavailable, and rejects options its mode would ignore and TCP addresses | conformance | `TestMCPConnectMissingListenerFailsBeforeProtocolTraffic`, `TestMCPRejectsOptionsTheModeWouldIgnore`, `TestMCPListenerCLIProfileSurvivesClientAndListenerExit` |
 | MCP-11 | The CLI tool profile maps typed MCP inputs to CLI commands, returns CLI warnings, and isolates listener environment selectors | partial | `TestMCPListenerCLIProfileSurvivesClientAndListenerExit` |

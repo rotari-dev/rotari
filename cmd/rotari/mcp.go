@@ -126,6 +126,10 @@ func cmdMCP(args []string) int {
 			return 1
 		}
 		listener, err := mcptransport.Listen(masterDir, socketPath, executable, versionString(), toolProfile)
+		if errors.Is(err, mcptransport.ErrSocketPathTooLong) {
+			printErrorf("failed to start MCP listener: %v; choose a shorter path with --listen unix:/absolute/path", err)
+			return 1
+		}
 		if err != nil {
 			printErrorf("failed to start MCP listener: %v", err)
 			return 1

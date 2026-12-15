@@ -16,7 +16,7 @@ import (
 )
 
 func TestListenerServesMultipleIndependentSessions(t *testing.T) {
-	masterDir := t.TempDir()
+	masterDir := shortTempDir(t)
 	listener, err := Listen(masterDir, "", "/tmp/rotari", "test", "agent")
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestListenSecuresSocketAndRefusesSecondListener(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("peer credentials are supported only on Linux and macOS")
 	}
-	masterDir := t.TempDir()
+	masterDir := shortTempDir(t)
 	listener, err := Listen(masterDir, "", "/tmp/rotari", "test", "agent")
 	if err != nil {
 		t.Fatal(err)
@@ -84,8 +84,8 @@ func TestListenSecuresSocketAndRefusesSecondListener(t *testing.T) {
 }
 
 func TestListenRefusesUnrecognizedSocketPath(t *testing.T) {
-	masterDir := t.TempDir()
-	socketPath := filepath.Join(t.TempDir(), "already-exists")
+	masterDir := shortTempDir(t)
+	socketPath := filepath.Join(shortTempDir(t), "already-exists")
 	if err := os.WriteFile(socketPath, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestListenRefusesUnrecognizedSocketPath(t *testing.T) {
 }
 
 func TestListenRemovesRecordedStaleSocket(t *testing.T) {
-	masterDir := t.TempDir()
+	masterDir := shortTempDir(t)
 	first, err := Listen(masterDir, "", "/tmp/rotari", "test", "agent")
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestListenRemovesRecordedStaleSocket(t *testing.T) {
 }
 
 func TestListenRejectsAnotherHostsEndpoint(t *testing.T) {
-	masterDir := t.TempDir()
+	masterDir := shortTempDir(t)
 	mcpDir := filepath.Join(masterDir, "mcp")
 	if err := os.Mkdir(mcpDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestListenRejectsAnotherHostsEndpoint(t *testing.T) {
 }
 
 func TestConnectRelaysACompleteMCPSession(t *testing.T) {
-	masterDir := t.TempDir()
+	masterDir := shortTempDir(t)
 	listener, err := Listen(masterDir, "", "/tmp/rotari", "test", "agent")
 	if err != nil {
 		t.Fatal(err)
@@ -190,6 +190,42 @@ func TestConnectRejectsSSHOptionInjection(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "invalid MCP listener host") {
 		t.Fatalf("Connect error = %v, want invalid host", err)
 	}
+}
+
+func TestListenAndConnectRefuseSocketPathsTooLongForTheSystem(t *testing.T) {
+	short := shortTempDir(t)
+	tooLong := filepath.Join(short, strings.Repeat("s", maxSocketPathBytes))
+	if _, err := Listen(shortTempDir(t), tooLong, "/tmp/rotari", "test", "agent"); !errors.Is(err, ErrSocketPathTooLong) {
+		t.Fatalf("Listen on an explicit long path: error = %v, want ErrSocketPathTooLong", err)
+	}
+	if _, err := os.Lstat(tooLong); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("long socket path after refusal: %v", err)
+	}
+	deepMaster := filepath.Join(short, strings.Repeat("m", maxSocketPathBytes))
+	if _, err := Listen(deepMaster, "", "/tmp/rotari", "test", "agent"); !errors.Is(err, ErrSocketPathTooLong) {
+		t.Fatalf("Listen on the default path under a deep master directory: error = %v, want ErrSocketPathTooLong", err)
+	}
+	if listener, err := Listen(deepMaster, filepath.Join(short, "ok.sock"), "/tmp/rotari", "test", "agent"); err != nil {
+		t.Fatalf("Listen after a refused path: %v", err)
+	} else {
+		_ = listener.Close()
+	}
+	if err := Connect(context.Background(), short, "unix:"+tooLong, nil, nil, nil); !errors.Is(err, ErrSocketPathTooLong) {
+		t.Fatalf("Connect to a long path: error = %v, want ErrSocketPathTooLong", err)
+	}
+}
+
+// shortTempDir returns a new directory under /tmp. On macOS, t.TempDir() is
+// under a long $TMPDIR, so the default MASTERDIR/mcp/HOST.sock can pass the
+// 103 bytes a socket path holds there, as it did with a CI runner's host name.
+func shortTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "rt-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
 }
 
 func connectClient(t *testing.T, socketPath string) *mcpsdk.ClientSession {

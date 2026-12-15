@@ -103,7 +103,7 @@ started inside a Slurm allocation ends with it.
 
 | Option | Meaning |
 | --- | --- |
-| `--listen [unix:PATH]` | Socket to listen on. Default: `MASTERDIR/mcp/HOST.sock`. |
+| `--listen [unix:PATH]` | Socket to listen on. Default: `MASTERDIR/mcp/HOST.sock`. A socket path holds at most 107 bytes on Linux and 103 on macOS; a longer one is refused, and a shorter `unix:PATH` avoids it. |
 | `--connect` | Connect to the listener recorded in the master directory. |
 | `--endpoint unix:PATH` or `ssh:HOST:PATH` | With `--connect`: connect to this listener instead. |
 | `--tools agent` or `cli` | Tool set a server offers, overriding the default above. Not with `--connect`. |

@@ -36,6 +36,9 @@ func Connect(ctx context.Context, masterDir, address string, stdin io.Reader, st
 		if path == "" || !strings.HasPrefix(path, "/") {
 			return errors.New("MCP unix endpoint needs an absolute socket path")
 		}
+		if err := checkSocketPathLength(path); err != nil {
+			return fmt.Errorf("connect to MCP socket: %w", err)
+		}
 		connection, err := net.Dial("unix", path)
 		if err != nil {
 			return fmt.Errorf("connect to MCP socket %q: %w", path, err)

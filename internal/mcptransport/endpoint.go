@@ -27,6 +27,21 @@ const (
 // ErrAlreadyListening means another process holds the listener lease.
 var ErrAlreadyListening = errors.New("an MCP listener already holds the master directory lease")
 
+// ErrSocketPathTooLong means a socket path does not fit in a Unix socket
+// address, so the system would refuse it with a bare "invalid argument".
+var ErrSocketPathTooLong = errors.New("socket path is too long")
+
+// maxSocketPathBytes is the longest path a Unix socket address holds with its
+// terminating NUL: 107 bytes on Linux and 103 on macOS.
+var maxSocketPathBytes = len(syscall.RawSockaddrUnix{}.Path) - 1
+
+func checkSocketPathLength(path string) error {
+	if len(path) > maxSocketPathBytes {
+		return fmt.Errorf("%w: %q is %d bytes; this system allows at most %d", ErrSocketPathTooLong, path, len(path), maxSocketPathBytes)
+	}
+	return nil
+}
+
 // Endpoint describes the listener that clients connect to.
 type Endpoint struct {
 	InstanceID string    `json:"instance_id"`
@@ -80,13 +95,17 @@ func Listen(masterDir, socketPath, executable, version, tools string) (*Listener
 		return fail(fmt.Errorf("detect MCP listener host: %w", err))
 	}
 	host = strings.SplitN(host, ".", 2)[0]
-	if socketPath == "" {
+	explicitSocket := socketPath != ""
+	if !explicitSocket {
 		socketPath = filepath.Join(mcpDir, host+".sock")
-	} else {
-		if !filepath.IsAbs(socketPath) {
-			return fail(errors.New("MCP socket path must be absolute"))
-		}
-		socketPath = filepath.Clean(socketPath)
+	} else if !filepath.IsAbs(socketPath) {
+		return fail(errors.New("MCP socket path must be absolute"))
+	}
+	socketPath = filepath.Clean(socketPath)
+	if err := checkSocketPathLength(socketPath); err != nil {
+		return fail(err)
+	}
+	if explicitSocket {
 		if err := requireSocketParent(socketPath); err != nil {
 			return fail(err)
 		}
