@@ -14,8 +14,9 @@ import (
 
 // Start identifies a run that Begin records.
 type Start struct {
-	RunID   string
-	RunName string
+	Concurrency *model.RunConcurrency
+	RunID       string
+	RunName     string
 	// Note, when not empty, is why the run is made; Begin records it as the
 	// run's first note.
 	Note string
@@ -130,7 +131,7 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 			}
 		}
 	}()
-	if err := runner.WriteContext(paths, start.RunID, start.CWD, start.ConfigPath, start.LaunchOrigin, start.StartedBy, start.FileConfig); err != nil {
+	if err := runner.WriteContext(paths, start); err != nil {
 		return fmt.Errorf("failed to save run context: %w", err)
 	}
 	contextWritten = true

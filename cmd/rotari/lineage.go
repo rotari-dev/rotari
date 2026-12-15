@@ -25,11 +25,26 @@ func cmdLineage(args []string) int {
 	fs.SetOutput(os.Stderr)
 	basedir := cliString(fs, "basedir", "")
 	projectName := cliString(fs, "project-name", "")
+	var ids stringSliceFlag
+	cliValue(fs, &ids, "run-id")
 	jsonOutput := cliBool(fs, "json", false)
 	if err := cliParse(fs, args); err != nil {
 		return usageCode(*jsonOutput)
 	}
-	if len(fs.Args()) == 0 {
+	if len(ids) > 0 && fs.NArg() > 0 {
+		printError("--run-id cannot be combined with positional run IDs")
+		return usageCode(*jsonOutput)
+	}
+	for _, id := range ids {
+		if id == "" {
+			printError("--run-id must not be empty")
+			return usageCode(*jsonOutput)
+		}
+	}
+	if len(ids) == 0 {
+		ids = fs.Args()
+	}
+	if len(ids) == 0 {
 		baseDir, _, err := state.ResolveBaseDir(*basedir)
 		if err != nil {
 			printErrorf("failed to resolve basedir: %v", err)
@@ -73,7 +88,7 @@ func cmdLineage(args []string) int {
 	if cliOptionSet(fs, "project-name") {
 		selectorProject = *projectName
 	}
-	baseDir, project, err := resolveCLIExistingRun(selectorBase, selectorProject, firstNonEmpty(fs.Args()...))
+	baseDir, project, err := resolveCLIExistingRun(selectorBase, selectorProject, firstNonEmpty(ids...))
 	if err != nil {
 		printError(err)
 		return 1
@@ -83,7 +98,7 @@ func cmdLineage(args []string) int {
 		printErrorf("failed to resolve paths: %v", err)
 		return 1
 	}
-	return showLineage(paths, fs.Args(), *jsonOutput)
+	return showLineage(paths, ids, *jsonOutput)
 }
 
 func writeRunDiff(writer io.Writer, paths state.ProjectPaths, result runlineage.Result, showAll bool) {

@@ -328,6 +328,17 @@ does not promise to detect a lost remote client.
   [`internal/usage/usage.go`](../internal/usage/usage.go) and
   [`cmd/rotari/usage.go`](../cmd/rotari/usage.go); covered by
   [`TestUsageGroupsAndFiltersByRunAndJob`](../conformance/03-interfaces/usage_test.go).
+- **CLI-44** `status` and `show` report the run's saved `concurrency`:
+  `executors` gives each executor's effective individual job `limit`, winning
+  `option` and `source`, and `arrays` records any separate array limits.
+  A run without this record never inherits current settings. Active runs
+  explain recorded waits in `jobs[].wait_reason` (`show`) and
+  `runs[].attempts[].wait_reason` (`status`), distinguishing an unfinished
+  prerequisite, occupied slots, and a scheduler queue. This is a snapshot,
+  not a scheduler probe. `status -r ID` retains the collection shape.
+  See [run.go](../internal/supervisor/run.go), [wait.go](../internal/runview/wait.go)
+  and `TestRunConcurrencyAndWaitReasons` in
+  [machine_output_test.go](../conformance/03-interfaces/machine_output_test.go).
 - **CLI-43** `show --json` includes each started attempt's `wall_seconds`,
   `cpu_hours`, and `gpu_hours`, measured by the same function as `usage`, and
   each job's totals for attempts in that run. Carried results add no usage.
@@ -409,8 +420,8 @@ does not promise to detect a lost remote client.
   job's matched diagnosis line, else its single-node logless startup summary
   (CLI-36), else its recorded error or saved `last_output_line`.
   Two or more such failed jobs on the same single node in the displayed
-  run add a possible node issue to the first affected group's suggestion,
-  counting across causes. Count each executed job's final result once,
+  run add a possible node issue and an `--exclude=NODE` suggestion to the
+  first affected group, counting across causes. Count each executed job's final result once,
   excluding carried results. This changes neither cause nor retry selection.
   Each group counts its jobs by the distinct hosts of
   the attempts that produced their results, most first (`hosts` in JSON,
@@ -802,11 +813,13 @@ does not promise to detect a lost remote client.
   show its recorded Slurm ID, any saved queue and accounting observations,
   the default output routing, and commands to check accounting and log paths.
   For `FAILED`, `NODE_FAIL` or `BOOT_FAIL` from `sacct` with no logs,
-  summarize the recorded allocation node list and elapsed seconds (DUR-10)
+  summarize the recorded allocation node list, elapsed seconds, State and raw ExitCode (DUR-10)
   when available. Zero through five seconds is a startup failure. An empty
   selected stream alone does not establish that both logs are empty.
   Diagnosis records `no_log` only for empty or absent output, never a read
-  error. A finished run's affected job also shows the same-node hint (CLI-4).
+  error. Startup failures mention a possible node issue, not a proven cause.
+  An affected job also shows the same-node hint (CLI-4) once failures are final,
+  suggesting `--exclude` without changing submission options.
   This does not query Slurm or read a guessed file. See
   [scheduler.go](../internal/model/scheduler.go) and
   `TestSlurmStartupFailuresNameNodeAndElapsedTime` in

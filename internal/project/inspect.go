@@ -447,7 +447,7 @@ func scanInterruptedRunJobs(runDir string) (interruptedRunJobs, error) {
 const UnconfirmedStopWarning = "Do not recover until you have independently confirmed those jobs have actually stopped."
 
 // AssumeStoppedHint stays separate from the copyable unlock command.
-const AssumeStoppedHint = "If termination is unknown, add --assume-stopped to unlock only after you independently confirm the coordinator and all job attempts have stopped. It cannot override live work."
+const AssumeStoppedHint = "If termination is unknown, use 'unlock --assume-stopped' with the same target only after you independently confirm the coordinator and all job attempts have stopped. It cannot override live work."
 
 // InterruptedRunDetail renders the job-count and phase/timestamp clause shared
 // by EnsureIdle and reset's interrupted-run messages. The returned string is

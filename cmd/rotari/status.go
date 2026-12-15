@@ -3,7 +3,10 @@ package main
 import (
 	"flag"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/resolve"
@@ -21,6 +24,7 @@ func cmdStatus(args []string) int {
 	fs := flag.NewFlagSet("status", flag.ContinueOnError)
 	basedir := cliString(fs, "basedir", "")
 	projectName := cliString(fs, "project-name", "")
+	requested := cliString(fs, "run-id", "")
 	asJSON := cliBool(fs, "json", false)
 	if err := cliParse(fs, args); err != nil {
 		return usageCode(*asJSON)
@@ -29,7 +33,17 @@ func cmdStatus(args []string) int {
 	if !ok {
 		return usageCode(*asJSON)
 	}
-	base, _, err := state.ResolveBaseDir(*basedir)
+	var base, runID string
+	var err error
+	if cliOptionSet(fs, "run-id") {
+		if *requested == "" {
+			printError("--run-id must not be empty")
+			return usageCode(*asJSON)
+		}
+		base, filter, runID, err = resolveCLIExistingRunID(*basedir, filter, *requested)
+	} else {
+		base, _, err = state.ResolveBaseDir(*basedir)
+	}
 	if err != nil {
 		printError(err)
 		return 1
@@ -53,10 +67,13 @@ func cmdStatus(args []string) int {
 			printError(err)
 			return 1
 		}
-		ids, err := runview.RunsByStart(paths)
-		if err != nil {
-			printError(err)
-			return 1
+		ids := []string{runID}
+		if runID == "" {
+			ids, err = runview.RunsByStart(paths)
+			if err != nil {
+				printError(err)
+				return 1
+			}
 		}
 		for _, id := range ids {
 			row, err := readStatusRun(paths, id)
@@ -78,12 +95,47 @@ func cmdStatus(args []string) int {
 		fmt.Fprintln(os.Stdout, "No runs found.")
 		return 0
 	}
-	table := textTable{columns: []tableColumn{{header: "PROJECT"}, {header: "RUN ID"}, {header: "STATE"}}}
+	table := textTable{columns: []tableColumn{{header: "PROJECT"}, {header: "RUN ID"}, {header: "STATE"}, {header: "CONCURRENCY"}, {header: "WAITING"}}}
 	for _, row := range runs {
-		table.rows = append(table.rows, []string{row.Project, row.RunID, row.State})
+		counts := make(map[string]int)
+		for _, attempt := range row.Attempts {
+			if attempt.WaitReason != "" {
+				counts[attempt.WaitReason]++
+			}
+		}
+		var reasons []string
+		for _, reason := range slices.Sorted(maps.Keys(counts)) {
+			reasons = append(reasons, fmt.Sprintf("%d %s", counts[reason], reason))
+		}
+		table.rows = append(table.rows, []string{row.Project, row.RunID, row.State, concurrencyText(row.Concurrency), strings.Join(reasons, "; ")})
 	}
+
 	table.write(os.Stdout)
 	return 0
+}
+
+func concurrencyText(limits *model.RunConcurrency) string {
+	if limits == nil {
+		return "not recorded"
+	}
+	var parts []string
+	for _, name := range slices.Sorted(maps.Keys(limits.Executors)) {
+		limit := limits.Executors[name]
+		source := limit.Source
+		switch source {
+		case "cli":
+			source = "CLI"
+		case "global":
+			source = "user config"
+		case "project", "workspace", "basedir", "explicit":
+			source += " config"
+		}
+		parts = append(parts, fmt.Sprintf("%s=%d (%s --%s)", name, limit.Limit, source, limit.Option))
+	}
+	for _, id := range slices.Sorted(maps.Keys(limits.Arrays)) {
+		parts = append(parts, fmt.Sprintf("array %s=%d (job --array-concurrency)", id, limits.Arrays[id]))
+	}
+	return strings.Join(parts, "; ")
 }
 
 func readStatusRun(paths state.ProjectPaths, id string) (statusRun, error) {

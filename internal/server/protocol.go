@@ -15,12 +15,13 @@ func IsKnownOperation(op string) bool {
 }
 
 type Request struct {
-	Op               string                  `json:"op"`
-	QueueName        string                  `json:"project_name,omitempty"`
-	LocalConcurrency int                     `json:"local_concurrency,omitempty"`
-	BatchMaxActive   int                     `json:"batch_max_active,omitempty"`
-	ExecutorSettings executor.RunSettingsMap `json:"executor_settings,omitempty"`
-	Retry            int                     `json:"retry,omitempty"`
+	Op                 string                  `json:"op"`
+	QueueName          string                  `json:"project_name,omitempty"`
+	LocalConcurrency   int                     `json:"local_concurrency,omitempty"`
+	BatchMaxActive     int                     `json:"batch_max_active,omitempty"`
+	ExecutorSettings   executor.RunSettingsMap `json:"executor_settings,omitempty"`
+	ConcurrencySources map[string]string       `json:"concurrency_sources,omitempty"`
+	Retry              int                     `json:"retry,omitempty"`
 	// RetryOn and NoRetryOn are the run's retry conditions for jobs
 	// without their own; see jobfilter.RetryRule.
 	RetryOn   []string `json:"retry_on,omitempty"`

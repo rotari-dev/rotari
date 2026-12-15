@@ -149,6 +149,8 @@ func TestConcurrentSavedJobsKeepControlRunScoped(t *testing.T) {
 				if result.Status != 200 {
 					t.Fatalf("targeted Web resubmit: %d %s", result.Status, result.Body)
 				}
+			} else if test.name == "plain" {
+				e.MustRotari("resubmit", "-r", runs[0], "-j", job, "--cancel")
 			} else {
 				e.MustRotari("resubmit", runs[0], job, "--cancel")
 			}

@@ -28,6 +28,21 @@ func (flag *stringSliceFlag) Reset() {
 	*flag = nil
 }
 
+func concurrencySources(fs *flag.FlagSet) map[string]string {
+	sources := make(map[string]string)
+	for _, name := range append([]string{"local", "batch"}, executor.RunSettingNames...) {
+		option := name + "-concurrency"
+		if cliOptionSet(fs, option) {
+			sources[option] = "cli"
+		} else if configuredFromEnvironment(cliCommandEnvironmentVariable(fs.Name(), option)).set {
+			sources[option] = "environment"
+		} else if setting := configSettingIn(cliConfigLayers, cliConfigCommand, option); setting.found {
+			sources[option] = setting.source.Scope
+		}
+	}
+	return sources
+}
+
 // cliExecutorRunSettings registers the per-executor run-setting flags on fs
 // and returns a function that builds the settings from their values. Call it
 // after fs.Parse so command-line values are included.

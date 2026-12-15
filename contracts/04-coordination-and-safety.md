@@ -94,7 +94,8 @@ Representative implementation and tests:
   attempt keeps the hosts and `started_at` its wrapper recorded: the
   `status.json` written from accounting and the attempt's result carry them,
   so `--filter-host`, the start-time filters, and `show -j` still find where
-  and when it ran. Slurm also keeps the terminal allocation's `NodeList`
+  and when it ran. Slurm also keeps the terminal allocation's `NodeList`,
+  raw `ExitCode` (`code:signal` as `sacct_exit_code`),
   and nonnegative `ElapsedRaw` seconds when available. If the wrapper has
   no hosts, a single allocated node supplies the host, never a compressed
   list or an unallocated placeholder. These optional fields do not decide
@@ -369,8 +370,8 @@ uses the original project-wide `running.lock` restrictions.
   Reusing it via run/retry, copy, or export requires recovery; deleting it
   remains forbidden. Errors name the run and recovery guidance. Printed
   `unlock` commands keep `--assume-stopped` out of the command line and
-  explain separately that unknown termination requires independent
-  confirmation before adding it (SAFE-13). See `project.AssumeStoppedHint`
+  explicitly name `unlock --assume-stopped` separately, requiring
+  independent confirmation of termination before using it (SAFE-13). See `project.AssumeStoppedHint`
   in [inspect.go](../internal/project/inspect.go) and
   `TestInterruptedProjectNeedsRecovery` in
   [private_state_test.go](../conformance/04-coordination/private_state_test.go).

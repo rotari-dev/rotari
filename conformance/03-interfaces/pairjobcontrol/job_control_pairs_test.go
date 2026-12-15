@@ -94,7 +94,7 @@ func (r controlRun) sample(t *testing.T, flag pairFlag) []string {
 	}
 	values := map[string]string{
 		"config": r.config, "basedir": r.e.Base, "project-name": controlProject,
-		"job-id": r.ids["idle"], "job-name": "idle",
+		"run-id": r.runID, "job-id": r.ids["idle"], "job-name": "idle",
 		"stage": "single", "filter-stage": "single", "filter-not-stage": "batch",
 		"matrix": "grid", "filter-matrix": "grid", "filter-not-matrix": "grid",
 		"filter-state": "running", "filter-host": "*", "filter-label": ".*", "filter-command": "sleep",

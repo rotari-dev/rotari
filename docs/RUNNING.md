@@ -788,7 +788,14 @@ rotari cancel -p sweep
 rotari cancel -j ATTEMPT_ID
 rotari cancel ATTEMPT_ID
 rotari cancel RUN_ID
+rotari cancel --run-id RUN_ID --wait
+rotari cancel -r RUN_ID -j JOB_ID
 ```
+
+`cancel`, `suspend`, `resume`, and `resubmit` accept `-r/--run-id` for an
+exact active run. It works with job IDs, names or filters. A conflicting
+run or attempt is rejected. These commands do not take the run ID from
+`ROTARI_RUN_ID` or config.
 
 `--job-id/-j` is optional; without it, all running jobs in the selected queue
 are cancelled. Repeat it to select multiple jobs. It cannot be combined with a

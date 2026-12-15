@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/runlineage"
@@ -129,6 +130,7 @@ func TestLoadRunMarksFinalResultsOfAnActiveRun(t *testing.T) {
 		{ID: "final", Name: "final", Command: []string{"false"}},
 		{ID: "retrying", Name: "retrying", Command: []string{"false"}},
 		{ID: "running", Name: "running", Command: []string{"sleep", "9"}},
+		{ID: "after", Name: "after", Command: []string{"true"}, DependsOnFinished: []string{"final", "retrying"}},
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -162,6 +164,16 @@ func TestLoadRunMarksFinalResultsOfAnActiveRun(t *testing.T) {
 	}
 	if job := jobs["running"]; job.Final || job.Status != runlineage.StatusUnfinished {
 		t.Errorf("running job = %+v, want unfinished and not final", job)
+	}
+	files, err := state.LoadRunSnapshot(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits := NewWaitSnapshot(nil, true)
+	waits.Observe(jobs["after"].Spec, jobstatus.ReadJob(store, filepath.Join(runDir, "after"), model.JobResult{}, false))
+	reasons, err := waits.Reasons(store, runDir, files)
+	if err != nil || reasons["after"] != "dependency: retrying" || reasons["retrying"] != "" {
+		t.Errorf("waiting for a final result: %v, %v", reasons, err)
 	}
 }
 

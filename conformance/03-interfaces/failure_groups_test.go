@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
 )
@@ -230,10 +231,22 @@ esac`,
 	cluster := e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const project = "startup"
 	id := support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--array", "1-4", "--", "train"))
-	if result := cluster.RotariRun("run", "-p", project, "--quiet"); result.Code != 1 {
+	const hint = "Possible node issue: 2 jobs failed at startup without logs on ks602. Consider excluding it on retry with --executor-option=--exclude=ks602"
+	gate := filepath.Join(e.Root, "done")
+	cluster.MustRotari("add", "-p", project, "--", "sh", "-c", `while [ ! -f "$1" ]; do sleep 0.05; done`, "sh", gate)
+	cluster.MustRotari("run", "-p", project, "--async", "--quiet")
+	runID := e.LastRunID(project)
+	t.Cleanup(func() { _ = e.Rotari("cancel", "-r", runID, "--wait") })
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		out := e.Rotari("show", "-r", runID, "-j", id+"-1", "--no-logs").Stdout
+		return strings.Contains(out, hint), out
+	})
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if result := cluster.Rotari("wait", "-r", runID, "--timeout", "15s"); result.Code != 1 {
 		t.Fatalf("expected failed array: %s", result)
 	}
-	const hint = "Possible node issue: 2 jobs failed at startup without logs on ks602"
 	for _, test := range []struct{ task, want string }{
 		{"1", "Failed at startup (1s), no logs, node ks602"},
 		{"2", "Failed at startup (5s), no logs, node ks602"},
@@ -245,7 +258,14 @@ esac`,
 			t.Errorf("expected %q and a node warning only for the two short failures on ks602:\n%s", test.want, out)
 		}
 	}
-	runID := e.LastRunID(project)
+	for _, extra := range [][]string{nil, {"--no-logs"}} {
+		out := e.MustRotari(append([]string{"show", "-r", runID, "-j", id + "-1"}, extra...)...).Stdout
+		for _, want := range []string{"sacct State=FAILED ExitCode=1:0", "before writing logs", "a node issue is possible", hint} {
+			if !strings.Contains(out, want) {
+				t.Errorf("missing %q in %s", want, out)
+			}
+		}
+	}
 	for view, out := range map[string]string{
 		"show":    e.MustRotari("show", "-p", project).Stdout,
 		"lineage": e.MustRotari("lineage", "-p", project, runID).Stdout,
@@ -258,6 +278,7 @@ esac`,
 	var shown struct {
 		Jobs []struct {
 			Evidence struct {
+				ExitCode string `json:"sacct_exit_code"`
 				NodeList string `json:"node_list"`
 				Seconds  *int64 `json:"elapsed_seconds"`
 			} `json:"evidence"`
@@ -267,7 +288,7 @@ esac`,
 	if err := json.Unmarshal([]byte(out), &shown); err != nil || len(shown.Jobs) != 1 {
 		t.Fatalf("job view: %v: %s", err, out)
 	}
-	if got := shown.Jobs[0].Evidence; got.NodeList != "ks602" || got.Seconds == nil || *got.Seconds != 1 {
+	if got := shown.Jobs[0].Evidence; got.ExitCode != "1:0" || got.NodeList != "ks602" || got.Seconds == nil || *got.Seconds != 1 {
 		t.Errorf("missing job accounting evidence: %s", out)
 	}
 	if filtered := e.MustRotari("show", "-p", project, "--filter-host", "ks603").Stdout; !strings.Contains(filtered, id+"-4") || strings.Contains(filtered, "Possible node issue") {

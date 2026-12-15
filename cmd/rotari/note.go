@@ -19,14 +19,23 @@ func cmdNote(args []string) int {
 	fs.SetOutput(os.Stderr)
 	basedir := cliString(fs, "basedir", "")
 	projectName := cliString(fs, "project-name", "")
+	requested := cliString(fs, "run-id", "")
 	if err := cliParse(fs, args); err != nil {
 		return 1
 	}
-	if fs.NArg() < 2 {
+	words := fs.Args()
+	if cliOptionSet(fs, "run-id") {
+		if *requested == "" || strings.HasPrefix(*requested, "att_") {
+			printError("--run-id requires a run ID")
+			return 1
+		}
+		words = append([]string{*requested}, words...)
+	}
+	if len(words) < 2 {
 		printError("usage: " + cliUsage("note"))
 		return 1
 	}
-	target, text := fs.Arg(0), strings.Join(fs.Args()[1:], " ")
+	target, text := words[0], strings.Join(words[1:], " ")
 	var baseDir, project, runID, attemptID string
 	var err error
 	if strings.HasPrefix(target, "att_") {

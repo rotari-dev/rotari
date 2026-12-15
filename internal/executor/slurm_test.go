@@ -361,6 +361,10 @@ func TestWaitSlurmJobUsesWrapperStatus(t *testing.T) {
 }
 
 func TestSlurmAccountingKeepsUnknownAllocationFactsUnknown(t *testing.T) {
+	signal := parseSlurmAccounting([]byte("FAILED|0:9|ks602|1"))
+	if signal.Status.ExitCode != 137 || signal.Slurm.SacctExitCode != "0:9" {
+		t.Errorf("signal accounting lost the raw or shell exit code: %+v", signal)
+	}
 	for _, row := range []string{"FAILED|1:0", "FAILED|1:0|None assigned|", "FAILED|1:0|Unknown|Unknown", "FAILED|1:0|gpu[1-2]|-1"} {
 		record := parseSlurmAccounting([]byte(row))
 		if !record.Resolved || record.Status.ExitCode != 1 || record.Slurm.ElapsedSeconds != nil || record.Slurm.SingleNode() != "" {

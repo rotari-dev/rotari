@@ -299,16 +299,10 @@ func (dispatcher *Dispatcher) lane(name string) (*lane, bool) {
 		return nil, false
 	}
 	created := &lane{executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name]), local: name == "local", taskStarted: dispatcher.options.Callbacks.TaskStarted, interrupt: dispatcher.options.Interrupt}
-	concurrency := dispatcher.options.Settings.Concurrency(name, dispatcher.options.BatchMaxActive)
-	if created.local {
-		concurrency = dispatcher.options.Settings.Concurrency(name, dispatcher.options.LocalConcurrency)
-	} else {
+	created.capacity, _ = dispatcher.options.Settings.LaneLimit(name, dispatcher.options.LocalConcurrency, dispatcher.options.BatchMaxActive)
+	if !created.local {
 		created.options = dispatcher.options.Settings.Options(name, dispatcher.options.ExecutorOptions)
 	}
-	if concurrency < 1 {
-		concurrency = 1
-	}
-	created.capacity = concurrency
 	dispatcher.lanes[name] = created
 	return created, true
 }

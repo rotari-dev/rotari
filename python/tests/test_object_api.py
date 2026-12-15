@@ -238,6 +238,9 @@ def test_control_run_jobs_and_object_shortcuts():
         client.cancel(job_ids=["job-1", "job-2"])
     assert invoke.call_args.args[0][-4:] == ["--job-id", "job-1", "--job-id", "job-2"]
     with patch("subprocess.run", return_value=response("ok")) as invoke:
+        Rotari().cancel(run_id="20261215-000000-1234abcd")
+    assert invoke.call_args.args[0][-2:] == ["--run-id", "20261215-000000-1234abcd"]
+    with patch("subprocess.run", return_value=response("ok")) as invoke:
         client.suspend(stage="train", yes=True)
     assert invoke.call_args.args[0][-3:] == ["--stage", "train", "--yes"]
     with patch("subprocess.run", return_value=response("ok")) as invoke:

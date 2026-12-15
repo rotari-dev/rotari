@@ -715,7 +715,12 @@ real run with `followThenRun`.
 2. Each job's outcome comes from `internal/jobstatus` (`ReadJob`,
    `ResolveAttempt`, `Timestamps`), which falls back from the attempt's
    `status` file to its wrapper `status.json` to `summary.json`.
-3. The CLI formats text; `internal/web` ([loader.go](../internal/web/loader.go))
+3. The CLI passes concurrency option sources to the supervisor. At admission
+   it saves the executor limits from `RunSettingsMap.LaneLimit` (also used by
+   the dispatcher) and array limits in `context.json`. `status` and `show`
+   use `runview.WaitSnapshot` to explain waits from the active run's recorded
+   job states, without querying schedulers or reloading launch settings.
+4. The CLI formats text; `internal/web` ([loader.go](../internal/web/loader.go))
    builds JSON for the browser.
 
 Never read status files directly in a renderer; go through `jobstatus` so the
@@ -724,7 +729,7 @@ CLI and Web UI agree.
 ### `rotari cancel`
 
 1. `cmdCancel` ([job_control.go](../cmd/rotari/job_control.go)) resolves the
-   project, the run a run or attempt ID names, and the job IDs with
+   project, the run `-r/--run-id`, a bare run ID or an attempt ID names, and the job IDs with
    `resolve.JobSelection`, and calls `jobcontrol.Controller.Cancel` in its own
    process.
 2. `jobcontrol.Controller.Cancel`

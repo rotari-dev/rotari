@@ -17,6 +17,11 @@ Choose a command by what you want to see:
 | Trace execution history or compare runs | `lineage` |
 | Read all runs in this state directory, including old and interrupted runs | `status --json` |
 
+Use `-r/--run-id` to name a run, for example `rotari status -r RUN_ID`,
+`rotari note -r RUN_ID "first trial"`, or
+`rotari lineage -r FIRST_RUN_ID -r SECOND_RUN_ID`. For `lineage`, use
+either repeated options or positional IDs, not both.
+
 ### Using rotari from a script
 
 Read identifiers from stdout, not from progress or diagnostic messages:
@@ -42,7 +47,8 @@ On a Slurm attempt, `evidence.squeue` and `evidence.sacct` record the last
 observation from each command. `null` means not queried; `{"state":"missing"}`
 means an empty answer; `{"state":"unavailable","error":"..."}` means the
 command failed. `evidence.wrapper_exit` is null until a wrapper exit is known.
-When `sacct` supplies the outcome, `evidence.node_list` and
+When `sacct` supplies the outcome, `evidence.sacct_exit_code` preserves its
+`code:signal` pair, and `evidence.node_list` and
 `evidence.elapsed_seconds` give the allocation and its duration, excluding
 queue time. Missing values are omitted; zero seconds is a measured value.
 Use `attempts[].exit_code` for an individual job and `cli_exit_code` for the
@@ -157,6 +163,31 @@ current aggregate CLI attachment: synchronous `run`/`retry` and `wait` each
 hold an independent session, and the run is attached while any verified live
 session remains. Launch mode and the initiating client's last detach reason
 remain recorded as history; Web and MCP readers do not count as attachments.
+
+### Why are only a few jobs running?
+
+Use `rotari status -r RUN_ID` for counts by wait reason and
+`rotari show -r RUN_ID` for individual jobs. `show -r RUN_ID -j JOB_ID --no-logs`
+also explains a selected job's wait.
+
+For example, `slurm=40 (CLI --slurm-concurrency)` means rotari can keep
+40 individually submitted jobs outstanding, **not** that Slurm will run 40.
+An executor-specific setting takes precedence over `--batch-concurrency`,
+even when only the latter was passed on the command line. Native arrays
+bypass that limit. Check the separate `array ID=4` limit, if present.
+
+- `dependency: train` means the prerequisite has not finished.
+- `local concurrency limit (4/4)` means all four local slots appear occupied.
+- `Slurm queue (recorded)` means the submitted job was last seen waiting
+  in Slurm. This does not establish a particular resource shortage or quota.
+- `awaiting dispatch` means the saved state does not establish a specific reason.
+
+JSON exposes `concurrency.executors` (`limit`, `option`, `source`) and
+`concurrency.arrays` per run, plus `wait_reason` on `show` jobs and `status`
+attempts. Sources are `cli`, `environment`, `explicit`, `project`, `basedir`,
+`workspace` (`.rotari.toml`), `global` (user config), or `default`. Settings
+are saved at launch; older runs without them say `not recorded`. Wait reasons
+are inferred from recorded states only while the run is active.
 
 ### Reading run and job states
 
@@ -500,20 +531,23 @@ When a Slurm job fails before its wrapper records a result, `show` can
 summarize the node and execution time even if both logs are empty:
 
 ```text
-Slurm: Failed at startup (1s), no logs, node ks602
-Possible node issue: 2 jobs failed at startup without logs on ks602. Compare with another node.
+Slurm: Failed at startup (1s), no logs, node ks602; sacct State=FAILED ExitCode=1:0. The wrapper may have failed before writing logs; a node issue is possible.
+Possible node issue: 2 jobs failed at startup without logs on ks602. Consider excluding it on retry with --executor-option=--exclude=ks602.
 ```
 
 The first line uses the allocation's `NodeList` and `ElapsedRaw` saved
 from `sacct`, not the time since submission. `FAILED`, `NODE_FAIL` and
 `BOOT_FAIL` within five seconds count as startup failures. The second line
-appears only for repeated failures as described above. Older runs without
+appears for two or more such failures on one node in the same run, excluding
+carried results. This is a suggestion, not an automatic exclusion. If a job
+has its own executor options, add `--exclude` to those options instead:
+[job options replace run options](EXECUTORS.md). Older runs without
 these records do not acquire them when viewed.
 
 If a failed Slurm job has no output in the selected logs, `show` gives its
 Slurm job or array task ID, the last recorded `squeue` and `sacct` observations
-when available, and two commands to run on the cluster. Check `sacct` for
-the final state and exit code. If Slurm still holds the job, `scontrol show
+when available, and two commands to run on the cluster. If accounting
+details were not saved, check `sacct`. If Slurm still holds the job, `scontrol show
 job ID` lists the actual `StdOut` and `StdErr` paths, including overrides.
 By default rotari directs `sbatch` to the attempt logs, not to a separate
 `slurm-ID.out`. For native arrays, `sbatch` output defaults to `/dev/null`
@@ -639,8 +673,8 @@ rotari show -p sweep
 ```
 
 Then execute the `rotari unlock` command printed by `show` (for example,
-`rotari unlock -r RUN_ID`). If rotari cannot verify termination, add
-`--assume-stopped` only after that independent check. A run's age or an
+`rotari unlock -r RUN_ID`). If rotari cannot verify termination, use
+`rotari unlock --assume-stopped -r RUN_ID` only after that independent check. A run's age or an
 empty `squeue` alone is not confirmation. The flag cannot override verified
 live work. The run took its jobs from the queue when it
 started, so the queue does not bring them back; rerun the ones that failed or

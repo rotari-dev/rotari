@@ -191,6 +191,7 @@ execute after the completed-run example above:
 project.cancel()                       # entire active run in this project
 project.cancel(run, wait=True)         # or run.cancel(wait=True)
 project.cancel(train)                  # or train.cancel(): one job
+project.cancel(train, run_id=run.id)   # only in this active run
 project.cancel([train, evaluate])      # jobs in the same active run
 project.suspend(train)                 # or train.suspend(): running job
 project.suspend([train, evaluate])
@@ -208,7 +209,7 @@ cancelling a whole run, not a job. `suspend()`, `resume()`, and `resubmit()`
 select jobs, not whole runs. `resubmit()` runs the jobs again in the same
 active run, as
 [`rotari resubmit`](RECOVERING.md#resubmit-jobs-of-the-active-run) does, and
-raises `RotariError` when nothing was resubmitted. `cancel()` without a target needs a project-bound `Rotari` client.
+raises `RotariError` when nothing was resubmitted. `cancel()` without a target needs a project-bound `Rotari` client or an explicit `run_id`.
 
 The Python client intentionally does not port every CLI command. Searching
 for jobs or runs by name or command, listing a project's runs or a run's

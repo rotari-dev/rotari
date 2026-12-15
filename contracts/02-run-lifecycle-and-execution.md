@@ -518,7 +518,8 @@
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a
-  dry run shows the note and records nothing. `rotari note RUN_ID TEXT` adds a
+  dry run shows the note and records nothing. `rotari note RUN_ID TEXT`
+  (also `rotari note -r RUN_ID TEXT`) adds a
   note to a run, and `rotari note ATTEMPT_ID TEXT` to one job attempt of it,
   while the run is active or after it finished. Notes are kept in the run's
   `notes.jsonl`, the one run file that changes after a run finishes, and only

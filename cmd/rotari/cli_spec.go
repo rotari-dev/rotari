@@ -393,8 +393,9 @@ var cliCommandSpecs = []cliCommandSpec{
 	{
 		Name:        "note",
 		Description: "add a note to a run or to one job attempt: why it was made or what its result showed",
-		Flags:       commonCLIFlags(),
-		Positional:  "RUN_ID|ATTEMPT_ID TEXT",
+		Flags: append(commonCLIFlags(),
+			cliFlagSpec{Name: "run-id", Description: "add the note to this run instead of giving a positional target", ValueName: "ID", CommandLineOnly: true}),
+		Positional: "[RUN_ID|ATTEMPT_ID] TEXT",
 	},
 	{
 		Name:        "stickies",
@@ -420,6 +421,7 @@ var cliCommandSpecs = []cliCommandSpec{
 		Name:        "status",
 		Description: "list every recorded run in this state directory, without modifying state",
 		Flags: append(commonCLIFlags(),
+			cliFlagSpec{Name: "run-id", Description: "show only this run", ValueName: "ID", CommandLineOnly: true},
 			cliFlagSpec{Name: "json", Description: "print machine-readable run and attempt states", CommandLineOnly: true}),
 		Positional: "[PROJECT]",
 	},
@@ -427,6 +429,7 @@ var cliCommandSpecs = []cliCommandSpec{
 		Name:        "lineage",
 		Description: "list runs, summarize one run, or compare two runs",
 		Flags: append(commonCLIFlags(),
+			cliFlagSpec{Name: "run-id", Description: "run to summarize or compare instead of positional IDs; may be repeated", ValueName: "ID", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "json", Description: "print the lineage, summary, or comparison as JSON"},
 		),
 		Positional: "[RUN_ID ...]",

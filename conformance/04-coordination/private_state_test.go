@@ -305,7 +305,7 @@ func TestInterruptedProjectNeedsRecovery(t *testing.T) {
 	support.KillStrays(t, e.Root)
 	support.WaitForInterrupted(t, e, "live")
 	hasRecoveryHint := func(out string) bool {
-		return strings.Contains(out, "rotari unlock") && strings.Contains(out, "--assume-stopped") && strings.Contains(out, "independently confirm")
+		return strings.Contains(out, "unlock --assume-stopped") && strings.Contains(out, "independently confirm")
 	}
 	if r := e.Rotari("copy", "-p", "live", "--run-id", run.RunID); r.Code == 0 || !strings.Contains(r.Stderr+r.Stdout, "was interrupted") || !hasRecoveryHint(r.Stderr+r.Stdout) {
 		t.Errorf("copy of the interrupted run did not point to unlock: %s", r)

@@ -413,7 +413,8 @@ func runJobs(args []string, defaultSelection string) int {
 	}
 	defer client.Close()
 	request := serverinternal.Request{
-		Op: serverinternal.OpRun, QueueName: destination, LocalConcurrency: *localConcurrency, BatchMaxActive: *batchConcurrency, ExecutorSettings: executorSettings(), Retry: *retry, RetryOn: retryOn, NoRetryOn: noRetryOn, Async: *async, DisconnectAction: *disconnectAction, Quiet: *quiet,
+		ConcurrencySources: concurrencySources(fs),
+		Op:                 serverinternal.OpRun, QueueName: destination, LocalConcurrency: *localConcurrency, BatchMaxActive: *batchConcurrency, ExecutorSettings: executorSettings(), Retry: *retry, RetryOn: retryOn, NoRetryOn: noRetryOn, Async: *async, DisconnectAction: *disconnectAction, Quiet: *quiet,
 		RunName: *runName, Note: note, Executor: *executor, ExecutorOptions: executorOptions, EnvMode: *envMode, WatchDirs: watchDirs, ExpectWritten: expectWritten, CWD: cwd, ConfigPath: cliConfigPath, FileConfig: fileConfig,
 		Selection: selection, JobIDs: jobIDs, ScopeStage: scope.Stage, ScopeMatrix: scope.Matrix, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: string(sourcePolicy), SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,

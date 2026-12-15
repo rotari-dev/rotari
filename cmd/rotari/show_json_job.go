@@ -103,6 +103,14 @@ func showJSONAttempts(runDir string, spec model.JobSpec, latest string, saved mo
 	return attempts, nil
 }
 
+func loadRunConcurrency(runDir string) (*model.RunConcurrency, error) {
+	context, err := state.LoadContext(jsonStore(), runDir)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	return context.Concurrency, err
+}
+
 // showRunJobJSON resolves each expanded job through the same status fallback
 // used by the human-readable run and job views. An array command includes
 // its tasks, rather than pretending that the command has one attempt. A
@@ -147,6 +155,7 @@ func showRunJobJSON(paths state.ProjectPaths, runID, jobID, attemptID, selection
 		Interruption     *model.RunInterruption `json:"interruption,omitempty"`
 		ClientStatus     model.RunClientStatus  `json:"client_status"`
 		Jobs             []showJSONJob          `json:"jobs"`
+		Concurrency      *model.RunConcurrency  `json:"concurrency,omitempty"`
 	}{SchemaVersion: machineSchemaVersion, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: jobID, AttemptID: attemptID}
 	output.Lifecycle, _ = runview.RunLifecycleLabel(paths, runID)
 	output.State = machineState(output.Lifecycle)
@@ -163,7 +172,13 @@ func showRunJobJSON(paths state.ProjectPaths, runID, jobID, attemptID, selection
 	if output.ClientStatus.State == "" {
 		output.ClientStatus.State = "unknown"
 	}
-	output.Jobs, err = resolveRunJSONJobs(runDir, selected, model.QueueOriginsByJobID(queue), files, attemptID)
+	output.Concurrency, err = loadRunConcurrency(runDir)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	waits := runview.NewWaitSnapshot(output.Concurrency, output.Lifecycle == "running")
+	output.Jobs, err = resolveRunJSONJobs(runDir, selected, model.QueueOriginsByJobID(queue), files, attemptID, waits)
 	if err != nil {
 		printError(err)
 		return 1
@@ -220,7 +235,7 @@ func selectRunJSONJobs(queue model.Queue, jobID string) []model.JobSpec {
 	return nil
 }
 
-func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[string]*model.JobOrigin, files state.RunSnapshot, attemptID string) ([]showJSONJob, error) {
+func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[string]*model.JobOrigin, files state.RunSnapshot, attemptID string, waits *runview.WaitSnapshot) ([]showJSONJob, error) {
 	results := jobstatus.RecordedResults(files)
 	resubmitOptions, err := jsonStore().LoadResubmitOptions(runDir)
 	if err != nil {
@@ -238,6 +253,9 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 		latest := attemptID == "" || attemptID == latestAttemptID
 		saved, hasSummary := results[spec.ID]
 		resolved := jobstatus.ResolveAttempt(jobstatus.ReadAttempt(jsonStore(), jobDir), latest, saved, hasSummary)
+		if latest {
+			waits.Observe(spec, resolved)
+		}
 		carried := latest && runlineage.IsCarried(origins[spec.ID], latestAttemptID, resolved.Blocked(), hasSummary)
 		status := resolved.DisplayStatus(spec)
 		if carried {
@@ -279,6 +297,13 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 			item.LabelError = labelErr.Error()
 		}
 		entries = append(entries, item)
+	}
+	reasons, err := waits.Reasons(jsonStore(), runDir, files)
+	if err != nil {
+		return nil, err
+	}
+	for i := range entries {
+		entries[i].WaitReason = reasons[entries[i].JobID]
 	}
 	return entries, nil
 }

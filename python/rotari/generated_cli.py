@@ -253,6 +253,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "target this exact active run, optionally "
+                    "with a job selection",
+                    "name": "run-id",
+                    "short": "r",
+                    "value_name": "ID",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this state; may be repeated",
                     "name": "filter-state",
                     "repeated": True,
@@ -420,6 +428,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "target this exact active run, optionally "
+                    "with a job selection",
+                    "name": "run-id",
+                    "short": "r",
+                    "value_name": "ID",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this state; may be repeated",
                     "name": "filter-state",
                     "repeated": True,
@@ -570,6 +586,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "target this exact active run, optionally "
+                    "with a job selection",
+                    "name": "run-id",
+                    "short": "r",
+                    "value_name": "ID",
+                },
+                {
+                    "command_line_only": True,
                     "description": "select jobs in this state; may be repeated",
                     "name": "filter-state",
                     "repeated": True,
@@ -716,6 +740,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "command_line_only": True,
                     "description": "resume the jobs that filters select without asking",
                     "name": "yes",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "target this exact active run, optionally "
+                    "with a job selection",
+                    "name": "run-id",
+                    "short": "r",
+                    "value_name": "ID",
                 },
                 {
                     "command_line_only": True,
@@ -2127,9 +2159,17 @@ CLI_SCHEMA: dict[str, Any] = {
                     "short": "p",
                     "value_name": "NAME",
                 },
+                {
+                    "command_line_only": True,
+                    "description": "add the note to this run instead of giving a "
+                    "positional target",
+                    "name": "run-id",
+                    "short": "r",
+                    "value_name": "ID",
+                },
             ],
             "name": "note",
-            "positional": "RUN_ID|ATTEMPT_ID TEXT",
+            "positional": "[RUN_ID|ATTEMPT_ID] TEXT",
         },
         {
             "description": "list the sticky notes on Web UI pages, add one for "
@@ -2243,6 +2283,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "show only this run",
+                    "name": "run-id",
+                    "short": "r",
+                    "value_name": "ID",
+                },
+                {
+                    "command_line_only": True,
                     "description": "print machine-readable run and attempt states",
                     "name": "json",
                 },
@@ -2272,6 +2319,15 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "project-name",
                     "short": "p",
                     "value_name": "NAME",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "run to summarize or compare instead of "
+                    "positional IDs; may be repeated",
+                    "name": "run-id",
+                    "repeated": True,
+                    "short": "r",
+                    "value_name": "ID",
                 },
                 {
                     "description": "print the lineage, summary, or comparison as JSON",

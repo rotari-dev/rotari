@@ -442,7 +442,13 @@ func TestStateModeDefaultsToSharedPermissions(t *testing.T) {
 func TestCLIStringUsesRotariEnvironmentDefaults(t *testing.T) {
 	t.Setenv("ROTARI_RUN_ID", "run-from-env")
 	t.Setenv("ROTARI_JOB_ID", "job-from-env")
-	fs := flag.NewFlagSet("test", flag.ContinueOnError)
+	for _, command := range []string{"cancel", "suspend", "resume", "resubmit", "note", "lineage", "status"} {
+		control := flag.NewFlagSet(command, flag.ContinueOnError)
+		if got := cliString(control, "run-id", ""); *got != "" {
+			t.Errorf("%s inherited run ID %q", command, *got)
+		}
+	}
+	fs := flag.NewFlagSet("show", flag.ContinueOnError)
 	runID := cliString(fs, "run-id", "")
 	jobID := cliString(fs, "job-id", "")
 	if *runID != "run-from-env" || *jobID != "job-from-env" {

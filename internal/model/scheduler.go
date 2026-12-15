@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 // SlurmEvidence contains observations from a single submitted attempt. A nil
@@ -20,6 +21,7 @@ type SlurmEvidence struct {
 // SlurmAllocation comes from the terminal sacct row, not time spent
 // waiting after submission. A missing elapsed time is distinct from zero.
 type SlurmAllocation struct {
+	SacctExitCode  string `json:"sacct_exit_code,omitempty"`
 	NodeList       string `json:"node_list,omitempty"`
 	ElapsedSeconds *int64 `json:"elapsed_seconds,omitempty"`
 }
@@ -63,7 +65,7 @@ func (result JobResult) StartupFailureNode() string {
 // LoglessFailure describes the allocation once the caller has checked both
 // output streams. Older records may have neither a node nor a duration.
 func (e *SlurmEvidence) LoglessFailure() string {
-	if !e.allocationFailed() || (e.NodeList == "" && e.ElapsedSeconds == nil) {
+	if !e.allocationFailed() || (e.NodeList == "" && e.ElapsedSeconds == nil && e.SacctExitCode == "") {
 		return ""
 	}
 	outcome := "Failed"
@@ -79,6 +81,13 @@ func (e *SlurmEvidence) LoglessFailure() string {
 		outcome += ", node " + node
 	} else if e.NodeList != "" {
 		outcome += fmt.Sprintf(", nodes %q", e.NodeList)
+	}
+	outcome += "; sacct State=" + strings.ToUpper(e.Sacct.State)
+	if e.SacctExitCode != "" {
+		outcome += " ExitCode=" + e.SacctExitCode
+	}
+	if e.startupFailure() {
+		outcome += ". The wrapper may have failed before writing logs; a node issue is possible."
 	}
 	return outcome
 }

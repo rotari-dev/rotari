@@ -35,7 +35,10 @@ func TestCLIFlagPairNote(t *testing.T) {
 				for _, flag := range order {
 					args = append(args, f.Sample(t, flag)...)
 				}
-				result := pairInvoke(t, f.E, append(args, f.Run, text)...)
+				if !pairHasFlag(order, "run-id") {
+					args = append(args, f.Run)
+				}
+				result := pairInvoke(t, f.E, append(args, text)...)
 				// Restore needs the state this invocation left.
 				*f.Current = savePairTree(t, f.E.Root)
 				if result.Code != 0 {

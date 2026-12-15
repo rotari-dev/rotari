@@ -746,6 +746,7 @@ class Rotari:
                 operation == "cancel"
                 and self.project is None
                 and not options.get("job_ids")
+                and not options.get("run_id")
             ):
                 raise ValueError("cancel() requires a project or explicit target")
             if operation != "cancel" and not self._has_job_selection(options):

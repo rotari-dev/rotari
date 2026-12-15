@@ -824,7 +824,20 @@ type FileConfigSnapshot struct {
 	Sources []ConfigSource `json:"sources,omitempty"`
 }
 
+type ConcurrencyLimit struct {
+	Limit  int    `json:"limit"`
+	Option string `json:"option"`
+	Source string `json:"source"`
+}
+
+type RunConcurrency struct {
+	DefaultExecutor string                      `json:"default_executor"`
+	Executors       map[string]ConcurrencyLimit `json:"executors"`
+	Arrays          map[string]int              `json:"arrays,omitempty"`
+}
+
 type RunContext struct {
+	Concurrency         *RunConcurrency `json:"concurrency,omitempty"`
 	CWD                 string          `json:"cwd"`
 	ConfigSources       []ConfigSource  `json:"config_sources,omitempty"`
 	ConfigPaths         []string        `json:"config_paths,omitempty"`

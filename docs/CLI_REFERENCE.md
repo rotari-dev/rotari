@@ -109,6 +109,7 @@ Usage: `rotari cancel [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--matrix` | `NAME` | `ROTARI_CANCEL_MATRIX` | cancel the unfinished jobs of this matrix |
 | `--wait` | `` | `ROTARI_CANCEL_WAIT` | wait until the cancel took effect: the whole run has stopped or, with a job selection, each selected job has stopped |
 | `--yes` | `` | `CLI only` | cancel the jobs that filters select without asking |
+| `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running, pending) |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
@@ -141,6 +142,7 @@ Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--cancel` | `` | `CLI only` | stop selected running or pending jobs first, then run them again; without it they are skipped |
 | `--executor-option` | `OPTION (repeatable)` | `CLI only` | append this executor option to the jobs' later attempts in this run; may be repeated; the queue is not changed |
 | `--yes` | `` | `CLI only` | resubmit the jobs that filters select without asking |
+| `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running, pending, finished) |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
@@ -171,6 +173,7 @@ Usage: `rotari suspend [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--stage` | `STAGE` | `ROTARI_SUSPEND_STAGE` | suspend the running jobs of this stage |
 | `--matrix` | `NAME` | `ROTARI_SUSPEND_MATRIX` | suspend the running jobs of this matrix |
 | `--yes` | `` | `CLI only` | suspend the jobs that filters select without asking |
+| `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running) |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
@@ -201,6 +204,7 @@ Usage: `rotari resume [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--stage` | `STAGE` | `ROTARI_RESUME_STAGE` | resume the suspended jobs of this stage |
 | `--matrix` | `NAME` | `ROTARI_RESUME_MATRIX` | resume the suspended jobs of this matrix |
 | `--yes` | `` | `CLI only` | resume the jobs that filters select without asking |
+| `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running) |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
@@ -514,13 +518,14 @@ Usage: `rotari show [SELECTOR]`
 
 add a note to a run or to one job attempt: why it was made or what its result showed
 
-Usage: `rotari note RUN_ID|ATTEMPT_ID TEXT`
+Usage: `rotari note [RUN_ID|ATTEMPT_ID] TEXT`
 
 | Option | Value | Environment | Description |
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
+| `-r` / `--run-id` | `ID` | `CLI only` | add the note to this run instead of giving a positional target |
 
 ### `rotari stickies`
 
@@ -556,6 +561,7 @@ Usage: `rotari status [PROJECT]`
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
+| `-r` / `--run-id` | `ID` | `CLI only` | show only this run |
 | `--json` | `` | `CLI only` | print machine-readable run and attempt states |
 
 ### `rotari lineage`
@@ -569,6 +575,7 @@ Usage: `rotari lineage [RUN_ID ...]`
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
+| `-r` / `--run-id` | `ID (repeatable)` | `CLI only` | run to summarize or compare instead of positional IDs; may be repeated |
 | `--json` | `` | `ROTARI_LINEAGE_JSON` | print the lineage, summary, or comparison as JSON |
 
 ### `rotari jobs`

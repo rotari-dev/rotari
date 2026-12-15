@@ -171,6 +171,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		}
 	}
 	start := projectrun.Start{RunID: runID, RunName: request.RunName, Note: request.Note, ClientStatus: clientStatus, CWD: request.CWD, ConfigPath: request.ConfigPath, FileConfig: request.FileConfig, LaunchOrigin: request.LaunchOrigin, StartedBy: request.StartedBy}
+	start.Concurrency = prepared.concurrency(request)
 	if prepared.snapshotFromSource {
 		start.Snapshot = &prepared.queue
 	}
@@ -230,6 +231,33 @@ type preparedRun struct {
 	// smoke is the trial a smoke run tries, nil for any other run.
 	smoke   *smokeTrial
 	release func()
+}
+
+func (prepared preparedRun) concurrency(request server.Request) *model.RunConcurrency {
+	limits := &model.RunConcurrency{
+		DefaultExecutor: prepared.executor,
+		Executors:       make(map[string]model.ConcurrencyLimit),
+		Arrays:          make(map[string]int),
+	}
+	for _, command := range prepared.queue.Commands {
+		name := command.Executor
+		if name == "" {
+			name = prepared.executor
+		}
+		if command.ArrayConcurrency > 0 {
+			limits.Arrays[command.ID] = command.ArrayConcurrency
+		}
+		if _, ok := limits.Executors[name]; ok {
+			continue
+		}
+		limit, option := request.ExecutorSettings.LaneLimit(name, request.LocalConcurrency, request.BatchMaxActive)
+		source := request.ConcurrencySources[option]
+		if source == "" {
+			source = "default"
+		}
+		limits.Executors[name] = model.ConcurrencyLimit{Limit: limit, Option: option, Source: source}
+	}
+	return limits
 }
 
 // prepareRun validates a run request and takes the project's state lock. On

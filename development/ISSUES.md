@@ -8,6 +8,8 @@ When an item is a bug, fix it, then as the last step check that `rotari bug-repo
 
 ## Open
 
+- **Coordinator shutdown occasionally exceeds the notification test's deadline.** During a full race run, [`TestCoordinatorNotificationHasTenSecondDeadline`](../conformance/04-coordination/coordinator_death_test.go) observed 10.441 s from SIGTERM to detecting coordinator exit against a 10 s budget. Two isolated race runs and the full rerun passed. Distinguish process exit time from polling delay under load before changing the shutdown logic or test.
+
 - **The Web terminal's shells inherit `rotari web`'s whole environment, `ROTARI_*` included** ([cmd/rotari/web_terminal.go](../cmd/rotari/web_terminal.go), `webChildEnvironment`; [internal/webui/terminal.go](../internal/webui/terminal.go), where a project's shell gets `ROTARI_BASEDIR` and `ROTARI_PROJECT_NAME`): found on 2026-11-09 while asked what the shells receive. Every variable of the environment `rotari web` started in passes on, except `ROTARI_WEB_AUTH_TOKEN`, with `TERM=xterm-256color` added; a project's shell overrides the two project variables, but a shell of no project keeps whatever `ROTARI_BASEDIR` or `ROTARI_PROJECT_NAME` the server started with, so `rotari` typed there acts on that project. [ENVIRONMENT_VARIABLES.md](../docs/ENVIRONMENT_VARIABLES.md) says none of this. Options discussed: a section on the shells' environment (the table is generated from `rotari schema --json`), and dropping the two project variables from a shell of no project. The user put it on hold on 2026-11-09.
 
 <!-- Add items here as they are discovered. Include the relevant file or area when possible. -->

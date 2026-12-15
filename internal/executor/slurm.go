@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -386,6 +387,8 @@ func slurmAccounting(jobID string) schedulerAccounting {
 	return accounting
 }
 
+var slurmExitCodeField = regexp.MustCompile(`^[0-9]+:[0-9]+$`)
+
 func parseSlurmAccounting(output []byte) schedulerAccounting {
 	scanner := bufio.NewScanner(strings.NewReader(string(output)))
 	for scanner.Scan() {
@@ -407,6 +410,9 @@ func parseSlurmAccounting(output []byte) schedulerAccounting {
 		}
 		phase := strings.ToLower(state)
 		record := schedulerAccounting{Status: WrapperStatus{Phase: phase, ExitCode: exitCode, Error: phase}, Resolved: true}
+		if raw := strings.TrimSpace(fields[1]); slurmExitCodeField.MatchString(raw) {
+			record.Slurm.SacctExitCode = raw
+		}
 		// Optional fields must never invalidate a known outcome. Older
 		// clients and the recovery probes supply only State and ExitCode.
 		if len(fields) >= 3 {

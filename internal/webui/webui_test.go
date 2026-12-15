@@ -69,7 +69,7 @@ func testRunner() projectrun.Runner {
 }
 
 func writeRunContext(paths stateinternal.ProjectPaths, runID, cwd string) error {
-	return testRunner().WriteContext(paths, runID, cwd, "", nil, nil)
+	return testRunner().WriteContext(paths, projectrun.Start{RunID: runID, CWD: cwd})
 }
 
 func finishRunContext(paths stateinternal.ProjectPaths, runID string) error {

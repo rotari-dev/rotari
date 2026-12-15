@@ -163,6 +163,11 @@
           "name": "yes"
         },
         {
+          "name": "run-id",
+          "short": "r",
+          "value_name": "ID"
+        },
+        {
           "name": "filter-state",
           "value_name": "STATE",
           "values": [
@@ -265,6 +270,11 @@
           "name": "yes"
         },
         {
+          "name": "run-id",
+          "short": "r",
+          "value_name": "ID"
+        },
+        {
           "name": "filter-state",
           "value_name": "STATE",
           "values": [
@@ -361,6 +371,11 @@
           "name": "yes"
         },
         {
+          "name": "run-id",
+          "short": "r",
+          "value_name": "ID"
+        },
+        {
           "name": "filter-state",
           "value_name": "STATE",
           "values": [
@@ -453,6 +468,11 @@
         },
         {
           "name": "yes"
+        },
+        {
+          "name": "run-id",
+          "short": "r",
+          "value_name": "ID"
         },
         {
           "name": "filter-state",
@@ -1321,6 +1341,11 @@
           "name": "project-name",
           "short": "p",
           "value_name": "NAME"
+        },
+        {
+          "name": "run-id",
+          "short": "r",
+          "value_name": "ID"
         }
       ],
       "name": "note"
@@ -1389,6 +1414,11 @@
           "value_name": "NAME"
         },
         {
+          "name": "run-id",
+          "short": "r",
+          "value_name": "ID"
+        },
+        {
           "name": "json"
         }
       ],
@@ -1409,6 +1439,11 @@
           "name": "project-name",
           "short": "p",
           "value_name": "NAME"
+        },
+        {
+          "name": "run-id",
+          "short": "r",
+          "value_name": "ID"
         },
         {
           "name": "json"

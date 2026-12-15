@@ -75,6 +75,19 @@ func (settings RunSettingsMap) Concurrency(name string, fallback int) int {
 	return fallback
 }
 
+// LaneLimit determines both the dispatcher's capacity and the option that
+// supplied it. Native scheduler arrays do not take these slots.
+func (settings RunSettingsMap) LaneLimit(name string, local, batch int) (int, string) {
+	fallback, option := batch, "batch-concurrency"
+	if name == "local" {
+		fallback, option = local, "local-concurrency"
+	}
+	if settings[name].Concurrency > 0 {
+		option = name + "-concurrency"
+	}
+	return max(1, settings.Concurrency(name, fallback)), option
+}
+
 // Options returns the options set for name, or fallback when none are.
 func (settings RunSettingsMap) Options(name string, fallback []string) []string {
 	if options := settings[name].Options; len(options) > 0 {

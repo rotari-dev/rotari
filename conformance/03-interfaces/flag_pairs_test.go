@@ -25,24 +25,24 @@ var pairInventory = map[string]struct {
 	"check":         {6, "bc250836712a03be"},
 	"info":          {5, "0c5bb2ced81140c9"},
 	"reset":         {6, "0f2241eed8e6f8d4"},
-	"cancel":        {22, "b5eba95c5b8e5642"},
-	"suspend":       {21, "53b50e2024a24f95"},
-	"resume":        {21, "53b50e2024a24f95"},
-	"resubmit":      {23, "c0e7fcbd8533543f"},
+	"cancel":        {23, "af08f05e63d582c4"},
+	"suspend":       {22, "8e05e6c208ce998b"},
+	"resume":        {22, "8e05e6c208ce998b"},
+	"resubmit":      {24, "f40e3458bf42b00f"},
 	"delete":        {8, "a85d5ef2735f5ffd"},
 	"basedirs":      {1, "9c7ab83027410026"},
 	"projects":      {2, "264d74c73d80792f"},
 	"gc":            {3, "4f8007fd85e880d5"},
 	"unlock":        {7, "d81c735b2003da67"},
-	"note":          {3, "c5333bbec5b4f9bc"},
+	"note":          {4, "2d6ab0e22e6da38c"},
 	"stickies":      {8, "73146d7f9c0a5863"},
 	"change":        {60, "e12efd7da538f1cb"},
 	"export":        {7, "36180bb4d09c2f4f"},
 	"import":        {7, "32eb87a68c1692c7"},
 	"remove":        {18, "a25913721d730dcf"},
 	"show":          {46, "5c7233b19b4806cd"},
-	"lineage":       {4, "03f8539f8880af76"},
-	"status":        {4, "03f8539f8880af76"},
+	"lineage":       {5, "71b101e4f090120b"},
+	"status":        {5, "71b101e4f090120b"},
 	"jobs":          {24, "11236a65e2e34346"},
 	"runs":          {18, "3640b9f30d85b81d"},
 	"notifications": {7, "4d1579944fb2c3dd"},
@@ -114,7 +114,7 @@ func TestCLIFlagPairs(t *testing.T) {
 			for _, pair := range commandFlagPairs(c) {
 				t.Run(pair.A.Name+"+"+pair.B.Name, func(t *testing.T) {
 					aArgs, bArgs := f.sample(t, pair.A), f.sample(t, pair.B)
-					base := pairReadBase(c.Name, f, pair.A.Name == "basedir" || pair.B.Name == "basedir")
+					base := pairReadBase(c.Name, f, pair.A, pair.B)
 					ab := pairInvoke(t, f.e, append(append(base, aArgs...), bArgs...)...)
 					ba := pairInvoke(t, f.e, append(append(base, bArgs...), aArgs...)...)
 					invocations += 2
@@ -199,9 +199,9 @@ func TestUsageFlagPairComputedAt(t *testing.T) {
 	}
 }
 
-func pairReadBase(command string, f pairFixture, explicitBasedir bool) []string {
+func pairReadBase(command string, f pairFixture, flags ...pairFlag) []string {
 	if command == "jobs" || command == "runs" {
-		if explicitBasedir {
+		if pairHasFlag(flags, "basedir") {
 			return []string{command}
 		}
 		return []string{command, "--basedir", f.e.Base}
@@ -209,7 +209,7 @@ func pairReadBase(command string, f pairFixture, explicitBasedir bool) []string 
 	if command == "usage" {
 		return []string{command, "--by", "script"}
 	}
-	if command == "lineage" {
+	if command == "lineage" && !pairHasFlag(flags, "run-id") {
 		return []string{command, f.run}
 	}
 	return []string{command}
@@ -413,9 +413,9 @@ func TestCLIFlagPairSamples(t *testing.T) {
 		}
 		for _, flag := range c.Flags {
 			t.Run(c.Name+"/"+flag.Name, func(t *testing.T) {
-				assertPairOutcome(t, pairInvoke(t, f.e, append(pairReadBase(c.Name, f, flag.Name == "basedir"), f.sample(t, flag)...)...))
+				assertPairOutcome(t, pairInvoke(t, f.e, append(pairReadBase(c.Name, f, flag), f.sample(t, flag)...)...))
 				if flag.ValueName == "" {
-					assertPairOutcome(t, pairInvoke(t, f.e, append(pairReadBase(c.Name, f, flag.Name == "basedir"), "--"+flag.Name+"=false")...))
+					assertPairOutcome(t, pairInvoke(t, f.e, append(pairReadBase(c.Name, f, flag), "--"+flag.Name+"=false")...))
 				}
 			})
 		}

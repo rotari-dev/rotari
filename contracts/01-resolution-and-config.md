@@ -334,7 +334,7 @@ Implemented by [internal/state/project_names.go](../internal/state/project_names
   in the run order of RES-29. `latest` is accepted wherever a
   run is given, as `--run-id` or positionally; the exceptions are `unlock`,
   whose `--run-id` confirms the locked run, and `cancel`, `suspend`, and
-  `resume`, which act on running jobs. It is reserved: `add`, `change`,
+  `resume` and `resubmit`, which require an active run. It is reserved: `add`, `change`,
   `import`, and `run --run-name` reject a new project, run, job, stage, or
   matrix named `latest`; existing ones keep
   working through options. Existing-run commands use the master registry for
@@ -390,7 +390,10 @@ Implemented by [internal/state/project_names.go](../internal/state/project_names
 - **RES-17** Run lookup applies to history commands (`show`, `wait`, `copy`, `change`,
   `remove`, `delete`, and rerun selection), not state-creating commands such as
   `add` or a plain new `run`.
-- **RES-18** `cancel`, `suspend`, and `resume` merge positional selectors with repeated
+- **RES-18** `cancel`, `suspend`, `resume` and `resubmit` accept an explicit
+  `-r/--run-id ID` naming the active run, with no environment or config
+  default. Invalid or conflicting IDs fail before any control operation.
+  They accept positional selectors or repeated
   `--job-id/-j` (mutually exclusive with each other) and accept plain job IDs,
   `att_` attempt IDs, and a bare run ID in the same list. A bare run ID
   locates the target run through the run registry; it is stripped before the

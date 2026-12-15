@@ -14,9 +14,10 @@ import (
 	"github.com/rotari-dev/rotari/internal/resolve"
 )
 
-// jobControlOptions holds the options cancel, suspend, and resume share
-// beyond job IDs: --job-name, the filters, --filter-state, and --yes.
+// jobControlOptions holds the options cancel, suspend, resume and resubmit
+// share beyond job IDs.
 type jobControlOptions struct {
+	runID   *string
 	names   stringSliceFlag
 	states  cliChoiceList
 	yes     *bool
@@ -27,6 +28,7 @@ type jobControlOptions struct {
 // values --filter-state accepts.
 func cliJobControlOptions(fs *flag.FlagSet, states []string) *jobControlOptions {
 	options := &jobControlOptions{states: cliChoiceList{choices: states}}
+	options.runID = cliString(fs, "run-id", "")
 	cliValue(fs, &options.names, "job-name")
 	cliValue(fs, &options.states, "filter-state")
 	options.yes = cliBool(fs, "yes", false)
@@ -38,8 +40,20 @@ func cliJobControlOptions(fs *flag.FlagSet, states []string) *jobControlOptions 
 // whose --filter-state accepts states.
 func jobControlFilterSpecs(states []string) []cliFlagSpec {
 	return append([]cliFlagSpec{
+		{Name: "run-id", Description: "target this exact active run, optionally with a job selection", ValueName: "ID", CommandLineOnly: true},
 		{Name: "filter-state", Description: "select jobs in this state; may be repeated", ValueName: "STATE", Values: states, Repeated: true, CommandLineOnly: true},
 	}, jobFilterFlagSpecs(jobControlFilters)...)
+}
+
+func (options *jobControlOptions) target(fs *flag.FlagSet, baseDir, project string, jobIDs []string) (resolve.JobControl, error) {
+	if cliOptionSet(fs, "run-id") {
+		// JobSelection treats anything else as a job ID, not a run constraint.
+		if !resolve.IsRunID(*options.runID) {
+			return resolve.JobControl{}, fmt.Errorf("--run-id requires an exact active run ID, got %q", *options.runID)
+		}
+		jobIDs = append([]string{*options.runID}, jobIDs...)
+	}
+	return resolveCLIJobSelection(cliScope(fs, baseDir), project, jobIDs)
 }
 
 // selection returns the jobcontrol selection the options describe, and
@@ -144,7 +158,7 @@ func cmdCancel(args []string) int {
 		printError(err)
 		return 1
 	}
-	target, err := resolveCLIJobSelection(cliScope(fs, *basedir), *queueNameOption, jobIDs)
+	target, err := control.target(fs, *basedir, *queueNameOption, jobIDs)
 	if err != nil {
 		printError(err)
 		return 1
@@ -190,7 +204,7 @@ func cmdResubmit(args []string) int {
 		printError(err)
 		return 1
 	}
-	target, err := resolveCLIJobSelection(cliScope(fs, *basedir), *queueNameOption, jobIDs)
+	target, err := control.target(fs, *basedir, *queueNameOption, jobIDs)
 	if err != nil {
 		printError(err)
 		return 1
@@ -245,7 +259,7 @@ func cmdJobSignal(args []string, operation string) int {
 	if len(fs.Args()) > 0 {
 		jobIDs = append(jobIDs, fs.Args()...)
 	}
-	target, err := resolveCLIJobSelection(cliScope(fs, *basedir), *queueNameOption, jobIDs)
+	target, err := control.target(fs, *basedir, *queueNameOption, jobIDs)
 	if err != nil {
 		printError(err)
 		return 1

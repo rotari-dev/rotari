@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +76,119 @@ func TestMachineConcurrentRunStatus(t *testing.T) {
 	}
 }
 
+func TestRunConcurrencyAndWaitReasons(t *testing.T) {
+	covers(t, "CLI-44")
+	e := support.NewEnv(t)
+	bin := t.TempDir()
+	for name, script := range map[string]string{
+		"sbatch": "echo 12345", "squeue": `if [ ! -f "$GATE" ]; then echo PENDING; fi`,
+		"sacct": "echo 'COMPLETED|0:0'", "scancel": "exit 0",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gate := filepath.Join(e.Root, "done")
+	e.Setenv("GATE", gate)
+	e.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "limits"
+	e.MustRotari("add", "-p", project, "--job-name", "first", "--", "sh", "-c", `while [ ! -f "$GATE" ]; do sleep 0.05; done`)
+	second := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--", "true"))
+	after := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--depends-on", "first", "--", "true"))
+	batch := support.AddedJobID(t, e.MustRotari("add", "-p", project, "-e", "slurm", "--", "true"))
+	config := filepath.Join(e.Base, "projects", project, "config.toml")
+	if err := os.WriteFile(config, []byte("[run]\nlocal-concurrency = 1\nslurm-concurrency = 4\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("run", "-p", project, "--async", "--slurm-concurrency", "40", "--batch-concurrency", "40")
+	id := e.LastRunID(project)
+	t.Cleanup(func() {
+		_ = os.WriteFile(gate, nil, 0o600)
+		_ = e.Rotari("wait", id, "--timeout", "10s")
+	})
+	if err := os.Remove(config); err != nil {
+		t.Fatal(err)
+	}
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		out := e.Rotari("show", "-r", id).Stdout
+		return strings.Contains(out, "Slurm queue (recorded)") && strings.Contains(out, "running (recorded): 1"), out
+	})
+	type job struct {
+		ID   string `json:"job_id"`
+		Wait string `json:"wait_reason"`
+	}
+	type run struct {
+		Concurrency struct {
+			Executors map[string]struct {
+				Limit  int    `json:"limit"`
+				Source string `json:"source"`
+				Option string `json:"option"`
+			} `json:"executors"`
+		} `json:"concurrency"`
+		Jobs     []job `json:"jobs"`
+		Attempts []job `json:"attempts"`
+	}
+	for _, command := range []string{"status", "show"} {
+		text := e.MustRotari(command, "--run-id", id).Stdout
+		for _, want := range []string{"local=1 (project config --local-concurrency)", "slurm=40 (CLI --slurm-concurrency)", "local concurrency limit (1/1)", "dependency: first", "Slurm queue (recorded)"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s missing %q: %s", command, want, text)
+			}
+		}
+		var result struct {
+			run
+			Runs []run `json:"runs"`
+		}
+		out := e.MustRotari(command, "-r", id, "--json").Stdout
+		if err := json.Unmarshal([]byte(out), &result); err != nil {
+			t.Fatal(err)
+		}
+		if command == "status" {
+			if len(result.Runs) != 1 {
+				t.Fatalf("status: %s", out)
+			}
+			result.run = result.Runs[0]
+		}
+		limits := result.Concurrency.Executors
+		if limits["local"].Source != "project" || limits["local"].Limit != 1 || limits["slurm"].Limit != 40 || limits["slurm"].Source != "cli" || limits["slurm"].Option != "slurm-concurrency" {
+			t.Errorf("%s limits: %+v", command, limits)
+		}
+		waits := map[string]string{}
+		for _, j := range append(result.Jobs, result.Attempts...) {
+			waits[j.ID] = j.Wait
+		}
+		if waits[second] != "local concurrency limit (1/1)" || waits[after] != "dependency: first" || waits[batch] != "Slurm queue (recorded)" {
+			t.Errorf("%s waits: %+v", command, waits)
+		}
+	}
+	for _, args := range [][]string{{"-j", after, "--no-logs"}, {"-j", after, "--json"}} {
+		if out := e.MustRotari(append([]string{"show", "-r", id}, args...)...).Stdout; !strings.Contains(out, "dependency: first") {
+			t.Errorf("missing dependency in selected view: %s", out)
+		}
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("wait", id, "--timeout", "20s")
+	if out := e.MustRotari("status", "-r", id, "--json").Stdout; strings.Contains(out, "wait_reason") || !strings.Contains(out, `"source":"project"`) {
+		t.Errorf("finished run lost limits or retained waits: %s", out)
+	}
+
+	user := filepath.Join(e.Root, "config", "rotari")
+	if err := os.MkdirAll(user, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(user, "config.toml"), []byte("[run]\nslurm-concurrency = 4\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("add", "-p", project, "-e", "slurm", "--array", "1-2", "--array-concurrency", "1", "--", "true")
+	e.MustRotari("run", "-p", project, "--batch-concurrency", "40", "--quiet")
+	out := e.MustRotari("status", "-r", e.LastRunID(project)).Stdout
+	if !strings.Contains(out, "slurm=4 (user config --slurm-concurrency)") || !strings.Contains(out, "=1 (job --array-concurrency)") || strings.Contains(out, id) {
+		t.Errorf("expected executor-specific override and independent array limit on only the new run: %s", out)
+	}
+}
+
 func TestMachineSubmissionAndStatus(t *testing.T) {
 	covers(t, "CLI-34")
 	e := support.NewEnv(t)
@@ -97,7 +211,7 @@ func TestMachineSubmissionAndStatus(t *testing.T) {
 	if err := json.Unmarshal([]byte(accepted.Stdout), &start); err != nil || start.Version != 1 || start.RunID == "" {
 		t.Fatalf("async receipt: %v: %s", err, accepted)
 	}
-	for _, args := range [][]string{{"wait", "--json", start.RunID}, {"show", start.RunID, "--json"}, {"lineage", "--json", start.RunID}, {"status", "--json"}} {
+	for _, args := range [][]string{{"wait", "--json", start.RunID}, {"show", start.RunID, "--json"}, {"lineage", "--json", start.RunID}, {"lineage", "--json", "-r", start.RunID}, {"status", "--json"}} {
 		result := e.Rotari(args...)
 		var row struct {
 			Version  int    `json:"schema_version"`

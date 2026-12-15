@@ -111,7 +111,7 @@ tested by [its tests](../internal/resolve/scope_test.go) and
 | `copy` | Source: the run named by attempt IDs, else the latest run that holds every `--job-id` (searching every project without `-p`), else the project's newest-started settled run. Destination: the current queue. | Source: that run (also as positional `RUN_ID`); it must be settled. |
 | `run`, `retry` | The current queue. A job selector, result filter, or group uses a non-empty queue first. When the queue is empty, a result selection is built from the newest-started settled run as the new run's snapshot, without writing the queue. The reference run is found like `copy`'s source. An ordinary unfiltered `run` still requires queued commands. | That settled run's snapshot is used directly for the new run, without changing the next queue. |
 | `change`, `remove` | The current queue; a job ID or name without a project is looked for in every project's queue. An empty queue is not restored; the command fails and points to `copy` and `--run-id`. | That run's snapshot replaces the queue first. |
-| `cancel`, `suspend`, `resume` | An unambiguous active run; a job ID without a project is looked for in all active runs of every project, and all job IDs must resolve to one run. Multiple candidates require an exact run ID; `--yes` does not broaden selection. | No `--run-id`: a bare run ID or an attempt ID names the run, which must itself be active. |
+| `cancel`, `suspend`, `resume` | An unambiguous active run; a job ID without a project is looked for in all active runs of every project, and all job IDs must resolve to one run. Multiple candidates require an exact run ID; `--yes` does not broaden selection. | That exact active run, as with a bare run ID. |
 
 **SEL-2** Each command reads the run or queue that its row names, with and
 without `--run-id`.
@@ -346,13 +346,17 @@ open on a finished run cannot act on the same job ID in an active sibling
 | Array command ID | its unfinished tasks | its running tasks |
 | Array task ID | that task | that task |
 | Attempt ID | its job; it must be the job's latest attempt, running | same |
-| Bare run ID | only names the run: none or the other IDs apply | same |
+| Bare run ID or `-r/--run-id ID` | only names the run: none or the other IDs apply | same |
 | Run ID not active | error naming that run and its project, without redirecting to a sibling | same |
 | Job ID in no active run | error, when no project is given | same |
 | `latest` | a job ID like any other; not a run | same |
 
 **SEL-9** `cancel`, `suspend`, and `resume` resolve each form as the table
-says.
+says. `resubmit` uses the same run constraint but still needs a job selection.
+The explicit run option may accompany `--job-id`, positional jobs, or filters.
+It never treats a malformed run ID as a job. See
+[job_control.go](../cmd/rotari/job_control.go) and
+[job_control_test.go](../conformance/06-selectors/job_control_test.go).
 
 **SEL-12** `--job-name` and the filters choose unfinished jobs of the
 active run, array tasks one by one, through `jobcontrol.Controller.Select`:
@@ -432,7 +436,7 @@ General rules:
 | `remove` | `[JOB_ID ...]` | job IDs | `--job-id` |
 | `copy`, `run`, `retry` | `[RUN_ID]` | the run to copy or rerun from | `--run-id` |
 | `delete` | `[RUN_ID]` | the run to delete; without one, `--all` must be given to delete every run, or `--project` to delete the whole project | `--run-id`, `--all`, `--project` |
-| `lineage` | `[RUN_ID ...]` | none: the project's runs oldest first; one: that run's summary; two: compare the runs; three or more: show a job-by-run result grid | – |
+| `lineage` | `[RUN_ID ...]` | none: the project's runs oldest first; one: that run's summary; two: compare the runs; three or more: show a job-by-run result grid | `--run-id` (repeatable) |
 | `export` | `[TARGET] [FILE]` | `TARGET` is a run when it has a run ID's shape or is `latest`, otherwise a project (see What each command reads); `FILE` is the output | a project `TARGET` excludes `--project-name`; `FILE` excludes `--output` |
 | `import` | `FILE [PROJECT]` | the manifest, and the destination project; a run-exported manifest must come from that project | `PROJECT` excludes `--project-name` |
 | `gc` | `[MASTERDIR]` | the master directory | `--masterdir` |

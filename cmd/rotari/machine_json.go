@@ -66,6 +66,7 @@ func optionalString(value string) *string {
 }
 
 type machineRunResult struct {
+	Concurrency   *model.RunConcurrency  `json:"concurrency,omitempty"`
 	SchemaVersion int                    `json:"schema_version"`
 	Project       string                 `json:"project"`
 	RunID         string                 `json:"run_id"`
@@ -80,6 +81,7 @@ type machineRunResult struct {
 }
 
 type machineAttempt struct {
+	WaitReason        string           `json:"wait_reason,omitempty"`
 	JobID             string           `json:"job_id"`
 	AttemptID         *string          `json:"attempt_id"`
 	SlurmJobID        *string          `json:"slurm_job_id"`
@@ -174,6 +176,7 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 	if runContext.Coordinator != nil {
 		output.Warnings = runContext.Coordinator.Scheduler.Warnings()
 	}
+	output.Concurrency = runContext.Concurrency
 	files, err := state.LoadRunSnapshot(dir)
 	if err != nil {
 		return output, err
@@ -208,6 +211,7 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 	}
 	results := jobstatus.RecordedResults(files)
 	origins := model.QueueOriginsByJobID(queue)
+	waits := runview.NewWaitSnapshot(output.Concurrency, phase == project.RunPhaseRunning)
 	for _, spec := range model.QueueToJobs(queue.Commands) {
 		id, jobDir, err := state.LatestAttempt(dir, spec.ID)
 		if err != nil {
@@ -215,6 +219,7 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 		}
 		saved, ok := results[spec.ID]
 		resolved := jobstatus.ReadJob(jsonStore(), jobDir, saved, ok)
+		waits.Observe(spec, resolved)
 		origin := origins[spec.ID]
 		carried := runlineage.IsCarried(origin, id, resolved.Blocked(), ok)
 		attempt, err := machineSelectedJob(paths.RunsDir, spec, jobstatus.AttemptID(id, saved, ok), jobDir, resolved, origin, carried)
@@ -222,6 +227,13 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 			return output, err
 		}
 		output.Attempts = append(output.Attempts, attempt)
+	}
+	reasons, err := waits.Reasons(jsonStore(), dir, files)
+	if err != nil {
+		return output, err
+	}
+	for i := range output.Attempts {
+		output.Attempts[i].WaitReason = reasons[output.Attempts[i].JobID]
 	}
 	return output, nil
 }

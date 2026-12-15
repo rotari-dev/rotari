@@ -545,14 +545,15 @@ func hasMultipleProjects(baseDir string) (bool, error) {
 }
 
 type showJSON struct {
-	SchemaVersion int               `json:"schema_version"`
-	State         string            `json:"state"`
-	BaseDir       string            `json:"base_dir"`
-	Project       string            `json:"project_name"`
-	RunID         string            `json:"run_id"`
-	RunDir        string            `json:"run_dir"`
-	Summary       *model.RunSummary `json:"summary,omitempty"`
-	Lifecycle     string            `json:"lifecycle,omitempty"`
+	Concurrency   *model.RunConcurrency `json:"concurrency,omitempty"`
+	SchemaVersion int                   `json:"schema_version"`
+	State         string                `json:"state"`
+	BaseDir       string                `json:"base_dir"`
+	Project       string                `json:"project_name"`
+	RunID         string                `json:"run_id"`
+	RunDir        string                `json:"run_dir"`
+	Summary       *model.RunSummary     `json:"summary,omitempty"`
+	Lifecycle     string                `json:"lifecycle,omitempty"`
 	// HeartbeatWarning is runview.HeartbeatWarning for a running run.
 	HeartbeatWarning string                    `json:"heartbeat_warning,omitempty"`
 	Interruption     *model.RunInterruption    `json:"interruption,omitempty"`
@@ -692,7 +693,12 @@ func loadRunShowJSON(paths state.ProjectPaths, runID, selection string) (showJSO
 		return result, fmt.Errorf("failed to read commands: %w", err)
 	}
 	result.Commands = commands
-	result.Jobs, err = resolveRunJSONJobs(result.RunDir, model.QueueToJobs(commands.Commands), model.QueueOriginsByJobID(commands), files, "")
+	result.Concurrency, err = loadRunConcurrency(result.RunDir)
+	if err != nil {
+		return result, err
+	}
+	waits := runview.NewWaitSnapshot(result.Concurrency, result.Lifecycle == "running")
+	result.Jobs, err = resolveRunJSONJobs(result.RunDir, model.QueueToJobs(commands.Commands), model.QueueOriginsByJobID(commands), files, "", waits)
 	if err != nil {
 		return result, fmt.Errorf("failed to read job states: %w", err)
 	}
@@ -1029,10 +1035,16 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		clientStatus = model.RunClientStatus{State: "unknown"}
 	}
 	fmt.Printf("%s %s\n%s %s\n", cyan("Lifecycle:"), runLifecycleText(paths, runID, lifecycle), cyan("Client:"), colorClientStatus(runview.ClientStatusLabel(clientStatus)))
-	if startedBy, err := state.LoadRunStartedBy(jsonStore(), runDir); err != nil {
-		fmt.Printf("%s unreadable (%v)\n", cyan("Started by:"), err)
-	} else if startedBy != nil {
-		fmt.Printf("%s %s\n", cyan("Started by:"), startedBy.Label())
+	context, contextErr := state.LoadContext(jsonStore(), runDir)
+	if contextErr != nil && !errors.Is(contextErr, os.ErrNotExist) {
+		fmt.Printf("%s unreadable (%v)\n", cyan("Run context:"), contextErr)
+	} else if context.StartedBy != nil {
+		fmt.Printf("%s %s\n", cyan("Started by:"), context.StartedBy.Label())
+	}
+	fmt.Printf("%s %s\n", cyan("Concurrency:"), concurrencyText(context.Concurrency))
+	waits := runview.NewWaitSnapshot(context.Concurrency, lifecycle == "running")
+	if context.Concurrency != nil {
+		runQueue.DefaultExecutor = context.Concurrency.DefaultExecutor
 	}
 	if summaryOK {
 		fmt.Printf("%s %s\n%s %s\n%s %s\n%s %d\n", cyan("Status:"), summary.Status, cyan("Started:"), model.FormatDisplayTimestamp(summary.StartedAt), cyan("Finished:"), model.FormatDisplayTimestamp(summary.FinishedAt), cyan("Exit code:"), summary.ExitCode)
@@ -1161,6 +1173,7 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 			latestAttemptLabel = "-"
 		}
 		resolved := jobstatus.ReadJob(jsonStore(), jobDir, summaryResult, hasSummary)
+		waits.Observe(jobSpec, resolved)
 		status, statusOK, blocked := resolved.ExitCode, resolved.Finished(), resolved.Blocked()
 		// An attempt's command.json, which jobSpecs holds for it, records the
 		// executor it ran on, which a run-level --executor can make differ
@@ -1194,6 +1207,14 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 			model.FormatDisplayTimestamp(submittedAt), model.FormatDisplayTimestamp(finishedAt), elapsed, hosts, command}
 		rows[index] = row
 	})
+	reasons, err := waits.Reasons(jsonStore(), runDir, files)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	if len(reasons) != 0 {
+		table.columns = append(table.columns, tableColumn{header: "WAIT REASON", fold: "Wait reason"})
+	}
 	for _, row := range rows {
 		if row.err != nil {
 			printErrorf("failed to select jobs: %v", row.err)
@@ -1231,6 +1252,9 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		displayed[jobID] = true
 		if row.changeHint {
 			changeHints = append(changeHints, jobSpecs[jobID])
+		}
+		if len(reasons) != 0 {
+			row.cells = append(row.cells, firstNonEmpty(reasons[jobID], "-"))
 		}
 		table.rows = append(table.rows, row.cells)
 	}
@@ -1744,6 +1768,27 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	}
 	summaryResult, hasSummary := jobstatus.RecordedResults(files)[jobSpec.ID]
 	resolved := jobstatus.ResolveAttempt(jobstatus.ReadAttempt(jsonStore(), jobDir), latest, summaryResult, hasSummary)
+	limits, err := loadRunConcurrency(runDir)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	fmt.Fprintf(writer, "%s %s\n", cyan("Concurrency:"), concurrencyText(limits))
+	if limits != nil && jobSpec.Executor == "" {
+		jobSpec.Executor = limits.DefaultExecutor
+	}
+	if latest && !resolved.Finished() && lifecycle == "running" {
+		waits := runview.NewWaitSnapshot(limits, true)
+		waits.Observe(jobSpec, resolved)
+		reasons, err := waits.Reasons(jsonStore(), runDir, files)
+		if err != nil {
+			printError(err)
+			return 1
+		}
+		if reason := reasons[jobID]; reason != "" {
+			fmt.Fprintf(writer, "%s %s\n", cyan("Wait reason:"), reason)
+		}
+	}
 	if attempts := jobstatus.ListAttempts(jsonStore(), runDir, jobSpec); len(attempts) > 0 {
 		// A failure recorded only in the run's summary, such as a submission
 		// that failed, leaves the attempt's own record without an outcome.
@@ -1860,6 +1905,17 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	if resolved.HasSummary {
 		writeJobDiagnoses(writer, resolved.Summary)
 	}
+	result, finished := resolved.Result(jobSpec)
+	nodeHint := ""
+	if latest && finished && !result.Accepted && result.Slurm.LoglessFailure() != "" {
+		nodeHint, err = startupNodeHint(paths, runID, result, files.RecordedSummary())
+		if err != nil {
+			fmt.Fprintf(writer, "Cannot check other startup failures: %v\n", err)
+		}
+		if noLogs {
+			printSlurmAllocation(writer, jobDir, result.Slurm.LoglessFailure(), nodeHint)
+		}
+	}
 	fmt.Fprintf(writer, "%s %s\n", cyan("Command:"), command)
 	if source, ok := state.AttemptSource(runDir, jobDir); ok && !neverRan {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Source:"), model.SourceLabel(source))
@@ -1889,8 +1945,8 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 			why = resolved.Summary.Error
 		}
 		if !printJobStreams(writer, jobDir, selectedStreamNames(selectedStreams...), tail, why) {
-			if result, finished := resolved.Result(jobSpec); finished && !result.Accepted && (result.ExitCode != 0 || result.OutcomeUnknown) {
-				printSlurmLogHint(writer, jobDir, result.Slurm, startupNodeHint(result, files.RecordedSummary()))
+			if finished && !result.Accepted && (result.ExitCode != 0 || result.OutcomeUnknown) {
+				printSlurmLogHint(writer, jobDir, result.Slurm, nodeHint)
 			}
 		}
 	}
@@ -1945,12 +2001,30 @@ func printJobStreams(writer io.Writer, jobDir string, streams []string, tail int
 	return hasContent
 }
 
-func startupNodeHint(result model.JobResult, summary *model.RunSummary) string {
-	node := result.StartupFailureNode()
-	if node == "" || summary == nil {
-		return ""
-	}
+func startupNodeHint(paths state.ProjectPaths, runID string, result model.JobResult, summary *model.RunSummary) (string, error) {
 	count := 0
+	if summary == nil {
+		run, err := runview.LoadRun(paths, runID, jsonStore())
+		if err != nil {
+			return "", err
+		}
+		node := result.Slurm.SingleNode()
+		affected := false
+		for _, job := range run.Jobs {
+			if node != "" && job.Final && !job.Carried && job.Result.StartupFailureNode() == node {
+				count++
+				affected = affected || job.Spec.ID == result.ID
+			}
+		}
+		if !affected {
+			return "", nil
+		}
+		return runlineage.StartupNodeHint(node, count), nil
+	}
+	node := result.StartupFailureNode()
+	if node == "" {
+		return "", nil
+	}
 	for _, other := range summary.Results {
 		if other.StartupFailureNode() != node {
 			continue
@@ -1960,7 +2034,7 @@ func startupNodeHint(result model.JobResult, summary *model.RunSummary) string {
 			count++
 		}
 	}
-	return runlineage.StartupNodeHint(node, count)
+	return runlineage.StartupNodeHint(node, count), nil
 }
 
 func printSlurmLogHint(writer io.Writer, jobDir string, evidence *model.SlurmEvidence, nodeHint string) {

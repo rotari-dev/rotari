@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 12,525 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 12,623 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -37,7 +37,7 @@ implementation imports. The staged rollout is tracked in the
   `runs`, `notifications`, `jobs`, `usage`, `check`, `info`, `status`, and `lineage` pairs, from
   the same read-only fixture.
   `check` has a runnable restored queue, and `lineage` has a fixed run
-  positional (no duplicate location flags are injected). It compares exit
+  positional unless `--run-id` is under test. It compares exit
   code, stdout, and stderr exactly, except successful Usage JSON: its
   `computed_at` must be a valid RFC3339 timestamp, then only that value is
   excluded from the JSON comparison. Completed jobs, a fixed fixture, and
@@ -150,7 +150,7 @@ implementation imports. The staged rollout is tracked in the
   `--notifications` is checked as a content-affecting option on the exported
   browser toggle. `web` never starts a live HTTP server in this adapter.
 - `TestCLIFlagPairSuspend`, `TestCLIFlagPairResume`, and
-  `TestCLIFlagPairCancel` execute all 171 `suspend`, 171 `resume`, and 190
+  `TestCLIFlagPairCancel` execute all 231 `suspend`, 231 `resume`, and 253
   `cancel` pairs in both orders against live local runs of five sleeping jobs
   (a two-task array, a single job, and a two-member matrix in three stages).
   Every sample selects a distinguishing subset, and an independent model of
@@ -169,7 +169,7 @@ implementation imports. The staged rollout is tracked in the
   bounded exit, empty stderr, and an unchanged fixture. No MCP tool is called,
   so tool-side effects and masterdir precedence inside tools remain untested.
 - `TestCLIFlagPairNote` adds a note to the finished fixture run with each of
-  the three `note` pairs in both orders from the restored fixture, and checks
+  the six `note` pairs in both orders from the restored fixture, and checks
   that each invocation appends exactly its note. Notes carry the time they
   were added, so the orders are compared by note text, not byte for byte.
 - `TestCLIFlagPairUnlock` executes all 21 `unlock` pairs in both orders from
@@ -224,7 +224,7 @@ at least two advertised flags have adapters; only `bug-report`'s,
 | --- | ---: | --- |
 | `bug-report` | 36 | An adapter that normalizes the collection time, the basedir clock probe, and the host's scheduler commands before comparing the two orders |
 | `tableview` | 6 | An adapter that starts the server on a temporary file in each order of `--host`, `--port`, and `--auth-token` and compares the pages it serves, and checks that each of them paired with `--static-dir` is refused the same way in both orders |
-| `resubmit` | 210 | An adapter on the job-control fixture's live run that resets each selected job to a final failure (or keeps it running for `--cancel`) before every invocation, and compares the jobs each order resubmitted and the options their next attempts received |
+| `resubmit` | 276 | An adapter on the job-control fixture's live run that resets each selected job to a final failure (or keeps it running for `--cancel`) before every invocation, and compares the jobs each order resubmitted and the options their next attempts received |
 | `schema`, `completion`, `guide`, `version`, `env`, `init` | 0 | Fewer than two advertised flags; subcommand/positional coverage is separate |
 
 The 8,527 executed pairs consist of 1,428 read-only, 42 file-output, 179

@@ -71,7 +71,10 @@ projects and removed basedirs out of the normal registry. Use
   them to verify before resubmitting.
 - At the start of a new session, use `rotari status --json` to find recorded
   runs in the resolved basedir. It is read-only and does not query a scheduler
-  or clean stale locks.
+  or clean stale locks. `rotari status -r RUN_ID --json` narrows that list.
+  Check `concurrency.executors` for the saved limits and their sources,
+  `concurrency.arrays` for task limits, and `attempts[].wait_reason` before
+  raising a limit: a job waiting in Slurm has already been submitted.
 - Start runs with `rotari run --async --json`, retain the returned `run_id`,
   then block on `rotari wait RUN_ID --json`. Name the run or project (the
   name `init` printed or `rotari show` reports): like a shell's `wait`,
@@ -88,8 +91,8 @@ projects and removed basedirs out of the normal registry. Use
   with the run's exit code.
   A project wait snapshots all currently active runs, excluding later starts.
   Use `wait --run-id RUN_ID` to wait for only your run. For controls, use
-  positional run IDs, such as `cancel RUN_ID` or
-  `resubmit RUN_ID JOB_ID --cancel`; an explicit project does not disambiguate
+  `-r/--run-id` or positional run IDs, such as `cancel -r RUN_ID` or
+  `resubmit -r RUN_ID -j JOB_ID --cancel`; an explicit project does not disambiguate
   a job ID repeated in several runs, and `--yes` does not select more runs.
   `wait --until-failure` also returns as soon as a job fails with no retry
   left, so a long run's first failure can be fixed early.

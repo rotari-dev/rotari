@@ -96,7 +96,7 @@ func StartupNodeHint(node string, count int) string {
 	if count < 2 {
 		return ""
 	}
-	return fmt.Sprintf("Possible node issue: %d jobs failed at startup without logs on %s. Compare with another node.", count, node)
+	return fmt.Sprintf("Possible node issue: %d jobs failed at startup without logs on %s. Consider excluding it on retry with --executor-option=--exclude=%s.", count, node, node)
 }
 
 // FailureGroups groups a run's failed and blocked jobs by cause, largest
