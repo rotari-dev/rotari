@@ -6,9 +6,10 @@ notification.
 
 ## A program that runs when a run ends
 
-Do not add a `[command]` section to `notifications.toml` on your own: it
-runs a program for every run in its scope. Suggest it to the user, who can
-add it or set it in the Web UI's **Settings** → **Notification config**:
+Do not add a `[command]` section to `notifications.toml` unless the user
+asks for one: the run's coordinator then runs that program on its host when
+runs end. Suggest it to the user, who can add it, set it in the Web UI's
+**Settings** → **Notification config**, or ask you to add it:
 
 ```toml
 [command]
@@ -31,6 +32,12 @@ job_success = false
 - It is killed after its `timeout` (default 5m). Its output and exit status
   go to `notify-command.log` in the run's directory; nothing it does
   changes the run's result.
+- rotari uses the first `notifications.toml` it finds in the project
+  (`BASEDIR/projects/PROJECT/`), the basedir, then the global config
+  directory. To limit the program to one project, put it in that project's
+  file. Files are not merged: a new project file replaces the basedir or
+  global one for that project, so start it as a copy of the file in effect
+  to keep its Webhook and browser settings.
 - A run uses the notification file it started with: a `[command]` added
   later applies only to runs started afterwards.
 - If the coordinator is killed before it can run the program, the first

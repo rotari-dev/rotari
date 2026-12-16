@@ -90,9 +90,10 @@ apply when you have not read it.
 - Start each run or retry with `--note "why this run"`. When you have read
   the results, record what they showed, as `rotari guide reporting`
   describes.
-- Do not add a `[command]` section to `notifications.toml` on your own: it
-  runs a program for every run in its scope. If the user wants something to
-  happen as soon as a run ends, read `rotari guide notifications`.
+- Do not add a `[command]` section to `notifications.toml` unless the user
+  asks for one: it runs a program on the coordinator's host when runs end.
+  If the user wants something to happen as soon as a run ends, read
+  `rotari guide notifications`.
 - `run.unresponsive` means only that a coordinator on another host stopped
   writing its heartbeat: its death is not established. Do not run
   `rotari unlock` or resubmit its jobs on that notice alone, which could run

@@ -245,8 +245,10 @@ the user can add a `[command]` section to `notifications.toml`: the run's
 coordinator then runs that program on its host when the run ends, with the
 event as JSON on stdin. See
 [Command notifications](NOTIFICATIONS.md#command-notifications). An agent
-should not add one on its own, since it runs a program for every run in its
-scope.
+should not add one unless the user asks, since it runs a program on the
+coordinator's host when runs end. To limit it to one project, put it in that
+project's `notifications.toml`; that file replaces the basedir and global
+ones for the project rather than merging with them.
 
 A run ID that is not registered in the master directory, or whose run
 directory is gone, is reported as a tool error, as is a comparison of runs
