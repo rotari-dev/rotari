@@ -5363,6 +5363,16 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "array": True,
             "cli_default": False,
+            "description": "Wrapper-only searches for the files a job's "
+            "expect_written and require_written patterns can "
+            "match; the wrapper removes it before the job "
+            "command starts.",
+            "job": True,
+            "name": "ROTARI_OUTPUT_SEARCHES",
+        },
+        {
+            "array": True,
+            "cli_default": False,
             "description": "The GPU count detected by the wrapper or supplied "
             "by --assume-gpus; empty when unknown.",
             "job": True,

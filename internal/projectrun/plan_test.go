@@ -403,21 +403,19 @@ func TestPlanRunRefusesASelectionThatExecutesNoJob(t *testing.T) {
 	}
 }
 
-func TestPlanRunUsesRequestedCWDForOutputWatchCoverage(t *testing.T) {
+// TestPlanRunAcceptsRootLevelOutputsAndRefusesUnsearchablePatterns checks
+// that a pattern with no directory needs no watched directory, and that a
+// pattern the wrapper cannot search is refused before acceptance.
+func TestPlanRunAcceptsRootLevelOutputsAndRefusesUnsearchablePatterns(t *testing.T) {
 	runner, paths := testRunner(t)
-	workDir := t.TempDir()
 	queue := model.Queue{Commands: []model.QueuedCommand{{
 		ID: "job", Command: []string{"true"}, WorkingDirectory: "work", RequireWritten: []string{"summary.csv"},
 	}}}
-
-	watchDir := filepath.Join(workDir, "work")
-	_, err := runner.PlanRun(paths, queue, PlanRequest{CWD: workDir, WatchDirs: []string{watchDir}})
-	if err != nil {
-		t.Fatalf("plan with a watch directory relative to the request CWD: %v", err)
+	if _, err := runner.PlanRun(paths, queue, PlanRequest{CWD: t.TempDir()}); err != nil {
+		t.Fatalf("plan with a root-level output and no watched directory: %v", err)
 	}
-
-	_, err = runner.PlanRun(paths, queue, PlanRequest{WatchDirs: []string{watchDir}})
-	if err == nil || !strings.Contains(err.Error(), "has no directory prefix") {
-		t.Fatalf("plan without a matching request CWD = %v; want root-level output refusal", err)
+	queue.Commands[0].RequireWritten = []string{"out/$ROTARI_JOB_DIR/x"}
+	if _, err := runner.PlanRun(paths, queue, PlanRequest{CWD: t.TempDir()}); err == nil || !strings.Contains(err.Error(), "other than at its start") {
+		t.Fatalf("plan with $ROTARI_JOB_DIR inside a pattern = %v; want it refused", err)
 	}
 }

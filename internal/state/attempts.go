@@ -28,8 +28,15 @@ const ArtifactsFileName = "artifacts.json"
 // means the listing was cut short.
 const WrittenFileName = "written.txt"
 
-// WrittenLimit bounds the files one attempt's listing records.
+// WrittenLimit bounds the files one attempt's listing records, and the
+// files one search of DeclaredWrittenFileName records.
 const WrittenLimit = 10000
+
+// DeclaredWrittenFileName lists the files the job's wrapper found for each
+// of its output searches (written.OutputSearches): a ">N" line for the
+// search of the job's Nth declared pattern, then up to WrittenLimit absolute
+// paths, with one more meaning the search was cut short.
+const DeclaredWrittenFileName = "declared-written.txt"
 
 // WrittenIndexDirName is the basedir directory that indexes the files each
 // attempt of the basedir's projects wrote, so attempts are compared without

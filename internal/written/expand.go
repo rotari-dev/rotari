@@ -139,16 +139,28 @@ func joinLiteral(directory, pattern string) string {
 	return pathglob.QuoteMeta(filepath.ToSlash(filepath.Clean(directory))) + "/" + path.Clean(filepath.ToSlash(pattern))
 }
 
-// Judge checks the files an attempt in attemptDir wrote against its
-// expanded declarations and returns the verdict a run records for it
-// (model.OutputCheck), naming each missing pattern as declared: expected
-// and required are the patterns as declared, in the order declared holds
-// their expansions. A listing that cannot be read or is incomplete is the
-// verdict's Error, and then every required pattern counts as missing. The
-// run's after-attempt check, its run-level --expect-written warnings, and
-// smoke verdicts all read this one judgement.
+// Judge checks the files the wrapper of an attempt in attemptDir found for
+// its output searches (CheckSearched) against its expanded declarations and
+// returns the verdict a run records for it (model.OutputCheck), naming each
+// missing pattern as declared: expected and required are the patterns as
+// declared, in the order declared holds their expansions. A listing that
+// cannot be read or is incomplete is the verdict's Error, and then every
+// required pattern counts as missing. The run's after-attempt check and
+// smoke verdicts read this one judgement.
 func Judge(attemptDir, workingDirectory string, expected, required []string, declared Declared) model.OutputCheck {
-	missing, checkErr := CheckExpected(attemptDir, workingDirectory, declared.Patterns())
+	missing, checkErr := CheckSearched(attemptDir, workingDirectory, declared.Patterns())
+	return judge(missing, checkErr, expected, required, declared)
+}
+
+// JudgeWatched checks the run-level --expect-written patterns against the
+// attempt's watched-directory listing (CheckExpected), which those patterns
+// are not searched for, and returns the verdict as Judge does.
+func JudgeWatched(attemptDir, workingDirectory string, expected []string) model.OutputCheck {
+	missing, checkErr := CheckExpected(attemptDir, workingDirectory, expected)
+	return judge(missing, checkErr, expected, nil, Declared{Expected: expected})
+}
+
+func judge(missing []string, checkErr error, expected, required []string, declared Declared) model.OutputCheck {
 	missingCounts := make(map[string]int, len(missing))
 	for _, pattern := range missing {
 		missingCounts[pattern]++

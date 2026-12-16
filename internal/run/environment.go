@@ -15,6 +15,9 @@ type EnvironmentNames struct {
 	// WatchedDirs is the variable the job wrapper reads its watched
 	// directories from, one per line.
 	WatchedDirs string
+	// OutputSearches is the wrapper-only variable that gives the job's
+	// wrapper the searches for its output declarations.
+	OutputSearches string
 	// GPUs is the resolved count exposed to the job by its wrapper. The run
 	// sets it empty before detection so inherited and user values do not pass
 	// through when the count is unknown.
@@ -97,6 +100,9 @@ func PrepareJobEnvironments(jobs []model.JobSpec, config EnvironmentConfig) {
 		}
 		if len(watchDirs) > 0 && config.Names.WatchedDirs != "" {
 			environment = append(environment, config.Names.WatchedDirs+"="+strings.Join(watchDirs, "\n"))
+		}
+		if job.OutputSearches != "" && config.Names.OutputSearches != "" {
+			environment = append(environment, config.Names.OutputSearches+"="+job.OutputSearches)
 		}
 		if config.Names.GPUs != "" {
 			environment = append(environment, config.Names.GPUs+"=")

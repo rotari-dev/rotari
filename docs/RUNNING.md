@@ -671,14 +671,23 @@ are available on workflow manifests and Python `add()` calls. `change
 --expect-written` and `--require-written` replace the corresponding lists;
 `--clear-expect-written` and `--clear-require-written` clear them.
 
-Each declaration with a directory prefix automatically watches that literal
-directory for the job. A pattern in the working directory itself, such as
-`summary.json`, or one a variable expands into it, such as `$OUT/x.txt` with
-`--env OUT=.`, needs a covering run `--watch-dir` (for example
-`--watch-dir .`) in a run that executes the job; a queued job the run's
-selection leaves out is not checked. Declarations on SSH jobs are refused because SSH does not
-record the files written by an attempt. These checks also work for Web and MCP
-starts when the job has a directory-prefixed declaration.
+When an attempt ends, the job's wrapper looks for the files each pattern can
+match that changed while the command ran. It searches only where the pattern
+can match: `summary.json` looks at that one name in the working directory,
+`results/*/summary.json` at the directories one level below `results`, and
+only a `**` pattern goes deeper. No `--watch-dir` is needed, and a file that
+was already there before the attempt started does not count. At most 10,000
+matching files are recorded per pattern, so a job that writes many other
+files beside its declared outputs is still judged correctly; a pattern that
+matches more than 10,000 files may be judged missing, with the reason shown.
+A pattern may use `$ROTARI_JOB_DIR` only at its start. Each declaration's
+literal directory, such as `results` above, is also watched as
+`--watch-dir` would, so [overwrite warnings](#files-two-jobs-both-wrote)
+cover it; a pattern in the working directory itself adds nothing. Only the
+jobs a run executes are checked; a queued job the run's selection leaves out
+is not. Declarations on SSH jobs are refused because SSH does not record the
+files written by an attempt. These checks work the same for Web and MCP
+starts.
 
 A required-output miss fails the attempt before dependencies and retry rules
 are evaluated. Ordinary retry limits apply; use

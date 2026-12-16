@@ -137,8 +137,8 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		if err := written.ValidateDeclaredPatterns(declared.Patterns()); err != nil {
 			return PlannedRun{}, fmt.Errorf("job %s output declaration, expanded: %w", job.ID, err)
 		}
-		if err := checkCoveredDeclarations(job.ID, declared, request.WatchDirs, resolveWorkingDirectory(cwd, job.WorkingDirectory)); err != nil {
-			return PlannedRun{}, err
+		if _, err := written.OutputSearches(declared); err != nil {
+			return PlannedRun{}, fmt.Errorf("job %s: %w", job.ID, err)
 		}
 	}
 	var selectedIDs []string
@@ -161,35 +161,6 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		}
 	}
 	return planned, nil
-}
-
-// checkCoveredDeclarations refuses a declared pattern with no directory
-// that no run watch directory covers in workingDirectory: the run could not
-// see whether the job wrote it.
-func checkCoveredDeclarations(jobID string, declared written.Declared, watchDirs []string, workingDirectory string) error {
-	_, undirected := declared.WatchDirectories()
-	for _, pattern := range undirected {
-		if !hasCoveringWatchDir(watchDirs, ".", workingDirectory) {
-			return fmt.Errorf("job %s output pattern %q has no directory prefix; add a covering --watch-dir (such as --watch-dir .)", jobID, pattern)
-		}
-	}
-	return nil
-}
-
-func hasCoveringWatchDir(watchDirs []string, directory, workingDirectory string) bool {
-	resolve := func(path string) string {
-		if filepath.IsAbs(path) {
-			return filepath.Clean(path)
-		}
-		return filepath.Clean(filepath.Join(workingDirectory, path))
-	}
-	directory = resolve(directory)
-	for _, watchDir := range watchDirs {
-		if written.WatchCovers(resolve(watchDir), directory) {
-			return true
-		}
-	}
-	return false
 }
 
 func (runner Runner) estimateDurations(paths state.ProjectPaths, planned *PlannedRun, request PlanRequest) error {

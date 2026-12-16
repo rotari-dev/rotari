@@ -674,8 +674,12 @@ type JobSpec struct {
 	// WatchedDirs are execution-only directories derived from this job's
 	// output declarations and merged with run-level watch directories.
 	WatchedDirs []string `json:"-"`
-	LogMode     string   `json:"log_mode,omitempty"`
-	OpenMode    string   `json:"open_mode,omitempty"`
+	// OutputSearches are execution-only searches, from
+	// written.OutputSearches, with which the job's wrapper finds the files
+	// its output declarations can match.
+	OutputSearches string `json:"-"`
+	LogMode        string `json:"log_mode,omitempty"`
+	OpenMode       string `json:"open_mode,omitempty"`
 }
 
 const (

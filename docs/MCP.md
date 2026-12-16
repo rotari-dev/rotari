@@ -315,8 +315,8 @@ registered state directory replaced by `BASEDIR`, for example
 Jobs that never ran have no logs. Evidence still redacts paths and hostnames.
 With `then_run`, once every job passed, the real run starts in the project; its
 ID is `smoke.then_run_id`, to follow with `rotari_wait_run`. Per-job
-`expect_written` and `require_written` declarations watch their literal
-directory prefixes automatically. A smoke run whose config sets
+`expect_written` and `require_written` declarations are checked without
+`watch_dirs`. A smoke run whose config sets
 `[smoke].expect_written` needs `watch_dirs`, as `rotari run --smoke` needs
 `--watch-dir`.
 
@@ -325,13 +325,9 @@ directory prefixes automatically. A smoke run whose config sets
 `run`, `retry`, `rotari_preview_run`, and `rotari_start_run` take optional
 `watch_dirs`, the directories `rotari run --watch-dir` names: absolute, or
 relative to each job's working directory (by default the run's `cwd`). Each
-attempt's written files in them are recorded. A job whose `require_written`
-or `expect_written` pattern has no directory prefix, such as `summary.csv`,
-can run only with a watched directory that covers it, such as `["."]`;
-without one, the preview and the start refuse the run with
-`output pattern "summary.csv" has no directory prefix`. `add` still accepts
-such a job, since it can be run with `watch_dirs` or from the CLI. Each
-value is passed as `--watch-dir=VALUE` and checked as the CLI checks it (no
+attempt's written files in them are recorded. A job's `require_written` and
+`expect_written` patterns, even one with no directory such as
+`summary.csv`, need no `watch_dirs`. Each value is passed as `--watch-dir=VALUE` and checked as the CLI checks it (no
 empty value, newline, or NUL). Without `watch_dirs`, a run watches only the
 declared outputs' directories (and, for the `cli` tools, a
 `ROTARI_WATCH_DIR` default the listener inherited).

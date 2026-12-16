@@ -1157,13 +1157,12 @@ as the CLI and hold no rules of their own.
   `WatchDirs` for the agent profile) and validated only by
   `model.ValidateWatchDirs` at that shared boundary. A relative directory is
   relative to each job's working directory. A job whose declared output has
-  no directory prefix is refused by the preview and the start without a
-  covering directory and runs with one, such as `["."]`; MCP `add` still
-  accepts it. With `watch_dirs`, a smoke run may check `[smoke].expect_written`.
+  no directory prefix runs with or without `watch_dirs` (RUN-33). With
+  `watch_dirs`, a smoke run may check `[smoke].expect_written`.
   Without `watch_dirs`, behavior is unchanged. Implemented in
   [`internal/mcp/cli.go`](../internal/mcp/cli.go),
   [`internal/mcp/write.go`](../internal/mcp/write.go), and
   [`internal/mcp/smoke.go`](../internal/mcp/smoke.go); covered by
   `TestRunToolsPassWatchDirs`, `TestRunToolsPreviewAndStartASmokeRun`,
   `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
-  `TestMCPRunWatchDirsCoverRootLevelOutputs`.
+  `TestMCPRunWatchDirsReachTheRun`.

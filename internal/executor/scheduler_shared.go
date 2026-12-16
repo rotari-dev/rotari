@@ -518,6 +518,9 @@ func wrapEnvironment(environment []string, envMode, command string) string {
 	}
 	assignments := []string{"'PATH=/usr/local/bin:/usr/bin:/bin'"}
 	for _, entry := range environment {
+		if strings.HasPrefix(entry, OutputSearchesVariable+"=") {
+			continue
+		}
 		assignments = append(assignments, ShellQuote(entry))
 	}
 	return "env -i " + strings.Join(assignments, " ") + " " + command

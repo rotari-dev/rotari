@@ -77,7 +77,7 @@ type RunInput struct {
 	Retry      bool     `json:"retry,omitempty" jsonschema:"run only failed and unfinished jobs and carry other results, as rotari retry does: use a non-empty next queue as-is, or build a run snapshot from the last run when the queue is empty"`
 	Smoke      bool     `json:"smoke,omitempty" jsonschema:"first try the jobs the run would execute, as rotari run --smoke does: copies run in project PROJECT.smoke with the project's [smoke] settings (shorter env values, executor options, timeout) and ROTARI_SMOKE=1, leaving the queue and the project's results untouched"`
 	ThenRun    bool     `json:"then_run,omitempty" jsonschema:"with smoke: once every trial job passed, start the real run in the project, as rotari run --smoke --then-run does"`
-	WatchDirs  []string `json:"watch_dirs,omitempty" jsonschema:"directories, absolute or relative to each job's working directory (by default cwd), in which each attempt's written files are recorded, as rotari run --watch-dir does; a job whose require_written or expect_written pattern has no directory prefix, such as summary.csv, needs one that covers it, such as ."`
+	WatchDirs  []string `json:"watch_dirs,omitempty" jsonschema:"directories, absolute or relative to each job's working directory (by default cwd), in which each attempt's written files are recorded, as rotari run --watch-dir does; require_written and expect_written need none"`
 	CWD        string   `json:"cwd,omitempty" jsonschema:"absolute directory on the MCP server host to start the run from, as if rotari run were run there: its workspace config applies, and jobs without a working directory run in it; defaults to the MCP server's working directory, and cwd_source in the result says which was used"`
 }
 

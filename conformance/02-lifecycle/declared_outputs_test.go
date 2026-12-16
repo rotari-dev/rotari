@@ -78,8 +78,8 @@ func TestRequiredWrittenFailureBlocksDependentsAndIsRetryable(t *testing.T) {
 	}
 }
 
-// A queued job the selection leaves out is not checked: its root-level
-// pattern, which would need --watch-dir, must not stop the accepted run.
+// A queued job the selection leaves out is not checked: its pattern, which
+// names a variable a run refuses, must not stop the accepted run.
 func TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly(t *testing.T) {
 	covers(t, "RUN-33")
 	e := support.NewEnv(t)
@@ -92,7 +92,7 @@ func TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly(t *testing.T) {
 	if first := in.RotariRun("run", "-p", "p"); first.Code != 0 {
 		t.Fatalf("first run failed: %s", first)
 	}
-	in.MustRotari("add", "-p", "p", "--job-name", "left-out", "--require-written", "summary.csv", "--", "true")
+	in.MustRotari("add", "-p", "p", "--job-name", "left-out", "--require-written", "$PWD/summary.csv", "--", "true")
 	in.MustRotari("add", "-p", "p", "--job-name", "selected", "--require-written", "results/selected.txt", "--", "sh", "-c", "mkdir -p results && echo ok > results/selected.txt")
 
 	run := in.RotariRun("run", "-p", "p", "--job-name", "selected")
@@ -111,8 +111,38 @@ func TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly(t *testing.T) {
 	if err := json.Unmarshal([]byte(output), &shown); err != nil || shown.Summary.ExitCode != 0 {
 		t.Fatalf("run has no successful summary: %v\n%s", err, output)
 	}
-	if refused := in.Rotari("run", "-p", "p", "--job-name", "left-out"); refused.Code == 0 || !strings.Contains(refused.Stderr, "has no directory prefix") {
-		t.Fatalf("selecting the root-level declaration was not refused: %s", refused)
+	if refused := in.Rotari("run", "-p", "p", "--job-name", "left-out"); refused.Code == 0 || !strings.Contains(refused.Stderr, "$PWD") {
+		t.Fatalf("selecting the refused declaration was not refused: %s", refused)
+	}
+}
+
+// TestDeclaredOutputsAreSearchedByTheirPatterns checks that a declared
+// output is judged by the files its pattern can match: a pattern with no
+// directory needs no --watch-dir, and a job that writes more than 10,000
+// other files beside its required output still passes.
+func TestDeclaredOutputsAreSearchedByTheirPatterns(t *testing.T) {
+	covers(t, "RUN-33")
+	e := support.NewEnv(t)
+	work := filepath.Join(e.Root, "work")
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	in := e.In(work)
+	in.MustRotari("add", "-p", "root", "--job-name", "written", "--require-written", "summary.csv", "--", "sh", "-c", "echo ok > summary.csv")
+	in.MustRotari("add", "-p", "root", "--job-name", "stale", "--require-written", "stale.csv", "--", "true")
+	if err := os.WriteFile(filepath.Join(work, "stale.csv"), []byte("before the run"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := in.RotariRun("run", "-p", "root")
+	if run.Code != 1 || !strings.Contains(run.Stdout+run.Stderr, "required output missing: stale.csv") ||
+		strings.Contains(run.Stdout+run.Stderr, "required output missing: summary.csv") {
+		t.Fatalf("root-level patterns without --watch-dir: want summary.csv found and the stale file missing: %s", run)
+	}
+
+	in.MustRotari("add", "-p", "many", "--require-written", "out/target.txt", "--", "sh", "-c",
+		"mkdir -p out && i=0 && while [ $i -le 10050 ]; do : > out/f$i; i=$((i+1)); done && echo ok > out/target.txt")
+	if run := in.RotariRun("run", "-p", "many"); run.Code != 0 {
+		t.Fatalf("a required output beside more than 10,000 other files was not found: %s", run)
 	}
 }
 
@@ -234,20 +264,23 @@ jobs:
 
 // TestOutputPatternVariablesAreRefusedOrExpandedBeforeAcceptance checks that
 // a run expands output patterns from the documented variables only, and
-// refuses what it cannot check before it accepts the run: a variable that
-// expands a pattern to the working directory needs a covering --watch-dir,
-// and a variable outside the documented set, such as $PWD, is refused. A
-// pattern under $ROTARI_JOB_DIR is checked in the attempt's job directory.
+// refuses what it cannot check before it accepts the run: a variable outside
+// the documented set, such as $PWD, and $ROTARI_JOB_DIR anywhere but at the
+// start of a pattern are refused. A variable that expands a pattern to the
+// working directory needs no --watch-dir, and a pattern under
+// $ROTARI_JOB_DIR is checked in the attempt's job directory.
 func TestOutputPatternVariablesAreRefusedOrExpandedBeforeAcceptance(t *testing.T) {
 	covers(t, "RUN-33")
 	e := support.NewEnv(t)
 
 	e.MustRotari("add", "-p", "dot", "--env", "OUT=.", "--require-written", "$OUT/x.txt", "--", "sh", "-c", "echo > x.txt")
-	if r := e.Rotari("run", "-p", "dot"); r.Code == 0 || !strings.Contains(r.Stderr, "--watch-dir") || runCount(t, e, "dot") != 0 {
-		t.Fatalf("a pattern a variable expands to the working directory was not refused before acceptance (%d runs): %s", runCount(t, e, "dot"), r)
+	if r := e.RotariRun("run", "-p", "dot"); r.Code != 0 {
+		t.Fatalf("a pattern a variable expands to the working directory was not checked without --watch-dir: %s", r)
 	}
-	if r := e.RotariRun("run", "-p", "dot", "--watch-dir", "."); r.Code != 0 {
-		t.Fatalf("a covering --watch-dir did not let the run check the pattern: %s", r)
+
+	e.MustRotari("add", "-p", "inner", "--require-written", "out/$ROTARI_JOB_DIR/x.txt", "--", "true")
+	if r := e.Rotari("run", "-p", "inner"); r.Code == 0 || !strings.Contains(r.Stderr, "other than at its start") || runCount(t, e, "inner") != 0 {
+		t.Fatalf("$ROTARI_JOB_DIR inside a pattern was not refused before acceptance (%d runs): %s", runCount(t, e, "inner"), r)
 	}
 
 	e.MustRotari("add", "-p", "pwd", "--require-written", "$PWD/x.txt", "--", "true")

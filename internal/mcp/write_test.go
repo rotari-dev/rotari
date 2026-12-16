@@ -155,8 +155,8 @@ func TestRunToolsStartFromTheGivenCWD(t *testing.T) {
 }
 
 // TestRunToolsPassWatchDirs checks that watch_dirs reach the plan and the
-// start as --watch-dir does, so a root-level output pattern can run, and
-// that the shared validation refuses a bad directory.
+// start as --watch-dir does, that a root-level output pattern needs none,
+// and that the shared validation refuses a bad directory.
 func TestRunToolsPassWatchDirs(t *testing.T) {
 	f := newToolFixture(t)
 	var started []server.Request
@@ -171,8 +171,8 @@ func TestRunToolsPassWatchDirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := RunInput{BaseDirRef: ref, Project: "outputs", CWD: t.TempDir()}
-	if _, err := tools.previewRun(input); err == nil || !strings.Contains(err.Error(), "has no directory prefix") {
-		t.Fatalf("preview without watch_dirs: %v, want the root-level pattern refused", err)
+	if _, err := tools.previewRun(input); err != nil {
+		t.Fatalf("preview of a root-level pattern without watch_dirs: %v", err)
 	}
 	input.WatchDirs = []string{"bad\ndir"}
 	if _, err := tools.previewRun(input); err == nil || !strings.Contains(err.Error(), "must not contain a newline") {

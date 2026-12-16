@@ -21,24 +21,32 @@ func hasOutputDeclarations(jobs []model.JobSpec) bool {
 }
 
 // prepareOutputWatches expands job's output declarations, as PlanRun
-// checked them, and adds the directories they need to the job's watched
-// directories after the run's. $ROTARI_JOB_DIR names each attempt's own
-// directory, which is not known yet, so it is expanded here to the job's
-// directory in runDir, which holds every attempt's; classifyOutputCheck
-// expands it again for the attempt it judges.
+// checked them, gives the job the searches its wrapper makes for them, and
+// adds their literal directories to the job's watched directories after the
+// run's, so overwrite warnings cover them. $ROTARI_JOB_DIR names each
+// attempt's own directory, which is not known yet: the searches leave it to
+// the wrapper, and the watched directories use the job's directory in
+// runDir, which holds every attempt's; classifyOutputCheck expands it again
+// for the attempt it judges.
 func prepareOutputWatches(runDir string, job *model.JobSpec, runWatchDirs []string) error {
 	if len(job.ExpectWritten)+len(job.RequireWritten) == 0 {
 		return nil
 	}
+	searched, err := written.ExpandDeclarations(*job, "")
+	if err != nil {
+		return err
+	}
+	searches, err := written.OutputSearches(searched)
+	if err != nil {
+		return fmt.Errorf("job %s: %w", job.ID, err)
+	}
+	job.OutputSearches = searches
 	jobDir, err := state.SafeJoin(runDir, job.ID)
 	if err != nil {
 		return err
 	}
 	declared, err := written.ExpandDeclarations(*job, jobDir)
 	if err != nil {
-		return err
-	}
-	if err := checkCoveredDeclarations(job.ID, declared, runWatchDirs, job.WorkingDirectory); err != nil {
 		return err
 	}
 	directories, _ := declared.WatchDirectories()

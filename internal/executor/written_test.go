@@ -4,12 +4,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // runWatchedWrapper runs a status wrapper for command in work with the given
@@ -136,5 +139,68 @@ func TestWrapperStopsListingAtTheLimit(t *testing.T) {
 	written, ok, _ := runWatchedWrapper(t, work, command, "", "results", nil)
 	if lines := strings.Count(written, "\n"); !ok || lines != state.WrittenLimit+1 {
 		t.Fatalf("written has %d lines, want %d (the limit and one more)", lines, state.WrittenLimit+1)
+	}
+}
+
+// TestWrapperSearchesFindWhatThePatternsMatch runs the wrapper's output
+// searches over files that each pattern matches or narrowly misses, and
+// checks that the files found are exactly those that pathglob.Match takes,
+// newer than the attempt's start, and that the command does not see the
+// searches.
+func TestWrapperSearchesFindWhatThePatternsMatch(t *testing.T) {
+	work, _ := writtenSetup(t)
+	jobDir := filepath.Join(t.TempDir(), "job")
+	if err := os.MkdirAll(jobDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	patterns := []string{
+		"summary.csv", "results/*/x.csv", "results/[^o]*.json", "deep/**/y.txt", "r/{a,b}.txt",
+		"$" + model.EnvJobDir + "/made.txt",
+	}
+	searches, err := written.OutputSearches(written.Declared{Required: patterns})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := []string{
+		"summary.csv", "data/summary.csv", "results/a/x.csv", "results/a/b/x.csv", "results/x.csv",
+		"results/new.json", "results/other.json", "deep/y.txt", "deep/c/d/y.txt", "deep/c/y.txt.bak",
+		"r/a.txt", "r/c.txt",
+	}
+	script := `for f in ` + strings.Join(files, " ") + `; do mkdir -p "$(dirname "$f")"; echo > "$f"; done; echo > "$` + model.EnvJobDir + `/made.txt"; touch results/old.json; echo "searches=${` + OutputSearchesVariable + `:-}"`
+	environment := []string{OutputSearchesVariable + "=" + searches, model.EnvJobDir + "=" + jobDir}
+	wrapperPath := filepath.Join(jobDir, "local-wrapper.sh")
+	if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScript([]string{"sh", "-c", script}, jobDir, environment, work, "")), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	output, err := exec.Command("/bin/sh", wrapperPath).CombinedOutput()
+	if err != nil {
+		t.Fatalf("wrapper: %v\n%s", err, output)
+	}
+	if !strings.Contains(string(output), "searches=\n") {
+		t.Errorf("the command saw the searches: %q", output)
+	}
+	data, err := os.ReadFile(filepath.Join(jobDir, state.DeclaredWrittenFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found []string
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if !strings.HasPrefix(line, ">") {
+			path := filepath.Clean(line)
+			if relative, err := filepath.Rel(work, path); err == nil && !strings.HasPrefix(relative, "..") {
+				path = relative
+			} else if path == filepath.Join(jobDir, "made.txt") {
+				path = "$JOB_DIR/made.txt"
+			}
+			found = append(found, path)
+		}
+	}
+	sort.Strings(found)
+	want := []string{"$JOB_DIR/made.txt", "deep/c/d/y.txt", "deep/y.txt", "r/a.txt", "results/a/x.csv", "results/new.json", "summary.csv"}
+	if strings.Join(found, " ") != strings.Join(want, " ") {
+		t.Fatalf("found %q, want %q\nlisting:\n%s", found, want, data)
+	}
+	if _, err := os.Stat(filepath.Join(jobDir, state.WrittenFileName)); err == nil {
+		t.Errorf("%s written without watched directories", state.WrittenFileName)
 	}
 }

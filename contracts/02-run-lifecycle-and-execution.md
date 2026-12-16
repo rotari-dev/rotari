@@ -526,11 +526,21 @@
   `$ROTARI_ARRAY_TASK_ID` on an array task, and `$ROTARI_JOB_DIR` (the
   attempt's directory); a pattern naming any other variable, such as `$PWD`,
   is refused before the run is accepted. The working directory is joined
-  literally, never globbed. Their literal directory prefixes are watched
-  automatically; patterns that expand to the working directory itself require
-  a covering run `--watch-dir` (MCP `watch_dirs`), checked on the expanded
-  pattern before the run is accepted, and declarations on SSH jobs are refused
-  before run creation. Only the
+  literally, never globbed. When an attempt ends, however it ends, the job's
+  wrapper searches each expanded pattern (`written.OutputSearches`, passed
+  as the wrapper-only `ROTARI_OUTPUT_SEARCHES`, which the command does not
+  see) for regular files newer than the attempt's marker, starting at the
+  pattern's literal directory and only as deep as the pattern reaches
+  (unbounded below a `**`), and records up to 10,000 per search in the
+  attempt's `declared-written.txt`; the attempt is judged from that file, so
+  a pattern with no directory needs no `--watch-dir` (MCP `watch_dirs`) and
+  the watched-directory listing's 10,000-line cut does not affect it. A
+  pattern still unmatched whose search was cut is an uncheckable listing. An
+  attempt without that file, from a wrapper that predates it, is judged from
+  `written.txt`. `$ROTARI_JOB_DIR` is allowed only at a pattern's start,
+  refused elsewhere before the run is accepted. Each pattern's literal
+  directory is also added to the job's watched directories (RUN-25), and
+  declarations on SSH jobs are refused before run creation. Only the
   jobs a run executes are checked, before and after it is accepted: a queued
   job its selection leaves out never stops it. Each successful
   attempt is checked before the run engine processes it: a required miss or an
@@ -546,6 +556,7 @@
   added to each trial job's warning declarations and checked before the trial
   is accepted like run-level `--expect-written`. Covered by
   `TestRequiredWrittenFailureBlocksDependentsAndIsRetryable`,
+  `TestDeclaredOutputsAreSearchedByTheirPatterns`,
   `TestRunChecksOutputDeclarationsOfTheJobsItExecutesOnly`,
   `TestOutputPatternVariablesAreRefusedOrExpandedBeforeAcceptance`,
   `TestDeclaredOutputsInAWorkingDirectoryWithGlobCharacters`, and
@@ -553,7 +564,7 @@
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go),
   `TestShowJobStatusFollowsTheResolvedOutcome` in
   [`conformance/03-interfaces/show_summary_failure_test.go`](../conformance/03-interfaces/show_summary_failure_test.go),
-  and through MCP by `TestMCPRunWatchDirsCoverRootLevelOutputs`.
+  and through MCP by `TestMCPRunWatchDirsReachTheRun`.
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are

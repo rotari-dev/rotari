@@ -136,9 +136,9 @@ jobs:
 
 An `expect_written` miss warns without changing success. A
 `require_written` miss fails the job and is eligible for normal retries.
-Patterns expand from job environment, array-task, and matrix values. Their
-literal directory prefixes are watched automatically; a root-level pattern
-requires a covering `run --watch-dir`, and SSH jobs cannot use declarations.
+Patterns expand from job environment, array-task, and matrix values. They
+need no `run --watch-dir`, also with no directory, as `summary.json`; SSH
+jobs cannot use declarations.
 See [Declaring outputs on a job](RUNNING.md#declaring-outputs-on-a-job).
 
 ## Tags

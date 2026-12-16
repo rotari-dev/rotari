@@ -64,6 +64,44 @@ func CheckExpected(attemptDir, workingDir string, patterns []string) ([]string, 
 	case limitReached:
 		err = fmt.Errorf("the job wrote more than %d files; only the first %d were checked", state.WrittenLimit, state.WrittenLimit)
 	}
+	missing, matchErr := missingFrom(listed, workingDir, patterns)
+	return missing, errors.Join(err, matchErr)
+}
+
+// CheckSearched matches patterns, a job's expanded output declarations in
+// Declared.Patterns() order, against the files the job's wrapper found for
+// their searches (OutputSearches). A pattern with no match one of whose
+// searches was cut short is an error. An attempt whose wrapper made no
+// searches, from a rotari that predates them, is checked against its
+// watched-directory listing, as CheckExpected does.
+func CheckSearched(attemptDir, workingDir string, patterns []string) ([]string, error) {
+	if len(patterns) == 0 {
+		return nil, nil
+	}
+	if attemptDir == "" {
+		return slices.Clone(patterns), errors.New("the job has no attempt whose written files could be read")
+	}
+	found, cut, ok, err := readSearchListing(filepath.Join(attemptDir, state.DeclaredWrittenFileName))
+	switch {
+	case err != nil:
+		return slices.Clone(patterns), fmt.Errorf("cannot read the files found for the job's output patterns: %w", err)
+	case !ok:
+		return CheckExpected(attemptDir, workingDir, patterns)
+	}
+	missing, err := missingFrom(found, workingDir, patterns)
+	for index, pattern := range patterns {
+		if cut[index] && slices.Contains(missing, pattern) {
+			err = errors.Join(err, fmt.Errorf("more than %d files match %s; only the first %d were checked", state.WrittenLimit, pattern, state.WrittenLimit))
+		}
+	}
+	return missing, err
+}
+
+// missingFrom returns the patterns no path in listed matches, relative to
+// workingDir or absolute, also through the symlinks that lead to the
+// working directory or to a listed file's directory.
+func missingFrom(listed []string, workingDir string, patterns []string) ([]string, error) {
+	var err error
 	var bases []string
 	if workingDir != "" {
 		bases = append(bases, filepath.Clean(workingDir))

@@ -25,24 +25,56 @@ var timeoutGraceSeconds = 30
 // directories are under the job's working directory.
 const WatchedDirsVariable = "ROTARI_WATCHED_DIRS"
 
+// OutputSearchesVariable is the wrapper-only run variable that gives a job's
+// wrapper the searches, from written.OutputSearches, for the files its
+// output declarations can match. The wrapper keeps it and removes it from
+// the command's environment.
+const OutputSearchesVariable = "ROTARI_OUTPUT_SEARCHES"
+
 // recordWrittenShell defines record_written, which lists the files in the
-// watched directories newer than the marker made before the command starts.
-// Every way the wrapper ends calls it before the final status, so the list
-// is complete when the coordinator sees the attempt end. Without watched
-// directories it makes no marker and does nothing.
+// watched directories newer than the marker made before the command starts,
+// and the files each output search finds newer than it. Every way the
+// wrapper ends calls it before the final status, so the lists are complete
+// when the coordinator sees the attempt end. Without watched directories or
+// searches it makes no marker and does nothing.
 func recordWrittenShell() string {
+	limit := fmt.Sprint(state.WrittenLimit + 1)
 	return `written_dir=${status_path%/*}
 written_marker="$written_dir/written.marker"
+written_searches=${` + OutputSearchesVariable + `:-}
+unset ` + OutputSearchesVariable + `
 record_written() {
-    [ -n "${` + WatchedDirsVariable + `:-}" ] && [ -f "$written_marker" ] || return 0
-    written_tmp="$written_dir/` + state.WrittenFileName + `.tmp.$$"
-    printf '%s\n' "$` + WatchedDirsVariable + `" | while IFS= read -r written_root; do
-        [ -n "$written_root" ] || continue
-        case "$written_root" in /*) ;; *) written_root="$PWD/$written_root" ;; esac
-        [ -d "$written_root" ] || continue
-        find "$written_root" -type f -newer "$written_marker" -print 2>/dev/null
-    done | head -n ` + fmt.Sprint(state.WrittenLimit+1) + ` > "$written_tmp" 2>/dev/null
-    mv -f "$written_tmp" "$written_dir/` + state.WrittenFileName + `" 2>/dev/null
+    [ -n "${` + WatchedDirsVariable + `:-}$written_searches" ] && [ -f "$written_marker" ] || return 0
+    if [ -n "${` + WatchedDirsVariable + `:-}" ]; then
+        written_tmp="$written_dir/` + state.WrittenFileName + `.tmp.$$"
+        printf '%s\n' "$` + WatchedDirsVariable + `" | while IFS= read -r written_root; do
+            [ -n "$written_root" ] || continue
+            case "$written_root" in /*) ;; *) written_root="$PWD/$written_root" ;; esac
+            [ -d "$written_root" ] || continue
+            find "$written_root" -type f -newer "$written_marker" -print 2>/dev/null
+        done | head -n ` + limit + ` > "$written_tmp" 2>/dev/null
+        mv -f "$written_tmp" "$written_dir/` + state.WrittenFileName + `" 2>/dev/null
+    fi
+    if [ -n "$written_searches" ]; then
+        written_tmp="$written_dir/` + state.DeclaredWrittenFileName + `.tmp.$$"
+        printf '%s\n' "$written_searches" | while IFS= read -r search_index && IFS= read -r search_base &&
+            IFS= read -r search_start && IFS= read -r search_min && IFS= read -r search_max &&
+            IFS= read -r search_path && IFS= read -r search_name; do
+            case "$search_base" in
+                root) search_start="/$search_start" ;;
+                job) search_start="$written_dir/$search_start" ;;
+                *) search_start="$PWD/$search_start" ;;
+            esac
+            printf '>%s\n' "$search_index"
+            [ -d "$search_start" ] || continue
+            (cd "$search_start" 2>/dev/null && find . -mindepth "$search_min" -maxdepth "$search_max" -type f \
+                -newer "$written_marker" -path "$search_path" -name "$search_name" -print 2>/dev/null) |
+                head -n ` + limit + ` | while IFS= read -r search_found; do
+                    printf '%s/%s\n' "$search_start" "${search_found#./}"
+                done
+        done > "$written_tmp" 2>/dev/null
+        mv -f "$written_tmp" "$written_dir/` + state.DeclaredWrittenFileName + `" 2>/dev/null
+    fi
     rm -f "$written_marker"
 }
 `
@@ -307,7 +339,7 @@ func statusWrapperScript(commandLine, jobDir string, environment []string, worki
 		cleanEnvironment := []string{"PATH=/usr/local/bin:/usr/bin:/bin"}
 		for _, entry := range environment {
 			name, _, _ := strings.Cut(entry, "=")
-			if name == GPUsVariable || name == AssumedGPUsVariable || name == CPUsVariable || name == AssumedCPUsVariable {
+			if name == GPUsVariable || name == AssumedGPUsVariable || name == CPUsVariable || name == AssumedCPUsVariable || name == OutputSearchesVariable {
 				continue
 			}
 			cleanEnvironment = append(cleanEnvironment, entry)
@@ -505,7 +537,7 @@ watchdog_pid=
 if [ -f "$cancelled_marker" ]; then
     on_signal 143
 fi
-if [ -n "${` + WatchedDirsVariable + `:-}" ]; then
+if [ -n "${` + WatchedDirsVariable + `:-}$written_searches" ]; then
     # A file stamped in the same clock tick as the marker is not newer than
     # it, so the command starts only once a file made now is strictly newer:
     # one tick of the filesystem's timestamps, or a second where they keep
