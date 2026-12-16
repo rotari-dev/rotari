@@ -49,8 +49,8 @@ is its first test; push the tag only after `collect` is committed.
 
 ## Step 3: the link in Settings and rotari version
 
-**Commits:** 2026-12-16 18:05:16 `a868cf16` (ruff format of the step 1 script, which CI's Python job checks),
-2026-12-16 18:05:16 `a56dbf14`.
+**Commits:** 2026-12-16 18:05:16 `6371a1f6` (ruff format of the step 1 script, which CI's Python job checks),
+2026-12-16 18:05:16 `0d015c80`.
 
 **Change:** `updatecheck.ReleaseNotesURL` in [updatecheck.go](../../internal/updatecheck/updatecheck.go) returns
 `https://github.com/rotari-dev/rotari/releases/tag/<version>` for `vX.Y.Z` only (the tags `release_notes.py`
@@ -69,8 +69,8 @@ covered by unit tests and named in WEB-37's note.
 
 **Validation:** `scripts/check.sh` (vet, typecheck, fragments, `go test`, `go test -race`) passed, confined to 8
 CPUs; `go test ./conformance -run Contract` passed; `generate_cli_reference.py --check` passed; `ruff format
---check` passes for the new scripts (it also flags `merge_coverprofiles.py` and its test with this machine's ruff,
-not touched here). New tests: `TestReleaseNotesURLIsTheReleasePageOfAReleaseTag`,
+--check` over `python` and `scripts` passed after rebasing onto `78a0e9fe`, which formatted the coverage merge
+script. New tests: `TestReleaseNotesURLIsTheReleasePageOfAReleaseTag`,
 `TestPrintVersionLinksAReleaseBuildsNotes`, and additions to `TestSettingsSayWhichRotariServes` (unit: link and
 escaping, none without a URL; conformance: one `rotari version` line and no link for a dev build). Not looked at in
 a browser.
