@@ -320,7 +320,7 @@ printf '54321;fake-host\n'
 
 func TestSlurmStatusCommandsWithFakeSlurm(t *testing.T) {
 	binDir := t.TempDir()
-	writeExecutable(t, binDir, "squeue", "#!/bin/sh\nprintf 'PENDING\\n'\n")
+	writeExecutable(t, binDir, "squeue", "#!/bin/sh\nprintf 'PENDING|QOSMaxJobsPerUserLimit\\n'\n")
 	writeExecutable(t, binDir, "sacct", "#!/bin/sh\nprintf 'FAILED|1:0\\n'\n")
 	oldPath := os.Getenv("PATH")
 	if err := os.Setenv("PATH", binDir+string(os.PathListSeparator)+oldPath); err != nil {
@@ -332,9 +332,9 @@ func TestSlurmStatusCommandsWithFakeSlurm(t *testing.T) {
 	if err != nil || !active {
 		t.Fatalf("slurmJobActive = %v, %v; want true, nil", active, err)
 	}
-	state, err := slurmJobState("12345")
-	if err != nil || state != "pending" {
-		t.Fatalf("slurmJobState = %q, %v; want pending, nil", state, err)
+	state, reason, err := slurmJobState("12345")
+	if err != nil || state != "pending" || reason != "QOSMaxJobsPerUserLimit" {
+		t.Fatalf("slurmJobState = %q, %q, %v; want pending, QOSMaxJobsPerUserLimit, nil", state, reason, err)
 	}
 	record := slurmAccounting("12345")
 	if record.Err != nil || !record.Resolved || record.Status.ExitCode != 1 || record.Status.Phase != "failed" {
@@ -695,7 +695,7 @@ func TestSlurmJobStateReadsInvalidJobIDAsLeftQueue(t *testing.T) {
 			binDir := t.TempDir()
 			writeExecutable(t, binDir, "squeue", fmt.Sprintf("#!/bin/sh\necho %s >&2\nexit 1\n", ShellQuote(test.stderr)))
 			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-			state, err := slurmJobState("12345")
+			state, _, err := slurmJobState("12345")
 			if state != "" || (err != nil) != test.wantErr {
 				t.Fatalf("slurmJobState = %q, %v; want no state and error=%v", state, err, test.wantErr)
 			}

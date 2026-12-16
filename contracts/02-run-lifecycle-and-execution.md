@@ -1721,8 +1721,10 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   result semantics where supported; scheduler metadata belongs in the job's run
   directory.
 - Polling executors persist normalized scheduler state in
-  `scheduler_status.json`. Read projections use it without querying schedulers
-  directly.
+  `scheduler_status.json`, with the scheduler's `reason` for not starting the
+  job (Slurm `%r`, PBS `comment`) from the last answered queue query, made one
+  line and cut at 200 characters. Read projections use it without querying
+  schedulers directly.
 - Polling executors also append to the attempt's `scheduler_events.jsonl`
   each failed submit command (COORD-8), each change in a queue or accounting
   query's outcome (state, `missing`, or the error with the command's output)

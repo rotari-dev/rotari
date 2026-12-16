@@ -73,8 +73,16 @@ projects and removed basedirs out of the normal registry. Use
   runs in the resolved basedir. It is read-only and does not query a scheduler
   or clean stale locks. `rotari status -r RUN_ID --json` narrows that list.
   Check `concurrency.executors` for the saved limits and their sources,
-  `concurrency.arrays` for task limits, and `attempts[].wait_reason` before
-  raising a limit: a job waiting in Slurm has already been submitted.
+  `concurrency.arrays` for task limits, and `waits` before raising a limit
+  or submitting more: a job waiting in Slurm has already been submitted.
+  `waits.executors.NAME` gives `occupied` slots against `limit`, and
+  `waits.by_kind` counts waits: `rotari_limit` means rotari's own limit is
+  full, so a higher limit lets more start; `scheduler_capacity` (busy
+  partition) and `scheduler_account_limit` (the cluster's per-user or QOS
+  limit) mean more jobs would only queue longer; `scheduler_blocked` needs a
+  change, such as a smaller request or a released hold. Each attempt's
+  `wait` has its `kind`, the scheduler's own `scheduler_reason`, and
+  `observed_at`, the last poll that recorded it.
 - Start runs with `rotari run --async --json`, retain the returned `run_id`,
   then block on `rotari wait RUN_ID --json`. Name the run or project (the
   name `init` printed or `rotari show` reports): like a shell's `wait`,

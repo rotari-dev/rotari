@@ -62,13 +62,17 @@ type Attempt struct {
 	neverRan *model.JobResult
 	// Wrapper is the attempt's `status.json`, valid when HasWrapper is set,
 	// whether or not its phase is terminal.
-	Wrapper          executor.WrapperStatus
-	HasWrapper       bool
-	SchedulerState   string
-	Slurm            *model.SlurmEvidence
-	finalResult      *model.JobResult
-	outputCheck      *model.OutputCheck
-	outputCheckError string
+	Wrapper        executor.WrapperStatus
+	HasWrapper     bool
+	SchedulerState string
+	// SchedulerReason is the scheduler's recorded reason for not starting
+	// the job, such as Slurm's Resources, observed at SchedulerObservedAt.
+	SchedulerReason     string
+	SchedulerObservedAt string
+	Slurm               *model.SlurmEvidence
+	finalResult         *model.JobResult
+	outputCheck         *model.OutputCheck
+	outputCheckError    string
 	// finalRecorded reports that the run recorded the job's final result in
 	// this directory, which it does once no retry follows; finalRecordErr is
 	// why that could not be checked. See Job.Final.
@@ -136,7 +140,7 @@ func (attempt Attempt) OutcomeUnknown() bool {
 // terminal wrapper `status.json`, then a terminal `scheduler_status.json`.
 func ReadAttempt(store state.Store, jobDir string) Attempt {
 	snapshot := executor.ReadSchedulerSnapshot(store, jobDir)
-	attempt := Attempt{SchedulerState: snapshot.State, Slurm: snapshot.Slurm}
+	attempt := Attempt{SchedulerState: snapshot.State, SchedulerReason: snapshot.Reason, SchedulerObservedAt: snapshot.UpdatedAt, Slurm: snapshot.Slurm}
 	if state.ValidateStatePath(jobDir) == nil && filepath.Base(filepath.Dir(jobDir)) == "attempts" {
 		if info, err := os.Stat(jobDir); err == nil && info.IsDir() {
 			attempt.HasAttempt = true

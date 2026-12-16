@@ -180,7 +180,7 @@ func TestLoadRunMarksFinalResultsOfAnActiveRun(t *testing.T) {
 	waits := NewWaitSnapshot(nil, true)
 	waits.Observe(jobs["after"].Spec, jobstatus.ReadJob(store, filepath.Join(runDir, "after"), model.JobResult{}, false))
 	reasons, err := waits.Reasons(store, runDir, files)
-	if err != nil || reasons["after"] != "dependency: retrying" || reasons["retrying"] != "" {
+	if err != nil || reasons["after"] != (Wait{Reason: "dependency: retrying", Kind: model.WaitDependency}) || reasons["retrying"].Reason != "" {
 		t.Errorf("waiting for a final result: %v, %v", reasons, err)
 	}
 }

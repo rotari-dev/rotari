@@ -97,17 +97,7 @@ func cmdStatus(args []string) int {
 	}
 	table := textTable{columns: []tableColumn{{header: "PROJECT"}, {header: "RUN ID"}, {header: "STATE"}, {header: "CONCURRENCY"}, {header: "WAITING"}}}
 	for _, row := range runs {
-		counts := make(map[string]int)
-		for _, attempt := range row.Attempts {
-			if attempt.WaitReason != "" {
-				counts[attempt.WaitReason]++
-			}
-		}
-		var reasons []string
-		for _, reason := range slices.Sorted(maps.Keys(counts)) {
-			reasons = append(reasons, fmt.Sprintf("%d %s", counts[reason], reason))
-		}
-		table.rows = append(table.rows, []string{row.Project, row.RunID, row.State, concurrencyText(row.Concurrency), strings.Join(reasons, "; ")})
+		table.rows = append(table.rows, []string{row.Project, row.RunID, row.State, concurrencyText(row.Concurrency), waitingText(row.Attempts)})
 	}
 
 	table.write(os.Stdout)
@@ -117,6 +107,46 @@ func cmdStatus(args []string) int {
 		}
 	}
 	return 0
+}
+
+// waitingText counts a run's waits by reason. Jobs in one scheduler queue
+// are one group, with the scheduler's reasons inside it:
+// "29 Slurm queue (recorded): 20 Resources, 9 QOSMaxJobsPerUserLimit".
+func waitingText(attempts []machineAttempt) string {
+	counts := make(map[string]int)
+	inside := make(map[string]map[string]int)
+	for _, attempt := range attempts {
+		reason := attempt.WaitReason
+		if reason == "" {
+			continue
+		}
+		if attempt.Wait != nil && attempt.Wait.SchedulerReason != "" {
+			reason = strings.TrimSuffix(reason, ": "+attempt.Wait.SchedulerReason+" (recorded)") + " (recorded)"
+			if inside[reason] == nil {
+				inside[reason] = make(map[string]int)
+			}
+			inside[reason][attempt.Wait.SchedulerReason]++
+		}
+		counts[reason]++
+	}
+	var reasons []string
+	for _, reason := range slices.Sorted(maps.Keys(counts)) {
+		text := fmt.Sprintf("%d %s", counts[reason], reason)
+		if given := inside[reason]; given != nil {
+			var parts []string
+			total := 0
+			for _, scheduler := range slices.Sorted(maps.Keys(given)) {
+				parts = append(parts, fmt.Sprintf("%d %s", given[scheduler], scheduler))
+				total += given[scheduler]
+			}
+			if missing := counts[reason] - total; missing > 0 {
+				parts = append(parts, fmt.Sprintf("%d no reason recorded", missing))
+			}
+			text += ": " + strings.Join(parts, ", ")
+		}
+		reasons = append(reasons, text)
+	}
+	return strings.Join(reasons, "; ")
 }
 
 func concurrencyText(limits *model.RunConcurrency) string {

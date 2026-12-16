@@ -293,7 +293,7 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 		return nil, err
 	}
 	for i := range entries {
-		entries[i].WaitReason = reasons[entries[i].JobID]
+		entries[i].setWait(reasons)
 	}
 	return entries, nil
 }

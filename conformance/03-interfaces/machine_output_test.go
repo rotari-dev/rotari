@@ -81,7 +81,7 @@ func TestRunConcurrencyAndWaitReasons(t *testing.T) {
 	e := support.NewEnv(t)
 	bin := t.TempDir()
 	for name, script := range map[string]string{
-		"sbatch": "echo 12345", "squeue": `if [ ! -f "$GATE" ]; then echo PENDING; fi`,
+		"sbatch": "echo 12345", "squeue": `if [ ! -f "$GATE" ]; then echo 'PENDING|QOSMaxJobsPerUserLimit'; fi`,
 		"sacct": "echo 'COMPLETED|0:0'", "scancel": "exit 0",
 	} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
@@ -111,11 +111,17 @@ func TestRunConcurrencyAndWaitReasons(t *testing.T) {
 	}
 	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
 		out := e.Rotari("show", "-r", id).Stdout
-		return strings.Contains(out, "Slurm queue (recorded)") && strings.Contains(out, "running (recorded): 1"), out
+		return strings.Contains(out, "Slurm queue: QOSMaxJobsPerUserLimit (recorded)") && strings.Contains(out, "running (recorded): 1"), out
 	})
+	type wait struct {
+		Kind            string `json:"kind"`
+		SchedulerReason string `json:"scheduler_reason"`
+		ObservedAt      string `json:"observed_at"`
+	}
 	type job struct {
-		ID   string `json:"job_id"`
-		Wait string `json:"wait_reason"`
+		ID     string `json:"job_id"`
+		Wait   string `json:"wait_reason"`
+		Detail *wait  `json:"wait"`
 	}
 	type run struct {
 		Concurrency struct {
@@ -127,10 +133,22 @@ func TestRunConcurrencyAndWaitReasons(t *testing.T) {
 		} `json:"concurrency"`
 		Jobs     []job `json:"jobs"`
 		Attempts []job `json:"attempts"`
+		Waits    *struct {
+			ByKind    map[string]int `json:"by_kind"`
+			Executors map[string]struct {
+				Occupied int `json:"occupied"`
+				Limit    int `json:"limit"`
+			} `json:"executors"`
+		} `json:"waits"`
 	}
 	for _, command := range []string{"status", "show"} {
 		text := e.MustRotari(command, "--run-id", id).Stdout
-		for _, want := range []string{"local=1 (project config --local-concurrency)", "slurm=40 (CLI --slurm-concurrency)", "local concurrency limit (1/1)", "dependency: first", "Slurm queue (recorded)"} {
+		queue := "Slurm queue: QOSMaxJobsPerUserLimit (recorded)"
+		if command == "status" {
+			// status groups one queue's jobs and lists the scheduler's reasons.
+			queue = "1 Slurm queue (recorded): 1 QOSMaxJobsPerUserLimit"
+		}
+		for _, want := range []string{"local=1 (project config --local-concurrency)", "slurm=40 (CLI --slurm-concurrency)", "local concurrency limit (1/1)", "dependency: first", queue} {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s missing %q: %s", command, want, text)
 			}
@@ -153,13 +171,31 @@ func TestRunConcurrencyAndWaitReasons(t *testing.T) {
 		if limits["local"].Source != "project" || limits["local"].Limit != 1 || limits["slurm"].Limit != 40 || limits["slurm"].Source != "cli" || limits["slurm"].Option != "slurm-concurrency" {
 			t.Errorf("%s limits: %+v", command, limits)
 		}
-		waits := map[string]string{}
+		waits, kinds := map[string]string{}, map[string]wait{}
 		for _, j := range append(result.Jobs, result.Attempts...) {
 			waits[j.ID] = j.Wait
+			if j.Detail != nil {
+				kinds[j.ID] = *j.Detail
+			}
 		}
-		if waits[second] != "local concurrency limit (1/1)" || waits[after] != "dependency: first" || waits[batch] != "Slurm queue (recorded)" {
+		if waits[second] != "local concurrency limit (1/1)" || waits[after] != "dependency: first" || waits[batch] != "Slurm queue: QOSMaxJobsPerUserLimit (recorded)" {
 			t.Errorf("%s waits: %+v", command, waits)
 		}
+		if kinds[second].Kind != "rotari_limit" || kinds[after].Kind != "dependency" || kinds[second].SchedulerReason != "" ||
+			kinds[batch].Kind != "scheduler_account_limit" || kinds[batch].SchedulerReason != "QOSMaxJobsPerUserLimit" || kinds[batch].ObservedAt == "" {
+			t.Errorf("%s wait kinds: %+v", command, kinds)
+		}
+		if command == "status" {
+			summary := result.Waits
+			if summary == nil || summary.ByKind["rotari_limit"] != 1 || summary.ByKind["dependency"] != 1 || summary.ByKind["scheduler_account_limit"] != 1 ||
+				summary.Executors["local"].Occupied != 1 || summary.Executors["local"].Limit != 1 ||
+				summary.Executors["slurm"].Occupied != 1 || summary.Executors["slurm"].Limit != 40 {
+				t.Errorf("status waits summary: %s", out)
+			}
+		}
+	}
+	if out := e.MustRotari("show", "-r", id, "-j", batch, "--no-logs").Stdout; !strings.Contains(out, "Wait reason: Slurm queue: QOSMaxJobsPerUserLimit (recorded), observed ") {
+		t.Errorf("selected Slurm job lacks its reason and observation time: %s", out)
 	}
 	for _, args := range [][]string{{"-j", after, "--no-logs"}, {"-j", after, "--json"}} {
 		if out := e.MustRotari(append([]string{"show", "-r", id}, args...)...).Stdout; !strings.Contains(out, "dependency: first") {
@@ -170,7 +206,7 @@ func TestRunConcurrencyAndWaitReasons(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.MustRotari("wait", id, "--timeout", "20s")
-	if out := e.MustRotari("status", "-r", id, "--json").Stdout; strings.Contains(out, "wait_reason") || !strings.Contains(out, `"source":"project"`) {
+	if out := e.MustRotari("status", "-r", id, "--json").Stdout; strings.Contains(out, "wait_reason") || strings.Contains(out, `"waits"`) || !strings.Contains(out, `"source":"project"`) {
 		t.Errorf("finished run lost limits or retained waits: %s", out)
 	}
 

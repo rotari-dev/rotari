@@ -326,8 +326,8 @@ func waitSlurmJob(store state.Store, runDir string, job slurmJobMetadata) model.
 		AccountingWait: slurmAccountingWait, PollInterval: slurmPollInterval,
 		UnavailableError: "Slurm accounting result and wrapper status are unavailable",
 		JobState: func() schedulerQuery {
-			state, err := slurmJobState(job.SlurmJobID)
-			return schedulerQuery{State: state, Err: err, Terminal: slurmTerminalStates[strings.ToUpper(state)]}
+			state, reason, err := slurmJobState(job.SlurmJobID)
+			return schedulerQuery{State: state, Reason: reason, Err: err, Terminal: slurmTerminalStates[strings.ToUpper(state)]}
 		},
 		Accounting: func() schedulerAccounting {
 			return slurmAccounting(job.SlurmJobID)
@@ -341,30 +341,44 @@ func ValidSlurmJobID(jobID string) bool {
 }
 
 func slurmJobActive(jobID string) (bool, error) {
-	schedulerState, err := slurmJobState(jobID)
+	schedulerState, _, err := slurmJobState(jobID)
 	return schedulerState != "", err
 }
 
+// slurmQueueCommand asks for the job's state and, for a pending job, Slurm's
+// reason for not starting it (%r), such as Resources or
+// QOSMaxJobsPerUserLimit.
 func slurmQueueCommand(jobID string) []string {
-	return []string{"squeue", "--noheader", "--jobs", jobID, "--format=%T"}
+	return []string{"squeue", "--noheader", "--jobs", jobID, "--format=%T|%r"}
 }
 
 func slurmAccountingCommand(jobID string) []string {
 	return []string{"sacct", "--noheader", "--parsable2", "--allocations", "--jobs", jobID, "--format=State,ExitCode,NodeList,ElapsedRaw"}
 }
 
-func slurmJobState(jobID string) (string, error) {
+// slurmJobState returns the job's state and pending reason from squeue, or
+// no state once slurmctld no longer holds the job.
+func slurmJobState(jobID string) (string, string, error) {
 	command := slurmQueueCommand(jobID)
 	output, err := runSlurmCommand(command[0], command[1:]...)
 	if err != nil {
 		if schedulerAnsweredUnknownJob(err, output, "invalid job id specified") {
 			// slurmctld no longer holds the job, which MinJobAge allows once
 			// it has ended.
-			return "", nil
+			return "", "", nil
 		}
-		return "", SchedulerCommandHint("squeue", output, err)
+		return "", "", SchedulerCommandHint("squeue", output, err)
 	}
-	return strings.ToLower(strings.TrimSpace(string(output))), nil
+	state, reason := parseSlurmQueueLine(string(output))
+	return state, reason, nil
+}
+
+// parseSlurmQueueLine reads "STATE|REASON" from squeue. A running job's
+// reason is "None", which is no reason.
+func parseSlurmQueueLine(output string) (string, string) {
+	line, _, _ := strings.Cut(strings.TrimSpace(output), "\n")
+	state, reason, _ := strings.Cut(line, "|")
+	return strings.ToLower(strings.TrimSpace(state)), schedulerReasonText(reason)
 }
 
 // slurmTerminalStates are the sacct states of a job that has ended; any other

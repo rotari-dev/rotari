@@ -199,13 +199,45 @@ bypass that limit. Check the separate `array ID=4` limit, if present.
 
 - `dependency: train` means the prerequisite has not finished.
 - `local concurrency limit (4/4)` means all four local slots appear occupied.
-- `Slurm queue (recorded)` means the submitted job was last seen waiting
-  in Slurm. This does not establish a particular resource shortage or quota.
+- `Slurm queue: Resources (recorded)` means the submitted job was last seen
+  waiting in Slurm, which gave `Resources` (Slurm's `%r`) as the reason.
+  `status` groups one queue's jobs, such as
+  `29 Slurm queue (recorded): 20 Resources, 9 QOSMaxJobsPerUserLimit`.
+  PBS gives the scheduler's `comment`. SGE and LSF, and attempts recorded
+  before rotari read reasons, show `Slurm queue (recorded)` or
+  `NAME queue (recorded)` without one.
 - `awaiting dispatch` means the saved state does not establish a specific reason.
 
+`show -j` adds when the reason was observed: the supervisor records it at
+each scheduler poll, so it can be one poll old.
+
+Each wait also has a kind, which tells whose limit holds the job:
+
+| Kind | Meaning | Examples |
+| --- | --- | --- |
+| `rotari_limit` | rotari's executor or array limit is full | `slurm concurrency limit (50/50)`, Slurm `JobArrayTaskLimit` |
+| `dependency` | a prerequisite has no final result yet | `dependency: train` |
+| `awaiting_dispatch` | no recorded reason | |
+| `scheduler_capacity` | the partition is busy | Slurm `Resources`, `Priority`; PBS `Insufficient amount of resource` |
+| `scheduler_account_limit` | a per-user, QOS or association limit on the cluster | `QOSMaxJobsPerUserLimit`, `AssocGrpGRES`; PBS `... running job limit` |
+| `scheduler_blocked` | cannot start until something changes | `JobHeldUser`, `ReqNodeNotAvail`, `PartitionTimeLimit`, `QOSMaxWallDurationPerJobLimit` |
+| `scheduler_other` | a reason rotari does not classify; its text is kept | `BeginTime` |
+| `scheduler_queue` | queued in the scheduler with no recorded reason | SGE, LSF |
+
+For example, with `--slurm-concurrency 50` and 21 jobs running, a queued
+job counts toward the limit too. If `status` shows
+`29 Slurm queue (recorded): 20 Resources, 9 QOSMaxJobsPerUserLimit`, all 50
+slots are occupied by jobs Slurm already has: 20 wait for a busy partition
+and 9 for the account's limit on the cluster, and a higher limit would only
+queue more. Jobs shown as `slurm concurrency limit (50/50)` are the ones
+rotari holds back for that reason. Fewer than 50 occupied slots with jobs
+still pending in rotari points to `dependency:` or `awaiting dispatch`.
+
 JSON exposes `concurrency.executors` (`limit`, `option`, `source`) and
-`concurrency.arrays` per run, plus `wait_reason` on `show` jobs and `status`
-attempts. Sources are `cli`, `environment`, `explicit`, `project`, `basedir`,
+`concurrency.arrays` per run, plus `wait_reason` and `wait` (`kind`,
+`scheduler_reason`, `observed_at`) on `show` jobs and `status` attempts.
+`status` runs add `waits`: `by_kind` counts and, per executor, `occupied`
+slots against `limit`. Sources are `cli`, `environment`, `explicit`, `project`, `basedir`,
 `workspace` (`.rotari.toml`), `global` (user config), or `default`. Settings
 are saved at launch; older runs without them say `not recorded`. Wait reasons
 are inferred from recorded states only while the run is active.

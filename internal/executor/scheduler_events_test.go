@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -169,10 +171,97 @@ func TestSlurmQueryErrorsKeepCommandOutput(t *testing.T) {
 	writeExecutable(t, binDir, "sacct", "#!/bin/sh\necho 'sacct: error: slurmdbd: Connection refused' >&2\nexit 1\n")
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	if _, err := slurmJobState("12345"); err == nil || !strings.Contains(err.Error(), "Socket timed out") {
+	if _, _, err := slurmJobState("12345"); err == nil || !strings.Contains(err.Error(), "Socket timed out") {
 		t.Fatalf("slurmJobState error = %v, want squeue's message", err)
 	}
 	if err := slurmAccounting("12345").Err; err == nil || !strings.Contains(err.Error(), "Connection refused") {
 		t.Fatalf("slurmAccounting error = %v, want sacct's message", err)
+	}
+}
+
+func TestParseSlurmQueueLineReadsReason(t *testing.T) {
+	long := strings.Repeat("x", schedulerReasonLimit+10)
+	for _, test := range []struct {
+		name, output, state, reason string
+	}{
+		{name: "pending", output: "PENDING|Resources\n", state: "pending", reason: "Resources"},
+		{name: "running has None", output: "RUNNING|None\n", state: "running", reason: ""},
+		{name: "fake without reason", output: "PENDING\n", state: "pending", reason: ""},
+		{name: "control characters", output: "PENDING|Bad\x1b[31m\tReason\n", state: "pending", reason: "Bad [31m Reason"},
+		{name: "long reason is cut", output: "PENDING|" + long, state: "pending", reason: strings.Repeat("x", schedulerReasonLimit) + "…"},
+		{name: "first line only", output: "PENDING|Priority\nRUNNING|None\n", state: "pending", reason: "Priority"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			state, reason := parseSlurmQueueLine(test.output)
+			if state != test.state || reason != test.reason {
+				t.Fatalf("parseSlurmQueueLine(%q) = %q, %q; want %q, %q", test.output, state, reason, test.state, test.reason)
+			}
+		})
+	}
+}
+
+// The recorded reason follows each answered queue query; a failed query keeps
+// the last one, as it keeps the last state.
+func TestSchedulerTrackerRecordsReason(t *testing.T) {
+	for _, slurm := range []bool{false, true} {
+		t.Run(fmt.Sprintf("slurm=%v", slurm), func(t *testing.T) {
+			jobDir := t.TempDir()
+			tracker := &schedulerTracker{schedulerEventLog: newSchedulerEventLog(testStore(), jobDir, time.Now), dir: jobDir}
+			if slurm {
+				tracker.snapshot.Slurm = &model.SlurmEvidence{JobID: "12345"}
+			}
+			steps := []struct {
+				state, reason string
+				err           error
+				want          string
+			}{
+				{state: "pending", reason: "Priority", want: "Priority"},
+				{state: "pending", reason: "QOSMaxJobsPerUserLimit", want: "QOSMaxJobsPerUserLimit"},
+				{err: errors.New("Socket timed out"), want: "QOSMaxJobsPerUserLimit"},
+				{state: "running", want: ""},
+			}
+			for i, step := range steps {
+				tracker.queried("queue", step.state, step.reason, step.err, step.state != "")
+				status := ReadSchedulerSnapshot(testStore(), jobDir)
+				if status.Reason != step.want {
+					t.Fatalf("step %d: recorded reason = %q, want %q", i, status.Reason, step.want)
+				}
+			}
+		})
+	}
+}
+
+func TestSchedulerWaitKind(t *testing.T) {
+	for _, test := range []struct {
+		executor, reason string
+		want             model.WaitKind
+	}{
+		{"slurm", "", model.WaitSchedulerQueue},
+		{"sge", "", model.WaitSchedulerQueue},
+		{"slurm", "Resources", model.WaitSchedulerCapacity},
+		{"slurm", "Priority", model.WaitSchedulerCapacity},
+		{"slurm", "JobArrayTaskLimit", model.WaitRotariLimit},
+		{"slurm", "QOSMaxJobsPerUserLimit", model.WaitSchedulerAccountLimit},
+		{"slurm", "QOSMaxGRESPerUser", model.WaitSchedulerAccountLimit},
+		{"slurm", "AssocGrpGRES", model.WaitSchedulerAccountLimit},
+		{"slurm", "AssociationJobLimit", model.WaitSchedulerAccountLimit},
+		{"slurm", "QOSMaxWallDurationPerJobLimit", model.WaitSchedulerBlocked},
+		{"slurm", "QOSMinGRES", model.WaitSchedulerBlocked},
+		{"slurm", "ReqNodeNotAvail, UnavailableNodes:gpu01", model.WaitSchedulerBlocked},
+		{"slurm", "Nodes_required_for_job_are_DOWN,_DRAINED_or_reserved_for_jobs_in_higher_priority_partitions", model.WaitSchedulerBlocked},
+		{"slurm", "JobHeldUser", model.WaitSchedulerBlocked},
+		{"slurm", "PartitionTimeLimit", model.WaitSchedulerBlocked},
+		{"slurm", "BeginTime", model.WaitSchedulerOther},
+		{"slurm", "QOSSomethingNew", model.WaitSchedulerOther},
+		{"slurm", "SomethingNew", model.WaitSchedulerOther},
+		{"pbs", "Not Running: Insufficient amount of resource: ngpus", model.WaitSchedulerCapacity},
+		{"pbs", "Not Running: User has reached queue workq running job limit.", model.WaitSchedulerAccountLimit},
+		{"pbs", "job held, too many failed attempts to run", model.WaitSchedulerBlocked},
+		{"pbs", "Not Running: something else", model.WaitSchedulerOther},
+		{"lsf", "Resources", model.WaitSchedulerOther},
+	} {
+		if got := SchedulerWaitKind(test.executor, test.reason); got != test.want {
+			t.Errorf("SchedulerWaitKind(%q, %q) = %q, want %q", test.executor, test.reason, got, test.want)
+		}
 	}
 }

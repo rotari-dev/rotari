@@ -3,15 +3,42 @@ package executor
 import (
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
 type SchedulerStatus struct {
-	State     string               `json:"state"`
+	State string `json:"state"`
+	// Reason is the scheduler's latest reason for not starting the job, from
+	// the queue query that reported State: Slurm's %r or PBS's comment.
+	Reason    string               `json:"reason,omitempty"`
 	UpdatedAt string               `json:"updated_at"`
 	Slurm     *model.SlurmEvidence `json:"slurm,omitempty"`
+}
+
+// schedulerReasonLimit bounds a recorded reason in runes. Slurm's reasons are
+// single words; PBS comments are sentences.
+const schedulerReasonLimit = 200
+
+// schedulerReasonText makes a scheduler's reason, which is outside text, one
+// line: control characters become spaces, runs of space collapse, and long
+// text is cut. Slurm's "None" for a job with no reason is "".
+func schedulerReasonText(text string) string {
+	text = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, text)), " ")
+	if text == "None" || text == "(null)" {
+		return ""
+	}
+	if runes := []rune(text); len(runes) > schedulerReasonLimit {
+		text = string(runes[:schedulerReasonLimit]) + "…"
+	}
+	return text
 }
 
 func WriteSchedulerStatus(store state.Store, jobDir, value string, now time.Time) {
@@ -47,6 +74,7 @@ func readSchedulerSnapshot(store state.Store, jobDir string) SchedulerStatus {
 		return SchedulerStatus{}
 	}
 	status.State = strings.ToLower(strings.TrimSpace(status.State))
+	status.Reason = schedulerReasonText(status.Reason)
 	return status
 }
 
@@ -76,12 +104,17 @@ type schedulerTracker struct {
 	snapshot SchedulerStatus
 }
 
-func (t *schedulerTracker) queried(query, value string, err error, active bool) {
+// queried records one query's answer. Only an answered queue query replaces
+// the reason, so a failed query keeps the last one with the last state.
+func (t *schedulerTracker) queried(query, value, reason string, err error, active bool) {
 	t.observe(query, value, err)
+	if query == "queue" && err == nil {
+		t.snapshot.Reason = reason
+	}
 	evidence := t.snapshot.Slurm
 	if evidence == nil {
 		if active {
-			writeSchedulerSnapshot(t.store, t.dir, SchedulerStatus{State: value}, t.now())
+			writeSchedulerSnapshot(t.store, t.dir, SchedulerStatus{State: value, Reason: t.snapshot.Reason}, t.now())
 		}
 		return
 	}

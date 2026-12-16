@@ -168,7 +168,7 @@ func TestPBSStatusCommandsWithFakePBS(t *testing.T) {
 if [ "$1" = "-xf" ]; then
     printf '    exit_status = 1\n'
 elif [ "$1" = "-f" ]; then
-	printf '    job_state = Q\n'
+	printf '    job_state = Q\n    comment = Not Running: Insufficient amount of reso\n\turce: ngpus\n    etime = Wed Dec 16 10:00:00 2026\n'
 else
     exit 1
 fi
@@ -183,9 +183,9 @@ fi
 	if err != nil || !active {
 		t.Fatalf("pbsJobActive = %v, %v; want true, nil", active, err)
 	}
-	state, err := pbsJobState("123.headnode")
-	if err != nil || state != "pending" {
-		t.Fatalf("pbsJobState = %q, %v; want pending, nil", state, err)
+	state, reason, err := pbsJobState("123.headnode")
+	if err != nil || state != "pending" || reason != "Not Running: Insufficient amount of resource: ngpus" {
+		t.Fatalf("pbsJobState = %q, %q, %v; want pending, the comment joined across its wrapped line, nil", state, reason, err)
 	}
 	exitCode, _, ok, err := pbsAccounting("123.headnode")
 	if err != nil || !ok || exitCode != 1 {
@@ -212,7 +212,7 @@ func TestPBSJobStateReadsUnknownJobAsLeftQueue(t *testing.T) {
 			binDir := t.TempDir()
 			writeExecutable(t, binDir, "qstat", fmt.Sprintf("#!/bin/sh\necho %s >&2\nexit 153\n", ShellQuote(test.stderr)))
 			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-			state, err := pbsJobState("123.headnode")
+			state, _, err := pbsJobState("123.headnode")
 			if state != "" || (err != nil) != test.wantErr {
 				t.Fatalf("pbsJobState = %q, %v; want no state and error=%v", state, err, test.wantErr)
 			}

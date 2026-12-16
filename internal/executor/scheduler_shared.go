@@ -574,7 +574,10 @@ type schedulerPollingPolicy struct {
 const schedulerPollingBackoffMax = 30 * time.Second
 
 type schedulerQuery struct {
-	State    string
+	State string
+	// Reason is the scheduler's reason for not starting a pending job, such
+	// as Slurm's Resources, or "" when it gave none.
+	Reason   string
 	Err      error
 	Terminal bool
 }
@@ -637,7 +640,7 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 		}
 		schedulerQueryGate.wait("query", 0)
 		query := policy.JobState()
-		tracker.queried("queue", query.State, query.Err, query.State != "")
+		tracker.queried("queue", query.State, query.Reason, query.Err, query.State != "")
 		onlyPending = onlyPending && (query.State == "" || query.State == "pending")
 		if query.State != "" && !query.Terminal {
 			failures = 0
@@ -726,10 +729,10 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 		}
 		_ = state.WriteJSON(statusPath, accounting.Status)
 		result := jobResultFromStatus(jobID, command, accounting.Status)
-		tracker.queried("accounting", accounting.Status.Phase, accounting.Err, false)
+		tracker.queried("accounting", accounting.Status.Phase, "", accounting.Err, false)
 		return tracker.finish("accounting", result), true, accountingFailed
 	}
-	tracker.queried("accounting", accounting.State, accounting.Err, accounting.State != "")
+	tracker.queried("accounting", accounting.State, "", accounting.Err, accounting.State != "")
 	if accounting.State != "" {
 		*onlyPending = *onlyPending && accounting.State == "pending"
 		*accountingDeadline = time.Time{}

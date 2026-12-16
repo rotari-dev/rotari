@@ -342,9 +342,17 @@ does not promise to detect a lost remote client.
   A run without this record never inherits current settings. Active runs
   explain recorded waits in `jobs[].wait_reason` (`show`) and
   `runs[].attempts[].wait_reason` (`status`), distinguishing an unfinished
-  prerequisite, occupied slots, and a scheduler queue. This is a snapshot,
-  not a scheduler probe. `status -r ID` retains the collection shape.
-  See [run.go](../internal/supervisor/run.go), [wait.go](../internal/runview/wait.go)
+  prerequisite, occupied slots, and a scheduler queue with the reason the
+  scheduler last gave (Slurm `%r`, PBS `comment`). Each wait's `wait` object
+  carries its `kind` (`rotari_limit`, `dependency`, `awaiting_dispatch`,
+  `scheduler_capacity`, `scheduler_account_limit`, `scheduler_blocked`,
+  `scheduler_other`, `scheduler_queue`), the raw `scheduler_reason`, made one
+  line and bounded, and `observed_at`; an unknown reason is
+  `scheduler_other`, never another kind. `status` runs add `waits` with
+  counts `by_kind` and each executor's `occupied` slots and `limit`. This is
+  a snapshot, not a scheduler probe. `status -r ID` retains the collection shape.
+  See [run.go](../internal/supervisor/run.go), [wait.go](../internal/runview/wait.go),
+  [scheduler_reason.go](../internal/executor/scheduler_reason.go)
   and `TestRunConcurrencyAndWaitReasons` in
   [machine_output_test.go](../conformance/03-interfaces/machine_output_test.go).
 - **CLI-43** `show --json` includes each started attempt's `wall_seconds`,

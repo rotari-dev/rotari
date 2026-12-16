@@ -296,8 +296,8 @@ func waitPBSJob(store state.Store, runDir string, job pbsJobMetadata) model.JobR
 		AccountingWait: pbsAccountingWait, PollInterval: time.Second,
 		UnavailableError: "PBS accounting result and wrapper status are unavailable",
 		JobState: func() schedulerQuery {
-			state, err := pbsJobState(job.PBSJobID)
-			return schedulerQuery{State: state, Err: err}
+			state, reason, err := pbsJobState(job.PBSJobID)
+			return schedulerQuery{State: state, Reason: reason, Err: err}
 		},
 		Accounting: func() schedulerAccounting {
 			exitCode, errorText, ok, err := pbsAccounting(job.PBSJobID)
@@ -309,7 +309,7 @@ func waitPBSJob(store state.Store, runDir string, job pbsJobMetadata) model.JobR
 // pbsJobActive reports whether the scheduler still tracks the job. qstat
 // exits non-zero once a job has been purged from its queue view.
 func pbsJobActive(jobID string) (bool, error) {
-	schedulerState, err := pbsJobState(jobID)
+	schedulerState, _, err := pbsJobState(jobID)
 	return schedulerState != "", err
 }
 
@@ -321,18 +321,40 @@ func pbsAccountingCommand(jobID string) []string {
 	return []string{"qstat", "-xf", jobID}
 }
 
-func pbsJobState(jobID string) (string, error) {
+// pbsJobState returns the job's state and the scheduler's comment on it,
+// which says why a queued job has not started.
+func pbsJobState(jobID string) (string, string, error) {
 	command := pbsQueueCommand(jobID)
 	output, err := runPBSCommand(command[0], command[1:]...)
 	if err != nil {
 		// Torque and OpenPBS no longer know a purged job's ID, and OpenPBS
 		// with job history reports that the job has finished.
 		if schedulerAnsweredUnknownJob(err, output, "unknown job id", "job has finished") {
-			return "", nil
+			return "", "", nil
 		}
-		return "", SchedulerCommandHint("qstat", output, err)
+		return "", "", SchedulerCommandHint("qstat", output, err)
 	}
-	return parsePBSJobState(output), nil
+	return parsePBSJobState(output), parsePBSJobComment(output), nil
+}
+
+// parsePBSJobComment reads the comment attribute of qstat -f, which wraps a
+// long value onto lines that start with a tab.
+func parsePBSJobComment(output []byte) string {
+	var comment []string
+	for _, line := range strings.Split(string(output), "\n") {
+		if comment != nil {
+			if !strings.HasPrefix(line, "\t") {
+				break
+			}
+			comment = append(comment, strings.TrimSpace(line))
+			continue
+		}
+		name, value, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if ok && strings.TrimSpace(name) == "comment" {
+			comment = []string{strings.TrimSpace(value)}
+		}
+	}
+	return schedulerReasonText(strings.Join(comment, ""))
 }
 
 func parsePBSJobState(output []byte) string {

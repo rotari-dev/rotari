@@ -66,13 +66,16 @@ func optionalString(value string) *string {
 }
 
 type machineRunResult struct {
-	Concurrency   *model.RunConcurrency `json:"concurrency,omitempty"`
-	SchemaVersion int                   `json:"schema_version"`
-	Project       string                `json:"project"`
-	RunID         string                `json:"run_id"`
-	State         string                `json:"state"`
-	StartedAt     *string               `json:"started_at"`
-	FinishedAt    *string               `json:"finished_at"`
+	Concurrency *model.RunConcurrency `json:"concurrency,omitempty"`
+	// Waits counts the active run's waits by kind and its executors'
+	// occupied slots.
+	Waits         *runview.WaitSummary `json:"waits,omitempty"`
+	SchemaVersion int                  `json:"schema_version"`
+	Project       string               `json:"project"`
+	RunID         string               `json:"run_id"`
+	State         string               `json:"state"`
+	StartedAt     *string              `json:"started_at"`
+	FinishedAt    *string              `json:"finished_at"`
 	// Error is why the run failed after it was accepted; see
 	// runview.RunError.
 	Error    string           `json:"error,omitempty"`
@@ -87,7 +90,9 @@ type machineRunResult struct {
 }
 
 type machineAttempt struct {
-	WaitReason        string           `json:"wait_reason,omitempty"`
+	WaitReason string `json:"wait_reason,omitempty"`
+	// Wait classifies WaitReason for programs; see runview.Wait.
+	Wait              *runview.Wait    `json:"wait,omitempty"`
 	JobID             string           `json:"job_id"`
 	AttemptID         *string          `json:"attempt_id"`
 	SlurmJobID        *string          `json:"slurm_job_id"`
@@ -241,14 +246,21 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 		}
 		output.Attempts = append(output.Attempts, attempt)
 	}
-	reasons, err := waits.Reasons(jsonStore(), dir, files)
+	reasons, summary, err := waits.Summary(jsonStore(), dir, files)
 	if err != nil {
 		return output, err
 	}
+	output.Waits = summary
 	for i := range output.Attempts {
-		output.Attempts[i].WaitReason = reasons[output.Attempts[i].JobID]
+		output.Attempts[i].setWait(reasons)
 	}
 	return output, nil
+}
+
+func (attempt *machineAttempt) setWait(waits map[string]runview.Wait) {
+	if wait, ok := waits[attempt.JobID]; ok {
+		attempt.WaitReason, attempt.Wait = wait.Reason, &wait
+	}
 }
 
 func machineSelectedJob(runsDir string, spec model.JobSpec, id, dir string, resolved jobstatus.Job, origin *model.JobOrigin, carried bool) (machineAttempt, error) {

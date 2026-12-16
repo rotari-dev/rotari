@@ -1267,7 +1267,7 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 			changeHints = append(changeHints, jobSpecs[jobID])
 		}
 		if len(reasons) != 0 {
-			row.cells = append(row.cells, firstNonEmpty(reasons[jobID], "-"))
+			row.cells = append(row.cells, firstNonEmpty(reasons[jobID].Reason, "-"))
 		}
 		table.rows = append(table.rows, row.cells)
 	}
@@ -1802,8 +1802,8 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 			printError(err)
 			return 1
 		}
-		if reason := reasons[jobID]; reason != "" {
-			fmt.Fprintf(writer, "%s %s\n", cyan("Wait reason:"), reason)
+		if wait := reasons[jobID]; wait.Reason != "" {
+			fmt.Fprintf(writer, "%s %s\n", cyan("Wait reason:"), waitReasonText(wait))
 		}
 	}
 	outcome := resolved.Outcome(jobSpec)
@@ -2752,4 +2752,13 @@ func writeRunWarnings(output io.Writer, warnings state.RunWarnings) {
 	for _, warning := range warnings.Recent {
 		fmt.Fprintf(output, "  %s\n", strings.ReplaceAll(warning, "\n", "\n    "))
 	}
+}
+
+// waitReasonText is a wait's reason, with when the scheduler last reported
+// it, since a recorded reason can be one poll old.
+func waitReasonText(wait runview.Wait) string {
+	if wait.ObservedAt == "" {
+		return wait.Reason
+	}
+	return fmt.Sprintf("%s, observed %s", wait.Reason, model.FormatDisplayTimestamp(wait.ObservedAt))
 }
