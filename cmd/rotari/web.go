@@ -618,6 +618,7 @@ func webOptions(baseDir string, allowControl, notifications bool) webui.Options 
 // webAbout says which rotari serves the Web pages, for their Settings menu.
 func webAbout() webui.About {
 	about := webui.About{Version: versionString()}
+	about.ReleaseNotesURL, _ = updatecheck.ReleaseNotesURL(version)
 	executable, err := os.Executable()
 	if err != nil {
 		about.ExecutableError = err.Error()

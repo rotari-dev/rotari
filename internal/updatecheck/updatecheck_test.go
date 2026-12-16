@@ -265,3 +265,14 @@ func TestCheckNamesASignInPage(t *testing.T) {
 		t.Fatalf("error = %v, want one naming the HTML answer", err)
 	}
 }
+
+func TestReleaseNotesURLIsTheReleasePageOfAReleaseTag(t *testing.T) {
+	if got, ok := ReleaseNotesURL("v0.1.37"); !ok || got != "https://github.com/rotari-dev/rotari/releases/tag/v0.1.37" {
+		t.Errorf("ReleaseNotesURL(v0.1.37) = %q, %v", got, ok)
+	}
+	for _, version := range []string{"dev", "", "0.1.37", "v0.1", "v0.1.37-rc1", "v0.1.37/../x", "v0.1.37 ", "v" + strings.Repeat("1", 70) + ".0.0"} {
+		if got, ok := ReleaseNotesURL(version); ok || got != "" {
+			t.Errorf("ReleaseNotesURL(%q) = %q, %v; want none", version, got, ok)
+		}
+	}
+}

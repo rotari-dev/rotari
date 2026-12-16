@@ -4928,7 +4928,12 @@ CLI_SCHEMA: dict[str, Any] = {
             "lists the topics.",
             "positional": "[TOPIC]",
         },
-        {"description": "print version", "name": "version"},
+        {
+            "description": "print version",
+            "name": "version",
+            "notes": "A release build also prints the address of its release notes "
+            "on a second line.",
+        },
         {"description": "list ROTARI environment variables", "name": "env"},
         {
             "description": "collect evidence for a rotari bug report, with secrets "

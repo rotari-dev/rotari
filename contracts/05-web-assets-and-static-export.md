@@ -2548,13 +2548,18 @@ Implemented by [web.go](../cmd/rotari/web.go) and
 [`TestWebSwitchesMasterDirs` and `TestTerminalStartsInSelectedMasterDir`](../conformance/05-web/basedir_reload_test.go).
 
 **WEB-37** The Settings menu of a live application or Recent jobs page ends with
-which rotari serves it: the version `rotari version` prints, and the path of the
-running binary with buttons to copy it and, with the terminal, to send it to the
-terminal as one word, or why that path is not known. A static export says
-neither. Implemented by `webAbout` in `cmd/rotari/web.go` and `aboutSection` in
-`internal/webui/assets.go`; covered by
-[`TestSettingsSayWhichRotariServes`](../conformance/05-web/about_test.go), and by
-the unit test of that name and `TestTerminalPanel`.
+which rotari serves it: the version on the first line `rotari version` prints;
+for a release build (version `vX.Y.Z`), a **Release notes** link to that
+release's GitHub page, opened in a new tab, which `rotari version` prints as its
+second line; and the path of the running binary with buttons to copy it and,
+with the terminal, to send it to the terminal as one word, or why that path is
+not known. A dev build has no link and no second line; the link is built from
+the version, without asking the network. A static export says none of these.
+Implemented by `webAbout` in `cmd/rotari/web.go`, `aboutSection` in
+`internal/webui/assets.go`, and `updatecheck.ReleaseNotesURL`; covered by
+[`TestSettingsSayWhichRotariServes`](../conformance/05-web/about_test.go) (a dev
+build), and by the unit test of that name, `TestPrintVersionLinksAReleaseBuildsNotes`,
+`TestReleaseNotesURLIsTheReleasePageOfAReleaseTag`, and `TestTerminalPanel`.
 
 **WEB-67** The About section of a live page's Settings menu offers **Check for
 updates**. Only a click makes the server ask for the latest release: opening or

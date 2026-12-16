@@ -1063,6 +1063,8 @@ Usage: `rotari guide [TOPIC]`
 
 print version
 
+A release build also prints the address of its release notes on a second line.
+
 ### `rotari env`
 
 list ROTARI environment variables

@@ -652,6 +652,7 @@ var cliCommandSpecs = []cliCommandSpec{
 	{
 		Name:        "version",
 		Description: "print version",
+		Notes:       "A release build also prints the address of its release notes on a second line.",
 	},
 	{
 		Name:        "env",

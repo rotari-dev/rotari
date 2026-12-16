@@ -4644,6 +4644,13 @@ func TestSettingsSayWhichRotariServes(t *testing.T) {
 		if got := page(About{}); strings.Contains(got, `class="settings-about"`) || strings.Contains(got, "__ROTARI_ABOUT__") {
 			t.Errorf("%s: a page with nothing to say has the section or its placeholder", name)
 		}
+		if strings.Contains(got, "settings-about-notes") {
+			t.Errorf("%s: a build without release notes links to them", name)
+		}
+		release := page(About{Version: "rotari v0.1.37", ReleaseNotesURL: "https://example.test/tag/v0.1.37?a=1&b=<2>", Executable: "/r"})
+		if want := `<div class="settings-about-version">rotari v0.1.37</div><div class="settings-about-notes"><a href="https://example.test/tag/v0.1.37?a=1&amp;b=&lt;2&gt;" target="_blank" rel="noopener noreferrer">Release notes</a></div>`; !strings.Contains(release, want) {
+			t.Errorf("%s: no release notes link %s", name, want)
+		}
 	}
 	server := httptest.NewServer(Handler(Options{BaseDir: t.TempDir(), About: about}))
 	defer server.Close()

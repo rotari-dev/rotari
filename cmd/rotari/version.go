@@ -3,12 +3,19 @@ package main
 import (
 	"fmt"
 	"runtime/debug"
+
+	"github.com/rotari-dev/rotari/internal/updatecheck"
 )
 
 var version = "dev"
 
+// printVersion prints versionString, then for a release build the page of its release
+// notes; the first line is the same either way.
 func printVersion() {
 	fmt.Println(versionString())
+	if url, ok := updatecheck.ReleaseNotesURL(version); ok {
+		fmt.Println("Release notes: " + url)
+	}
 }
 
 // versionString reports the release version, or for local "dev" builds

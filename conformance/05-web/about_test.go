@@ -9,11 +9,16 @@ import (
 )
 
 // TestSettingsSayWhichRotariServes checks that the Settings menu of both page kinds
-// names the version rotari version prints and the binary serving the page.
+// names the version on rotari version's first line and the binary serving the page.
+// The binary is a dev build, so neither links release notes.
 func TestSettingsSayWhichRotariServes(t *testing.T) {
 	covers(t, "WEB-37")
 	e := support.NewEnv(t)
-	version := strings.TrimSpace(e.MustRotari("version").Stdout)
+	printed := e.MustRotari("version").Stdout
+	version, rest, _ := strings.Cut(strings.TrimRight(printed, "\n"), "\n")
+	if !strings.HasPrefix(version, "rotari dev") || rest != "" {
+		t.Fatalf("rotari version printed %q, want one line for a dev build", printed)
+	}
 	binary := e.Command("version").Path
 	web := e.StartWeb()
 	for _, path := range []string{"/", "/jobs/"} {
@@ -28,6 +33,9 @@ func TestSettingsSayWhichRotariServes(t *testing.T) {
 			if !strings.Contains(got.Body, want) {
 				t.Errorf("%s: the Settings menu has no %s", path, want)
 			}
+		}
+		if strings.Contains(got.Body, "settings-about-notes") {
+			t.Errorf("%s: a dev build links release notes", path)
 		}
 	}
 }

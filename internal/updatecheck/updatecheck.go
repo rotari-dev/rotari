@@ -23,6 +23,23 @@ import (
 // pre-releases.
 const DefaultURL = "https://api.github.com/repos/rotari-dev/rotari/releases/latest"
 
+// releasePagePrefix is where GitHub shows a rotari release and its notes, followed by
+// the release's tag.
+const releasePagePrefix = "https://github.com/rotari-dev/rotari/releases/tag/"
+
+// releaseTagPattern is a tag the release workflow publishes notes for.
+var releaseTagPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
+
+// ReleaseNotesURL is the page of the release whose version (as main.version holds it,
+// such as "v0.1.37") is given, which carries its notes. A version that is not a release
+// tag vX.Y.Z, such as "dev", has none: ok is false. It asks nothing over the network.
+func ReleaseNotesURL(version string) (page string, ok bool) {
+	if len(version) > maxTag || !releaseTagPattern.MatchString(version) {
+		return "", false
+	}
+	return releasePagePrefix + version, true
+}
+
 const (
 	// requestTimeout bounds one fetch, so a host with no route out answers soon.
 	requestTimeout = 10 * time.Second

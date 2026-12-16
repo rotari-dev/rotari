@@ -287,7 +287,9 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   at the same time, the text in the state directory wins and the note shows
   it.
 - **Settings:** [Masterdir](#switching-masterdirs), theme, editor, **Stop server** (with job control), and the
-  version and path of the running `rotari`, with **Check for updates**.
+  version and path of the running `rotari`, with **Check for updates**. A release build also links its own
+  **Release notes** on GitHub, as the second line of `rotari version` does; the link asks nothing of the
+  network until you follow it.
   The check asks GitHub for the latest release only when you click it, and
   says whether a newer one exists, with a link to its release notes. It does
   not download or install anything. The server makes the request, so it needs

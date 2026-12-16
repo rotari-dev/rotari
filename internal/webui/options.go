@@ -85,10 +85,12 @@ type Options struct {
 }
 
 // site serves one Options.
-// About is which rotari serves the pages: its version, as rotari version prints it, and
-// the path of its binary, or why that is not known.
+// About is which rotari serves the pages: its version, as the first line of rotari
+// version says it, the page of its release notes for a release build (empty
+// otherwise), and the path of its binary, or why that is not known.
 type About struct {
 	Version         string
+	ReleaseNotesURL string
 	Executable      string
 	ExecutableError string
 }

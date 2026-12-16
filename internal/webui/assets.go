@@ -221,9 +221,9 @@ func (page livePage) stopServerControl() string {
 }
 
 // aboutSection says, at the foot of the Settings menu, which rotari serves the page: its
-// version, and its binary's path with a button to copy it, which web_shell.js gives a
-// button to send it beside, then Check for updates on a live server that offers it. A
-// page with nothing to say has nothing there.
+// version, a link to its release notes for a release build, and its binary's path with a
+// button to copy it, which web_shell.js gives a button to send it beside, then Check for
+// updates on a live server that offers it. A page with nothing to say has nothing there.
 func (page livePage) aboutSection() string {
 	if page.about.Version == "" {
 		return ""
@@ -231,7 +231,13 @@ func (page livePage) aboutSection() string {
 	var builder strings.Builder
 	builder.WriteString(`<div class="settings-about"><div class="settings-about-version">`)
 	builder.WriteString(html.EscapeString(page.about.Version))
-	builder.WriteString(`</div><div class="settings-about-path">`)
+	builder.WriteString(`</div>`)
+	if page.about.ReleaseNotesURL != "" {
+		builder.WriteString(`<div class="settings-about-notes"><a href="`)
+		builder.WriteString(html.EscapeString(page.about.ReleaseNotesURL))
+		builder.WriteString(`" target="_blank" rel="noopener noreferrer">Release notes</a></div>`)
+	}
+	builder.WriteString(`<div class="settings-about-path">`)
 	if page.about.Executable != "" {
 		builder.WriteString(`<code title="`)
 		builder.WriteString(html.EscapeString(page.about.Executable))
