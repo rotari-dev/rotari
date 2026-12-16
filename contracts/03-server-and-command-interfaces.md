@@ -349,10 +349,13 @@ does not promise to detect a lost remote client.
   `scheduler_other`, `scheduler_queue`), the raw `scheduler_reason`, made one
   line and bounded, and `observed_at`; an unknown reason is
   `scheduler_other`, never another kind. `status` runs add `waits` with
-  counts `by_kind` and each executor's `occupied` slots and `limit`. This is
-  a snapshot, not a scheduler probe. `status -r ID` retains the collection shape.
+  counts `by_kind` and each executor's `occupied` slots and `limit`. The Web
+  API's run (`/api/run` and the project state) gives the same `wait_reason`
+  and `wait` on its jobs and `waits` on an active run. This is a snapshot,
+  not a scheduler probe. `status -r ID` retains the collection shape.
   See [run.go](../internal/supervisor/run.go), [wait.go](../internal/runview/wait.go),
-  [scheduler_reason.go](../internal/executor/scheduler_reason.go)
+  [scheduler_reason.go](../internal/executor/scheduler_reason.go),
+  [loader.go](../internal/web/loader.go) (`setWaits`)
   and `TestRunConcurrencyAndWaitReasons` in
   [machine_output_test.go](../conformance/03-interfaces/machine_output_test.go).
 - **CLI-43** `show --json` includes each started attempt's `wall_seconds`,

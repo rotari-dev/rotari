@@ -1,8 +1,7 @@
 # Plan: Say Why a Submitted Job Is Waiting
 
 Created: 2026-12-16
-Status: D1–D4 and the CLI/JSON/MCP/Python parts of D5 implemented on
-2026-12-16 (see "Implemented"); the Web UI remains. The user accepted
+Status: Implemented on 2026-12-16 (see "Implemented"), except LSF reasons. The user accepted
 D1–D5 on 2026-12-16.
 
 ## Problem
@@ -136,6 +135,14 @@ Changes from the decisions as written:
   Python client are done; contract CLI-44, the state note in
   `contracts/02`, `docs/INSPECT.md`, and the agent guide describe it.
 
-Remaining: the Web job list and job panel (the Web never showed wait
-reasons), and LSF reasons if an LSF that supports `pend_reason` can be
-tested.
+- **D5, Web.** `web.LoadJobs` keeps each job's latest state (also when an
+  older attempt is shown) and `LoadQueueState` calls `setWaits` for an active
+  run with its saved limits, through the same `WaitSnapshot`. `/api/run` and
+  the project state carry `wait_reason`/`wait` per job and `waits` per run.
+  The run page shows a `Waiting` card (counts by kind, each executor's
+  occupied slots) and the reason under each waiting job's status, with the
+  kind and observation time in its tooltip; showing an older attempt drops
+  the wait. Reports, bug reports and Recent jobs, which do not go through
+  `LoadQueueState`, show no waits.
+
+Remaining: LSF reasons if an LSF that supports `pend_reason` can be tested.

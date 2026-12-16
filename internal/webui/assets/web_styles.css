@@ -2769,6 +2769,14 @@ tr.artifact-row > td:first-child {
   font-size: 13px;
   font-weight: 400;
 }
+.run-card-detail {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.job-wait {
+  margin-top: 2px;
+  font-size: 12px;
+}
 .run-card-bar {
   display: flex;
   gap: 2px;

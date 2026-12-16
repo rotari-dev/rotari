@@ -2188,7 +2188,10 @@ function renderRun(q, runID) {
     ),
     fact("Exit", run.finished_at ? esc(run.exit_code) : "-"),
     run.error
-      ? fact("Run error", '<span class="run-error">' + esc(run.error) + "</span>")
+      ? fact(
+          "Run error",
+          '<span class="run-error">' + esc(run.error) + "</span>",
+        )
       : "",
     runWarningsFact(run.warnings),
     fact("Started", esc(run.started_at || "-")),
@@ -2264,6 +2267,73 @@ function selectJobAttemptFields(job, attemptID) {
   job.finished_at = attempt.finished_at;
   job.elapsed = attempt.elapsed;
   job.scheduler_state = attempt.scheduler_state;
+  // A wait belongs to the job's latest attempt.
+  job.wait_reason = "";
+  job.wait = null;
+}
+// waitKindLabels name runview.Wait kinds for people.
+const waitKindLabels = {
+  rotari_limit: "rotari limit",
+  dependency: "dependency",
+  awaiting_dispatch: "awaiting dispatch",
+  scheduler_capacity: "busy cluster",
+  scheduler_account_limit: "account limit",
+  scheduler_blocked: "blocked in scheduler",
+  scheduler_other: "other scheduler reason",
+  scheduler_queue: "scheduler queue",
+};
+function waitKindLabel(kind) {
+  return waitKindLabels[kind] || kind;
+}
+// jobWaitHTML explains, under an active run's job status, why the job has
+// not started (status and show's wait reason), with its kind and when the
+// scheduler last reported it in the title.
+function jobWaitHTML(job) {
+  if (!job.wait_reason) return "";
+  const wait = job.wait || {};
+  const title = [
+    wait.kind ? "Kind: " + waitKindLabel(wait.kind) : "",
+    wait.observed_at ? "Observed " + formatDateTime(wait.observed_at) : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    '<div class="meta job-wait"' +
+    (title ? ' title="' + esc(title) + '"' : "") +
+    ">" +
+    esc(job.wait_reason) +
+    "</div>"
+  );
+}
+// runWaitsCard counts an active run's waits by kind and shows each
+// executor's occupied slots against its limit (status --json's waits).
+function runWaitsCard(run, card) {
+  const waits = run.waits;
+  if (!waits) return "";
+  const kinds = Object.entries(waits.by_kind || {}).sort((a, b) => b[1] - a[1]);
+  const total = kinds.reduce((sum, [, count]) => sum + count, 0);
+  const lanes = Object.entries(waits.executors || {})
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(
+      ([name, lane]) =>
+        name +
+        " " +
+        lane.occupied +
+        (lane.limit ? "/" + lane.limit : "") +
+        " slots",
+    );
+  return card(
+    "Waiting",
+    total,
+    esc(
+      kinds
+        .map(([kind, count]) => count + " " + waitKindLabel(kind))
+        .join(" · "),
+    ),
+    lanes.length
+      ? '<div class="run-card-detail meta">' + esc(lanes.join(" · ")) + "</div>"
+      : "",
+  );
 }
 // runJobColumns are the run page's job table columns (columnTable) between
 // the selection box and the row's actions.
@@ -2729,7 +2799,7 @@ function runJobCells(q, run, runID, j) {
         copyButtonHTML(commandText, "command") +
         "</div>",
     },
-    status: { sort: status, html: statusPill(status) },
+    status: { sort: status, html: statusPill(status) + jobWaitHTML(j) },
     exit: {
       html:
         (result ? esc(result.exit_code) : "-") +
@@ -3085,6 +3155,7 @@ function runCardsHTML(run) {
       failureCount,
       esc(failures.map((group) => group.cause + " " + group.count).join(" · ")),
     ) +
+    runWaitsCard(run, card) +
     card("Wall time", esc(elapsed || "-"), "") +
     card(
       "Load at end",

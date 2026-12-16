@@ -189,7 +189,10 @@ remain recorded as history; Web and MCP readers do not count as attachments.
 
 Use `rotari status -r RUN_ID` for counts by wait reason and
 `rotari show -r RUN_ID` for individual jobs. `show -r RUN_ID -j JOB_ID --no-logs`
-also explains a selected job's wait.
+also explains a selected job's wait. On the Web run page of an active run,
+a `Waiting` card counts the waits by kind with each executor's occupied
+slots, and each waiting job's status gives its reason, with the kind and
+observation time in its tooltip.
 
 For example, `slurm=40 (CLI --slurm-concurrency)` means rotari can keep
 40 individually submitted jobs outstanding, **not** that Slurm will run 40.

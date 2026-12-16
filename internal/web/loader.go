@@ -99,6 +99,12 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 		}
 		phase := project.PhaseFrom(loader.Inspection, runID, summaryErr == nil)
 		lifecycle := runview.LifecycleLabel(phase, summary)
+		var waits *runview.WaitSummary
+		if phase == project.RunPhaseRunning {
+			if waits, err = setWaits(jobs, context.Concurrency); err != nil {
+				return QueueState{}, fmt.Errorf("run %s: %w", runID, err)
+			}
+		}
 		summary.Error = runview.RunError(summary)
 		heartbeatWarning := ""
 		var interruption *model.RunInterruption
@@ -122,7 +128,7 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 			Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus,
 			Interruption: interruption,
 			ClientLabel:  runview.ClientStatusLabel(clientStatus),
-			CWD:          context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: phase == project.RunPhaseRunning,
+			CWD:          context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: phase == project.RunPhaseRunning, Waits: waits,
 			Sources: sources, SourceLabels: sourceLabels(sources), Notes: notes, Smoke: smokeRun,
 		})
 	}
@@ -234,9 +240,11 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 			matrices[command.ID] = &Matrix{GroupID: spec.GroupID, BaseName: spec.BaseName, Dimensions: spec.Dimensions, Values: spec.Values}
 		}
 	}
+	waitRun := &runWaitSource{store: store, runDir: runDir, files: files}
 	loadJob := func(jobSpec model.JobSpec) (Job, error) {
 		selected := jobSpec.ID == selectedJobID
 		latestAttemptID, jobDir, pathErr := state.LatestAttempt(runDir, jobSpec.ID)
+		latestDir := jobDir
 		if selected {
 			jobDir, pathErr = state.SpecificAttemptJobDir(runDir, jobSpec.ID, selectedAttemptID)
 		}
@@ -267,6 +275,12 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 			job.AttemptID = selectedAttemptID
 		}
 		resolved := jobstatus.ResolveAttempt(attempt, latest, summaryResult, hasSummary)
+		// A job's wait is its latest attempt's, whichever attempt it shows.
+		waitState := resolved
+		if !latest {
+			waitState = jobstatus.ReadJob(store, latestDir, summaryResult, hasSummary)
+		}
+		job.waitSource = &jobWaitSource{run: waitRun, spec: jobSpec, job: waitState}
 		job.Carried = runlineage.IsCarried(origin, latestAttemptID, resolved.Blocked(), hasSummary)
 		if label, err := jobstatus.ShownLabel(filepath.Dir(runDir), jobDir, origin, job.Carried && !selected); err != nil {
 			job.LabelError = err.Error()
@@ -426,4 +440,45 @@ func jobNoteLabels(notes []model.RunNote, job Job) []string {
 		labels = append(labels, label)
 	}
 	return labels
+}
+
+// runWaitSource is the run files LoadJobs read, shared by its jobs.
+type runWaitSource struct {
+	store  state.Store
+	runDir string
+	files  state.RunSnapshot
+}
+
+// jobWaitSource is one job's latest state for the run's wait snapshot.
+type jobWaitSource struct {
+	run  *runWaitSource
+	spec model.JobSpec
+	job  jobstatus.Job
+}
+
+// setWaits sets the waits of an active run's jobs from the observations
+// LoadJobs made, with the run's saved concurrency limits, through the same
+// runview.WaitSnapshot as status and show.
+func setWaits(jobs []Job, limits *model.RunConcurrency) (*runview.WaitSummary, error) {
+	var source *runWaitSource
+	snapshot := runview.NewWaitSnapshot(limits, true)
+	for _, job := range jobs {
+		if job.waitSource != nil {
+			source = job.waitSource.run
+			snapshot.Observe(job.waitSource.spec, job.waitSource.job)
+		}
+	}
+	if source == nil {
+		return nil, nil
+	}
+	waits, summary, err := snapshot.Summary(source.store, source.runDir, source.files)
+	if err != nil {
+		return nil, err
+	}
+	for index := range jobs {
+		if wait, ok := waits[jobs[index].ID]; ok && jobs[index].waitSource != nil {
+			jobs[index].WaitReason, jobs[index].Wait = wait.Reason, &wait
+		}
+	}
+	return summary, nil
 }

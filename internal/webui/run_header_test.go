@@ -90,6 +90,27 @@ setTimeout(() => {
     }] }, 'run-2');
     const jobsCard = [...document.querySelectorAll('#app .run-card')].find(card => card.querySelector('.run-card-label').textContent === 'Jobs');
     assert.equal(jobsCard.querySelector('.run-card-value').textContent, '4 1 succeeded · 0 failed · 1 in progress · 1 pending · 1 blocked');
+    assert(![...document.querySelectorAll('#app .run-card-label')].some(label => label.textContent === 'Waiting'), 'a run without waits has a Waiting card');
+    // An active run's waits: a card counts them by kind with each
+    // executor's slots, and each waiting job's status says why.
+    window.renderRun({ project_name: 'default', queue: { commands: [] }, runs: [{
+      run_id: 'run-4', status: 'running', lifecycle: 'running', running: true,
+      waits: { by_kind: { scheduler_capacity: 2, scheduler_account_limit: 1 }, executors: { slurm: { occupied: 50, limit: 50 }, local: { occupied: 0, limit: 0 } } },
+      jobs: [
+        { id: 'w1', command: ['true'], scheduler_state: 'pending', execution_status: 'waiting (recorded)',
+          wait_reason: 'Slurm queue: <Resources> (recorded)', wait: { kind: 'scheduler_capacity', scheduler_reason: '<Resources>', observed_at: '2026-12-16T01:02:03Z' } },
+        { id: 'w2', command: ['true'], execution_status: 'running (recorded)' },
+      ],
+    }] }, 'run-4');
+    const waitCard = [...document.querySelectorAll('#app .run-card')].find(card => card.querySelector('.run-card-label').textContent === 'Waiting');
+    assert(waitCard, 'the active run has no Waiting card');
+    assert.equal(waitCard.querySelector('.run-card-value').textContent, '3 2 busy cluster · 1 account limit');
+    assert.equal(waitCard.querySelector('.run-card-detail').textContent, 'local 0 slots · slurm 50/50 slots');
+    const waits = [...document.querySelectorAll('#app .job-wait')];
+    assert.equal(waits.length, 1, 'only the waiting job explains a wait');
+    assert.equal(waits[0].textContent, 'Slurm queue: <Resources> (recorded)');
+    assert(waits[0].title.includes('Kind: busy cluster') && waits[0].title.includes('Observed '), 'the wait lacks its kind or time: ' + waits[0].title);
+    assert(!waits[0].querySelector('*'), 'scheduler text is not escaped');
     // A smoke run is labelled, and its verdicts say why a job failed and
     // whether the real run started.
     const smokeRun = (smoke) => ({ run_id: 'run-3', status: 'failed', lifecycle: 'failed', smoke,

@@ -4,6 +4,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/runlineage"
+	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -42,6 +43,9 @@ type Run struct {
 	// Lanes are the jobs' spans for the run page's job timeline.
 	Lanes   []JobLane `json:"lanes,omitempty"`
 	Running bool      `json:"running"`
+	// Waits counts an active run's waits by kind and its executors'
+	// occupied slots, as status --json does.
+	Waits *runview.WaitSummary `json:"waits,omitempty"`
 	// Unreadable, when set, is why the run's files cannot be read: they come
 	// from a newer rotari. The run then has status "unreadable" and no jobs.
 	Unreadable string `json:"unreadable,omitempty"`
@@ -141,6 +145,13 @@ type Job struct {
 	Elapsed        string `json:"elapsed,omitempty"`
 	SchedulerState string `json:"scheduler_state,omitempty"`
 	Final          bool   `json:"final,omitempty"`
+	// WaitReason and Wait explain why the job of an active run has not
+	// started, as status and show do (runview.WaitSnapshot).
+	WaitReason string        `json:"wait_reason,omitempty"`
+	Wait       *runview.Wait `json:"wait,omitempty"`
+	// waitSource is what the run's wait snapshot needs from this job; see
+	// setWaits.
+	waitSource *jobWaitSource
 	// DiagnosisOutdated reports that Result's saved rule-based analysis was
 	// produced by earlier diagnosis rules.
 	DiagnosisOutdated bool `json:"diagnosis_outdated,omitempty"`

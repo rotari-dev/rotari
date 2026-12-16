@@ -194,6 +194,15 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   a link shows the same table, and the page gives the `rotari usage` command
   for it. A project's page links to its usage. The server keeps what it read
   for a minute; **Refresh** reads it again.
+- **Why jobs wait:** On an active run's page, a `Waiting` card counts the
+  jobs that have not started by kind (rotari limit, dependency, busy cluster,
+  account limit, blocked in scheduler, ...) and shows each executor's
+  occupied slots against its limit, such as `slurm 50/50 slots`. Each waiting
+  job's status gives the reason `rotari status` shows, such as
+  `Slurm queue: Resources (recorded)`; its tooltip gives the kind and when the
+  scheduler last reported it. See
+  [Why are only a few jobs running?](INSPECT.md#why-are-only-a-few-jobs-running)
+  for the kinds.
 - **Run usage:** A run page can show CPU counts, CPU core-hours, and GPU hours
   in its job table. The count column appears automatically when values differ;
   hour columns start hidden and can be enabled in Columns. The displayed

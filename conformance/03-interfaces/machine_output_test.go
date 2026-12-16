@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -196,6 +197,39 @@ func TestRunConcurrencyAndWaitReasons(t *testing.T) {
 	}
 	if out := e.MustRotari("show", "-r", id, "-j", batch, "--no-logs").Stdout; !strings.Contains(out, "Wait reason: Slurm queue: QOSMaxJobsPerUserLimit (recorded), observed ") {
 		t.Errorf("selected Slurm job lacks its reason and observation time: %s", out)
+	}
+	// The Web API reads the same waits.
+	web := e.StartWeb()
+	response := e.HTTPGet(web + "/api/run?project_name=" + project + "&run_id=" + url.QueryEscape(id))
+	var detail struct {
+		Waits *struct {
+			ByKind    map[string]int `json:"by_kind"`
+			Executors map[string]struct {
+				Occupied int `json:"occupied"`
+				Limit    int `json:"limit"`
+			} `json:"executors"`
+		} `json:"waits"`
+		Jobs []struct {
+			ID     string `json:"id"`
+			Reason string `json:"wait_reason"`
+			Wait   *wait  `json:"wait"`
+		} `json:"jobs"`
+	}
+	if response.Status != 200 || json.Unmarshal([]byte(response.Body), &detail) != nil {
+		t.Fatalf("/api/run: status %d: %s", response.Status, response.Body)
+	}
+	webWaits := map[string]string{}
+	for _, j := range detail.Jobs {
+		if j.Wait != nil {
+			webWaits[j.ID] = j.Reason + " " + j.Wait.Kind + " " + j.Wait.SchedulerReason
+		}
+	}
+	if webWaits[second] != "local concurrency limit (1/1) rotari_limit " || webWaits[after] != "dependency: first dependency " ||
+		webWaits[batch] != "Slurm queue: QOSMaxJobsPerUserLimit (recorded) scheduler_account_limit QOSMaxJobsPerUserLimit" {
+		t.Errorf("/api/run waits: %+v", webWaits)
+	}
+	if detail.Waits == nil || detail.Waits.ByKind["scheduler_account_limit"] != 1 || detail.Waits.Executors["slurm"].Limit != 40 || detail.Waits.Executors["slurm"].Occupied != 1 {
+		t.Errorf("/api/run waits summary: %s", response.Body)
 	}
 	for _, args := range [][]string{{"-j", after, "--no-logs"}, {"-j", after, "--json"}} {
 		if out := e.MustRotari(append([]string{"show", "-r", id}, args...)...).Stdout; !strings.Contains(out, "dependency: first") {
