@@ -1,6 +1,6 @@
 # Work Log: Say Why a Submitted Job Is Waiting
 
-## 2026-12-16 14:59:42 +09:00 — `315411b5` Record and classify scheduler wait reasons
+## 2026-12-16 14:59:42 +09:00 — `fb9c650a` Record and classify scheduler wait reasons
 
 - **Change:** `internal/executor` asks squeue for `%T|%r`
   (`parseSlurmQueueLine`) and reads PBS's `comment` from the `qstat -f` it
@@ -38,5 +38,9 @@
   `PENDING|QOSMaxJobsPerUserLimit`. Not run: `npm run typecheck` and
   pre-commit (no TypeScript changed; both are broken on this machine), the
   full `scripts/check.sh` race run over every package, and any real Slurm or
-  PBS cluster.
+  PBS cluster. After rebasing onto `6de7335e` (declared-output search),
+  `go vet ./...` and `go test ./internal/... ./cmd/... ./conformance/...`
+  passed again, except `internal/webui`, which hit the ten-minute package
+  timeout in a JSDOM test under a load average near 25 and then passed alone
+  (`-timeout 15m`, 408 s).
 - **Remaining:** Web job list and job panel; LSF reasons.
