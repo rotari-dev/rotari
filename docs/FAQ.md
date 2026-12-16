@@ -149,6 +149,10 @@ Run `rotari config`, or use `--output FILE` to save a template. Each run saves t
 
 The easiest way is **Settings** → **Notification config** in `rotari web`, which creates and edits `notifications.toml` as a form. Alternatively, generate the file with `rotari config --notifications`, then set `webhook.url` there or `ROTARI_WEBHOOK_URL`. Use `job_failure`, `job_success`, `run_failure`, and `run_success` to choose the events; jobs are reported once, after their retries end. Slack, Teams, and Discord formats are supported; see [Notifications](NOTIFICATIONS.md#webhook-notifications).
 
+### Can a run start a local program when it ends?
+
+Yes. Add a `[command]` section with `argv` to `notifications.toml`, or set the program in **Settings** → **Notification config**. The run's coordinator then runs it on its own host when the run ends, with the event as JSON on stdin and `ROTARI_EVENT`, `ROTARI_RUN_ID`, and `ROTARI_RUN_STATUS` in its environment, so the next step can start at once instead of polling. `job_failure` and `job_success` select job results too. Its output and exit status go to `notify-command.log` in the run's directory, and nothing it does changes the run's result. See [Command notifications](NOTIFICATIONS.md#command-notifications).
+
 ### How are concurrency and executor options selected?
 
 `--local-concurrency` applies to local jobs; `--batch-concurrency` is the default for other executors. SSH, Slurm, PBS, LSF, and SGE also have executor-specific settings, with job-level settings taking priority.
@@ -714,9 +718,9 @@ does not reread the basedir list.
 
 ## Notifications
 
-### What's the difference between the Inbox, desktop notifications, and Webhooks?
+### What's the difference between the Inbox, desktop notifications, Webhooks, and command notifications?
 
-They are three ways to see the same events: job results (after their retries end) and run completions. The **Inbox** in `rotari web` lists what runs recorded in the master directory over the last 10 days, including what happened while no page was open. **Desktop notifications** are pop-ups for entries that arrive while a page is open, if the browser allows them. **Webhooks** are sent by the run itself to Slack, Teams, Discord, or any HTTP endpoint, whether or not `rotari web` runs. The Inbox and desktop notifications follow the `[browser]` settings and Webhooks the `[webhook]` settings of `notifications.toml`. See [Notifications](NOTIFICATIONS.md).
+They are four ways to see the same events: job results (after their retries end) and run completions. The **Inbox** in `rotari web` lists what runs recorded in the master directory over the last 10 days, including what happened while no page was open. **Desktop notifications** are pop-ups for entries that arrive while a page is open, if the browser allows them. **Webhooks** are sent by the run itself to Slack, Teams, Discord, or any HTTP endpoint, whether or not `rotari web` runs. **Command notifications** run a local program on the run's coordinator host, also without `rotari web`. The Inbox and desktop notifications follow the `[browser]` settings, Webhooks the `[webhook]` settings, and command notifications the `[command]` settings of `notifications.toml`. See [Notifications](NOTIFICATIONS.md).
 
 ### Can the Web UI notify me when a run finishes?
 

@@ -236,6 +236,14 @@ one job from a failure group's attempt, and compares a later run with it.
 Tools that act on a project rather than a run take the `basedir_ref` and
 `project` that `rotari_list_projects` returns.
 
+To act as soon as a run ends instead of calling `rotari_wait_run` again,
+the user can add a `[command]` section to `notifications.toml`: the run's
+coordinator then runs that program on its host when the run ends, with the
+event as JSON on stdin. See
+[Command notifications](NOTIFICATIONS.md#command-notifications). An agent
+should not add one on its own, since it runs a program for every run in its
+scope.
+
 A run ID that is not registered in the master directory, or whose run
 directory is gone, is reported as a tool error, as is a comparison of runs
 from different projects. Run and job IDs must not contain `/` or `\`.
