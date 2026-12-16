@@ -15,6 +15,8 @@ they are not repeated here.
    every caller and sibling variant the rule touches.
 2. Update all applicable interfaces and documentation, including
    `docs/ARCHITECTURE.md` when package, process, or command flows change.
+   Add one fragment to `changes/unreleased/` saying what users will notice
+   (`changes/README.md`), and run `python3 scripts/release_notes.py check`.
 3. For behavior visible through the binary or Web API, add or update a
    conformance test, preferring one table test across commands and variants
    with distinguishing fixture data. Keep `covers(t, "...")` IDs, the status

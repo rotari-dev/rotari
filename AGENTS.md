@@ -72,7 +72,9 @@ result/status resolution, persistent state, filesystem behavior, CLI, or
 Web/API behavior, read `contracts/README.md`. When unsure, read it.
 
 When behavior changes, update the affected user documentation and contract
-notes. Conformance tests cover contracts through the binary and Web API; keep
+notes, and add a release note fragment to `changes/unreleased/` in the same
+commit (format in `changes/README.md`); tests, CI, refactoring, and internal
+documentation add none. Conformance tests cover contracts through the binary and Web API; keep
 their contract IDs and the status table in `contracts/README.md` in sync.
 When an unrelated bug, design concern, or technical debt is discovered,
 record it in `development/ISSUES.md`.
