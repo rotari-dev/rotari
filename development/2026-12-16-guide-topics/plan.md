@@ -1,7 +1,9 @@
 # Plan: Split `rotari guide` into a Short Core and Indexed Topics
 
 Created: 2026-12-16 (before implementation)
-Status: Proposed; nothing implemented.
+Status: Implemented. Tests pass, and the before/after real-agent trials
+ran ([agent trial](agent-trial-2026-12-16.md)). See [work-log.md](work-log.md).
+Remaining: pointers from command output (separate plan; see Non-goals).
 
 ## Problem
 
@@ -177,10 +179,14 @@ above".
   log. A trial that shows a topic is never opened when it should be is a
   reason to fix the index line or to move the rule into the core.
 
-## Open questions
+## Settled questions
 
-- Should `rotari guide --all` print the core and every topic together for
-  agents that prefer one read? Leaning no, to keep one way in, unless the
-  trials show agents missing topics.
-- Whether `waiting` is distinct enough from the core's `wait` sentence to
-  deserve a topic, or should fold into the core. Decide after drafting.
+- **No `rotari guide --all`.** The trials showed agents opening the matching
+  topic, so there is one way in.
+- **`waiting` stays a topic.** The core keeps the one-run loop, reattaching,
+  and `--until-failure`. The topic adds several runs, `--any`, project-wait
+  snapshots, controls in runs of one project, and `--disconnect-action`. The
+  trials did not exercise it.
+- **Repository documents are not referenced.** The old guide's "(see
+  NOTIFICATIONS.md)" sent an agent searching the filesystem (trial finding
+  3). A topic holds what an agent needs instead of pointing to `docs/`.

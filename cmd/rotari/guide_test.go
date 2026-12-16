@@ -96,14 +96,24 @@ func TestAgentGuideUsesJSONForHandoffsAndProtectsUnknownRuns(t *testing.T) {
 		"`3` means a retryable submission failure",
 		"`4` means",
 		"the outcome is unknown.",
-		"do not automatically resubmit.",
-		"A null\n  `slurm_job_id` alone does not prove",
-		"verify it with `squeue`/`sacct`",
-		"ask\n  them to verify before resubmitting.",
+		"do not automatically resubmit",
 		"taking revision from the versioned JSON preview",
 	} {
 		if !strings.Contains(guide, want) {
 			t.Errorf("guide does not include %q", want)
+		}
+	}
+	// How to verify an unknown outcome is in the failures topic; the core
+	// keeps the rule not to resubmit (TestAgentGuideCoreKeepsSafetyRules).
+	for _, want := range []string{
+		"do not automatically resubmit.",
+		"A null\n`slurm_job_id` alone does not prove",
+		"verify it with `squeue`/`sacct`",
+		"ask\nthem to verify before resubmitting.",
+		"taking revision from the versioned JSON preview",
+	} {
+		if !strings.Contains(guideFailures, want) {
+			t.Errorf("failures topic does not include %q", want)
 		}
 	}
 	for _, obsolete := range []string{
@@ -121,10 +131,40 @@ func TestAgentGuideUsesJSONForHandoffsAndProtectsUnknownRuns(t *testing.T) {
 }
 
 func TestAgentGuideAsksBeforeWorkspaceInit(t *testing.T) {
-	guide := agentGuide()
 	for _, want := range []string{"ask the user whether to run `rotari init`", "rotari config --list", "./.rotari-state", ".gitignore", "never its parents", "do not run `init`"} {
-		if !strings.Contains(guide, want) {
-			t.Fatalf("guide does not mention %q", want)
+		if !strings.Contains(guideSetup, want) {
+			t.Fatalf("setup topic does not mention %q", want)
+		}
+	}
+}
+
+// TestAgentGuideCoreKeepsSafetyRules checks that each rule whose omission
+// causes harm is in the guide's core, in a bullet that names the topic
+// explaining it, so an agent that never opens the topic still follows it.
+func TestAgentGuideCoreKeepsSafetyRules(t *testing.T) {
+	guide := agentGuide()
+	_, core, _ := strings.Cut(guide, "\n## Rules\n")
+	core, _, _ = strings.Cut(core, "\n## Typical loop\n")
+	bullets := strings.Split(core, "\n- ")
+	for _, rule := range []struct{ phrase, topic string }{
+		{"Ask the user before running `rotari init`", "setup"},
+		{"do not automatically resubmit", "failures"},
+		{"Do not add a `[command]` section", "notifications"},
+		{"Do not run\n  `rotari unlock` or resubmit its jobs on that notice alone", "notifications"},
+		{"do not start runs inside one", "short-jobs"},
+		{"distinct paths", "experiment-design"},
+	} {
+		found := false
+		for _, bullet := range bullets {
+			if strings.Contains(bullet, rule.phrase) {
+				found = true
+				if !strings.Contains(bullet, "`rotari guide "+rule.topic+"`") {
+					t.Errorf("core rule %q does not name `rotari guide %s`", rule.phrase, rule.topic)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("guide core does not keep the rule %q", rule.phrase)
 		}
 	}
 }
@@ -137,8 +177,13 @@ func TestCmdGuidePrintsGuideAndTopics(t *testing.T) {
 	if output.String() != agentGuide() {
 		t.Fatalf("guide output differs from agentGuide()")
 	}
+	guide := output.String()
+	topicsAt, rulesAt := strings.Index(guide, "\n## Topics\n"), strings.Index(guide, "\n## Rules\n")
+	if topicsAt < 0 || rulesAt < 0 || topicsAt > rulesAt {
+		t.Errorf("guide does not list its topics before its rules (Topics at %d, Rules at %d)", topicsAt, rulesAt)
+	}
 	for _, topic := range guideTopics {
-		if !strings.Contains(output.String(), "\n- `"+topic.Name+"`: "+topic.Summary+"\n") {
+		if !strings.Contains(guide, "\n- `"+topic.Name+"`: "+topic.Summary+"\n") {
 			t.Errorf("guide does not list topic %q", topic.Name)
 		}
 		output.Reset()

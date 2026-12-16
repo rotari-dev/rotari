@@ -1,0 +1,69 @@
+# rotari guide setup: choosing where state goes before the first add
+
+Read this before the first `rotari add` in a repository, when no state
+directory has been chosen, or when every `add` would repeat the same
+executor options.
+
+## Check whether a state directory was chosen
+
+A state directory (basedir) holds a project's queue, logs, and results. One
+has been chosen if any of these is set: `--basedir`, `ROTARI_BASEDIR`, a
+`basedir` in a file `rotari config --list` shows, or an existing
+`./.rotari-state`. If none is, ask the user whether to run `rotari init` in
+the project root instead of using the shared default location. Tell them
+that state (queue, logs, results) will be kept in `./.rotari-state`, which
+usually belongs in `.gitignore`, and that `.rotari.toml` is read only from
+the current directory, never its parents, so later commands must run from
+there. If you cannot ask, do not run `init`: use the default location and
+report where the state went.
+
+## What `rotari init` writes
+
+`rotari init [BASEDIR [PROJECT]]` writes cwd `.rotari.toml` and creates its
+empty, registered basedir, but no project; it does not overwrite existing
+settings, and refuses a BASEDIR that is a non-empty directory other than a
+basedir. BASEDIR must be relative. PROJECT defaults to the current
+directory's name; `init` prints both.
+
+## Configuration files
+
+Workspace files are not inherited from parents. Ordinary command config
+merges global → workspace → basedir → project, while `--config FILE`
+replaces that discovery. CLI and environment overrides win, but runs
+snapshot only merged file values. Notifications select one
+project/basedir/global file without merging.
+
+Options that every `add` would repeat, such as the executor and its
+scheduler options, belong in the `[add]` section that `init` wrote, whose
+lines are commented out: set `executor = "slurm"` and
+`executor-option = ["--partition=gpu", "--gres=gpu:1"]` there rather than
+adding a second `[add]`, which fails to parse. Do not put them at the top
+level, where `change` reads them too and replaces the options of each job it
+changes. `add --executor-option` adds to the configured values;
+`change --executor-option` replaces one job's. `add --help` shows the
+defaults.
+
+## Projects
+
+In a workspace, commands use its `.rotari.toml` project, so omit
+`--project-name/-p`; `rotari show` prints the Base directory, Project, and
+Config it resolved. Pass `-p` (or `ROTARI_PROJECT_NAME`) only for another
+project or outside a workspace: `add -p NAME` and `import FILE NAME` create
+a missing project, and warn when a config names a different one, which
+commands without `-p` keep using. A project in another state directory is
+named in the error, with how to select it.
+
+Use `rotari projects` to list projects, `rotari basedirs` to find state
+directories, and `rotari runs` to list run history; `rotari show` inspects
+the selected project, run, job, or attempt. With no selector it requires
+one uniquely resolved project and directs ambiguous cases to
+`rotari projects`. A command given a run ID or attempt ID retained from
+JSON, such as `show -j ATTEMPT_ID`, finds its state directory and project
+itself without `--basedir`.
+
+## Disposable trials
+
+For disposable trials, set `ROTARI_MASTERDIR` and `XDG_STATE_HOME` to
+dedicated temporary directories for every `rotari` invocation; this keeps
+scratch projects and removed basedirs out of the normal registry. Use
+`rotari gc --dry-run` to inspect stale entries before removing them.
