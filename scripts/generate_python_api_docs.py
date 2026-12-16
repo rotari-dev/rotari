@@ -21,6 +21,7 @@ COMMANDS = (
     "copy",
     "run",
     "retry",
+    "note",
     "reset",
     "wait",
     "show",

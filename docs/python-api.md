@@ -388,6 +388,17 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
 | `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
 
+## `Rotari.note`
+
+```python
+Rotari.note(target: Run | str, text: str) -> CommandResult
+```
+
+Add a note to a run or to one job attempt: why it was made or what its result showed.
+
+| Option | Value | Description |
+| --- | --- | --- |
+
 ## `Rotari.reset`
 
 ```python

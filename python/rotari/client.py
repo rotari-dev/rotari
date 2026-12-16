@@ -102,6 +102,8 @@ def _python_option_name(command: str, name: str) -> str:
 def _include_signature_flag(command: str, flag: Mapping[str, object]) -> bool:
     if flag["name"] in {"basedir", "project-name"}:
         return False
+    if command == "note" and flag["name"] in {"config", "run-id"}:
+        return False
     if command == "jobs" and flag["name"] in {"format", "wide"}:
         return False
     return not (flag["name"] == "json" and command in _JSON_COMMANDS)

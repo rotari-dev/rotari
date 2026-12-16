@@ -130,6 +130,21 @@ project.import_(manifest, overwrite=True)
 The trailing underscore in `import_()` avoids Python's reserved `import`
 keyword.
 
+## Adding notes
+
+`run.note(text)` adds a note to that run. The equivalent
+`project.note(run, text)` accepts a `Run` or run ID. To add a note to one
+job attempt, pass its attempt ID to `project.note()`:
+
+```python
+run.note("Compare the validation scores")
+attempt_id = project.show(job, run=run)["jobs"][0]["attempt_id"]
+project.note(attempt_id, "Validation loss was 0.12")
+```
+
+The attempt ID is available in the job details and identifies one attempt,
+not the job's reusable ID. These calls return `CommandResult`.
+
 ## Editing the next queue
 
 `change()` and `remove()` accept a `Job` or its ID. Use a selector such as
