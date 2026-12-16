@@ -49,3 +49,16 @@ nothing, and nothing removes these directories, so delete them when done.
 To reproduce an intermittent failure, run the test many times under CPU
 contention with [scripts/flake-repeat.sh](../scripts/flake-repeat.sh), which
 keeps the `TMPDIR` of each failing process.
+
+## Statement coverage of the binary
+
+`go test -coverprofile` counts only the statements that run inside a test
+process, not those of the `rotari` binary these tests run. Set
+`ROTARI_CONFORMANCE_COVERDIR` to an existing absolute directory and the
+harness builds the binary with `-cover` over `cmd/...` and `internal/...` and
+gives it a subdirectory per test process as `GOCOVERDIR`. CI turns the
+counters into a profile and merges it with the in-process one; see
+`merge_coverprofiles.py` in [scripts](../scripts/README.md). A command that
+starts the binary outside the harness's environment must add
+`support.CoverageVars(t)`, or the instrumented binary warns on stderr. A
+process killed rather than exiting writes no counters.

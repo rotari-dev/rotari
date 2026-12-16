@@ -87,16 +87,31 @@ jobs:
       - name: Run vet
         run: go vet ./...
 
+      - name: Test the coverage profile merge
+        if: runner.os == 'Linux'
+        run: python3 -m unittest discover -s scripts -p test_merge_coverprofiles.py -v
+
       - name: Install gotestsum
         run: go install gotest.tools/gotestsum@v1.13.0
 
+      # Conformance tests run a built rotari binary, whose statements the
+      # in-process profile cannot see. ROTARI_CONFORMANCE_COVERDIR builds that
+      # binary with -cover and collects its counters; the directory name is
+      # unique to the run so that Go's test cache never replays a conformance
+      # result without them.
       - name: Run tests
         if: runner.os == 'Linux'
         env:
           ROTARI_REQUIRE_BROWSER_TESTS: "1"
           ROTARI_REQUIRE_JJ_TESTS: "1"
           ROTARI_REQUIRE_PID_NAMESPACE_TESTS: "1"
-        run: gotestsum --format pkgname-and-test-fails -- -timeout 15m -coverpkg=./cmd/...,./internal/... -coverprofile=coverage.out ./...
+          ROTARI_CONFORMANCE_COVERDIR: ${{ runner.temp }}/covdata-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          mkdir -p "$ROTARI_CONFORMANCE_COVERDIR"
+          gotestsum --format pkgname-and-test-fails -- -timeout 15m -coverpkg=./cmd/...,./internal/... -coverprofile=unit-coverage.out ./...
+          dirs=$(find "$ROTARI_CONFORMANCE_COVERDIR" -mindepth 1 -maxdepth 1 -type d | paste -sd, -)
+          go tool covdata textfmt -i="$dirs" -o binary-coverage.out
+          python3 scripts/merge_coverprofiles.py -o coverage.out unit-coverage.out binary-coverage.out
 
       # The macOS leg collects no coverage, so its one run carries the race
       # detector: code that runs only on macOS is never run by the race job.

@@ -45,8 +45,17 @@ jobs:
       - name: Install gotestsum
         run: go install gotest.tools/gotestsum@v1.13.0
 
+      # As in ci.yml: also count the statements of the rotari binary the
+      # conformance tests run.
       - name: Run Go tests with coverage
-        run: gotestsum --format pkgname-and-test-fails -- -timeout 15m -coverpkg=./cmd/...,./internal/... -coverprofile=coverage.out ./...
+        env:
+          ROTARI_CONFORMANCE_COVERDIR: ${{ runner.temp }}/covdata-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          mkdir -p "$ROTARI_CONFORMANCE_COVERDIR"
+          gotestsum --format pkgname-and-test-fails -- -timeout 15m -coverpkg=./cmd/...,./internal/... -coverprofile=unit-coverage.out ./...
+          dirs=$(find "$ROTARI_CONFORMANCE_COVERDIR" -mindepth 1 -maxdepth 1 -type d | paste -sd, -)
+          go tool covdata textfmt -i="$dirs" -o binary-coverage.out
+          python3 scripts/merge_coverprofiles.py -o coverage.out unit-coverage.out binary-coverage.out
 
       - name: Run Python tests with coverage
         run: |

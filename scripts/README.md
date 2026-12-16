@@ -40,6 +40,16 @@ are not part of the `rotari` command-line interface. Runnable samples are in
   processes, and busy loops share a few CPUs (`--cpus`, default `0-3`) at
   nice 19, so other users of a shared machine are not slowed; failing
   output is kept. See `--help`.
+- `merge_coverprofiles.py -o OUT PROFILE...`: merge Go coverage profiles.
+  CI uses it to count the statements the conformance tests' rotari binary ran
+  along with those of in-process tests: with `ROTARI_CONFORMANCE_COVERDIR`
+  set to an existing absolute directory, the conformance harness builds that
+  binary with `-cover` and passes it a subdirectory per test process as
+  `GOCOVERDIR`; `go tool covdata textfmt -i=SUBDIR,... -o binary-coverage.out`
+  turns the counters into a profile to merge with the one `go test
+  -coverprofile` writes. A process
+  killed rather than exiting leaves no counters. Its tests are
+  `python3 -m unittest discover -s scripts -p test_merge_coverprofiles.py`.
 
 Run `python3 scripts/sync_readme.py --check` to verify that the README is in
 sync with the Getting Started guide.

@@ -154,11 +154,106 @@ func BuildFaultInjectionRotari(path string) error {
 	return buildRotari(path, "-tags=rotari_fault_injection")
 }
 
+// CoverDirVariable names a directory to collect statement coverage of the
+// rotari binaries conformance tests run, for CI to merge with the in-process
+// coverage profile. Unset, binaries are built without coverage. Set, it must
+// be an absolute path to an existing directory: each binary is built with
+// -cover over cmd and internal, and CoverageVars passes it a subdirectory of
+// its own per test process as GOCOVERDIR; `go tool covdata` reads them all.
+// A process that is killed rather than exiting writes no counters.
+const CoverDirVariable = "ROTARI_CONFORMANCE_COVERDIR"
+
+const coverPackages = "github.com/rotari-dev/rotari/cmd/...,github.com/rotari-dev/rotari/internal/..."
+
+// processCoverDir is this test process's subdirectory of CoverDirVariable,
+// or "" when it is unset.
+//
+// An instrumented binary writes its meta-data file, once per build, under a
+// temporary name taken from the clock in nanoseconds; two processes that
+// start it in the same nanosecond share the temporary file, and one fails
+// to rename it and reports the failure on stderr. Each test process
+// therefore gets its own directory, and seedCoverage writes each build's
+// meta-data file there before a test runs that build.
+var processCoverDir = sync.OnceValues(func() (string, error) {
+	base := os.Getenv(CoverDirVariable)
+	if base == "" {
+		return "", nil
+	}
+	if !filepath.IsAbs(base) {
+		return "", fmt.Errorf("%s=%q: not an absolute path", CoverDirVariable, base)
+	}
+	info, err := os.Stat(base)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", CoverDirVariable, err)
+	}
+	if !info.IsDir() {
+		return "", fmt.Errorf("%s=%q: not a directory", CoverDirVariable, base)
+	}
+	dir, err := os.MkdirTemp(base, "process-")
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", CoverDirVariable, err)
+	}
+	return dir, nil
+})
+
+// CoverageVars returns the variables an environment for the built binary
+// needs when CoverDirVariable is set: GOCOVERDIR, without which an
+// instrumented binary warns on stderr. Call it while a test runs, so Go's
+// test cache keys the result on CoverDirVariable.
+func CoverageVars(t testing.TB) []string {
+	t.Helper()
+	// processCoverDir may have read the variable before any test ran, which
+	// the test cache does not record; read it again here, where it does.
+	_ = os.Getenv(CoverDirVariable)
+	dir, err := processCoverDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dir == "" {
+		return nil
+	}
+	return []string{"GOCOVERDIR=" + dir}
+}
+
+// seedMutex keeps two builds in one process from seeding at once.
+var seedMutex sync.Mutex
+
+// seedCoverage runs the instrumented binary at path once, alone, so that it
+// writes its meta-data file to dir before tests run it concurrently; see
+// processCoverDir.
+func seedCoverage(path, dir string) error {
+	seedMutex.Lock()
+	defer seedMutex.Unlock()
+	home, err := os.MkdirTemp("", "rotari-cover-seed-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(home)
+	seed := exec.Command(path, "--version")
+	seed.Env = []string{"GOCOVERDIR=" + dir, "HOME=" + home, "PATH=" + os.Getenv("PATH")}
+	var stderr bytes.Buffer
+	seed.Stderr = &stderr
+	if err := seed.Run(); err != nil || stderr.Len() > 0 {
+		return fmt.Errorf("seed coverage meta-data with %s --version: %v\n%s", path, err, stderr.String())
+	}
+	return nil
+}
+
 func buildRotari(path string, flags ...string) error {
+	dir, err := processCoverDir()
+	if err != nil {
+		return err
+	}
+	if dir != "" {
+		flags = append([]string{"-cover", "-coverpkg=" + coverPackages}, flags...)
+	}
 	args := append(append([]string{"build"}, flags...), "-o", path, "github.com/rotari-dev/rotari/cmd/rotari")
 	build := exec.Command("go", args...)
 	if output, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("build rotari: %w\n%s", err, output)
+	}
+	if dir != "" {
+		return seedCoverage(path, dir)
 	}
 	return nil
 }
@@ -259,6 +354,7 @@ func NewEnv(t *testing.T) *Env {
 		"ROTARI_BASEDIR=" + e.Base,
 		"ROTARI_MASTERDIR=" + e.Master,
 	}
+	e.vars = append(e.vars, CoverageVars(t)...)
 	// Registered first, so it runs after the cleanups that stop processes.
 	KeepOnFailure(t, root, e.transcript)
 	t.Cleanup(func() { _ = e.command("server", "shutdown").Run() })

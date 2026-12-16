@@ -34,6 +34,7 @@ func commandOutput(t *testing.T, args ...string) string {
 	t.Helper()
 	support.TrackBuildInputs(t)
 	cmd := exec.Command(rotariBin, args...)
+	cmd.Env = append(os.Environ(), support.CoverageVars(t)...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("rotari %s: %v\n%s", strings.Join(args, " "), err, output)

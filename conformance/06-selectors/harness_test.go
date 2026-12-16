@@ -68,6 +68,7 @@ func newEnv(t *testing.T) *env {
 		}
 	}
 	e.vars = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + filepath.Join(root, "home"), "XDG_CONFIG_HOME=" + filepath.Join(root, "config"), "XDG_STATE_HOME=" + filepath.Join(root, "state"), "XDG_CACHE_HOME=" + filepath.Join(root, "cache"), "TMPDIR=" + filepath.Join(root, "tmp"), "TZ=UTC", "ROTARI_BASEDIR=" + e.base, "ROTARI_MASTERDIR=" + e.master}
+	e.vars = append(e.vars, support.CoverageVars(t)...)
 	// Cleanups run last-in first-out: the evidence is kept last.
 	support.KeepOnFailure(t, root, e.transcript)
 	t.Cleanup(func() { killStrays(t, root) })

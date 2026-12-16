@@ -88,6 +88,7 @@ func newEnv(t *testing.T) *env {
 		"ROTARI_BASEDIR=" + e.base,
 		"ROTARI_MASTERDIR=" + e.master,
 	}
+	e.vars = append(e.vars, support.CoverageVars(t)...)
 	// Before the directories go away, stop the supervisor a test started,
 	// then any job process still running, then keep the evidence of a
 	// failure. Cleanups run last-in first-out.
