@@ -25,3 +25,24 @@ only, so a pre-release tag would fail `extract` once step 2 uses it.
 installed here, so the nav entry is first built by the Pages workflow.
 
 **Remaining:** Steps 2 and 3.
+
+## Step 2: publishing, and the rule for contributors
+
+**Commits:** 2026-12-16 17:38:58 `627cd170`.
+
+**Change:** [release.yml](../../.github/workflows/release.yml) has a `notes` job, which starts alongside the build
+matrix: it checks out the tag, runs `release_notes.py extract "$GITHUB_REF_NAME"`, and uploads the result. The
+`release` job needs it and the builds, downloads it, and passes it to `gh release create --notes-file` beside
+`--generate-notes`, which `gh` appends after the given notes (its help: "Additional release notes can be prepended").
+A tag without its section fails `notes`, so nothing is published. [AGENTS.md](../../AGENTS.md) (Contracts and
+documentation) and the [behavior-change skill](../../.claude/skills/behavior-change/SKILL.md) step 2 ask a
+user-visible change for a fragment.
+
+**Reason:** [The plan](plan.md#decided). The user agreed on 2026-12-16.
+
+**Plan impact:** None.
+
+**Validation:** The workflow parses as YAML. Not run: it runs only on a pushed tag. The first release after this
+is its first test; push the tag only after `collect` is committed.
+
+**Remaining:** Step 3.
