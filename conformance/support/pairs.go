@@ -292,6 +292,9 @@ func SavePairTree(t *testing.T, root string) PairSavedTree {
 		if err != nil {
 			return err
 		}
+		if pairUntracked(relative) {
+			return nil
+		}
 		file := PairSavedFile{Path: relative, Mode: info.Mode().Perm(), At: info.ModTime(), Dir: entry.IsDir()}
 		if !file.Dir {
 			file.Data, err = os.ReadFile(path)
@@ -305,6 +308,19 @@ func SavePairTree(t *testing.T, root string) PairSavedTree {
 		t.Fatal(err)
 	}
 	return tree
+}
+
+// pairCoordinatorStamp matches this host's coordinator check stamp under the
+// Env's default master directory (<root>/master). Any rotari command re-stamps
+// it in place once 30 s have passed since the last check, including commands a
+// test runs after taking its snapshot, such as the revision check. It records
+// when the host last checked the coordinator list, not project state, so
+// snapshots and restoration leave it out.
+var pairCoordinatorStamp = filepath.Join("master", "coordinators", "check-*")
+
+func pairUntracked(relative string) bool {
+	matched, err := filepath.Match(pairCoordinatorStamp, relative)
+	return err == nil && matched
 }
 
 // Restore returns root to tree, given current, the snapshot taken after the
@@ -421,6 +437,9 @@ func statPairTree(t *testing.T, root string) map[string]string {
 		relative, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
+		}
+		if pairUntracked(relative) {
+			return nil
 		}
 		size := info.Size()
 		if entry.IsDir() {
