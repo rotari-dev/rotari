@@ -26,7 +26,7 @@ def merge(paths):
             lines = profile.read().splitlines()
         if not lines or not lines[0].startswith("mode: "):
             raise ProfileError(f"{path}: missing 'mode:' header")
-        this_mode = lines[0][len("mode: "):].strip()
+        this_mode = lines[0][len("mode: ") :].strip()
         if this_mode not in ("set", "count", "atomic"):
             raise ProfileError(f"{path}: unknown mode {this_mode!r}")
         if mode is None:

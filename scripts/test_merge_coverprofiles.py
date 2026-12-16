@@ -41,7 +41,9 @@ class MergeTest(unittest.TestCase):
         with self.assertRaisesRegex(merge_coverprofiles.ProfileError, "mode"):
             merge_coverprofiles.merge([self.write("a", "m/a.go:1.1,2.2 1 0\n")])
         with self.assertRaisesRegex(merge_coverprofiles.ProfileError, "malformed"):
-            merge_coverprofiles.merge([self.write("b", "mode: set\nm/a.go:1.1,2.2 1 x\n")])
+            merge_coverprofiles.merge(
+                [self.write("b", "mode: set\nm/a.go:1.1,2.2 1 x\n")]
+            )
 
     def test_main_writes_merged_profile_and_reports_errors(self):
         a = self.write("a", "mode: set\nm/a.go:1.1,2.2 1 0\n")
