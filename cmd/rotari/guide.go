@@ -8,26 +8,55 @@ import (
 	"strings"
 )
 
-// agentGuideIntro holds the hand-written workflow rules. The command index
-// that follows it is generated from cliCommandSpecs so it cannot drift from
-// the CLI; each command's options are in its --help (writeCommandHelp).
+// agentGuideIntro holds the guide's hand-written opening paragraph and its
+// core: the rules every session needs and the typical loop. agentGuide puts
+// the topic index between them. The command index that follows is generated
+// from cliCommandSpecs so it cannot drift from the CLI; each command's
+// options are in its --help (writeCommandHelp).
 //
 //go:embed assets/agent_guide.md
 var agentGuideIntro string
 
-//go:embed assets/guide/short-jobs.md
-var guideShortJobs string
+var (
+	//go:embed assets/guide/setup.md
+	guideSetup string
+	//go:embed assets/guide/waiting.md
+	guideWaiting string
+	//go:embed assets/guide/failures.md
+	guideFailures string
+	//go:embed assets/guide/experiment-design.md
+	guideExperimentDesign string
+	//go:embed assets/guide/reporting.md
+	guideReporting string
+	//go:embed assets/guide/manifests.md
+	guideManifests string
+	//go:embed assets/guide/notifications.md
+	guideNotifications string
+	//go:embed assets/guide/short-jobs.md
+	guideShortJobs string
+)
 
 // guideTopic is a workflow that `rotari guide TOPIC` prints on its own,
-// because most agents do not need it.
+// because most sessions do not reach it. Its Summary starts with the
+// situation in which to read it, so an agent can match the index line
+// against what it is doing. Rules whose omission causes harm stay in the
+// guide's core even when a topic explains them.
 type guideTopic struct {
 	Name    string
 	Summary string
 	Text    string
 }
 
-// guideTopics are listed, in this order, in the guide.
+// guideTopics are listed, in this order, in the guide's index. Keep the
+// index short: an agent reads a topic only if its line makes it open it.
 var guideTopics = []guideTopic{
+	{Name: "setup", Summary: "before the first `add` in a repository, or when no state directory is chosen; where state goes, `rotari init`, config files, and `[add]` defaults such as the executor", Text: guideSetup},
+	{Name: "waiting", Summary: "when you wait on several runs or projects, want a long run's first failure early, or a tool-call timeout cut a wait short", Text: guideWaiting},
+	{Name: "failures", Summary: "when a run failed, the CLI exited `3` or `4`, a job is `unknown`, or a job waits in the scheduler; verifying, finding the cause, and rerunning", Text: guideFailures},
+	{Name: "experiment-design", Summary: "when you design jobs: a sweep or array, a step several jobs share, variables, and output files", Text: guideExperimentDesign},
+	{Name: "reporting", Summary: "when you have read results and leave them for people: run notes, result tables, and sticky notes", Text: guideReporting},
+	{Name: "manifests", Summary: "when you change many jobs at once: export a run, edit it, and import it", Text: guideManifests},
+	{Name: "notifications", Summary: "when the user wants something to happen as soon as a run ends, or you see `run.interrupted`, `run.unresponsive`, or `run.responsive`", Text: guideNotifications},
 	{Name: "short-jobs", Summary: "when you reach the cluster only through short jobs, such as from a sandbox that submits Slurm jobs; start runs through a resident `rotari mcp --listen`", Text: guideShortJobs},
 }
 
@@ -64,15 +93,25 @@ func cmdGuide(args []string) int {
 	}
 }
 
+// agentGuide returns the guide: the hand-written opening, the topic index,
+// the hand-written core, then the generated common options and command
+// index. The topic index comes before the core because agent tools often
+// truncate long output or read only its head.
 func agentGuide() string {
+	intro := strings.TrimRight(agentGuideIntro, "\n")
+	opening, core, found := strings.Cut(intro, "\n## ")
+	if !found {
+		panic("agent_guide.md has no section after its opening")
+	}
 	var builder strings.Builder
-	builder.WriteString(strings.TrimRight(agentGuideIntro, "\n"))
+	builder.WriteString(strings.TrimRight(opening, "\n"))
 	builder.WriteString("\n\n## Topics\n\n")
 	builder.WriteString("Run `rotari guide TOPIC` when one applies:\n\n")
 	for _, topic := range guideTopics {
 		fmt.Fprintf(&builder, "- `%s`: %s\n", topic.Name, topic.Summary)
 	}
-	builder.WriteString("\n## Common options\n\n")
+	builder.WriteString("\n## " + core)
+	builder.WriteString("\n\n## Common options\n\n")
 	builder.WriteString("Most commands accept these:\n\n")
 	for _, flagSpec := range commonCLIFlags() {
 		builder.WriteString("- " + agentGuideFlag(flagSpec) + "\n")

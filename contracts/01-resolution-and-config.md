@@ -684,25 +684,39 @@ Implemented by [internal/config/layers.go](../internal/config/layers.go),
 
 ## Agent guide
 
-- `rotari guide` prints the hand-written rules in
+- `rotari guide` prints, in order, the opening paragraph of
   [`cmd/rotari/assets/agent_guide.md`](../cmd/rotari/assets/agent_guide.md),
-  embedded with Go `embed`, followed by the common options and a one-line
-  index of the commands generated from `cliCommandSpecs`. It stays short
-  because agents read it first, and points to `rotari COMMAND --help` for
-  options. `TestAgentGuideIndexesEveryCommand` fails when a command is
-  missing from the index. Keep the hand-written part free of flag lists and
-  update its examples when the commands they use change. The guide directs
-  agents to versioned JSON for IDs and outcome handoffs, text summaries for
+  the topic index, the rest of that file (the core: rules every session
+  needs and the typical loop), then the common options and a one-line index
+  of the commands generated from `cliCommandSpecs`. The files are embedded
+  with Go `embed`. The topic index comes before the core because agent
+  tools often truncate long output. The guide stays short because agents
+  read it first, and points to `rotari COMMAND --help` for options.
+  `TestAgentGuideIndexesEveryCommand` fails when a command is missing from
+  the index. Keep the hand-written part free of flag lists and update its
+  examples when the commands they use change. The guide directs agents to
+  versioned JSON for IDs and outcome handoffs, text summaries for
   diagnosis, and forbids automatic resubmission when an outcome is unknown;
   `TestAgentGuideUsesJSONForHandoffsAndProtectsUnknownRuns` covers these
   instructions.
-- A workflow most agents do not need is a topic, embedded from
+- A situation most sessions do not reach is a topic, embedded from
   [`cmd/rotari/assets/guide/`](../cmd/rotari/assets/guide/) and registered
   in `guideTopics`: `rotari guide TOPIC` prints only that topic, and the
-  guide lists every topic with a one-line summary. An unknown topic exits 1
-  and names the topics. `short-jobs` explains starting runs through
-  `rotari mcp --listen` when an agent reaches the cluster only through short
-  jobs. Covered by `TestCmdGuidePrintsGuideAndTopics`.
+  guide's index lists every topic with a one-line summary that starts with
+  the situation in which to read it. An unknown topic exits 1 and names the
+  topics. The topics are `setup`, `waiting`, `failures`,
+  `experiment-design`, `reporting`, `manifests`, `notifications`, and
+  `short-jobs` (starting runs through `rotari mcp --listen` when an agent
+  reaches the cluster only through short jobs). A topic restates the core
+  facts it relies on, since it may be read without the core. Covered by
+  `TestCmdGuidePrintsGuideAndTopics`.
+- A rule whose omission causes harm stays in the core as a short sentence
+  that names the topic explaining it, so an agent that never opens the topic
+  still follows it: ask before `rotari init`, do not resubmit an unknown
+  outcome, do not start runs inside a short job, give outputs distinct
+  paths, do not add a notification `[command]`, and do not `unlock` or
+  resubmit on `run.unresponsive` alone. Covered by
+  `TestAgentGuideCoreKeepsSafetyRules`.
 - `rotari COMMAND --help` (or `-h`) prints, to stdout with exit 0, the
   command's description, usage, subcommands, and every option of its
   `cliCommandSpecs` entry, with `cliFlagDescription` and the option's
