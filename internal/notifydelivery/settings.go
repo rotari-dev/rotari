@@ -71,15 +71,20 @@ func WebhookChannel(loaded notification.Settings) notification.WebhookSettings {
 }
 
 // LoadCommandRun finds where a run's notification command runs: the
-// directory the run was started in, as its context records it.
+// directory the run was started in, as its context records it. baseDir is
+// made absolute here, since the command runs in another directory.
 func LoadCommandRun(paths state.ProjectPaths, runID, baseDir, webURL string) (CommandRun, error) {
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
 		return CommandRun{}, err
 	}
+	baseDir, err = filepath.Abs(baseDir)
+	if err != nil {
+		return CommandRun{}, fmt.Errorf("cannot resolve basedir: %w", err)
+	}
 	context, err := state.LoadContext(store(), runDir)
 	if err != nil {
 		return CommandRun{}, fmt.Errorf("cannot read the run's context for its directory: %w", err)
 	}
-	return CommandRun{RunDir: runDir, WorkDir: context.CWD, WebURL: webURL, BaseDir: baseDir}, nil
+	return CommandRun{RunDir: runDir, WorkDir: context.CWD, WebURL: webURL, BaseDir: baseDir, ProjectName: paths.ProjectName}, nil
 }

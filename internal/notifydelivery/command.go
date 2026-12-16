@@ -25,12 +25,14 @@ import (
 const CommandLogName = "notify-command.log"
 
 // CommandRun is what a run's notification command needs besides its
-// settings: where to run and log, and the base URL for links.
+// settings: where to run and log, the base URL for links, and the run's
+// absolute basedir and project name.
 type CommandRun struct {
-	RunDir  string
-	WorkDir string
-	WebURL  string
-	BaseDir string
+	RunDir      string
+	WorkDir     string
+	WebURL      string
+	BaseDir     string
+	ProjectName string
 }
 
 // RunCommand runs the command channel's program once for batch, in the
@@ -61,7 +63,7 @@ func RunCommand(parent context.Context, settings notification.CommandSettings, r
 	command.Env = append(slices.DeleteFunc(os.Environ(), func(value string) bool {
 		name, _, _ := strings.Cut(value, "=")
 		return slices.Contains(withheldVariables, name)
-	}), commandEnvironment(batch)...)
+	}), commandEnvironment(run, batch)...)
 	command.Stdin = bytes.NewReader(data)
 	output := &boundedWriter{writer: logFile, remaining: maxCommandOutput}
 	command.Stdout, command.Stderr = output, output
@@ -88,9 +90,11 @@ func RunCommand(parent context.Context, settings notification.CommandSettings, r
 
 // commandEnvironment describes batch in variables, so a shell one-liner
 // need not parse the JSON: the run's event when the batch has one, otherwise
-// that of its jobs.
-func commandEnvironment(batch notification.Batch) []string {
-	environment := []string{"ROTARI_PROJECT=" + batch.Project, "ROTARI_RUN_ID=" + batch.RunID}
+// that of its jobs. ROTARI_BASEDIR and ROTARI_PROJECT_NAME name the run's
+// state, replacing any the coordinator inherited, so a rotari command the
+// program runs reads that run.
+func commandEnvironment(run CommandRun, batch notification.Batch) []string {
+	environment := []string{"ROTARI_BASEDIR=" + run.BaseDir, "ROTARI_PROJECT_NAME=" + run.ProjectName, "ROTARI_PROJECT=" + batch.Project, "ROTARI_RUN_ID=" + batch.RunID}
 	kind := notification.JobFinished
 	for _, event := range batch.Events {
 		if notification.IsRunKind(event.Kind) {

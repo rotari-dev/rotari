@@ -14,7 +14,8 @@ import (
 
 // TestNotificationCommandRunsWhenARunEnds covers the command channel: the
 // run's coordinator runs it once when the run ends, in the directory run
-// was started in, with the batch on stdin and the run in its environment;
+// was started in, with the batch on stdin and the run, including its
+// absolute basedir and project name, in its environment;
 // its failure or time-out is logged in the run's notify-command.log and
 // leaves the run's result alone; and
 // its filters decide which runs call it.
@@ -48,8 +49,15 @@ func TestNotificationCommandRunsWhenARunEnds(t *testing.T) {
 				t.Fatal(err)
 			}
 			e.MustRotari("add", "-p", "p1", "--job-name", "ok", "--", "true")
+			// The coordinator inherits a stale ROTARI_BASEDIR and is given
+			// the real one as a relative --basedir: the command gets the
+			// real one, absolute.
+			relativeBase, err := filepath.Rel(started, e.Base)
+			if err != nil {
+				t.Fatal(err)
+			}
 			begin := time.Now()
-			run := e.In(started).RotariRun("run", "-p", "p1", "--quiet")
+			run := e.In(started).WithVar("ROTARI_BASEDIR", filepath.Join(e.Root, "stale-basedir")).RotariRun("run", "--basedir", relativeBase, "-p", "p1", "--quiet")
 			if run.Code != 0 {
 				t.Fatalf("the run's result changed: %s", run)
 			}
@@ -91,7 +99,8 @@ func TestNotificationCommandRunsWhenARunEnds(t *testing.T) {
 				t.Errorf("stdin run_id = %q, want %q: %s", runID, summary.RunID, stdin)
 			}
 			environment, _ := os.ReadFile(filepath.Join(record, "env.txt"))
-			for _, want := range []string{"ROTARI_EVENT=run.finished", "ROTARI_PROJECT=p1", "ROTARI_RUN_ID=" + summary.RunID, "ROTARI_RUN_STATUS=finished", "ROTARI_EXIT_CODE=0"} {
+			absoluteBase, _ := filepath.Abs(e.Base)
+			for _, want := range []string{"ROTARI_BASEDIR=" + absoluteBase, "ROTARI_PROJECT_NAME=p1", "ROTARI_EVENT=run.finished", "ROTARI_PROJECT=p1", "ROTARI_RUN_ID=" + summary.RunID, "ROTARI_RUN_STATUS=finished", "ROTARI_EXIT_CODE=0"} {
 				if !strings.Contains(string(environment), want+"\n") {
 					t.Errorf("environment lacks %s:\n%s", want, environment)
 				}

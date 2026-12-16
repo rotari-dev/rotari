@@ -25,7 +25,9 @@ job_success = false
 - Its stdin is the event batch as JSON. Its environment adds `ROTARI_EVENT`
   (such as `run.finished` or `run.interrupted`), `ROTARI_PROJECT`,
   `ROTARI_RUN_ID`, and, for a run's event, `ROTARI_RUN_STATUS`, with
-  `ROTARI_EXIT_CODE` when the run ended.
+  `ROTARI_EXIT_CODE` when the run ended. `ROTARI_BASEDIR` (absolute) and
+  `ROTARI_PROJECT_NAME` name the run's basedir and project, so a `rotari`
+  command it runs reads that run.
 - It is killed after its `timeout` (default 5m). Its output and exit status
   go to `notify-command.log` in the run's directory; nothing it does
   changes the run's result.

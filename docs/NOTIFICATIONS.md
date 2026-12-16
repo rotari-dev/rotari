@@ -329,7 +329,10 @@ run_success = true
   `run.interrupted`, `run.unresponsive`, `run.responsive`, or
   `job.finished` for a batch of jobs only), `ROTARI_PROJECT`,
   `ROTARI_RUN_ID`, and, for a run's event, `ROTARI_RUN_STATUS`, with
-  `ROTARI_EXIT_CODE` for a run's end. It never holds
+  `ROTARI_EXIT_CODE` for a run's end. `ROTARI_BASEDIR` (absolute) and
+  `ROTARI_PROJECT_NAME` name the run's basedir and project, replacing any
+  the coordinator inherited, so a `rotari` command it runs, such as
+  `rotari show --run-id "$ROTARI_RUN_ID"`, reads that run. It never holds
   `ROTARI_WEB_AUTH_TOKEN` or `ROTARI_WEBHOOK_URL`, even when the command
   that started it had them. An unresponsive or responsive event has a
   `message` saying what was seen and how to check.

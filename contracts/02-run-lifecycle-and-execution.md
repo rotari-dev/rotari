@@ -2017,8 +2017,10 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   once, when the run ends), on its host and in the directory `run` was
   started in. The batch is on stdin as the Webhook's generic JSON, and
   `ROTARI_EVENT`, `ROTARI_PROJECT`, `ROTARI_RUN_ID`, and for a run's end
-  `ROTARI_RUN_STATUS` and `ROTARI_EXIT_CODE` are in its environment, which
-  never holds `ROTARI_WEB_AUTH_TOKEN` or `ROTARI_WEBHOOK_URL`. The
+  `ROTARI_RUN_STATUS` and `ROTARI_EXIT_CODE` are in its environment, with
+  the run's absolute basedir as `ROTARI_BASEDIR` and its project as
+  `ROTARI_PROJECT_NAME`, replacing values the coordinator inherited. The
+  environment never holds `ROTARI_WEB_AUTH_TOKEN` or `ROTARI_WEBHOOK_URL`. The
   coordinator waits for it up to `timeout` (default 5 minutes, at most 10),
   then kills its process group. On SIGTERM, stop recording and selected interruption
   notifications have a shared ten-second shutdown budget, regardless of a
