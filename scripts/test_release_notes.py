@@ -41,14 +41,22 @@ class ReleaseNotesTest(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
     def test_parses_fragment(self):
-        path = self.fragment("a.md", kind="fixed", extra="interfaces: [cli, web]\n", body="Line one.\nLine two.")
+        path = self.fragment(
+            "a.md",
+            kind="fixed",
+            extra="interfaces: [cli, web]\n",
+            body="Line one.\nLine two.",
+        )
         self.assertEqual(
-            release_notes.parse_fragment(path), ("fixed", ["cli", "web"], "Line one.\nLine two.")
+            release_notes.parse_fragment(path),
+            ("fixed", ["cli", "web"], "Line one.\nLine two."),
         )
 
     def test_interfaces_are_optional(self):
         path = self.fragment("a.md")
-        self.assertEqual(release_notes.parse_fragment(path), ("added", [], "Something new."))
+        self.assertEqual(
+            release_notes.parse_fragment(path), ("added", [], "Something new.")
+        )
 
     def test_rejects_bad_fragments(self):
         cases = {
@@ -108,17 +116,25 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("does not exist", err)
 
     def test_collect_writes_section_and_removes_fragments(self):
-        self.fragment("b-fix.md", kind="fixed", extra="interfaces: [web]\n", body="Fixed a thing.")
-        self.fragment("a-new.md", body="Added one.\nWith a second line.\n\nAnd a paragraph.")
-        self.fragment("c-break.md", kind="breaking", extra="interfaces: [cli, python]\n", body="Removed `--old`.")
+        self.fragment(
+            "b-fix.md", kind="fixed", extra="interfaces: [web]\n", body="Fixed a thing."
+        )
+        self.fragment(
+            "a-new.md", body="Added one.\nWith a second line.\n\nAnd a paragraph."
+        )
+        self.fragment(
+            "c-break.md",
+            kind="breaking",
+            extra="interfaces: [cli, python]\n",
+            body="Removed `--old`.",
+        )
         code, out, err = self.run_main("collect", "v0.1.37", "--date", "2026-12-16")
         self.assertEqual((code, err), (0, ""), err)
         self.assertIn("collected 3 fragment(s)", out)
         self.assertEqual(os.listdir(self.fragments), [])
         self.assertEqual(
             self.read_changelog(),
-            release_notes.CHANGELOG_INTRO
-            + "\n## v0.1.37 — 2026-12-16\n\n"
+            release_notes.CHANGELOG_INTRO + "\n## v0.1.37 — 2026-12-16\n\n"
             "### Breaking\n\n- **CLI, Python client:** Removed `--old`.\n\n"
             "### Added\n\n- Added one.\n  With a second line.\n\n  And a paragraph.\n\n"
             "### Fixed\n\n- **Web UI:** Fixed a thing.\n",
@@ -126,17 +142,27 @@ class ReleaseNotesTest(unittest.TestCase):
 
     def test_collect_puts_newest_first_and_extract_reads_each(self):
         self.fragment("a.md", body="First.")
-        self.assertEqual(self.run_main("collect", "v0.1.37", "--date", "2026-12-16")[0], 0)
+        self.assertEqual(
+            self.run_main("collect", "v0.1.37", "--date", "2026-12-16")[0], 0
+        )
         self.fragment("b.md", kind="changed", body="Second.")
-        self.assertEqual(self.run_main("collect", "v0.1.38", "--date", "2026-12-20")[0], 0)
+        self.assertEqual(
+            self.run_main("collect", "v0.1.38", "--date", "2026-12-20")[0], 0
+        )
         text = self.read_changelog()
         self.assertLess(text.index("## v0.1.38"), text.index("## v0.1.37"))
-        self.assertEqual(self.run_main("extract", "v0.1.38"), (0, "### Changed\n\n- Second.\n", ""))
-        self.assertEqual(self.run_main("extract", "v0.1.37"), (0, "### Added\n\n- First.\n", ""))
+        self.assertEqual(
+            self.run_main("extract", "v0.1.38"), (0, "### Changed\n\n- Second.\n", "")
+        )
+        self.assertEqual(
+            self.run_main("extract", "v0.1.37"), (0, "### Added\n\n- First.\n", "")
+        )
 
     def test_collect_refuses_and_changes_nothing(self):
         self.fragment("a.md")
-        self.assertEqual(self.run_main("collect", "v0.1.37", "--date", "2026-12-16")[0], 0)
+        self.assertEqual(
+            self.run_main("collect", "v0.1.37", "--date", "2026-12-16")[0], 0
+        )
         before = self.read_changelog()
         self.fragment("b.md")
         for args, message in [
@@ -144,8 +170,14 @@ class ReleaseNotesTest(unittest.TestCase):
             (("collect", "v0.1.36"), "not newer than v0.1.37"),
             (("collect", "0.1.38"), "not of the form vX.Y.Z"),
             (("collect", "v0.1.38-rc1"), "not of the form vX.Y.Z"),
-            (("collect", "v0.1.38", "--date", "16/12/2026"), "not of the form YYYY-MM-DD"),
-            (("collect", "v0.1.38", "--date", "2026-02-30"), "not of the form YYYY-MM-DD"),
+            (
+                ("collect", "v0.1.38", "--date", "16/12/2026"),
+                "not of the form YYYY-MM-DD",
+            ),
+            (
+                ("collect", "v0.1.38", "--date", "2026-02-30"),
+                "not of the form YYYY-MM-DD",
+            ),
         ]:
             with self.subTest(args):
                 code, _out, err = self.run_main(*args)
@@ -173,7 +205,9 @@ class ReleaseNotesTest(unittest.TestCase):
         code, out, err = self.run_main("extract", "v0.1.37")
         self.assertEqual((code, out), (1, ""))
         self.assertIn("no notes for v0.1.37", err)
-        self.write_changelog(release_notes.CHANGELOG_INTRO + "\n## v0.1.37 — 2026-12-16\n\n")
+        self.write_changelog(
+            release_notes.CHANGELOG_INTRO + "\n## v0.1.37 — 2026-12-16\n\n"
+        )
         code, out, err = self.run_main("extract", "v0.1.37")
         self.assertEqual((code, out), (1, ""))
         self.assertIn("empty", err)
@@ -186,9 +220,12 @@ class ReleaseNotesTest(unittest.TestCase):
 
     def test_body_heading_does_not_end_section(self):
         self.fragment("a.md", body="Intro.\n## Not a heading")
-        self.assertEqual(self.run_main("collect", "v0.1.37", "--date", "2026-12-16")[0], 0)
         self.assertEqual(
-            self.run_main("extract", "v0.1.37"), (0, "### Added\n\n- Intro.\n  ## Not a heading\n", "")
+            self.run_main("collect", "v0.1.37", "--date", "2026-12-16")[0], 0
+        )
+        self.assertEqual(
+            self.run_main("extract", "v0.1.37"),
+            (0, "### Added\n\n- Intro.\n  ## Not a heading\n", ""),
         )
 
     def test_check_counts_fragments(self):

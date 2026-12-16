@@ -29,7 +29,12 @@ import sys
 import unicodedata
 
 KINDS = ("breaking", "added", "changed", "fixed")
-KIND_HEADINGS = {"breaking": "Breaking", "added": "Added", "changed": "Changed", "fixed": "Fixed"}
+KIND_HEADINGS = {
+    "breaking": "Breaking",
+    "added": "Added",
+    "changed": "Changed",
+    "fixed": "Fixed",
+}
 INTERFACES = {
     "cli": "CLI",
     "server": "Server",
@@ -108,7 +113,9 @@ def parse_fragment(path):
     if "interfaces" in fields:
         value = fields["interfaces"]
         if not (value.startswith("[") and value.endswith("]")):
-            raise NotesError(f"{path}: interfaces {value!r} is not a list like [cli, web]")
+            raise NotesError(
+                f"{path}: interfaces {value!r} is not a list like [cli, web]"
+            )
         for name in value[1:-1].split(","):
             name = name.strip()
             if name not in INTERFACES:
@@ -118,11 +125,13 @@ def parse_fragment(path):
             if name in interfaces:
                 raise NotesError(f"{path}: interface {name!r} given twice")
             interfaces.append(name)
-    body = "\n".join(lines[end + 1:]).strip()
+    body = "\n".join(lines[end + 1 :]).strip()
     if not body:
         raise NotesError(f"{path}: has no text after the header")
     if len(body) > MAX_BODY:
-        raise NotesError(f"{path}: text is {len(body)} characters, more than {MAX_BODY}")
+        raise NotesError(
+            f"{path}: text is {len(body)} characters, more than {MAX_BODY}"
+        )
     return kind, interfaces, body
 
 
@@ -180,7 +189,9 @@ def sections(text):
         if line.startswith("## "):
             match = HEADING.match(line)
             if not match:
-                raise NotesError(f"changelog line {i + 1}: heading {line!r} is not '## vX.Y.Z — DATE'")
+                raise NotesError(
+                    f"changelog line {i + 1}: heading {line!r} is not '## vX.Y.Z — DATE'"
+                )
             if found:
                 found[-1][2] = i
             found.append([match.group(1), i, len(lines)])
@@ -200,7 +211,9 @@ def collect(version, date, fragment_dir, changelog_path):
         if existing == version:
             raise NotesError(f"{changelog_path}: already has notes for {version}")
     if found and new <= parse_version(found[0][0]):
-        raise NotesError(f"{version} is not newer than {found[0][0]}, the newest in {changelog_path}")
+        raise NotesError(
+            f"{version} is not newer than {found[0][0]}, the newest in {changelog_path}"
+        )
     fragments = load_fragments(fragment_dir)
     if not fragments:
         raise NotesError(f"{fragment_dir}: no fragments to collect for {version}")
@@ -224,7 +237,7 @@ def extract(version, changelog_path):
     lines, found = sections(read_changelog(changelog_path))
     for existing, start, end in found:
         if existing == version:
-            body = "\n".join(lines[start + 1:end]).strip()
+            body = "\n".join(lines[start + 1 : end]).strip()
             if not body:
                 raise NotesError(f"{changelog_path}: notes for {version} are empty")
             return body + "\n"
@@ -237,7 +250,9 @@ def extract(version, changelog_path):
 def main(argv=None):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--root", default=root, help="repository root (default: this script's)")
+    parser.add_argument(
+        "--root", default=root, help="repository root (default: this script's)"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="check every fragment")
     p = sub.add_parser("collect", help="move the fragments into docs/CHANGELOG.md")
@@ -253,9 +268,13 @@ def main(argv=None):
             fragments = load_fragments(fragment_dir)
             print(f"{len(fragments)} fragment(s) OK")
         elif args.command == "collect":
-            date = args.date or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+            date = args.date or datetime.datetime.now(datetime.timezone.utc).strftime(
+                "%Y-%m-%d"
+            )
             removed = collect(args.version, date, fragment_dir, changelog)
-            print(f"collected {len(removed)} fragment(s) into {changelog} for {args.version}")
+            print(
+                f"collected {len(removed)} fragment(s) into {changelog} for {args.version}"
+            )
         else:
             sys.stdout.write(extract(args.version, changelog))
     except (NotesError, OSError) as err:
