@@ -139,6 +139,33 @@ type noteToolInput struct {
 	Text      string `json:"text" jsonschema:"the note, kept as given (newlines too) and shown by show and lineage; Markdown in reports"`
 }
 
+// The sticky-note tools always return JSON, which holds the IDs that
+// stickies_append needs, so their inputs have no format or max_lines.
+type stickiesListToolInput struct {
+	CWD         string `json:"cwd" jsonschema:"absolute working directory on the MCP server host"`
+	BaseDir     string `json:"basedir,omitempty" jsonschema:"state directory on the MCP server host; not with all_basedirs"`
+	Page        string `json:"page,omitempty" jsonschema:"list only this Web UI page's notes, such as /, project/NAME, or project/NAME/run/RUN_ID"`
+	Search      string `json:"search,omitempty" jsonschema:"list only notes whose text contains every word, ignoring case"`
+	AllBaseDirs bool   `json:"all_basedirs,omitempty" jsonschema:"list the notes of every known state directory, as the Web UI's Stickies menu does"`
+}
+
+type stickiesAddToolInput struct {
+	CWD     string `json:"cwd" jsonschema:"absolute working directory on the MCP server host"`
+	BaseDir string `json:"basedir,omitempty" jsonschema:"state directory on the MCP server host"`
+	Project string `json:"project,omitempty" jsonschema:"put the note on this project's page, project/NAME, when page is not given"`
+	Page    string `json:"page,omitempty" jsonschema:"the Web UI page to put the note on, such as /, project/NAME, or project/NAME/run/RUN_ID; without it and project, /"`
+	Notify  bool   `json:"notify,omitempty" jsonschema:"also put the note in the Web inbox and rotari notifications as an unread message"`
+	Text    string `json:"text" jsonschema:"the note, kept as given (newlines too); at most 4000 characters"`
+}
+
+type stickiesAppendToolInput struct {
+	CWD     string `json:"cwd" jsonschema:"absolute working directory on the MCP server host"`
+	BaseDir string `json:"basedir,omitempty" jsonschema:"state directory on the MCP server host"`
+	ID      string `json:"id" jsonschema:"the note's ID, from stickies_add or stickies_list"`
+	Page    string `json:"page,omitempty" jsonschema:"look for the note only on this page; needed when the ID is on more than one page"`
+	Text    string `json:"text" jsonschema:"text to add on a new line; the note may hold at most 4000 characters"`
+}
+
 type usageToolInput struct {
 	cliCommonInput
 	RunID    string   `json:"run_id,omitempty" jsonschema:"count only this run of project, which is then required; without since, the whole run"`
@@ -164,7 +191,7 @@ type cliCall struct {
 // every call's arguments are built.
 func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "rotari", Version: "0.1.0"}, &mcpsdk.ServerOptions{
-		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs inherit the server's environment, not the connecting client's: pass every variable a job needs in add's env, and read the warnings add returns before calling run. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run keeps at most 8 scheduler jobs at once by default; raise it with slurm_concurrency or batch_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt.",
+		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs inherit the server's environment, not the connecting client's: pass every variable a job needs in add's env, and read the warnings add returns before calling run. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run keeps at most 8 scheduler jobs at once by default; raise it with slurm_concurrency or batch_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
 	})
 	// arguments starts command's argv with the options every tool shares.
 	arguments := func(command string, input cliCommonInput) *cliArguments {
@@ -326,6 +353,48 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		}
 		return output
 	})
+	stickiesCall := func(ctx context.Context, cwd, baseDir, subcommand string, build func(*cliArguments), mutating bool) cliCallOutput {
+		common := cliCommonInput{CWD: cwd, BaseDir: baseDir, Format: "json"}
+		args := newCLIArguments(options.CLICommand, "stickies")
+		args.Subcommand(subcommand)
+		args.Value("basedir", baseDir)
+		args.Flag("json", true)
+		build(args)
+		return run(ctx, common, cliCall{command: "stickies", args: args, mutating: mutating})
+	}
+	addCLITool(server, "stickies_list", "List the sticky notes people and agents left on Web UI pages, as rotari stickies list does, most recently updated first, with their IDs. Changes nothing.", stickiesListToolInput{}, func(ctx context.Context, input stickiesListToolInput) cliCallOutput {
+		if input.AllBaseDirs && input.BaseDir != "" {
+			return cliInputError("all_basedirs cannot be combined with basedir")
+		}
+		return stickiesCall(ctx, input.CWD, input.BaseDir, "list", func(args *cliArguments) {
+			args.Value("page", input.Page)
+			args.Value("search", input.Search)
+			args.Flag("all-basedirs", input.AllBaseDirs)
+		}, false)
+	})
+	addCLITool(server, "stickies_add", "Put a sticky note on a Web UI page for whoever opens it next, as rotari stickies add does: a question, or what to look at first. With notify, it also appears in the Web inbox. Returns the note with its ID. If the outcome is unknown, check stickies_list before calling again, or the note is added twice.", stickiesAddToolInput{}, func(ctx context.Context, input stickiesAddToolInput) cliCallOutput {
+		if strings.TrimSpace(input.Text) == "" {
+			return cliInputError("text must not be empty")
+		}
+		return stickiesCall(ctx, input.CWD, input.BaseDir, "add", func(args *cliArguments) {
+			args.Value("project-name", input.Project)
+			args.Value("page", input.Page)
+			args.Flag("notify", input.Notify)
+			args.Positional(input.Text)
+		}, true)
+	})
+	addCLITool(server, "stickies_append", "Add text on a new line to an existing sticky note, found by its ID, as rotari stickies append does; use it to follow up on a note rather than adding another. Returns the note as saved. If the outcome is unknown, check stickies_list before calling again, or the line is added twice.", stickiesAppendToolInput{}, func(ctx context.Context, input stickiesAppendToolInput) cliCallOutput {
+		if input.ID == "" {
+			return cliInputError("id is required; stickies_list shows the notes and their IDs")
+		}
+		if strings.TrimSpace(input.Text) == "" {
+			return cliInputError("text must not be empty")
+		}
+		return stickiesCall(ctx, input.CWD, input.BaseDir, "append", func(args *cliArguments) {
+			args.Value("page", input.Page)
+			args.Positional(input.ID, input.Text)
+		}, true)
+	})
 	addCLITool(server, "usage", "Summarize resource use grouped by the by keys, such as [\"run-id\"]; run_id filters one project's whole run when since is omitted.", usageToolInput{}, func(ctx context.Context, input usageToolInput) cliCallOutput {
 		if input.RunID != "" && input.Project == "" {
 			return cliInputError("project is required when run_id is set")
@@ -415,7 +484,7 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 		if call.mutating && errors.Is(err, context.DeadlineExceeded) {
 			return cliCallOutput{
 				"format": input.Format, "exit_code": 4, "is_error": true, "outcome": "unknown",
-				"error":    "the CLI timed out after dispatch; inspect status or show before retrying",
+				"error":    "the CLI timed out after dispatch; inspect " + cliRecheck(command) + " before retrying",
 				"warnings": []string{},
 			}
 		}
@@ -467,7 +536,7 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 					output["outcome"] = "unknown"
 					output["error"] = "the run was dispatched but its run_id was not present in the bounded response; inspect status before retrying"
 				}
-			} else if command == "add" && call.mutating {
+			} else if (command == "add" || command == "stickies") && call.mutating {
 				output["exit_code"] = 4
 				output["is_error"] = true
 				output["outcome"] = "unknown"
@@ -721,9 +790,20 @@ func cliNarrowHint(command string) string {
 		return "project or run_id"
 	case "usage":
 		return "project, run_id, by or since"
+	case "stickies":
+		return "page or search"
 	default:
 		return "project or selector; inspect the operation before retrying"
 	}
+}
+
+// cliRecheck names the tools that show whether a write whose response was
+// lost took effect.
+func cliRecheck(command string) string {
+	if command == "stickies" {
+		return "stickies_list"
+	}
+	return "status or show"
 }
 
 func filterStatus(output cliCallOutput, runID string, input cliCommonInput) cliCallOutput {

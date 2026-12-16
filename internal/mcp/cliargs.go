@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 )
 
@@ -20,6 +21,9 @@ type CLIOption struct {
 type CLICommand struct {
 	Options    map[string]CLIOption
 	Positional bool
+	// Subcommands are the command's subcommands, such as stickies' list,
+	// add, and append; empty for a command without them.
+	Subcommands []string
 }
 
 // cliArguments builds one rotari command's argv for a CLI-shaped tool. Every
@@ -30,6 +34,7 @@ type CLICommand struct {
 type cliArguments struct {
 	command    string
 	definition CLICommand
+	subcommand string
 	options    []string
 	positional []string
 	err        error
@@ -108,6 +113,20 @@ func (arguments *cliArguments) Flag(name string, set bool) {
 	arguments.options = append(arguments.options, "--"+name)
 }
 
+// Subcommand sets the subcommand, which Build places first. Only a tool's
+// own code names it, never a client's input; it must be one the command
+// defines.
+func (arguments *cliArguments) Subcommand(name string) {
+	if arguments.err != nil {
+		return
+	}
+	if !slices.Contains(arguments.definition.Subcommands, name) {
+		arguments.err = fmt.Errorf("rotari %s has no subcommand %q", arguments.command, name)
+		return
+	}
+	arguments.subcommand = name
+}
+
 // Positional adds positional values, which Build places after "--".
 func (arguments *cliArguments) Positional(values ...string) {
 	if len(values) == 0 || arguments.err != nil {
@@ -120,12 +139,20 @@ func (arguments *cliArguments) Positional(values ...string) {
 	arguments.positional = append(arguments.positional, values...)
 }
 
-// Build returns the options, then "--" and the positional values, if any.
+// Build returns the subcommand, if any, then the options, then "--" and the
+// positional values, if any.
 func (arguments *cliArguments) Build() ([]string, error) {
 	if arguments.err != nil {
 		return nil, arguments.err
 	}
-	args := append([]string(nil), arguments.options...)
+	if arguments.subcommand == "" && len(arguments.definition.Subcommands) > 0 {
+		return nil, fmt.Errorf("rotari %s needs a subcommand", arguments.command)
+	}
+	var args []string
+	if arguments.subcommand != "" {
+		args = append(args, arguments.subcommand)
+	}
+	args = append(args, arguments.options...)
 	if len(arguments.positional) > 0 {
 		args = append(args, "--")
 		args = append(args, arguments.positional...)

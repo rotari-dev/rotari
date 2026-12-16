@@ -259,7 +259,10 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   any page; with neither, the home page), so an agent or a script can leave
   a word for whoever opens it. `rotari stickies append ID "TEXT"` adds a line
   to a note; `rotari stickies list` shows each note's ID (`--page` picks the
-  page when the ID is on more than one).
+  page when the ID is on more than one). With `--json`, `add` and `append`
+  print the note as saved, with its ID. An agent connected to the resident
+  MCP listener uses the `stickies_list`, `stickies_add`, and
+  `stickies_append` tools ([MCP](MCP.md#cli-tools)).
   A note put or changed while the page is open shows up there within about
   10 seconds, once the page has nothing of its own left to save, or with the
   page's next save; saving the page never drops it, and moving a note does

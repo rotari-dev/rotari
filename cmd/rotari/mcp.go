@@ -350,6 +350,9 @@ func mcpCLICommand(name string) (rotarimcp.CLICommand, bool) {
 			continue
 		}
 		command := rotarimcp.CLICommand{Options: make(map[string]rotarimcp.CLIOption, len(spec.Flags)), Positional: spec.Positional != ""}
+		for _, subcommand := range spec.Subcommands {
+			command.Subcommands = append(command.Subcommands, subcommand.Name)
+		}
 		for _, flagSpec := range spec.Flags {
 			command.Options[flagSpec.Name] = rotarimcp.CLIOption{TakesValue: flagSpec.ValueName != "", Repeated: cliFlagRepeated(flagSpec)}
 		}

@@ -167,6 +167,9 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | `cancel` | `run_id`; optionally `job_ids`, `job_names`, or `stage` |
 | `unlock` | `run_id`, `assume_stopped`, `dry_run` |
 | `note` | `run_id` or `attempt_id`, and `text`: adds a note to the run or to one job attempt, as `rotari note` does; a lost response may have added it, so check `show` before calling again |
+| `stickies_list` | `page`, `search`, `all_basedirs`: the sticky notes on Web UI pages with their IDs, as `rotari stickies list --json` gives them |
+| `stickies_add` | `text`, and `project` or `page`, `notify`: puts a sticky note on a page for whoever opens it next, and returns it with its ID |
+| `stickies_append` | `id`, `text`, optionally `page`: adds a line to a sticky note |
 | `usage` | `by` (required array of `project`, `script`, `stage`, `job-name`, `run-id`, `job-id`, or tag keys), `run_id` (requires `project`), `since`, `estimate`, `attempts`, `success` |
 
 - `project`, `basedir`, `format` (`text` or `json`) and `max_lines` are

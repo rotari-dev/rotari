@@ -1193,3 +1193,27 @@ as the CLI and hold no rules of their own.
   `TestCLINoteNamesItsTargetAndKeepsTheText`,
   `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
   `TestMCPCLINoteAddsNotesToARunAndAnAttempt`.
+- **MCP-19** The CLI-profile `stickies_list`, `stickies_add`, and
+  `stickies_append` run `rotari stickies list`, `add`, and `append` (WEB-62,
+  WEB-68 to WEB-71) with `--json`, so the result holds the note IDs that
+  `stickies_append` takes. The argv builder places the subcommand, which only
+  the tool's code names, before the options, and refuses a subcommand the
+  command does not define and a command with subcommands built without one;
+  the ID and text are positional values after `--` (MCP-15). Each tool takes
+  only the inputs its subcommand reads: `basedir`, and for `stickies_list`
+  `page`, `search`, and `all_basedirs` (not with `basedir`); for
+  `stickies_add` `project`, `page`, `notify`, and `text`; for
+  `stickies_append` `id`, `page`, and `text`. Blank text is refused before
+  the CLI runs; the CLI's own checks (unknown or ambiguous ID, length, page)
+  report as its errors, and a `notify` whose inbox entry fails after the note
+  is saved returns the CLI's exit 1 and its partial-success error (WEB-69). A
+  write whose response is lost after dispatch, or whose JSON is truncated,
+  reports `outcome: unknown` and says to check `stickies_list`, since
+  calling again would add a second note or line. Implemented in
+  [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
+  [`internal/mcp/cliargs.go`](../internal/mcp/cliargs.go); covered by
+  `TestCLIStickiesToolsRunTheirSubcommand`,
+  `TestCLIStickiesWriteTimeoutPointsToTheList`,
+  `TestCLIArgumentsPlaceOnlyADefinedSubcommandFirst`,
+  `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
+  `TestMCPCLIStickiesToolsShareNotesWithTheCLI`.

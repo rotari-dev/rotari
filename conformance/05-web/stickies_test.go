@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/base64"
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -295,7 +296,7 @@ func TestCLIStickyIsKeptByWebSaves(t *testing.T) {
 		t.Fatalf("POST that removes a seen note = %d: %s", response.Status, response.Body)
 	}
 
-	for _, args := range [][]string{{"stickies"}, {"stickies", "add"}, {"stickies", "add", " "}, {"stickies", "add", "--page", "", "x"}, {"stickies", "add", "--json", "x"}, {"stickies", "add", "-p", "../x", "x"}, {"stickies", "list", "-p", "demo"}, {"stickies", "list", "--notify"}} {
+	for _, args := range [][]string{{"stickies"}, {"stickies", "add"}, {"stickies", "add", " "}, {"stickies", "add", "--page", "", "x"}, {"stickies", "add", "--search", "s", "x"}, {"stickies", "add", "-p", "../x", "x"}, {"stickies", "list", "-p", "demo"}, {"stickies", "list", "--notify"}} {
 		if refused := e.Rotari(args...); refused.Code == 0 {
 			t.Errorf("rotari %v succeeded: %s", args, refused.Stdout)
 		}
@@ -648,5 +649,42 @@ func TestStickiesMenuLayersAboveFloatingNotes(t *testing.T) {
 	response := e.HTTPGet(base + "/web_shell.css")
 	if response.Status != 200 || !strings.Contains(response.Body, "html.stickies-menu-open .content > .topbar") {
 		t.Fatalf("GET /web_shell.css = %d: Stickies menu stacking rule missing", response.Status)
+	}
+}
+
+// TestCLIStickyWritesPrintJSON checks that stickies add --json and
+// stickies append --json print the note as saved, with its ID, page, and
+// basedir, and that the Web API then serves that note.
+func TestCLIStickyWritesPrintJSON(t *testing.T) {
+	covers(t, "WEB-68", "WEB-71")
+	e := support.NewEnv(t)
+	type change struct {
+		BaseDir string `json:"basedir"`
+		Page    string `json:"page"`
+		Note    struct {
+			ID        string `json:"id"`
+			Text      string `json:"text"`
+			UpdatedAt string `json:"updated_at"`
+		} `json:"note"`
+		Notified *bool `json:"notified"`
+	}
+	var added change
+	put := e.Rotari("stickies", "add", "--json", "-p", "demo", "--", "-check the second sweep")
+	if put.Code != 0 || json.Unmarshal([]byte(put.Stdout), &added) != nil || added.Note.ID == "" ||
+		added.Page != "project/demo" || added.BaseDir != e.Base || added.Note.Text != "-check the second sweep" ||
+		added.Notified == nil || *added.Notified {
+		t.Fatalf("rotari stickies add --json = %d: %s%s", put.Code, put.Stdout, put.Stderr)
+	}
+	var appended change
+	more := e.Rotari("stickies", "append", "--json", added.Note.ID, "it", "finished")
+	if more.Code != 0 || json.Unmarshal([]byte(more.Stdout), &appended) != nil || appended.Note.ID != added.Note.ID ||
+		appended.Page != "project/demo" || appended.Note.Text != "-check the second sweep\nit finished" ||
+		appended.Notified != nil || appended.Note.UpdatedAt == "" {
+		t.Fatalf("rotari stickies append --json = %d: %s%s", more.Code, more.Stdout, more.Stderr)
+	}
+	base := e.StartWeb()
+	page := e.HTTPGet(base + "/api/stickies?page=" + url.QueryEscape("project/demo"))
+	if page.Status != 200 || !strings.Contains(page.Body, added.Note.ID) || !strings.Contains(page.Body, `it finished`) {
+		t.Fatalf("GET /api/stickies = %d: %s", page.Status, page.Body)
 	}
 }

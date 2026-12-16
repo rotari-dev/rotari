@@ -150,6 +150,10 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		{"usage", map[string]any{"run_id": "-r", "by": []string{"project", "script"}, "since": "1d", "estimate": true, "attempts": true, "success": true, "format": "json"}},
 		{"note", map[string]any{"run_id": "-r", "text": "-t\nmore"}},
 		{"note", map[string]any{"attempt_id": "att_-a", "text": "--help", "format": "json"}},
+		{"stickies_list", map[string]any{"basedir": "-b", "page": "-p", "search": "-s"}},
+		{"stickies_list", map[string]any{"all_basedirs": true}},
+		{"stickies_add", map[string]any{"basedir": "-b", "project": "-p", "page": "-g", "notify": true, "text": "--help"}},
+		{"stickies_append", map[string]any{"basedir": "-b", "page": "-g", "id": "-c", "text": "-j1"}},
 	}
 	tools, err := client.ListTools(ctx, nil)
 	if err != nil {
@@ -184,7 +188,10 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 	for _, call := range calls {
 		arguments := map[string]any{}
 		for key, value := range common {
-			arguments[key] = value
+			// The sticky-note tools take only the inputs they list.
+			if !strings.HasPrefix(call.tool, "stickies_") || key == "cwd" {
+				arguments[key] = value
+			}
 		}
 		for key, value := range call.arguments {
 			arguments[key] = value
@@ -202,10 +209,18 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s invokes unknown command %q", call.tool, args[0])
 		}
-		// Every option has the --name or --name=value form, and every
-		// value given as a positional argument follows "--".
+		// A command with subcommands names one first. Every option has
+		// the --name or --name=value form, and every value given as a
+		// positional argument follows "--".
+		rest := args[1:]
+		if len(spec.Subcommands) > 0 {
+			if len(rest) == 0 || !slices.Contains(spec.Subcommands, rest[0]) {
+				t.Fatalf("%s: %q does not start with a subcommand of rotari %s", call.tool, args, args[0])
+			}
+			rest = rest[1:]
+		}
 		positional := false
-		for _, arg := range args[1:] {
+		for _, arg := range rest {
 			if positional {
 				continue
 			}

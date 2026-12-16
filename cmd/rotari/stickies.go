@@ -225,6 +225,7 @@ func cmdStickiesAdd(args []string) int {
 	projectName := cliString(fs, "project-name", "")
 	page := cliString(fs, "page", "")
 	notify := cliBool(fs, "notify", false)
+	jsonOutput := cliBool(fs, "json", false)
 	if err := cliParse(fs, args); err != nil {
 		return 1
 	}
@@ -272,10 +273,35 @@ func cmdStickiesAdd(args []string) int {
 			printErrorf("sticky note %s was added on page %s, but its inbox notification failed: %v", note.ID, *page, err)
 			return 1
 		}
+	}
+	if *jsonOutput {
+		return printStickyJSON(stickyChangeJSON{BaseDir: baseDir, Page: *page, Note: note, Notified: notify})
+	}
+	if *notify {
 		fmt.Printf("Put sticky note %s on page %s and added an inbox notification.\n", note.ID, *page)
 		return 0
 	}
 	fmt.Printf("Put sticky note %s on page %s.\n", note.ID, *page)
+	return 0
+}
+
+// stickyChangeJSON is the output of `rotari stickies add --json` and
+// `rotari stickies append --json`: the note as saved and where it is.
+// Notified is set only by add, when --notify also added the inbox entry.
+type stickyChangeJSON struct {
+	BaseDir  string        `json:"basedir"`
+	Page     string        `json:"page"`
+	Note     stickies.Note `json:"note"`
+	Notified *bool         `json:"notified,omitempty"`
+}
+
+func printStickyJSON(output stickyChangeJSON) int {
+	encoded, err := json.MarshalIndent(output, "", "  ")
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	fmt.Println(string(encoded))
 	return 0
 }
 
@@ -286,6 +312,7 @@ func cmdStickiesAppend(args []string) int {
 	fs.SetOutput(os.Stderr)
 	basedir := cliString(fs, "basedir", "")
 	page := cliString(fs, "page", "")
+	jsonOutput := cliBool(fs, "json", false)
 	if err := cliParse(fs, args); err != nil {
 		return 1
 	}
@@ -320,9 +347,13 @@ func cmdStickiesAppend(args []string) int {
 			return 1
 		}
 	}
-	if _, err := stickies.Append(baseDir, *page, id, strings.Join(fs.Args()[1:], " ")); err != nil {
+	note, err := stickies.Append(baseDir, *page, id, strings.Join(fs.Args()[1:], " "))
+	if err != nil {
 		printError(err)
 		return 1
+	}
+	if *jsonOutput {
+		return printStickyJSON(stickyChangeJSON{BaseDir: baseDir, Page: *page, Note: note})
 	}
 	fmt.Printf("Appended to sticky note %s on page %s.\n", id, *page)
 	return 0

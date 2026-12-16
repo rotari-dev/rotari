@@ -2096,8 +2096,10 @@ in WEB-62. Without `--page` it is `project/NAME` when a project name is given by
 config (an invalid name is an error; the basedir's only project is not guessed), and `/` otherwise; for example `project/NAME` or `project/NAME/run/RUN_ID`. More than one word after the options
 are joined with spaces. The note goes after the page's notes under `stickies.lock`, so no note on the page is lost, with
 an ID of its own, the colour after the previous note's, a position offset from the previous note, and the current time
-as `created_at` and `updated_at`; it prints `Put sticky note ID on page PAGE.` An empty or blank `TEXT`, a missing `TEXT`, an empty
-`PAGE`, a `list` option (`--search`, `--json`), `-p` with `list`, and a page already holding 100 notes are errors (exit 1), and nothing is saved. Because a note can be put on a
+as `created_at` and `updated_at`; it prints `Put sticky note ID on page PAGE.`, or with `--json`
+`{"basedir", "page", "note", "notified"}`: the note as saved, with its `id`, and whether `--notify` added the inbox
+entry (WEB-69; when that fails after the note is saved, the error is reported and nothing is printed on stdout). An empty or blank `TEXT`, a missing `TEXT`, an empty
+`PAGE`, a `list`-only option (`--search`), `-p` with `list`, and a page already holding 100 notes are errors (exit 1), and nothing is saved. Because a note can be put on a
 page a browser already shows, `POST /api/stickies` takes `seen`, the IDs of the notes the browser has seen on the page:
 it saves `notes`, then keeps after them every stored note whose ID is neither in `seen` nor in `notes`, and answers with
 `{"page", "notes"}` as saved, so a note left out but seen is removed and a note not yet seen is kept. A save without
@@ -2150,9 +2152,10 @@ that points at `rotari stickies list`, and one on more than one page is an error
 `--page`; with `--page` it is looked for on that page only. The note's text becomes `TEXT` when it is empty, itself and
 `TEXT` when it ends with a newline, and itself, a newline, and `TEXT` otherwise. The change is made under
 `stickies.lock`, keeps the note's colour, position, size, and place among the page's notes, and sets its `updated_at`
-(WEB-62); the command prints `Appended to sticky note ID on page PAGE.` A missing `ID` or `TEXT`, an empty or blank
+(WEB-62); the command prints `Appended to sticky note ID on page PAGE.`, or with `--json` `{"basedir", "page",
+"note"}` with the note as saved. A missing `ID` or `TEXT`, an empty or blank
 `TEXT`, an empty `PAGE`, text that would be longer than 4000 characters, and the options `append` does not take (`-p`,
-`--notify`, and those of `list`) are errors (exit 1), and nothing is saved.
+`--notify`, and the `list`-only `--search` and `--all-basedirs`) are errors (exit 1), and nothing is saved.
 
 **WEB-72** A save with `seen` marks every stored ID in `seen` omitted from `notes` as deleted on that page. A later save with
 `seen` cannot restore a deleted ID, even if an older browser still sends the note; the server's answer omits it, and

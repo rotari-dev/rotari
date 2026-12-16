@@ -2227,7 +2227,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "all-basedirs",
                 },
                 {
-                    "description": "with list, print the pages and notes as JSON",
+                    "description": "with list, print the pages and notes as "
+                    "JSON; with add or append, print the note as "
+                    "saved, its page, and its basedir as JSON",
                     "environment": "ROTARI_STICKIES_JSON",
                     "name": "json",
                 },
@@ -4816,9 +4818,10 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "which tools a server offers: agent (rotari_* "
                     "tools with previews; default on "
                     "stdin/stdout) or cli (add, run, retry, "
-                    "status, show, cancel, unlock, usage, note; "
-                    "default with --listen); not with --connect, "
-                    "--call, or --list-tools",
+                    "status, show, cancel, unlock, usage, note, "
+                    "stickies_list, stickies_add, "
+                    "stickies_append; default with --listen); not "
+                    "with --connect, --call, or --list-tools",
                     "name": "tools",
                     "value_name": "PROFILE",
                     "values": ["agent", "cli"],
@@ -4846,9 +4849,10 @@ CLI_SCHEMA: dict[str, Any] = {
             "(the default on stdin/stdout) offers rotari_* tools that read "
             "runs and preview each change before making it. cli (the "
             "default with --listen) offers add, run, retry, status, show, "
-            "cancel, unlock, usage and note, shaped like the CLI commands; "
-            "run and retry return a run ID at once. A client uses the "
-            "listener's tool set.\n"
+            "cancel, unlock, usage, note, stickies_list, stickies_add and "
+            "stickies_append, shaped like the CLI commands; run and retry "
+            "return a run ID at once. A client uses the listener's tool "
+            "set.\n"
             "\n"
             "Addresses: --listen with no value uses "
             "MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses "
