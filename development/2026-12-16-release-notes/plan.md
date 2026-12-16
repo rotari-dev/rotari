@@ -1,7 +1,7 @@
 # Plan: Release notes on GitHub, linked from rotari
 
 Created: 2026-12-16
-Status: Steps 1 and 2 done in `ad037b2c` and `627cd170`; see the [work log](work-log.md). The user asked for release notes, which rotari has not written so far, to be
+Status: All steps done (`ad037b2c`, `627cd170`, `a56dbf14`); untried until the first release; see the [work log](work-log.md). The user asked for release notes, which rotari has not written so far, to be
 published somewhere on GitHub, and for the Web interface to link to them.
 
 ## Goal

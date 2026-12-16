@@ -46,3 +46,33 @@ user-visible change for a fragment.
 is its first test; push the tag only after `collect` is committed.
 
 **Remaining:** Step 3.
+
+## Step 3: the link in Settings and rotari version
+
+**Commits:** 2026-12-16 18:05:16 `a868cf16` (ruff format of the step 1 script, which CI's Python job checks),
+2026-12-16 18:05:16 `a56dbf14`.
+
+**Change:** `updatecheck.ReleaseNotesURL` in [updatecheck.go](../../internal/updatecheck/updatecheck.go) returns
+`https://github.com/rotari-dev/rotari/releases/tag/<version>` for `vX.Y.Z` only (the tags `release_notes.py`
+writes notes for), within the existing tag-length limit, and nothing for `dev` or a pre-release.
+`webui.About.ReleaseNotesURL`, filled by `webAbout`, makes `aboutSection` write a `settings-about-notes` link
+(new tab, `noopener noreferrer`) between the version and the path. `printVersion` prints `Release notes: <url>` after
+the unchanged first line. The `version` command's spec gained a note, so `CLI_REFERENCE.md` and
+`python/rotari/generated_cli.py` were regenerated. WEB-37 (row and note) now says "the first line" and the link;
+[WEB.md](../../docs/WEB.md) and the [ARCHITECTURE.md](../../docs/ARCHITECTURE.md) package row describe it.
+`changes/unreleased/release-notes-link.md` is the first fragment.
+
+**Reason:** [The plan](plan.md#decided). The user agreed on 2026-12-16.
+
+**Plan impact:** No CLI contract row: the conformance binary is a dev build, so `rotari version`'s second line is
+covered by unit tests and named in WEB-37's note.
+
+**Validation:** `scripts/check.sh` (vet, typecheck, fragments, `go test`, `go test -race`) passed, confined to 8
+CPUs; `go test ./conformance -run Contract` passed; `generate_cli_reference.py --check` passed; `ruff format
+--check` passes for the new scripts (it also flags `merge_coverprofiles.py` and its test with this machine's ruff,
+not touched here). New tests: `TestReleaseNotesURLIsTheReleasePageOfAReleaseTag`,
+`TestPrintVersionLinksAReleaseBuildsNotes`, and additions to `TestSettingsSayWhichRotariServes` (unit: link and
+escaping, none without a URL; conformance: one `rotari version` line and no link for a dev build). Not looked at in
+a browser.
+
+**Remaining:** The first release: `collect`, commit, tag, then check the GitHub release body and the Settings link.
