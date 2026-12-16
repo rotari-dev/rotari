@@ -12,6 +12,19 @@ from typing import overload
 from .generated_cli import CLI_SCHEMA
 
 _REQUIRE_OUTPUT = "--quiet=false"
+_JSON_COMMANDS = {
+    "check",
+    "info",
+    "jobs",
+    "lineage",
+    "notifications",
+    "runs",
+    "show",
+    "status",
+    "stickies",
+    "usage",
+    "wait",
+}
 
 
 def _cli_option_name(name: str) -> str:
@@ -57,9 +70,12 @@ def build_command_arguments(
     if command_spec is None:
         raise ValueError(f"unknown CLI command: {command}")
     flags = {item["name"]: item for item in command_spec.get("flags", ())}
-    provided = {
-        _cli_option_name(option): value for option, value in (options or {}).items()
-    }
+    provided = {}
+    for option, value in (options or {}).items():
+        name = _cli_option_name(option)
+        if name in provided:
+            raise TypeError(f"duplicate option for rotari {command}: {name}")
+        provided[name] = value
     unknown = sorted(provided.keys() - flags.keys())
     if unknown:
         names = ", ".join(unknown)
@@ -73,12 +89,12 @@ def build_command_arguments(
     return arguments
 
 
-def _python_option_name(name: str) -> str:
+def _python_option_name(command: str, name: str) -> str:
     if name == "async":
         return "async_"
     if name == "executor-option":
         return "executor_options"
-    if name == "job-id":
+    if name == "job-id" and command != "change":
         return "job_ids"
     return name.replace("-", "_")
 
@@ -86,11 +102,13 @@ def _python_option_name(name: str) -> str:
 def _include_signature_flag(command: str, flag: Mapping[str, object]) -> bool:
     if flag["name"] in {"basedir", "project-name"}:
         return False
-    return not (flag["name"] == "json" and command in {"check", "wait", "show"})
+    if command == "jobs" and flag["name"] in {"format", "wide"}:
+        return False
+    return not (flag["name"] == "json" and command in _JSON_COMMANDS)
 
 
-def _signature_flag(flag: Mapping[str, object]) -> inspect.Parameter:
-    name = _python_option_name(str(flag["name"]))
+def _signature_flag(command: str, flag: Mapping[str, object]) -> inspect.Parameter:
+    name = _python_option_name(command, str(flag["name"]))
     if flag.get("repeated"):
         default: object = ()
     elif flag.get("value_name"):
@@ -106,48 +124,17 @@ def _install_cli_signatures() -> None:
         method = getattr(Rotari, "import_" if command == "import" else command, None)
         if method is None:
             continue
-        parameters = [
-            *_signature_positionals(command),
-            *(
-                _signature_flag(flag)
-                for flag in command_spec.get("flags", ())
-                if _include_signature_flag(command, flag)
-            ),
-        ]
-        method.__signature__ = inspect.Signature(parameters)
-
-
-def _signature_positionals(command: str) -> list[inspect.Parameter]:
-    parameters = [inspect.Parameter("self", inspect.Parameter.POSITIONAL_OR_KEYWORD)]
-    if command in {"add", "import"}:
-        name = "command" if command == "add" else "manifest"
-        parameters.append(
-            inspect.Parameter(name, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        signature = inspect.signature(method)
+        parameters = list(signature.parameters.values())
+        if parameters[-1].kind != inspect.Parameter.VAR_KEYWORD:
+            continue
+        parameters.pop()
+        parameters.extend(
+            _signature_flag(command, flag)
+            for flag in command_spec.get("flags", ())
+            if _include_signature_flag(command, flag)
         )
-    elif command in {
-        "wait",
-        "show",
-        "cancel",
-        "resubmit",
-        "suspend",
-        "resume",
-        "export",
-    }:
-        name = "selector" if command == "wait" else "target"
-        parameters.append(
-            inspect.Parameter(
-                name, inspect.Parameter.POSITIONAL_OR_KEYWORD, default=None
-            )
-        )
-    if command == "show":
-        parameters.append(
-            inspect.Parameter("run", inspect.Parameter.KEYWORD_ONLY, default=None)
-        )
-    if command == "export":
-        parameters.append(
-            inspect.Parameter("as_dict", inspect.Parameter.KEYWORD_ONLY, default=False)
-        )
-    return parameters
+        method.__signature__ = signature.replace(parameters=parameters)
 
 
 def _reject_managed_json_option(command: str, options: Mapping[str, object]) -> None:
@@ -312,11 +299,13 @@ class Rotari:
 
         if not arguments:
             raise ValueError("a rotari subcommand is required")
+        # Sticky commands parse flags only after list/add/append.
+        start = 2 if arguments[0] == "stickies" else 1
         argv = [
             self.executable,
-            arguments[0],
+            *arguments[:start],
             *self._location_options(arguments),
-            *arguments[1:],
+            *arguments[start:],
         ]
         result = self._invoke(argv, input_data=input_data)
         if check and result.returncode != 0:
@@ -437,10 +426,52 @@ class Rotari:
         arguments = build_command_arguments("import", options, ["-"])
         return self.command(*arguments, input_data=json.dumps(manifest))
 
-    def reset(self) -> CommandResult:
+    def change(
+        self,
+        target: Job | str | None = None,
+        *,
+        command: Sequence[str] | None = None,
+        **options: object,
+    ) -> CommandResult:
+        """Edit a queued job or selection, optionally replacing one job's argv."""
+
+        if target is not None:
+            if not isinstance(target, (Job, str)):
+                raise TypeError("change requires one Job or job ID")
+            if "job_id" in options or "job_ids" in options:
+                raise ValueError("target and job_id cannot be used together")
+            options["job_id"] = self._job_ids("change", target)[0]
+        positional = []
+        if command is not None:
+            if isinstance(command, (str, bytes)) or not command:
+                raise ValueError("command must be a non-empty argument list")
+            positional = ["--", *command]
+        return self.command(*build_command_arguments("change", options, positional))
+
+    def remove(
+        self, target: Job | str | Sequence[Job | str] | None = None, **options: object
+    ) -> CommandResult:
+        """Remove selected jobs from the queue."""
+
+        if target is not None:
+            if "job_id" in options or "job_ids" in options:
+                raise ValueError("target and job_ids cannot be used together")
+            options["job_ids"] = self._job_ids("remove", target)
+        return self.command(*build_command_arguments("remove", options))
+
+    def copy(self, target: Run | str | None = None, **options: object) -> CommandResult:
+        """Copy a saved run's jobs into the queue, without prompting to overwrite."""
+
+        if target is not None:
+            if "run_id" in options:
+                raise ValueError("target and run_id cannot be used together")
+            options["run_id"] = self._run_id("copy", target)
+        return self.command(*build_command_arguments("copy", options), input_data="")
+
+    def reset(self, **options: object) -> CommandResult:
         """Clear queued jobs for the next run without changing run state."""
 
-        arguments = build_command_arguments("reset", {})
+        arguments = build_command_arguments("reset", options)
         return self.command(*arguments)
 
     def unlock(
@@ -481,6 +512,107 @@ class Rotari:
         result = self.command(*arguments, check=False)
         return self._decode_object(result, "check")
 
+    def basedirs(self, **options: object) -> CommandResult:
+        """List registered state directories as CLI text."""
+
+        return self.command(*build_command_arguments("basedirs", options))
+
+    def projects(self, **options: object) -> CommandResult:
+        """List projects as CLI text, scoped by basedir but not project."""
+
+        return self.command(*build_command_arguments("projects", options))
+
+    def info(self, **options: object) -> dict[str, object]:
+        """Return the resolved context and active run information."""
+
+        return self._json_object("info", options)
+
+    def status(self, **options: object) -> dict[str, object]:
+        """Return recorded runs and attempt states in this basedir."""
+
+        return self._json_object("status", options)
+
+    def usage(self, **options: object) -> dict[str, object]:
+        """Summarize resource usage by one or more keys, e.g. by=["script"]."""
+
+        return self._json_object("usage", options)
+
+    def runs(self, **options: object) -> list[dict[str, object]]:
+        """List active, interrupted and recently finished runs."""
+
+        return self._json_rows("runs", options)
+
+    def jobs(self, **options: object) -> list[dict[str, object]]:
+        """List unfinished and recently finished jobs."""
+
+        if "format" in options or "wide" in options:
+            raise TypeError("jobs() always returns JSON; use command() for text output")
+        return self._json_rows("jobs", options)
+
+    def notifications(self, **options: object) -> list[dict[str, object]]:
+        """List inbox entries without marking them as read."""
+
+        return self._json_rows("notifications", options)
+
+    def lineage(
+        self, target: Run | str | Sequence[Run | str] | None = None, **options: object
+    ) -> dict[str, object] | list[dict[str, object]]:
+        """List lineage, summarize one run or compare several runs in order."""
+
+        if target is not None:
+            if "run_id" in options or "run_ids" in options:
+                raise ValueError("target and run_id cannot be used together")
+            options["run_id"] = self._run_targets("lineage", target)
+        if any(
+            _cli_option_name(key) == "run-id" and value
+            for key, value in options.items()
+        ):
+            return self._json_object("lineage", options)
+        return self._json_rows("lineage", options)
+
+    def stickies(
+        self,
+        *,
+        page: str | None = None,
+        search: str | None = None,
+        all_basedirs: bool = False,
+        config: str | None = None,
+    ) -> dict[str, object]:
+        """List sticky notes by page, optionally across all basedirs."""
+
+        return self._sticky(
+            "list", page=page, search=search, all_basedirs=all_basedirs, config=config
+        )
+
+    def add_sticky(
+        self,
+        text: str,
+        *,
+        page: str | None = None,
+        notify: bool = False,
+        config: str | None = None,
+    ) -> dict[str, object]:
+        """Add a sticky note and return the saved note and its location."""
+
+        return self._sticky("add", "--", text, page=page, notify=notify, config=config)
+
+    def append_sticky(
+        self,
+        note_id: str,
+        text: str,
+        *,
+        page: str | None = None,
+        config: str | None = None,
+    ) -> dict[str, object]:
+        """Append a line to a sticky note and return the updated note."""
+
+        return self._sticky("append", "--", note_id, text, page=page, config=config)
+
+    def _sticky(self, action: str, *args: str, **options: object) -> dict[str, object]:
+        arguments = build_command_arguments("stickies", {**options, "json": True}, args)
+        arguments.insert(1, action)
+        return self._decode_object(self.command(*arguments), f"stickies {action}")
+
     @overload
     def wait(self, selector: Run, **options: object) -> dict[str, object]: ...
 
@@ -510,7 +642,8 @@ class Rotari:
         _reject_managed_json_option("wait", options)
         if selector is not None and options.get("run_id") is not None:
             raise ValueError("selector and run_id cannot be used together")
-        many, ids = self._wait_targets(selector)
+        many = isinstance(selector, Sequence) and not isinstance(selector, str)
+        ids = self._run_targets("wait", selector)
         if many or isinstance(selector, Run):
             options = {**options, "run_id": ids, "json": True}
             positional: Sequence[str] = ()
@@ -524,30 +657,28 @@ class Rotari:
             raise RotariError(result)
         return summaries if many or len(summaries) > 1 else summaries[0]
 
-    def _wait_targets(
-        self, selector: Run | str | Sequence[Run | str] | None
-    ) -> tuple[bool, list[str]]:
-        many = isinstance(selector, Sequence) and not isinstance(selector, str)
-        if many and not selector:
-            raise ValueError("wait requires at least one run")
+    def _run_id(self, operation: str, target: Run | str) -> str:
+        if isinstance(target, Run):
+            self._require_owner(target)
+            return target.id
+        if isinstance(target, str) and target:
+            return target
+        raise TypeError(f"{operation} targets must be Run objects or non-empty strings")
+
+    def _run_targets(
+        self, operation: str, selector: Run | str | Sequence[Run | str] | None
+    ) -> list[str]:
+        if selector is None:
+            return []
         if isinstance(selector, (Run, str)):
-            targets: list[Run | str] = [selector]
-        elif selector is None:
-            targets = []
-        elif isinstance(selector, Sequence):
-            targets = list(selector)
-        else:
-            raise TypeError("wait targets must be Run objects or non-empty strings")
-        ids = []
-        for target in targets:
-            if isinstance(target, Run):
-                self._require_owner(target)
-                ids.append(target.id)
-            elif isinstance(target, str) and target:
-                ids.append(target)
-            else:
-                raise TypeError("wait targets must be Run objects or non-empty strings")
-        return many, ids
+            return [self._run_id(operation, selector)]
+        if not isinstance(selector, Sequence):
+            raise TypeError(
+                f"{operation} targets must be Run objects or non-empty strings"
+            )
+        if not selector:
+            raise ValueError(f"{operation} requires at least one run")
+        return [self._run_id(operation, target) for target in selector]
 
     @staticmethod
     def _wait_summaries(
@@ -604,7 +735,7 @@ class Rotari:
         if target is None:
             if run is not None:
                 raise ValueError("run requires a job target")
-            return self._show_one(options)
+            return self._json_object("show", options)
         if isinstance(target, (Run, Job)):
             return self._show_target(target, run, options)
         if isinstance(target, (str, bytes)) or not isinstance(target, Sequence):
@@ -625,7 +756,7 @@ class Rotari:
                 raise ValueError(
                     "a run target cannot be combined with another selector"
                 )
-            return self._show_one({**options, "run_id": target.id})
+            return self._json_object("show", {**options, "run_id": target.id})
         if not isinstance(target, Job):
             raise TypeError("show target must be a Job or Run")
         if target.id is None:
@@ -641,19 +772,42 @@ class Rotari:
             run_id = run
         else:
             raise TypeError("run must be a Run or non-empty run ID")
-        return self._show_one({**options, "run_id": run_id, "job_ids": target.id})
+        return self._json_object(
+            "show", {**options, "run_id": run_id, "job_ids": target.id}
+        )
 
-    def _show_one(self, options: Mapping[str, object]) -> dict[str, object]:
-        arguments = build_command_arguments("show", {**options, "json": True})
-        result = self.command(*arguments)
-        return self._decode_object(result, "show")
+    def _json_command(
+        self, command: str, options: Mapping[str, object]
+    ) -> CommandResult:
+        _reject_managed_json_option(command, options)
+        arguments = build_command_arguments(command, {**options, "json": True})
+        return self.command(*arguments)
+
+    def _json_object(
+        self, command: str, options: Mapping[str, object]
+    ) -> dict[str, object]:
+        return self._decode_object(self._json_command(command, options), command)
+
+    def _json_rows(
+        self, command: str, options: Mapping[str, object]
+    ) -> list[dict[str, object]]:
+        value = self._decode_json(self._json_command(command, options))
+        if not isinstance(value, list) or not all(
+            isinstance(row, dict) for row in value
+        ):
+            raise TypeError(f"rotari {command} --json did not return a list of objects")
+        return value
 
     @staticmethod
-    def _decode_object(result: CommandResult, command: str) -> dict[str, object]:
+    def _decode_json(result: CommandResult) -> object:
         try:
-            value = result.json()
+            return result.json()
         except json.JSONDecodeError:
             raise RotariError(result) from None
+
+    @classmethod
+    def _decode_object(cls, result: CommandResult, command: str) -> dict[str, object]:
+        value = cls._decode_json(result)
         if not isinstance(value, dict):
             raise TypeError(f"rotari {command} --json returned a non-object JSON value")
         return value
@@ -811,6 +965,10 @@ class Rotari:
             elif command_arguments[0] in {"add", "change"}:
                 break
         flags -= explicit_flags
+        if command_arguments[0] == "stickies" and (
+            len(command_arguments) < 2 or command_arguments[1] != "add"
+        ):
+            flags.discard("project-name")
         arguments: list[str] = []
         if self.basedir is not None and "basedir" in flags:
             arguments += ["--basedir", self.basedir]

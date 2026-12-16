@@ -78,9 +78,12 @@ they do not raise `RotariError` or make a successful job retryable.
 | Method | Purpose |
 | --- | --- |
 | `add(command, **options)` | Add a command with an optional name, dependencies, array or matrix, and executor settings; return a `Job`. |
+| `change(target=None, *, command=None, **options)` | Edit queued jobs. A replacement argument list or `set_job_name` requires one job. |
+| `remove(target=None, **options)` | Remove a job, a list of jobs, or a CLI selection from the queue. |
+| `copy(target=None, **options)` | Copy jobs from a saved run into the queue. For a nonempty destination, choose `append=True` or `overwrite=True`; Python does not prompt. |
 | `run(**options)` / `retry(**options)` | Start a run (or retry selected work) and return a `Run`. `run_id=...` builds from that saved run without changing the next queue. Pass `async_=True` to return after starting it. |
 | `check(**options)` | Return a JSON readiness dict even when the project is not runnable. |
-| `reset()` | Clear queued work for the next run without changing an active or interrupted run. |
+| `reset(**options)` | Clear queued work for the next run without changing an active or interrupted run. |
 | `unlock(run_id=None, assume_stopped=False, dry_run=False, json=False)` | Preview or recover an interrupted run, keeping the queue. Unknown ownership needs explicit `assume_stopped`; verified live ownership always blocks. Finalization and ordinary release both assess local groups, scheduler allocations, and SSH remote process groups over all relevant attempts and carried origins: stopped needs no execution attestation, unknown needs attestation, and verified active always blocks (`execution_active`), even with terminal outcomes. Incomplete summaries only release (`action: "release"`); `retry(run_id=...)` can then rerun failed/unfinished jobs. With `json=True`, inspect `allowed`, `action` and `repair` even if preview succeeds. `execution_checked` means a nonempty inventory has scoped active/stopped evidence, not that all work stopped or recovery is allowed. Refused applies retain JSON evidence in the normal command error. SSH evidence requires retained remote token state and `/proc`; missing evidence is unknown. See [recovery and migration](OPERATIONS.md#attested-finalization-repair). |
 | `export(as_dict=True, **options)` / `import_(manifest, **options)` | Exchange workflow manifests as dictionaries; without `as_dict=True`, `export()` returns `CommandResult`. |
 | `command(*args)` | Invoke another CLI subcommand and return `CommandResult`. |
@@ -127,6 +130,28 @@ project.import_(manifest, overwrite=True)
 The trailing underscore in `import_()` avoids Python's reserved `import`
 keyword.
 
+## Editing the next queue
+
+`change()` and `remove()` accept a `Job` or its ID. Use a selector such as
+`stage="train"` or `all=True` instead of a target to edit a group. The CLI
+applies these edits to the next queue, not to a running snapshot. **Passing
+`run_id` to either method first replaces the queue with that run's jobs.**
+
+```python
+train = project.add(["python", "train.py"])
+extra = project.add(["python", "debug.py"])
+project.change(train, command=["python", "train.py", "--epochs", "20"],
+               expect_written=["metrics.csv"])
+project.remove(extra)
+run = project.run()
+project.copy(run, success=True, to_project="follow-up")
+```
+
+`copy()` accepts a `Run` or run ID and defaults to the latest run. These
+three methods and `reset()` return `CommandResult`. Use `dry_run=True` to
+preview the edit and read `revision=...` from `stdout`; pass that value as
+`if_revision` to apply only if the project has not changed.
+
 ## Waiting and inspecting
 
 ```python
@@ -163,6 +188,48 @@ Objects can be passed between `Rotari` instances when their executable,
 `basedir`, project, `cwd`, and `env` settings match. `check()`, `wait()`, and
 `show()` always return decoded JSON; their output format is managed by the
 Python API rather than a caller-supplied `json` option.
+
+### Listings and reports
+
+```python
+context = project.info()
+finished = project.runs(since="7d", finished=True)
+failed_jobs = project.jobs(since="7d", failed=True)
+states = project.status(run_id=run.id)
+history = project.lineage()
+summary = project.lineage(run)
+comparison = project.lineage([run1, run2])
+usage = project.usage(by=["project", "script"], attempts=True)
+inbox = project.notifications(unread=True)
+```
+
+`runs()`, `jobs()` and `notifications()` return lists of dicts. The first
+two include active work by default; use `status()` for the full recorded
+history in one basedir. `lineage()` returns a list without a target, a
+summary dict for one run, or a comparison dict for multiple runs in the
+given order. `info()`, `status()` and `usage()` return dicts. Supply at
+least one grouping key for `usage()`. These methods manage `--json`;
+use `command("jobs", "--wide")` for formatted text instead.
+
+`basedirs()` lists registered directories, and `projects()` lists projects
+in the selected basedir or across known directories. Both return
+`CommandResult`; read `stdout` for the CLI's text.
+
+### Sticky notes
+
+```python
+saved = project.add_sticky("Check the validation scores", notify=True)
+project.append_sticky(saved["note"]["id"], "Results are ready.")
+pages = project.stickies(search="validation")["pages"]
+```
+
+These methods return dicts. `add_sticky()` defaults to the project's page
+or the home page if no project is specified. Listing and appending work
+across pages of the basedir unless you pass `page=...`. Use
+`Rotari().stickies(all_basedirs=True)` without a bound basedir to list
+notes across directories. Reading `notifications()` does not mark them read.
+
+### Inspecting interrupted and concurrent runs
 
 For an interrupted run, `show()` preserves the CLI's `interruption` object:
 stop evidence when recorded, remaining execution counts, and recovery
@@ -217,12 +284,9 @@ active run, as
 [`rotari resubmit`](RECOVERING.md#resubmit-jobs-of-the-active-run) does, and
 raises `RotariError` when nothing was resubmitted. `cancel()` without a target needs a project-bound `Rotari` client or an explicit `run_id`.
 
-The Python client intentionally does not port every CLI command. Searching
-for jobs or runs by name or command, listing a project's runs or a run's
-jobs, and dedicated log/report methods remain possible follow-ups. Such
-queries should be explicit methods, not attributes with hidden CLI calls;
-they should reuse the CLI's status resolution instead of duplicating it in
-Python. There is no background polling thread.
+The Python client intentionally leaves interactive viewers, long-running
+servers and administrative operations such as deleting history to the CLI.
+There is no background polling thread.
 
 Command options are generated from the CLI schema. Unknown option names raise
 `TypeError` instead of being silently ignored. Boolean flags that support an

@@ -285,6 +285,21 @@ def test_invalid_targets_never_invoke_cli():
         (ValueError, lambda: foreign.show([job])),
         (ValueError, lambda: foreign.cancel(run)),
         (ValueError, lambda: foreign.wait(run)),
+        (ValueError, lambda: foreign.copy(run)),
+        (ValueError, lambda: foreign.lineage([run])),
+        (ValueError, lambda: foreign.change(job, timeout="10s")),
+        (ValueError, lambda: foreign.remove([job])),
+        (ValueError, lambda: client.change(missing, timeout="10s")),
+        (ValueError, lambda: client.change(job, command=[])),
+        (ValueError, lambda: client.change(job, command="echo hi")),
+        (ValueError, lambda: client.change(job, job_id="job-2")),
+        (ValueError, lambda: client.remove([])),
+        (ValueError, lambda: client.remove(job, job_ids=["job-2"])),
+        (ValueError, lambda: client.copy(run, run_id="run-2")),
+        (ValueError, lambda: client.lineage([])),
+        (ValueError, lambda: client.lineage(run, run_id="run-2")),
+        (TypeError, lambda: client.copy(run, run_ids=["run-2"])),
+        (TypeError, lambda: client.remove(job, misspelled=True)),
         (ValueError, lambda: Rotari().cancel()),
     ]
     with patch("subprocess.run") as invoke:
@@ -319,6 +334,8 @@ def test_json_output_options_are_managed_by_python_api():
         lambda: client.check(json=False),
         lambda: client.wait(run, json=False),
         lambda: client.show(run, json=False),
+        lambda: client.jobs(format="%s"),
+        lambda: client.jobs(wide=True),
     ]
     with patch("subprocess.run") as invoke:
         for action in cases:
@@ -328,6 +345,79 @@ def test_json_output_options_are_managed_by_python_api():
 
     for method in (Rotari.check, Rotari.wait, Rotari.show):
         assert "json" not in inspect.signature(method).parameters
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        Rotari.info,
+        Rotari.status,
+        Rotari.jobs,
+        Rotari.runs,
+        Rotari.lineage,
+        Rotari.usage,
+        Rotari.notifications,
+    ],
+)
+def test_queries_require_structured_output(method):
+    assert "json" not in inspect.signature(method).parameters
+    with patch("subprocess.run", return_value=response("not json")) as invoke:
+        with pytest.raises(TypeError, match="always returns JSON"):
+            method(Rotari(), json=False)
+        invoke.assert_not_called()
+        with pytest.raises(RotariError) as error:
+            method(Rotari())
+        assert error.value.result.stdout == "not json"
+        assert "--json" in error.value.result.args
+
+
+def test_listing_checks_row_types_and_preserves_cli_errors():
+    client = Rotari()
+    with (
+        patch("subprocess.run", return_value=response('[{}, "invalid"]')),
+        pytest.raises(TypeError, match="list of objects"),
+    ):
+        client.jobs()
+    with (
+        patch("subprocess.run", return_value=response("[]", 1)),
+        pytest.raises(RotariError) as error,
+    ):
+        client.runs()
+    assert error.value.result.returncode == 1
+
+
+def test_queue_edits_keep_job_arguments_separate_from_options():
+    client, job, run = client_objects()
+    command = ["echo", "--basedir", "elsewhere", "two words"]
+    with patch("subprocess.run", return_value=response()) as invoke:
+        changed = client.change(job, command=command, require_written=["a", "b"])
+        removed = client.remove([job, "job-2"], dry_run=True)
+        copied = client.copy(run, failed=True, to_project="other")
+        assert invoke.call_args.kwargs["input"] == ""
+    assert changed.args == (
+        "rotari",
+        "change",
+        "--basedir",
+        "state",
+        "--project-name",
+        "demo",
+        "--job-id",
+        "job-1",
+        "--require-written",
+        "a",
+        "--require-written",
+        "b",
+        "--",
+        *command,
+    )
+    assert removed.args[-5:] == ("--job-id", "job-1", "--job-id", "job-2", "--dry-run")
+    assert copied.args[-5:] == (
+        "--run-id",
+        "run-1",
+        "--to-project",
+        "other",
+        "--failed",
+    )
 
 
 def test_real_cli_scoped_listing_commands_when_binary_is_available(tmp_path):
@@ -363,10 +453,20 @@ def test_real_cli_scoped_listing_commands_when_binary_is_available(tmp_path):
         runs.append(client.run())
     client, sibling, external = clients
 
-    basedirs = client.command("basedirs").stdout
+    assert client.info()["project"] == "demo"
+    assert [row["run_id"] for row in client.runs(finished=True)] == [runs[0].id]
+    assert [row["run_id"] for row in client.jobs(success=True)] == [runs[0].id]
+    assert client.jobs(failed=True) == []
+    assert client.status(run_id=runs[0].id)["runs"][0]["state"] == "succeeded"
+    report = client.usage(by=["project", "script"], attempts=True, run_id=runs[0].id)
+    assert report["groups"][0]["attempt_list"][0]["run_id"] == runs[0].id
+    assert client.lineage()[0]["run"]["run_id"] == runs[0].id
+    assert client.lineage(runs[0])["counts"]["succeeded"] == 1
+
+    basedirs = client.basedirs().stdout
     assert client.basedir in basedirs
     assert external.basedir in basedirs
-    projects = client.command("projects").stdout
+    projects = client.projects().stdout
     assert "demo" in projects
     assert "sibling" in projects
     assert "external" not in projects
@@ -391,6 +491,52 @@ def test_real_cli_scoped_listing_commands_when_binary_is_available(tmp_path):
         assert runs[2].id in result.stdout
         assert runs[0].id not in result.stdout
     assert sibling.command("runs").stdout != listed_runs
+
+
+def test_real_cli_queue_edits_and_stickies(tmp_path):
+    binary = os.environ.get("ROTARI_TEST_BINARY")
+    if binary is None:
+        pytest.skip("ROTARI_TEST_BINARY is not set")
+    client = Rotari(
+        binary,
+        basedir=tmp_path / "state",
+        project="demo",
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "HOME": str(tmp_path),
+            "XDG_CONFIG_HOME": str(tmp_path / "config"),
+            "XDG_STATE_HOME": str(tmp_path / "xdg-state"),
+            "ROTARI_MASTERDIR": str(tmp_path / "registry"),
+        },
+    )
+    job = client.add(["false"])
+    extra = client.add(["false"])
+    replacement = ["echo", "--project-name", "two words"]
+    client.change(job, command=replacement, set_job_name="changed")
+    assert client.show(queue=True)["commands"]["commands"][0]["command"] == replacement
+    preview = client.remove(extra, dry_run=True)
+    assert client.check()["queued"] == 2
+    client.remove(extra, if_revision=preview.stdout.split("revision=")[1].strip())
+    first = client.run()
+    client.copy(first)
+    assert client.check()["queued"] == 1
+    with pytest.raises(RotariError, match="--append or --overwrite"):
+        client.copy(first)
+    client.reset(dry_run=True)
+    second = client.run()
+    comparison = client.lineage([second, first.id])
+    assert comparison["from"]["run_id"] == second.id
+    assert comparison["to"]["run_id"] == first.id
+
+    saved = client.add_sticky("--literal text", notify=True)
+    assert saved["page"] == "project/demo"
+    updated = client.append_sticky(saved["note"]["id"], "second line")
+    assert updated["note"]["text"] == "--literal text\nsecond line"
+    assert client.stickies(search="second")["pages"][0]["notes"] == [updated["note"]]
+    assert any(
+        "--literal text" in row["body"] for row in client.notifications(unread=True)
+    )
 
 
 def test_real_cli_concurrent_project_wait(tmp_path):

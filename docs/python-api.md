@@ -69,6 +69,149 @@ Add a command to a queue.
 | `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
 | `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
 
+## `Rotari.change`
+
+```python
+Rotari.change(target: Job | str | None = None, *, command: Sequence[str] | None = None, **options: object) -> CommandResult
+```
+
+Change queued jobs, or with --run-id the jobs of that run, which replace the queue first; a command after the options replaces the jobs' command.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `run_id` | `str` | first replace the queue with this run's jobs, then change them |
+| `job_id` | `str` | target job ID |
+| `job_name` | `str` | target job name |
+| `stage` | `str` | change every job in a stage |
+| `matrix` | `str` | change every job of a matrix, named by its base job name |
+| `all` | `bool` | change every job |
+| `executor` | `str` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
+| `executor_options` | `str` | replace executor options; each value is split into words by shell quoting rules |
+| `clear_executor_options` | `bool` | clear executor options |
+| `working_directory` | `str` | working directory for the job; by default, the directory where rotari run or retry is started |
+| `clear_working_directory` | `bool` | clear the job working directory |
+| `env` | `Sequence[str]` | replace job environment variables; may be repeated |
+| `clear_env` | `bool` | clear job environment variables |
+| `set_job_name` | `str` | replace job name |
+| `depends_on` | `Sequence[str]` | replace prerequisites, each a job, stage, array, or matrix name or a job ID; may be repeated |
+| `clear_depends_on` | `bool` | clear prerequisites |
+| `depends_on_finished` | `Sequence[str]` | replace prerequisites that only need to finish, whatever their result, each a name or a job ID; may be repeated |
+| `clear_depends_on_finished` | `bool` | clear prerequisites that only need to finish |
+| `depends_on_task` | `Sequence[str]` | replace the arrays or matrices whose counterpart tasks must succeed first (see add --depends-on-task); may be repeated |
+| `clear_depends_on_task` | `bool` | clear task dependencies whose counterparts must succeed |
+| `depends_on_task_finished` | `Sequence[str]` | replace the arrays or matrices whose counterpart tasks must finish first, whatever their result; may be repeated |
+| `clear_depends_on_task_finished` | `bool` | clear task dependencies whose counterparts only need to finish |
+| `artifact` | `Sequence[str]` | replace the declared artifact paths (see add --artifact); may be repeated |
+| `clear_artifacts` | `bool` | clear the declared artifact paths |
+| `expect_written` | `Sequence[str]` | replace per-job output patterns that warn when missing; may be repeated |
+| `clear_expect_written` | `bool` | clear per-job warning-only output patterns |
+| `require_written` | `Sequence[str]` | replace per-job output patterns that fail the job when missing; may be repeated |
+| `clear_require_written` | `bool` | clear per-job required output patterns |
+| `tag` | `Sequence[str]` | set or replace one KEY=VALUE tag (see add --tag), keeping the job's other tags; may be repeated |
+| `clear_tag` | `Sequence[str]` | remove the tag with this key; may be repeated |
+| `assume_gpus` | `str` | replace the fallback GPU count (see add --assume-gpus) |
+| `clear_assume_gpus` | `bool` | remove the fallback GPU count |
+| `assume_cpus` | `str` | replace the fallback CPU count (see add --assume-cpus) |
+| `clear_assume_cpus` | `bool` | remove the fallback CPU count |
+| `timeout` | `str` | replace the job timeout, such as 90m or 2h |
+| `clear_timeout` | `bool` | remove the job timeout |
+| `retry` | `str` | replace the job's retry limit; 0 disables retries |
+| `clear_retry` | `bool` | use the run's --retry limit for the job again and remove its retry delay settings |
+| `retry_delay` | `str` | replace the wait before the job's first retry, such as 30s |
+| `retry_backoff` | `str` | replace the factor applied to the retry delay for each further retry |
+| `retry_max_delay` | `str` | replace the upper limit of the retry delay |
+| `retry_on` | `Sequence[str]` | replace the job's retry-on conditions: retry only failures matching one of them (exit:N[,N...], kind:KIND, or cause:NAME); may be repeated |
+| `no_retry_on` | `Sequence[str]` | replace the job's no-retry-on conditions: never retry failures matching one of them (exit:N[,N...], kind:KIND, or cause:NAME); may be repeated |
+| `clear_retry_on` | `bool` | remove the job's retry-on and no-retry-on conditions, so the run's apply again |
+| `array_concurrency` | `str` | replace the array's limit on tasks running at once |
+| `clear_array_concurrency` | `bool` | remove the array's limit on tasks running at once |
+| `status` | `str` | mark the job with a status that result filters of the next run read in place of its recorded result (choices: success, failed, cancelled, unfinished) |
+| `clear_status` | `bool` | remove the job's status mark |
+| `quiet` | `bool` | suppress success output |
+| `filter_command` | `str` | select jobs whose argv matches this Go regexp |
+| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
+| `filter_stage` | `str` | select jobs in this stage; same as --stage |
+| `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
+| `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
+| `filter_not_matrix` | `Sequence[str]` | exclude jobs of this matrix, named by its base job name; may be repeated |
+| `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
+| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+
+## `Rotari.remove`
+
+```python
+Rotari.remove(target: Job | str | Sequence[Job | str] | None = None, **options: object) -> CommandResult
+```
+
+Remove queued jobs, or with --run-id jobs of that run, which replace the queue first.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `run_id` | `str` | first replace the queue with this run's jobs, then remove from them |
+| `job_ids` | `Sequence[str]` | remove a job; may be repeated |
+| `job_name` | `str` | remove a job by name |
+| `stage` | `str` | remove every job in a stage |
+| `matrix` | `str` | remove every job of a matrix, named by its base job name |
+| `all` | `bool` | remove every job |
+| `quiet` | `bool` | suppress success output |
+| `filter_command` | `str` | select jobs whose argv matches this Go regexp |
+| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
+| `filter_stage` | `str` | select jobs in this stage; same as --stage |
+| `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
+| `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
+| `filter_not_matrix` | `Sequence[str]` | exclude jobs of this matrix, named by its base job name; may be repeated |
+| `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
+| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+
+## `Rotari.copy`
+
+```python
+Rotari.copy(target: Run | str | None = None, **options: object) -> CommandResult
+```
+
+Copy the latest run's jobs into the queue.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `run_id` | `str` | source run ID; defaults to the latest run |
+| `to_project` | `str` | copy into this project's queue instead, creating the project if needed; the copied jobs are unfinished there |
+| `failed` | `bool` | short form of --filter-failed |
+| `unfinished` | `bool` | short form of --filter-unfinished |
+| `success` | `bool` | short form of --filter-success |
+| `job_ids` | `Sequence[str]` | copy a job; may be repeated |
+| `job_name` | `str` | copy a job by name |
+| `stage` | `str` | only copy jobs in this stage, narrowed by any result filter |
+| `matrix` | `str` | only copy jobs of this matrix, named by its base job name, narrowed by any result filter |
+| `append` | `bool` | append to a non-empty queue |
+| `overwrite` | `bool` | replace a non-empty queue |
+| `quiet` | `bool` | suppress success output |
+| `filter_failed` | `bool` | select jobs with a failed result |
+| `filter_unfinished` | `bool` | select jobs without a finished result |
+| `filter_success` | `bool` | select jobs with a successful result |
+| `filter_exit_code` | `Sequence[str]` | select jobs with this exit code; may be repeated |
+| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, error) |
+| `filter_diagnosis` | `Sequence[str]` | select failed jobs matching a current diagnosis rule; may be repeated |
+| `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
+| `filter_host` | `Sequence[str]` | select jobs run on a matching host; may be repeated |
+| `filter_label` | `str` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
+| `filter_started_after` | `str` | select jobs started at or after this time |
+| `filter_started_before` | `str` | select jobs started before this time |
+| `filter_finished_after` | `str` | select jobs finished at or after this time |
+| `filter_finished_before` | `str` | select jobs finished before this time |
+| `filter_longer_than` | `str` | select jobs running at least this long |
+| `filter_shorter_than` | `str` | select jobs running less than this long |
+| `filter_command` | `str` | select jobs whose argv matches this Go regexp |
+| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
+| `filter_stage` | `str` | select jobs in this stage; same as --stage |
+| `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
+| `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
+| `filter_not_matrix` | `Sequence[str]` | exclude jobs of this matrix, named by its base job name; may be repeated |
+| `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
+| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+
 ## `Rotari.run`
 
 ```python
@@ -248,7 +391,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 ## `Rotari.reset`
 
 ```python
-Rotari.reset() -> CommandResult
+Rotari.reset(**options: object) -> CommandResult
 ```
 
 Discard the current, not-yet-run queue.
@@ -332,6 +475,177 @@ Show details for a project, run, job, or attempt.
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `filter_not_matrix` | `Sequence[str]` | exclude jobs of this matrix, named by its base job name; may be repeated |
+
+## `Rotari.info`
+
+```python
+Rotari.info(**options: object) -> dict[str, object]
+```
+
+Show the current Rotari context and active run state.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `masterdir` | `str` | master registry directory |
+
+## `Rotari.basedirs`
+
+```python
+Rotari.basedirs(**options: object) -> CommandResult
+```
+
+List registered state directories as CLI text.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `masterdir` | `str` | master registry directory |
+
+## `Rotari.projects`
+
+```python
+Rotari.projects(**options: object) -> CommandResult
+```
+
+List projects across known state directories.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `masterdir` | `str` | master registry directory |
+
+## `Rotari.runs`
+
+```python
+Rotari.runs(**options: object) -> list[dict[str, object]]
+```
+
+List active runs and recently finished runs across known state directories.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `masterdir` | `str` | master registry directory |
+| `since` | `str` | include finished runs in this time window (default 1d), such as 24h or 7d; active or interrupted runs are always included; lifecycle filters narrow the results |
+| `filter_running` | `bool` | select runs in the running lifecycle |
+| `running` | `bool` | short form of --filter-running |
+| `filter_interrupted` | `bool` | select runs in the interrupted lifecycle |
+| `interrupted` | `bool` | short form of --filter-interrupted |
+| `filter_incomplete` | `bool` | select runs in the incomplete lifecycle |
+| `incomplete` | `bool` | short form of --filter-incomplete |
+| `filter_finished` | `bool` | select runs in the finished lifecycle |
+| `finished` | `bool` | short form of --filter-finished |
+| `filter_failed` | `bool` | select runs in the failed lifecycle |
+| `failed` | `bool` | short form of --filter-failed |
+| `filter_cancelled` | `bool` | select runs in the cancelled lifecycle |
+| `cancelled` | `bool` | short form of --filter-cancelled |
+
+## `Rotari.jobs`
+
+```python
+Rotari.jobs(**options: object) -> list[dict[str, object]]
+```
+
+List running and recently finished jobs across known state directories.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `masterdir` | `str` | master registry directory |
+| `since` | `str` | include jobs finished within this duration (default 1d), such as 24h or 7d; unfinished jobs are always included |
+| `filter_failed` | `bool` | select jobs with a failed result |
+| `filter_unfinished` | `bool` | select jobs without a finished result |
+| `filter_success` | `bool` | select jobs with a successful result |
+| `failed` | `bool` | short form of --filter-failed |
+| `unfinished` | `bool` | short form of --filter-unfinished |
+| `success` | `bool` | short form of --filter-success |
+| `filter_running` | `bool` | select jobs in the running state |
+| `running` | `bool` | short form of --filter-running |
+| `filter_waiting` | `bool` | select jobs in the waiting state |
+| `waiting` | `bool` | short form of --filter-waiting |
+| `filter_suspended` | `bool` | select jobs in the suspended state |
+| `suspended` | `bool` | short form of --filter-suspended |
+| `filter_pending` | `bool` | select jobs in the pending state |
+| `pending` | `bool` | short form of --filter-pending |
+| `filter_unknown` | `bool` | select jobs in the unknown state |
+| `unknown` | `bool` | short form of --filter-unknown |
+
+## `Rotari.status`
+
+```python
+Rotari.status(**options: object) -> dict[str, object]
+```
+
+List every recorded run in this state directory, without modifying state.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `run_id` | `str` | show only this run |
+
+## `Rotari.lineage`
+
+```python
+Rotari.lineage(target: Run | str | Sequence[Run | str] | None = None, **options: object) -> dict[str, object] | list[dict[str, object]]
+```
+
+List runs, summarize one run, or compare two runs.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `run_id` | `Sequence[str]` | run to summarize or compare instead of positional IDs; may be repeated |
+
+## `Rotari.usage`
+
+```python
+Rotari.usage(**options: object) -> dict[str, object]
+```
+
+Summarize wall time and allocated CPU/GPU resource-hours across job attempts, with optional duration estimates by script.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `masterdir` | `str` | master registry directory |
+| `by` | `Sequence[str]` | group by a tag key, project, script, stage, job-name, run-id, or job-id; may be repeated |
+| `since` | `str` | include attempts started within this window (default 30d), such as 24h or 7d |
+| `run_id` | `str` | limit usage to one run (requires a project); without --since, include the whole run |
+| `success` | `bool` | include only successful attempts |
+| `estimate` | `bool` | estimate median, range, sample count, and match level for each script using successful attempts of the last 90 days |
+| `attempts` | `bool` | also list each group's attempts with run, job, start, wall time, CPU/GPU counts, resource-hours, and outcome |
+
+## `Rotari.notifications`
+
+```python
+Rotari.notifications(**options: object) -> list[dict[str, object]]
+```
+
+List the notifications runs recorded for the Web inbox across known state directories, without marking them read.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `masterdir` | `str` | master registry directory |
+| `since` | `str` | include notifications recorded in this time window (default 1d), such as 24h or 7d; notifications are kept for 10 days |
+| `unread` | `bool` | list only notifications the Web inbox has not marked read |
+
+## `Rotari.stickies`
+
+```python
+Rotari.stickies(*, page: str | None = None, search: str | None = None, all_basedirs: bool = False, config: str | None = None) -> dict[str, object]
+Rotari.add_sticky(text: str, *, page: str | None = None, notify: bool = False, config: str | None = None) -> dict[str, object]
+Rotari.append_sticky(note_id: str, text: str, *, page: str | None = None, config: str | None = None) -> dict[str, object]
+```
+
+List the sticky notes on Web UI pages, add one for whoever opens the page next, or add a line to one.
+
+| Option | Value | Description |
+| --- | --- | --- |
+| `config` | `str` | config file to use |
+| `page` | `str` | the Web UI page, such as /, project/NAME, or project/NAME/run/RUN_ID: with list, list only its notes; with add, put the note on it (without it, the project's page when a project name is given, or else /); with append, look for the note only on it (needed when the ID is on more than one page) |
+| `search` | `str` | with list, list only the notes whose text contains every word of TEXT, ignoring case |
+| `all_basedirs` | `bool` | with list, list the notes of every known state directory (the registered ones and the default one), each under its path, as the Web UI's Stickies menu does; cannot be combined with --basedir |
+| `notify` | `bool` | with add, also put the note in the Web inbox as a notification |
 
 <!-- END GENERATED CLI OPTIONS -->
 

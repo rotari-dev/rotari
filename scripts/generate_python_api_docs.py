@@ -4,25 +4,37 @@
 from __future__ import annotations
 
 import argparse
+import inspect
 import pathlib
 import re
 from typing import Any
 
+from rotari.client import Rotari, _include_signature_flag, _python_option_name
 from rotari.generated_cli import CLI_SCHEMA
 
 BEGIN = "<!-- BEGIN GENERATED CLI OPTIONS -->"
 END = "<!-- END GENERATED CLI OPTIONS -->"
-COMMANDS = ("add", "run", "retry", "reset", "wait", "show")
-SKIP_FLAGS = {"basedir", "project-name"}
-
-
-def python_option_name(name: str) -> str:
-    replacements = {
-        "async": "async_",
-        "executor-option": "executor_options",
-        "job-id": "job_ids",
-    }
-    return replacements.get(name, name.replace("-", "_"))
+COMMANDS = (
+    "add",
+    "change",
+    "remove",
+    "copy",
+    "run",
+    "retry",
+    "reset",
+    "wait",
+    "show",
+    "info",
+    "basedirs",
+    "projects",
+    "runs",
+    "jobs",
+    "status",
+    "lineage",
+    "usage",
+    "notifications",
+    "stickies",
+)
 
 
 def option_type(flag: dict[str, Any]) -> str:
@@ -39,9 +51,7 @@ def render_table(command: dict[str, Any]) -> str:
         "| --- | --- | --- |",
     ]
     for flag in command.get("flags", ()):
-        if flag["name"] in SKIP_FLAGS:
-            continue
-        if flag["name"] == "json" and command["name"] in {"wait", "show"}:
+        if not _include_signature_flag(command["name"], flag):
             continue
         description = flag.get("description", "")
         if flag.get("values"):
@@ -50,49 +60,50 @@ def render_table(command: dict[str, Any]) -> str:
         if flag.get("repeated") and "may be repeated" not in description.lower():
             description += " May be repeated."
         rows.append(
-            f"| `{python_option_name(flag['name'])}` | `{option_type(flag)}` | "
+            f"| `{_python_option_name(command['name'], flag['name'])}` | `{option_type(flag)}` | "
             f"{description} |"
         )
     return "\n".join(rows)
+
+
+def render_signature(name: str) -> str:
+    signature = inspect.signature(getattr(Rotari(), name))
+    # The generated, unannotated flags are documented in the table below.
+    parameters = [
+        param
+        for param in signature.parameters.values()
+        if param.annotation is not inspect.Parameter.empty
+    ]
+    if len(parameters) != len(signature.parameters):
+        parameters.append(
+            inspect.Parameter(
+                "options", inspect.Parameter.VAR_KEYWORD, annotation=object
+            )
+        )
+    return f"Rotari.{name}{signature.replace(parameters=parameters)}".replace("'", "")
 
 
 def render() -> str:
     sections = [BEGIN, ""]
     for name in COMMANDS:
         command = next(item for item in CLI_SCHEMA["commands"] if item["name"] == name)
-        return_type = {
-            "add": "Job",
-            "run": "Run",
-            "retry": "Run",
-            "wait": "dict[str, object]",
-            "show": "dict[str, object]",
-        }.get(name, "CommandResult")
-        signature = f"Rotari.{name}(**options: object) -> {return_type}"
-        if name == "add":
-            signature = "Rotari.add(command: Sequence[str], **options: object) -> Job"
-        elif name == "reset":
-            signature = "Rotari.reset() -> CommandResult"
-        elif name == "wait":
-            signature = (
-                "Rotari.wait(selector: Run | str | Sequence[Run | str] | None = None, "
-                "**options: object) -> dict[str, object] | list[dict[str, object]]"
-            )
-        elif name == "show":
-            signature = (
-                "Rotari.show(target: Run | Job | Sequence[Run] | Sequence[Job] "
-                "| None = None, "
-                "*, run: Run | str | None = None, **options: object) "
-                "-> dict[str, object] | list[dict[str, object]]"
-            )
+        description = command["description"]
+        methods = (
+            ("stickies", "add_sticky", "append_sticky")
+            if name == "stickies"
+            else (name,)
+        )
+        if name == "basedirs":
+            description = "list registered state directories as CLI text"
         sections.extend(
             [
                 f"## `Rotari.{name}`",
                 "",
                 "```python",
-                signature,
+                *(render_signature(method) for method in methods),
                 "```",
                 "",
-                command.get("description", "").capitalize() + ".",
+                description[0].upper() + description[1:] + ".",
                 "",
                 render_table(command),
                 "",
