@@ -36,6 +36,7 @@ nav:
       - Security model: SECURITY.md
       - Comparison with other tools: TOOL_COMPARISON.md
       - FAQ: FAQ.md
+      - Changelog: CHANGELOG.md
   - Development:
       - Architecture: ARCHITECTURE.md
   - API reference:
