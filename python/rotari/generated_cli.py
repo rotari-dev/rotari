@@ -4816,9 +4816,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "which tools a server offers: agent (rotari_* "
                     "tools with previews; default on "
                     "stdin/stdout) or cli (add, run, retry, "
-                    "status, show, cancel, unlock, usage; default "
-                    "with --listen); not with --connect, --call, "
-                    "or --list-tools",
+                    "status, show, cancel, unlock, usage, note; "
+                    "default with --listen); not with --connect, "
+                    "--call, or --list-tools",
                     "name": "tools",
                     "value_name": "PROFILE",
                     "values": ["agent", "cli"],
@@ -4846,8 +4846,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "(the default on stdin/stdout) offers rotari_* tools that read "
             "runs and preview each change before making it. cli (the "
             "default with --listen) offers add, run, retry, status, show, "
-            "cancel, unlock and usage, shaped like the CLI commands; run "
-            "and retry return a run ID at once. A client uses the "
+            "cancel, unlock, usage and note, shaped like the CLI commands; "
+            "run and retry return a run ID at once. A client uses the "
             "listener's tool set.\n"
             "\n"
             "Addresses: --listen with no value uses "

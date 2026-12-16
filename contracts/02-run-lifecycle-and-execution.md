@@ -640,7 +640,8 @@
   dry run shows the note and records nothing. `rotari note RUN_ID TEXT`
   (also `rotari note -r RUN_ID TEXT`) adds a
   note to a run, and `rotari note ATTEMPT_ID TEXT` to one job attempt of it,
-  while the run is active or after it finished. Notes are kept in the run's
+  while the run is active or after it finished; the resident MCP listener's
+  `note` tool does the same (MCP-18). Notes are kept in the run's
   `notes.jsonl`, the one run file that changes after a run finishes, and only
   by appending: a note never changes a result, so `note` takes neither
   `--dry-run` nor `--if-revision` (CLI-7). A note is trimmed and must have 1
@@ -656,7 +657,8 @@
   run report behind the run page's `Report` button. Adding
   is `queueops.AddNote` in
   [`internal/queueops/note.go`](../internal/queueops/note.go). Covered by
-  [`conformance/02-lifecycle/notes_test.go`](../conformance/02-lifecycle/notes_test.go).
+  [`conformance/02-lifecycle/notes_test.go`](../conformance/02-lifecycle/notes_test.go)
+  and `TestMCPCLINoteAddsNotesToARunAndAnAttempt`.
 - **RUN-17** A run records how it was started, as `started_by` in its
   `context.json`: the interface its request came through (`cli` for `run` and
   `retry`, `mcp` for `rotari_start_run`), always, and an actor label only

@@ -132,6 +132,13 @@ type unlockToolInput struct {
 	DryRun        bool   `json:"dry_run,omitempty"`
 }
 
+type noteToolInput struct {
+	cliCommonInput
+	RunID     string `json:"run_id,omitempty" jsonschema:"exact run ID to add the note to; give this or attempt_id"`
+	AttemptID string `json:"attempt_id,omitempty" jsonschema:"exact attempt ID (att_...) to add the note to one job's attempt; give this or run_id"`
+	Text      string `json:"text" jsonschema:"the note, kept as given (newlines too) and shown by show and lineage; Markdown in reports"`
+}
+
 type usageToolInput struct {
 	cliCommonInput
 	RunID    string   `json:"run_id,omitempty" jsonschema:"count only this run of project, which is then required; without since, the whole run"`
@@ -157,7 +164,7 @@ type cliCall struct {
 // every call's arguments are built.
 func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "rotari", Version: "0.1.0"}, &mcpsdk.ServerOptions{
-		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs inherit the server's environment, not the connecting client's: pass every variable a job needs in add's env, and read the warnings add returns before calling run. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run keeps at most 8 scheduler jobs at once by default; raise it with slurm_concurrency or batch_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines.",
+		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs inherit the server's environment, not the connecting client's: pass every variable a job needs in add's env, and read the warnings add returns before calling run. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run keeps at most 8 scheduler jobs at once by default; raise it with slurm_concurrency or batch_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt.",
 	})
 	// arguments starts command's argv with the options every tool shares.
 	arguments := func(command string, input cliCommonInput) *cliArguments {
@@ -285,6 +292,39 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Flag("dry-run", input.DryRun)
 		args.Flag("json", input.Format == "json")
 		return run(ctx, input.cliCommonInput, cliCall{command: "unlock", args: args, mutating: !input.DryRun})
+	})
+	addCLITool(server, "note", "Add a note to a run (run_id) or to one job attempt (attempt_id), as rotari note does: what a result showed or why the run was made. Notes are appended, never replaced; show lists them. If the outcome is unknown, check show before calling again, or the note is added twice.", noteToolInput{}, func(ctx context.Context, input noteToolInput) cliCallOutput {
+		target := input.RunID
+		switch {
+		case input.RunID != "" && input.AttemptID != "":
+			return cliInputError("give run_id or attempt_id, not both")
+		case input.AttemptID != "":
+			if !strings.HasPrefix(input.AttemptID, "att_") {
+				return cliInputError("attempt_id must be an attempt ID (att_...); give a run ID as run_id")
+			}
+			target = input.AttemptID
+		case input.RunID == "":
+			return cliInputError("run_id or attempt_id is required")
+		case strings.HasPrefix(input.RunID, "att_"):
+			return cliInputError("run_id must be a run ID; give an attempt ID as attempt_id")
+		}
+		if strings.TrimSpace(input.Text) == "" {
+			return cliInputError("text must not be empty")
+		}
+		args := arguments("note", input.cliCommonInput)
+		args.Positional(target, input.Text)
+		output := run(ctx, input.cliCommonInput, cliCall{command: "note", args: args, mutating: true})
+		if result, ok := output["result"].(map[string]any); ok {
+			if input.AttemptID != "" {
+				result["attempt_id"] = input.AttemptID
+			} else {
+				result["run_id"] = input.RunID
+			}
+		}
+		if input.RunID != "" {
+			output["run_id"] = input.RunID
+		}
+		return output
 	})
 	addCLITool(server, "usage", "Summarize resource use grouped by the by keys, such as [\"run-id\"]; run_id filters one project's whole run when since is omitted.", usageToolInput{}, func(ctx context.Context, input usageToolInput) cliCallOutput {
 		if input.RunID != "" && input.Project == "" {
@@ -456,6 +496,8 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 		switch {
 		case !jsonOutput && command == "cancel":
 			output["result"] = map[string]any{"message": strings.TrimSpace(result.Stdout), "accepted": result.ExitCode == 0}
+		case !jsonOutput && command == "note":
+			output["result"] = map[string]any{"message": strings.TrimSpace(result.Stdout), "added": result.ExitCode == 0}
 		case output["result"] != nil || output["outcome"] == "unknown":
 		case jsonTruncated:
 			output["exit_code"] = 1

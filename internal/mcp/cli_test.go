@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -375,8 +376,11 @@ func TestEveryCLIToolSupportsJSONOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	server := NewCLIServer(t.TempDir(), Options{CLICommand: testCLICommand, RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
-		if invocation.Args[0] == "cancel" {
+		switch invocation.Args[0] {
+		case "cancel":
 			return CLIResult{Stdout: "Cancellation requested\n"}, nil
+		case "note":
+			return CLIResult{Stdout: "Added a note to run run-1.\n"}, nil
 		}
 		stdout := `{}`
 		switch invocation.Args[0] {
@@ -415,6 +419,7 @@ func TestEveryCLIToolSupportsJSONOutput(t *testing.T) {
 		{"cancel", map[string]any{"run_id": "run-1"}},
 		{"unlock", map[string]any{}},
 		{"usage", map[string]any{"by": []any{"project"}}},
+		{"note", map[string]any{"run_id": "run-1", "text": "checked"}},
 	} {
 		arguments := make(map[string]any, len(common)+len(test.args))
 		for key, value := range common {
@@ -475,6 +480,7 @@ func testCLICommand(name string) (CLICommand, bool) {
 			"failed-logs": flag, "report": flag, "stage": value, "tail": value, "no-pager": flag,
 		}},
 		"cancel": {Positional: true, Options: map[string]CLIOption{"yes": flag, "job-name": repeated, "stage": value}},
+		"note":   {Positional: true},
 		"unlock": {Positional: true, Options: map[string]CLIOption{"run-id": value, "assume-stopped": flag, "dry-run": flag}},
 		"usage": {Positional: true, Options: map[string]CLIOption{
 			"run-id": value, "since": value, "by": repeated, "estimate": flag, "attempts": flag, "success": flag,
@@ -500,4 +506,67 @@ func testRunCall(t *testing.T) cliCall {
 	args.Flag("async", true)
 	args.Flag("json", true)
 	return cliCall{command: "run", args: args, mutating: true}
+}
+
+// TestCLINoteNamesItsTargetAndKeepsTheText checks that note passes the run or
+// attempt and the text as positional values after "--", the text as one
+// value exactly as given, and refuses a call that names no target, both
+// targets, an ID of the other kind, or blank text before invoking the CLI.
+func TestCLINoteNamesItsTargetAndKeepsTheText(t *testing.T) {
+	ctx := context.Background()
+	cwd, err := filepath.Abs(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var invocations []CLIInvocation
+	server := NewCLIServer(t.TempDir(), Options{CLICommand: testCLICommand, RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
+		invocations = append(invocations, invocation)
+		return CLIResult{Stdout: "Added a note.\n"}, nil
+	}})
+	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
+	serverSession, err := server.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverSession.Close()
+	client, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test-client", Version: "1.0.0"}, nil).Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	text := "-x fixed\nsecond  line"
+	for _, test := range []struct {
+		name      string
+		arguments map[string]any
+		want      []string
+		refused   string
+	}{
+		{"run", map[string]any{"run_id": "run-1", "text": text, "basedir": "/b"}, []string{"note", "--basedir=/b", "--", "run-1", text}, ""},
+		{"attempt", map[string]any{"attempt_id": "att_1", "text": text}, []string{"note", "--", "att_1", text}, ""},
+		{"no target", map[string]any{"text": text}, nil, "run_id or attempt_id is required"},
+		{"both targets", map[string]any{"run_id": "run-1", "attempt_id": "att_1", "text": text}, nil, "give run_id or attempt_id, not both"},
+		{"attempt as run", map[string]any{"run_id": "att_1", "text": text}, nil, "run_id must be a run ID; give an attempt ID as attempt_id"},
+		{"run as attempt", map[string]any{"attempt_id": "run-1", "text": text}, nil, "attempt_id must be an attempt ID (att_...); give a run ID as run_id"},
+		{"blank text", map[string]any{"run_id": "run-1", "text": " \n"}, nil, "text must not be empty"},
+	} {
+		invocations = nil
+		test.arguments["cwd"] = cwd
+		result, err := client.CallTool(ctx, &mcpsdk.CallToolParams{Name: "note", Arguments: test.arguments})
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		if test.refused != "" {
+			if !result.IsError || result.StructuredContent.(map[string]any)["error"] != test.refused || len(invocations) != 0 {
+				t.Errorf("%s: result %#v, %d invocations; want the refusal %q before the CLI runs", test.name, result.StructuredContent, len(invocations), test.refused)
+			}
+			continue
+		}
+		if result.IsError || len(invocations) != 1 {
+			t.Fatalf("%s: result %#v, %d invocations", test.name, result.StructuredContent, len(invocations))
+		}
+		if got := invocations[0].Args; !reflect.DeepEqual(got, test.want) || !invocations[0].Mutating {
+			t.Errorf("%s: argv %q mutating=%v; want %q, mutating", test.name, got, invocations[0].Mutating, test.want)
+		}
+	}
 }

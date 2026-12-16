@@ -1174,3 +1174,19 @@ as the CLI and hold no rules of their own.
   `TestRunToolsPassWatchDirs`, `TestRunToolsPreviewAndStartASmokeRun`,
   `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
   `TestMCPRunWatchDirsReachTheRun`.
+- **MCP-18** The CLI-profile `note` runs `rotari note` (RUN-16) with the run
+  or attempt it names and the text as positional values after `--` (MCP-15).
+  The text is one value, kept with its newlines, so a note added through
+  the listener reads as it was given; the CLI trims it and applies the note
+  limits. Exactly one of `run_id` and `attempt_id` is required, and an
+  attempt ID given as `run_id` or a run ID given as `attempt_id` is refused
+  before the CLI runs, since `rotari note` would otherwise choose the target
+  by the ID's form. Like the CLI, the tool has no dry run and no
+  `if_revision`: a note changes no result. A call whose response is lost
+  after dispatch reports `outcome: unknown`; calling again could add the
+  note twice, so check `show` first. With `format: json`, the result holds
+  `added`, the CLI's message, and the target ID. Implemented in
+  [`internal/mcp/cli.go`](../internal/mcp/cli.go); covered by
+  `TestCLINoteNamesItsTargetAndKeepsTheText`,
+  `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
+  `TestMCPCLINoteAddsNotesToARunAndAnAttempt`.
