@@ -47,16 +47,68 @@ func TestWebTrustedOptionsComeOnlyFromTrustedConfigs(t *testing.T) {
 		quiet  []string
 	}{
 		{
-			name:   "workspace cannot turn on the terminal",
-			layers: []config.Loaded{configLayer("workspace", web(map[string]any{"allow-terminal": true}))},
-			check:  func(flags webCommandFlags) bool { return !flags.allowTerminal },
-			warns:  []string{"ignoring allow-terminal = true in workspace config /workspace/config.toml", "ROTARI_WEB_ALLOW_TERMINAL"},
+			name: "workspace cannot turn on the terminal",
+			layers: []config.Loaded{
+				configLayer("global", web(map[string]any{"allow-terminal": false})),
+				configLayer("workspace", web(map[string]any{"allow-terminal": true})),
+			},
+			check: func(flags webCommandFlags) bool { return !flags.allowTerminal },
+			warns: []string{"ignoring allow-terminal = true in workspace config /workspace/config.toml", "ROTARI_WEB_ALLOW_TERMINAL"},
 		},
 		{
-			name:   "a top-level key in a project config is ignored too",
-			layers: []config.Loaded{configLayer("project", map[string]any{"allow-exec": true})},
-			check:  func(flags webCommandFlags) bool { return !flags.allowExec },
-			warns:  []string{"ignoring allow-exec = true in project config"},
+			name: "a top-level key in a project config is ignored too",
+			layers: []config.Loaded{
+				configLayer("global", map[string]any{"allow-exec": false}),
+				configLayer("project", map[string]any{"allow-exec": true}),
+			},
+			check: func(flags webCommandFlags) bool { return !flags.allowExec },
+			warns: []string{"ignoring allow-exec = true in project config"},
+		},
+		{
+			name: "the terminal and launchers are on by default",
+			check: func(flags webCommandFlags) bool {
+				return flags.allowTerminal && flags.allowExec && slices.Equal(flags.defaultedOn, []string{"allow-exec", "allow-terminal"})
+			},
+			quiet: []string{"ignoring"},
+		},
+		{
+			name:   "a local host and token are ignored by default, the terminal being on",
+			layers: []config.Loaded{configLayer("workspace", web(map[string]any{"host": "0.0.0.0", "auth-token": "local"}))},
+			check:  func(flags webCommandFlags) bool { return flags.host == "127.0.0.1" && flags.authToken == "" },
+			warns:  []string{`ignoring host = "0.0.0.0" in workspace config`, "ignoring auth-token in workspace config"},
+		},
+		{
+			name: "the command line turns one off and leaves the other on by default",
+			args: []string{"--allow-exec=false"},
+			check: func(flags webCommandFlags) bool {
+				return !flags.allowExec && flags.allowTerminal && slices.Equal(flags.defaultedOn, []string{"allow-terminal"})
+			},
+		},
+		{
+			name:   "the global config turns the terminal off",
+			layers: []config.Loaded{configLayer("global", web(map[string]any{"allow-terminal": false}))},
+			check: func(flags webCommandFlags) bool {
+				return !flags.allowTerminal && slices.Equal(flags.defaultedOn, []string{"allow-exec"})
+			},
+		},
+		{
+			name:  "the environment turns launchers off",
+			env:   map[string]string{"ROTARI_WEB_ALLOW_EXEC": "false"},
+			check: func(flags webCommandFlags) bool { return !flags.allowExec && flags.allowTerminal },
+		},
+		{
+			name: "a read-only server has neither by default",
+			args: []string{"--allow-control=false"},
+			check: func(flags webCommandFlags) bool {
+				return !flags.allowTerminal && !flags.allowExec && len(flags.defaultedOn) == 0
+			},
+		},
+		{
+			name: "a static export has neither by default",
+			args: []string{"--static-dir", "out"},
+			check: func(flags webCommandFlags) bool {
+				return !flags.allowTerminal && !flags.allowExec && len(flags.defaultedOn) == 0
+			},
 		},
 		{
 			name:   "the global config turns on the terminal",
@@ -71,13 +123,19 @@ func TestWebTrustedOptionsComeOnlyFromTrustedConfigs(t *testing.T) {
 			quiet:  []string{"ignoring"},
 		},
 		{
-			name: "a hidden global value applies",
+			name: "a local config turns the terminal off over the global config",
 			layers: []config.Loaded{
 				configLayer("global", web(map[string]any{"allow-terminal": true})),
 				configLayer("basedir", web(map[string]any{"allow-terminal": false})),
 			},
-			check: func(flags webCommandFlags) bool { return flags.allowTerminal },
-			warns: []string{"ignoring allow-terminal = false in basedir config"},
+			check: func(flags webCommandFlags) bool { return !flags.allowTerminal && flags.allowExec },
+			quiet: []string{"ignoring"},
+		},
+		{
+			name:   "a project config turns launching off",
+			layers: []config.Loaded{configLayer("project", map[string]any{"allow-exec": false})},
+			check:  func(flags webCommandFlags) bool { return !flags.allowExec && flags.allowTerminal },
+			quiet:  []string{"ignoring"},
 		},
 		{
 			name:   "the command line replaces a local value without a warning",
@@ -136,6 +194,7 @@ func TestWebTrustedOptionsComeOnlyFromTrustedConfigs(t *testing.T) {
 		{
 			name:   "without the terminal or launchers, a local host and token apply",
 			layers: []config.Loaded{configLayer("workspace", web(map[string]any{"host": "127.0.0.5", "auth-token": "local"}))},
+			args:   []string{"--allow-terminal=false", "--allow-exec=false"},
 			check:  func(flags webCommandFlags) bool { return flags.host == "127.0.0.5" && flags.authToken == "local" },
 			quiet:  []string{"ignoring"},
 		},
@@ -187,6 +246,7 @@ func TestWebTrustedOptionsComeOnlyFromTrustedConfigs(t *testing.T) {
 		{
 			name:   "configured limits and allowed hosts are unused with the terminal off",
 			layers: []config.Loaded{configLayer("global", web(map[string]any{"terminal-shell": "/no/such/shell", "allowed-host": "gpu01"}))},
+			args:   []string{"--allow-terminal=false", "--allow-exec=false"},
 			check:  func(flags webCommandFlags) bool { return !flags.allowTerminal && !flags.allowExec },
 		},
 	} {
@@ -327,5 +387,57 @@ func TestLocalConfigTemplatesLeaveOutTrustedWebOptions(t *testing.T) {
 		if !strings.Contains(text, "# terminal-max-shells = ") {
 			t.Errorf("%q template does not offer terminal-max-shells", scope)
 		}
+	}
+}
+
+func TestWebStartupSaysWhatIsOnByDefault(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		flags      webCommandFlags
+		hint, note string
+		noteAbsent bool
+	}{
+		{
+			name:  "both on by default",
+			flags: webCommandFlags{allowControl: true, allowExec: true, allowTerminal: true, defaultedOn: []string{"allow-exec", "allow-terminal"}},
+			hint:  "pass --allow-control=false, which turns off --allow-exec and --allow-terminal, on by default, too.",
+			note:  "since rotari " + webDefaultOnSince + ", command launching (--allow-exec) and the Web terminal (--allow-terminal) are on by default. To turn them off, pass --allow-exec=false --allow-terminal=false",
+		},
+		{
+			name:  "the terminal asked for",
+			flags: webCommandFlags{allowControl: true, allowExec: true, allowTerminal: true, defaultedOn: []string{"allow-exec"}},
+			hint:  "pass --allow-control=false --allow-terminal=false, which turns off --allow-exec, on by default, too.",
+			note:  "command launching (--allow-exec) is on by default. To turn it off, pass --allow-exec=false,",
+		},
+		{
+			name:       "both given",
+			flags:      webCommandFlags{allowControl: true, allowExec: true, allowTerminal: true},
+			hint:       "pass --allow-control=false --allow-exec=false --allow-terminal=false.",
+			noteAbsent: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if hint := webNoAuthHint(test.flags); !strings.HasSuffix(hint, test.hint) {
+				t.Errorf("webNoAuthHint = %q, want it to end %q", hint, test.hint)
+			}
+			_, note := captureStderr(t, func() int { printWebDefaultOnNote(test.flags); return 0 })
+			if test.noteAbsent != (note == "") || !strings.Contains(note, test.note) {
+				t.Errorf("printWebDefaultOnNote wrote %q, want %q", note, test.note)
+			}
+		})
+	}
+}
+
+func TestWebStaticExportAcceptsTheTerminalTurnedOff(t *testing.T) {
+	useConfigLayers(t, configLayer("global", web(map[string]any{"allow-terminal": false})))
+	t.Setenv("ROTARI_WEB_ALLOW_EXEC", "false")
+	flags, code := parseWebFlags([]string{"--static-dir", t.TempDir()})
+	if code != 0 || flags.allowTerminal || flags.allowExec {
+		t.Fatalf("parseWebFlags(--static-dir) with both off = %+v, %d", flags, code)
+	}
+	useConfigLayers(t, configLayer("global", web(map[string]any{"allow-terminal": true})))
+	code, stderr := captureStderr(t, func() int { _, code := parseWebFlags([]string{"--static-dir", t.TempDir()}); return code })
+	if code == 0 || !strings.Contains(stderr, "--allow-terminal cannot be combined with --static-dir") {
+		t.Fatalf("parseWebFlags(--static-dir) with the terminal on in the global config = %d, %q", code, stderr)
 	}
 }

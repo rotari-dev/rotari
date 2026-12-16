@@ -1053,10 +1053,10 @@ The manager is [internal/launcher](../internal/launcher/), the Web side
 [launch_proxy.go](../internal/webui/launch_proxy.go), and the CLI side
 [cmd/rotari/web_launch.go](../cmd/rotari/web_launch.go).
 
-**WEB-13** Launching is off unless `rotari web` gets `--allow-exec` on the
-command line; no config file or environment variable enables it. It is
-rejected with `--allow-control=false` and with `--static-dir` (WEB-3), as
-`--allowed-host` is. With it, every route
+**WEB-13** Launching is on by default, as WEB-85 says, and off with
+`--allow-exec=false` or where WEB-36 lets a config or the environment turn it
+off. Given, it is rejected with `--allow-control=false` and with
+`--static-dir` (WEB-3), as `--allowed-host` is. With it, every route
 requires the Web token, on loopback listeners too, as job control already does (WEB-84): without
 `--auth-token` or `ROTARI_WEB_AUTH_TOKEN`, the server generates one and
 prints it on stderr; it always prints the sign-in user name and never prints a
@@ -1649,8 +1649,8 @@ and `TestLoadJobsShowsRunningAttemptID` in
 
 ## Generated Web pages
 
-**WEB-34** Without `--allow-terminal` the terminal's routes answer 404 and pages do not offer
-it, and the flag is rejected with `--allow-control=false` or `--static-dir`. With it, as with
+**WEB-34** With the terminal off (`--allow-terminal=false`, or as WEB-85 says) the terminal's routes answer 404
+and pages do not offer it, and the flag, given, is rejected with `--allow-control=false` or `--static-dir`. With it, as with
 `--allow-exec`, every route requires the Web token, generated and printed when none is set, and
 `Host` and `Origin` are checked (WEB-14). The WebSocket at `/_terminal/ws` also requires HTTPS
 or a direct loopback connection, even with a token, and so do `/_terminal/shells`, which lists the
@@ -2579,12 +2579,29 @@ Implemented by `internal/updatecheck` and `serveUpdateCheck` in
 unit tests `TestUpdateCheckRoute`, `TestTerminalPanel`, and those of
 `internal/updatecheck`.
 
+**WEB-85** Since rotari v0.1.37, a live `rotari web` with job control has `--allow-terminal` and `--allow-exec` on
+by default, as it has job control; each stays on until the command line, the environment, or a config WEB-36 trusts
+sets it, or a local config turns it off. `--allow-control=false` and `--static-dir` turn off whichever of them nothing set, and are rejected only with
+one set on (WEB-13, WEB-34); a `false` from the environment or a config does not conflict with `--static-dir`. With
+either on only by default, the local config values WEB-36 ignores while the terminal or launchers are on are ignored
+too. When it serves, and when `--detach` starts it, a server with either on only by default says on stderr that it has
+been on by default since v0.1.37 and how to turn it off (`--allow-terminal=false`, `--allow-exec=false`, the
+environment, or the global config). With a generated token it also says how to serve without authentication:
+`--allow-control=false`, with `--allow-terminal=false` and `--allow-exec=false` for those that something set on. The
+sign-in message names `--allow-terminal` or `--allow-exec` only when something set it. Implemented by
+`applyWebDefaultOn`, `printWebDefaultOnNote`, and `webNoAuthHint` in
+[cmd/rotari/web_config.go](../cmd/rotari/web_config.go); tested by `TestWebTrustedOptionsComeOnlyFromTrustedConfigs`,
+`TestWebStartupSaysWhatIsOnByDefault`, and `TestWebStaticExportAcceptsTheTerminalTurnedOff` in
+[cmd/rotari/web_config_test.go](../cmd/rotari/web_config_test.go), and through the binary by
+`TestWebTerminalAndLaunchingOnByDefault` in [conformance/05-web/terminal_config_test.go](../conformance/05-web/terminal_config_test.go).
+
 **WEB-36** `--allow-terminal`, `--allow-exec`, `--allowed-host`, and the `--terminal-*` options of `rotari web` have
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other
 options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`
 are read only from the command line, the environment, the global config, and a file named with `--config`; and so are
 `--host` and `--auth-token` when the terminal or launchers end up on. A workspace, basedir, or project config's value
-for them is ignored, the next place in the order (a trusted config, then the built-in default) supplying the value, and
+for them is ignored, except a `false` for `--allow-terminal` or `--allow-exec`, which only narrows the server and
+applies, over a trusted config's value too; the next place in the order (a trusted config, then the built-in default) supplying the value, and
 unless the command line or the environment replaces it anyway, `rotari web` says on stderr, before serving, which key,
 value, and file it ignored. It never shows a token. The `--terminal-*` limits, `--terminal-shell`, and `--terminal-shell-integration` are read from every
 config. A value for these options from the environment or a config that does not parse is an error, and one out of

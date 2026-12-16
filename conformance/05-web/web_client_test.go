@@ -172,7 +172,7 @@ func TestWebClientDetachesOnCtrlD(t *testing.T) {
 func TestWebClientStopsOnCtrlC(t *testing.T) {
 	covers(t, "WEB-47")
 	e := terminalEnv(t)
-	web := startAttached(t, e)
+	web := startAttached(t, e, "--allow-terminal=false")
 	if strings.Contains(web.text(), "Shells end") {
 		t.Errorf("the idle-limit line showed without the terminal:\n%s", web.text())
 	}

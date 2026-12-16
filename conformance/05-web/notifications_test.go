@@ -170,7 +170,8 @@ const until = async (check, what) => {
 		t.Run(route, func(t *testing.T) {
 			e := support.NewEnv(t)
 			e.CreateFinishedRun()
-			base := e.StartWeb()
+			// JSDOM has no ResizeObserver, which the terminal panel needs.
+			base := e.StartWeb("--allow-terminal=false")
 			response := e.HTTPGet(base + route)
 			if response.Status != 200 {
 				t.Fatalf("page status = %d: %s", response.Status, response.Body)

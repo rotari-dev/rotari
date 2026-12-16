@@ -103,7 +103,7 @@ func TestWebDetachRunsInTheBackground(t *testing.T) {
 	if match := detachedPattern.FindStringSubmatch(again.Stdout); match == nil || match[1] != server.url || match[2] != strconv.Itoa(server.pid) || !strings.Contains(again.Stdout, "already running") {
 		t.Errorf("a second --detach did not report the running server %v:\n%s", server, again)
 	}
-	other := e.Rotari("web", "--detach", "--port", "0")
+	other := e.Rotari("web", "--detach", "--allow-terminal=false", "--port", "0")
 	if other.Code == 0 || !strings.Contains(other.Stderr, "--allow-terminal") || !strings.Contains(other.Stderr, "PID "+strconv.Itoa(server.pid)) || !strings.Contains(other.Stderr, "--shutdown") {
 		t.Errorf("--detach with other options did not fail naming them and the PID:\n%s", other)
 	}

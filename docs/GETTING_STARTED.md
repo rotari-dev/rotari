@@ -269,30 +269,22 @@ Start the local web status UI separately from the job runner:
 
 ```sh
 rotari web
-rotari web --allow-exec
-rotari web --allow-terminal
-rotari web --allow-exec --allow-terminal   # recommended
 ```
 
-`--allow-exec` also lets the UI launch TensorBoard, Jupyter, and other
-registered commands against artifacts; see
-[Launching commands](WEB.md#launching-commands).
+It comes with job control, a terminal panel beside your jobs, and launching
+TensorBoard, Jupyter, and other commands against artifacts; see
+[Web UI](WEB.md) for what each does and how to turn it off.
 
-`--allow-terminal` adds a terminal panel beside your jobs, with a tab for each
-shell of the project you are viewing; see [Terminal](WEB.md#terminal). Anyone
-who can sign in gets a shell as you, so it always requires a token.
-
-Job control, on by default, requires a token, and so do both options; a
-browser signs in only on a direct loopback connection (or over HTTPS). Unless
-you set `ROTARI_WEB_AUTH_TOKEN`, `rotari web` generates a token and prints a
-URL that signs you in with it, such as
-`http://127.0.0.1:8787/_auth/login?token=...`; open that URL. To view a server
-on a remote machine, forward its port to the same port on the machine running
-the browser, then open the printed URL there:
+It requires a token, and a browser signs in only on a direct loopback
+connection (or over HTTPS). Unless you set `ROTARI_WEB_AUTH_TOKEN`,
+`rotari web` generates a token and prints a URL that signs you in with it,
+such as `http://127.0.0.1:8787/_auth/login?token=...`; open that URL. To view
+a server on a remote machine, forward its port to the same port on the
+machine running the browser, then open the printed URL there:
 
 ```sh
 # on the remote machine
-rotari web --allow-exec --allow-terminal
+rotari web
 # on your machine
 ssh -L 8787:127.0.0.1:8787 user@remote
 ```

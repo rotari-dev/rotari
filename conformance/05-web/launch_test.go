@@ -305,8 +305,8 @@ func TestWebLaunchRequiresOptInAndToken(t *testing.T) {
 	e := f.e
 	writeLaunchers(t, e, launcherEntry("Cat", `cat "$ROTARI_LAUNCHER_ARTIFACT"`, `"file"`, "command"))
 
-	// Off by default: the server explains how to turn it on, and refuses.
-	base := e.StartWeb()
+	// Turned off: the server explains how to turn it on, and refuses.
+	base := e.StartWeb("--allow-exec=false")
 	var availability struct {
 		Available bool   `json:"available"`
 		Reason    string `json:"reason"`
@@ -1033,7 +1033,7 @@ func TestWebShowsAndGeneratesLauncherConfig(t *testing.T) {
 	covers(t, "WEB-18")
 	e := support.NewEnv(t)
 	path := filepath.Join(e.Root, "config", "rotari", "launchers.toml")
-	base := e.StartWeb()
+	base := e.StartWeb("--allow-exec=false")
 	type view struct {
 		Path     string `json:"path"`
 		Exists   bool   `json:"exists"`
@@ -1204,7 +1204,7 @@ func TestTableViewerOnAShellsDirectory(t *testing.T) {
 			t.Errorf("%s: (%d, %s), want %d", name, got.Status, got.Body, test.status)
 		}
 	}
-	plain := support.NewEnv(t).StartWeb()
+	plain := support.NewEnv(t).StartWeb("--allow-terminal=false")
 	if got := e.HTTPDo(http.MethodPost, plain+"/api/tableview-sources", nil, `{"shell":"1"}`); got.Status != http.StatusForbidden || !strings.Contains(got.Body, "--allow-terminal") {
 		t.Errorf("without the terminal: (%d, %s)", got.Status, got.Body)
 	}

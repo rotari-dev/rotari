@@ -586,7 +586,7 @@ The shells themselves are ordinary: rotari does not run jobs through them or log
 and jobs run the same with or without them. bash and zsh start with a few lines of rotari's after your own startup
 files, which mark where each command starts and ends for its blocks and leave your files alone, and pass the same
 on to a bash or zsh started inside them; `--terminal-shell-integration=false` starts them as plain login shells. It remembers only the directories each project's shells have been in,
-in memory, for **Recent directories**, and forgets them when every shell ends. The terminal is off unless you pass `--allow-terminal`,
+in memory, for **Recent directories**, and forgets them when every shell ends. The terminal is on by default; `--allow-terminal=false` turns it off,
 and it does not replace `tmux` or your terminal emulator. See [Terminal](WEB.md#terminal).
 
 ### Do my Web terminal shells survive closing or reloading the browser tab?
@@ -692,7 +692,7 @@ example, generate one with
 `ROTARI_WEB_AUTH_TOKEN`, and restart `rotari web`. Keep the token out of
 source control and update or remove Chrome's saved rotari credential.
 
-When `--allow-exec` or `--allow-terminal` is used without a configured token, rotari generates a
+When job control is on (the default) without a configured token, rotari generates a
 new cryptographically random token at startup and prints it to stderr. If
 Chrome still warns for that generated token, check which saved credential
 Chrome is warning about and whether it belongs to this rotari server.

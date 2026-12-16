@@ -235,9 +235,10 @@ func TestTerminalNeedsItsFlag(t *testing.T) {
 		want string
 	}{
 		{[]string{"--allow-terminal", "--allow-control=false"}, "--allow-terminal requires job control"},
-		{[]string{"--terminal-max-shells", "2"}, "--terminal-max-shells only applies with --allow-terminal"},
-		{[]string{"--terminal-idle-timeout", "1h"}, "--terminal-idle-timeout only applies with --allow-terminal"},
-		{[]string{"--terminal-shell", "/bin/sh"}, "--terminal-shell only applies with --allow-terminal"},
+		{[]string{"--allow-terminal=false", "--terminal-max-shells", "2"}, "--terminal-max-shells only applies with --allow-terminal"},
+		{[]string{"--allow-terminal=false", "--terminal-idle-timeout", "1h"}, "--terminal-idle-timeout only applies with --allow-terminal"},
+		{[]string{"--allow-terminal=false", "--terminal-shell", "/bin/sh"}, "--terminal-shell only applies with --allow-terminal"},
+		{[]string{"--allow-control=false", "--terminal-shell", "/bin/sh"}, "--terminal-shell only applies with --allow-terminal"},
 		{[]string{"--allow-terminal", "--terminal-idle-timeout", "1m"}, "must be 0 (no limit) or at least 2m"},
 		{[]string{"--allow-terminal", "--terminal-idle-timeout", "-1h"}, "must be 0 (no limit) or at least 2m"},
 		{[]string{"--allow-terminal", "--terminal-max-shells", "0"}, "must be at least 1"},
@@ -251,7 +252,7 @@ func TestTerminalNeedsItsFlag(t *testing.T) {
 			t.Errorf("web %v: %s, want an error with %q", test.args, r, test.want)
 		}
 	}
-	base := e.StartWeb()
+	base := e.StartWeb("--allow-terminal=false")
 	for _, path := range []string{"/_terminal/ws?rows=24&cols=80", "/_terminal/xterm.js"} {
 		if got := e.HTTPGet(base + path); got.Status != http.StatusNotFound {
 			t.Errorf("GET %s without the flag: status %d, want 404", path, got.Status)

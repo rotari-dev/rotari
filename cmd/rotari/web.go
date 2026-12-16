@@ -120,7 +120,10 @@ type webCommandFlags struct {
 	allowedHosts []string
 	// allowTerminal enables the Web UI's shells, as terminal says.
 	allowTerminal bool
-	terminal      webTerminalSettings
+	// defaultedOn names allow-exec and allow-terminal when they are on only
+	// by default, given by no command line, environment, or config.
+	defaultedOn []string
+	terminal    webTerminalSettings
 	// artifactRoots are absolute --artifact-root directories.
 	artifactRoots        []string
 	additionalMasterDirs []string
@@ -159,8 +162,8 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 	// The terminal and launch options read the environment and config
 	// strictly, and webTrustedOptions only trusted configs.
 	configured := readWebConfigured(fs)
-	allowExec := fs.Bool("allow-exec", configured.allowExec, webFlagUsage("allow-exec"))
-	allowTerminal := fs.Bool("allow-terminal", configured.allowTerminal, webFlagUsage("allow-terminal"))
+	allowExec := fs.Bool("allow-exec", configured.onUnlessSet("allow-exec", configured.allowExec), webFlagUsage("allow-exec"))
+	allowTerminal := fs.Bool("allow-terminal", configured.onUnlessSet("allow-terminal", configured.allowTerminal), webFlagUsage("allow-terminal"))
 	terminalIdleTimeout := fs.Duration("terminal-idle-timeout", configured.idleLimit, webFlagUsage("terminal-idle-timeout"))
 	terminalMaxShells := fs.Int("terminal-max-shells", configured.shellLimit, webFlagUsage("terminal-max-shells"))
 	terminalMaxPerProject := fs.Int("terminal-max-shells-per-project", configured.groupLimit, webFlagUsage("terminal-max-shells-per-project"))
@@ -178,6 +181,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 	for _, name := range webTrustedOptions {
 		warnIgnoredWebConfig(fs, name, configured.ignored[name], false)
 	}
+	defaultedOn := applyWebDefaultOn(fs, configured, *allowControl && *staticDir == "", map[string]*bool{"allow-exec": allowExec, "allow-terminal": allowTerminal})
 	if *allowExec || *allowTerminal {
 		*host = trustedWebExposedValue(fs, "host", *host, "127.0.0.1")
 		*authToken = trustedWebExposedValue(fs, "auth-token", *authToken, "")
@@ -241,7 +245,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 		return webCommandFlags{}, 1
 	}
 	flags := webCommandFlags{basedir: *basedir, host: *host, port: *port, staticDir: *staticDir, authToken: *authToken, allowControl: *allowControl, notifications: *notifications, staticArtifactContents: *staticArtifactContents, detach: *detach, disconnectAction: *disconnectAction,
-		allowExec: *allowExec, allowedHosts: allowedHosts, allowTerminal: *allowTerminal, terminal: terminalSettings}
+		allowExec: *allowExec, allowedHosts: allowedHosts, allowTerminal: *allowTerminal, terminal: terminalSettings, defaultedOn: defaultedOn}
 	for _, root := range artifactRoots {
 		absolute, err := filepath.Abs(root)
 		if info, statErr := os.Stat(absolute); err != nil || statErr != nil || !info.IsDir() {
@@ -345,7 +349,7 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 	if flags.allowExec {
 		launches, err := newWebLaunches()
 		if err != nil {
-			printErrorf("cannot enable launching: %v", err)
+			printErrorf("cannot enable launching: %v%s", err, webDefaultOffHint(flags, "allow-exec"))
 			return 1
 		}
 		defer launches.Manager.Close()
@@ -354,7 +358,7 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 	if flags.allowTerminal {
 		keeper, err := newWebTerminal(flags.terminal)
 		if err != nil {
-			printErrorf("cannot enable the terminal: %v", err)
+			printErrorf("cannot enable the terminal: %v%s", err, webDefaultOffHint(flags, "allow-terminal"))
 			return 1
 		}
 		defer keeper.Close()
@@ -436,6 +440,7 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 	if flags.detached == nil || flags.detached.lifeline != nil {
 		// A server whose output someone sees: in the foreground, or attached to a client.
 		noteDetachedWeb()
+		printWebDefaultOnNote(flags)
 	}
 	server := &http.Server{Handler: handler}
 	if webLog != nil {

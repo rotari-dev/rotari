@@ -46,7 +46,7 @@ func TestWebLaunchFlagsRejectConflicts(t *testing.T) {
 			t.Errorf("web %v = %d %q, want an error containing %q", test.args, code, stderr, test.want)
 		}
 	}
-	if flags, code := parseWebFlags([]string{"--allow-terminal", "--allowed-host", "gpu01"}); code != 0 || !flags.allowTerminal || flags.allowExec || len(flags.allowedHosts) != 1 {
+	if flags, code := parseWebFlags([]string{"--allow-terminal", "--allow-exec=false", "--allowed-host", "gpu01"}); code != 0 || !flags.allowTerminal || flags.allowExec || len(flags.allowedHosts) != 1 {
 		t.Fatalf("parseWebFlags with --allow-terminal = %+v, %d", flags, code)
 	}
 	// The control guard checks Host on state-changing requests whatever the

@@ -4,6 +4,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/config"
@@ -83,6 +85,11 @@ func webConfigSetting(name string, trustedOnly bool) (setting, ignored configSet
 func webOptionConfigured(name string) bool {
 	if isWebTrustedOption(name) {
 		_, configured := webEnvironmentOrConfig(name, true)
+		if configured.set && (name == "allow-exec" || name == "allow-terminal") {
+			// Turned off, as a static export is anyway, it does not conflict.
+			on, err := configured.boolean(name)
+			return on || err != nil
+		}
 		return configured.set
 	}
 	if envName := cliCommandEnvironmentVariable("web", name); envName != "" {
@@ -144,6 +151,11 @@ func readWebConfigured(fs *flag.FlagSet) webConfigured {
 	}
 	read := func(name string, apply func(configuredValue) error) {
 		setting, ignored := webConfigSetting(name, isWebTrustedOption(name))
+		if ignored.found && localTurnsOff(name, ignored) {
+			// Turning the terminal or launching off only narrows the server,
+			// so a local config may (WEB-36).
+			setting, ignored = ignored, configSetting{}
+		}
 		environment := configuredFromEnvironment(cliCommandEnvironmentVariable("web", name))
 		if ignored.found && !environment.set {
 			configured.ignored[name] = ignored
@@ -254,4 +266,103 @@ func trustedWebExposedValue(fs *flag.FlagSet, name, parsed, builtin string) stri
 		return text
 	}
 	return fmt.Sprint(setting.value)
+}
+
+// webDefaultOnSince is the release from which allow-exec and allow-terminal
+// are on by default, as job control is.
+const webDefaultOnSince = "v0.1.37"
+
+// onUnlessSet is the default of the boolean option name: value when the
+// environment or a config sets it, and otherwise on.
+func (configured webConfigured) onUnlessSet(name string, value bool) bool {
+	if _, set := configured.from[name]; set {
+		return value
+	}
+	return true
+}
+
+// applyWebDefaultOn settles the options, by name, that onUnlessSet turned on
+// by default and nothing set: they stay on where applicable, a live server
+// with job control, and are turned off elsewhere, where they cannot apply. It
+// returns the names left on by default, in order.
+func applyWebDefaultOn(fs *flag.FlagSet, configured webConfigured, applicable bool, options map[string]*bool) []string {
+	var defaulted []string
+	for _, name := range []string{"allow-exec", "allow-terminal"} {
+		value, ok := options[name]
+		if !ok || cliOptionSet(fs, name) {
+			continue
+		}
+		if _, set := configured.from[name]; set {
+			continue
+		}
+		if applicable {
+			defaulted = append(defaulted, name)
+		} else {
+			*value = false
+		}
+	}
+	return defaulted
+}
+
+// webDefaultOffHint tells how to turn option name off when it is on only by
+// default, for an error that keeps the server from starting.
+func webDefaultOffHint(flags webCommandFlags, name string) string {
+	if !slices.Contains(flags.defaultedOn, name) {
+		return ""
+	}
+	return fmt.Sprintf(" (--%s is on by default since rotari %s; pass --%s=false to start without it)", name, webDefaultOnSince, name)
+}
+
+// printWebDefaultOnNote says that the options on only by default became so in
+// webDefaultOnSince, and how to turn them off.
+func printWebDefaultOnNote(flags webCommandFlags) {
+	if len(flags.defaultedOn) == 0 {
+		return
+	}
+	what := map[string]string{"allow-exec": "command launching (--allow-exec)", "allow-terminal": "the Web terminal (--allow-terminal)"}
+	var on, off []string
+	for _, name := range flags.defaultedOn {
+		on = append(on, what[name])
+		off = append(off, "--"+name+"=false")
+	}
+	verb, pronoun := "is", "it"
+	if len(on) > 1 {
+		verb, pronoun = "are", "them"
+	}
+	fmt.Fprintf(os.Stderr, "Note: since rotari %s, %s %s on by default. To turn %s off, pass %s, or set %s false in the environment or the global config.\n",
+		webDefaultOnSince, strings.Join(on, " and "), verb, pronoun, strings.Join(off, " "), pronoun)
+}
+
+// webNoAuthHint says how to serve flags' server without a token: read-only,
+// with --allow-control=false, which turns off the options on only by
+// default, and the explicitly enabled ones turned off as well.
+func webNoAuthHint(flags webCommandFlags) string {
+	off := []string{"--allow-control=false"}
+	for _, option := range []struct {
+		name string
+		on   bool
+	}{{"allow-exec", flags.allowExec}, {"allow-terminal", flags.allowTerminal}} {
+		if option.on && !slices.Contains(flags.defaultedOn, option.name) {
+			off = append(off, "--"+option.name+"=false")
+		}
+	}
+	hint := "To serve without authentication, read-only, pass " + strings.Join(off, " ")
+	if len(flags.defaultedOn) > 0 {
+		var names []string
+		for _, name := range flags.defaultedOn {
+			names = append(names, "--"+name)
+		}
+		hint += ", which turns off " + strings.Join(names, " and ") + ", on by default, too"
+	}
+	return hint + "."
+}
+
+// localTurnsOff reports whether setting, from a config webTrustedOptions
+// leave out, turns allow-exec or allow-terminal off, which any config may.
+func localTurnsOff(name string, setting configSetting) bool {
+	if name != "allow-exec" && name != "allow-terminal" {
+		return false
+	}
+	on, err := (configuredValue{raw: setting.value, from: setting.where(), set: true}).boolean(name)
+	return err == nil && !on
 }

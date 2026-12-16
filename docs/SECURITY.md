@@ -181,7 +181,8 @@ reports how many it copied.
 
 ## Launching services and commands
 
-Launching is off by default. `rotari web --allow-exec` lets anyone who can
+Launching is on by default since rotari v0.1.37 (`--allow-exec=false` turns
+it off). `rotari web --allow-exec` lets anyone who can
 sign in run the built-in services (TensorBoard, Jupyter Lab, MLflow, Aim,
 Streamlit, Datasette, marimo, Panel, Gradio, VS Code for the Web) and commands registered in your global `launchers.toml`, as you,
 against the job artifacts the Web UI may serve. See
@@ -235,7 +236,8 @@ writable by group or others, unless sticky like `/tmp`.
 
 ## The Web terminal
 
-The terminal is off by default. `rotari web --allow-terminal` gives anyone who can sign in a shell
+The terminal is on by default since rotari v0.1.37 (`--allow-terminal=false` turns it off; so does
+`--allow-control=false`, which serves read-only without a token). `rotari web --allow-terminal` gives anyone who can sign in a shell
 as you, with all your file permissions, so a leaked token is worth more with it on. Like launching,
 it requires job control, so always a token, and checks `Host` and `Origin`. Its connection also requires HTTPS or
 a direct loopback connection, even with an API token, which the rest of the API accepts over plain
@@ -244,7 +246,7 @@ HTTP. The shell's environment leaves out the Web token.
 Who can turn it on matters as much. `allow-terminal`, `allow-exec`, and `allowed-host` are read from
 the command line, the environment, the global config, and a file named with `--config`, never from a
 workspace `.rotari.toml`, a basedir config, or a project config, which other people or a cloned
-repository may have written. With the terminal or launchers on, the same goes for `host` and
+repository may have written; such a config may only turn `allow-terminal` or `allow-exec` off. With the terminal or launchers on, the same goes for `host` and
 `auth-token`, so such a file cannot expose the server on another address or behind a token someone
 else knows. `rotari web` warns of each value it ignores. Keep the global config writable only by you.
 The Web UI's Settings can save the global config, but never its `auth-token`, so whoever can reach

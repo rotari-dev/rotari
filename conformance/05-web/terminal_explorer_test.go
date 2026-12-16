@@ -174,7 +174,7 @@ func TestTerminalExplorerListsAndOpensFiles(t *testing.T) {
 		t.Errorf("refused starts: %d shells, want 2", len(shells))
 	}
 
-	plain := support.NewEnv(t).StartWeb()
+	plain := support.NewEnv(t).StartWeb("--allow-terminal=false")
 	if got := e.HTTPDo(http.MethodGet, plain+"/_terminal/files?path=/", nil, ""); got.Status != http.StatusNotFound {
 		t.Errorf("files without the terminal: (%d, %s), want 404", got.Status, got.Body)
 	}
@@ -259,7 +259,7 @@ func TestTerminalExplorerChangesFiles(t *testing.T) {
 	if got := change("mkdir", `{"path":`+quote(at("elsewhere"))+`}`, map[string]string{"Origin": "http://attacker.example"}); got.Status != http.StatusForbidden {
 		t.Errorf("from another site: (%d, %s)", got.Status, got.Body)
 	}
-	plain := support.NewEnv(t).StartWeb()
+	plain := support.NewEnv(t).StartWeb("--allow-terminal=false")
 	if got := e.HTTPDo(http.MethodPost, plain+"/_terminal/files/mkdir", map[string]string{"Content-Type": "application/json"}, `{"path":`+quote(at("x"))+`}`); got.Status != http.StatusNotFound {
 		t.Errorf("without the terminal: (%d, %s)", got.Status, got.Body)
 	}
@@ -361,7 +361,7 @@ func TestTerminalExplorerDownloadsAndUploads(t *testing.T) {
 	if strings.Join(left, ",") != "empty,link,new.txt,scores.csv" {
 		t.Errorf("left %v, want no refused or temporary files", left)
 	}
-	plain := support.NewEnv(t).StartWeb()
+	plain := support.NewEnv(t).StartWeb("--allow-terminal=false")
 	if got := e.HTTPDo(http.MethodGet, plain+"/_terminal/files/download?path="+url.QueryEscape(dir), nil, ""); got.Status != http.StatusNotFound {
 		t.Errorf("a download without the terminal: (%d, %s)", got.Status, got.Body)
 	}

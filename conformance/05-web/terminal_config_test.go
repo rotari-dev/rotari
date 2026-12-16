@@ -3,6 +3,7 @@ package web
 import (
 	"bufio"
 	"bytes"
+	"encoding/json"
 	"net"
 	"net/http"
 	"os"
@@ -95,6 +96,7 @@ func TestTerminalOptionsFromTrustedConfigs(t *testing.T) {
 	t.Run("a workspace config cannot turn on the terminal", func(t *testing.T) {
 		e := support.NewEnv(t)
 		workspace := filepath.Join(e.Root, "workspace")
+		writeConfig(t, globalConfig(e), "[web]\nallow-terminal = false\nallow-exec = false\n")
 		writeConfig(t, filepath.Join(workspace, ".rotari.toml"), "[web]\nallow-terminal = true\nallow-exec = true\n")
 		base, stderr := startWebWithStderr(t, e.WithVar("ROTARI_WEB_AUTH_TOKEN", launchToken).In(workspace))
 		for _, want := range []string{"ignoring allow-terminal = true in workspace config", "ignoring allow-exec = true in workspace config", "ROTARI_WEB_ALLOW_TERMINAL"} {
@@ -160,7 +162,7 @@ func TestTerminalOptionsFromTrustedConfigs(t *testing.T) {
 		}
 		e := support.NewEnv(t)
 		writeConfig(t, filepath.Join(e.Base, "config.toml"), "[web]\nhost = \"127.0.0.2\"\n")
-		base, stderr := startWebWithStderr(t, e)
+		base, stderr := startWebWithStderr(t, e, "--allow-terminal=false", "--allow-exec=false")
 		if !strings.HasPrefix(base, "http://127.0.0.2:") || strings.Contains(stderr, "ignoring") {
 			t.Errorf("listening at %s, stderr:\n%s", base, stderr)
 		}
@@ -248,4 +250,94 @@ func TestWebConfigSaveKeepsAuthToken(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || string(data) != changed {
 		t.Fatalf("global config = %q, err = %v", data, err)
 	}
+}
+
+// TestWebTerminalAndLaunchingOnByDefault checks that a live server with job
+// control has the terminal and launching on unless something sets them, says
+// so when it starts, and says how to serve without authentication.
+func TestWebTerminalAndLaunchingOnByDefault(t *testing.T) {
+	covers(t, "WEB-85")
+	token := map[string]string{"X-Rotari-Token": launchToken}
+	note := "since rotari v0.1.37, command launching (--allow-exec) and the Web terminal (--allow-terminal) are on by default"
+	launchersAvailable := func(t *testing.T, e *support.Env, base string) bool {
+		t.Helper()
+		var availability struct {
+			Available bool `json:"available"`
+		}
+		if err := json.Unmarshal([]byte(e.HTTPDo(http.MethodGet, base+"/api/launchers", token, "").Body), &availability); err != nil {
+			t.Fatal(err)
+		}
+		return availability.Available
+	}
+
+	t.Run("on by default, saying so", func(t *testing.T) {
+		e := support.NewEnv(t)
+		base, stderr := startWebWithStderr(t, e.WithVar("ROTARI_WEB_AUTH_TOKEN", launchToken))
+		if got := e.HTTPDo(http.MethodGet, base+"/_terminal/shells", token, ""); got.Status != http.StatusOK {
+			t.Errorf("GET /_terminal/shells: status %d, want 200", got.Status)
+		}
+		if !launchersAvailable(t, e, base) {
+			t.Error("launching is not available by default")
+		}
+		if !strings.Contains(stderr, note) || !strings.Contains(stderr, "--allow-exec=false --allow-terminal=false") {
+			t.Errorf("stderr does not say they are on by default:\n%s", stderr)
+		}
+		if strings.Contains(stderr, "--allow-terminal requires authentication") || strings.Contains(stderr, "--allow-exec requires authentication") {
+			t.Errorf("the sign-in message names an option nobody gave:\n%s", stderr)
+		}
+	})
+
+	t.Run("a generated token comes with how to serve without one", func(t *testing.T) {
+		e := support.NewEnv(t)
+		_, stderr := startWebWithStderr(t, e, "--allow-terminal")
+		if want := "To serve without authentication, read-only, pass --allow-control=false --allow-terminal=false, which turns off --allow-exec, on by default, too."; !strings.Contains(stderr, want) {
+			t.Errorf("stderr does not say %q:\n%s", want, stderr)
+		}
+		if !strings.Contains(stderr, "command launching (--allow-exec) is on by default") {
+			t.Errorf("stderr does not say launching is on by default:\n%s", stderr)
+		}
+	})
+
+	t.Run("each turned off from anywhere trusted, without the note", func(t *testing.T) {
+		e := support.NewEnv(t)
+		writeConfig(t, globalConfig(e), "[web]\nallow-terminal = false\n")
+		base, stderr := startWebWithStderr(t, e.WithVar("ROTARI_WEB_AUTH_TOKEN", launchToken), "--allow-exec=false")
+		if got := e.HTTPDo(http.MethodGet, base+"/_terminal/shells", token, ""); got.Status != http.StatusNotFound {
+			t.Errorf("GET /_terminal/shells: status %d, want 404", got.Status)
+		}
+		if launchersAvailable(t, e, base) {
+			t.Error("launching is available with --allow-exec=false")
+		}
+		if strings.Contains(stderr, "on by default since") || strings.Contains(stderr, "v0.1.37") {
+			t.Errorf("stderr has the default-on note with both off:\n%s", stderr)
+		}
+		// A false in the global config does not conflict with a static export.
+		if r := e.Rotari("web", "--static-dir", filepath.Join(e.Root, "export")); r.Code != 0 {
+			t.Errorf("web --static-dir with the terminal off in the global config: %s", r)
+		}
+	})
+
+	t.Run("a workspace config turns the terminal off", func(t *testing.T) {
+		e := support.NewEnv(t)
+		workspace := filepath.Join(e.Root, "workspace")
+		writeConfig(t, filepath.Join(workspace, ".rotari.toml"), "[web]\nallow-terminal = false\n")
+		base, stderr := startWebWithStderr(t, e.WithVar("ROTARI_WEB_AUTH_TOKEN", launchToken).In(workspace))
+		if got := e.HTTPDo(http.MethodGet, base+"/_terminal/shells", token, ""); got.Status != http.StatusNotFound {
+			t.Errorf("GET /_terminal/shells: status %d, want 404", got.Status)
+		}
+		if strings.Contains(stderr, "ignoring allow-terminal") {
+			t.Errorf("stderr ignores a local false:\n%s", stderr)
+		}
+	})
+
+	t.Run("read-only turns off both", func(t *testing.T) {
+		e := support.NewEnv(t)
+		base, stderr := startWebWithStderr(t, e, "--allow-control=false")
+		if got := e.HTTPGet(base + "/_terminal/xterm.js"); got.Status != http.StatusNotFound {
+			t.Errorf("GET /_terminal/xterm.js read-only: status %d, want 404", got.Status)
+		}
+		if strings.Contains(stderr, "v0.1.37") || strings.Contains(stderr, "requires authentication") {
+			t.Errorf("a read-only server's stderr:\n%s", stderr)
+		}
+	})
 }

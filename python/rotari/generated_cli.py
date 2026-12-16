@@ -4606,25 +4606,33 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "description": "let the Web UI run the commands registered "
                     "in the global launchers.toml against "
-                    "artifacts; requires job control and a token "
-                    "(generated and printed when none is set); "
-                    "cannot be combined with --static-dir; read "
-                    "only from the command line, the environment, "
-                    "the global config, or --config FILE, not "
-                    "from a workspace, basedir, or project config",
+                    "artifacts; on by default since v0.1.37 "
+                    "(--allow-exec=false turns it off; "
+                    "--allow-control=false and --static-dir turn "
+                    "it off unless it is set); requires job "
+                    "control and a token (generated and printed "
+                    "when none is set); cannot be combined with "
+                    "--static-dir; read only from the command "
+                    "line, the environment, the global config, or "
+                    "--config FILE, not from a workspace, "
+                    "basedir, or project config",
                     "environment": "ROTARI_WEB_ALLOW_EXEC",
                     "name": "allow-exec",
                 },
                 {
                     "description": "let the Web UI open a shell on this host, as "
-                    "you, for anyone who can sign in; requires "
-                    "job control and a token (generated and "
-                    "printed when none is set), and a direct "
-                    "localhost connection or HTTPS; cannot be "
-                    "combined with --static-dir; read only from "
-                    "the command line, the environment, the "
-                    "global config, or --config FILE, not from a "
-                    "workspace, basedir, or project config",
+                    "you, for anyone who can sign in; on by "
+                    "default since v0.1.37 "
+                    "(--allow-terminal=false turns it off; "
+                    "--allow-control=false and --static-dir turn "
+                    "it off unless it is set); requires job "
+                    "control and a token (generated and printed "
+                    "when none is set), and a direct localhost "
+                    "connection or HTTPS; cannot be combined with "
+                    "--static-dir; read only from the command "
+                    "line, the environment, the global config, or "
+                    "--config FILE, not from a workspace, "
+                    "basedir, or project config",
                     "environment": "ROTARI_WEB_ALLOW_TERMINAL",
                     "name": "allow-terminal",
                 },

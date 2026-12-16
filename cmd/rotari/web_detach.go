@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -139,6 +140,7 @@ func startDetachedWeb(flags webCommandFlags, baseDir string) int {
 	}
 	fmt.Printf("rotari web listening at %s in the background (PID %d)\n", ready.URL, ready.PID)
 	printDetachedWebHelp(paths)
+	printWebDefaultOnNote(flags)
 	if flags.allowTerminal {
 		fmt.Fprintln(os.Stderr, webIdleTimeoutLine(flags.terminal.idleLimit))
 	}
@@ -182,16 +184,18 @@ func webRequiresToken(flags webCommandFlags) bool {
 // the URL to put it in.
 func printWebSignIn(flags webCommandFlags, address, token string, generated bool) {
 	option := "Job control (on by default; --allow-control=false turns it off)"
+	// An option on only by default is not named: the user did not ask for it.
 	switch {
-	case flags.allowExec:
+	case flags.allowExec && !slices.Contains(flags.defaultedOn, "allow-exec"):
 		option = "--allow-exec"
-	case flags.allowTerminal:
+	case flags.allowTerminal && !slices.Contains(flags.defaultedOn, "allow-terminal"):
 		option = "--allow-terminal"
 	}
 	base := webSignInBase(address)
 	if generated {
 		fmt.Fprintf(os.Stderr, "%s requires authentication. Open this URL to sign in:\n  %s\nor sign in with user name %q and this token as the password:\n  %s\nSet %s to keep one token across restarts.\n",
 			option, base+webui.SignInPath(token), "rotari", token, envWebAuthToken)
+		fmt.Fprintln(os.Stderr, webNoAuthHint(flags))
 	} else {
 		fmt.Fprintf(os.Stderr, "%s requires authentication. Sign in with user name %q and the configured token as the password, or open %s with the token in place of TOKEN.\n",
 			option, "rotari", base+"/_auth/login?token=TOKEN")

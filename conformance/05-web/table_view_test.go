@@ -61,7 +61,7 @@ func TestWebTableViewerReadsArtifacts(t *testing.T) {
 	for index, entry := range shown.Jobs[0].Artifacts.Entries {
 		entries[filepath.Base(entry.DisplayPath)] = index
 	}
-	base := e.StartWeb()
+	base := e.StartWeb("--allow-exec=false", "--allow-terminal=false")
 	get := func(route, name string, extra url.Values) support.HTTPResult {
 		query := url.Values{"project_name": {"tv"}, "run_id": {run.RunID}, "job_id": {jobID}, "entry": {strconv.Itoa(entries[name])}}
 		for key, values := range extra {

@@ -145,7 +145,7 @@ func TestWebPreviewsArtifactsUnderAllowedRoots(t *testing.T) {
 		return e.HTTPGet(base + route + "?" + query.Encode())
 	}
 
-	base := e.StartWeb()
+	base := e.StartWeb("--allow-terminal=false")
 	if r := get(base, "/api/artifact-file", "plot.png", nil); r.Status != 200 || r.Body != "PNG" {
 		t.Fatalf("image under the working directory = (%d, %q)", r.Status, r.Body)
 	}
@@ -185,7 +185,7 @@ func TestWebPreviewsArtifactsUnderAllowedRoots(t *testing.T) {
 		t.Fatalf("a symlink out of the working directory was served: %s", r.Body)
 	}
 
-	extended := e.StartWeb("--artifact-root", outside)
+	extended := e.StartWeb("--allow-terminal=false", "--artifact-root", outside)
 	if r := get(extended, "/api/artifact-file", "secret.txt", url.Values{"download": {"1"}}); r.Status != 200 || r.Body != "secret" {
 		t.Fatalf("--artifact-root file = (%d, %q)", r.Status, r.Body)
 	}

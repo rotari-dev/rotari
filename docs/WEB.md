@@ -8,17 +8,26 @@ stopping it never affects runs, only its [terminal](#terminal)'s shells and the
 commands it [launched](#launching-commands).
 
 ```sh
-rotari web                  # http://127.0.0.1:<default port>, with job control
-rotari web --allow-exec     # also launch TensorBoard and other viewers
-rotari web --allow-terminal # also a terminal panel
+rotari web   # http://127.0.0.1:<default port>
 ```
 
-With job control, which is on by default, the server requires a token. Unless
-you set one, it generates one and prints a URL that signs you in with it:
+By default the server has job control, a [terminal](#terminal) panel
+(`--allow-terminal`), and [launching](#launching-commands) of TensorBoard and
+other viewers (`--allow-exec`). Since rotari v0.1.37 the terminal and
+launching are on by default, as job control already was; `rotari web` says so
+when it starts. Turn either off with `--allow-terminal=false` or
+`--allow-exec=false`, or in the global config or the environment (see
+[below](#setting-them-in-a-config-or-the-environment)).
+
+With job control, the server requires a token. Unless you set one, it
+generates one and prints a URL that signs you in with it, and how to serve
+without one:
 
 ```text
 Job control (on by default; --allow-control=false turns it off) requires authentication. Open this URL to sign in:
   http://127.0.0.1:8787/_auth/login?token=3f9c...
+...
+To serve without authentication, read-only, pass --allow-control=false, which turns off --allow-exec and --allow-terminal, on by default, too.
 ```
 
 Open that URL; the token leaves the address bar once you are signed in.
@@ -28,7 +37,7 @@ machine. Forward the same port number, so the URL works as printed:
 
 ```sh
 # on the remote machine
-rotari web --allow-exec --allow-terminal
+rotari web
 # on your machine
 ssh -L 8787:127.0.0.1:8787 user@remote
 ```
@@ -39,19 +48,21 @@ installation.
 ## Choosing a mode
 
 Each mode adds capability, and with it, risk. Pick the smallest one that does
-what you need.
+what you need. The default has job control, the terminal, and launching.
 
 | Mode | Command | What the browser can do | Token |
 | --- | --- | --- | --- |
 | Static export | `rotari web --static-dir DIR` | Browse a snapshot as plain files; nothing is served live. | n/a |
 | Read-only | `rotari web --allow-control=false` | View everything the live server serves; control and file-write APIs return `403`. | Recommended beyond loopback |
-| Control (default) | `rotari web` | Also copy, change, remove, cancel, and clear jobs, edit queues, and save config files and notification commands. | Always required |
-| Terminal | `rotari web --allow-terminal` | Also open a shell on this host, as you. | Always required |
-| Launching | `rotari web --allow-exec` | Also run registered commands and built-in services against artifacts. | Always required |
+| Control | `rotari web --allow-exec=false --allow-terminal=false` | Also copy, change, remove, cancel, and clear jobs, edit queues, and save config files and notification commands. | Always required |
+| Terminal | `rotari web --allow-exec=false` | Also open a shell on this host, as you. | Always required |
+| Launching (default) | `rotari web` | Also run registered commands and built-in services against artifacts. | Always required |
 
 Job control does not start runs; only `rotari run` does. `--allow-exec` and
-`--allow-terminal` can be combined, but not with `--allow-control=false` or
-`--static-dir`.
+`--allow-terminal` need job control: `--allow-control=false` and
+`--static-dir` turn them off when they are on only by default, and are
+rejected with them given on the command line, in the environment, or in a
+config.
 
 The project overview counts running and interrupted runs independently.
 A project may contain several active runs; each run page's cancel, resubmit
@@ -101,7 +112,7 @@ level or under `[web]`, or in its environment variable. For example, in
 
 ```toml
 [web]
-allow-terminal = true
+allow-exec = false
 terminal-max-shells = 16
 ```
 
@@ -111,9 +122,15 @@ command line, the environment, the global config, or a file named with
 on. A workspace (`.rotari.toml`), basedir, or project config may have been
 written by someone else, so its values for them are ignored with a warning.
 
-With `allow-terminal` or `allow-exec` in the global config or the environment,
-`--static-dir` is rejected, as it is for `host` there; use `--config FILE` with
-a file without them for the export.
+With `allow-terminal = true` or `allow-exec = true` in the global config or the
+environment, `--static-dir` is rejected, as it is for `host` there; use
+`--config FILE` with a file without them for the export. Set to `false`, they
+do not conflict with it.
+
+A workspace, basedir, or project config may still turn the terminal or
+launching off (`allow-terminal = false`), since that only narrows the server,
+but cannot turn them on, nor set `host` or `auth-token` while they are on,
+which is now the default.
 
 Settings in the Web UI cannot change `auth-token` in a config file; edit the
 file directly.
