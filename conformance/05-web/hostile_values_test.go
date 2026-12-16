@@ -232,20 +232,42 @@ func buildHostileSite(t *testing.T, hostileValue string) hostileSite {
 	// The Python exception is a diagnosis, whose evidence is this line.
 	script := `printf '%s\n' "$HOSTILE"; printf 'Traceback (most recent call last):\nRuntimeError: diagnosis-%s\n' "$HOSTILE" >&2; exit 1`
 	common := []string{"-p", project, "--working-directory", work, "--env", "HOSTILE=" + hostileValue}
-	add := func(extra ...string) {
+	add := func(extra ...string) support.Result {
 		t.Helper()
 		args := append([]string{"add"}, common...)
-		e.MustRotari(append(append(args, extra...), "--", "sh", "-c", script, hostileValue)...)
+		return e.MustRotari(append(append(args, extra...), "--", "sh", "-c", script, hostileValue)...)
 	}
-	add("--job-name", hostileValue, "--stage", hostileValue+"-stage", "--retry", "1",
+	firstJob := support.AddedJobID(t, add("--job-name", hostileValue, "--stage", hostileValue+"-stage", "--retry", "1",
 		"--artifact", table, "--artifact", document, "--artifact", filepath.Join(work, hostileValue),
-		"--artifact", filepath.Join(work, hostileValue+".txt"))
+		"--artifact", filepath.Join(work, hostileValue+".txt")))
 	add("--job-name", "matrix-job", "--matrix", "param="+hostileValue+",plain")
 	add("--job-name", "array-job", "--array", "1-2")
 	e.Rotari("run", "-p", project, "--quiet")
 	note := e.Rotari("runs", "-p", project, "--json")
 	run := hostileRunID(t, note.Stdout)
 	e.MustRotari("note", "-p", project, run, hostileValue+"\n\n[link](javascript:window.__injected=1)")
+	var shown struct {
+		Summary struct {
+			Results []struct {
+				ID        string `json:"id"`
+				AttemptID string `json:"attempt_id"`
+			} `json:"results"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "-r", run, "--json").Stdout), &shown); err != nil {
+		t.Fatalf("show --json: %v", err)
+	}
+	attempt := ""
+	for _, result := range shown.Summary.Results {
+		if result.ID == firstJob {
+			attempt = result.AttemptID
+			break
+		}
+	}
+	if attempt == "" {
+		t.Fatalf("show --json has no attempt for job %q: %+v", firstJob, shown.Summary.Results)
+	}
+	e.MustRotari("note", attempt, "**job note** "+hostileValue+"\n\n[bad](javascript:window.__injected=1)")
 	e.Rotari("retry", "-p", project, "--quiet")
 	add("--job-name", "pending-job", "-e", "slurm", "--executor-option", "option-"+hostileValue)
 
@@ -272,7 +294,7 @@ func buildHostileSite(t *testing.T, hostileValue string) hostileSite {
 	}{
 		{"projects", "/", false, []string{"base-hostile-mark", "launcher-hostile-mark"}},
 		{"project", projectPath, false, []string{"option-hostile-mark"}},
-		{"run", projectPath + "/run/" + url.PathEscape(run), false, []string{"diagnosis-hostile-mark", "config-hostile-mark", "launch-output-"}},
+		{"run", projectPath + "/run/" + url.PathEscape(run), false, []string{"diagnosis-hostile-mark", "config-hostile-mark", "launch-output-", "selector:.view-notes:not([disabled])"}},
 		{"interrupted run", "/project/" + url.PathEscape(interrupted) + "/run/" + url.PathEscape(interruptedRun.RunID), false, []string{"selector:.recover-executions"}},
 		{"recent jobs", "/jobs/", false, nil},
 		{"activity", "/activity/", false, nil},

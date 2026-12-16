@@ -2747,16 +2747,22 @@ JSON in `data-args`, and `web_shell.js` runs only the actions it registers
 `TestPagePolicyBlocksPlantedScript` checks in headless Chrome that a planted handler
 and script do not run and are reported.
 
-**WEB-28** Values recorded in state, logs, notes, and artifact files stay text.
-They do not become markup or run, when a live page, a static export page, or the
-Table viewer renders them or when a control on the page is clicked. Controls
-carry such values as data for `web_shell.js` to pass on, not as JavaScript. `TestStoredValuesStayText` covers basedir paths;
-project, job, stage, matrix, and array names; commands, working directories, and
-executor options; logs, diagnoses, notes, and config files; artifact names and
-contents; and launcher names, targets, and output, in jsdom. It also opens the
-recovery dialog, whose reasons the CLI cannot make hostile.
-`TestStoredValuesStayTextInBrowser` repeats this in headless Chrome, for the
-values that attack markup and a quoted argument, and fails on any
+**WEB-28** Values recorded in state, logs, notes, and artifact files stay safe.
+They do not become executable markup when a live page, a static export page,
+or the Table viewer renders them, or when a control is clicked. Supported
+Markdown in run and job notes renders as formatting; raw HTML remains escaped,
+and links keep only HTTP(S) targets. Controls carry values as data for
+`web_shell.js` to pass on, not as JavaScript. [`showNotes`](../internal/webui/assets/web_app_logs.js)
+uses [`renderMarkdown`](../internal/webui/assets/web_app_markdown.js), as the
+run report does. [`TestWebRunPageShowsJobNotesButton`](../internal/webui/webui_test.go)
+checks rendered formatting, HTTP(S) links, and escaped HTML.
+[`TestStoredValuesStayText`](../conformance/05-web/hostile_values_test.go)
+covers basedir paths; project, job, stage, matrix, and array names; commands,
+working directories, and executor options; logs, diagnoses, notes and config
+files; artifact names and contents; and launcher names, targets, and output,
+in jsdom. It also opens the recovery dialog, whose reasons the CLI cannot make
+hostile. `TestStoredValuesStayTextInBrowser` repeats this in headless Chrome,
+for the values that attack markup and a quoted argument, and fails on any
 Content-Security-Policy violation. It skips without Chrome, except where
 `ROTARI_REQUIRE_BROWSER_TESTS` is set, as in CI.
 

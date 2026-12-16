@@ -846,8 +846,10 @@ run lists its notes, `show -j` the job's, and `lineage RUN_ID` and
 `lineage RUN_A RUN_B` each run's. On the Web run page, the `Report` button
 shows the run's notes, rendered as Markdown, in the run report (see "JSON and
 reports" above), the run's own notes appear at the top of the page, and a
-job with notes has a `Notes` button in its row showing their number; a job
-without notes has a disabled `Notes` button. The run history,
+job with notes has a `Notes` button in its row showing their number; that
+button renders the job's notes as Markdown too. Raw HTML is escaped and links
+are limited to HTTP(S). A job without notes has a disabled `Notes` button.
+The run history,
 `lineage -p PROJECT`, shows
 each run's first note in its `NOTE` column, and in its `CODE` column whether
 the code changed since the run before (see below).

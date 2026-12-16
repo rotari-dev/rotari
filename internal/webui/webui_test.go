@@ -1197,7 +1197,7 @@ func TestWebRunPageShowsJobNotesButton(t *testing.T) {
 	for _, note := range []model.RunNote{
 		{At: "2026-09-27T00:00:00Z", Text: "the run's own note"},
 		{At: "2026-09-27T00:01:00Z", JobID: "tr-1", AttemptID: earlier, Text: "first try ran out of memory"},
-		{At: "2026-09-27T00:02:00Z", JobID: "tr-1", AttemptID: latest, Text: "NaN is the learning rate"},
+		{At: "2026-09-27T00:02:00Z", JobID: "tr-1", AttemptID: latest, Text: "**NaN** is the learning rate\n\n[docs](https://example.test/guide) <img src=x onerror=alert(1)> [bad](javascript:alert(1))"},
 	} {
 		if err := stateinternal.AppendRunNote(runDir, note); err != nil {
 			t.Fatal(err)
@@ -1251,6 +1251,10 @@ setTimeout(() => {
     if (!text.includes(want)) { console.error('notes modal lacks ' + want + ': ' + text); process.exit(4); }
   }
   if (text.includes("the run's own note") || text.includes('NaN is the learning rate (attempt')) { console.error('notes modal shows another note or names the latest attempt: ' + text); process.exit(5); }
+  const markdown = document.getElementById('modal-markdown');
+  if (!markdown.querySelector('strong') || markdown.querySelector('strong').textContent !== 'NaN') { console.error('job note Markdown was not rendered: ' + markdown.innerHTML); process.exit(6); }
+  if (!markdown.querySelector('a[href="https://example.test/guide"]')) { console.error('safe note link is missing: ' + markdown.innerHTML); process.exit(7); }
+  if (markdown.querySelector('img, script, a[href^="javascript:"]')) { console.error('unsafe note markup was rendered: ' + markdown.innerHTML); process.exit(8); }
 }, 50);
 `
 	if output, err := exec.Command("node", "-e", script, htmlPath, statePath, runID, earlier).CombinedOutput(); err != nil {

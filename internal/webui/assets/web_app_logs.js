@@ -242,18 +242,16 @@ async function showLog(queue, run, job, attemptID, stream, logMode) {
   attachLogLoader(output);
   followTimer = setInterval(followOutput, 2000);
 }
-// showNotes shows a job's notes, as the server formatted them, in the output
-// modal, as showDiagnosis shows its analysis.
+// showNotes shows a job's notes in the output modal as Markdown.
 function showNotes(trigger) {
   if (followTimer) clearInterval(followTimer);
   followTimer = null;
   selectedLog = null;
   selectedOutput = JSON.parse(trigger.dataset.notes || "[]").join("\n\n");
-  const output = ensureModalOutput();
-  output.textContent = selectedOutput;
   const modal = document.getElementById("output-modal");
   modal.dataset.view = "notes";
   modal.querySelector("strong").textContent = "Notes";
+  showMarkdownOutput();
   openOutputModal(true);
 }
 
@@ -480,9 +478,9 @@ function updateModalActions() {
 // reportShowsSource is whether the report modal shows the report's
 // Markdown source instead of rendering it.
 let reportShowsSource = false;
-// showReportOutput puts selectedOutput, the report's Markdown, in the
-// modal both as source and rendered; openOutputModal shows one of them.
-function showReportOutput() {
+// showMarkdownOutput puts selectedOutput in the modal both as source and
+// rendered; openOutputModal shows the view appropriate for the modal.
+function showMarkdownOutput() {
   ensureModalOutput().textContent = selectedOutput;
   document.getElementById("modal-markdown").innerHTML =
     renderMarkdown(selectedOutput);
@@ -498,7 +496,7 @@ async function showAIReport(project, run, job, jobIDs) {
   selectedLog = null;
   selectedOutput = "Preparing...";
   reportShowsSource = false;
-  showReportOutput();
+  showMarkdownOutput();
   openOutputModal(false);
   selectedReportContext = { project, run, job, jobIDs };
   setReportRedactionButton(true);
@@ -518,7 +516,7 @@ async function fetchAIReport(redact) {
   selectedOutput = await response.text();
   if (!response.ok)
     selectedOutput = "Failed to prepare report: " + selectedOutput;
-  showReportOutput();
+  showMarkdownOutput();
   openOutputModal(false);
 }
 function setReportRedactionButton(redact) {
@@ -533,7 +531,7 @@ async function toggleReportRedaction() {
     document.getElementById("report-redact-toggle").dataset.redact !== "true";
   setReportRedactionButton(redact);
   selectedOutput = "Preparing...";
-  showReportOutput();
+  showMarkdownOutput();
   await fetchAIReport(redact);
 }
 function ensureOutputBox() {
@@ -575,7 +573,8 @@ function openOutputModal(compact) {
   document
     .querySelector(".output-box")
     .classList.toggle("notification-config-output", editingNotificationConfig);
-  const renderedReport = view === "ai" && !reportShowsSource;
+  const renderedMarkdown =
+    (view === "ai" && !reportShowsSource) || view === "notes";
   ensureModalOutput().hidden =
     editingConfig ||
     editingNotificationConfig ||
@@ -584,8 +583,8 @@ function openOutputModal(compact) {
     view === "launches" ||
     view === "launcher-config" ||
     view === "recover" ||
-    renderedReport;
-  document.getElementById("modal-markdown").hidden = !renderedReport;
+    renderedMarkdown;
+  document.getElementById("modal-markdown").hidden = !renderedMarkdown;
   document.getElementById("artifact-view").hidden = view !== "artifacts";
   document.getElementById("launch-view").hidden =
     view !== "launches" && view !== "launcher-config";

@@ -654,7 +654,9 @@
   API also gives each job its own notes, which the run page shows behind a
   job's `Notes` button beside `Output` and `Artifacts`, disabled for a job
   without notes; the run's own notes appear, rendered as Markdown, in the
-  run report behind the run page's `Report` button. Adding
+  run report behind the run page's `Report` button, and job notes are rendered
+  as Markdown in their modal. The Web renderer escapes raw HTML and permits
+  only HTTP(S) links. Adding
   is `queueops.AddNote` in
   [`internal/queueops/note.go`](../internal/queueops/note.go). Covered by
   [`conformance/02-lifecycle/notes_test.go`](../conformance/02-lifecycle/notes_test.go)
