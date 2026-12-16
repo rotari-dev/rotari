@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
@@ -58,11 +59,57 @@ func InspectWithoutCleanup(paths state.ProjectPaths) (Inspection, error) {
 	return inspect(paths)
 }
 
+// afterInspectReadsMeta runs between an inspection's metadata read and its
+// lock reads; tests use it to change the project in that window.
+var afterInspectReadsMeta = func() {}
+
+// inspectAttempts bounds how often inspect rereads a project whose
+// metadata keeps changing while it reads the locks.
+const inspectAttempts = 10
+
+// inspect reads the metadata before the locks, so a run that ends between the
+// two reads, which a coordinator does by recording the run as finished and
+// then releasing its lock, looks interrupted: still running in the metadata,
+// with no lock. An interrupted run is therefore reported only when the
+// metadata, read again after the locks, has not changed. A run starts by
+// taking its lock before recording itself, so a running run is never missed.
 func inspect(paths state.ProjectPaths) (Inspection, error) {
-	meta, err := state.LoadMeta(paths.MetaFile)
-	if err != nil {
-		return Inspection{}, err
+	for attempt := 1; ; attempt++ {
+		meta, err := state.LoadMeta(paths.MetaFile)
+		if err != nil {
+			return Inspection{}, err
+		}
+		afterInspectReadsMeta()
+		inspection, err := inspectMeta(paths, meta)
+		if err != nil || !inspection.hasInterruptedRun() {
+			return inspection, err
+		}
+		again, err := state.LoadMeta(paths.MetaFile)
+		if err != nil {
+			return Inspection{}, err
+		}
+		if reflect.DeepEqual(meta, again) {
+			return inspection, nil
+		}
+		if attempt == inspectAttempts {
+			return Inspection{}, fmt.Errorf("project %q metadata changed during each of %d reads of its run locks", paths.ProjectName, inspectAttempts)
+		}
 	}
+}
+
+func (inspection Inspection) hasInterruptedRun() bool {
+	if inspection.State == Interrupted {
+		return true
+	}
+	for _, run := range inspection.Runs {
+		if run.State == Interrupted {
+			return true
+		}
+	}
+	return false
+}
+
+func inspectMeta(paths state.ProjectPaths, meta model.Meta) (Inspection, error) {
 	if meta.Phase == model.ConcurrentProjectPhase {
 		return inspectConcurrent(paths, meta)
 	}

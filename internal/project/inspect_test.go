@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -471,5 +472,62 @@ func TestScanInterruptedRunJobsReadsLatestAttempts(t *testing.T) {
 	}
 	if status.Total != 2 || status.StillRunning != 1 {
 		t.Fatalf("status = %+v, want Total=2 StillRunning=1", status)
+	}
+}
+
+// A coordinator records its run as finished, then releases the run lock. A
+// reader that read the metadata before the first step and the lock after the
+// second must not report the run as interrupted.
+func TestInspectDoesNotReportARunFinishingDuringTheReadAsInterrupted(t *testing.T) {
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, running := range map[string]model.Meta{
+		"legacy": {Phase: "running", LastRunID: "run-1"},
+		"concurrent": {Phase: model.ConcurrentProjectPhase, LastRunID: "run-1",
+			Runs: map[string]model.RunLifecycle{"run-1": {Phase: "running"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			paths, err := state.ResolveProjectPaths(t.TempDir(), "demo")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.WriteJSON(paths.MetaFile, running); err != nil {
+				t.Fatal(err)
+			}
+			writeTestRunStateFiles(t, paths, "run-1")
+			lockPath, err := state.RunLockPath(paths, "run-1")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := state.WriteJSON(lockPath, model.LockInfo{RunID: "run-1", Host: host, PID: os.Getpid()}); err != nil {
+				t.Fatal(err)
+			}
+			finished, err := state.FinalizeRun(running, "run-1", 0, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			finish := func() {
+				if err := state.WriteJSON(paths.MetaFile, finished); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(lockPath); err != nil {
+					t.Fatal(err)
+				}
+			}
+			defer func(previous func()) { afterInspectReadsMeta = previous }(afterInspectReadsMeta)
+			afterInspectReadsMeta = func() {
+				afterInspectReadsMeta = func() {}
+				finish()
+			}
+			phase, err := RunPhaseOf(paths, "run-1")
+			if err != nil || phase == RunPhaseInterrupted {
+				t.Fatalf("phase = %s, %v; want not interrupted", phase, err)
+			}
+			if inspection, err := Inspect(paths); err != nil || inspection.State != Idle {
+				t.Fatalf("after the run ended: %#v, %v", inspection, err)
+			}
+		})
 	}
 }
