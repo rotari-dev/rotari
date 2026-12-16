@@ -160,20 +160,14 @@ func BuildFaultInjectionRotari(path string) error {
 // be an absolute path to an existing directory: each binary is built with
 // -cover over cmd and internal, and CoverageVars passes it a subdirectory of
 // its own per test process as GOCOVERDIR; `go tool covdata` reads them all.
-// A process that is killed rather than exiting writes no counters.
+// A process that is killed rather than exiting writes no counters. Results
+// pass stderr through WithoutCoverageNoise.
 const CoverDirVariable = "ROTARI_CONFORMANCE_COVERDIR"
 
 const coverPackages = "github.com/rotari-dev/rotari/cmd/...,github.com/rotari-dev/rotari/internal/..."
 
 // processCoverDir is this test process's subdirectory of CoverDirVariable,
 // or "" when it is unset.
-//
-// An instrumented binary writes its meta-data file, once per build, under a
-// temporary name taken from the clock in nanoseconds; two processes that
-// start it in the same nanosecond share the temporary file, and one fails
-// to rename it and reports the failure on stderr. Each test process
-// therefore gets its own directory, and seedCoverage writes each build's
-// meta-data file there before a test runs that build.
 var processCoverDir = sync.OnceValues(func() (string, error) {
 	base := os.Getenv(CoverDirVariable)
 	if base == "" {
@@ -215,28 +209,41 @@ func CoverageVars(t testing.TB) []string {
 	return []string{"GOCOVERDIR=" + dir}
 }
 
-// seedMutex keeps two builds in one process from seeding at once.
-var seedMutex sync.Mutex
+// coverageEmitRace matches what an instrumented binary prints on stderr when
+// it loses a race to write its meta-data file. Go 1.25's runtime rewrites that
+// file on every run (it compares the existing file's size with the length of
+// the meta-data alone, which never equals it), through a temporary file named
+// after the clock in nanoseconds. When two concurrent runs read the same
+// clock, they share that temporary file and the second rename fails. The
+// first run wrote the same bytes, and both still write their counters, so the
+// line reports nothing about rotari or about the coverage collected.
+var coverageEmitRace = regexp.MustCompile(`(?m)^error: coverage meta-data emit failed: writing (\S+)/covmeta\.([0-9a-f]{32}): rename from (\S+)/tmp\.covmeta\.([0-9a-f]{32})[0-9]+ failed: rename \S+ \S+: no such file or directory\n\n?`)
 
-// seedCoverage runs the instrumented binary at path once, alone, so that it
-// writes its meta-data file to dir before tests run it concurrently; see
-// processCoverDir.
-func seedCoverage(path, dir string) error {
-	seedMutex.Lock()
-	defer seedMutex.Unlock()
-	home, err := os.MkdirTemp("", "rotari-cover-seed-")
-	if err != nil {
-		return err
+// WithoutCoverageNoise returns stderr without the lines that report the
+// meta-data race coverageEmitRace describes in this process's coverage
+// directory. Any other text, including any other coverage error, stays. With
+// CoverDirVariable unset it returns stderr unchanged.
+func WithoutCoverageNoise(stderr string) string {
+	dir, err := processCoverDir()
+	if err != nil || dir == "" {
+		return stderr
 	}
-	defer os.RemoveAll(home)
-	seed := exec.Command(path, "--version")
-	seed.Env = []string{"GOCOVERDIR=" + dir, "HOME=" + home, "PATH=" + os.Getenv("PATH")}
-	var stderr bytes.Buffer
-	seed.Stderr = &stderr
-	if err := seed.Run(); err != nil || stderr.Len() > 0 {
-		return fmt.Errorf("seed coverage meta-data with %s --version: %v\n%s", path, err, stderr.String())
+	return withoutCoverageNoise(stderr, dir)
+}
+
+func withoutCoverageNoise(stderr, dir string) string {
+	var kept strings.Builder
+	last := 0
+	for _, m := range coverageEmitRace.FindAllStringSubmatchIndex(stderr, -1) {
+		group := func(i int) string { return stderr[m[2*i]:m[2*i+1]] }
+		if group(1) != dir || group(3) != dir || group(2) != group(4) {
+			continue
+		}
+		kept.WriteString(stderr[last:m[0]])
+		last = m[1]
 	}
-	return nil
+	kept.WriteString(stderr[last:])
+	return kept.String()
 }
 
 func buildRotari(path string, flags ...string) error {
@@ -251,9 +258,6 @@ func buildRotari(path string, flags ...string) error {
 	build := exec.Command("go", args...)
 	if output, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("build rotari: %w\n%s", err, output)
-	}
-	if dir != "" {
-		return seedCoverage(path, dir)
 	}
 	return nil
 }
@@ -419,7 +423,7 @@ func (e *Env) Rotari(args ...string) Result {
 		e.T.Fatal(err)
 	}
 	e.transcript.Finished(args, code, stdout.String(), stderr.String(), time.Since(started))
-	return Result{Args: args, Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
+	return Result{Args: args, Code: code, Stdout: stdout.String(), Stderr: WithoutCoverageNoise(stderr.String())}
 }
 
 func (e *Env) MustRotari(args ...string) Result {

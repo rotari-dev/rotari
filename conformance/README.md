@@ -61,4 +61,8 @@ counters into a profile and merges it with the in-process one; see
 `merge_coverprofiles.py` in [scripts](../scripts/README.md). A command that
 starts the binary outside the harness's environment must add
 `support.CoverageVars(t)`, or the instrumented binary warns on stderr. A
-process killed rather than exiting writes no counters.
+process killed rather than exiting writes no counters. Go's runtime rewrites
+the binary's meta-data file on every run and concurrent runs can collide
+doing so; results drop that one stderr line through
+`support.WithoutCoverageNoise`, and a helper that captures stderr itself
+should do the same.

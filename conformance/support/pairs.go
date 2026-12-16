@@ -204,7 +204,7 @@ func PairInvoke(t *testing.T, e *Env, args ...string) Result {
 	} else if err != nil {
 		t.Fatal(err)
 	}
-	return Result{Args: args, Code: code, Stdout: stdout.String(), Stderr: stderr.String()}
+	return Result{Args: args, Code: code, Stdout: stdout.String(), Stderr: WithoutCoverageNoise(stderr.String())}
 }
 
 func PairUsageCode(args []string) int {

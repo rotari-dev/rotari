@@ -166,7 +166,7 @@ func (e *env) rotari(args ...string) result {
 		e.t.Fatalf("rotari %q: %v", args, err)
 	}
 	e.transcript.Finished(args, code, stdout.String(), stderr.String(), time.Since(started))
-	return result{args: args, code: code, stdout: stdout.String(), stderr: stderr.String()}
+	return result{args: args, code: code, stdout: stdout.String(), stderr: support.WithoutCoverageNoise(stderr.String())}
 }
 
 // mustRotari runs the binary and fails the test unless it exits 0.

@@ -98,7 +98,7 @@ func (e *env) rotari(a ...string) result {
 		e.t.Fatal(err)
 	}
 	e.transcript.Finished(a, code, o.String(), s.String(), time.Since(started))
-	return result{a, code, o.String(), s.String()}
+	return result{a, code, o.String(), support.WithoutCoverageNoise(s.String())}
 }
 func (e *env) mustRotari(a ...string) result {
 	r := e.rotari(a...)
