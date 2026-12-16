@@ -260,7 +260,9 @@ func buildHostileSite(t *testing.T, hostileValue string) hostileSite {
 
 	escaped := url.PathEscape(project)
 	projectPath := "/project/" + escaped
-	live := e.WithVar("ROTARI_WEB_AUTH_TOKEN", launchToken).StartWeb("--allow-exec")
+	// The terminal stays off, as before WEB-85: the browser walk clicks every
+	// control, and with the terminal one navigates the history search page away.
+	live := e.WithVar("ROTARI_WEB_AUTH_TOKEN", launchToken).StartWeb("--allow-exec", "--allow-terminal=false")
 	startHostileLaunch(t, e, live, project, run, hostileValue)
 	pages := []hostilePage{}
 	for _, page := range []struct {

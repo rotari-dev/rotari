@@ -251,9 +251,7 @@ func TestPagePolicyBlocksPlantedScript(t *testing.T) {
 	if err := os.WriteFile(table, []byte("a,b\n1,2\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// As before WEB-85: the walk clicks every control, and the terminal's and
-	// launching's open other windows or navigate away.
-	live := e.StartWeb("--allow-terminal=false", "--allow-exec=false")
+	live := e.StartWeb()
 	pages := []hostilePage{
 		{Name: "projects", URL: live + "/", Plant: true},
 		{Name: "run", URL: live + "/project/" + url.PathEscape(run.Project) + "/run/" + url.PathEscape(run.RunID), Plant: true},
