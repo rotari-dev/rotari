@@ -60,16 +60,16 @@ class ReleaseNotesTest(unittest.TestCase):
 
     def test_rejects_bad_fragments(self):
         cases = {
-            "kind 'new' is not": dict(kind="new"),
-            "interface 'gui' is not": dict(extra="interfaces: [gui]\n"),
-            "interface 'cli' given twice": dict(extra="interfaces: [cli, cli]\n"),
-            "is not a list": dict(extra="interfaces: cli\n"),
-            "unknown header field 'title'": dict(extra="title: x\n"),
-            "'kind' given twice": dict(extra="kind: fixed\n"),
-            "no text after the header": dict(body="  \n"),
-            "control character U\\+001B": dict(body="red \x1b[31m"),
-            "control character U\\+202E": dict(body="abc‮def"),
-            "more than 1000": dict(body="x" * 1001),
+            "kind 'new' is not": {"kind": "new"},
+            "interface 'gui' is not": {"extra": "interfaces: [gui]\n"},
+            "interface 'cli' given twice": {"extra": "interfaces: [cli, cli]\n"},
+            "is not a list": {"extra": "interfaces: cli\n"},
+            "unknown header field 'title'": {"extra": "title: x\n"},
+            "'kind' given twice": {"extra": "kind: fixed\n"},
+            "no text after the header": {"body": "  \n"},
+            "control character U\\+001B": {"body": "red \x1b[31m"},
+            "control character U\\+202E": {"body": "abc\u202edef"},
+            "more than 1000": {"body": "x" * 1001},
         }
         for message, kwargs in cases.items():
             with self.subTest(message):

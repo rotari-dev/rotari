@@ -49,7 +49,7 @@ VERSION = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 HEADING = re.compile(r"^## (v\d+\.\d+\.\d+) — (\d{4}-\d{2}-\d{2})$")
 MAX_BODY = 1000
 # Bidirectional overrides and isolates, which make text read other than it is stored.
-BIDI_CONTROLS = set("‪‫‬‭‮⁦⁧⁨⁩")
+BIDI_CONTROLS = set("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 
 CHANGELOG_INTRO = """# Changelog
 
