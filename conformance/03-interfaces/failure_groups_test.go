@@ -371,9 +371,12 @@ esac`,
 	if strings.Count(resubmitted, ": resubmitted") != 3 {
 		t.Errorf("printed resubmit did not resubmit gpu12's three tasks:\n%s", resubmitted)
 	}
-	if args, err := os.ReadFile(filepath.Join(submissions, "sbatch-2")); err != nil || !strings.Contains(string(args), "--array=1,2,3\n") || !strings.Contains(string(args), "--exclude=gpu12\n") {
-		t.Errorf("resubmission arguments = %q (%v), want tasks 1-3 with --exclude=gpu12", args, err)
-	}
+	// The run answers a resubmit before it submits the jobs again.
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		args, err := os.ReadFile(filepath.Join(submissions, "sbatch-2"))
+		return err == nil && strings.Contains(string(args), "--array=1,2,3\n") && strings.Contains(string(args), "--exclude=gpu12\n"),
+			fmt.Sprintf("resubmission arguments = %q (%v), want tasks 1-3 with --exclude=gpu12", args, err)
+	})
 	if err := os.WriteFile(gate, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
