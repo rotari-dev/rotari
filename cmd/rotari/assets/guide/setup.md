@@ -38,8 +38,10 @@ scheduler options, belong in the `[add]` section that `init` wrote, whose
 lines are commented out: set `executor = "slurm"` and
 `executor-option = ["--partition=gpu", "--gres=gpu:1"]` there rather than
 adding a second `[add]`, which fails to parse. Do not put them at the top
-level, where `change` reads them too and replaces the options of each job it
-changes. `add --executor-option` adds to the configured values;
+level if you want defaults only for new jobs: run options there can also apply
+to jobs without their own options. `change` does not read configuration or
+environment defaults; its mutation options must be passed explicitly.
+`add --executor-option` adds to the configured values;
 `change --executor-option` replaces one job's. `add --help` shows the
 defaults.
 

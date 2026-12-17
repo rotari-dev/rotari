@@ -89,7 +89,7 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `matrix` | `str` | change every job of a matrix, named by its base job name |
 | `all` | `bool` | change every job |
 | `executor` | `str` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
-| `executor_options` | `str` | replace executor options; each value is split into words by shell quoting rules |
+| `executor_options` | `Sequence[str]` | replace executor options; each value is split into words by shell quoting rules; may be repeated |
 | `clear_executor_options` | `bool` | clear executor options |
 | `profile` | `str` | replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, or --clear-executor-options |
 | `working_directory` | `str` | working directory for the job; by default, the directory where rotari run or retry is started |

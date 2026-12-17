@@ -159,7 +159,7 @@ host. Every call needs `cwd`, an absolute directory on that host.
 
 | Tool | Main inputs |
 | --- | --- |
-| `add` | `project`, `command` (argv array, not a shell string), `env` and `tags` (`KEY=VALUE` arrays), `executor_options`, `profile` ([Executor profiles](CONFIGURATION.md#executor-profiles)), `require_written`, `expect_written`, `require_readable`, `depends_on`, `depends_on_finished`, `job_name`, `stage`, `working_directory`, `timeout`, `retry`, `array` |
+| `add` | `project`, `command` (argv array, not a shell string), `env` and `tags` (`KEY=VALUE` arrays), `executor`, `executor_options`, `profile` ([Executor profiles](CONFIGURATION.md#executor-profiles)), `require_written`, `expect_written`, `require_readable`, `depends_on`, `depends_on_finished`, `job_name`, `stage`, `working_directory`, `timeout`, `retry`, `array`, `dry_run`, `if_revision` |
 | `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `total_concurrency`, `tag_concurrency` (`KEY=N` array), `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
 | `retry` | as `run`, plus `run_id`, `failed`, `unfinished` |
 | `status` | `run_id` |

@@ -250,7 +250,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			cliFlagSpec{Name: "matrix", Description: "change every job of a matrix, named by its base job name", ValueName: "NAME"},
 			cliFlagSpec{Name: "all", Description: "change every job", CommandLineOnly: true},
 			cliFlagSpec{Name: "executor", Description: "replace job executor", ValueName: "EXECUTOR", Values: executorRegistry.Names(), CommandLineOnly: true},
-			cliFlagSpec{Name: "executor-option", Description: "replace executor options; each value is split into words by shell quoting rules", ValueName: "OPTION", CommandLineOnly: true},
+			cliFlagSpec{Name: "executor-option", Description: "replace executor options; each value is split into words by shell quoting rules; may be repeated", ValueName: "OPTION", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "clear-executor-options", Description: "clear executor options", CommandLineOnly: true},
 			cliFlagSpec{Name: "profile", Description: "replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, or --clear-executor-options", ValueName: "NAME", CommandLineOnly: true},
 			cliFlagSpec{Name: "working-directory", Description: "working directory for the job; by default, the directory where rotari run or retry is started", ValueName: "DIR", CommandLineOnly: true},

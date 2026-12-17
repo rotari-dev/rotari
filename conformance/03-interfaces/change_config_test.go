@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/rotari-dev/rotari/conformance/support"
@@ -69,4 +70,36 @@ func TestChangeDoesNotApplyConfiguredMutationDefaults(t *testing.T) {
 		return
 	}
 	t.Fatalf("changed job %s is missing from queue", target)
+}
+
+func TestChangeAcceptsMultipleExecutorOptions(t *testing.T) {
+	covers(t, "CLI-47")
+	e := support.NewEnv(t)
+	const project = "change-executor-options"
+	target := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "target",
+		"--executor", "slurm", "--executor-option=--old", "--", "true"))
+
+	e.MustRotari("change", "-p", project, "--job-name", "target",
+		"--executor-option=--partition=a", "--executor-option=--exclude=gpu12")
+
+	var shown struct {
+		Commands struct {
+			Commands []struct {
+				ID              string   `json:"id"`
+				ExecutorOptions []string `json:"executor_options"`
+			} `json:"commands"`
+		} `json:"commands"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--json").Stdout), &shown); err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range shown.Commands.Commands {
+		if command.ID == target {
+			if got, want := command.ExecutorOptions, []string{"--partition=a", "--exclude=gpu12"}; !reflect.DeepEqual(got, want) {
+				t.Fatalf("executor options = %q, want %q", got, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("changed job %s is missing from show", target)
 }

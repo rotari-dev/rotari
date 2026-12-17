@@ -1061,8 +1061,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "replace executor options; each value is "
-                    "split into words by shell quoting rules",
+                    "split into words by shell quoting rules; may "
+                    "be repeated",
                     "name": "executor-option",
+                    "repeated": True,
                     "value_name": "OPTION",
                 },
                 {

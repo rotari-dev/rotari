@@ -282,7 +282,7 @@ Usage: `rotari change <command ...>`
 | `--matrix` | `NAME` | `ROTARI_CHANGE_MATRIX` | change every job of a matrix, named by its base job name |
 | `--all` | `` | `CLI only` | change every job |
 | `-e` / `--executor` | `EXECUTOR` | `CLI only` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
-| `--executor-option` | `OPTION` | `CLI only` | replace executor options; each value is split into words by shell quoting rules |
+| `--executor-option` | `OPTION (repeatable)` | `CLI only` | replace executor options; each value is split into words by shell quoting rules; may be repeated |
 | `--clear-executor-options` | `` | `CLI only` | clear executor options |
 | `--profile` | `NAME` | `CLI only` | replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, or --clear-executor-options |
 | `--working-directory` | `DIR` | `CLI only` | working directory for the job; by default, the directory where rotari run or retry is started |

@@ -250,6 +250,15 @@ def test_control_run_jobs_and_object_shortcuts():
         "--exclude=node12",
         "job-1",
     ]
+    with patch("subprocess.run", return_value=response("ok")) as invoke:
+        client.change(job, executor_options=["--partition=b", "--exclude=gpu12"])
+    assert invoke.call_args.args[0][-5:] == [
+        "job-1",
+        "--executor-option",
+        "--partition=b",
+        "--executor-option",
+        "--exclude=gpu12",
+    ]
 
 
 def test_invalid_targets_never_invoke_cli():
