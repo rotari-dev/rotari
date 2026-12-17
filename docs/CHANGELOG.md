@@ -4,6 +4,63 @@ What changed in each rotari release, newest first. The same notes are on each
 [GitHub release](https://github.com/rotari-dev/rotari/releases). Releases up to
 v0.1.36 have no notes; their GitHub releases link the commits they contain.
 
+## v0.1.38 — 2026-12-17
+
+### Breaking
+
+- **CLI, Web UI, Python client, MCP:** A run no longer limits itself to 8 local jobs and 8 submitted jobs per executor
+  unless told otherwise: without `--local-concurrency`, `--batch-concurrency`, or
+  `--<executor>-concurrency` (or the same keys in `[run]` config), every ready
+  job starts or is submitted at once. `0` also means no limit, and a negative
+  value is an error, including a negative `--<executor>-concurrency`, which
+  was silently ignored. `rotari status` shows `local=no limit`, `run --dry-run`
+  estimates with `concurrency=none`, and the Web usage page estimates as if
+  every queued job runs at once. To keep the old behavior, set
+  `local-concurrency = 8` and `batch-concurrency = 8` under `[run]` in your
+  config.
+
+### Added
+
+- **CLI, Python client, MCP:** Executor profiles: define an executor and its options once as a
+  `[profiles.NAME]` table in a config file, such as
+  `[profiles.large-gpu]` with `executor = "slurm"` and
+  `executor-option = ["--partition=p1,p2", "--exclude=gpu12"]`, and add jobs
+  with `rotari add --profile large-gpu` instead of copying the options. The job
+  records the profile's executor and options in place of the configured
+  `[add]` ones, with any `--executor-option` appended; later edits of the
+  profile do not change it. `[add] profile` and `ROTARI_ADD_PROFILE` set a
+  default profile, and `rotari change --profile NAME` moves queued jobs to
+  one. The Python client and the MCP `add` tool take `profile` too. See
+  "Executor profiles" in docs/CONFIGURATION.md.
+- **CLI, Web UI, MCP, Python client:** `rotari lineage RUN_ID` prints `Failures by node:`, counting on each host where jobs failed how many failed, failed within 60 seconds, succeeded, and are running. A host where two or more jobs failed within 60 seconds while jobs ran on other hosts, such as a node that cannot see a file system, gets a suggestion to exclude it, with a `resubmit:` command while the run is going or a `retry:` preview once it has finished. `lineage --json`, `rotari_run_summary`, and the Web API carry the counts as `nodes`, and the Web run page shows the suggestion under Failure causes.
+- **CLI, Web UI, Python client, MCP:** `rotari add --require-readable PATH` checks on the node, before the job's command starts, that a path such as a shared file system's directory can be read. On a node that cannot see it, the job fails at once without running its command, with the error `required path not readable on HOST: PATH`. Such failures have the failure kind `unreadable_path`, and `rotari lineage` lists their hosts and suggests excluding them, such as with `--executor-option=--exclude=HOST` on Slurm. A working directory the node cannot enter is now recorded the same way, with its host, instead of leaving the attempt without a status. `change`, workflow manifests (`require_readable`), the Python client, MCP `add`, and the Web change API take the paths too.
+- **CLI, Web UI, Python client:** `rotari resubmit --executor-option` now gives the new options to jobs of the active run that have not been submitted yet, such as those waiting for a dependency, a free slot, or a retry delay: they are reported as `updated`, keep their place, and are submitted with the options appended (for Slurm, a later `--partition` wins), without being stopped or run an extra time. Jobs already submitted are still skipped, naming `--cancel` and, for Slurm, `scontrol update`. `rotari change`, which edits only the queue for the next run, now prints the `rotari resubmit` command that applies new executor options to an active run's unfinished jobs, and the Web UI shows that warning when a queued job is saved.
+- **CLI, Web UI, Python client, MCP:** Concurrency limits across runs: `[concurrency.global]`,
+  `[concurrency.basedir]`, and `[concurrency.project]` tables limit the jobs
+  submitted or running at once of every run, of a basedir, or of a project,
+  with keys `total`, an executor kind such as `slurm`, `batch`, and `tag.KEY`
+  (`tag.idea = 10` allows 10 jobs per value of the tag `idea`), so a loop of
+  several runs no longer has to count `squeue`. They are read only from the
+  global, basedir, or project config, and the Web UI won't save one elsewhere.
+  `[concurrency.run]` takes the same keys for one run, with the new
+  `run`/`retry` options `--total-concurrency` and `--tag-concurrency KEY=N`. A
+  held job shows a wait such as `global total limit (50/50)`, and
+  `rotari status` lists the limits and counts under `Limits:`. Runs started
+  by the MCP `agent` profile now honor these and `[concurrency.run]` limits.
+  Runs started before a limit was set, or by older versions, are not counted.
+  See "Shared concurrency limits" in docs/CONFIGURATION.md.
+
+### Changed
+
+- **CLI, MCP:** `rotari unlock --help`, the MCP `unlock` tool, and `rotari guide` now say
+  what `--dry-run` prints (whether `unlock` may recover the run, whether it
+  would finalize or release it, and the evidence about its coordinator and
+  jobs) and to run it before `rotari unlock`.
+
+### Fixed
+
+- **CLI, Python client:** `rotari change --executor-option` accepts repeated values, and the Python client passes a list as separate options.
+
 ## v0.1.37 — 2026-12-17
 
 ### Breaking
