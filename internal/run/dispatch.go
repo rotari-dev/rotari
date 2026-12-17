@@ -64,6 +64,12 @@ type Dispatcher struct {
 
 	mu    sync.Mutex
 	lanes map[string]*lane
+
+	// submitMu orders submissions against UpdateUnsubmitted: claimed holds
+	// the jobs whose current attempt has been, or is being, submitted, and
+	// a submission claims its jobs and reads their options under submitMu.
+	submitMu sync.Mutex
+	claimed  map[string]bool
 }
 
 type lane struct {
@@ -288,7 +294,7 @@ func NewDispatcher(runDir string, queue model.Queue, options DispatchOptions, on
 	if defaultExecutor == "" {
 		defaultExecutor = "local"
 	}
-	return &Dispatcher{runDir: runDir, queue: queue, options: options, onStart: onStart, defaultExecutor: defaultExecutor, lanes: make(map[string]*lane)}
+	return &Dispatcher{runDir: runDir, queue: queue, options: options, onStart: onStart, defaultExecutor: defaultExecutor, lanes: make(map[string]*lane), claimed: make(map[string]bool)}
 }
 
 func (dispatcher *Dispatcher) lane(name string) (*lane, bool) {
@@ -314,6 +320,13 @@ func (dispatcher *Dispatcher) lane(name string) (*lane, bool) {
 // from another goroutine, with its result. Array tasks that are ready
 // together go to the scheduler as one native array when it supports that.
 func (dispatcher *Dispatcher) Start(jobs []model.JobSpec, done func(model.JobResult)) {
+	// Each job starts a new attempt, which has not been submitted; its
+	// earlier attempt was claimed, if at all, before it reported a result.
+	dispatcher.submitMu.Lock()
+	for _, job := range jobs {
+		delete(dispatcher.claimed, job.ID)
+	}
+	dispatcher.submitMu.Unlock()
 	order := make([]string, 0)
 	grouped := make(map[string][]model.JobSpec)
 	for _, job := range jobs {
@@ -384,6 +397,7 @@ func (dispatcher *Dispatcher) runLocal(selected *lane, job model.JobSpec, submit
 		return result
 	}
 	var result model.JobResult
+	dispatcher.claim(selected, job)
 	handle, err := selected.executor.Submit(dispatcher.runDir, job, nil)
 	submitted()
 	if err != nil {
@@ -425,11 +439,8 @@ func (dispatcher *Dispatcher) canSubmitArray(selected *lane, tasks []model.JobSp
 	}
 	// A native array takes one set of options, so tasks a resubmit gave
 	// options of their own go one by one.
-	options := dispatcher.jobOptions(selected, tasks[0])
-	for _, task := range tasks[1:] {
-		if !slices.Equal(dispatcher.jobOptions(selected, task), options) {
-			return false
-		}
+	if !dispatcher.sameOptions(selected, tasks) {
+		return false
 	}
 	// A limited array goes to the scheduler as one array only when the
 	// scheduler can enforce the limit; otherwise its tasks are submitted one
@@ -447,6 +458,61 @@ func (dispatcher *Dispatcher) canSubmitArray(selected *lane, tasks []model.JobSp
 	}
 	supporter, ok := selected.executor.(executor.SparseArraySupporter)
 	return ok && supporter.SupportsSparseArray()
+}
+
+// sameOptions reports whether every task takes the options of the first.
+func (dispatcher *Dispatcher) sameOptions(selected *lane, tasks []model.JobSpec) bool {
+	options := dispatcher.jobOptions(selected, tasks[0])
+	for _, task := range tasks[1:] {
+		if !slices.Equal(dispatcher.jobOptions(selected, task), options) {
+			return false
+		}
+	}
+	return true
+}
+
+// claim marks jobs as being submitted, so UpdateUnsubmitted no longer
+// changes them, and returns the options of the first, read under the same
+// lock: an update either reaches the submission or is refused.
+func (dispatcher *Dispatcher) claim(selected *lane, jobs ...model.JobSpec) []string {
+	dispatcher.submitMu.Lock()
+	defer dispatcher.submitMu.Unlock()
+	for _, job := range jobs {
+		dispatcher.claimed[job.ID] = true
+	}
+	return dispatcher.jobOptions(selected, jobs[0])
+}
+
+// claimArray claims tasks for one native array and returns their options,
+// or reports false when they can no longer go as one: a resubmit may have
+// given some of them options since startBatch grouped them, and regroup
+// asks for every check of canSubmitArray, for tasks some of which were
+// left out.
+func (dispatcher *Dispatcher) claimArray(selected *lane, tasks []model.JobSpec, regroup bool) ([]string, bool) {
+	dispatcher.submitMu.Lock()
+	defer dispatcher.submitMu.Unlock()
+	if regroup && !dispatcher.canSubmitArray(selected, tasks) || !regroup && !dispatcher.sameOptions(selected, tasks) {
+		return nil, false
+	}
+	for _, task := range tasks {
+		dispatcher.claimed[task.ID] = true
+	}
+	return dispatcher.jobOptions(selected, tasks[0]), true
+}
+
+// UpdateUnsubmitted calls update and reports true when jobID's current
+// attempt has not been submitted yet, such as a job queued behind its
+// executor's concurrency limit: its submission then reads the options
+// update recorded. Once the attempt has been or is being submitted, it
+// reports false without calling update.
+func (dispatcher *Dispatcher) UpdateUnsubmitted(jobID string, update func()) bool {
+	dispatcher.submitMu.Lock()
+	defer dispatcher.submitMu.Unlock()
+	if dispatcher.claimed[jobID] {
+		return false
+	}
+	update()
+	return true
 }
 
 func (dispatcher *Dispatcher) jobOptions(selected *lane, job model.JobSpec) []string {
@@ -479,7 +545,8 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 		return
 	}
 	// Cancelled tasks are left out of the native array. The rest are
-	// submitted one by one if the array they leave cannot be submitted.
+	// submitted one by one if the array they leave cannot be submitted, or
+	// if a resubmit has since given some of them options of their own.
 	remaining := tasks[:0:0]
 	for _, task := range tasks {
 		if result, stopped := dispatcher.cancelledBeforeStart(task); stopped {
@@ -493,7 +560,8 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 	if len(remaining) == 0 {
 		return
 	}
-	if len(remaining) < len(tasks) && !dispatcher.canSubmitArray(selected, remaining) {
+	options, grouped := dispatcher.claimArray(selected, remaining, len(remaining) < len(tasks))
+	if !grouped {
 		for _, job := range remaining {
 			job := job
 			selected.removeNative(job)
@@ -506,7 +574,7 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 		return
 	}
 	submitter := selected.executor.(executor.ArraySubmitter)
-	handles, err := submitter.SubmitArray(dispatcher.runDir, tasks, dispatcher.jobOptions(selected, tasks[0]))
+	handles, err := submitter.SubmitArray(dispatcher.runDir, tasks, options)
 	if err != nil {
 		for _, job := range tasks {
 			selected.removeNative(job)
@@ -543,7 +611,7 @@ func (dispatcher *Dispatcher) submitAndWait(selected *lane, job model.JobSpec, s
 	if result, stopped := dispatcher.cancelledBeforeStart(job); stopped {
 		return result
 	}
-	handle, err := selected.executor.Submit(dispatcher.runDir, job, dispatcher.jobOptions(selected, job))
+	handle, err := selected.executor.Submit(dispatcher.runDir, job, dispatcher.claim(selected, job))
 	submitted()
 	if err != nil {
 		return executor.SubmissionResult(job, err)

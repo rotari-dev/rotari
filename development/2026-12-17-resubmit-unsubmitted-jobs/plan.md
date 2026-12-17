@@ -1,7 +1,7 @@
 # Plan: New Executor Options for an Active Run's Unsubmitted Jobs
 
 Created: 2026-12-17
-Status: Design decided; implementation in progress.
+Status: Implemented (RUN-40, RUN-41, WEB-86; CAN-11 and CAN-12 adjusted); see [work-log.md](work-log.md).
 
 ## Purpose and scope
 

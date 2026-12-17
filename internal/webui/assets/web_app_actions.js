@@ -110,7 +110,7 @@ async function controlSelectedRunJobs(operation) {
 // resubmitPreview says what a resubmit request is expected to do with a
 // selected job, from the status the page shows. The server decides; its
 // answer replaces this preview once the request is sent.
-function resubmitPreview(item, stopFirst) {
+function resubmitPreview(item, stopFirst, hasOptions) {
   const status = item.status;
   if (status.startsWith("success"))
     return { resubmit: false, reason: "it succeeded" };
@@ -119,6 +119,9 @@ function resubmitPreview(item, stopFirst) {
       resubmit: false,
       reason: "it is blocked by a failed dependency; resubmit that job instead",
     };
+  // A job rotari has not submitted yet takes the options in place.
+  if (status === "pending" && hasOptions)
+    return { resubmit: true, reason: resubmitUpdatedReason };
   if (["running", "pending", "suspended"].includes(status) && !stopFirst)
     return {
       resubmit: false,
@@ -131,6 +134,8 @@ function resubmitPreview(item, stopFirst) {
       : "",
   };
 }
+const resubmitUpdatedReason =
+  "not submitted yet; its next attempt takes the new options";
 // resubmitDialog is the open resubmit dialog's state: the selected jobs
 // and the run they belong to.
 let resubmitDialog = null;
@@ -150,7 +155,7 @@ function openResubmitDialog(selected) {
   dialog.innerHTML =
     '<form method="dialog">' +
     "<strong>Resubmit jobs</strong>" +
-    '<p class="resubmit-note">Run these jobs again in this run. A stopped or resubmitted attempt does not use up a retry.</p>' +
+    '<p class="resubmit-note">Run these jobs again in this run. A job not submitted yet takes the executor options without stopping. A stopped or resubmitted attempt does not use up a retry.</p>' +
     '<div class="resubmit-preview"></div>' +
     '<label class="resubmit-options">Executor options <span class="resubmit-hint">(one per line, added to the job\u2019s own; empty keeps them)</span>' +
     '<textarea rows="3" spellcheck="false" placeholder="--exclude=node12"></textarea></label>' +
@@ -166,6 +171,9 @@ function openResubmitDialog(selected) {
     if (resubmitDialog?.dialog === dialog) closeResubmitDialog();
   });
   resubmitDialog = { dialog, selected };
+  dialog
+    .querySelector(".resubmit-options textarea")
+    .addEventListener("input", updateResubmitPreview);
   updateResubmitPreview();
   dialog.showModal();
 }
@@ -178,6 +186,13 @@ function closeResubmitDialog() {
 }
 function resubmitStopFirst() {
   return resubmitDialog.dialog.querySelector(".resubmit-stop input").checked;
+}
+function resubmitOptions() {
+  return resubmitDialog.dialog
+    .querySelector(".resubmit-options textarea")
+    .value.split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line);
 }
 function renderResubmitTargets(rows) {
   const list = (resubmit) =>
@@ -201,9 +216,10 @@ function renderResubmitTargets(rows) {
 function updateResubmitPreview() {
   if (!resubmitDialog) return;
   const stopFirst = resubmitStopFirst();
+  const hasOptions = resubmitOptions().length > 0;
   const rows = resubmitDialog.selected.map((item) => ({
     id: item.job.id,
-    ...resubmitPreview(item, stopFirst),
+    ...resubmitPreview(item, stopFirst, hasOptions),
   }));
   renderResubmitTargets(rows);
   const confirmButton =
@@ -225,18 +241,16 @@ function resubmitTargetRows(targets) {
           )
         : target.action === "resubmitted"
           ? ""
-          : target.action,
+          : target.action === "updated"
+            ? resubmitUpdatedReason
+            : target.action,
   }));
 }
 async function confirmResubmit() {
   if (!resubmitDialog || runJobControlBusy) return;
   const { dialog, selected } = resubmitDialog;
   const { project, run } = selected[0];
-  const options = dialog
-    .querySelector(".resubmit-options textarea")
-    .value.split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line);
+  const options = resubmitOptions();
   const error = dialog.querySelector(".resubmit-error");
   error.textContent = "";
   runJobControlBusy = true;
@@ -582,6 +596,8 @@ async function saveQueueJob(queue, jobID, row) {
     alert(text);
     return;
   }
+  const warnings = JSON.parse(text).warnings || [];
+  if (warnings.length) alert(warnings.join("\n"));
   await refresh();
 }
 async function removeQueueJob(queue, jobID, label) {

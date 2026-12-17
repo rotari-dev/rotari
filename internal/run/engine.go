@@ -43,9 +43,17 @@ type EngineOptions struct {
 	// what to do with each job. Optional.
 	Resubmits <-chan ResubmitRequest
 	// Resubmitting is called for each job a request accepts, with the
-	// model.Resubmit* action, before its next attempt is assigned, so the
-	// caller can record the request's executor options. Optional.
+	// model.Resubmit* action, before its next attempt is submitted, so the
+	// caller can record the request's executor options; for an attempt
+	// started and not submitted yet, it is called by UpdateUnsubmitted.
+	// Optional.
 	Resubmitting func(jobID, action string, request ResubmitRequest)
+	// UpdateUnsubmitted calls update and reports true when the attempt of
+	// jobID that Start was given has not been submitted to its executor
+	// yet, deciding that atomically with the submission, so the attempt
+	// takes what update records; see Dispatcher.UpdateUnsubmitted. Without
+	// it, every started attempt counts as submitted. Optional.
+	UpdateUnsubmitted func(jobID string, update func()) bool
 	// Reopened is called for each job whose final result a request discards,
 	// a resubmitted job or one that depends on it, before the job waits to
 	// run again. Optional.
@@ -62,10 +70,16 @@ type ResubmitRequest struct {
 	// Cancel lets the request take running or pending jobs: they run again
 	// once their current attempt ends, which the caller then stops.
 	Cancel bool
-	// ExecutorOptions are carried for the Resubmitting hook.
+	// ExecutorOptions are carried for the Resubmitting hook. A job whose
+	// next attempt has not been submitted yet takes them for that attempt,
+	// without Cancel too, and is not stopped.
 	ExecutorOptions []string
 	Reply           chan<- []model.ResubmitTarget
 }
+
+// SubmittedSkipReason is why a request with executor options skips a job
+// whose attempt has been submitted to its executor, without Cancel.
+const SubmittedSkipReason = "it has been submitted to its executor; add --cancel to stop it and run it again with the new options"
 
 // cancelledBeforeStart is the result of a job the run never started because
 // it was cancelled.
@@ -325,6 +339,14 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 			case final[id]:
 				accept(id, model.ResubmitReopened)
 				reopen(job)
+			case len(request.ExecutorOptions) > 0 && !inFlight[id]:
+				// It waits for its dependencies or a retry delay, so its
+				// next attempt is submitted after this.
+				accept(id, model.ResubmitUpdated)
+			case len(request.ExecutorOptions) > 0 && options.UpdateUnsubmitted != nil &&
+				options.UpdateUnsubmitted(id, func() { accept(id, model.ResubmitUpdated) }):
+			case len(request.ExecutorOptions) > 0 && !request.Cancel:
+				skip(id, SubmittedSkipReason)
 			case !request.Cancel && inFlight[id]:
 				skip(id, "it is running; add --cancel to stop and resubmit it")
 			case !request.Cancel:

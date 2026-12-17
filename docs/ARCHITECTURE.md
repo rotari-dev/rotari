@@ -248,7 +248,9 @@ flowchart LR
   ([internal/projectrun/resubmit.go](../internal/projectrun/resubmit.go))
   hands it to the engine (`run.EngineOptions.Resubmits`), which decides per
   job, and writes the answer under `resubmit/responses/` and a line in
-  `resubmits.jsonl`.
+  `resubmits.jsonl`. A job not submitted yet is updated in place through
+  `Dispatcher.UpdateUnsubmitted`, which shares the lock under which a lane
+  claims a job for submission and reads its options.
 
 ### Sync and async runs
 

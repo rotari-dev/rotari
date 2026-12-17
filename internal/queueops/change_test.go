@@ -219,3 +219,89 @@ func TestApplyMutationTags(t *testing.T) {
 		t.Fatalf("clearing every tag left %v, %v", queue.Commands[0].Tags, err)
 	}
 }
+
+// A change of executor settings while a run is active warns that the run
+// keeps its settings and names the resubmit command for its unfinished
+// jobs; other changes and runs that are not active add no such warning.
+func TestChangeOfExecutorSettingsNamesResubmitForTheActiveRun(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID := testRunID()
+	runDir := filepath.Join(paths.RunsDir, runID)
+	snapshot := model.Queue{Commands: []model.QueuedCommand{
+		{ID: "train", Command: []string{"./train"}, Executor: "slurm", ExecutorOptions: []string{"--partition=short"}},
+		{ID: "grid", Command: []string{"./grid"}, Executor: "slurm", Array: &model.ArraySpec{First: 1, Last: 2}},
+		{ID: "done", Command: []string{"./done"}, Executor: "slurm"},
+	}}
+	if err := state.WriteJSON(filepath.Join(runDir, "commands.json"), snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(filepath.Join(runDir, "context.json"), model.RunContext{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(filepath.Join(runDir, "done", state.FinalResultFileName), model.JobResult{ID: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(paths.LockFile, model.LockInfo{PID: os.Getpid(), RunID: runID, Host: host}); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(paths.MetaFile, model.Meta{Phase: "running", LastRunID: runID}); err != nil {
+		t.Fatal(err)
+	}
+	// The first change restores the run's jobs with --run-id; later ones
+	// edit the queue it left.
+	restore := runID
+	change := func(selector []string, mutation Mutation) []string {
+		t.Helper()
+		var warnings []string
+		editor := testEditor()
+		editor.Warn = func(warning string) { warnings = append(warnings, warning) }
+		if _, err := editor.Change(baseDir, "default", restore, model.CommandSelector{IDs: selector}, mutation); err != nil {
+			t.Fatal(err)
+		}
+		restore = ""
+		return warnings
+	}
+
+	warnings := change([]string{"train", "grid", "done"}, Mutation{ExecutorOptions: []string{"--partition=long"}})
+	project := "-b " + baseDir + " -p default"
+	command := "rotari resubmit " + project + " --run-id " + runID + " --executor-option=--partition=long train grid"
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "active run "+runID+" keeps the executor options") || !strings.Contains(warnings[0], "\n  "+command+"\n") {
+		t.Fatalf("warnings = %q, want one naming %q", warnings, command)
+	}
+	queue, err := state.LoadQueue(paths.QueueFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := queue.Commands[0].ExecutorOptions; !reflect.DeepEqual(got, []string{"--partition=long"}) {
+		t.Fatalf("queued options = %q; the change must still edit the queue", got)
+	}
+
+	if warnings := change([]string{"train"}, Mutation{ExecutorOptions: []string{"--partition=long"}, SetJobName: "renamed"}); len(warnings) != 0 {
+		t.Fatalf("warnings for unchanged executor settings = %q", warnings)
+	}
+	warnings = change([]string{"train"}, Mutation{Executor: "pbs", ClearExecutorOptions: true})
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "active run "+runID+" keeps the executor settings train started with") || strings.Contains(warnings[0], "rotari resubmit") {
+		t.Fatalf("warnings for a changed executor = %q", warnings)
+	}
+	if warnings := change([]string{"done"}, Mutation{ExecutorOptions: []string{"--partition=long"}}); len(warnings) != 0 {
+		t.Fatalf("warnings for a finished job = %q", warnings)
+	}
+
+	if err := os.Remove(paths.LockFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(paths.MetaFile, model.Meta{Phase: "finished", LastRunID: runID}); err != nil {
+		t.Fatal(err)
+	}
+	if warnings := change([]string{"train"}, Mutation{ExecutorOptions: []string{"--partition=other"}}); len(warnings) != 0 {
+		t.Fatalf("warnings without an active run = %q", warnings)
+	}
+}

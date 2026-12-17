@@ -9,7 +9,7 @@ import (
 
 // The project page's queue table hides columns whose values are the same
 // for every queued job, as the run's jobs table does, and Save still sends
-// the values of the hidden editors.
+// the values of the hidden editors and shows the warnings change returns.
 func TestWebQueueTable(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
@@ -33,6 +33,8 @@ const project = {
 const state = { base_dir: '/state', projects: [project] };
 const requests = [];
 const errors = [];
+const alerts = [];
+const changeWarning = 'warning: active run r1 keeps the executor options its jobs started with';
 const virtualConsole = new VirtualConsole();
 virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
 const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
@@ -41,11 +43,12 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
   virtualConsole,
   beforeParse(window) {
     window.setInterval = () => 1;
-    window.alert = message => errors.push('alert: ' + message);
+    window.alert = message => alerts.push(message);
     window.fetch = async (url, options = {}) => {
       if (url === '/api/state') return { ok: true, json: async () => state };
       if (url.startsWith('/api/queue-estimates')) return { ok: true, json: async () => ({ computed_at: '2026-12-14T00:00:00Z', jobs: [], total_estimate: null }) };
       requests.push({ url, body: JSON.parse(options.body) });
+      if (url === '/api/change') return { ok: true, text: async () => JSON.stringify({ message: '', warnings: [changeWarning] }) };
       return { ok: true, text: async () => '{}', json: async () => state };
     };
   },
@@ -70,6 +73,7 @@ setTimeout(async () => {
     assert.equal(body.executor, 'local');
     assert.equal(body.working_directory, '/work');
     assert.deepEqual(body.depends_on, ['b']);
+    assert.deepEqual(alerts, [changeWarning]);
 
     // The Columns menu shows a hidden column, remembered per browser.
     const choice = document.querySelector('.web-queue-commands .columns-menu input[data-column="working_directory"]');

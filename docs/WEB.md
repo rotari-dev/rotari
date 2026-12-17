@@ -236,7 +236,9 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   [`rotari run --dry-run`](CLI_REFERENCE.md#rotari-run) estimates. A run skips jobs whose
   result it can carry, so it may take less.
 - **Control:** change jobs, and create or append to a queue, which a separate
-  `rotari run` executes. **Recover…** on an interrupted run does what
+  `rotari run` executes. Saving new executor options for jobs that an
+  active run has not finished shows the `rotari resubmit` command that
+  gives them to that run too. **Recover…** on an interrupted run does what
   `rotari unlock` does; see
   [Operations](OPERATIONS.md#shared-filesystem-use).
 - **Job control on a running run:** select jobs on the run page to cancel,
@@ -244,7 +246,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   job row's **Resubmit** button, opens a dialog. It lists which jobs will be
   resubmitted and which are skipped, and why. It also takes executor options
   (one per line) and has a **Stop running jobs first** checkbox, which
-  changes the button to **Stop and resubmit**. It does what
+  changes the button to **Stop and resubmit**. With options, jobs not
+  submitted yet are updated in place, without a stop. It does what
   [`rotari resubmit`](RECOVERING.md#resubmit-jobs-of-the-active-run) does,
   and needs a server started with job control.
 - **Files:** [artifacts](#artifacts), [tables](#viewing-tables), and

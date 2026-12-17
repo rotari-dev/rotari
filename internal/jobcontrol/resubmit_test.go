@@ -2,6 +2,7 @@ package jobcontrol
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -237,5 +238,76 @@ func TestResubmitAfterTheRunNamesTheChangeForItsJobs(t *testing.T) {
 	want = []string{"rotari change " + project + " --job-id grid --executor-option=--exclude=node12"}
 	if err == nil || !reflect.DeepEqual(changeLines(err.Error()), want) {
 		t.Fatalf("Resubmit error with a queue = %v, want change commands %q", err, want)
+	}
+}
+
+// Jobs the run gives the options without stopping them count as acted on
+// and are named so; skipped jobs alone make the request fail.
+func TestResubmitReportsJobsUpdatedInPlace(t *testing.T) {
+	fastResubmitPolling(t)
+	fixture := newActiveRunFixture(t)
+	submitted := "it has been submitted to its executor; add --cancel to stop it and run it again with the new options"
+	answerResubmits(t, fixture.controller.Store, fixture.runDir, func(request model.ResubmitRequest) model.ResubmitResponse {
+		targets := []model.ResubmitTarget{{JobID: "on-slurm", Action: model.ResubmitSkipped, Reason: submitted}}
+		if len(request.JobIDs) > 1 {
+			targets = append(targets, model.ResubmitTarget{JobID: "waiting", Action: model.ResubmitUpdated})
+		}
+		return model.ResubmitResponse{Targets: targets}
+	})
+	message, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-slurm", "waiting"}, false, []string{"--partition=long"}, CancelFromCLI)
+	if err != nil {
+		t.Fatalf("Resubmit: %v", err)
+	}
+	for _, want := range []string{"waiting: updated: not submitted yet; its next attempt takes the new options", "on-slurm: skipped: " + submitted} {
+		if !strings.Contains(message, want) {
+			t.Fatalf("message lacks %q:\n%s", want, message)
+		}
+	}
+	project := "-b " + fixture.baseDir + " -p demo"
+	if got, want := changeLines(message), []string{"rotari change " + project + " --run-id " + testRunID + " --job-id waiting --executor-option=--partition=long"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("change commands = %q, want %q", got, want)
+	}
+	if len(fixture.slurm.cancelled) != 0 {
+		t.Fatalf("cancelled = %v, want no stop", fixture.slurm.cancelled)
+	}
+	_, _, err = fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-slurm"}, false, []string{"--partition=long"}, CancelFromCLI)
+	if err == nil || err.Error() != "no selected job was resubmitted or updated" {
+		t.Fatalf("Resubmit of a submitted job alone: error = %v", err)
+	}
+}
+
+// UnfinishedJobs lists the jobs of the active run that the given queued
+// commands define and that have no final result, naming an array whose
+// tasks all qualify; ResubmitCommand gives them options.
+func TestUnfinishedJobsOfTheActiveRun(t *testing.T) {
+	fixture := newActiveRunFixture(t)
+	for _, jobID := range []string{"done", "grid-2"} {
+		if err := state.WriteJSON(filepath.Join(fixture.runDir, jobID, state.FinalResultFileName), model.JobResult{ID: jobID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs, err := UnfinishedJobs(fixture.paths, []string{"on-slurm", "done", "grid", "waiting", "missing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []RunJobs{{RunID: testRunID, Jobs: map[string][]string{"on-slurm": {"on-slurm"}, "grid": {"grid-1", "grid-3"}, "waiting": {"waiting"}}}}
+	if !reflect.DeepEqual(runs, want) {
+		t.Fatalf("UnfinishedJobs = %#v, want %#v", runs, want)
+	}
+	if err := os.Remove(filepath.Join(fixture.runDir, "grid-2", state.FinalResultFileName)); err != nil {
+		t.Fatal(err)
+	}
+	if runs, err := UnfinishedJobs(fixture.paths, []string{"grid"}); err != nil || !reflect.DeepEqual(runs[0].Jobs, map[string][]string{"grid": {"grid"}}) {
+		t.Fatalf("UnfinishedJobs of an array none of whose tasks finished = %#v, %v", runs, err)
+	}
+	command := ResubmitCommand(fixture.paths, testRunID, []string{"on-slurm", "grid"}, []string{"--partition=long", "--exclude=node 12"})
+	if want := "rotari resubmit -b " + fixture.baseDir + " -p demo --run-id " + testRunID + " --executor-option=--partition=long --executor-option='--exclude=node 12' on-slurm grid"; command != want {
+		t.Fatalf("ResubmitCommand = %q, want %q", command, want)
+	}
+	if err := os.Remove(fixture.paths.LockFile); err != nil {
+		t.Fatal(err)
+	}
+	if runs, err := UnfinishedJobs(fixture.paths, []string{"on-slurm"}); err != nil || len(runs) != 0 {
+		t.Fatalf("UnfinishedJobs without an active run = %#v, %v", runs, err)
 	}
 }

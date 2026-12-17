@@ -24,10 +24,12 @@ var resubmitPoll = 100 * time.Millisecond
 // Resubmit asks project's active run, which must be runID when runID is not
 // empty, to run jobIDs again as new attempts in the same run, appending
 // executorOptions to their later attempts. Array job IDs stand for their
-// tasks and attempt IDs for their jobs. With cancel, running and pending
-// jobs are stopped and then run again; without it they are skipped. It
-// returns what the run did to each job; it fails when the run refused the
-// request, has finished, or resubmitted nothing.
+// tasks and attempt IDs for their jobs. A job whose next attempt has not
+// been submitted to its executor takes executorOptions for that attempt,
+// without being stopped. With cancel, jobs submitted to their executor are
+// stopped and then run again; without it they are skipped. It returns what
+// the run did to each job; it fails when the run refused the request, has
+// finished, or resubmitted or updated nothing.
 func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []string, cancel bool, executorOptions []string, source CancelSource) (string, []model.ResubmitTarget, error) {
 	if len(jobIDs) == 0 {
 		return "", nil, errors.New("resubmit needs a job selection: job IDs, --job-name, --stage, --matrix, or --filter-* options")
@@ -68,7 +70,7 @@ func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []s
 		case model.ResubmitStopping:
 			stops = append(stops, target.JobID)
 			acted = append(acted, target.JobID)
-		case model.ResubmitReopened, model.ResubmitWaiting:
+		case model.ResubmitReopened, model.ResubmitWaiting, model.ResubmitUpdated:
 			acted = append(acted, target.JobID)
 		}
 	}
@@ -77,6 +79,9 @@ func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []s
 		if _, err := controller.CancelJobs(runDir, project, lock.RunID, stops, source); err != nil {
 			return message, response.Targets, fmt.Errorf("the run will resubmit %s once stopped, but stopping failed: %w", strings.Join(stops, ", "), err)
 		}
+	}
+	if len(acted) == 0 && len(executorOptions) > 0 {
+		return message, response.Targets, errors.New("no selected job was resubmitted or updated")
 	}
 	if len(acted) == 0 {
 		return message, response.Targets, errors.New("no selected job was resubmitted")
@@ -185,6 +190,8 @@ func resubmitMessage(project, runID string, targets []model.ResubmitTarget) stri
 			line = "stopping, then resubmitting"
 		case model.ResubmitWaiting:
 			line = "not started yet; its next attempt takes the new options"
+		case model.ResubmitUpdated:
+			line = "updated: not submitted yet; its next attempt takes the new options"
 		}
 		if target.Reason != "" {
 			line += ": " + target.Reason
@@ -296,4 +303,115 @@ func quoteOption(value string) string {
 		return value
 	}
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
+}
+
+// RunJobs names jobs of one run.
+type RunJobs struct {
+	RunID string
+	// Jobs maps a queued command's ID to the IDs naming its jobs.
+	Jobs map[string][]string
+}
+
+// UnfinishedJobs returns each active run of the project, in ID order, with
+// those of its jobs that the queued commands commandIDs define and that
+// have no final result yet: running, submitted, or waiting to be
+// submitted, for their dependencies, a free slot, or a retry delay. An
+// array is named by its command ID when none of its tasks has a final
+// result, since resubmit takes it for its tasks. Runs with no such job are
+// left out.
+func UnfinishedJobs(paths state.ProjectPaths, commandIDs []string) ([]RunJobs, error) {
+	inspection, err := project.Inspect(paths)
+	if err != nil {
+		return nil, err
+	}
+	wanted := make(map[string]bool, len(commandIDs))
+	for _, id := range commandIDs {
+		wanted[id] = true
+	}
+	var runs []RunJobs
+	for _, open := range inspection.OpenRuns() {
+		if open.State != project.Running {
+			continue
+		}
+		runDir, err := runDirectory(paths, model.LockInfo{RunID: open.RunID})
+		if err != nil {
+			return nil, err
+		}
+		snapshot, err := loadCommandSnapshot(runDir)
+		if err != nil {
+			return nil, fmt.Errorf("run %s: %w", open.RunID, err)
+		}
+		carried := carriedJobs(runDir)
+		jobIDs := map[string][]string{}
+		for _, command := range snapshot.Commands {
+			if !wanted[command.ID] {
+				continue
+			}
+			jobs := model.QueueToJobs([]model.QueuedCommand{command})
+			var unfinished []string
+			for _, job := range jobs {
+				if _, ok := carried[job.ID]; ok {
+					continue
+				}
+				final, err := hasFinalResult(runDir, job.ID)
+				if err != nil {
+					return nil, fmt.Errorf("run %s: %w", open.RunID, err)
+				}
+				if !final {
+					unfinished = append(unfinished, job.ID)
+				}
+			}
+			if command.Array != nil && len(unfinished) == len(jobs) && len(jobs) > 0 {
+				unfinished = []string{command.ID}
+			}
+			if len(unfinished) > 0 {
+				jobIDs[command.ID] = unfinished
+			}
+		}
+		if len(jobIDs) > 0 {
+			runs = append(runs, RunJobs{RunID: open.RunID, Jobs: jobIDs})
+		}
+	}
+	return runs, nil
+}
+
+// hasFinalResult reports whether the run recorded jobID's final result:
+// its latest attempt, or the job when it never started, holds one.
+func hasFinalResult(runDir, jobID string) (bool, error) {
+	jobDir, err := state.LatestAttemptJobDir(runDir, jobID)
+	if err != nil {
+		return false, err
+	}
+	path, err := state.ValidatedStateFile(jobDir, state.FinalResultFileName)
+	if err != nil {
+		return false, err
+	}
+	// codeql[go/path-injection]: path is returned by ValidatedStateFile for a fixed state file.
+	if _, err := os.Stat(path); err == nil {
+		return true, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	return false, nil
+}
+
+// ResubmitCommand returns the rotari resubmit command that appends
+// executorOptions to the later attempts of jobIDs, jobs of project's active
+// run runID.
+func ResubmitCommand(paths state.ProjectPaths, runID string, jobIDs, executorOptions []string) string {
+	command := "rotari resubmit " + projectHint(paths) + " --run-id " + quoteOption(runID)
+	for _, option := range executorOptions {
+		command += " --executor-option=" + quoteOption(option)
+	}
+	separator := ""
+	for _, id := range jobIDs {
+		if strings.HasPrefix(id, "-") {
+			separator = " --"
+		}
+	}
+	command += separator
+	for _, id := range jobIDs {
+		command += " " + quoteOption(id)
+	}
+	return command
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -232,6 +233,19 @@ func TestResubmitUnblocksTheDependentsOfAFailedJob(t *testing.T) {
 // later ones as completed, without running anything.
 func fakeSlurm(t *testing.T, dir string) string {
 	t.Helper()
+	return writeFakeSlurm(t, dir, "#!/bin/sh\n", `#!/bin/sh
+case "$*" in
+*100001*) echo 'FAILED|3:0' ;;
+*) echo 'COMPLETED|0:0' ;;
+esac
+`)
+}
+
+// writeFakeSlurm puts sbatch, which records each submission's arguments
+// under dir as sbatch-N and prints 100000+N, and the given squeue and sacct
+// on PATH.
+func writeFakeSlurm(t *testing.T, dir, squeue, sacct string) string {
+	t.Helper()
 	bin := filepath.Join(dir, "bin")
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
@@ -243,13 +257,8 @@ n=$((n + 1))
 printf '%%s\n' "$@" > %[1]q/sbatch-$n
 echo $((100000 + n))
 `, dir),
-		"squeue": "#!/bin/sh\n",
-		"sacct": `#!/bin/sh
-case "$*" in
-*100001*) echo 'FAILED|3:0' ;;
-*) echo 'COMPLETED|0:0' ;;
-esac
-`,
+		"squeue": squeue,
+		"sacct":  sacct,
 	}
 	for name, script := range scripts {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
@@ -376,5 +385,144 @@ func TestResubmitNeedsTheActiveRun(t *testing.T) {
 	}
 	if after := len(runs()); after != before {
 		t.Fatalf("a resubmit started a run: %d runs, want %d", after, before)
+	}
+}
+
+// slurmSubmissions reads the arguments of each sbatch call writeFakeSlurm
+// recorded under dir, in order.
+func slurmSubmissions(t *testing.T, dir string) [][]string {
+	t.Helper()
+	var submissions [][]string
+	for n := 1; ; n++ {
+		data, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("sbatch-%d", n)))
+		if os.IsNotExist(err) {
+			return submissions
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		submissions = append(submissions, strings.Split(strings.TrimSpace(string(data)), "\n"))
+	}
+}
+
+// submits reports whether args, the arguments of an sbatch call, submit
+// jobID, whose state directory holds the output files they name.
+func submits(args []string, jobID string) bool {
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "--output=") && strings.Contains(arg, string(filepath.Separator)+jobID+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestResubmitGivesOptionsToJobsNotSubmittedYet holds a Slurm job pending
+// while, with one Slurm job at a time, another waits for a slot and a third
+// for its dependency. Changing the run's jobs' options edits the queue and
+// names the resubmit command for the active run (RUN-41); that command
+// updates the two jobs not submitted yet in place, without stopping them or
+// adding an attempt, so their only submissions carry the new option after
+// their own, and skips the pending job, naming --cancel and scontrol update
+// (RUN-40). /api/resubmit reports such a job as updated too (WEB-86).
+func TestResubmitGivesOptionsToJobsNotSubmittedYet(t *testing.T) {
+	covers(t, "RUN-40", "RUN-41", "WEB-86")
+	dir := t.TempDir()
+	release := filepath.Join(dir, "release")
+	bin := writeFakeSlurm(t, dir, fmt.Sprintf("#!/bin/sh\n[ -f %q ] || echo 'PENDING|Resources'\n", release), "#!/bin/sh\necho 'COMPLETED|0:0'\n")
+	e := support.NewEnv(t).WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "pending"
+	add := func(name string, args ...string) string {
+		args = append([]string{"add", "-p", project, "--job-name", name, "-e", "slurm", "--executor-option=--partition=short"}, args...)
+		return support.AddedJobID(t, e.MustRotari(append(args, "--", "true")...))
+	}
+	first := add("first")
+	second := add("second")
+	after := add("after", "--depends-on", "first")
+	e.MustRotari("run", "-p", project, "--quiet", "--async", "--batch-concurrency", "1")
+	t.Cleanup(func() {
+		_ = os.WriteFile(release, nil, 0o600)
+		_ = e.Rotari("cancel", "-p", project, "--wait")
+	})
+	var held string
+	support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+		submissions := slurmSubmissions(t, dir)
+		if len(submissions) == 0 {
+			return false, "no job was submitted"
+		}
+		for _, id := range []string{first, second} {
+			if submits(submissions[0], id) {
+				held = id
+			}
+		}
+		recorded, _ := filepath.Glob(filepath.Join(e.Base, "projects", project, "runs", "*", held, "attempts", "*", "job.json"))
+		return held != "" && len(recorded) == 1, "the first submission is not recorded yet"
+	})
+	queued := first
+	if held == first {
+		queued = second
+	}
+	runID := e.LastRunID(project)
+
+	changed := e.MustRotari("change", "-p", project, "--run-id", runID, "--all", "--executor-option=--partition=long")
+	var resubmit string
+	for _, line := range strings.Split(changed.Stderr, "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "rotari resubmit ") {
+			resubmit = line
+		}
+	}
+	if want := "--run-id " + runID + " --executor-option=--partition=long " + first + " " + second + " " + after; !strings.HasSuffix(resubmit, want) {
+		t.Fatalf("change does not name the resubmit command ending %q:\n%s", want, changed)
+	}
+	if queue, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "queue.json")); err != nil || strings.Contains(string(queue), "--partition=short") || !strings.Contains(string(queue), "--partition=long") {
+		t.Fatalf("change did not edit the queue: %s, %v", queue, err)
+	}
+
+	r := e.MustRotari(strings.Fields(resubmit)[1:]...)
+	for _, want := range []string{
+		queued + ": updated: not submitted yet",
+		after + ": updated: not submitted yet",
+		held + ": skipped: it has been submitted to its executor; add --cancel",
+		"scontrol update JobId=100001",
+	} {
+		if !strings.Contains(r.Stdout, want) {
+			t.Fatalf("resubmit output lacks %q:\n%s", want, r)
+		}
+	}
+	got := e.HTTPPostJSON(e.StartWeb()+"/api/resubmit", map[string]any{"project_name": project, "run_id": runID, "job_ids": []string{after}, "executor_options": []string{"--mem=8G"}})
+	var answer struct {
+		Targets []struct {
+			JobID  string `json:"job_id"`
+			Action string `json:"action"`
+		} `json:"targets"`
+	}
+	if err := json.Unmarshal([]byte(got.Body), &answer); err != nil || got.Status != 200 || len(answer.Targets) != 1 || answer.Targets[0].JobID != after || answer.Targets[0].Action != "updated" {
+		t.Fatalf("/api/resubmit of a job not submitted yet: status %d: %s", got.Status, got.Body)
+	}
+
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.Rotari("wait", "-p", project, "--timeout", "60s"); r.Code != 0 {
+		t.Fatalf("the run did not succeed: %s", r)
+	}
+	submissions := slurmSubmissions(t, dir)
+	if len(submissions) != 3 {
+		t.Fatalf("%d submissions, want one per job:\n%q", len(submissions), submissions)
+	}
+	if slices.Contains(submissions[0], "--partition=long") {
+		t.Fatalf("the pending job's submission took the new option: %q", submissions[0])
+	}
+	for _, id := range []string{queued, after} {
+		index := slices.IndexFunc(submissions, func(args []string) bool { return submits(args, id) })
+		if index < 1 {
+			t.Fatalf("no later submission of %s: %q", id, submissions)
+		}
+		args := submissions[index]
+		short, long := slices.Index(args, "--partition=short"), slices.Index(args, "--partition=long")
+		if short < 0 || long < short {
+			t.Fatalf("submission of %s does not give the new option after its own: %q", id, args)
+		}
+		if mem := slices.Contains(args, "--mem=8G"); mem != (id == after) {
+			t.Fatalf("submission of %s: --mem=8G given = %v: %q", id, mem, args)
+		}
 	}
 }

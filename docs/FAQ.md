@@ -509,6 +509,18 @@ attempt does not count against `--retry`. After the run has ended, use
 `rotari retry` instead. See
 [Resubmit jobs of the active run](RECOVERING.md#resubmit-jobs-of-the-active-run).
 
+### Can I change the partition of a running run's jobs that have not been submitted yet?
+
+Yes, with `rotari resubmit --executor-option=--partition=long JOB_ID...`.
+A selected job whose next attempt has not been submitted yet, such as one
+waiting for its dependencies or for a free slot, is `updated`: its
+submission carries the new option after its own, without a stop or an
+extra attempt. Jobs already submitted are skipped unless you add
+`--cancel`; one pending in Slurm can also be changed with
+`scontrol update`. `rotari change` edits the queue for the next run only,
+and prints the matching `resubmit` command when a run is active. See
+[Change the options of jobs not submitted yet](RECOVERING.md#change-the-options-of-jobs-not-submitted-yet).
+
 ### How does rotari actually stop a running job on Ctrl-C or `rotari cancel`?
 
 Local and SSH jobs receive `SIGTERM` through their process groups. Slurm, PBS, LSF, and SGE use their native cancellation commands. Rotari does not automatically escalate to `SIGKILL`.

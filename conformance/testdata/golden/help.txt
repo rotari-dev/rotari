@@ -11,7 +11,7 @@ Commands:
   check          check next-queue readiness and report active and interrupted runs
   reset          discard the current, not-yet-run queue
   cancel         cancel a selected active run or its running jobs
-  resubmit       run selected cancelled or failed jobs of an active run again in that run, and with --cancel stop running ones and run them again
+  resubmit       run selected cancelled or failed jobs of an active run again in that run, give jobs not submitted yet new executor options, and with --cancel stop running ones and run them again
   suspend        suspend running jobs
   resume         resume suspended jobs
   delete         delete saved run history

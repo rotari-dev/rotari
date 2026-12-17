@@ -126,7 +126,7 @@ Usage: `rotari cancel [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 
 ### `rotari resubmit`
 
-run selected cancelled or failed jobs of an active run again in that run, and with --cancel stop running ones and run them again
+run selected cancelled or failed jobs of an active run again in that run, give jobs not submitted yet new executor options, and with --cancel stop running ones and run them again
 
 Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 
@@ -139,8 +139,8 @@ Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--job-name` | `NAME (repeatable)` | `ROTARI_JOB_NAME` | resubmit the jobs with this name; may be repeated |
 | `--stage` | `STAGE` | `ROTARI_RESUBMIT_STAGE` | resubmit the jobs of this stage |
 | `--matrix` | `NAME` | `ROTARI_RESUBMIT_MATRIX` | resubmit the jobs of this matrix |
-| `--cancel` | `` | `CLI only` | stop selected running or pending jobs first, then run them again; without it they are skipped |
-| `--executor-option` | `OPTION (repeatable)` | `CLI only` | append this executor option to the jobs' later attempts in this run; may be repeated; the queue is not changed |
+| `--cancel` | `` | `CLI only` | stop selected running or submitted jobs first, then run them again; without it they are skipped |
+| `--executor-option` | `OPTION (repeatable)` | `CLI only` | append this executor option to the jobs' later attempts in this run, including the next attempt of jobs not submitted yet; may be repeated; the queue is not changed |
 | `--yes` | `` | `CLI only` | resubmit the jobs that filters select without asking |
 | `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running, pending, finished) |

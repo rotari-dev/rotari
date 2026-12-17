@@ -354,7 +354,8 @@ CLI_SCHEMA: dict[str, Any] = {
         },
         {
             "description": "run selected cancelled or failed jobs of an active run "
-            "again in that run, and with --cancel stop running ones "
+            "again in that run, give jobs not submitted yet new "
+            "executor options, and with --cancel stop running ones "
             "and run them again",
             "flags": [
                 {
@@ -406,16 +407,17 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "stop selected running or pending jobs first, "
-                    "then run them again; without it they are "
-                    "skipped",
+                    "description": "stop selected running or submitted jobs "
+                    "first, then run them again; without it they "
+                    "are skipped",
                     "name": "cancel",
                 },
                 {
                     "command_line_only": True,
                     "description": "append this executor option to the jobs' "
-                    "later attempts in this run; may be repeated; "
-                    "the queue is not changed",
+                    "later attempts in this run, including the "
+                    "next attempt of jobs not submitted yet; may "
+                    "be repeated; the queue is not changed",
                     "name": "executor-option",
                     "repeated": True,
                     "value_name": "OPTION",

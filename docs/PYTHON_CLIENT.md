@@ -297,7 +297,8 @@ cancelling a whole run, not a job. `suspend()`, `resume()`, and `resubmit()`
 select jobs, not whole runs. `resubmit()` runs the jobs again in the same
 active run, as
 [`rotari resubmit`](RECOVERING.md#resubmit-jobs-of-the-active-run) does, and
-raises `RotariError` when nothing was resubmitted. `cancel()` without a target needs a project-bound `Rotari` client or an explicit `run_id`.
+raises `RotariError` when nothing was resubmitted or updated. With
+`executor_options`, jobs not submitted yet take them in place. `cancel()` without a target needs a project-bound `Rotari` client or an explicit `run_id`.
 
 The Python client intentionally leaves interactive viewers, long-running
 servers and administrative operations such as deleting history to the CLI.

@@ -1,11 +1,14 @@
 package projectrun
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -97,5 +100,50 @@ func TestResubmitServiceRefusesRequestsLeftAtTheEnd(t *testing.T) {
 	response := awaitResubmitResponse(t, store, runDir, request.ID)
 	if response.Error == "" || len(response.Targets) != 0 {
 		t.Fatalf("response = %#v, want a refusal", response)
+	}
+}
+
+// A Slurm job a request with options skips because it was submitted is
+// named with scontrol update, which changes it in place while it is
+// pending, with its Slurm job ID when its attempt recorded one.
+func TestResubmitServiceNamesScontrolUpdateForSubmittedSlurmJobs(t *testing.T) {
+	store := state.NewStore(0o700, 0o600)
+	runDir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(runDir, "gpu"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(runDir, "gpu", "job.json"), []byte(`{"slurm_job_id": "4242"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	executors := map[string]string{"gpu": "slurm", "cpu": "slurm", "grid": "sge"}
+	service, err := Runner{Store: store}.startResubmits(runDir, func(jobID string) string { return executors[jobID] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for request := range service.requests {
+			targets := make([]model.ResubmitTarget, 0, len(request.JobIDs))
+			for _, id := range request.JobIDs {
+				targets = append(targets, model.ResubmitTarget{JobID: id, Action: model.ResubmitSkipped, Reason: run.SubmittedSkipReason})
+			}
+			request.Reply <- targets
+		}
+	}()
+	defer func() {
+		service.close("run-1")
+		close(service.requests)
+	}()
+	request := model.ResubmitRequest{ID: "20260101-000000.000000001-1", Source: "cli", JobIDs: []string{"gpu", "cpu", "grid"}, ExecutorOptions: []string{"--partition=long"}}
+	if err := store.WriteResubmitRequest(runDir, request); err != nil {
+		t.Fatal(err)
+	}
+	response := awaitResubmitResponse(t, store, runDir, request.ID)
+	want := []model.ResubmitTarget{
+		{JobID: "gpu", Action: model.ResubmitSkipped, Reason: run.SubmittedSkipReason + "; while it is pending in Slurm, scontrol update JobId=4242 can change it in place"},
+		{JobID: "cpu", Action: model.ResubmitSkipped, Reason: run.SubmittedSkipReason + "; while it is pending in Slurm, scontrol update can change it in place"},
+		{JobID: "grid", Action: model.ResubmitSkipped, Reason: run.SubmittedSkipReason},
+	}
+	if response.Error != "" || !reflect.DeepEqual(response.Targets, want) {
+		t.Fatalf("response = %#v, want targets %#v", response, want)
 	}
 }

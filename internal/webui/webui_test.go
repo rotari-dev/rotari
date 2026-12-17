@@ -1784,9 +1784,10 @@ setTimeout(async () => {
 	}
 }
 
-// The resubmit dialog previews which selected jobs it will resubmit and
-// which it skips, stops running jobs only when asked, and sends the
-// executor options one per line.
+// The resubmit dialog previews which selected jobs it will resubmit, which
+// not submitted yet take typed executor options in place, and which it
+// skips; it stops running jobs only when asked, and sends the executor
+// options one per line.
 func TestRunResubmitDialogSendsTheSelectedJobs(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
@@ -1805,6 +1806,7 @@ func TestRunResubmitDialogSendsTheSelectedJobs(t *testing.T) {
 				{ID: "running-1", Name: "active", SchedulerState: "running"},
 				{ID: "failed-1", Name: "broken", Result: &model.JobResult{ExitCode: 1}, ResubmitExecutorOptions: []string{"--mem=8G"}},
 				{ID: "done-1", Name: "done", Result: &model.JobResult{ExitCode: 0}},
+				{ID: "later-1", Name: "later", ExecutionStatus: "pending"},
 			},
 		}},
 	}}}
@@ -1838,6 +1840,7 @@ const dom = new JSDOM(html, {
 				{job_id: 'running-1', action: 'stopping'},
 				{job_id: 'failed-1', action: 'resubmitted'},
 				{job_id: 'done-1', action: 'skipped', reason: 'it succeeded'},
+				{job_id: 'later-1', action: 'updated'},
 			]})};
 		};
 		window.alert = message => { throw new Error(String(message)); };
@@ -1858,15 +1861,19 @@ setTimeout(async () => {
 		assert(document.querySelector('tr[data-job-id="failed-1"] .resubmit-job'), 'a failed job of a running run lacks its Resubmit button');
 		assert(!document.querySelector('tr[data-job-id="done-1"] .resubmit-job'), 'a succeeded job has a Resubmit button');
 		assert(document.querySelector('tr[data-job-id="failed-1"]').textContent.includes('(resubmit: --mem=8G)'), 'the options a resubmit added are not shown');
-		['running-1', 'failed-1', 'done-1'].forEach(select);
+		['running-1', 'failed-1', 'done-1', 'later-1'].forEach(select);
 		assert(!bulk.disabled, 'Resubmit selected stays disabled with selected jobs of a running run');
 		bulk.click();
 		const dialog = document.getElementById('resubmit-dialog');
 		assert(dialog && dialog.hasAttribute('open'), 'the resubmit dialog did not open');
 		const preview = () => dialog.querySelector('.resubmit-preview').textContent;
 		const confirmButton = dialog.querySelector('.resubmit-confirm');
-		assert(/Will resubmit:\s*failed-1/.test(preview()) && preview().includes('done-1 \u2014 it succeeded') && preview().includes('running-1 \u2014 it is running'), 'unexpected preview: ' + preview());
+		assert(/Will resubmit:\s*failed-1/.test(preview()) && preview().includes('done-1 \u2014 it succeeded') && preview().includes('running-1 \u2014 it is running') && preview().includes('later-1 \u2014 it is pending'), 'unexpected preview: ' + preview());
 		assert(confirmButton.textContent === 'Resubmit', 'confirm label without stopping: ' + confirmButton.textContent);
+		const options = dialog.querySelector('.resubmit-options textarea');
+		options.value = '--partition=long';
+		options.dispatchEvent(new dom.window.Event('input', {bubbles: true}));
+		assert(preview().includes('later-1 \u2014 not submitted yet; its next attempt takes the new options') && preview().includes('running-1 \u2014 it is running'), 'preview with options: ' + preview());
 		const stop = dialog.querySelector('.resubmit-stop input');
 		stop.checked = true;
 		stop.dispatchEvent(new dom.window.Event('change', {bubbles: true}));
@@ -1878,10 +1885,11 @@ setTimeout(async () => {
 		assert(requests.length === 1 && requests[0].url === '/api/resubmit', 'requests: ' + JSON.stringify(requests));
 		const body = requests[0].body;
 		assert(body.project_name === 'demo' && body.run_id === 'run-1' && body.cancel === true, 'request: ' + JSON.stringify(body));
-		assert(body.job_ids.join() === 'running-1,failed-1,done-1', 'job IDs: ' + body.job_ids);
+		assert(body.job_ids.join() === 'running-1,failed-1,done-1,later-1', 'job IDs: ' + body.job_ids);
 		assert(body.executor_options.join('|') === '--exclude=node12|--mem=16G', 'options: ' + body.executor_options);
 		assert(dialog.hasAttribute('open') && dialog.querySelector('.resubmit-error').textContent.includes('skipped'), 'a partly skipped resubmit should keep the dialog open with the answer');
 		assert(dialog.querySelector('.resubmit-confirm').hidden, 'the confirm button stays after the request was sent');
+		assert(preview().includes('later-1 \u2014 not submitted yet; its next attempt takes the new options'), 'answer with an updated job: ' + preview());
 		if (errors.length) throw new Error(errors.join('\n'));
 	} catch (error) {
 		console.error(error.stack || String(error));

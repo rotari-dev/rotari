@@ -431,8 +431,11 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		Stopped:      cancelling,
 		Resubmits:    resubmits.requests,
 		Resubmitting: resubmits.resubmitting,
-		Reopened:     resubmits.reopened,
-		StopEnded:    resubmits.stopEnded,
+		// A job queued behind its executor's limit takes a request's
+		// options, decided under the lock its submission takes.
+		UpdateUnsubmitted: dispatcher.UpdateUnsubmitted,
+		Reopened:          resubmits.reopened,
+		StopEnded:         resubmits.stopEnded,
 		Progress: func(result model.JobResult, completed, total, succeeded, failed int) {
 			if observer.Progress != nil {
 				observer.Progress(result, completed, total, succeeded, failed)

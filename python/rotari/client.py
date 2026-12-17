@@ -849,7 +849,9 @@ class Rotari:
 
         Cancelled and failed jobs are resubmitted; pass ``cancel=True`` to stop
         running ones first, and ``executor_options`` to add options to their
-        later attempts in this run.
+        later attempts in this run. With ``executor_options``, jobs not yet
+        submitted to their executor take the options for their next attempt
+        in place, without stopping.
         """
 
         return self._control("resubmit", target, options)

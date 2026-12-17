@@ -78,5 +78,10 @@ code changed (Source: the git or jj revision each run used).
 
 While the run is still active, `resubmit -r RUN_ID -j JOB_ID` runs a failed
 or cancelled job again in that run, and `--cancel` first stops one that is
-still running, such as a stuck job. To change many jobs at once, read
+still running, such as a stuck job. With `--executor-option=OPT`, a job
+whose next attempt has not been submitted yet is `updated` in place: its
+submission carries OPT after its own options, with no stop or extra
+attempt; submitted jobs are skipped unless `--cancel` is given. `change`
+edits only the queue for the next run, and prints that `resubmit` command
+when a run is active. To change many jobs at once, read
 `rotari guide manifests`.

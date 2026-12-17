@@ -136,6 +136,7 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 		return "", err
 	}
 	var changedIDs, lines []string
+	var executorChanges []executorChange
 	var restored string
 	var envLabels []string
 	var declaredWarnings []string
@@ -194,6 +195,7 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 		changedIDs = changedIDs[:0]
 		lines = lines[:0]
 		envLabels = envLabels[:0]
+		executorChanges = executorChanges[:0]
 		if len(mutation.Environment) > 0 {
 			for _, jobIndex := range indexes {
 				label := jobLabel(queue.Commands[jobIndex])
@@ -204,6 +206,9 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 		}
 		for _, jobIndex := range indexes {
 			changedIDs = append(changedIDs, queue.Commands[jobIndex].ID)
+			if change, ok := changedExecutorSettings(before[jobIndex], queue.Commands[jobIndex]); ok {
+				executorChanges = append(executorChanges, change)
+			}
 			lines = append(lines, fmt.Sprintf("changed queue=%s job=%s%s", projectName, queue.Commands[jobIndex].ID,
 				formatChanges(runlineage.SpecChanges(before[jobIndex], commandSpec(queue.Commands[jobIndex])))))
 		}
@@ -235,6 +240,13 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 			editor.Warn(warning)
 		}
 		for _, warning := range DeclaredOutputCollisionWarnings(paths.BaseDir, projectName, changedQueue, changedIDs, time.Now()) {
+			editor.Warn(warning)
+		}
+		warnings, err := activeRunExecutorWarnings(paths, executorChanges)
+		if err != nil {
+			warnings = []string{fmt.Sprintf("warning: could not check whether an active run still uses the old executor settings: %v", err)}
+		}
+		for _, warning := range warnings {
 			editor.Warn(warning)
 		}
 	}

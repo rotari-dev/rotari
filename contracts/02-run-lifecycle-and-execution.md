@@ -1592,17 +1592,19 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `TestResubmitUnblocksTheDependentsOfAFailedJob` and
   `TestResubmitStopsAndRerunsARunningJob`.
 - **CAN-11** A selected job that is running or has not started is skipped
-  unless `--cancel` (the dialog's "Stop running jobs first") is given; with
-  it, a running job is stopped and then runs again, and its stopped attempt
+  unless `--cancel` (the dialog's "Stop running jobs first") is given, or,
+  with `--executor-option`, its next attempt has not been submitted yet
+  (RUN-40); with `--cancel`, a running job is stopped and then runs again, and its stopped attempt
   reads as `resubmitted`, not `cancelled`, in `show`, `jobs`, and the Web
   UI; one that succeeds before the stop keeps its success. A job that
   succeeded, a job blocked by a failed dependency, and a job carried from
   an earlier run are skipped, each with its reason. A request that
-  resubmitted nothing exits 1. Covered by
+  resubmitted or updated nothing exits 1. Covered by
   `TestResubmitStopsAndRerunsARunningJob` and
   `TestResubmitUnblocksTheDependentsOfAFailedJob`.
 - **CAN-12** `--executor-option` (repeated) is appended to the job's own
-  executor options for its later attempts in this run only: the queue and
+  executor options for its later attempts in this run only, including the
+  next attempt of a job not submitted yet (RUN-40): the queue and
   the run's job definitions keep the job's own, which `retry` starts from,
   and the output names the `rotari change` commands that keep them: one per
   resubmitted queued command, naming an array rather than its tasks since
@@ -1633,6 +1635,45 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   stop it asked for adds a line, with `stop`, once the stopped attempt has
   ended. Covered by `TestResubmitStopsAndRerunsARunningJob` and
   `TestResubmitOptionsApplyToLaterAttemptsInTheRun`.
+- **RUN-40** With `--executor-option`, with or without `--cancel`, a
+  selected job of the active run whose next attempt has not been submitted
+  to its executor yet (waiting for its dependencies, a retry delay, or a
+  free slot, including one queued in an executor lane) is `updated`: it is
+  not stopped, gets no extra attempt, and keeps its place, and that attempt
+  and its later ones in this run are submitted with the options appended to
+  its own, so a repeated scalar option such as Slurm's `--partition` takes
+  the new value. Whether a job has been submitted is decided under the
+  dispatcher's submission lock, so a job reported `updated` is never
+  submitted with the old options; a native array whose tasks' options came
+  to differ is submitted per task. A job already submitted or running is
+  skipped, naming `--cancel` and, for Slurm, `scontrol update` with its
+  Slurm job ID. Without options, `--cancel` acts as CAN-11 says. The
+  request fails (exit 1) only when no job
+  was resubmitted or updated. Decided by the engine's `resubmit` in
+  [internal/run/engine.go](../internal/run/engine.go) with the dispatcher's
+  `UpdateUnsubmitted` and `claim` in
+  [internal/run/dispatch.go](../internal/run/dispatch.go); covered by
+  `TestResubmitGivesOptionsToJobsNotSubmittedYet` in
+  [conformance/02-lifecycle/resubmit_test.go](../conformance/02-lifecycle/resubmit_test.go)
+  and the unit tests `TestResubmitOptionsUpdateJobsNotSubmittedYet` and
+  `TestUpdateUnsubmittedRacingTheSubmission`.
+- **RUN-41** `change` never changes an active run: it edits the queue for
+  the next run. When it changes the executor options of queued commands
+  whose jobs an active run has not finished (`--run-id` restoring that run,
+  or a queue holding the same commands), it warns on stderr (and in the Web
+  API's `warnings`) that the run keeps its options, with one `rotari
+  resubmit -b DIR -p PROJECT --run-id RUN --executor-option=...` command
+  per set of new options naming every such job, so jobs waiting out a retry
+  delay are included; the warning says that resubmit appends the options,
+  skips jobs already submitted, and exits 1 only when none took them. A
+  change of executor, or of options to none, gets a warning that resubmit
+  cannot apply it. Its effect on the queue and its exit code are unchanged;
+  a failure to read the active run is a warning too. Implemented by
+  `activeRunExecutorWarnings` in
+  [internal/queueops/active_run_note.go](../internal/queueops/active_run_note.go)
+  with `jobcontrol.UnfinishedJobs`; covered by
+  `TestResubmitGivesOptionsToJobsNotSubmittedYet` and the unit test
+  `TestChangeOfExecutorSettingsNamesResubmitForTheActiveRun`.
 
 ## Validation and readiness
 

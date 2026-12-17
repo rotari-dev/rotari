@@ -71,6 +71,7 @@ right away, in the same run, resubmit them:
 rotari resubmit -p sweep JOB_ID                 # a failed or cancelled job
 rotari resubmit -p sweep --cancel JOB_ID        # stop a running job, then run it again
 rotari resubmit -p sweep --cancel --executor-option=--exclude=gpu12 JOB_ID
+rotari resubmit -p sweep --executor-option=--partition=long JOB_ID   # a job not submitted yet
 ```
 
 Each resubmitted job gets a new attempt in the same run:
@@ -79,7 +80,9 @@ Each resubmitted job gets a new attempt in the same run:
   its new result instead of staying blocked. The run's result follows the
   new attempt.
 - A running job, or one that has not started yet, is skipped unless you
-  pass `--cancel`. With it, the job is stopped and runs again. Its stopped
+  pass `--cancel`, or `--executor-option` for a job not submitted yet (see
+  [below](#change-the-options-of-jobs-not-submitted-yet)). With `--cancel`,
+  the job is stopped and runs again. Its stopped
   attempt reads as `resubmitted`, not `cancelled`. A job that succeeds
   before the stop reaches it keeps its success.
 - A resubmitted attempt does not count against `--retry`.
@@ -95,7 +98,7 @@ Each resubmitted job gets a new attempt in the same run:
 `--job-name`, `--stage`, `--matrix`, and `--filter-*` options. Skipped jobs
 are listed with the reason, such as a job that succeeded, or one blocked by
 a failed dependency, where you resubmit the failed dependency instead.
-When nothing was resubmitted, it exits 1.
+When nothing was resubmitted or updated, it exits 1.
 
 `resubmit` acts only on the selected active run. With concurrent runs, use
 `rotari resubmit RUN_ID JOB_ID --cancel` to disambiguate a repeated job.
@@ -105,6 +108,56 @@ request, and what it did to each job, is recorded in the run's
 `resubmits.jsonl`. In the Web UI, select jobs on the run page and choose
 **Resubmit selected**, or use a job row's **Resubmit** button (see
 [Web UI](WEB.md#what-you-can-do)).
+
+### Change the options of jobs not submitted yet
+
+With `--executor-option`, a job whose next attempt has not been submitted
+to its executor yet is `updated` instead: it keeps its place, is not
+stopped, and gets no extra attempt, and its next submission carries the
+new options. This covers jobs waiting for their dependencies, for a free
+slot (such as `--batch-concurrency`), or out a retry delay, with or
+without `--cancel`. For example, to move the run's remaining jobs to
+another Slurm partition:
+
+```sh
+rotari resubmit -p sweep --executor-option=--partition=long --stage train
+```
+
+```text
+Resubmit requested
+  Project: sweep
+  Run: 20260927-101500-1a2b3c4d
+  train-3: updated: not submitted yet; its next attempt takes the new options
+  train-4: updated: not submitted yet; its next attempt takes the new options
+  train-2: skipped: it has been submitted to its executor; add --cancel to stop it and run it again with the new options; while it is pending in Slurm, scontrol update JobId=4711 can change it in place
+```
+
+The options are appended to the job's own. For a repeated option such as
+Slurm's `--partition` or `--exclude`, `sbatch` uses the last value, so the
+new one wins; an option of the job that you do not repeat stays. Later
+attempts of the job in this run, such as its retries, take them too.
+Jobs already submitted are skipped unless you pass `--cancel`, which stops
+them and runs them again; a job pending in Slurm can instead be changed in
+place with `scontrol update`. The command exits 1 only when no selected job
+was resubmitted or updated. Without `--executor-option`, `--cancel` reports
+a job not submitted yet as `waiting` for its next attempt.
+
+`change` edits the queue for the next run, never the active one. When it
+changes the executor options of jobs that an active run has not finished,
+it says so on stderr and prints the `rotari resubmit` command that gives
+the run's jobs the new options:
+
+```text
+$ rotari change -p sweep --run-id 20260927-101500-1a2b3c4d --stage train --executor-option=--partition=long
+warning: active run 20260927-101500-1a2b3c4d keeps the executor options its jobs started with; change edits the queue for the next run. To give the new options to the run's jobs that have not been submitted yet, including those waiting out a retry delay, run:
+  rotari resubmit -b /home/me/.rotari -p sweep --run-id 20260927-101500-1a2b3c4d --executor-option=--partition=long train-2 train-3 train-4
+...
+```
+
+It names every unfinished job rather than filtering by state, so jobs
+waiting out a retry delay are included and jobs already submitted are
+listed but skipped. A change of executor, or of options to none, cannot be
+applied to the active run; `change` says so instead.
 
 ## Rerun failed jobs while the project is running
 

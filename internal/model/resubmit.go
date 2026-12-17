@@ -46,9 +46,14 @@ const (
 	// ResubmitStopping marks a running or pending job to be resubmitted
 	// once the stop that follows the request ends its attempt.
 	ResubmitStopping = "stopping"
-	// ResubmitWaiting gave the extra executor options to a job that has not
-	// started its next attempt yet; nothing was stopped.
+	// ResubmitWaiting accepted, with --cancel and no executor options, a job
+	// that has not started its next attempt yet; nothing was stopped.
+	// Earlier versions also recorded it for a request with options.
 	ResubmitWaiting = "waiting"
+	// ResubmitUpdated gave the request's executor options to a job whose
+	// next attempt had not been submitted to its executor yet; nothing was
+	// stopped, and the attempt keeps its place.
+	ResubmitUpdated = "updated"
 	// ResubmitSkipped left a job as it was; Reason says why.
 	ResubmitSkipped = "skipped"
 	// ResubmitFinishedFirst is a stopped job whose attempt succeeded before

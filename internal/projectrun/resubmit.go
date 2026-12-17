@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/run"
@@ -113,6 +114,11 @@ func (service *resubmitService) answer(request model.ResubmitRequest) bool {
 		case <-service.runner.Interrupt:
 			return false
 		}
+		for index, target := range answered {
+			if target.Reason == run.SubmittedSkipReason && service.executorOf(target.JobID) == "slurm" {
+				answered[index].Reason += service.slurmUpdateHint(target.JobID)
+			}
+		}
 		service.mu.Lock()
 		for _, target := range answered {
 			if target.Action == model.ResubmitStopping {
@@ -124,6 +130,24 @@ func (service *resubmitService) answer(request model.ResubmitRequest) bool {
 	}
 	service.respond(request, targets, nil)
 	return true
+}
+
+// slurmUpdateHint names scontrol update, which changes a Slurm job that has
+// not started in place, for a job a request skipped because its attempt
+// was submitted: the attempt's Slurm job ID when its job.json names one.
+func (service *resubmitService) slurmUpdateHint(jobID string) string {
+	slurmJobID := ""
+	if attemptDir, err := state.LatestAttemptJobDir(service.runDir, jobID); err == nil {
+		if path, err := state.ValidatedStateFile(attemptDir, "job.json"); err == nil {
+			var metadata struct {
+				SlurmJobID string `json:"slurm_job_id"`
+			}
+			if service.runner.Store.ReadJSON(path, &metadata) == nil && executor.ValidSlurmJobID(metadata.SlurmJobID) {
+				slurmJobID = " JobId=" + metadata.SlurmJobID
+			}
+		}
+	}
+	return "; while it is pending in Slurm, scontrol update" + slurmJobID + " can change it in place"
 }
 
 func (service *resubmitService) respond(request model.ResubmitRequest, targets []model.ResubmitTarget, refused error) {

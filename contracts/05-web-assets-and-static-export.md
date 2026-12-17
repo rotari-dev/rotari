@@ -2602,6 +2602,17 @@ sign-in message names `--allow-terminal` or `--allow-exec` only when something s
 [cmd/rotari/web_config_test.go](../cmd/rotari/web_config_test.go), and through the binary by
 `TestWebTerminalAndLaunchingOnByDefault` in [conformance/05-web/terminal_config_test.go](../conformance/05-web/terminal_config_test.go).
 
+**WEB-86** `POST /api/resubmit` with `executor_options` answers a job whose next attempt has not been submitted yet with
+the action `updated` (RUN-40), which counts as done, so the request succeeds when nothing else was resubmitted. The run
+page's Resubmit dialog previews such a job (status `pending`) as updated once options are typed, with or without
+"Stop running jobs first", and lists the answer's `updated` jobs as given the options without a stop. Saving a queued
+job in the Web UI shows the warnings `/api/change` returns, such as RUN-41's resubmit command. Implemented by
+`jobcontrol.Controller.Resubmit` and `resubmitPreview`/`resubmitTargetRows` in
+[internal/webui/assets/web_app_actions.js](../internal/webui/assets/web_app_actions.js); covered by
+`TestResubmitGivesOptionsToJobsNotSubmittedYet` in
+[conformance/02-lifecycle/resubmit_test.go](../conformance/02-lifecycle/resubmit_test.go) and the unit tests
+`TestRunResubmitDialogSendsTheSelectedJobs` and `TestWebQueueTable`.
+
 **WEB-36** `--allow-terminal`, `--allow-exec`, `--allowed-host`, and the `--terminal-*` options of `rotari web` have
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other
 options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`
