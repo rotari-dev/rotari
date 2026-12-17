@@ -1,10 +1,10 @@
 # Plan: Cross-Basedir Concurrency Pools
 
 Created: 2026-11-19
-Status: Not implemented. An alternative limited to one basedir's runs, with
-per-tag limits, is proposed in
-[basedir concurrency limits](../2026-12-17-basedir-concurrency-limits/plan.md);
-the requester has not chosen between the two yet.
+Status: Superseded, not implemented. On 2026-12-18 the requester chose
+[shared concurrency limits](../2026-12-17-shared-concurrency-limits/plan.md)
+instead: limits per tag value and in all, defined in the global config for
+every basedir of the masterdir and in a basedir's config for that basedir.
 
 ## Purpose and scope
 
