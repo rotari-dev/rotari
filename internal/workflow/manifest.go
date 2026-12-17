@@ -68,6 +68,7 @@ type Job struct {
 	Artifacts        []string `json:"artifacts,omitempty" yaml:"artifacts,omitempty" toml:"artifacts,omitempty"`
 	ExpectWritten    []string `json:"expect_written,omitempty" yaml:"expect_written,omitempty" toml:"expect_written,omitempty"`
 	RequireWritten   []string `json:"require_written,omitempty" yaml:"require_written,omitempty" toml:"require_written,omitempty"`
+	RequireReadable  []string `json:"require_readable,omitempty" yaml:"require_readable,omitempty" toml:"require_readable,omitempty"`
 	LogMode          string   `json:"log_mode,omitempty" yaml:"log_mode,omitempty" toml:"log_mode,omitempty"`
 	OpenMode         string   `json:"open_mode,omitempty" yaml:"open_mode,omitempty" toml:"open_mode,omitempty"`
 	WorkingDirectory string   `json:"working_directory,omitempty" yaml:"working_directory,omitempty" toml:"working_directory,omitempty"`
@@ -503,6 +504,9 @@ func validateJob(job Job, index int, hasSource bool, seenNames map[string]bool) 
 	if err := written.ValidateDeclaredPatterns(append(append([]string(nil), job.ExpectWritten...), job.RequireWritten...)); err != nil {
 		return fmt.Errorf("%s: %w", label, err)
 	}
+	if err := model.ValidateRequireReadable(job.RequireReadable); err != nil {
+		return fmt.Errorf("%s: %w", label, err)
+	}
 	if err := model.ValidateTags(job.Tags); err != nil {
 		return fmt.Errorf("%s: %w", label, err)
 	}
@@ -612,6 +616,7 @@ func Compile(manifest Manifest, nextID func() string) (model.Queue, error) {
 				LogMode: job.LogMode, OpenMode: job.OpenMode,
 				WorkingDirectory: job.WorkingDirectory, Environment: environment, Array: cloneArray(array),
 				ArrayConcurrency: job.ArrayConcurrency,
+				RequireReadable:  append([]string(nil), job.RequireReadable...),
 			}
 			if matrixGroupID != "" {
 				command.Matrix = &model.MatrixSpec{

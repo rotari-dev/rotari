@@ -17,14 +17,48 @@ const (
 	FailureKindOOM            = "oom"
 	FailureKindSignal         = "signal"
 	FailureKindMissingWritten = "missing_written"
+	FailureKindUnreadablePath = "unreadable_path"
 	FailureKindError          = "error"
 )
+
+// A job's wrapper checks on the node, before the command starts, that the
+// job's working directory is accessible and its add --require-readable paths
+// are readable. A failed check ends the attempt with exit code 1, records
+// the error that the matching *ErrorPrefix starts, and writes the line that
+// the matching *LogPrefix starts to the job's stderr, both followed by
+// "HOST: PATH". Both the wrapper and the classification as
+// FailureKindUnreadablePath use these prefixes.
+const (
+	UnreadablePathErrorPrefix      = "required path not readable on "
+	InaccessibleWorkdirErrorPrefix = "working directory not accessible on "
+	UnreadablePathLogPrefix        = "rotari: required path is not readable on "
+	InaccessibleWorkdirLogPrefix   = "rotari: working directory is not accessible on "
+)
+
+// IsUnreadablePathError reports whether a result's error is one a failed
+// check before the command started records.
+func IsUnreadablePathError(text string) bool {
+	return strings.HasPrefix(text, UnreadablePathErrorPrefix) || strings.HasPrefix(text, InaccessibleWorkdirErrorPrefix)
+}
+
+// UnreadablePathErrorFromLog returns the error for a line a failed check
+// before the command started wrote to the job's stderr, and false for any
+// other line.
+func UnreadablePathErrorFromLog(line string) (string, bool) {
+	if rest, ok := strings.CutPrefix(line, UnreadablePathLogPrefix); ok {
+		return UnreadablePathErrorPrefix + rest, true
+	}
+	if rest, ok := strings.CutPrefix(line, InaccessibleWorkdirLogPrefix); ok {
+		return InaccessibleWorkdirErrorPrefix + rest, true
+	}
+	return "", false
+}
 
 // oomWord matches OOM as a word, or the OOM killer's forms such as oom-kill and
 // OOMKilled, and not words that contain the letters, such as room or zoom.
 var oomWord = regexp.MustCompile(`\boom(?:[-_ ]?kill(?:ed|er)?)?\b`)
 
-var failureKinds = []string{FailureKindTimeout, FailureKindCancelled, FailureKindBlocked, FailureKindOOM, FailureKindSignal, FailureKindMissingWritten, FailureKindError}
+var failureKinds = []string{FailureKindTimeout, FailureKindCancelled, FailureKindBlocked, FailureKindOOM, FailureKindSignal, FailureKindMissingWritten, FailureKindUnreadablePath, FailureKindError}
 
 // FailureKindValues returns the failure kinds in the order the CLI lists them.
 func FailureKindValues() []string {
@@ -43,11 +77,17 @@ func FailureKinds(result JobResult) []string {
 	if len(result.RequiredWrittenMissing) > 0 {
 		found[FailureKindMissingWritten] = true
 	}
-	text := strings.ToLower(strings.TrimSpace(result.Error))
+	recorded := result.Error
+	if IsUnreadablePathError(recorded) {
+		found[FailureKindUnreadablePath] = true
+		// The error names a host and a path, whose words are no cause.
+		recorded = ""
+	}
+	text := strings.ToLower(strings.TrimSpace(recorded))
 	if result.ExitCode == TimeoutExitCode || strings.Contains(text, "timed out") || strings.Contains(text, "timeout") {
 		found[FailureKindTimeout] = true
 	}
-	if IsCancelledError(result.Error) {
+	if IsCancelledError(recorded) {
 		found[FailureKindCancelled] = true
 	}
 	if strings.HasPrefix(text, "blocked") {

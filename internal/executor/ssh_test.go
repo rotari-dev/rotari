@@ -361,7 +361,7 @@ func TestSSHTargetRequiresHost(t *testing.T) {
 
 func TestSSHWrapperScriptChangesWorkingDirectory(t *testing.T) {
 	script := sshWrapperScript([]string{"pwd"}, nil, "/remote/work", "0123456789abcdef", "")
-	if !strings.Contains(script, "cd '/remote/work' || exit 1") {
+	if !strings.Contains(script, `cd '\''/remote/work'\'' || prestart_failed `) {
 		t.Fatalf("script = %q", script)
 	}
 }

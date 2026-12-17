@@ -293,6 +293,16 @@ projects. `rotari lineage RUN_ID` counts the run's failures by node and
 points out a node where jobs failed within a minute while other nodes ran
 them; see [Filtering jobs and inspecting failures](INSPECT.md#filtering-jobs-and-inspecting-failures).
 
+A node that cannot see a shared file system fails every job placed on it,
+often with errors that do not name the file system. `add --require-readable
+PATH` makes each attempt check, on the node before its command starts, that
+`PATH` can be read; the job's working directory is always checked. A failed
+check is recorded with its host as the failure kind `unreadable_path`, for
+example `required path not readable on node07: /shared/data`, and
+`rotari lineage RUN` lists those hosts with the `--exclude` option to avoid
+them. See
+[Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
+
 When a job is stuck on a bad node while its run is still going, stop it and
 send it elsewhere without waiting for the run to end:
 

@@ -229,6 +229,7 @@ func equalMatrixCommandBase(left, right QueuedCommand) bool {
 		left.Executor == right.Executor && equalStrings(left.ExecutorOptions, right.ExecutorOptions) &&
 		equalStrings(left.Output, right.Output) && equalStrings(left.Error, right.Error) && equalStrings(left.Artifacts, right.Artifacts) &&
 		equalStrings(left.ExpectWritten, right.ExpectWritten) && equalStrings(left.RequireWritten, right.RequireWritten) &&
+		equalStrings(left.RequireReadable, right.RequireReadable) &&
 		left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
 		left.Stage == right.Stage && equalStrings(left.DependsOn, right.DependsOn) &&
 		equalStrings(left.DependsOnFinished, right.DependsOnFinished) &&

@@ -57,6 +57,12 @@ write is missing. In contrast, `run(expect_written=...)` and
 `retry(expect_written=...)` remain run-wide warnings applied to every
 executed job.
 
+`add(require_readable=[...])` checks on the node, before the command starts,
+that each path can be read, as `rotari add --require-readable` does;
+`change(require_readable=[...])` replaces the list and
+`change(clear_require_readable=True)` clears it. See
+[Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
+
 `run()` and `retry()` accept the same optional output checks as the CLI:
 
 ```python

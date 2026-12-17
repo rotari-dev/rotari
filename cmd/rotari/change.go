@@ -52,6 +52,9 @@ func cmdChange(args []string) int {
 	clearExpectWritten := cliBool(fs, "clear-expect-written", false)
 	cliValue(fs, &requireWritten, "require-written")
 	clearRequireWritten := cliBool(fs, "clear-require-written", false)
+	var requireReadable stringSliceFlag
+	cliValue(fs, &requireReadable, "require-readable")
+	clearRequireReadable := cliBool(fs, "clear-require-readable", false)
 	var tagValues, clearTags stringSliceFlag
 	cliValue(fs, &tagValues, "tag")
 	cliValue(fs, &clearTags, "clear-tag")
@@ -97,7 +100,7 @@ func cmdChange(args []string) int {
 	if selector.Kinds() != 1 ||
 		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && !*clearExecutorOptions && !cliOptionSet(fs, "profile") && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && !*clearEnvironment &&
 			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished &&
-			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(expectWritten) == 0 && !*clearExpectWritten && len(requireWritten) == 0 && !*clearRequireWritten && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
+			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(expectWritten) == 0 && !*clearExpectWritten && len(requireWritten) == 0 && !*clearRequireWritten && len(requireReadable) == 0 && !*clearRequireReadable && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
 			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && len(retryOn) == 0 && len(noRetryOn) == 0 && !*clearRetryOn && !cliOptionSet(fs, "array-concurrency") && !*clearArrayConcurrency && *status == "" && !*clearStatus) ||
 		(*executor != "" && !executorRegistry.Known(*executor)) {
 		printError("usage: " + cliUsage("change"))
@@ -137,6 +140,14 @@ func cmdChange(args []string) int {
 	}
 	if *clearExpectWritten && len(expectWritten) > 0 || *clearRequireWritten && len(requireWritten) > 0 {
 		printError("a written pattern and clearing that pattern cannot be combined")
+		return 1
+	}
+	if err := model.ValidateRequireReadable(requireReadable); err != nil {
+		printErrorf("invalid --require-readable: %v", err)
+		return 1
+	}
+	if *clearRequireReadable && len(requireReadable) > 0 {
+		printError("--require-readable and --clear-require-readable cannot be combined")
 		return 1
 	}
 	tags, err := model.ParseTags(tagValues)
@@ -218,6 +229,7 @@ func cmdChange(args []string) int {
 		Artifacts: artifacts, ClearArtifacts: *clearArtifacts,
 		ExpectWritten: expectWritten, ClearExpectWritten: *clearExpectWritten,
 		RequireWritten: requireWritten, ClearRequireWritten: *clearRequireWritten,
+		RequireReadable: requireReadable, ClearRequireReadable: *clearRequireReadable,
 		Tags: tags, ClearTags: clearTags,
 		GPUs: jobGPUs, ClearGPUs: *clearGPUs,
 		CPUs: jobCPUs, ClearCPUs: *clearCPUs,

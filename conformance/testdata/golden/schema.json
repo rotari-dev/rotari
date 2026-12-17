@@ -751,6 +751,13 @@
           "name": "clear-require-written"
         },
         {
+          "name": "require-readable",
+          "value_name": "PATH"
+        },
+        {
+          "name": "clear-require-readable"
+        },
+        {
           "name": "tag",
           "value_name": "KEY=VALUE"
         },
@@ -1254,6 +1261,7 @@
             "oom",
             "signal",
             "missing_written",
+            "unreadable_path",
             "error"
           ]
         },
@@ -1697,6 +1705,10 @@
           "value_name": "PATTERN"
         },
         {
+          "name": "require-readable",
+          "value_name": "PATH"
+        },
+        {
           "name": "log-mode",
           "value_name": "MODE",
           "values": [
@@ -1899,6 +1911,7 @@
             "oom",
             "signal",
             "missing_written",
+            "unreadable_path",
             "error"
           ]
         },
@@ -2234,6 +2247,7 @@
             "oom",
             "signal",
             "missing_written",
+            "unreadable_path",
             "error"
           ]
         },
@@ -2575,6 +2589,7 @@
             "oom",
             "signal",
             "missing_written",
+            "unreadable_path",
             "error"
           ]
         },

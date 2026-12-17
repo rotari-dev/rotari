@@ -1509,6 +1509,9 @@ func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int
 		if job.WorkingDirectory != "" {
 			fmt.Printf("%s %s\n", cyan("Working directory:"), job.WorkingDirectory)
 		}
+		if len(job.RequireReadable) > 0 {
+			fmt.Printf("%s %s\n", cyan("Require readable:"), strings.Join(job.RequireReadable, ", "))
+		}
 		if job.Timeout != "" {
 			fmt.Printf("%s %s\n", cyan("Timeout:"), job.Timeout)
 		}
@@ -1844,6 +1847,9 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	}
 	if dependencies := model.FormatDependencies(model.NameDependencyIDs(jobSpec.DependsOn, runQueue.Commands), model.NameDependencyIDs(jobSpec.DependsOnFinished, runQueue.Commands), ", "); dependencies != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Depends on:"), dependencies)
+	}
+	if len(jobSpec.RequireReadable) > 0 {
+		fmt.Fprintf(writer, "%s %s\n", cyan("Require readable:"), strings.Join(jobSpec.RequireReadable, ", "))
 	}
 	if timeout := jobSpec.Timeout; timeout != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Timeout:"), timeout)

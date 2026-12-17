@@ -310,9 +310,10 @@ func TestFailureCauseFilterSelectsEachGroupExactly(t *testing.T) {
 		failedTask(8, StatusFailed, model.JobResult{ExitCode: 1, Error: "cancelled"}),
 		failedTask(9, StatusBlocked, model.JobResult{ExitCode: 1, Error: "blocked by failed dependency"}),
 		failedTask(10, StatusFailed, diagnosed(1, "Python exception", "KeyError: 'lr'", "Inspect.")),
+		failedTask(11, StatusFailed, model.JobResult{ExitCode: 1, Error: model.UnreadablePathErrorPrefix + "node07: /shared/in"}),
 	}}
 	groups := FailureGroups(run)
-	if len(groups) != 9 {
+	if len(groups) != 10 {
 		t.Fatalf("FailureGroups = %d groups, want one per failed job:\n%+v", len(groups), groups)
 	}
 	for _, group := range groups {
@@ -362,5 +363,42 @@ func TestFailureGroupsCountHostsOfEachCause(t *testing.T) {
 	want := []HostCount{{Host: "gpu12", Count: 3}, {Host: "gpu03", Count: 1}, {Host: "gpu07", Count: 1}}
 	if !reflect.DeepEqual(got[0].Hosts, want) {
 		t.Fatalf("group hosts = %+v, want %+v", got[0].Hosts, want)
+	}
+}
+
+// Jobs that failed because a required path or their working directory was
+// not accessible on their node form one group, whatever else their logs
+// matched, and its suggestion names the nodes to exclude.
+func TestFailureGroupsNameTheNodesOfUnreadablePathFailures(t *testing.T) {
+	unreadable := func(prefix, host, path string) model.JobResult {
+		return model.JobResult{ExitCode: 1, Error: prefix + host + ": " + path, Hosts: []string{host}}
+	}
+	diagnosedToo := diagnosed(1, "Python exception", "KeyError", "Inspect.")
+	diagnosedToo.Error, diagnosedToo.Hosts = model.UnreadablePathErrorPrefix+"node07: /shared/b", []string{"node07"}
+	run := Run{Jobs: []Job{
+		failedTask(1, StatusFailed, unreadable(model.UnreadablePathErrorPrefix, "node07", "/shared/a")),
+		failedTask(2, StatusFailed, unreadable(model.InaccessibleWorkdirErrorPrefix, "gpu12", "/shared/work")),
+		failedTask(3, StatusFailed, diagnosedToo),
+		failedTask(4, StatusFailed, model.JobResult{ExitCode: 2, Error: "exit status 2", Hosts: []string{"node07"}}),
+	}}
+	groups := FailureGroups(run)
+	if len(groups) != 2 || groups[0].Kind != model.FailureKindUnreadablePath || groups[0].Count != 3 {
+		t.Fatalf("FailureGroups = %+v, want an unreadable_path group of three first", groups)
+	}
+	if want := []HostCount{{Host: "node07", Count: 2}, {Host: "gpu12", Count: 1}}; !reflect.DeepEqual(groups[0].Hosts, want) {
+		t.Fatalf("hosts = %+v, want %+v", groups[0].Hosts, want)
+	}
+	if !strings.Contains(groups[0].Suggestion, "gpu12, node07") || !strings.Contains(groups[0].Suggestion, "--executor-option=--exclude=gpu12,node07, or by adding --exclude=gpu12,node07 to the executor options of jobs that have their own") {
+		t.Fatalf("suggestion = %q, want the nodes to exclude", groups[0].Suggestion)
+	}
+	if groups[0].Example.Evidence != run.Jobs[0].Result.Error {
+		t.Fatalf("evidence = %q, want the recorded error", groups[0].Example.Evidence)
+	}
+	if groups[1].Suggestion != "" {
+		t.Fatalf("the other group's suggestion = %q, want none", groups[1].Suggestion)
+	}
+	failure, ok := Failure(run.Jobs[1])
+	if !ok || failure.Kind != model.FailureKindUnreadablePath || !strings.Contains(failure.Suggestion, "--executor-option=--exclude=gpu12, or by adding --exclude=gpu12 to the executor options of jobs that have their own") {
+		t.Fatalf("Failure = %+v, want the job's own node to exclude", failure)
 	}
 }

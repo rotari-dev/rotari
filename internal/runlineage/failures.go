@@ -139,6 +139,15 @@ func FailureGroups(run Run) []FailureGroup {
 		group.Jobs = append(group.Jobs, FailureMember{ID: job.Spec.ID, Name: job.Spec.Name, ArrayTaskID: job.Spec.ArrayTaskID, Carried: job.Carried, Label: job.Label, LabelError: job.LabelError})
 		group.Hosts = addHosts(group.Hosts, job.Result.Hosts)
 	}
+	for index := range groups {
+		if group := &groups[index]; group.Kind == model.FailureKindUnreadablePath && len(group.Hosts) > 0 {
+			hosts := make([]string, 0, len(group.Hosts))
+			for _, host := range group.Hosts {
+				hosts = append(hosts, host.Host)
+			}
+			group.Suggestion = unreadablePathSuggestion(hosts)
+		}
+	}
 	// Count across causes without changing a job's cause or retry selection.
 	for _, node := range slices.Sorted(maps.Keys(startups)) {
 		if hint := StartupNodeHint(node, startups[node]); hint != "" {
@@ -180,7 +189,19 @@ func Failure(job Job) (JobFailure, bool) {
 		return JobFailure{}, false
 	}
 	cause, suggestion, evidence := classifyFailure(job)
+	if cause.kind == model.FailureKindUnreadablePath && len(job.Result.Hosts) > 0 {
+		suggestion = unreadablePathSuggestion(job.Result.Hosts)
+	}
 	return JobFailure{Kind: cause.kind, Cause: cause.name, Suggestion: suggestion, Evidence: evidence}, true
+}
+
+// unreadablePathSuggestion is the fix for unreadable_path failures on hosts,
+// which names the nodes to exclude. A run's --executor-option reaches only
+// jobs without their own executor options, as nodeExcludeHint says.
+func unreadablePathSuggestion(hosts []string) string {
+	hosts = slices.Compact(slices.Sorted(slices.Values(hosts)))
+	exclude := "--exclude=" + strings.Join(hosts, ",")
+	return fmt.Sprintf("A required path or the working directory was not accessible on %s, as on a node that does not mount a file system. Fix the node or the path; on Slurm, consider excluding it on retry with --executor-option=%s, or by adding %s to the executor options of jobs that have their own, which a retry's --executor-option does not reach.", strings.Join(hosts, ", "), exclude, exclude)
 }
 
 // failed reports whether job counts as a failure for grouping.
@@ -199,6 +220,8 @@ var recordedCauseSuggestions = map[string]string{
 	model.FailureKindTimeout:   "rotari stopped the job when its timeout expired. Raise it with rotari change --timeout if the job needs longer, or find why it was slower than expected.",
 	model.FailureKindCancelled: "A cancel stopped the job. Run it again with rotari retry if it should still run.",
 	model.FailureKindBlocked:   "The job never ran because a dependency failed. Fix that dependency; a retry then runs this job with it.",
+	// FailureGroups and Failure name the hosts when the failures have them.
+	model.FailureKindUnreadablePath: "A required path or the working directory was not accessible on the node the job started on, as on a node that does not mount a file system. Fix the node or the path; on a scheduler, consider excluding the node on retry.",
 }
 
 // classifyFailure returns a failed job's cause, as model.FailureCause

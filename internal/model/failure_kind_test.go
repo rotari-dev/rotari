@@ -55,3 +55,44 @@ func TestFailureKindsAddSavedDiagnosisKinds(t *testing.T) {
 		})
 	}
 }
+
+// A failed check before the command started is unreadable_path, whatever
+// words its host or path holds, and is the result's cause ahead of a saved
+// diagnosis or missing required outputs, since the command never ran.
+func TestUnreadablePathErrorIsItsOwnKindAndCause(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		result JobResult
+	}{
+		{name: "required path", result: JobResult{ExitCode: 1, Error: UnreadablePathErrorPrefix + "node07: /shared/timeout/oom"}},
+		{name: "working directory", result: JobResult{ExitCode: 1, Error: InaccessibleWorkdirErrorPrefix + "node07: /shared/cancelled",
+			RequiredWrittenMissing: []string{"out.csv"}, Diagnoses: []RuleDiagnosis{{Name: "Python memory error", Kinds: []string{FailureKindOOM}}}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			kinds := FailureKinds(test.result)
+			if !slices.Contains(kinds, FailureKindUnreadablePath) || slices.Contains(kinds, FailureKindTimeout) || slices.Contains(kinds, FailureKindCancelled) || slices.Contains(kinds, FailureKindError) {
+				t.Fatalf("FailureKinds = %q", kinds)
+			}
+			if kind, name := FailureCause(test.result); kind != FailureKindUnreadablePath || name != FailureKindUnreadablePath {
+				t.Fatalf("FailureCause = %q, %q", kind, name)
+			}
+		})
+	}
+	if text, ok := UnreadablePathErrorFromLog(UnreadablePathLogPrefix + "node07: /shared/a b"); !ok || text != UnreadablePathErrorPrefix+"node07: /shared/a b" {
+		t.Fatalf("UnreadablePathErrorFromLog = %q, %v", text, ok)
+	}
+	if _, ok := UnreadablePathErrorFromLog("required path is not readable"); ok {
+		t.Fatal("UnreadablePathErrorFromLog accepted another line")
+	}
+}
+
+func TestValidateRequireReadableRejectsUnusablePaths(t *testing.T) {
+	if err := ValidateRequireReadable([]string{"/shared/data", "relative dir/it's $HOME", "~/x"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"", "a\nb", "a\x00b"} {
+		if err := ValidateRequireReadable([]string{path}); err == nil {
+			t.Errorf("ValidateRequireReadable(%q) accepted it", path)
+		}
+	}
+}

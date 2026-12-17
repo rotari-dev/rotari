@@ -62,6 +62,9 @@ func ValidateJobs(queue model.Queue) error {
 		if err := written.ValidateDeclaredPatterns(append(append([]string(nil), command.ExpectWritten...), command.RequireWritten...)); err != nil {
 			return fmt.Errorf("job %q: %w", command.ID, err)
 		}
+		if err := model.ValidateRequireReadable(command.RequireReadable); err != nil {
+			return fmt.Errorf("job %q: %w", command.ID, err)
+		}
 		if err := model.ValidateTags(command.Tags); err != nil {
 			return fmt.Errorf("job %q: %w", command.ID, err)
 		}

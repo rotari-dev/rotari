@@ -134,6 +134,10 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 	listener, _ := startMCPListener(t, e)
 	defer stopMCPListener(listener)
 	workdir := mcpWorkdir(t, e)
+	// The add below requires it to be readable before its command starts.
+	if err := os.WriteFile(filepath.Join(workdir, "-in"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	prepare := support.AddedJobID(t, e.MustRotari("add", "-p", "every", "--job-name", "prepare", "--", "true"))
 	e.MustRotari("add", "-p", "every", "--job-name", "other", "--", "true")
 	revision := func() string {
@@ -165,7 +169,7 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 			"project": "every", "command": []string{"sh", "-c", "echo work"}, "env": []string{"A=-1", "B=2"},
 			"executor": "local", "job_name": "work", "tags": []string{"k=-v", "l=w"},
 			"require_written": []string{"out/-a.txt", "out/b.txt"}, "expect_written": []string{"out/-c.txt", "out/d.txt"},
-			"depends_on": []string{"prepare"}, "depends_on_finished": []string{"other"}, "stage": "fit",
+			"require_readable": []string{"-in", "."}, "depends_on": []string{"prepare"}, "depends_on_finished": []string{"other"}, "stage": "fit",
 			"working_directory": workdir, "timeout": "1m", "retry": 1, "array": "1-2", "max_lines": 5,
 		}, true},
 		{"add", map[string]any{

@@ -39,6 +39,8 @@ func cmdAdd(args []string) int {
 	var expectWritten, requireWritten stringSliceFlag
 	cliValue(fs, &expectWritten, "expect-written")
 	cliValue(fs, &requireWritten, "require-written")
+	var requireReadable stringSliceFlag
+	cliValue(fs, &requireReadable, "require-readable")
 	logMode := cliString(fs, "log-mode", model.LogModeMerge)
 	openMode := cliString(fs, "open-mode", model.OpenModeAppend)
 	var environment stringSliceFlag
@@ -157,6 +159,10 @@ func cmdAdd(args []string) int {
 		printErrorf("invalid output declaration: %v", err)
 		return usageCode(*jsonOutput)
 	}
+	if err := model.ValidateRequireReadable(requireReadable); err != nil {
+		printErrorf("invalid --require-readable: %v", err)
+		return usageCode(*jsonOutput)
+	}
 	tags, err := model.ParseTags(tagValues)
 	if err != nil {
 		printErrorf("invalid --tag: %v", err)
@@ -211,6 +217,7 @@ func cmdAdd(args []string) int {
 		commands[index].Artifacts = append([]string(nil), artifacts...)
 		commands[index].ExpectWritten = append([]string(nil), expectWritten...)
 		commands[index].RequireWritten = append([]string(nil), requireWritten...)
+		commands[index].RequireReadable = append([]string(nil), requireReadable...)
 		commands[index].Tags = model.CloneTags(tags)
 		commands[index].GPUs = model.CloneGPUs(jobGPUs)
 		commands[index].CPUs = model.CloneCPUs(jobCPUs)

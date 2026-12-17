@@ -1,7 +1,7 @@
 # Plan: Require Readable Paths Before a Job Starts
 
 Created: 2026-12-17
-Status: Design decided; implementation in progress.
+Status: Implemented (RUN-42, RUN-43, RES-40, WEB-87; SEL-11 adjusted); see [work-log.md](work-log.md).
 
 ## Purpose and scope
 

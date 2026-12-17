@@ -42,6 +42,9 @@ func TestDiagnoseDefaultNormalizesAndMatchesKnownErrors(t *testing.T) {
 		{name: "Slurm memory limit", job: Job{Log: "slurmstepd: error: Detected 1 oom-kill event(s) in StepId=1"}, want: "Slurm memory limit exceeded"},
 		{name: "rotari timeout log line", job: Job{Log: "step 3\nrotari: job timed out after 5s\nTerminated"}, want: "Job timeout reached"},
 		{name: "rotari timeout error", job: Job{Error: "timed out after 1h30m0s"}, want: "Job timeout reached"},
+		{name: "rotari unreadable path log line", job: Job{Log: "rotari: required path is not readable on node07: /shared/data"}, want: "Required path not readable on the node"},
+		{name: "rotari inaccessible workdir after the shell's message", job: Job{Log: "sh: 1: cd: can't cd to /shared/work\nrotari: working directory is not accessible on node07: /shared/work"}, want: "Required path not readable on the node"},
+		{name: "rotari inaccessible workdir error", job: Job{Error: "working directory not accessible on node07: /shared/work"}, want: "Required path not readable on the node"},
 		{name: "Slurm time limit", job: Job{Log: "slurmstepd: error: CANCELLED AT 2026-09-21 DUE TO TIME LIMIT"}, want: "Slurm time limit exceeded"},
 		{name: "PBS walltime", job: Job{Log: "PBS: job exceeded walltime limit"}, want: "PBS resource or walltime limit exceeded"},
 		{name: "LSF memory limit", job: Job{Log: "Exited with exit code 137. TERM_MEMLIMIT"}, want: "LSF memory limit exceeded"},
@@ -435,6 +438,15 @@ func TestResolveAndMatchRuleSelectors(t *testing.T) {
 	}
 	if !MatchesRuleSelectors([]string{strings.ToLower("memory exhausted")}, Job{ExitCode: &exitCode, Log: "CUDA out of memory"}) {
 		t.Fatal("diagnosis name substring did not match")
+	}
+}
+
+// rotari's own check names a path, whose words other rules may match on the
+// same line; the check's diagnosis still comes first, with its kind.
+func TestUnreadablePathDiagnosisRanksAboveWordsInThePath(t *testing.T) {
+	diagnoses := DiagnoseDefault(Job{Error: "required path not readable on node07: /data/CUDA out of memory/No such file or directory"})
+	if len(diagnoses) < 2 || diagnoses[0].Name != "Required path not readable on the node" || !slices.Equal(diagnoses[0].Kinds, []string{model.FailureKindUnreadablePath}) {
+		t.Fatalf("diagnoses = %+v, want the unreadable path first, of kind unreadable_path, above the rules the path's words match", diagnoses)
 	}
 }
 

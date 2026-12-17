@@ -2613,6 +2613,16 @@ job in the Web UI shows the warnings `/api/change` returns, such as RUN-41's res
 [conformance/02-lifecycle/resubmit_test.go](../conformance/02-lifecycle/resubmit_test.go) and the unit tests
 `TestRunResubmitDialogSendsTheSelectedJobs` and `TestWebQueueTable`.
 
+**WEB-87** `POST /api/change` takes `require_readable`, a list of paths that
+replaces the queued job's list as `change --require-readable` does, and
+`clear_require_readable`, which clears it as `change --clear-require-readable`
+does (RUN-42). A path that `add` would refuse (empty, or with a NUL or
+newline) and both fields together are refused with an error status, leaving
+the job unchanged. Implemented by the change handler in
+[internal/webui/webui.go](../internal/webui/webui.go) through `queueops`;
+tested by `TestWebChangeSetsAndClearsRequiredReadablePaths` in
+[conformance/05-web/require_readable_test.go](../conformance/05-web/require_readable_test.go).
+
 **WEB-36** `--allow-terminal`, `--allow-exec`, `--allowed-host`, and the `--terminal-*` options of `rotari web` have
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other
 options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`

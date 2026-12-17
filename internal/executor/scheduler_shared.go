@@ -503,7 +503,7 @@ func schedulerArrayWrapperScript(jobs []model.JobSpec, taskVariable string) stri
 		commandLine = wrapEnvironment(jobEnvironment(job), job.EnvMode, logForwardCommandLine("rotari", job.OpenMode, job.Output, job.Error, job.Command))
 	}
 	script := "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "case \"$" + taskVariable + "\" in\n" + strings.Join(caseLines, "\n") + "\n    *) exit 1 ;;\nesac\n" + redirect + "status_path=\"$job_dir/status.json\"\n" +
-		statusWrapperBody(commandLine, seconds, schedulerDetectionShell())
+		statusWrapperBody(commandLine, seconds, schedulerDetectionShell(), "job_prestart\n")
 	return script
 }
 
@@ -547,13 +547,12 @@ func schedulerArrayCaseLine(job model.JobSpec) (string, bool) {
 	if jobDir == "" {
 		jobDir = "$ROTARI_RUN_DIR/" + job.ID
 	}
-	changeDirectory := ""
-	if job.WorkingDirectory != "" {
-		changeDirectory = "        cd " + ShellQuote(job.WorkingDirectory) + " || exit 1\n"
-	}
-	changeDirectory += "        export PWD=\"$PWD\"\n" // NOSONAR: PWD is the effective job directory, not a credential.
+	// The shared body runs the task's prestart once its status records the
+	// host, so a task that cannot reach its working directory or a required
+	// path records that failure too.
+	prestart := "        job_prestart() {\n" + prestartShell(job.WorkingDirectory, job.RequireReadable) + "        }\n"
 	commandLine := ShellQuote(schedulerJobCommandLine(job))
-	return fmt.Sprintf("    %d)\n        %s\n        job_dir=%s\n        export %s=%s\n        mkdir -p \"$job_dir\" || exit 1\n%s        job_command_line=%s\n        ;;", *job.ArrayTaskID, strings.Join(exports, "\n        "), ShellQuote(jobDir), model.EnvJobDir, ShellQuote(jobDir), changeDirectory, commandLine), true
+	return fmt.Sprintf("    %d)\n        %s\n        job_dir=%s\n        export %s=%s\n        mkdir -p \"$job_dir\" || exit 1\n%s        job_command_line=%s\n        ;;", *job.ArrayTaskID, strings.Join(exports, "\n        "), ShellQuote(jobDir), model.EnvJobDir, ShellQuote(jobDir), prestart, commandLine), true
 }
 
 type schedulerPollingPolicy struct {

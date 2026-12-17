@@ -174,7 +174,7 @@ func submitPBSJobWithPolicies(store state.Store, logf func(string, ...any), runD
 		return pbsJobMetadata{}, err
 	}
 	wrapperPath := filepath.Join(jobDir, "pbs-wrapper.sh")
-	if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScriptWithDestinations(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.Timeout, job.EffectiveLogMode(), job.OpenMode, job.Output, job.Error, job.EnvMode)), store.ScriptMode); err != nil {
+	if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScriptWithDestinations(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.RequireReadable, job.Timeout, job.EffectiveLogMode(), job.OpenMode, job.Output, job.Error, job.EnvMode)), store.ScriptMode); err != nil {
 		return pbsJobMetadata{}, err
 	}
 	stdoutPath := filepath.Join(jobDir, state.StdoutFileName)

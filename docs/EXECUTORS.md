@@ -314,6 +314,14 @@ SSH does not record per-attempt written-file listings. Jobs with
 refused before a run starts; see
 [Declaring outputs on a job](RUNNING.md#declaring-outputs-on-a-job).
 
+The remote script checks the job's working directory and its
+`--require-readable` paths before the command starts, as other executors'
+wrappers do. Since SSH keeps no status file on the remote host, rotari takes
+the error from the attempt's stderr: when the remote exit status is 1 and the
+last stderr line is the check's, the attempt records it as
+`unreadable_path`, naming the SSH target as the host; see
+[Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
+
 ```sh
 rotari add -p sweep \
   -e ssh \

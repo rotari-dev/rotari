@@ -1210,6 +1210,21 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "replace the paths that must be readable on "
+                    "the node before the job's command starts; "
+                    "may be repeated",
+                    "name": "require-readable",
+                    "repeated": True,
+                    "value_name": "PATH",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "clear the paths that must be readable before "
+                    "the job's command starts",
+                    "name": "clear-require-readable",
+                },
+                {
+                    "command_line_only": True,
                     "description": "set or replace one KEY=VALUE tag (see add "
                     "--tag), keeping the job's other tags; may be "
                     "repeated",
@@ -2024,6 +2039,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "oom",
                         "signal",
                         "missing_written",
+                        "unreadable_path",
                         "error",
                     ],
                 },
@@ -2776,6 +2792,18 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "fail this job before its command starts when "
+                    "PATH is not readable on the node it runs on "
+                    "(a directory must also be searchable); PATH "
+                    "is literal, without ~ or variable expansion, "
+                    "and absolute or relative to the job's "
+                    "working directory; may be repeated",
+                    "name": "require-readable",
+                    "repeated": True,
+                    "value_name": "PATH",
+                },
+                {
+                    "command_line_only": True,
                     "description": "internal log mode",
                     "name": "log-mode",
                     "value_name": "MODE",
@@ -3141,6 +3169,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "oom",
                         "signal",
                         "missing_written",
+                        "unreadable_path",
                         "error",
                     ],
                 },
@@ -3722,6 +3751,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "oom",
                         "signal",
                         "missing_written",
+                        "unreadable_path",
                         "error",
                     ],
                 },
@@ -4320,6 +4350,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "oom",
                         "signal",
                         "missing_written",
+                        "unreadable_path",
                         "error",
                     ],
                 },

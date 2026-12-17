@@ -1,6 +1,8 @@
 package executor
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -297,21 +299,21 @@ func TimeoutMessage(seconds int) string {
 // status.json. A positive timeout (a model.ParseTimeout duration) stops the
 // command that long after it starts. It detects the job's GPU and CPU
 // counts from the scheduler allocation it runs in.
-func StatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory, timeout string, envMode ...string) string {
-	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, timeout, schedulerDetectionShell(), envMode...)
+func StatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout string, envMode ...string) string {
+	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, requireReadable, timeout, schedulerDetectionShell(), envMode...)
 }
 
 // LocalStatusWrapperScript is StatusWrapperScript for a job the local
 // executor runs: it does not read an enclosing scheduler allocation's
 // variables as the job's counts (localDetectionShell).
-func LocalStatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory, timeout string, envMode ...string) string {
-	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, timeout, localDetectionShell(environment), envMode...)
+func LocalStatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout string, envMode ...string) string {
+	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, requireReadable, timeout, localDetectionShell(environment), envMode...)
 }
 
 // LocalStatusWrapperScriptWithLogForwarder is
 // StatusWrapperScriptWithLogForwarder with the local executor's detection.
-func LocalStatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
-	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, timeout, localDetectionShell(environment), envMode...)
+func LocalStatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
+	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, requireReadable, timeout, localDetectionShell(environment), envMode...)
 }
 
 // schedulerDetectionShell detects an attempt's GPU and CPU counts from its
@@ -320,7 +322,7 @@ func schedulerDetectionShell() string {
 	return detectGPUsShell() + detectCPUsShell()
 }
 
-func statusWrapperScript(commandLine, jobDir string, environment []string, workingDirectory, timeout, detection string, envMode ...string) string {
+func statusWrapperScript(commandLine, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout, detection string, envMode ...string) string {
 	statusPath := filepath.Join(jobDir, "status.json")
 	exports := make([]string, 0, len(environment))
 	for _, entry := range environment {
@@ -329,11 +331,6 @@ func statusWrapperScript(commandLine, jobDir string, environment []string, worki
 			exports = append(exports, "export "+parts[0]+"="+ShellQuote(parts[1]))
 		}
 	}
-	changeDirectory := ""
-	if workingDirectory != "" {
-		changeDirectory = "cd " + ShellQuote(workingDirectory) + " || exit 1\n"
-	}
-	changeDirectory += "export PWD=\"$PWD\"\n" // NOSONAR: PWD is the effective job directory, not a credential.
 	seconds := model.TimeoutSeconds(timeout)
 	if len(envMode) > 0 && envMode[0] == model.EnvModeNone {
 		cleanEnvironment := []string{"PATH=/usr/local/bin:/usr/bin:/bin"}
@@ -350,16 +347,56 @@ func statusWrapperScript(commandLine, jobDir string, environment []string, worki
 		}
 		commandLine = "env -i " + strings.Join(assignments, " ") + " " + GPUsVariable + "=\"$gpus\" " + CPUsVariable + "=\"$cpus\" " + commandLine
 	}
-	return "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "status_path=" + ShellQuote(statusPath) + "\n" + strings.Join(exports, "\n") + "\n" + changeDirectory +
-		statusWrapperBody(commandLine, seconds, detection)
+	return "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "status_path=" + ShellQuote(statusPath) + "\n" + strings.Join(exports, "\n") + "\n" +
+		statusWrapperBody(commandLine, seconds, detection, prestartShell(workingDirectory, requireReadable))
 }
 
-func StatusWrapperScriptWithDestinations(command []string, jobDir string, environment []string, workingDirectory, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
-	return StatusWrapperScriptWithLogForwarder(command, jobDir, environment, workingDirectory, timeout, openMode, outputPaths, errorPaths, "rotari", envMode...)
+// prestartShell changes to a job's working directory and checks that each
+// of its required readable paths is readable, and a directory also
+// searchable, on the node, before the command starts. The paths are literal
+// and relative ones are under the working directory. A failed step calls
+// the wrapper's prestart_failed with the prefixes of the stderr line and of
+// the error (model.*LogPrefix and model.*ErrorPrefix), the path, and the
+// path as JSON string content for status.json.
+func prestartShell(workingDirectory string, requireReadable []string) string {
+	var script strings.Builder
+	failed := func(logPrefix, errorPrefix, path string) string {
+		return "prestart_failed " + ShellQuote(logPrefix) + " " + ShellQuote(errorPrefix) + " " + ShellQuote(path) + " " + ShellQuote(jsonStringContent(path)) + "\n"
+	}
+	if workingDirectory != "" {
+		script.WriteString("cd " + ShellQuote(workingDirectory) + " || " + failed(model.InaccessibleWorkdirLogPrefix, model.InaccessibleWorkdirErrorPrefix, workingDirectory))
+	}
+	script.WriteString("export PWD=\"$PWD\"\n") // NOSONAR: PWD is the effective job directory, not a credential.
+	for _, path := range requireReadable {
+		quoted := ShellQuote(path)
+		script.WriteString("[ -r " + quoted + " ] && { [ ! -d " + quoted + " ] || [ -x " + quoted + " ]; } || " + failed(model.UnreadablePathLogPrefix, model.UnreadablePathErrorPrefix, path))
+	}
+	return script.String()
 }
 
-func StatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
-	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, timeout, schedulerDetectionShell(), envMode...)
+// prestartFailureLog writes the stderr line of a failed prestartShell step
+// from prestart_failed's arguments and the shell expression host.
+func prestartFailureLog(host string) string {
+	return `printf '%s%s: %s\n' "$1" ` + host + ` "$3" >&2
+`
+}
+
+// jsonStringContent is value encoded as a JSON string, without the quotes.
+func jsonStringContent(value string) string {
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(value)
+	encoded := strings.TrimSuffix(buffer.String(), "\n")
+	return encoded[1 : len(encoded)-1]
+}
+
+func StatusWrapperScriptWithDestinations(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
+	return StatusWrapperScriptWithLogForwarder(command, jobDir, environment, workingDirectory, requireReadable, timeout, openMode, outputPaths, errorPaths, "rotari", envMode...)
+}
+
+func StatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
+	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, requireReadable, timeout, schedulerDetectionShell(), envMode...)
 }
 
 // forwardedCommandLine runs command, through helper's log forwarder when
@@ -426,8 +463,13 @@ func shellCommandLine(command []string) string {
 // statusWrapperBody records status around commandLine for the local and
 // scheduler wrappers, with the GPU and CPU counts detection finds; the
 // caller sets status_path. Signals mark the job cancelled unless the timeout
-// watchdog stopped it, which records a failure with TimeoutExitCode.
-func statusWrapperBody(commandLine string, timeoutSeconds int, detection string) string {
+// watchdog stopped it, which records a failure with TimeoutExitCode. Once
+// the running status, with the host and start time, is recorded and signals
+// and the timeout are handled, prestart (see prestartShell) changes to the
+// working directory and checks the required readable paths; a failed step
+// records a failure with exit code 1 and its error, and the command does not
+// start.
+func statusWrapperBody(commandLine string, timeoutSeconds int, detection, prestart string) string {
 	message := TimeoutMessage(timeoutSeconds)
 	watchdog := ""
 	if timeoutSeconds > 0 {
@@ -437,7 +479,8 @@ func statusWrapperBody(commandLine string, timeoutSeconds int, detection string)
 			": > \"$timed_out_marker\"\n    trap '' TERM\n    kill -TERM 0\n    trap '[ \"${!:-}\" = \"$timer_previous\" ] || kill \"$!\" 2>/dev/null; exit 0' TERM",
 			"if kill -0 $$ 2>/dev/null; then\n        record_written\n        write_status finished "+fmt.Sprint(TimeoutExitCode)+" \""+message+"\"\n        kill -KILL 0\n    fi") + "fi\n"
 	}
-	return `hostname=$(hostname 2>/dev/null || true)
+	return `case $status_path in /*) ;; *) status_path=$PWD/$status_path ;; esac
+hostname=$(hostname 2>/dev/null || true)
 finish_logs() { :; }
 write_status() {
     phase=$1
@@ -537,7 +580,13 @@ watchdog_pid=
 if [ -f "$cancelled_marker" ]; then
     on_signal 143
 fi
-if [ -n "${` + WatchedDirsVariable + `:-}$written_searches" ]; then
+prestart_failed() {
+    ` + prestartFailureLog(`"$hostname"`) + `    [ -z "$watchdog_pid" ] || kill "$watchdog_pid" 2>/dev/null
+    finish_logs || true
+    write_status finished 1 "$2$hostname: $4"
+    exit 1
+}
+` + prestart + `if [ -n "${` + WatchedDirsVariable + `:-}$written_searches" ]; then
     # A file stamped in the same clock tick as the marker is not newer than
     # it, so the command starts only once a file made now is strictly newer:
     # one tick of the filesystem's timestamps, or a second where they keep

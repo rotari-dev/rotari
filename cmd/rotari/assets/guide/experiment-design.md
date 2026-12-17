@@ -59,4 +59,7 @@ one's results. Run with `--watch-dir results` (or `watch-dir` in
 the files each job wrote and warns when a job overwrote another job's
 files. Declare each job's output with `--require-written`, for example
 `--require-written 'results/$EXP_ID/summary.json'`, so an empty successful
-run fails before dependent jobs consume its result.
+run fails before dependent jobs consume its result. Declare the inputs on a
+shared file system with `--require-readable PATH`, so a node that cannot
+see that file system fails the job before its command starts, naming the
+node.

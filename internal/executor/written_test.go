@@ -29,7 +29,7 @@ func runWatchedWrapper(t *testing.T, work string, command []string, timeout, wat
 		environment = append(environment, WatchedDirsVariable+"="+watched)
 	}
 	wrapperPath := filepath.Join(jobDir, "local-wrapper.sh")
-	if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScript(command, jobDir, environment, work, timeout)), 0o755); err != nil {
+	if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScript(command, jobDir, environment, work, nil, timeout)), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("/bin/sh", wrapperPath)
@@ -169,7 +169,7 @@ func TestWrapperSearchesFindWhatThePatternsMatch(t *testing.T) {
 	script := `for f in ` + strings.Join(files, " ") + `; do mkdir -p "$(dirname "$f")"; echo > "$f"; done; echo > "$` + model.EnvJobDir + `/made.txt"; touch results/old.json; echo "searches=${` + OutputSearchesVariable + `:-}"`
 	environment := []string{OutputSearchesVariable + "=" + searches, model.EnvJobDir + "=" + jobDir}
 	wrapperPath := filepath.Join(jobDir, "local-wrapper.sh")
-	if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScript([]string{"sh", "-c", script}, jobDir, environment, work, "")), 0o755); err != nil {
+	if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScript([]string{"sh", "-c", script}, jobDir, environment, work, nil, "")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	output, err := exec.Command("/bin/sh", wrapperPath).CombinedOutput()

@@ -386,6 +386,25 @@ def test_listing_checks_row_types_and_preserves_cli_errors():
     assert error.value.result.returncode == 1
 
 
+def test_require_readable_paths_are_passed_one_value_each():
+    client, job, _ = client_objects()
+    with patch(
+        "subprocess.run", return_value=response("added project=demo job_id=job-2\n")
+    ) as invoke:
+        client.add(["true"], require_readable=["/shared/data", "-in"])
+    assert invoke.call_args.args[0][-6:] == [
+        "--require-readable",
+        "/shared/data",
+        "--require-readable",
+        "-in",
+        "--",
+        "true",
+    ]
+    with patch("subprocess.run", return_value=response()):
+        cleared = client.change(job, clear_require_readable=True)
+    assert cleared.args[-3:] == ("--job-id", "job-1", "--clear-require-readable")
+
+
 def test_queue_edits_keep_job_arguments_separate_from_options():
     client, job, run = client_objects()
     command = ["echo", "--basedir", "elsewhere", "two words"]

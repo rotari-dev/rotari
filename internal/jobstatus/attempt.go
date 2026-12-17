@@ -113,7 +113,10 @@ func (attempt Attempt) Result(job model.JobSpec) (model.JobResult, bool) {
 	}
 	if attempt.HasWrapper {
 		result.Hosts = attempt.Wrapper.Hosts
-		if attempt.Source == SourceWrapper {
+		// A local attempt's exit-code file repeats the code its finished
+		// wrapper recorded, beside the error the wrapper gave, such as a
+		// required path that was not readable.
+		if attempt.Source == SourceWrapper || attempt.Source == SourceStatus && attempt.Wrapper.Phase == "finished" && attempt.Wrapper.ExitCode == attempt.ExitCode {
 			result.Error = attempt.Wrapper.Error
 		}
 	}

@@ -1,0 +1,69 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"slices"
+	"testing"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+// TestWebChangeSetsAndClearsRequiredReadablePaths: /api/change replaces a
+// queued job's require_readable paths and clears them as change
+// --require-readable and --clear-require-readable do, and refuses an
+// invalid path or both at once without changing the job.
+func TestWebChangeSetsAndClearsRequiredReadablePaths(t *testing.T) {
+	covers(t, "WEB-87")
+	e := support.NewEnv(t)
+	id := support.AddedJobID(t, e.MustRotari("add", "-p", "p1", "--require-readable", "/shared/old", "--", "true"))
+	base := e.StartWeb()
+	serverURL, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := map[string]string{"X-Rotari-Token": support.WebTokenFor(base), "Origin": "http://" + serverURL.Host}
+	change := func(fields string) support.HTTPResult {
+		t.Helper()
+		return e.HTTPDo(http.MethodPost, base+"/api/change", page, `{"project_name":"p1","job_id":"`+id+`","command":["true"]`+fields+`}`)
+	}
+	paths := func() []string {
+		t.Helper()
+		var shown struct {
+			Commands struct {
+				Commands []struct {
+					ID              string   `json:"id"`
+					RequireReadable []string `json:"require_readable"`
+				} `json:"commands"`
+			} `json:"commands"`
+		}
+		output := e.MustRotari("show", "-p", "p1", "--json").Stdout
+		if err := json.Unmarshal([]byte(output), &shown); err != nil || len(shown.Commands.Commands) != 1 || shown.Commands.Commands[0].ID != id {
+			t.Fatalf("show --json: %v\n%s", err, output)
+		}
+		return shown.Commands.Commands[0].RequireReadable
+	}
+
+	if got := change(`,"require_readable":["/shared/data","it's $HOME"]`); got.Status != http.StatusOK {
+		t.Fatalf("set require_readable = %d %s", got.Status, got.Body)
+	}
+	want := []string{"/shared/data", "it's $HOME"}
+	if got := paths(); !slices.Equal(got, want) {
+		t.Fatalf("paths after the change = %q, want %q", got, want)
+	}
+	for _, refused := range []string{`,"require_readable":[""]`, `,"require_readable":["a\nb"]`, `,"require_readable":["/x"],"clear_require_readable":true`} {
+		if got := change(refused); got.Status == http.StatusOK {
+			t.Errorf("change with %s = %d %s, want it refused", refused, got.Status, got.Body)
+		}
+	}
+	if got := paths(); !slices.Equal(got, want) {
+		t.Fatalf("refused changes left paths %q, want %q", got, want)
+	}
+	if got := change(`,"clear_require_readable":true`); got.Status != http.StatusOK {
+		t.Fatalf("clear require_readable = %d %s", got.Status, got.Body)
+	}
+	if got := paths(); len(got) != 0 {
+		t.Fatalf("paths after clearing = %q", got)
+	}
+}

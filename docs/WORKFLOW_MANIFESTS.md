@@ -145,6 +145,13 @@ need no `run --watch-dir`, also with no directory, as `summary.json`; SSH
 jobs cannot use declarations.
 See [Declaring outputs on a job](RUNNING.md#declaring-outputs-on-a-job).
 
+`require_readable` lists paths that must be readable on the node before the
+job's command starts, like `rotari add --require-readable`; for example,
+`require_readable: [/shared/data]`. Paths are literal, relative to the
+job's working directory unless absolute. Exports keep them, and they do not
+affect whether a job counts as changed. See
+[Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
+
 ## Tags
 
 `tags` maps keys to values, like `rotari add --tag`; for example,

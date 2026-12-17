@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -179,11 +180,55 @@ func (ssh SSH) Wait(runDir string, handle JobHandle) model.JobResult {
 	if err != nil {
 		status.Error = err.Error()
 	}
+	if prestartError := sshPrestartError(jobDir, handle.Job, exitCode); prestartError != "" {
+		status.Error = prestartError
+	}
 	if seconds := model.TimeoutSeconds(handle.Job.Timeout); seconds > 0 && exitCode == TimeoutExitCode {
 		status.Error = TimeoutMessage(seconds)
 	}
 	_ = state.WriteJSON(filepath.Join(jobDir, "status.json"), status)
 	return jobResultFromStatus(handle.Job.ID, handle.Job.Command, status)
+}
+
+// sshPrestartError returns the error of an SSH attempt whose remote script
+// failed a check before the command started, and "" for any other attempt.
+// The script then exits 1 and its line on stderr, which the command never
+// started to follow, is the last one of the attempt's stderr log.
+func sshPrestartError(jobDir string, job model.JobSpec, exitCode int) string {
+	if exitCode != 1 {
+		return ""
+	}
+	name := state.StderrFileName
+	if job.EffectiveLogMode() == model.LogModeMerge {
+		name = state.StdoutFileName
+	}
+	line, err := lastLogLine(filepath.Join(jobDir, name))
+	if err != nil {
+		return ""
+	}
+	text, _ := model.UnreadablePathErrorFromLog(line)
+	return text
+}
+
+// lastLogLine returns the last line of a log, read from its end.
+func lastLogLine(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", err
+	}
+	const tail = 64 << 10
+	offset := max(info.Size()-tail, 0)
+	data := make([]byte, info.Size()-offset)
+	if _, err := file.ReadAt(data, offset); err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	text := strings.TrimSuffix(string(data), "\n")
+	return text[strings.LastIndexByte(text, '\n')+1:], nil
 }
 
 func (ssh SSH) Cancel(jobDir string) error {
@@ -295,12 +340,19 @@ func sshWrapperScript(command []string, environment []string, workingDirectory, 
 	for _, arg := range remoteCommand {
 		quoted = append(quoted, ShellQuote(arg))
 	}
-	changeDirectory := ""
-	if workingDirectory != "" {
-		changeDirectory = "cd " + ShellQuote(workingDirectory) + " || exit 1\n"
+	var requireReadable []string
+	if len(settings) > 0 {
+		requireReadable = settings[0].RequireReadable
 	}
-	changeDirectory += "export PWD=\"$PWD\"\n" // NOSONAR: PWD is the effective job directory, not a credential.
-	remoteJobCommand := "setsid sh -c 'exec \"$@\"' sh " + strings.Join(quoted, " ")
+	// The checks before the command run in its process group, so a cancel or
+	// the timeout stops a check that hangs. The remote host's status is
+	// recorded locally, so a failed check only writes its line to stderr and
+	// exits 1; Wait reads the error from that line (sshPrestartError).
+	prestart := `prestart_failed() {
+	` + prestartFailureLog(`"$(hostname 2>/dev/null)"`) + `	exit 1
+}
+` + prestartShell(workingDirectory, requireReadable) + `exec "$@"`
+	remoteJobCommand := "setsid sh -c " + ShellQuote(prestart) + " sh " + strings.Join(quoted, " ")
 	cleanEnvironment := []string{"PATH=/usr/local/bin:/usr/bin:/bin"}
 	cleanEnvironment = MergeEnvironment(cleanEnvironment, environment)
 	quotedEnvironment := make([]string, 0, len(cleanEnvironment))
@@ -326,7 +378,7 @@ read_start_time() {
 	shift 19
 	printf '%s\n' "$1"
 }
-` + sshRemoteStateCleanupScript(sshRemoteStateRetention) + strings.Join(exports, "\n") + "\n" + changeDirectory + remoteJobCommand + ` &
+` + sshRemoteStateCleanupScript(sshRemoteStateRetention) + strings.Join(exports, "\n") + "\n" + remoteJobCommand + ` &
 remote_pid=$!
 if remote_start=$(read_start_time "$remote_pid"); then
 	printf '%s %s\n' "$remote_pid" "$remote_start" > "$state_dir/process.tmp" && mv "$state_dir/process.tmp" "$state_dir/process"

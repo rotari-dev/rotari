@@ -102,6 +102,11 @@ type QueuedCommand struct {
 	Name           string            `json:"name,omitempty"`
 	Stage          string            `json:"stage,omitempty"`
 	Tags           map[string]string `json:"tags,omitempty"`
+	// RequireReadable are the paths, from add --require-readable, that the
+	// job's wrapper checks are readable on the node before the command
+	// starts; see ValidateRequireReadable. They are not part of the job's
+	// fingerprint.
+	RequireReadable []string `json:"require_readable,omitempty"`
 	// GPUs is the fallback GPU count from add --assume-gpus, nil when not
 	// given. The wrapper uses it only when it cannot detect a count; it is
 	// not part of the job's fingerprint.
@@ -671,6 +676,7 @@ type JobSpec struct {
 	Artifacts            []string `json:"artifacts,omitempty"`
 	ExpectWritten        []string `json:"expect_written,omitempty"`
 	RequireWritten       []string `json:"require_written,omitempty"`
+	RequireReadable      []string `json:"require_readable,omitempty"`
 	// WatchedDirs are execution-only directories derived from this job's
 	// output declarations and merged with run-level watch directories.
 	WatchedDirs []string `json:"-"`
@@ -1041,7 +1047,7 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 		RetryDelay: queued.RetryDelay, RetryBackoff: queued.RetryBackoff, RetryMaxDelay: queued.RetryMaxDelay,
 		RetryOn: queued.RetryOn, NoRetryOn: queued.NoRetryOn,
 		Output: queued.Output, Error: queued.Error, Artifacts: queued.Artifacts,
-		ExpectWritten: queued.ExpectWritten, RequireWritten: queued.RequireWritten, LogMode: queued.LogMode,
+		ExpectWritten: queued.ExpectWritten, RequireWritten: queued.RequireWritten, RequireReadable: queued.RequireReadable, LogMode: queued.LogMode,
 		OpenMode: queued.OpenMode,
 	}
 	if taskID != nil {
@@ -1324,6 +1330,18 @@ func RunLabel(runID, runName string) string {
 		return runID
 	}
 	return fmt.Sprintf("%s (%s)", runName, runID)
+}
+
+// ValidateRequireReadable checks the paths of add --require-readable. The
+// wrapper tests each literally, without expanding ~ or variables, so each
+// must be non-empty and have no NUL byte or newline.
+func ValidateRequireReadable(paths []string) error {
+	for _, required := range paths {
+		if required == "" || strings.ContainsAny(required, "\x00\n") {
+			return fmt.Errorf("invalid required readable path %q: it must be non-empty and contain no NUL byte or newline", required)
+		}
+	}
+	return nil
 }
 
 // ValidateArtifacts checks declared artifact paths (add --artifact): each is

@@ -65,7 +65,7 @@ func TestMCPListenerCLIProfileSurvivesClientAndListenerExit(t *testing.T) {
 	if err := otherBridge.Wait(); err != nil {
 		t.Fatalf("concurrent MCP client bridge: %v; stderr=%q", err, listenerStderr.String())
 	}
-	for _, name := range []string{"cwd", "project", "command", "env", "executor_options", "job_name", "tags", "require_written", "expect_written", "depends_on", "stage"} {
+	for _, name := range []string{"cwd", "project", "command", "env", "executor_options", "job_name", "tags", "require_written", "expect_written", "require_readable", "depends_on", "stage"} {
 		if !properties[name] {
 			t.Errorf("add schema has no %q property", name)
 		}

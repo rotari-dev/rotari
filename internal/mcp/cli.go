@@ -61,6 +61,7 @@ type addToolInput struct {
 	Tags              []string `json:"tags,omitempty" jsonschema:"One job tag per array element, in KEY=VALUE form"`
 	RequireWritten    []string `json:"require_written,omitempty"`
 	ExpectWritten     []string `json:"expect_written,omitempty"`
+	RequireReadable   []string `json:"require_readable,omitempty" jsonschema:"paths, absolute or relative to the working directory and taken literally, that must be readable on the node before the command starts; each maps to one --require-readable"`
 	DependsOn         []string `json:"depends_on,omitempty" jsonschema:"prerequisites that must succeed first: job, stage, array, or matrix names, or job IDs such as those an earlier add returned"`
 	DependsOnFinished []string `json:"depends_on_finished,omitempty" jsonschema:"prerequisites, by name or job ID, that must finish first, whatever their result"`
 	Stage             string   `json:"stage,omitempty"`
@@ -222,6 +223,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Values("tag", input.Tags)
 		args.Values("require-written", input.RequireWritten)
 		args.Values("expect-written", input.ExpectWritten)
+		args.Values("require-readable", input.RequireReadable)
 		args.Values("depends-on", input.DependsOn)
 		args.Values("depends-on-finished", input.DependsOnFinished)
 		args.Value("stage", input.Stage)

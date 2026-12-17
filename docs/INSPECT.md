@@ -539,9 +539,17 @@ failure of each executed job in the view counts, not retries or results
 carried from another run. The hint does not change retry selection.
 
 Each job is classified on its own result: a block by a failed dependency, a
-cancellation, or a `--timeout` that rotari enforced comes first, then the job's
+cancellation, a node that could not read the job's working directory or a
+`--require-readable` path (`unreadable_path`), a missing required output, or
+a `--timeout` that rotari enforced comes first, then the job's
 latest saved rule diagnosis, and otherwise its failure kind (`oom`, `signal`, or
-`error`; see `--filter-failure-kind`). A scheduler's time limit or a job's own
+`error`; see `--filter-failure-kind`). The `unreadable_path` group lists its
+hosts and suggests avoiding them on Slurm with
+`--executor-option=--exclude=HOST` on retry, or with `--exclude=HOST` in the
+executor options of jobs that have their own, which a retry's
+`--executor-option` does not reach; see
+[Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
+A scheduler's time limit or a job's own
 exit 124, as from GNU `timeout`, is not rotari's timeout, so it appears under its
 diagnosis, such as `Slurm time limit exceeded`, or its other failure kinds, and
 `--filter-failure-kind timeout` selects them too. The most frequent cause is

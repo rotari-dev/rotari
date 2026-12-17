@@ -243,9 +243,9 @@ func startLocalJob(runDir string, job model.JobSpec, store state.Store, logf fun
 		if err != nil {
 			return failed(fmt.Errorf("locate rotari log helper: %w", err))
 		}
-		wrapper = LocalStatusWrapperScriptWithLogForwarder(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.Timeout, job.OpenMode, job.Output, job.Error, helper, job.EnvMode)
+		wrapper = LocalStatusWrapperScriptWithLogForwarder(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.RequireReadable, job.Timeout, job.OpenMode, job.Output, job.Error, helper, job.EnvMode)
 	} else {
-		wrapper = LocalStatusWrapperScript(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.Timeout, job.EnvMode)
+		wrapper = LocalStatusWrapperScript(job.Command, jobDir, jobEnvironment(job), job.WorkingDirectory, job.RequireReadable, job.Timeout, job.EnvMode)
 	}
 	wrapperPath := filepath.Join(jobDir, "local-wrapper.sh")
 	if err := os.WriteFile(wrapperPath, []byte(wrapper), store.ScriptMode); err != nil {
@@ -294,6 +294,10 @@ func (started *localJob) wait() model.JobResult {
 	if _, err := os.Stat(filepath.Join(jobDir, "status.json.timed_out")); err == nil {
 		exitCode = TimeoutExitCode
 		errorMessage = TimeoutMessage(model.TimeoutSeconds(job.Timeout))
+	} else if status, ok := LoadWrapperStatus(store, filepath.Join(jobDir, "status.json")); ok && status.Phase == "finished" && status.ExitCode == exitCode {
+		// The wrapper records why it ended the job itself, such as a
+		// required path that was not readable before the command started.
+		errorMessage = status.Error
 	}
 	_ = os.WriteFile(filepath.Join(jobDir, "status"), []byte(strconv.Itoa(exitCode)+"\n"), store.FileMode)
 	_ = os.WriteFile(filepath.Join(jobDir, "finished_at"), []byte(nowRFC3339()+"\n"), store.FileMode)

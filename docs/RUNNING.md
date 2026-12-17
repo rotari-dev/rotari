@@ -710,6 +710,65 @@ colliding.
 `rotari run --help` and `rotari retry --help` summarize these checks and point
 to `rotari config --notifications` for coordinator-side finish hooks.
 
+## Checking paths on the node before a job starts
+
+A node that cannot see a shared file system, such as a mount that is
+missing on one Slurm node, fails every job placed there, often in ways that
+take time to trace back to the node. `add --require-readable PATH` makes the
+job's wrapper check, on the node and before the command starts, that `PATH`
+can be read; a directory must also be searchable:
+
+```sh
+rotari add -e slurm --require-readable /shared/data \
+  --require-readable config/train.yaml -- python train.py
+```
+
+The option is repeatable. `PATH` is used as given: `~` and `$VAR` are not
+expanded, and a relative path is relative to the job's working directory.
+Empty paths and paths with a NUL or newline are refused. Before the paths,
+the wrapper also changes to the job's working directory, on every job,
+whether or not it has `--require-readable` paths.
+
+Both checks run after the attempt has recorded its host and start time, so a
+failed check is recorded like any other failure of that attempt instead of
+leaving it without a status. When a check fails, the command never runs, the
+attempt fails with exit code 1, the job's stderr log ends with
+`rotari: required path is not readable on HOST: PATH` (or
+`rotari: working directory is not accessible on HOST: DIR`), and the result's
+error is `required path not readable on HOST: PATH` (or
+`working directory not accessible on HOST: DIR`). `show JOB` lists the
+attempt as `failed (exit 1, unreadable_path)` with its host, and its
+diagnosis quotes the error; `show --json` gives the error as the attempt's
+`message`. The failure kind is `unreadable_path`, so
+`--filter-failure-kind unreadable_path`, `--no-retry-on kind:unreadable_path`,
+and the log diagnosis rule "Required path not readable on the node" select
+it. `rotari lineage RUN` groups these failures, lists the hosts they happened
+on, and suggests avoiding those nodes; on Slurm, retry with
+`--executor-option=--exclude=HOST`. Ordinary retries apply and may land on the
+same node again.
+
+`change --require-readable PATH` replaces a queued job's list and
+`change --clear-require-readable` clears it. The list is also available as
+`require_readable` in workflow manifests, Python `add()` and `change()`
+(`clear_require_readable=True`), MCP `add`, and the Web change API
+(`require_readable`, `clear_require_readable`). It is not part of the job's
+fingerprint, so changing it does not make the job count as changed. Every
+executor runs the check, array tasks included; for SSH jobs, rotari reads the
+error from the last line of the attempt's stderr, and the host is the SSH
+target.
+
+The check has limits:
+
+* The job's own directory under the basedir, where the wrapper records its
+  status, must be reachable from the node. If the basedir is itself on the
+  missing file system, the attempt cannot record anything there; see
+  [Recovering from failures](RECOVERING.md) for jobs that never report.
+* A mount that hangs, rather than failing, can block the check; the job's
+  timeout and cancellation still apply to the wrapper, but a process stuck in
+  the kernel may not end until the mount answers.
+* The check uses the permissions of the job's user. A job running as root
+  passes `test -r` for any existing path.
+
 ## Smoke runs
 
 A long run that fails after hours on a typo, a missing file, or a wrong

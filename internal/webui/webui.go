@@ -144,6 +144,10 @@ type webChangeRequest struct {
 	RequireWritten      []string `json:"require_written,omitempty"`
 	ClearExpectWritten  bool     `json:"clear_expect_written"`
 	ClearRequireWritten bool     `json:"clear_require_written"`
+	// RequireReadable and ClearRequireReadable mirror change
+	// --require-readable and --clear-require-readable.
+	RequireReadable      []string `json:"require_readable,omitempty"`
+	ClearRequireReadable bool     `json:"clear_require_readable"`
 }
 
 type webRemoveRequest struct {
@@ -1076,7 +1080,8 @@ func (s site) baseHandler() http.Handler {
 			DependsOnTaskFinished: change.DependsOnTaskFinished, ClearDependsOnTaskFinished: change.ClearDependsOnTaskFinished,
 			Artifacts: change.Artifacts, ClearArtifacts: change.ClearArtifacts,
 			ExpectWritten: change.ExpectWritten, ClearExpectWritten: change.ClearExpectWritten,
-			RequireWritten: change.RequireWritten, ClearRequireWritten: change.ClearRequireWritten, Command: change.Command,
+			RequireWritten: change.RequireWritten, ClearRequireWritten: change.ClearRequireWritten,
+			RequireReadable: change.RequireReadable, ClearRequireReadable: change.ClearRequireReadable, Command: change.Command,
 		})
 		if err != nil {
 			writeWebError(writer, err)

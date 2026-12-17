@@ -575,6 +575,55 @@
   `TestDeclaredOutputCollisionsWarnAtAddAndRunPreview` and
   `TestDeclaredOutputsInAWorkingDirectoryWithGlobCharacters` in
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
+- **RUN-42** A job may list paths, through repeatable `add --require-readable
+  PATH`, workflow manifests' `require_readable`, Python `add()`, MCP `add`,
+  and the Web change API (WEB-87), that must be readable on the node before
+  its command starts. Paths are literal: `~` and `$VAR` are not expanded, a
+  relative path is relative to the job's working directory, and an empty
+  path or one with a NUL or newline is refused before the queue changes
+  (`model.ValidateRequireReadable`). `change --require-readable` replaces the
+  list and `change --clear-require-readable` clears it; both together are
+  refused. Export and import keep the list, `show` (text and `--json`)
+  gives it, and it is not part of the fingerprint. Every executor's wrapper
+  (local, the schedulers' plain and array-task wrappers, and SSH's remote
+  script) checks each path on the node after the attempt has recorded its
+  host and start time, after its cancellation and timeout handling is set
+  up, and after changing to the working directory (RUN-43): a path passes
+  when `test -r` holds and, for a directory, `test -x` too. On the first
+  failure the command never runs; the attempt ends with exit code 1, its
+  stderr log ends with `rotari: required path is not readable on HOST:
+  PATH`, and its result's error is `required path not readable on HOST:
+  PATH`, from the wrapper's `status.json` for the local and scheduler
+  executors and, for SSH, from that last stderr line when the remote exit
+  status is 1. Paths are shell-quoted in the wrapper and JSON-escaped in the
+  recorded error. The prefixes are `model.UnreadablePathLogPrefix` and
+  `model.UnreadablePathErrorPrefix`, shared by the wrappers and the
+  classification (RES-40). Implemented by `prestartShell` in
+  [internal/executor/wrapper.go](../internal/executor/wrapper.go), the array
+  wrapper in
+  [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go),
+  `sshPrestartError` in [internal/executor/ssh.go](../internal/executor/ssh.go),
+  and [internal/executor/local.go](../internal/executor/local.go). Covered
+  by `TestRequiredReadablePathsAreCheckedOnTheNodeBeforeTheCommand`,
+  `TestRequiredReadablePathsAreEditedAndKept`, and
+  `TestRequiredReadablePathsAreCheckedOnSlurmNodes` in
+  [`conformance/02-lifecycle/require_readable_test.go`](../conformance/02-lifecycle/require_readable_test.go),
+  and by the unit tests in
+  [internal/executor/require_readable_test.go](../internal/executor/require_readable_test.go).
+- **RUN-43** Every job's wrapper changes to the job's working directory on
+  the node after the attempt has recorded its host and start time, not
+  before, so a directory the node cannot enter fails the attempt with its
+  host recorded instead of leaving it without a status: the command never
+  runs, the attempt ends with exit code 1, its stderr log ends with
+  `rotari: working directory is not accessible on HOST: DIR`, and its
+  result's error is `working directory not accessible on HOST: DIR`
+  (`model.InaccessibleWorkdirErrorPrefix`), classified as RES-40 says. This
+  holds for the local, scheduler (plain and array-task), and SSH executors
+  as RUN-42 describes. The job directory under the basedir, which holds the
+  status file, must still be reachable from the node. Covered by
+  `TestInaccessibleWorkingDirectoryIsRecordedWithItsHost` and
+  `TestRequiredReadablePathsAreCheckedOnSlurmNodes` in
+  [`conformance/02-lifecycle/require_readable_test.go`](../conformance/02-lifecycle/require_readable_test.go).
 - **RUN-35** A run that fails after the supervisor accepted it, before it
   could run its jobs or record their results, is finished, not left looking
   unfinished: `summary.json` records exit code 1, status `failed`, the

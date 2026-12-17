@@ -159,7 +159,7 @@ func submitLSFJobWithPolicies(store state.Store, logf func(string, ...any), runD
 		stdoutPath, stderrPath = filepath.Join(jobDir, "output"), filepath.Join(jobDir, "output")
 	}
 	wrapperPath := filepath.Join(jobDir, "lsf-wrapper.sh")
-	wrapper := lsfWrapperScript(job.Command, jobDir, stdoutPath, stderrPath, jobEnvironment(job), job.WorkingDirectory, job.Timeout, job.EffectiveLogMode(), job.OpenMode, job.Output, job.Error, job.EnvMode)
+	wrapper := lsfWrapperScript(job.Command, jobDir, stdoutPath, stderrPath, jobEnvironment(job), job.WorkingDirectory, job.RequireReadable, job.Timeout, job.EffectiveLogMode(), job.OpenMode, job.Output, job.Error, job.EnvMode)
 	if err := os.WriteFile(wrapperPath, []byte(wrapper), store.ScriptMode); err != nil {
 		return lsfJobMetadata{}, err
 	}
@@ -263,8 +263,8 @@ func submitLSFArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 	return handles, nil
 }
 
-func lsfWrapperScript(command []string, jobDir, stdoutPath, stderrPath string, environment []string, workingDirectory, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
-	return "#BSUB -o " + ShellQuote(stdoutPath) + "\n#BSUB -e " + ShellQuote(stderrPath) + "\n" + StatusWrapperScriptWithDestinations(command, jobDir, environment, workingDirectory, timeout, logMode, openMode, outputPaths, errorPaths, envMode...)
+func lsfWrapperScript(command []string, jobDir, stdoutPath, stderrPath string, environment []string, workingDirectory string, requireReadable []string, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
+	return "#BSUB -o " + ShellQuote(stdoutPath) + "\n#BSUB -e " + ShellQuote(stderrPath) + "\n" + StatusWrapperScriptWithDestinations(command, jobDir, environment, workingDirectory, requireReadable, timeout, logMode, openMode, outputPaths, errorPaths, envMode...)
 }
 
 var lsfJobIDPattern = regexp.MustCompile(`<([0-9]+)>`)

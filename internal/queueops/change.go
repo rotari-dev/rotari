@@ -46,6 +46,10 @@ type Mutation struct {
 	ClearExpectWritten  bool
 	RequireWritten      []string
 	ClearRequireWritten bool
+	// RequireReadable replaces the paths checked before the command starts
+	// when non-empty; ClearRequireReadable removes them.
+	RequireReadable      []string
+	ClearRequireReadable bool
 	// Tags sets or replaces each of its keys; ClearTags removes keys.
 	Tags      map[string]string
 	ClearTags []string
@@ -101,6 +105,12 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	}
 	if err := written.ValidateDeclaredPatterns(append(append([]string(nil), mutation.ExpectWritten...), mutation.RequireWritten...)); err != nil {
 		return "", err
+	}
+	if err := model.ValidateRequireReadable(mutation.RequireReadable); err != nil {
+		return "", err
+	}
+	if len(mutation.RequireReadable) > 0 && mutation.ClearRequireReadable {
+		return "", errors.New("a required readable path and clearing the required readable paths cannot be combined")
 	}
 	if mutation.Status != "" && !model.ValidMarkedStatus(mutation.Status) {
 		return "", fmt.Errorf("invalid status %q (choose success, failed, cancelled, or unfinished)", mutation.Status)
@@ -343,6 +353,9 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	}
 	if len(mutation.RequireWritten) > 0 || mutation.ClearRequireWritten {
 		changed.RequireWritten = append([]string(nil), mutation.RequireWritten...)
+	}
+	if len(mutation.RequireReadable) > 0 || mutation.ClearRequireReadable {
+		changed.RequireReadable = append([]string(nil), mutation.RequireReadable...)
 	}
 	if len(mutation.Tags) > 0 || len(mutation.ClearTags) > 0 {
 		tags := model.CloneTags(changed.Tags)

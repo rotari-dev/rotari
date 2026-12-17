@@ -54,6 +54,13 @@ an attempt ID from `failures[].example.attempt_id` in
 - Read logs through `show` with `--no-pager`, such as
   `rotari show -j ATTEMPT_ID --logs --no-pager`, not the state directory.
 
+Failures of kind `unreadable_path` come from a node that could not read the
+job's working directory or a `--require-readable` path; the command never
+ran. Their group lists the hosts; rerun with the scheduler told to avoid
+them, such as Slurm's `--executor-option=--exclude=HOST`, or `--exclude=HOST`
+in the executor options of jobs that have their own, which a retry's
+`--executor-option` does not reach.
+
 ## Rerunning
 
 Fix the cause, then preview the rerun of failed and unfinished jobs and

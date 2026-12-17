@@ -100,6 +100,14 @@ func TestAttemptResultCarriesWrapperDetails(t *testing.T) {
 	if !ok || result.ExitCode != 0 || result.Error != "" || !reflect.DeepEqual(result.Hosts, []string{"node1"}) {
 		t.Fatalf("Result() from status file = %#v, %v, want exit 0 with wrapper hosts and no wrapper error", result, ok)
 	}
+
+	// A local attempt's status file repeats its finished wrapper's code, so
+	// the wrapper's error, such as a failed check before the command, holds.
+	writeFile(t, filepath.Join(jobDir, "status"), "2\n")
+	result, ok = ReadAttempt(testStore(), jobDir).Result(job)
+	if !ok || !reflect.DeepEqual(result, want) {
+		t.Fatalf("Result() from a status file agreeing with the wrapper = %#v, %v, want %#v", result, ok, want)
+	}
 }
 
 func TestReadAttemptAppliesRequiredOutputCheck(t *testing.T) {
