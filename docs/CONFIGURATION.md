@@ -367,7 +367,7 @@ Among those files, the nearest wins key by key. The levels above `run` are
 read from their files directly, so `--config`, which replaces the other
 config files, does not bypass them. A level in another file is an error for
 `run`, `run --dry-run`, and `retry` that names the file and where the level
-belongs:
+belongs, and the Web UI refuses to save such a file with the same error:
 
 ```text
 project config /shared/data/state/projects/sweep/config.toml: [concurrency.basedir] belongs in the global or basedir config, which every run it counts reads; move it there

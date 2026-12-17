@@ -21,6 +21,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/joblist"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
+	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/notification"
 	projectinternal "github.com/rotari-dev/rotari/internal/project"
@@ -1400,6 +1401,9 @@ func (s site) saveSelectedConfig(baseDir string, request webSaveConfigRequest) (
 		return "", fmt.Errorf("invalid %s config: %w", strings.TrimPrefix(filepath.Ext(selected.Path), "."), err)
 	}
 	if err := config.Validate(selected.Scope, selected.Path, values); err != nil {
+		return "", err
+	}
+	if _, err := limits.CheckFile(selected.Scope, selected.Path, values); err != nil {
 		return "", err
 	}
 	if err := keepsWebAuthToken(*selected, values); err != nil {

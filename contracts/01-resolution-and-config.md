@@ -320,12 +320,16 @@ or top-level) `*-concurrency` options are two forms of one setting. A
 level in a file it may not be set in, one file that sets a run limit in
 both forms, an unknown key, and a value that is not a positive integer make
 `run`, `run --dry-run`, and `retry` fail with an error naming the file, and
-for a misplaced level where it belongs, before any run starts.
+for a misplaced level where it belongs, before any run starts. A Web UI
+config save that would make such an error is refused with it, leaving the
+file unchanged.
 Implementation: `CheckFile` and `Load` in
-[internal/limits/config.go](../internal/limits/config.go) and
-[cmd/rotari/run_limits.go](../cmd/rotari/run_limits.go); tests:
-[unit](../internal/limits/limits_test.go) and
-[built-binary conformance](../conformance/01-resolution/concurrency_levels_test.go).
+[internal/limits/config.go](../internal/limits/config.go),
+[cmd/rotari/run_limits.go](../cmd/rotari/run_limits.go), and
+`saveSelectedConfig` in [internal/webui/webui.go](../internal/webui/webui.go);
+tests: [unit](../internal/limits/limits_test.go) and built-binary
+conformance ([run](../conformance/01-resolution/concurrency_levels_test.go),
+[Web save](../conformance/05-web/config_save_limits_test.go)).
 
 **RES-40** A result whose error starts with
 `model.UnreadablePathErrorPrefix` or `model.InaccessibleWorkdirErrorPrefix`
