@@ -52,3 +52,23 @@ passed.
 **Remaining:** In [ISSUES.md](../ISSUES.md), the older logless startup node
 hint still always suggests the retry option, even for jobs that have their
 own executor options.
+
+## Step 3: a flaky conformance test
+
+**Commits:** 2026-12-17 13:41:53 `78cf5c79`.
+
+**Change:** `TestFailuresByNodeSuggestExcludingANodeWhereJobsFailedQuickly`
+now polls for the fake `sbatch`'s second submission instead of reading it
+once.
+
+**Reason:** The test failed in 1 of 8 runs under load. The run answers a
+resubmit before it submits the jobs again ([internal/run/engine.go](../../internal/run/engine.go)
+replies before `schedule()`), so the file could still be missing.
+
+**Plan impact:** None.
+
+**Validation:** With the fake `sbatch` delaying its second submission by
+1 s, the old check failed with `no such file or directory` and the new one
+passed. Without the delay, 12 runs before the change and 4 after it passed.
+
+**Remaining:** None.

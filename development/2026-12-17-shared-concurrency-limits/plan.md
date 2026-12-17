@@ -1,7 +1,8 @@
 # Plan: Concurrency Limits Shared Across Runs
 
 Created: 2026-12-17
-Status: Design decided on 2026-12-17; implementation in progress.
+Status: Implemented (RUN-38, RUN-39, RUN-45, RES-39); see
+[work-log.md](work-log.md).
 
 ## Purpose and scope
 
@@ -165,8 +166,11 @@ aliases) follow that request and are recorded so they can be revisited.
    when the attempt's result is recorded, on every exit path. A crashed
    coordinator's entries stay counted, because its Slurm jobs keep running.
    When a limit is full, the lock holder first prunes entries whose attempt
-   wrote a terminal status, whose run has a summary, or whose run directory
-   is gone; `rotari unlock` of a run removes its entries at every level.
+   wrote a terminal status and, for entries its own host registered, whose
+   run has a summary or whose run directory is gone. An entry from another
+   host is not pruned on those two signs, since a basedir may be visible
+   only on that host or at another path there (found in review on
+   2026-12-17). `rotari unlock` of a run removes its entries at every level.
 7. **Holding.** The run level's executor-kind limits stay the dispatcher's
    lanes, unchanged. A job held by any other limit (a run-level `total` or
    `tag.KEY`, or any limit of the global, basedir, or project level) is

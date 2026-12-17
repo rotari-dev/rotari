@@ -1,10 +1,10 @@
 # Plan: Cross-Basedir Concurrency Pools
 
 Created: 2026-11-19
-Status: Superseded, not implemented. On 2026-12-18 the requester chose
+Status: Superseded, not implemented. On 2026-12-17 the requester chose
 [shared concurrency limits](../2026-12-17-shared-concurrency-limits/plan.md)
-instead: limits per tag value and in all, defined in the global config for
-every basedir of the masterdir and in a basedir's config for that basedir.
+instead: the same limit keys (in all, per executor kind, and per tag value)
+at the global, basedir, project, and run levels.
 
 ## Purpose and scope
 
