@@ -118,8 +118,33 @@ is superseded.
 - **After the fix:** `go vet ./...`, gofmt, pre-commit, and
   `scripts/release_notes.py check` (7 fragments) passed, and the diff has
   no environment-specific names. With the default TMPDIR and `NODE_PATH`,
-  `go test ./cmd/... ./internal/...` and `go test -race` on limits, run,
-  runview, project, supervisor, and projectrun passed.
+  `go test ./cmd/... ./internal/...`, `go test -race` on limits, run,
+  runview, project, supervisor, and projectrun, and
+  `go test ./conformance/...` passed.
 
 **Remaining:** Entries in [ISSUES.md](../ISSUES.md) recorded on
-2026-12-17.
+2026-12-17. The Web config editor's gap is step 3.
+
+## Step 3: the Web config editor checks the levels
+
+**Commits:** 2026-12-17 15:08:13 `bc621ef1`.
+
+**Change:** `saveSelectedConfig` runs `limits.CheckFile` after
+`config.Validate`. A save that puts a level in a file it may not be set in,
+sets a non-positive value, or sets a run limit in both forms answers 400
+with the error `run` would give, and leaves the file unchanged
+(`TestWebConfigSaveChecksConcurrencyLevels`, RES-39).
+
+**Reason:** `config.Validate` skips the `[concurrency]` table, so the
+editor saved `[concurrency.global]` into a project config and reported
+success, and every later run of the project failed. Step 2's note that the
+Web UI needs no contract of its own missed the editor.
+
+**Plan impact:** None.
+
+**Validation:** The new test failed without the fix (status 200, file
+overwritten) and passes with it. `go test` of webui, archtest, limits,
+`./conformance`, `conformance/01-resolution`, and `conformance/05-web`;
+`go vet`; gofmt; pre-commit; and `scripts/release_notes.py check` passed.
+
+**Remaining:** None.
