@@ -871,6 +871,52 @@ type RunConcurrency struct {
 	DefaultExecutor string                      `json:"default_executor"`
 	Executors       map[string]ConcurrencyLimit `json:"executors"`
 	Arrays          map[string]int              `json:"arrays,omitempty"`
+	// Total bounds all the run's running jobs; nil when the run has no
+	// such limit.
+	Total *ConcurrencyLimit `json:"total,omitempty"`
+	// Tags bounds, for each tag key, the run's running jobs of each value
+	// of that tag. Jobs without the tag are not bound by it.
+	Tags map[string]ConcurrencyLimit `json:"tags,omitempty"`
+	// Shared are the limits of the levels above the run, which it shares
+	// with other runs, as they were when it started, from the widest level
+	// to the narrowest.
+	Shared []SharedLimits `json:"shared,omitempty"`
+}
+
+// Levels of concurrency limits (internal/limits), from the widest.
+const (
+	// LimitLevelGlobal counts every basedir that uses one masterdir.
+	LimitLevelGlobal = "global"
+	// LimitLevelBaseDir counts the runs of one basedir.
+	LimitLevelBaseDir = "basedir"
+	// LimitLevelProject counts the runs of one project.
+	LimitLevelProject = "project"
+	// LimitLevelRun counts the jobs of one run.
+	LimitLevelRun = "run"
+)
+
+// SharedLimits are the concurrency limits one level above the run sets for
+// every run that counts at it, as they were when a run started. Each such
+// run counts its unended attempts in the level's record, so each sees the
+// others' jobs.
+type SharedLimits struct {
+	Level string `json:"level"`
+	// ScopeDir is the state directory the level belongs to: the masterdir
+	// of the global level, the basedir of the basedir level, or the
+	// project's directory of the project level. The level's record is kept
+	// in it.
+	ScopeDir string `json:"scope_dir"`
+	// Sources are the config files that set the limits.
+	Sources []string `json:"sources,omitempty"`
+	// Total bounds all counted attempts; 0 sets no bound.
+	Total int `json:"total,omitempty"`
+	// Executors bounds the counted attempts of each executor kind, by its
+	// key: an executor name, or batch for each non-local executor without
+	// a key of its own.
+	Executors map[string]int `json:"executors,omitempty"`
+	// Tags bounds, for each tag key, the counted attempts of each value of
+	// that tag. Jobs without the tag are not bound by it.
+	Tags map[string]int `json:"tags,omitempty"`
 }
 
 type RunContext struct {

@@ -193,7 +193,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		start.Snapshot = &prepared.queue
 	}
 	// Execute runs what was planned here, under this lock.
-	start.Plan = &projectrun.PlannedRun{Queue: prepared.queue, Plan: prepared.plan}
+	start.Plan = &projectrun.PlannedRun{Queue: prepared.queue, Plan: prepared.plan, SharedLimits: prepared.sharedLimits}
 	if err := ops.Runner.Begin(prepared.paths, start); err != nil {
 		return startedRun{}, err
 	}
@@ -247,6 +247,9 @@ type preparedRun struct {
 	sourceRunID string
 	// planned is the request as planned; see projectrun.PlannedRun.Request.
 	planned projectrun.PlanRequest
+	// sharedLimits are the limits the run shares with other runs; see
+	// projectrun.PlannedRun.SharedLimits.
+	sharedLimits []model.SharedLimits
 	// smoke is the trial a smoke run tries, nil for any other run.
 	smoke   *smokeTrial
 	release func()
@@ -257,6 +260,7 @@ func (prepared preparedRun) concurrency(request server.Request) *model.RunConcur
 		DefaultExecutor: prepared.executor,
 		Executors:       make(map[string]model.ConcurrencyLimit),
 		Arrays:          make(map[string]int),
+		Shared:          prepared.sharedLimits,
 	}
 	for _, command := range prepared.queue.Commands {
 		name := command.Executor
@@ -276,7 +280,22 @@ func (prepared preparedRun) concurrency(request server.Request) *model.RunConcur
 		}
 		limits.Executors[name] = model.ConcurrencyLimit{Limit: limit, Option: option, Source: source}
 	}
+	if request.TotalConcurrency > 0 {
+		limits.Total = &model.ConcurrencyLimit{Limit: request.TotalConcurrency, Option: "total-concurrency", Source: request.ConcurrencySources["total-concurrency"]}
+	}
+	for key, limit := range request.TagConcurrency {
+		if limits.Tags == nil {
+			limits.Tags = make(map[string]model.ConcurrencyLimit, len(request.TagConcurrency))
+		}
+		limits.Tags[key] = model.ConcurrencyLimit{Limit: limit, Option: "tag-concurrency", Source: request.ConcurrencySources[TagConcurrencySource(key)]}
+	}
 	return limits
+}
+
+// TagConcurrencySource is the key of Request.ConcurrencySources that says
+// where the run's limit of tag key came from.
+func TagConcurrencySource(key string) string {
+	return "tag-concurrency:" + key
 }
 
 // prepareRun validates a run request and takes the project's state lock. On
@@ -293,6 +312,14 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	}
 	if err := request.ExecutorSettings.Validate(); err != nil {
 		return preparedRun{}, err
+	}
+	if request.TotalConcurrency < 0 {
+		return preparedRun{}, errors.New("total concurrency must not be negative (0 means no limit)")
+	}
+	for key, limit := range request.TagConcurrency {
+		if !model.ValidTagKey(key) || limit < 1 {
+			return preparedRun{}, fmt.Errorf("invalid tag concurrency %s=%d: want a tag key and a positive integer", key, limit)
+		}
 	}
 	if err := jobfilter.ValidateRetryConditions(request.RetryOn, request.NoRetryOn); err != nil {
 		return preparedRun{}, err
@@ -350,7 +377,7 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	return preparedRun{
 		paths: paths, queue: queue, plan: plan, executor: resolvedExecutor,
 		snapshotFromSource: planned.SnapshotFromSource, usedQueueWithSource: planned.UsedQueueWithSource,
-		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, release: release,
+		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, sharedLimits: planned.SharedLimits, release: release,
 		interruptedRunIDs: interrupted, warnings: planned.Warnings, smoke: trial,
 	}, nil
 }
@@ -365,6 +392,7 @@ func (ops Operations) planProjectRun(paths state.ProjectPaths, request server.Re
 			CWD:      request.CWD,
 			Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
 			WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
+			FileConfig: request.FileConfig,
 		})
 		// The trial queue is the run's snapshot; the smoke project's own
 		// queue is left alone.
@@ -438,6 +466,7 @@ func planRequest(request server.Request) projectrun.PlanRequest {
 		SourceRunID: request.SourceRunID, SourcePolicy: projectrun.SourcePolicy(request.SourcePolicy), SourceProject: request.SourceProject,
 		CopyAttempts: request.CopyAttempts, CopyJobIDs: request.CopyJobIDs,
 		PartialArray: request.PartialArray, MatchBy: request.MatchBy,
+		FileConfig: request.FileConfig,
 	}
 }
 
@@ -455,7 +484,8 @@ func runRequestOptions(request server.Request, runID string) projectrun.Options 
 	}
 	return projectrun.Options{
 		RunID: runID, RunName: request.RunName,
-		LocalConcurrency: request.LocalConcurrency, BatchMaxActive: request.BatchMaxActive, Retry: request.Retry, RetryOn: request.RetryOn, NoRetryOn: request.NoRetryOn,
+		LocalConcurrency: request.LocalConcurrency, BatchMaxActive: request.BatchMaxActive,
+		TotalLimit: request.TotalConcurrency, TagLimits: request.TagConcurrency, Retry: request.Retry, RetryOn: request.RetryOn, NoRetryOn: request.NoRetryOn,
 		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
 		EnvMode: envMode, WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,

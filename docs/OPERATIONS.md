@@ -132,6 +132,13 @@ the filesystem providing consistent exclusive file creation, atomic rename, and
 advisory `flock` behavior; do not use the same project through mounts that can
 disagree about the state files.
 
+The records of [shared concurrency limits](CONFIGURATION.md#shared-concurrency-limits),
+`limits/` in the masterdir, the basedir, and each project, rely on the same
+`flock`; a run with such limits first checks that the lock excludes a second
+holder and fails if it does not. The global level counts only the runs that
+share its masterdir, so runs on several hosts share it only when the
+masterdir is on a shared file system too.
+
 Each active run is recorded in `run-locks/<run-id>` with its run ID, PID, host, and PID
 namespace. On the host that started the run, rotari detects when that PID is
 gone, removes the lock, and keeps the run as interrupted until you recover it

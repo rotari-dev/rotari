@@ -70,6 +70,8 @@ func runJobs(args []string, defaultSelection string) int {
 	actorOption := cliString(fs, "actor", "")
 	localConcurrency := cliInt(fs, "local-concurrency", 0)
 	batchConcurrency := cliInt(fs, "batch-concurrency", 0)
+	totalConcurrency := cliInt(fs, "total-concurrency", 0)
+	tagConcurrency := cliTagLimits(fs)
 	executorSettings := cliExecutorRunSettings(fs)
 	retry := cliInt(fs, "retry", 0)
 	var retryOn, noRetryOn retryConditionFlag
@@ -136,6 +138,10 @@ func runJobs(args []string, defaultSelection string) int {
 	}
 	if *matchBy != model.MatchByJobID && *matchBy != model.MatchByFingerprint && *matchBy != model.MatchByIDAndFingerprint {
 		printErrorf("invalid match mode %q (choose %s, %s, or %s)", *matchBy, model.MatchByJobID, model.MatchByFingerprint, model.MatchByIDAndFingerprint)
+		return usageCode(*jsonOutput)
+	}
+	if err := validateTotalConcurrency(fs, *totalConcurrency); err != nil {
+		printError(err)
 		return usageCode(*jsonOutput)
 	}
 	left := fs.Args()
@@ -353,6 +359,11 @@ func runJobs(args []string, defaultSelection string) int {
 		printErrorf("failed to determine working directory: %v", err)
 		return 1
 	}
+	fileConfig, err := cliFileConfig.Snapshot()
+	if err != nil {
+		printErrorf("failed to serialize file configuration: %v", err)
+		return 1
+	}
 	planRequest := projectrun.PlanRequest{
 		CWD:      cwd,
 		Executor: *executor, ExecutorOptions: executorOptions, Settings: executorSettings(),
@@ -360,6 +371,7 @@ func runJobs(args []string, defaultSelection string) int {
 		Selection: selection, JobIDs: jobIDs, Scope: scope, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: sourcePolicy, SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,
 		PartialArray: *partialArray, MatchBy: *matchBy, LocalConcurrency: *localConcurrency,
+		FileConfig: fileConfig,
 	}
 	if *guard.dryRun {
 		if trial != nil {
@@ -387,11 +399,6 @@ func runJobs(args []string, defaultSelection string) int {
 			return 1
 		}
 	}
-	fileConfig, err := cliFileConfig.Snapshot()
-	if err != nil {
-		printErrorf("failed to serialize file configuration: %v", err)
-		return 1
-	}
 	var runSession *attachment.Session
 	if !*async {
 		sessionID, idErr := attachment.NewID()
@@ -416,9 +423,11 @@ func runJobs(args []string, defaultSelection string) int {
 		return 1
 	}
 	defer client.Close()
+	sources := concurrencySources(fs)
+	addTagLimitSources(sources, tagConcurrency)
 	request := serverinternal.Request{
-		ConcurrencySources: concurrencySources(fs),
-		Op:                 serverinternal.OpRun, QueueName: destination, LocalConcurrency: *localConcurrency, BatchMaxActive: *batchConcurrency, ExecutorSettings: executorSettings(), Retry: *retry, RetryOn: retryOn, NoRetryOn: noRetryOn, Async: *async, DisconnectAction: *disconnectAction, Quiet: *quiet,
+		ConcurrencySources: sources, TotalConcurrency: *totalConcurrency, TagConcurrency: tagConcurrency.limits,
+		Op: serverinternal.OpRun, QueueName: destination, LocalConcurrency: *localConcurrency, BatchMaxActive: *batchConcurrency, ExecutorSettings: executorSettings(), Retry: *retry, RetryOn: retryOn, NoRetryOn: noRetryOn, Async: *async, DisconnectAction: *disconnectAction, Quiet: *quiet,
 		RunName: *runName, Note: note, Executor: *executor, ExecutorOptions: executorOptions, EnvMode: *envMode, WatchDirs: watchDirs, ExpectWritten: expectWritten, CWD: cwd, ConfigPath: cliConfigPath, FileConfig: fileConfig,
 		Selection: selection, JobIDs: jobIDs, ScopeStage: scope.Stage, ScopeMatrix: scope.Matrix, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: string(sourcePolicy), SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,

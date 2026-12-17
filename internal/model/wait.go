@@ -7,8 +7,9 @@ type WaitKind string
 const (
 	// WaitDependency: a prerequisite has not reached its final result.
 	WaitDependency WaitKind = "dependency"
-	// WaitRotariLimit: the run's executor or array concurrency limit is
-	// full. A native scheduler array's own task throttle counts too.
+	// WaitRotariLimit: the run's executor or array concurrency limit, or a
+	// concurrency limit it shares with other runs, is full. A native
+	// scheduler array's own task throttle counts too.
 	WaitRotariLimit WaitKind = "rotari_limit"
 	// WaitAwaitingDispatch: rotari has not dispatched the job and no limit
 	// or dependency explains it, such as between dispatcher passes.

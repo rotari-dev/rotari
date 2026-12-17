@@ -123,7 +123,7 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 		Name: "run",
 		Arguments: map[string]any{
 			"cwd": cwd, "project": "demo", "run_name": "nightly", "note": "from MCP",
-			"slurm_concurrency": float64(3),
+			"slurm_concurrency": float64(3), "total_concurrency": float64(5), "tag_concurrency": []any{"idea=2", "stage=1"},
 		},
 	})
 	if err != nil {
@@ -138,7 +138,7 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 	if len(invocations) != 2 || invocations[1].Args[0] != "run" || !invocations[1].Mutating {
 		t.Fatalf("run invocation = %+v", invocations)
 	}
-	for _, want := range []string{"--async", "--json", "--run-name=nightly", "--note=from MCP", "--slurm-concurrency=3"} {
+	for _, want := range []string{"--async", "--json", "--run-name=nightly", "--note=from MCP", "--slurm-concurrency=3", "--total-concurrency=5", "--tag-concurrency=idea=2", "--tag-concurrency=stage=1"} {
 		if !containsSequence(invocations[1].Args, want) {
 			t.Errorf("run args %q do not contain %q", invocations[1].Args, want)
 		}
@@ -471,7 +471,7 @@ func testCLICommand(name string) (CLICommand, bool) {
 	common := map[string]CLIOption{"basedir": value, "project-name": value, "json": flag}
 	run := map[string]CLIOption{
 		"run-name": value, "note": value, "actor": value, "slurm-concurrency": value, "batch-concurrency": value,
-		"local-concurrency": value, "executor": value, "executor-option": repeated, "slurm-options": repeated,
+		"local-concurrency": value, "total-concurrency": value, "tag-concurrency": repeated, "executor": value, "executor-option": repeated, "slurm-options": repeated,
 		"watch-dir": repeated, "stage": value, "job-id": repeated, "job-name": value, "dry-run": flag, "async": flag,
 		"if-revision": value, "run-id": value, "failed": flag, "unfinished": flag,
 	}

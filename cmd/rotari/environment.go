@@ -40,6 +40,8 @@ const (
 	envRunLSFSubmitInterval     = "ROTARI_RUN_LSF_SUBMIT_INTERVAL"
 	envRunLSFSubmitRetryLimit   = "ROTARI_RUN_LSF_SUBMIT_RETRY_LIMIT"
 	envRunSGEConc               = "ROTARI_RUN_SGE_CONCURRENCY"
+	envRunTotalConc             = "ROTARI_RUN_TOTAL_CONCURRENCY"
+	envRunTagConc               = "ROTARI_RUN_TAG_CONCURRENCY"
 	envRunSGEOptions            = "ROTARI_RUN_SGE_OPTIONS"
 	envRunSGESubmitInterval     = "ROTARI_RUN_SGE_SUBMIT_INTERVAL"
 	envRunSGESubmitRetryLimit   = "ROTARI_RUN_SGE_SUBMIT_RETRY_LIMIT"
@@ -88,7 +90,7 @@ var propagatedEnvironmentVariables = []string{
 	envRunPBSConc, envRunPBSOptions, envRunPBSSubmitInterval, envRunPBSSubmitRetryLimit,
 	envRunLSFConc, envRunLSFOptions, envRunLSFSubmitInterval, envRunLSFSubmitRetryLimit,
 	envRunSGEConc, envRunSGEOptions, envRunSGESubmitInterval, envRunSGESubmitRetryLimit,
-	envRunRetry, envRunAsync, envDisconnectAction, envQuiet, envRunQuiet, envArrayRange,
+	envRunTotalConc, envRunTagConc, envRunRetry, envRunAsync, envDisconnectAction, envQuiet, envRunQuiet, envArrayRange,
 }
 
 func environmentDefinitions() []webprojection.EnvironmentDefinition {
@@ -124,6 +126,8 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envRunSGEOptions, CLIDefault: true, Description: "SGE dispatch options; --sge-options default."},
 		{Name: envRunSGESubmitInterval, CLIDefault: true, Description: "SGE submit interval; --sge-submit-interval default."},
 		{Name: envRunSGESubmitRetryLimit, CLIDefault: true, Description: "SGE transient submit retry limit; --sge-submit-retry-limit default."},
+		{Name: envRunTotalConc, CLIDefault: true, Description: "Limit of all the run's running jobs; --total-concurrency default."},
+		{Name: envRunTagConc, CLIDefault: true, Description: "The run's limits per tag value, as KEY=N[,KEY=N...]; --tag-concurrency default, applied over the config key by key."},
 		{Name: envRunRetry, CLIDefault: true, Job: true, Array: true, Description: "Retry count; --retry default."},
 		{Name: envRunAsync, CLIDefault: true, Job: true, Array: true, Description: "Async run mode; --async default."},
 		{Name: envWatchDir, CLIDefault: true, Description: "One directory in which each attempt's changed files are recorded; --watch-dir default for run and retry."},

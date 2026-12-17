@@ -72,6 +72,11 @@ var boundaryRules = []boundaryRule{
 		allowed: []string{"internal/model"},
 	},
 	{
+		pkg:     "internal/limits",
+		reason:  "limits reads shared concurrency limits and keeps their records, knowing nothing of the CLI, Web, or executors",
+		allowed: []string{"internal/model", "internal/state", "internal/config", "internal/jobstatus"},
+	},
+	{
 		pkg:       "internal/run",
 		reason:    "run owns run rules without file access",
 		allowed:   []string{"internal/model", "internal/executor", "internal/jobfilter"},

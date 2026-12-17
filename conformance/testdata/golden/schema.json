@@ -2035,6 +2035,14 @@
           "value_name": "N"
         },
         {
+          "name": "total-concurrency",
+          "value_name": "N"
+        },
+        {
+          "name": "tag-concurrency",
+          "value_name": "KEY=N"
+        },
+        {
           "name": "retry",
           "value_name": "N"
         },
@@ -2375,6 +2383,14 @@
         {
           "name": "batch-concurrency",
           "value_name": "N"
+        },
+        {
+          "name": "total-concurrency",
+          "value_name": "N"
+        },
+        {
+          "name": "tag-concurrency",
+          "value_name": "KEY=N"
         },
         {
           "name": "retry",

@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 12,812 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 13,231 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -115,7 +115,7 @@ implementation imports. The staged rollout is tracked in the
   witness verifies `--matrix-exclude` persists its rule and removes the
   requested combination. These focused witnesses supplement the pair loop,
   rather than treating a successful exit as proof that each option took effect.
-- `TestCLIFlagPairPreviews` executes all 3,081 `run` and 3,081 `retry` pairs
+- `TestCLIFlagPairPreviews` executes all 3,240 `run` and 3,240 `retry` pairs
   in both orders through `--dry-run`. Four concurrent cases compare output and
   exit status and verify that fixture state stays unchanged. Standalone
   samples and dedicated async-conflict, run-name, and selection witnesses

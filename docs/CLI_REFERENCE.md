@@ -776,6 +776,8 @@ Usage: `rotari run [RUN_ID]`
 | `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | most local jobs running at once; 0 or unset: no limit |
 | `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
+| `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit |
+| `--tag-concurrency` | `KEY=N (repeatable)` | `ROTARI_RUN_TAG_CONCURRENCY` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated |
 | `--retry` | `N` | `ROTARI_RUN_RETRY` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `--retry-on` | `CONDITION (repeatable)` | `CLI only` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `--no-retry-on` | `CONDITION (repeatable)` | `CLI only` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
@@ -868,6 +870,8 @@ Usage: `rotari retry [RUN_ID]`
 | `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | most local jobs running at once; 0 or unset: no limit |
 | `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
+| `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit |
+| `--tag-concurrency` | `KEY=N (repeatable)` | `ROTARI_RUN_TAG_CONCURRENCY` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated |
 | `--retry` | `N` | `ROTARI_RUN_RETRY` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `--retry-on` | `CONDITION (repeatable)` | `CLI only` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `--no-retry-on` | `CONDITION (repeatable)` | `CLI only` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |

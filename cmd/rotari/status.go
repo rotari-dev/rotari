@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/runview"
@@ -84,15 +85,22 @@ func cmdStatus(args []string) int {
 			runs = append(runs, row)
 		}
 	}
+	usages, err := limits.Current(base, projects, state.NewStore(state.DirectoryMode(), state.FileMode()))
+	if err != nil {
+		printErrorf("reading the shared concurrency limits: %v", err)
+		return 1
+	}
 	if *asJSON {
 		return printMachineJSON(struct {
-			SchemaVersion int         `json:"schema_version"`
-			BaseDir       string      `json:"base_dir"`
-			Runs          []statusRun `json:"runs"`
-		}{machineSchemaVersion, base, runs})
+			SchemaVersion int          `json:"schema_version"`
+			BaseDir       string       `json:"base_dir"`
+			Runs          []statusRun  `json:"runs"`
+			Limits        statusLimits `json:"limits"`
+		}{machineSchemaVersion, base, runs, newStatusLimits(usages)})
 	}
 	if len(runs) == 0 {
 		fmt.Fprintln(os.Stdout, "No runs found.")
+		printStatusLimits(usages)
 		return 0
 	}
 	table := textTable{columns: []tableColumn{{header: "PROJECT"}, {header: "RUN ID"}, {header: "STATE"}, {header: "CONCURRENCY"}, {header: "WAITING"}}}
@@ -106,7 +114,138 @@ func cmdStatus(args []string) int {
 			fmt.Fprintf(os.Stdout, "%s %s %s\n", red("Run error:"), row.RunID, row.Error)
 		}
 	}
+	printStatusLimits(usages)
 	return 0
+}
+
+// statusLimits is each level of the concurrency limits runs share, as the
+// config files set them now: the global and basedir levels, null without
+// limits, and the project level of each listed project that has limits.
+type statusLimits struct {
+	Global   *statusLimitLevel            `json:"global"`
+	BaseDir  *statusLimitLevel            `json:"basedir"`
+	Projects map[string]*statusLimitLevel `json:"projects"`
+}
+
+// statusLimitLevel is one level's limits, the config files that set them,
+// and the attempts its record counts that have not ended.
+type statusLimitLevel struct {
+	Sources []string          `json:"sources"`
+	Record  string            `json:"record,omitempty"`
+	Limits  statusLimitValues `json:"limits"`
+	Running statusLimitCounts `json:"running"`
+	Error   string            `json:"error,omitempty"`
+}
+
+// statusLimitValues are a level's limits by key; see model.SharedLimits.
+type statusLimitValues struct {
+	Total     int            `json:"total,omitempty"`
+	Executors map[string]int `json:"executors,omitempty"`
+	Tags      map[string]int `json:"tags,omitempty"`
+}
+
+// statusLimitCounts are a level's counted attempts: in all, of each
+// executor kind, and of each value of each limited tag key.
+type statusLimitCounts struct {
+	Total     int                       `json:"total"`
+	Executors map[string]int            `json:"executors"`
+	Tags      map[string]map[string]int `json:"tags"`
+}
+
+func newStatusLimits(usages []limits.Usage) statusLimits {
+	result := statusLimits{Projects: map[string]*statusLimitLevel{}}
+	for _, usage := range usages {
+		level := &statusLimitLevel{
+			Sources: usage.Limits.Sources,
+			Limits:  statusLimitValues{Total: usage.Limits.Total, Executors: usage.Limits.Executors, Tags: usage.Limits.Tags},
+			Running: statusLimitCounts{Total: usage.Running.Total, Executors: map[string]int{}, Tags: map[string]map[string]int{}},
+		}
+		if level.Sources == nil {
+			level.Sources = []string{}
+		}
+		if usage.Limits.ScopeDir != "" {
+			level.Record = limits.RecordDir(usage.Limits)
+		}
+		maps.Copy(level.Running.Executors, usage.Running.Executors)
+		for key := range usage.Limits.Tags {
+			level.Running.Tags[key] = map[string]int{}
+			maps.Copy(level.Running.Tags[key], usage.Running.Tags[key])
+		}
+		if usage.Err != nil {
+			level.Error = usage.Err.Error()
+		}
+		switch usage.Limits.Level {
+		case model.LimitLevelGlobal:
+			result.Global = level
+		case model.LimitLevelBaseDir:
+			result.BaseDir = level
+		case model.LimitLevelProject:
+			result.Projects[usage.Project] = level
+		}
+	}
+	return result
+}
+
+// printStatusLimits prints each level with limits, such as "global: total
+// 3/50; tag idea 10 each: bar 1, foo 2 (from PATH)".
+func printStatusLimits(usages []limits.Usage) {
+	if len(usages) == 0 {
+		return
+	}
+	fmt.Fprintln(os.Stdout, "Limits:")
+	for _, usage := range usages {
+		name := usage.Limits.Level
+		if usage.Project != "" {
+			name += " " + usage.Project
+		}
+		text := limitUsageText(usage)
+		if len(usage.Limits.Sources) > 0 {
+			text += " (from " + strings.Join(usage.Limits.Sources, ", ") + ")"
+		}
+		fmt.Fprintf(os.Stdout, "  %s: %s\n", name, text)
+	}
+}
+
+func limitUsageText(usage limits.Usage) string {
+	if usage.Err != nil {
+		return red("error: ") + usage.Err.Error()
+	}
+	set, running := usage.Limits, usage.Running
+	var parts []string
+	if set.Total > 0 {
+		parts = append(parts, fmt.Sprintf("%s %d/%d", limits.TotalKey, running.Total, set.Total))
+	}
+	for _, key := range slices.Sorted(maps.Keys(set.Executors)) {
+		if key != limits.BatchKey {
+			parts = append(parts, fmt.Sprintf("%s %d/%d", key, running.Executors[key], set.Executors[key]))
+		}
+	}
+	if limit, ok := set.Executors[limits.BatchKey]; ok {
+		var kinds []string
+		for _, kind := range slices.Sorted(maps.Keys(running.Executors)) {
+			if _, own := set.Executors[kind]; !own && kind != "local" && running.Executors[kind] > 0 {
+				kinds = append(kinds, fmt.Sprintf("%s %d", kind, running.Executors[kind]))
+			}
+		}
+		parts = append(parts, fmt.Sprintf("%s %d each: %s", limits.BatchKey, limit, runningText(kinds)))
+	}
+	for _, key := range slices.Sorted(maps.Keys(set.Tags)) {
+		var values []string
+		for _, value := range slices.Sorted(maps.Keys(running.Tags[key])) {
+			if n := running.Tags[key][value]; n > 0 {
+				values = append(values, fmt.Sprintf("%s %d", value, n))
+			}
+		}
+		parts = append(parts, fmt.Sprintf("%s %s %d each: %s", limits.TagKey, key, set.Tags[key], runningText(values)))
+	}
+	return strings.Join(parts, "; ")
+}
+
+func runningText(counts []string) string {
+	if len(counts) == 0 {
+		return "none running"
+	}
+	return strings.Join(counts, ", ")
 }
 
 // waitingText counts a run's waits by reason. Jobs in one scheduler queue
@@ -158,6 +297,13 @@ func concurrencyText(limits *model.RunConcurrency) string {
 		limit := limits.Executors[name]
 		parts = append(parts, executorConcurrencyText(name, limit))
 	}
+	if limit := limits.Total; limit != nil {
+		parts = append(parts, fmt.Sprintf("total=%d (%s --%s)", limit.Limit, concurrencySourceText(limit.Source), limit.Option))
+	}
+	for _, key := range slices.Sorted(maps.Keys(limits.Tags)) {
+		limit := limits.Tags[key]
+		parts = append(parts, fmt.Sprintf("tag %s=%d (%s --%s)", key, limit.Limit, concurrencySourceText(limit.Source), limit.Option))
+	}
 	for _, id := range slices.Sorted(maps.Keys(limits.Arrays)) {
 		parts = append(parts, fmt.Sprintf("array %s=%d (job --array-concurrency)", id, limits.Arrays[id]))
 	}
@@ -167,15 +313,7 @@ func concurrencyText(limits *model.RunConcurrency) string {
 // executorConcurrencyText describes one executor's limit and where it came
 // from. A limit of 0 is no limit, which is also the default.
 func executorConcurrencyText(name string, limit model.ConcurrencyLimit) string {
-	source := limit.Source
-	switch source {
-	case "cli":
-		source = "CLI"
-	case "global":
-		source = "user config"
-	case "project", "workspace", "basedir", "explicit":
-		source += " config"
-	}
+	source := concurrencySourceText(limit.Source)
 	if limit.Limit <= 0 {
 		if source == "default" {
 			return name + "=no limit"
@@ -183,6 +321,18 @@ func executorConcurrencyText(name string, limit model.ConcurrencyLimit) string {
 		return fmt.Sprintf("%s=no limit (%s --%s)", name, source, limit.Option)
 	}
 	return fmt.Sprintf("%s=%d (%s --%s)", name, limit.Limit, source, limit.Option)
+}
+
+func concurrencySourceText(source string) string {
+	switch source {
+	case "cli":
+		return "CLI"
+	case "global":
+		return "user config"
+	case "project", "workspace", "basedir", "explicit":
+		return source + " config"
+	}
+	return source
 }
 
 func readStatusRun(paths state.ProjectPaths, id string) (statusRun, error) {

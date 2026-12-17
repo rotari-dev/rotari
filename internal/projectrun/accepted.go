@@ -29,12 +29,16 @@ type acceptedPlan struct {
 	Execute        []string                    `json:"execute"`
 	CarriedResults map[string]model.JobResult  `json:"carried_results,omitempty"`
 	CarriedOrigins map[string]*model.JobOrigin `json:"carried_origins,omitempty"`
+	// SharedLimits are the limits the run shares with other runs, as they
+	// were when it started.
+	SharedLimits []model.SharedLimits `json:"shared_limits,omitempty"`
 }
 
 func newAcceptedPlan(planned PlannedRun) acceptedPlan {
 	accepted := acceptedPlan{
 		Version: acceptedPlanVersion, Queue: planned.Queue, Execute: []string{},
 		CarriedResults: planned.Plan.CarriedResults, CarriedOrigins: planned.Plan.CarriedOrigins,
+		SharedLimits: planned.SharedLimits,
 	}
 	for id, executes := range planned.Plan.Execute {
 		if executes {

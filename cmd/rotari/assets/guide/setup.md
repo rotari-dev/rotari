@@ -50,6 +50,14 @@ options; `change --profile NAME` moves queued jobs to one. The job records
 the resolved options, not the name. Inside a job, `[add] profile` is not
 applied (`ROTARI_EXECUTOR` is set there), so pass `--profile` explicitly.
 
+Limits shared by several runs are tables `[concurrency.global]`,
+`[concurrency.basedir]`, and `[concurrency.project]` with keys `total`, an
+executor kind such as `slurm`, `batch`, or `tag.KEY`. They are read only
+from their own files, never from a workspace or `--config` file: global
+only in the global config, basedir also in the basedir config, project
+also in the project config; `run` names the file of a misplaced one.
+`rotari status` shows them and their counts under `Limits:`.
+
 ## Projects
 
 In a workspace, commands use its `.rotari.toml` project, so omit

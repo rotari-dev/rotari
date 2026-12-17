@@ -42,10 +42,12 @@ The normal state layout is:
 ```text
 <basedir>/
 ├── server.log            # events of every project's supervisor
+├── limits/               # basedir concurrency limits: lock and one entry per counted attempt (RUN-38)
 └── projects/<project>/
     ├── queue.json
     ├── meta.json
     ├── state.lock
+    ├── limits/           # project concurrency limits, as the basedir's
     ├── run-locks/<run-id> # ownership of each active run
     ├── supervisors/<instance-id>/
     │   ├── server.lock   # this supervisor's lease
@@ -68,6 +70,8 @@ The normal state layout is:
                 └── executor-specific state
 ```
 
+- The global concurrency limits keep the same `limits/` directory under the
+  masterdir. Its entries are bookkeeping for limits, never job state.
 - Files may appear incrementally while a run is active.
 - Readers must tolerate missing optional or not-yet-written run files without
   inventing completed results.

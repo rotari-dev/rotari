@@ -29,7 +29,9 @@ read-only and does not query a scheduler or clean stale locks.
 or submitting more: a job waiting in Slurm has already been submitted.
 `waits.executors.NAME` gives `occupied` slots against `limit`, and
 `waits.by_kind` counts waits: `rotari_limit` means rotari's own limit is
-full, so a higher limit lets more start; `scheduler_capacity` (busy
+full, so a higher limit lets more start; a job's wait such as
+`global total limit (50/50)` names a limit shared with other runs, whose
+counts are in `limits`, and only the user should raise it; `scheduler_capacity` (busy
 partition) and `scheduler_account_limit` (the cluster's per-user or QOS
 limit) mean more jobs would only queue longer; `scheduler_blocked` needs a
 change, such as a smaller request or a released hold. Each attempt's

@@ -1784,7 +1784,9 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   submission; only waiting for results runs in parallel. Covered by
   `TestDispatcherStartsQueuedJobsInOrder`. Array tasks that become
   ready together are still submitted as one native array without taking
-  slots; retried tasks are submitted individually or as a sparse array. Jobs
+  slots, unless a limit other than the run's executor-kind limits applies
+  to them (RUN-38); retried tasks are submitted individually or as a sparse
+  array. Jobs
   on a scheduler lane are waited on concurrently, so
   `schedulerQueryGate` in
   [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go)
@@ -1811,7 +1813,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `<executor>-concurrency` overrides `batch-concurrency` for it, and
   job-specific executor options remain highest priority. Each comes from the
   command line, its `ROTARI_RUN_*_CONCURRENCY` variable, or a `[run]` config
-  key. An unset or 0 `local-concurrency` or `batch-concurrency` is no limit,
+  key or its `[concurrency.run]` form (RUN-38). An unset or 0 `local-concurrency` or `batch-concurrency` is no limit,
   an unset or 0 `<executor>-concurrency` uses `batch-concurrency`, and any
   negative value is a usage error. Without a limit every ready local job
   starts and every ready scheduler job is submitted, still one after another
@@ -1823,6 +1825,92 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   the lanes in [internal/run/dispatch.go](../internal/run/dispatch.go);
   covered by `TestRunWithoutConcurrencySettingsHasNoLimit` in
   [conformance/02-lifecycle/default_concurrency_test.go](../conformance/02-lifecycle/default_concurrency_test.go).
+- **RUN-38** Concurrency limits apply at four levels, each a config table
+  with the same keys: `[concurrency.global]` counts the jobs of every run
+  sharing the masterdir, `[concurrency.basedir]` those of one basedir,
+  `[concurrency.project]` those of one project, and `[concurrency.run]`
+  those of one run. `total` limits all jobs; `local`, `ssh`, `slurm`,
+  `pbs`, `lsf`, and `sge` the jobs of that executor kind; `batch` the jobs
+  of each non-local kind without its own key, counted per kind; and
+  `tag.KEY` the jobs with each value of tag KEY, so jobs without the tag are
+  not limited by it. Values are positive integers; a level has no limit
+  unless a key is set, and all levels apply together. A job counts from its
+  submission, including while the scheduler keeps it pending, until its
+  result is recorded, with the tags its run's job spec had when the run
+  started. The run level's executor-kind keys are the lanes RUN-44
+  describes (`local-concurrency`, `batch-concurrency`, and
+  `<executor>-concurrency` are their run options); its `total` and
+  `tag.KEY` (`--total-concurrency`, `--tag-concurrency KEY=N`) are counted
+  in the run's memory. The other levels count in a record of one file per
+  counted attempt under `<masterdir>/limits/`, `<basedir>/limits/`, or
+  `<basedir>/projects/<project>/limits/`, named by a hash of the attempt's
+  identity. A run reads the global, basedir, and project limits at start
+  (RES-39) and keeps them; it registers at a level only if that level had
+  limits then, so runs started before a limit was set, and runs of older
+  rotari versions, are not counted. Checking and registering hold each
+  level's `limits/lock` `flock`, taken global, then basedir, then project,
+  so two runs cannot both take the last slot; a self-test once per run and
+  level (a second non-blocking lock of a probe file must fail with
+  `EWOULDBLOCK`), or any unexpected lock error, fails the run instead of
+  running unlimited. Coordinators on several hosts need a file system with
+  locks coherent across hosts, as the project state lock already does. A
+  job a full limit applies to is skipped where the lane picks its next job:
+  it takes no lane slot and does not hold back jobs the limit does not apply
+  to, and queued jobs are looked at again every few seconds, with jitter,
+  since other runs free slots without telling this one. A cancel that
+  reaches a held job records it cancelled at once. Under any limit other
+  than the run level's executor-kind keys, array tasks are submitted one by
+  one, each counted, instead of as a native array. The record is
+  bookkeeping, never job state; an entry that cannot be read fails the
+  submission of the job being checked with an error naming the file
+  instead of running unlimited. Runs that the MCP agent profile starts
+  (`rotari_start_run`) read the run level from the config of their `cwd`
+  and the MCP server's environment, and the other levels as every run does.
+  Implemented by [internal/limits](../internal/limits/) (`record.go`,
+  `gate.go`), [internal/run/limits.go](../internal/run/limits.go), and the
+  lanes in [internal/run/dispatch.go](../internal/run/dispatch.go); covered
+  by `TestConcurrencyLimitsHoldOnlyTheJobsTheyApplyTo` in
+  [conformance/02-lifecycle/concurrency_limits_test.go](../conformance/02-lifecycle/concurrency_limits_test.go)
+  and `TestMCPAgentRunsHonorConcurrencyLimits` in
+  [conformance/03-interfaces/mcp_concurrency_limits_test.go](../conformance/03-interfaces/mcp_concurrency_limits_test.go).
+- **RUN-39** A job a shared limit counts stays counted until it ends, even
+  if its coordinator stops. The run removes an attempt's entry once its
+  result is recorded, on every exit path, and its remaining entries when it
+  finishes. A coordinator that is killed, or a run stopped while its
+  scheduler jobs go on, leaves its entries, because those jobs may still
+  run, including a coordinator on another host whose liveness cannot be
+  checked. When a limit is full, the run holding the lock first removes the
+  entries whose attempt recorded a finished `status.json` and, for entries
+  registered on its own host, those whose run has a summary or whose run
+  directory is gone. Another host may see a run directory at another path
+  or not at all, so an entry from another host is removed only on its
+  attempt's recorded finished status. Any other entry stays counted until
+  its run releases it or `rotari unlock` recovers its run, which removes the
+  run's entries at every level and fails if it cannot. Implemented by
+  `ended` and `ReleaseRun` in [internal/limits](../internal/limits/) and
+  [internal/project/unlock.go](../internal/project/unlock.go); covered by
+  `TestCrashedRunKeepsItsSlotsUntilUnlock` in
+  [conformance/02-lifecycle/concurrency_limits_test.go](../conformance/02-lifecycle/concurrency_limits_test.go).
+- **RUN-45** A job a shared limit or the run's `total` or `tag.KEY` limit
+  holds shows the wait `LEVEL KEY limit (n/N)`, such as `global total limit
+  (50/50)`, `basedir slurm limit (20/20)`, `project tag limit idea=foo
+  (10/10)`, or `run total limit (8/8)`, in `show`, `show --json`, queue
+  views, and `/api/run` (wait kind `rotari_limit`); the run level's
+  executor-kind limits keep `NAME concurrency limit (n/N)`. Views read the
+  record without its lock and name a limit only when the run has it and the
+  count is at it; when several limits hold a job they name, as for the
+  other waits, the one the dispatcher checks first: a dependency, the
+  array's limit, the lane, the run's total or tag limit, then the shared
+  levels from global down. A view that cannot read the record shows the
+  other reasons instead of failing. `rotari status` prints under `Limits:`
+  one line per level that has limits, with each limit, its current count
+  (tag values with running jobs), and the files that set it, and
+  `status --json` gives them in `limits` (`global`, `basedir`, and
+  `projects` by name, each with `limits`, `running`, `sources`, `record`,
+  and `error`). Implemented by [internal/runview/wait.go](../internal/runview/wait.go),
+  `Holding` and `Current` in [internal/limits/view.go](../internal/limits/view.go),
+  and [cmd/rotari/status.go](../cmd/rotari/status.go); covered by
+  `TestConcurrencyLimitsHoldOnlyTheJobsTheyApplyTo`.
 - The former Slurm-only orchestration path was removed because it duplicated this
   responsibility and became dead after the shared execution path replaced it.
 - `JobExecutor` is the scheduler boundary. Implementations share lifecycle and

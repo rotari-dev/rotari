@@ -318,6 +318,86 @@ experiment directory, and a command's project filter to narrow it further.
 For command examples, see
 [Inspecting runs and jobs](INSPECT.md).
 
+### Shared concurrency limits
+
+Run options such as `--local-concurrency` limit one run. To limit the jobs
+of several runs together, as when a loop starts one `rotari run` per idea
+and must keep at most 50 jobs in all and 10 per idea, set the limits in a
+`[concurrency.LEVEL]` table instead of counting `squeue`:
+
+```toml
+# ~/.config/rotari/config.toml (the global config)
+[concurrency.global]
+total = 50       # at most 50 jobs of all runs at once
+tag.idea = 10    # and at most 10 with each value of the tag idea
+```
+
+There are four levels, which apply together: a job is submitted only when
+every limit that applies to it has room.
+
+| Level | Counts the jobs of | Record of the counted jobs |
+|---|---|---|
+| `global` | every run of every basedir sharing the masterdir | `<masterdir>/limits/` |
+| `basedir` | every run of one basedir | `<basedir>/limits/` |
+| `project` | every run of one project | `<basedir>/projects/<project>/limits/` |
+| `run` | one run | the run's memory |
+
+Each level takes the same keys, each a positive integer. A level, and a key,
+has no limit unless it is set.
+
+| Key | Limits the jobs |
+|---|---|
+| `total` | of every executor |
+| `local`, `ssh`, `slurm`, `pbs`, `lsf`, `sge` | of that executor kind |
+| `batch` | of each non-local kind without its own key, counted per kind, so `batch = 20` lets 20 Slurm and 20 PBS jobs run |
+| `tag.KEY` | with each value of the tag KEY that `add --tag KEY=VALUE` sets: `tag.idea = 10` lets 10 jobs of each idea run; jobs without the tag are not limited by it |
+
+A level counts runs that can start from different workspaces with
+different `--config` files, so it is read only from files that every run it
+counts reads:
+
+| Level | Global config | Basedir config | Project config | Workspace `.rotari.toml`, `--config`, environment, command line |
+|---|---|---|---|---|
+| `global` | yes | no | no | no |
+| `basedir` | yes, for each basedir | yes | no | no |
+| `project` | yes, for each project | yes, for each of its projects | yes | no |
+| `run` | yes | yes | yes | yes |
+
+Among those files, the nearest wins key by key. The levels above `run` are
+read from their files directly, so `--config`, which replaces the other
+config files, does not bypass them. A level in another file is an error for
+`run`, `run --dry-run`, and `retry` that names the file and where the level
+belongs:
+
+```text
+project config /shared/data/state/projects/sweep/config.toml: [concurrency.basedir] belongs in the global or basedir config, which every run it counts reads; move it there
+```
+
+The `run` level is the run options in another form: `local` is
+`--local-concurrency`, `batch` is `--batch-concurrency`, `slurm` is
+`--slurm-concurrency` (and so on for each executor), `total` is
+`--total-concurrency`, and `tag.KEY = N` is `--tag-concurrency KEY=N`. They
+resolve as other run options do: the command line, then
+`ROTARI_RUN_*_CONCURRENCY` (`ROTARI_RUN_TAG_CONCURRENCY` takes
+`KEY=N[,KEY=N...]`), then config, where `[run]` and `[concurrency.run]` keys
+are one setting; a file that sets both forms of one limit is an error.
+`--tag-concurrency` may be repeated and is applied over the config key by
+key. Runs started by the MCP `agent` profile read the same run limits from
+the config of their `cwd` and the MCP server's environment.
+
+A job counts from its submission until its result is recorded, including
+while the scheduler keeps it pending, so the limits bound submissions as a
+count of `squeue` would. A run reads the limits when it starts and keeps
+them, with the tags its jobs had then; `change --tag` on the queue does not
+change an active run. Runs started before a limit was set, and runs of
+rotari versions before these limits, are not counted. A job a limit has no
+room for waits without holding back jobs the limit does not apply to, and
+`show` names the limit, such as `global tag limit idea=foo (10/10)`;
+`rotari status` prints each level's limits and counts under `Limits:`, and
+`status --json` gives them in `limits`. For array jobs, a coordinator that
+stops, and file systems, see
+[Concurrency and scheduler load](EXECUTORS.md#concurrency-and-scheduler-load).
+
 ### Inspecting and recording configuration
 
 `rotari show` lists the contributing source paths and scopes. The current Web

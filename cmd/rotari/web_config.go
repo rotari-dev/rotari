@@ -43,11 +43,18 @@ func (setting configSetting) where() string {
 // configSettingIn returns the value configValue would give for command's
 // option name had only layers been read, and the file it is in: the
 // command's section of any layer first, then the top level, the highest
-// scope winning in each.
+// scope winning in each. A run limit's [concurrency.run] key counts as the
+// command's section.
 func configSettingIn(layers []config.Loaded, command, name string) configSetting {
+	key, alias := runLimitKey(command, name)
 	for _, inSection := range []bool{true, false} {
 		for index := len(layers) - 1; index >= 0; index-- {
 			values := layers[index].Values
+			if inSection && alias && len(layers[index].Sources) > 0 {
+				if value, ok := runLimitIn(values, key); ok {
+					return configSetting{value: value, source: layers[index].Sources[0], found: true}
+				}
+			}
 			if inSection {
 				section, ok := values[command].(map[string]any)
 				if !ok {

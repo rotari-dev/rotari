@@ -23,7 +23,7 @@ func pairRunSample(t *testing.T, f pairMutationFixture, flag pairFlag) []string 
 		"expect-written": "results/*.csv",
 		// The source project itself, so the preview stays on the fixture.
 		"to-project":        f.Project,
-		"local-concurrency": "2", "batch-concurrency": "2", "retry": "2", "retry-on": "kind:signal", "no-retry-on": "exit:3",
+		"local-concurrency": "2", "batch-concurrency": "2", "total-concurrency": "2", "tag-concurrency": "pair=2", "retry": "2", "retry-on": "kind:signal", "no-retry-on": "exit:3",
 		"job-id": f.Bad, "job-name": "bad", "stage": "training", "matrix": "train",
 		"executor": "local", "env": "ALL", "match-by": "id-and-fingerprint", "executor-option": "--debug", "disconnect-action": "cancel",
 		"ssh-concurrency": "2", "ssh-options": "ConnectTimeout=1",

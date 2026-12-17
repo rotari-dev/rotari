@@ -11,6 +11,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
+	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/sourcerev"
@@ -24,7 +25,11 @@ type Options struct {
 	RunName          string
 	LocalConcurrency int
 	BatchMaxActive   int
-	Retry            int
+	// TotalLimit and TagLimits are the run's limits of all its running
+	// jobs and of those of each value of a tag key; see run.DispatchOptions.
+	TotalLimit int
+	TagLimits  map[string]int
+	Retry      int
 	// RetryOn and NoRetryOn are the run's retry conditions for jobs without
 	// their own.
 	RetryOn   []string
@@ -350,11 +355,27 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	if err != nil {
 		return 1, err
 	}
+	// The run counts its attempts at each level above it whose limits it
+	// had when it started. A run whose coordinator stops keeps counting
+	// those still submitted, whose scheduler jobs run on.
+	sharedLimits, err := limits.Open(accepted.SharedLimits, limits.Run{BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, RunDir: runDir}, runner.Store, runner.warnf)
+	if err != nil {
+		resubmits.close(runID)
+		return 1, err
+	}
+	if sharedLimits != nil {
+		defer func() {
+			if !runner.interrupted() {
+				sharedLimits.ReleaseRun()
+			}
+		}()
+	}
 	progress.results, progress.dispatched = finalResults, true
-	dispatcher = run.NewDispatcher(runDir, queue, run.DispatchOptions{
+	dispatchOptions := run.DispatchOptions{
 		Interrupt:            runner.Interrupt,
 		ExtraExecutorOptions: resubmits.extraOptions,
 		LocalConcurrency:     options.LocalConcurrency, BatchMaxActive: options.BatchMaxActive,
+		TotalLimit: options.TotalLimit, TagLimits: options.TagLimits,
 		RequestedExecutor: options.Executor, ExecutorOptions: options.ExecutorOptions,
 		Settings: options.Settings, ResolveExecutor: runner.Executors.Lookup,
 		Callbacks: run.BatchLaneCallbacks{
@@ -395,7 +416,11 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			},
 			Logf: runner.logf,
 		},
-	}, func(job model.JobSpec) {
+	}
+	if sharedLimits != nil {
+		dispatchOptions.SharedLimits = sharedLimits
+	}
+	dispatcher = run.NewDispatcher(runDir, queue, dispatchOptions, func(job model.JobSpec) {
 		artifacts.started(job)
 		if observer.Started != nil {
 			observer.Started(job)

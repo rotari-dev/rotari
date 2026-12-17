@@ -30,7 +30,7 @@ func (flag *stringSliceFlag) Reset() {
 
 func concurrencySources(fs *flag.FlagSet) map[string]string {
 	sources := make(map[string]string)
-	for _, name := range append([]string{"local", "batch"}, executor.RunSettingNames...) {
+	for _, name := range append([]string{"local", "batch", "total"}, executor.RunSettingNames...) {
 		option := name + "-concurrency"
 		if cliOptionSet(fs, option) {
 			sources[option] = "cli"

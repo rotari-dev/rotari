@@ -10,6 +10,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/joblist"
+	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/queueedit"
@@ -43,6 +44,10 @@ type PlanRequest struct {
 	MatchBy          string
 	LocalConcurrency int
 	IncludeEstimates bool
+	// FileConfig is the config the run reads, as loaded; limits.Load
+	// rejects a level above the run in any of its files but those that may
+	// set it, which it reads itself.
+	FileConfig *model.FileConfigSnapshot
 }
 
 // PlannedRun is a planned run: the queue it runs, with fingerprint matches
@@ -63,6 +68,9 @@ type PlannedRun struct {
 	Estimates     map[string]*usage.DurationEstimate
 	TotalEstimate *RunDurationEstimate
 	Warnings      []string
+	// SharedLimits are the concurrency limits the run shares with other
+	// runs, widest level first; see limits.Load.
+	SharedLimits []model.SharedLimits
 }
 
 type RunDurationEstimate = usage.RunDurationEstimate
@@ -81,6 +89,10 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	}
 	if !validSourcePolicy(request.SourcePolicy) {
 		return PlannedRun{}, fmt.Errorf("invalid run source policy %q", request.SourcePolicy)
+	}
+	sharedLimits, err := limits.Load(paths.BaseDir, paths.ProjectName, request.FileConfig)
+	if err != nil {
+		return PlannedRun{}, err
 	}
 	if request.SourcePolicy == SourceCopyIfEmpty {
 		// Automatic latest-run selection must be refreshed under this lock,
@@ -153,6 +165,7 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	}
 	planned.SnapshotFromSource = copySource
 	planned.Request = request
+	planned.SharedLimits = sharedLimits
 	planned.UsedQueueWithSource = queueWasNonEmpty && request.SourcePolicy == SourceCopyIfEmpty
 	if planned.UsedQueueWithSource && planned.SourceRunID != "" {
 		planned.OmittedSourceJobs, err = runner.OmittedFailedOrUnfinished(paths, planned.Queue, planned.SourceRunID)

@@ -235,6 +235,8 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
 | `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
+| `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit |
+| `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `retry_on` | `Sequence[str]` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `no_retry_on` | `Sequence[str]` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
@@ -323,6 +325,8 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
 | `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
+| `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit |
+| `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `retry_on` | `Sequence[str]` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `no_retry_on` | `Sequence[str]` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |

@@ -15,10 +15,15 @@ func IsKnownOperation(op string) bool {
 }
 
 type Request struct {
-	Op                 string                  `json:"op"`
-	QueueName          string                  `json:"project_name,omitempty"`
-	LocalConcurrency   int                     `json:"local_concurrency,omitempty"`
-	BatchMaxActive     int                     `json:"batch_max_active,omitempty"`
+	Op               string `json:"op"`
+	QueueName        string `json:"project_name,omitempty"`
+	LocalConcurrency int    `json:"local_concurrency,omitempty"`
+	BatchMaxActive   int    `json:"batch_max_active,omitempty"`
+	// TotalConcurrency bounds all the run's running jobs; 0 is none.
+	TotalConcurrency int `json:"total_concurrency,omitempty"`
+	// TagConcurrency bounds, for each tag key, the run's running jobs of
+	// each value of that tag.
+	TagConcurrency     map[string]int          `json:"tag_concurrency,omitempty"`
 	ExecutorSettings   executor.RunSettingsMap `json:"executor_settings,omitempty"`
 	ConcurrencySources map[string]string       `json:"concurrency_sources,omitempty"`
 	Retry              int                     `json:"retry,omitempty"`

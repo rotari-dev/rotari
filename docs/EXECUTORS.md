@@ -239,6 +239,38 @@ run only some tasks of an array at a time, give the array its own limit with
 `--array` (or PBS/LSF `-J`) in executor options; rotari sets the array range
 itself and rejects them.
 
+The [shared concurrency limits](CONFIGURATION.md#shared-concurrency-limits)
+of the `global`, `basedir`, and `project` levels, and a run's `total` and
+`tag.KEY` limits, count a job from its submission until its result is
+recorded, also while the scheduler keeps it pending. Under any of them, the
+tasks of an array are submitted one by one, each with its own `sbatch` (or
+`qsub`, `bsub`), so that each task counts; this adds a submission per task,
+paced by `--<executor>-submit-interval`. The run's executor-kind limits
+alone keep native arrays.
+
+Each run that a shared level counts registers its submitted jobs in the
+level's `limits/` directory and checks the limit under a lock on
+`limits/lock`, taken global, then basedir, then project, so two runs cannot
+take the same last slot. Once per run and level, rotari checks that the
+lock excludes a second holder; if it does not, or locking fails, the run
+fails instead of running unlimited. Runs on several hosts need a shared
+file system whose `flock` locks are coherent across hosts (for example NFS
+mounted with `local_lock=none`), which the project state lock already
+relies on.
+
+A job stays counted while its coordinator is gone, since a scheduler job
+goes on after a coordinator is killed or its host reboots. When a limit is
+full, rotari first stops counting jobs whose attempt has recorded a
+finished `status.json`, so the jobs of a crashed coordinator free their
+slots as they end. For jobs registered on the same host, a run that has a
+summary or whose run directory was deleted also ends them; a job from
+another host, which may see that run directory at another path or not at
+all, stops counting only on its recorded finished status. A job whose
+attempt never records a finished status, such as one killed with its
+coordinator, stays counted until its run releases it or `rotari unlock`
+recovers its run, which removes the run's entries at every level.
+`rotari status` shows the counts of each level.
+
 ### Job timeouts
 
 `add --timeout` is enforced by rotari's job wrapper on the node that runs the

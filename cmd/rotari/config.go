@@ -504,10 +504,23 @@ func configInvocationOptions(args []string) (map[string][]string, []string) {
 
 func configValue(name string) (any, bool) {
 	if cliConfigCommand != "" {
-		if section, ok := cliConfig[cliConfigCommand].(map[string]any); ok {
-			if value, exists := section[name]; exists && value != nil {
-				return value, true
+		section, _ := cliConfig[cliConfigCommand].(map[string]any)
+		value, inSection := section[name]
+		inSection = inSection && value != nil
+		if key, alias := runLimitKey(cliConfigCommand, name); alias {
+			if limit, ok := runLimitIn(cliConfig, key); ok {
+				if !inSection {
+					return limit, true
+				}
+				// [concurrency.run] is another form of the command's
+				// section; the nearer of their files wins.
+				if setting := configSettingIn(cliConfigLayers, cliConfigCommand, name); setting.found {
+					return setting.value, true
+				}
 			}
+		}
+		if inSection {
+			return value, true
 		}
 	}
 	value, ok := cliConfig[name]
@@ -588,8 +601,69 @@ func configTemplate(format string, scopes ...string) ([]byte, error) {
 	return configTemplateWithDefaults(format, nil, scopes...)
 }
 
+// limitsTemplateComment is the commented [concurrency.LEVEL] example of a
+// config template for scopes: the levels a file of that scope may set.
+func limitsTemplateComment(format string, scopes []string) []string {
+	scope := "global"
+	if len(scopes) > 0 {
+		scope = scopes[0]
+	}
+	type example struct{ level, key, value, note string }
+	examples := []example{
+		{"global", "total", "50", "running jobs of every basedir that uses this masterdir"},
+		{"global", "slurm", "40", "of them on Slurm"},
+		{"basedir", "total", "20", "running jobs of each basedir"},
+		{"project", "tag.idea", "10", "running jobs of each project per value of tag idea"},
+		{"run", "total", "8", "running jobs of one run, as --total-concurrency"},
+	}
+	// A file may set its own level and those below it.
+	first, ok := map[string]int{"global": 0, "basedir": 2, "project": 3}[scope]
+	if !ok {
+		first = len(examples) - 1
+	}
+	switch scope {
+	case "basedir":
+		examples[2].note = "running jobs of this basedir"
+	case "project":
+		examples[3].note = "running jobs of this project per value of tag idea"
+	}
+	lines := []string{
+		"Concurrency limits, one table per level; each level's limits apply",
+		"together. Keys: total, an executor kind (local, ssh, slurm, pbs, lsf,",
+		"sge), batch (each non-local kind without its own key), and tag.KEY (per",
+		"value of tag KEY). [concurrency.run] K is the run option K-concurrency;",
+		"set each in one form. A run reads them when it starts. Uncomment to",
+		"set; see docs/CONFIGURATION.md.",
+	}
+	level := ""
+	for _, item := range examples[first:] {
+		if format == "yaml" {
+			if level == "" {
+				lines = append(lines, "concurrency:")
+			}
+			if item.level != level {
+				lines = append(lines, "  "+item.level+":")
+			}
+			key, value := item.key, item.value
+			if tag, ok := strings.CutPrefix(key, "tag."); ok {
+				lines = append(lines, "    tag:")
+				key = "  " + tag
+			}
+			lines = append(lines, fmt.Sprintf("    %-12s # %s", key+": "+value, item.note))
+		} else {
+			if item.level != level {
+				lines = append(lines, "[concurrency."+item.level+"]")
+			}
+			lines = append(lines, fmt.Sprintf("%-14s # %s", item.key+" = "+item.value, item.note))
+		}
+		level = item.level
+	}
+	return lines
+}
+
 func configTemplateWithDefaults(format string, defaults map[string]any, scopes ...string) ([]byte, error) {
 	sections, common := configSections()
+	limitsComment := limitsTemplateComment(format, scopes)
 	if len(scopes) > 0 {
 		filtered := common[:0]
 		for _, key := range common {
@@ -639,6 +713,9 @@ func configTemplateWithDefaults(format string, defaults map[string]any, scopes .
 			"  large-gpu:",
 			"    executor: slurm",
 			`    executor-option: ["--partition=p1,p2", "--exclude=gpu12"]`), "\n")
+		if limitsComment != nil {
+			root.FootComment += "\n\n" + strings.Join(limitsComment, "\n")
+		}
 		return yaml.Marshal(&root)
 	case "json":
 		values := make(map[string]any, len(sections)+len(common))
@@ -684,6 +761,12 @@ func configTemplateWithDefaults(format string, defaults map[string]any, scopes .
 			`executor = "slurm"`,
 			`executor-option = ["--partition=p1,p2", "--exclude=gpu12"]`) {
 			fmt.Fprintf(&output, "# %s\n", line)
+		}
+		if limitsComment != nil {
+			output.WriteString("\n")
+			for _, line := range limitsComment {
+				fmt.Fprintf(&output, "# %s\n", line)
+			}
 		}
 		return []byte(output.String()), nil
 	default:

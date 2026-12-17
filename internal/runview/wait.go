@@ -7,6 +7,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
+	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -138,6 +139,8 @@ func (snapshot *WaitSnapshot) waits(store state.Store, dir string, files state.R
 	}
 	specs := model.QueueToJobs(files.Commands.Commands)
 	active, arrays := map[string]int{}, map[string]int{}
+	// counted and tagged are the run's jobs its total and tag limits count.
+	counted, tagged := 0, map[string]map[string]int{}
 	byID := make(map[string]model.JobSpec, len(specs))
 	waits := make(map[string]Wait)
 	results := jobstatus.RecordedResults(files)
@@ -167,14 +170,40 @@ func (snapshot *WaitSnapshot) waits(store state.Store, dir string, files state.R
 			if spec.ArrayGroup != "" && (!job.native || job.status != "waiting") {
 				arrays[spec.ArrayGroup]++
 			}
+			counted++
+			if snapshot.limits != nil {
+				for key := range snapshot.limits.Tags {
+					if value, ok := spec.Tags[key]; ok {
+						if tagged[key] == nil {
+							tagged[key] = map[string]int{}
+						}
+						tagged[key][value]++
+					}
+				}
+			}
 		}
 	}
+	// The records of the limits the run shares with other runs are read
+	// once, and only for a pending job. A view that cannot read them shows
+	// the other reasons; the run itself fails on such a record.
+	var shared *limits.Snapshot
+	sharedRead := snapshot.limits == nil || len(snapshot.limits.Shared) == 0
 	for _, spec := range specs {
 		if snapshot.jobs[spec.ID].status != jobstatus.StatusPending {
 			continue
 		}
 		wait := Wait{Reason: "awaiting dispatch", Kind: model.WaitAwaitingDispatch}
+		if !sharedRead {
+			shared, _ = limits.Read(snapshot.limits.Shared, store)
+			sharedRead = true
+		}
 		name := snapshot.executor(spec)
+		if holding, held := shared.Holding(name, spec); held {
+			wait = Wait{Reason: holding.String(), Kind: model.WaitRotariLimit}
+		}
+		if holding, held := snapshot.runHolding(spec, counted, tagged); held {
+			wait = Wait{Reason: holding.String(), Kind: model.WaitRotariLimit}
+		}
 		if snapshot.limits != nil && (spec.ArrayGroup == "" || name == "local" || name == "ssh" || name == "sge") {
 			if limit := snapshot.limits.Executors[name].Limit; limit > 0 && active[name] >= limit {
 				wait = Wait{Reason: fmt.Sprintf("%s concurrency limit (%d/%d)", name, active[name], limit), Kind: model.WaitRotariLimit}
@@ -196,6 +225,23 @@ func (snapshot *WaitSnapshot) waits(store state.Store, dir string, files state.R
 		waits[spec.ID] = wait
 	}
 	return waits, active, nil
+}
+
+// runHolding returns the run's total or tag limit that has no room for
+// spec, given counted, the run's jobs that are submitted and have not
+// ended, and tagged, those of each value of each limited tag.
+func (snapshot *WaitSnapshot) runHolding(spec model.JobSpec, counted int, tagged map[string]map[string]int) (limits.Holding, bool) {
+	if snapshot.limits == nil {
+		return limits.Holding{}, false
+	}
+	if total := snapshot.limits.Total; total != nil && total.Limit > 0 && counted >= total.Limit {
+		return limits.Holding{Level: model.LimitLevelRun, Count: counted, Limit: total.Limit}, true
+	}
+	tags := make(map[string]int, len(snapshot.limits.Tags))
+	for key, limit := range snapshot.limits.Tags {
+		tags[key] = limit.Limit
+	}
+	return limits.TagHolding(model.LimitLevelRun, tags, tagged, spec.Tags)
 }
 
 // schedulerWait explains a job a scheduler holds in its queue, by the reason

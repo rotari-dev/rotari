@@ -3383,6 +3383,24 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "N",
                 },
                 {
+                    "description": "most of the run's jobs running or submitted "
+                    "at once, on every executor; 0 or unset: no "
+                    "limit",
+                    "environment": "ROTARI_RUN_TOTAL_CONCURRENCY",
+                    "name": "total-concurrency",
+                    "value_name": "N",
+                },
+                {
+                    "description": "most of the run's jobs running or submitted "
+                    "at once with each value of tag KEY, such as "
+                    "idea=10; jobs without the tag are not "
+                    "limited; may be repeated",
+                    "environment": "ROTARI_RUN_TAG_CONCURRENCY",
+                    "name": "tag-concurrency",
+                    "repeated": True,
+                    "value_name": "KEY=N",
+                },
+                {
                     "description": "retry failed jobs up to N times; explicit "
                     "cancellations are not retried",
                     "environment": "ROTARI_RUN_RETRY",
@@ -3984,6 +4002,24 @@ CLI_SCHEMA: dict[str, Any] = {
                     "environment": "ROTARI_RUN_BATCH_CONCURRENCY",
                     "name": "batch-concurrency",
                     "value_name": "N",
+                },
+                {
+                    "description": "most of the run's jobs running or submitted "
+                    "at once, on every executor; 0 or unset: no "
+                    "limit",
+                    "environment": "ROTARI_RUN_TOTAL_CONCURRENCY",
+                    "name": "total-concurrency",
+                    "value_name": "N",
+                },
+                {
+                    "description": "most of the run's jobs running or submitted "
+                    "at once with each value of tag KEY, such as "
+                    "idea=10; jobs without the tag are not "
+                    "limited; may be repeated",
+                    "environment": "ROTARI_RUN_TAG_CONCURRENCY",
+                    "name": "tag-concurrency",
+                    "repeated": True,
+                    "value_name": "KEY=N",
                 },
                 {
                     "description": "retry failed jobs up to N times; explicit "
@@ -5296,6 +5332,23 @@ CLI_SCHEMA: dict[str, Any] = {
             "--sge-submit-retry-limit default.",
             "job": False,
             "name": "ROTARI_RUN_SGE_SUBMIT_RETRY_LIMIT",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Limit of all the run's running jobs; "
+            "--total-concurrency default.",
+            "job": False,
+            "name": "ROTARI_RUN_TOTAL_CONCURRENCY",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "The run's limits per tag value, as "
+            "KEY=N[,KEY=N...]; --tag-concurrency default, "
+            "applied over the config key by key.",
+            "job": False,
+            "name": "ROTARI_RUN_TAG_CONCURRENCY",
         },
         {
             "array": True,

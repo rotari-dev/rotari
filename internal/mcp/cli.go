@@ -81,6 +81,8 @@ type runToolInput struct {
 	SlurmConcurrency int      `json:"slurm_concurrency,omitempty"`
 	BatchConcurrency int      `json:"batch_concurrency,omitempty"`
 	LocalConcurrency int      `json:"local_concurrency,omitempty"`
+	TotalConcurrency int      `json:"total_concurrency,omitempty" jsonschema:"most jobs of this run running at once, on any executor"`
+	TagConcurrency   []string `json:"tag_concurrency,omitempty" jsonschema:"limits in KEY=N form: most jobs of this run running at once per value of tag KEY"`
 	Executor         string   `json:"executor,omitempty"`
 	ExecutorOptions  []string `json:"executor_options,omitempty"`
 	SlurmOptions     []string `json:"slurm_options,omitempty"`
@@ -653,6 +655,8 @@ func runArguments(args *cliArguments, input runToolInput) {
 	args.Number("slurm-concurrency", input.SlurmConcurrency)
 	args.Number("batch-concurrency", input.BatchConcurrency)
 	args.Number("local-concurrency", input.LocalConcurrency)
+	args.Number("total-concurrency", input.TotalConcurrency)
+	args.Values("tag-concurrency", input.TagConcurrency)
 	args.Value("executor", input.Executor)
 	args.Values("executor-option", input.ExecutorOptions)
 	args.Values("slurm-options", input.SlurmOptions)

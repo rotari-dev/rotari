@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -187,6 +188,13 @@ func Unlock(paths state.ProjectPaths, runID string, guard Guard, assumeStopped b
 		return UnlockResult{}, fmt.Errorf("failed to update metadata: %w", err)
 	}
 	result.Applied = true
+	// The run no longer holds slots under the limits it shared with other
+	// runs, whether or not its jobs still run.
+	if context.Concurrency != nil {
+		if _, err := limits.ReleaseRun(context.Concurrency.Shared, snapshot.runDir); err != nil {
+			return result, fmt.Errorf("run %s is recovered, but its jobs still count toward the concurrency limits it shared with other runs: %w", snapshot.runID, err)
+		}
+	}
 	if meta.Phase == model.ConcurrentProjectPhase {
 		result.Revision, err = recoveryRevision(paths, snapshot.runID)
 		if err != nil {

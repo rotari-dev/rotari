@@ -10,7 +10,12 @@ ordinary `add` then `run --async --json` can start another run beside a
 long one. Each run's jobs stay fixed; additions go to the shared next queue,
 not the active run. Use distinct output paths when jobs could overwrite
 each other. An interrupted sibling does not block unrelated work, but
-recover it before reusing its results.
+recover it before reusing its results. To cap the jobs of several runs
+together, such as at most 50 in all and 10 per value of a tag `idea`, ask
+the user to set `[concurrency.global]` (or `basedir`, `project`) with
+`total = 50` and `tag.idea = 10` in the config file the level belongs in
+(`rotari guide setup`) instead of counting
+jobs yourself; every run then waits for room.
 
 ## Shared steps
 

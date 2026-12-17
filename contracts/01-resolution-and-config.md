@@ -305,6 +305,28 @@ Implementation: [wrapper.go](../internal/executor/wrapper.go)
 tests: [unit](../internal/executor/gpus_test.go) and
 [built-binary conformance](../conformance/01-resolution/attempt_gpus_test.go).
 
+**RES-39** Each concurrency level (RUN-38) is read only from the config
+files that every run it counts reads. `[concurrency.global]` may be set
+only in the global config; `[concurrency.basedir]` in the global config,
+where it applies to each basedir, or the basedir config;
+`[concurrency.project]` in those or the project config; and
+`[concurrency.run]` in any config file, including a workspace config and a
+`--config` file. Among the files a level may be set in, the nearest wins key
+by key. The levels above run are read from their files directly, so a
+`--config` file, which replaces the config layers, does not bypass them.
+The run level is resolved as run options are: command line, environment,
+then config, where `[concurrency.run]` keys and the `[run]` (or `[retry]`,
+or top-level) `*-concurrency` options are two forms of one setting. A
+level in a file it may not be set in, one file that sets a run limit in
+both forms, an unknown key, and a value that is not a positive integer make
+`run`, `run --dry-run`, and `retry` fail with an error naming the file, and
+for a misplaced level where it belongs, before any run starts.
+Implementation: `CheckFile` and `Load` in
+[internal/limits/config.go](../internal/limits/config.go) and
+[cmd/rotari/run_limits.go](../cmd/rotari/run_limits.go); tests:
+[unit](../internal/limits/limits_test.go) and
+[built-binary conformance](../conformance/01-resolution/concurrency_levels_test.go).
+
 **RES-40** A result whose error starts with
 `model.UnreadablePathErrorPrefix` or `model.InaccessibleWorkdirErrorPrefix`
 (RUN-42, RUN-43) has the failure kind `unreadable_path`, whatever words the

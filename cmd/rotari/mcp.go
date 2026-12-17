@@ -129,6 +129,7 @@ func cmdMCP(args []string) int {
 	options := rotarimcp.Options{
 		NewJobID: makeJobID, StartRun: startRunForMCP, Actor: actor,
 		SmokeSettings: smokeSettingsForMCP,
+		FileConfig:    fileConfigForMCP,
 		RunCLI: func(ctx context.Context, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
 			return runMCPCLI(ctx, masterDir, invocation)
 		},
@@ -389,14 +390,31 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 			return serverinternal.Response{}, err
 		}
 	}
-	loaded, err := config.Load(request.CWD, paths.BaseDir, configProject)
+	layers, err := config.LoadLayers(request.CWD, paths.BaseDir, configProject)
 	if err != nil {
 		return serverinternal.Response{}, err
+	}
+	loaded := config.Loaded{Values: map[string]any{}}
+	for _, layer := range layers {
+		loaded.Add(layer)
 	}
 	request.FileConfig, err = loaded.Snapshot()
 	if err != nil {
 		return serverinternal.Response{}, err
 	}
+	// The run honors the concurrency limits rotari run or, for a retry,
+	// rotari retry would read in cwd; the levels above the run are read by
+	// the run itself.
+	command := "run"
+	if request.Selection == model.ResultSelection(true, true, false) {
+		command = "retry"
+	}
+	configured, err := configuredRunLimits(layers, command)
+	if err != nil {
+		return serverinternal.Response{}, err
+	}
+	request.LocalConcurrency, request.BatchMaxActive, request.ExecutorSettings = configured.LocalConcurrency, configured.BatchMaxActive, configured.ExecutorSettings
+	request.TotalConcurrency, request.TagConcurrency, request.ConcurrencySources = configured.TotalConcurrency, configured.TagConcurrency, configured.ConcurrencySources
 	reportInterruptedProject(paths)
 	client, err := startSupervisor(paths)
 	if err != nil {
@@ -404,6 +422,16 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 	}
 	defer client.Close()
 	return client.Send(request)
+}
+
+// fileConfigForMCP returns the config `rotari run` of paths' project, run
+// in cwd, reads.
+func fileConfigForMCP(paths state.ProjectPaths, cwd string) (*model.FileConfigSnapshot, error) {
+	loaded, err := config.Load(cwd, paths.BaseDir, paths.ProjectName)
+	if err != nil {
+		return nil, err
+	}
+	return loaded.Snapshot()
 }
 
 // smokeSettingsForMCP returns the [smoke] settings the configuration sets

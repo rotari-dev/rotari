@@ -43,6 +43,11 @@ type Options struct {
 	// configuration in cwd's workspace sets them. Without it, smoke runs
 	// cannot be started.
 	SmokeSettings func(paths state.ProjectPaths, cwd string) (smoke.Settings, error)
+	// FileConfig returns the config a run of paths' project started in cwd
+	// reads, so planning rejects a [concurrency.LEVEL] table in a file
+	// that may not set that level, as the run would. Without it, planning
+	// checks only the global, basedir, and project config files.
+	FileConfig func(paths state.ProjectPaths, cwd string) (*model.FileConfigSnapshot, error)
 	// RunCLI invokes a rotari command for the CLI-shaped MCP tool profile.
 	RunCLI func(context.Context, CLIInvocation) (CLIResult, error)
 	// CLICommand returns a rotari command's definition, as the CLI defines
@@ -187,6 +192,15 @@ func (tools writeTools) importPlan(input ImportInput, guard project.Guard) (work
 	return plan, err
 }
 
+// fileConfig returns the config a run of paths' project started in cwd
+// reads, or nil when this server cannot tell.
+func (tools writeTools) fileConfig(paths state.ProjectPaths, cwd string) (*model.FileConfigSnapshot, error) {
+	if tools.options.FileConfig == nil {
+		return nil, nil
+	}
+	return tools.options.FileConfig(paths, cwd)
+}
+
 // runPlanRequest returns the plan request of a run as `rotari run`, or with
 // retry `rotari retry`, would make in cwd with its default options and
 // watchDirs as --watch-dir. PlanRun validates watchDirs.
@@ -256,6 +270,9 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	}
 	request := runPlanRequest(input.Retry, cwd, input.WatchDirs)
 	request.IncludeEstimates = true
+	if request.FileConfig, err = tools.fileConfig(paths, cwd); err != nil {
+		return RunPreviewOutput{}, err
+	}
 	if err := configureRunSource(paths, &request, input.RunID); err != nil {
 		return RunPreviewOutput{}, err
 	}
@@ -316,6 +333,9 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		return StartRunOutput{}, err
 	}
 	request := runPlanRequest(input.Retry, cwd, input.WatchDirs)
+	if request.FileConfig, err = tools.fileConfig(paths, cwd); err != nil {
+		return StartRunOutput{}, err
+	}
 	if err := configureRunSource(paths, &request, input.RunID); err != nil {
 		return StartRunOutput{}, err
 	}

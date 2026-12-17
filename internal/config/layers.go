@@ -68,12 +68,21 @@ func LoadScope(scope, directory string) (Loaded, error) {
 
 // Validate prevents location cycles, including command-specific location keys.
 func Validate(scope, path string, values map[string]any) error {
+	return validateLocations(scope, path, values, true)
+}
+
+func validateLocations(scope, path string, values map[string]any, top bool) error {
 	for key, value := range values {
+		// The [concurrency] table's keys name limit levels and tags, such
+		// as [concurrency.basedir], not locations.
+		if top && key == "concurrency" {
+			continue
+		}
 		if (scope == "basedir" || scope == "project") && key == "basedir" || scope == "project" && key == "project-name" {
 			return fmt.Errorf("%s config %s: forbidden key %q", scope, path, key)
 		}
 		if section, ok := value.(map[string]any); ok {
-			if err := Validate(scope, path, section); err != nil {
+			if err := validateLocations(scope, path, section, false); err != nil {
 				return err
 			}
 		}
@@ -143,24 +152,40 @@ func (loaded Loaded) Snapshot() (*model.FileConfigSnapshot, error) {
 // A Web server captures it at startup and never substitutes a job's cwd.
 func Load(cwd, baseDir, projectName string) (Loaded, error) {
 	loaded := Loaded{Values: map[string]any{}}
-	home, err := HomeDir()
+	layers, err := LoadLayers(cwd, baseDir, projectName)
 	if err != nil {
 		return loaded, err
+	}
+	for _, layer := range layers {
+		loaded.Add(layer)
+	}
+	return loaded, nil
+}
+
+// LoadLayers reads the files Load reads, one layer per file found, lowest
+// scope first, so that a value can be traced to its file.
+func LoadLayers(cwd, baseDir, projectName string) ([]Loaded, error) {
+	home, err := HomeDir()
+	if err != nil {
+		return nil, err
 	}
 	scopes := []struct{ scope, dir string }{{"global", home}, {"workspace", cwd}, {"basedir", baseDir}}
 	if projectName != "" {
 		dir, err := state.SafeJoin(filepath.Join(baseDir, "projects"), projectName)
 		if err != nil {
-			return loaded, err
+			return nil, err
 		}
 		scopes = append(scopes, struct{ scope, dir string }{"project", dir})
 	}
+	var layers []Loaded
 	for _, item := range scopes {
 		layer, err := LoadScope(item.scope, item.dir)
 		if err != nil {
-			return loaded, err
+			return nil, err
 		}
-		loaded.Add(layer)
+		if len(layer.Sources) > 0 {
+			layers = append(layers, layer)
+		}
 	}
-	return loaded, nil
+	return layers, nil
 }

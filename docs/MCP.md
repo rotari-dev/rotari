@@ -160,7 +160,7 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | Tool | Main inputs |
 | --- | --- |
 | `add` | `project`, `command` (argv array, not a shell string), `env` and `tags` (`KEY=VALUE` arrays), `executor_options`, `profile` ([Executor profiles](CONFIGURATION.md#executor-profiles)), `require_written`, `expect_written`, `require_readable`, `depends_on`, `depends_on_finished`, `job_name`, `stage`, `working_directory`, `timeout`, `retry`, `array` |
-| `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
+| `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `total_concurrency`, `tag_concurrency` (`KEY=N` array), `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
 | `retry` | as `run`, plus `run_id`, `failed`, `unfinished` |
 | `status` | `run_id` |
 | `show` | `selector`, `run_id`, or `job_id`; `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report` |
@@ -285,7 +285,12 @@ the start, the run may have no jobs yet.
 Inside a scheduler allocation, the start still succeeds but includes the
 same `warnings` as the CLI; the coordinator cannot outlive that allocation.
 A run starts as `rotari run` run in `cwd` would: that directory's workspace
-config applies, and jobs without a working directory run in it. `cwd` must
+config applies, and jobs without a working directory run in it. It has the
+concurrency limits `rotari run` (with `retry`, `rotari retry`) would read
+there without options: the `*-concurrency` and `tag-concurrency` settings
+and `[concurrency.run]` of the config files, the `ROTARI_RUN_*_CONCURRENCY`
+variables of the MCP server's environment, and the global, basedir, and
+project levels ([Shared concurrency limits](CONFIGURATION.md#shared-concurrency-limits)). `cwd` must
 be an absolute directory on the MCP server's host; without it, the server's
 own working directory is used, which for a resident listener is wherever it
 was started. Preview and start return `cwd_source`: `request` or `server`.
