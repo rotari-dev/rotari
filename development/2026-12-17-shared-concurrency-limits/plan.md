@@ -1,7 +1,7 @@
 # Plan: Concurrency Limits Shared Across Runs
 
 Created: 2026-12-17
-Status: Design decided on 2026-12-18; implementation in progress.
+Status: Design decided on 2026-12-17; implementation in progress.
 
 ## Purpose and scope
 
@@ -32,13 +32,13 @@ The requester compared three designs on 2026-12-17: (a) per-tag limits in
 the basedir config, counted in the basedir; (b) the
 [named pools plan](../2026-11-19-cross-basedir-concurrency-pools/plan.md),
 where a run joins one pool; (c) (a)'s per-tag counting, defined in the
-global config and counted across the masterdir. On 2026-12-18 they chose
+global config and counted across the masterdir. On 2026-12-17 they chose
 (c) and asked that a basedir be able to set its own limits too. Pools
 cannot express "50 in all and 10 per idea" at once, since a run joins one
 pool; they are superseded. Decisions of the pools plan that still apply are
 kept below (arrays one by one, lock self-test, cancel while waiting).
 
-Later on 2026-12-18 the requester found the first form of (c), a
+Later on 2026-12-17 the requester found the first form of (c), a
 `[limits]` table read only from the global and basedir files, asymmetric:
 run limits came from flags, the environment, and `[run]` in any config,
 with other keys (executor kinds, no tags), and there was no project level.
@@ -53,8 +53,9 @@ aliases) follow that request and are recorded so they can be revisited.
 ### Non-goals
 
 - Priorities or fairness between runs. Order among held jobs is best-effort.
-- Changing what the existing per-run `--*-concurrency` options mean or
-  their defaults (8 local, 8 for each non-local executor kind).
+- Changing what the existing per-run `--*-concurrency` options mean. Their
+  old defaults (8 local, 8 for each non-local executor kind) were removed
+  separately on 2026-12-17 at the requester's request (RUN-44).
 - Limits for one tag value (`idea=foo = 3`) or per workspace.
 - Counting jobs that rotari did not submit (other users, plain `sbatch`).
 - `--array-concurrency` stays a property of an array job, not a level.
@@ -90,8 +91,9 @@ aliases) follow that request and are recorded so they can be revisited.
    - `tag.KEY`: running jobs per value of tag `KEY` (tag-key rules of
      `model.ParseTag`); jobs without that tag key are not limited by it.
 
-   Only the run level has defaults (`local = 8`, `batch = 8`); the other
-   levels are unlimited unless set.
+   No level has a default: a level is unlimited unless set (RUN-44). The
+   run level's old defaults (`local = 8`, `batch = 8`) were removed on
+   2026-12-17.
 
    **Where a level may be written.** A level's limits may be written in the
    file of that level or of any level above it, never in a source that not

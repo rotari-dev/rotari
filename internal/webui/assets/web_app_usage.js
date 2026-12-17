@@ -1117,9 +1117,11 @@ function queueEstimateTotalHTML(entry) {
   const total = data.total_estimate;
   return (
     (total
-      ? "If every queued job runs, up to " +
-        total.concurrency +
-        " at a time: about <strong>" +
+      ? "If every queued job runs" +
+        (total.concurrency
+          ? ", up to " + total.concurrency + " at a time"
+          : " at once") +
+        ": about <strong>" +
         usageWall(total.seconds, false) +
         "</strong> (" +
         (total.method === "longest-job"

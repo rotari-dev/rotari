@@ -280,7 +280,7 @@ func (s site) usageBaseDirs(id string) ([]string, error) {
 // queueEstimatesResponse is what /api/queue-estimates returns: each queued
 // job's duration estimate, in queue order, as `rotari run --dry-run`
 // estimates the jobs it would execute, and the queue's total if every queued
-// job ran with the default local concurrency. An estimate or total without
+// job ran without a concurrency limit. An estimate or total without
 // history is null.
 type queueEstimatesResponse struct {
 	ComputedAt    string                     `json:"computed_at"`
@@ -362,7 +362,7 @@ func (s site) queueEstimates(baseDir, projectName string, refresh bool) (queueEs
 	response := queueEstimatesResponse{
 		ComputedAt:    at.UTC().Format(time.RFC3339),
 		Jobs:          make([]queueJobEstimate, 0, len(jobs)),
-		TotalEstimate: usage.EstimateTotal(jobs, estimates, usage.DefaultEstimateConcurrency),
+		TotalEstimate: usage.EstimateTotal(jobs, estimates, 0),
 	}
 	for _, job := range jobs {
 		response.Jobs = append(response.Jobs, queueJobEstimate{JobID: job.ID, ArrayGroup: job.ArrayGroup, Estimate: estimates[job.ID]})

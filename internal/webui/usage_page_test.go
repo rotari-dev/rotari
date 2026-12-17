@@ -334,13 +334,13 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   await settle();
   assert.equal(requests.length, 1, requests.join());
   // A run that finished asks again, reading the history afresh.
-  answer = { ...answer, jobs: answer.jobs.map(item => item.job_id === 'eval' ? { ...item, estimate: estimate(90) } : item), total_estimate: { seconds: 3720, method: 'longest-job', concurrency: 8 } };
+  answer = { ...answer, jobs: answer.jobs.map(item => item.job_id === 'eval' ? { ...item, estimate: estimate(90) } : item), total_estimate: { seconds: 3720, method: 'longest-job', concurrency: 0 } };
   state.projects = [{ ...project, runs: [{ run_id: 'r1', finished_at: '2026-12-14T09:05:00Z', jobs: [] }] }];
   await window.refresh();
   await settle();
   assert.deepEqual(requests.at(-1), '/api/queue-estimates?project_name=demo&refresh=true');
   assert.equal(cell('eval').textContent, '1m30s1m00s–2m00s3 samples, fingerprint');
-  assert(total().startsWith('If every queued job runs, up to 8 at a time: about 1h02m (the longest job).'), total());
+  assert(total().startsWith('If every queued job runs at once: about 1h02m (the longest job).'), total());
   if (errors.length) throw new Error(errors.join('\n'));
   process.exit(0);
 })().catch(error => { console.error(error.stack || String(error)); process.exit(1); });

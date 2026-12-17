@@ -235,7 +235,8 @@ estimates, for the mount's basedir, each job in P's queue as `rotari run
 `{"computed_at", "jobs": [{"job_id", "array_group", "estimate"}],
 "total_estimate"}`, one entry per job and array task in queue order, an array
 task naming its array in `array_group`, from the successful attempts of every
-project in the basedir, with the total at the default local concurrency of 8.
+project in the basedir, with the total as if every job ran at once (no
+concurrency limit, reported as `concurrency` 0).
 A job without successful history has a null `estimate`, and the total is then
 null. It shares WEB-76's one-minute cache of the history. A project that does
 not exist, a missing `project_name`, or an unknown or repeated parameter is

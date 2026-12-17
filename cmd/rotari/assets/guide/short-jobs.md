@@ -54,7 +54,7 @@ rotari mcp --call show --arguments '{"run_id": "RUN_ID", "failed_logs": true, "t
 - Give `add` the scheduler executor (`"executor": "slurm"`, with
   `executor_options` for its options). A `local` job runs on the listener's
   host itself.
-- `run` keeps at most 8 scheduler jobs at once unless you pass
+- `run` submits every ready scheduler job at once unless you pass
   `slurm_concurrency` (or `batch_concurrency` for every scheduler).
 - `run` and `retry` return a `run_id` at once; keep it. If a response is
   lost, call `status` before repeating a call.

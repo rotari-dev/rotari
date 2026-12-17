@@ -3336,13 +3336,17 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "TEXT",
                 },
                 {
-                    "description": "local worker concurrency",
+                    "description": "most local jobs running at once; 0 or unset: "
+                    "no limit",
                     "environment": "ROTARI_RUN_LOCAL_CONCURRENCY",
                     "name": "local-concurrency",
                     "value_name": "N",
                 },
                 {
-                    "description": "scheduler job concurrency (Slurm/PBS/LSF/SGE)",
+                    "description": "most jobs submitted at once to each other "
+                    "executor (SSH, Slurm, PBS, LSF, SGE) without "
+                    "its own --<executor>-concurrency; 0 or "
+                    "unset: no limit",
                     "environment": "ROTARI_RUN_BATCH_CONCURRENCY",
                     "name": "batch-concurrency",
                     "value_name": "N",
@@ -3934,13 +3938,17 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "TEXT",
                 },
                 {
-                    "description": "local worker concurrency",
+                    "description": "most local jobs running at once; 0 or unset: "
+                    "no limit",
                     "environment": "ROTARI_RUN_LOCAL_CONCURRENCY",
                     "name": "local-concurrency",
                     "value_name": "N",
                 },
                 {
-                    "description": "scheduler job concurrency (Slurm/PBS/LSF/SGE)",
+                    "description": "most jobs submitted at once to each other "
+                    "executor (SSH, Slurm, PBS, LSF, SGE) without "
+                    "its own --<executor>-concurrency; 0 or "
+                    "unset: no limit",
                     "environment": "ROTARI_RUN_BATCH_CONCURRENCY",
                     "name": "batch-concurrency",
                     "value_name": "N",
@@ -5113,14 +5121,16 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "array": True,
             "cli_default": True,
-            "description": "Local worker limit; --local-concurrency default.",
+            "description": "Local worker limit, 0 for none; --local-concurrency "
+            "default.",
             "job": True,
             "name": "ROTARI_RUN_LOCAL_CONCURRENCY",
         },
         {
             "array": True,
             "cli_default": True,
-            "description": "Scheduler submission limit; --batch-concurrency default.",
+            "description": "Non-local submission limit, 0 for none; "
+            "--batch-concurrency default.",
             "job": True,
             "name": "ROTARI_RUN_BATCH_CONCURRENCY",
         },

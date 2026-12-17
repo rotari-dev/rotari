@@ -46,8 +46,8 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_EXECUTOR_OPTIONS` | yes | yes | yes | Default scheduler executor options. |
 | `ROTARI_RUN_NAME` | yes | yes | yes | Run name; --run-name default. |
 | `ROTARI_ACTOR` | yes | no | no | Who starts runs, such as an agent's name; --actor default and the actor of runs started through MCP. |
-| `ROTARI_RUN_LOCAL_CONCURRENCY` | yes | yes | yes | Local worker limit; --local-concurrency default. |
-| `ROTARI_RUN_BATCH_CONCURRENCY` | yes | yes | yes | Scheduler submission limit; --batch-concurrency default. |
+| `ROTARI_RUN_LOCAL_CONCURRENCY` | yes | yes | yes | Local worker limit, 0 for none; --local-concurrency default. |
+| `ROTARI_RUN_BATCH_CONCURRENCY` | yes | yes | yes | Non-local submission limit, 0 for none; --batch-concurrency default. |
 | `ROTARI_RUN_SSH_CONCURRENCY` | yes | no | no | SSH worker limit; --ssh-concurrency default. |
 | `ROTARI_RUN_SSH_OPTIONS` | yes | no | no | SSH dispatch options; --ssh-options default. |
 | `ROTARI_RUN_SLURM_CONCURRENCY` | yes | no | no | Slurm worker limit; --slurm-concurrency default. |

@@ -1,6 +1,9 @@
 package executor
 
 import (
+	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,6 +70,17 @@ type RunSettingsMap map[string]RunSettings
 // --slurm-concurrency.
 var RunSettingNames = []string{"ssh", "slurm", "pbs", "lsf", "sge"}
 
+// Validate rejects a negative concurrency; 0 means the executor has none of
+// its own and takes the batch limit.
+func (settings RunSettingsMap) Validate() error {
+	for _, name := range slices.Sorted(maps.Keys(settings)) {
+		if settings[name].Concurrency < 0 {
+			return fmt.Errorf("--%s-concurrency must not be negative (0 or unset uses --batch-concurrency)", name)
+		}
+	}
+	return nil
+}
+
 // Concurrency returns the concurrency set for name, or fallback when none is.
 func (settings RunSettingsMap) Concurrency(name string, fallback int) int {
 	if concurrency := settings[name].Concurrency; concurrency > 0 {
@@ -75,8 +89,9 @@ func (settings RunSettingsMap) Concurrency(name string, fallback int) int {
 	return fallback
 }
 
-// LaneLimit determines both the dispatcher's capacity and the option that
-// supplied it. Native scheduler arrays do not take these slots.
+// LaneLimit determines both the dispatcher's capacity, 0 for no limit, and
+// the option that supplied it. Native scheduler arrays do not take these
+// slots.
 func (settings RunSettingsMap) LaneLimit(name string, local, batch int) (int, string) {
 	fallback, option := batch, "batch-concurrency"
 	if name == "local" {
@@ -85,7 +100,7 @@ func (settings RunSettingsMap) LaneLimit(name string, local, batch int) (int, st
 	if settings[name].Concurrency > 0 {
 		option = name + "-concurrency"
 	}
-	return max(1, settings.Concurrency(name, fallback)), option
+	return max(0, settings.Concurrency(name, fallback)), option
 }
 
 // Options returns the options set for name, or fallback when none are.

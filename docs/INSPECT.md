@@ -197,7 +197,8 @@ observation time in its tooltip.
 For example, `slurm=40 (CLI --slurm-concurrency)` means rotari can keep
 40 individually submitted jobs outstanding, **not** that Slurm will run 40.
 An executor-specific setting takes precedence over `--batch-concurrency`,
-even when only the latter was passed on the command line. Native arrays
+even when only the latter was passed on the command line. `slurm=no limit`
+means none was set, so every ready job is submitted. Native arrays
 bypass that limit. Check the separate `array ID=4` limit, if present.
 
 - `dependency: train` means the prerequisite has not finished.
@@ -236,9 +237,10 @@ queue more. Jobs shown as `slurm concurrency limit (50/50)` are the ones
 rotari holds back for that reason. Fewer than 50 occupied slots with jobs
 still pending in rotari points to `dependency:` or `awaiting dispatch`.
 
-JSON exposes `concurrency.executors` (`limit`, `option`, `source`) and
-`concurrency.arrays` per run, plus `wait_reason` and `wait` (`kind`,
-`scheduler_reason`, `observed_at`) on `show` jobs and `status` attempts.
+JSON exposes `concurrency.executors` (`limit`, 0 for no limit, `option`,
+`source`) and `concurrency.arrays` per run, plus `wait_reason` and `wait`
+(`kind`, `scheduler_reason`, `observed_at`) on `show` jobs and `status`
+attempts.
 `status` runs add `waits`: `by_kind` counts and, per executor, `occupied`
 slots against `limit`. Sources are `cli`, `environment`, `explicit`, `project`, `basedir`,
 `workspace` (`.rotari.toml`), `global` (user config), or `default`. Settings

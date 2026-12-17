@@ -156,21 +156,33 @@ func concurrencyText(limits *model.RunConcurrency) string {
 	var parts []string
 	for _, name := range slices.Sorted(maps.Keys(limits.Executors)) {
 		limit := limits.Executors[name]
-		source := limit.Source
-		switch source {
-		case "cli":
-			source = "CLI"
-		case "global":
-			source = "user config"
-		case "project", "workspace", "basedir", "explicit":
-			source += " config"
-		}
-		parts = append(parts, fmt.Sprintf("%s=%d (%s --%s)", name, limit.Limit, source, limit.Option))
+		parts = append(parts, executorConcurrencyText(name, limit))
 	}
 	for _, id := range slices.Sorted(maps.Keys(limits.Arrays)) {
 		parts = append(parts, fmt.Sprintf("array %s=%d (job --array-concurrency)", id, limits.Arrays[id]))
 	}
 	return strings.Join(parts, "; ")
+}
+
+// executorConcurrencyText describes one executor's limit and where it came
+// from. A limit of 0 is no limit, which is also the default.
+func executorConcurrencyText(name string, limit model.ConcurrencyLimit) string {
+	source := limit.Source
+	switch source {
+	case "cli":
+		source = "CLI"
+	case "global":
+		source = "user config"
+	case "project", "workspace", "basedir", "explicit":
+		source += " config"
+	}
+	if limit.Limit <= 0 {
+		if source == "default" {
+			return name + "=no limit"
+		}
+		return fmt.Sprintf("%s=no limit (%s --%s)", name, source, limit.Option)
+	}
+	return fmt.Sprintf("%s=%d (%s --%s)", name, limit.Limit, source, limit.Option)
 }
 
 func readStatusRun(paths state.ProjectPaths, id string) (statusRun, error) {

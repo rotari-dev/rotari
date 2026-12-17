@@ -471,7 +471,7 @@
   minimum, maximum, sample count, and match level; no history is `null`, not
   zero. The run estimate is present only when every executed job has one:
   the longest median when `--local-concurrency` can run every job at once,
-  otherwise the greater of the longest median and the sum of medians divided
+  as it always can without a limit (reported as concurrency 0), otherwise the greater of the longest median and the sum of medians divided
   by concurrency. Its method and concurrency are reported. This is a
   scheduling heuristic: it does not simulate dependencies or scheduler
   queues. Estimates and non-blocking declared-output collision warnings do
@@ -1715,10 +1715,24 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   [scheduler integration workflow](../.github/workflows/scheduler-integration.yml)
   runs that script; it also runs locally, including against a downloaded LSF
   Community Edition, which CI cannot download.
-- `local-concurrency` and `batch-concurrency` are common
-  defaults used when no executor-specific setting is supplied; executor
-  settings override those defaults, and job-specific executor options remain
-  highest priority.
+- **RUN-44** A run has no concurrency limit unless one is set.
+  `local-concurrency` limits local jobs and `batch-concurrency` the jobs each
+  non-local executor keeps submitted; an executor's own
+  `<executor>-concurrency` overrides `batch-concurrency` for it, and
+  job-specific executor options remain highest priority. Each comes from the
+  command line, its `ROTARI_RUN_*_CONCURRENCY` variable, or a `[run]` config
+  key. An unset or 0 `local-concurrency` or `batch-concurrency` is no limit,
+  an unset or 0 `<executor>-concurrency` uses `batch-concurrency`, and any
+  negative value is a usage error. Without a limit every ready local job
+  starts and every ready scheduler job is submitted, still one after another
+  in queue order. `status` and `show`
+  give such an executor `limit` 0 and print `NAME=no limit`, with the
+  option's source when 0 was set. The MCP `run` tool starts a run without a
+  limit unless its concurrency arguments set one. Implemented by `LaneLimit`
+  in [internal/executor/contracts.go](../internal/executor/contracts.go) and
+  the lanes in [internal/run/dispatch.go](../internal/run/dispatch.go);
+  covered by `TestRunWithoutConcurrencySettingsHasNoLimit` in
+  [conformance/02-lifecycle/default_concurrency_test.go](../conformance/02-lifecycle/default_concurrency_test.go).
 - The former Slurm-only orchestration path was removed because it duplicated this
   responsibility and became dead after the shared execution path replaced it.
 - `JobExecutor` is the scheduler boundary. Implementations share lifecycle and

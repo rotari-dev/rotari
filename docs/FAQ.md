@@ -155,7 +155,7 @@ Yes. Add a `[command]` section with `argv` to `notifications.toml`, or set the p
 
 ### How are concurrency and executor options selected?
 
-`--local-concurrency` applies to local jobs; `--batch-concurrency` is the default for other executors. SSH, Slurm, PBS, LSF, and SGE also have executor-specific settings, with job-level settings taking priority.
+`--local-concurrency` applies to local jobs; `--batch-concurrency` is the default for other executors. SSH, Slurm, PBS, LSF, and SGE also have executor-specific settings, with job-level settings taking priority. Without any of them a run has no limit: every ready job starts or is submitted at once.
 
 ### Can I limit CPU or memory for a local job without Slurm?
 

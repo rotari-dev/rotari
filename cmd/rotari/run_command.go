@@ -68,8 +68,8 @@ func runJobs(args []string, defaultSelection string) int {
 	runName := cliString(fs, "run-name", "")
 	noteOption := cliString(fs, "note", "")
 	actorOption := cliString(fs, "actor", "")
-	localConcurrency := cliInt(fs, "local-concurrency", 8)
-	batchConcurrency := cliInt(fs, "batch-concurrency", 8)
+	localConcurrency := cliInt(fs, "local-concurrency", 0)
+	batchConcurrency := cliInt(fs, "batch-concurrency", 0)
 	executorSettings := cliExecutorRunSettings(fs)
 	retry := cliInt(fs, "retry", 0)
 	var retryOn, noRetryOn retryConditionFlag
@@ -140,8 +140,12 @@ func runJobs(args []string, defaultSelection string) int {
 	}
 	left := fs.Args()
 	selection := filterOptions.resultSelection()
-	if len(left) > 1 || (len(left) == 1 && *runIDOption != "") || *localConcurrency < 1 || *batchConcurrency < 1 || *retry < -1 {
+	if len(left) > 1 || (len(left) == 1 && *runIDOption != "") || *localConcurrency < 0 || *batchConcurrency < 0 || *retry < -1 {
 		printError("usage: " + cliUsage("run"))
+		return usageCode(*jsonOutput)
+	}
+	if err := executorSettings().Validate(); err != nil {
+		printError(err)
 		return usageCode(*jsonOutput)
 	}
 	if len(left) == 1 {
@@ -851,8 +855,12 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 	if preview.TotalEstimate == nil {
 		fmt.Println("estimated run duration unavailable: one or more jobs have no successful history")
 	} else {
-		fmt.Printf("estimated run duration=%s method=%s concurrency=%d\n",
-			formatUsageWall(preview.TotalEstimate.Seconds, false), preview.TotalEstimate.Method, preview.TotalEstimate.Concurrency)
+		concurrency := "none"
+		if preview.TotalEstimate.Concurrency > 0 {
+			concurrency = fmt.Sprint(preview.TotalEstimate.Concurrency)
+		}
+		fmt.Printf("estimated run duration=%s method=%s concurrency=%s\n",
+			formatUsageWall(preview.TotalEstimate.Seconds, false), preview.TotalEstimate.Method, concurrency)
 	}
 	if note != "" {
 		fmt.Printf("  note: %s\n", note)

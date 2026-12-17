@@ -69,6 +69,11 @@ Local jobs and scheduler-backed jobs may be mixed in the same queue. Use
 submission limit for non-local execution backends. Use `--ssh-concurrency`,
 `--slurm-concurrency`, `--pbs-concurrency`, `--lsf-concurrency`, or
 `--sge-concurrency` for backend-specific limits.
+A run has no limit unless one of these is set on the command line, in an
+environment variable, or in a config file (0 also means no limit): every
+ready local job starts at once, and every ready scheduler job is submitted
+at once. Set `local-concurrency` in the `[run]` section of your user config
+to keep many local jobs from overloading the machine.
 `--batch-concurrency` only limits how many jobs rotari submits and tracks
 concurrently. It does not change the scheduler's own queue priority or
 execution limits; after submission, the scheduler decides whether each job is
@@ -178,8 +183,9 @@ do not invoke this helper.
 ### Concurrency and scheduler load
 
 `--batch-concurrency` (or `--<executor>-concurrency`) limits how many jobs
-rotari keeps submitted to a scheduler at once. When one finishes, the next
-ready job is submitted immediately. rotari checks each job's own status file
+rotari keeps submitted to a scheduler at once; without one, rotari submits
+every ready job. When one finishes, the next ready job is submitted
+immediately. rotari checks each job's own status file
 and spaces its `squeue`, `qstat`, `bjobs`, and accounting queries at least
 200ms apart, so waiting on many jobs does not flood the scheduler.
 

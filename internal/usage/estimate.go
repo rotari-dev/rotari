@@ -48,13 +48,11 @@ type History struct {
 // RunDurationEstimate is a run's estimated duration from its jobs' medians
 // when Concurrency jobs run at once.
 type RunDurationEstimate struct {
-	Seconds     float64 `json:"seconds"`
-	Method      string  `json:"method"`
-	Concurrency int     `json:"concurrency"`
+	Seconds float64 `json:"seconds"`
+	Method  string  `json:"method"`
+	// Concurrency is the local concurrency assumed, 0 for no limit.
+	Concurrency int `json:"concurrency"`
 }
-
-// DefaultEstimateConcurrency is the local concurrency a run uses by default.
-const DefaultEstimateConcurrency = 8
 
 // EstimateJobs estimates each target from the successful attempts in scopes
 // that LoadHistory reads.
@@ -106,15 +104,14 @@ func (history *History) EstimateScripts() map[string]DurationEstimate {
 }
 
 // EstimateTotal estimates a run of jobs from their medians: the longest job
-// when every job runs at once, otherwise the sum divided by concurrency but
-// never less than the longest job. It is nil when any job has no estimate.
+// when every job runs at once, as it does without a limit (concurrency 0),
+// otherwise the sum divided by concurrency but never less than the longest
+// job. It is nil when any job has no estimate.
 func EstimateTotal(jobs []model.JobSpec, estimates map[string]*DurationEstimate, concurrency int) *RunDurationEstimate {
 	if len(jobs) == 0 {
 		return nil
 	}
-	if concurrency < 1 {
-		concurrency = DefaultEstimateConcurrency
-	}
+	concurrency = max(0, concurrency)
 	var sum, longest float64
 	for _, job := range jobs {
 		estimate := estimates[job.ID]
@@ -126,16 +123,10 @@ func EstimateTotal(jobs []model.JobSpec, estimates map[string]*DurationEstimate,
 			longest = estimate.MedianSeconds
 		}
 	}
-	method := "sum-divided-by-concurrency"
-	seconds := sum / float64(concurrency)
-	if seconds < longest {
-		seconds = longest
+	if concurrency == 0 || len(jobs) <= concurrency {
+		return &RunDurationEstimate{Seconds: longest, Method: "longest-job", Concurrency: concurrency}
 	}
-	if len(jobs) <= concurrency {
-		method = "longest-job"
-		seconds = longest
-	}
-	return &RunDurationEstimate{Seconds: seconds, Method: method, Concurrency: concurrency}
+	return &RunDurationEstimate{Seconds: max(longest, sum/float64(concurrency)), Method: "sum-divided-by-concurrency", Concurrency: concurrency}
 }
 
 func estimateJob(samples []durationSample, target model.JobSpec, fingerprint string) *DurationEstimate {

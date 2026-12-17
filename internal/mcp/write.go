@@ -106,7 +106,7 @@ type RunPreviewOutput struct {
 	OmittedSourceJobs []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
 	Revision          string                          `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
 	Warnings          []string                        `json:"warnings,omitempty" jsonschema:"non-blocking collisions among declared outputs"`
-	TotalEstimate     *projectrun.RunDurationEstimate `json:"total_estimate" jsonschema:"estimated run duration from the job medians and local concurrency; null when any job has no estimate"`
+	TotalEstimate     *projectrun.RunDurationEstimate `json:"total_estimate" jsonschema:"estimated run duration from the job medians, as if every job ran at once (concurrency 0); null when any job has no estimate"`
 	// UncommittedFiles is always a list, empty when every file is held.
 	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files" jsonschema:"scripts and Python files the executed jobs run that the commit the run records would not hold: commit them first to record the code the run executes"`
 	Smoke            *SmokePreviewOutput          `json:"smoke,omitempty" jsonschema:"with smoke: the trial that runs first"`
@@ -191,7 +191,7 @@ func (tools writeTools) importPlan(input ImportInput, guard project.Guard) (work
 // retry `rotari retry`, would make in cwd with its default options and
 // watchDirs as --watch-dir. PlanRun validates watchDirs.
 func runPlanRequest(retry bool, cwd string, watchDirs []string) projectrun.PlanRequest {
-	request := projectrun.PlanRequest{CWD: cwd, WatchDirs: watchDirs, PartialArray: true, MatchBy: model.MatchByIDAndFingerprint, LocalConcurrency: 8}
+	request := projectrun.PlanRequest{CWD: cwd, WatchDirs: watchDirs, PartialArray: true, MatchBy: model.MatchByIDAndFingerprint}
 	if retry {
 		request.Selection = model.ResultSelection(true, true, false)
 	}
@@ -336,7 +336,7 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		return StartRunOutput{}, err
 	}
 	response, err := tools.options.StartRun(runPaths, server.Request{
-		Op: server.OpRun, QueueName: runPaths.ProjectName, LocalConcurrency: 8, BatchMaxActive: 8, Async: true,
+		Op: server.OpRun, QueueName: runPaths.ProjectName, Async: true,
 		RunName: input.RunName, Note: note, EnvMode: model.EnvModeAll, CWD: cwd, WatchDirs: request.WatchDirs,
 		StartedBy: &model.StartedBy{Interface: model.StartedByMCP, Actor: tools.options.Actor},
 		Selection: request.Selection, SourceRunID: request.SourceRunID, PartialArray: request.PartialArray, MatchBy: request.MatchBy,

@@ -13,7 +13,9 @@ import (
 
 // DispatchOptions configures a Dispatcher.
 type DispatchOptions struct {
-	Interrupt         <-chan struct{}
+	Interrupt <-chan struct{}
+	// LocalConcurrency and BatchMaxActive are the lane limits used when
+	// Settings sets none; 0 means no limit.
 	LocalConcurrency  int
 	BatchMaxActive    int
 	RequestedExecutor string
@@ -70,7 +72,8 @@ type lane struct {
 	local     bool
 	options   []string
 
-	mu       sync.Mutex
+	mu sync.Mutex
+	// capacity is the lane's limit, 0 for none.
 	capacity int
 	active   int
 	queue    []laneTask
@@ -196,7 +199,7 @@ func (selected *lane) removeNative(task model.JobSpec) {
 // has a free slot and the task's array, if limited, has room. A task held
 // back by its array does not hold back later tasks. The caller holds mu.
 func (selected *lane) next() (laneTask, *arrayGate, bool) {
-	if interrupted(selected.interrupt) || selected.active >= selected.capacity {
+	if interrupted(selected.interrupt) || (selected.capacity > 0 && selected.active >= selected.capacity) {
 		return laneTask{}, nil, false
 	}
 	waitingOnNative := false

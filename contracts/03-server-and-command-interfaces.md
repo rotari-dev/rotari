@@ -337,8 +337,9 @@ does not promise to detect a lost remote client.
   [`cmd/rotari/usage.go`](../cmd/rotari/usage.go); covered by
   [`TestUsageGroupsAndFiltersByRunAndJob`](../conformance/03-interfaces/usage_test.go).
 - **CLI-44** `status` and `show` report the run's saved `concurrency`:
-  `executors` gives each executor's effective individual job `limit`, winning
-  `option` and `source`, and `arrays` records any separate array limits.
+  `executors` gives each executor's effective individual job `limit` (0 for
+  no limit, RUN-44), winning `option` and `source`, and `arrays` records any
+  separate array limits.
   A run without this record never inherits current settings. Active runs
   explain recorded waits in `jobs[].wait_reason` (`show`) and
   `runs[].attempts[].wait_reason` (`status`), distinguishing an unfinished

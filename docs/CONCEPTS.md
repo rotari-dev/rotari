@@ -113,7 +113,7 @@ two agents preparing it do not get separate drafts. Competing starts consume
 the queued batch only once; a later ordinary start finds an empty queue.
 
 Each run has its own limits: two runs with local concurrency 8 can execute
-16 jobs together. Rotari does not isolate shared scripts, working directories,
+16 jobs together. A run has no limit unless one is set. Rotari does not isolate shared scripts, working directories,
 data, or output paths. Give independent experiments distinct output locations.
 
 `wait sweep` snapshots the active runs at invocation and excludes later

@@ -288,8 +288,11 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	if ops.Project != "" && request.QueueName != ops.Project {
 		return preparedRun{}, fmt.Errorf("this supervisor runs project %q, not %q", ops.Project, request.QueueName)
 	}
-	if request.LocalConcurrency < 1 {
-		return preparedRun{}, errors.New("local concurrency must be >= 1")
+	if request.LocalConcurrency < 0 || request.BatchMaxActive < 0 {
+		return preparedRun{}, errors.New("concurrency must not be negative (0 means no limit)")
+	}
+	if err := request.ExecutorSettings.Validate(); err != nil {
+		return preparedRun{}, err
 	}
 	if err := jobfilter.ValidateRetryConditions(request.RetryOn, request.NoRetryOn); err != nil {
 		return preparedRun{}, err
