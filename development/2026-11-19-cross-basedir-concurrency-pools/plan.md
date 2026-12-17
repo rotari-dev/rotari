@@ -1,7 +1,10 @@
 # Plan: Cross-Basedir Concurrency Pools
 
 Created: 2026-11-19
-Status: Proposed; implementation not started
+Status: Not implemented. An alternative limited to one basedir's runs, with
+per-tag limits, is proposed in
+[basedir concurrency limits](../2026-12-17-basedir-concurrency-limits/plan.md);
+the requester has not chosen between the two yet.
 
 ## Purpose and scope
 
