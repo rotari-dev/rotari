@@ -164,7 +164,11 @@ type Job struct {
 	// startedAt is when the attempt SubmittedAt names started running
 	// (jobstatus.StartedAt), which Elapsed is measured from.
 	startedAt string
-	Usage     UsageTotals `json:"usage"`
+	// ran is where and for how long the shown attempt ran
+	// (runview.Execution), nil for a carried result; the run summary counts
+	// it per host.
+	ran   *runlineage.Execution
+	Usage UsageTotals `json:"usage"`
 	// CarriedUsage measures the attempt a carried result came from, and
 	// UsageError says why that attempt cannot be measured or found.
 	CarriedUsage *jobstatus.Measurement `json:"carried_usage,omitempty"`

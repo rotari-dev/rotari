@@ -1,7 +1,7 @@
 # Plan: Failures by Node in Lineage
 
 Created: 2026-12-17
-Status: Design decided; implementation in progress.
+Status: Implemented (CLI-48); see [work-log.md](work-log.md).
 
 ## Purpose and scope
 
@@ -29,22 +29,31 @@ node where jobs fail quickly while other nodes run them.
 2. **Quick failure.** A failed attempt whose finish is within 60 s of its
    start, from the attempt's start and finish times (or Slurm's elapsed
    time).
-3. **Hint.** For host H when at least two jobs failed quickly on H, no job
-   succeeded on H, and at least one job on another host did not fail
-   quickly: "N jobs failed within 60s on H while other nodes ran them;
-   consider excluding it on retry with --executor-option=--exclude=H" (the
-   option form for Slurm; other executors get the sentence without it).
-4. **Output.** Text after "Failures by cause", listing per node the quick
-   failures, failures, and successes, and the hint; the same data in
-   `lineage --json` (which the Python client and MCP pass through).
+3. **Hint.** For host H when at least two jobs failed within 60 s on H, no
+   job succeeded or ran longer on H, and a job on another host did. The
+   suggestion names the count and the threshold. For Slurm jobs it suggests
+   `--exclude=H`; for jobs with their own executor options it says to add
+   the option to them, since a run's `--executor-option` does not reach
+   those jobs; for other executors it says to check the host. A run whose
+   counted jobs all ran on one host gets no section.
+4. **Output.** Text after "Failures by cause", listing per node the
+   failures, quick failures, successes, and running jobs (at most ten
+   hosts), and the suggestion; while the run is active a `resubmit:`
+   command (`--run-id`, `--filter-host H`, the option), and once it has
+   finished as the project's last run a `retry: ... --dry-run` preview,
+   omitted for jobs with their own options. The same data as `nodes` in
+   `lineage --json` (which the Python client passes through), MCP
+   `rotari_run_summary`, and the Web API's `lineage_summary`; the Web run
+   page shows each suggestion under Failure causes. `show` and run
+   completion are unchanged.
 
 ## Implementation approach
 
-- `internal/runlineage`: per-host aggregation and the hint, using attempt
-  facts from `internal/jobstatus`.
+- `internal/runlineage`: per-host aggregation and the hint (`NodeFailures`),
+  from each job's measured execution (`jobstatus.Execution`).
 - `cmd/rotari`: text rendering next to `writeFailureGroups`.
-- Docs: `docs/INSPECT.md` (lineage), the guide's failures topic, contracts
-  and status table, release note fragment.
+- Docs: `docs/INSPECT.md` (lineage), `docs/RECOVERING.md`, `docs/MCP.md`,
+  contracts and status table, release note fragment.
 
 ## Tests and validation for completion
 

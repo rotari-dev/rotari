@@ -490,6 +490,34 @@ does not promise to detect a lost remote client.
   [`cmd/rotari/failure_groups.go`](../cmd/rotari/failure_groups.go), and the
   end-to-end check is
   [`conformance/03-interfaces/failure_groups_test.go`](../conformance/03-interfaces/failure_groups_test.go).
+- **CLI-48** `lineage RUN` and the Web API's run `lineage_summary` count,
+  per host where any of the run's jobs failed, how its jobs ended there:
+  failed, failed within 60 seconds of their start, succeeded, and running
+  (`nodes` in JSON, `Failures by node:` in text, the most quick failures
+  first, at most ten hosts in text). Each executed job counts once, on the
+  single host of the attempt that produced its result, timed from its
+  wrapper's start or, without one, by Slurm's elapsed time; carried results,
+  cancellations, and jobs on several hosts or with no host or start are left
+  out, and a run whose counted jobs all ran on one host lists none. A host
+  where two or more jobs failed within 60 seconds and none succeeded or ran
+  longer, while a job on another host did, gets a `suggestion`: for Slurm
+  jobs to exclude it, with `exclude_option` `--exclude=HOST`, and for other
+  executors to check it. For jobs with their own executor options it says
+  to add the option to them, since a run's `--executor-option` does not
+  reach those jobs (`own_executor_options`). In text, while the run is
+  active a suggested Slurm host prints a `resubmit:` command for the host's
+  jobs with the option; once the run has finished as the project's last
+  run, a `retry:` preview with `--filter-host HOST` and the option, unless
+  the jobs have their own options; both work as printed, the resubmit after
+  its confirmation. The Web run page shows each suggestion under Failure
+  causes. Counted by `NodeFailures` in
+  [`internal/runlineage/nodes.go`](../internal/runlineage/nodes.go), from the
+  attempt measured by `jobstatus.Execution` in
+  [`internal/jobstatus/times.go`](../internal/jobstatus/times.go); the text
+  and commands are in
+  [`cmd/rotari/failure_groups.go`](../cmd/rotari/failure_groups.go)
+  (`writeNodeFailures`, `nodeFailureHints`). Tested by
+  [`TestFailuresByNodeSuggestExcludingANodeWhereJobsFailedQuickly`](../conformance/03-interfaces/failure_groups_test.go).
 - **CLI-5** `projects` shows each project's
   last run and its result, and the commands it suggests work as printed, with
   their placeholders filled in, for every listed project. A suggestion names

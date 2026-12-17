@@ -303,6 +303,128 @@ esac`,
 	}
 }
 
+// nodeFailuresView is the part of a host's tally every view must agree on.
+type nodeFailuresView []struct {
+	Host          string `json:"host"`
+	Failed        int    `json:"failed"`
+	QuickFailed   int    `json:"quick_failed"`
+	Succeeded     int    `json:"succeeded"`
+	Suggestion    string `json:"suggestion"`
+	ExcludeOption string `json:"exclude_option"`
+}
+
+// TestFailuresByNodeSuggestExcludingANodeWhereJobsFailedQuickly runs an
+// array that fake Slurm commands place on two nodes: three tasks fail within
+// seconds on kg2103, while on ks603 one succeeds and one fails after minutes.
+// lineage, its JSON, and the Web API count each node's failures, and only
+// kg2103 gets a suggestion to exclude it. While the run is active lineage
+// prints a resubmit, which as printed and confirmed submits the node's three
+// tasks again excluding it, and once the run has finished a retry preview,
+// which as printed selects only those tasks, failed there again.
+func TestFailuresByNodeSuggestExcludingANodeWhereJobsFailedQuickly(t *testing.T) {
+	covers(t, "CLI-48")
+	bin, submissions := t.TempDir(), t.TempDir()
+	for name, script := range map[string]string{
+		"sbatch": fmt.Sprintf(`n=$(ls %[1]q | grep -c '^sbatch-' || true)
+n=$((n + 1))
+printf '%%s\n' "$@" > %[1]q/sbatch-$n
+echo $((12344 + n))`, submissions),
+		"squeue": "exit 0",
+		"sacct": `case "$*" in
+*12345_4*) state='COMPLETED|0:0'; node='ks603|300' ;;
+*12345_5*) state='FAILED|1:0'; node='ks603|400' ;;
+*12345_2*) state='FAILED|1:0'; node='kg2103|2' ;;
+*12345_3*) state='FAILED|1:0'; node='kg2103|3' ;;
+*) state='FAILED|1:0'; node='kg2103|1' ;;
+esac
+case "$*" in
+*NodeList,ElapsedRaw*) echo "$state|$node" ;;
+*) echo "$state" ;;
+esac`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := support.NewEnv(t)
+	cluster := e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "nodes"
+	support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--array", "1-5", "--", "train"))
+	gate := filepath.Join(e.Root, "done")
+	cluster.MustRotari("add", "-p", project, "--", "sh", "-c", `while [ ! -f "$1" ]; do sleep 0.05; done`, "sh", gate)
+	cluster.MustRotari("run", "-p", project, "--async", "--quiet")
+	runID := e.LastRunID(project)
+	t.Cleanup(func() { _ = e.Rotari("cancel", "-r", runID, "--wait") })
+
+	const (
+		tally      = "  kg2103: 3 failed (3 within 60s), 0 succeeded\n"
+		suggestion = "    fix: Possible node issue: 3 jobs failed within 60s on kg2103, where no job succeeded or ran longer, while jobs on other hosts did. Consider excluding it on retry with --executor-option=--exclude=kg2103.\n"
+	)
+	resubmit := "    resubmit: rotari resubmit --run-id '" + runID + "' --filter-host 'kg2103' --executor-option='--exclude=kg2103'\n"
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		out := e.Rotari("lineage", "-p", project, runID).Stdout
+		return strings.Contains(out, "Failures by node:\n"+tally+suggestion+resubmit), out
+	})
+	// The printed resubmit, confirmed, submits the node's jobs again with
+	// the option.
+	resubmitted := cluster.MustRotari(append(shellFields(strings.TrimPrefix(strings.TrimSpace(resubmit), "resubmit: rotari ")), "--yes")...).Stdout
+	if strings.Count(resubmitted, ": resubmitted") != 3 {
+		t.Errorf("printed resubmit did not resubmit kg2103's three tasks:\n%s", resubmitted)
+	}
+	if args, err := os.ReadFile(filepath.Join(submissions, "sbatch-2")); err != nil || !strings.Contains(string(args), "--array=1,2,3\n") || !strings.Contains(string(args), "--exclude=kg2103\n") {
+		t.Errorf("resubmission arguments = %q (%v), want tasks 1-3 with --exclude=kg2103", args, err)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if result := cluster.Rotari("wait", "-r", runID, "--timeout", "15s"); result.Code != 1 {
+		t.Fatalf("expected failed array: %s", result)
+	}
+
+	out := e.MustRotari("lineage", "-p", project, runID).Stdout
+	_, rest, _ := strings.Cut(out, "Failures by node:\n")
+	var lines []string
+	for _, line := range strings.Split(rest, "\n") {
+		if !strings.HasPrefix(line, "  ") {
+			break
+		}
+		lines = append(lines, line)
+	}
+	section := strings.Join(lines, "\n")
+	retry := "    retry: rotari retry --project-name '" + project + "' --filter-host 'kg2103' --executor-option='--exclude=kg2103' --dry-run"
+	if want := tally + suggestion + retry + "\n  ks603: 1 failed (0 within 60s), 1 succeeded"; section != want {
+		t.Fatalf("lineage failures by node =\n%s\nwant\n%s\nin\n%s", section, want, out)
+	}
+	preview := e.MustRotari(shellFields(strings.TrimPrefix(retry, "    retry: rotari "))...).Stdout
+	if !strings.Contains(preview, "would execute 3 of 6 job(s)") {
+		t.Errorf("printed retry previews more or less than kg2103's three failed tasks:\n%s", preview)
+	}
+
+	var lineage struct {
+		Nodes nodeFailuresView `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("lineage", "-p", project, "--json", runID).Stdout), &lineage); err != nil {
+		t.Fatal(err)
+	}
+	if len(lineage.Nodes) != 2 || lineage.Nodes[0].Host != "kg2103" || lineage.Nodes[0].QuickFailed != 3 || lineage.Nodes[0].ExcludeOption != "--exclude=kg2103" ||
+		!strings.HasPrefix(lineage.Nodes[0].Suggestion, "Possible node issue: 3 jobs failed within 60s on kg2103") ||
+		lineage.Nodes[1].Host != "ks603" || lineage.Nodes[1].Failed != 1 || lineage.Nodes[1].Succeeded != 1 || lineage.Nodes[1].Suggestion != "" {
+		t.Errorf("lineage --json nodes = %+v, want a suggestion only for kg2103", lineage.Nodes)
+	}
+	var web struct {
+		LineageSummary struct {
+			Nodes nodeFailuresView `json:"nodes"`
+		} `json:"lineage_summary"`
+	}
+	body := e.HTTPGet(e.StartWeb() + "/api/run?project_name=" + project + "&run_id=" + url.QueryEscape(runID)).Body
+	if err := json.Unmarshal([]byte(body), &web); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(web.LineageSummary.Nodes, lineage.Nodes) {
+		t.Errorf("Web API nodes differ from lineage --json:\nweb     %+v\nlineage %+v", web.LineageSummary.Nodes, lineage.Nodes)
+	}
+}
+
 // TestSchedulerTimeLimitIsNotRotarisTimeout runs a job that fake Slurm commands
 // report as TIMEOUT, as sacct does for a job stopped at its --time. It has the
 // failure kind timeout, but rotari did not stop it, so its group does not advise

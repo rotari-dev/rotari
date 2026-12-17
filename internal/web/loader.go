@@ -183,10 +183,11 @@ func buildLineageSummary(summary model.RunSummary, jobs []Job) runlineage.RunSum
 			Spec: model.JobSpec{ID: job.ID, Name: job.Name, ArrayTaskID: job.ArrayTaskID, Command: job.Command, WorkingDirectory: job.WorkingDirectory,
 				Executor: job.Executor, ExecutorOptions: job.ExecutorOptions, Stage: job.Stage, Tags: job.Tags, GPUs: job.GPUs, CPUs: job.CPUs, DependsOn: job.DependsOn, DependsOnFinished: job.DependsOnFinished},
 			Status: status, Origin: job.Origin, DiagnosisStatus: diagnosisStatus, Diagnoses: diagnoses, Result: result, Carried: job.Carried,
-			Label: job.Label, LabelError: job.LabelError,
+			Label: job.Label, LabelError: job.LabelError, Ran: job.ran,
 		})
 	}
-	return runlineage.RunSummary{Run: runlineage.Info(run), Counts: runlineage.Summarize(run), Diagnoses: runlineage.SummarizeDiagnoses(run), Failures: runlineage.FailureGroups(run), Origins: runlineage.SummarizeOrigins(run)}
+	return runlineage.RunSummary{Run: runlineage.Info(run), Counts: runlineage.Summarize(run), Diagnoses: runlineage.SummarizeDiagnoses(run), Failures: runlineage.FailureGroups(run),
+		Nodes: runlineage.NodeFailures(run), Origins: runlineage.SummarizeOrigins(run)}
 }
 
 // newerStateVersion reports whether err is a run file from a newer rotari.
@@ -294,6 +295,9 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 		} else {
 			job.SubmittedAt, job.FinishedAt = jobstatus.Timestamps(runDir, jobDir, origin, job.Carried)
 			job.startedAt = jobstatus.StartedAt(runDir, attempt, origin, job.Carried)
+		}
+		if !job.Carried {
+			job.ran = runview.Execution(attempt, job.FinishedAt)
 		}
 		job.Result = resolved.DetailResult(store, jobDir, jobSpec, latest)
 		if selected && job.Result != nil {

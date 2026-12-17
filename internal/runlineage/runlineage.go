@@ -54,6 +54,18 @@ type Job struct {
 	// list them with their members.
 	Label      string
 	LabelError string
+	// Ran is where and for how long the job's own attempt in this run has
+	// run, nil for a carried result or when the attempt recorded no host or
+	// start; NodeFailures counts it.
+	Ran *Execution
+}
+
+// Execution is where a job's attempt ran and for how long.
+type Execution struct {
+	Hosts []string
+	// Elapsed runs from the attempt's start to its finish or, while it
+	// runs, to now.
+	Elapsed time.Duration
 }
 
 // Run is a loaded run to compare.
@@ -450,7 +462,10 @@ type RunSummary struct {
 	Counts    Counts           `json:"counts"`
 	Diagnoses []DiagnosisCount `json:"diagnoses,omitempty"`
 	Failures  []FailureGroup   `json:"failures,omitempty"`
-	Origins   []OriginCount    `json:"origins,omitempty"`
+	// Nodes counts how the run's own jobs ended on each host where any
+	// failed; see NodeFailures.
+	Nodes   []NodeFailure `json:"nodes,omitempty"`
+	Origins []OriginCount `json:"origins,omitempty"`
 }
 
 // DiagnosisCount counts jobs grouped by their saved diagnosis name or status.

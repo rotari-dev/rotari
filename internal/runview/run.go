@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -102,6 +103,9 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 		Spec: spec, Status: status, Origin: origin, Carried: carried,
 		DiagnosisStatus: result.DiagnosisStatus, Diagnoses: diagnoses, Result: result, Final: final,
 	}
+	if !carried {
+		job.Ran = Execution(resolved.Attempt, state.ResolveAttemptTimestamp(jobDir, "finished_at"))
+	}
 	// Only failure groups list labels, so only a failed job's is read.
 	if status == runlineage.StatusFailed {
 		label, err := jobstatus.ShownLabel(filepath.Dir(runDir), jobDir, origin, carried)
@@ -111,6 +115,18 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 		}
 	}
 	return job, nil
+}
+
+// Execution is where a job's own attempt in its run ran and for how long,
+// as jobstatus.Execution measures it, for runlineage.NodeFailures; nil when
+// either is unknown. finishedAt is the attempt's recorded finish. lineage
+// and the Web UI both read it here.
+func Execution(attempt jobstatus.Attempt, finishedAt string) *runlineage.Execution {
+	hosts, elapsed, ok := jobstatus.Execution(attempt, finishedAt, time.Now())
+	if !ok {
+		return nil
+	}
+	return &runlineage.Execution{Hosts: hosts, Elapsed: elapsed}
 }
 
 // LineageStatus classifies a resolved job for run lineage summaries, which

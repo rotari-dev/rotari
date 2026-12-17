@@ -79,6 +79,7 @@ func Summary(paths state.ProjectPaths, runID string, store state.Store) (runline
 		Counts:    runlineage.Summarize(run),
 		Diagnoses: runlineage.SummarizeDiagnoses(run),
 		Failures:  runlineage.FailureGroups(run),
+		Nodes:     runlineage.NodeFailures(run),
 		Origins:   runlineage.SummarizeOrigins(run),
 	}, nil
 }

@@ -3,9 +3,11 @@ package jobstatus
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -160,6 +162,45 @@ func TestQuietTimeCorrectsTheFileServersClock(t *testing.T) {
 			want := RunTime{Elapsed: 2 * time.Minute, Running: true, Quiet: test.want}
 			if got := MeasureRunTime(runDir, jobDir, now.Add(-2*time.Minute), time.Time{}, false, now); got != want {
 				t.Fatalf("MeasureRunTime() = %+v, want %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestExecutionMeasuresTheAttemptOnItsHosts(t *testing.T) {
+	now := time.Date(2026, 12, 17, 1, 0, 0, 0, time.UTC)
+	started := now.Add(-10 * time.Minute).Format(time.RFC3339)
+	wrapperFinished := now.Add(-9 * time.Minute).Format(time.RFC3339)
+	recordedFinish := now.Add(-8 * time.Minute).Format(time.RFC3339)
+	seconds := int64(30)
+	wrapper := func(source Source, hosts ...string) Attempt {
+		return Attempt{Source: source, HasWrapper: true, Wrapper: executor.WrapperStatus{Hosts: hosts, StartedAt: started, FinishedAt: wrapperFinished}}
+	}
+	slurm := &model.SlurmEvidence{SlurmAllocation: model.SlurmAllocation{NodeList: "kg2103", ElapsedSeconds: &seconds}}
+	withSlurm := func(attempt Attempt, evidence *model.SlurmEvidence) Attempt {
+		attempt.Slurm = evidence
+		return attempt
+	}
+	for _, test := range []struct {
+		name       string
+		attempt    Attempt
+		finishedAt string
+		hosts      []string
+		elapsed    time.Duration
+		ok         bool
+	}{
+		{name: "finished at the recorded time", attempt: wrapper(SourceWrapper, "gpu01"), finishedAt: recordedFinish, hosts: []string{"gpu01"}, elapsed: 2 * time.Minute, ok: true},
+		{name: "finished at the wrapper's time", attempt: wrapper(SourceWrapper, "gpu01", "gpu02"), hosts: []string{"gpu01", "gpu02"}, elapsed: time.Minute, ok: true},
+		{name: "running until now", attempt: wrapper(SourceNone, "gpu01"), hosts: []string{"gpu01"}, elapsed: 10 * time.Minute, ok: true},
+		{name: "slurm without a wrapper host", attempt: withSlurm(Attempt{Source: SourceStatus}, slurm), hosts: []string{"kg2103"}, elapsed: 30 * time.Second, ok: true},
+		{name: "slurm still running", attempt: withSlurm(Attempt{}, slurm), elapsed: -1},
+		{name: "slurm with several nodes", attempt: withSlurm(Attempt{Source: SourceStatus}, &model.SlurmEvidence{SlurmAllocation: model.SlurmAllocation{NodeList: "kg[2103-2104]", ElapsedSeconds: &seconds}}), elapsed: -1},
+		{name: "nothing recorded", attempt: Attempt{Source: SourceStatus}, elapsed: -1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			hosts, elapsed, ok := Execution(test.attempt, test.finishedAt, now)
+			if !slices.Equal(hosts, test.hosts) || elapsed != test.elapsed || ok != test.ok {
+				t.Fatalf("Execution() = %v, %v, %v, want %v, %v, %v", hosts, elapsed, ok, test.hosts, test.elapsed, test.ok)
 			}
 		})
 	}

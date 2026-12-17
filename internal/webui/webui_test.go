@@ -1025,7 +1025,8 @@ for (const [path, want] of [['/project/default', 'unreadable'], ['/project/defau
 // lists each cause in the Failure causes section: its count, exit codes,
 // evidence, fix, and jobs, a Select button that checks exactly its jobs, and,
 // for the project's latest finished run only, the retry preview that selects
-// it.
+// it. After the causes it shows each host's node suggestion, and nothing for
+// a host without one.
 func TestWebRunPageShowsFailureCauses(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
@@ -1107,6 +1108,11 @@ function open(id) {
   });
   return new Promise(resolve => setTimeout(() => resolve({ dom, errors }), 50));
 }
+const nodeHint = 'Possible node issue: 2 jobs failed within 60s on kg2103.';
+state.projects.flatMap(project => project.runs).find(run => run.run_id === runID).lineage_summary.nodes = [
+  {host: 'kg2103', failed: 2, quick_failed: 2, succeeded: 0, suggestion: nodeHint},
+  {host: 'kg0001', failed: 1, quick_failed: 0, succeeded: 1},
+];
 (async () => {
   try {
     let { dom, errors } = await open(runID);
@@ -1133,6 +1139,7 @@ function open(id) {
     assert(retry(oom).endsWith("rotari retry -r '" + runID + "' --filter-failure-cause 'CUDA/GPU memory exhausted' --dry-run"), retry(oom));
     assert(retry(item('timeout')).endsWith(" --filter-failure-cause 'timeout' --dry-run"), retry(item('timeout')));
     assert(retry(item('error')).endsWith(" --filter-failure-cause 'error' --dry-run"), retry(item('error')));
+    assert.deepEqual([...section.querySelectorAll('.failure-node')].map(node => node.textContent), ['Node kg2103: ' + nodeHint]);
     let focused = '';
     dom.window.focusMatrixJob = id => { focused = id; };
     jobs[1].click();

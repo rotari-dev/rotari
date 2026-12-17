@@ -236,7 +236,9 @@ rotari retry -p asr
 ```
 
 `rotari jobs --format '%n %s %h'` gives the host of each job across
-projects.
+projects. `rotari lineage RUN_ID` counts the run's failures by node and
+points out a node where jobs failed within a minute while other nodes ran
+them; see [Filtering jobs and inspecting failures](INSPECT.md#filtering-jobs-and-inspecting-failures).
 
 When a job is stuck on a bad node while its run is still going, stop it and
 send it elsewhere without waiting for the run to end:

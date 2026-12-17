@@ -597,6 +597,41 @@ queue`, `Append to queue`, and `Report` act on them. On the project's latest
 run once it has finished, each cause also shows the command that previews a
 retry of only its jobs.
 
+`rotari lineage RUN_ID` also prints `Failures by node:`, how the run's jobs
+ended on each host where any failed, so a node that fails every job it gets,
+such as one that cannot see a file system, stands out even when its jobs
+fail for different causes:
+
+```text
+Failures by node:
+  kg2103: 16 failed (16 within 60s), 0 succeeded
+    fix: Possible node issue: 16 jobs failed within 60s on kg2103, where no job succeeded or ran longer, while jobs on other hosts did. Consider excluding it on retry with --executor-option=--exclude=kg2103.
+    retry: rotari retry --project-name 'sweep' --filter-host 'kg2103' --executor-option='--exclude=kg2103' --dry-run
+  ks603: 1 failed (0 within 60s), 30 succeeded
+```
+
+Each executed job counts once, on the single host of the attempt that
+produced its result, timed from its wrapper's start, or by Slurm's elapsed
+time when the wrapper never started; carried results and cancelled jobs do
+not count. A host gets the suggestion when at least two jobs failed there
+within 60 seconds and none succeeded or ran longer, while jobs on other
+hosts did; a run whose jobs all ran on one host has nothing to compare. For
+Slurm jobs the suggestion names `--exclude`, and for other executors it
+asks you to check the host.
+
+While the run is still going, the suggestion is followed by a `resubmit:`
+command that submits the host's failed jobs again away from it (it asks for
+confirmation, or takes `--yes`); see
+[Resubmit jobs of the active run](RECOVERING.md#resubmit-jobs-of-the-active-run).
+Once the run has finished as the project's last run, a `retry:` command
+previews rerunning them. A run's `--executor-option` does not reach jobs
+with their own executor options, so for those no `retry:` is printed and the
+suggestion says to add `--exclude` to the jobs' options instead. `rotari
+change --executor-option` replaces a job's options, so give their existing
+options along with it.
+`lineage RUN_ID --json` carries the same counts as `nodes`, and the Web run
+page shows each suggestion under `Failure causes`.
+
 ### Logs
 
 Showing one job or attempt includes its logs. To view logs for several jobs,
@@ -822,8 +857,11 @@ counts them names them.
 Jobs are matched by origin when the
 origin points to the compared run; otherwise named jobs are matched by name.
 The one-run summary also counts failed jobs by diagnosis, groups them by
-cause as `show` does, and reports their source-run origins, including `new`
-for jobs without an origin.
+cause as `show` does, counts them by node with a suggestion for a node where
+jobs fail at once (`Failures by node:`, see
+[Filtering jobs and inspecting failures](#filtering-jobs-and-inspecting-failures)),
+and reports their source-run origins, including `new` for jobs without an
+origin.
 
 ### Notes on runs
 

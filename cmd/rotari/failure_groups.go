@@ -193,3 +193,71 @@ func failureLabelsText(members []runlineage.FailureMember) string {
 	}
 	return strings.Join(parts, "; ")
 }
+
+// nodeFailureLimit caps the hosts listed under "Failures by node:".
+const nodeFailureLimit = 10
+
+// writeNodeFailures prints, per host where jobs failed, how the run's jobs
+// ended there, the host's suggestion, and from hints the commands that keep
+// the host's failed jobs off it.
+func writeNodeFailures(writer io.Writer, nodes []runlineage.NodeFailure, hints func(runlineage.NodeFailure) []string) {
+	if len(nodes) == 0 {
+		return
+	}
+	fmt.Fprintln(writer, cyan("Failures by node:"))
+	for index, node := range nodes {
+		if index == nodeFailureLimit {
+			fmt.Fprintf(writer, "  +%d more hosts\n", len(nodes)-nodeFailureLimit)
+			break
+		}
+		line := fmt.Sprintf("  %s: %d failed (%d within %ds), %d succeeded", node.Host, node.Failed, node.QuickFailed, int(runlineage.QuickFailure.Seconds()), node.Succeeded)
+		if node.Running > 0 {
+			line += fmt.Sprintf(", %d running", node.Running)
+		}
+		fmt.Fprintln(writer, line)
+		if node.Suggestion != "" {
+			fmt.Fprintf(writer, "    fix: %s\n", node.Suggestion)
+		}
+		if hints != nil {
+			for _, hint := range hints(node) {
+				fmt.Fprintf(writer, "    %s\n", hint)
+			}
+		}
+	}
+}
+
+// nodeFailureHints returns, for runID, a function that gives the commands
+// that run a suggested host's failed jobs again with its exclude option:
+// while the run is active, resubmit, which adds the option to every selected
+// job; once it has finished as the project's last run, a retry preview, for
+// jobs without their own executor options, which the retry's option does not
+// reach. It returns nil when neither applies.
+func nodeFailureHints(paths state.ProjectPaths, runID string) func(runlineage.NodeFailure) []string {
+	phase, err := project.RunPhaseOf(paths, runID)
+	if err != nil {
+		return nil
+	}
+	switch phase {
+	case project.RunPhaseRunning:
+		target := "rotari resubmit " + runHintLocation(paths) + "--run-id " + executor.ShellQuote(runID)
+		return func(node runlineage.NodeFailure) []string {
+			if node.ExcludeOption == "" {
+				return nil
+			}
+			return []string{fmt.Sprintf("resubmit: %s --filter-host %s --executor-option=%s", target, executor.ShellQuote(node.Host), executor.ShellQuote(node.ExcludeOption))}
+		}
+	case project.RunPhaseFinished:
+		meta, err := state.LoadMeta(paths.MetaFile)
+		if err != nil || meta.LastRunID != runID {
+			return nil
+		}
+		target := "rotari retry " + hintLocation(paths)
+		return func(node runlineage.NodeFailure) []string {
+			if node.ExcludeOption == "" || node.OwnExecutorOptions {
+				return nil
+			}
+			return []string{fmt.Sprintf("retry: %s --filter-host %s --executor-option=%s --dry-run", target, executor.ShellQuote(node.Host), executor.ShellQuote(node.ExcludeOption))}
+		}
+	}
+	return nil
+}

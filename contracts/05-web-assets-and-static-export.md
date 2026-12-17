@@ -358,7 +358,8 @@ jobs and shows the run's `lineage_summary.failures` groups (CLI-4) as they
 come: it does not regroup jobs. A cause's Select button checks exactly that
 cause's jobs, and only the project's latest run, once finished, shows each
 cause's retry preview, selected as the CLI's `retry:` hint selects it
-(`TestWebRunPageShowsFailureCauses`). Layout lives in the
+(`TestWebRunPageShowsFailureCauses`). Below the causes it shows each host's
+suggestion from `lineage_summary.nodes` (CLI-48). Layout lives in the
 stylesheets; only data-driven sizes and colours are set inline.
 
 The static export bootstrap is kept separately in `web_static_bootstrap.js`

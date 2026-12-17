@@ -82,6 +82,17 @@ interface WebFailureGroup {
   hosts?: { host: string; count: number }[];
   jobs: { id: string; name?: string; array_task_id?: number; carried?: boolean }[];
 }
+// WebNodeFailure is runlineage.NodeFailure.
+interface WebNodeFailure {
+  host: string;
+  failed: number;
+  quick_failed: number;
+  succeeded: number;
+  running?: number;
+  suggestion?: string;
+  exclude_option?: string;
+  own_executor_options?: boolean;
+}
 interface WebRun {
   run_id: string;
   run_name?: string;
@@ -92,7 +103,7 @@ interface WebRun {
   running?: boolean;
   cwd?: string;
   jobs?: WebJob[];
-  lineage_summary?: { failures?: WebFailureGroup[] };
+  lineage_summary?: { failures?: WebFailureGroup[]; nodes?: WebNodeFailure[] };
   timeline?: WebTimelinePoint[];
   lanes?: WebJobLane[];
   context?: {

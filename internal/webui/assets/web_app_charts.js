@@ -713,8 +713,10 @@ const failureGroupMemberLimit = 10;
 // for the table's actions. For the project's latest run once it has
 // finished, a cause also shows the command that previews a retry of its
 // jobs, in the form of the run page's retry command, selected by
-// --filter-failure-cause as the CLI's retry hint selects them. It is drawn
-// only when the run has a failure.
+// --filter-failure-cause as the CLI's retry hint selects them. After the
+// causes, each host with a suggestion in lineage_summary's nodes
+// (runlineage.NodeFailures) shows it. It is drawn only when the run has a
+// failure.
 /**
  * @param {WebRun} run
  * @param {string} runID
@@ -822,6 +824,14 @@ function failureCausesSection(run, runID, latest) {
     }
     list.append(item);
   });
+  ((run.lineage_summary && run.lineage_summary.nodes) || [])
+    .filter((node) => node.suggestion)
+    .forEach((node) => {
+      const fix = document.createElement("p");
+      fix.className = "failure-cause-fix failure-node meta";
+      fix.textContent = "Node " + node.host + ": " + node.suggestion;
+      list.append(fix);
+    });
   section.append(list);
   return section;
 }

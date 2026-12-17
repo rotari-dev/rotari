@@ -3,6 +3,7 @@ package jobstatus
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -98,6 +99,34 @@ func Elapsed(start, finished time.Time, done bool, now time.Time) time.Duration 
 		return finished.Sub(start)
 	}
 	return now.Sub(start)
+}
+
+// Execution returns the hosts attempt ran on and how long it ran, as
+// MeasureRunTime measures it: from the start its wrapper recorded in
+// status.json to finishedAt, or to now while the attempt has not finished.
+// A finished Slurm attempt whose wrapper recorded no host or start uses
+// Slurm's single allocated node and elapsed time, which also leave out time
+// waiting in the queue. ok is false when the hosts or the run time are
+// unknown.
+func Execution(attempt Attempt, finishedAt string, now time.Time) (hosts []string, elapsed time.Duration, ok bool) {
+	if attempt.HasWrapper && len(attempt.Wrapper.Hosts) > 0 && attempt.Wrapper.StartedAt != "" {
+		if finishedAt == "" {
+			finishedAt = attempt.Wrapper.FinishedAt
+		}
+		start, startErr := parseRecordedTime(attempt.Wrapper.StartedAt)
+		finished, finishedErr := parseRecordedTime(finishedAt)
+		if startErr == nil && finishedErr == nil {
+			if elapsed := Elapsed(start, finished, attempt.Finished(), now); elapsed >= 0 {
+				return slices.Clone(attempt.Wrapper.Hosts), elapsed, true
+			}
+		}
+	}
+	if slurm := attempt.Slurm; attempt.Finished() && slurm != nil && slurm.ElapsedSeconds != nil && *slurm.ElapsedSeconds >= 0 {
+		if node := slurm.SingleNode(); node != "" {
+			return []string{node}, time.Duration(*slurm.ElapsedSeconds) * time.Second, true
+		}
+	}
+	return nil, -1, false
 }
 
 // LastOutputAt returns when the attempt in jobDir last wrote to its output
