@@ -43,6 +43,13 @@ changes. `add --executor-option` adds to the configured values;
 `change --executor-option` replaces one job's. `add --help` shows the
 defaults.
 
+When jobs need different sets of these, such as partitions by GPU memory,
+define each once as a `[profiles.NAME]` table with `executor` and
+`executor-option` keys and pass `add --profile NAME` instead of copying the
+options; `change --profile NAME` moves queued jobs to one. The job records
+the resolved options, not the name. Inside a job, `[add] profile` is not
+applied (`ROTARI_EXECUTOR` is set there), so pass `--profile` explicitly.
+
 ## Projects
 
 In a workspace, commands use its `.rotari.toml` project, so omit

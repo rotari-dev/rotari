@@ -190,6 +190,9 @@ options, replace them after adding it:
 rotari change --job-name eval --executor-option="--partition=cpu"
 ```
 
+To choose among several such sets by name, define them as
+[executor profiles](#executor-profiles).
+
 Keep these keys in `[add]`, not at the top level of the file. Top-level keys
 apply to each command that reads the option, but the edit options of
 `rotari change` are command-line-only: configuration and environment defaults
@@ -204,6 +207,101 @@ test-partition executor options, and a timeout. Its keys are `env`,
 `executor_options`, `slurm_options` and the other `<executor>_options`,
 `timeout`, `expect_written`, and `per_matrix`; a smoke run refuses any
 other. See [Smoke runs](RUNNING.md#smoke-runs).
+
+### Executor profiles
+
+A profile gives a name to an executor and its options, so a set of
+scheduler options is written once instead of being copied into each
+`rotari add`. Define it as a `[profiles.NAME]` table in any config file:
+
+```toml
+[profiles.large-gpu]
+executor = "slurm"
+executor-option = ["--partition=p1,p2,p3", "--exclude=gpu12"]
+
+[profiles.small-gpu]
+executor = "slurm"
+executor-option = ["--partition=p1,p2,p3,p4", "--exclude=gpu12"]
+```
+
+and give its name to `add`:
+
+```sh
+rotari add --profile large-gpu -- python train.py
+```
+
+The job gets the profile's executor and options exactly as if they were
+given with `--executor` and `--executor-option`; `show` and `show --json`
+list them. The job records them, not the profile's name, so editing or
+removing the profile later does not change jobs already added. A workflow
+manifest from `rotari export` likewise carries the options, not a profile,
+and has no profile key.
+
+A profile table sets only `executor`, one of the executors `add --executor`
+accepts, and `executor-option`, a string or list of strings, each split
+into words by shell quoting rules. A profile name is 1 to 64 letters,
+digits, `_`, `-`, and `.`. When a command uses a profile, it checks every
+profile of the config files it read: an unknown key, an executor it does
+not know, or a merged profile without an executor is an error naming the
+profile, its file, and the key. An unknown profile name is an error listing
+the defined profiles.
+
+The profile replaces the configured `[add] executor` and
+`[add] executor-option`. Executor options from `ROTARI_EXECUTOR_OPTIONS` and
+then from `--executor-option` on the command line follow the profile's own:
+
+```sh
+rotari add --profile large-gpu --executor-option=--time=1:00:00 -- python train.py
+# executor slurm, options --partition=p1,p2,p3 --exclude=gpu12 --time=1:00:00
+```
+
+`--profile` together with `--executor` is an error, since the profile sets
+the executor. To pick a profile by default, set `profile` in `[add]`, or
+`ROTARI_ADD_PROFILE`:
+
+```toml
+[add]
+profile = "large-gpu"
+```
+
+Like any default, a more direct choice overrides it. The executor comes
+from the first of `--profile`, `ROTARI_ADD_PROFILE`, `ROTARI_EXECUTOR`,
+`[add] profile`, and `[add] executor` that is set. So `--executor local`
+or `ROTARI_EXECUTOR=local` adds a job that does not use the configured
+profile and keeps the configured `[add] executor-option`, as without a
+profile; `--profile=` or `ROTARI_ADD_PROFILE=` (empty) also uses no profile.
+A configured profile takes precedence over a configured `executor`
+whichever file sets them. A job's commands see `ROTARI_EXECUTOR`, so a
+`rotari add` inside a job does not apply `[add] profile`; pass `--profile`
+there. That job also sees the run's `--executor-option` values in
+`ROTARI_EXECUTOR_OPTIONS`, which follow the profile's options.
+
+Profiles merge across config scopes key by key, as other tables do. A
+higher scope's `executor` or `executor-option` replaces the lower one's,
+and a key it does not set keeps the lower value; `executor-option` is
+replaced as a whole list, not appended to. For example, with the global
+config above, a project's config with
+
+```toml
+[profiles.large-gpu]
+executor-option = ["--partition=p1", "--exclude=gpu12"]
+
+[add]
+profile = ""
+```
+
+makes `large-gpu` mean Slurm with only partition `p1` in that project, and
+`profile = ""` turns off an `[add] profile` a lower scope set.
+
+To move queued jobs to a profile, give it to `change`, which replaces their
+executor and executor options with the profile's:
+
+```sh
+rotari change --stage train --profile small-gpu
+```
+
+`change --profile` cannot be combined with `--executor`,
+`--executor-option`, or `--clear-executor-options`.
 
 ### Project defaults and listings
 

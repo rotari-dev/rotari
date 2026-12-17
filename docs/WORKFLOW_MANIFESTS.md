@@ -96,6 +96,10 @@ jobs:
   For example, `--partition: gpu` becomes `--partition=gpu`. YAML export keeps
   this field as a sequence; JSON and TOML use the `executor_options` sequence
   field as well.
+- A manifest is self-contained and has no executor profile key: a job added
+  with `add --profile` exports the executor and `executor_options` the
+  profile gave it. See
+  [Executor profiles](CONFIGURATION.md#executor-profiles).
 
 ## Matrix and exclusions
 

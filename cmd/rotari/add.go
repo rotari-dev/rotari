@@ -24,9 +24,12 @@ func cmdAdd(args []string) int {
 	basedir := cliString(fs, "basedir", "")
 	queueNameOption := cliString(fs, "project-name", "")
 	executor := cliString(fs, "executor", "")
+	profile := cliString(fs, "profile", "")
 	workingDirectory := cliString(fs, "working-directory", "")
 	var executorOptions stringSliceFlag
 	cliValue(fs, &executorOptions, "executor-option")
+	// The command line appends its executor options to these configured ones.
+	configuredExecutorOptions := len(executorOptions)
 	var outputPaths stringSliceFlag
 	cliValue(fs, &outputPaths, "output")
 	var errorPaths stringSliceFlag
@@ -104,6 +107,11 @@ func cmdAdd(args []string) int {
 		}
 	}
 	matrix, err := parseAddMatrix(matrixValues, matrixExclusionValues)
+	if err != nil {
+		printError(err)
+		return usageCode(*jsonOutput)
+	}
+	jobExecutor, jobExecutorOptions, err := addExecutor(fs, *profile, *executor, executorOptions, executorOptions[configuredExecutorOptions:])
 	if err != nil {
 		printError(err)
 		return usageCode(*jsonOutput)
@@ -193,7 +201,7 @@ func cmdAdd(args []string) int {
 		return usageCode(*jsonOutput)
 	}
 	commands := expandMatrixCommands(left, addCommandOptions{
-		executor: *executor, executorOptions: executorOptions, environment: environment,
+		executor: jobExecutor, executorOptions: jobExecutorOptions, environment: environment,
 		workingDirectory: *workingDirectory, jobName: *jobName, stage: *stage,
 		dependsOn: dependsOn, matrix: matrix,
 	})

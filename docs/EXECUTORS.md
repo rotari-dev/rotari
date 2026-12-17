@@ -83,6 +83,11 @@ them: a job with its own `--executor-option` gets none of the run's
 `--executor-option` on every `add`, set them in the `[add]` section of the
 workspace `.rotari.toml`; see
 [Defaults for job options](CONFIGURATION.md#defaults-for-job-options).
+For several such sets, for example one per GPU memory size, define each as
+a named `[profiles.NAME]` table in a config file and add jobs with
+`rotari add --profile NAME`; the job records the profile's executor and
+options as its own. See
+[Executor profiles](CONFIGURATION.md#executor-profiles).
 
 Each option value is split into words by shell quoting rules, so these two
 jobs pass the same three options to `sbatch`:

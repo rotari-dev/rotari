@@ -392,6 +392,41 @@ does not promise to detect a lost remote client.
   [`TestOneUnmeasurableAttemptDoesNotFailUsage`](../conformance/03-interfaces/usage_test.go)
   and the unit tests in
   [`measure_test.go`](../internal/jobstatus/measure_test.go).
+- **CLI-46** A `[profiles.NAME]` table in any config file names an executor
+  and its options: it sets only `executor`, one `add --executor` accepts, and
+  `executor-option`, a string or list of strings. Scopes merge it key by
+  key, so a higher scope's `executor-option` list replaces a lower one's.
+  `add --profile NAME`, `ROTARI_ADD_PROFILE`, or `[add] profile` gives the
+  job the profile's executor and options exactly as `--executor` and
+  `--executor-option` would; they replace the configured `[add] executor`
+  and `[add] executor-option`, and `ROTARI_EXECUTOR_OPTIONS` and then the
+  command line's `--executor-option` values follow the profile's options.
+  The order is `--profile`, `ROTARI_ADD_PROFILE`, `ROTARI_EXECUTOR`,
+  `[add] profile`, `[add] executor`: an executor given more directly than
+  the profile wins, and the configured options stay as without a profile.
+  `--profile` with `--executor` on the command line is an error, and an
+  empty profile name selects no profile. The job records the executor and
+  options, never the profile's name, so later edits of the profile change no
+  queued job; workflow manifests carry the options, not a profile. An
+  unknown profile is an error listing the defined profiles, or saying none
+  is defined and how to define one, and names the variable or file that gave
+  it. Using a profile checks every profile of the invocation's config files;
+  a mistake (an unknown key, an executor `add` does not accept, an option
+  that is not a string or does not split by shell quoting rules, or a merged
+  profile without an executor) is an error naming the profile, its file and
+  the key. Implemented in
+  [`internal/executorprofile`](../internal/executorprofile/profile.go) and
+  [`cmd/rotari/executor_profile.go`](../cmd/rotari/executor_profile.go);
+  covered by `TestAddProfileRecordsItsExecutorAndOptions` in
+  [`conformance/03-interfaces/executor_profiles_test.go`](../conformance/03-interfaces/executor_profiles_test.go).
+- **CLI-47** `change --profile NAME` sets the selected queued jobs' executor
+  and replaces their executor options with the profile's, resolved and
+  checked as CLI-46 says. It is command-line-only (CLI-37), and given with
+  `--executor`, `--executor-option`, or `--clear-executor-options` it is an
+  error that changes no job. Implemented in
+  [`cmd/rotari/change.go`](../cmd/rotari/change.go); covered by
+  `TestChangeProfileReplacesExecutorAndOptions` in
+  [`conformance/03-interfaces/executor_profiles_test.go`](../conformance/03-interfaces/executor_profiles_test.go).
 - **CLI-39** `rotari usage --by script --estimate` adds each script's median,
   range, successful-attempt sample count, and `script` match level from the
   successful attempts in the selected projects that started within the last

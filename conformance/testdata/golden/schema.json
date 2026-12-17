@@ -680,6 +680,10 @@
           "name": "clear-executor-options"
         },
         {
+          "name": "profile",
+          "value_name": "NAME"
+        },
+        {
           "name": "working-directory",
           "value_name": "DIR"
         },
@@ -1667,6 +1671,10 @@
         {
           "name": "executor-option",
           "value_name": "OPTION"
+        },
+        {
+          "name": "profile",
+          "value_name": "NAME"
         },
         {
           "name": "output",

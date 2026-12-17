@@ -56,6 +56,7 @@ type addToolInput struct {
 	Env               []string `json:"env,omitempty" jsonschema:"One job environment entry per array element, in KEY=VALUE form"`
 	Executor          string   `json:"executor,omitempty"`
 	ExecutorOptions   []string `json:"executor_options,omitempty" jsonschema:"executor options; each value maps to one --executor-option"`
+	Profile           string   `json:"profile,omitempty" jsonschema:"executor profile, a [profiles.NAME] table of the config files: the job gets its executor and executor options, followed by any executor_options; not with executor"`
 	JobName           string   `json:"job_name,omitempty"`
 	Tags              []string `json:"tags,omitempty" jsonschema:"One job tag per array element, in KEY=VALUE form"`
 	RequireWritten    []string `json:"require_written,omitempty"`
@@ -215,6 +216,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Flag("json", true)
 		args.Value("executor", input.Executor)
 		args.Values("executor-option", input.ExecutorOptions)
+		args.Value("profile", input.Profile)
 		args.Values("env", input.Env)
 		args.Value("job-name", input.JobName)
 		args.Values("tag", input.Tags)

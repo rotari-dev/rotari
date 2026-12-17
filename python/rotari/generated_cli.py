@@ -1070,6 +1070,16 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "replace the jobs' executor and executor "
+                    "options with those of this executor profile, "
+                    "a [profiles.NAME] config table; not with "
+                    "--executor, --executor-option, or "
+                    "--clear-executor-options",
+                    "name": "profile",
+                    "value_name": "NAME",
+                },
+                {
+                    "command_line_only": True,
                     "description": "working directory for the job; by default, "
                     "the directory where rotari run or retry is "
                     "started",
@@ -2698,6 +2708,18 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "executor-option",
                     "repeated": True,
                     "value_name": "OPTION",
+                },
+                {
+                    "description": "executor profile, a [profiles.NAME] config "
+                    "table: the jobs get its executor and "
+                    "executor options as if given with --executor "
+                    "and --executor-option, in place of "
+                    "configured ones, and --executor-option "
+                    "values are appended; not with --executor; an "
+                    "empty NAME uses no profile",
+                    "environment": "ROTARI_ADD_PROFILE",
+                    "name": "profile",
+                    "value_name": "NAME",
                 },
                 {
                     "command_line_only": True,
@@ -5285,6 +5307,17 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Add command quiet mode; --quiet default.",
             "job": False,
             "name": "ROTARI_ADD_QUIET",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari add --profile: the executor "
+            "profile, a [profiles.NAME] config table, whose "
+            "executor and executor options added jobs get; ahead "
+            "of ROTARI_EXECUTOR and configured defaults; empty "
+            "uses no profile.",
+            "job": False,
+            "name": "ROTARI_ADD_PROFILE",
         },
         {
             "array": False,

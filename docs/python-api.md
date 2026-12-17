@@ -35,6 +35,7 @@ Add a command to a queue.
 | `config` | `str` | config file to use |
 | `executor` | `str` | job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
 | `executor_options` | `Sequence[str]` | option passed to the executor (sbatch/qsub/bsub/ssh); each value is split into words by shell quoting rules; replaces the run's executor options for this job; may be repeated |
+| `profile` | `str` | executor profile, a [profiles.NAME] config table: the jobs get its executor and executor options as if given with --executor and --executor-option, in place of configured ones, and --executor-option values are appended; not with --executor; an empty NAME uses no profile |
 | `output` | `Sequence[str]` | stdout destination; stderr also goes here unless --error is specified; may be repeated |
 | `error` | `Sequence[str]` | stderr destination; defaults to --output destinations; may be repeated |
 | `artifact` | `Sequence[str]` | a file or directory the job writes or reads, recorded as an artifact candidate of each attempt besides the paths found statically in the job definition, which misses paths built at runtime; $ROTARI_ARRAY_TASK_ID, $ROTARI_JOB_DIR, and the job's --env and matrix variables expand; may be repeated |
@@ -89,6 +90,7 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `executor` | `str` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
 | `executor_options` | `str` | replace executor options; each value is split into words by shell quoting rules |
 | `clear_executor_options` | `bool` | clear executor options |
+| `profile` | `str` | replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, or --clear-executor-options |
 | `working_directory` | `str` | working directory for the job; by default, the directory where rotari run or retry is started |
 | `clear_working_directory` | `bool` | clear the job working directory |
 | `env` | `Sequence[str]` | replace job environment variables; may be repeated |

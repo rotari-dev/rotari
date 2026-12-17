@@ -134,6 +134,7 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 			"depends_on": []string{"-d", "e"}, "depends_on_finished": []string{"-f", "g"}, "stage": "-s", "working_directory": "-w",
 			"timeout": "1m", "retry": 2, "array": "1-3", "dry_run": true, "if_revision": "rev",
 		}},
+		{"add", map[string]any{"command": []string{"-c"}, "profile": "-p", "executor_options": []string{"-x"}}},
 		{"run", run},
 		{"run", map[string]any{"dry_run": true}},
 		{"retry", retry},

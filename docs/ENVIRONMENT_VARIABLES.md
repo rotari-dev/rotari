@@ -73,6 +73,7 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_DISCONNECT_ACTION` | yes | no | no | Default action when a synchronous run or wait client disconnects; detach or cancel. |
 | `ROTARI_QUIET` | yes | yes | yes | Global quiet mode; --quiet default. |
 | `ROTARI_ADD_QUIET` | yes | no | no | Add command quiet mode; --quiet default. |
+| `ROTARI_ADD_PROFILE` | yes | no | no | Default for rotari add --profile: the executor profile, a [profiles.NAME] config table, whose executor and executor options added jobs get; ahead of ROTARI_EXECUTOR and configured defaults; empty uses no profile. |
 | `ROTARI_COPY_QUIET` | yes | no | no | Copy command quiet mode; --quiet default. |
 | `ROTARI_CHANGE_QUIET` | yes | no | no | Change command quiet mode; --quiet default. |
 | `ROTARI_REMOVE_QUIET` | yes | no | no | Remove command quiet mode; --quiet default. |

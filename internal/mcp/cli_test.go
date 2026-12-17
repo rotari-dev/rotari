@@ -67,7 +67,7 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 		schemas[tool.Name] = schema.Properties
 		required[tool.Name] = schema.Required
 	}
-	for _, property := range []string{"cwd", "project", "command", "env", "executor_options", "job_name", "tags", "require_written", "expect_written", "depends_on", "stage"} {
+	for _, property := range []string{"cwd", "project", "command", "env", "executor_options", "profile", "job_name", "tags", "require_written", "expect_written", "depends_on", "stage"} {
 		if _, ok := schemas["add"][property]; !ok {
 			t.Errorf("add schema has no %q property: %#v", property, schemas["add"])
 		}
@@ -88,7 +88,7 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 		Name: "add",
 		Arguments: map[string]any{
 			"cwd": cwd, "project": "demo", "command": []any{"echo", "hello"},
-			"env": []any{"TOKEN=abc"}, "executor_options": []any{"--partition=short"},
+			"env": []any{"TOKEN=abc"}, "executor_options": []any{"--partition=short"}, "profile": "large-gpu",
 			"job_name": "train", "tags": []any{"group=one"},
 			"require_written": []any{"result.txt"}, "expect_written": []any{"summary.txt"},
 			"depends_on": []any{"prepare"}, "stage": "fit",
@@ -109,7 +109,7 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 	if len(invocations) != 1 || invocations[0].CWD != cwd || !invocations[0].Mutating {
 		t.Fatalf("add invocation = %+v", invocations)
 	}
-	for _, want := range []string{"--env=TOKEN=abc", "--executor-option=--partition=short", "--expect-written=summary.txt", "--depends-on=prepare", "--stage=fit", "--", "echo", "hello"} {
+	for _, want := range []string{"--env=TOKEN=abc", "--executor-option=--partition=short", "--profile=large-gpu", "--expect-written=summary.txt", "--depends-on=prepare", "--stage=fit", "--", "echo", "hello"} {
 		if !containsSequence(invocations[0].Args, want) {
 			t.Errorf("add args %q do not contain %q", invocations[0].Args, want)
 		}
@@ -477,7 +477,7 @@ func testCLICommand(name string) (CLICommand, bool) {
 	}
 	commands := map[string]CLICommand{
 		"add": {Positional: true, Options: map[string]CLIOption{
-			"executor": value, "executor-option": repeated, "env": repeated, "job-name": value, "tag": repeated,
+			"executor": value, "executor-option": repeated, "profile": value, "env": repeated, "job-name": value, "tag": repeated,
 			"require-written": repeated, "expect-written": repeated, "depends-on": repeated, "depends-on-finished": repeated,
 			"stage": value, "working-directory": value, "timeout": value, "retry": value, "array": value, "dry-run": flag, "if-revision": value,
 		}},

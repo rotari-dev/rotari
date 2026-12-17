@@ -521,6 +521,18 @@ func NewPairMutationFixture(t *testing.T) PairMutationFixture {
 	if err := os.WriteFile(manifest, manifestBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The executor profile a --profile sample names, both in the --config
+	// file and in the global config used without it.
+	globalConfig := filepath.Join(f.E.Root, "config", "rotari", "config.yaml")
+	if err := os.MkdirAll(filepath.Dir(globalConfig), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	profiles := []byte("profiles:\n  pair-profile:\n    executor: local\n    executor-option: [--pair-profile]\n")
+	for _, path := range []string{f.Config, globalConfig} {
+		if err := os.WriteFile(path, profiles, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	initial := SavePairTree(t, f.E.Root)
 	current := initial
 	return PairMutationFixture{PairFixture: f, Initial: initial, Current: &current, Revision: PairMutationRevision(t, f.E), SecondRun: shown.RunID, Manifest: manifest}

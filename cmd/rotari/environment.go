@@ -48,6 +48,7 @@ const (
 	envDisconnectAction         = "ROTARI_DISCONNECT_ACTION"
 	envQuiet                    = "ROTARI_QUIET"
 	envAddQuiet                 = "ROTARI_ADD_QUIET"
+	envAddProfile               = "ROTARI_ADD_PROFILE"
 	envCopyQuiet                = "ROTARI_COPY_QUIET"
 	envChangeQuiet              = "ROTARI_CHANGE_QUIET"
 	envRemoveQuiet              = "ROTARI_REMOVE_QUIET"
@@ -130,6 +131,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envDisconnectAction, CLIDefault: true, Description: "Default action when a synchronous run or wait client disconnects; detach or cancel."},
 		{Name: envQuiet, CLIDefault: true, Job: true, Array: true, Description: "Global quiet mode; --quiet default."},
 		{Name: envAddQuiet, CLIDefault: true, Description: "Add command quiet mode; --quiet default."},
+		{Name: envAddProfile, CLIDefault: true, Description: "Default for rotari add --profile: the executor profile, a [profiles.NAME] config table, whose executor and executor options added jobs get; ahead of ROTARI_EXECUTOR and configured defaults; empty uses no profile."},
 		{Name: envCopyQuiet, CLIDefault: true, Description: "Copy command quiet mode; --quiet default."},
 		{Name: envChangeQuiet, CLIDefault: true, Description: "Change command quiet mode; --quiet default."},
 		{Name: envRemoveQuiet, CLIDefault: true, Description: "Remove command quiet mode; --quiet default."},

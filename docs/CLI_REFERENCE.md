@@ -284,6 +284,7 @@ Usage: `rotari change <command ...>`
 | `-e` / `--executor` | `EXECUTOR` | `CLI only` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
 | `--executor-option` | `OPTION` | `CLI only` | replace executor options; each value is split into words by shell quoting rules |
 | `--clear-executor-options` | `` | `CLI only` | clear executor options |
+| `--profile` | `NAME` | `CLI only` | replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, or --clear-executor-options |
 | `--working-directory` | `DIR` | `CLI only` | working directory for the job; by default, the directory where rotari run or retry is started |
 | `--clear-working-directory` | `` | `CLI only` | clear the job working directory |
 | `--env` | `KEY=VALUE (repeatable)` | `CLI only` | replace job environment variables; may be repeated |
@@ -668,6 +669,7 @@ Usage: `rotari add <command ...>`
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
 | `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
 | `--executor-option` | `OPTION (repeatable)` | `ROTARI_EXECUTOR_OPTIONS` | option passed to the executor (sbatch/qsub/bsub/ssh); each value is split into words by shell quoting rules; replaces the run's executor options for this job; may be repeated |
+| `--profile` | `NAME` | `ROTARI_ADD_PROFILE` | executor profile, a [profiles.NAME] config table: the jobs get its executor and executor options as if given with --executor and --executor-option, in place of configured ones, and --executor-option values are appended; not with --executor; an empty NAME uses no profile |
 | `--output` | `FILE (repeatable)` | `CLI only` | stdout destination; stderr also goes here unless --error is specified; may be repeated |
 | `--error` | `FILE (repeatable)` | `CLI only` | stderr destination; defaults to --output destinations; may be repeated |
 | `--artifact` | `PATH (repeatable)` | `CLI only` | a file or directory the job writes or reads, recorded as an artifact candidate of each attempt besides the paths found statically in the job definition, which misses paths built at runtime; $ROTARI_ARRAY_TASK_ID, $ROTARI_JOB_DIR, and the job's --env and matrix variables expand; may be repeated |

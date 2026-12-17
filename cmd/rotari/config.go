@@ -634,6 +634,11 @@ func configTemplateWithDefaults(format string, defaults map[string]any, scopes .
 			}
 			root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: sectionName}, mapping)
 		}
+		root.FootComment = strings.Join(append(profileTemplateComment("profile: large-gpu under add"),
+			"profiles:",
+			"  large-gpu:",
+			"    executor: slurm",
+			`    executor-option: ["--partition=p1,p2", "--exclude=gpu12"]`), "\n")
 		return yaml.Marshal(&root)
 	case "json":
 		values := make(map[string]any, len(sections)+len(common))
@@ -673,9 +678,28 @@ func configTemplateWithDefaults(format string, defaults map[string]any, scopes .
 				fmt.Fprintf(&output, "# %s\n# %s = \"\"\n", configOptionDescription(sectionName, name), name)
 			}
 		}
+		output.WriteString("\n")
+		for _, line := range append(profileTemplateComment(`profile = "large-gpu" in [add]`),
+			"[profiles.large-gpu]",
+			`executor = "slurm"`,
+			`executor-option = ["--partition=p1,p2", "--exclude=gpu12"]`) {
+			fmt.Fprintf(&output, "# %s\n", line)
+		}
 		return []byte(output.String()), nil
 	default:
 		return nil, fmt.Errorf("unsupported config format %q (want yaml, toml, or json)", format)
+	}
+}
+
+// profileTemplateComment introduces the executor profile example of the
+// config templates, given how the format sets add's profile; profiles are
+// tables of their own, not options.
+func profileTemplateComment(addSetting string) []string {
+	return []string{
+		"Executor profiles: rotari add --profile large-gpu, or " + addSetting + ",",
+		"gives new jobs this executor and these executor options, and",
+		"rotari change --profile large-gpu gives them to queued jobs. A profile sets",
+		"only executor and executor-option.",
 	}
 }
 

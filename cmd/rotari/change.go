@@ -28,6 +28,7 @@ func cmdChange(args []string) int {
 	var executorOptions stringSliceFlag
 	cliValue(fs, &executorOptions, "executor-option")
 	clearExecutorOptions := cliBool(fs, "clear-executor-options", false)
+	profile := cliString(fs, "profile", "")
 	var environment stringSliceFlag
 	cliValue(fs, &environment, "env")
 	clearEnvironment := cliBool(fs, "clear-env", false)
@@ -94,13 +95,29 @@ func cmdChange(args []string) int {
 		selector.IDs = []string{*jobID}
 	}
 	if selector.Kinds() != 1 ||
-		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && !*clearExecutorOptions && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && !*clearEnvironment &&
+		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && !*clearExecutorOptions && !cliOptionSet(fs, "profile") && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && !*clearEnvironment &&
 			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished &&
 			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(expectWritten) == 0 && !*clearExpectWritten && len(requireWritten) == 0 && !*clearRequireWritten && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
 			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && len(retryOn) == 0 && len(noRetryOn) == 0 && !*clearRetryOn && !cliOptionSet(fs, "array-concurrency") && !*clearArrayConcurrency && *status == "" && !*clearStatus) ||
 		(*executor != "" && !executorRegistry.Known(*executor)) {
 		printError("usage: " + cliUsage("change"))
 		return 1
+	}
+	mutatedExecutor, mutatedExecutorOptions, clearMutatedExecutorOptions := *executor, []string(executorOptions), *clearExecutorOptions
+	if cliOptionSet(fs, "profile") {
+		for _, name := range []string{"executor", "executor-option", "clear-executor-options"} {
+			if cliOptionSet(fs, name) {
+				printErrorf("--profile cannot be combined with --%s: the profile sets the executor and its options", name)
+				return 1
+			}
+		}
+		resolved, err := executorProfile(*profile)
+		if err != nil {
+			printError(err)
+			return 1
+		}
+		mutatedExecutor, mutatedExecutorOptions = resolved.Executor, resolved.ExecutorOptions
+		clearMutatedExecutorOptions = len(resolved.ExecutorOptions) == 0
 	}
 	if selector.Group() && (len(fs.Args()) > 0 || *setJobName != "") {
 		printError("a new command or --set-job-name needs a single job selected with --job-id or --job-name")
@@ -191,7 +208,7 @@ func cmdChange(args []string) int {
 	editor := guard.editor()
 	editor.Warn = func(message string) { printWarningf("%s", message) }
 	message, err := editor.ChangeWithFilter(baseDir, queueName, *runID, selector, filter, queueops.Mutation{
-		Executor: *executor, ExecutorOptions: executorOptions, ClearExecutorOptions: *clearExecutorOptions,
+		Executor: mutatedExecutor, ExecutorOptions: mutatedExecutorOptions, ClearExecutorOptions: clearMutatedExecutorOptions,
 		Environment: environment, ClearEnvironment: *clearEnvironment,
 		WorkingDirectory: *workingDirectory, ClearWorkingDirectory: *clearWorkingDirectory, SetJobName: *setJobName,
 		DependsOn: dependsOn, ClearDependsOn: *clearDependsOn,
