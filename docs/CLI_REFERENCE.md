@@ -261,7 +261,7 @@ Usage: `rotari unlock [PROJECT]`
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
 | `-r` / `--run-id` | `ID` | `ROTARI_RUN_ID` | select the interrupted run to recover and verify it against project state |
 | `--assume-stopped` | `` | `CLI only` | explicitly attest that unverifiable coordinator and managed executions stopped; required for unknown execution evidence; never overrides verified live ownership or execution |
-| `--dry-run` | `` | `CLI only` | assess recovery without changing state |
+| `--dry-run` | `` | `CLI only` | change nothing; print whether unlock may recover the run, whether it would finalize or release it, and the evidence about its coordinator and jobs; run it before unlock |
 | `--json` | `` | `CLI only` | print recovery assessment and refusal codes as JSON |
 
 ### `rotari change`

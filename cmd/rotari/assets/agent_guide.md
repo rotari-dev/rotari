@@ -98,6 +98,11 @@ apply when you have not read it.
   writing its heartbeat: its death is not established. Do not run
   `rotari unlock` or resubmit its jobs on that notice alone, which could run
   them twice; `rotari guide notifications` says what to check.
+- Before recovering an interrupted run, run
+  `rotari unlock -r RUN_ID --dry-run`: it changes nothing and prints whether
+  `unlock` may recover the run, whether it would finalize or release it, and
+  what is known about its coordinator and jobs. Then run
+  `rotari unlock -r RUN_ID` without `--dry-run`.
 
 ## Typical loop
 

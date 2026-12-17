@@ -233,7 +233,7 @@ var cliCommandSpecs = []cliCommandSpec{
 		Flags: append(commonCLIFlags(),
 			cliFlagSpec{Name: "run-id", Description: "select the interrupted run to recover and verify it against project state", ValueName: "ID"},
 			cliFlagSpec{Name: "assume-stopped", Description: "explicitly attest that unverifiable coordinator and managed executions stopped; required for unknown execution evidence; never overrides verified live ownership or execution", CommandLineOnly: true},
-			cliFlagSpec{Name: "dry-run", Description: "assess recovery without changing state", CommandLineOnly: true},
+			cliFlagSpec{Name: "dry-run", Description: "change nothing; print whether unlock may recover the run, whether it would finalize or release it, and the evidence about its coordinator and jobs; run it before unlock", CommandLineOnly: true},
 			cliFlagSpec{Name: "json", Description: "print recovery assessment and refusal codes as JSON", CommandLineOnly: true}),
 		Positional: "[PROJECT]",
 	},

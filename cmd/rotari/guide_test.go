@@ -285,3 +285,132 @@ func TestRetryDocumentsEveryOptionRunTakes(t *testing.T) {
 		t.Fatalf("retry documents\n  %v\nrun documents\n  %v", retry, run)
 	}
 }
+
+// TestGuideShowsOnlyOptionsTheirCommandsTake reads every rotari command line
+// that the guide and its topics show, in code spans and code blocks, and
+// checks that each option it passes is listed by that command's --help, so
+// an agent can trust the options the guide names.
+func TestGuideShowsOnlyOptionsTheirCommandsTake(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	helpOptions := map[string]map[string]bool{}
+	optionsOf := func(command string) map[string]bool {
+		if options, ok := helpOptions[command]; ok {
+			return options
+		}
+		var output bytes.Buffer
+		captureShowStdout(t, &output, func() int { return run([]string{command, "--help"}) })
+		options := helpOptionsTakingValues(output.String())
+		helpOptions[command] = options
+		return options
+	}
+	texts := map[string]string{"rotari guide": agentGuide()}
+	for _, topic := range guideTopics {
+		texts["rotari guide "+topic.Name] = topic.Text
+	}
+	checked := map[string]bool{}
+	for source, text := range texts {
+		for _, words := range guideCommandWords(text) {
+			command := words[0]
+			if !isCLICommand(command) {
+				if regexp.MustCompile(`^[a-z][a-z-]*$`).MatchString(command) {
+					t.Errorf("%s shows `rotari %s`, which is not a command", source, strings.Join(words, " "))
+				}
+				continue
+			}
+			options := optionsOf(command)
+			for index := 1; index < len(words); index++ {
+				word := words[index]
+				if word == "--" || strings.ContainsAny(word[:1], ">|;&#") {
+					break
+				}
+				if !strings.HasPrefix(word, "-") || word == "-" {
+					// The job's command starts at add's or change's first
+					// argument, and its words are not rotari options.
+					if command == "add" || command == "change" {
+						break
+					}
+					continue
+				}
+				name, _, hasValue := strings.Cut(strings.TrimLeft(word, "-"), "=")
+				name = strings.TrimRight(name, `'".,)`)
+				if name == "help" || name == "h" {
+					continue
+				}
+				takesValue, known := options[name]
+				if !known {
+					t.Errorf("%s shows `rotari %s`, but `rotari %s --help` lists no %s", source, strings.Join(words, " "), command, word)
+					continue
+				}
+				checked[command+" "+word] = true
+				if takesValue && !hasValue {
+					index++
+				}
+			}
+		}
+	}
+	if !checked["unlock --dry-run"] || !checked["retry --if-revision"] {
+		t.Fatalf("the test found too few command lines in the guide: %v", checked)
+	}
+}
+
+// guideCommandWords returns, for each rotari command line in a code span or
+// code block of text, the words after `rotari`. A code span that starts
+// with a command name, such as `wait --until-failure`, counts too.
+func guideCommandWords(text string) [][]string {
+	var lines []string
+	fence := regexp.MustCompile("(?s)```[^\n]*\n(.*?)```")
+	for _, block := range fence.FindAllStringSubmatch(text, -1) {
+		lines = append(lines, strings.Split(strings.ReplaceAll(block[1], "\\\n", " "), "\n")...)
+	}
+	var spans []string
+	for _, span := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(fence.ReplaceAllString(text, ""), -1) {
+		spans = append(spans, span[1])
+	}
+	var commands [][]string
+	for _, line := range append(lines, spans...) {
+		words := strings.Fields(line)
+		start := -1
+		for index, word := range words {
+			if word == "rotari" || strings.HasSuffix(word, "'rotari") {
+				start = index + 1
+				break
+			}
+		}
+		switch {
+		case start >= 0 && start < len(words):
+			commands = append(commands, words[start:])
+		case start < 0 && len(words) > 1 && isCLICommand(words[0]) && strings.HasPrefix(words[1], "-"):
+			commands = append(commands, words)
+		}
+	}
+	return commands
+}
+
+// helpOptionsTakingValues reads the option headings of a command's --help,
+// such as "  --basedir DIR, -b", and returns each long and short option name
+// with whether it takes a value.
+func helpOptionsTakingValues(help string) map[string]bool {
+	options := map[string]bool{}
+	for _, heading := range regexp.MustCompile(`(?m)^  (-.*)$`).FindAllStringSubmatch(help, -1) {
+		names := strings.Split(heading[1], ", ")
+		takesValue := false
+		for _, name := range names {
+			if strings.Contains(name, " ") {
+				takesValue = true
+			}
+		}
+		for _, name := range names {
+			options[strings.TrimLeft(strings.Fields(name)[0], "-")] = takesValue
+		}
+	}
+	return options
+}
+
+func isCLICommand(name string) bool {
+	for _, command := range cliCommandSpecs {
+		if command.Name == name {
+			return true
+		}
+	}
+	return false
+}

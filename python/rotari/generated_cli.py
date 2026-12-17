@@ -968,7 +968,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "assess recovery without changing state",
+                    "description": "change nothing; print whether unlock may "
+                    "recover the run, whether it would finalize "
+                    "or release it, and the evidence about its "
+                    "coordinator and jobs; run it before unlock",
                     "name": "dry-run",
                 },
                 {

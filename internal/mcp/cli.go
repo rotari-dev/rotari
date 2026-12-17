@@ -129,7 +129,7 @@ type unlockToolInput struct {
 	cliCommonInput
 	RunID         string `json:"run_id,omitempty"`
 	AssumeStopped bool   `json:"assume_stopped,omitempty"`
-	DryRun        bool   `json:"dry_run,omitempty"`
+	DryRun        bool   `json:"dry_run,omitempty" jsonschema:"change nothing; report whether unlock may recover the run, whether it would finalize or release it, and the evidence about its coordinator and jobs; call it before unlocking"`
 }
 
 type noteToolInput struct {
@@ -312,7 +312,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		}
 		return output
 	})
-	addCLITool(server, "unlock", "Recover an interrupted run. It keeps rotari's coordinator ownership and managed-execution checks; assume_stopped is an explicit user attestation.", unlockToolInput{}, func(ctx context.Context, input unlockToolInput) cliCallOutput {
+	addCLITool(server, "unlock", "Recover an interrupted run. It keeps rotari's coordinator ownership and managed-execution checks; preview with dry_run first; assume_stopped is an explicit user attestation.", unlockToolInput{}, func(ctx context.Context, input unlockToolInput) cliCallOutput {
 		args := arguments("unlock", input.cliCommonInput)
 		args.Value("run-id", input.RunID)
 		args.Flag("assume-stopped", input.AssumeStopped)
