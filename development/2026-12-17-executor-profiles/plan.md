@@ -6,9 +6,9 @@ Status: Design decided; implementation in progress.
 ## Purpose and scope
 
 A user's agent loop chooses Slurm options by the GPU memory a job needs:
-"24 GB or more: these partitions; smaller: add this one; always exclude
-kg2103". It copies those options into every `add`, which invites copying
-mistakes. A named profile in config lets `add` name the set instead.
+one list of partitions for jobs that need a large GPU, one more partition
+for smaller jobs, and always excluding a node that misbehaves. It copies
+those options into every `add`, which invites copying mistakes. A named profile in config lets `add` name the set instead.
 
 ### Non-goals
 
@@ -57,5 +57,5 @@ mistakes. A named profile in config lets `add` name the set instead.
 - Conformance: `add --profile` records the options (`show --json`),
   `[add] profile` default, appended `--executor-option`, unknown profile,
   `change --profile`, and the conflict errors.
-- Manual: a config with `[profiles.gpu24g]`, `rotari add --profile gpu24g`,
+- Manual: a config with `[profiles.large-gpu]`, `rotari add --profile large-gpu`,
   and `rotari show` of the recorded options.

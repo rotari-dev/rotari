@@ -5,8 +5,8 @@ Status: Design decided on 2026-12-18; implementation not started.
 
 ## Purpose and scope
 
-A user's agent loop on Slurm keeps two rules: at most 50 jobs at once in
-all, and at most 10 per idea (each job carries a tag such as `idea=foo`). It
+A user's agent loop on Slurm keeps two rules: at most N jobs at once in
+all, and at most M per idea (each job carries a tag such as `idea=foo`). It
 starts several runs at once, so today it counts `squeue` before every
 submission: `--batch-concurrency`, `--<executor>-concurrency`, and
 `--array-concurrency` bound only the jobs of one run.

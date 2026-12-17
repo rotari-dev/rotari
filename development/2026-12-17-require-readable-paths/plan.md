@@ -5,7 +5,7 @@ Status: Design decided; implementation in progress.
 
 ## Purpose and scope
 
-Slurm node kg2103 cannot see the Lustre file system, so jobs placed there
+A Slurm node that cannot see a shared file system makes jobs placed there
 fail in ways that take time to trace to the node. A job option that names the
 paths a job needs, checked on the node before the command starts, stops such
 jobs at once with a message naming the node and path.

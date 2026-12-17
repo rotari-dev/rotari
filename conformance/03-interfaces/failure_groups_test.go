@@ -315,9 +315,9 @@ type nodeFailuresView []struct {
 
 // TestFailuresByNodeSuggestExcludingANodeWhereJobsFailedQuickly runs an
 // array that fake Slurm commands place on two nodes: three tasks fail within
-// seconds on kg2103, while on ks603 one succeeds and one fails after minutes.
+// seconds on gpu12, while on gpu07 one succeeds and one fails after minutes.
 // lineage, its JSON, and the Web API count each node's failures, and only
-// kg2103 gets a suggestion to exclude it. While the run is active lineage
+// gpu12 gets a suggestion to exclude it. While the run is active lineage
 // prints a resubmit, which as printed and confirmed submits the node's three
 // tasks again excluding it, and once the run has finished a retry preview,
 // which as printed selects only those tasks, failed there again.
@@ -331,11 +331,11 @@ printf '%%s\n' "$@" > %[1]q/sbatch-$n
 echo $((12344 + n))`, submissions),
 		"squeue": "exit 0",
 		"sacct": `case "$*" in
-*12345_4*) state='COMPLETED|0:0'; node='ks603|300' ;;
-*12345_5*) state='FAILED|1:0'; node='ks603|400' ;;
-*12345_2*) state='FAILED|1:0'; node='kg2103|2' ;;
-*12345_3*) state='FAILED|1:0'; node='kg2103|3' ;;
-*) state='FAILED|1:0'; node='kg2103|1' ;;
+*12345_4*) state='COMPLETED|0:0'; node='gpu07|300' ;;
+*12345_5*) state='FAILED|1:0'; node='gpu07|400' ;;
+*12345_2*) state='FAILED|1:0'; node='gpu12|2' ;;
+*12345_3*) state='FAILED|1:0'; node='gpu12|3' ;;
+*) state='FAILED|1:0'; node='gpu12|1' ;;
 esac
 case "$*" in
 *NodeList,ElapsedRaw*) echo "$state|$node" ;;
@@ -357,10 +357,10 @@ esac`,
 	t.Cleanup(func() { _ = e.Rotari("cancel", "-r", runID, "--wait") })
 
 	const (
-		tally      = "  kg2103: 3 failed (3 within 60s), 0 succeeded\n"
-		suggestion = "    fix: Possible node issue: 3 jobs failed within 60s on kg2103, where no job succeeded or ran longer, while jobs on other hosts did. Consider excluding it on retry with --executor-option=--exclude=kg2103.\n"
+		tally      = "  gpu12: 3 failed (3 within 60s), 0 succeeded\n"
+		suggestion = "    fix: Possible node issue: 3 jobs failed within 60s on gpu12, where no job succeeded or ran longer, while jobs on other hosts did. Consider excluding it on retry with --executor-option=--exclude=gpu12.\n"
 	)
-	resubmit := "    resubmit: rotari resubmit --run-id '" + runID + "' --filter-host 'kg2103' --executor-option='--exclude=kg2103'\n"
+	resubmit := "    resubmit: rotari resubmit --run-id '" + runID + "' --filter-host 'gpu12' --executor-option='--exclude=gpu12'\n"
 	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
 		out := e.Rotari("lineage", "-p", project, runID).Stdout
 		return strings.Contains(out, "Failures by node:\n"+tally+suggestion+resubmit), out
@@ -369,10 +369,10 @@ esac`,
 	// the option.
 	resubmitted := cluster.MustRotari(append(shellFields(strings.TrimPrefix(strings.TrimSpace(resubmit), "resubmit: rotari ")), "--yes")...).Stdout
 	if strings.Count(resubmitted, ": resubmitted") != 3 {
-		t.Errorf("printed resubmit did not resubmit kg2103's three tasks:\n%s", resubmitted)
+		t.Errorf("printed resubmit did not resubmit gpu12's three tasks:\n%s", resubmitted)
 	}
-	if args, err := os.ReadFile(filepath.Join(submissions, "sbatch-2")); err != nil || !strings.Contains(string(args), "--array=1,2,3\n") || !strings.Contains(string(args), "--exclude=kg2103\n") {
-		t.Errorf("resubmission arguments = %q (%v), want tasks 1-3 with --exclude=kg2103", args, err)
+	if args, err := os.ReadFile(filepath.Join(submissions, "sbatch-2")); err != nil || !strings.Contains(string(args), "--array=1,2,3\n") || !strings.Contains(string(args), "--exclude=gpu12\n") {
+		t.Errorf("resubmission arguments = %q (%v), want tasks 1-3 with --exclude=gpu12", args, err)
 	}
 	if err := os.WriteFile(gate, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -391,13 +391,13 @@ esac`,
 		lines = append(lines, line)
 	}
 	section := strings.Join(lines, "\n")
-	retry := "    retry: rotari retry --project-name '" + project + "' --filter-host 'kg2103' --executor-option='--exclude=kg2103' --dry-run"
-	if want := tally + suggestion + retry + "\n  ks603: 1 failed (0 within 60s), 1 succeeded"; section != want {
+	retry := "    retry: rotari retry --project-name '" + project + "' --filter-host 'gpu12' --executor-option='--exclude=gpu12' --dry-run"
+	if want := tally + suggestion + retry + "\n  gpu07: 1 failed (0 within 60s), 1 succeeded"; section != want {
 		t.Fatalf("lineage failures by node =\n%s\nwant\n%s\nin\n%s", section, want, out)
 	}
 	preview := e.MustRotari(shellFields(strings.TrimPrefix(retry, "    retry: rotari "))...).Stdout
 	if !strings.Contains(preview, "would execute 3 of 6 job(s)") {
-		t.Errorf("printed retry previews more or less than kg2103's three failed tasks:\n%s", preview)
+		t.Errorf("printed retry previews more or less than gpu12's three failed tasks:\n%s", preview)
 	}
 
 	var lineage struct {
@@ -406,10 +406,10 @@ esac`,
 	if err := json.Unmarshal([]byte(e.MustRotari("lineage", "-p", project, "--json", runID).Stdout), &lineage); err != nil {
 		t.Fatal(err)
 	}
-	if len(lineage.Nodes) != 2 || lineage.Nodes[0].Host != "kg2103" || lineage.Nodes[0].QuickFailed != 3 || lineage.Nodes[0].ExcludeOption != "--exclude=kg2103" ||
-		!strings.HasPrefix(lineage.Nodes[0].Suggestion, "Possible node issue: 3 jobs failed within 60s on kg2103") ||
-		lineage.Nodes[1].Host != "ks603" || lineage.Nodes[1].Failed != 1 || lineage.Nodes[1].Succeeded != 1 || lineage.Nodes[1].Suggestion != "" {
-		t.Errorf("lineage --json nodes = %+v, want a suggestion only for kg2103", lineage.Nodes)
+	if len(lineage.Nodes) != 2 || lineage.Nodes[0].Host != "gpu12" || lineage.Nodes[0].QuickFailed != 3 || lineage.Nodes[0].ExcludeOption != "--exclude=gpu12" ||
+		!strings.HasPrefix(lineage.Nodes[0].Suggestion, "Possible node issue: 3 jobs failed within 60s on gpu12") ||
+		lineage.Nodes[1].Host != "gpu07" || lineage.Nodes[1].Failed != 1 || lineage.Nodes[1].Succeeded != 1 || lineage.Nodes[1].Suggestion != "" {
+		t.Errorf("lineage --json nodes = %+v, want a suggestion only for gpu12", lineage.Nodes)
 	}
 	var web struct {
 		LineageSummary struct {

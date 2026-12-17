@@ -604,10 +604,10 @@ fail for different causes:
 
 ```text
 Failures by node:
-  kg2103: 16 failed (16 within 60s), 0 succeeded
-    fix: Possible node issue: 16 jobs failed within 60s on kg2103, where no job succeeded or ran longer, while jobs on other hosts did. Consider excluding it on retry with --executor-option=--exclude=kg2103.
-    retry: rotari retry --project-name 'sweep' --filter-host 'kg2103' --executor-option='--exclude=kg2103' --dry-run
-  ks603: 1 failed (0 within 60s), 30 succeeded
+  gpu12: 16 failed (16 within 60s), 0 succeeded
+    fix: Possible node issue: 16 jobs failed within 60s on gpu12, where no job succeeded or ran longer, while jobs on other hosts did. Consider excluding it on retry with --executor-option=--exclude=gpu12.
+    retry: rotari retry --project-name 'sweep' --filter-host 'gpu12' --executor-option='--exclude=gpu12' --dry-run
+  gpu07: 1 failed (0 within 60s), 30 succeeded
 ```
 
 Each executed job counts once, on the single host of the attempt that

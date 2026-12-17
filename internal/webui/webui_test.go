@@ -1108,10 +1108,10 @@ function open(id) {
   });
   return new Promise(resolve => setTimeout(() => resolve({ dom, errors }), 50));
 }
-const nodeHint = 'Possible node issue: 2 jobs failed within 60s on kg2103.';
+const nodeHint = 'Possible node issue: 2 jobs failed within 60s on gpu12.';
 state.projects.flatMap(project => project.runs).find(run => run.run_id === runID).lineage_summary.nodes = [
-  {host: 'kg2103', failed: 2, quick_failed: 2, succeeded: 0, suggestion: nodeHint},
-  {host: 'kg0001', failed: 1, quick_failed: 0, succeeded: 1},
+  {host: 'gpu12', failed: 2, quick_failed: 2, succeeded: 0, suggestion: nodeHint},
+  {host: 'gpu07', failed: 1, quick_failed: 0, succeeded: 1},
 ];
 (async () => {
   try {
@@ -1139,7 +1139,7 @@ state.projects.flatMap(project => project.runs).find(run => run.run_id === runID
     assert(retry(oom).endsWith("rotari retry -r '" + runID + "' --filter-failure-cause 'CUDA/GPU memory exhausted' --dry-run"), retry(oom));
     assert(retry(item('timeout')).endsWith(" --filter-failure-cause 'timeout' --dry-run"), retry(item('timeout')));
     assert(retry(item('error')).endsWith(" --filter-failure-cause 'error' --dry-run"), retry(item('error')));
-    assert.deepEqual([...section.querySelectorAll('.failure-node')].map(node => node.textContent), ['Node kg2103: ' + nodeHint]);
+    assert.deepEqual([...section.querySelectorAll('.failure-node')].map(node => node.textContent), ['Node gpu12: ' + nodeHint]);
     let focused = '';
     dom.window.focusMatrixJob = id => { focused = id; };
     jobs[1].click();

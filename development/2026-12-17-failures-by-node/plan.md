@@ -5,12 +5,12 @@ Status: Implemented (CLI-48); see [work-log.md](work-log.md).
 
 ## Purpose and scope
 
-Slurm node kg2103 cannot see the Lustre file system. The 16 jobs placed there
-failed at once, and finding the cause took time. `rotari lineage` groups
-failures by cause and lists hosts per group (`hosts: kg2103 ×16`), and it
+A Slurm node that could not see a shared file system failed every job placed
+on it at once, and finding the cause took time. `rotari lineage` groups
+failures by cause and lists hosts per group (`hosts: gpu12 ×16`), and it
 suggests excluding a node only when Slurm jobs failed within 5 s **without
 logs** (`StartupNodeHint`, `JobResult.StartupFailureNode`). Jobs that wrote a
-log before failing, as kg2103's did, get no hint.
+log before failing, as that node's did, get no hint.
 
 This plan adds a "Failures by node" section to `lineage` that points at a
 node where jobs fail quickly while other nodes run them.

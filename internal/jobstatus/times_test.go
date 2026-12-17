@@ -176,7 +176,7 @@ func TestExecutionMeasuresTheAttemptOnItsHosts(t *testing.T) {
 	wrapper := func(source Source, hosts ...string) Attempt {
 		return Attempt{Source: source, HasWrapper: true, Wrapper: executor.WrapperStatus{Hosts: hosts, StartedAt: started, FinishedAt: wrapperFinished}}
 	}
-	slurm := &model.SlurmEvidence{SlurmAllocation: model.SlurmAllocation{NodeList: "kg2103", ElapsedSeconds: &seconds}}
+	slurm := &model.SlurmEvidence{SlurmAllocation: model.SlurmAllocation{NodeList: "gpu12", ElapsedSeconds: &seconds}}
 	withSlurm := func(attempt Attempt, evidence *model.SlurmEvidence) Attempt {
 		attempt.Slurm = evidence
 		return attempt
@@ -192,7 +192,7 @@ func TestExecutionMeasuresTheAttemptOnItsHosts(t *testing.T) {
 		{name: "finished at the recorded time", attempt: wrapper(SourceWrapper, "gpu01"), finishedAt: recordedFinish, hosts: []string{"gpu01"}, elapsed: 2 * time.Minute, ok: true},
 		{name: "finished at the wrapper's time", attempt: wrapper(SourceWrapper, "gpu01", "gpu02"), hosts: []string{"gpu01", "gpu02"}, elapsed: time.Minute, ok: true},
 		{name: "running until now", attempt: wrapper(SourceNone, "gpu01"), hosts: []string{"gpu01"}, elapsed: 10 * time.Minute, ok: true},
-		{name: "slurm without a wrapper host", attempt: withSlurm(Attempt{Source: SourceStatus}, slurm), hosts: []string{"kg2103"}, elapsed: 30 * time.Second, ok: true},
+		{name: "slurm without a wrapper host", attempt: withSlurm(Attempt{Source: SourceStatus}, slurm), hosts: []string{"gpu12"}, elapsed: 30 * time.Second, ok: true},
 		{name: "slurm still running", attempt: withSlurm(Attempt{}, slurm), elapsed: -1},
 		{name: "slurm with several nodes", attempt: withSlurm(Attempt{Source: SourceStatus}, &model.SlurmEvidence{SlurmAllocation: model.SlurmAllocation{NodeList: "kg[2103-2104]", ElapsedSeconds: &seconds}}), elapsed: -1},
 		{name: "nothing recorded", attempt: Attempt{Source: SourceStatus}, elapsed: -1},
