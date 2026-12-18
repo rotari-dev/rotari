@@ -95,6 +95,7 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `working_directory` | `str` | working directory for the job; by default, the directory where rotari run or retry is started |
 | `clear_working_directory` | `bool` | clear the job working directory |
 | `env` | `Sequence[str]` | replace job environment variables; may be repeated |
+| `set_env` | `Sequence[str]` | add or replace one job environment variable without changing other variables; may be repeated; not with --env or --clear-env |
 | `clear_env` | `bool` | clear job environment variables |
 | `set_job_name` | `str` | replace job name |
 | `depends_on` | `Sequence[str]` | replace prerequisites, each a job, stage, array, or matrix name or a job ID; may be repeated |
@@ -400,7 +401,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 ## `Rotari.note`
 
 ```python
-Rotari.note(target: Run | str, text: str) -> CommandResult
+Rotari.note(target: rotari.client.Run | str, text: str) -> rotari.client.CommandResult
 ```
 
 Add a note to a run or to one job attempt: why it was made or what its result showed.

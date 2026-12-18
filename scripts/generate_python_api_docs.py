@@ -68,7 +68,7 @@ def render_table(command: dict[str, Any]) -> str:
 
 
 def render_signature(name: str) -> str:
-    signature = inspect.signature(getattr(Rotari(), name))
+    signature = inspect.signature(getattr(Rotari(), name), eval_str=True)
     # The generated, unannotated flags are documented in the table below.
     parameters = [
         param
