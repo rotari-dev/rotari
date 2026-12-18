@@ -562,6 +562,10 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 		} else {
 			output["result"] = decoded
 			if object, ok := decoded.(map[string]any); ok {
+				if (command == "run" || command == "retry") && object["environment"] != nil {
+					output["environment"] = object["environment"]
+					output["environment_summary"] = object["environment_summary"]
+				}
 				if runID, ok := object["run_id"].(string); ok {
 					output["run_id"] = runID
 				}
@@ -925,7 +929,8 @@ func renderCLIJSON(command string, result any) string {
 		bypassed, _ := object["bypassed_queue_jobs"].(float64)
 		notice = projectrun.SavedRunNotice(source, int(bypassed))
 		if runID != "" {
-			return strings.TrimSpace(fmt.Sprintf("Run accepted: %s (%s)\n%s", runID, state, notice))
+			summary, _ := object["environment_summary"].(string)
+			return strings.TrimSpace(fmt.Sprintf("Run accepted: %s (%s)\n%s%s", runID, state, notice, summary))
 		}
 	case "add":
 		ids, _ := object["job_ids"].([]any)

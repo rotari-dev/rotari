@@ -1883,7 +1883,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   lanes in [internal/run/dispatch.go](../internal/run/dispatch.go); covered
   by `TestConcurrencyLimitsHoldOnlyTheJobsTheyApplyTo` in
   [conformance/02-lifecycle/concurrency_limits_test.go](../conformance/02-lifecycle/concurrency_limits_test.go)
-  and `TestMCPAgentRunsHonorConcurrencyLimits` in
+  and `TestMCPAgentRunsHonorConcurrencyLimits` and `TestMCPAgentUsesServerMasterDir` in
   [conformance/03-interfaces/mcp_concurrency_limits_test.go](../conformance/03-interfaces/mcp_concurrency_limits_test.go).
 - **RUN-39** A job a shared limit counts stays counted until it ends, even
   if its coordinator stops. The run removes an attempt's entry once its

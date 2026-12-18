@@ -46,11 +46,11 @@ type Request struct {
 	// LaunchOrigin is the process that ran the requesting rotari command.
 	LaunchOrigin *model.LaunchOrigin `json:"launch_origin,omitempty"`
 	// StartedBy is the interface and actor label of the requester.
-	StartedBy       *model.StartedBy `json:"started_by,omitempty"`
-	Quiet           bool             `json:"quiet,omitempty"`
-	Executor        string           `json:"executor,omitempty"`
-	ExecutorOptions []string         `json:"executor_options,omitempty"`
-	EnvMode         string           `json:"env_mode,omitempty"`
+	StartedBy       *model.StartedBy     `json:"started_by,omitempty"`
+	Quiet           bool                 `json:"quiet,omitempty"`
+	Executor        string               `json:"executor,omitempty"`
+	ExecutorOptions []string             `json:"executor_options,omitempty"`
+	Environment     model.RunEnvironment `json:"environment"`
 	// WatchDirs are the directories whose files each job's attempt changed
 	// are recorded; see model.ValidateWatchDirs.
 	WatchDirs     []string `json:"watch_dirs,omitempty"`

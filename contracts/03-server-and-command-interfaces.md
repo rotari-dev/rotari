@@ -1226,7 +1226,10 @@ as the CLI and hold no rules of their own.
   `rotari run` run there would: its workspace config (including `[smoke]`)
   applies, and jobs without a working directory run in it. Without `cwd`,
   the server's own working directory is used. Both return `cwd_source`,
-  `request` or `server`. A relative or missing `cwd` is refused before
+  `request` or `server`. Both profiles give `environment` and an
+  `environment_summary` at preview and start. The mode and its source are
+  recorded in `context.json`, not inherited values.
+  A relative or missing `cwd` is refused before
   anything starts. Both resolve and report the execution settings of `run`
   (or `retry`) there, with tool inputs overriding defaults. Configured job
   selectors and actor warn and do not apply. The preview revision guards

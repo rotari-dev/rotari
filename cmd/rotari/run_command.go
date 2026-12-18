@@ -85,6 +85,14 @@ func runJobs(args []string, defaultSelection string) int {
 		return usageCode(*jsonOutput)
 	}
 	request := readOptions()
+	request.Environment = model.RunEnvironment{Mode: *envMode, Source: "default"}
+	if cliOptionSet(fs, "env") {
+		request.Environment.Source = "flag"
+		if *envMode != model.EnvModeAll && *envMode != model.EnvModeNone {
+			printErrorf("invalid environment mode %q (choose ALL or NONE)", *envMode)
+			return usageCode(*jsonOutput)
+		}
+	}
 	note := ""
 	if cliOptionSet(fs, "note") {
 		text, err := model.NoteText(*noteOption)
@@ -361,11 +369,12 @@ func runJobs(args []string, defaultSelection string) int {
 		PartialArray: request.PartialArray, MatchBy: *matchBy, LocalConcurrency: request.LocalConcurrency,
 		FileConfig: fileConfig,
 	}
+	preview := runEnvironmentReport{Environment: &request.Environment, EnvironmentSummary: request.Environment.Summary(startedBy.Interface == model.StartedByMCP)}
 	if *guard.dryRun {
 		if trial != nil {
-			return previewSmokeRun(sourcePaths, paths, planRequest, *guard.ifRevision, request.RunName, note, *trial, *jsonOutput)
+			return preview.previewSmokeRun(sourcePaths, paths, planRequest, *guard.ifRevision, request.RunName, note, *trial, *jsonOutput)
 		}
-		return previewRun(paths, nil, planRequest, *guard.ifRevision, request.RunName, note, *jsonOutput)
+		return preview.previewRun(paths, nil, planRequest, *guard.ifRevision, request.RunName, note, *jsonOutput)
 	}
 	reportInterruptedProject(paths)
 	if sourceProject != "" {
@@ -414,7 +423,7 @@ func runJobs(args []string, defaultSelection string) int {
 	request.Op, request.QueueName = serverinternal.OpRun, destination
 	request.RetryOn, request.NoRetryOn = retryOn, noRetryOn
 	request.Async, request.DisconnectAction, request.Quiet = *async, *disconnectAction, *quiet
-	request.Note, request.EnvMode, request.CWD = note, *envMode, cwd
+	request.Note, request.CWD = note, cwd
 	request.ConfigPath, request.FileConfig = cliConfigPath, fileConfig
 	request.Selection, request.JobIDs, request.Filter = selection, jobIDs, filter
 	request.ScopeStage, request.ScopeMatrix = scope.Stage, scope.Matrix
@@ -489,6 +498,7 @@ func runJobs(args []string, defaultSelection string) int {
 		return printMachineJSON(result)
 	}
 	if !*quiet {
+		fmt.Println(preview.EnvironmentSummary)
 		if response.Message != "" {
 			fmt.Print(colorMessage(response.Message))
 		}
@@ -759,7 +769,13 @@ type previewJob struct {
 	Estimate       *usage.DurationEstimate `json:"estimate"`
 }
 
+type runEnvironmentReport struct {
+	Environment        *model.RunEnvironment `json:"environment,omitempty"`
+	EnvironmentSummary string                `json:"environment_summary,omitempty"`
+}
+
 type runPreview struct {
+	runEnvironmentReport
 	SchemaVersion       int          `json:"schema_version"`
 	DryRun              bool         `json:"dry_run"`
 	Project             string       `json:"project"`
@@ -785,33 +801,33 @@ type runPreview struct {
 // projectrun.Runner.PlanRun as the run itself is, without starting it. queue,
 // when set, is an explicitly supplied replacement queue; saved-run snapshots
 // are prepared by the shared planner without changing queue.json.
-func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun.PlanRequest, ifRevision, runName, note string, jsonOutput bool) int {
+func (preview runEnvironmentReport) previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun.PlanRequest, ifRevision, runName, note string, jsonOutput bool) int {
 	request.IncludeEstimates = true
 	planned, revision, err := projectRunner().PreviewRun(paths, queue, request, ifRevision)
 	if err != nil {
 		printError(err)
 		return 1
 	}
-	return printRunPreview(paths, planned, revision, runName, note, nil, jsonOutput)
+	return preview.printRunPreview(paths, planned, revision, runName, note, nil, jsonOutput)
 }
 
 // previewSmokeRun prints what a smoke run of sourcePaths' project would try
 // in smokePaths' project, with the real run it tries.
-func previewSmokeRun(sourcePaths, smokePaths state.ProjectPaths, request projectrun.PlanRequest, ifRevision, runName, note string, trial smoke.Request, jsonOutput bool) int {
+func (preview runEnvironmentReport) previewSmokeRun(sourcePaths, smokePaths state.ProjectPaths, request projectrun.PlanRequest, ifRevision, runName, note string, trial smoke.Request, jsonOutput bool) int {
 	request.IncludeEstimates = true
 	planned, err := planSmokeTrial(sourcePaths, request, ifRevision, trial.Settings)
 	if err != nil {
 		printError(err)
 		return 1
 	}
-	return printRunPreview(sourcePaths, planned.Planned, planned.Revision, runName, note, &smokePreview{
+	return preview.printRunPreview(sourcePaths, planned.Planned, planned.Revision, runName, note, &smokePreview{
 		Project: smokePaths.ProjectName, Settings: trial.Settings, ThenRun: trial.ThenRun, Try: planned.JobIDs(),
 	}, jsonOutput)
 }
 
 // printRunPreview prints the plan of a run of paths' project and, for a
 // smoke run, the trial it runs first.
-func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, revision, runName, note string, trial *smokePreview, jsonOutput bool) int {
+func (info runEnvironmentReport) printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, revision, runName, note string, trial *smokePreview, jsonOutput bool) int {
 	cwd, err := os.Getwd()
 	if err != nil {
 		printErrorf("failed to determine working directory: %v", err)
@@ -819,7 +835,8 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 	}
 	jobs := model.QueueToJobs(planned.Queue.Commands)
 	preview := runPreview{
-		SchemaVersion: machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
+		runEnvironmentReport: info,
+		SchemaVersion:        machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
 		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
 		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
@@ -838,6 +855,7 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 	}
 	fmt.Println(colorKeyValueMessage(fmt.Sprintf("dry run: run project=%s%s would execute %d of %d job(s), carrying %d result(s)", paths.ProjectName, strings.Join(optionalField(" run_name", runName), ""), len(preview.Execute), preview.Jobs, preview.Carried), green))
 	fmt.Print(projectrun.SavedRunNotice(planned.SourceRunID, planned.BypassedQueueJobs))
+	fmt.Println(preview.EnvironmentSummary)
 	for _, job := range preview.Execute {
 		fmt.Printf("  execute job_id=%s", job.JobID)
 		if job.JobName != nil {

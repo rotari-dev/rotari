@@ -191,7 +191,9 @@ This holds whatever else is running: every run has its own supervisor process,
 started by `run` or `retry` as its child, so one run never takes the directory
 or environment of another. The run records its caller's directory in
 `context.json`, and jobs see it as `ROTARI_CWD`; the caller's environment is
-not recorded in that context file.
+not recorded in that context file. The `environment` entry records the
+mode and its source. For MCP, `cwd` selects the working directory, not
+the environment: inherited variables come from the server.
 
 ### IDs and location resolution
 

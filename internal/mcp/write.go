@@ -111,17 +111,19 @@ type PlannedJob struct {
 }
 
 type RunPreviewOutput struct {
-	Options           map[string]RunOption            `json:"options,omitempty" jsonschema:"effective execution options and their sources; dispatch options are counts only"`
-	Project           string                          `json:"project"`
-	Execute           []PlannedJob                    `json:"execute" jsonschema:"jobs the run would execute"`
-	Jobs              int                             `json:"jobs" jsonschema:"jobs in the run snapshot"`
-	Carried           int                             `json:"carried" jsonschema:"results the run would carry forward instead of executing"`
-	SourceRun         string                          `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
-	BypassedQueueJobs int                             `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
-	OmittedSourceJobs []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
-	Revision          string                          `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
-	Warnings          []string                        `json:"warnings,omitempty" jsonschema:"non-blocking collisions among declared outputs"`
-	TotalEstimate     *projectrun.RunDurationEstimate `json:"total_estimate" jsonschema:"estimated run duration from the job medians, as if every job ran at once (concurrency 0); null when any job has no estimate"`
+	Environment        model.RunEnvironment            `json:"environment"`
+	EnvironmentSummary string                          `json:"environment_summary"`
+	Options            map[string]RunOption            `json:"options,omitempty" jsonschema:"effective execution options and their sources; dispatch options are counts only"`
+	Project            string                          `json:"project"`
+	Execute            []PlannedJob                    `json:"execute" jsonschema:"jobs the run would execute"`
+	Jobs               int                             `json:"jobs" jsonschema:"jobs in the run snapshot"`
+	Carried            int                             `json:"carried" jsonschema:"results the run would carry forward instead of executing"`
+	SourceRun          string                          `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
+	BypassedQueueJobs  int                             `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
+	OmittedSourceJobs  []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
+	Revision           string                          `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
+	Warnings           []string                        `json:"warnings,omitempty" jsonschema:"non-blocking collisions among declared outputs"`
+	TotalEstimate      *projectrun.RunDurationEstimate `json:"total_estimate" jsonschema:"estimated run duration from the job medians, as if every job ran at once (concurrency 0); null when any job has no estimate"`
 	// UncommittedFiles is always a list, empty when every file is held.
 	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files" jsonschema:"scripts and Python files the executed jobs run that the commit the run records would not hold: commit them first to record the code the run executes"`
 	Smoke            *SmokePreviewOutput          `json:"smoke,omitempty" jsonschema:"with smoke: the trial that runs first"`
@@ -129,16 +131,18 @@ type RunPreviewOutput struct {
 }
 
 type StartRunOutput struct {
-	Options           map[string]RunOption `json:"options,omitempty"`
-	Project           string               `json:"project" jsonschema:"project the run runs in: for a smoke run, PROJECT.smoke"`
-	RunID             string               `json:"run_id"`
-	SmokeOf           string               `json:"smoke_of,omitempty" jsonschema:"for a smoke run: the project whose run it tries; rotari_wait_run returns its verdicts as smoke"`
-	SourceRun         string               `json:"source_run,omitempty"`
-	BypassedQueueJobs int                  `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
-	OmittedSourceJobs []string             `json:"omitted_source_jobs,omitempty"`
-	InterruptedRuns   []string             `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
-	Warnings          []string             `json:"warnings,omitempty" jsonschema:"scheduler allocation and declared-output collision warnings"`
-	CWDSource         string               `json:"cwd_source" jsonschema:"request when the run started from the cwd given, server when from the MCP server's working directory"`
+	Environment        model.RunEnvironment `json:"environment"`
+	EnvironmentSummary string               `json:"environment_summary"`
+	Options            map[string]RunOption `json:"options,omitempty"`
+	Project            string               `json:"project" jsonschema:"project the run runs in: for a smoke run, PROJECT.smoke"`
+	RunID              string               `json:"run_id"`
+	SmokeOf            string               `json:"smoke_of,omitempty" jsonschema:"for a smoke run: the project whose run it tries; rotari_wait_run returns its verdicts as smoke"`
+	SourceRun          string               `json:"source_run,omitempty"`
+	BypassedQueueJobs  int                  `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
+	OmittedSourceJobs  []string             `json:"omitted_source_jobs,omitempty"`
+	InterruptedRuns    []string             `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
+	Warnings           []string             `json:"warnings,omitempty" jsonschema:"scheduler allocation and declared-output collision warnings"`
+	CWDSource          string               `json:"cwd_source" jsonschema:"request when the run started from the cwd given, server when from the MCP server's working directory"`
 }
 
 // projectPaths resolves a project named by basedir_ref and name.
@@ -216,7 +220,7 @@ func (tools writeTools) runPlanRequest(paths state.ProjectPaths, cwd string, inp
 	}
 	resolved.Warnings = append(resolved.Warnings, tools.options.RunWarnings...)
 	request := &resolved.Request
-	request.CWD, request.MatchBy, request.EnvMode = cwd, model.MatchByIDAndFingerprint, model.EnvModeAll
+	request.CWD, request.MatchBy = cwd, model.MatchByIDAndFingerprint
 	if input.WatchDirs != nil {
 		request.WatchDirs = input.WatchDirs
 		if resolved.Options != nil {
@@ -339,6 +343,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 		return RunPreviewOutput{}, err
 	}
 	output := RunPreviewOutput{
+		Environment: configured.Request.Environment, EnvironmentSummary: configured.Request.Environment.Summary(true),
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
@@ -426,6 +431,7 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		smokeOf = paths.ProjectName
 	}
 	return StartRunOutput{
+		Environment: start.Environment, EnvironmentSummary: start.Environment.Summary(true),
 		Project: runPaths.ProjectName, RunID: response.RunID, SmokeOf: smokeOf,
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs,
 		BypassedQueueJobs: response.BypassedQueueJobs,

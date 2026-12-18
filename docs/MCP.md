@@ -215,6 +215,10 @@ only the resolved `ROTARI_MASTERDIR`, `ROTARI_ACTOR`, `ROTARI_PRIVATE_STATE`
 and the notification setting `ROTARI_WEBHOOK_URL` remain. The caller's
 shell environment is not forwarded.
 
+Read `environment` and `environment_summary` at preview and start. They
+describe the mode and its source, not inherited values. `ALL` means the
+server's environment, **not** that of a shell connecting to a listener.
+
 The socket is the only access control. It is mode `0600` in a directory
 that must be yours and not writable by others, and the listener refuses
 other users. Any of your own processes that can reach it can run commands as

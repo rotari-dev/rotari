@@ -7,6 +7,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/config"
 	rotarimcp "github.com/rotari-dev/rotari/internal/mcp"
+	"github.com/rotari-dev/rotari/internal/model"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -61,6 +62,7 @@ func runConfigForMCP(paths state.ProjectPaths, cwd string, input rotarimcp.RunIn
 	if err != nil {
 		return result, err
 	}
+	request.Environment = model.RunEnvironment{Mode: model.EnvModeAll, Source: "default"}
 	request.FileConfig, err = loaded.Snapshot()
 	if err != nil {
 		return result, err

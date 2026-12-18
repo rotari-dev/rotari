@@ -468,6 +468,11 @@ func TestMCPCLIEnvironmentIgnoresCommandDefaults(t *testing.T) {
 func TestMCPAgentRunStartsFromTheGivenCWD(t *testing.T) {
 	covers(t, "MCP-16")
 	e := support.NewEnv(t)
+	e.Setenv("ONLY_IN_SERVER", "not-for-context")
+	type environment struct {
+		Mode, Source string
+		Declared     bool
+	}
 	workspace := filepath.Join(e.Root, "workspace")
 	if err := os.MkdirAll(workspace, 0o755); err != nil {
 		t.Fatal(err)
@@ -490,22 +495,34 @@ func TestMCPAgentRunStartsFromTheGivenCWD(t *testing.T) {
 			target["cwd"] = test.cwd
 		}
 		var preview struct {
-			Revision  string `json:"revision"`
-			CWDSource string `json:"cwd_source"`
+			Revision    string `json:"revision"`
+			CWDSource   string `json:"cwd_source"`
+			Environment environment
+			Summary     string `json:"environment_summary"`
 		}
 		if message := session.call("rotari_preview_run", target, &preview); message != "" || preview.CWDSource != test.source {
 			t.Fatalf("preview with cwd %q: %q %+v", test.cwd, message, preview)
 		}
 		target["if_revision"] = preview.Revision
 		var started struct {
-			RunID     string `json:"run_id"`
-			CWDSource string `json:"cwd_source"`
+			RunID       string `json:"run_id"`
+			CWDSource   string `json:"cwd_source"`
+			Environment environment
+			Summary     string `json:"environment_summary"`
 		}
 		if message := session.call("rotari_start_run", target, &started); message != "" || started.CWDSource != test.source {
 			t.Fatalf("start with cwd %q: %q %+v", test.cwd, message, started)
 		}
 		if summary := waitWithMCP(t, session, started.RunID, false); summary.State != "finished" {
 			t.Fatalf("smoke run from %q: %+v", test.cwd, summary)
+		}
+		data, err := os.ReadFile(filepath.Join(e.Base, "projects", "exp.smoke", "runs", started.RunID, "context.json"))
+		var recorded struct{ Environment environment }
+		if err != nil || json.Unmarshal(data, &recorded) != nil || bytes.Contains(data, []byte("not-for-context")) ||
+			recorded.Environment != (environment{Mode: "ALL", Source: "default"}) ||
+			preview.Environment != recorded.Environment || started.Environment != recorded.Environment ||
+			preview.Summary == "" || started.Summary != preview.Summary {
+			t.Fatalf("job environment: preview %+v, start %+v, context %+v (%v)", preview, started, recorded, err)
 		}
 		got, err := os.ReadFile(trace)
 		if err != nil || !strings.HasSuffix(string(got), test.want+"\n") {

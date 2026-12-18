@@ -920,6 +920,7 @@ type SharedLimits struct {
 }
 
 type RunContext struct {
+	Environment         *RunEnvironment `json:"environment,omitempty"`
 	Concurrency         *RunConcurrency `json:"concurrency,omitempty"`
 	CWD                 string          `json:"cwd"`
 	ConfigSources       []ConfigSource  `json:"config_sources,omitempty"`

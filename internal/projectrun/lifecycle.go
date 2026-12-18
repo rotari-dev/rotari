@@ -14,6 +14,7 @@ import (
 
 // Start identifies a run that Begin records.
 type Start struct {
+	Environment *model.RunEnvironment
 	Concurrency *model.RunConcurrency
 	RunID       string
 	RunName     string

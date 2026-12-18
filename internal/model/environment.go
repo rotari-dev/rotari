@@ -2,8 +2,27 @@ package model
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
+
+// RunEnvironment describes the effective job environment, never its values.
+type RunEnvironment struct {
+	Mode     string `json:"mode"`
+	Source   string `json:"source"`
+	Declared bool   `json:"declared"`
+}
+
+func (env RunEnvironment) Summary(mcp bool) string {
+	description := "inherit the launching process's environment"
+	if mcp {
+		description = "inherit the MCP server's environment, not the connecting shell's"
+	}
+	if env.Mode == EnvModeNone {
+		description = "start with PATH=/usr/local/bin:/usr/bin:/bin and no ordinary inherited variables"
+	}
+	return fmt.Sprintf("Job environment: %s (%s); jobs %s.", env.Mode, env.Source, description)
+}
 
 func ValidateEnvironment(environment []string) error {
 	for _, entry := range environment {
