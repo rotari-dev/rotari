@@ -479,11 +479,12 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 		input.MaxLines = defaultCLIMaxLines
 	}
 	callCtx := ctx
-	cancel := func() {}
 	if call.mutating {
-		callCtx = context.Background()
+		// A dispatched mutation runs to completion even if the MCP request
+		// is cancelled; only the timeout below bounds it.
+		callCtx = context.WithoutCancel(ctx)
 	}
-	callCtx, cancel = context.WithTimeout(callCtx, 120*time.Second)
+	callCtx, cancel := context.WithTimeout(callCtx, 120*time.Second)
 	defer cancel()
 	result, err := invoke(callCtx, CLIInvocation{CWD: input.CWD, Args: append([]string{command}, args...), Mutating: call.mutating})
 	if err != nil {
