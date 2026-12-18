@@ -1576,9 +1576,12 @@ the request, on the host that owns the run.
   covered by `TestCancelJobWaitReturnsOnceTheJobStopped`.
 - **CAN-4** Cancelling one job (`rotari cancel JOB_ID`, or the Web UI's
   cancel-job) stops only that job. The rest of the run keeps running and
-  finishes normally, and the run's `--retry` does not start the cancelled job
-  again: a cancel is final unless the job is resubmitted (CAN-10).
-  `TestCLIFlagPairCancel` also checks selected matrix and array jobs.
+  finishes normally, including when its previous attempt has finished and a
+  run-level or job-level retry is waiting out its delay. The run's `--retry`
+  does not start the cancelled job again: a cancel is final unless the job is
+  resubmitted (CAN-10). Covered by
+  `TestCancelJobDuringRetryDelayPreventsRetry` and
+  `TestCLIFlagPairCancel`, which also checks selected matrix and array jobs.
 - **CAN-5** A job that a cancel stopped, whether the whole run's or its own,
   records a cancelled result: its error is `cancelled`, keeping an earlier
   error in parentheses. `--filter-failure-kind cancelled` selects it, and

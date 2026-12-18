@@ -368,9 +368,19 @@ func (controller Controller) cancelJob(runDir, runID, jobID string, knownJobs ma
 	if result, ok := carried[jobID]; ok {
 		return "", fmt.Errorf("job %q does not run in run %s; it carries its result from attempt %s", jobID, runID, result.AttemptID)
 	}
-	jobDir, err := state.LatestAttemptJobDir(runDir, jobID)
+	attemptID, jobDir, err := state.LatestAttempt(runDir, jobID)
 	if err != nil {
 		return "", err
+	}
+	if attemptID != "" && controller.jobFinished(jobDir) {
+		// A retry may be waiting in the run engine after its previous
+		// attempt finished. Mark the job directory so the next attempt's
+		// pre-submit check sees the cancel, rather than cancelling the old
+		// attempt and letting the retry start.
+		jobDir, err = state.SafeJoin(runDir, jobID)
+		if err != nil {
+			return "", err
+		}
 	}
 	if submitted, err := controller.cancelSubmitted(runDir, jobDir, jobID); err != nil {
 		return "", err

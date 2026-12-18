@@ -96,6 +96,67 @@ func TestCancelJobStopsOnlyThatJob(t *testing.T) {
 	}
 }
 
+func TestCancelJobDuringRetryDelayPreventsRetry(t *testing.T) {
+	covers(t, "CAN-4")
+	for _, jobRetry := range []bool{false, true} {
+		for _, web := range []bool{false, true} {
+			t.Run(fmt.Sprintf("job-retry=%t/web=%t", jobRetry, web), func(t *testing.T) {
+				e := support.NewEnv(t)
+				project := "cancel-retry"
+				marker := filepath.Join(e.Root, "attempts")
+				add := []string{"add", "-p", project, "--job-name", "flaky"}
+				if jobRetry {
+					add = append(add, "--retry", "1")
+				}
+				add = append(add, "--retry-delay", "5s", "--", "sh", "-c",
+					fmt.Sprintf("printf x >> %q; exit 1", marker))
+				job := support.AddedJobID(t, e.MustRotari(add...))
+				run := []string{"run", "-p", project, "--async", "--quiet"}
+				if !jobRetry {
+					run = append(run, "--retry", "1")
+				}
+				e.MustRotari(run...)
+				runID := e.LastRunID(project)
+				attemptsDir := filepath.Join(e.Base, "projects", project, "runs", runID, job, "attempts")
+				support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+					dirs, err := filepath.Glob(filepath.Join(attemptsDir, "*", "finished_at"))
+					if err != nil {
+						return false, err.Error()
+					}
+					return len(dirs) == 1, fmt.Sprintf("finished attempts = %d, want the first failed attempt", len(dirs))
+				})
+
+				if web {
+					got := e.HTTPPostJSON(e.StartWeb()+"/api/cancel-job", map[string]any{
+						"project_name": project, "run_id": runID, "job_id": job,
+					})
+					if got.Status != 200 {
+						t.Fatalf("cancel-job during retry delay: status %d: %s", got.Status, got.Body)
+					}
+				} else if got := e.Rotari("cancel", "-p", project, job, "--wait"); got.Code != 0 {
+					t.Fatalf("cancel during retry delay = %s", got)
+				}
+
+				support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+					_, err := os.Stat(filepath.Join(e.Base, "projects", project, "runs", runID, "summary.json"))
+					return err == nil, fmt.Sprintf("run summary not written: %v", err)
+				})
+				dirs, err := filepath.Glob(filepath.Join(attemptsDir, "*"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(dirs) != 1 {
+					t.Errorf("cancelled job has %d attempts, want only the failed attempt", len(dirs))
+				}
+				shown := e.MustRotari("show", "-p", project, "--run-id", runID).Stdout
+				if !jobRowHas(shown, job, "cancelled") {
+					t.Errorf("job was not recorded as cancelled:\n%s", shown)
+				}
+			})
+		}
+	}
+}
+
 func projectFinished(check string) bool {
 	return strings.Contains(check, "lock=none") && !strings.Contains(check, "state=interrupted") && !strings.Contains(check, "state=running") &&
 		!strings.Contains(check, "active_runs=") && !strings.Contains(check, "interrupted_runs=")

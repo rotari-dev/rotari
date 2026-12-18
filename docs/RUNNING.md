@@ -496,7 +496,7 @@ rotari add --retry 4 --retry-delay 30s --retry-backoff 2 \
 ```
 
 The delay settings apply to run-level and job-level retries. Cancelling the
-run stops pending retries.
+run or the job stops its pending retries.
 
 ### Retrying only some failures
 
