@@ -2,6 +2,7 @@
 
 Created: 2026-12-18
 Status: Implemented 2026-12-18. Selection and queue consumption are unchanged.
+See the [work log](work-log.md) for validation.
 
 ## Problem
 
