@@ -1,8 +1,9 @@
 # Plan: Make an MCP-Started Run Independent of the Listener's Environment
 
 Created: 2026-12-18
-Status: Q1–Q5 and A1–A3 [decided](#decisions) on 2026-12-18; nothing
-implemented. Part 1 is a bug fix.
+Status: All five parts implemented and verified on 2026-12-18. See the
+[work log](work-log.md) for commits, implementation details and trials.
+The original problem descriptions and comparisons below refer to v0.1.38.
 Follows [resident MCP server](../2026-12-15-mcp-listen/plan.md) and
 [MCP tool arguments](../2026-12-15-mcp-tool-arguments/plan.md). Found while
 reviewing v0.1.38 on 2026-12-18.
@@ -33,10 +34,10 @@ reviewing v0.1.38 on 2026-12-18.
 - **Masterdir** — the master directory. It holds the run registry, the
   supervisor registry, listener sockets, and the counters of the global
   concurrency limit.
-- **Env mode `ALL` / `NONE`** (`rotari run --env`) — `ALL` gives each job
-  every variable of the process that started the run. `NONE` gives it only a
-  standard `PATH` (`/usr/local/bin:/usr/bin:/bin`), the job's own `--env`
-  values, and rotari's `ROTARI_*` job variables.
+- **Env mode `ALL` / `NONE`** (`rotari run --env`) — `ALL` inherits from
+  the process that started the run. `NONE` starts with a standard `PATH`
+  (`/usr/local/bin:/usr/bin:/bin`) and inherits only names in `pass`.
+  Both apply `set`, the job's own `--env` and rotari metadata.
 - **Command-default variable** — a variable that supplies a CLI option's
   default, such as `ROTARI_RUN_SLURM_OPTIONS` for `run --slurm-options`. On
   the command line, exporting it before `rotari run` applies it.
@@ -651,9 +652,8 @@ Answered on 2026-12-18:
   edits.
 - [Environment drift warning](../2026-12-13-environment-drift-warning/plan.md):
   CLI-35, about a job's own `--env`.
-- Open [ISSUES.md](../ISSUES.md) entries:
-  - the agent profile ignores most `[run]` settings (resolved by 2B);
-  - MCP drops `ROTARI_BASEDIR` and `ROTARI_EXECUTOR_OPTIONS`;
-  - an inherited `ROTARI_WATCHED_DIRS`;
+- The MCP command-default and `[run]` entries in [ISSUES.md](../ISSUES.md)
+  were retired by 2A and 2B. Separate issues outside this plan include:
+  - an inherited `ROTARI_WATCHED_DIRS` on ordinary CLI runs;
   - notification commands inherit job-scoped `ROTARI_*` variables;
   - the Web terminal inherits `rotari web`'s environment.
