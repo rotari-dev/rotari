@@ -242,7 +242,7 @@ func TestCLIToolErrorTextStatesTheError(t *testing.T) {
 
 func TestCLIRunTruncationPreservesAcceptedRunID(t *testing.T) {
 	output := invokeCLITool(context.Background(), func(_ context.Context, _ CLIInvocation) (CLIResult, error) {
-		stdout := `{"schema_version":1,"project":"demo","run_id":"run-1","attempts":[` + strings.Repeat("x", maxCLIOutputBytes)
+		stdout := `{"schema_version":1,"project":"demo","run_id":"run-1","environment":{"mode":"NONE","source":"default"},"attempts":[` + strings.Repeat("x", maxCLIOutputBytes)
 		return CLIResult{
 			Stdout: stdout, StdoutBytes: int64(len(stdout)), StdoutTruncated: true,
 		}, nil
@@ -250,7 +250,7 @@ func TestCLIRunTruncationPreservesAcceptedRunID(t *testing.T) {
 	if output["run_id"] != "run-1" || output["outcome"] != "accepted" || output["truncated"] != true {
 		t.Fatalf("truncated run output = %#v; want accepted run-1 and truncated detail", output)
 	}
-	if text, _ := output["text"].(string); !strings.Contains(text, "Run accepted: run-1") {
+	if text, _ := output["text"].(string); !strings.Contains(text, "Run accepted: run-1") || !strings.Contains(text, "HOME") || output["environment"] == nil {
 		t.Fatalf("truncated run text = %q; want accepted run ID", text)
 	}
 }

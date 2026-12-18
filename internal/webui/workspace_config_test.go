@@ -79,12 +79,13 @@ func TestWebWorkspaceConfigSourcesAndSelectedSave(t *testing.T) {
 	if err := options.Store.WriteJSON(filepath.Join(runDir, "context.json"), model.RunContext{ConfigPaths: []string{"deleted-a", "deleted-b"}, ConfigSnapshotFiles: []string{"config.toml"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(runDir, "configs", "config.toml"), []byte("quiet = true\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(runDir, "configs", "config.toml"), []byte("quiet = true\n[environment]\nmode = 'NONE'\nset = { TOKEN = 'private-value' }\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	response = httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/config?project_name=demo&run_id=run-1", nil))
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "quiet = true") {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "quiet = true") ||
+		!strings.Contains(response.Body.String(), "[redacted]") || strings.Contains(response.Body.String(), "private-value") {
 		t.Fatalf("run = %d %s", response.Code, response.Body.String())
 	}
 }

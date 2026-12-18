@@ -51,6 +51,7 @@ type Request struct {
 	Executor        string               `json:"executor,omitempty"`
 	ExecutorOptions []string             `json:"executor_options,omitempty"`
 	Environment     model.RunEnvironment `json:"environment"`
+	EnvironmentSet  []string             `json:"environment_set,omitempty"`
 	// WatchDirs are the directories whose files each job's attempt changed
 	// are recorded; see model.ValidateWatchDirs.
 	WatchDirs     []string `json:"watch_dirs,omitempty"`

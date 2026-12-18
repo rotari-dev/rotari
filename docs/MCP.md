@@ -215,9 +215,23 @@ only the resolved `ROTARI_MASTERDIR`, `ROTARI_ACTOR`, `ROTARI_PRIVATE_STATE`
 and the notification setting `ROTARI_WEBHOOK_URL` remain. The caller's
 shell environment is not forwarded.
 
-Read `environment` and `environment_summary` at preview and start. They
-describe the mode and its source, not inherited values. `ALL` means the
-server's environment, **not** that of a shell connecting to a listener.
+Read `environment`, `environment_summary` and `warnings` at preview and
+start (CLI profile: use `dry_run` to preview). They give the mode, source
+and names, not values. Both profiles **default to `NONE`**: jobs get
+`PATH=/usr/local/bin:/usr/bin:/bin`, their own variables and rotari
+metadata, but no inherited `HOME` or virtual environment. To restore
+inheritance, put this in the workspace `.rotari.toml`:
+
+```toml
+[environment]
+mode = "ALL"
+```
+
+This means the server's environment, **not** that of a shell connecting
+to a listener. Alternatively, declare `mode = "NONE"` with `pass` names
+and literal `set` assignments. There is no per-call mode override. See
+[Job environment](CONFIGURATION.md#job-environment) for precedence and
+how the same declaration applies to CLI and Python runs.
 
 The socket is the only access control. It is mode `0600` in a directory
 that must be yours and not writable by others, and the listener refuses

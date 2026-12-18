@@ -1296,3 +1296,12 @@ as the CLI and hold no rules of their own.
   `TestCLIArgumentsPlaceOnlyADefinedSubcommandFirst`,
   `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
   `TestMCPCLIStickiesToolsShareNotesWithTheCLI`.
+- **MCP-20** Both tool profiles use the merged `[environment]` of RUN-3.
+  Without it, preview and start default to `NONE`, warn about standard
+  `PATH` and absent `HOME`, and explain how to opt into `ALL`. Inheritance
+  and `pass` refer to the server, not the connecting shell. There is no
+  per-call mode override. Agent approval covers the declaration including
+  literal assignments, but results show names only. Implemented by
+  [environment resolution](../internal/config/environment.go) and the
+  [agent](../internal/mcp/write.go) and [CLI](../internal/mcp/cli.go) tools;
+  covered by `TestRunEnvironmentAcrossLaunchers`.

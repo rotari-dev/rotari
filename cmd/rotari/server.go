@@ -52,8 +52,8 @@ func cmdServer(args []string) int {
 var startSupervisor = startSupervisorProcess
 
 // startSupervisorProcess starts the supervisor of one run of paths' project
-// as a child of this process, so it and the run's jobs inherit this
-// command's working directory and environment; a supervisor is never reused.
+// as a child of this process, pinning the registry independently of the
+// run's job environment; a supervisor is never reused.
 // The returned client is connected to it through inherited pipes.
 func startSupervisorProcess(paths state.ProjectPaths) (*serverinternal.Client, error) {
 	exe, err := os.Executable()
@@ -61,7 +61,9 @@ func startSupervisorProcess(paths state.ProjectPaths) (*serverinternal.Client, e
 		return nil, fmt.Errorf("failed to detect executable path: %w", err)
 	}
 	command := []string{exe, "__server", "--basedir", paths.BaseDir, "--project-name", paths.ProjectName}
-	client, err := serverinternal.Start(command, serverLogPath(paths.BaseDir))
+	// MCP has already resolved this to an absolute path. Do not introduce
+	// a new job variable for a CLI that uses the default registry.
+	client, err := serverinternal.Start(command, serverLogPath(paths.BaseDir), os.Getenv(envMasterDir))
 	if errors.Is(err, serverinternal.ErrAlreadyRunning) {
 		return nil, alreadyRunningError(paths)
 	}

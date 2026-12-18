@@ -17,9 +17,12 @@ run exit code. If another client, a synchronous `run` or another `wait`, is
 attached to a run you name, `wait` warns and monitors it anyway. If the run is managed by another rotari binary
 than the one you are running, such as the one before an upgrade, `wait` says so in a note naming both: the run
 behaves as its own binary does. If the run
-has already finished, `wait` prints only the completion message. Runs inherit the caller's working
-directory and environment unless overridden; use `--env=NONE` to suppress
-inherited variables. Job variables and rotari metadata still apply. See
+has already finished, `wait` prints only the completion message. Runs use the
+caller's working directory unless overridden. Without a declared
+[job environment](CONFIGURATION.md#job-environment), CLI and Python runs
+inherit the caller's environment and MCP runs do not. `--env=NONE` suppresses
+inheritance except declared `pass` names. `set` assignments, job variables
+and rotari metadata still apply. See
 [Workflow and execution environment](CONCEPTS.md#workflow-and-execution-environment).
 
 Pass several selectors to wait for those runs concurrently. Like a shell's

@@ -31,7 +31,8 @@ type pairMCPObservation struct {
 
 func TestMCPStdinEOF(t *testing.T) {
 	covers(t, "MCP-6")
-	e := support.NewEnv(t)
+	// Test a quiet session, without the fixture's ignored CLI default.
+	e := support.NewEnv(t).Without("ROTARI_BASEDIR")
 	for _, test := range []struct {
 		name, input, wantError string
 	}{
@@ -89,7 +90,7 @@ func mcpEOFRequests(t *testing.T) string {
 }
 
 func TestCLIFlagPairMCP(t *testing.T) {
-	e := support.NewEnv(t)
+	e := support.NewEnv(t).Without("ROTARI_BASEDIR")
 	config := filepath.Join(e.Root, "mcp-pair.yaml")
 	configMaster := filepath.Join(e.Root, "config-master")
 	envMaster := filepath.Join(e.Root, "env-master")
@@ -125,7 +126,7 @@ func TestCLIFlagPairMCP(t *testing.T) {
 }
 
 func TestCLIFlagPairMCPSamples(t *testing.T) {
-	e := support.NewEnv(t)
+	e := support.NewEnv(t).Without("ROTARI_BASEDIR")
 	config := filepath.Join(e.Root, "mcp-pair.yaml")
 	for _, sample := range []struct {
 		name  string

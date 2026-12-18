@@ -716,9 +716,11 @@ func configTemplateWithDefaults(format string, defaults map[string]any, scopes .
 		if limitsComment != nil {
 			root.FootComment += "\n\n" + strings.Join(limitsComment, "\n")
 		}
+		root.FootComment += "\n\nJob environment (mode required: ALL or NONE)\nenvironment:\n  mode: NONE\n  pass: [HOME, LANG]\n  set: {DATA: /work/data}"
 		return yaml.Marshal(&root)
 	case "json":
 		values := make(map[string]any, len(sections)+len(common))
+		values["environment"] = nil
 		for _, name := range common {
 			values[name] = nil
 		}
@@ -768,6 +770,13 @@ func configTemplateWithDefaults(format string, defaults map[string]any, scopes .
 				fmt.Fprintf(&output, "# %s\n", line)
 			}
 		}
+		output.WriteString(`
+# Job environment (mode required: ALL or NONE)
+# [environment]
+# mode = "NONE"
+# pass = ["HOME", "LANG"]
+# set = { DATA = "/work/data" }
+`)
 		return []byte(output.String()), nil
 	default:
 		return nil, fmt.Errorf("unsupported config format %q (want yaml, toml, or json)", format)

@@ -712,14 +712,20 @@ func TestMCPRunPreviewListsUncommittedCode(t *testing.T) {
 func TestMCPSmokeRunTriesJobsThenStartsTheRealRun(t *testing.T) {
 	covers(t, "RUN-28", "RUN-29", "RUN-30", "MCP-12")
 	e := support.NewEnv(t)
-	if err := os.WriteFile(filepath.Join(e.Root, ".rotari.toml"), []byte("[smoke]\nenv = { STEPS = \"2\" }\n"), 0o600); err != nil {
+	e.UseShortMaster()
+	const settings = `[environment]
+mode = "NONE"
+set = { STEPS = "10", DATA = "both" }
+[smoke]
+env = { STEPS = "2" }
+`
+	if err := os.WriteFile(filepath.Join(e.Root, ".rotari.toml"), []byte(settings), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	trace := filepath.Join(e.Root, "trace.txt")
-	job := support.AddedJobID(t, e.MustRotari("add", "-p", "exp", "--env", "STEPS=1000", "--", "sh", "-c", `echo "$STEPS ${ROTARI_SMOKE:-real}" >> "$0"`, trace))
-	e.Setenv("ROTARI_MASTERDIR", "")
-	session, _ := startMCPWithArgs(t, e, "--masterdir", e.Master)
-	e.Setenv("ROTARI_MASTERDIR", e.Master)
+	job := support.AddedJobID(t, e.MustRotari("add", "-p", "exp", "--env", "STEPS=1000", "--", "sh", "-c", `echo "$STEPS ${ROTARI_SMOKE:-real} $DATA" >> "$0"`, trace))
+	startMCPListenerWithArgs(t, e.Without("ROTARI_MASTERDIR"), "agent", "--tools", "agent", "--masterdir", e.Master)
+	session, _ := startMCPWithArgs(t, e, "--connect")
 	target := map[string]any{"basedir_ref": baseDirRef(t, session, "exp"), "project": "exp", "smoke": true, "then_run": true}
 
 	var preview struct {
@@ -770,7 +776,7 @@ func TestMCPSmokeRunTriesJobsThenStartsTheRealRun(t *testing.T) {
 	if summary := waitWithMCP(t, session, trial.Smoke.ThenRunID, false); summary.State != "finished" {
 		t.Fatalf("the real run: %+v", summary)
 	}
-	if got, err := os.ReadFile(trace); err != nil || string(got) != "2 1\n1000 real\n" {
+	if got, err := os.ReadFile(trace); err != nil || string(got) != "2 1 both\n1000 real both\n" {
 		t.Fatalf("trace = %q, %v: want the trial's [smoke] env, then the job's own", got, err)
 	}
 	if last := e.LastRunID("exp"); last != trial.Smoke.ThenRunID {

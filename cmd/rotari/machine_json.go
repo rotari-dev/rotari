@@ -67,7 +67,6 @@ func optionalString(value string) *string {
 }
 
 type machineRunResult struct {
-	runEnvironmentReport
 	Concurrency *model.RunConcurrency `json:"concurrency,omitempty"`
 	// Waits counts the active run's waits by kind and its executors'
 	// occupied slots.
@@ -75,6 +74,7 @@ type machineRunResult struct {
 	SchemaVersion int                  `json:"schema_version"`
 	Project       string               `json:"project"`
 	RunID         string               `json:"run_id"`
+	runEnvironmentReport
 	serverinternal.QueueBypass
 	State      string  `json:"state"`
 	StartedAt  *string `json:"started_at"`
@@ -193,8 +193,8 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 	}
 	output.Concurrency = runContext.Concurrency
 	if env := runContext.Environment; env != nil {
-		output.Environment = env
-		output.EnvironmentSummary = env.Summary(runContext.StartedBy != nil && runContext.StartedBy.Interface == model.StartedByMCP)
+		output.runEnvironmentReport = environmentReport(*env, runContext.StartedBy != nil && runContext.StartedBy.Interface == model.StartedByMCP)
+		output.Warnings = append(output.Warnings, env.Warnings()...)
 	}
 	files, err := state.LoadRunSnapshot(dir)
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 func TestMCPAgentUsesServerMasterDir(t *testing.T) {
 	covers(t, "MCP-12", "RUN-38")
 	e := support.NewEnv(t)
+	e.UseShortMaster()
 	dir := filepath.Join(e.Root, "config", "rotari")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -33,9 +34,8 @@ func TestMCPAgentUsesServerMasterDir(t *testing.T) {
 	})
 	e.MustRotari("add", "-p", "agent", "--", "true")
 	other := filepath.Join(e.Root, "other-master")
-	e.Setenv("ROTARI_MASTERDIR", other)
-	session, _ := startMCPWithArgs(t, e, "--masterdir", e.Master)
-	e.Setenv("ROTARI_MASTERDIR", e.Master)
+	startMCPListenerWithArgs(t, e.WithVar("ROTARI_MASTERDIR", other), "agent", "--tools", "agent", "--masterdir", e.Master)
+	session, _ := startMCPWithArgs(t, e, "--connect")
 	target := map[string]any{"basedir_ref": baseDirRef(t, session, "agent"), "project": "agent"}
 	var preview struct{ Revision string }
 	if message := session.call("rotari_preview_run", target, &preview); message != "" {

@@ -97,7 +97,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 	definitions := []webprojection.EnvironmentDefinition{
 		{Name: envBaseDir, CLIDefault: true, Job: true, Array: true, Description: "State directory; --basedir default."},
 		{Name: envProjectName, CLIDefault: true, Job: true, Array: true, Description: "Project name; --project-name default."},
-		{Name: envMasterDir, CLIDefault: true, Description: "Server registry directory; --masterdir default."},
+		{Name: envMasterDir, CLIDefault: true, MCPServer: true, Description: "Server registry directory; --masterdir default."},
 		{Name: envRunID, CLIDefault: true, Job: true, Array: true, Description: "Current run ID; --run-id default."},
 		{Name: envJobID, CLIDefault: true, Job: true, Array: true, Description: "Current job ID; --job-id default."},
 		{Name: envAttemptID, Job: true, Array: true, Description: "Current job attempt ID."},
@@ -105,7 +105,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envExecutor, CLIDefault: true, Job: true, Array: true, Description: "Current executor; --executor default."},
 		{Name: envExecutorOpts, CLIDefault: true, Job: true, Array: true, Description: "Default scheduler executor options."},
 		{Name: envRunName, CLIDefault: true, Job: true, Array: true, Description: "Run name; --run-name default."},
-		{Name: envActor, CLIDefault: true, Description: "Who starts runs, such as an agent's name; --actor default and the actor of runs started through MCP."},
+		{Name: envActor, CLIDefault: true, MCPServer: true, Description: "Who starts runs, such as an agent's name; --actor default and the actor of runs started through MCP."},
 		{Name: envRunLocalConc, CLIDefault: true, Job: true, Array: true, Description: "Local worker limit, 0 for none; --local-concurrency default."},
 		{Name: envRunBatchConc, CLIDefault: true, Job: true, Array: true, Description: "Non-local submission limit, 0 for none; --batch-concurrency default."},
 		{Name: envRunSSHConc, CLIDefault: true, Description: "SSH worker limit; --ssh-concurrency default."},
@@ -166,9 +166,9 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envWebAllowControl, CLIDefault: true, Description: "--allow-control default for web."},
 		{Name: envWebAuthToken, CLIDefault: true, Description: "--auth-token default for web and tableview; never exposed by the Web UI."},
 		{Name: envWebNotifications, CLIDefault: true, Description: "--notifications default for web."},
-		{Name: envWebhookURL, Description: "Webhook URL; overrides webhook.url in notifications.toml."},
+		{Name: envWebhookURL, MCPServer: true, Description: "Webhook URL; overrides webhook.url in notifications.toml."},
 		{Name: envUpdateCheckURL, Description: "Latest-release address the Web UI's Check for updates asks (default: GitHub's, for rotari-dev/rotari)."},
-		{Name: envPrivateState, Description: "set to true for 0700/0600 state directory permissions instead of the default 0755/0644 (shared state)."},
+		{Name: envPrivateState, MCPServer: true, Description: "set to true for 0700/0600 state directory permissions instead of the default 0755/0644 (shared state)."},
 	}
 	seen := make(map[string]bool, len(definitions))
 	for _, definition := range definitions {

@@ -17,6 +17,8 @@ import (
 	"sync"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/joblist"
@@ -1492,10 +1494,43 @@ func (s site) loadRunConfigFiles(baseDir, projectName, runID string) ([]webproje
 			// The command's argv and the Webhook URL may hold secrets. Runs
 			// started before snapshots were redacted kept them whole.
 			data = redactedNotificationSnapshot(data)
+		} else {
+			data = redactedEnvironmentSnapshot(fileName, data)
 		}
 		files = append(files, webprojection.ConfigFile{Path: snapshotPath, Content: string(data)})
 	}
 	return files, nil
+}
+
+func redactedEnvironmentSnapshot(name string, data []byte) []byte {
+	values, err := config.Parse(name, data)
+	if err != nil {
+		return []byte("# This config snapshot does not parse; its content is not shown.\n")
+	}
+	env, _ := values["environment"].(map[string]any)
+	if env["set"] == nil {
+		return data
+	}
+	if assignments, ok := env["set"].(map[string]any); ok {
+		for name := range assignments {
+			assignments[name] = "[redacted]"
+		}
+	} else {
+		env["set"] = "[redacted]"
+	}
+	var redacted []byte
+	switch filepath.Ext(name) {
+	case ".yaml":
+		redacted, err = yaml.Marshal(values)
+	case ".json":
+		redacted, err = json.MarshalIndent(values, "", "  ")
+	default:
+		redacted, err = config.Marshal(values)
+	}
+	if err != nil {
+		return []byte("# Cannot redact this config snapshot; its content is not shown.\n")
+	}
+	return redacted
 }
 
 // redactedNotificationSnapshot is a run's notifications.toml snapshot
@@ -1705,7 +1740,7 @@ func loadLegacyRunConfigFiles(baseDir, projectName string, configPaths []string)
 	if err != nil {
 		return nil, err
 	}
-	return []webprojection.ConfigFile{{Path: path, Content: string(data)}}, nil
+	return []webprojection.ConfigFile{{Path: path, Content: string(redactedEnvironmentSnapshot(path, data))}}, nil
 }
 
 // loadWebIndex returns lightweight project/run metadata plus details for active runs.
@@ -2039,8 +2074,15 @@ func (s site) generateStaticWeb(outputDir string) error {
 		return err
 	}
 	configTargets[""] = allTargets
+	redactCurrent := func(files []webprojection.ConfigFile) []webprojection.ConfigFile {
+		// Static exports also include the current sources, read-only.
+		for i, file := range files {
+			files[i].Content = string(redactedEnvironmentSnapshot(file.Path, []byte(file.Content)))
+		}
+		return files
+	}
 	if files, configErr := s.loadWebConfigFiles(baseDir, "", ""); configErr == nil {
-		configs[staticConfigKey("", "")] = files
+		configs[staticConfigKey("", "")] = redactCurrent(files)
 	}
 	for _, queue := range state.Queues {
 		targets, targetErr := webConfigTargets(baseDir, queue.QueueName, s.WorkspaceDir)
@@ -2049,7 +2091,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 		}
 		configTargets[queue.QueueName] = targets
 		if files, configErr := s.loadWebConfigFiles(baseDir, queue.QueueName, ""); configErr == nil {
-			configs[staticConfigKey(queue.QueueName, "")] = files
+			configs[staticConfigKey(queue.QueueName, "")] = redactCurrent(files)
 		}
 		paths, pathErr := stateinternal.ResolveProjectPaths(baseDir, queue.QueueName)
 		if pathErr != nil {

@@ -60,8 +60,9 @@ apply when you have not read it.
   preview lists, in `uncommitted_files`, scripts the jobs run that are
   untracked, ignored, or modified in version control: the run records only
   the commit, so check each is the code you mean and tell the user before
-  starting. Check the preview's `environment` too: for MCP, inherited
-  variables come from the server, not the connecting shell.
+  starting. Check the preview's `environment` too. MCP defaults to `NONE`;
+  inherited variables come from the server, not the connecting shell.
+  Ask the user to declare `[environment]` if needed; do not edit it yourself.
   `rotari check PROJECT` exits 0 only when the queued run can start, and
   prints the project's revision alone;
   `rotari import --dry-run FILE` previews a manifest; `rotari schema --json`

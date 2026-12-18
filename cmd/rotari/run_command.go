@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/attachment"
+	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
@@ -85,13 +86,16 @@ func runJobs(args []string, defaultSelection string) int {
 		return usageCode(*jsonOutput)
 	}
 	request := readOptions()
-	request.Environment = model.RunEnvironment{Mode: *envMode, Source: "default"}
+	var override *string
 	if cliOptionSet(fs, "env") {
-		request.Environment.Source = "flag"
-		if *envMode != model.EnvModeAll && *envMode != model.EnvModeNone {
-			printErrorf("invalid environment mode %q (choose ALL or NONE)", *envMode)
-			return usageCode(*jsonOutput)
-		}
+		override = envMode
+	}
+	mcp := startedBy.Interface == model.StartedByMCP
+	var err error
+	request.Environment, request.EnvironmentSet, err = config.RunEnvironment(cliFileConfig, cliConfigLayers, mcp, override)
+	if err != nil {
+		printError(err)
+		return usageCode(*jsonOutput)
 	}
 	note := ""
 	if cliOptionSet(fs, "note") {
@@ -369,7 +373,7 @@ func runJobs(args []string, defaultSelection string) int {
 		PartialArray: request.PartialArray, MatchBy: *matchBy, LocalConcurrency: request.LocalConcurrency,
 		FileConfig: fileConfig,
 	}
-	preview := runEnvironmentReport{Environment: &request.Environment, EnvironmentSummary: request.Environment.Summary(startedBy.Interface == model.StartedByMCP)}
+	preview := environmentReport(request.Environment, mcp)
 	if *guard.dryRun {
 		if trial != nil {
 			return preview.previewSmokeRun(sourcePaths, paths, planRequest, *guard.ifRevision, request.RunName, note, *trial, *jsonOutput)
@@ -411,6 +415,14 @@ func runJobs(args []string, defaultSelection string) int {
 		defer runSession.Close("")
 	}
 	schedulerWarnings := model.DetectSchedulerJob(os.Getenv).Warnings()
+	if !*jsonOutput {
+		for _, warning := range request.Environment.Warnings() {
+			printWarningf("%s", warning)
+		}
+		if !*quiet {
+			fmt.Println(preview.EnvironmentSummary)
+		}
+	}
 	for _, warning := range schedulerWarnings {
 		printWarningf("%s", warning)
 	}
@@ -498,7 +510,6 @@ func runJobs(args []string, defaultSelection string) int {
 		return printMachineJSON(result)
 	}
 	if !*quiet {
-		fmt.Println(preview.EnvironmentSummary)
 		if response.Message != "" {
 			fmt.Print(colorMessage(response.Message))
 		}
@@ -774,6 +785,11 @@ type runEnvironmentReport struct {
 	EnvironmentSummary string                `json:"environment_summary,omitempty"`
 }
 
+func environmentReport(env model.RunEnvironment, mcp bool) runEnvironmentReport {
+	env = env.WithoutPath()
+	return runEnvironmentReport{Environment: &env, EnvironmentSummary: env.Summary(mcp)}
+}
+
 type runPreview struct {
 	runEnvironmentReport
 	SchemaVersion       int          `json:"schema_version"`
@@ -840,7 +856,7 @@ func (info runEnvironmentReport) printRunPreview(paths state.ProjectPaths, plann
 		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
 		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
-		Warnings:          planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		Warnings:          append(planned.Warnings, info.Environment.Warnings()...), UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 	}
 	for _, job := range jobs {
 		if planned.Plan.Execute[job.ID] {

@@ -208,6 +208,47 @@ test-partition executor options, and a timeout. Its keys are `env`,
 `timeout`, `expect_written`, and `per_matrix`; a smoke run refuses any
 other. See [Smoke runs](RUNNING.md#smoke-runs).
 
+### Job environment
+
+`[environment]` applies at **run time**, including `retry`, smoke trials,
+their follow-up runs and starts from Python or either MCP profile. It does
+not edit queued jobs or their fingerprints. For example:
+
+```toml
+[environment]
+mode = "NONE"
+pass = ["HOME", "LANG"]
+set = { PATH = "/work/.venv/bin:/usr/bin:/bin", HF_HOME = "/data/hf" }
+```
+
+- Without the section, CLI and Python runs inherit the launching process's
+  environment (`ALL`); MCP jobs start with `NONE`. **If the section exists
+  after merging, `mode` is required**, including with `run --env` or
+  `retry --env`. That flag overrides only a valid declaration's mode.
+- `NONE` starts with `PATH=/usr/local/bin:/usr/bin:/bin`, job variables
+  and rotari metadata. `pass` adds named variables from the process
+  starting the run. Missing names warn. With `ALL`, `pass` is redundant
+  and produces a warning. For MCP, the source is the server, never a
+  connecting shell. `cwd` chooses the workspace config.
+- `set` assigns literal strings in both modes. There is **no expansion**
+  of `~`, `$VAR` or other shell syntax. Use absolute paths. Setting `PATH`
+  replaces even the `PATH` of a virtual environment activated in your shell.
+- Config files merge in the usual order: global, workspace, basedir,
+  project. `set` merges by variable name; a nearer `pass` replaces the
+  whole list. A lower layer can supply `mode`. `rotari config --list`
+  lists the files; `context.json` records the file supplying the mode.
+- Highest priority first: rotari metadata, smoke overrides, the job's
+  own `--env`, `set`, passed or inherited values, then the standard `PATH`.
+  A retry reads current settings for jobs it executes. A resubmit within
+  the same run and a smoke follow-up keep the original settings.
+
+Check the mode, source, passed and set names and warnings with `run
+--dry-run` before starting. This is **not secret management**. `set` values
+are in the original config (including the current Web editor) and the run's
+on-disk config snapshot. The Web snapshot view and static config copies
+redact them. Explicit
+variables may reach remote hosts, wrapper scripts and scheduler records.
+
 ### Executor profiles
 
 A profile gives a name to an executor and its options, so a set of

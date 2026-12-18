@@ -115,12 +115,19 @@ func TestResubmitStopsAndRerunsARunningJob(t *testing.T) {
 			e := support.NewEnv(t)
 			const project = "stuck"
 			mark := filepath.Join(e.Root, "second-attempt")
+			config := filepath.Join(e.Root, ".rotari.toml")
+			if err := os.WriteFile(config, []byte("[environment]\nmode = 'NONE'\nset = { SETTING = 'initial' }\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			flaky := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "flaky", "--",
-				"sh", "-c", fmt.Sprintf("if [ -f %q ]; then exit 0; fi; touch %q; exec sleep 300", mark, mark)))
+				"sh", "-c", fmt.Sprintf("if [ -f %q ]; then test \"$SETTING\" = initial; exit $?; fi; touch %q; exec sleep 300", mark, mark)))
 			next := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "next", "--depends-on", "flaky", "--", "true"))
 			e.MustRotari("run", "-p", project, "--quiet", "--async")
 			t.Cleanup(func() { _ = e.Rotari("cancel", "-p", project, "--wait") })
 			runID := waitForStatuses(t, e, project, map[string]string{flaky: "running"})
+			if err := os.WriteFile(config, []byte("[environment]\nmode = 'ALL'\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 
 			if !web {
 				skipped := e.Rotari("resubmit", "-p", project, flaky)

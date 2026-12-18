@@ -40,7 +40,8 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 			"and rotari_compare_runs to see what a later run fixed. Runs are named by run ID; the server finds their state directory " +
 			"and project itself and returns no absolute paths. Paths and hostnames in logs and evidence are redacted where detected. " +
 			"To change a project, preview first (rotari_preview_import, rotari_preview_run), show the user what will happen, " +
-			"then apply with the preview's revision (rotari_import, rotari_start_run); a write fails if the project changed since. " +
+			"check the preview's environment (MCP defaults to NONE; ask the user to declare [environment] if needed), " +
+			"then apply with the preview's revision (rotari_import, rotari_start_run); a changed project or run settings require a new preview. " +
 			"To stop or pause a running run, list its jobs with rotari_preview_job_control, then call rotari_cancel, rotari_suspend, or rotari_resume with its run_id. " +
 			"To clear a queue, use rotari_preview_reset and rotari_reset; to recover an interrupted run, use rotari_preview_unlock and rotari_unlock.",
 	})

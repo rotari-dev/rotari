@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"syscall"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 // The supervisor reads requests from requestFD and writes responses to
@@ -165,11 +167,15 @@ func (client *Client) AcceptRun(request Request) (Response, error) {
 // Start starts command as a supervisor and returns the connection to it once
 // it holds its project's lease. The supervisor is detached from the caller's
 // terminal session but inherits the caller's working directory and
-// environment, which its run's jobs then inherit in turn. Start never reuses
+// environment with the launcher's master directory, if supplied. The job
+// environment is selected separately for each run. Start never reuses
 // a running supervisor: it fails with ErrAlreadyRunning when another one
 // holds the lease. logPath names the log that explains a failed start.
-func Start(command []string, logPath string) (*Client, error) {
+func Start(command []string, logPath, masterDir string) (*Client, error) {
 	child := exec.Command(command[0], command[1:]...)
+	if masterDir != "" {
+		child.Env = append(child.Environ(), state.MasterDirEnv+"="+masterDir)
+	}
 	devNull, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
 		return nil, fmt.Errorf("failed to detach server stdio: %w", err)

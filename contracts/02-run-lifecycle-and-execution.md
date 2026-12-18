@@ -42,7 +42,18 @@
   must not silently fall back to a login or scheduler default directory. The
   caller is responsible for making the path available on remote hosts (for
   example, through a shared mount); host-specific path mapping is not implied.
-  `run` and `retry` use the caller's environment by default (`--env=ALL`).
+  Absent `[environment]`, `run` and `retry` default to `ALL` from the CLI
+  and `NONE` from MCP (MCP-20). When present after merging, the table
+  requires `mode = "ALL"` or `"NONE"` even with a CLI `--env` override.
+  `pass` replaces lower lists and selects caller variables in `NONE`
+  (missing names warn; under `ALL` a redundant list warns). `set` merges
+  by name, using literal strings. From highest to lowest priority: rotari
+  metadata, smoke overrides, explicit job variables, `set`, passed or
+  inherited variables, then the standard `PATH` under `NONE`. A retry
+  reloads this declaration; a resubmit and a smoke follow-up keep it.
+  See [resolution](../internal/config/environment.go),
+  [application](../internal/run/environment.go), `TestRunEnvironmentAcrossLaunchers`
+  and `TestRunEnvironmentLayersAndRetry`.
   `--env=NONE` suppresses ordinary caller variables. Both modes preserve
   rotari-managed job metadata and the job's own `--env` values; job values
   override caller values, and rotari metadata is authoritative on name
@@ -55,7 +66,7 @@
   `--working-directory` values are resolved against the caller's directory.
   `NONE` retains
   a standard executable `PATH`, job `--env`, and rotari-managed metadata while
-  suppressing other caller variables. `ALL` forwards
+  suppressing other caller variables unless declared. `ALL` forwards
   values, not just variable names, and is not a secret-management mechanism:
   sensitive values can reach remote jobs and scheduler records. The run's
   `context.json` and `ROTARI_CWD` record the caller's directory; they do not
@@ -835,17 +846,20 @@
 - A queue, a run's command snapshot, and an exported workflow hold the command
   layer only: each job's command, its own `--env` and `--working-directory`,
   and its scheduling fields. The working directory and environment a run uses
-  otherwise come from its caller at run time and are not part of the
+  otherwise come from its declaration and caller at run time and are not part of the
   workflow, so the same queue or workflow can be run again from another
   directory or shell. The caller's working directory is recorded in
-  `context.json`; its environment is not part of that context record.
+  `context.json`, along with environment mode, source, declaration path
+  and names, never inherited values.
 - The caller context is captured per run, not taken from a reusable supervisor:
   `run` starts a supervisor child (`startSupervisorProcess` in
   [cmd/rotari/server.go](../cmd/rotari/server.go) and `server.Start` in
   [internal/server/client.go](../internal/server/client.go)). The existing
   `TestRunUsesCallersDirectoryAndEnvironment` in
   [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go)
-  checks local execution only; RUN-3 remains partial until executor-specific
+  checks local execution. `TestDeclaredEnvironmentOnSchedulers` runs Slurm,
+  PBS, LSF and SGE wrappers under fake schedulers; `TestSSHExecutorRunsRemoteCommandAndRecordsResult`
+  checks explicit variables on fake SSH. RUN-3 remains partial until executor-specific
   tests cover the common directory and explicit `--env` guarantees, including
   failure on an unavailable remote directory.
 

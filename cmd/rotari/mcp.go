@@ -325,6 +325,12 @@ func runMCPCLI(ctx context.Context, invocation rotarimcp.CLIInvocation) (rotarim
 }
 
 func mcpIgnoredDefaults(environment []string) (drop, warnings []string) {
+	server := make(map[string]bool)
+	for _, definition := range environmentDefinitions() {
+		if definition.MCPServer {
+			server[definition.Name] = true
+		}
+	}
 	keys := map[string]string{envQuiet: "quiet"}
 	for _, command := range cliCommandSpecs {
 		for _, option := range command.Flags {
@@ -335,11 +341,7 @@ func mcpIgnoredDefaults(environment []string) (drop, warnings []string) {
 	}
 	for _, entry := range environment {
 		name, _, _ := strings.Cut(entry, "=")
-		if !strings.HasPrefix(name, "ROTARI_") {
-			continue
-		}
-		switch name {
-		case envMasterDir, envActor, envPrivateState, envWebhookURL:
+		if !strings.HasPrefix(name, "ROTARI_") || server[name] {
 			continue
 		}
 		drop = append(drop, name)

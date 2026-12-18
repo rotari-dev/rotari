@@ -640,7 +640,11 @@ Implemented by [internal/config/layers.go](../internal/config/layers.go),
   editing/generation actions as its project page; changes do not alter the
   saved run. The run action toolbar's **View config snapshot** opens the saved
   command and notification configuration together as read-only text, separate
-  from Settings, and is disabled when no snapshot was recorded.
+  from Settings, and is disabled when no snapshot was recorded. The run
+  snapshot view and static config copies redact `[environment]` `set`
+  values (RUN-3); the original
+  sources and on-disk snapshot retain them. Covered by
+  `TestWebWorkspaceSourceSelectionAndRunSnapshot`.
   Implemented by `loadWebConfigFiles`, `saveSelectedConfig`, `loadRunConfigFiles`,
   and `generateWebConfig` in
   [internal/webui/webui.go](../internal/webui/webui.go), tested by

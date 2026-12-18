@@ -802,7 +802,13 @@ start resolve execution options from each call's config layers using the
 same [option bindings](../cmd/rotari/run_options.go) as the CLI, without
 changing CLI globals. The preview revision guards the effective settings.
 A `cli` tool runs a rotari subprocess in the supplied absolute `cwd`,
-setting the internal MCP run origin. `run` and
+setting the internal MCP run origin. Both launch paths resolve
+[`[environment]`](../internal/config/environment.go) from the merged file
+config before starting a supervisor (MCP defaults to `NONE`, CLI to `ALL`).
+The supervisor records provenance and names in `context.json` and reads
+passed values from its own environment. `run.PrepareJobEnvironments` merges
+these defaults below each job's explicit variables, after fingerprint
+matching, using the same explicit-variable path for all executors. `run` and
 `retry` use the CLI's asynchronous path, so the accepted coordinator starts
 on the listener host and is independent of the client job and session. A
 service manager may still stop its entire process cgroup, including those

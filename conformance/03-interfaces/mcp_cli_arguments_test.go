@@ -421,6 +421,164 @@ exit 1
 	}
 }
 
+func TestRunEnvironmentAcrossLaunchers(t *testing.T) {
+	covers(t, "RUN-3", "MCP-20")
+	for _, launcher := range []string{"cli", "listener", "agent"} {
+		for _, test := range []struct {
+			name, declaration, mode, warning string
+		}{
+			{"default", "", "", ""},
+			{"pass", `[environment]
+mode = "NONE"
+pass = ["FROM_START", "NOT_PRESENT"]
+set = { DATA = "~/$FROM_START", OVERRIDE = "configured", ROTARI_PROJECT_NAME = "wrong" }
+`, "NONE", "NOT_PRESENT"},
+			{"inherit", `[environment]
+mode = "ALL"
+pass = ["FROM_START"]
+set = { DATA = "literal-value", OVERRIDE = "configured" }
+`, "ALL", "unnecessary"},
+			{"invalid", "[environment]\nset = { DATA = 'wrong' }\n", "", ""},
+		} {
+			t.Run(launcher+"/"+test.name, func(t *testing.T) {
+				e := support.NewEnv(t)
+				e.UseShortMaster()
+				dir := mcpWorkdir(t, e)
+				path := filepath.Join(dir, ".rotari.toml")
+				if err := os.WriteFile(path, []byte(test.declaration), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				e.Setenv("FROM_START", "server-value")
+				e.Setenv("DATA", "inherited-value")
+				e.MustRotari("add", "-p", "env", "--env", "OVERRIDE=job", "--", "sh", "-c",
+					`echo "$FROM_START|$DATA|$OVERRIDE|$ROTARI_PROJECT_NAME|${HOME:+home}|$PATH" > trace`)
+				var session *mcpSession
+				var ref string
+				if launcher == "agent" {
+					session = startMCP(t, e)
+					ref = baseDirRef(t, session, "env")
+				} else if launcher == "listener" {
+					listener, _ := startMCPListener(t, e)
+					defer stopMCPListener(listener)
+					e.Setenv("FROM_START", "connecting-shell")
+				}
+				call := func(preview bool, revision string) (string, string) {
+					t.Helper()
+					switch launcher {
+					case "cli":
+						args := []string{"run", "-p", "env", "--json"}
+						if preview {
+							args = append(args, "--dry-run")
+						} else {
+							args = append(args, "--async")
+						}
+						if test.name == "invalid" {
+							args = append(args, "--env=ALL")
+						}
+						r := e.In(dir).Rotari(args...)
+						if r.Code != 0 {
+							return "", r.Stderr + r.Stdout
+						}
+						return r.Stdout, ""
+					case "listener":
+						code, out, stderr := mcpCLICall(t, e, dir, "run", map[string]any{"project": "env", "dry_run": preview}, "--json")
+						if code != 0 {
+							return "", out + stderr
+						}
+						return out, ""
+					default:
+						target := map[string]any{"basedir_ref": ref, "project": "env", "cwd": dir}
+						tool := "rotari_preview_run"
+						if !preview {
+							tool, target["if_revision"] = "rotari_start_run", revision
+						}
+						var data json.RawMessage
+						message := session.call(tool, target, &data)
+						return string(data), message
+					}
+				}
+				mode, warning := test.mode, test.warning
+				if test.name == "default" {
+					mode = "ALL"
+					if launcher != "cli" {
+						mode, warning = "NONE", "HOME"
+					}
+				}
+				revision := "unused"
+				for _, preview := range []bool{true, false} {
+					data, message := call(preview, revision)
+					if test.name == "invalid" {
+						if !strings.Contains(message, "environment.mode") {
+							t.Fatalf("expected missing mode refusal: %s %s", message, data)
+						}
+						if runs, err := os.ReadDir(filepath.Join(e.Base, "projects", "env", "runs")); len(runs) > 0 || err != nil && !os.IsNotExist(err) {
+							t.Fatalf("invalid config created runs: %v, %v", runs, err)
+						}
+						continue
+					}
+					var result struct {
+						Environment struct {
+							Mode, Source string
+							Declared     bool
+							Pass, Set    []string
+						}
+						Summary  string `json:"environment_summary"`
+						Warnings []string
+						Revision string
+						RunID    string `json:"run_id"`
+					}
+					if message != "" || json.Unmarshal([]byte(data), &result) != nil || result.Environment.Mode != mode ||
+						result.Environment.Declared != (test.declaration != "") || result.Summary == "" ||
+						!strings.Contains(strings.Join(result.Warnings, "\n"), warning) || strings.Contains(data, "server-value") ||
+						strings.Contains(data, "literal-value") || strings.Contains(data, "~/$FROM_START") {
+						t.Fatalf("preview=%t: %s %s", preview, message, data)
+					}
+					if test.declaration != "" && (result.Environment.Source != "config" ||
+						len(result.Environment.Pass) == 0 || len(result.Environment.Set) < 2) {
+						t.Fatalf("missing names: %s", data)
+					}
+					if preview {
+						revision = result.Revision
+						if launcher == "agent" && test.name == "pass" {
+							changed := strings.Replace(test.declaration, "~/$FROM_START", "changed", 1)
+							if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+								t.Fatal(err)
+							}
+							if _, message := call(false, revision); !strings.Contains(message, "preview") {
+								t.Fatalf("stale environment accepted: %s", message)
+							}
+							if err := os.WriteFile(path, []byte(test.declaration), 0o600); err != nil {
+								t.Fatal(err)
+							}
+						}
+						continue
+					}
+					e.MustRotari("wait", "--run-id", result.RunID, "--timeout", "20s", "--quiet")
+					ctx, err := os.ReadFile(filepath.Join(e.Base, "projects", "env", "runs", result.RunID, "context.json"))
+					if err != nil || test.declaration != "" && !bytes.Contains(ctx, []byte(path)) || bytes.Contains(ctx, []byte("literal-value")) || bytes.Contains(ctx, []byte("server-value")) {
+						t.Fatalf("context = %s, %v", ctx, err)
+					}
+				}
+				if test.name == "invalid" {
+					return
+				}
+				want := "server-value|inherited-value|job|env|home|" + os.Getenv("PATH")
+				switch {
+				case test.name == "pass":
+					want = "server-value|~/$FROM_START|job|env||/usr/local/bin:/usr/bin:/bin"
+				case test.name == "inherit":
+					want = "server-value|literal-value|job|env|home|" + os.Getenv("PATH")
+				case mode == "NONE":
+					want = "||job|env||/usr/local/bin:/usr/bin:/bin"
+				}
+				if got, err := os.ReadFile(filepath.Join(dir, "trace")); err != nil || string(got) != want+"\n" {
+					t.Fatalf("job environment = %q (%v), want %q", got, err, want)
+				}
+			})
+		}
+	}
+}
+
 func TestMCPCLIEnvironmentIgnoresCommandDefaults(t *testing.T) {
 	covers(t, "MCP-11")
 	e := support.NewEnv(t)
@@ -519,7 +677,7 @@ func TestMCPAgentRunStartsFromTheGivenCWD(t *testing.T) {
 		data, err := os.ReadFile(filepath.Join(e.Base, "projects", "exp.smoke", "runs", started.RunID, "context.json"))
 		var recorded struct{ Environment environment }
 		if err != nil || json.Unmarshal(data, &recorded) != nil || bytes.Contains(data, []byte("not-for-context")) ||
-			recorded.Environment != (environment{Mode: "ALL", Source: "default"}) ||
+			recorded.Environment != (environment{Mode: "NONE", Source: "default"}) ||
 			preview.Environment != recorded.Environment || started.Environment != recorded.Environment ||
 			preview.Summary == "" || started.Summary != preview.Summary {
 			t.Fatalf("job environment: preview %+v, start %+v, context %+v (%v)", preview, started, recorded, err)

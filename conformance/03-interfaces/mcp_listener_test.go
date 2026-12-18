@@ -478,7 +478,12 @@ exec /bin/sh -c "$5"
 
 func startMCPListener(t *testing.T, e *support.Env) (*exec.Cmd, *synchronizedBuffer) {
 	t.Helper()
-	command := e.Command("mcp", "--listen")
+	return startMCPListenerWithArgs(t, e, "cli")
+}
+
+func startMCPListenerWithArgs(t *testing.T, e *support.Env, profile string, args ...string) (*exec.Cmd, *synchronizedBuffer) {
+	t.Helper()
+	command := e.Command(append([]string{"mcp", "--listen"}, args...)...)
 	stdout, stderr := &synchronizedBuffer{}, &synchronizedBuffer{}
 	command.Stdout, command.Stderr = stdout, stderr
 	if err := command.Start(); err != nil {
@@ -500,7 +505,7 @@ func startMCPListener(t *testing.T, e *support.Env) (*exec.Cmd, *synchronizedBuf
 	wantBanner := []string{
 		"rotari mcp listening on unix:" + endpoint.Socket,
 		"master directory: " + e.Master,
-		"tools: cli",
+		"tools: " + profile,
 		"rotari mcp --connect --endpoint unix:" + endpoint.Socket,
 		"rotari mcp --connect --endpoint ssh:" + endpoint.Host + ":" + endpoint.Socket,
 	}

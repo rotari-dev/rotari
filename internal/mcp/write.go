@@ -122,7 +122,7 @@ type RunPreviewOutput struct {
 	BypassedQueueJobs  int                             `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
 	OmittedSourceJobs  []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
 	Revision           string                          `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
-	Warnings           []string                        `json:"warnings,omitempty" jsonschema:"non-blocking collisions among declared outputs"`
+	Warnings           []string                        `json:"warnings,omitempty" jsonschema:"environment, ignored defaults and declared-output warnings"`
 	TotalEstimate      *projectrun.RunDurationEstimate `json:"total_estimate" jsonschema:"estimated run duration from the job medians, as if every job ran at once (concurrency 0); null when any job has no estimate"`
 	// UncommittedFiles is always a list, empty when every file is held.
 	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files" jsonschema:"scripts and Python files the executed jobs run that the commit the run records would not hold: commit them first to record the code the run executes"`
@@ -141,7 +141,7 @@ type StartRunOutput struct {
 	BypassedQueueJobs  int                  `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
 	OmittedSourceJobs  []string             `json:"omitted_source_jobs,omitempty"`
 	InterruptedRuns    []string             `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
-	Warnings           []string             `json:"warnings,omitempty" jsonschema:"scheduler allocation and declared-output collision warnings"`
+	Warnings           []string             `json:"warnings,omitempty" jsonschema:"environment, ignored defaults, scheduler allocation and declared-output warnings"`
 	CWDSource          string               `json:"cwd_source" jsonschema:"request when the run started from the cwd given, server when from the MCP server's working directory"`
 }
 
@@ -220,6 +220,7 @@ func (tools writeTools) runPlanRequest(paths state.ProjectPaths, cwd string, inp
 	}
 	resolved.Warnings = append(resolved.Warnings, tools.options.RunWarnings...)
 	request := &resolved.Request
+	resolved.Warnings = append(resolved.Warnings, request.Environment.Warnings()...)
 	request.CWD, request.MatchBy = cwd, model.MatchByIDAndFingerprint
 	if input.WatchDirs != nil {
 		request.WatchDirs = input.WatchDirs
@@ -249,6 +250,7 @@ func (tools writeTools) runPlanRequest(paths state.ProjectPaths, cwd string, inp
 	// Bind approval to effective settings, not unrelated config edits or
 	// the names of the files that supplied those settings.
 	options := *request
+	options.Environment = request.Environment.WithoutPath()
 	options.FileConfig, options.ConcurrencySources = nil, nil
 	data, err := json.Marshal(options)
 	if err != nil {
@@ -343,7 +345,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 		return RunPreviewOutput{}, err
 	}
 	output := RunPreviewOutput{
-		Environment: configured.Request.Environment, EnvironmentSummary: configured.Request.Environment.Summary(true),
+		Environment: configured.Request.Environment.WithoutPath(), EnvironmentSummary: configured.Request.Environment.Summary(true),
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
@@ -431,7 +433,7 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		smokeOf = paths.ProjectName
 	}
 	return StartRunOutput{
-		Environment: start.Environment, EnvironmentSummary: start.Environment.Summary(true),
+		Environment: start.Environment.WithoutPath(), EnvironmentSummary: start.Environment.Summary(true),
 		Project: runPaths.ProjectName, RunID: response.RunID, SmokeOf: smokeOf,
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs,
 		BypassedQueueJobs: response.BypassedQueueJobs,
