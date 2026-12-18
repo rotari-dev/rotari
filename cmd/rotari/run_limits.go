@@ -9,10 +9,8 @@ import (
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/config"
-	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
-	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/supervisor"
 )
 
@@ -98,11 +96,15 @@ func (flag *tagLimitsFlag) set(key string, value any) error {
 // cliTagLimits registers --tag-concurrency on fs, with its config and
 // environment values; see tagLimitsFrom.
 func cliTagLimits(fs *flag.FlagSet) *tagLimitsFlag {
-	layers := cliConfigLayers
-	if len(layers) == 0 && cliConfig != nil {
+	return cliDefaults().tagLimits(fs)
+}
+
+func (d optionDefaults) tagLimits(fs *flag.FlagSet) *tagLimitsFlag {
+	layers := d.layers
+	if d.cli && len(layers) == 0 && cliConfig != nil {
 		layers = []config.Loaded{{Values: cliConfig}}
 	}
-	target, problems := tagLimitsFrom(layers, cliConfigCommand)
+	target, problems := tagLimitsFrom(layers, d.command, d.environment(envRunTagConc))
 	for _, problem := range problems {
 		addConfiguredProblem(fs, problem)
 	}
@@ -117,7 +119,7 @@ func cliTagLimits(fs *flag.FlagSet) *tagLimitsFlag {
 // As for other options, a value in the command's section, or in
 // [concurrency.run], wins over one at the top level; within each, the
 // nearest file wins, key by key, and the environment wins over the config.
-func tagLimitsFrom(layers []config.Loaded, command string) (*tagLimitsFlag, []error) {
+func tagLimitsFrom(layers []config.Loaded, command string, environment configuredValue) (*tagLimitsFlag, []error) {
 	target := &tagLimitsFlag{}
 	var problems []error
 	read := func(layer config.Loaded, inSection bool) {
@@ -165,7 +167,7 @@ func tagLimitsFrom(layers []config.Loaded, command string) (*tagLimitsFlag, []er
 			read(layer, inSection)
 		}
 	}
-	if value := configuredFromEnvironment(envRunTagConc); value.set {
+	if value := environment; value.set {
 		target.source = "environment"
 		if err := target.Set(value.raw.(string)); err != nil {
 			problems = append(problems, value.invalid(tagConcurrencyOption, err))
@@ -200,67 +202,3 @@ func validateTotalConcurrency(fs *flag.FlagSet, total int) error {
 }
 
 var errNegativeConcurrency = errors.New("must not be negative (0 means no limit)")
-
-// configuredRunLimits returns the concurrency limits command (run or retry)
-// reads from layers, the config files it reads, lowest scope first, and
-// from the environment, as it would without options on its command line:
-// the request fields a run is started with, and where each came from.
-// Starting a run without the CLI, as the MCP agent profile does, uses it so
-// that the run honors the same settings.
-func configuredRunLimits(layers []config.Loaded, command string) (serverinternal.Request, error) {
-	var request serverinternal.Request
-	sources := make(map[string]string)
-	limit := func(option string) (int, error) {
-		value := configuredFromEnvironment(cliCommandEnvironmentVariable(command, option))
-		source := "environment"
-		if !value.set {
-			setting := configSettingIn(layers, command, option)
-			if !setting.found {
-				return 0, nil
-			}
-			value = configuredValue{raw: setting.value, from: setting.where(), set: true}
-			source = setting.source.Scope
-		}
-		n, err := value.integer(option)
-		if err != nil {
-			return 0, err
-		}
-		if n < 0 {
-			return 0, value.invalid(option, errNegativeConcurrency)
-		}
-		sources[option] = source
-		return n, nil
-	}
-	var err error
-	if request.LocalConcurrency, err = limit("local-concurrency"); err != nil {
-		return request, err
-	}
-	if request.BatchMaxActive, err = limit("batch-concurrency"); err != nil {
-		return request, err
-	}
-	if request.TotalConcurrency, err = limit("total-concurrency"); err != nil {
-		return request, err
-	}
-	for _, name := range executor.RunSettingNames {
-		n, err := limit(name + "-concurrency")
-		if err != nil {
-			return request, err
-		}
-		if n > 0 {
-			if request.ExecutorSettings == nil {
-				request.ExecutorSettings = make(executor.RunSettingsMap)
-			}
-			request.ExecutorSettings[name] = executor.RunSettings{Concurrency: n}
-		}
-	}
-	tags, problems := tagLimitsFrom(layers, command)
-	if len(problems) > 0 {
-		return request, problems[0]
-	}
-	request.TagConcurrency = tags.limits
-	addTagLimitSources(sources, tags)
-	if len(sources) > 0 {
-		request.ConcurrencySources = sources
-	}
-	return request, nil
-}

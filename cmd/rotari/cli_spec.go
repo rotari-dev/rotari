@@ -1128,16 +1128,20 @@ func cliFlag(name string) cliFlagSpec {
 }
 
 func cliString(fs *flag.FlagSet, name, defaultValue string) *string {
+	return cliDefaults().stringFlag(fs, name, defaultValue)
+}
+
+func (d optionDefaults) stringFlag(fs *flag.FlagSet, name, defaultValue string) *string {
 	if fs.Name() != "config" && fs.Lookup("config") == nil {
 		configSpec := cliCommandFlag(fs.Name(), "config")
 		fs.String(configSpec.Name, "", cliFlagDescription(configSpec))
 	}
 	spec := cliCommandFlag(fs.Name(), name)
 	if !spec.CommandLineOnly {
-		if !cliIgnoreImplicitLocationDefaults[name] {
-			defaultValue = configuredString(fs, spec, defaultValue)
+		if !d.cli || !cliIgnoreImplicitLocationDefaults[name] {
+			defaultValue = d.configuredString(fs, spec, defaultValue)
 		}
-		if name == "basedir" && cliLocatedBaseDir != "" {
+		if d.cli && name == "basedir" && cliLocatedBaseDir != "" {
 			defaultValue = cliLocatedBaseDir
 		}
 	}
@@ -1426,13 +1430,17 @@ func cliStringVar(fs *flag.FlagSet, target *string, name, defaultValue string) {
 }
 
 func cliBool(fs *flag.FlagSet, name string, defaultValue bool) *bool {
+	return cliDefaults().boolFlag(fs, name, defaultValue)
+}
+
+func (d optionDefaults) boolFlag(fs *flag.FlagSet, name string, defaultValue bool) *bool {
 	spec := cliCommandFlag(fs.Name(), name)
 	if !spec.CommandLineOnly {
 		environmentNames := []string{cliCommandEnvironmentVariable(fs.Name(), name)}
 		if name == "quiet" {
 			environmentNames = []string{envQuiet, cliCommandEnvironmentVariable(fs.Name(), name)}
 		}
-		for _, value := range configuredSources(name, environmentNames...) {
+		for _, value := range d.configuredSources(name, environmentNames...) {
 			if parsed, err := value.boolean(name); err != nil {
 				addConfiguredProblem(fs, err)
 			} else {
@@ -1454,9 +1462,13 @@ func commandQuietEnvironmentVariable(command string) string {
 }
 
 func cliInt(fs *flag.FlagSet, name string, defaultValue int) *int {
+	return cliDefaults().intFlag(fs, name, defaultValue)
+}
+
+func (d optionDefaults) intFlag(fs *flag.FlagSet, name string, defaultValue int) *int {
 	spec := cliCommandFlag(fs.Name(), name)
 	if !spec.CommandLineOnly {
-		for _, value := range configuredSources(name, cliCommandEnvironmentVariable(fs.Name(), name)) {
+		for _, value := range d.configuredSources(name, cliCommandEnvironmentVariable(fs.Name(), name)) {
 			if parsed, err := value.integer(name); err != nil {
 				addConfiguredProblem(fs, err)
 			} else {
@@ -1474,13 +1486,17 @@ func cliInt(fs *flag.FlagSet, name string, defaultValue int) *int {
 }
 
 func cliDuration(fs *flag.FlagSet, name string, defaultValue time.Duration) *time.Duration {
+	return cliDefaults().durationFlag(fs, name, defaultValue)
+}
+
+func (d optionDefaults) durationFlag(fs *flag.FlagSet, name string, defaultValue time.Duration) *time.Duration {
 	spec := cliCommandFlag(fs.Name(), name)
 	if spec.CommandLineOnly {
 		target := new(time.Duration)
 		fs.DurationVar(target, spec.Name, defaultValue, cliFlagDescriptionFor(fs.Name(), spec))
 		return target
 	}
-	for _, value := range configuredSources(name, cliCommandEnvironmentVariable(fs.Name(), name)) {
+	for _, value := range d.configuredSources(name, cliCommandEnvironmentVariable(fs.Name(), name)) {
 		if parsed, err := value.duration(name); err != nil {
 			addConfiguredProblem(fs, err)
 		} else {
@@ -1497,9 +1513,13 @@ func cliDuration(fs *flag.FlagSet, name string, defaultValue time.Duration) *tim
 }
 
 func cliValue(fs *flag.FlagSet, target flag.Value, name string) {
+	cliDefaults().valueFlag(fs, target, name)
+}
+
+func (d optionDefaults) valueFlag(fs *flag.FlagSet, target flag.Value, name string) {
 	spec := cliCommandFlag(fs.Name(), name)
 	if !spec.CommandLineOnly {
-		configuredRepeated(fs, target, name)
+		d.configuredRepeated(fs, target, name)
 	}
 	description := cliFlagDescriptionFor(fs.Name(), spec)
 	fs.Var(target, spec.Name, description)

@@ -18,7 +18,14 @@ func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
 	var started []server.Request
 	tools := testWriteTools(f, &started)
 	settings := smoke.Settings{Env: []string{"STEPS=2"}}
-	tools.options.SmokeSettings = func(state.ProjectPaths, string) (smoke.Settings, error) { return settings, nil }
+	smokeConfig := func(settings smoke.Settings) func(state.ProjectPaths, string, RunInput) (RunConfig, error) {
+		return func(paths state.ProjectPaths, _ string, input RunInput) (RunConfig, error) {
+			return RunConfig{Request: server.Request{PartialArray: true, Smoke: &smoke.Request{
+				Project: paths.ProjectName, Settings: settings, ThenRun: input.ThenRun,
+			}}}, nil
+		}
+	}
+	tools.options.RunConfig = smokeConfig(settings)
 	tools.options.StartRun = func(_ state.ProjectPaths, request server.Request) (server.Response, error) {
 		started = append(started, request)
 		return server.Response{OK: true, RunID: "20260101-000001-eeeeeeee"}, nil
@@ -46,17 +53,15 @@ func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
 	for _, refused := range []struct {
 		name     string
 		input    RunInput
-		settings func(state.ProjectPaths, string) (smoke.Settings, error)
+		settings func(state.ProjectPaths, string, RunInput) (RunConfig, error)
 		want     string
 	}{
-		{"then_run alone", RunInput{BaseDirRef: input.BaseDirRef, Project: "exp", Retry: true, ThenRun: true}, tools.options.SmokeSettings, "then_run needs smoke"},
-		{"expect_written", input, func(state.ProjectPaths, string) (smoke.Settings, error) {
-			return smoke.Settings{ExpectWritten: []string{"results/*.json"}}, nil
-		}, "pass watch_dirs"},
+		{"then_run alone", RunInput{BaseDirRef: input.BaseDirRef, Project: "exp", Retry: true, ThenRun: true}, tools.options.RunConfig, "then_run needs smoke"},
+		{"expect_written", input, smokeConfig(smoke.Settings{ExpectWritten: []string{"results/*.json"}}), "pass watch_dirs"},
 		{"no settings source", input, nil, "cannot start smoke runs"},
 	} {
 		refusing := tools
-		refusing.options.SmokeSettings = refused.settings
+		refusing.options.RunConfig = refused.settings
 		if _, err := refusing.previewRun(refused.input); err == nil || !strings.Contains(err.Error(), refused.want) {
 			t.Errorf("%s preview: %v, want %q", refused.name, err, refused.want)
 		}
@@ -69,11 +74,16 @@ func TestRunToolsPreviewAndStartASmokeRun(t *testing.T) {
 	}
 	// With watch_dirs, [smoke] expect_written can be checked.
 	watching := tools
-	watching.options.SmokeSettings = func(state.ProjectPaths, string) (smoke.Settings, error) {
-		return smoke.Settings{ExpectWritten: []string{"results/*.json"}}, nil
-	}
+	watching.options.RunConfig = smokeConfig(smoke.Settings{ExpectWritten: []string{"results/*.json"}})
 	watched := input
 	watched.WatchDirs = []string{"results"}
+	if _, err := watching.startRun(StartRunInput{RunInput: watched, IfRevision: preview.Revision}); err == nil || len(started) != 1 {
+		t.Fatal("changed smoke settings and watch_dirs bypassed the preview")
+	}
+	preview, err = watching.previewRun(watched)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := watching.startRun(StartRunInput{RunInput: watched, IfRevision: preview.Revision}); err != nil {
 		t.Fatalf("smoke start with watch_dirs: %v", err)
 	}

@@ -287,7 +287,15 @@ the start, the run may have no jobs yet.
 Inside a scheduler allocation, the start still succeeds but includes the
 same `warnings` as the CLI; the coordinator cannot outlive that allocation.
 A run starts as `rotari run` run in `cwd` would: that directory's workspace
-config applies, and jobs without a working directory run in it. It has the
+config applies, and jobs without a working directory run in it. The agent
+tools read `[run]` (or `[retry]` for a retry), including retries, executor
+options, submission settings, `partial-array`, `watch-dir`, `expect-written`
+and `run-name`. Explicit `watch_dirs` and `run_name` take precedence.
+Job selection comes only from the tool inputs and the actor from the server;
+configured selectors and actor produce warnings instead. Inspect `options`
+for effective settings and their sources (dispatch options are counted, not
+printed). If execution settings change after preview, preview again before
+starting. The run has the
 concurrency limits `rotari run` (with `retry`, `rotari retry`) would read
 there without options: the `*-concurrency` and `tag-concurrency` settings
 and `[concurrency.run]` of the config files, and the global, basedir, and
@@ -413,10 +421,6 @@ After a release, call
 `rotari_preview_run` and `rotari_start_run` with `retry` and `run_id` set to
 the recovered run to rerun its failed and unfinished jobs while keeping the
 next queue untouched.
-
-A started run uses `rotari run`'s defaults, and its jobs run in the working
-directory and with the environment of the `rotari mcp` process, which is
-usually the MCP client's.
 
 The server finds a run's state directory and project through the run
 registry of its master directory, the same registry the `rotari` CLI uses to

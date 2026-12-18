@@ -1227,11 +1227,16 @@ as the CLI and hold no rules of their own.
   applies, and jobs without a working directory run in it. Without `cwd`,
   the server's own working directory is used. Both return `cwd_source`,
   `request` or `server`. A relative or missing `cwd` is refused before
-  anything starts. Implemented in
+  anything starts. Both resolve and report the execution settings of `run`
+  (or `retry`) there, with tool inputs overriding defaults. Configured job
+  selectors and actor warn and do not apply. The preview revision guards
+  execution settings as well as job selection; a change requires a new
+  preview. Implemented in [`cmd/rotari/run_options.go`](../cmd/rotari/run_options.go),
   [`internal/mcp/write.go`](../internal/mcp/write.go) and
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestRunToolsStartFromTheGivenCWD` and
-  `TestMCPAgentRunStartsFromTheGivenCWD`.
+  `TestMCPAgentRunStartsFromTheGivenCWD`, `TestMCPAgentRunSettingsMatchCLI`
+  and `TestMCPAgentResolvesRunOptionsAtPreviewAndStart`.
 - **MCP-17** The CLI-profile `run` and `retry` and the agent profile's
   `rotari_preview_run` and `rotari_start_run` take optional `watch_dirs`,
   passed as the CLI's `--watch-dir` fills the run request (`--watch-dir=VALUE`

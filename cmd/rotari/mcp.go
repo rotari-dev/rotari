@@ -17,12 +17,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/rotari-dev/rotari/internal/config"
 	rotarimcp "github.com/rotari-dev/rotari/internal/mcp"
 	"github.com/rotari-dev/rotari/internal/mcptransport"
 	"github.com/rotari-dev/rotari/internal/model"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
-	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -147,11 +145,10 @@ func cmdMCP(args []string) int {
 	}
 	options := rotarimcp.Options{
 		NewJobID: makeJobID, StartRun: startRunForMCP, Actor: actor,
-		SmokeSettings: smokeSettingsForMCP,
-		FileConfig:    fileConfigForMCP,
-		RunWarnings:   warnings,
-		RunCLI:        runMCPCLI,
-		CLICommand:    mcpCLICommand,
+		RunConfig:   runConfigForMCP,
+		RunWarnings: warnings,
+		RunCLI:      runMCPCLI,
+		CLICommand:  mcpCLICommand,
 	}
 	// The server checks every listed coordinator, not only the runs it
 	// starts, so an agent hears of a run that stopped.
@@ -393,39 +390,11 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 	if request.CWD == "" {
 		return serverinternal.Response{}, errors.New("an MCP run start has no working directory")
 	}
-	// A smoke run runs with the configuration of the project it tries.
-	configProject := paths.ProjectName
 	if request.Smoke != nil {
-		configProject = request.Smoke.Project
 		if err := createSmokeProject(paths); err != nil {
 			return serverinternal.Response{}, err
 		}
 	}
-	layers, err := config.LoadLayers(request.CWD, paths.BaseDir, configProject)
-	if err != nil {
-		return serverinternal.Response{}, err
-	}
-	loaded := config.Loaded{Values: map[string]any{}}
-	for _, layer := range layers {
-		loaded.Add(layer)
-	}
-	request.FileConfig, err = loaded.Snapshot()
-	if err != nil {
-		return serverinternal.Response{}, err
-	}
-	// The run honors the concurrency limits rotari run or, for a retry,
-	// rotari retry would read in cwd; the levels above the run are read by
-	// the run itself.
-	command := "run"
-	if request.Selection == model.ResultSelection(true, true, false) {
-		command = "retry"
-	}
-	configured, err := configuredRunLimits(layers, command)
-	if err != nil {
-		return serverinternal.Response{}, err
-	}
-	request.LocalConcurrency, request.BatchMaxActive, request.ExecutorSettings = configured.LocalConcurrency, configured.BatchMaxActive, configured.ExecutorSettings
-	request.TotalConcurrency, request.TagConcurrency, request.ConcurrencySources = configured.TotalConcurrency, configured.TagConcurrency, configured.ConcurrencySources
 	reportInterruptedProject(paths)
 	client, err := startSupervisor(paths)
 	if err != nil {
@@ -433,25 +402,4 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 	}
 	defer client.Close()
 	return client.Send(request)
-}
-
-// fileConfigForMCP returns the config `rotari run` of paths' project, run
-// in cwd, reads.
-func fileConfigForMCP(paths state.ProjectPaths, cwd string) (*model.FileConfigSnapshot, error) {
-	loaded, err := config.Load(cwd, paths.BaseDir, paths.ProjectName)
-	if err != nil {
-		return nil, err
-	}
-	return loaded.Snapshot()
-}
-
-// smokeSettingsForMCP returns the [smoke] settings the configuration sets
-// for paths' project, as `rotari run --smoke` run in cwd reads them without
-// flags.
-func smokeSettingsForMCP(paths state.ProjectPaths, cwd string) (smoke.Settings, error) {
-	loaded, err := config.Load(cwd, paths.BaseDir, paths.ProjectName)
-	if err != nil {
-		return smoke.Settings{}, err
-	}
-	return smoke.ParseConfig(loaded.Values[smoke.ConfigSection])
 }

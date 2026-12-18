@@ -72,7 +72,8 @@ type Request struct {
 	MatchBy       string   `json:"match_by,omitempty"`
 	// IfRevision, when set, starts the run only if the project is still at
 	// this revision; see project.Guard.
-	IfRevision string `json:"if_revision,omitempty"`
+	IfRevision      string `json:"if_revision,omitempty"`
+	OptionsRevision string `json:"options_revision,omitempty"`
 	// Smoke, when set, makes the run a trial of Smoke.Project's planned run
 	// in QueueName, its smoke project; the other fields select and configure
 	// the real run as they would without it.

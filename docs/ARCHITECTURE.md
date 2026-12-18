@@ -796,9 +796,13 @@ bridges stdio to the endpoint record or an explicit local/SSH endpoint.
 an in-process MCP client over the same bridge (`mcptransport.Dial`) for one
 request, mapping the tool's `exit_code` to the process exit status. The
 listener defaults to `cli` tools, while `--tools agent` keeps the existing
-agent-facing interface. A `cli` tool runs a rotari subprocess in the supplied
-absolute `cwd`, after stripping inherited `ROTARI_*` variables and setting
-the listener's master directory and internal MCP run origin. `run` and
+agent-facing interface. Before serving either profile, the process pins the
+master directory and drops inherited command defaults. Agent preview and
+start resolve execution options from each call's config layers using the
+same [option bindings](../cmd/rotari/run_options.go) as the CLI, without
+changing CLI globals. The preview revision guards the effective settings.
+A `cli` tool runs a rotari subprocess in the supplied absolute `cwd`,
+setting the internal MCP run origin. `run` and
 `retry` use the CLI's asynchronous path, so the accepted coordinator starts
 on the listener host and is independent of the client job and session. A
 service manager may still stop its entire process cgroup, including those

@@ -296,6 +296,131 @@ func TestMCPCLIShowKeepsAFailedJobsLastLogLines(t *testing.T) {
 	}
 }
 
+func TestMCPAgentResolvesRunOptionsAtPreviewAndStart(t *testing.T) {
+	covers(t, "MCP-16")
+	e := support.NewEnv(t)
+	dir := mcpWorkdir(t, e)
+	write := func(retry int) {
+		t.Helper()
+		text := fmt.Sprintf("[run]\nretry = %d\nstage = 'first'\nwatch-dir = ['.']\nexpect-written = ['missing']\n", retry)
+		if err := os.WriteFile(filepath.Join(dir, ".rotari.toml"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trace := filepath.Join(dir, "attempts")
+	e.MustRotari("add", "-p", "cfg", "--stage", "first", "--", "true")
+	e.MustRotari("add", "-p", "cfg", "--stage", "second", "--", "sh", "-c", `echo attempt >> "$1"; exit 3`, "fail", trace)
+	session := startMCP(t, e)
+	target := map[string]any{"basedir_ref": baseDirRef(t, session, "cfg"), "project": "cfg", "cwd": dir}
+	var preview struct {
+		Revision string
+		Warnings []string
+		Execute  []struct{ ID string }
+	}
+	var start struct {
+		RunID    string `json:"run_id"`
+		Warnings []string
+	}
+	write(1)
+	if message := session.call("rotari_preview_run", target, &preview); message != "" || len(preview.Execute) != 2 {
+		t.Fatalf("preview: %s %+v", message, preview)
+	}
+	write(2)
+	target["if_revision"] = preview.Revision
+	if message := session.call("rotari_start_run", target, nil); !strings.Contains(message, "preview") {
+		t.Fatalf("changed retry count did not invalidate preview: %q", message)
+	}
+	delete(target, "if_revision")
+	if message := session.call("rotari_preview_run", target, &preview); message != "" || !strings.Contains(strings.Join(preview.Warnings, "\n"), "stage") {
+		t.Fatalf("second preview: %s %+v", message, preview)
+	}
+	target["if_revision"] = preview.Revision
+	if message := session.call("rotari_start_run", target, &start); message != "" || !strings.Contains(strings.Join(start.Warnings, "\n"), "stage") {
+		t.Fatalf("start: %s %+v", message, start)
+	}
+	waitWithMCP(t, session, start.RunID, false)
+	shown := e.MustRotari("show", "--json", "-p", "cfg", "--run-id", start.RunID).Stdout
+	if !strings.Contains(shown, `"missing_written"`) || !strings.Contains(shown, `"missing"`) {
+		t.Fatalf("no expected-write warning on the successful job: %s", shown)
+	}
+	if got, err := os.ReadFile(trace); err != nil || string(got) != strings.Repeat("attempt\n", 3) {
+		t.Fatalf("attempts = %q, %v; want the original attempt and two retries", got, err)
+	}
+}
+
+func TestMCPAgentRunSettingsMatchCLI(t *testing.T) {
+	covers(t, "MCP-16")
+	for _, launcher := range []string{"cli", "agent"} {
+		t.Run(launcher, func(t *testing.T) {
+			e := support.NewEnv(t)
+			dir := mcpWorkdir(t, e)
+			const settings = `[run]
+retry = 1
+slurm-options = ["--partition=testing"]
+watch-dir = ["."]
+expect-written = ["missing"]
+[retry]
+executor-option = ["--account=team"]
+partial-array = false
+`
+			const submit = `#!/bin/sh
+echo "$@" >> "$TRACE"
+exit 1
+`
+			for name, text := range map[string]string{".rotari.toml": settings, "sbatch": submit} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			trace := filepath.Join(dir, "submissions")
+			e.Setenv("TRACE", trace)
+			e.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+			e.MustRotari("add", "-p", "settings", "-e", "slurm", "--", "true")
+			e.MustRotari("add", "-p", "settings", "--array", "1-2", "--", "sh", "-c",
+				`echo "$ROTARI_ARRAY_TASK_ID" >> tasks; test "$ROTARI_ARRAY_TASK_ID" = 1`)
+			session := startMCP(t, e)
+			target := map[string]any{"basedir_ref": baseDirRef(t, session, "settings"), "project": "settings", "cwd": dir}
+			for _, command := range []string{"run", "retry"} {
+				if launcher == "cli" {
+					if r := e.In(dir).RotariRun(command, "-p", "settings", "--quiet"); r.Code == 0 {
+						t.Fatalf("%s succeeded despite failing task", command)
+					}
+				} else {
+					target["retry"] = command == "retry"
+					var preview struct{ Revision string }
+					if message := session.call("rotari_preview_run", target, &preview); message != "" {
+						t.Fatal(message)
+					}
+					target["if_revision"] = preview.Revision
+					var start struct {
+						RunID string `json:"run_id"`
+					}
+					if message := session.call("rotari_start_run", target, &start); message != "" {
+						t.Fatal(message)
+					}
+					delete(target, "if_revision")
+					waitWithMCP(t, session, start.RunID, false)
+				}
+				data, err := os.ReadFile(trace)
+				want := map[string]string{"run": "--partition=testing", "retry": "--account=team"}[command]
+				if err != nil || !strings.Contains(string(data), want) {
+					t.Fatalf("scheduler options: %q, %v; want %s", data, err, want)
+				}
+				if command == "run" {
+					shown := e.MustRotari("show", "-p", "settings", "--json").Stdout
+					if !strings.Contains(shown, `"missing_written"`) {
+						t.Fatalf("no expected-write warning: %s", shown)
+					}
+				}
+			}
+			tasks, err := os.ReadFile(filepath.Join(dir, "tasks"))
+			if err != nil || strings.Count(string(tasks), "1\n") != 2 || strings.Count(string(tasks), "2\n") != 3 {
+				t.Fatalf("array tasks = %q, %v; want two attempts for task 2, then both tasks on retry", tasks, err)
+			}
+		})
+	}
+}
+
 func TestMCPCLIEnvironmentIgnoresCommandDefaults(t *testing.T) {
 	covers(t, "MCP-11")
 	e := support.NewEnv(t)

@@ -23,6 +23,7 @@ import (
 
 // PlanRequest is what planning a run of a queue needs.
 type PlanRequest struct {
+	OptionsRevision string
 	CWD             string
 	Executor        string
 	ExecutorOptions []string

@@ -474,8 +474,9 @@ func resolveQueueExecutor(executors executor.Registry, queue model.Queue, reques
 // planRequest returns what planning request's run needs.
 func planRequest(request server.Request) projectrun.PlanRequest {
 	return projectrun.PlanRequest{
-		CWD:      request.CWD,
-		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
+		OptionsRevision: request.OptionsRevision,
+		CWD:             request.CWD,
+		Executor:        request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
 		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,
 		SourceRunID: request.SourceRunID, SourcePolicy: projectrun.SourcePolicy(request.SourcePolicy), SourceProject: request.SourceProject,
