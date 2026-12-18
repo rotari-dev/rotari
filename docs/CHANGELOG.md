@@ -4,6 +4,51 @@ What changed in each rotari release, newest first. The same notes are on each
 [GitHub release](https://github.com/rotari-dev/rotari/releases). Releases up to
 v0.1.36 have no notes; their GitHub releases link the commits they contain.
 
+## v0.1.39 — 2026-12-18
+
+### Breaking
+
+- **MCP:** Both MCP profiles ignore command defaults inherited from the server's
+  environment and warn by name. Move defaults such as `ROTARI_RUN_SLURM_OPTIONS`
+  and `ROTARI_WATCH_DIR` to the workspace config or supply tool arguments.
+- **CLI, MCP, Python client, Web UI:** MCP jobs now default to `NONE`: standard `PATH`, job variables and rotari
+  metadata, without inherited `HOME` or virtual environments. To restore
+  inheritance from the MCP server, put `mode = "ALL"` under `[environment]`.
+  The same section applies to CLI and Python runs, which still default to
+  `ALL`. A declaration requires `mode`; use `pass` to select names and `set`
+  for literal values. Web run snapshots hide `set` values.
+
+### Added
+
+- **CLI, Web UI, Python client:** `rotari change --set-env KEY=VALUE` adds or replaces named environment variables without dropping the job's other variables. `--env` remains a whole-environment replacement.
+- **MCP:** The MCP `cli` profile can preview and revision-guarded apply a one-job queue edit, including adding environment keys or clearing required-written outputs.
+- **CLI, MCP:** Run previews, receipts and `context.json` identify the job environment mode
+  and its source without listing inherited values.
+- **Web UI:** `rotari web` shows a small patterned icon before each state directory, project, and run name: in the sidebar, the page path, tables (Home, All projects, a project's runs, Recent jobs, Activity, Usage, the queue, and History search results), and the chosen item of the History search and Usage menus. The icon is drawn from the state directory's path, the project's state directory and name, or the run's state directory, project, and run ID, so each one gets the same icon on every page, and a same-named project or run elsewhere gets a different one.
+
+### Changed
+
+- **CLI:** `rotari bug-report` now includes the latest attempt ID and observed state for each job in cancellation records, making delayed-retry cancellations easier to diagnose.
+- **CLI:** `rotari lineage` prints run summaries and failure causes before full run notes, so long notes no longer hide the results.
+- **Web UI:** The run page's load average section names the host whose load it charts, the host the run's supervisor ran on, as `Load average (HOST)`, so it is not taken for a job's host.
+- **CLI, MCP, Python client:** `run` and `retry` now say when they use a saved run instead of the next
+  queue and how many jobs stay queued. `change --run-id` confirms that it
+  edited only the queue, not the saved run.
+- **CLI, Web UI, MCP, Python client:** Failed Slurm jobs can include `sacct` state and memory evidence in their diagnosis, including comparable peak and requested memory, without treating exit 137 alone as proof of out-of-memory.
+- **Web UI:** `rotari web` now opens on a **Home** page that says which server answers (rotari version, binary, masterdir, host, process ID, and start time, also at `GET /api/server`) and lists every registered state directory with its path, number of projects, and runs of the last 7 days (running, all, failed, and the latest), below the runs running now. The rotari brand and a new **Home** link in the sidebar return to it, and the sidebar's Views links now have icons. A state directory's **All projects** page moved to `/projects/` (`/_basedir/ID/projects/`); links to `/_basedir/ID/` still open it. Static exports are unchanged.
+
+### Fixed
+
+- **CLI, Web UI, MCP:** Cancelling a job during a retry delay now prevents its next attempt from starting.
+- **MCP, Server:** Runs started through MCP now register and share global concurrency limits
+  in the server's `--masterdir`, even when `ROTARI_MASTERDIR` is unset or
+  points elsewhere. This also applies to the full run after a smoke test.
+- **MCP:** Agent-profile runs now honor configured execution settings such as retry
+  counts, executor options, watched directories, and whole-array retries.
+  Preview shows their sources and must be repeated if they change. Configured
+  job selectors and actor are ignored with a warning.
+- **Web UI:** While `rotari web` loads a page, it no longer titles every page **All projects**: the page shows a loading indicator until its contents arrive, and a page whose first load fails is titled **Could not load rotari state** above the server's message.
+
 ## v0.1.38 — 2026-12-17
 
 ### Breaking
