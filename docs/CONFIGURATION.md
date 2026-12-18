@@ -383,7 +383,7 @@ resolve as other run options do: the command line, then
 are one setting; a file that sets both forms of one limit is an error.
 `--tag-concurrency` may be repeated and is applied over the config key by
 key. Runs started by the MCP `agent` profile read the same run limits from
-the config of their `cwd` and the MCP server's environment.
+the config of their `cwd`, not the MCP server's environment.
 
 A job counts from its submission until its result is recorded, including
 while the scheduler keeps it pending, so the limits bound submissions as a

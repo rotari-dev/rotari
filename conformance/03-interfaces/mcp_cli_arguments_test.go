@@ -296,10 +296,7 @@ func TestMCPCLIShowKeepsAFailedJobsLastLogLines(t *testing.T) {
 	}
 }
 
-// TestMCPCLIEnvironmentKeepsUserDefaults checks that a listener started in
-// a job's environment drops the job-context variables, which would select
-// another project or job, and keeps the user's defaults.
-func TestMCPCLIEnvironmentKeepsUserDefaults(t *testing.T) {
+func TestMCPCLIEnvironmentIgnoresCommandDefaults(t *testing.T) {
 	covers(t, "MCP-11")
 	e := support.NewEnv(t)
 	e.UseShortMaster()
@@ -311,9 +308,12 @@ func TestMCPCLIEnvironmentKeepsUserDefaults(t *testing.T) {
 	e.Setenv("ROTARI_PROJECT_NAME", "job-project")
 	e.Setenv("ROTARI_JOB_NAME", "job-name")
 	e.Setenv("ROTARI_RUN_ID", "20200101-000000-00000000")
-	listener, _ := startMCPListener(t, e)
+	listener, startup := startMCPListener(t, e)
 	defer stopMCPListener(listener)
 	workdir := mcpWorkdir(t, e)
+	if !strings.Contains(startup.String(), "ROTARI_WATCH_DIR") {
+		t.Fatalf("no startup warning: %s", startup.String())
+	}
 	if code, stdout, stderr := mcpCLICall(t, e, workdir, "add", map[string]any{"project": "env", "command": []string{"sh", "-c", `echo "watched=$ROTARI_WATCHED_DIRS name=$ROTARI_JOB_NAME"`}}); code != 0 {
 		t.Fatalf("add: exit %d stdout=%q stderr=%q", code, stdout, stderr)
 	}
@@ -324,10 +324,13 @@ func TestMCPCLIEnvironmentKeepsUserDefaults(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &started); code != 0 || err != nil || started.RunID == "" {
 		t.Fatalf("run: exit %d stdout=%q stderr=%q; want the job ROTARI_JOB_NAME did not select away", code, stdout, stderr)
 	}
+	if !strings.Contains(stdout, "ROTARI_WATCH_DIR") || strings.Contains(stdout, watched) {
+		t.Fatalf("run should warn by name, not value: %s", stdout)
+	}
 	waitForMCPRun(t, e, workdir, "env", started.RunID)
 	code, stdout, stderr = mcpCLICall(t, e, workdir, "show", map[string]any{"project": "env", "selector": started.RunID, "logs": true})
-	if code != 0 || !strings.Contains(stdout, "watched="+watched+" ") || strings.Contains(stdout, "name=job-name") {
-		t.Fatalf("show logs: exit %d stdout=%q stderr=%q; want the run to watch ROTARI_WATCH_DIR's %s", code, stdout, stderr, watched)
+	if code != 0 || !strings.Contains(stdout, "watched= name=") || strings.Contains(stdout, "name=job-name") {
+		t.Fatalf("show logs: exit %d stdout=%q stderr=%q; inherited command defaults should not apply", code, stdout, stderr)
 	}
 	if _, err := os.Stat(filepath.Join(e.Base, "projects", "job-project")); !os.IsNotExist(err) {
 		t.Fatalf("the inherited ROTARI_PROJECT_NAME selected a project: %v", err)

@@ -71,7 +71,7 @@ func TestMCPAgentUsesServerMasterDir(t *testing.T) {
 // limit, in a basedir whose config sets a total limit, and checks that the
 // run holds the jobs each limit has no room for, as rotari run would.
 func TestMCPAgentRunsHonorConcurrencyLimits(t *testing.T) {
-	covers(t, "RUN-38")
+	covers(t, "RUN-38", "MCP-11")
 	e := support.NewEnv(t)
 	workspace := filepath.Join(e.Root, "workspace")
 	if err := os.MkdirAll(e.Base, 0o755); err != nil {
@@ -115,7 +115,9 @@ func TestMCPAgentRunsHonorConcurrencyLimits(t *testing.T) {
 		ids[job.name] = support.AddedJobID(t, e.MustRotari(args...))
 	}
 
+	e.Setenv("ROTARI_RUN_LOCAL_CONCURRENCY", "1")
 	session := startMCP(t, e)
+	e.Setenv("ROTARI_RUN_LOCAL_CONCURRENCY", "")
 	target := map[string]any{"basedir_ref": baseDirRef(t, session, "agent"), "project": "agent", "cwd": workspace}
 	var preview struct {
 		Revision string `json:"revision"`
@@ -125,9 +127,10 @@ func TestMCPAgentRunsHonorConcurrencyLimits(t *testing.T) {
 	}
 	target["if_revision"] = preview.Revision
 	var started struct {
-		RunID string `json:"run_id"`
+		RunID    string   `json:"run_id"`
+		Warnings []string `json:"warnings"`
 	}
-	if message := session.call("rotari_start_run", target, &started); message != "" || started.RunID == "" {
+	if message := session.call("rotari_start_run", target, &started); message != "" || started.RunID == "" || !strings.Contains(strings.Join(started.Warnings, "\n"), "ROTARI_RUN_LOCAL_CONCURRENCY") {
 		t.Fatalf("start: %q %+v", message, started)
 	}
 

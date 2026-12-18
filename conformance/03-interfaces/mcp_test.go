@@ -179,8 +179,8 @@ func TestMCPWarnsAndExplainsCoordinatorInterruption(t *testing.T) {
 		RunID    string   `json:"run_id"`
 		Warnings []string `json:"warnings"`
 	}
-	if message := session.call("rotari_start_run", target, &started); message != "" || len(started.Warnings) != 1 ||
-		!strings.Contains(started.Warnings[0], "Slurm job 812345") {
+	if message := session.call("rotari_start_run", target, &started); message != "" ||
+		!strings.Contains(strings.Join(started.Warnings, "\n"), "Slurm job 812345") {
 		t.Fatalf("MCP startup did not warn: %+v, %s", started, message)
 	}
 	support.WaitUntil(t, 10*time.Second, func() (bool, string) {

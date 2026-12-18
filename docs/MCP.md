@@ -205,18 +205,15 @@ host. Every call needs `cwd`, an absolute directory on that host.
 - A call that fails says why in its text, as well as in the structured
   result's `error`.
 
-Jobs use the listener's environment plus `add`'s `env`, and the call's
-`cwd`, never the connecting client's; the command reads the workspace
-config of that `cwd`. The listener sets its own master directory
-(`ROTARI_MASTERDIR`) and drops the job-context variables, those marked
-**Job** or **Array** in [Environment variables](ENVIRONMENT_VARIABLES.md),
-such as `ROTARI_BASEDIR`, `ROTARI_PROJECT_NAME`, `ROTARI_RUN_ID`,
-`ROTARI_JOB_NAME`, `ROTARI_EXECUTOR_OPTIONS`, and `ROTARI_WATCHED_DIRS`. A
-listener started inside a job therefore cannot have a call redirected to
-that job's project, run, or job; pass `basedir` to use another state
-directory. It keeps your other defaults, such as `ROTARI_RUN_SLURM_OPTIONS`
-and the other scheduler options, `ROTARI_WATCH_DIR`, `ROTARI_ACTOR`, and
-`ROTARI_PRIVATE_STATE`, which apply as they do on the command line.
+Both profiles read the workspace config of the call's `cwd`. Neither takes
+command defaults from the MCP process's environment. For example, move
+`ROTARI_RUN_SLURM_OPTIONS` to `slurm-options` in `[run]` and `[retry]`,
+and pass `basedir` explicitly rather than setting `ROTARI_BASEDIR`.
+Startup and run tools warn by variable name, never value. This also keeps
+an enclosing job's identifiers from redirecting calls. Of `ROTARI_*`,
+only the resolved `ROTARI_MASTERDIR`, `ROTARI_ACTOR`, `ROTARI_PRIVATE_STATE`
+and the notification setting `ROTARI_WEBHOOK_URL` remain. The caller's
+shell environment is not forwarded.
 
 The socket is the only access control. It is mode `0600` in a directory
 that must be yours and not writable by others, and the listener refuses
@@ -293,8 +290,7 @@ A run starts as `rotari run` run in `cwd` would: that directory's workspace
 config applies, and jobs without a working directory run in it. It has the
 concurrency limits `rotari run` (with `retry`, `rotari retry`) would read
 there without options: the `*-concurrency` and `tag-concurrency` settings
-and `[concurrency.run]` of the config files, the `ROTARI_RUN_*_CONCURRENCY`
-variables of the MCP server's environment, and the global, basedir, and
+and `[concurrency.run]` of the config files, and the global, basedir, and
 project levels ([Shared concurrency limits](CONFIGURATION.md#shared-concurrency-limits)). `cwd` must
 be an absolute directory on the MCP server's host; without it, the server's
 own working directory is used, which for a resident listener is wherever it

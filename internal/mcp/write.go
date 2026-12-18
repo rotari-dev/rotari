@@ -38,7 +38,8 @@ type Options struct {
 	StartRun func(paths state.ProjectPaths, request server.Request) (server.Response, error)
 	// Actor labels the runs this server starts (ROTARI_ACTOR); empty leaves
 	// them unlabelled.
-	Actor string
+	Actor       string
+	RunWarnings []string
 	// SmokeSettings returns the [smoke] settings of paths' project, as its
 	// configuration in cwd's workspace sets them. Without it, smoke runs
 	// cannot be started.
@@ -295,7 +296,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
-		Warnings:          planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		Warnings:          append(planned.Warnings, tools.options.RunWarnings...), UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 		CWDSource: cwdSource,
 	}
 	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
@@ -381,7 +382,7 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs,
 		BypassedQueueJobs: response.BypassedQueueJobs,
 		InterruptedRuns:   response.InterruptedRuns,
-		Warnings:          response.Warnings,
+		Warnings:          append(response.Warnings, tools.options.RunWarnings...),
 		CWDSource:         cwdSource,
 	}, nil
 }

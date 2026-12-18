@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -132,14 +133,25 @@ func cmdMCP(args []string) int {
 		printErrorf("failed to set MCP master directory: %v", err)
 		return 1
 	}
+	// Clear defaults once, before any request can read them or start a
+	// subprocess. Do not change the environment per request.
+	drop, warnings := mcpIgnoredDefaults(os.Environ())
+	for _, name := range drop {
+		if err := os.Unsetenv(name); err != nil {
+			printErrorf("failed to clear %s for MCP: %v", name, err)
+			return 1
+		}
+	}
+	for _, warning := range warnings {
+		printWarningf("%s", warning)
+	}
 	options := rotarimcp.Options{
 		NewJobID: makeJobID, StartRun: startRunForMCP, Actor: actor,
 		SmokeSettings: smokeSettingsForMCP,
 		FileConfig:    fileConfigForMCP,
-		RunCLI: func(ctx context.Context, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
-			return runMCPCLI(ctx, masterDir, invocation)
-		},
-		CLICommand: mcpCLICommand,
+		RunWarnings:   warnings,
+		RunCLI:        runMCPCLI,
+		CLICommand:    mcpCLICommand,
 	}
 	// The server checks every listed coordinator, not only the runs it
 	// starts, so an agent hears of a run that stopped.
@@ -283,7 +295,7 @@ func (writer *limitedCLIWriter) result() (string, int64, int, bool, string) {
 
 const maxCLIOutputBytes = 64 * 1024
 
-func runMCPCLI(ctx context.Context, masterDir string, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
+func runMCPCLI(ctx context.Context, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
 	executable, err := os.Executable()
 	if err != nil {
 		return rotarimcp.CLIResult{}, fmt.Errorf("resolve rotari executable: %w", err)
@@ -293,7 +305,7 @@ func runMCPCLI(ctx context.Context, masterDir string, invocation rotarimcp.CLIIn
 	}
 	command := exec.CommandContext(ctx, executable, invocation.Args...)
 	command.Dir = invocation.CWD
-	command.Env = mcpCLIEnvironment(masterDir, os.Environ())
+	command.Env = append(command.Environ(), envInternalStartedBy+"="+model.StartedByMCP)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdout, stderr := &limitedCLIWriter{}, &limitedCLIWriter{}
 	command.Stdout, command.Stderr = stdout, stderr
@@ -315,38 +327,31 @@ func runMCPCLI(ctx context.Context, masterDir string, invocation rotarimcp.CLIIn
 	return result, fmt.Errorf("run rotari %v: %w", invocation.Args, err)
 }
 
-// mcpCLIEnvironment is the environment of a command an MCP CLI-shaped tool
-// runs. It drops the job-context variables (those environmentDefinitions
-// marks Job or Array) that a listener started inside a job inherits, such as
-// ROTARI_RUN_ID or ROTARI_PROJECT_NAME, so they cannot redirect a call, and
-// keeps the user's other defaults, such as ROTARI_RUN_SLURM_OPTIONS. It
-// sets the listener's master directory and marks runs as started by MCP.
-func mcpCLIEnvironment(masterDir string, environment []string) []string {
-	dropped := map[string]bool{envMasterDir: true, envInternalStartedBy: true}
-	for _, name := range mcpDroppedEnvironmentVariables() {
-		dropped[name] = true
+func mcpIgnoredDefaults(environment []string) (drop, warnings []string) {
+	keys := map[string]string{envQuiet: "quiet"}
+	for _, command := range cliCommandSpecs {
+		for _, option := range command.Flags {
+			if !option.CommandLineOnly {
+				keys[cliCommandEnvironmentVariable(command.Name, option.Name)] = option.Name
+			}
+		}
 	}
-	clean := make([]string, 0, len(environment)+2)
 	for _, entry := range environment {
-		name, _, ok := strings.Cut(entry, "=")
-		if ok && !dropped[name] {
-			clean = append(clean, entry)
+		name, _, _ := strings.Cut(entry, "=")
+		if !strings.HasPrefix(name, "ROTARI_") {
+			continue
+		}
+		switch name {
+		case envMasterDir, envActor, envPrivateState, envWebhookURL:
+			continue
+		}
+		drop = append(drop, name)
+		if key := keys[name]; key != "" {
+			warnings = append(warnings, fmt.Sprintf("MCP ignores %s; set %s in the command's config or use a tool argument", name, key))
 		}
 	}
-	clean = append(clean, envMasterDir+"="+masterDir, envInternalStartedBy+"="+model.StartedByMCP)
-	return clean
-}
-
-// mcpDroppedEnvironmentVariables lists the job-context variables the MCP
-// CLI-shaped tools do not pass on: those a job's environment sets.
-func mcpDroppedEnvironmentVariables() []string {
-	var names []string
-	for _, definition := range environmentDefinitions() {
-		if definition.Job || definition.Array {
-			names = append(names, definition.Name)
-		}
-	}
-	return names
+	slices.Sort(warnings)
+	return drop, warnings
 }
 
 // mcpCLICommand returns command's definition from cliCommandSpecs, for the

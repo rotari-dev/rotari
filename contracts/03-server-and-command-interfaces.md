@@ -1124,12 +1124,11 @@ as the CLI and hold no rules of their own.
   corresponding CLI argv. It runs the CLI in required absolute `cwd`, whose
   workspace config the command reads, sets the listener's master directory,
   and preserves CLI validation, warnings, and exit status rather than
-  duplicating command behavior. Of the inherited environment it drops only
-  the job-context variables (those `rotari env` marks Job or Array, such as
-  `ROTARI_PROJECT_NAME`, `ROTARI_RUN_ID`, and `ROTARI_JOB_NAME`), so a
-  listener started inside a job cannot redirect a call; the user's other
-  defaults, such as `ROTARI_RUN_SLURM_OPTIONS` and `ROTARI_WATCH_DIR`, apply
-  as on the command line. It passes `project` once, as
+  duplicating command behavior. Neither profile inherits command defaults
+  or job context from the server environment. Of `ROTARI_*`, the server
+  keeps only the resolved master directory, actor, private-state setting
+  and webhook URL. Startup and run tools warn about ignored command defaults
+  by name, not value. The CLI profile passes `project` once, as
   `--project-name`, so `unlock` and `usage` (whose `run_id` needs it) accept
   it. `usage` requires `by`, and its schema names the built-in keys.
   `run` and `retry` record `started_by`
@@ -1138,8 +1137,8 @@ as the CLI and hold no rules of their own.
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID`,
   `TestEveryCLIToolSupportsJSONOutput`,
-  `TestMCPCLIEnvironmentDropsOnlyJobContextVariables`,
-  `TestMCPCLIEnvironmentKeepsUserDefaults`,
+  `TestMCPIgnoredDefaults`, `TestMCPCLIEnvironmentIgnoresCommandDefaults`,
+  `TestMCPAgentRunsHonorConcurrencyLimits`,
   `TestMCPCLIToolsAcceptEveryInput`,
   `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.

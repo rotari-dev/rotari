@@ -186,6 +186,7 @@ type usageToolInput struct {
 // changes state, and whether its text is a log, whose end matters most.
 type cliCall struct {
 	command  string
+	warnings []string
 	args     *cliArguments
 	mutating bool
 	log      bool
@@ -208,6 +209,9 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	}
 	run := func(ctx context.Context, input cliCommonInput, call cliCall) cliCallOutput {
 		input = normalizedCLIInput(input)
+		if call.command == "run" || call.command == "retry" {
+			call.warnings = options.RunWarnings
+		}
 		return invokeCLITool(ctx, options.RunCLI, input, call)
 	}
 	addCLITool(server, "add", "Add one job to a project's queue. command is argv, never a shell string. Returns queued IDs, CLI warnings and the new revision.", addToolInput{}, func(ctx context.Context, input addToolInput) cliCallOutput {
@@ -513,6 +517,7 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 	}
 	jsonOutput := call.args.Has("json")
 	warnings, diagnostics := cliDiagnostics(result.Stderr)
+	warnings = append(warnings, call.warnings...)
 	output := cliCallOutput{
 		"format": input.Format, "exit_code": result.ExitCode,
 		"warnings": warnings, "diagnostics": diagnostics, "truncated": false,
