@@ -92,6 +92,30 @@ def test_retry_returns_new_run_and_object_methods_delegate():
     ]
 
 
+def test_change_supports_repeatable_safe_environment_updates():
+    client, job, _ = client_objects()
+    with patch(
+        "subprocess.run", return_value=response("changed queue=demo job=job-1\n")
+    ) as invoke:
+        client.change(job, set_env=["MODE=eval", "SEED=42", "TOKEN=a=b"])
+    assert invoke.call_args.args[0] == [
+        "rotari",
+        "change",
+        "--basedir",
+        "state",
+        "--project-name",
+        "demo",
+        "--job-id",
+        "job-1",
+        "--set-env",
+        "MODE=eval",
+        "--set-env",
+        "SEED=42",
+        "--set-env",
+        "TOKEN=a=b",
+    ]
+
+
 def test_objects_can_be_used_with_an_equivalently_configured_client():
     _, job, run = client_objects()
     sibling = Rotari("rotari", basedir="state", project="demo")

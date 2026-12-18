@@ -2377,3 +2377,10 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   the diagnosis. Implemented in
   `diagnose.DiagnoseDefault`; covered by `TestFailuresWithoutOutputAreDiagnosed` in
   [conformance/03-interfaces/failure_groups_test.go](../conformance/03-interfaces/failure_groups_test.go).
+  For failed Slurm attempts, completion may also save bounded `sacct`
+  allocation and step memory evidence. An exact `OUT_OF_MEMORY` state can
+  diagnose a failure without logs; exit 137 or RSS alone cannot. `MaxRSS` is
+  compared with `ReqMem` only for supported values with a per-node request.
+  The evidence is informational and does not change the scheduler result.
+  Covered by `TestSlurmOutOfMemoryAccountingAppearsInFailureDiagnosis` in the
+  same conformance file.

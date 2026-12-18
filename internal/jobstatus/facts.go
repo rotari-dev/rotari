@@ -86,7 +86,8 @@ func FilterJob(store state.Store, runsDir string, origin model.JobOrigin, id str
 			if err != nil {
 				return false, fail(err)
 			}
-			return found && diagnose.MatchesResultSelectors(selectors, result, log), nil
+			hasSlurmOOM := result.Slurm != nil && result.Slurm.Memory != nil && result.Slurm.Memory.IsOutOfMemory()
+			return (found || hasSlurmOOM) && diagnose.MatchesResultSelectors(selectors, result, log), nil
 		},
 	}
 }

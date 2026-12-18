@@ -332,6 +332,9 @@ func waitSlurmJob(store state.Store, runDir string, job slurmJobMetadata) model.
 		Accounting: func() schedulerAccounting {
 			return slurmAccounting(job.SlurmJobID)
 		},
+		MemoryAccounting: func() (model.SlurmMemoryEvidence, bool, error) {
+			return slurmMemoryAccounting(job.SlurmJobID)
+		},
 	})
 }
 

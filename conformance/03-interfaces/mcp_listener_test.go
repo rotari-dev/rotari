@@ -46,14 +46,14 @@ func TestMCPListenerCLIProfileSurvivesClientAndListenerExit(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	sort.Strings(names)
-	if !reflect.DeepEqual(names, []string{"add", "cancel", "note", "retry", "run", "show", "status", "stickies_add", "stickies_append", "stickies_list", "unlock", "usage"}) {
+	if !reflect.DeepEqual(names, []string{"add", "cancel", "change", "note", "retry", "run", "show", "status", "stickies_add", "stickies_append", "stickies_list", "unlock", "usage"}) {
 		t.Fatalf("CLI profile tools = %q", names)
 	}
 	properties := make(map[string]bool)
 	for _, tool := range listed.Tools {
-		if tool.Name == "add" {
+		if tool.Name == "add" || tool.Name == "change" {
 			for name := range tool.InputSchema.Properties {
-				properties[name] = true
+				properties[tool.Name+":"+name] = true
 			}
 		}
 	}
@@ -66,8 +66,13 @@ func TestMCPListenerCLIProfileSurvivesClientAndListenerExit(t *testing.T) {
 		t.Fatalf("concurrent MCP client bridge: %v; stderr=%q", err, listenerStderr.String())
 	}
 	for _, name := range []string{"cwd", "project", "command", "env", "executor_options", "job_name", "tags", "require_written", "expect_written", "require_readable", "depends_on", "stage"} {
-		if !properties[name] {
+		if !properties["add:"+name] {
 			t.Errorf("add schema has no %q property", name)
+		}
+	}
+	for _, name := range []string{"cwd", "project", "max_lines", "job_id", "set_env", "clear_require_written", "restore_run_id", "dry_run", "if_revision"} {
+		if !properties["change:"+name] {
+			t.Errorf("change schema has no %q property", name)
 		}
 	}
 
@@ -269,8 +274,8 @@ func TestMCPCallMakesOneToolCallFromAShell(t *testing.T) {
 	var tools []struct {
 		Name string `json:"name"`
 	}
-	if err := json.Unmarshal([]byte(stdout), &tools); code != 0 || err != nil || len(tools) != 12 {
-		t.Fatalf("--list-tools --json exit %d (%v) stdout=%q stderr=%q; want the listener's 12 tools", code, err, stdout, stderr)
+	if err := json.Unmarshal([]byte(stdout), &tools); code != 0 || err != nil || len(tools) != 13 {
+		t.Fatalf("--list-tools --json exit %d (%v) stdout=%q stderr=%q; want the listener's 13 tools", code, err, stdout, stderr)
 	}
 
 	// cwd defaults to the caller's directory, where the job then runs.
@@ -319,7 +324,7 @@ func TestMCPCallMakesOneToolCallFromAShell(t *testing.T) {
 		t.Fatalf("--call status of a missing run exit %d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	code, stdout, stderr = call("", "--call", "nosuch")
-	if code != 1 || stdout != "" || !strings.Contains(stderr, `has no tool "nosuch"; it offers: add, cancel, note, retry, run, show, status, stickies_add, stickies_append, stickies_list, unlock, usage`) {
+	if code != 1 || stdout != "" || !strings.Contains(stderr, `has no tool "nosuch"; it offers: add, cancel, change, note, retry, run, show, status, stickies_add, stickies_append, stickies_list, unlock, usage`) {
 		t.Fatalf("--call of an unknown tool exit %d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	if !strings.Contains(listenerStderr.String(), `client="rotari mcp --call" tool="run" run_id="`+started.RunID+`"`) {

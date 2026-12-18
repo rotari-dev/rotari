@@ -160,6 +160,7 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | Tool | Main inputs |
 | --- | --- |
 | `add` | `project`, `command` (argv array, not a shell string), `env` and `tags` (`KEY=VALUE` arrays), `executor`, `executor_options`, `profile` ([Executor profiles](CONFIGURATION.md#executor-profiles)), `require_written`, `expect_written`, `require_readable`, `depends_on`, `depends_on_finished`, `job_name`, `stage`, `working_directory`, `timeout`, `retry`, `array`, `dry_run`, `if_revision` |
+| `change` | one `job_id`; `set_env` (`KEY=VALUE` array) and/or `clear_require_written`; `restore_run_id` (explicitly restore and replace the next queue); exactly one of `dry_run` or `if_revision` |
 | `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `total_concurrency`, `tag_concurrency` (`KEY=N` array), `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
 | `retry` | as `run`, plus `run_id`, `failed`, `unfinished` |
 | `status` | `run_id` |
@@ -197,6 +198,16 @@ host. Every call needs `cwd`, an absolute directory on that host.
   one in `depends_on` or `depends_on_finished`, so jobs can be chained
   without naming them; see
   [Dependencies and stages](RUNNING.md#dependencies-and-stages).
+- `change` edits one queued job. Preview with `dry_run: true`, then apply the
+  same request with `if_revision` from that preview; a stale revision changes
+  nothing. `set_env` adds or replaces only the named keys, and its values are
+  never returned by the tool. A requested `clear_require_written` is reported
+  as a request, not as proof that any requirement was removed. Use
+  `restore_run_id` only when restoring a saved run's queue is intended: it
+  replaces the next queue, and the response reports how many queued jobs it
+  replaces. After applying, call `retry` without `run_id` to use the edited
+  queue. `change` has no `format` input; its bounded text includes the
+  revision and warnings.
 - `cancel` confirms that cancellation was accepted, not that jobs have
   exited.
 - A call that fails says why in its text, as well as in the structured

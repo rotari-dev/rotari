@@ -1,7 +1,7 @@
 # Plan: Explain Slurm memory failures without an error in the log
 
 Created: 2026-12-18
-Status: Proposed. Reproduce both completion paths with fake Slurm first.
+Status: Implemented and validated 2026-12-18.
 
 ## Gap
 
@@ -65,3 +65,20 @@ that an OOM occurred.
   suffice when memory counters are absent. No automatic resource changes.
 - Update [inspection](../../docs/INSPECT.md), [recovery](../../docs/RECOVERING.md),
   scheduler and diagnosis contracts, conformance inventory and release notes.
+
+## Implementation
+
+The completion hook requests parsable `JobID,State,MaxRSS,ReqMem` evidence
+for failed Slurm attempts with exit 137 or an accounting OOM, uses the
+existing query gate and bounded command deadline, and makes one short retry
+for delayed rows. Parsing matches the exact allocation or array task and its
+steps; unsupported counters stay unknown. A confirmed allocation or step
+`OUT_OF_MEMORY` state produces the existing Slurm OOM diagnosis even without
+logs, while exit 137 or RSS alone does not. A `MaxRSS > ReqMem` comparison is
+limited to supported values with an explicit per-node request.
+
+The structured evidence and diagnosis are visible in job details, failure
+groups, JSON, Web and MCP output. Current diagnosis filtering and OOM-kind
+retry selection use the same evidence; old run reads do not query Slurm.
+Focused executor, diagnosis, and conformance tests pass. `scripts/check.sh`
+passes, including the repository race suite.

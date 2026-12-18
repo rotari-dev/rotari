@@ -12,9 +12,21 @@ type Job struct {
 	ExitCode *int
 	Error    string
 	Log      string
+	Slurm    *model.SlurmEvidence
 }
 
 func DiagnoseDefault(job Job) []model.RuleDiagnosis {
+	if job.Slurm != nil && job.Slurm.Memory != nil && job.Slurm.Memory.IsOutOfMemory() {
+		evidence := job.Slurm.Memory.Summary()
+		if evidence == "" {
+			evidence = "sacct reported OUT_OF_MEMORY"
+		}
+		return []model.RuleDiagnosis{{
+			Name: "Slurm memory limit exceeded", Evidence: evidence,
+			Suggestion: "Request more Slurm memory with the appropriate scheduler option or reduce memory use; inspect sacct for the job state and peak memory.",
+			Kinds:      oomKind,
+		}}
+	}
 	rules := DefaultRules()
 	diagnoses := Diagnose(job.Error, job.Log, rules)
 	// A cancel explains its own exit code, so the code says nothing more.

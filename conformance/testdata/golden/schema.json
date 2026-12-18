@@ -695,6 +695,10 @@
           "value_name": "KEY=VALUE"
         },
         {
+          "name": "set-env",
+          "value_name": "KEY=VALUE"
+        },
+        {
           "name": "clear-env"
         },
         {

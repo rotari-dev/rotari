@@ -288,8 +288,9 @@ does not promise to detect a lost remote client.
   enumerates each command exposing `--config` in the CLI schema in
   [`conformance/03-interfaces/options_test.go`](../conformance/03-interfaces/options_test.go).
 - **CLI-37** Mutation options of `change` are command-line-only. Values in
-  configuration or environment cannot silently edit jobs; defaults for new
-  jobs belong in `[add]`. Implemented in
+  configuration or environment cannot silently edit jobs; this includes
+  repeatable `--set-env KEY=VALUE`. Defaults for new jobs belong in `[add]`.
+  Implemented in
   [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go), with a built-binary
   check in [`conformance/03-interfaces/change_config_test.go`](../conformance/03-interfaces/change_config_test.go).
 - **CLI-38** `rotari usage --by KEY [--by KEY ...]` groups recorded execution
@@ -854,10 +855,13 @@ does not promise to detect a lost remote client.
   command. Added jobs lacking the same variables of the same earlier job,
   such as matrix members, share one warning. A `change --env` that leaves a
   job without a variable it had warns that `--env` replaces the whole
-  environment. Implemented in
+  environment. `change --set-env KEY=VALUE` adds or replaces a key without
+  dropping the others; it is incompatible with `--env` and `--clear-env`,
+  and cannot override a matrix dimension. Implemented in
   [`internal/queueops/env_drift.go`](../internal/queueops/env_drift.go);
   covered by `TestAddWarnsAboutAForgottenEnvironmentVariable` and
-  `TestChangeWarnsWhenEnvDropsAVariable` in
+  `TestChangeWarnsWhenEnvDropsAVariable` and
+  `TestChangeSetEnvMergesOnlySelectedKeys` in
   [`conformance/03-interfaces/add_warning_test.go`](../conformance/03-interfaces/add_warning_test.go).
 - **CLI-41** `add`, `change`, and workflow import warn without refusing when
   per-job `expect_written` or `require_written` declarations may collide with
@@ -1119,7 +1123,7 @@ as the CLI and hold no rules of their own.
   `TestMCPConnectOverSSHReachesTheListener`,
   `TestMCPRejectsOptionsTheModeWouldIgnore`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
-- **MCP-11** The `cli` profile exposes `add`, `run`, `retry`, `status`,
+- **MCP-11** The `cli` profile exposes `add`, `change`, `run`, `retry`, `status`,
   `show`, `cancel`, `unlock`, and `usage` as typed MCP inputs mapped to the
   corresponding CLI argv. It runs the CLI in required absolute `cwd`, whose
   workspace config the command reads, sets the listener's master directory,
@@ -1133,13 +1137,19 @@ as the CLI and hold no rules of their own.
   `--project-name`, so `unlock` and `usage` (whose `run_id` needs it) accept
   it. `usage` requires `by`, and its schema names the built-in keys.
   `run` and `retry` record `started_by`
-  as `mcp`. Implemented in
+  as `mcp`. `change` edits one exact queued job, only after an explicit
+  preview or with the preview's required revision; it may set environment
+  keys or request clearing required-written outputs, and may restore a run's
+  queue only when explicitly named. Its output hides environment values.
+  Implemented in
   [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID`,
   `TestEveryCLIToolSupportsJSONOutput`,
   `TestMCPCLIEnvironmentDropsOnlyJobContextVariables`,
   `TestMCPCLIEnvironmentKeepsUserDefaults`,
+  `TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues`,
+  `TestMCPChangePreviewsGuardsAndRetriesEditedQueue`,
   `TestMCPCLIToolsAcceptEveryInput`,
   `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
@@ -1150,7 +1160,7 @@ as the CLI and hold no rules of their own.
   `started_by.interface` is `mcp`. Implemented by the CLI subprocess path in
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
-- **MCP-13** All eight CLI-profile tools support concise text by default and
+- **MCP-13** The eight existing CLI-profile tools support concise text by default and
   `format=json`. Text defaults to 40 lines and accepts 1–400; output beyond
   the limit reports omitted lines and narrowing inputs. One bounding rule
   applies to all text: log output (`show` with `logs`, `failed_logs`, or
@@ -1167,6 +1177,9 @@ as the CLI and hold no rules of their own.
   `cancel` JSON wraps its one CLI invocation in a typed acceptance receipt.
   A failed call's text content states its error, also when the command
   printed no text or its input was refused before the CLI ran.
+  The `change` tool has no `format` input because `change` has no JSON
+  command output; it uses the same bounded text, returning only environment
+  keys (never values), the explicit restore count, warnings, and revision.
   Implemented in [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestEveryCLIToolSupportsJSONOutput`,
@@ -1176,6 +1189,8 @@ as the CLI and hold no rules of their own.
   `TestCLIOutputBoundingKeepsALogsEnd`,
   `TestCLIMutatingTimeoutHasUnknownOutcome`,
   `TestMCPCLIShowKeepsAFailedJobsLastLogLines`,
+  `TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues`,
+  `TestMCPChangePreviewsGuardsAndRetriesEditedQueue`,
   `TestLimitedCLIWriterDrainsAndCountsTruncatedOutput`,
   `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
@@ -1216,6 +1231,7 @@ as the CLI and hold no rules of their own.
   `TestCLIArgumentsRefuseOptionsTheCommandLacks`,
   `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`,
   `TestMCPCLIPositionalValuesAreNeverOptions`, and
+  `TestMCPChangePreviewsGuardsAndRetriesEditedQueue`, and
   `TestMCPCLIToolsAcceptEveryInput`, which calls every tool with each of its
   inputs through the binary.
 - **MCP-16** `rotari_preview_run` and `rotari_start_run` take an optional

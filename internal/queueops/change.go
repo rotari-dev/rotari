@@ -25,6 +25,7 @@ type Mutation struct {
 	ClearExecutorOptions  bool
 	Environment           []string
 	ClearEnvironment      bool
+	SetEnvironment        []string
 	WorkingDirectory      string
 	ClearWorkingDirectory bool
 	SetJobName            string
@@ -102,6 +103,12 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	}
 	if err := model.ValidateEnvironment(mutation.Environment); err != nil {
 		return "", fmt.Errorf("invalid environment: %w", err)
+	}
+	if err := model.ValidateEnvironment(mutation.SetEnvironment); err != nil {
+		return "", fmt.Errorf("invalid environment update: %w", err)
+	}
+	if len(mutation.SetEnvironment) > 0 && (len(mutation.Environment) > 0 || mutation.ClearEnvironment) {
+		return "", errors.New("--set-env cannot be combined with --env or --clear-env")
 	}
 	if err := written.ValidateDeclaredPatterns(append(append([]string(nil), mutation.ExpectWritten...), mutation.RequireWritten...)); err != nil {
 		return "", err
@@ -206,7 +213,7 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 		lines = lines[:0]
 		envLabels = envLabels[:0]
 		executorChanges = executorChanges[:0]
-		if len(mutation.Environment) > 0 {
+		if len(mutation.Environment) > 0 || len(mutation.SetEnvironment) > 0 {
 			for _, jobIndex := range indexes {
 				label := jobLabel(queue.Commands[jobIndex])
 				envLabels = append(envLabels, label)
@@ -321,6 +328,22 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	if len(mutation.Environment) > 0 || mutation.ClearEnvironment {
 		changed.Environment = append([]string(nil), mutation.Environment...)
 	}
+	if len(mutation.SetEnvironment) > 0 {
+		if changed.Matrix == nil {
+			changed.Environment = mergeEnvironment(changed.Environment, mutation.SetEnvironment)
+		} else {
+			for _, assignment := range mutation.SetEnvironment {
+				key, _, _ := strings.Cut(assignment, "=")
+				for _, dimension := range changed.Matrix.Dimensions {
+					if key == dimension.Name {
+						return fmt.Errorf("--set-env cannot override matrix dimension %q; edit its matrix values instead", key)
+					}
+				}
+			}
+			changed.Matrix.BaseEnvironment = mergeEnvironment(changed.Matrix.BaseEnvironment, mutation.SetEnvironment)
+			changed.Environment = model.MatrixEnvironment(changed.Matrix.BaseEnvironment, changed.Matrix.Values)
+		}
+	}
 	if mutation.WorkingDirectory != "" || mutation.ClearWorkingDirectory {
 		changed.WorkingDirectory = mutation.WorkingDirectory
 	}
@@ -408,6 +431,36 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 		changed.ArrayConcurrency = mutation.ArrayConcurrency
 	}
 	return nil
+}
+
+func mergeEnvironment(environment, updates []string) []string {
+	values := make(map[string]string, len(updates))
+	order := make([]string, 0, len(updates))
+	for _, update := range updates {
+		key, value, _ := strings.Cut(update, "=")
+		if _, exists := values[key]; !exists {
+			order = append(order, key)
+		}
+		values[key] = value
+	}
+	merged := make([]string, 0, len(environment)+len(order))
+	applied := make(map[string]bool, len(values))
+	for _, assignment := range environment {
+		key, _, _ := strings.Cut(assignment, "=")
+		value, update := values[key]
+		if !update {
+			merged = append(merged, assignment)
+		} else if !applied[key] {
+			merged = append(merged, key+"="+value)
+			applied[key] = true
+		}
+	}
+	for _, key := range order {
+		if !applied[key] {
+			merged = append(merged, key+"="+values[key])
+		}
+	}
+	return merged
 }
 
 func validateRename(queue model.Queue, jobIndex int, newName string) error {

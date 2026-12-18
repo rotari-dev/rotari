@@ -31,6 +31,8 @@ func cmdChange(args []string) int {
 	profile := cliString(fs, "profile", "")
 	var environment stringSliceFlag
 	cliValue(fs, &environment, "env")
+	var setEnvironment stringSliceFlag
+	cliValue(fs, &setEnvironment, "set-env")
 	clearEnvironment := cliBool(fs, "clear-env", false)
 	setJobName := cliString(fs, "set-job-name", "")
 	var dependsOn stringSliceFlag
@@ -98,7 +100,7 @@ func cmdChange(args []string) int {
 		selector.IDs = []string{*jobID}
 	}
 	if selector.Kinds() != 1 ||
-		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && !*clearExecutorOptions && !cliOptionSet(fs, "profile") && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && !*clearEnvironment &&
+		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && !*clearExecutorOptions && !cliOptionSet(fs, "profile") && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && len(setEnvironment) == 0 && !*clearEnvironment &&
 			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished &&
 			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(expectWritten) == 0 && !*clearExpectWritten && len(requireWritten) == 0 && !*clearRequireWritten && len(requireReadable) == 0 && !*clearRequireReadable && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
 			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && len(retryOn) == 0 && len(noRetryOn) == 0 && !*clearRetryOn && !cliOptionSet(fs, "array-concurrency") && !*clearArrayConcurrency && *status == "" && !*clearStatus) ||
@@ -128,6 +130,10 @@ func cmdChange(args []string) int {
 	}
 	if err := model.ValidateEnvironment(environment); err != nil {
 		printErrorf("invalid --env: %v", err)
+		return 1
+	}
+	if err := model.ValidateEnvironment(setEnvironment); err != nil {
+		printErrorf("invalid --set-env: %v", err)
 		return 1
 	}
 	if err := model.ValidateArtifacts(artifacts); err != nil {
@@ -220,7 +226,7 @@ func cmdChange(args []string) int {
 	editor.Warn = func(message string) { printWarningf("%s", message) }
 	message, err := editor.ChangeWithFilter(baseDir, queueName, *runID, selector, filter, queueops.Mutation{
 		Executor: mutatedExecutor, ExecutorOptions: mutatedExecutorOptions, ClearExecutorOptions: clearMutatedExecutorOptions,
-		Environment: environment, ClearEnvironment: *clearEnvironment,
+		Environment: environment, ClearEnvironment: *clearEnvironment, SetEnvironment: setEnvironment,
 		WorkingDirectory: *workingDirectory, ClearWorkingDirectory: *clearWorkingDirectory, SetJobName: *setJobName,
 		DependsOn: dependsOn, ClearDependsOn: *clearDependsOn,
 		DependsOnFinished: dependsOnFinished, ClearDependsOnFinished: *clearDependsOnFinished,

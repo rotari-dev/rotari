@@ -288,6 +288,7 @@ Usage: `rotari change <command ...>`
 | `--working-directory` | `DIR` | `CLI only` | working directory for the job; by default, the directory where rotari run or retry is started |
 | `--clear-working-directory` | `` | `CLI only` | clear the job working directory |
 | `--env` | `KEY=VALUE (repeatable)` | `CLI only` | replace job environment variables; may be repeated |
+| `--set-env` | `KEY=VALUE (repeatable)` | `CLI only` | add or replace one job environment variable without changing other variables; may be repeated; not with --env or --clear-env |
 | `--clear-env` | `` | `CLI only` | clear job environment variables |
 | `--set-job-name` | `NAME` | `CLI only` | replace job name |
 | `--depends-on` | `NAME\|ID (repeatable)` | `CLI only` | replace prerequisites, each a job, stage, array, or matrix name or a job ID; may be repeated |

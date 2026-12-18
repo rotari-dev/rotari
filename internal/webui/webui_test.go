@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -4529,6 +4530,34 @@ func TestWebChangeEndpointUpdatesQueueJob(t *testing.T) {
 	if len(job.Command) != 2 || job.Command[0] != "new" || len(job.ExecutorOptions) != 2 || job.ExecutorOptions[1] != "gpu" ||
 		len(job.ExpectWritten) != 1 || job.ExpectWritten[0] != "out/result.csv" {
 		t.Fatalf("job = %#v, want updated command and executor options", job)
+	}
+}
+
+func TestWebChangeEndpointSetsEnvironmentWithoutReplacingIt(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := stateinternal.ResolveProjectPaths(baseDir, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stateinternal.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{
+		{ID: "job-1", Command: []string{"old"}, Environment: []string{"EXP_ID=E1", "SEED=7"}},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/api/change", strings.NewReader(
+		`{"project_name":"default","job_id":"job-1","set_environment":["MODE=eval","SEED=42"]}`,
+	))
+	recorder := httptest.NewRecorder()
+	Handler(testOptions(baseDir, true)).ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	queue, err := stateinternal.LoadQueue(paths.QueueFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := queue.Commands[0].Environment; !reflect.DeepEqual(got, []string{"EXP_ID=E1", "SEED=42", "MODE=eval"}) {
+		t.Fatalf("environment = %v, want the merged assignments", got)
 	}
 }
 

@@ -136,6 +136,14 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 			"timeout": "1m", "retry": 2, "array": "1-3", "dry_run": true, "if_revision": "rev",
 		}},
 		{"add", map[string]any{"command": []string{"-c"}, "profile": "-p", "executor_options": []string{"-x"}}},
+		{"change", map[string]any{
+			"job_id": "-j", "set_env": []string{"A=-1"}, "clear_require_written": true,
+			"restore_run_id": "-r", "dry_run": true,
+		}},
+		{"change", map[string]any{
+			"job_id": "-j", "set_env": []string{"A=-1"}, "clear_require_written": true,
+			"if_revision": "rev",
+		}},
 		{"run", run},
 		{"run", map[string]any{"dry_run": true}},
 		{"retry", retry},
@@ -191,7 +199,8 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		arguments := map[string]any{}
 		for key, value := range common {
 			// The sticky-note tools take only the inputs they list.
-			if !strings.HasPrefix(call.tool, "stickies_") || key == "cwd" {
+			if (!strings.HasPrefix(call.tool, "stickies_") || key == "cwd") &&
+				(call.tool != "change" || key != "format") {
 				arguments[key] = value
 			}
 		}

@@ -1104,6 +1104,15 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "add or replace one job environment variable "
+                    "without changing other variables; may be "
+                    "repeated; not with --env or --clear-env",
+                    "name": "set-env",
+                    "repeated": True,
+                    "value_name": "KEY=VALUE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "clear job environment variables",
                     "name": "clear-env",
                 },

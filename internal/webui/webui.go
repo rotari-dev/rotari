@@ -125,6 +125,7 @@ type webChangeRequest struct {
 	ClearWorkingDirectory bool     `json:"clear_working_directory"`
 	Environment           []string `json:"environment,omitempty"`
 	ClearEnvironment      bool     `json:"clear_environment"`
+	SetEnvironment        []string `json:"set_environment,omitempty"`
 	DependsOn             []string `json:"depends_on,omitempty"`
 	ClearDependsOn        bool     `json:"clear_depends_on"`
 	// DependsOnFinished and ClearDependsOnFinished mirror change
@@ -1064,8 +1065,8 @@ func (s site) baseHandler() http.Handler {
 			writeWebError(writer, err)
 			return
 		}
-		if !stateinternal.IsValidPathElement(change.QueueName) || !stateinternal.IsValidPathElement(change.JobID) || len(change.Command) == 0 {
-			writeWebError(writer, fmt.Errorf("project_name, job_id, and command are required"))
+		if !stateinternal.IsValidPathElement(change.QueueName) || !stateinternal.IsValidPathElement(change.JobID) || len(change.Command) == 0 && len(change.SetEnvironment) == 0 {
+			writeWebError(writer, fmt.Errorf("project_name, job_id, and a queue change are required"))
 			return
 		}
 		editor := s.Editor
@@ -1073,7 +1074,7 @@ func (s site) baseHandler() http.Handler {
 		editor.Warn = func(warning string) { warnings = append(warnings, warning) }
 		message, err := editor.Change(baseDir, change.QueueName, "", model.CommandSelector{IDs: []string{change.JobID}}, queueops.Mutation{
 			Executor: change.Executor, ExecutorOptions: change.ExecutorOptions, ClearExecutorOptions: change.ClearExecutorOptions,
-			Environment: change.Environment, ClearEnvironment: change.ClearEnvironment,
+			Environment: change.Environment, ClearEnvironment: change.ClearEnvironment, SetEnvironment: change.SetEnvironment,
 			WorkingDirectory: change.WorkingDirectory, ClearWorkingDirectory: change.ClearWorkingDirectory, SetJobName: change.SetJobName,
 			DependsOn: change.DependsOn, ClearDependsOn: change.ClearDependsOn,
 			DependsOnFinished: change.DependsOnFinished, ClearDependsOnFinished: change.ClearDependsOnFinished,

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rotari-dev/rotari/conformance/support"
+	"github.com/rotari-dev/rotari/internal/model"
 )
 
 func TestAddWarnsOnDuplicateFingerprints(t *testing.T) {
@@ -208,5 +209,154 @@ func TestChangeWarnsWhenEnvDropsAVariable(t *testing.T) {
 	kept := e.MustRotari("change", "-p", "p", "--job-name", "e174", "--env", "MODE=c")
 	if kept.Stderr != "" {
 		t.Fatalf("change that keeps every variable warned: %s", kept)
+	}
+}
+
+func TestChangeSetEnvMergesOnlySelectedKeys(t *testing.T) {
+	covers(t, "CLI-35", "CLI-37")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "set-env", "--job-name", "train-a", "--stage", "fit",
+		"--env", "EXP_ID=E1", "--env", "SEED=7", "--env", "KEEP=x", "--env", "KEEP=y",
+		"--env", "DUP=one", "--env", "DUP=old", "--",
+		"sh", "-c", `test "$EXP_ID" = E1 && test "$SEED" = 42 && test "$MODE" = eval && test -z "$K" && test "$DUP" = "a=b" && test "$KEEP" = y`)
+	e.MustRotari("add", "-p", "set-env", "--job-name", "train-b", "--stage", "fit",
+		"--env", "EXP_ID=E2", "--env", "SEED=8", "--",
+		"sh", "-c", `test "$EXP_ID" = E2 && test "$SEED" = 8 && test "$MODE" = eval`)
+	e.MustRotari("add", "-p", "set-env", "--job-name", "array", "--array", "1-2", "--env", "EXP_ID=array", "--",
+		"sh", "-c", `test "$EXP_ID" = array && test "$K" = array`)
+	e.MustRotari("add", "-p", "set-env", "--job-name", "grid", "--matrix", "AXIS=cpu,gpu", "--env", "EXP_ID=grid", "--",
+		"sh", "-c", `test "$EXP_ID" = grid && test "$SEED" = 12 && { test "$AXIS" = cpu || test "$AXIS" = gpu; }`)
+
+	queuePath := filepath.Join(e.Base, "projects", "set-env", "queue.json")
+	before, err := os.ReadFile(queuePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var beforeQueue model.Queue
+	if err := json.Unmarshal(before, &beforeQueue); err != nil {
+		t.Fatal(err)
+	}
+	var beforeTrainA model.QueuedCommand
+	foundTrainA := false
+	for _, command := range beforeQueue.Commands {
+		if command.Name == "train-a" {
+			beforeTrainA = command
+			foundTrainA = true
+			break
+		}
+	}
+	if !foundTrainA {
+		t.Fatal("initial queue has no train-a job")
+	}
+	beforeFingerprint, err := model.Fingerprint(beforeTrainA, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("change", "-p", "set-env", "--job-name", "train-a", "--set-env", "DUP=old")
+	afterNoop, err := os.ReadFile(queuePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var afterNoopQueue model.Queue
+	if err := json.Unmarshal(afterNoop, &afterNoopQueue); err != nil {
+		t.Fatal(err)
+	}
+	foundTrainA = false
+	for _, command := range afterNoopQueue.Commands {
+		if command.Name != "train-a" {
+			continue
+		}
+		foundTrainA = true
+		afterFingerprint, err := model.Fingerprint(command, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if afterFingerprint != beforeFingerprint {
+			t.Fatalf("same effective DUP value changed fingerprint: %q != %q", afterFingerprint, beforeFingerprint)
+		}
+	}
+	if !foundTrainA {
+		t.Fatal("queue after no-op environment edit has no train-a job")
+	}
+	before = afterNoop
+	preview := e.MustRotari("change", "-p", "set-env", "--stage", "fit", "--set-env", "MODE=eval", "--dry-run")
+	if preview.Stderr != "" {
+		t.Fatalf("merge preview warned about dropped variables: %s", preview.Stderr)
+	}
+	if after, err := os.ReadFile(queuePath); err != nil || string(after) != string(before) {
+		t.Fatalf("merge preview changed queue: %v", err)
+	}
+	e.MustRotari("change", "-p", "set-env", "--stage", "fit", "--set-env", "MODE=eval")
+	e.MustRotari("change", "-p", "set-env", "--job-name", "train-a",
+		"--set-env", "SEED=42", "--set-env", "K=", "--set-env", "DUP=one", "--set-env", "DUP=a=b")
+	e.MustRotari("change", "-p", "set-env", "--job-name", "array", "--set-env", "K=array")
+	e.MustRotari("change", "-p", "set-env", "--matrix", "grid", "--set-env", "SEED=12")
+
+	var queue model.Queue
+	data, err := os.ReadFile(queuePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &queue); err != nil {
+		t.Fatal(err)
+	}
+	commands := make(map[string]model.QueuedCommand)
+	for _, command := range queue.Commands {
+		commands[command.Name] = command
+	}
+	env := func(command model.QueuedCommand) map[string][]string {
+		values := make(map[string][]string)
+		for _, assignment := range command.Environment {
+			key, value, _ := strings.Cut(assignment, "=")
+			values[key] = append(values[key], value)
+		}
+		return values
+	}
+	if got := env(commands["train-a"]); strings.Join(got["EXP_ID"], ",") != "E1" ||
+		strings.Join(got["SEED"], ",") != "42" || strings.Join(got["MODE"], ",") != "eval" ||
+		strings.Join(got["K"], ",") != "" || strings.Join(got["DUP"], ",") != "a=b" ||
+		strings.Join(got["KEEP"], ",") != "x,y" {
+		t.Fatalf("train-a environment = %v", got)
+	}
+	if got := env(commands["train-b"]); strings.Join(got["EXP_ID"], ",") != "E2" ||
+		strings.Join(got["SEED"], ",") != "8" || strings.Join(got["MODE"], ",") != "eval" {
+		t.Fatalf("train-b environment = %v", got)
+	}
+	if commands["array"].Array == nil || commands["array"].Array.First != 1 || commands["array"].Array.Last != 2 ||
+		!strings.Contains(strings.Join(commands["array"].Environment, "\n"), "K=array") {
+		t.Fatalf("array environment or shape changed: %+v", commands["array"])
+	}
+	var matrixCommands []model.QueuedCommand
+	axes := make(map[string]bool)
+	for _, command := range queue.Commands {
+		if command.Matrix == nil || command.Matrix.BaseName != "grid" {
+			continue
+		}
+		matrixCommands = append(matrixCommands, command)
+		axes[command.Matrix.Values[0].Value] = true
+		if !strings.Contains(strings.Join(command.Environment, "\n"), "SEED=12") {
+			t.Errorf("matrix member lost the set variable: %+v", command.Environment)
+		}
+	}
+	if jobs := model.QueueToJobs(matrixCommands); len(jobs) != 2 || len(axes) != 2 || !axes["cpu"] || !axes["gpu"] {
+		t.Fatalf("matrix dimensions were not preserved: %+v", matrixCommands)
+	}
+	for _, args := range [][]string{
+		{"change", "-p", "set-env", "--job-name", "train-a", "--set-env", "X=1", "--env", "Y=2"},
+		{"change", "-p", "set-env", "--job-name", "train-a", "--set-env", "X=1", "--clear-env"},
+		{"change", "-p", "set-env", "--job-name", "train-a", "--set-env", "BAD-KEY=1"},
+		{"change", "-p", "set-env", "--matrix", "grid", "--set-env", "AXIS=manual"},
+	} {
+		if out := e.Rotari(args...); out.Code == 0 {
+			t.Errorf("%v unexpectedly succeeded: %s", args, out)
+		}
+		after, err := os.ReadFile(queuePath)
+		if err != nil || string(after) != string(data) {
+			t.Fatalf("%v changed the queue: %v", args, err)
+		}
+	}
+	run := e.RotariRun("run", "-p", "set-env")
+	if run.Code != 0 {
+		t.Fatalf("updated jobs did not receive merged environments: %s", run)
 	}
 }

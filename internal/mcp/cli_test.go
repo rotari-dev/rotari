@@ -72,6 +72,14 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 			t.Errorf("add schema has no %q property: %#v", property, schemas["add"])
 		}
 	}
+	for _, property := range []string{"cwd", "project", "max_lines", "job_id", "set_env", "clear_require_written", "restore_run_id", "dry_run", "if_revision"} {
+		if _, ok := schemas["change"][property]; !ok {
+			t.Errorf("change schema has no %q property: %#v", property, schemas["change"])
+		}
+	}
+	if _, ok := schemas["change"]["format"]; ok {
+		t.Error("change schema accepts format even though change has no --json output")
+	}
 	// An agent cannot guess usage's group keys, and an unknown one is read
 	// as a tag key rather than refused.
 	byDescription, _ := schemas["usage"]["by"].(map[string]any)["description"].(string)
@@ -145,6 +153,100 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 	}
 	if text := run.Content[0].(*mcpsdk.TextContent).Text; !strings.Contains(text, "Run accepted: run-1") {
 		t.Errorf("run text = %q, want immediate run ID", text)
+	}
+}
+
+func TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues(t *testing.T) {
+	ctx := context.Background()
+	cwd, err := filepath.Abs(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var invocations []CLIInvocation
+	server := NewCLIServer(t.TempDir(), Options{CLICommand: testCLICommand, RunCLI: func(_ context.Context, invocation CLIInvocation) (CLIResult, error) {
+		invocations = append(invocations, invocation)
+		return CLIResult{
+			Stdout: "restored queue=demo from run=run-1 jobs=1, replacing 2 queued job(s)\n" +
+				"changed queue=demo job=job-1 environment+=TOKEN=secret-value require_written=[]\n" +
+				"Only the queue was changed. The saved run is unchanged.\nrevision=rev-2\n",
+		}, nil
+	}})
+	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
+	serverSession, err := server.Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverSession.Close()
+	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
+	clientSession, err := client.Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientSession.Close()
+
+	input := map[string]any{
+		"cwd": cwd, "project": "demo", "job_id": "job-1", "restore_run_id": "run-1",
+		"set_env": []string{"TOKEN=secret-value"}, "clear_require_written": true, "dry_run": true,
+	}
+	preview, err := clientSession.CallTool(ctx, &mcpsdk.CallToolParams{Name: "change", Arguments: input})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.IsError {
+		t.Fatalf("change preview returned an error: content=%#v structured=%#v", preview.Content, preview.StructuredContent)
+	}
+	text := preview.Content[0].(*mcpsdk.TextContent).Text
+	if strings.Contains(text, "secret-value") || !strings.Contains(text, "TOKEN") ||
+		!strings.Contains(text, "replacing 2 queued job(s)") || !strings.Contains(text, "revision=rev-2") {
+		t.Fatalf("change preview text = %q; want key-only environment, restore count, and revision", text)
+	}
+	if len(invocations) != 1 || invocations[0].Mutating ||
+		!containsSequence(invocations[0].Args, "--job-id=job-1") ||
+		!containsSequence(invocations[0].Args, "--run-id=run-1") ||
+		!containsSequence(invocations[0].Args, "--set-env=TOKEN=secret-value") ||
+		!containsSequence(invocations[0].Args, "--clear-require-written") ||
+		!containsSequence(invocations[0].Args, "--dry-run") {
+		t.Fatalf("change preview invocation = %+v", invocations)
+	}
+
+	input["dry_run"] = false
+	input["if_revision"] = "rev-2"
+	applied, err := clientSession.CallTool(ctx, &mcpsdk.CallToolParams{Name: "change", Arguments: input})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if applied.IsError {
+		t.Fatalf("change apply returned an error: %#v", applied.Content)
+	}
+	if len(invocations) != 2 || !invocations[1].Mutating || !containsSequence(invocations[1].Args, "--if-revision=rev-2") {
+		t.Fatalf("change apply invocation = %+v", invocations)
+	}
+	if text := applied.Content[0].(*mcpsdk.TextContent).Text; strings.Contains(text, "secret-value") || !strings.Contains(text, "revision=rev-2") {
+		t.Fatalf("change apply text = %q; want hidden value and revision", text)
+	}
+
+	input["if_revision"] = ""
+	refused, err := clientSession.CallTool(ctx, &mcpsdk.CallToolParams{Name: "change", Arguments: input})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !refused.IsError || !strings.Contains(refused.Content[0].(*mcpsdk.TextContent).Text, "give exactly one of dry_run or if_revision") {
+		t.Fatalf("change without a preview mode = %#v", refused.Content)
+	}
+	if len(invocations) != 2 {
+		t.Fatalf("refused change invoked CLI: %+v", invocations)
+	}
+	input["dry_run"] = true
+	input["if_revision"] = "rev-2"
+	refused, err = clientSession.CallTool(ctx, &mcpsdk.CallToolParams{Name: "change", Arguments: input})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !refused.IsError || !strings.Contains(refused.Content[0].(*mcpsdk.TextContent).Text, "give exactly one of dry_run or if_revision") {
+		t.Fatalf("change with both preview modes = %#v", refused.Content)
+	}
+	if len(invocations) != 2 {
+		t.Fatalf("refused change invoked CLI: %+v", invocations)
 	}
 }
 
@@ -480,6 +582,9 @@ func testCLICommand(name string) (CLICommand, bool) {
 			"executor": value, "executor-option": repeated, "profile": value, "env": repeated, "job-name": value, "tag": repeated,
 			"require-written": repeated, "expect-written": repeated, "require-readable": repeated, "depends-on": repeated, "depends-on-finished": repeated,
 			"stage": value, "working-directory": value, "timeout": value, "retry": value, "array": value, "dry-run": flag, "if-revision": value,
+		}},
+		"change": {Options: map[string]CLIOption{
+			"job-id": value, "run-id": value, "set-env": repeated, "clear-require-written": flag, "dry-run": flag, "if-revision": value,
 		}},
 		"run":    {Options: run},
 		"retry":  {Options: run},

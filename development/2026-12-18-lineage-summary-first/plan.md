@@ -1,7 +1,7 @@
 # Plan: Put lineage results before notes
 
 Created: 2026-12-18
-Status: Proposed. Text presentation only.
+Status: Implemented and validated 2026-12-18. Text presentation only.
 
 ## Problem and decision
 
@@ -35,3 +35,11 @@ still contains the whole note exactly once. Test comparison notes on both
 sides, including an attempt note, unchanged jobs, no notes and JSON.
 Record the ordering in [INSPECT](../../docs/INSPECT.md), CLI-4/RUN-16
 coverage and a release note. Counts and the causes themselves must not change.
+
+## Implementation
+
+Single-run notes now follow the run summary, diagnostics, failure groups,
+node counts, and origins. Comparison notes follow the summary and job/detail
+sections. The complete text is retained; JSON and other interfaces are
+unchanged. Targeted renderer tests, full conformance, pre-commit, and
+`scripts/check.sh` pass.

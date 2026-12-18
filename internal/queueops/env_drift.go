@@ -164,11 +164,8 @@ func (check *envDriftCheck) warnings() []string {
 		for index, key := range group.missing {
 			options[index] = "--env " + key + "=VALUE"
 		}
-		queued := "it on the queued job"
-		if len(group.jobs) > 1 {
-			queued = "it on the queued jobs"
-		}
-		message += " If that was a mistake, add " + strings.Join(options, " ") + ", or set " + queued + " with rotari change --env, repeating every variable to keep."
+		message += " If that was a mistake, add " + strings.Join(options, " ") +
+			", or use rotari change --set-env KEY=VALUE to add or replace without dropping other variables. Use --env only to replace the whole environment."
 		warnings = append(warnings, message)
 	}
 	return warnings

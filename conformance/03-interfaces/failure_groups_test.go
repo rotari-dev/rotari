@@ -303,6 +303,67 @@ esac`,
 	}
 }
 
+func TestSlurmOutOfMemoryAccountingAppearsInFailureDiagnosis(t *testing.T) {
+	covers(t, "NOT-5", "CLI-4", "CLI-36", "DUR-10")
+	bin := t.TempDir()
+	for name, script := range map[string]string{
+		"sbatch": "echo 12345",
+		"squeue": "exit 0",
+		"sacct": `case "$*" in
+*JobID,State,MaxRSS,ReqMem*) echo '12345|OUT_OF_MEMORY|50.1G|48Gn' ;;
+*State,ExitCode,NodeList,ElapsedRaw*) echo 'OUT_OF_MEMORY|137:0|ks602|30' ;;
+*) echo 'OUT_OF_MEMORY|137:0' ;;
+esac`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := support.NewEnv(t)
+	cluster := e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "slurm-oom"
+	jobID := support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--", "train"))
+	if result := cluster.Rotari("run", "-p", project, "--quiet"); result.Code != 1 {
+		t.Fatalf("run with Slurm OOM accounting should fail: %s", result)
+	}
+	runID := e.LastRunID(project)
+	const (
+		stateEvidence  = "OUT_OF_MEMORY"
+		memoryEvidence = "MaxRSS 50.1G > ReqMem 48G"
+	)
+	for view, output := range map[string]string{
+		"show":    e.MustRotari("show", "-p", project).Stdout,
+		"lineage": e.MustRotari("lineage", "-p", project, runID).Stdout,
+		"Web":     e.HTTPGet(e.StartWeb() + "/api/run?project_name=" + project + "&run_id=" + runID).Body,
+	} {
+		output = strings.ReplaceAll(output, `\u003e`, ">")
+		if !strings.Contains(output, stateEvidence) || !strings.Contains(output, memoryEvidence) {
+			t.Errorf("%s omitted Slurm OOM evidence:\n%s", view, output)
+		}
+	}
+	jsonOutput := e.MustRotari("show", "-p", project, "--json").Stdout
+	for _, want := range []string{stateEvidence, `"max_rss":"50.1G"`, `"req_mem":"48Gn"`, `"memory_exceeded":true`} {
+		if !strings.Contains(jsonOutput, want) {
+			t.Errorf("show --json omitted %q:\n%s", want, jsonOutput)
+		}
+	}
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	if code, output, stderr := mcpCLICall(t, e, e.Root, "show", map[string]any{
+		"cwd": e.Root, "project": project, "run_id": runID, "job_id": jobID,
+	}); code != 0 || !strings.Contains(output, stateEvidence) || !strings.Contains(output, memoryEvidence) {
+		t.Errorf("MCP show omitted Slurm OOM evidence (code %d):\nstdout: %s\nstderr: %s", code, output, stderr)
+	}
+	filtered := e.MustRotari("show", "-p", project, "--filter-diagnosis", "slurm-memory-limit-exceeded").Stdout
+	if !strings.Contains(filtered, jobID) {
+		t.Errorf("current diagnosis filter omitted the accounting-only OOM job %s:\n%s", jobID, filtered)
+	}
+	retry := e.MustRotari("retry", "-p", project, "--filter-failure-kind", "oom", "--dry-run").Stdout
+	if !strings.Contains(retry, jobID) {
+		t.Errorf("OOM-kind retry selection omitted %s:\n%s", jobID, retry)
+	}
+}
+
 // nodeFailuresView is the part of a host's tally every view must agree on.
 type nodeFailuresView []struct {
 	Host          string `json:"host"`

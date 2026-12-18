@@ -9,6 +9,7 @@ import (
 // SlurmEvidence contains observations from a single submitted attempt. A nil
 // observation means the command was not queried, not that it failed.
 type SlurmEvidence struct {
+	Memory          *SlurmMemoryEvidence  `json:"memory,omitempty"`
 	JobID           string                `json:"job_id"`
 	Squeue          *SchedulerObservation `json:"squeue"`
 	Sacct           *SchedulerObservation `json:"sacct"`

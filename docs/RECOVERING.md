@@ -32,6 +32,11 @@ does not silently add the latest run's failures. The preview and run report
 the latest run's failed or unfinished jobs that are not represented in the
 queue, with a `copy --failed --unfinished --append` command to include them.
 
+Use `change --set-env KEY=VALUE` to add or replace one variable without
+changing the others. Repeat it for multiple variables. The existing
+`change --env KEY=VALUE` still replaces the whole environment, so repeat
+every variable to keep; `--set-env` cannot override a matrix dimension.
+
 ## Edit jobs before rerunning
 
 `copy` puts a run's jobs back into the queue without running them, so that
@@ -274,6 +279,15 @@ its 40 jobs: 37 succeeded, 3 failed
 failures by --filter-failure-cause:
   2 'Python exception'
   1 'timeout'
+```
+
+For a failed Slurm job, `show` and `lineage` can include the accounting
+`OUT_OF_MEMORY` state and available peak/requested memory. Exit 137 alone is
+not enough to conclude that memory ran out. After adjusting the job or its
+memory request, preview just the out-of-memory jobs with:
+
+```sh
+rotari retry -p sweep --filter-failure-kind oom --dry-run
 ```
 
 For an array job, only the matching tasks rerun; `--partial-array=false`

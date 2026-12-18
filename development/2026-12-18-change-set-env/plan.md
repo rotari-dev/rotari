@@ -1,7 +1,7 @@
 # Plan: Edit individual job environment variables
 
 Created: 2026-12-18
-Status: Proposed. No behavior change yet.
+Status: Implemented and validated 2026-12-18.
 
 ## Problem and decision
 
@@ -56,3 +56,15 @@ process, or `run --env=ALL|NONE`.
   Review the [flag pair inventory](../../conformance/03-interfaces/flag_pairs_test.go).
 - Update [recovery examples](../../docs/RECOVERING.md), generated CLI/Python
   references, CLI-35/CLI-37 and Web contract coverage, and a release note.
+
+## Implementation decisions
+
+- `--set-env` merges each selected job's own environment, keeping untouched
+  assignments in order and collapsing duplicates only for keys being set.
+  Matrix edits update the shared base environment and preserve distinct axes;
+  setting a matrix dimension key is refused in favor of editing matrix values.
+- Web accepts `set_environment`, Python maps `set_env` to repeatable CLI
+  arguments, and the replacement warning explains both safe merge and
+  whole-environment replacement.
+- Targeted CLI, Web API, Python object API, MCP-dependent, and flag-inventory
+  checks pass. Full conformance, pre-commit, and `scripts/check.sh` pass.

@@ -23,6 +23,7 @@ func TestWebChangeSetsAndClearsRequiredReadablePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	page := map[string]string{"X-Rotari-Token": support.WebTokenFor(base), "Origin": "http://" + serverURL.Host}
 	change := func(fields string) support.HTTPResult {
 		t.Helper()
@@ -65,5 +66,52 @@ func TestWebChangeSetsAndClearsRequiredReadablePaths(t *testing.T) {
 	}
 	if got := paths(); len(got) != 0 {
 		t.Fatalf("paths after clearing = %q", got)
+	}
+}
+
+func TestWebChangeSetsEnvironmentWithoutReplacingIt(t *testing.T) {
+	covers(t, "WEB-88")
+	e := support.NewEnv(t)
+	id := support.AddedJobID(t, e.MustRotari("add", "-p", "p1",
+		"--env", "EXP_ID=E1", "--env", "SEED=7", "--", "true"))
+	base := e.StartWeb()
+	serverURL, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := map[string]string{"X-Rotari-Token": support.WebTokenFor(base), "Origin": "http://" + serverURL.Host}
+	change := func(fields string) support.HTTPResult {
+		t.Helper()
+		return e.HTTPDo(http.MethodPost, base+"/api/change", page, `{"project_name":"p1","job_id":"`+id+`","command":["true"]`+fields+`}`)
+	}
+	environment := func() []string {
+		t.Helper()
+		var shown struct {
+			Commands struct {
+				Commands []struct {
+					ID          string   `json:"id"`
+					Environment []string `json:"environment"`
+				} `json:"commands"`
+			} `json:"commands"`
+		}
+		output := e.MustRotari("show", "-p", "p1", "--json").Stdout
+		if err := json.Unmarshal([]byte(output), &shown); err != nil || len(shown.Commands.Commands) != 1 || shown.Commands.Commands[0].ID != id {
+			t.Fatalf("show --json: %v\n%s", err, output)
+		}
+		return shown.Commands.Commands[0].Environment
+	}
+
+	if got := change(`,"set_environment":["SEED=42","MODE=eval","TOKEN=a=b"]`); got.Status != http.StatusOK {
+		t.Fatalf("set_environment = %d %s", got.Status, got.Body)
+	}
+	want := []string{"EXP_ID=E1", "SEED=42", "MODE=eval", "TOKEN=a=b"}
+	if got := environment(); !slices.Equal(got, want) {
+		t.Fatalf("environment after set_environment = %q, want %q", got, want)
+	}
+	if got := change(`,"set_environment":["MODE=bad"],"clear_environment":true`); got.Status == http.StatusOK {
+		t.Errorf("conflicting environment edit = %d %s, want it refused", got.Status, got.Body)
+	}
+	if got := environment(); !slices.Equal(got, want) {
+		t.Fatalf("refused change left environment %q, want %q", got, want)
 	}
 }

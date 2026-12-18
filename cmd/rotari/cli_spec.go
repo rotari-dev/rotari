@@ -256,6 +256,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			cliFlagSpec{Name: "working-directory", Description: "working directory for the job; by default, the directory where rotari run or retry is started", ValueName: "DIR", CommandLineOnly: true},
 			cliFlagSpec{Name: "clear-working-directory", Description: "clear the job working directory", CommandLineOnly: true},
 			cliFlagSpec{Name: "env", Description: "replace job environment variables; may be repeated", ValueName: "KEY=VALUE", CommandLineOnly: true},
+			cliFlagSpec{Name: "set-env", Description: "add or replace one job environment variable without changing other variables; may be repeated; not with --env or --clear-env", ValueName: "KEY=VALUE", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "clear-env", Description: "clear job environment variables", CommandLineOnly: true},
 			cliFlagSpec{Name: "set-job-name", Description: "replace job name", ValueName: "NAME", CommandLineOnly: true},
 			cliFlagSpec{Name: "depends-on", Description: "replace prerequisites, each a job, stage, array, or matrix name or a job ID; may be repeated", ValueName: "NAME|ID", CommandLineOnly: true},

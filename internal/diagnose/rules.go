@@ -65,7 +65,7 @@ func MatchesResultSelectors(selectors []string, result model.JobResult, log stri
 		return false
 	}
 	exitCode := result.ExitCode
-	return MatchesRuleSelectors(selectors, Job{ExitCode: &exitCode, Error: result.Error, Log: log})
+	return MatchesRuleSelectors(selectors, Job{ExitCode: &exitCode, Error: result.Error, Log: log, Slurm: result.Slurm})
 }
 
 // MatchesRuleSelectors recomputes diagnosis using the current default rules

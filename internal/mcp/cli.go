@@ -103,6 +103,19 @@ type retryToolInput struct {
 	Unfinished bool   `json:"unfinished,omitempty"`
 }
 
+type changeToolInput struct {
+	CWD                 string   `json:"cwd" jsonschema:"absolute working directory on the MCP server host"`
+	Project             string   `json:"project" jsonschema:"project name"`
+	BaseDir             string   `json:"basedir,omitempty" jsonschema:"state directory on the MCP server host"`
+	MaxLines            int      `json:"max_lines,omitempty" jsonschema:"maximum text lines to return, 1 to 400 (default 40)"`
+	JobID               string   `json:"job_id" jsonschema:"one exact queued job ID; no bulk selector"`
+	SetEnv              []string `json:"set_env,omitempty" jsonschema:"environment keys to add or replace as KEY=VALUE; other keys are kept, values are not returned"`
+	ClearRequireWritten bool     `json:"clear_require_written,omitempty" jsonschema:"request clearing this job's required-written outputs"`
+	RestoreRunID        string   `json:"restore_run_id,omitempty" jsonschema:"explicitly restore this run's queue before editing; this replaces the next queue, not just this job"`
+	DryRun              bool     `json:"dry_run,omitempty" jsonschema:"preview without changing the queue"`
+	IfRevision          string   `json:"if_revision,omitempty" jsonschema:"apply only at the revision returned by the preview"`
+}
+
 type statusToolInput struct {
 	cliCommonInput
 	RunID string `json:"run_id,omitempty"`
@@ -197,7 +210,7 @@ type cliCall struct {
 // every call's arguments are built.
 func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "rotari", Version: "0.1.0"}, &mcpsdk.ServerOptions{
-		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs inherit the server's environment, not the connecting client's: pass every variable a job needs in add's env, and read the warnings add returns before calling run. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
+		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs inherit the server's environment, not the connecting client's: pass every variable a job needs in add's env, and read the warnings add returns before calling run. change edits one queued job: preview with dry_run, then apply with if_revision from that preview; restore_run_id replaces the next queue, and retry the edited queue without run_id. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
 	})
 	// arguments starts command's argv with the options every tool shares.
 	arguments := func(command string, input cliCommonInput) *cliArguments {
@@ -239,6 +252,37 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Value("if-revision", input.IfRevision)
 		args.Positional(input.Command...)
 		return run(ctx, input.cliCommonInput, cliCall{command: "add", args: args, mutating: !input.DryRun})
+	})
+	addCLITool(server, "change", "Edit one queued job. Preview with dry_run, then apply the same request with if_revision from that preview. set_env adds or replaces keys without returning values; clear_require_written requests clearing required outputs. restore_run_id is explicit and replaces the next queue before editing; the response reports the replacement count. Retry the edited queue without run_id.", changeToolInput{}, func(ctx context.Context, input changeToolInput) cliCallOutput {
+		common := cliCommonInput{CWD: input.CWD, Project: input.Project, BaseDir: input.BaseDir, MaxLines: input.MaxLines}
+		if err := validateCLIInput(common); err != nil {
+			return cliInputError(err.Error())
+		}
+		switch {
+		case input.Project == "":
+			return cliInputError("project is required")
+		case input.JobID == "":
+			return cliInputError("job_id is required")
+		case len(input.SetEnv) == 0 && !input.ClearRequireWritten:
+			return cliInputError("at least one of set_env or clear_require_written is required")
+		case input.DryRun == (input.IfRevision != ""):
+			return cliInputError("give exactly one of dry_run or if_revision")
+		}
+		args := arguments("change", common)
+		args.Value("job-id", input.JobID)
+		args.Value("run-id", input.RestoreRunID)
+		args.Values("set-env", input.SetEnv)
+		args.Flag("clear-require-written", input.ClearRequireWritten)
+		args.Flag("dry-run", input.DryRun)
+		args.Value("if-revision", input.IfRevision)
+		invoker := func(ctx context.Context, invocation CLIInvocation) (CLIResult, error) {
+			result, err := options.RunCLI(ctx, invocation)
+			if err == nil && result.ExitCode == 0 {
+				result = safeChangeCLIResult(result, input)
+			}
+			return result, err
+		}
+		return invokeCLITool(ctx, invoker, normalizedCLIInput(common), cliCall{command: "change", args: args, mutating: !input.DryRun})
 	})
 	addCLITool(server, "run", "Start the queued run asynchronously on the MCP server host and return its run_id immediately. Use status or show to follow it.", runToolInput{}, func(ctx context.Context, input runToolInput) cliCallOutput {
 		if input.Project == "" {
@@ -418,6 +462,54 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		return run(ctx, input.cliCommonInput, cliCall{command: "usage", args: args})
 	})
 	return server
+}
+
+func safeChangeCLIResult(result CLIResult, input changeToolInput) CLIResult {
+	var output []string
+	seen := make(map[string]bool)
+	for _, captured := range []string{result.Stdout, result.StdoutTail} {
+		for _, line := range strings.Split(captured, "\n") {
+			line = strings.TrimSuffix(line, "\r")
+			line = strings.TrimPrefix(line, "dry run: ")
+			if seen[line] {
+				continue
+			}
+			switch {
+			case strings.HasPrefix(line, "restored queue="),
+				line == "Only the queue was changed. The saved run is unchanged.",
+				strings.HasPrefix(line, "revision="):
+				output = append(output, line)
+				seen[line] = true
+			}
+		}
+	}
+	requested := make([]string, 0, len(input.SetEnv)+1)
+	envKeys := make([]string, 0, len(input.SetEnv))
+	seenKeys := make(map[string]bool)
+	for _, assignment := range input.SetEnv {
+		key, _, _ := strings.Cut(assignment, "=")
+		if key != "" && !seenKeys[key] {
+			envKeys = append(envKeys, key)
+			seenKeys[key] = true
+		}
+	}
+	if len(envKeys) > 0 {
+		requested = append(requested, "environment keys: "+strings.Join(envKeys, ", "))
+	}
+	if input.ClearRequireWritten {
+		requested = append(requested, "clear required-written outputs requested")
+	}
+	prefix := "Previewed requested changes"
+	if !input.DryRun {
+		prefix = "Applied requested changes"
+	}
+	output = append(output, prefix+" for one queued job ("+strings.Join(requested, "; ")+").")
+	result.Stdout = strings.Join(output, "\n")
+	result.StdoutBytes = int64(len(result.Stdout))
+	result.StdoutLines = countLines(result.Stdout)
+	result.StdoutTruncated = false
+	result.StdoutTail = ""
+	return result
 }
 
 type cliCallOutput map[string]any

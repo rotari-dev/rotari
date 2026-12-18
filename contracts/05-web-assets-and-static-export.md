@@ -2623,6 +2623,16 @@ the job unchanged. Implemented by the change handler in
 tested by `TestWebChangeSetsAndClearsRequiredReadablePaths` in
 [conformance/05-web/require_readable_test.go](../conformance/05-web/require_readable_test.go).
 
+**WEB-88** `POST /api/change` takes `set_environment`, a list of `KEY=VALUE`
+assignments that adds or replaces only those keys on the queued job, keeping
+other variables. It uses the shared environment validation and merge rule;
+it cannot be combined with environment replacement or clearing, and a
+matrix dimension cannot be overridden. Invalid input is refused without
+changing the job. Implemented by the change handler in
+[internal/webui/webui.go](../internal/webui/webui.go) through `queueops`;
+tested by `TestWebChangeSetsEnvironmentWithoutReplacingIt` in
+[conformance/05-web/require_readable_test.go](../conformance/05-web/require_readable_test.go).
+
 **WEB-36** `--allow-terminal`, `--allow-exec`, `--allowed-host`, and the `--terminal-*` options of `rotari web` have
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other
 options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`

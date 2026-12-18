@@ -36,7 +36,7 @@ var pairInventory = map[string]struct {
 	"unlock":        {7, "d81c735b2003da67"},
 	"note":          {4, "2d6ab0e22e6da38c"},
 	"stickies":      {8, "73146d7f9c0a5863"},
-	"change":        {63, "0708d9253990fbc5"},
+	"change":        {64, "942bf9a97dba6f86"},
 	"export":        {7, "36180bb4d09c2f4f"},
 	"import":        {7, "32eb87a68c1692c7"},
 	"remove":        {18, "a25913721d730dcf"},

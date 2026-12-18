@@ -111,19 +111,6 @@ func writeRunDiff(writer io.Writer, paths state.ProjectPaths, result runlineage.
 	for _, change := range result.Sources {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Source:"), sourceChangeText(change))
 	}
-	fromNames, toNames := map[string]string{}, map[string]string{}
-	for _, job := range result.Jobs {
-		fromNames[job.FromID], toNames[job.ToID] = job.Name, job.Name
-	}
-	for _, side := range []struct {
-		label string
-		info  runlineage.RunInfo
-		names map[string]string
-	}{{"Note (from):", result.From, fromNames}, {"Note (to):", result.To, toNames}} {
-		for _, note := range side.info.Notes {
-			fmt.Fprintf(writer, "%s %s\n", cyan(side.label), model.FormatRunNote(note, side.names[note.JobID]))
-		}
-	}
 	summary := result.Summary
 	fmt.Fprintf(writer, "%s fixed %d, still failing %d, newly failing %d, added %d, removed %d, definition changed %d, carried %d, cause changed %d\n",
 		cyan("Summary:"), summary.Fixed, summary.StillFailing, summary.NewlyFailing, summary.Added, summary.Removed, summary.Changed, summary.Carried, summary.CauseChanged)
@@ -173,6 +160,19 @@ func writeRunDiff(writer io.Writer, paths state.ProjectPaths, result runlineage.
 				continue
 			}
 			fmt.Fprintf(writer, "    %s: %s -> %s\n", change.Field, firstNonEmpty(change.From, "-"), firstNonEmpty(change.To, "-"))
+		}
+	}
+	fromNames, toNames := map[string]string{}, map[string]string{}
+	for _, job := range result.Jobs {
+		fromNames[job.FromID], toNames[job.ToID] = job.Name, job.Name
+	}
+	for _, side := range []struct {
+		label string
+		info  runlineage.RunInfo
+		names map[string]string
+	}{{"Note (from):", result.From, fromNames}, {"Note (to):", result.To, toNames}} {
+		for _, note := range side.info.Notes {
+			fmt.Fprintf(writer, "%s %s\n", cyan(side.label), model.FormatRunNote(note, side.names[note.JobID]))
 		}
 	}
 }
@@ -491,7 +491,6 @@ func writeRunSummary(writer io.Writer, paths state.ProjectPaths, summary runline
 	for _, source := range summary.Run.Sources {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Source:"), model.SourceLabel(source))
 	}
-	writeRunNotes(writer, summary.Run.Notes, nil)
 	if summary.Run.Error != "" {
 		fmt.Fprintf(writer, "%s %s\n", red("Run error:"), summary.Run.Error)
 	}
@@ -525,6 +524,7 @@ func writeRunSummary(writer io.Writer, paths state.ProjectPaths, summary runline
 			fmt.Fprintf(writer, "  %s %d\n", label, origin.Count)
 		}
 	}
+	writeRunNotes(writer, summary.Run.Notes, nil)
 }
 
 func encodeJSON(value any, description string) int {

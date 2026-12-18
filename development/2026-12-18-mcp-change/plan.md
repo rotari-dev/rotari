@@ -1,7 +1,7 @@
 # Plan: Repair a queued job from the MCP listener
 
 Created: 2026-12-18
-Status: Proposed for the `cli` profile, gated on an MCP-only trial.
+Status: Implemented for the `cli` profile and validated 2026-12-18.
 
 ## Scope
 
@@ -56,3 +56,13 @@ mirroring the whole CLI.
 3. Repeat the agent trial without shell access. Update the MCP behavior
    map, tool instructions, [MCP guide](../../docs/MCP.md), architecture,
    MCP-11/13/15 coverage and release note only when shipping the tool.
+
+## Implementation
+
+The typed `change` tool accepts one `job_id`, `set_env`, and
+`clear_require_written`, with explicit `restore_run_id` when replacing the
+queue. It requires either preview or revision-guarded apply, rejects both or
+neither, and renders environment key names without values. The real listener
+test covers a queue race, stale rejection, restore count, saved-run
+immutability, and retrying the same repaired job. Targeted tests, full
+conformance, pre-commit, and `scripts/check.sh` pass.

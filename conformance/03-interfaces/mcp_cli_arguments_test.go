@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -228,6 +229,7 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 		{"usage", map[string]any{"project": "every", "run_id": "nosuch", "by": []string{"project", "script"}, "since": "1d", "estimate": true, "attempts": true, "success": true}, false},
 		{"usage", map[string]any{"project": "every", "by": []string{"project"}, "since": "7d", "attempts": true, "format": "json"}, true},
 	}
+	startedRunID := ""
 	for index, test := range calls {
 		if index == 2 {
 			// A run at the project's revision starts.
@@ -238,12 +240,141 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 			if err := json.Unmarshal([]byte(stdout), &started); code != 0 || err != nil || started.RunID == "" {
 				t.Fatalf("run at the revision: exit %d stdout=%q stderr=%q", code, stdout, stderr)
 			}
+			startedRunID = started.RunID
 			waitForMCPRun(t, e, workdir, "every", started.RunID)
 		}
 		code, stdout, stderr := mcpCLICall(t, e, workdir, test.tool, test.arguments)
 		if cliOptionError(stdout+stderr) || (test.succeeds && code != 0) {
 			t.Errorf("%s %v: exit %d stdout=%q stderr=%q", test.tool, test.arguments, code, stdout, stderr)
 		}
+	}
+	code, stdout, stderr := mcpCLICall(t, e, workdir, "change", map[string]any{
+		"project": "every", "job_id": prepare, "restore_run_id": startedRunID,
+		"set_env": []string{"TOKEN=one=two"}, "clear_require_written": true, "dry_run": true, "max_lines": 5,
+	}, "--json")
+	if code != 0 || cliOptionError(stdout+stderr) || !strings.Contains(stdout, "TOKEN") || strings.Contains(stdout, "one=two") {
+		t.Errorf("change preview with every input: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
+func TestMCPChangePreviewsGuardsAndRetriesEditedQueue(t *testing.T) {
+	covers(t, "MCP-11", "MCP-13", "MCP-15", "RUN-13")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	workdir := mcpWorkdir(t, e)
+	marker := filepath.Join(workdir, "repaired")
+	jobID := support.AddedJobID(t, e.MustRotari("add", "-p", "mcp-change",
+		"--job-name", "train", "--env", "EXP_ID=E1", "--env", "MODE=train",
+		"--env", "MARKER="+marker, "--require-written", "must-not-exist.txt",
+		"--", "sh", "-c", `test "$MODE" = eval && test "$EXP_ID" = E1 && touch "$MARKER"`))
+	if result := e.Rotari("run", "-p", "mcp-change", "--quiet"); result.Code != 1 {
+		t.Fatalf("initial run exit = %d, want failed job (stdout=%q stderr=%q)", result.Code, result.Stdout, result.Stderr)
+	}
+	var source struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", "mcp-change", "--json").Stdout), &source); err != nil || source.RunID == "" {
+		t.Fatalf("failed source run ID: %v", err)
+	}
+	sourceBefore := e.MustRotari("show", source.RunID, "--json").Stdout
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+
+	call := func(dryRun bool, revision string) map[string]any {
+		args := map[string]any{
+			"project": "mcp-change", "job_id": jobID, "restore_run_id": source.RunID,
+			"set_env": []string{"MODE=eval"}, "clear_require_written": true,
+		}
+		if dryRun {
+			args["dry_run"] = true
+		} else {
+			args["if_revision"] = revision
+		}
+		return args
+	}
+	parseTextAndRevision := func(stdout string) (string, string) {
+		t.Helper()
+		var reply struct {
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &reply); err != nil {
+			t.Fatalf("MCP change response is not JSON: %v\n%s", err, stdout)
+		}
+		revision := ""
+		for _, line := range strings.Split(reply.Text, "\n") {
+			if strings.HasPrefix(line, "revision=") {
+				revision = strings.TrimPrefix(line, "revision=")
+			}
+		}
+		return reply.Text, revision
+	}
+
+	code, stdout, stderr := mcpCLICall(t, e, workdir, "change", call(true, ""), "--json")
+	preview, revision := parseTextAndRevision(stdout)
+	if code != 0 || revision == "" || !strings.Contains(preview, "replacing 0 queued job(s)") ||
+		!strings.Contains(preview, "MODE") || strings.Contains(preview, "MODE=eval") {
+		t.Fatalf("change preview: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	e.MustRotari("add", "-p", "mcp-change", "--job-name", "concurrent", "--", "true")
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "change", call(false, revision), "--json")
+	if code == 0 || !strings.Contains(stdout+stderr, "changed since the planned revision") {
+		t.Fatalf("stale change apply: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "change", call(true, ""), "--json")
+	preview, revision = parseTextAndRevision(stdout)
+	if code != 0 || revision == "" || !strings.Contains(preview, "replacing 1 queued job(s)") {
+		t.Fatalf("change preview after queue race: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "change", call(false, revision), "--json")
+	if code != 0 || strings.Contains(stdout, "MODE=eval") || strings.Contains(stdout, "Only the queue was changed. The saved run is unchanged.") == false {
+		t.Fatalf("change apply: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if got := e.MustRotari("show", source.RunID, "--json").Stdout; got != sourceBefore {
+		t.Fatalf("change modified the saved source run:\nbefore=%s\nafter=%s", sourceBefore, got)
+	}
+
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "retry", map[string]any{"project": "mcp-change"}, "--json")
+	var retry struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &retry); code != 0 || err != nil || retry.RunID == "" {
+		t.Fatalf("retry edited queue: exit %d stdout=%q stderr=%q (%v)", code, stdout, stderr, err)
+	}
+	waitForMCPRun(t, e, workdir, "mcp-change", retry.RunID)
+	var shown struct {
+		Jobs []struct {
+			Job struct {
+				ID             string   `json:"id"`
+				Environment    []string `json:"environment"`
+				RequireWritten []string `json:"require_written"`
+			} `json:"job"`
+			Attempts []struct {
+				Status string `json:"status"`
+			} `json:"attempts"`
+		} `json:"jobs"`
+	}
+	output := e.MustRotari("show", retry.RunID, "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &shown); err != nil {
+		t.Fatalf("retry show JSON: %v\n%s", err, output)
+	}
+	found := false
+	for _, job := range shown.Jobs {
+		if job.Job.ID != jobID {
+			continue
+		}
+		found = true
+		if !slices.Contains(job.Job.Environment, "EXP_ID=E1") ||
+			!slices.Contains(job.Job.Environment, "MODE=eval") ||
+			len(job.Job.RequireWritten) != 0 || len(job.Attempts) != 1 || job.Attempts[0].Status != "success" {
+			t.Errorf("retried job = %+v, want preserved EXP_ID, updated MODE, cleared requirement, and success", job)
+		}
+	}
+	if !found {
+		t.Fatalf("retry did not execute the same job ID %q:\n%s", jobID, output)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("repaired command did not run: %v", err)
 	}
 }
 

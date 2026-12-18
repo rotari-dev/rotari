@@ -558,11 +558,20 @@ line is the matched rule's line, else a single-node startup failure summary
 when available, else the error rotari recorded, such as
 `timed out after 5s`, else the job's last output line, so a script that only
 exits nonzero still shows how its output ended:
-
 ```text
   3 error (exit 1): train[2,5,9]
     e.g. loss became NaN at step 1200
 ```
+
+For a failed Slurm attempt, rotari also records a bounded completion-time
+`sacct` lookup when the wrapper exits 137 or accounting reports
+`OUT_OF_MEMORY`. A confirmed allocation or step state diagnoses the failure
+even without logs; exit 137 or a high `MaxRSS` alone does not. The diagnosis
+shows the state and available `MaxRSS` and `ReqMem`. It prints `MaxRSS > ReqMem`
+only when both values are supported and `ReqMem` is per node; otherwise it
+shows them without claiming a comparison. `MaxRSS` is a peak for the largest
+task, not total memory across the allocation. Viewing an old run does not
+query Slurm.
 
 With result
 selections or filters, only the listed jobs are grouped. `show --run-id RUN_ID
@@ -872,6 +881,9 @@ jobs fail at once (`Failures by node:`, see
 [Filtering jobs and inspecting failures](#filtering-jobs-and-inspecting-failures)),
 and reports their source-run origins, including `new` for jobs without an
 origin.
+In text output, each run's summary and causes come before its complete notes.
+For a comparison, both note blocks follow the summary, job table, hidden-job
+count and definition changes, so long notes do not hide the results.
 
 ### Notes on runs
 

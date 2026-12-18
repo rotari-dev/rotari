@@ -564,10 +564,11 @@ type schedulerPollingPolicy struct {
 	// left the queue before it started: the queue never showed it in a state
 	// other than pending and its wrapper never wrote a status. A scheduler
 	// that keeps no accounting record of a job deleted while queued sets it.
-	NotStartedError string
-	JobState        func() schedulerQuery
-	Accounting      func() schedulerAccounting
-	Timing          schedulerTiming
+	NotStartedError  string
+	JobState         func() schedulerQuery
+	Accounting       func() schedulerAccounting
+	MemoryAccounting func() (model.SlurmMemoryEvidence, bool, error)
+	Timing           schedulerTiming
 }
 
 const schedulerPollingBackoffMax = 30 * time.Second
@@ -635,7 +636,7 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 	onlyPending := true
 	for {
 		if result, finished := wrapperJobResult(store, statusPath, jobID, command); finished {
-			return tracker.finish("wrapper", result)
+			return tracker.finishSlurmMemory(policy, "wrapper", result)
 		}
 		schedulerQueryGate.wait("query", 0)
 		query := policy.JobState()
@@ -696,7 +697,7 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 	// scheduler-independent wrapper result a second time.
 	_, _ = os.ReadDir(jobDir)
 	if result, finished := wrapperJobResult(store, statusPath, jobID, command); finished {
-		return tracker.finish("wrapper", result), true, false
+		return tracker.finishSlurmMemory(policy, "wrapper", result), true, false
 	}
 	if queueAnswered && accountingDeadline.IsZero() {
 		*accountingDeadline = timing.Now().Add(policy.AccountingWait)
@@ -729,7 +730,7 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 		_ = state.WriteJSON(statusPath, accounting.Status)
 		result := jobResultFromStatus(jobID, command, accounting.Status)
 		tracker.queried("accounting", accounting.Status.Phase, "", accounting.Err, false)
-		return tracker.finish("accounting", result), true, accountingFailed
+		return tracker.finishSlurmMemory(policy, "accounting", result), true, accountingFailed
 	}
 	tracker.queried("accounting", accounting.State, "", accounting.Err, accounting.State != "")
 	if accounting.State != "" {

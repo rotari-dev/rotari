@@ -51,16 +51,17 @@ func RulesVersion() string {
 // carried from an earlier run, is returned unchanged. A non-nil readErr means
 // the job output could not be read, so the analysis is unavailable.
 func AnalyzeResult(result model.JobResult, log string, readErr error) model.JobResult {
+	confirmedSlurmOOM := result.Slurm != nil && result.Slurm.Memory != nil && result.Slurm.Memory.IsOutOfMemory()
 	if result.ExitCode == 0 || result.DiagnosisStatus != "" {
 		return result
 	}
 	result.DiagnosisRules = RulesVersion()
-	if readErr != nil {
+	if readErr != nil && !confirmedSlurmOOM {
 		result.DiagnosisStatus, result.DiagnosisNote = model.DiagnosisUnavailable, readErr.Error()
 		return result
 	}
-	result.Diagnoses = DiagnoseDefault(Job{JobID: result.ID, ExitCode: &result.ExitCode, Error: result.Error, Log: log})
-	result.NoLog = result.Slurm != nil && result.Slurm.Source == "sacct" && log == ""
+	result.Diagnoses = DiagnoseDefault(Job{JobID: result.ID, ExitCode: &result.ExitCode, Error: result.Error, Log: log, Slurm: result.Slurm})
+	result.NoLog = result.Slurm != nil && (result.Slurm.Source == "sacct" || result.Slurm.Source == "accounting") && log == ""
 	result.LastOutputLine = LastOutputLine(log)
 	result.DiagnosisStatus = model.DiagnosisMatched
 	if len(result.Diagnoses) == 0 {

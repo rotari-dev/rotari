@@ -123,7 +123,7 @@ func pairEditSample(t *testing.T, f pairMutationFixture, command string, flag pa
 		"filter-command": "exit 3", "filter-not-stage": "training", "filter-not-matrix": "train",
 		"filter-tag": "pair=bad", "tag": "pair=edited", "clear-tag": "pair", "assume-gpus": "2", "assume-cpus": "4",
 		"executor": "local", "executor-option": "--partition=debug", "profile": "pair-profile", "working-directory": f.E.Root,
-		"env": "PAIR_VALUE=1", "output": filepath.Join(f.E.Root, "job-stdout.log"),
+		"env": "PAIR_VALUE=1", "set-env": "PAIR_VALUE=2", "output": filepath.Join(f.E.Root, "job-stdout.log"),
 		"error": filepath.Join(f.E.Root, "job-stderr.log"), "log-mode": "separate", "open-mode": "truncate",
 		"artifact":         "results/pair-artifact.csv",
 		"expect-written":   "results/pair-expected.csv",
