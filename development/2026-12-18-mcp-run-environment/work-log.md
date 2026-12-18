@@ -108,3 +108,21 @@ The [plan](plan.md) records the decisions and the original reproductions.
   Targeted Web, scheduler, SSH, lifecycle and config tests, `go vet ./...`,
   `go test ./conformance`, pre-commit and all 10 release fragments passed.
 - **Remaining:** None.
+
+## 2026-12-18 18:45:25 +09:00 — `60820655` Fix post-push CI failures
+
+- **Change:** Resolve deferred Python annotations when generating API docs,
+  use a short master directory for the Slurm conformance test, and stop
+  supervisors for every basedir during concurrency-test cleanup.
+- **Reason:** The first post-push CI run exposed a generated-doc mismatch,
+  a macOS Unix-socket path-length failure, and a leftover supervisor writing
+  into a test directory during cleanup.
+- **Plan impact:** No plan decisions changed; these fixes address all three
+  failures from the initial CI run.
+- **Validation:** The Slurm test passed with a long `TMPDIR` and race
+  detection. The concurrency-limit test passed four repetitions with race
+  detection. Documentation generators, the MkDocs LLM test, and the strict
+  MkDocs build passed under Python 3.12. `GOFLAGS=-p=6 scripts/check.sh`
+  passed, including normal and race suites; pre-commit passed on all four
+  changed files.
+- **Remaining:** Confirm the pushed revision's GitHub Actions runs.
