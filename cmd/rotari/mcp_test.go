@@ -13,7 +13,6 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	rotarimcp "github.com/rotari-dev/rotari/internal/mcp"
-	"github.com/rotari-dev/rotari/internal/model"
 )
 
 func TestMCPStdioError(t *testing.T) {
@@ -46,49 +45,19 @@ func TestMCPStdioError(t *testing.T) {
 	}
 }
 
-func TestMCPCLIEnvironmentDropsOnlyJobContextVariables(t *testing.T) {
-	got := mcpCLIEnvironment("/state/master", []string{
+func TestMCPIgnoredDefaults(t *testing.T) {
+	drop, warnings := mcpIgnoredDefaults([]string{
 		"PATH=/bin", "ROTARI_BASEDIR=/job/state", "ROTARI_PROJECT_NAME=job", "ROTARI_RUN_ID=run-1",
 		"ROTARI_ARRAY_TASK_ID=3", "ROTARI_WATCHED_DIRS=/job/out", "ROTARI_MASTERDIR=/elsewhere",
 		"ROTARI_ACTOR=client", "ROTARI_RUN_SLURM_OPTIONS=--account=lab", "ROTARI_PRIVATE_STATE=true",
-		"ROTARI_WATCH_DIR=out", "HOME=/home/user",
+		"ROTARI_WATCH_DIR=out", "HOME=/home/user", "ROTARI_WEBHOOK_URL=private",
 	})
-	values := make(map[string]string)
-	for _, entry := range got {
-		name, value, ok := strings.Cut(entry, "=")
-		if !ok {
-			t.Fatalf("environment entry %q has no equals sign", entry)
-		}
-		if _, seen := values[name]; seen {
-			t.Fatalf("environment sets %s twice: %q", name, got)
-		}
-		values[name] = value
+	if !slices.Equal(drop, []string{envBaseDir, envProjectName, envRunID, envArrayTaskID, "ROTARI_WATCHED_DIRS", envRunSlurmOptions, envWatchDir}) {
+		t.Fatalf("dropped %v", drop)
 	}
-	for name, want := range map[string]string{
-		"PATH": "/bin", "HOME": "/home/user", envActor: "client", envRunSlurmOptions: "--account=lab",
-		envPrivateState: "true", envWatchDir: "out",
-		envMasterDir: "/state/master", envInternalStartedBy: model.StartedByMCP,
-	} {
-		if values[name] != want {
-			t.Errorf("%s = %q, want %q (kept)", name, values[name], want)
-		}
-	}
-	for _, name := range []string{envBaseDir, envProjectName, envRunID, envArrayTaskID, "ROTARI_WATCHED_DIRS"} {
-		if _, ok := values[name]; ok {
-			t.Errorf("job-context %s was kept: %q", name, values[name])
-		}
-	}
-	// Every variable a job's environment sets is dropped; every other
-	// documented default is kept.
-	for _, definition := range environmentDefinitions() {
-		if definition.Name == envMasterDir {
-			continue
-		}
-		environment := mcpCLIEnvironment("/state/master", []string{definition.Name + "=x"})
-		kept := slices.Contains(environment, definition.Name+"=x")
-		if job := definition.Job || definition.Array; kept == job {
-			t.Errorf("%s (job %t, array %t) kept = %t", definition.Name, definition.Job, definition.Array, kept)
-		}
+	text := strings.Join(warnings, "\n")
+	if !strings.Contains(text, "ROTARI_RUN_SLURM_OPTIONS; set slurm-options") || strings.Contains(text, "account=lab") || strings.Contains(text, "private") {
+		t.Errorf("expected names and config keys, not values: %s", text)
 	}
 }
 

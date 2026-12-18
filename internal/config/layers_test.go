@@ -8,6 +8,24 @@ import (
 	"testing"
 )
 
+func TestRunEnvironmentRequiresModeEvenWithFlag(t *testing.T) {
+	mode := "ALL"
+	for _, text := range []string{
+		"[environment]", "[environment]\npass=['HOME']", "[environment]\nmode='other'",
+		"[environment]\nmode='NONE'\npass='HOME'", "[environment]\nmode='NONE'\npass=['1BAD']",
+		"[environment]\nmode='ALL'\nset={X=123}", "[environment]\nmode='ALL'\nset={'BAD-NAME'='v'}",
+		"[environment]\nmode='ALL'\nunknown=true",
+	} {
+		values, err := Parse("config.toml", []byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := RunEnvironment(Loaded{Values: values}, nil, false, &mode); err == nil || !strings.Contains(err.Error(), "environment") {
+			t.Errorf("config %q with --env ALL: %v", text, err)
+		}
+	}
+}
+
 func TestLayerMerge(t *testing.T) {
 	lower := map[string]any{"flag": true, "zero": 9, "text": "old", "array": []any{"a", "b"}, "run": map[string]any{"retry": 2, "executor": "local"}}
 	higher := map[string]any{"flag": false, "zero": 0, "text": "", "array": []any{}, "run": map[string]any{"retry": nil, "executor": "slurm"}}

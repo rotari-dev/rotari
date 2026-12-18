@@ -11,7 +11,36 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/config"
 )
+
+// optionDefaults isolates each MCP request's config from the invocation
+// that started the server. The CLI also accepts environment overrides.
+type optionDefaults struct {
+	layers  []config.Loaded
+	command string
+	cli     bool
+}
+
+func cliDefaults() optionDefaults {
+	return optionDefaults{layers: cliConfigLayers, command: cliConfigCommand, cli: true}
+}
+
+func (d optionDefaults) config(name string) configuredValue {
+	if d.cli {
+		return configuredFromConfig(name)
+	}
+	setting := configSettingIn(d.layers, d.command, name)
+	return configuredValue{raw: setting.value, from: setting.where(), set: setting.found}
+}
+
+func (d optionDefaults) environment(name string) configuredValue {
+	if !d.cli {
+		return configuredValue{}
+	}
+	return configuredFromEnvironment(name)
+}
 
 // configuredValue is an option's value from the environment or a config
 // file, and where it came from: a variable name or a config file.
@@ -211,20 +240,15 @@ func takeConfiguredProblems(fs *flag.FlagSet) error {
 
 // configuredSources returns option name's config value, then the value of
 // each of envNames, leaving out those not set; the last one set applies.
-func configuredSources(name string, envNames ...string) []configuredValue {
+func (d optionDefaults) configuredSources(name string, envNames ...string) []configuredValue {
 	var values []configuredValue
-	for _, value := range append([]configuredValue{configuredFromConfig(name)}, environmentValues(envNames)...) {
-		if value.set {
+	if value := d.config(name); value.set {
+		values = append(values, value)
+	}
+	for _, envName := range envNames {
+		if value := d.environment(envName); value.set {
 			values = append(values, value)
 		}
-	}
-	return values
-}
-
-func environmentValues(envNames []string) []configuredValue {
-	values := make([]configuredValue, 0, len(envNames))
-	for _, envName := range envNames {
-		values = append(values, configuredFromEnvironment(envName))
 	}
 	return values
 }
@@ -233,7 +257,7 @@ func environmentValues(envNames []string) []configuredValue {
 // and then the environment. A plain string option keeps an empty variable as
 // its value; an option with choices reads it as unset and must get one of
 // its choices.
-func configuredString(fs *flag.FlagSet, spec cliFlagSpec, defaultValue string) string {
+func (d optionDefaults) configuredString(fs *flag.FlagSet, spec cliFlagSpec, defaultValue string) string {
 	name := spec.Name
 	apply := func(value configuredValue, text string) {
 		if len(spec.Values) > 0 {
@@ -246,7 +270,7 @@ func configuredString(fs *flag.FlagSet, spec cliFlagSpec, defaultValue string) s
 		}
 		defaultValue = text
 	}
-	if value := configuredFromConfig(name); value.set {
+	if value := d.config(name); value.set {
 		if text, err := value.scalarText(name); err != nil {
 			addConfiguredProblem(fs, err)
 		} else {
@@ -254,7 +278,7 @@ func configuredString(fs *flag.FlagSet, spec cliFlagSpec, defaultValue string) s
 		}
 	}
 	envName := cliCommandEnvironmentVariable(fs.Name(), name)
-	if envName == "" {
+	if !d.cli || envName == "" {
 		return defaultValue
 	}
 	if len(spec.Values) > 0 {
@@ -269,8 +293,8 @@ func configuredString(fs *flag.FlagSet, spec cliFlagSpec, defaultValue string) s
 
 // configuredRepeated adds the config values of the repeated or custom option
 // name to target, or else the environment's, which replaces them.
-func configuredRepeated(fs *flag.FlagSet, target flag.Value, name string) {
-	if value := configuredFromConfig(name); value.set {
+func (d optionDefaults) configuredRepeated(fs *flag.FlagSet, target flag.Value, name string) {
+	if value := d.config(name); value.set {
 		texts, err := value.scalarTexts(name)
 		if err != nil {
 			addConfiguredProblem(fs, err)
@@ -281,7 +305,7 @@ func configuredRepeated(fs *flag.FlagSet, target flag.Value, name string) {
 			}
 		}
 	}
-	value := configuredFromEnvironment(cliCommandEnvironmentVariable(fs.Name(), name))
+	value := d.environment(cliCommandEnvironmentVariable(fs.Name(), name))
 	if !value.set {
 		return
 	}

@@ -12,6 +12,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/projectrun"
 )
 
@@ -199,6 +200,7 @@ type usageToolInput struct {
 // changes state, and whether its text is a log, whose end matters most.
 type cliCall struct {
 	command  string
+	warnings []string
 	args     *cliArguments
 	mutating bool
 	log      bool
@@ -210,7 +212,7 @@ type cliCall struct {
 // every call's arguments are built.
 func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "rotari", Version: "0.1.0"}, &mcpsdk.ServerOptions{
-		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs inherit the server's environment, not the connecting client's: pass every variable a job needs in add's env, and read the warnings add returns before calling run. change edits one queued job: preview with dry_run, then apply with if_revision from that preview; restore_run_id replaces the next queue, and retry the edited queue without run_id. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
+		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs default to NONE, not the connecting shell's environment. Check environment with dry_run before starting; ask the user to declare [environment] if needed. Read add's warnings. change edits one queued job: preview with dry_run, then apply with if_revision from that preview; restore_run_id replaces the next queue, and retry the edited queue without run_id. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
 	})
 	// arguments starts command's argv with the options every tool shares.
 	arguments := func(command string, input cliCommonInput) *cliArguments {
@@ -221,6 +223,9 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	}
 	run := func(ctx context.Context, input cliCommonInput, call cliCall) cliCallOutput {
 		input = normalizedCLIInput(input)
+		if call.command == "run" || call.command == "retry" {
+			call.warnings = options.RunWarnings
+		}
 		return invokeCLITool(ctx, options.RunCLI, input, call)
 	}
 	addCLITool(server, "add", "Add one job to a project's queue. command is argv, never a shell string. Returns queued IDs, CLI warnings and the new revision.", addToolInput{}, func(ctx context.Context, input addToolInput) cliCallOutput {
@@ -605,6 +610,7 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 	}
 	jsonOutput := call.args.Has("json")
 	warnings, diagnostics := cliDiagnostics(result.Stderr)
+	warnings = append(warnings, call.warnings...)
 	output := cliCallOutput{
 		"format": input.Format, "exit_code": result.ExitCode,
 		"warnings": warnings, "diagnostics": diagnostics, "truncated": false,
@@ -625,7 +631,14 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 			jsonTruncated = true
 			markTruncated()
 			if command == "run" || command == "retry" {
-				if runID := extractTopLevelString(result.Stdout, "run_id"); runID != "" {
+				var env model.RunEnvironment
+				if extractTopLevel(result.Stdout, "environment", &env) && env.Mode != "" {
+					output["environment"] = env
+					output["environment_summary"] = env.Summary(true)
+					output["warnings"] = append(warnings, env.Warnings()...)
+				}
+				var runID string
+				if extractTopLevel(result.Stdout, "run_id", &runID) && runID != "" {
 					output["run_id"] = runID
 					output["outcome"] = "accepted"
 					// The run's ID is the receipt; the rest of the JSON is
@@ -649,6 +662,10 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 		} else {
 			output["result"] = decoded
 			if object, ok := decoded.(map[string]any); ok {
+				if (command == "run" || command == "retry") && object["environment"] != nil {
+					output["environment"] = object["environment"]
+					output["environment_summary"] = object["environment_summary"]
+				}
 				if runID, ok := object["run_id"].(string); ok {
 					output["run_id"] = runID
 				}
@@ -687,6 +704,9 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 			text = fmt.Sprintf("Run accepted: %s (details truncated)", output["run_id"])
 		case jsonTruncated:
 			text = truncatedJSONError()
+		}
+		if summary, ok := output["environment_summary"].(string); jsonTruncated && ok {
+			text += "\n" + summary
 		}
 		if warnings, ok := output["warnings"].([]string); ok {
 			for _, warning := range warnings {
@@ -971,34 +991,30 @@ func normalizedCLIInput(input cliCommonInput) cliCommonInput {
 	return input
 }
 
-func extractTopLevelString(data string, key string) string {
+func extractTopLevel(data, key string, dest any) bool {
 	decoder := json.NewDecoder(strings.NewReader(data))
 	token, err := decoder.Token()
 	if err != nil || token != json.Delim('{') {
-		return ""
+		return false
 	}
 	for decoder.More() {
 		token, err := decoder.Token()
 		if err != nil {
-			return ""
+			return false
 		}
 		name, ok := token.(string)
 		if !ok {
-			return ""
+			return false
 		}
 		if name == key {
-			var value string
-			if decoder.Decode(&value) == nil {
-				return value
-			}
-			return ""
+			return decoder.Decode(dest) == nil
 		}
 		var ignored json.RawMessage
 		if err := decoder.Decode(&ignored); err != nil {
-			return ""
+			return false
 		}
 	}
-	return ""
+	return false
 }
 
 func renderCLIJSON(command string, result any) string {
@@ -1012,7 +1028,8 @@ func renderCLIJSON(command string, result any) string {
 		bypassed, _ := object["bypassed_queue_jobs"].(float64)
 		notice = projectrun.SavedRunNotice(source, int(bypassed))
 		if runID != "" {
-			return strings.TrimSpace(fmt.Sprintf("Run accepted: %s (%s)\n%s", runID, state, notice))
+			summary, _ := object["environment_summary"].(string)
+			return strings.TrimSpace(fmt.Sprintf("Run accepted: %s (%s)\n%s%s", runID, state, notice, summary))
 		}
 	case "add":
 		ids, _ := object["job_ids"].([]any)

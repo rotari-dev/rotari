@@ -166,10 +166,12 @@ or `os.environ["STEPS"]` in Python, rather than give it a default.
 `rotari add --help` summarizes this automatic check and points to
 `rotari run --help` for output checks and finish hooks.
 
-`run` and `retry` default to `--env=ALL`, which propagates the caller's
-environment using each executor's native mechanism. Pass `--env=NONE` to
-suppress caller variables while retaining job `--env` values and rotari
-metadata. Slurm uses `--export=ALL|NONE`, PBS uses `qsub -V` for ALL, and LSF
+Without a [job environment](CONFIGURATION.md#job-environment), CLI and Python
+starts default to `ALL` and MCP to `NONE`. `ALL` propagates the caller's
+environment using each executor's native mechanism. `NONE` suppresses
+ordinary caller variables except declared `pass` names. `set` assignments,
+job `--env` values and rotari metadata are explicit in both modes, including
+on SSH and scheduler hosts. Slurm uses `--export=ALL|NONE`, PBS uses `qsub -V` for ALL, and LSF
 uses `bsub -env all|none`; SGE uses `qsub -V` for ALL and omits it for NONE.
 Rotari compensates for documented LSF exclusions.
 `PWD` is set to the job's effective working directory. ALL can propagate
@@ -299,7 +301,7 @@ The job starts in `~/exp`, the directory `rotari run` was started from (see
 so that directory must be on a file system the compute node shares.
 
 Alternatively, activate the environment in the shell that runs `rotari run`:
-the default `--env=ALL` exports its `PATH` to the job. With `--env=NONE`, the
+`--env=ALL` exports its `PATH` unless overridden. With `--env=NONE`, the
 job's `PATH` is `/usr/local/bin:/usr/bin:/bin`. Without
 `--no-capture-output`, `conda run` holds the output until the job exits, so
 `rotari show --follow` sees none while it runs.

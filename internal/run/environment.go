@@ -46,6 +46,7 @@ type EnvironmentConfig struct {
 	WatchDirs         []string
 	Inherited         map[string]string
 	CallerEnvironment map[string]string
+	Defaults          []string
 	JobDir            func(runDir string, job model.JobSpec) (string, error)
 }
 
@@ -132,6 +133,9 @@ func PrepareJobEnvironments(jobs []model.JobSpec, config EnvironmentConfig) {
 					job.InheritedEnvironment = append(job.InheritedEnvironment, name+"="+value)
 				}
 			}
+		}
+		if len(config.Defaults) > 0 {
+			job.Environment = executor.MergeEnvironment(config.Defaults, job.Environment)
 		}
 		job.Environment = executor.MergeEnvironment(job.Environment, environment)
 	}

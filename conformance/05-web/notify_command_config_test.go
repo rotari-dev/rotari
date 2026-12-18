@@ -68,6 +68,9 @@ func TestWebSetsButNeverRevealsTheNotificationCommand(t *testing.T) {
 	if payload := get(); payload["command_set"] != true || payload["command"].(map[string]any)["timeout"] != "1m0s" {
 		t.Fatalf("GET after setting the command = %v", payload)
 	}
+	if err := os.WriteFile(filepath.Join(e.Base, "config.toml"), []byte("[environment]\nmode = 'ALL'\nset = { DATA = 'private-setting' }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	e.MustRotari("add", "-p", "p1", "--job-name", "ok", "--", "true")
 	if run := e.RotariRun("run", "-p", "p1", "--quiet"); run.Code != 0 {
 		t.Fatalf("run = %s", run)
@@ -81,7 +84,7 @@ func TestWebSetsButNeverRevealsTheNotificationCommand(t *testing.T) {
 	// the Webhook URL; the whole file is kept for its owner alone.
 	runID := e.LastRunID("p1")
 	runDir := filepath.Join(e.Base, "projects", "p1", "runs", runID)
-	secrets := []string{record, "hook-token", "hunter2"}
+	secrets := []string{record, "hook-token", "hunter2", "private-setting"}
 	reveals := func(text string) string {
 		for _, secret := range secrets {
 			if strings.Contains(text, secret) {

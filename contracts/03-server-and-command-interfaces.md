@@ -1128,12 +1128,11 @@ as the CLI and hold no rules of their own.
   corresponding CLI argv. It runs the CLI in required absolute `cwd`, whose
   workspace config the command reads, sets the listener's master directory,
   and preserves CLI validation, warnings, and exit status rather than
-  duplicating command behavior. Of the inherited environment it drops only
-  the job-context variables (those `rotari env` marks Job or Array, such as
-  `ROTARI_PROJECT_NAME`, `ROTARI_RUN_ID`, and `ROTARI_JOB_NAME`), so a
-  listener started inside a job cannot redirect a call; the user's other
-  defaults, such as `ROTARI_RUN_SLURM_OPTIONS` and `ROTARI_WATCH_DIR`, apply
-  as on the command line. It passes `project` once, as
+  duplicating command behavior. Neither profile inherits command defaults
+  or job context from the server environment. Of `ROTARI_*`, the server
+  keeps only the resolved master directory, actor, private-state setting
+  and webhook URL. Startup and run tools warn about ignored command defaults
+  by name, not value. The CLI profile passes `project` once, as
   `--project-name`, so `unlock` and `usage` (whose `run_id` needs it) accept
   it. `usage` requires `by`, and its schema names the built-in keys.
   `run` and `retry` record `started_by`
@@ -1146,19 +1145,23 @@ as the CLI and hold no rules of their own.
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID`,
   `TestEveryCLIToolSupportsJSONOutput`,
-  `TestMCPCLIEnvironmentDropsOnlyJobContextVariables`,
-  `TestMCPCLIEnvironmentKeepsUserDefaults`,
   `TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues`,
   `TestMCPChangePreviewsGuardsAndRetriesEditedQueue`,
+  `TestMCPIgnoredDefaults`, `TestMCPCLIEnvironmentIgnoresCommandDefaults`,
+  `TestMCPAgentRunsHonorConcurrencyLimits`,
   `TestMCPCLIToolsAcceptEveryInput`,
   `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
-- **MCP-12** A non-dry-run `run` or `retry` from a resident listener is
+- **MCP-12** Both profiles use the server's startup master directory
+  (`--masterdir` over `ROTARI_MASTERDIR`) for preview, run registration and
+  global limits, including smoke and its follow-up run. A non-dry-run
+  `run` or `retry` from a resident listener is
   asynchronous and returns the accepted `run_id` without waiting for job
   completion. Disconnecting the client or terminating only the listener
   process does not stop the run's separately started coordinator. Its
-  `started_by.interface` is `mcp`. Implemented by the CLI subprocess path in
+  `started_by.interface` is `mcp`. Implemented in
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
+  `TestMCPAgentUsesServerMasterDir`, `TestMCPSmokeRunTriesJobsThenStartsTheRealRun` and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-13** The eight existing CLI-profile tools support concise text by default and
   `format=json`. Text defaults to 40 lines and accepts 1–400; output beyond
@@ -1239,12 +1242,20 @@ as the CLI and hold no rules of their own.
   `rotari run` run there would: its workspace config (including `[smoke]`)
   applies, and jobs without a working directory run in it. Without `cwd`,
   the server's own working directory is used. Both return `cwd_source`,
-  `request` or `server`. A relative or missing `cwd` is refused before
-  anything starts. Implemented in
+  `request` or `server`. Both profiles give `environment` and an
+  `environment_summary` at preview and start. The mode and its source are
+  recorded in `context.json`, not inherited values.
+  A relative or missing `cwd` is refused before
+  anything starts. Both resolve and report the execution settings of `run`
+  (or `retry`) there, with tool inputs overriding defaults. Configured job
+  selectors and actor warn and do not apply. The preview revision guards
+  execution settings as well as job selection; a change requires a new
+  preview. Implemented in [`cmd/rotari/run_options.go`](../cmd/rotari/run_options.go),
   [`internal/mcp/write.go`](../internal/mcp/write.go) and
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
   `TestRunToolsStartFromTheGivenCWD` and
-  `TestMCPAgentRunStartsFromTheGivenCWD`.
+  `TestMCPAgentRunStartsFromTheGivenCWD`, `TestMCPAgentRunSettingsMatchCLI`
+  and `TestMCPAgentResolvesRunOptionsAtPreviewAndStart`.
 - **MCP-17** The CLI-profile `run` and `retry` and the agent profile's
   `rotari_preview_run` and `rotari_start_run` take optional `watch_dirs`,
   passed as the CLI's `--watch-dir` fills the run request (`--watch-dir=VALUE`
@@ -1301,3 +1312,12 @@ as the CLI and hold no rules of their own.
   `TestCLIArgumentsPlaceOnlyADefinedSubcommandFirst`,
   `TestMCPCLIToolsPassOnlyOptionsTheCLIDefines`, and
   `TestMCPCLIStickiesToolsShareNotesWithTheCLI`.
+- **MCP-20** Both tool profiles use the merged `[environment]` of RUN-3.
+  Without it, preview and start default to `NONE`, warn about standard
+  `PATH` and absent `HOME`, and explain how to opt into `ALL`. Inheritance
+  and `pass` refer to the server, not the connecting shell. There is no
+  per-call mode override. Agent approval covers the declaration including
+  literal assignments, but results show names only. Implemented by
+  [environment resolution](../internal/config/environment.go) and the
+  [agent](../internal/mcp/write.go) and [CLI](../internal/mcp/cli.go) tools;
+  covered by `TestRunEnvironmentAcrossLaunchers`.

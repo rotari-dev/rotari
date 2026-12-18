@@ -1242,6 +1242,48 @@ func callerDir(t *testing.T, e *support.Env, name string) string {
 	return resolved
 }
 
+func TestDeclaredEnvironmentOnSchedulers(t *testing.T) {
+	covers(t, "RUN-3")
+	e := support.NewEnv(t)
+	const declaration = `[environment]
+mode = "NONE"
+pass = ["PASSED"]
+set = { DATA = "~/$HOME", PATH = "/work/bin:/usr/bin:/bin" }
+`
+	if err := os.WriteFile(filepath.Join(e.Root, ".rotari.toml"), []byte(declaration), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Each fake scheduler runs the submitted wrapper without the caller's
+	// variables. LSF takes its script on stdin, the others as the last arg.
+	const submit = `#!/bin/sh
+for arg; do last=$arg; done
+env -i PATH=/usr/bin:/bin sh "$last" || exit 1
+echo 123
+`
+	for name, script := range map[string]string{
+		"sbatch": submit, "qsub": submit,
+		"bsub": "#!/bin/sh\nenv -i PATH=/usr/bin:/bin sh || exit 1\necho 'Job <123> is submitted.'\n",
+	} {
+		if err := os.WriteFile(filepath.Join(e.Root, name), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.Setenv("PATH", e.Root+":/usr/bin:/bin")
+	e.Setenv("PASSED", "from-shell")
+	kinds := []string{"slurm", "pbs", "lsf", "sge"}
+	for _, kind := range kinds {
+		e.MustRotari("add", "-p", "env", "-e", kind, "--", "sh", "-c",
+			`echo "$PASSED:$DATA:$PATH" > "$1"`, "job", filepath.Join(e.Root, kind+".out"))
+	}
+	e.MustRotari("run", "-p", "env", "--quiet")
+	for _, kind := range kinds {
+		got, err := os.ReadFile(filepath.Join(e.Root, kind+".out"))
+		if err != nil || string(got) != "from-shell:~/$HOME:/work/bin:/usr/bin:/bin\n" {
+			t.Errorf("%s environment = %q, %v", kind, got, err)
+		}
+	}
+}
+
 func TestRunUsesCallersDirectoryAndEnvironment(t *testing.T) {
 	covers(t, "RUN-3")
 	e := support.NewEnv(t)

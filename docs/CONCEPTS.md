@@ -169,9 +169,9 @@ automatic matching.
 A queue, a run's command snapshot, and an exported workflow describe the
 command layer only: each job's command, its own `--env` and
 `--working-directory`, and scheduling settings such as dependencies,
-timeouts, and retries. The working directory and environment a job otherwise
-sees come from the shell that runs `rotari run` or `rotari retry`, at the time
-it runs, as with any command started from that shell:
+timeouts, and retries. Without a [job environment](CONFIGURATION.md#job-environment)
+declaration, the CLI takes the directory and environment from the shell
+that starts the run:
 
 ```sh
 cd ~/exp-a && rotari run   # jobs start in ~/exp-a with this shell's environment
@@ -181,8 +181,9 @@ cd ~/exp-b && rotari retry # jobs start in ~/exp-b with this shell's environment
 So the same queue or workflow can be run again from another directory, or
 after activating another environment, without editing it. Pin a job to a
 directory or variable with `add --working-directory` or `add --env` when it
-must not depend on where it is run from. `run` and `retry` default to
-`--env=ALL`; use `--env=NONE` to omit ordinary caller variables for a run.
+must not depend on where it is run from. CLI and Python starts default to
+`ALL`, MCP starts to `NONE`. Use `--env=NONE` on the CLI to omit ordinary
+caller variables except those explicitly passed.
 Job `--env` values still apply in either mode, and `PWD` always reflects the
 effective job working directory. `ALL` may propagate secrets to remote
 executors and scheduler records, so it is not secret management.
@@ -191,7 +192,9 @@ This holds whatever else is running: every run has its own supervisor process,
 started by `run` or `retry` as its child, so one run never takes the directory
 or environment of another. The run records its caller's directory in
 `context.json`, and jobs see it as `ROTARI_CWD`; the caller's environment is
-not recorded in that context file.
+not recorded in that context file. The `environment` entry records the
+mode and its source. For MCP, `cwd` selects the working directory, not
+the environment: inherited variables come from the server.
 
 ### IDs and location resolution
 

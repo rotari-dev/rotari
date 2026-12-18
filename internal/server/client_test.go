@@ -152,7 +152,7 @@ func (err *unexpectedRequestError) Error() string {
 }
 
 func TestStartReportsSupervisorThatExitsEarly(t *testing.T) {
-	_, err := Start([]string{"sh", "-c", "exit 1"}, "LOG")
+	_, err := Start([]string{"sh", "-c", "exit 1"}, "LOG", t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "exited before it became ready") || !strings.Contains(err.Error(), "LOG") {
 		t.Fatalf("Start() error = %v, want the early exit and the log to read", err)
 	}
@@ -162,14 +162,16 @@ func TestStartReportsAnotherSupervisor(t *testing.T) {
 	// The started command stands in for a supervisor that finds the lease
 	// taken and says so before exiting.
 	command := `printf '{"message":"server is already running"}\n' >&4`
-	if _, err := Start([]string{"sh", "-c", command}, "LOG"); !errors.Is(err, ErrAlreadyRunning) {
+	if _, err := Start([]string{"sh", "-c", command}, "LOG", t.TempDir()); !errors.Is(err, ErrAlreadyRunning) {
 		t.Fatalf("Start() error = %v, want ErrAlreadyRunning", err)
 	}
 }
 
 func TestStartConnectsThroughInheritedPipes(t *testing.T) {
 	command := `printf '{"ok":true,"pid":%d}\n' $$ >&4; read request <&3; case $request in *'"op":"run"'*) printf '{"ok":true,"message":"got run"}\n' >&4;; esac`
-	client, err := Start([]string{"sh", "-c", command}, "LOG")
+	t.Setenv("ROTARI_MASTERDIR", "other")
+	master := t.TempDir()
+	client, err := Start([]string{"sh", "-c", `test "$ROTARI_MASTERDIR" = "$1" || exit 1; ` + command, "child", master}, "LOG", master)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +190,7 @@ func TestJobsDoNotHoldTheClientPipes(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(helperEnv, "spawn-job")
-	client, err := Start([]string{executable}, "LOG")
+	client, err := Start([]string{executable}, "LOG", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

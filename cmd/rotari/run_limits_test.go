@@ -158,11 +158,36 @@ func TestConfigTemplateOffersTheLevelsOfItsScope(t *testing.T) {
 func TestConfiguredRunLimitsReadWhatTheCommandWould(t *testing.T) {
 	layers := []config.Loaded{
 		configLayer("global", map[string]any{"local-concurrency": 2, "tag-concurrency": "idea=3", "concurrency": map[string]any{"run": map[string]any{"total": 6}}}),
-		configLayer("project", map[string]any{"run": map[string]any{"slurm-concurrency": 4}, "retry": map[string]any{"local-concurrency": 1}}),
+		configLayer("project", map[string]any{
+			"run": map[string]any{
+				"slurm-concurrency": 4, "slurm-options": "--partition=gpu",
+				"slurm-submit-interval": "5s", "slurm-submit-retry-limit": 3,
+				"retry": 2, "executor": "slurm", "executor-option": "--account=lab",
+				"watch-dir": ".", "expect-written": "*.csv", "partial-array": false,
+			},
+			"retry": map[string]any{"local-concurrency": 1},
+		}),
+	}
+	useRunConfig(t, "run", layers...)
+	cli := flag.NewFlagSet("run", flag.ContinueOnError)
+	fromCLI := cliDefaults().runOptions(cli)()
+	if err := takeConfiguredProblems(cli); err != nil {
+		t.Fatal(err)
+	}
+	agent := flag.NewFlagSet("run", flag.ContinueOnError)
+	fromAgent, err := optionDefaults{layers: layers, command: "run"}.agentRunOptions(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slurm := fromAgent.ExecutorSettings["slurm"]
+	if !reflect.DeepEqual(fromCLI, fromAgent) || fromAgent.PartialArray || fromAgent.Retry != 2 ||
+		slurm.SubmitInterval.String() != "5s" || !reflect.DeepEqual(slurm.Options, []string{"--partition=gpu"}) {
+		t.Fatalf("CLI %+v, agent %+v", fromCLI, fromAgent)
 	}
 	t.Setenv(envRunBatchConc, "5")
-	run, err := configuredRunLimits(layers, "run")
-	if err != nil {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	run := cliDefaults().runOptions(fs)()
+	if err := takeConfiguredProblems(fs); err != nil {
 		t.Fatal(err)
 	}
 	wantSources := map[string]string{"local-concurrency": "global", "batch-concurrency": "environment", "total-concurrency": "global", "slurm-concurrency": "project", "tag-concurrency:idea": "global"}
@@ -171,15 +196,18 @@ func TestConfiguredRunLimitsReadWhatTheCommandWould(t *testing.T) {
 		t.Fatalf("run limits = %+v", run)
 	}
 	// retry reads its own section, not run's.
-	retry, err := configuredRunLimits(layers, "retry")
-	if err != nil {
+	fs = flag.NewFlagSet("run", flag.ContinueOnError)
+	retry := optionDefaults{layers: layers, command: "retry"}.runOptions(fs)()
+	if err := takeConfiguredProblems(fs); err != nil {
 		t.Fatal(err)
 	}
-	if retry.LocalConcurrency != 1 || retry.ExecutorSettings["slurm"].Concurrency != 0 {
+	if retry.LocalConcurrency != 1 || retry.ExecutorSettings["slurm"].Concurrency != 0 || retry.BatchMaxActive != 0 {
 		t.Fatalf("retry limits = %+v", retry)
 	}
 	for _, bad := range []map[string]any{{"local-concurrency": -1}, {"total-concurrency": -1}, {"tag-concurrency": "idea=0"}} {
-		if _, err := configuredRunLimits([]config.Loaded{configLayer("workspace", bad)}, "run"); err == nil {
+		fs := flag.NewFlagSet("run", flag.ContinueOnError)
+		d := optionDefaults{layers: []config.Loaded{configLayer("workspace", bad)}, command: "run"}
+		if _, err := d.agentRunOptions(fs); err == nil {
 			t.Errorf("%v was accepted", bad)
 		}
 	}

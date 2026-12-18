@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -13,6 +15,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/projectrun"
+	"github.com/rotari-dev/rotari/internal/report"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/smoke"
@@ -38,21 +41,26 @@ type Options struct {
 	StartRun func(paths state.ProjectPaths, request server.Request) (server.Response, error)
 	// Actor labels the runs this server starts (ROTARI_ACTOR); empty leaves
 	// them unlabelled.
-	Actor string
-	// SmokeSettings returns the [smoke] settings of paths' project, as its
-	// configuration in cwd's workspace sets them. Without it, smoke runs
-	// cannot be started.
-	SmokeSettings func(paths state.ProjectPaths, cwd string) (smoke.Settings, error)
-	// FileConfig returns the config a run of paths' project started in cwd
-	// reads, so planning rejects a [concurrency.LEVEL] table in a file
-	// that may not set that level, as the run would. Without it, planning
-	// checks only the global, basedir, and project config files.
-	FileConfig func(paths state.ProjectPaths, cwd string) (*model.FileConfigSnapshot, error)
+	Actor       string
+	RunWarnings []string
+	// RunConfig resolves run and smoke options from a single config snapshot.
+	RunConfig func(paths state.ProjectPaths, cwd string, input RunInput) (RunConfig, error)
 	// RunCLI invokes a rotari command for the CLI-shaped MCP tool profile.
 	RunCLI func(context.Context, CLIInvocation) (CLIResult, error)
 	// CLICommand returns a rotari command's definition, as the CLI defines
 	// it, for the CLI-shaped profile to build arguments against.
 	CLICommand func(name string) (CLICommand, bool)
+}
+
+type RunConfig struct {
+	Request  server.Request
+	Options  map[string]RunOption
+	Warnings []string
+}
+
+type RunOption struct {
+	Value  string `json:"value"`
+	Source string `json:"source"`
 }
 
 type ImportInput struct {
@@ -83,12 +91,12 @@ type RunInput struct {
 	Smoke      bool     `json:"smoke,omitempty" jsonschema:"first try the jobs the run would execute, as rotari run --smoke does: copies run in project PROJECT.smoke with the project's [smoke] settings (shorter env values, executor options, timeout) and ROTARI_SMOKE=1, leaving the queue and the project's results untouched"`
 	ThenRun    bool     `json:"then_run,omitempty" jsonschema:"with smoke: once every trial job passed, start the real run in the project, as rotari run --smoke --then-run does"`
 	WatchDirs  []string `json:"watch_dirs,omitempty" jsonschema:"directories, absolute or relative to each job's working directory (by default cwd), in which each attempt's written files are recorded, as rotari run --watch-dir does; require_written and expect_written need none"`
-	CWD        string   `json:"cwd,omitempty" jsonschema:"absolute directory on the MCP server host to start the run from, as if rotari run were run there: its workspace config applies, and jobs without a working directory run in it; defaults to the MCP server's working directory, and cwd_source in the result says which was used"`
+	CWD        string   `json:"cwd,omitempty" jsonschema:"absolute directory on the MCP server host for workspace execution defaults and jobs without a working directory; config selection filters are ignored with a warning; defaults to the server's working directory"`
 }
 
 type StartRunInput struct {
 	RunInput
-	IfRevision string `json:"if_revision" jsonschema:"revision from rotari_preview_run; the run starts only if the project is still at it"`
+	IfRevision string `json:"if_revision" jsonschema:"revision from rotari_preview_run; the project, plan and execution settings must still match"`
 	RunName    string `json:"run_name,omitempty" jsonschema:"label for the run"`
 	Note       string `json:"note,omitempty" jsonschema:"why the run is made, recorded with it and shown by rotari show and lineage"`
 }
@@ -103,16 +111,19 @@ type PlannedJob struct {
 }
 
 type RunPreviewOutput struct {
-	Project           string                          `json:"project"`
-	Execute           []PlannedJob                    `json:"execute" jsonschema:"jobs the run would execute"`
-	Jobs              int                             `json:"jobs" jsonschema:"jobs in the run snapshot"`
-	Carried           int                             `json:"carried" jsonschema:"results the run would carry forward instead of executing"`
-	SourceRun         string                          `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
-	BypassedQueueJobs int                             `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
-	OmittedSourceJobs []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
-	Revision          string                          `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
-	Warnings          []string                        `json:"warnings,omitempty" jsonschema:"non-blocking collisions among declared outputs"`
-	TotalEstimate     *projectrun.RunDurationEstimate `json:"total_estimate" jsonschema:"estimated run duration from the job medians, as if every job ran at once (concurrency 0); null when any job has no estimate"`
+	Environment        model.RunEnvironment            `json:"environment"`
+	EnvironmentSummary string                          `json:"environment_summary"`
+	Options            map[string]RunOption            `json:"options,omitempty" jsonschema:"effective execution options and their sources; dispatch options are counts only"`
+	Project            string                          `json:"project"`
+	Execute            []PlannedJob                    `json:"execute" jsonschema:"jobs the run would execute"`
+	Jobs               int                             `json:"jobs" jsonschema:"jobs in the run snapshot"`
+	Carried            int                             `json:"carried" jsonschema:"results the run would carry forward instead of executing"`
+	SourceRun          string                          `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
+	BypassedQueueJobs  int                             `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
+	OmittedSourceJobs  []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
+	Revision           string                          `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
+	Warnings           []string                        `json:"warnings,omitempty" jsonschema:"environment, ignored defaults and declared-output warnings"`
+	TotalEstimate      *projectrun.RunDurationEstimate `json:"total_estimate" jsonschema:"estimated run duration from the job medians, as if every job ran at once (concurrency 0); null when any job has no estimate"`
 	// UncommittedFiles is always a list, empty when every file is held.
 	UncommittedFiles []projectrun.UncommittedFile `json:"uncommitted_files" jsonschema:"scripts and Python files the executed jobs run that the commit the run records would not hold: commit them first to record the code the run executes"`
 	Smoke            *SmokePreviewOutput          `json:"smoke,omitempty" jsonschema:"with smoke: the trial that runs first"`
@@ -120,15 +131,18 @@ type RunPreviewOutput struct {
 }
 
 type StartRunOutput struct {
-	Project           string   `json:"project" jsonschema:"project the run runs in: for a smoke run, PROJECT.smoke"`
-	RunID             string   `json:"run_id"`
-	SmokeOf           string   `json:"smoke_of,omitempty" jsonschema:"for a smoke run: the project whose run it tries; rotari_wait_run returns its verdicts as smoke"`
-	SourceRun         string   `json:"source_run,omitempty"`
-	BypassedQueueJobs int      `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
-	OmittedSourceJobs []string `json:"omitted_source_jobs,omitempty"`
-	InterruptedRuns   []string `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
-	Warnings          []string `json:"warnings,omitempty" jsonschema:"scheduler allocation and declared-output collision warnings"`
-	CWDSource         string   `json:"cwd_source" jsonschema:"request when the run started from the cwd given, server when from the MCP server's working directory"`
+	Environment        model.RunEnvironment `json:"environment"`
+	EnvironmentSummary string               `json:"environment_summary"`
+	Options            map[string]RunOption `json:"options,omitempty"`
+	Project            string               `json:"project" jsonschema:"project the run runs in: for a smoke run, PROJECT.smoke"`
+	RunID              string               `json:"run_id"`
+	SmokeOf            string               `json:"smoke_of,omitempty" jsonschema:"for a smoke run: the project whose run it tries; rotari_wait_run returns its verdicts as smoke"`
+	SourceRun          string               `json:"source_run,omitempty"`
+	BypassedQueueJobs  int                  `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
+	OmittedSourceJobs  []string             `json:"omitted_source_jobs,omitempty"`
+	InterruptedRuns    []string             `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
+	Warnings           []string             `json:"warnings,omitempty" jsonschema:"environment, ignored defaults, scheduler allocation and declared-output warnings"`
+	CWDSource          string               `json:"cwd_source" jsonschema:"request when the run started from the cwd given, server when from the MCP server's working directory"`
 }
 
 // projectPaths resolves a project named by basedir_ref and name.
@@ -194,24 +208,66 @@ func (tools writeTools) importPlan(input ImportInput, guard project.Guard) (work
 	return plan, err
 }
 
-// fileConfig returns the config a run of paths' project started in cwd
-// reads, or nil when this server cannot tell.
-func (tools writeTools) fileConfig(paths state.ProjectPaths, cwd string) (*model.FileConfigSnapshot, error) {
-	if tools.options.FileConfig == nil {
-		return nil, nil
+func (tools writeTools) runPlanRequest(paths state.ProjectPaths, cwd string, input RunInput) (RunConfig, projectrun.PlanRequest, error) {
+	resolved := RunConfig{Request: server.Request{PartialArray: true}}
+	var plan projectrun.PlanRequest
+	if tools.options.RunConfig != nil {
+		var err error
+		resolved, err = tools.options.RunConfig(paths, cwd, input)
+		if err != nil {
+			return resolved, plan, err
+		}
 	}
-	return tools.options.FileConfig(paths, cwd)
-}
-
-// runPlanRequest returns the plan request of a run as `rotari run`, or with
-// retry `rotari retry`, would make in cwd with its default options and
-// watchDirs as --watch-dir. PlanRun validates watchDirs.
-func runPlanRequest(retry bool, cwd string, watchDirs []string) projectrun.PlanRequest {
-	request := projectrun.PlanRequest{CWD: cwd, WatchDirs: watchDirs, PartialArray: true, MatchBy: model.MatchByIDAndFingerprint}
-	if retry {
+	resolved.Warnings = append(resolved.Warnings, tools.options.RunWarnings...)
+	request := &resolved.Request
+	resolved.Warnings = append(resolved.Warnings, request.Environment.Warnings()...)
+	request.CWD, request.MatchBy = cwd, model.MatchByIDAndFingerprint
+	if input.WatchDirs != nil {
+		request.WatchDirs = input.WatchDirs
+		if resolved.Options != nil {
+			resolved.Options["watch-dir"] = RunOption{Value: strings.Join(input.WatchDirs, ","), Source: "request"}
+		}
+	}
+	if input.Retry {
 		request.Selection = model.ResultSelection(true, true, false)
 	}
-	return request
+	if input.Smoke {
+		if request.Smoke == nil {
+			return resolved, plan, errors.New("this MCP server cannot start smoke runs")
+		}
+		settings := request.Smoke.Settings
+		if len(settings.ExpectWritten) > 0 && len(request.WatchDirs) == 0 {
+			return resolved, plan, errors.New("the [smoke] expect_written patterns check the files jobs wrote in watched directories; pass watch_dirs, as rotari run --smoke --watch-dir DIR does")
+		}
+		if err := settings.Validate(len(request.WatchDirs) > 0); err != nil {
+			return resolved, plan, err
+		}
+	}
+	for key, option := range resolved.Options {
+		option.Value = report.RedactPatterns(option.Value)
+		resolved.Options[key] = option
+	}
+	// Bind approval to effective settings, not unrelated config edits or
+	// the names of the files that supplied those settings.
+	options := *request
+	options.Environment = request.Environment.WithoutPath()
+	options.FileConfig, options.ConcurrencySources = nil, nil
+	data, err := json.Marshal(options)
+	if err != nil {
+		return resolved, plan, err
+	}
+	request.OptionsRevision = fmt.Sprintf("%x", sha256.Sum256(data))
+	plan = projectrun.PlanRequest{
+		CWD: cwd, Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
+		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten, LocalConcurrency: request.LocalConcurrency,
+		Selection: request.Selection, PartialArray: request.PartialArray, MatchBy: request.MatchBy,
+		FileConfig: request.FileConfig, OptionsRevision: request.OptionsRevision,
+	}
+	if err := configureRunSource(paths, &plan, input.RunID); err != nil {
+		return resolved, plan, err
+	}
+	request.SourceRunID, request.SourcePolicy = plan.SourceRunID, string(plan.SourcePolicy)
+	return resolved, plan, nil
 }
 
 // configureRunSource selects queue or saved-run snapshot construction. The
@@ -270,19 +326,16 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	if err != nil {
 		return RunPreviewOutput{}, err
 	}
-	request := runPlanRequest(input.Retry, cwd, input.WatchDirs)
+	configured, request, err := tools.runPlanRequest(paths, cwd, input)
+	if err != nil {
+		return RunPreviewOutput{}, err
+	}
 	request.IncludeEstimates = true
-	if request.FileConfig, err = tools.fileConfig(paths, cwd); err != nil {
-		return RunPreviewOutput{}, err
-	}
-	if err := configureRunSource(paths, &request, input.RunID); err != nil {
-		return RunPreviewOutput{}, err
-	}
 	var trial *SmokePreviewOutput
 	var planned projectrun.PlannedRun
 	var revision string
 	if input.Smoke {
-		smokeTrial, _, err := tools.planSmoke(paths, request, "", cwd)
+		smokeTrial, err := smoke.Plan(tools.runner(), paths, request, "", configured.Request.Smoke.Settings)
 		if err != nil {
 			return RunPreviewOutput{}, err
 		}
@@ -292,10 +345,12 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 		return RunPreviewOutput{}, err
 	}
 	output := RunPreviewOutput{
+		Environment: configured.Request.Environment.WithoutPath(), EnvironmentSummary: configured.Request.Environment.Summary(true),
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
-		Warnings:          planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		Warnings:          append(planned.Warnings, configured.Warnings...), UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		Options:   configured.Options,
 		CWDSource: cwdSource,
 	}
 	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
@@ -335,37 +390,38 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	if err != nil {
 		return StartRunOutput{}, err
 	}
-	request := runPlanRequest(input.Retry, cwd, input.WatchDirs)
-	if request.FileConfig, err = tools.fileConfig(paths, cwd); err != nil {
-		return StartRunOutput{}, err
-	}
-	if err := configureRunSource(paths, &request, input.RunID); err != nil {
+	configured, request, err := tools.runPlanRequest(paths, cwd, input.RunInput)
+	if err != nil {
 		return StartRunOutput{}, err
 	}
 	runPaths := paths
-	var trial *smoke.Request
+	start := configured.Request
+	if input.RunName != "" {
+		start.RunName = input.RunName
+		if configured.Options != nil {
+			configured.Options["run-name"] = RunOption{Value: report.RedactPatterns(input.RunName), Source: "request"}
+		}
+	}
+	if err := model.ValidateReservedName("run name", start.RunName); err != nil {
+		return StartRunOutput{}, err
+	}
 	var planned projectrun.PlannedRun
 	if input.Smoke {
-		smokeTrial, settings, err := tools.planSmoke(paths, request, input.IfRevision, cwd)
+		smokeTrial, err := smoke.Plan(tools.runner(), paths, request, input.IfRevision, start.Smoke.Settings)
 		if err != nil {
 			return StartRunOutput{}, err
 		}
 		planned = smokeTrial.Planned
-		trial = &smoke.Request{Project: paths.ProjectName, Settings: settings, ThenRun: input.ThenRun}
 		if runPaths, err = state.ResolveProjectPaths(baseDir, smoke.ProjectName(paths.ProjectName)); err != nil {
 			return StartRunOutput{}, err
 		}
 	} else if planned, _, err = tools.runner().PreviewRun(paths, nil, request, input.IfRevision); err != nil {
 		return StartRunOutput{}, err
 	}
-	response, err := tools.options.StartRun(runPaths, server.Request{
-		Op: server.OpRun, QueueName: runPaths.ProjectName, Async: true,
-		RunName: input.RunName, Note: note, EnvMode: model.EnvModeAll, CWD: cwd, WatchDirs: request.WatchDirs,
-		StartedBy: &model.StartedBy{Interface: model.StartedByMCP, Actor: tools.options.Actor},
-		Selection: request.Selection, SourceRunID: request.SourceRunID, PartialArray: request.PartialArray, MatchBy: request.MatchBy,
-		SourcePolicy: string(request.SourcePolicy),
-		IfRevision:   input.IfRevision, Smoke: trial,
-	})
+	start.Op, start.QueueName, start.Async = server.OpRun, runPaths.ProjectName, true
+	start.Note, start.IfRevision = note, input.IfRevision
+	start.StartedBy = &model.StartedBy{Interface: model.StartedByMCP, Actor: tools.options.Actor}
+	response, err := tools.options.StartRun(runPaths, start)
 	if err != nil {
 		return StartRunOutput{}, err
 	}
@@ -373,15 +429,17 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		return StartRunOutput{}, errors.New(response.Message)
 	}
 	smokeOf := ""
-	if trial != nil {
+	if start.Smoke != nil {
 		smokeOf = paths.ProjectName
 	}
 	return StartRunOutput{
+		Environment: start.Environment.WithoutPath(), EnvironmentSummary: start.Environment.Summary(true),
 		Project: runPaths.ProjectName, RunID: response.RunID, SmokeOf: smokeOf,
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs,
 		BypassedQueueJobs: response.BypassedQueueJobs,
 		InterruptedRuns:   response.InterruptedRuns,
-		Warnings:          response.Warnings,
+		Warnings:          append(response.Warnings, configured.Warnings...),
+		Options:           configured.Options,
 		CWDSource:         cwdSource,
 	}, nil
 }

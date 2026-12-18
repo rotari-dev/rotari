@@ -71,8 +71,8 @@ env -i PATH=%q:/usr/local/bin:/usr/bin:/bin sh "$ROTARI_SSH_SCRIPT"
 	}
 	noneJob := model.JobSpec{
 		ID: "job-none", EnvMode: model.EnvModeNone, LogMode: model.LogModeSeparate,
-		Command:     []string{"sh", "-c", "printf '%s:%s' \"$ROTARI_JOB_ID\" \"$HOST_ONLY_VALUE\""},
-		Environment: []string{"ROTARI_JOB_ID=job-none"}, WorkingDirectory: remoteDir,
+		Command:     []string{"sh", "-c", `printf '%s:%s:%s' "$ROTARI_JOB_ID" "$HOST_ONLY_VALUE" "$DATA"`},
+		Environment: []string{"ROTARI_JOB_ID=job-none", "DATA=~/$HOME"}, WorkingDirectory: remoteDir,
 	}
 	noneHandle, err := ssh.Submit(runDir, noneJob, []string{"builder@example.test", "-p", "2222"})
 	if err != nil {
@@ -82,7 +82,7 @@ env -i PATH=%q:/usr/local/bin:/usr/bin:/bin sh "$ROTARI_SSH_SCRIPT"
 		t.Fatalf("NONE SSH result = %#v", result)
 	}
 	noneOutput, err := os.ReadFile(filepath.Join(runDir, "job-none", state.StdoutFileName))
-	if err != nil || string(noneOutput) != "job-none:" {
+	if err != nil || string(noneOutput) != "job-none::~/$HOME" {
 		t.Fatalf("NONE SSH stdout = %q, err=%v", noneOutput, err)
 	}
 	arguments, err := os.ReadFile(argumentsPath)

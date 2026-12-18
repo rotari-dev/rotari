@@ -29,14 +29,18 @@ func (flag *stringSliceFlag) Reset() {
 }
 
 func concurrencySources(fs *flag.FlagSet) map[string]string {
+	return cliDefaults().concurrencySources(fs)
+}
+
+func (d optionDefaults) concurrencySources(fs *flag.FlagSet) map[string]string {
 	sources := make(map[string]string)
 	for _, name := range append([]string{"local", "batch", "total"}, executor.RunSettingNames...) {
 		option := name + "-concurrency"
 		if cliOptionSet(fs, option) {
 			sources[option] = "cli"
-		} else if configuredFromEnvironment(cliCommandEnvironmentVariable(fs.Name(), option)).set {
+		} else if d.environment(cliCommandEnvironmentVariable(fs.Name(), option)).set {
 			sources[option] = "environment"
-		} else if setting := configSettingIn(cliConfigLayers, cliConfigCommand, option); setting.found {
+		} else if setting := configSettingIn(d.layers, d.command, option); setting.found {
 			sources[option] = setting.source.Scope
 		}
 	}
@@ -47,6 +51,10 @@ func concurrencySources(fs *flag.FlagSet) map[string]string {
 // and returns a function that builds the settings from their values. Call it
 // after fs.Parse so command-line values are included.
 func cliExecutorRunSettings(fs *flag.FlagSet) func() executor.RunSettingsMap {
+	return cliDefaults().executorRunSettings(fs)
+}
+
+func (d optionDefaults) executorRunSettings(fs *flag.FlagSet) func() executor.RunSettingsMap {
 	type settingFlags struct {
 		concurrency      *int
 		options          *stringSliceFlag
@@ -55,11 +63,11 @@ func cliExecutorRunSettings(fs *flag.FlagSet) func() executor.RunSettingsMap {
 	}
 	registered := make(map[string]settingFlags, len(executor.RunSettingNames))
 	for _, name := range executor.RunSettingNames {
-		flags := settingFlags{concurrency: cliInt(fs, name+"-concurrency", 0), options: new(stringSliceFlag)}
-		cliValue(fs, flags.options, name+"-options")
+		flags := settingFlags{concurrency: d.intFlag(fs, name+"-concurrency", 0), options: new(stringSliceFlag)}
+		d.valueFlag(fs, flags.options, name+"-options")
 		if name != "ssh" {
-			flags.submitInterval = cliDuration(fs, name+"-submit-interval", 0)
-			flags.submitRetryLimit = cliInt(fs, name+"-submit-retry-limit", 0)
+			flags.submitInterval = d.durationFlag(fs, name+"-submit-interval", 0)
+			flags.submitRetryLimit = d.intFlag(fs, name+"-submit-retry-limit", 0)
 		}
 		registered[name] = flags
 	}

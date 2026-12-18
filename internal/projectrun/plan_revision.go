@@ -23,7 +23,8 @@ const planRevisionSeparator = "."
 
 // PlanRevision is the revision a run preview reports: the project's revision
 // and, after a dot, a hash of the jobs the plan executes and carries and the
-// run it builds from. A run given this revision starts only while both
+// run it builds from. Agent previews also bind execution settings and
+// shared limits. A run given this revision starts only while these
 // still hold, so a start whose options select other jobs than its preview
 // fails instead of running them.
 func PlanRevision(projectRevision string, planned PlannedRun) string {
@@ -41,7 +42,16 @@ func PlanRevision(projectRevision string, planned PlannedRun) string {
 	sort.Strings(carried)
 	hash := sha256.New()
 	fmt.Fprintf(hash, "source %s\nexecute %s\ncarry %s\n", planned.SourceRunID, strings.Join(executed, " "), strings.Join(carried, " "))
-	return projectRevision + planRevisionSeparator + hex.EncodeToString(hash.Sum(nil))[:8]
+	if planned.Request.OptionsRevision != "" {
+		for _, limits := range planned.SharedLimits {
+			fmt.Fprintf(hash, "%s %d %v %v\n", limits.Level, limits.Total, limits.Executors, limits.Tags)
+		}
+	}
+	revision := projectRevision + planRevisionSeparator + hex.EncodeToString(hash.Sum(nil))[:8]
+	if options := planned.Request.OptionsRevision; options != "" {
+		revision += planRevisionSeparator + options
+	}
+	return revision
 }
 
 // projectPart returns the project's revision within a run's ifRevision: all
@@ -55,6 +65,9 @@ func projectPart(ifRevision string) string {
 // with another plan. A revision without a plan, such as `check` reports,
 // guards only the project's state, which project.CheckRevision checked.
 func CheckRunPlanRevision(ifRevision, projectRevision string, planned PlannedRun) error {
+	if options := planned.Request.OptionsRevision; options != "" && ifRevision != "" && !strings.HasSuffix(ifRevision, planRevisionSeparator+options) {
+		return fmt.Errorf("%w or use different execution options; preview the run again", ErrPlanChanged)
+	}
 	if !strings.Contains(ifRevision, planRevisionSeparator) {
 		return nil
 	}

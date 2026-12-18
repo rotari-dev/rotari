@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/attachment"
+	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
@@ -65,36 +66,35 @@ func runJobs(args []string, defaultSelection string) int {
 	if rejectRunOverwrite(args) {
 		return usageCode(*jsonOutput)
 	}
-	runName := cliString(fs, "run-name", "")
+	readOptions := cliDefaults().runOptions(fs)
 	noteOption := cliString(fs, "note", "")
 	actorOption := cliString(fs, "actor", "")
-	localConcurrency := cliInt(fs, "local-concurrency", 0)
-	batchConcurrency := cliInt(fs, "batch-concurrency", 0)
-	totalConcurrency := cliInt(fs, "total-concurrency", 0)
-	tagConcurrency := cliTagLimits(fs)
-	executorSettings := cliExecutorRunSettings(fs)
-	retry := cliInt(fs, "retry", 0)
 	var retryOn, noRetryOn retryConditionFlag
 	cliValue(fs, &retryOn, "retry-on")
 	cliValue(fs, &noRetryOn, "no-retry-on")
 	filterOptions := cliJobFilterOptions(fs, queueRunJobFilters)
 	var jobIDs stringSliceFlag
 	cliValue(fs, &jobIDs, "job-id")
-	partialArray := cliBool(fs, "partial-array", true)
 	async := cliBool(fs, "async", false)
 	disconnectAction := cliString(fs, "disconnect-action", serverinternal.DisconnectActionDetach)
 	quiet := cliBool(fs, "quiet", false)
-	executor := cliString(fs, "executor", "")
 	envMode := cliString(fs, "env", model.EnvModeAll)
 	matchBy := cliString(fs, "match-by", model.MatchByIDAndFingerprint)
-	var executorOptions stringSliceFlag
-	cliValue(fs, &executorOptions, "executor-option")
-	var watchDirs, expectWritten stringSliceFlag
-	cliValue(fs, &watchDirs, "watch-dir")
-	cliValue(fs, &expectWritten, "expect-written")
 	smokeOptions := cliSmokeFlags(fs)
 	guard := cliGuardFlags(fs)
 	if err := cliParse(fs, args); err != nil {
+		return usageCode(*jsonOutput)
+	}
+	request := readOptions()
+	var override *string
+	if cliOptionSet(fs, "env") {
+		override = envMode
+	}
+	mcp := startedBy.Interface == model.StartedByMCP
+	var err error
+	request.Environment, request.EnvironmentSet, err = config.RunEnvironment(cliFileConfig, cliConfigLayers, mcp, override)
+	if err != nil {
+		printError(err)
 		return usageCode(*jsonOutput)
 	}
 	note := ""
@@ -119,15 +119,15 @@ func runJobs(args []string, defaultSelection string) int {
 		printErrorf("invalid disconnect action %q (choose detach or cancel)", *disconnectAction)
 		return usageCode(*jsonOutput)
 	}
-	if err := model.ValidateWatchDirs(watchDirs); err != nil {
+	if err := model.ValidateWatchDirs(request.WatchDirs); err != nil {
 		printError(err)
 		return usageCode(*jsonOutput)
 	}
-	if err := written.ValidateExpected(expectWritten, len(watchDirs) > 0); err != nil {
+	if err := written.ValidateExpected(request.ExpectWritten, len(request.WatchDirs) > 0); err != nil {
 		printErrorf("--expect-written: %v", err)
 		return usageCode(*jsonOutput)
 	}
-	smokeSettings, err := smokeOptions.settings(fs, len(watchDirs) > 0)
+	smokeSettings, err := smokeOptions.settings(fs, len(request.WatchDirs) > 0)
 	if err != nil {
 		printError(err)
 		return usageCode(*jsonOutput)
@@ -140,17 +140,17 @@ func runJobs(args []string, defaultSelection string) int {
 		printErrorf("invalid match mode %q (choose %s, %s, or %s)", *matchBy, model.MatchByJobID, model.MatchByFingerprint, model.MatchByIDAndFingerprint)
 		return usageCode(*jsonOutput)
 	}
-	if err := validateTotalConcurrency(fs, *totalConcurrency); err != nil {
+	if err := validateTotalConcurrency(fs, request.TotalConcurrency); err != nil {
 		printError(err)
 		return usageCode(*jsonOutput)
 	}
 	left := fs.Args()
 	selection := filterOptions.resultSelection()
-	if len(left) > 1 || (len(left) == 1 && *runIDOption != "") || *localConcurrency < 0 || *batchConcurrency < 0 || *retry < -1 {
+	if len(left) > 1 || (len(left) == 1 && *runIDOption != "") || request.LocalConcurrency < 0 || request.BatchMaxActive < 0 || request.Retry < -1 {
 		printError("usage: " + cliUsage("run"))
 		return usageCode(*jsonOutput)
 	}
-	if err := executorSettings().Validate(); err != nil {
+	if err := request.ExecutorSettings.Validate(); err != nil {
 		printError(err)
 		return usageCode(*jsonOutput)
 	}
@@ -161,7 +161,7 @@ func runJobs(args []string, defaultSelection string) int {
 		printError("--job-name cannot be combined with --job-id")
 		return usageCode(*jsonOutput)
 	}
-	if err := model.ValidateReservedName("run name", *runName); err != nil {
+	if err := model.ValidateReservedName("run name", request.RunName); err != nil {
 		printError(err)
 		return usageCode(*jsonOutput)
 	}
@@ -366,18 +366,19 @@ func runJobs(args []string, defaultSelection string) int {
 	}
 	planRequest := projectrun.PlanRequest{
 		CWD:      cwd,
-		Executor: *executor, ExecutorOptions: executorOptions, Settings: executorSettings(),
-		WatchDirs: watchDirs, ExpectWritten: expectWritten,
+		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
+		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: selection, JobIDs: jobIDs, Scope: scope, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: sourcePolicy, SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,
-		PartialArray: *partialArray, MatchBy: *matchBy, LocalConcurrency: *localConcurrency,
+		PartialArray: request.PartialArray, MatchBy: *matchBy, LocalConcurrency: request.LocalConcurrency,
 		FileConfig: fileConfig,
 	}
+	preview := environmentReport(request.Environment, mcp)
 	if *guard.dryRun {
 		if trial != nil {
-			return previewSmokeRun(sourcePaths, paths, planRequest, *guard.ifRevision, *runName, note, *trial, *jsonOutput)
+			return preview.previewSmokeRun(sourcePaths, paths, planRequest, *guard.ifRevision, request.RunName, note, *trial, *jsonOutput)
 		}
-		return previewRun(paths, nil, planRequest, *guard.ifRevision, *runName, note, *jsonOutput)
+		return preview.previewRun(paths, nil, planRequest, *guard.ifRevision, request.RunName, note, *jsonOutput)
 	}
 	reportInterruptedProject(paths)
 	if sourceProject != "" {
@@ -414,6 +415,14 @@ func runJobs(args []string, defaultSelection string) int {
 		defer runSession.Close("")
 	}
 	schedulerWarnings := model.DetectSchedulerJob(os.Getenv).Warnings()
+	if !*jsonOutput {
+		for _, warning := range request.Environment.Warnings() {
+			printWarningf("%s", warning)
+		}
+		if !*quiet {
+			fmt.Println(preview.EnvironmentSummary)
+		}
+	}
 	for _, warning := range schedulerWarnings {
 		printWarningf("%s", warning)
 	}
@@ -423,17 +432,16 @@ func runJobs(args []string, defaultSelection string) int {
 		return 1
 	}
 	defer client.Close()
-	sources := concurrencySources(fs)
-	addTagLimitSources(sources, tagConcurrency)
-	request := serverinternal.Request{
-		ConcurrencySources: sources, TotalConcurrency: *totalConcurrency, TagConcurrency: tagConcurrency.limits,
-		Op: serverinternal.OpRun, QueueName: destination, LocalConcurrency: *localConcurrency, BatchMaxActive: *batchConcurrency, ExecutorSettings: executorSettings(), Retry: *retry, RetryOn: retryOn, NoRetryOn: noRetryOn, Async: *async, DisconnectAction: *disconnectAction, Quiet: *quiet,
-		RunName: *runName, Note: note, Executor: *executor, ExecutorOptions: executorOptions, EnvMode: *envMode, WatchDirs: watchDirs, ExpectWritten: expectWritten, CWD: cwd, ConfigPath: cliConfigPath, FileConfig: fileConfig,
-		Selection: selection, JobIDs: jobIDs, ScopeStage: scope.Stage, ScopeMatrix: scope.Matrix, Filter: filter, SourceRunID: sourceRunID,
-		SourcePolicy: string(sourcePolicy), SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,
-		PartialArray: *partialArray, MatchBy: *matchBy,
-		IfRevision: runRevision, Smoke: trial,
-	}
+	request.Op, request.QueueName = serverinternal.OpRun, destination
+	request.RetryOn, request.NoRetryOn = retryOn, noRetryOn
+	request.Async, request.DisconnectAction, request.Quiet = *async, *disconnectAction, *quiet
+	request.Note, request.CWD = note, cwd
+	request.ConfigPath, request.FileConfig = cliConfigPath, fileConfig
+	request.Selection, request.JobIDs, request.Filter = selection, jobIDs, filter
+	request.ScopeStage, request.ScopeMatrix = scope.Stage, scope.Matrix
+	request.SourceRunID, request.SourcePolicy, request.SourceProject = sourceRunID, string(sourcePolicy), sourceProject
+	request.CopyAttempts, request.CopyJobIDs = attemptSelection, copyJobIDs
+	request.MatchBy, request.IfRevision, request.Smoke = *matchBy, runRevision, trial
 	if runSession != nil {
 		request.ClientSessionID = runSession.ID()
 	}
@@ -772,7 +780,18 @@ type previewJob struct {
 	Estimate       *usage.DurationEstimate `json:"estimate"`
 }
 
+type runEnvironmentReport struct {
+	Environment        *model.RunEnvironment `json:"environment,omitempty"`
+	EnvironmentSummary string                `json:"environment_summary,omitempty"`
+}
+
+func environmentReport(env model.RunEnvironment, mcp bool) runEnvironmentReport {
+	env = env.WithoutPath()
+	return runEnvironmentReport{Environment: &env, EnvironmentSummary: env.Summary(mcp)}
+}
+
 type runPreview struct {
+	runEnvironmentReport
 	SchemaVersion       int          `json:"schema_version"`
 	DryRun              bool         `json:"dry_run"`
 	Project             string       `json:"project"`
@@ -798,33 +817,33 @@ type runPreview struct {
 // projectrun.Runner.PlanRun as the run itself is, without starting it. queue,
 // when set, is an explicitly supplied replacement queue; saved-run snapshots
 // are prepared by the shared planner without changing queue.json.
-func previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun.PlanRequest, ifRevision, runName, note string, jsonOutput bool) int {
+func (preview runEnvironmentReport) previewRun(paths state.ProjectPaths, queue *model.Queue, request projectrun.PlanRequest, ifRevision, runName, note string, jsonOutput bool) int {
 	request.IncludeEstimates = true
 	planned, revision, err := projectRunner().PreviewRun(paths, queue, request, ifRevision)
 	if err != nil {
 		printError(err)
 		return 1
 	}
-	return printRunPreview(paths, planned, revision, runName, note, nil, jsonOutput)
+	return preview.printRunPreview(paths, planned, revision, runName, note, nil, jsonOutput)
 }
 
 // previewSmokeRun prints what a smoke run of sourcePaths' project would try
 // in smokePaths' project, with the real run it tries.
-func previewSmokeRun(sourcePaths, smokePaths state.ProjectPaths, request projectrun.PlanRequest, ifRevision, runName, note string, trial smoke.Request, jsonOutput bool) int {
+func (preview runEnvironmentReport) previewSmokeRun(sourcePaths, smokePaths state.ProjectPaths, request projectrun.PlanRequest, ifRevision, runName, note string, trial smoke.Request, jsonOutput bool) int {
 	request.IncludeEstimates = true
 	planned, err := planSmokeTrial(sourcePaths, request, ifRevision, trial.Settings)
 	if err != nil {
 		printError(err)
 		return 1
 	}
-	return printRunPreview(sourcePaths, planned.Planned, planned.Revision, runName, note, &smokePreview{
+	return preview.printRunPreview(sourcePaths, planned.Planned, planned.Revision, runName, note, &smokePreview{
 		Project: smokePaths.ProjectName, Settings: trial.Settings, ThenRun: trial.ThenRun, Try: planned.JobIDs(),
 	}, jsonOutput)
 }
 
 // printRunPreview prints the plan of a run of paths' project and, for a
 // smoke run, the trial it runs first.
-func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, revision, runName, note string, trial *smokePreview, jsonOutput bool) int {
+func (info runEnvironmentReport) printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, revision, runName, note string, trial *smokePreview, jsonOutput bool) int {
 	cwd, err := os.Getwd()
 	if err != nil {
 		printErrorf("failed to determine working directory: %v", err)
@@ -832,11 +851,12 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 	}
 	jobs := model.QueueToJobs(planned.Queue.Commands)
 	preview := runPreview{
-		SchemaVersion: machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
+		runEnvironmentReport: info,
+		SchemaVersion:        machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
 		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
 		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
-		Warnings:          planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		Warnings:          append(planned.Warnings, info.Environment.Warnings()...), UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 	}
 	for _, job := range jobs {
 		if planned.Plan.Execute[job.ID] {
@@ -851,6 +871,7 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 	}
 	fmt.Println(colorKeyValueMessage(fmt.Sprintf("dry run: run project=%s%s would execute %d of %d job(s), carrying %d result(s)", paths.ProjectName, strings.Join(optionalField(" run_name", runName), ""), len(preview.Execute), preview.Jobs, preview.Carried), green))
 	fmt.Print(projectrun.SavedRunNotice(planned.SourceRunID, planned.BypassedQueueJobs))
+	fmt.Println(preview.EnvironmentSummary)
 	for _, job := range preview.Execute {
 		fmt.Printf("  execute job_id=%s", job.JobID)
 		if job.JobName != nil {

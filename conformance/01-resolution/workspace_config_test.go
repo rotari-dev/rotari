@@ -196,6 +196,47 @@ func TestCreatingAnUnconfiguredProjectWarns(t *testing.T) {
 	}
 }
 
+func TestRunEnvironmentLayersAndRetry(t *testing.T) {
+	covers(t, "RUN-3")
+	e := support.NewEnv(t)
+	e.Setenv("PASS", "from-shell")
+	e.Setenv("OMIT", "not-passed")
+	global := filepath.Join(e.Root, "config", "rotari", "config.json")
+	writeWorkspaceFixture(t, global, `{"environment":{"mode":"NONE","pass":["OMIT"],"set":{"A":"global","B":"old"}}}`)
+	writeWorkspaceFixture(t, filepath.Join(e.Root, ".rotari.toml"), "[environment]\npass = ['PASS']\nset = { B = 'new' }\n")
+	writeWorkspaceFixture(t, filepath.Join(e.Base, "config.yaml"), "environment:\n  set:\n    C: base\n")
+	project := filepath.Join(e.Base, "projects", "demo")
+	file := filepath.Join(project, "config.toml")
+	writeWorkspaceFixture(t, file, "[environment.set]\nC = 'project'\n")
+	e.MustRotari("add", "-p", "demo", "--", "sh", "-c", `echo "$PASS:$OMIT:$A:$B:$C" >> trace; test "$C" = retry`)
+	e.MustRotari("add", "-p", "demo", "--", "sh", "-c", `echo "$C" >> carried`)
+	first := e.RotariRun("run", "-p", "demo", "--quiet")
+	if first.Code == 0 {
+		t.Fatal("first job should fail")
+	}
+	runDir := filepath.Join(project, "runs", e.LastRunID("demo"))
+	data, err := os.ReadFile(filepath.Join(runDir, "context.json"))
+	var ctx struct {
+		Environment struct {
+			ConfigPath string `json:"config_path"`
+		}
+	}
+	if err != nil || json.Unmarshal(data, &ctx) != nil || ctx.Environment.ConfigPath != global {
+		t.Fatalf("environment mode source = %q, %v", ctx.Environment.ConfigPath, err)
+	}
+	writeWorkspaceFixture(t, file, "[environment.set]\nC = 'retry'\n")
+	e.MustRotari("retry", "-p", "demo", "--quiet")
+	for name, want := range map[string]string{
+		"trace":   "from-shell::global:new:project\nfrom-shell::global:new:retry\n",
+		"carried": "project\n",
+	} {
+		got, err := os.ReadFile(filepath.Join(e.Root, name))
+		if err != nil || string(got) != want {
+			t.Fatalf("%s = %q (%v); want %q", name, got, err, want)
+		}
+	}
+}
+
 func TestMergedFileConfigSnapshotAndScopeValidation(t *testing.T) {
 	covers(t, "RES-23", "RES-25")
 	e := support.NewEnv(t)
@@ -279,7 +320,7 @@ func TestWebWorkspaceSourceSelectionAndRunSnapshot(t *testing.T) {
 	workspace := filepath.Join(e.Root, ".rotari.toml")
 	base := filepath.Join(e.Base, "config.toml")
 	project := filepath.Join(e.Base, "projects", "demo", "config.toml")
-	writeWorkspaceFixture(t, workspace, "project-name = 'demo'\n")
+	writeWorkspaceFixture(t, workspace, "project-name = 'demo'\n[environment]\nmode = 'ALL'\nset = { DATA = 'hidden-literal' }\n")
 	writeWorkspaceFixture(t, base, "quiet = false\n")
 	writeWorkspaceFixture(t, project, "[run]\nretry = 1\n")
 	e.MustRotari("add", "--", "true")
@@ -317,7 +358,8 @@ func TestWebWorkspaceSourceSelectionAndRunSnapshot(t *testing.T) {
 		}
 	}
 	response = e.HTTPGet(address + "/api/config?project_name=demo&run_id=" + meta.LastRunID)
-	if response.Status != 200 || !strings.Contains(response.Body, "config.toml") || !strings.Contains(response.Body, "quiet = false") {
+	if response.Status != 200 || !strings.Contains(response.Body, "config.toml") || !strings.Contains(response.Body, "quiet = false") ||
+		strings.Contains(response.Body, "hidden-literal") || !strings.Contains(response.Body, "[redacted]") {
 		t.Fatalf("saved snapshot: %#v", response)
 	}
 }

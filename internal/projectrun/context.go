@@ -30,7 +30,7 @@ func (runner Runner) WriteContext(paths state.ProjectPaths, start Start) error {
 	}
 	context := model.RunContext{
 		CWD: start.CWD, Hostname: hostname, LaunchOrigin: start.LaunchOrigin, StartedBy: start.StartedBy, StartedLoad: readLoadAverage(),
-		Concurrency: start.Concurrency,
+		Concurrency: start.Concurrency, Environment: start.Environment,
 		Coordinator: &model.RunCoordinator{
 			Host: hostname, PID: os.Getpid(), PIDNamespace: state.PIDNamespace(),
 			ProcessStart: state.ProcessStart(os.Getpid()), RecordedAt: runner.timestampNano(),

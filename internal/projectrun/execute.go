@@ -38,6 +38,8 @@ type Options struct {
 	Executor        string
 	ExecutorOptions []string
 	EnvMode         string
+	EnvPass         []string
+	EnvSet          []string
 	// WatchDirs are the directories, absolute or under each job's working
 	// directory, whose files an attempt changed are listed in the attempt's
 	// executor.WrittenFileName.
@@ -615,6 +617,14 @@ func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Op
 		}
 	}
 	callerEnvironment := make(map[string]string)
+	var defaults []string
+	if options.EnvMode == model.EnvModeNone {
+		for _, name := range options.EnvPass {
+			if value, ok := os.LookupEnv(name); ok {
+				defaults = append(defaults, name+"="+value)
+			}
+		}
+	}
 	if options.EnvMode == model.EnvModeAll {
 		for _, entry := range os.Environ() {
 			name, value, ok := strings.Cut(entry, "=")
@@ -628,7 +638,7 @@ func (runner Runner) PrepareJobEnvironments(paths state.ProjectPaths, options Op
 		RunID: options.RunID, RunDir: runDir, RunName: options.RunName, Bin: bin, CWD: cwd,
 		LocalConcurrency: options.LocalConcurrency, BatchConcurrency: options.BatchMaxActive,
 		Retry: options.Retry, ExecutorOptions: options.ExecutorOptions, WatchDirs: options.WatchDirs, Inherited: inherited,
-		CallerEnvironment: callerEnvironment,
+		CallerEnvironment: callerEnvironment, Defaults: append(defaults, options.EnvSet...),
 		JobDir: func(runDir string, job model.JobSpec) (string, error) {
 			return state.SafeJoin(runDir, job.ID)
 		},

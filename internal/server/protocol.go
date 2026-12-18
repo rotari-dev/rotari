@@ -46,11 +46,12 @@ type Request struct {
 	// LaunchOrigin is the process that ran the requesting rotari command.
 	LaunchOrigin *model.LaunchOrigin `json:"launch_origin,omitempty"`
 	// StartedBy is the interface and actor label of the requester.
-	StartedBy       *model.StartedBy `json:"started_by,omitempty"`
-	Quiet           bool             `json:"quiet,omitempty"`
-	Executor        string           `json:"executor,omitempty"`
-	ExecutorOptions []string         `json:"executor_options,omitempty"`
-	EnvMode         string           `json:"env_mode,omitempty"`
+	StartedBy       *model.StartedBy     `json:"started_by,omitempty"`
+	Quiet           bool                 `json:"quiet,omitempty"`
+	Executor        string               `json:"executor,omitempty"`
+	ExecutorOptions []string             `json:"executor_options,omitempty"`
+	Environment     model.RunEnvironment `json:"environment"`
+	EnvironmentSet  []string             `json:"environment_set,omitempty"`
 	// WatchDirs are the directories whose files each job's attempt changed
 	// are recorded; see model.ValidateWatchDirs.
 	WatchDirs     []string `json:"watch_dirs,omitempty"`
@@ -72,7 +73,8 @@ type Request struct {
 	MatchBy       string   `json:"match_by,omitempty"`
 	// IfRevision, when set, starts the run only if the project is still at
 	// this revision; see project.Guard.
-	IfRevision string `json:"if_revision,omitempty"`
+	IfRevision      string `json:"if_revision,omitempty"`
+	OptionsRevision string `json:"options_revision,omitempty"`
 	// Smoke, when set, makes the run a trial of Smoke.Project's planned run
 	// in QueueName, its smoke project; the other fields select and configure
 	// the real run as they would without it.

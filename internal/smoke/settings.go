@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -111,10 +112,10 @@ func ParseConfig(value any) (Settings, error) {
 		case key == "env":
 			settings.Env, err = parseEnvTable(name, item)
 		case key == "executor_options":
-			settings.ExecutorOptions, err = parseStrings(name, item)
+			settings.ExecutorOptions, err = config.Strings(name, item)
 		case strings.HasSuffix(key, "_options") && slices.Contains(executor.RunSettingNames, strings.TrimSuffix(key, "_options")):
 			var options []string
-			if options, err = parseStrings(name, item); err == nil {
+			if options, err = config.Strings(name, item); err == nil {
 				if settings.ExecutorOptionsByExecutor == nil {
 					settings.ExecutorOptionsByExecutor = make(map[string][]string)
 				}
@@ -123,7 +124,7 @@ func ParseConfig(value any) (Settings, error) {
 		case key == "timeout":
 			settings.Timeout, err = parseString(name, item)
 		case key == "expect_written":
-			settings.ExpectWritten, err = parseStrings(name, item)
+			settings.ExpectWritten, err = config.Strings(name, item)
 		case key == "per_matrix":
 			settings.PerMatrix, err = parseString(name, item)
 		default:
@@ -174,25 +175,6 @@ func parseString(name string, value any) (string, error) {
 		return "", fmt.Errorf("config %s must be a string", name)
 	}
 	return text, nil
-}
-
-func parseStrings(name string, value any) ([]string, error) {
-	switch value := value.(type) {
-	case []string:
-		return slices.Clone(value), nil
-	case []any:
-		values := make([]string, 0, len(value))
-		for _, item := range value {
-			text, ok := item.(string)
-			if !ok {
-				return nil, fmt.Errorf("config %s must be a list of strings", name)
-			}
-			values = append(values, text)
-		}
-		return values, nil
-	default:
-		return nil, fmt.Errorf("config %s must be a list of strings", name)
-	}
 }
 
 // Apply returns settings with overrides applied.

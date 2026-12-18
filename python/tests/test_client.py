@@ -335,6 +335,32 @@ def test_unlock_real_cli_ownership_and_preview(tmp_path):
     assert (project / "queue.json").read_bytes() == queue
 
 
+def test_run_environment_from_config_and_explicit_mode(tmp_path):
+    binary = os.environ.get("ROTARI_TEST_BINARY")
+    if binary is None:
+        pytest.skip("ROTARI_TEST_BINARY is not set")
+    client = Rotari(
+        binary,
+        basedir=tmp_path / "state",
+        project="demo",
+        cwd=tmp_path,
+        env={
+            "PATH": os.environ["PATH"],
+            "HOME": str(tmp_path),
+            "ROTARI_MASTERDIR": str(tmp_path / "master"),
+            "XDG_STATE_HOME": str(tmp_path / "xdg-state"),
+            "CALLER": "python",
+        },
+    )
+    client.add(["sh", "-c", 'echo "$CALLER:$DATA" >> trace'])
+    (tmp_path / ".rotari.toml").write_text(
+        '[environment]\nmode = "NONE"\nset = {DATA = "$CALLER"}\n'
+    )
+    first = client.run()
+    client.run(run_id=first.id, env="ALL")
+    assert (tmp_path / "trace").read_text() == ":$CALLER\npython:$CALLER\n"
+
+
 def test_run_builds_options_from_schema():
     output = (
         "=== Run started ===\n  Project: demo\n  Run: nightly (run-2)\n"

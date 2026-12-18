@@ -10,18 +10,17 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/rotari-dev/rotari/internal/config"
 	rotarimcp "github.com/rotari-dev/rotari/internal/mcp"
 	"github.com/rotari-dev/rotari/internal/mcptransport"
 	"github.com/rotari-dev/rotari/internal/model"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
-	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -126,14 +125,30 @@ func cmdMCP(args []string) int {
 		printErrorf("invalid %s: %v", envActor, err)
 		return 1
 	}
+	// Resolve once, before serving concurrent requests. In-process previews
+	// and every supervisor (including smoke's then-run) use this registry.
+	if err := os.Setenv(envMasterDir, masterDir); err != nil {
+		printErrorf("failed to set MCP master directory: %v", err)
+		return 1
+	}
+	// Clear defaults once, before any request can read them or start a
+	// subprocess. Do not change the environment per request.
+	drop, warnings := mcpIgnoredDefaults(os.Environ())
+	for _, name := range drop {
+		if err := os.Unsetenv(name); err != nil {
+			printErrorf("failed to clear %s for MCP: %v", name, err)
+			return 1
+		}
+	}
+	for _, warning := range warnings {
+		printWarningf("%s", warning)
+	}
 	options := rotarimcp.Options{
 		NewJobID: makeJobID, StartRun: startRunForMCP, Actor: actor,
-		SmokeSettings: smokeSettingsForMCP,
-		FileConfig:    fileConfigForMCP,
-		RunCLI: func(ctx context.Context, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
-			return runMCPCLI(ctx, masterDir, invocation)
-		},
-		CLICommand: mcpCLICommand,
+		RunConfig:   runConfigForMCP,
+		RunWarnings: warnings,
+		RunCLI:      runMCPCLI,
+		CLICommand:  mcpCLICommand,
 	}
 	// The server checks every listed coordinator, not only the runs it
 	// starts, so an agent hears of a run that stopped.
@@ -277,7 +292,7 @@ func (writer *limitedCLIWriter) result() (string, int64, int, bool, string) {
 
 const maxCLIOutputBytes = 64 * 1024
 
-func runMCPCLI(ctx context.Context, masterDir string, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
+func runMCPCLI(ctx context.Context, invocation rotarimcp.CLIInvocation) (rotarimcp.CLIResult, error) {
 	executable, err := os.Executable()
 	if err != nil {
 		return rotarimcp.CLIResult{}, fmt.Errorf("resolve rotari executable: %w", err)
@@ -287,7 +302,7 @@ func runMCPCLI(ctx context.Context, masterDir string, invocation rotarimcp.CLIIn
 	}
 	command := exec.CommandContext(ctx, executable, invocation.Args...)
 	command.Dir = invocation.CWD
-	command.Env = mcpCLIEnvironment(masterDir, os.Environ())
+	command.Env = append(command.Environ(), envInternalStartedBy+"="+model.StartedByMCP)
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdout, stderr := &limitedCLIWriter{}, &limitedCLIWriter{}
 	command.Stdout, command.Stderr = stdout, stderr
@@ -309,38 +324,33 @@ func runMCPCLI(ctx context.Context, masterDir string, invocation rotarimcp.CLIIn
 	return result, fmt.Errorf("run rotari %v: %w", invocation.Args, err)
 }
 
-// mcpCLIEnvironment is the environment of a command an MCP CLI-shaped tool
-// runs. It drops the job-context variables (those environmentDefinitions
-// marks Job or Array) that a listener started inside a job inherits, such as
-// ROTARI_RUN_ID or ROTARI_PROJECT_NAME, so they cannot redirect a call, and
-// keeps the user's other defaults, such as ROTARI_RUN_SLURM_OPTIONS. It
-// sets the listener's master directory and marks runs as started by MCP.
-func mcpCLIEnvironment(masterDir string, environment []string) []string {
-	dropped := map[string]bool{envMasterDir: true, envInternalStartedBy: true}
-	for _, name := range mcpDroppedEnvironmentVariables() {
-		dropped[name] = true
-	}
-	clean := make([]string, 0, len(environment)+2)
-	for _, entry := range environment {
-		name, _, ok := strings.Cut(entry, "=")
-		if ok && !dropped[name] {
-			clean = append(clean, entry)
-		}
-	}
-	clean = append(clean, envMasterDir+"="+masterDir, envInternalStartedBy+"="+model.StartedByMCP)
-	return clean
-}
-
-// mcpDroppedEnvironmentVariables lists the job-context variables the MCP
-// CLI-shaped tools do not pass on: those a job's environment sets.
-func mcpDroppedEnvironmentVariables() []string {
-	var names []string
+func mcpIgnoredDefaults(environment []string) (drop, warnings []string) {
+	server := make(map[string]bool)
 	for _, definition := range environmentDefinitions() {
-		if definition.Job || definition.Array {
-			names = append(names, definition.Name)
+		if definition.MCPServer {
+			server[definition.Name] = true
 		}
 	}
-	return names
+	keys := map[string]string{envQuiet: "quiet"}
+	for _, command := range cliCommandSpecs {
+		for _, option := range command.Flags {
+			if !option.CommandLineOnly {
+				keys[cliCommandEnvironmentVariable(command.Name, option.Name)] = option.Name
+			}
+		}
+	}
+	for _, entry := range environment {
+		name, _, _ := strings.Cut(entry, "=")
+		if !strings.HasPrefix(name, "ROTARI_") || server[name] {
+			continue
+		}
+		drop = append(drop, name)
+		if key := keys[name]; key != "" {
+			warnings = append(warnings, fmt.Sprintf("MCP ignores %s; set %s in the command's config or use a tool argument", name, key))
+		}
+	}
+	slices.Sort(warnings)
+	return drop, warnings
 }
 
 // mcpCLICommand returns command's definition from cliCommandSpecs, for the
@@ -382,39 +392,11 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 	if request.CWD == "" {
 		return serverinternal.Response{}, errors.New("an MCP run start has no working directory")
 	}
-	// A smoke run runs with the configuration of the project it tries.
-	configProject := paths.ProjectName
 	if request.Smoke != nil {
-		configProject = request.Smoke.Project
 		if err := createSmokeProject(paths); err != nil {
 			return serverinternal.Response{}, err
 		}
 	}
-	layers, err := config.LoadLayers(request.CWD, paths.BaseDir, configProject)
-	if err != nil {
-		return serverinternal.Response{}, err
-	}
-	loaded := config.Loaded{Values: map[string]any{}}
-	for _, layer := range layers {
-		loaded.Add(layer)
-	}
-	request.FileConfig, err = loaded.Snapshot()
-	if err != nil {
-		return serverinternal.Response{}, err
-	}
-	// The run honors the concurrency limits rotari run or, for a retry,
-	// rotari retry would read in cwd; the levels above the run are read by
-	// the run itself.
-	command := "run"
-	if request.Selection == model.ResultSelection(true, true, false) {
-		command = "retry"
-	}
-	configured, err := configuredRunLimits(layers, command)
-	if err != nil {
-		return serverinternal.Response{}, err
-	}
-	request.LocalConcurrency, request.BatchMaxActive, request.ExecutorSettings = configured.LocalConcurrency, configured.BatchMaxActive, configured.ExecutorSettings
-	request.TotalConcurrency, request.TagConcurrency, request.ConcurrencySources = configured.TotalConcurrency, configured.TagConcurrency, configured.ConcurrencySources
 	reportInterruptedProject(paths)
 	client, err := startSupervisor(paths)
 	if err != nil {
@@ -422,25 +404,4 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 	}
 	defer client.Close()
 	return client.Send(request)
-}
-
-// fileConfigForMCP returns the config `rotari run` of paths' project, run
-// in cwd, reads.
-func fileConfigForMCP(paths state.ProjectPaths, cwd string) (*model.FileConfigSnapshot, error) {
-	loaded, err := config.Load(cwd, paths.BaseDir, paths.ProjectName)
-	if err != nil {
-		return nil, err
-	}
-	return loaded.Snapshot()
-}
-
-// smokeSettingsForMCP returns the [smoke] settings the configuration sets
-// for paths' project, as `rotari run --smoke` run in cwd reads them without
-// flags.
-func smokeSettingsForMCP(paths state.ProjectPaths, cwd string) (smoke.Settings, error) {
-	loaded, err := config.Load(cwd, paths.BaseDir, paths.ProjectName)
-	if err != nil {
-		return smoke.Settings{}, err
-	}
-	return smoke.ParseConfig(loaded.Values[smoke.ConfigSection])
 }

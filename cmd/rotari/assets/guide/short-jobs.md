@@ -47,8 +47,10 @@ rotari mcp --call show --arguments '{"run_id": "RUN_ID", "failed_logs": true, "t
 
 - Every call takes `cwd`, a directory on the listener's host; `--call`
   fills in the current directory when you leave it out.
-- Jobs get the listener's environment, not yours. Pass every variable a job
-  needs, such as a data path, in `add`'s `env`.
+- Check `environment` with `dry_run` before starting. Without `[environment]`,
+  jobs get a standard `PATH`, their own `env` and rotari variables, not
+  `HOME` or your shell's environment. Ask the user to declare the environment
+  if needed. `ALL` and `pass` take variables from the listener, not your shell.
 - Read the warnings `add` returns before calling `run`: it warns when a
   variable that an earlier job of the same script set is missing from `env`.
 - Give `add` the scheduler executor (`"executor": "slurm"`, with

@@ -13,6 +13,7 @@ type EnvironmentDefinition struct {
 	Value       string `json:"value,omitempty"`
 	Set         bool   `json:"set,omitempty"`
 	CLIDefault  bool   `json:"cli_default"`
+	MCPServer   bool   `json:"-"`
 	Job         bool   `json:"job"`
 	Array       bool   `json:"array"`
 	Description string `json:"description"`

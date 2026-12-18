@@ -190,6 +190,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 	}
 	start := projectrun.Start{RunID: runID, RunName: request.RunName, Note: request.Note, ClientStatus: clientStatus, CWD: request.CWD, ConfigPath: request.ConfigPath, FileConfig: request.FileConfig, LaunchOrigin: request.LaunchOrigin, StartedBy: request.StartedBy}
 	start.Concurrency = prepared.concurrency(request)
+	start.Environment = &request.Environment
 	if prepared.snapshotFromSource {
 		start.Snapshot = &prepared.queue
 	}
@@ -304,8 +305,8 @@ func TagConcurrencySource(key string) string {
 // prepareRun validates a run request and takes the project's state lock. On
 // success the caller must call release.
 func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
-	if request.EnvMode != "" && request.EnvMode != model.EnvModeAll && request.EnvMode != model.EnvModeNone {
-		return preparedRun{}, fmt.Errorf("invalid environment mode %q (choose ALL or NONE)", request.EnvMode)
+	if mode := request.Environment.Mode; mode != "" && mode != model.EnvModeAll && mode != model.EnvModeNone {
+		return preparedRun{}, fmt.Errorf("invalid environment mode %q (choose ALL or NONE)", mode)
 	}
 	if ops.Project != "" && request.QueueName != ops.Project {
 		return preparedRun{}, fmt.Errorf("this supervisor runs project %q, not %q", ops.Project, request.QueueName)
@@ -474,8 +475,9 @@ func resolveQueueExecutor(executors executor.Registry, queue model.Queue, reques
 // planRequest returns what planning request's run needs.
 func planRequest(request server.Request) projectrun.PlanRequest {
 	return projectrun.PlanRequest{
-		CWD:      request.CWD,
-		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
+		OptionsRevision: request.OptionsRevision,
+		CWD:             request.CWD,
+		Executor:        request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
 		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,
 		SourceRunID: request.SourceRunID, SourcePolicy: projectrun.SourcePolicy(request.SourcePolicy), SourceProject: request.SourceProject,
@@ -493,7 +495,7 @@ func requestScope(request server.Request) model.CommandSelector {
 
 // runRequestOptions converts a run request into the options of run runID.
 func runRequestOptions(request server.Request, runID string) projectrun.Options {
-	envMode := request.EnvMode
+	envMode := request.Environment.Mode
 	if envMode == "" {
 		envMode = model.EnvModeAll
 	}
@@ -502,7 +504,8 @@ func runRequestOptions(request server.Request, runID string) projectrun.Options 
 		LocalConcurrency: request.LocalConcurrency, BatchMaxActive: request.BatchMaxActive,
 		TotalLimit: request.TotalConcurrency, TagLimits: request.TagConcurrency, Retry: request.Retry, RetryOn: request.RetryOn, NoRetryOn: request.NoRetryOn,
 		Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
-		EnvMode: envMode, WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
+		EnvMode: envMode, EnvPass: request.Environment.Pass, EnvSet: request.EnvironmentSet,
+		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,
 		SourceRunID: request.SourceRunID, PartialArray: request.PartialArray,
 		MatchBy: request.MatchBy,
