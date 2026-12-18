@@ -482,11 +482,17 @@ function formatSpan(milliseconds) {
     "m"
   );
 }
-/** @param {WebRun} run */
+/**
+ * The run's load samples come from its supervisor's host (context.hostname),
+ * so the heading names that host rather than leaving it to be read as a
+ * job's.
+ * @param {WebRun} run
+ */
 function loadAverageSection(run) {
+  const host = (run.context && run.context.hostname) || "";
   const section = runGraphicSection(
     "run-environment",
-    "Load average",
+    host ? "Load average (" + host + ")" : "Load average",
     graphicNote(runLoadSummary(run), "meta"),
   );
   const samples = ((run.context && run.context.load_samples) || []).filter(
@@ -531,7 +537,12 @@ function loadAverageSection(run) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 " + width + " " + height);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Host load average over time");
+  svg.setAttribute(
+    "aria-label",
+    host
+      ? "Load average of " + host + " over time"
+      : "Host load average over time",
+  );
   const add = (name, attrs, text) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", name);
     Object.entries(attrs).forEach(([key, value]) =>

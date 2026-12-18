@@ -107,6 +107,7 @@ interface WebRun {
   timeline?: WebTimelinePoint[];
   lanes?: WebJobLane[];
   context?: {
+    hostname?: string;
     load_samples?: WebLoadSample[];
     started_load?: WebLoadAverage;
   };

@@ -14,7 +14,8 @@ import (
 // Launch of its own, whether or not launching is available: Artifacts has
 // the launch buttons, as the toolbar's Files does for the directory holding
 // the basedir. The toolbar and the run's sections around
-// it keep the viewer's choices.
+// it keep the viewer's choices, and the load section names the host it
+// charts.
 func TestWebRunJobsTable(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
@@ -37,7 +38,7 @@ const job = (id, extra) => ({
 const run = {
   run_id: 'run-1', status: 'failed', lifecycle: 'failed', started_at: '2026-10-11 05:52:20 JST',
   usage: { attempts: 3, cpu_hours: 3, gpu_hours: 1, cpu_unknown_attempts: 1, gpu_unknown_attempts: 1 },
-  context: { config_snapshot_paths: ['/state/projects/default/runs/run-1/configs/config.toml'] },
+  context: { hostname: 'coord1', config_snapshot_paths: ['/state/projects/default/runs/run-1/configs/config.toml'] },
   jobs: [
     job('a', {
       attempt_id: 'att_20261010-205222-3185eff0-a-1',
@@ -221,6 +222,12 @@ setTimeout(async () => {
     window.render();
     assert(open('run-environment'), 'the opened section closed on re-render');
     assert.deepEqual(JSON.parse(window.localStorage.getItem('rotari-run-sections')), { 'job-timeline': false, 'run-environment': true });
+    // The load section names the supervisor's host, not a job's (node1).
+    const loadHeading = () => section('run-environment').querySelector('h2').textContent;
+    assert.equal(loadHeading(), 'Load average (coord1)');
+    window.eval("delete state.projects[0].runs[0].context.hostname");
+    window.render();
+    assert.equal(loadHeading(), 'Load average', 'a run without a recorded host names one');
 
     // The Columns menu turns columns on and off, and remembers the choice.
     // A choice redraws the table, so each lookup finds the current menu.
