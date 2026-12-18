@@ -320,6 +320,7 @@ esac`,
 		}
 	}
 	e := support.NewEnv(t)
+	e.UseShortMaster()
 	cluster := e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const project = "slurm-oom"
 	jobID := support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--", "train"))

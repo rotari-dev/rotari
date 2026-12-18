@@ -366,8 +366,17 @@ func runLimitCase(t *testing.T, test limitCase) {
 	var runs []started
 	t.Cleanup(func() {
 		_ = os.WriteFile(gate, nil, 0o600)
+		bases := map[string]bool{}
 		for _, run := range runs {
-			e.Rotari("wait", "-b", baseDir(run.base), "-p", run.project, "-r", run.id, "--timeout", "30s", "--quiet")
+			base := baseDir(run.base)
+			bases[base] = true
+			e.Rotari("wait", "-b", base, "-p", run.project, "-r", run.id, "--timeout", "30s", "--quiet")
+		}
+		for base := range bases {
+			result := e.Rotari("server", "shutdown", "-b", base)
+			if result.Code != 0 && !strings.Contains(result.Stderr, "server is not running") {
+				t.Errorf("stop supervisors in %s during cleanup: %s", base, result)
+			}
 		}
 	})
 	held := 0
