@@ -141,7 +141,7 @@ function stickySidebarTarget(link) {
   } else {
     id = stickyHomeBasedirID();
   }
-  return { id, key: parts.join("/") || "/" };
+  return { id, key: stickyKeyOfParts(parts) };
 }
 // Marks the sidebar links of pages that have notes, in any basedir, with a
 // dot in the colour of the first note, and the links of their parents (a
@@ -260,8 +260,17 @@ function refreshShownStickies(basedirs) {
   }
   if (arrived || removed.length) renderStickies();
 }
+// stickyHomePageKey keeps the notes of Home, the live server's root, which
+// belong to its own basedir like those of Activity; "/" stays a basedir's
+// All projects page, wherever it is served.
+const stickyHomePageKey = "home";
+function stickyKeyOfParts(parts) {
+  return parts[0] === "projects" && parts.length === 1
+    ? "/"
+    : parts.join("/") || "/";
+}
 function stickyPageKey() {
-  return pageParts().join("/") || "/";
+  return isHomePage() ? stickyHomePageKey : stickyKeyOfParts(pageParts());
 }
 /** Whether a basedir's page is the one shown, whose notes are on screen. */
 function isShownStickyPage(basedirID, page) {
@@ -737,7 +746,9 @@ function stickyBasedirLabel(entry) {
 }
 /** The URL of a page of a basedir, as the sidebar links to it. */
 function stickyPageURL(basedirID, page) {
-  const path = page === "/" ? "/" : "/" + page;
+  if (page === stickyHomePageKey && basedirID === stickyCurrentBasedirID())
+    return "/";
+  const path = page === "/" ? overviewPath() : "/" + page;
   if (basedirID === stickyHomeBasedirID()) return appURL(path);
   if (basedirID === stickyCurrentBasedirID()) return path;
   return "/_basedir/" + encodeURIComponent(basedirID) + path;

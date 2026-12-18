@@ -171,6 +171,15 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
 
 ## What you can do
 
+- **Home:** the server's address opens **Home**, which says which server
+  answers (rotari version, binary, masterdir, host, process ID, and start
+  time) and lists every registered state directory with its path, its number
+  of projects, and its runs of the last 7 days (running, all, failed, and the
+  latest), below the runs running now in any of them. Click a state directory
+  to open its **All projects**
+  page, at `/projects/` (`/_basedir/ID/projects/` for another state
+  directory; links to `/_basedir/ID/` still work). The **rotari** brand and
+  **Home** in the sidebar come back to it (live server only).
 - **Runs and jobs:** state, attempts, logs, and reports. A report is never
   [sent anywhere](FAQ.md#does-the-web-ui-send-run-details-to-an-ai-service).
   A job's [label](RUNNING.md#array-and-matrix-jobs) appears under its name,
@@ -189,6 +198,17 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   directory is only registered; any other directory that is not empty is
   refused. An empty state directory's page says how to add its first
   project, and its stickies and shells work before it has one.
+- **Icons for names:** each state directory, project, and run has a small
+  patterned icon before its name in the sidebar, the page path, tables,
+  search results, and the chosen item of the **History search** and
+  **Usage** menus. A state directory's icon is drawn from its path, a
+  project's from its state directory and name, and a run's from its state
+  directory, project, and run ID, so the same project name in two state
+  directories, or the same run ID in two projects, gets different icons.
+  Each one gets the same icon on every page, so it is easy to spot. A
+  **Usage** row or project menu item that adds up same-named projects or
+  runs of several state directories has no icon. The icon only helps the
+  eye: two names can, rarely, get the same icon.
 - **Usage:** **Usage** in the sidebar shows wall time, CPU core-hours, and
   GPU hours, as
   [`rotari usage`](INSPECT.md#aggregate-usage-by-tag) does (live server only,
@@ -264,7 +284,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   sidebar lists, and its menu lists them all, the most recently updated
   first, each under its state directory's name. The sidebar marks the links of pages that have notes in
   every state directory; a collapsed state directory's row is marked only for
-  notes on its home page. **Hide on this page** hides the notes of the page
+  notes on its All projects page. **Hide on this page** hides the notes of the page
   you are on, in this state directory only.
   While the menu is open, it stays above the floating notes. Deleting a note
   in one browser remains deleted even if another open browser still has an
@@ -276,7 +296,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   `rotari stickies list` lists them from the command line, the most recently
   updated first (`--all-basedirs` lists those of every state directory), and `rotari
   stickies add -p NAME "TEXT"` puts one on a project's page (`--page` picks
-  any page; with neither, the home page), so an agent or a script can leave
+  any page; with neither, the state directory's All projects page), so an agent or a script can leave
   a word for whoever opens it. `rotari stickies append ID "TEXT"` adds a line
   to a note; `rotari stickies list` shows each note's ID (`--page` picks the
   page when the ID is on more than one). With `--json`, `add` and `append`
@@ -354,7 +374,7 @@ and project** to keep the terminal's project while you visit other pages.
 |---|---|
 | A project's page | Where its latest run started |
 | A run's page | Where that run started |
-| A state directory's All projects or Recent jobs | The workspace it belongs to, otherwise your home directory |
+| Home (the startup state directory), or a state directory's All projects or Recent jobs | The workspace it belongs to, otherwise your home directory |
 | Activity, History search, or Usage | Your home directory |
 
 A state directory belongs to a workspace when it is named `.rotari-state` or
@@ -692,9 +712,9 @@ them. Its filters are fixed and it has no export. `DIR` is replaced.
 `rotari web --static-dir DIR` writes a snapshot you can publish or open
 offline. It contains the raw config sources and saved config snapshots of the
 runs, so share it only with readers you trust. It holds artifact paths only,
-unless `--static-artifact-contents` copies the previewable files in. History
+unless `--static-artifact-contents` copies the previewable files in. Home, History
 search, Usage, duration estimates, launching, and control are not available
-in it. See the
+in it; it opens on its state directory's All projects page. See the
 [Security model](SECURITY.md).
 
 Options of the live server are refused with `--static-dir`, except that an

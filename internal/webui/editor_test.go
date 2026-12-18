@@ -110,7 +110,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const load = ({ stored = {}, broken = false, readOnly = false, host } = {}) => {
   let html = fs.readFileSync(process.argv[1], 'utf8');
   if (host !== undefined) html = html.replace('data-host="ks000.example.com"', 'data-host="' + host + '"');
-  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://127.0.0.1:8787/', virtualConsole: new VirtualConsole(), beforeParse(window) {
+  const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'http://127.0.0.1:8787/projects/', virtualConsole: new VirtualConsole(), beforeParse(window) {
     window.fetch = () => new Promise(() => {});
     window.setInterval = () => 1;
     for (const [key, value] of Object.entries(stored)) window.localStorage.setItem(key, value);

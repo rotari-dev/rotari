@@ -241,7 +241,7 @@ render = function () {
   if (runtimeDetails) projectRuntimeDetailsOpen = runtimeDetails.open;
   originalRender();
   const parts = pageParts();
-  if (["search", "activity", "usage"].includes(parts[0])) {
+  if (["search", "activity", "usage"].includes(parts[0]) || isHomePage()) {
     if (mountedMasterID) applyBasedirLinks();
     return;
   }

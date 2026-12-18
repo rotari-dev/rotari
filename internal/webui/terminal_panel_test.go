@@ -3539,9 +3539,9 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   const newChoice = () => newRow().querySelector('select');
   assert.deepEqual([...newChoice().children].map((item) => item.tagName === 'OPTGROUP' ? [item.label, [...item.children].map((option) => [option.textContent, option.value])] : [item.textContent, item.value]), [
     ['No project (home directory)', '/activity'],
-    ['/b', [['All projects (the basedir)', '/'], ['fresh', '/project/fresh']]],
-    ['/c', [['All projects (the basedir)', '/_basedir/c/'], ['other one', '/_basedir/c/project/other%20one']]],
-    ['/d', [['All projects (the basedir)', '/_basedir/d/']]],
+    ['/b', [['All projects (the basedir)', '/projects/'], ['fresh', '/project/fresh']]],
+    ['/c', [['All projects (the basedir)', '/_basedir/c/projects/'], ['other one', '/_basedir/c/project/other%20one']]],
+    ['/d', [['All projects (the basedir)', '/_basedir/d/projects/']]],
   ]);
   assert.equal(newRow().querySelector('.terminal-overview-new-note').textContent, 'Not listed: /d: gone');
   newChoice().value = '/_basedir/c/project/other%20one';

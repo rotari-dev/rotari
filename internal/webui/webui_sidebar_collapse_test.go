@@ -20,6 +20,8 @@ func TestActiveSidebarProjectCanBeCollapsed(t *testing.T) {
 const expandedSidebarProjects = {};
 function esc(value) { return String(value); }
 function basedirURL(id, path) { return "/_basedir/" + id + path; }
+function idIconHTML() { return ""; }
+function basedirIconKey() { return ""; }
 function sidebarRunLinksHTML() { return '<a class="sidebar-run">run-1</a>'; }
 ` + webAppCoreJS[start:end] + `
 const entry = {id: "basedir-1"};
@@ -42,15 +44,15 @@ if (!collapsed.includes('class="sidebar-runs" hidden></div>')) process.exit(5);
 	}
 }
 
-// The sidebar's brand and the breadcrumb that names the basedir both lead
-// to the projects overview.
-func TestWebBrandAndBasedirCrumbLinkHome(t *testing.T) {
+// The sidebar's brand leads to Home, the server's root, from any basedir's
+// pages; the breadcrumb that names the basedir leads to its All projects.
+func TestWebBrandLinksHomeAndBasedirCrumbLinksAllProjects(t *testing.T) {
 	html := testSite().webHTML()
-	if !webContains(html, `<a class="sidebar-brand" href="/" aria-label="rotari home"`) {
-		t.Fatal("sidebar brand is not a home link")
+	if !webContains(html, `class="sidebar-brand basedir-switch" href="/" aria-label="rotari home"`) {
+		t.Fatal("sidebar brand is not a link to Home kept out of basedir mounts")
 	}
-	if !webContains(html, `'<a class="crumb-basedir" href="/" title="'`) {
-		t.Fatal("the basedir breadcrumb is not a home link")
+	if !webContains(html, `'<a class="crumb-basedir" href="' + overviewPath() + '" title="'`) {
+		t.Fatal("the basedir breadcrumb does not link to All projects")
 	}
 }
 

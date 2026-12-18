@@ -161,6 +161,17 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(window.location.search, '?by=exp&by=project');
   assert.deepEqual(query(requests.at(-1)).getAll('by'), ['exp', 'project']);
   assert.deepEqual([...page.querySelectorAll('.usage-groups thead th')].slice(0, 2).map(th => th.textContent), ['exp', 'project']);
+  // Project icons are keyed by basedir: asr's attempts come from two, so its
+  // group has none; tts's come from one.
+  const iconOf = (...parts) => {
+    const template = document.createElement('template');
+    template.innerHTML = window.idIconHTML(...parts);
+    return template.content.firstChild.outerHTML;
+  };
+  assert.deepEqual(
+    [...page.querySelectorAll('.usage-row .usage-label')].map(label => label.querySelector('svg.id-icon-project')?.outerHTML ?? null),
+    [null, iconOf('project', otherPath, 'tts')],
+  );
   const since = page.querySelector('.usage-since');
   since.value = '7d';
   since.dispatchEvent(new window.Event('change'));

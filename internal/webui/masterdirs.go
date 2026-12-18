@@ -18,6 +18,7 @@ func Handler(options Options, additional ...Options) http.Handler {
 	for _, other := range additional {
 		s := newSite(other)
 		s.shellTableViews = root.shellTableViews
+		s.startedAt = root.startedAt
 		id := basedirregistry.Ref(other.MasterDir)
 		s.masterPrefix = id + "."
 		s.masterMenu = masterMenu(other.MasterDir, options, additional)

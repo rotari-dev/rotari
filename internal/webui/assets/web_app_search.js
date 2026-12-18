@@ -191,20 +191,23 @@ function historySearchScopeHTML() {
   const basedirOptions = registeredBasedirs
     .map(
       (entry) =>
-        `<option title="${esc(entry.path)}" value="${esc(entry.id)}" ${entry.id === currentBasedirID ? "selected" : ""}>${esc(basedirLabelText(entry))}</option>`,
+        `<option title="${esc(entry.path)}" ${idIconData(basedirIconKey(entry))} value="${esc(entry.id)}" ${entry.id === currentBasedirID ? "selected" : ""}>${esc(basedirLabelText(entry))}</option>`,
     )
     .join("");
-  return `<div class="history-search-scope-row">
-    <select class="history-search-scope-basedir" aria-label="Basedir" data-change-action="historySearchBasedirChanged">
+  const basedirSelect = `<select class="history-search-scope-basedir" aria-label="Basedir" data-change-action="historySearchBasedirChanged">
       <option value="">Choose basedir</option>
       <option value="${historySearchAllBasedirs}">All basedirs</option>${basedirOptions}
-    </select>
-    <select class="history-search-scope-project" aria-label="Project" data-change-action="historySearchProjectChanged" disabled>
+    </select>`;
+  const projectSelect = `<select class="history-search-scope-project" aria-label="Project" data-change-action="historySearchProjectChanged" disabled>
       <option value="">All projects</option>
-    </select>
-    <select class="history-search-scope-run" aria-label="Run" disabled>
+    </select>`;
+  const runSelect = `<select class="history-search-scope-run" aria-label="Run" disabled>
       <option value="">All runs</option>
-    </select>
+    </select>`;
+  return `<div class="history-search-scope-row">
+    ${idIconSelectHTML("basedir", basedirSelect)}
+    ${idIconSelectHTML("project", projectSelect)}
+    ${idIconSelectHTML("run", runSelect)}
     <button type="button" class="history-search-scope-remove" aria-label="Remove search range" data-action="historySearchRemoveScope">−</button>
   </div>`;
 }
@@ -283,6 +286,7 @@ function renderHistorySearchPage() {
   }
   if (document.getElementById("history-search-form")) return;
   app.innerHTML = historySearchPageHTML();
+  syncIdIconSelects(app);
   document
     .getElementById("history-search-form")
     .addEventListener("submit", historySearchSubmit);
@@ -305,6 +309,7 @@ function historySearchAddScope() {
   const scopes = document.getElementById("history-search-scopes");
   if (!scopes) return;
   scopes.insertAdjacentHTML("beforeend", historySearchScopeHTML());
+  syncIdIconSelects(scopes.lastElementChild);
   historySearchUpdateScopeControls(scopes);
 }
 
@@ -332,6 +337,7 @@ async function historySearchBasedirChanged(select) {
   const run = row.querySelector(".history-search-scope-run");
   project.innerHTML = '<option value="">All projects</option>';
   run.innerHTML = '<option value="">All runs</option>';
+  syncIdIconSelects(row);
   const allBasedirs = select.value === historySearchAllBasedirs;
   project.disabled = !select.value || allBasedirs;
   run.disabled = true;
@@ -350,7 +356,10 @@ async function historySearchBasedirChanged(select) {
     project.insertAdjacentHTML(
       "beforeend",
       (options.projects || [])
-        .map((name) => `<option value="${esc(name)}">${esc(name)}</option>`)
+        .map(
+          (name) =>
+            `<option${idIconData(basedirIconKeyByID(selectedID), name)} value="${esc(name)}">${esc(name)}</option>`,
+        )
         .join(""),
     );
   } catch (error) {
@@ -363,6 +372,7 @@ async function historySearchProjectChanged(select) {
   const basedir = row.querySelector(".history-search-scope-basedir");
   const run = row.querySelector(".history-search-scope-run");
   run.innerHTML = '<option value="">All runs</option>';
+  syncIdIconSelect(run);
   run.disabled = !select.value;
   if (!select.value) return;
   const selectedProject = select.value;
@@ -389,7 +399,7 @@ async function historySearchProjectChanged(select) {
           const label = item.name
             ? `${item.name} · ${item.id}`
             : `${item.id}${item.status ? ` · ${item.status}` : ""}`;
-          return `<option value="${esc(item.id)}">${esc(label)}</option>`;
+          return `<option${idIconData(basedirIconKeyByID(selectedID), selectedProject, item.id)} value="${esc(item.id)}">${esc(label)}</option>`;
         })
         .join(""),
     );
@@ -613,24 +623,41 @@ function historySearchRenderResults(rows) {
       let title;
       let details;
       let command = "";
+      let icon = "";
+      // One span per icon and name, so the spaces between them stay
+      // ordinary text rather than ends of flex items.
+      const named = (iconHTML, text) =>
+        "<span>" + iconHTML + esc(text) + "</span>";
+      const basedirKey = row.basedir_path || row.basedir_id;
+      const basedirIcon = idIconHTML("basedir", basedirKey);
+      const projectIcon = idIconHTML("project", basedirKey, row.project_name);
+      const runIcon = idIconHTML(
+        "run",
+        basedirKey,
+        row.project_name,
+        row.run_id,
+      );
+      const project = named(projectIcon, row.project_name);
       if (row.target === "project") {
         title = row.project_name;
-        details = row.basedir_path;
+        details = named(basedirIcon, row.basedir_path);
+        icon = projectIcon;
       } else if (row.target === "run") {
         title = row.run_name || row.run_id;
-        details = row.project_name;
+        details = project;
+        icon = runIcon;
       } else {
         title = row.job_name || row.job_id;
-        details = `${row.project_name} / ${row.run_name || row.run_id} · ${row.job_id}`;
+        details = `${project} / ${named(runIcon, row.run_name || row.run_id)} · ${esc(row.job_id)}`;
         command = row.command || "";
       }
       if (spansBasedirs && row.target !== "project")
-        details = `${historySearchBasedirLabel(row.basedir_id, row.basedir_path)} · ${details}`;
+        details = `${named(basedirIcon, historySearchBasedirLabel(row.basedir_id, row.basedir_path))} · ${details}`;
       const status = row.job_status || row.run_status || "";
       const timestamp = row.timestamp ? formatDateTime(row.timestamp) : "";
       return `<tr>
         <td><span class="history-search-kind">${esc(row.target)}</span></td>
-        <td><a href="${esc(targetURL)}">${esc(title)}</a><div class="history-search-detail">${esc(details)}</div>${command ? `<div class="history-search-command" title="${esc(command)}">${esc(command)}</div>` : ""}</td>
+        <td><a href="${esc(targetURL)}">${icon}${esc(title)}</a><div class="history-search-detail">${details}</div>${command ? `<div class="history-search-command" title="${esc(command)}">${esc(command)}</div>` : ""}</td>
         <td>${status ? statusPill(status) : ""}</td>
         <td class="history-search-time">${esc(timestamp)}</td>
       </tr>`;

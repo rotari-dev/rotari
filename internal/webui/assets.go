@@ -72,6 +72,9 @@ var webAppActivityJS string
 //go:embed assets/web_app_usage.js
 var webAppUsageJS string
 
+//go:embed assets/web_app_home.js
+var webAppHomeJS string
+
 //go:embed assets/web_app_stickies.js
 var webAppStickiesJS string
 
@@ -125,13 +128,15 @@ func newWebBaseDir(id, path string, current bool) webBaseDir {
 	return webBaseDir{ID: id, Path: path, Current: current, Parent: parent, Name: name}
 }
 
-// basedirLabelHTML is a basedir's label: its parent directory in bold and its
-// own name. The JS sidebar builds the same markup from Parent and Name.
+// basedirLabelHTML is a basedir's label: its identicon, then its parent
+// directory in bold and its own name. The JS sidebar builds the same markup
+// from Path, Parent, and Name.
 func basedirLabelHTML(entry webBaseDir) string {
 	name := html.EscapeString(entry.Name)
-	label := `<span class="basedir-name">` + name + `</span>`
+	key := basedirIconKey(entry)
+	label := idIconHTML("basedir", key) + `<span class="basedir-name">` + name + `</span>`
 	if entry.Parent != "" {
-		label = `<span class="basedir-parent">` + html.EscapeString(entry.Parent) + `</span><span class="basedir-name">/` + name + `</span>`
+		label = idIconHTML("basedir", key) + `<span class="basedir-parent">` + html.EscapeString(entry.Parent) + `</span><span class="basedir-name">/` + name + `</span>`
 	}
 	if entry.Missing {
 		label += basedirMissingHTML
@@ -286,7 +291,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 	basedirJSON, _ := json.Marshal(basedirs)
 	webAppJS := strings.Join([]string{
 		"const diagnosisGuidance = " + string(diagnosisGuidanceJSON) + ";",
-		webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppStickiesJS, webAppBootstrapJS,
+		webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHomeJS, webAppStickiesJS, webAppBootstrapJS,
 	}, "\n")
 	// The scripts go in first, since they hold placeholders of their own. A
 	// Replacer does not search what it inserts, so a value that contains the
@@ -341,7 +346,6 @@ func composeInfoHTML(template, homePath, content string, values ...string) strin
 		"__ROTARI_SHELL_SCRIPT__", pageFrameJS(),
 		"__ROTARI_INFO_STYLES__", styles,
 		"__ROTARI_BRAND_ICON__", brandIcon(),
-		"__ROTARI_HOME_PATH__", html.EscapeString(homePath),
 		"__ROTARI_SEARCH_PATH__", html.EscapeString(searchPath),
 		"__ROTARI_ACTIVITY_PATH__", html.EscapeString(activityPath),
 		"__ROTARI_USAGE_PATH__", html.EscapeString(usagePath),
@@ -389,11 +393,32 @@ func jobsPage(page livePage, homePath string, projects []string, rows []joblist.
 		}
 		builder.WriteString(`"></div>`)
 	}
+	// The live server's root is Home, so its basedirs' All projects pages
+	// are below their mounts; a static export keeps them at its root.
+	overview, brandPath, homeLink := "", homePath, ""
+	if canFilter {
+		overview, brandPath = strings.TrimPrefix(overviewRoute, "/"), "/"
+		homeLink = `<a class="sidebar-link sidebar-home-link basedir-switch" href="/">Home</a>`
+	}
+	// The page's basedir keys its projects' icons: the registered entry's
+	// path, as the script's pageBasedirIconKey has it, or else the rows' own.
+	iconBasedir := ""
+	if len(basedirLists) > 0 {
+		activeID := jobsActiveBasedirID(homePath, basedirLists[0])
+		for _, entry := range basedirLists[0] {
+			if entry.ID == activeID {
+				iconBasedir = basedirIconKey(entry)
+			}
+		}
+	}
+	if iconBasedir == "" && len(rows) > 0 {
+		iconBasedir = rows[0].BaseDir
+	}
 	var sidebar strings.Builder
 	if len(basedirLists) > 0 {
-		writeJobsBasedirSidebar(&sidebar, homePath, projects, basedirLists[0])
+		writeJobsBasedirSidebar(&sidebar, homePath, overview, iconBasedir, projects, basedirLists[0])
 	} else {
-		writeJobsSidebarProjects(&sidebar, homePath, projects)
+		writeJobsSidebarProjects(&sidebar, homePath, iconBasedir, projects)
 	}
 	scrollKey := ""
 	if len(basedirLists) > 0 {
@@ -418,7 +443,7 @@ func jobsPage(page livePage, homePath string, projects []string, rows []joblist.
 		activeID := jobsActiveBasedirID(homePath, basedirLists[0])
 		for _, entry := range basedirLists[0] {
 			if entry.ID == activeID {
-				writeBasedirCrumb(&crumbs, homePath, entry)
+				writeBasedirCrumb(&crumbs, homePath+overview, entry)
 				crumbs.WriteString(`<span class="crumb-sep">/</span>`)
 			}
 		}
@@ -432,6 +457,8 @@ func jobsPage(page livePage, homePath string, projects []string, rows []joblist.
 		"__ROTARI_EDITOR__", page.editorControl(),
 		"__ROTARI_STOP_SERVER__", page.stopServerControl(),
 		"__ROTARI_JOBS_PROJECTS__", sidebar.String(),
+		"__ROTARI_BRAND_PATH__", html.EscapeString(brandPath),
+		"__ROTARI_HOME_LINK__", homeLink,
 		"__ROTARI_ALL_BASEDIRS_BELL__", allBasedirsBellHTML("toggleAllJobsNotificationBasedirs"),
 		"__ROTARI_BASEDIR_SCROLL_KEY__", scrollKey,
 		"__ROTARI_JOBS_CRUMBS__", crumbs.String(),
@@ -459,6 +486,7 @@ func jobsPage(page livePage, homePath string, projects []string, rows []joblist.
 		builder.WriteString(`project/`)
 		builder.WriteString(url.PathEscape(row.Project))
 		builder.WriteString(`">`)
+		builder.WriteString(idIconHTML("project", iconBasedir, row.Project))
 		builder.WriteString(html.EscapeString(row.Project))
 		builder.WriteString(`</a>`)
 		builder.WriteString(`</td><td><a href="`)
@@ -523,14 +551,14 @@ func currentBasedirScrollID(basedirs []webBaseDir) string {
 	return ""
 }
 
-func writeJobsBasedirSidebar(builder *strings.Builder, homePath string, projects []string, basedirs []webBaseDir) {
+func writeJobsBasedirSidebar(builder *strings.Builder, homePath, overview, iconBasedir string, projects []string, basedirs []webBaseDir) {
 	if len(basedirs) == 0 {
-		writeJobsSidebarProjects(builder, homePath, projects)
+		writeJobsSidebarProjects(builder, homePath, iconBasedir, projects)
 		return
 	}
 	activeID := jobsActiveBasedirID(homePath, basedirs)
 	for _, entry := range basedirs {
-		writeJobsBasedirEntry(builder, homePath, projects, entry, activeID)
+		writeJobsBasedirEntry(builder, homePath, overview, projects, entry, activeID)
 	}
 }
 
@@ -546,7 +574,7 @@ func jobsActiveBasedirID(homePath string, basedirs []webBaseDir) string {
 	return ""
 }
 
-func writeJobsBasedirEntry(builder *strings.Builder, homePath string, currentProjects []string, entry webBaseDir, activeID string) {
+func writeJobsBasedirEntry(builder *strings.Builder, homePath, overview string, currentProjects []string, entry webBaseDir, activeID string) {
 	active := entry.ID == activeID
 	basePath := jobsBasedirHomePath(homePath, entry, active)
 	projectNames := jobsBasedirProjects(entry, active, currentProjects)
@@ -561,7 +589,7 @@ func writeJobsBasedirEntry(builder *strings.Builder, homePath string, currentPro
 	builder.WriteString(`" aria-label="Toggle projects" data-action="toggleJobsSidebar"></button><a class="sidebar-project-link basedir-path" title="`)
 	builder.WriteString(html.EscapeString(entry.Path))
 	builder.WriteString(`" href="`)
-	builder.WriteString(html.EscapeString(basePath))
+	builder.WriteString(html.EscapeString(basePath + overview))
 	builder.WriteString(`">`)
 	builder.WriteString(basedirLabelHTML(entry))
 	builder.WriteString(`</a>`)
@@ -571,10 +599,10 @@ func writeJobsBasedirEntry(builder *strings.Builder, homePath string, currentPro
 		builder.WriteString(` hidden`)
 	}
 	builder.WriteString(`><div class="sidebar-project expanded all-projects"><div class="sidebar-project-row"><button type="button" class="sidebar-toggle" aria-expanded="true" aria-label="Toggle project list" data-action="toggleJobsSidebar"></button><a class="sidebar-project-link" href="`)
-	builder.WriteString(html.EscapeString(basePath))
+	builder.WriteString(html.EscapeString(basePath + overview))
 	builder.WriteString(`">All projects</a></div><div class="sidebar-projects project-list">`)
 	for _, project := range projectNames {
-		writeJobsBasedirProject(builder, basePath, project)
+		writeJobsBasedirProject(builder, basePath, basedirIconKey(entry), project)
 	}
 	builder.WriteString(`</div></div><a class="sidebar-run`)
 	if active {
@@ -619,17 +647,18 @@ func jobsBasedirProjects(entry webBaseDir, active bool, currentProjects []string
 	return projects
 }
 
-func writeJobsBasedirProject(builder *strings.Builder, basePath, project string) {
+func writeJobsBasedirProject(builder *strings.Builder, basePath, iconBasedir, project string) {
 	builder.WriteString(`<div class="sidebar-project-row"><span class="sidebar-toggle-placeholder" aria-hidden="true"></span><a class="sidebar-project-link" href="`)
 	builder.WriteString(html.EscapeString(basePath))
 	builder.WriteString(`project/`)
 	builder.WriteString(url.PathEscape(project))
 	builder.WriteString(`">`)
+	builder.WriteString(idIconHTML("project", iconBasedir, project))
 	builder.WriteString(html.EscapeString(project))
 	builder.WriteString(`</a></div>`)
 }
 
-func writeJobsSidebarProjects(builder *strings.Builder, homePath string, projects []string) {
+func writeJobsSidebarProjects(builder *strings.Builder, homePath, iconBasedir string, projects []string) {
 	builder.WriteString(`<div class="sidebar-project expanded" id="sidebar-root"><div class="sidebar-project-row"><button type="button" class="sidebar-toggle" aria-expanded="true" aria-label="Toggle all projects" data-action="toggleJobsSidebar"></button><a class="sidebar-project-link" href="`)
 	builder.WriteString(html.EscapeString(homePath))
 	builder.WriteString(`">All projects</a></div><div class="sidebar-projects" id="sidebar-projects">`)
@@ -639,6 +668,7 @@ func writeJobsSidebarProjects(builder *strings.Builder, homePath string, project
 		builder.WriteString(`project/`)
 		builder.WriteString(url.PathEscape(project))
 		builder.WriteString(`">`)
+		builder.WriteString(idIconHTML("project", iconBasedir, project))
 		builder.WriteString(html.EscapeString(project))
 		builder.WriteString(`</a></div>`)
 	}

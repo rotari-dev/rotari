@@ -2825,8 +2825,8 @@ function shellWord(value) {
       // The basedir's own shells, which its All projects shows.
       const items = [];
       if (!hasShells(basedir.path, "")) {
-        items.push(option("All projects (the basedir)", prefix + "/"));
-        target(basedir, "", prefix + "/");
+        items.push(option("All projects (the basedir)", prefix + "/projects/"));
+        target(basedir, "", prefix + "/projects/");
       }
       for (const project of projects || []) {
         if (!hasShells(basedir.path, project)) {

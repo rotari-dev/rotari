@@ -1437,6 +1437,31 @@ pre,
   font-weight: 650;
 }
 
+/* A select of basedirs, projects, or runs (idIconSelectHTML) shows the
+   chosen one's identicon inside its box, before the text. */
+.id-icon-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.id-icon-select > select {
+  flex: 1 1 auto;
+}
+.select-id-icon {
+  position: absolute;
+  top: 50%;
+  left: 8px;
+  display: flex;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.select-id-icon .id-icon {
+  margin-right: 0;
+}
+.id-icon-select.has-id-icon > select {
+  padding-left: 26px;
+}
+
 .history-search-scope-help {
   margin: 0 0 12px;
   color: var(--muted);
@@ -1720,7 +1745,7 @@ pre,
     grid-template-columns: minmax(0, 1fr) 34px;
   }
 
-  .history-search-scope-row select {
+  .history-search-scope-row > .id-icon-select {
     grid-column: 1 / 2;
   }
 
@@ -2806,6 +2831,119 @@ tr.artifact-row > td:first-child {
   }
 }
 
+/* The page before its first state arrives (web_template.html): the rotari
+   mark turning, shown only once the wait is noticeable. */
+.page-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 72px 20px;
+  color: var(--muted);
+  font-size: 13px;
+  opacity: 0;
+  animation: page-loading-in 0.2s ease-out 0.15s forwards;
+}
+.page-loading-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  animation: page-loading-turn 2.4s linear infinite;
+}
+.page-loading-mark .brand-icon {
+  width: 44px;
+  height: 44px;
+}
+@keyframes page-loading-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes page-loading-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-loading {
+    animation: none;
+    opacity: 1;
+  }
+  .page-loading-mark {
+    animation: none;
+  }
+}
+
+/* The Home page (web_app_home.js): the runs running now and every
+   registered basedir. */
+.home-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.home-page > section {
+  margin: 0;
+}
+.home-page h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.home-server {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  margin-top: 8px;
+}
+.home-server code {
+  word-break: break-all;
+}
+.home-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.home-problems:empty {
+  display: none;
+}
+/* A basedir's full path sits under its label rather than in a column of its
+   own, which the other columns squeezed to a few characters a line. The
+   count headers may wrap so the label, path, and latest run get the width. */
+.home-basedirs-table th {
+  white-space: normal;
+}
+.home-path {
+  margin-top: 2px;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.home-path .identity-copy {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  padding: 3px;
+  margin-left: 2px;
+  opacity: 0;
+}
+.home-basedirs-table tr:hover .identity-copy,
+.home-path .identity-copy:focus-visible,
+.home-path .identity-copy.copied {
+  opacity: 1;
+}
+.home-running,
+.home-basedirs {
+  overflow-x: auto;
+}
+.home-running-table td {
+  white-space: nowrap;
+}
+.home-missing td {
+  color: var(--muted);
+}
+
 /* The Activity page (web_app_activity.js): a month calendar, one day's
    timeline, and the projects worked on, across registered basedirs. */
 .activity-page {
@@ -3482,6 +3620,10 @@ tr.artifact-row > td:first-child {
   border: 0;
   background: none;
   color: var(--muted);
+}
+.usage-page .usage-group-name {
+  display: inline-flex;
+  align-items: baseline;
 }
 .usage-expand::before {
   content: "▸";

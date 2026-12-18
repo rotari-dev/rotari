@@ -160,8 +160,10 @@ function smokeVerdictHTML(run) {
         "/run/" +
         encodeURIComponent(smoke.then_run_id) +
         '">' +
+        idIconHTML("run", pageBasedirIconKey(), source, smoke.then_run_id) +
         esc(smoke.then_run_id) +
         "</a> in project " +
+        idIconHTML("project", pageBasedirIconKey(), source) +
         esc(source),
     );
   } else if (smoke.then_run_error) {
@@ -239,6 +241,22 @@ function actionAttributes(name, ...args) {
   return (
     'data-action="' + name + '" data-args="' + esc(JSON.stringify(args)) + '"'
   );
+}
+// The live server's root is Home, which lists every registered basedir, so a
+// basedir's All projects page is /projects/ below its mount; a static export
+// has no Home and keeps All projects at its root.
+function hasHomePage() {
+  return typeof rewriteStaticLinks !== "function";
+}
+function overviewPath() {
+  return hasHomePage() ? "/projects/" : "/";
+}
+function isHomePage() {
+  return hasHomePage() && !mountedBasedirID && pageParts().length === 0;
+}
+function isOverviewPage() {
+  const parts = pageParts();
+  return parts[0] === "projects" || (parts.length === 0 && !isHomePage());
 }
 function basedirURL(id, path) {
   const entry = registeredBasedirs.find((item) => item.id === id);
@@ -443,7 +461,12 @@ async function refresh(forceProject = true) {
   try {
     const response = await fetch("/api/state");
     if (!response.ok) {
-      document.getElementById("app").textContent = await response.text();
+      const app = document.getElementById("app");
+      const firstLoad = Boolean(app.querySelector(".page-loading"));
+      app.textContent = await response.text();
+      if (firstLoad)
+        document.getElementById("page-title").textContent =
+          "Could not load rotari state";
       return;
     }
     const index = await response.json();
@@ -488,6 +511,10 @@ function render() {
   }
   if (parts[0] === "usage") {
     renderUsagePage();
+    return;
+  }
+  if (isHomePage()) {
+    renderHomePage();
     return;
   }
   if (parts[0] !== "project") {
@@ -590,7 +617,8 @@ function toggleNotificationBasedir(checkbox) {
   updateAllNotificationToggle();
   window.refreshNotificationInbox?.();
 }
-function sidebarRunLinksHTML(q, isActive, activeRun, basedirID) {
+function sidebarRunLinksHTML(q, isActive, activeRun, entry) {
+  const basedirID = entry.id;
   const runs = orderedRuns(q);
   const runLinks = runs
     .map(
@@ -608,12 +636,117 @@ function sidebarRunLinksHTML(q, isActive, activeRun, basedirID) {
         '"><span class="sidebar-run-dot tone-' +
         statusTone(r.lifecycle || r.status || "") +
         '" aria-hidden="true"></span>' +
+        idIconHTML("run", basedirIconKey(entry), q.project_name, r.run_id) +
         esc(r.run_name || r.run_id) +
         "</a>",
     )
     .join("");
   return runLinks || '<span class="sidebar-run">No runs</span>';
 }
+// idIconHTML is a small identicon for a basedir, project, or run: a mirrored
+// 5x5 pattern and a hue, both fixed by a hash of kind and parts, inside a
+// shape that says which kind it is (square, circle, hexagon). A basedir's
+// parts are its key (basedirIconKey); a project's are its basedir's key and
+// its name, and a run's those and its ID, so that same-named projects or runs
+// in other basedirs or projects look different. Go's idIconHTML (id_icon.go)
+// draws the same markup for the pages the server renders.
+const idIconCache = new Map();
+const idIconOutlines = {
+  basedir: '<rect x="0.5" y="0.5" width="17" height="17" rx="3.5"',
+  project: '<circle cx="9" cy="9" r="8.5"',
+  run: '<path d="M9 0.5 16.4 4.75V13.25L9 17.5 1.6 13.25V4.75z"',
+};
+/** @param {string} kind @param {...string} parts */
+function idIconHTML(kind, ...parts) {
+  const key = kind + "\u0000" + parts.join("\u0000");
+  const cached = idIconCache.get(key);
+  if (cached) return cached;
+  let hash = 0x811c9dc5;
+  for (const char of key) {
+    hash ^= char.codePointAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  hash ^= hash >>> 15;
+  hash = Math.imul(hash, 0x2c1b3c6d) >>> 0;
+  hash = (hash ^ (hash >>> 12)) >>> 0;
+  let cells = "";
+  for (let row = 0; row < 5; row++)
+    for (let col = 0; col < 3; col++)
+      if ((hash >>> (9 + row * 3 + col)) & 1)
+        for (const x of col === 2 ? [2] : [col, 4 - col])
+          cells += "M" + (4 + x * 2) + " " + (4 + row * 2) + "h2v2h-2z";
+  const html =
+    '<svg class="id-icon id-icon-' +
+    kind +
+    '" style="--id-hue: ' +
+    (hash % 360) +
+    '" viewBox="0 0 18 18" aria-hidden="true">' +
+    idIconOutlines[kind] +
+    ' fill="currentColor" fill-opacity="0.18" stroke="currentColor"/><path d="' +
+    cells +
+    '" fill="currentColor"/></svg>';
+  idIconCache.set(key, html);
+  return html;
+}
+// basedirIconKey is the part that names a basedir in identicons: its path,
+// or its ID when the path is unknown. basedirIconKeyByID looks the basedir up
+// in entries, the registered ones unless given, and pageBasedirIconKey is
+// the page's basedir's.
+function basedirIconKey(entry) {
+  return entry ? entry.path || entry.id || "" : "";
+}
+function basedirIconKeyByID(id, entries = registeredBasedirs) {
+  return basedirIconKey(entries.find((item) => item.id === id) || { id });
+}
+function pageBasedirIconKey() {
+  const entry = registeredBasedirs.find((item) =>
+    mountedBasedirID ? item.id === mountedBasedirID : item.current,
+  );
+  return entry ? basedirIconKey(entry) : (state && state.base_dir) || "";
+}
+// idIconData is the data-id-icon attribute of an option that stands for a
+// basedir, project, or run, with idIconHTML's parts; an attribute cannot
+// hold the NUL that joins them, so they are written as JSON.
+/** @param {...string} parts */
+function idIconData(...parts) {
+  return ' data-id-icon="' + esc(JSON.stringify(parts)) + '"';
+}
+// idIconSelectHTML wraps a select of basedirs, projects, or runs so that the
+// chosen one's identicon shows inside it, before its text; an option that
+// stands for one names it in data-id-icon (idIconData). A change event
+// redraws the icon, and syncIdIconSelects redraws those under root after the
+// script changes a select's options or value.
+function idIconSelectHTML(kind, selectHTML) {
+  return (
+    '<span class="id-icon-select" data-id-icon-kind="' +
+    kind +
+    '"><span class="select-id-icon" aria-hidden="true"></span>' +
+    selectHTML +
+    "</span>"
+  );
+}
+function syncIdIconSelect(select) {
+  const wrapper = select.parentElement;
+  const key = select.hidden
+    ? undefined
+    : select.selectedOptions[0]?.dataset.idIcon;
+  wrapper.classList.toggle("has-id-icon", key !== undefined);
+  wrapper.firstElementChild.innerHTML =
+    key === undefined
+      ? ""
+      : idIconHTML(wrapper.dataset.idIconKind, ...JSON.parse(key));
+}
+function syncIdIconSelects(root) {
+  root.querySelectorAll(".id-icon-select > select").forEach(syncIdIconSelect);
+}
+document.addEventListener(
+  "change",
+  (event) => {
+    if (event.target.matches?.(".id-icon-select > select"))
+      syncIdIconSelect(event.target);
+  },
+  true,
+);
 // basedirLabelHTML labels a basedir by its parent directory, in bold, and
 // its own name, from the label newWebBaseDir (assets.go) computes; it is the
 // same markup as Go's basedirLabelHTML.
@@ -624,13 +757,15 @@ function basedirLabelText(entry) {
 }
 function basedirLabelHTML(entry) {
   const name = esc(entry.name || entry.path);
-  const label = entry.parent
-    ? '<span class="basedir-parent">' +
-      esc(entry.parent) +
-      '</span><span class="basedir-name">/' +
-      name +
-      "</span>"
-    : '<span class="basedir-name">' + name + "</span>";
+  const label =
+    idIconHTML("basedir", basedirIconKey(entry)) +
+    (entry.parent
+      ? '<span class="basedir-parent">' +
+        esc(entry.parent) +
+        '</span><span class="basedir-name">/' +
+        name +
+        "</span>"
+      : '<span class="basedir-name">' + name + "</span>");
   // A registered basedir whose directory is gone (basedirMissingHTML in assets.go).
   return entry.missing
     ? label +
@@ -639,13 +774,14 @@ function basedirLabelHTML(entry) {
 }
 const bellIconSVG =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>';
-function sidebarProjectLink(name, basedirID, active) {
+function sidebarProjectLink(name, entry, active) {
   return (
     '<div class="sidebar-project-row"><span class="sidebar-toggle-placeholder" aria-hidden="true"></span><a class="sidebar-project-link basedir-switch' +
     (active ? " active" : "") +
     '" href="' +
-    basedirURL(basedirID, "/project/" + encodeURIComponent(name)) +
+    basedirURL(entry.id, "/project/" + encodeURIComponent(name)) +
     '">' +
+    idIconHTML("project", basedirIconKey(entry), name) +
     esc(name) +
     "</a></div>"
   );
@@ -662,7 +798,7 @@ function activeSidebarProjectsHTML(entry, queues, activeProject, activeRun) {
       let currentRun = "";
       if (projectActive) currentRun = activeRun;
       const runsHTML = expanded
-        ? sidebarRunLinksHTML(project, projectActive, currentRun, entry.id)
+        ? sidebarRunLinksHTML(project, projectActive, currentRun, entry)
         : "";
       return (
         '<div class="sidebar-project' +
@@ -678,6 +814,7 @@ function activeSidebarProjectsHTML(entry, queues, activeProject, activeRun) {
         ' basedir-switch" href="' +
         basedirURL(entry.id, "/project/" + encodeURIComponent(projectName)) +
         '">' +
+        idIconHTML("project", basedirIconKey(entry), projectName) +
         esc(projectName) +
         '</a></div><div class="sidebar-runs"' +
         (expanded ? "" : " hidden") +
@@ -698,12 +835,7 @@ function sidebarBasedirHTML(
   const isActive = entry.id === activeID;
   const page = pageParts()[0];
   const isJobsPage = page === "jobs";
-  const isOverview =
-    !activeProject &&
-    page !== "jobs" &&
-    page !== "search" &&
-    page !== "activity" &&
-    page !== "usage";
+  const isOverview = isOverviewPage();
   if (!Object.hasOwn(expandedSidebarBasedirs, entry.id))
     expandedSidebarBasedirs[entry.id] = isActive;
   const isExpanded = !!expandedSidebarBasedirs[entry.id];
@@ -717,7 +849,7 @@ function sidebarBasedirHTML(
     );
   } else if (isExpanded) {
     projectLinks = (remoteProjectsByBasedir[entry.id] || [])
-      .map((name) => sidebarProjectLink(name, entry.id, false))
+      .map((name) => sidebarProjectLink(name, entry, false))
       .join("");
   }
   if (!Object.hasOwn(expandedSidebarAllProjects, entry.id))
@@ -735,7 +867,7 @@ function sidebarBasedirHTML(
     ' basedir-path basedir-switch" title="' +
     esc(entry.path) +
     '" href="' +
-    basedirURL(entry.id, "/") +
+    basedirURL(entry.id, overviewPath()) +
     '">' +
     basedirLabelHTML(entry) +
     '</a><label class="basedir-bell" title="Enable notifications"><input class="basedir-notification-toggle" type="checkbox" data-basedir-id="' +
@@ -751,7 +883,7 @@ function sidebarBasedirHTML(
     '" aria-label="Toggle project list" data-action="toggleSidebarAllProjects"></button><a class="sidebar-project-link basedir-switch' +
     (isActive && isOverview ? " active" : "") +
     '" href="' +
-    basedirURL(entry.id, "/") +
+    basedirURL(entry.id, overviewPath()) +
     '">All projects</a></div><div class="sidebar-projects project-list"' +
     (allProjectsExpanded ? "" : " hidden") +
     ">" +
@@ -769,6 +901,11 @@ function renderSidebar(queues) {
   const sidebar = container.closest(".sidebar");
   const scrollTop = sidebar.scrollTop;
   const parts = pageParts();
+  const homeLink = sidebar.querySelector(".sidebar-home-link");
+  if (homeLink) {
+    homeLink.classList.toggle("active", isHomePage());
+    homeLink.hidden = !hasHomePage();
+  }
   sidebar
     .querySelector(".sidebar-activity-link")
     ?.classList.toggle("active", parts[0] === "activity");
@@ -932,8 +1069,9 @@ function webStatePath(...segments) {
   return path;
 }
 // setCrumbs fills the top bar: the page's basedir, with a button that copies
-// copyPath (the page's state path), then trail, [label, href] pairs whose
-// last is the page itself. It also names the window after the page.
+// copyPath (the page's state path), then trail, [label, href, icon] entries
+// whose last is the page itself; icon is HTML put before the label. It also
+// names the window after the page.
 function setCrumbs(trail, copyPath) {
   const entry = registeredBasedirs.find((item) =>
     mountedBasedirID ? item.id === mountedBasedirID : item.current,
@@ -942,18 +1080,20 @@ function setCrumbs(trail, copyPath) {
   const parts = [];
   if (basePath)
     parts.push(
-      '<a class="crumb-basedir" href="/" title="' +
+      '<a class="crumb-basedir" href="' +
+        overviewPath() +
+        '" title="' +
         esc(basePath) +
         '">' +
         (entry ? basedirLabelHTML(entry) : esc(basePath)) +
         "</a>" +
         (copyPath ? copyIconForValue(copyPath, "state path") : ""),
     );
-  trail.forEach(([label, href], index) =>
+  trail.forEach(([label, href, icon = ""], index) =>
     parts.push(
       index === trail.length - 1 || !href
-        ? '<span class="crumb-here">' + esc(label) + "</span>"
-        : '<a href="' + href + '">' + esc(label) + "</a>",
+        ? '<span class="crumb-here">' + icon + esc(label) + "</span>"
+        : '<a href="' + href + '">' + icon + esc(label) + "</a>",
     ),
   );
   document.getElementById("crumbs").innerHTML = parts.join(
@@ -1862,6 +2002,7 @@ function renderOverview(queues) {
         '<tr><td><a class="link project-name" href="/project/' +
         encodeURIComponent(q.project_name) +
         '">' +
+        idIconHTML("project", pageBasedirIconKey(), q.project_name) +
         esc(q.project_name) +
         "</a></td><td>" +
         (q._loaded ? (q.queue.commands || []).length : "—") +
@@ -1878,6 +2019,12 @@ function renderOverview(queues) {
             "/run/" +
             encodeURIComponent(latest.run_id) +
             '">' +
+            idIconHTML(
+              "run",
+              pageBasedirIconKey(),
+              q.project_name,
+              latest.run_id,
+            ) +
             esc(latest.run_name || latest.run_id) +
             "</a>"
           : "-") +
@@ -1908,7 +2055,14 @@ function renderOverview(queues) {
 }
 function renderQueue(q) {
   setCrumbs(
-    [["All projects", "/"], [q.project_name]],
+    [
+      ["All projects", overviewPath()],
+      [
+        q.project_name,
+        "",
+        idIconHTML("project", pageBasedirIconKey(), q.project_name),
+      ],
+    ],
     webStatePath(state.base_dir, "projects", q.project_name),
   );
   document.getElementById("page-title").textContent = q.project_name;
@@ -1960,6 +2114,7 @@ function projectRunsHTML(q) {
         "/run/" +
         encodeURIComponent(r.run_id) +
         '">' +
+        idIconHTML("run", pageBasedirIconKey(), q.project_name, r.run_id) +
         esc(r.run_name || r.run_id) +
         "</a>" +
         (r === latest ? '<span class="latest-badge">latest</span>' : "") +
@@ -2099,8 +2254,16 @@ function renderRun(q, runID) {
   }
   setCrumbs(
     [
-      [q.project_name, "/project/" + encodeURIComponent(q.project_name)],
-      [run.run_name || runID],
+      [
+        q.project_name,
+        "/project/" + encodeURIComponent(q.project_name),
+        idIconHTML("project", pageBasedirIconKey(), q.project_name),
+      ],
+      [
+        run.run_name || runID,
+        "",
+        idIconHTML("run", pageBasedirIconKey(), q.project_name, runID),
+      ],
     ],
     webStatePath(state.base_dir, "projects", q.project_name, "runs", runID),
   );
@@ -2111,9 +2274,21 @@ function renderRun(q, runID) {
     smokeBadge(run);
   const lineage = run.lineage_summary;
   const diagnosisText = lineage ? lineageDiagnosisText(lineage.diagnoses) : "";
-  const originText = lineage
+  const originHTML = lineage
     ? (lineage.origins || [])
-        .map((item) => (item.run_id || "new") + " " + item.count)
+        .map(
+          (item) =>
+            (item.run_id
+              ? idIconHTML(
+                  "run",
+                  pageBasedirIconKey(),
+                  q.project_name,
+                  item.run_id,
+                ) + esc(item.run_id)
+              : "new") +
+            " " +
+            esc(item.count),
+        )
         .join(", ")
     : "";
   const cwd = run.cwd || "-";
@@ -2167,10 +2342,15 @@ function renderRun(q, runID) {
         )
       : "";
   document.getElementById("summary").innerHTML = [
-    fact("Project", esc(q.project_name)),
+    fact(
+      "Project",
+      idIconHTML("project", pageBasedirIconKey(), q.project_name) +
+        esc(q.project_name),
+    ),
     fact(
       "Run ID",
-      "<code>" +
+      idIconHTML("run", pageBasedirIconKey(), q.project_name, run.run_id) +
+        "<code>" +
         esc(run.run_id) +
         "</code>" +
         copyIconForValue(run.run_id, "run ID"),
@@ -2213,7 +2393,7 @@ function renderRun(q, runID) {
       fact("Source", "<code>" + esc(label) + "</code>"),
     ),
     diagnosisText ? fact("Diagnoses", esc(diagnosisText)) : "",
-    originText ? fact("Origins", esc(originText)) : "",
+    originHTML ? fact("Origins", originHTML) : "",
   ].join("");
   if (run.unreadable) {
     // The run's files come from a newer rotari; only the reason is known.
@@ -3294,7 +3474,11 @@ function renderMissing(message) {
   document.getElementById("page-title").textContent = "Not found";
   document.getElementById("summary").textContent = "";
   document.getElementById("app").innerHTML =
-    '<a class="link" href="/">All projects</a><p>' + esc(message) + "</p>";
+    '<a class="link" href="' +
+    overviewPath() +
+    '">All projects</a><p>' +
+    esc(message) +
+    "</p>";
 }
 function copyIconForValue(value, label) {
   return (
@@ -3387,7 +3571,7 @@ function queueJobActions(queue, j) {
   ]);
 }
 // queueJobCells is a queued job's cell in each of queueJobColumns.
-function queueJobCells(j, executorOptions, input, estimates) {
+function queueJobCells(project, j, executorOptions, input, estimates) {
   const origin = j.origin;
   const recorded = queuedStatusText(
     origin ? origin.status : "",
@@ -3438,7 +3622,10 @@ function queueJobCells(j, executorOptions, input, estimates) {
         "</div>",
     },
     source_run: {
-      html: origin ? esc(origin.run_id + "/" + origin.job_id) : "-",
+      html: origin
+        ? idIconHTML("run", pageBasedirIconKey(), project, origin.run_id) +
+          esc(origin.run_id + "/" + origin.job_id)
+        : "-",
     },
     source_status: { html: recorded === "-" ? "-" : statusPill(recorded) },
     source_started: { html: esc((origin && origin.submitted_at) || "-") },
@@ -3476,7 +3663,13 @@ function renderQueueCommands(queue) {
     commands.map((j) => ({
       attributes: ' data-job-id="' + esc(j.id) + '"',
       lead: queueJobActions(queue, j),
-      cells: queueJobCells(j, executorOptions, input, estimates),
+      cells: queueJobCells(
+        queue.project_name,
+        j,
+        executorOptions,
+        input,
+        estimates,
+      ),
     })),
     {
       lead: '<th class="actions">Actions</th>',

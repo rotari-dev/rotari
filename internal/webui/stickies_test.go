@@ -420,10 +420,10 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     return found ? found.className.replace('sticky-pin ', '') : '';
   };
   const marks = {
-    '/': 'sticky-pin-orange',
+    '/projects/': 'sticky-pin-orange',
     '/jobs/': '',
-    '/_basedir/cccc/': '',
-    '/_basedir/bbbb/': '',
+    '/_basedir/cccc/projects/': '',
+    '/_basedir/bbbb/projects/': '',
     '/_basedir/bbbb/project/alpha': 'sticky-pin-below',
     '/_basedir/bbbb/jobs/': 'sticky-pin-yellow',
   };
@@ -441,7 +441,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     ['/_basedir/bbbb/project/alpha/run/r1', 'state/there › project/alpha/run/r1'],
     ['/_basedir/bbbb/jobs', 'state/there › jobs'],
     ['/project/alpha', 'state/here › project/alpha'],
-    ['/', 'state/here › /'],
+    ['/projects/', 'state/here › /'],
   ];
   if (JSON.stringify(rows) !== JSON.stringify(wantRows)) fail('list rows: ' + JSON.stringify(rows));
   const failure = document.querySelector('#stickies-list .stickies-error');
@@ -449,7 +449,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   document.querySelector('#stickies-list .stickies-row[data-sticky-id="alpha-here"] .stickies-item-remove').click();
   await wait(50);
   if (posts.length !== 1 || posts[0].url !== '/_basedir/aaaa/api/stickies' || posts[0].body.page !== 'project/alpha' || posts[0].body.notes.length !== 0) fail('delete in another basedir: ' + JSON.stringify(posts));
-  if (pin('/') !== 'sticky-pin-orange' || button.textContent !== 'Stickies (3+?)') fail('after delete: ' + button.textContent);
+  if (pin('/projects/') !== 'sticky-pin-orange' || button.textContent !== 'Stickies (3+?)') fail('after delete: ' + button.textContent);
   document.getElementById('stickies-toggle').click();
   if (document.documentElement.classList.contains('stickies-menu-open')) fail('closing Stickies left the top bar raised');
   const hidden = JSON.parse(window.localStorage.getItem('rotari-stickies-hidden'));

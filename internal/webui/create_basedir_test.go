@@ -129,7 +129,7 @@ const load = (path, requests, errors, answer) => {
   virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
   return new JSDOM(fs.readFileSync(path, 'utf8'), {
     runScripts: 'dangerously',
-    url: 'http://127.0.0.1/',
+    url: 'http://127.0.0.1/projects/',
     virtualConsole,
     beforeParse(window) {
       window.setInterval = () => 1;

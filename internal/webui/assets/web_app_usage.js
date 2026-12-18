@@ -280,9 +280,15 @@ function renderUsagePage() {
     '<label>Window <select class="usage-since"></select></label>' +
     '<label>Measure <select class="usage-metric"></select></label>' +
     '<input class="usage-since-custom" type="text" placeholder="such as 14d or 36h" aria-label="Custom window" hidden>' +
-    '<label>State directory <select class="usage-basedir"></select></label>' +
-    '<label>Project <select class="usage-project"></select><input class="usage-project-fallback" type="search" placeholder="project name" autocomplete="off" hidden></label>' +
-    '<label class="usage-run-label" hidden>Run <select class="usage-run"></select></label>' +
+    "<label>State directory " +
+    idIconSelectHTML("basedir", '<select class="usage-basedir"></select>') +
+    "</label>" +
+    "<label>Project " +
+    idIconSelectHTML("project", '<select class="usage-project"></select>') +
+    '<input class="usage-project-fallback" type="search" placeholder="project name" autocomplete="off" hidden></label>' +
+    '<label class="usage-run-label" hidden>Run ' +
+    idIconSelectHTML("run", '<select class="usage-run"></select>') +
+    "</label>" +
     '<label class="usage-success-label"><input class="usage-success" type="checkbox"> successful attempts only</label>' +
     "</form>" +
     '<div class="usage-status"><span class="usage-computed" role="status"></span>' +
@@ -444,13 +450,17 @@ function usageDraw() {
   usageDrawTable(page);
   usageDrawCommand(page);
 }
+// usageOptions is a select's options from [value, label] pairs; a third
+// element is the idIconHTML parts of the basedir, project, or run whose
+// identicon the option shows (idIconSelectHTML).
 function usageOptions(values, selected) {
   return values
     .map(
-      ([value, label]) =>
+      ([value, label, icon]) =>
         '<option value="' +
         esc(value) +
         '"' +
+        (icon === undefined ? "" : idIconData(...icon)) +
         (value === selected ? " selected" : "") +
         ">" +
         esc(label) +
@@ -513,7 +523,11 @@ function usageDrawControls(page) {
   page.querySelector(".usage-basedir").innerHTML = usageOptions(
     [
       ["", "all"],
-      ...basedirs.map((entry) => [entry.id, basedirLabelText(entry)]),
+      ...basedirs.map((entry) => [
+        entry.id,
+        basedirLabelText(entry),
+        [basedirIconKey(entry)],
+      ]),
     ],
     choices.basedir,
   );
@@ -535,6 +549,8 @@ function usageDrawControls(page) {
             (entries.length > 1
               ? " (" + entries.length + " state directories)"
               : ""),
+          // Same-named projects of several basedirs have no one icon.
+          entries.length === 1 ? [basedirIconKey(entries[0]), name] : undefined,
         ]),
     ];
     if (choices.project && !usageView.projects.has(choices.project))
@@ -545,6 +561,9 @@ function usageDrawControls(page) {
   const runLabel = page.querySelector(".usage-run-label");
   const runSelect = page.querySelector(".usage-run");
   runLabel.hidden = !choices.project;
+  const runEntry = usageRunEntry(choices.project);
+  const runIcon = (runID) =>
+    runEntry ? [basedirIconKey(runEntry), choices.project, runID] : undefined;
   const runOptions = [
     ["", "All runs"],
     ...usageView.runs.map((run) => [
@@ -552,18 +571,24 @@ function usageDrawControls(page) {
       (run.run_name ? run.run_name + " — " : "") +
         run.run_id +
         (run.started_at ? " (" + run.started_at + ")" : ""),
+      runIcon(run.run_id),
     ]),
   ];
   if (choices.run && !usageView.runs.some((run) => run.run_id === choices.run))
-    runOptions.push([choices.run, choices.run + " (not found)"]);
+    runOptions.push([
+      choices.run,
+      choices.run + " (not found)",
+      runIcon(choices.run),
+    ]);
   runSelect.innerHTML = usageOptions(runOptions, choices.run);
-  runSelect.disabled = !usageRunEntry(choices.project) || !!usageView.runError;
+  runSelect.disabled = !runEntry || !!usageView.runError;
   page.querySelector(".usage-success").checked = choices.success;
   page.querySelector(".usage-metric").innerHTML = usageOptions(
     usageMetrics,
     choices.metric,
   );
   page.querySelector(".usage-metric").value = choices.metric;
+  syncIdIconSelects(page);
 }
 // usageDrawProblems names the registered basedirs the report could not
 // read, as the Activity page does.
@@ -681,16 +706,8 @@ function usageBarText(group, metric) {
   );
 }
 function usageGroupLabel(report, group) {
-  const attempt = group.attempt_list?.[0];
   return report.by
-    .map((key) => {
-      const value = group.by?.[key] ?? "";
-      if (key === "run-id" && attempt?.run_name)
-        return attempt.run_name + " (" + value + ")";
-      if (key === "job-id" && attempt?.job_name)
-        return attempt.job_name + " (" + value + ")";
-      return value;
-    })
+    .map((key) => usageGroupValue(report, group, key))
     .join(" / ");
 }
 function usageGroupHref(report, group) {
@@ -710,6 +727,46 @@ function usageGroupValue(report, group, key) {
   if (key === "job-id" && attempt?.job_name)
     return attempt.job_name + " (" + value + ")";
   return value;
+}
+// usageGroupIconHTML is the identicon of a group's project or run, and
+// empty for the other keys, or when the group's attempts come from more than
+// one basedir and project: it groups by name, and same-named projects or
+// runs elsewhere have icons of their own.
+function usageGroupIconHTML(group, key) {
+  if (key !== "project" && key !== "run-id") return "";
+  const [first, ...rest] = group.attempt_list || [];
+  if (
+    !first ||
+    rest.some(
+      (attempt) =>
+        attempt.basedir !== first.basedir || attempt.project !== first.project,
+    )
+  )
+    return "";
+  return key === "project"
+    ? idIconHTML("project", first.basedir, first.project)
+    : idIconHTML("run", first.basedir, first.project, first.run_id);
+}
+// usageGroupLabelHTML is usageGroupLabel with the identicons.
+function usageGroupLabelHTML(report, group) {
+  return report.by
+    .map(
+      (key) =>
+        usageGroupIconHTML(group, key) +
+        esc(usageGroupValue(report, group, key)),
+    )
+    .join(" / ");
+}
+// usageGroupValueHTML is a group's value in the table: a project or run
+// with its identicon, and a run or job as a link to it.
+function usageGroupValueHTML(data, group, by, href) {
+  const icon = usageGroupIconHTML(group, by);
+  const value = icon + esc(usageGroupValue(data, group, by));
+  if (href && (by === "run-id" || by === "job-id"))
+    return (
+      '<a class="usage-group-link" href="' + esc(href) + '">' + value + "</a>"
+    );
+  return icon ? "<span>" + value + "</span>" : value;
 }
 function usageDrawChart(page) {
   const data = usageView.data;
@@ -752,9 +809,9 @@ function usageDrawChart(page) {
           ? '<a class="usage-group-link" href="' +
             esc(href) +
             '">' +
-            esc(label) +
+            usageGroupLabelHTML(data, group) +
             "</a>"
-          : esc(label)) +
+          : usageGroupLabelHTML(data, group)) +
         '</span><span class="usage-plot">' +
         usageBar(group, scale, metric, segments) +
         '</span><span class="usage-value">' +
@@ -824,15 +881,17 @@ function usageAttemptsTable(group) {
           : attempt.cpus +
             (attempt.cpus_source ? " (" + attempt.cpus_source + ")" : "");
       return (
-        "<tr><td>" +
+        "<tr><td><span>" +
+        idIconHTML("project", attempt.basedir, attempt.project) +
         esc(attempt.project) +
-        '</td><td class="mono">' +
+        '</span></td><td class="mono"><span>' +
+        idIconHTML("run", attempt.basedir, attempt.project, attempt.run_id) +
         esc(
           attempt.run_name
             ? attempt.run_name + " (" + attempt.run_id + ")"
             : attempt.run_id,
         ) +
-        "</td><td>" +
+        "</span></td><td>" +
         (url
           ? '<a class="link usage-attempt-link" href="' +
             esc(url) +
@@ -921,21 +980,16 @@ function usageDrawTable(page) {
             (by, index) =>
               "<td>" +
               (index === 0
-                ? '<button type="button" class="usage-expand" data-group="' +
+                ? '<span class="usage-group-name"><button type="button" class="usage-expand" data-group="' +
                   esc(key) +
                   '" aria-expanded="' +
                   expanded +
                   '" aria-label="' +
                   (expanded ? "Hide" : "Show") +
-                  ' attempts"></button>'
-                : "") +
-              (href && (by === "run-id" || by === "job-id")
-                ? '<a class="usage-group-link" href="' +
-                  esc(href) +
-                  '">' +
-                  esc(usageGroupValue(data, group, by)) +
-                  "</a>"
-                : esc(usageGroupValue(data, group, by))) +
+                  ' attempts"></button>' +
+                  usageGroupValueHTML(data, group, by, href) +
+                  "</span>"
+                : usageGroupValueHTML(data, group, by, href)) +
               "</td>",
           )
           .join("") +

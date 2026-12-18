@@ -3,6 +3,7 @@ package webui
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
@@ -109,6 +110,8 @@ type site struct {
 	// usageCache keeps /api/usage scans and duration histories for a
 	// minute; nil for a static export.
 	usageCache *usageCache
+	// startedAt is when the live server started, which /api/server answers.
+	startedAt time.Time
 }
 
 func (s site) environments() []web.EnvironmentDefinition {
@@ -120,7 +123,7 @@ func newSite(options Options) site {
 		options.WorkspaceDir, _ = os.Getwd()
 	}
 	registered := &registeredBaseDirs{dirs: options.BaseDirs, reload: options.ReloadBaseDirs}
-	return site{Options: options, notificationSession: newNotificationSession(), registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache()}
+	return site{Options: options, notificationSession: newNotificationSession(), registered: registered, shellTableViews: newShellTableViews(), usageCache: newUsageCache(), startedAt: time.Now()}
 }
 
 // GenerateStatic writes a read-only static export of the Web UI to

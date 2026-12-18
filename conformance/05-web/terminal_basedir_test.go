@@ -101,11 +101,11 @@ func TestTerminalBasedirShellsStartInTheirWorkspace(t *testing.T) {
 		// says is what the shell's first line says, if it says why it opened at home.
 		says string
 	}{
-		{"the server's basedir", "&basedir=", e.Base, "/", home, ""},
-		{"a basedir of rotari init", "&basedir=" + idOf(bases["initialized"]), bases["initialized"], "/_basedir/" + idOf(bases["initialized"]) + "/", initialized, ""},
-		{"a basedir its workspace names", "&basedir=" + idOf(bases["configured"]), bases["configured"], "/_basedir/" + idOf(bases["configured"]) + "/", configured, ""},
-		{"a basedir its parent does not name", "&basedir=" + idOf(bases["elsewhere"]), bases["elsewhere"], "/_basedir/" + idOf(bases["elsewhere"]) + "/", home, ""},
-		{"a basedir whose workspace is gone", "&basedir=" + idOf(bases["gone"]), bases["gone"], "/_basedir/" + idOf(bases["gone"]) + "/", home, strconv.Quote(gone)},
+		{"the server's basedir", "&basedir=", e.Base, "/projects/", home, ""},
+		{"a basedir of rotari init", "&basedir=" + idOf(bases["initialized"]), bases["initialized"], "/_basedir/" + idOf(bases["initialized"]) + "/projects/", initialized, ""},
+		{"a basedir its workspace names", "&basedir=" + idOf(bases["configured"]), bases["configured"], "/_basedir/" + idOf(bases["configured"]) + "/projects/", configured, ""},
+		{"a basedir its parent does not name", "&basedir=" + idOf(bases["elsewhere"]), bases["elsewhere"], "/_basedir/" + idOf(bases["elsewhere"]) + "/projects/", home, ""},
+		{"a basedir whose workspace is gone", "&basedir=" + idOf(bases["gone"]), bases["gone"], "/_basedir/" + idOf(bases["gone"]) + "/projects/", home, strconv.Quote(gone)},
 	} {
 		shell := start(test.query)
 		if shell.Number != 1 || shell.Project != "" || shell.Link != test.link {

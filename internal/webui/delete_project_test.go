@@ -31,7 +31,7 @@ const virtualConsole = new VirtualConsole();
 virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
 const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
   runScripts: 'dangerously',
-  url: 'http://127.0.0.1/',
+  url: 'http://127.0.0.1/projects/',
   virtualConsole,
   beforeParse(window) {
     window.setInterval = () => 1;

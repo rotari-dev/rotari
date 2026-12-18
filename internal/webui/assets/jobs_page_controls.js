@@ -24,6 +24,13 @@ function pageParts() {
   if (parts[0] === "_basedir") parts.splice(0, 2);
   return parts;
 }
+// The live server's root is Home; a basedir's All projects is /projects/.
+function overviewPath() {
+  return "/projects/";
+}
+function isHomePage() {
+  return false;
+}
 async function fetchWebJSON(path) {
   try {
     const response = await fetch(path);

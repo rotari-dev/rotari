@@ -28,7 +28,11 @@
   <body>
     <main class="web-main">
       <nav class="sidebar" aria-label="Primary navigation">
-        <a class="sidebar-brand" href="/" aria-label="rotari home">
+        <a
+          class="sidebar-brand basedir-switch"
+          href="/"
+          aria-label="rotari home"
+        >
           <span class="brand-mark" aria-hidden="true"
             >__ROTARI_BRAND_ICON__</span
           >
@@ -36,6 +40,9 @@
           <span class="brand-caption">JOB CONTROL</span>
         </a>
         <div class="sidebar-section-heading">Views</div>
+        <a class="sidebar-link sidebar-home-link basedir-switch" href="/"
+          >Home</a
+        >
         <a class="sidebar-link sidebar-activity-link" href="/activity/"
           >Activity</a
         >
@@ -73,7 +80,7 @@
           >
             ☰
           </button>
-          <nav class="crumbs" id="crumbs" aria-label="Location">loading...</nav>
+          <nav class="crumbs" id="crumbs" aria-label="Location"></nav>
           <div class="toolbar">
             __ROTARI_AUTH_LOGOUT__
             <button
@@ -130,10 +137,17 @@
           &mdash; retrying...
         </div>
         <div class="page-head">
-          <h1 id="page-title">All projects</h1>
+          <h1 id="page-title"><span class="visually-hidden">Loading</span></h1>
           <div class="facts" id="summary"></div>
         </div>
-        <div id="app"><div class="empty">loading...</div></div>
+        <div id="app">
+          <div class="page-loading" role="status">
+            <span class="page-loading-mark" aria-hidden="true"
+              >__ROTARI_BRAND_ICON__</span
+            >
+            <span class="page-loading-text">Loading…</span>
+          </div>
+        </div>
         <div
           id="output-modal"
           class="output-modal"

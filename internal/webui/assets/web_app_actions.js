@@ -527,7 +527,7 @@ async function deleteProject(project) {
   }
   const warnings = JSON.parse(text).warnings || [];
   if (warnings.length) alert(warnings.join("\n"));
-  window.location.href = appURL("/");
+  window.location.href = appURL(overviewPath());
 }
 function isCompactOutput(value) {
   return value.length < 1200 && value.split("\n").length <= 18;

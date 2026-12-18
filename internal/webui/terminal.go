@@ -387,7 +387,7 @@ func (s site) terminalShellResponse(shell terminal.ShellInfo) terminalShellRespo
 	response.Movable = shell.FollowsMoves
 	if prefix, ok := s.basedirLinkPrefix(baseDir); ok {
 		// A basedir's shells show on its All projects.
-		response.Link = prefix + "/"
+		response.Link = prefix + overviewRoute
 		if project != "" {
 			response.Link = prefix + "/project/" + url.PathEscape(project)
 		}

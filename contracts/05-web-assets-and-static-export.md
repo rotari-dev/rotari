@@ -41,6 +41,37 @@ projection is in [internal/web](../internal/web/timeline.go) and display is in
 [`TestFilteredRerunCarriesCompletedResults`](../conformance/02-lifecycle/lifecycle_test.go) and
 [`TestRunTimelineStartsAtActualRunStart`](../conformance/02-lifecycle/lifecycle_test.go).
 
+## Home
+
+**WEB-89** The live server's root `/`, without a basedir mount, is Home
+([web_app_home.js](../internal/webui/assets/web_app_home.js)), the page a new
+browser opens. It lists every basedir of the startup registry, from the same
+`/api/activity` response the Activity page reads (WEB-10) over the last 7
+days, and `/api/projects` of each basedir: its label and path, its number of
+projects, and its runs of those days that are running, all of them, and those
+whose lifecycle is `failed`, with the latest. A missing basedir is listed as
+gone, and one whose runs cannot be read says so above the table. A table of the
+runs running now, in any basedir, comes first. The page reloads every 30
+seconds while it is open. A basedir's All projects page is `/projects/` below
+its mount (`/projects/` for the startup basedir, `/_basedir/ID/projects/` for
+another); `/_basedir/ID/` still opens it, so links made before Home keep
+working. The sidebar's brand and its **Home** link, under Views, open Home from
+any page, a masterdir mount (WEB-82) included (the startup registry's Home), and never take a basedir
+prefix. A static export has no Home: its root is still its basedir's All
+projects, and it shows no Home link. Covered by
+`TestWebHomeListsRegisteredBasedirs` in
+[conformance/05-web/home_test.go](../conformance/05-web/home_test.go).
+
+**WEB-90** `GET /api/server` ([server_info.go](../internal/webui/server_info.go))
+says which rotari answers the URL's mount: `version` (the first line of
+`rotari version`), `executable` (or `executable_error`), `masterdir`, `host` (or
+`host_error`), the server's `pid`, and `started_at`; other methods answer 405.
+Home shows them, with the release notes link of a release build, in a **This
+server** panel above the running runs. Covered by
+`TestWebServerInfoSaysWhichServerAnswers` and
+`TestWebHomeListsRegisteredBasedirs` in
+[conformance/05-web/home_test.go](../conformance/05-web/home_test.go).
+
 ## Activity
 
 **WEB-10** `GET /api/activity?from=TIME&to=TIME` (RFC 3339) lists, across every
@@ -417,8 +448,14 @@ Both page kinds share one frame. A top bar holds breadcrumbs (the basedir,
 then the project and run), the notification toggle, Refresh, and a Settings
 menu with the theme choice and, on application pages, the config and
 notification config actions, and at its foot which rotari serves the page
-(WEB-37); the page title and its facts follow. The sidebar
-starts with Views (History search), then the basedir list. Below 760px wide the
+(WEB-37); the page title and its facts follow. Until the first `/api/state`
+answer is drawn, the title, its facts, and the breadcrumbs are empty and the
+content shows a loading indicator, so no page is titled as another (such as
+`All projects`) while loading; a first answer that is an error titles the page
+`Could not load rotari state` above the server's message
+(`TestWebPageShowsLoadingUntilFirstState` in
+[page_loading_test.go](../internal/webui/page_loading_test.go)). The sidebar
+starts with Views (Home on a live server, then History search), then the basedir list. Below 760px wide the
 sidebar is a drawer opened from the top bar, and no page scrolls sideways.
 
 The basedir list is introduced by a `Registered basedirs` heading so the tree
@@ -1708,7 +1745,7 @@ program, at most 64 bytes, with U+FFFD for what is not UTF-8, a control, or a bi
 absent when it cannot be read; its `started_at` is when it started and its `active_at` when it last printed or was typed into,
 which the list's `now` dates by the server's clock. A shell's `id` is never reused while the server runs, its `number` is the lowest not in
 use in its project when it started, and its `link` is the page that shows it: its project's page, its basedir's
-All projects for a basedir's own shell, and `/activity` for one of no project. A connection names its shell with
+All projects (`/projects/`, WEB-89) for a basedir's own shell, and `/activity` for one of no project. A connection names its shell with
 `shell`, and never starts one: a shell not running closes it with 4005. A shell outlives its
 connections and replays recent output to the next, except what came before a `clear` message. A new connection to it takes it over, closing
 the last with code 4001; one with `takeover=0`, which a page reconnecting by itself sends, gets 4001
@@ -2064,7 +2101,8 @@ starting, or a lease that cannot be probed, makes it fail rather than start anot
 
 **WEB-62** A sticky note is `{id, text, color, x, y, width, height, created_at, updated_at}` on a page, kept in `<basedir>/stickies.json` as a map from the page
 key to its notes, apart from run notes (`rotari note`) and with no effect on a job, run, status, or selection. The page
-key is the Web UI route without the `/_basedir/ID` prefix, `/` for the home page; it is an arbitrary string and never a
+key is the Web UI route without the `/_basedir/ID` prefix, `/` for the basedir's All projects page (served at `/projects/`,
+WEB-89), and `home` for Home, kept in the startup basedir; it is an arbitrary string and never a
 path. `GET /api/stickies?page=KEY` returns `{"page", "notes"}`, with no notes for a page that has none. `POST
 /api/stickies` with `{"page", "notes"}` replaces that page's notes, and none removes the page; the last save of a page
 wins (a save with `seen` merges instead, WEB-68, WEB-71, and WEB-72), and it answers with `{"page", "notes"}` as saved. `created_at` is RFC 3339, set by the browser that made the note; when omitted, the server keeps the stored value for an existing note and fills it in for a new one, and a
@@ -2132,7 +2170,7 @@ the window gets focus and every 10 seconds. The menu's list holds every basedir'
 parent directory and name) before the page when more than one basedir is listed, and a row naming each basedir whose
 notes could not be read; choosing a note opens that basedir's page, and its `×` deletes it from that basedir. In the
 sidebar, a link into a basedir, with or without the `/_basedir/ID` prefix, gets the marks (WEB-62) of that basedir's
-notes. A basedir's own row links to its home page `/`, so it carries the dot of the notes on that page; `/` is no
+notes. A basedir's own row links to its All projects page, page key `/`, so it carries the dot of the notes on that page; `/` is no
 page's parent, so a collapsed basedir's row has no mark for the notes on its projects and runs. **Hide on this page**
 hides that page's notes of the page's own basedir only; the browser keeps hidden pages by basedir and page, and forgets
 those it kept by page alone. `rotari stickies list --all-basedirs` lists the notes of the registered basedirs and the
@@ -2664,7 +2702,7 @@ shows no number. Each project row in the sidebar whose project has shells is mar
 basedir's All projects row when the basedir has shells of its own. It opens a panel along the bottom, or down the left or right of the window as the browser
 keeps from a menu in the panel's bar, by default with a tab for each
 shell of the page's project, followed by its basedir's own (WEB-56); on a basedir's other pages, such as All
-projects and Recent jobs, of that basedir's own; and on Activity and History search, of no project. A list names the projects with
+projects and Recent jobs, and on Home of the startup basedir, of that basedir's own; and on Activity and History search, of no project. A list names the projects with
 shells, and choosing one goes to its page while the link is on (WEB-54). A tab whose shell is `running` (WEB-34), shown or
 not, has a mark saying a command runs, apart from its bell or unseen-output mark, and its `program`, when there is one, after
 its number or name, in its tooltip, and in its accessible label. A bar too narrow for its parts wraps,

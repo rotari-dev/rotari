@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// A basedir is labelled by its parent directory and its own name, which tell
-// basedirs named .rotari-state apart.
+// A basedir is labelled by its identicon, its parent directory, and its own
+// name, which tell basedirs named .rotari-state apart.
 func TestNewWebBaseDirLabelsByParentAndName(t *testing.T) {
 	for _, tc := range []struct {
 		path, parent, name, html string
@@ -21,7 +21,7 @@ func TestNewWebBaseDirLabelsByParentAndName(t *testing.T) {
 		if entry.Parent != tc.parent || entry.Name != tc.name {
 			t.Errorf("newWebBaseDir(%q) = parent %q name %q, want %q %q", tc.path, entry.Parent, entry.Name, tc.parent, tc.name)
 		}
-		if got := basedirLabelHTML(entry); got != tc.html {
+		if got := basedirLabelHTML(entry); got != idIconHTML("basedir", tc.path)+tc.html {
 			t.Errorf("basedirLabelHTML(%q) = %s, want %s", tc.path, got, tc.html)
 		}
 	}

@@ -126,6 +126,10 @@ flowchart LR
    routes additional registries by a prefix on the basedir ID, not by changing
    the process environment. Authentication, terminals, launches, event log
    and server lifetime remain server-wide.
+   The root without a basedir mount is Home, drawn in the browser
+   ([web_app_home.js](../internal/webui/assets/web_app_home.js)) from
+   `/api/activity` and each basedir's `/api/projects`; a basedir's All
+   projects page is `/projects/` below its mount.
    It lists registered basedirs and lightweight project/run metadata, checks
    project locks across the selected basedir, and loads a project's queue and
    run summaries only when that project is opened. Job/attempt details load

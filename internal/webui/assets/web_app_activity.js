@@ -806,6 +806,7 @@ function activityDrawProjects(page, runs, colors) {
         '"><td><div class="activity-project-name"><span class="activity-chip" style="background:' +
         activityColor(colors, key) +
         '"></span><strong>' +
+        idIconHTML("project", basedirIconKey(entry), activityProjectName(key)) +
         esc(activityProjectName(key)) +
         '</strong></div><div class="meta">' +
         basedirLabelHTML(entry) +
@@ -816,6 +817,12 @@ function activityDrawProjects(page, runs, colors) {
         '">' +
         esc(activityDate(last.start) + " " + activityClock(last.start)) +
         '</a><div class="meta">' +
+        idIconHTML(
+          "run",
+          basedirIconKey(entry),
+          last.project_name,
+          last.run_id,
+        ) +
         esc(last.run_name || last.run_id) +
         '</div></td><td class="activity-mono">' +
         directories.map(esc).join("<br>") +
@@ -860,13 +867,16 @@ function activityFollowPointer(page) {
     const run = find(bar.dataset.run);
     if (!run) return;
     const entry = activityBasedirs().get(run.basedir_id);
+    const basedirKey = basedirIconKey(entry || { id: run.basedir_id });
     card.innerHTML =
       "<h3>" +
       statusPill(run.lifecycle) +
       " " +
+      idIconHTML("run", basedirKey, run.project_name, run.run_id) +
       esc(run.run_name || run.run_id) +
       '</h3><div class="meta">' +
       (entry ? basedirLabelHTML(entry) + " / " : "") +
+      idIconHTML("project", basedirKey, run.project_name) +
       esc(run.project_name) +
       "</div><dl><dt>Time</dt><dd>" +
       esc(

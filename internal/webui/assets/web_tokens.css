@@ -98,6 +98,8 @@
   --sticky-head: rgb(0 0 0 / 0.08);
   --sticky-shadow: rgb(0 0 0 / 0.25);
   --sticky-error: #d33;
+  --id-icon-saturation: 60%;
+  --id-icon-lightness: 42%;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -176,6 +178,7 @@
     --logo-ink: #f2f2f2;
     --logo-fade: 0.55;
     --logo-ring: transparent;
+    --id-icon-lightness: 62%;
   }
 }
 
@@ -254,6 +257,15 @@
   --logo-ink: #f2f2f2;
   --logo-fade: 0.55;
   --logo-ring: transparent;
+  --id-icon-lightness: 62%;
+}
+
+/* An identicon (idIconHTML in web_app_core.js) sets only its hue, in
+   --id-hue; the theme decides how light it is drawn. */
+.id-icon {
+  color: hsl(
+    var(--id-hue, 0) var(--id-icon-saturation) var(--id-icon-lightness)
+  );
 }
 
 /* Images drawn for one theme, such as the logo, show only in that theme. */

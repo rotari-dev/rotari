@@ -32,7 +32,7 @@ const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 (async () => {
   const html = await (await fetch(base + '/')).text();
   const dom = new JSDOM(html, {
-    runScripts: 'dangerously', url: base + '/', virtualConsole: new VirtualConsole(),
+    runScripts: 'dangerously', url: base + '/projects/', virtualConsole: new VirtualConsole(),
     beforeParse(window) {
       // Same-origin POSTs carry Origin in a browser; the exec guard is not
       // installed here, so none is needed.

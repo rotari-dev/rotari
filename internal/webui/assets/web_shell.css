@@ -183,6 +183,46 @@ main {
   font-size: 13px;
 }
 
+/* Views links lead with an icon, drawn in the link's color. */
+.sidebar-home-link,
+.sidebar-activity-link,
+.sidebar-search-link,
+.sidebar-usage-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sidebar-home-link[hidden],
+.sidebar-activity-link[hidden],
+.sidebar-search-link[hidden],
+.sidebar-usage-link[hidden] {
+  display: none;
+}
+.sidebar-home-link::before,
+.sidebar-activity-link::before,
+.sidebar-search-link::before,
+.sidebar-usage-link::before {
+  content: "";
+  flex: none;
+  width: 15px;
+  height: 15px;
+  background: currentColor;
+  opacity: 0.85;
+  mask: var(--view-icon) center / contain no-repeat;
+}
+.sidebar-home-link {
+  --view-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 10.5 12 3l9 7.5'/%3E%3Cpath d='M5 9v11h5v-6h4v6h5V9'/%3E%3C/svg%3E");
+}
+.sidebar-activity-link {
+  --view-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3Cpath d='M7 14h2M11 14h2M15 14h2M7 17h2M11 17h2'/%3E%3C/svg%3E");
+}
+.sidebar-search-link {
+  --view-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E");
+}
+.sidebar-usage-link {
+  --view-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21h18'/%3E%3Cpath d='M5 21v-7M10 21V9M15 21v-5M20 21V5'/%3E%3C/svg%3E");
+}
+
 .sidebar-link:hover,
 .sidebar-project-row:hover,
 .sidebar-run:hover {
@@ -2823,4 +2863,30 @@ html.terminal-open .output-panel.terminal-launch {
 .sticky-pin-below {
   opacity: 0.45;
   background: transparent;
+}
+
+/* An identicon (idIconHTML in web_app_core.js) just before the name of a
+   basedir, project, or run. */
+.id-icon {
+  display: inline-block;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.35em;
+  vertical-align: -0.15em;
+}
+
+/* In a table cell, a name that wraps keeps its identicon beside its first
+   line rather than leaving it alone on a line above. A block such as a
+   .meta line stays on its own line. */
+td :has(> .id-icon) {
+  display: inline-flex;
+  align-items: baseline;
+}
+td :is(div, p):has(> .id-icon) {
+  display: flex;
+}
+td :has(> .id-icon) > .id-icon {
+  position: relative;
+  top: 0.15em;
 }

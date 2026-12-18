@@ -321,6 +321,14 @@ const context = {
 	basedirURL: (_id, path) => path,
 	basedirLabelText: entry => entry.path,
 	statusPill: status => status,
+	idIconHTML: () => '',
+	idIconData: () => '',
+	basedirIconKey: () => '',
+	basedirIconKeyByID: () => '',
+	pageBasedirIconKey: () => '',
+	idIconSelectHTML: (_kind, selectHTML) => selectHTML,
+	syncIdIconSelect: () => {},
+	syncIdIconSelects: () => {},
 	setCrumbs: (trail, copyPath) => { context.crumbs = trail; context.crumbsCopyPath = copyPath; },
 	document: {
 		querySelector(selector) {
@@ -615,7 +623,7 @@ const virtualConsole = new VirtualConsole();
 virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
 const dom = new JSDOM(html, {
   runScripts: 'dangerously',
-  url: 'http://127.0.0.1/',
+  url: 'http://127.0.0.1/projects/',
   virtualConsole,
   beforeParse(window) {
     window.fetch = async () => ({ok: true, json: async () => state});
@@ -628,7 +636,7 @@ setTimeout(() => {
     console.error(errors.join('\n'));
     process.exit(1);
   }
-  if (!app || app.textContent.includes('loading...')) process.exit(2);
+  if (!app || app.querySelector('.page-loading')) process.exit(2);
 	const viewConfig = dom.window.document.querySelector('.config-button');
 	const generateConfig = dom.window.document.querySelector('.generate-config-button');
 	if (!viewConfig || !viewConfig.disabled || !generateConfig || generateConfig.textContent !== 'Generate config') process.exit(3);
@@ -639,7 +647,9 @@ setTimeout(() => {
 	if (!generateNotificationConfigButton || generateNotificationConfigButton.textContent !== 'Generate notification config') process.exit(29);
 	if (!generateNotificationConfigButton.onclick.toString().includes('showGenerateNotificationConfig')) process.exit(30);
 	const viewsHeading = [...dom.window.document.querySelectorAll('.sidebar-section-heading')].find(heading => heading.textContent.trim() === 'Views');
-	const activityLink = viewsHeading?.nextElementSibling;
+	const homeLink = viewsHeading?.nextElementSibling;
+	if (!homeLink || !homeLink.classList.contains('sidebar-home-link') || homeLink.textContent.trim() !== 'Home' || homeLink.getAttribute('href') !== '/' || homeLink.hidden) process.exit(36);
+	const activityLink = homeLink.nextElementSibling;
 	const historySearchLink = activityLink?.nextElementSibling;
 	const usageLink = historySearchLink?.nextElementSibling;
 	if (!activityLink || !activityLink.classList.contains('sidebar-activity-link') || activityLink.textContent.trim() !== 'Activity' || !historySearchLink || !historySearchLink.classList.contains('sidebar-search-link') || historySearchLink.textContent.trim() !== 'History search' || !usageLink || !usageLink.classList.contains('sidebar-usage-link') || usageLink.textContent.trim() !== 'Usage' || usageLink.hidden || usageLink.nextElementSibling.textContent.trim() !== 'Registered basedirs') process.exit(36);
@@ -2036,8 +2046,8 @@ func TestWebProjectAndOverviewPagesCopyConfigPaths(t *testing.T) {
 	html := testSite().webHTML()
 	for _, marker := range []string{
 		`setCrumbs([["All projects"]], webStatePath(state.base_dir, "projects"))`,
-		`[["All projects", "/"], [q.project_name]], webStatePath(state.base_dir, "projects", q.project_name))`,
-		`[run.run_name || runID]], webStatePath(state.base_dir, "projects", q.project_name, "runs", runID))`,
+		`[q.project_name, "", idIconHTML("project", pageBasedirIconKey(), q.project_name)]], webStatePath(state.base_dir, "projects", q.project_name))`,
+		`[run.run_name || runID, "", idIconHTML("run", pageBasedirIconKey(), q.project_name, runID)]], webStatePath(state.base_dir, "projects", q.project_name, "runs", runID))`,
 	} {
 		if !webContains(html, marker) {
 			t.Fatalf("web page is missing state path display setup %q", marker)
@@ -2730,7 +2740,7 @@ func TestWebHTMLIncludesEmbeddedThemeFavicons(t *testing.T) {
 		`media="(prefers-color-scheme: light)"`,
 		`data:image/svg+xml;base64,`,
 		`<span class="brand-mark" aria-hidden="true"><img class="brand-icon" alt="" src="data:image/svg+xml;base64,`,
-		`<h1 id="page-title">All projects</h1>`,
+		`<span class="page-loading-mark" aria-hidden="true"><img class="brand-icon" alt="" src="data:image/svg+xml;base64,`,
 	} {
 		if !webContains(html, want) {
 			t.Fatalf("web HTML does not contain %q", want)

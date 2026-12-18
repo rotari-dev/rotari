@@ -44,6 +44,9 @@ const (
 	authBearerPrefix   = "Bearer "
 	headerContentType  = "Content-Type"
 	basedirRoutePrefix = notification.WebBaseDirRoutePrefix
+	// overviewRoute is a basedir's All projects page on the live server,
+	// whose root is Home; a basedir mount's own root shows it too.
+	overviewRoute = "/projects/"
 )
 
 func newNotificationSession() string {
@@ -579,6 +582,7 @@ func (s site) baseHandler() http.Handler {
 		writeWebJSON(writer, run)
 	})
 	mux.HandleFunc("/api/activity", s.handleActivity)
+	mux.HandleFunc("/api/server", s.handleServerInfo)
 	mux.HandleFunc("/api/usage", s.handleUsage)
 	mux.HandleFunc("/api/queue-estimates", s.handleQueueEstimates)
 	mux.HandleFunc("/api/history-search", s.handleHistorySearch)
