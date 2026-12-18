@@ -11,6 +11,8 @@ import (
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/rotari-dev/rotari/internal/projectrun"
 )
 
 const (
@@ -909,12 +911,16 @@ func extractTopLevelString(data string, key string) string {
 
 func renderCLIJSON(command string, result any) string {
 	object, _ := result.(map[string]any)
+	var notice string
 	switch command {
 	case "run", "retry":
 		runID, _ := object["run_id"].(string)
 		state, _ := object["state"].(string)
+		source, _ := object["source_run_id"].(string)
+		bypassed, _ := object["bypassed_queue_jobs"].(float64)
+		notice = projectrun.SavedRunNotice(source, int(bypassed))
 		if runID != "" {
-			return fmt.Sprintf("Run accepted: %s (%s)", runID, state)
+			return strings.TrimSpace(fmt.Sprintf("Run accepted: %s (%s)\n%s", runID, state, notice))
 		}
 	case "add":
 		ids, _ := object["job_ids"].([]any)
@@ -935,7 +941,7 @@ func renderCLIJSON(command string, result any) string {
 	if err != nil {
 		return "rotari returned JSON output"
 	}
-	return string(encoded)
+	return notice + string(encoded)
 }
 
 func cliInputError(message string) cliCallOutput {

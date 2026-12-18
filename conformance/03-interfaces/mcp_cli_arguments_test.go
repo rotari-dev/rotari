@@ -71,6 +71,38 @@ func waitForMCPRun(t *testing.T, e *support.Env, dir, project, runID string) {
 	})
 }
 
+func TestMCPCLIRetryIdentifiesBypassedQueue(t *testing.T) {
+	covers(t, "RUN-13")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	run := e.CreateFinishedRun()
+	e.MustRotari("add", "-p", run.Project, "--", "true")
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	workdir := mcpWorkdir(t, e)
+	want := "Using saved run " + run.RunID + ". One queued job and its edits will stay in the queue and won't be used for this run."
+	for _, preview := range []bool{true, false} {
+		code, stdout, stderr := mcpCLICall(t, e, workdir, "retry", map[string]any{
+			"project": run.Project, "run_id": "latest", "dry_run": preview,
+		}, "--json")
+		var reply struct {
+			Text   string `json:"text"`
+			RunID  string `json:"run_id"`
+			Result struct {
+				Source string `json:"source_run_id"`
+				Count  int    `json:"bypassed_queue_jobs"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal([]byte(stdout), &reply); err != nil || code != 0 ||
+			strings.Count(reply.Text, want) != 1 || reply.Result.Source != run.RunID || reply.Result.Count != 1 {
+			t.Fatalf("retry dry_run=%v: exit %d stdout=%q stderr=%q (%v)", preview, code, stdout, stderr, err)
+		}
+		if !preview {
+			waitForMCPRun(t, e, workdir, run.Project, reply.RunID)
+		}
+	}
+}
+
 // TestMCPCLIPositionalValuesAreNeverOptions checks that a value an MCP
 // client gives, even one starting with "-", reaches the command as that
 // value: positional values follow "--" and option values are --name=VALUE.

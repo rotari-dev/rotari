@@ -342,15 +342,19 @@ func TestMCPRetryFromSavedRunKeepsNextQueue(t *testing.T) {
 	target := map[string]any{"basedir_ref": baseDirRef(t, session, run.Project), "project": run.Project, "retry": true, "run_id": run.RunID}
 	var preview struct {
 		Revision string `json:"revision"`
+		Source   string `json:"source_run"`
+		Bypassed int    `json:"bypassed_queue_jobs"`
 	}
-	if message := session.call("rotari_preview_run", target, &preview); message != "" || preview.Revision == "" {
+	if message := session.call("rotari_preview_run", target, &preview); message != "" || preview.Revision == "" || preview.Source != run.RunID || preview.Bypassed != 1 {
 		t.Fatalf("source preview: %q %+v", message, preview)
 	}
 	target["if_revision"] = preview.Revision
 	var started struct {
-		RunID string `json:"run_id"`
+		RunID    string `json:"run_id"`
+		Source   string `json:"source_run"`
+		Bypassed int    `json:"bypassed_queue_jobs"`
 	}
-	if message := session.call("rotari_start_run", target, &started); message != "" || started.RunID == "" {
+	if message := session.call("rotari_start_run", target, &started); message != "" || started.RunID == "" || started.Source != run.RunID || started.Bypassed != 1 {
 		t.Fatalf("source start: %q %+v", message, started)
 	}
 	if summary := waitWithMCP(t, session, started.RunID, false); summary.State != "finished" || summary.Summary.Counts.Jobs != 2 {

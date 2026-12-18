@@ -157,6 +157,11 @@ not the job's reusable ID. These calls return `CommandResult`.
 `stage="train"` or `all=True` instead of a target to edit a group. The CLI
 applies these edits to the next queue, not to a running snapshot. **Passing
 `run_id` to either method first replaces the queue with that run's jobs.**
+After `change(run_id=...)`, use `retry()` without `run_id` to run the
+edited queue. `retry(run_id=...)` uses the saved definitions instead.
+When `run()` or `retry()` bypasses a non-empty queue, the returned run's
+`stdout` names the source and counts the jobs left queued. With `json=True`,
+read `source_run_id` and `bypassed_queue_jobs` from `run.json()`.
 
 ```python
 train = project.add(["python", "train.py"])

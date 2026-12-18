@@ -108,6 +108,7 @@ type RunPreviewOutput struct {
 	Jobs              int                             `json:"jobs" jsonschema:"jobs in the run snapshot"`
 	Carried           int                             `json:"carried" jsonschema:"results the run would carry forward instead of executing"`
 	SourceRun         string                          `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
+	BypassedQueueJobs int                             `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
 	OmittedSourceJobs []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
 	Revision          string                          `json:"revision" jsonschema:"revision to pass to rotari_start_run"`
 	Warnings          []string                        `json:"warnings,omitempty" jsonschema:"non-blocking collisions among declared outputs"`
@@ -123,6 +124,7 @@ type StartRunOutput struct {
 	RunID             string   `json:"run_id"`
 	SmokeOf           string   `json:"smoke_of,omitempty" jsonschema:"for a smoke run: the project whose run it tries; rotari_wait_run returns its verdicts as smoke"`
 	SourceRun         string   `json:"source_run,omitempty"`
+	BypassedQueueJobs int      `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
 	OmittedSourceJobs []string `json:"omitted_source_jobs,omitempty"`
 	InterruptedRuns   []string `json:"interrupted_runs,omitempty" jsonschema:"unresolved interrupted runs whose jobs may still be running; recover before reusing their results"`
 	Warnings          []string `json:"warnings,omitempty" jsonschema:"scheduler allocation and declared-output collision warnings"`
@@ -292,7 +294,8 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	output := RunPreviewOutput{
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
-		Warnings: planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		BypassedQueueJobs: planned.BypassedQueueJobs,
+		Warnings:          planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 		CWDSource: cwdSource,
 	}
 	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
@@ -376,8 +379,9 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	return StartRunOutput{
 		Project: runPaths.ProjectName, RunID: response.RunID, SmokeOf: smokeOf,
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs,
-		InterruptedRuns: response.InterruptedRuns,
-		Warnings:        response.Warnings,
-		CWDSource:       cwdSource,
+		BypassedQueueJobs: response.BypassedQueueJobs,
+		InterruptedRuns:   response.InterruptedRuns,
+		Warnings:          response.Warnings,
+		CWDSource:         cwdSource,
 	}, nil
 }

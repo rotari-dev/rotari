@@ -188,7 +188,9 @@ host. Every call needs `cwd`, an absolute directory on that host.
   that the command defines.
 - `run` and `retry` return the `run_id` as soon as the run is accepted;
   their text says `(details truncated)` only when the command's output was
-  cut.
+  cut. If `retry` uses a saved run instead of a non-empty queue, the
+  preview and receipt identify the source and the jobs left queued
+  (`source_run_id` and `bypassed_queue_jobs` in the CLI result).
 - `add` returns the CLI's warnings too, for example about environment
   variables or declared outputs.
 - `add` returns the new job IDs (`Added job IDs: …`). A later `add` can pass
@@ -308,9 +310,10 @@ With `retry`, the run executes only the failed and unfinished jobs and
 carries the other results, as `rotari retry` does: those of the queue, such
 as one just imported, or of the newest-started settled run when the queue is empty.
 With `run_id`, the specified saved run is used regardless of the queue.
-A saved-run source is built directly into the run snapshot
-without changing the next queue. Preview and start report failed or unfinished
-jobs from that settled source left out by a non-empty queue.
+If the queue is non-empty, preview and start return `source_run` and
+`bypassed_queue_jobs`: the number of jobs left queued, counting each array
+task. Without `run_id`, a retry using a non-empty queue reports the latest
+settled run's failed or unfinished jobs the queue omits (`omitted_source_jobs`).
 
 With `smoke`, the run first tries the jobs it would execute, as
 `rotari run --smoke` does ([Smoke runs](RUNNING.md#smoke-runs)): copies run in

@@ -486,6 +486,7 @@ func runJobs(args []string, defaultSelection string) int {
 			return 1
 		}
 		result, err := machineRun(paths, response.RunID, true)
+		result.QueueBypass = response.QueueBypass
 		if err != nil {
 			printErrorf("run %s was accepted, but its state could not be read: %v", response.RunID, err)
 			result.State = "unknown"
@@ -503,6 +504,9 @@ func runJobs(args []string, defaultSelection string) int {
 	if !*quiet {
 		if response.Message != "" {
 			fmt.Print(colorMessage(response.Message))
+		}
+		if *async {
+			fmt.Print(projectrun.SavedRunNotice(response.SourceRunID, response.BypassedQueueJobs))
 		}
 		if response.Notice != "" {
 			fmt.Print(response.Notice)
@@ -537,7 +541,7 @@ func followThenRun(smokePaths state.ProjectPaths, smokeRunID string, request ser
 	}
 	outcome := waitTargetsControlled(
 		[]resolve.Run{{BaseDir: sourcePaths.BaseDir, ProjectName: sourcePaths.ProjectName, RunID: record.ThenRunID}},
-		time.Time{}, false, false, jsonOutput, request.Quiet, signals, detach, false, request.DisconnectAction, nil,
+		time.Time{}, false, false, jsonOutput, request.Quiet, signals, detach, nil, request.DisconnectAction, nil,
 	)
 	if jsonOutput && (outcome.detached || outcome.interrupted) && (machineCLI == nil || !machineCLI.replied) {
 		result, err := machineRun(sourcePaths, record.ThenRunID, true)
@@ -631,10 +635,13 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 		return serverinternal.Response{}, fmt.Errorf("server accepted run without a run ID")
 	}
 	printInterruptedStartWarning(paths, response.InterruptedRuns)
+	if !jsonOutput && !request.Quiet {
+		fmt.Print(projectrun.SavedRunNotice(response.SourceRunID, response.BypassedQueueJobs))
+	}
 	notice := response.Notice
 	outcome := waitTargetsControlled(
 		[]resolve.Run{{BaseDir: paths.BaseDir, ProjectName: paths.ProjectName, RunID: response.RunID}},
-		time.Time{}, false, false, jsonOutput, request.Quiet, signals, detach, true, request.DisconnectAction, nil,
+		time.Time{}, false, false, jsonOutput, request.Quiet, signals, detach, &response, request.DisconnectAction, nil,
 	)
 	if session != nil {
 		reason := "completed"
@@ -658,6 +665,7 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 		if err != nil {
 			return response, err
 		}
+		result.QueueBypass = response.QueueBypass
 		if code := printMachineJSON(result); code != 0 {
 			response.ExitCode = code
 		}
@@ -775,6 +783,7 @@ type runPreview struct {
 	Jobs                int          `json:"jobs"`
 	Carried             int          `json:"carried"`
 	SourceRunID         *string      `json:"source_run_id"`
+	BypassedQueueJobs   int          `json:"bypassed_queue_jobs,omitempty"`
 	UsedQueueWithSource bool         `json:"used_queue_with_source"`
 	OmittedSourceJobs   []string     `json:"omitted_source_jobs"`
 	Warnings            []string     `json:"warnings,omitempty"`
@@ -826,7 +835,8 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 		SchemaVersion: machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
 		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
 		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
-		Warnings: planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		BypassedQueueJobs: planned.BypassedQueueJobs,
+		Warnings:          planned.Warnings, UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 	}
 	for _, job := range jobs {
 		if planned.Plan.Execute[job.ID] {
@@ -840,6 +850,7 @@ func printRunPreview(paths state.ProjectPaths, planned projectrun.PlannedRun, re
 		return printMachineJSON(preview)
 	}
 	fmt.Println(colorKeyValueMessage(fmt.Sprintf("dry run: run project=%s%s would execute %d of %d job(s), carrying %d result(s)", paths.ProjectName, strings.Join(optionalField(" run_name", runName), ""), len(preview.Execute), preview.Jobs, preview.Carried), green))
+	fmt.Print(projectrun.SavedRunNotice(planned.SourceRunID, planned.BypassedQueueJobs))
 	for _, job := range preview.Execute {
 		fmt.Printf("  execute job_id=%s", job.JobID)
 		if job.JobName != nil {

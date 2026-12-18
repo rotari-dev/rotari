@@ -79,7 +79,14 @@ type Request struct {
 	Smoke *smoke.Request `json:"smoke,omitempty"`
 }
 
+// QueueBypass describes a saved run used instead of a non-empty next queue.
+type QueueBypass struct {
+	SourceRunID       string `json:"source_run_id,omitempty"`
+	BypassedQueueJobs int    `json:"bypassed_queue_jobs,omitempty"`
+}
+
 type Response struct {
+	QueueBypass
 	OK bool `json:"ok"`
 	// Level marks a progress response that reports a problem; see
 	// model.ProgressEvent.Level.

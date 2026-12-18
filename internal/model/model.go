@@ -1025,6 +1025,25 @@ type LoadSample struct {
 	LoadAverage
 }
 
+// QueueJobCount counts the jobs QueueToJobs would produce without building
+// the job specs and dependency graph of a queue a run will not use.
+func QueueJobCount(commands []QueuedCommand) int {
+	count := 0
+	for _, command := range commands {
+		switch {
+		case len(command.Command) == 0:
+			continue
+		case command.Array == nil:
+			count++
+		case len(command.Array.Tasks) > 0:
+			count += len(command.Array.Tasks)
+		default:
+			count += command.Array.Last - command.Array.First + 1
+		}
+	}
+	return count
+}
+
 func QueueToJobs(commands []QueuedCommand) []JobSpec {
 	jobs := make([]JobSpec, 0, len(commands))
 	stageJobs := make(map[string][]string)

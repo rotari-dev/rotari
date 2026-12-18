@@ -59,6 +59,8 @@ type PlannedRun struct {
 	SourceRunID         string
 	SnapshotFromSource  bool
 	UsedQueueWithSource bool
+	// BypassedQueueJobs counts jobs left in the next queue by a saved-run start.
+	BypassedQueueJobs int
 	// OmittedSourceJobs are failed or unfinished jobs from SourceRunID that
 	// are not represented by the non-empty queue used for this run.
 	OmittedSourceJobs []string
@@ -99,7 +101,7 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		// not pinned to the client's earlier metadata read.
 		request.SourceRunID = ""
 	}
-	queueWasNonEmpty := len(queue.Commands) > 0
+	next := queue.Commands
 	queue, request, copySource, err := runner.sourceSnapshot(paths, queue, request)
 	if err != nil {
 		return PlannedRun{}, err
@@ -166,7 +168,10 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	planned.SnapshotFromSource = copySource
 	planned.Request = request
 	planned.SharedLimits = sharedLimits
-	planned.UsedQueueWithSource = queueWasNonEmpty && request.SourcePolicy == SourceCopyIfEmpty
+	planned.UsedQueueWithSource = len(next) > 0 && request.SourcePolicy == SourceCopyIfEmpty
+	if request.SourcePolicy == SourceCopyRun && (request.SourceProject == "" || request.SourceProject == paths.ProjectName) {
+		planned.BypassedQueueJobs = model.QueueJobCount(next)
+	}
 	if planned.UsedQueueWithSource && planned.SourceRunID != "" {
 		planned.OmittedSourceJobs, err = runner.OmittedFailedOrUnfinished(paths, planned.Queue, planned.SourceRunID)
 		if err != nil {

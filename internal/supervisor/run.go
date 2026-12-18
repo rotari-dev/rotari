@@ -51,7 +51,7 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (server.Re
 	message := fmt.Sprintf("=== Run started ===\n  Project: %s\n%s  Run: %s\n  Directory: %s\n\nWait for it:\n  rotari wait -r %s\n\nCheck status:\n  rotari show -r %s\n\nCancel run:\n  rotari cancel %s\n",
 		request.QueueName, smokeStartDetails(started.smoke), model.RunLabel(started.runID, request.RunName), runDir, started.runID, started.runID, started.runID)
 	warnings := append(append([]string(nil), started.warnings...), model.DetectSchedulerJob(os.Getenv).Warnings()...)
-	return server.Response{RunID: started.runID, Message: message, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Warnings: warnings}, nil
+	return server.Response{RunID: started.runID, Message: message, Notice: sourceNotice(started), QueueBypass: started.queueBypass, InterruptedRuns: started.interruptedRunIDs, Warnings: warnings}, nil
 }
 
 // runWithAttachmentMonitor keeps cancellation-on-disconnect enforceable even
@@ -148,6 +148,7 @@ type startedRun struct {
 	// jobs.
 	submitted, total    int
 	sourceRunID         string
+	queueBypass         server.QueueBypass
 	usedQueueWithSource bool
 	omittedSourceJobs   []string
 	interruptedRunIDs   []string
@@ -221,6 +222,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		paths: prepared.paths, runID: runID, options: options, runner: runner,
 		submitted: len(prepared.plan.Execute), total: len(jobs),
 		sourceRunID: prepared.sourceRunID, usedQueueWithSource: prepared.usedQueueWithSource,
+		queueBypass:            prepared.queueBypass,
 		omittedSourceJobs:      prepared.omittedSourceJobs,
 		interruptedRunIDs:      prepared.interruptedRunIDs,
 		warnings:               prepared.warnings,
@@ -238,6 +240,7 @@ type preparedRun struct {
 	plan                run.Plan
 	executor            string
 	snapshotFromSource  bool
+	queueBypass         server.QueueBypass
 	usedQueueWithSource bool
 	omittedSourceJobs   []string
 	interruptedRunIDs   []string
@@ -374,12 +377,24 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 			interrupted = append(interrupted, current.RunID)
 		}
 	}
+	bypass := queueBypass(planned)
+	if trial != nil {
+		bypass = trial.queueBypass
+	}
 	return preparedRun{
 		paths: paths, queue: queue, plan: plan, executor: resolvedExecutor,
+		queueBypass:        bypass,
 		snapshotFromSource: planned.SnapshotFromSource, usedQueueWithSource: planned.UsedQueueWithSource,
 		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, sharedLimits: planned.SharedLimits, release: release,
 		interruptedRunIDs: interrupted, warnings: planned.Warnings, smoke: trial,
 	}, nil
+}
+
+func queueBypass(planned projectrun.PlannedRun) server.QueueBypass {
+	if planned.BypassedQueueJobs == 0 {
+		return server.QueueBypass{}
+	}
+	return server.QueueBypass{SourceRunID: planned.SourceRunID, BypassedQueueJobs: planned.BypassedQueueJobs}
 }
 
 // planProjectRun plans request's run of paths' project, whose state lock the
@@ -582,7 +597,7 @@ func (ops Operations) progressStream(request server.Request, started startedRun,
 		}
 		return count
 	}
-	emit(server.Response{Progress: true, RunID: started.runID, Notice: sourceNotice(started), InterruptedRuns: started.interruptedRunIDs, Total: started.submitted, Message: fmt.Sprintf("=== Run started ===\n  Project: %s\n%s  Run ID: %s\n  Submitted: %d\n  Excluded: %d\n  Total: %d", request.QueueName, smokeStartDetails(started.smoke), started.runID, started.submitted, started.total-started.submitted, started.total)})
+	emit(server.Response{Progress: true, RunID: started.runID, Notice: sourceNotice(started), QueueBypass: started.queueBypass, InterruptedRuns: started.interruptedRunIDs, Total: started.submitted, Message: fmt.Sprintf("=== Run started ===\n  Project: %s\n%s  Run ID: %s\n  Submitted: %d\n  Excluded: %d\n  Total: %d", request.QueueName, smokeStartDetails(started.smoke), started.runID, started.submitted, started.total-started.submitted, started.total)})
 	return runProgress{observer: runObserver(request, started.runID, emit), warnf: warnf, warningCount: warningCount}
 }
 

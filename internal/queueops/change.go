@@ -462,7 +462,7 @@ func restoreSnapshot(paths state.ProjectPaths, requestedRunID string, queue *mod
 		snapshot.Commands[index].MarkedStatus = ""
 		snapshot.Commands[index].TaskMarkedStatus = nil
 	}
-	message := fmt.Sprintf("restored queue=%s from run=%s jobs=%d, replacing %d queued job(s)", paths.ProjectName, runID, len(model.QueueToJobs(snapshot.Commands)), len(model.QueueToJobs(queue.Commands)))
+	message := fmt.Sprintf("restored queue=%s from run=%s jobs=%d, replacing %d queued job(s)", paths.ProjectName, runID, model.QueueJobCount(snapshot.Commands), model.QueueJobCount(queue.Commands))
 	*queue = snapshot
 	return message, nil
 }

@@ -244,6 +244,9 @@ func cmdChange(args []string) int {
 		printError(err)
 		return 1
 	}
+	if *runID != "" && !*guard.dryRun {
+		message += "\nOnly the queue was changed. The saved run is unchanged."
+	}
 	guard.printResult(message, *quiet)
 	return 0
 }

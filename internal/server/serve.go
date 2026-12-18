@@ -249,7 +249,7 @@ func (server *Server) runAttached(request Request, progress func(Response)) (str
 	go func() {
 		message, exitCode, err := server.ops.Run(request, func(response Response) {
 			startOnce.Do(func() {
-				progress(Response{OK: true, Accepted: true, RunID: response.RunID, Notice: response.Notice, InterruptedRuns: response.InterruptedRuns})
+				progress(Response{OK: true, Accepted: true, RunID: response.RunID, Notice: response.Notice, QueueBypass: response.QueueBypass, InterruptedRuns: response.InterruptedRuns})
 				close(accepted)
 			})
 		})

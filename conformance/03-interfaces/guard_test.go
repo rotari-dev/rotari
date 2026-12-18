@@ -1,6 +1,7 @@
 package interfaces
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -314,14 +315,46 @@ func TestRunRestoringEditsSayTheyReplaceTheQueue(t *testing.T) {
 	covers(t, "CLI-7")
 	e := support.NewEnv(t)
 	run := e.CreateFinishedRun()
+	snapshot := filepath.Join(e.Base, "projects", run.Project, "runs", run.RunID, "commands.json")
+	before, err := os.ReadFile(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.MustRotari("add", "-p", "p1", "--job-name", "queued", "--", "true")
 	want := "restored queue=p1 from run=" + run.RunID + " jobs=2, replacing 1 queued job(s)\n"
+	const confirmation = "Only the queue was changed. The saved run is unchanged."
 	for _, args := range [][]string{
 		{"change", "-p", "p1", "-r", run.RunID, "-j", run.BadJob, "--timeout", "1m", "--dry-run"},
 		{"remove", "-p", "p1", "-r", run.RunID, run.BadJob, "--dry-run"},
 	} {
-		if out := e.MustRotari(args...).Stdout; !strings.Contains(out, want) {
+		if out := e.MustRotari(args...).Stdout; !strings.Contains(out, want) || strings.Contains(out, confirmation) {
 			t.Errorf("%s -r --dry-run does not say it replaces the queue:\n%s", args[0], out)
 		}
+	}
+	args := []string{"change", "-p", run.Project, "-r", run.RunID, "--all", "--timeout", "1m"}
+	preview := e.MustRotari(append(args, "--dry-run")...).Stdout
+	revision := revisionLine.FindStringSubmatch(preview)
+	if revision == nil {
+		t.Fatalf("no revision: %s", preview)
+	}
+	apply := append(args, "--if-revision", revision[1])
+	out := e.MustRotari(apply...).Stdout
+	if !strings.HasPrefix(out, want) || strings.Count(out, "changed queue=") != 2 ||
+		strings.Count(out, confirmation) != 1 || !strings.Contains(out, confirmation+"\nrevision=") {
+		t.Fatalf("expected one queue-only confirmation before the revision: %s", out)
+	}
+	if stale := e.Rotari(apply...); stale.Code == 0 || strings.Contains(stale.Stdout, confirmation) {
+		t.Fatalf("stale edit reported success: %s", stale)
+	}
+	for _, edit := range [][]string{
+		{"change", "-p", run.Project, "--all", "--timeout", "2m"},
+		append(args, "--quiet"),
+	} {
+		if out := e.MustRotari(edit...).Stdout; strings.Contains(out, confirmation) {
+			t.Errorf("unexpected confirmation for %v: %s", edit, out)
+		}
+	}
+	if after, err := os.ReadFile(snapshot); err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("edit changed the saved run: %v", err)
 	}
 }

@@ -24,7 +24,11 @@ func TestQueueToJobsExpandsDenseAndSparseArrays(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			jobs := QueueToJobs([]QueuedCommand{{ID: "array", Command: []string{"echo", "hello"}, Array: test.array}})
+			commands := []QueuedCommand{{ID: "array", Command: []string{"echo", "hello"}, Array: test.array}}
+			jobs := QueueToJobs(commands)
+			if count := QueueJobCount(commands); count != len(jobs) {
+				t.Fatalf("counted %d jobs but expanded to %d", count, len(jobs))
+			}
 			if len(jobs) != len(test.ids) {
 				t.Fatalf("got %d jobs, want %d", len(jobs), len(test.ids))
 			}

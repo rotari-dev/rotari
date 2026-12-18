@@ -220,13 +220,24 @@
   selection on an empty queue follows the same path from the latest run.
   `--overwrite` is rejected for both commands; replacing or appending to the
   next queue remains the job of `copy`.
+  When a same-project saved snapshot bypasses a non-empty queue, the
+  preview and start identify the resolved source run and the number of
+  queued jobs left untouched (each array task counts separately). This
+  is information, not a warning or confirmation prompt. JSON receipts
+  report `source_run_id` and `bypassed_queue_jobs`; the agent MCP profile
+  uses `source_run` and `bypassed_queue_jobs`. The count is omitted when
+  no queue is bypassed. The new run keeps its own `run_id`.
   Implemented by [`PlanRun`](../internal/projectrun/plan.go),
-  [`queueops.Editor.CopySnapshot`](../internal/queueops/copy.go), and
-  [`Runner.Begin`](../internal/projectrun/lifecycle.go); checked by
+  [`queueops.Editor.CopySnapshot`](../internal/queueops/copy.go),
+  [`Runner.Begin`](../internal/projectrun/lifecycle.go) and
+  [`SavedRunNotice`](../internal/projectrun/source_notice.go); checked by
   `TestPreviewRunCopiesSavedSourceWithoutChangingNextQueue`,
   `TestBeginAndFinishKeepQueueForSourceSnapshot`,
-  `TestBeginRunUsesSavedSnapshotAndLeavesQueueUntouched`, and
-  `TestRetryFromSavedRunLeavesNextQueueUntouched`.
+  `TestBeginRunUsesSavedSnapshotAndLeavesQueueUntouched`,
+  `TestRetryFromSavedRunLeavesNextQueueUntouched`,
+  [TestSavedRunIdentifiesBypassedQueue](../conformance/02-lifecycle/lifecycle_test.go),
+  [TestMCPRetryFromSavedRunKeepsNextQueue](../conformance/03-interfaces/mcp_test.go)
+  and [TestMCPCLIRetryIdentifiesBypassedQueue](../conformance/03-interfaces/mcp_cli_arguments_test.go).
 - **RUN-14** When `run` or `retry` uses a non-empty queue for a result
   selection, the preview and run report which failed or unfinished jobs from
   the latest run are absent from the queue and how to include them. The report

@@ -7,6 +7,18 @@ import (
 	"github.com/rotari-dev/rotari/internal/executor"
 )
 
+// SavedRunNotice identifies a saved snapshot used instead of the next queue.
+func SavedRunNotice(sourceRunID string, jobs int) string {
+	if jobs == 0 {
+		return ""
+	}
+	subject := fmt.Sprintf("The %d queued jobs and their edits", jobs)
+	if jobs == 1 {
+		subject = "One queued job and its edits"
+	}
+	return fmt.Sprintf("Using saved run %s. %s will stay in the queue and won't be used for this run.\n", sourceRunID, subject)
+}
+
 // SourceNotice tells a run or retry preview that it uses the non-empty
 // queue instead of the latest run sourceRunID, naming that run's failed or
 // unfinished jobs the queue leaves out and the copy command that adds them.

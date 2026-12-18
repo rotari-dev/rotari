@@ -59,6 +59,37 @@ option. In contrast, `retry --run-id RUN_ID` builds the new run directly from
 that saved run's snapshot and leaves the next queue untouched; `--overwrite`
 is not accepted by `run` or `retry`.
 
+**Use `--run-id` on `change` to restore a batch, not on the subsequent
+`retry` to run your edits.** `change -r RUN_ID` replaces the entire queue
+before editing the selected jobs. It confirms `Only the queue was changed.
+The saved run is unchanged.` If the batch is already queued, omit `-r`
+on `change` too, so you keep your other edits.
+
+For example, if a failed training job will only evaluate a model this time
+and will no longer write a required summary, edit its queued definition:
+
+```sh
+rotari change -p sweep -j JOB_ID --clear-require-written
+rotari retry -p sweep --dry-run
+rotari retry -p sweep
+```
+
+This clears all required output patterns for that job in the new run,
+not just for one attempt. If `ROTARI_RUN_ID` is set, unset it first:
+it supplies `--run-id` when omitted.
+
+To rerun a saved batch **without using the next queue**, use `run -r RUN_ID`
+or `retry -r RUN_ID`. If the same project has queued jobs, the preview and
+start say which run is used and how many jobs stay queued, even if their
+IDs match. For example:
+
+```text
+Using saved run 20260927-101500-1a2b3c4d. The 3 queued jobs and their edits will stay in the queue and won't be used for this run.
+```
+
+With `--json`, look for `source_run_id` and `bypassed_queue_jobs` (array
+tasks count separately). `run_id` still identifies the newly started run.
+
 For a reviewable edit kept in a file, export the run as a
 [workflow manifest](WORKFLOW_MANIFESTS.md), edit it, and import it.
 

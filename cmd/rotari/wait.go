@@ -146,7 +146,7 @@ func cmdWait(args []string) int {
 	if isTerminal(os.Stdin) {
 		go watchClientInput(os.Stdin, detach, interrupt, *disconnectAction)
 	}
-	return waitTargetsControlled(waitTargets, deadline, *untilFailure, *firstEnd, *jsonOutput, *quiet, interrupt, detach, false, *disconnectAction, reservations).exitCode
+	return waitTargetsControlled(waitTargets, deadline, *untilFailure, *firstEnd, *jsonOutput, *quiet, interrupt, detach, nil, *disconnectAction, reservations).exitCode
 }
 
 func implicitWaitKey(target resolve.Run) string {
@@ -255,7 +255,7 @@ type waitControlOutcome struct {
 }
 
 func waitTargetsWithControl(waitTargets []resolve.Run, deadline time.Time, untilFailure, jsonOutput, quiet bool, interrupt <-chan os.Signal, detach <-chan struct{}) int {
-	return waitTargetsControlled(waitTargets, deadline, untilFailure, false, jsonOutput, quiet, interrupt, detach, false, serverinternal.DisconnectActionDetach, nil).exitCode
+	return waitTargetsControlled(waitTargets, deadline, untilFailure, false, jsonOutput, quiet, interrupt, detach, nil, serverinternal.DisconnectActionDetach, nil).exitCode
 }
 
 // waitTargetsControlled follows waitTargets concurrently until each returns
@@ -263,7 +263,8 @@ func waitTargetsWithControl(waitTargets []resolve.Run, deadline time.Time, until
 // timeout, as a shell's wait -n does. firstEnd then stops following the
 // others, which continue, reports every run that returned by then, and names
 // those still running.
-func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilFailure, firstEnd, jsonOutput, quiet bool, interrupt <-chan os.Signal, detach <-chan struct{}, initial bool, disconnectAction string, reservations map[string]*attachment.Session) waitControlOutcome {
+func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilFailure, firstEnd, jsonOutput, quiet bool, interrupt <-chan os.Signal, detach <-chan struct{}, start *serverinternal.Response, disconnectAction string, reservations map[string]*attachment.Session) waitControlOutcome {
+	initial := start != nil
 	stop := make(chan struct{})
 	var stopOnce sync.Once
 	stopFollowing := func() { stopOnce.Do(func() { close(stop) }) }
@@ -286,6 +287,9 @@ func waitTargetsControlled(waitTargets []resolve.Run, deadline time.Time, untilF
 		output.controlHint = controlHint
 		usedColors[output.color] = true
 		if jsonOutput {
+			if initial {
+				output.queueBypass = start.QueueBypass
+			}
 			output.stdout = &bufferedJSON
 			output.stdoutLabel = ""
 			output.stderrLabel = output.label
@@ -467,6 +471,7 @@ func cancelWaitTarget(target resolve.Run, output *waitOutput) {
 }
 
 type waitOutput struct {
+	queueBypass serverinternal.QueueBypass
 	lastError   string
 	stdout      io.Writer
 	stderr      io.Writer
@@ -1027,6 +1032,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 				}
 				err = json.NewEncoder(output.stdoutWriter()).Encode(struct {
 					model.RunSummary
+					serverinternal.QueueBypass
 					SchemaVersion int                `json:"schema_version"`
 					State         string             `json:"state"`
 					CLIExitCode   int                `json:"cli_exit_code"`
@@ -1034,7 +1040,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 					Warnings      []string           `json:"warnings,omitempty"`
 					RunWarnings   *state.RunWarnings `json:"run_warnings,omitempty"`
 					Smoke         *smoke.Record      `json:"smoke,omitempty"`
-				}{summary, machineSchemaVersion, run.State, cliCode, run.Attempts, run.Warnings, run.RunWarnings, run.Smoke})
+				}{summary, output.queueBypass, machineSchemaVersion, run.State, cliCode, run.Attempts, run.Warnings, run.RunWarnings, run.Smoke})
 				if err != nil {
 					output.error(err)
 					return waitResult{exitCode: 4}

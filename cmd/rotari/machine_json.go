@@ -12,6 +12,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
+	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -73,9 +74,10 @@ type machineRunResult struct {
 	SchemaVersion int                  `json:"schema_version"`
 	Project       string               `json:"project"`
 	RunID         string               `json:"run_id"`
-	State         string               `json:"state"`
-	StartedAt     *string              `json:"started_at"`
-	FinishedAt    *string              `json:"finished_at"`
+	serverinternal.QueueBypass
+	State      string  `json:"state"`
+	StartedAt  *string `json:"started_at"`
+	FinishedAt *string `json:"finished_at"`
 	// Error is why the run failed after it was accepted; see
 	// runview.RunError.
 	Error    string           `json:"error,omitempty"`

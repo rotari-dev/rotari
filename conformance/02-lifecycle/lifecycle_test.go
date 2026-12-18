@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -143,8 +144,8 @@ func TestRetryFromSavedRunLeavesNextQueueUntouched(t *testing.T) {
 	}
 
 	retry := e.RotariRun("retry", "-p", "saved", "--run-id", source.RunID, "--quiet")
-	if retry.Code == 0 {
-		t.Fatalf("retry of failed source job unexpectedly succeeded: %s", retry)
+	if retry.Code == 0 || strings.Contains(retry.Stdout, "Using saved run") {
+		t.Fatalf("expected a failed retry without a source notice under --quiet: %s", retry)
 	}
 	if queueAfter, err := os.ReadFile(queuePath); err != nil || !bytes.Equal(queueAfter, queueBefore) {
 		t.Fatalf("next queue changed across retry: %v", err)
@@ -175,6 +176,80 @@ func TestRetryFromSavedRunLeavesNextQueueUntouched(t *testing.T) {
 	}
 	if err != nil || len(commands.Commands) != 1 || commands.Commands[0].Origin.RunID != source.RunID || commands.Commands[0].Origin.JobID != sourceJob {
 		t.Fatalf("retry snapshot contains next queue job %s: %v, %s", nextJob, err, snapshot)
+	}
+}
+
+func TestSavedRunIdentifiesBypassedQueue(t *testing.T) {
+	covers(t, "RUN-13")
+	e := support.NewEnv(t)
+	run := e.CreateFinishedRun()
+	okAttempt, _ := summaryResult(t, readSummary(t, e, run.Project), run.OKJob)
+	if out := e.MustRotari("retry", "-r", run.RunID, "--dry-run"); strings.Contains(out.Stdout, "Using saved run") {
+		t.Fatalf("empty queue notice: %s", out)
+	}
+	e.MustRotari("change", "-r", run.RunID, "-j", run.BadJob, "--", "true")
+	queue := filepath.Join(e.Base, "projects", run.Project, "queue.json")
+	before, err := os.ReadFile(queue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Using saved run " + run.RunID + ". The 2 queued jobs and their edits will stay in the queue and won't be used for this run."
+	preview := e.MustRotari("retry", "-p", run.Project, "-r", "latest", "--dry-run")
+	start := e.RotariRun("retry", "-p", run.Project, "-r", "latest")
+	if start.Code != 1 {
+		t.Fatalf("saved definition should still fail: %s", start)
+	}
+	for _, out := range []support.Result{preview, start} {
+		if strings.Count(out.Stdout, want) != 1 || strings.Contains(out.Stderr, want) {
+			t.Errorf("want one informational line %q: %s", want, out)
+		}
+	}
+	if after, err := os.ReadFile(queue); err != nil || !bytes.Equal(after, before) {
+		t.Fatalf("saved retry changed the edited queue: %v", err)
+	}
+	repaired := e.MustRotari("retry", "-p", run.Project)
+	if strings.Contains(repaired.Stdout, "Using saved run") {
+		t.Fatalf("queue retry reported a bypass: %s", repaired)
+	}
+	fixed := readSummary(t, e, run.Project)
+	if attempt, code := summaryResult(t, fixed, run.OKJob); attempt != okAttempt || code != 0 {
+		t.Fatalf("expected original success %q to carry forward, got %q with exit %d", okAttempt, attempt, code)
+	}
+	if _, code := summaryResult(t, fixed, run.BadJob); code != 0 {
+		t.Fatalf("edited command failed with exit %d", code)
+	}
+	if out := e.Rotari("retry", "-p", run.Project, "--dry-run"); out.Code != 1 || !strings.Contains(out.Stderr, "no jobs matching selection") {
+		t.Fatalf("expected the latest run to have no failures: %s", out)
+	}
+
+	e.MustRotari("add", "-p", run.Project, "--array", "1-3", "--", "true")
+	for _, args := range [][]string{
+		{"run", "-r", run.RunID, "--dry-run", "--json"},
+		{"retry", "-r", run.RunID, "--json"},
+		{"run", "-r", run.RunID, "--async", "--json"},
+	} {
+		out := e.Rotari(args...)
+		var receipt struct {
+			conformanceSummary
+			Source string `json:"source_run_id"`
+			Count  int    `json:"bypassed_queue_jobs"`
+		}
+		if err := json.Unmarshal([]byte(out.Stdout), &receipt); err != nil || receipt.Source != run.RunID || receipt.Count != 3 {
+			t.Fatalf("%v: want saved run and three bypassed tasks, got %s (%v)", args, out, err)
+		}
+		if args[0] == "retry" {
+			if attempt, code := summaryResult(t, receipt.conformanceSummary, run.BadJob); attempt == run.BadAttempt || code != 3 {
+				t.Fatalf("expected another attempt of the saved command, got %q with exit %d", attempt, code)
+			}
+		}
+		if !slices.Contains(args, "--dry-run") {
+			if receipt.RunID == "" || receipt.RunID == run.RunID {
+				t.Fatalf("missing new run ID: %s", out)
+			}
+		}
+		if slices.Contains(args, "--async") {
+			e.Rotari("wait", "-r", receipt.RunID)
+		}
 	}
 }
 

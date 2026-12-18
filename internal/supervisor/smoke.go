@@ -18,7 +18,8 @@ import (
 
 // smokeTrial is a smoke run's trial of its source project's planned run.
 type smokeTrial struct {
-	request smoke.Request
+	request     smoke.Request
+	queueBypass server.QueueBypass
 	// queue is the trial: copies of the jobs the real run executes.
 	queue model.Queue
 	// thenRun starts the real run once every trial job passed. Its
@@ -56,7 +57,7 @@ func (ops Operations) planSmoke(request server.Request) (*smokeTrial, error) {
 	thenRun.QueueName, thenRun.Smoke = trial.Project, nil
 	thenRun.Async, thenRun.ClientSessionID, thenRun.DisconnectAction = true, "", server.DisconnectActionDetach
 	thenRun.IfRevision = planned.Revision
-	return &smokeTrial{request: *trial, queue: planned.Queue, thenRun: thenRun}, nil
+	return &smokeTrial{request: *trial, queue: planned.Queue, queueBypass: queueBypass(planned.Planned), thenRun: thenRun}, nil
 }
 
 // smokeRunRequest returns request as the smoke run runs it: every job of its
