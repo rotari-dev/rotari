@@ -142,6 +142,9 @@ started inside a Slurm allocation ends with it.
 
 The master directory is `--masterdir`, else `ROTARI_MASTERDIR`, else
 `$XDG_STATE_HOME/rotari/master`, else `~/.local/state/rotari/master`.
+The server chooses it once at startup. Both profiles use it for previews,
+run registration and global concurrency limits, including a full run after
+a smoke test. To use another master directory, contact its listener.
 A stdio server and a listener can run at the same time, but only one
 listener per master directory. TCP and HTTP are not supported; from
 another host, use `ssh:`.

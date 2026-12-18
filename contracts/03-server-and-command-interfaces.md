@@ -1143,12 +1143,16 @@ as the CLI and hold no rules of their own.
   `TestMCPCLIToolsAcceptEveryInput`,
   `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
-- **MCP-12** A non-dry-run `run` or `retry` from a resident listener is
+- **MCP-12** Both profiles use the server's startup master directory
+  (`--masterdir` over `ROTARI_MASTERDIR`) for preview, run registration and
+  global limits, including smoke and its follow-up run. A non-dry-run
+  `run` or `retry` from a resident listener is
   asynchronous and returns the accepted `run_id` without waiting for job
   completion. Disconnecting the client or terminating only the listener
   process does not stop the run's separately started coordinator. Its
-  `started_by.interface` is `mcp`. Implemented by the CLI subprocess path in
+  `started_by.interface` is `mcp`. Implemented in
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
+  `TestMCPAgentUsesServerMasterDir`, `TestMCPSmokeRunTriesJobsThenStartsTheRealRun` and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-13** All eight CLI-profile tools support concise text by default and
   `format=json`. Text defaults to 40 lines and accepts 1–400; output beyond

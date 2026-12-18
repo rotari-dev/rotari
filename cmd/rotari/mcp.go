@@ -126,6 +126,12 @@ func cmdMCP(args []string) int {
 		printErrorf("invalid %s: %v", envActor, err)
 		return 1
 	}
+	// Resolve once, before serving concurrent requests. In-process previews
+	// and every supervisor (including smoke's then-run) use this registry.
+	if err := os.Setenv(envMasterDir, masterDir); err != nil {
+		printErrorf("failed to set MCP master directory: %v", err)
+		return 1
+	}
 	options := rotarimcp.Options{
 		NewJobID: makeJobID, StartRun: startRunForMCP, Actor: actor,
 		SmokeSettings: smokeSettingsForMCP,

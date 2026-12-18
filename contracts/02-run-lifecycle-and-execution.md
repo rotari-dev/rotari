@@ -1877,6 +1877,7 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   instead of running unlimited. Runs that the MCP agent profile starts
   (`rotari_start_run`) read the run level from the config of their `cwd`
   and the MCP server's environment, and the other levels as every run does.
+  The global level uses the server's startup master directory (MCP-12).
   Implemented by [internal/limits](../internal/limits/) (`record.go`,
   `gate.go`), [internal/run/limits.go](../internal/run/limits.go), and the
   lanes in [internal/run/dispatch.go](../internal/run/dispatch.go); covered

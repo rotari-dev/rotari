@@ -710,14 +710,16 @@ func TestMCPRunPreviewListsUncommittedCode(t *testing.T) {
 // rotari_wait_run reports each job's verdict and the real run it started,
 // and that run executes the job's own definition in the project.
 func TestMCPSmokeRunTriesJobsThenStartsTheRealRun(t *testing.T) {
-	covers(t, "RUN-28", "RUN-29", "RUN-30")
+	covers(t, "RUN-28", "RUN-29", "RUN-30", "MCP-12")
 	e := support.NewEnv(t)
 	if err := os.WriteFile(filepath.Join(e.Root, ".rotari.toml"), []byte("[smoke]\nenv = { STEPS = \"2\" }\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	trace := filepath.Join(e.Root, "trace.txt")
 	job := support.AddedJobID(t, e.MustRotari("add", "-p", "exp", "--env", "STEPS=1000", "--", "sh", "-c", `echo "$STEPS ${ROTARI_SMOKE:-real}" >> "$0"`, trace))
-	session := startMCP(t, e)
+	e.Setenv("ROTARI_MASTERDIR", "")
+	session, _ := startMCPWithArgs(t, e, "--masterdir", e.Master)
+	e.Setenv("ROTARI_MASTERDIR", e.Master)
 	target := map[string]any{"basedir_ref": baseDirRef(t, session, "exp"), "project": "exp", "smoke": true, "then_run": true}
 
 	var preview struct {

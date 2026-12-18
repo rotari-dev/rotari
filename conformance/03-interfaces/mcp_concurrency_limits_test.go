@@ -12,6 +12,60 @@ import (
 	"github.com/rotari-dev/rotari/conformance/support"
 )
 
+func TestMCPAgentUsesServerMasterDir(t *testing.T) {
+	covers(t, "MCP-12", "RUN-38")
+	e := support.NewEnv(t)
+	dir := filepath.Join(e.Root, "config", "rotari")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("[concurrency.global]\ntotal = 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gate := filepath.Join(e.Root, "release")
+	ready := filepath.Join(e.Root, "ready")
+	t.Cleanup(func() { _ = os.WriteFile(gate, nil, 0o600) })
+	e.MustRotari("add", "-p", "holder", "--", "sh", "-c", `touch "$1"; until test -f "$2"; do sleep 0.05; done`, "hold", ready, gate)
+	e.MustRotari("run", "-p", "holder", "--async")
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		_, err := os.Stat(ready)
+		return err == nil, "the CLI run has not acquired the global slot"
+	})
+	e.MustRotari("add", "-p", "agent", "--", "true")
+	other := filepath.Join(e.Root, "other-master")
+	e.Setenv("ROTARI_MASTERDIR", other)
+	session, _ := startMCPWithArgs(t, e, "--masterdir", e.Master)
+	e.Setenv("ROTARI_MASTERDIR", e.Master)
+	target := map[string]any{"basedir_ref": baseDirRef(t, session, "agent"), "project": "agent"}
+	var preview struct{ Revision string }
+	if message := session.call("rotari_preview_run", target, &preview); message != "" {
+		t.Fatal(message)
+	}
+	target["if_revision"] = preview.Revision
+	var started struct {
+		RunID string `json:"run_id"`
+	}
+	if message := session.call("rotari_start_run", target, &started); message != "" || started.RunID == "" {
+		t.Fatalf("start: %q %+v", message, started)
+	}
+	if out := e.MustRotari("runs", "--masterdir", e.Master, "--json").Stdout; !strings.Contains(out, started.RunID) {
+		t.Fatalf("agent run %s missing from the server's master directory: %s", started.RunID, out)
+	}
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		out := e.MustRotari("show", "-p", "agent", "-r", started.RunID, "--json").Stdout
+		return strings.Contains(out, "global total limit (1/1)"), out
+	})
+	if _, err := os.Stat(other); !os.IsNotExist(err) {
+		t.Fatalf("MCP used the inherited master directory: %v", err)
+	}
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if summary := waitWithMCP(t, session, started.RunID, false); summary.State != "finished" {
+		t.Fatalf("agent run: %+v", summary)
+	}
+}
+
 // TestMCPAgentRunsHonorConcurrencyLimits starts a run with the agent
 // profile's rotari_start_run from a workspace whose config sets a run tag
 // limit, in a basedir whose config sets a total limit, and checks that the
