@@ -85,7 +85,7 @@ type runToolInput struct {
 	BatchConcurrency int      `json:"batch_concurrency,omitempty"`
 	LocalConcurrency int      `json:"local_concurrency,omitempty"`
 	TotalConcurrency int      `json:"total_concurrency,omitempty" jsonschema:"most jobs of this run running at once, on any executor"`
-	TagConcurrency   []string `json:"tag_concurrency,omitempty" jsonschema:"limits in KEY=N form: most jobs of this run running at once per value of tag KEY"`
+	TagConcurrency   []string `json:"tag_concurrency,omitempty" jsonschema:"limits in KEY=N form: most jobs of this run running at once per value of tag KEY; to count the jobs of every run of the project or basedir, set tag.KEY in the config table [concurrency.project] or [concurrency.basedir] instead"`
 	Executor         string   `json:"executor,omitempty"`
 	ExecutorOptions  []string `json:"executor_options,omitempty"`
 	SlurmOptions     []string `json:"slurm_options,omitempty"`
@@ -112,6 +112,8 @@ type changeToolInput struct {
 	JobID               string   `json:"job_id" jsonschema:"one exact queued job ID; no bulk selector"`
 	SetEnv              []string `json:"set_env,omitempty" jsonschema:"environment keys to add or replace as KEY=VALUE; other keys are kept, values are not returned"`
 	ClearRequireWritten bool     `json:"clear_require_written,omitempty" jsonschema:"request clearing this job's required-written outputs"`
+	SetExecutorOptions  []string `json:"set_executor_options,omitempty" jsonschema:"executor options to set, each one --NAME=VALUE word such as --mem=56G: each of the job's own options giving --NAME a value is replaced, others are kept, and the option is appended when none does; refused for a job without executor options of its own"`
+	Timeout             string   `json:"timeout,omitempty" jsonschema:"replace the job timeout, such as 90m or 2h"`
 	RestoreRunID        string   `json:"restore_run_id,omitempty" jsonschema:"explicitly restore this run's queue before editing; this replaces the next queue, not just this job"`
 	DryRun              bool     `json:"dry_run,omitempty" jsonschema:"preview without changing the queue"`
 	IfRevision          string   `json:"if_revision,omitempty" jsonschema:"apply only at the revision returned by the preview"`
@@ -212,7 +214,7 @@ type cliCall struct {
 // every call's arguments are built.
 func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "rotari", Version: "0.1.0"}, &mcpsdk.ServerOptions{
-		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs default to NONE, not the connecting shell's environment. Check environment with dry_run before starting; ask the user to declare [environment] if needed. Read add's warnings. change edits one queued job: preview with dry_run, then apply with if_revision from that preview; restore_run_id replaces the next queue, and retry the edited queue without run_id. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
+		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs default to NONE, not the connecting shell's environment. Check environment with dry_run before starting; ask the user to declare [environment] if needed. Read add's warnings. change edits one queued job, such as its environment, timeout, or one executor option like --mem=56G: preview with dry_run, then apply with if_revision from that preview; restore_run_id replaces the next queue, and retry the edited queue without run_id. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
 	})
 	// arguments starts command's argv with the options every tool shares.
 	arguments := func(command string, input cliCommonInput) *cliArguments {
@@ -258,7 +260,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Positional(input.Command...)
 		return run(ctx, input.cliCommonInput, cliCall{command: "add", args: args, mutating: !input.DryRun})
 	})
-	addCLITool(server, "change", "Edit one queued job. Preview with dry_run, then apply the same request with if_revision from that preview. set_env adds or replaces keys without returning values; clear_require_written requests clearing required outputs. restore_run_id is explicit and replaces the next queue before editing; the response reports the replacement count. Retry the edited queue without run_id.", changeToolInput{}, func(ctx context.Context, input changeToolInput) cliCallOutput {
+	addCLITool(server, "change", "Edit one queued job. Preview with dry_run, then apply the same request with if_revision from that preview. set_env adds or replaces keys without returning values; clear_require_written requests clearing required outputs; set_executor_options sets single executor options such as --mem=56G, keeping the job's others; timeout replaces the job timeout. restore_run_id is explicit and replaces the next queue before editing; the response reports the replacement count. Retry the edited queue without run_id.", changeToolInput{}, func(ctx context.Context, input changeToolInput) cliCallOutput {
 		common := cliCommonInput{CWD: input.CWD, Project: input.Project, BaseDir: input.BaseDir, MaxLines: input.MaxLines}
 		if err := validateCLIInput(common); err != nil {
 			return cliInputError(err.Error())
@@ -268,8 +270,8 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 			return cliInputError("project is required")
 		case input.JobID == "":
 			return cliInputError("job_id is required")
-		case len(input.SetEnv) == 0 && !input.ClearRequireWritten:
-			return cliInputError("at least one of set_env or clear_require_written is required")
+		case len(input.SetEnv) == 0 && !input.ClearRequireWritten && len(input.SetExecutorOptions) == 0 && input.Timeout == "":
+			return cliInputError("at least one of set_env, clear_require_written, set_executor_options, or timeout is required")
 		case input.DryRun == (input.IfRevision != ""):
 			return cliInputError("give exactly one of dry_run or if_revision")
 		}
@@ -278,6 +280,8 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Value("run-id", input.RestoreRunID)
 		args.Values("set-env", input.SetEnv)
 		args.Flag("clear-require-written", input.ClearRequireWritten)
+		args.Values("set-executor-option", input.SetExecutorOptions)
+		args.Value("timeout", input.Timeout)
 		args.Flag("dry-run", input.DryRun)
 		args.Value("if-revision", input.IfRevision)
 		invoker := func(ctx context.Context, invocation CLIInvocation) (CLIResult, error) {
@@ -488,7 +492,7 @@ func safeChangeCLIResult(result CLIResult, input changeToolInput) CLIResult {
 			}
 		}
 	}
-	requested := make([]string, 0, len(input.SetEnv)+1)
+	requested := make([]string, 0, 4)
 	envKeys := make([]string, 0, len(input.SetEnv))
 	seenKeys := make(map[string]bool)
 	for _, assignment := range input.SetEnv {
@@ -503,6 +507,12 @@ func safeChangeCLIResult(result CLIResult, input changeToolInput) CLIResult {
 	}
 	if input.ClearRequireWritten {
 		requested = append(requested, "clear required-written outputs requested")
+	}
+	if len(input.SetExecutorOptions) > 0 {
+		requested = append(requested, "executor options set: "+strings.Join(input.SetExecutorOptions, " "))
+	}
+	if input.Timeout != "" {
+		requested = append(requested, "timeout: "+input.Timeout)
 	}
 	prefix := "Previewed requested changes"
 	if !input.DryRun {

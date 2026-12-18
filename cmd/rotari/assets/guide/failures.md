@@ -59,9 +59,9 @@ an attempt ID from `failures[].example.attempt_id` in
 Failures of kind `unreadable_path` come from a node that could not read the
 job's working directory or a `--require-readable` path; the command never
 ran. Their group lists the hosts; rerun with the scheduler told to avoid
-them, such as Slurm's `--executor-option=--exclude=HOST`, or `--exclude=HOST`
-in the executor options of jobs that have their own, which a retry's
-`--executor-option` does not reach.
+them, such as Slurm's `--executor-option=--exclude=HOST`, or, for jobs
+that have executor options of their own, which a retry's `--executor-option`
+does not reach, `change --set-executor-option=--exclude=HOST`.
 
 ## Rerunning
 
@@ -74,6 +74,16 @@ rotari retry --async --if-revision REVISION --json
 rotari wait NEW_RUN_ID --json
 rotari lineage RUN_ID NEW_RUN_ID
 ```
+
+To rerun failed jobs with one executor option changed, such as more memory
+after failures of kind `oom`, set it before the preview:
+`rotari change -r RUN_ID --stage STAGE --set-executor-option=--mem=56G`
+(or `-j JOB_ID`, or `--all`). It replaces the jobs' own `--mem=...` and
+keeps their other options; the jobs keep their results, so the retry runs
+only the failed and unfinished ones and the queue keeps the new value. A job
+without executor options of its own is refused, since it takes the run's:
+pass `--executor-option=--mem=56G` to `retry` for those instead. `retry` has
+no per-job override of a job's own options.
 
 `retry` keeps a queue changed with `change -r`; it copies the last run only
 into an empty queue. The revision covers the jobs the preview lists, so

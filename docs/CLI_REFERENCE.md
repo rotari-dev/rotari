@@ -140,7 +140,7 @@ Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--stage` | `STAGE` | `ROTARI_RESUBMIT_STAGE` | resubmit the jobs of this stage |
 | `--matrix` | `NAME` | `ROTARI_RESUBMIT_MATRIX` | resubmit the jobs of this matrix |
 | `--cancel` | `` | `CLI only` | stop selected running or submitted jobs first, then run them again; without it they are skipped |
-| `--executor-option` | `OPTION (repeatable)` | `CLI only` | append this executor option to the jobs' later attempts in this run, including the next attempt of jobs not submitted yet; may be repeated; the queue is not changed |
+| `--executor-option` | `OPTION (repeatable)` | `CLI only` | append this executor option after the jobs' options (their own, or else the run's) in their later attempts in this run, including the next attempt of jobs not submitted yet; when an option is then given twice, the executor decides which value takes effect: sbatch uses the last, so --executor-option=--mem=56G overrides a job's --mem=32G; may be repeated; the queue is not changed |
 | `--yes` | `` | `CLI only` | resubmit the jobs that filters select without asking |
 | `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running, pending, finished) |
@@ -282,9 +282,10 @@ Usage: `rotari change <command ...>`
 | `--matrix` | `NAME` | `ROTARI_CHANGE_MATRIX` | change every job of a matrix, named by its base job name |
 | `--all` | `` | `CLI only` | change every job |
 | `-e` / `--executor` | `EXECUTOR` | `CLI only` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
-| `--executor-option` | `OPTION (repeatable)` | `CLI only` | replace executor options; each value is split into words by shell quoting rules; may be repeated |
+| `--executor-option` | `OPTION (repeatable)` | `CLI only` | replace the whole list of executor options (to change one, use --set-executor-option); each value is split into words by shell quoting rules; may be repeated |
+| `--set-executor-option` | `--NAME=VALUE (repeatable)` | `CLI only` | set one of the jobs' own executor options, given as one --NAME=VALUE word such as --mem=56G, keeping the others: each word giving --NAME a value with = is replaced, and the option is appended when none does; an error for a job without executor options of its own or with one giving --NAME without =; short forms such as -p are not matched; may be repeated; not with --executor-option, --clear-executor-options, or --profile |
 | `--clear-executor-options` | `` | `CLI only` | clear executor options |
-| `--profile` | `NAME` | `CLI only` | replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, or --clear-executor-options |
+| `--profile` | `NAME` | `CLI only` | replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, --set-executor-option, or --clear-executor-options |
 | `--working-directory` | `DIR` | `CLI only` | working directory for the job; by default, the directory where rotari run or retry is started |
 | `--clear-working-directory` | `` | `CLI only` | clear the job working directory |
 | `--env` | `KEY=VALUE (repeatable)` | `CLI only` | replace job environment variables; may be repeated |
@@ -777,8 +778,8 @@ Usage: `rotari run [RUN_ID]`
 | `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | most local jobs running at once; 0 or unset: no limit |
 | `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
-| `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit |
-| `--tag-concurrency` | `KEY=N (repeatable)` | `ROTARI_RUN_TAG_CONCURRENCY` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated |
+| `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
+| `--tag-concurrency` | `KEY=N (repeatable)` | `ROTARI_RUN_TAG_CONCURRENCY` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `--retry` | `N` | `ROTARI_RUN_RETRY` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `--retry-on` | `CONDITION (repeatable)` | `CLI only` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `--no-retry-on` | `CONDITION (repeatable)` | `CLI only` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
@@ -871,8 +872,8 @@ Usage: `rotari retry [RUN_ID]`
 | `--note` | `TEXT` | `CLI only` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `--local-concurrency` | `N` | `ROTARI_RUN_LOCAL_CONCURRENCY` | most local jobs running at once; 0 or unset: no limit |
 | `--batch-concurrency` | `N` | `ROTARI_RUN_BATCH_CONCURRENCY` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
-| `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit |
-| `--tag-concurrency` | `KEY=N (repeatable)` | `ROTARI_RUN_TAG_CONCURRENCY` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated |
+| `--total-concurrency` | `N` | `ROTARI_RUN_TOTAL_CONCURRENCY` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
+| `--tag-concurrency` | `KEY=N (repeatable)` | `ROTARI_RUN_TAG_CONCURRENCY` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `--retry` | `N` | `ROTARI_RUN_RETRY` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `--retry-on` | `CONDITION (repeatable)` | `CLI only` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `--no-retry-on` | `CONDITION (repeatable)` | `CLI only` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |

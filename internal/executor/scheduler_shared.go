@@ -202,6 +202,23 @@ func splitShellWords(input string) ([]string, error) {
 	return words, nil
 }
 
+// JoinShellWords joins words into one option string that ExpandShellOptions
+// splits back into the same words, single-quoting only the words that need
+// it, so "--mem=56G -p gpu" stays as written.
+func JoinShellWords(words []string) string {
+	quoted := make([]string, len(words))
+	for index, word := range words {
+		if word != "" && strings.IndexFunc(word, func(r rune) bool {
+			return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./=:,+@%", r))
+		}) < 0 {
+			quoted[index] = word
+			continue
+		}
+		quoted[index] = "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
+	}
+	return strings.Join(quoted, " ")
+}
+
 // SchedulerCommandHint clarifies two common causes of an opaque scheduler
 // control command failure: the scheduler's client tools (scontrol/qsig/
 // bstop/...) not being installed on this host -- e.g. a web/CLI host outside

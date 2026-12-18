@@ -1745,7 +1745,8 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   API's `warnings`) that the run keeps its options, with one `rotari
   resubmit -b DIR -p PROJECT --run-id RUN --executor-option=...` command
   per set of new options naming every such job, so jobs waiting out a retry
-  delay are included; the warning says that resubmit appends the options,
+  delay are included; for `--set-executor-option` (CLI-49), the new options
+  are only those set, which then follow the job's own; the warning says that resubmit appends the options,
   skips jobs already submitted, and exits 1 only when none took them. A
   change of executor, or of options to none, gets a warning that resubmit
   cannot apply it. Its effect on the queue and its exit code are unchanged;

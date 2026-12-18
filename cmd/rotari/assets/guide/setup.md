@@ -42,8 +42,9 @@ level if you want defaults only for new jobs: run options there can also apply
 to jobs without their own options. `change` does not read configuration or
 environment defaults; its mutation options must be passed explicitly.
 `add --executor-option` adds to the configured values;
-`change --executor-option` replaces one job's. `add --help` shows the
-defaults.
+`change --executor-option` replaces a job's whole list, and
+`change --set-executor-option=--mem=56G` sets one option, keeping the
+others. `add --help` shows the defaults.
 
 When jobs need different sets of these, such as partitions by GPU memory,
 define each once as a `[profiles.NAME]` table with `executor` and

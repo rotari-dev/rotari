@@ -677,6 +677,10 @@
           "value_name": "OPTION"
         },
         {
+          "name": "set-executor-option",
+          "value_name": "--NAME=VALUE"
+        },
+        {
           "name": "clear-executor-options"
         },
         {

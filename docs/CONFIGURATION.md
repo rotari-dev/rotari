@@ -184,10 +184,11 @@ command line, and `rotari add --help` shows them as defaults. A local job
 keeps the options and does not use them. `add --executor-option` on the
 command line adds its values after the configured ones rather than replacing
 them, while `ROTARI_EXECUTOR_OPTIONS` replaces them. To give one job other
-options, replace them after adding it:
+options, replace them after adding it, or set one and keep the others:
 
 ```sh
 rotari change --job-name eval --executor-option="--partition=cpu"
+rotari change --job-name eval --set-executor-option=--mem=56G
 ```
 
 To choose among several such sets by name, define them as

@@ -21,13 +21,18 @@ type executorChange struct {
 }
 
 // changedExecutorSettings reports how a change edited command's executor
-// settings, from its definition before.
-func changedExecutorSettings(before model.JobSpec, command model.QueuedCommand) (executorChange, bool) {
+// settings, from its definition before. When the change set single options
+// (settings, as --set-executor-option gives them), those alone are what an
+// active run's jobs need appended.
+func changedExecutorSettings(before model.JobSpec, command model.QueuedCommand, settings []string) (executorChange, bool) {
 	change := executorChange{
 		commandID:      command.ID,
 		executor:       before.Executor != command.Executor,
 		options:        command.ExecutorOptions,
 		optionsChanged: !slices.Equal(before.ExecutorOptions, command.ExecutorOptions),
+	}
+	if len(settings) > 0 {
+		change.options = settings
 	}
 	return change, change.executor || change.optionsChanged
 }

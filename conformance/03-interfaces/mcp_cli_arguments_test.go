@@ -171,7 +171,7 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(workdir, "-in"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	prepare := support.AddedJobID(t, e.MustRotari("add", "-p", "every", "--job-name", "prepare", "--", "true"))
+	prepare := support.AddedJobID(t, e.MustRotari("add", "-p", "every", "--job-name", "prepare", "--executor-option=--mem=1G", "--", "true"))
 	e.MustRotari("add", "-p", "every", "--job-name", "other", "--", "true")
 	revision := func() string {
 		var checked struct {
@@ -250,9 +250,19 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 	}
 	code, stdout, stderr := mcpCLICall(t, e, workdir, "change", map[string]any{
 		"project": "every", "job_id": prepare, "restore_run_id": startedRunID,
-		"set_env": []string{"TOKEN=one=two"}, "clear_require_written": true, "dry_run": true, "max_lines": 5,
+		"set_env": []string{"TOKEN=one=two"}, "clear_require_written": true, "set_executor_options": []string{"--mem=2G", "--exclude=-n1"},
+		"timeout": "-1h", "dry_run": true, "max_lines": 5,
 	}, "--json")
-	if code != 0 || cliOptionError(stdout+stderr) || !strings.Contains(stdout, "TOKEN") || strings.Contains(stdout, "one=two") {
+	if code == 0 || cliOptionError(stdout+stderr) || !strings.Contains(stdout+stderr, "-1h") {
+		t.Errorf("change preview with a negative timeout: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "change", map[string]any{
+		"project": "every", "job_id": prepare, "restore_run_id": startedRunID,
+		"set_env": []string{"TOKEN=one=two"}, "clear_require_written": true, "set_executor_options": []string{"--mem=2G", "--exclude=-n1"},
+		"timeout": "1h", "dry_run": true, "max_lines": 5,
+	}, "--json")
+	if code != 0 || cliOptionError(stdout+stderr) || !strings.Contains(stdout, "TOKEN") || strings.Contains(stdout, "one=two") ||
+		!strings.Contains(stdout, "executor options set: --mem=2G --exclude=-n1; timeout: 1h") {
 		t.Errorf("change preview with every input: exit %d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
@@ -266,6 +276,7 @@ func TestMCPChangePreviewsGuardsAndRetriesEditedQueue(t *testing.T) {
 	jobID := support.AddedJobID(t, e.MustRotari("add", "-p", "mcp-change",
 		"--job-name", "train", "--env", "EXP_ID=E1", "--env", "MODE=train",
 		"--env", "MARKER="+marker, "--require-written", "must-not-exist.txt",
+		"--executor-option=--mem=8G", "--executor-option=--exclude=n1",
 		"--", "sh", "-c", `test "$MODE" = eval && test "$EXP_ID" = E1 && touch "$MARKER"`))
 	if result := e.Rotari("run", "-p", "mcp-change", "--quiet"); result.Code != 1 {
 		t.Fatalf("initial run exit = %d, want failed job (stdout=%q stderr=%q)", result.Code, result.Stdout, result.Stderr)
@@ -284,6 +295,7 @@ func TestMCPChangePreviewsGuardsAndRetriesEditedQueue(t *testing.T) {
 		args := map[string]any{
 			"project": "mcp-change", "job_id": jobID, "restore_run_id": source.RunID,
 			"set_env": []string{"MODE=eval"}, "clear_require_written": true,
+			"set_executor_options": []string{"--mem=56G"}, "timeout": "1h",
 		}
 		if dryRun {
 			args["dry_run"] = true
@@ -345,9 +357,11 @@ func TestMCPChangePreviewsGuardsAndRetriesEditedQueue(t *testing.T) {
 	var shown struct {
 		Jobs []struct {
 			Job struct {
-				ID             string   `json:"id"`
-				Environment    []string `json:"environment"`
-				RequireWritten []string `json:"require_written"`
+				ID              string   `json:"id"`
+				Environment     []string `json:"environment"`
+				RequireWritten  []string `json:"require_written"`
+				ExecutorOptions []string `json:"executor_options"`
+				Timeout         string   `json:"timeout"`
 			} `json:"job"`
 			Attempts []struct {
 				Status string `json:"status"`
@@ -366,8 +380,9 @@ func TestMCPChangePreviewsGuardsAndRetriesEditedQueue(t *testing.T) {
 		found = true
 		if !slices.Contains(job.Job.Environment, "EXP_ID=E1") ||
 			!slices.Contains(job.Job.Environment, "MODE=eval") ||
-			len(job.Job.RequireWritten) != 0 || len(job.Attempts) != 1 || job.Attempts[0].Status != "success" {
-			t.Errorf("retried job = %+v, want preserved EXP_ID, updated MODE, cleared requirement, and success", job)
+			len(job.Job.RequireWritten) != 0 || !slices.Equal(job.Job.ExecutorOptions, []string{"--mem=56G", "--exclude=n1"}) ||
+			job.Job.Timeout != "1h" || len(job.Attempts) != 1 || job.Attempts[0].Status != "success" {
+			t.Errorf("retried job = %+v, want preserved EXP_ID, updated MODE, cleared requirement, --mem set beside --exclude, timeout 1h, and success", job)
 		}
 	}
 	if !found {

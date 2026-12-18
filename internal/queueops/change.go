@@ -20,9 +20,13 @@ import (
 // Mutation is what change sets on each selected job. Empty values leave a
 // field unchanged; a Clear field empties it.
 type Mutation struct {
-	Executor              string
-	ExecutorOptions       []string
-	ClearExecutorOptions  bool
+	Executor             string
+	ExecutorOptions      []string
+	ClearExecutorOptions bool
+	// SetExecutorOptions sets single --NAME=VALUE options in each job's own
+	// executor options, replacing the ones that give NAME a value and
+	// keeping the others; see setExecutorOptions.
+	SetExecutorOptions    []string
 	Environment           []string
 	ClearEnvironment      bool
 	SetEnvironment        []string
@@ -109,6 +113,16 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	}
 	if len(mutation.SetEnvironment) > 0 && (len(mutation.Environment) > 0 || mutation.ClearEnvironment) {
 		return "", errors.New("--set-env cannot be combined with --env or --clear-env")
+	}
+	if len(mutation.SetExecutorOptions) > 0 {
+		if len(mutation.ExecutorOptions) > 0 || mutation.ClearExecutorOptions {
+			return "", errors.New("--set-executor-option cannot be combined with --executor-option or --clear-executor-options")
+		}
+		settings, err := parseExecutorOptionSettings(mutation.SetExecutorOptions)
+		if err != nil {
+			return "", err
+		}
+		mutation.SetExecutorOptions = settings
 	}
 	if err := written.ValidateDeclaredPatterns(append(append([]string(nil), mutation.ExpectWritten...), mutation.RequireWritten...)); err != nil {
 		return "", err
@@ -223,7 +237,7 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 		}
 		for _, jobIndex := range indexes {
 			changedIDs = append(changedIDs, queue.Commands[jobIndex].ID)
-			if change, ok := changedExecutorSettings(before[jobIndex], queue.Commands[jobIndex]); ok {
+			if change, ok := changedExecutorSettings(before[jobIndex], queue.Commands[jobIndex], settingOptions(mutation.SetExecutorOptions)); ok {
 				executorChanges = append(executorChanges, change)
 			}
 			lines = append(lines, fmt.Sprintf("changed queue=%s job=%s%s", projectName, queue.Commands[jobIndex].ID,
@@ -324,6 +338,13 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	}
 	if len(mutation.ExecutorOptions) > 0 || mutation.ClearExecutorOptions {
 		changed.ExecutorOptions = append([]string(nil), mutation.ExecutorOptions...)
+	}
+	if len(mutation.SetExecutorOptions) > 0 {
+		options, err := setExecutorOptions(changed.ID, changed.ExecutorOptions, mutation.SetExecutorOptions)
+		if err != nil {
+			return err
+		}
+		changed.ExecutorOptions = options
 	}
 	if len(mutation.Environment) > 0 || mutation.ClearEnvironment {
 		changed.Environment = append([]string(nil), mutation.Environment...)

@@ -2674,6 +2674,16 @@ changing the job. Implemented by the change handler in
 tested by `TestWebChangeSetsEnvironmentWithoutReplacingIt` in
 [conformance/05-web/require_readable_test.go](../conformance/05-web/require_readable_test.go).
 
+**WEB-91** `POST /api/change` takes `set_executor_options`, a list of
+`--NAME=VALUE` options each set in the queued job's own executor options
+as `change --set-executor-option` does (CLI-49), keeping the others; it
+needs no `command`. It is refused without changing the job under the same
+conditions as CLI-49, including together with `executor_options` or
+`clear_executor_options`. Implemented by the change handler in
+[internal/webui/webui.go](../internal/webui/webui.go) through `queueops`;
+tested by `TestWebChangeSetsOneExecutorOption` in
+[conformance/05-web/require_readable_test.go](../conformance/05-web/require_readable_test.go).
+
 **WEB-36** `--allow-terminal`, `--allow-exec`, `--allowed-host`, and the `--terminal-*` options of `rotari web` have
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other
 options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`

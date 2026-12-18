@@ -98,6 +98,43 @@ tasks count separately). `run_id` still identifies the newly started run.
 For a reviewable edit kept in a file, export the run as a
 [workflow manifest](WORKFLOW_MANIFESTS.md), edit it, and import it.
 
+### Change one executor option
+
+`change --executor-option` replaces a job's whole list of executor options.
+To change only one, such as the memory of jobs that ran out of it, give
+`--set-executor-option` one `--NAME=VALUE` word:
+
+```sh
+rotari change -p sweep -r RUN_ID --stage train --set-executor-option=--mem=56G
+rotari retry -p sweep
+```
+
+Each of a job's own options that gives `--mem` a value with `=` is replaced
+where it stands, so `--mem=32G --gres=gpu:1` becomes
+`--mem=56G --gres=gpu:1`, and a job whose options do not give `--mem` gets it
+appended; the jobs' other options stay. Repeat the flag to set several
+options. The edited jobs keep their previous results, so `retry` runs the
+failed and unfinished ones again with the new option and carries the rest,
+and the queue keeps the option for later runs. `-r RUN_ID` first restores
+that run's jobs into the queue, as above; omit it when they are already
+queued. `retry` has no option that overrides one job's own options for a
+single run: edit the jobs with `change`, as here.
+
+`--set-executor-option` matches only the long `--NAME=VALUE` form, as
+`sbatch` takes it; for another form, such as `-p gpu` or PBS's
+`-l mem=8gb`, replace the whole list with `--executor-option`. It changes
+nothing and fails for:
+
+- a job without executor options of its own. It takes the run's, from `run`
+  or `retry --executor-option` or `[run] executor-option`, so pass the
+  option to `retry --executor-option` instead, or give the job its whole list
+  with `change --executor-option`;
+- a job whose options give the name without `=`, such as `--mem 32G`, since
+  the next word could be its value or another option.
+
+It cannot be combined with `--executor-option`, `--clear-executor-options`,
+or `--profile`.
+
 ## Resubmit jobs of the active run
 
 `retry` waits until the run has finished. To run some of its jobs again
@@ -192,7 +229,9 @@ warning: active run 20260927-101500-1a2b3c4d keeps the executor options its jobs
 
 It names every unfinished job rather than filtering by state, so jobs
 waiting out a retry delay are included and jobs already submitted are
-listed but skipped. A change of executor, or of options to none, cannot be
+listed but skipped. For `--set-executor-option`, the command gives only the
+options set, which `sbatch` takes over the job's own value because they come
+last. A change of executor, or of options to none, cannot be
 applied to the active run; `change` says so instead.
 
 ## Rerun failed jobs while the project is running
@@ -324,14 +363,22 @@ host. Each failure group in `show` counts its jobs by host:
 
 `show JOB` lists every attempt with its own hosts, so a task that failed on
 `gpu12` and then succeeded elsewhere still shows `gpu12`. To rerun the jobs
-that failed there while keeping the scheduler away from that node, select
-them by host and add an executor option, such as Slurm's `--exclude`:
+that failed there while keeping the scheduler away from that node, copy
+them into the queue by host and set an executor option, such as Slurm's
+`--exclude`:
 
 ```sh
 rotari show -p asr --filter-host gpu12 --failed
-rotari change -p asr --failed --filter-host gpu12 --executor-option=--exclude=gpu12
+rotari copy -p asr --failed --filter-host gpu12
+rotari change -p asr --all --set-executor-option=--exclude=gpu12
 rotari retry -p asr
 ```
+
+`change` selects jobs by their definitions, not their results, so `copy`
+does the selection. `--set-executor-option` replaces an `--exclude` the jobs
+already have, so name every node to keep away from, such as
+`--exclude=gpu07,gpu12`. For jobs without executor options of their own, pass
+`--executor-option=--exclude=gpu12` to `retry` instead.
 
 `rotari jobs --format '%n %s %h'` gives the host of each job across
 projects. `rotari lineage RUN_ID` counts the run's failures by node and

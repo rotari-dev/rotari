@@ -179,3 +179,48 @@ func TestChangeProfileReplacesExecutorAndOptions(t *testing.T) {
 	e.MustRotari("change", "-p", project, "--job-name", "target", "--profile", "cpu")
 	assertShownExecutor(t, e, project, job, "pbs")
 }
+
+func TestChangeSetsOneExecutorOptionKeepingTheOthers(t *testing.T) {
+	covers(t, "CLI-49")
+	e := support.NewEnv(t)
+	const project = "set-option"
+	add := func(name, stage string, options ...string) string {
+		args := append([]string{"add", "-p", project, "--job-name", name, "--stage", stage, "-e", "slurm"}, options...)
+		return support.AddedJobID(t, e.MustRotari(append(args, "--", "echo", name)...))
+	}
+	inPlace := add("in-place", "train", "--executor-option=--mem=32G", "--executor-option=-p gpu --mem=32G --time=1:00:00")
+	appended := add("appended", "train", "--executor-option=--mem-per-cpu=4G")
+	quoted := add("quoted", "train", "--executor-option=--comment='two words' --mem=1G")
+	own := add("own", "mixed", "--executor-option=--mem=8G")
+	none := add("none", "mixed")
+	bare := add("bare", "spaced", "--executor-option=--mem 32G")
+
+	e.MustRotari("change", "-p", project, "--stage", "train", "--set-executor-option=--mem=56G", "--set-executor-option", "--exclude=gpu12")
+	assertShownExecutor(t, e, project, inPlace, "slurm", "--mem=56G", "-p gpu --mem=56G --time=1:00:00", "--exclude=gpu12")
+	assertShownExecutor(t, e, project, appended, "slurm", "--mem-per-cpu=4G", "--mem=56G", "--exclude=gpu12")
+	assertShownExecutor(t, e, project, quoted, "slurm", "'--comment=two words' --mem=56G", "--exclude=gpu12")
+
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"a job without options of its own", []string{"--stage", "mixed", "--set-executor-option=--mem=56G"}, "job " + none + " has no executor options of its own"},
+		{"a bare name", []string{"--stage", "spaced", "--set-executor-option=--mem=56G"}, `gives --mem without "="`},
+		{"not one --NAME=VALUE word", []string{"--stage", "mixed", "--set-executor-option=-p long"}, "give one option as --NAME=VALUE"},
+		{"one name twice", []string{"--stage", "mixed", "--set-executor-option=--mem=1G", "--set-executor-option=--mem=2G"}, "gives --mem more than once"},
+		{"with --executor-option", []string{"--stage", "mixed", "--set-executor-option=--mem=1G", "--executor-option=--mem=1G"}, "--set-executor-option cannot be combined with --executor-option or --clear-executor-options"},
+		{"with --clear-executor-options", []string{"--stage", "mixed", "--set-executor-option=--mem=1G", "--clear-executor-options"}, "--set-executor-option cannot be combined with --executor-option or --clear-executor-options"},
+		{"with --profile", []string{"--stage", "mixed", "--set-executor-option=--mem=1G", "--profile", "cpu"}, "--profile cannot be combined with --set-executor-option"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			result := e.Rotari(append([]string{"change", "-p", project}, test.args...)...)
+			if result.Code == 0 || !strings.Contains(result.Stderr, test.want) {
+				t.Fatalf("change %q = %d, stderr %q; want a failure saying %q", test.args, result.Code, result.Stderr, test.want)
+			}
+		})
+	}
+	assertShownExecutor(t, e, project, own, "slurm", "--mem=8G")
+	assertShownExecutor(t, e, project, none, "slurm")
+	assertShownExecutor(t, e, project, bare, "slurm", "--mem 32G")
+}

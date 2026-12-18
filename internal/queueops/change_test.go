@@ -291,6 +291,12 @@ func TestChangeOfExecutorSettingsNamesResubmitForTheActiveRun(t *testing.T) {
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "active run "+runID+" keeps the executor settings train started with") || strings.Contains(warnings[0], "rotari resubmit") {
 		t.Fatalf("warnings for a changed executor = %q", warnings)
 	}
+	// A set option is all the run's jobs need appended.
+	warnings = change([]string{"grid"}, Mutation{SetExecutorOptions: []string{"--mem=56G"}})
+	command = "rotari resubmit " + project + " --run-id " + runID + " --executor-option=--mem=56G grid"
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "\n  "+command+"\n") {
+		t.Fatalf("warnings for a set option = %q, want one naming %q", warnings, command)
+	}
 	if warnings := change([]string{"done"}, Mutation{ExecutorOptions: []string{"--partition=long"}}); len(warnings) != 0 {
 		t.Fatalf("warnings for a finished job = %q", warnings)
 	}
@@ -303,5 +309,81 @@ func TestChangeOfExecutorSettingsNamesResubmitForTheActiveRun(t *testing.T) {
 	}
 	if warnings := change([]string{"train"}, Mutation{ExecutorOptions: []string{"--partition=other"}}); len(warnings) != 0 {
 		t.Fatalf("warnings without an active run = %q", warnings)
+	}
+}
+
+// --set-executor-option replaces each word giving the option a value, in
+// place and inside an option of several words, and appends the option
+// when no word gives it; it never guesses at a value given as a separate
+// word, nor sets an option on a job that takes the run's.
+func TestApplyMutationSetsSingleExecutorOptions(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		options  []string
+		settings []string
+		want     []string
+		err      string
+	}{
+		{"in place", []string{"--mem=32G", "--gres=gpu:1"}, []string{"--mem=56G"}, []string{"--mem=56G", "--gres=gpu:1"}, ""},
+		{"inside several words", []string{"-p gpu --mem=32G --time=1:00:00"}, []string{"--mem=56G"}, []string{"-p gpu --mem=56G --time=1:00:00"}, ""},
+		{"every occurrence", []string{"--mem=1G", "-p gpu --mem=2G"}, []string{"--mem=56G"}, []string{"--mem=56G", "-p gpu --mem=56G"}, ""},
+		{"appended", []string{"-p gpu", "--mem-per-cpu=4G"}, []string{"--mem=56G", "--time=2:00:00"}, []string{"-p gpu", "--mem-per-cpu=4G", "--mem=56G", "--time=2:00:00"}, ""},
+		{"quoting kept", []string{`--comment="a b" --mem=1G`}, []string{"--mem=56G", "--job-name=x y"}, []string{"'--comment=a b' --mem=56G", "'--job-name=x y'"}, ""},
+		{"value as the next word", []string{"--mem 32G"}, []string{"--mem=56G"}, nil, `gives --mem without "="`},
+		{"no options of its own", nil, []string{"--mem=56G"}, nil, "has no executor options of its own"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			queue := model.Queue{Commands: []model.QueuedCommand{{ID: "a", Command: []string{"train"}, ExecutorOptions: test.options}}}
+			original := append([]string(nil), test.options...)
+			err := applyMutation(queue, 0, Mutation{SetExecutorOptions: test.settings})
+			if test.err != "" {
+				if err == nil || !strings.Contains(err.Error(), test.err) {
+					t.Fatalf("error = %v, want %q", err, test.err)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(queue.Commands[0].ExecutorOptions, test.want) {
+				t.Fatalf("options = %q, %v; want %q", queue.Commands[0].ExecutorOptions, err, test.want)
+			}
+			if !reflect.DeepEqual(test.options, original) {
+				t.Fatalf("the job's previous options changed to %q", test.options)
+			}
+		})
+	}
+}
+
+func TestChangeRejectsSetExecutorOptionsItCannotSet(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "job-id", Command: []string{"old"}, Executor: "slurm", ExecutorOptions: []string{"--mem=1G"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		mutation Mutation
+		err      string
+	}{
+		{Mutation{SetExecutorOptions: []string{"--mem"}}, "give one option as --NAME=VALUE"},
+		{Mutation{SetExecutorOptions: []string{"-p=gpu"}}, "give one option as --NAME=VALUE"},
+		{Mutation{SetExecutorOptions: []string{"--mem=2G --time=1"}}, "give one option as --NAME=VALUE"},
+		{Mutation{SetExecutorOptions: []string{"--=2G"}}, "give one option as --NAME=VALUE"},
+		{Mutation{SetExecutorOptions: []string{"--mem='2G"}}, "unterminated quote"},
+		{Mutation{SetExecutorOptions: []string{"--mem=2G", "--mem=3G"}}, "gives --mem more than once"},
+		{Mutation{SetExecutorOptions: []string{"--mem=2G"}, ExecutorOptions: []string{"-p gpu"}}, "cannot be combined"},
+		{Mutation{SetExecutorOptions: []string{"--mem=2G"}, ClearExecutorOptions: true}, "cannot be combined"},
+	} {
+		_, err := testEditor().Change(baseDir, "default", "", model.CommandSelector{IDs: []string{"job-id"}}, test.mutation)
+		if err == nil || !strings.Contains(err.Error(), test.err) {
+			t.Errorf("change %+v error = %v, want %q", test.mutation, err, test.err)
+		}
+	}
+	queue, err := state.LoadQueue(paths.QueueFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := queue.Commands[0].ExecutorOptions; !reflect.DeepEqual(got, []string{"--mem=1G"}) {
+		t.Fatalf("options = %q, want unchanged", got)
 	}
 }

@@ -111,7 +111,7 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		}},
 		{"change", map[string]any{
 			"job_id": "-j", "set_env": []string{"A=-1"}, "clear_require_written": true,
-			"if_revision": "rev",
+			"set_executor_options": []string{"--mem=-1", "--exclude=-n"}, "timeout": "-t", "if_revision": "rev",
 		}},
 		{"run", run},
 		{"run", map[string]any{"dry_run": true}},

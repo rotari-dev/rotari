@@ -89,9 +89,10 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `matrix` | `str` | change every job of a matrix, named by its base job name |
 | `all` | `bool` | change every job |
 | `executor` | `str` | replace job executor (choices: local, lsf, pbs, sge, slurm, ssh) |
-| `executor_options` | `Sequence[str]` | replace executor options; each value is split into words by shell quoting rules; may be repeated |
+| `executor_options` | `Sequence[str]` | replace the whole list of executor options (to change one, use --set-executor-option); each value is split into words by shell quoting rules; may be repeated |
+| `set_executor_option` | `Sequence[str]` | set one of the jobs' own executor options, given as one --NAME=VALUE word such as --mem=56G, keeping the others: each word giving --NAME a value with = is replaced, and the option is appended when none does; an error for a job without executor options of its own or with one giving --NAME without =; short forms such as -p are not matched; may be repeated; not with --executor-option, --clear-executor-options, or --profile |
 | `clear_executor_options` | `bool` | clear executor options |
-| `profile` | `str` | replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, or --clear-executor-options |
+| `profile` | `str` | replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, --set-executor-option, or --clear-executor-options |
 | `working_directory` | `str` | working directory for the job; by default, the directory where rotari run or retry is started |
 | `clear_working_directory` | `bool` | clear the job working directory |
 | `env` | `Sequence[str]` | replace job environment variables; may be repeated |
@@ -236,8 +237,8 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
 | `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
-| `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit |
-| `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated |
+| `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
+| `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `retry_on` | `Sequence[str]` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `no_retry_on` | `Sequence[str]` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
@@ -326,8 +327,8 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `note` | `str` | why this run is made; recorded with the run and shown by show and lineage; add more later with rotari note |
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
 | `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE) without its own --<executor>-concurrency; 0 or unset: no limit |
-| `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit |
-| `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated |
+| `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
+| `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `retry_on` | `Sequence[str]` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `no_retry_on` | `Sequence[str]` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |

@@ -186,7 +186,8 @@ func TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues(t *testing.T)
 
 	input := map[string]any{
 		"cwd": cwd, "project": "demo", "job_id": "job-1", "restore_run_id": "run-1",
-		"set_env": []string{"TOKEN=secret-value"}, "clear_require_written": true, "dry_run": true,
+		"set_env": []string{"TOKEN=secret-value"}, "clear_require_written": true,
+		"set_executor_options": []string{"--mem=56G", "--partition=long"}, "timeout": "2h", "dry_run": true,
 	}
 	preview, err := clientSession.CallTool(ctx, &mcpsdk.CallToolParams{Name: "change", Arguments: input})
 	if err != nil {
@@ -197,14 +198,18 @@ func TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues(t *testing.T)
 	}
 	text := preview.Content[0].(*mcpsdk.TextContent).Text
 	if strings.Contains(text, "secret-value") || !strings.Contains(text, "TOKEN") ||
-		!strings.Contains(text, "replacing 2 queued job(s)") || !strings.Contains(text, "revision=rev-2") {
-		t.Fatalf("change preview text = %q; want key-only environment, restore count, and revision", text)
+		!strings.Contains(text, "replacing 2 queued job(s)") || !strings.Contains(text, "revision=rev-2") ||
+		!strings.Contains(text, "executor options set: --mem=56G --partition=long") || !strings.Contains(text, "timeout: 2h") {
+		t.Fatalf("change preview text = %q; want key-only environment, restore count, executor options, timeout, and revision", text)
 	}
 	if len(invocations) != 1 || invocations[0].Mutating ||
 		!containsSequence(invocations[0].Args, "--job-id=job-1") ||
 		!containsSequence(invocations[0].Args, "--run-id=run-1") ||
 		!containsSequence(invocations[0].Args, "--set-env=TOKEN=secret-value") ||
 		!containsSequence(invocations[0].Args, "--clear-require-written") ||
+		!containsSequence(invocations[0].Args, "--set-executor-option=--mem=56G") ||
+		!containsSequence(invocations[0].Args, "--set-executor-option=--partition=long") ||
+		!containsSequence(invocations[0].Args, "--timeout=2h") ||
 		!containsSequence(invocations[0].Args, "--dry-run") {
 		t.Fatalf("change preview invocation = %+v", invocations)
 	}
@@ -584,7 +589,8 @@ func testCLICommand(name string) (CLICommand, bool) {
 			"stage": value, "working-directory": value, "timeout": value, "retry": value, "array": value, "dry-run": flag, "if-revision": value,
 		}},
 		"change": {Options: map[string]CLIOption{
-			"job-id": value, "run-id": value, "set-env": repeated, "clear-require-written": flag, "dry-run": flag, "if-revision": value,
+			"job-id": value, "run-id": value, "set-env": repeated, "clear-require-written": flag, "set-executor-option": repeated, "timeout": value,
+			"dry-run": flag, "if-revision": value,
 		}},
 		"run":    {Options: run},
 		"retry":  {Options: run},

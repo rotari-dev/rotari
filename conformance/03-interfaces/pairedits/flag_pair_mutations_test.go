@@ -122,7 +122,7 @@ func pairEditSample(t *testing.T, f pairMutationFixture, command string, flag pa
 		"stage": "training", "matrix": "train", "filter-stage": "training", "filter-matrix": "train",
 		"filter-command": "exit 3", "filter-not-stage": "training", "filter-not-matrix": "train",
 		"filter-tag": "pair=bad", "tag": "pair=edited", "clear-tag": "pair", "assume-gpus": "2", "assume-cpus": "4",
-		"executor": "local", "executor-option": "--partition=debug", "profile": "pair-profile", "working-directory": f.E.Root,
+		"executor": "local", "executor-option": "--partition=debug", "set-executor-option": "--partition=long", "profile": "pair-profile", "working-directory": f.E.Root,
 		"env": "PAIR_VALUE=1", "set-env": "PAIR_VALUE=2", "output": filepath.Join(f.E.Root, "job-stdout.log"),
 		"error": filepath.Join(f.E.Root, "job-stderr.log"), "log-mode": "separate", "open-mode": "truncate",
 		"artifact":         "results/pair-artifact.csv",
@@ -249,6 +249,8 @@ func assertPairEditOutcome(t *testing.T, command string, flags []pairFlag, r sup
 		"depends on itself", "dependency cycle", "both depends_on and depends_on_finished", "both depends_on_task and depends_on_task_finished",
 		"a new command or --set-job-name needs a single job",
 		"is not an array job; --array-concurrency needs one",
+		// The fixture's jobs take the run's executor options (CLI-49).
+		"has no executor options of its own",
 		"invalid dependencies: duplicate job name:", "invalid dependencies: duplicate matrix name:",
 		// A task dependency on jobs it does not match (RUN-22).
 		"to wait for all of it", "depends on its own tasks",

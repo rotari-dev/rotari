@@ -429,6 +429,28 @@ does not promise to detect a lost remote client.
   [`cmd/rotari/change.go`](../cmd/rotari/change.go); covered by
   `TestChangeProfileReplacesExecutorAndOptions` in
   [`conformance/03-interfaces/executor_profiles_test.go`](../conformance/03-interfaces/executor_profiles_test.go).
+- **CLI-49** `change --set-executor-option --NAME=VALUE` sets one option in
+  each selected job's own executor options and keeps the others. The value
+  must split by shell quoting rules into exactly one word of that form, where
+  NAME starts with a letter or digit followed by letters, digits, `-`, or
+  `_`. Every word of the job's options that begins with `--NAME=` is
+  replaced in place, also inside an option that holds several words, which
+  is then rejoined with quoting that splits back into the same words; a word
+  for another name, such as `--mem-per-cpu=` for `--mem`, is kept. When no
+  word gives NAME, the option is appended as a new one. The flag may be
+  repeated with distinct names. It is an error that changes no job when a
+  selected job has no executor options of its own (it takes the run's or
+  the queue's), when its options give `--NAME` as a bare word (the value
+  may be the next word), when its options do not split by shell quoting
+  rules, when a value is not one `--NAME=VALUE` word, when one name is
+  given twice, and with `--executor-option`, `--clear-executor-options`, or
+  `--profile`. It is command-line-only (CLI-37). For an active run, the
+  printed `resubmit` command (RUN-41) gives only the set options, which
+  follow the job's own. Implemented in
+  [`internal/queueops/executor_options.go`](../internal/queueops/executor_options.go)
+  and [`cmd/rotari/change.go`](../cmd/rotari/change.go); covered by
+  `TestChangeSetsOneExecutorOptionKeepingTheOthers` in
+  [`conformance/03-interfaces/executor_profiles_test.go`](../conformance/03-interfaces/executor_profiles_test.go).
 - **CLI-39** `rotari usage --by script --estimate` adds each script's median,
   range, successful-attempt sample count, and `script` match level from the
   successful attempts in the selected projects that started within the last
@@ -1140,8 +1162,11 @@ as the CLI and hold no rules of their own.
   `run` and `retry` record `started_by`
   as `mcp`. `change` edits one exact queued job, only after an explicit
   preview or with the preview's required revision; it may set environment
-  keys or request clearing required-written outputs, and may restore a run's
-  queue only when explicitly named. Its output hides environment values.
+  keys, request clearing required-written outputs, set single executor
+  options as CLI-49 does (`set_executor_options`), or replace the timeout,
+  and may restore a run's queue only when explicitly named. Its output
+  hides environment values and repeats the requested executor options and
+  timeout.
   Implemented in
   [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by

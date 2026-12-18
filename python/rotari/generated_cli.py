@@ -414,10 +414,16 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "append this executor option to the jobs' "
-                    "later attempts in this run, including the "
-                    "next attempt of jobs not submitted yet; may "
-                    "be repeated; the queue is not changed",
+                    "description": "append this executor option after the jobs' "
+                    "options (their own, or else the run's) in "
+                    "their later attempts in this run, including "
+                    "the next attempt of jobs not submitted yet; "
+                    "when an option is then given twice, the "
+                    "executor decides which value takes effect: "
+                    "sbatch uses the last, so "
+                    "--executor-option=--mem=56G overrides a "
+                    "job's --mem=32G; may be repeated; the queue "
+                    "is not changed",
                     "name": "executor-option",
                     "repeated": True,
                     "value_name": "OPTION",
@@ -1060,12 +1066,29 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "replace executor options; each value is "
-                    "split into words by shell quoting rules; may "
-                    "be repeated",
+                    "description": "replace the whole list of executor options "
+                    "(to change one, use --set-executor-option); "
+                    "each value is split into words by shell "
+                    "quoting rules; may be repeated",
                     "name": "executor-option",
                     "repeated": True,
                     "value_name": "OPTION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "set one of the jobs' own executor options, "
+                    "given as one --NAME=VALUE word such as "
+                    "--mem=56G, keeping the others: each word "
+                    "giving --NAME a value with = is replaced, "
+                    "and the option is appended when none does; "
+                    "an error for a job without executor options "
+                    "of its own or with one giving --NAME without "
+                    "=; short forms such as -p are not matched; "
+                    "may be repeated; not with --executor-option, "
+                    "--clear-executor-options, or --profile",
+                    "name": "set-executor-option",
+                    "repeated": True,
+                    "value_name": "--NAME=VALUE",
                 },
                 {
                     "command_line_only": True,
@@ -1077,7 +1100,8 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "replace the jobs' executor and executor "
                     "options with those of this executor profile, "
                     "a [profiles.NAME] config table; not with "
-                    "--executor, --executor-option, or "
+                    "--executor, --executor-option, "
+                    "--set-executor-option, or "
                     "--clear-executor-options",
                     "name": "profile",
                     "value_name": "NAME",
@@ -3396,7 +3420,11 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "description": "most of the run's jobs running or submitted "
                     "at once, on every executor; 0 or unset: no "
-                    "limit",
+                    "limit; to count the jobs of every run of a "
+                    "project, basedir, or masterdir, set total in "
+                    "the config table [concurrency.project], "
+                    "[concurrency.basedir], or "
+                    "[concurrency.global]",
                     "environment": "ROTARI_RUN_TOTAL_CONCURRENCY",
                     "name": "total-concurrency",
                     "value_name": "N",
@@ -3405,7 +3433,12 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "most of the run's jobs running or submitted "
                     "at once with each value of tag KEY, such as "
                     "idea=10; jobs without the tag are not "
-                    "limited; may be repeated",
+                    "limited; may be repeated; to count the jobs "
+                    "of every run of a project, basedir, or "
+                    "masterdir, set tag.KEY in the config table "
+                    "[concurrency.project], "
+                    "[concurrency.basedir], or "
+                    "[concurrency.global]",
                     "environment": "ROTARI_RUN_TAG_CONCURRENCY",
                     "name": "tag-concurrency",
                     "repeated": True,
@@ -4017,7 +4050,11 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "description": "most of the run's jobs running or submitted "
                     "at once, on every executor; 0 or unset: no "
-                    "limit",
+                    "limit; to count the jobs of every run of a "
+                    "project, basedir, or masterdir, set total in "
+                    "the config table [concurrency.project], "
+                    "[concurrency.basedir], or "
+                    "[concurrency.global]",
                     "environment": "ROTARI_RUN_TOTAL_CONCURRENCY",
                     "name": "total-concurrency",
                     "value_name": "N",
@@ -4026,7 +4063,12 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "most of the run's jobs running or submitted "
                     "at once with each value of tag KEY, such as "
                     "idea=10; jobs without the tag are not "
-                    "limited; may be repeated",
+                    "limited; may be repeated; to count the jobs "
+                    "of every run of a project, basedir, or "
+                    "masterdir, set tag.KEY in the config table "
+                    "[concurrency.project], "
+                    "[concurrency.basedir], or "
+                    "[concurrency.global]",
                     "environment": "ROTARI_RUN_TAG_CONCURRENCY",
                     "name": "tag-concurrency",
                     "repeated": True,

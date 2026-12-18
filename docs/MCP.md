@@ -163,7 +163,7 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | Tool | Main inputs |
 | --- | --- |
 | `add` | `project`, `command` (argv array, not a shell string), `env` and `tags` (`KEY=VALUE` arrays), `executor`, `executor_options`, `profile` ([Executor profiles](CONFIGURATION.md#executor-profiles)), `require_written`, `expect_written`, `require_readable`, `depends_on`, `depends_on_finished`, `job_name`, `stage`, `working_directory`, `timeout`, `retry`, `array`, `dry_run`, `if_revision` |
-| `change` | one `job_id`; `set_env` (`KEY=VALUE` array) and/or `clear_require_written`; `restore_run_id` (explicitly restore and replace the next queue); exactly one of `dry_run` or `if_revision` |
+| `change` | one `job_id`; at least one of `set_env` (`KEY=VALUE` array), `clear_require_written`, `set_executor_options` (`--NAME=VALUE` array), and `timeout`; `restore_run_id` (explicitly restore and replace the next queue); exactly one of `dry_run` or `if_revision` |
 | `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `total_concurrency`, `tag_concurrency` (`KEY=N` array), `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
 | `retry` | as `run`, plus `run_id`, `failed`, `unfinished` |
 | `status` | `run_id` |
@@ -205,7 +205,14 @@ host. Every call needs `cwd`, an absolute directory on that host.
   same request with `if_revision` from that preview; a stale revision changes
   nothing. `set_env` adds or replaces only the named keys, and its values are
   never returned by the tool. A requested `clear_require_written` is reported
-  as a request, not as proof that any requirement was removed. Use
+  as a request, not as proof that any requirement was removed.
+  `set_executor_options` sets single options of the job's own executor
+  options, as `change --set-executor-option` does: `["--mem=56G"]` replaces
+  the job's `--mem=...` and keeps its other options, and a job without
+  options of its own is refused, since it takes the run's (`retry`'s
+  `executor_options`). `timeout` replaces the job's timeout, such as `2h`.
+  The response repeats the requested options and timeout; `show` with the
+  `job_id` gives the job's resulting options. Use
   `restore_run_id` only when restoring a saved run's queue is intended: it
   replaces the next queue, and the response reports how many queued jobs it
   replaces. After applying, call `retry` without `run_id` to use the edited

@@ -115,3 +115,55 @@ func TestWebChangeSetsEnvironmentWithoutReplacingIt(t *testing.T) {
 		t.Fatalf("refused change left environment %q, want %q", got, want)
 	}
 }
+
+func TestWebChangeSetsOneExecutorOption(t *testing.T) {
+	covers(t, "WEB-91")
+	e := support.NewEnv(t)
+	id := support.AddedJobID(t, e.MustRotari("add", "-p", "p1", "-e", "slurm",
+		"--executor-option=--mem=8G", "--executor-option=--exclude=n1", "--", "true"))
+	base := e.StartWeb()
+	serverURL, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := map[string]string{"X-Rotari-Token": support.WebTokenFor(base), "Origin": "http://" + serverURL.Host}
+	change := func(fields string) support.HTTPResult {
+		t.Helper()
+		return e.HTTPDo(http.MethodPost, base+"/api/change", page, `{"project_name":"p1","job_id":"`+id+`"`+fields+`}`)
+	}
+	options := func() []string {
+		t.Helper()
+		var shown struct {
+			Commands struct {
+				Commands []struct {
+					ExecutorOptions []string `json:"executor_options"`
+				} `json:"commands"`
+			} `json:"commands"`
+		}
+		output := e.MustRotari("show", "-p", "p1", "--json").Stdout
+		if err := json.Unmarshal([]byte(output), &shown); err != nil || len(shown.Commands.Commands) != 1 {
+			t.Fatalf("show --json: %v\n%s", err, output)
+		}
+		return shown.Commands.Commands[0].ExecutorOptions
+	}
+
+	if got := change(`,"set_executor_options":["--mem=56G","--time=2:00:00"]`); got.Status != http.StatusOK {
+		t.Fatalf("set_executor_options = %d %s", got.Status, got.Body)
+	}
+	want := []string{"--mem=56G", "--exclude=n1", "--time=2:00:00"}
+	if got := options(); !slices.Equal(got, want) {
+		t.Fatalf("executor options after set_executor_options = %q, want %q", got, want)
+	}
+	for _, refused := range []string{
+		`,"set_executor_options":["--mem=1G"],"executor_options":["--mem=1G"]`,
+		`,"set_executor_options":["--mem=1G"],"clear_executor_options":true`,
+		`,"set_executor_options":["--mem 1G"]`,
+	} {
+		if got := change(refused); got.Status == http.StatusOK {
+			t.Errorf("change %s = %d %s, want it refused", refused, got.Status, got.Body)
+		}
+	}
+	if got := options(); !slices.Equal(got, want) {
+		t.Fatalf("refused changes left executor options %q, want %q", got, want)
+	}
+}

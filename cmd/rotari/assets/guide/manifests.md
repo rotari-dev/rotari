@@ -22,4 +22,6 @@ also takes `--if-revision REVISION` from the preview, so it applies only if
 nothing changed the project since.
 
 To rerun only a run's failed and unfinished jobs, `retry` is shorter; read
-`rotari guide failures`.
+`rotari guide failures`. To change one executor option of many jobs, such
+as `--mem`, `change --set-executor-option` with `--stage` or `--all` is
+shorter too.
