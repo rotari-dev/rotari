@@ -261,8 +261,10 @@ func TestBugReportCollectsTheActiveRunAndItsCancels(t *testing.T) {
 		RunWide   bool     `json:"run_wide"`
 		Requested []string `json:"requested"`
 		Targets   []struct {
-			JobID  string `json:"job_id"`
-			Action string `json:"action"`
+			JobID              string `json:"job_id"`
+			LatestAttemptID    string `json:"latest_attempt_id"`
+			LatestAttemptState string `json:"latest_attempt_state"`
+			Action             string `json:"action"`
 		} `json:"targets"`
 		Error string `json:"error"`
 	}
@@ -270,7 +272,9 @@ func TestBugReportCollectsTheActiveRunAndItsCancels(t *testing.T) {
 		t.Fatalf("cancels.jsonl = %s, want one record", data)
 	}
 	if record.Source != "cli" || record.RunWide || !slices.Equal(record.Requested, []string{cancelled}) ||
-		len(record.Targets) != 1 || record.Targets[0].JobID != cancelled || record.Targets[0].Action != "executor" || record.Error != "" {
+		len(record.Targets) != 1 || record.Targets[0].JobID != cancelled ||
+		record.Targets[0].LatestAttemptID == "" || record.Targets[0].LatestAttemptState != "unfinished" ||
+		record.Targets[0].Action != "executor" || record.Error != "" {
 		t.Fatalf("cancel record = %+v, want the cli cancel of %s through its executor", record, cancelled)
 	}
 
@@ -288,8 +292,8 @@ func TestBugReportCollectsTheActiveRunAndItsCancels(t *testing.T) {
 	}
 	for name, content := range files {
 		if strings.HasSuffix(name, "cancels.jsonl") {
-			if !strings.Contains(content, cancelled) {
-				t.Fatalf("bundled %s = %s, want the cancel of %s", name, content, cancelled)
+			if !strings.Contains(content, cancelled) || !strings.Contains(content, `"latest_attempt_state":"unfinished"`) {
+				t.Fatalf("bundled %s = %s, want the cancel of %s and its latest-attempt state", name, content, cancelled)
 			}
 			return
 		}

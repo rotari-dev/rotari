@@ -97,7 +97,7 @@ func TestCancelJobStopsOnlyThatJob(t *testing.T) {
 }
 
 func TestCancelJobDuringRetryDelayPreventsRetry(t *testing.T) {
-	covers(t, "CAN-4")
+	covers(t, "CAN-4", "CAN-9")
 	for _, jobRetry := range []bool{false, true} {
 		for _, web := range []bool{false, true} {
 			t.Run(fmt.Sprintf("job-retry=%t/web=%t", jobRetry, web), func(t *testing.T) {
@@ -135,6 +135,33 @@ func TestCancelJobDuringRetryDelayPreventsRetry(t *testing.T) {
 					}
 				} else if got := e.Rotari("cancel", "-p", project, job, "--wait"); got.Code != 0 {
 					t.Fatalf("cancel during retry delay = %s", got)
+				}
+
+				cancelData, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "runs", runID, "cancels.jsonl"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var cancelRecord struct {
+					Targets []struct {
+						JobID              string `json:"job_id"`
+						LatestAttemptID    string `json:"latest_attempt_id"`
+						LatestAttemptState string `json:"latest_attempt_state"`
+						Action             string `json:"action"`
+					} `json:"targets"`
+				}
+				lines := strings.Split(strings.TrimSpace(string(cancelData)), "\n")
+				if len(lines) != 1 || json.Unmarshal([]byte(lines[0]), &cancelRecord) != nil {
+					t.Fatalf("cancels.jsonl = %s, want one parseable record", cancelData)
+				}
+				attemptDirs, err := filepath.Glob(filepath.Join(attemptsDir, "*"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(cancelRecord.Targets) != 1 || cancelRecord.Targets[0].JobID != job ||
+					cancelRecord.Targets[0].LatestAttemptID != filepath.Base(attemptDirs[0]) ||
+					cancelRecord.Targets[0].LatestAttemptState != "finished" ||
+					cancelRecord.Targets[0].Action != "marker+executor" {
+					t.Fatalf("cancel target = %+v, want the finished attempt marked and passed to its executor", cancelRecord.Targets)
 				}
 
 				support.WaitUntil(t, 15*time.Second, func() (bool, string) {

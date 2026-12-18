@@ -24,11 +24,23 @@ type CancelRecord struct {
 // CancelTarget is what one cancel request did to one job.
 type CancelTarget struct {
 	JobID string `json:"job_id"`
+	// LatestAttemptID and LatestAttemptState identify the latest attempt
+	// observed while handling the request. The state is none when there is
+	// no attempt, otherwise finished or unfinished.
+	LatestAttemptID    string `json:"latest_attempt_id,omitempty"`
+	LatestAttemptState string `json:"latest_attempt_state,omitempty"`
 	// Action is CancelByExecutor, CancelByMarker, or CancelByMarkerAndExecutor.
 	Action string `json:"action,omitempty"`
 	// Error is why acting on this job failed; the request stopped there.
 	Error string `json:"error,omitempty"`
 }
+
+// Cancel attempt states recorded in a CancelTarget.
+const (
+	CancelAttemptNone       = "none"
+	CancelAttemptFinished   = "finished"
+	CancelAttemptUnfinished = "unfinished"
+)
 
 // Cancel actions a CancelTarget records.
 const (
@@ -37,7 +49,7 @@ const (
 	// CancelByMarker wrote the job's cancelled marker before it was
 	// submitted, so the run skips it.
 	CancelByMarker = "marker"
-	// CancelByMarkerAndExecutor wrote the marker and then found the job
-	// submitted meanwhile, and cancelled it through its executor too.
+	// CancelByMarkerAndExecutor wrote the marker and also cancelled a
+	// submitted attempt through its executor.
 	CancelByMarkerAndExecutor = "marker+executor"
 )

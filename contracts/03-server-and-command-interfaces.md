@@ -880,8 +880,10 @@ does not promise to detect a lost remote client.
   ID given with `--job-id`, or else the run `show` would show: the active
   run, then an interrupted run, then the latest run, found without removing
   a stale lock, which is itself evidence), the run's state files including
-  `cancels.jsonl` (CAN-9) and `heartbeat.json`, the state files of every
-  attempt of its jobs that did not succeed or that `--job-id` names, the
+  `cancels.jsonl` (CAN-9), which identifies each job's latest attempt and
+  whether it was finished when the cancellation was handled, and
+  `heartbeat.json`, the state files of every attempt of its jobs that did
+  not succeed or that `--job-id` names, the
   last 64 KiB of their output, their `scheduler_events.jsonl`, and the
   scheduler's queue and accounting queries run now. It prints a Markdown
   summary, or with `--output` writes a new `.tar.gz` holding the summary and

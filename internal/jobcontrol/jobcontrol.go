@@ -345,8 +345,7 @@ func (controller Controller) cancelJobs(runDir, project, runID string, jobIDs []
 	carried := carriedJobs(runDir)
 	cancelled := 0
 	for _, jobID := range sortedKeys(requested) {
-		action, err := controller.cancelJob(runDir, runID, jobID, knownJobs, carried)
-		target := model.CancelTarget{JobID: jobID, Action: action}
+		target, err := controller.cancelJob(runDir, runID, jobID, knownJobs, carried)
 		if err != nil {
 			target.Error = err.Error()
 		}
@@ -360,58 +359,71 @@ func (controller Controller) cancelJobs(runDir, project, runID string, jobIDs []
 }
 
 // cancelJob cancels one job and returns what it did: a model.CancelBy*
-// action, with the action it had taken when it failed.
-func (controller Controller) cancelJob(runDir, runID, jobID string, knownJobs map[string]bool, carried map[string]model.JobResult) (string, error) {
+// action, along with the latest attempt it observed and the action it had
+// taken when it failed.
+func (controller Controller) cancelJob(runDir, runID, jobID string, knownJobs map[string]bool, carried map[string]model.JobResult) (model.CancelTarget, error) {
+	target := model.CancelTarget{JobID: jobID}
 	if !state.IsValidPathElement(jobID) {
-		return "", fmt.Errorf("invalid job ID %q", jobID)
+		return target, fmt.Errorf("invalid job ID %q", jobID)
 	}
 	if result, ok := carried[jobID]; ok {
-		return "", fmt.Errorf("job %q does not run in run %s; it carries its result from attempt %s", jobID, runID, result.AttemptID)
+		return target, fmt.Errorf("job %q does not run in run %s; it carries its result from attempt %s", jobID, runID, result.AttemptID)
 	}
 	attemptID, jobDir, err := state.LatestAttempt(runDir, jobID)
 	if err != nil {
-		return "", err
+		return target, err
+	}
+	target.LatestAttemptID = attemptID
+	target.LatestAttemptState = model.CancelAttemptNone
+	if attemptID != "" {
+		target.LatestAttemptState = model.CancelAttemptUnfinished
 	}
 	if attemptID != "" && controller.jobFinished(jobDir) {
+		target.LatestAttemptState = model.CancelAttemptFinished
 		// A retry may be waiting in the run engine after its previous
 		// attempt finished. Mark the job directory so the next attempt's
 		// pre-submit check sees the cancel, rather than cancelling the old
 		// attempt and letting the retry start.
 		jobDir, err = state.SafeJoin(runDir, jobID)
 		if err != nil {
-			return "", err
+			return target, err
 		}
 	}
 	if submitted, err := controller.cancelSubmitted(runDir, jobDir, jobID); err != nil {
-		return "", err
+		return target, err
 	} else if submitted {
-		return model.CancelByExecutor, nil
+		target.Action = model.CancelByExecutor
+		return target, nil
 	}
 	// Job has no executor yet (Submit was never called): record the
 	// cancellation so the scheduler skips it once it would be submitted.
 	if !knownJobs[jobID] {
-		return "", fmt.Errorf("job %q is not found", jobID)
+		return target, fmt.Errorf("job %q is not found", jobID)
 	}
 	// codeql[go/path-injection]: jobDir comes from validated job path helpers.
 	if err := os.MkdirAll(jobDir, state.DirectoryMode()); err != nil { // NOSONAR: jobDir comes from validated job path helpers.
-		return "", fmt.Errorf("prepare cancellation for job %s: %w", jobID, err)
+		return target, fmt.Errorf("prepare cancellation for job %s: %w", jobID, err)
 	}
 	if err := executor.RecordCancellation(jobDir); err != nil {
-		return "", fmt.Errorf("record cancellation for job %s: %w", jobID, err)
+		return target, fmt.Errorf("record cancellation for job %s: %w", jobID, err)
 	}
 	// The run checks for this record once it has submitted a job, so
 	// a job it submitted before the record was written is cancelled here.
 	if jobDir, err = state.LatestAttemptJobDir(runDir, jobID); err != nil {
-		return model.CancelByMarker, err
+		target.Action = model.CancelByMarker
+		return target, err
 	}
 	submitted, err := controller.cancelSubmitted(runDir, jobDir, jobID)
 	if err != nil {
-		return model.CancelByMarker, err
+		target.Action = model.CancelByMarker
+		return target, err
 	}
 	if submitted {
-		return model.CancelByMarkerAndExecutor, nil
+		target.Action = model.CancelByMarkerAndExecutor
+		return target, nil
 	}
-	return model.CancelByMarker, nil
+	target.Action = model.CancelByMarker
+	return target, nil
 }
 
 func sortedKeys(set map[string]bool) []string {
