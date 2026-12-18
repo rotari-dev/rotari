@@ -109,11 +109,12 @@ The [plan](plan.md) records the decisions and the original reproductions.
   `go test ./conformance`, pre-commit and all 10 release fragments passed.
 - **Remaining:** None.
 
-## 2026-12-18 18:45:25 +09:00 — `60820655` Fix post-push CI failures
+## 2026-12-18 18:46:24 +09:00 — `7730a554` Fix post-push CI failures
 
-- **Change:** Resolve deferred Python annotations when generating API docs,
-  use a short master directory for the Slurm conformance test, and stop
-  supervisors for every basedir during concurrency-test cleanup.
+- **Change:** The generated API documentation was corrected in
+  `43a8271b` (2026-12-18 18:13:02 +09:00). This commit uses a short master
+  directory for the Slurm conformance test and stops supervisors for every
+  basedir during concurrency-test cleanup.
 - **Reason:** The first post-push CI run exposed a generated-doc mismatch,
   a macOS Unix-socket path-length failure, and a leftover supervisor writing
   into a test directory during cleanup.
