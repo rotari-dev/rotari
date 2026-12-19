@@ -1,7 +1,9 @@
 # Plan: Supervisor Restart and Run Recovery
 
 Created: 2026-10-09
-Status: Deferred; design outline only, implementation not started
+Status: Superseded on 2026-12-19 by the
+[coordinator adoption plan](../2026-12-19-coordinator-adoption/plan.md),
+which takes this outline forward; this design was not implemented.
 
 ## Purpose and scope
 
