@@ -1,7 +1,8 @@
-# Plan: Continue an Interrupted Run (Coordinator Adoption)
+# Plan: Continue an Interrupted Run (Coordinator Handover)
 
 Created: 2026-12-19 (before implementation)
-Status: Proposed. Decisions D1–D10 await the user. Nothing is implemented.
+Status: Proposed. D1 is decided as `continue`; D2–D10 remain recommendations.
+Nothing is implemented.
 This plan supersedes the deferred
 [supervisor restart plan](../2026-10-09-supervisor-restart/plan.md). It reuses
 that plan's outline and replaces its open decisions with recommendations.
@@ -30,9 +31,9 @@ obstacle. The obstacle is what losing a coordinator costs today:
 
 Users read this as "a login-node reboot, an OOM killer, or a logout policy
 can wreck my run, so I need tmux and vigilance". The goal is to make losing
-the coordinator cheap: a new coordinator takes over the same run, adopts its
-live jobs without resubmitting them, imports what finished in between, and
-continues.
+the coordinator cheap: a new coordinator takes over the same run, reconnects
+to its live jobs without resubmitting them, imports what finished in between,
+and continues.
 
 ## Goal
 
@@ -40,17 +41,17 @@ continues.
 $ rotari show
 run 20261218-201006-62189ba7  interrupted (coordinator on login1 stopped 12:29)
   3 running in Slurm, 2 finished since, 7 not submitted
-  continue it: rotari adopt --run-id 20261218-201006-62189ba7
-$ rotari adopt --run-id 20261218-201006-62189ba7 --dry-run
+  continue it: rotari continue --run-id 20261218-201006-62189ba7
+$ rotari continue --run-id 20261218-201006-62189ba7 --dry-run
   keep     12 results already recorded
   import    2 attempts that finished without a coordinator (judge outputs, decide retries)
   monitor   3 running Slurm jobs (12345, 12346, 12347) without resubmitting them
   dispatch  7 jobs never submitted, when their dependencies allow
-$ rotari adopt --run-id 20261218-201006-62189ba7 --async
+$ rotari continue --run-id 20261218-201006-62189ba7 --async
 ```
 
 The run keeps its ID, directory, attempt numbering, retry budgets, limits,
-and notifications. Adoption is always an explicit operator action. Rotari
+and notifications. Continuing is always an explicit operator action. Rotari
 does not restart coordinators by itself.
 
 ## Findings (read 2026-12-19 at `9eedc6d3`; confirm before implementing)
@@ -149,8 +150,8 @@ retries.
 
 ### 1. Command and flow
 
-`rotari adopt [--run-id ID] [--dry-run] [--json] [--assume-stopped]
-[--async] [--accept-environment-change]` (names are subject to D1 and D5).
+`rotari continue [--run-id ID] [--dry-run] [--json] [--assume-stopped]
+[--async] [--accept-environment-change]` (the environment flag is subject to D5).
 
 1. Resolve the run as `unlock` does. Without `--run-id`, pick the project's
    single interrupted run, or fail and list the candidates.
@@ -160,7 +161,7 @@ retries.
 3. Start a fresh one-run supervisor as `run` does (`startSupervisorProcess`: cwd
    and environment inherited, RUN-3). The supervisor takes ownership
    atomically (§3), then runs the same engine with a resume input (§5).
-4. Like `run`, `adopt` follows progress by default and returns at once with
+4. Like `run`, `continue` follows progress by default and returns at once with
    `--async`. `rotari wait` follows persisted state, so it keeps working
    across the handover.
 
@@ -256,7 +257,8 @@ summary, finalization, and finish notifications.
   as accepted. A run without the file (started by an older rotari) cannot
   be adopted; the refusal names `unlock` and `retry --run-id` (D6).
 - **Environment:** jobs that already started keep the environment they were
-  given. Only jobs dispatched after adoption read the adopter's environment.
+  given. Only jobs dispatched after handover read the new coordinator's
+  environment.
   That matters on HPC, where `module load` changes `PATH` and
   `LD_LIBRARY_PATH`. See D5 for the recommended fingerprint check. The
   adopter uses the run's recorded environment mode, not its interface's
@@ -269,7 +271,7 @@ summary, finalization, and finish notifications.
   releases and re-acquires, so no other run can take the slot in between.
 - **Coordinator list (NOT-9):** the adopter lists itself. The superseded
   entry leaves the list without a notice.
-- **Notifications:** record `run.adopted` once per generation. The NOT-4
+- **Notifications:** record `run.continued` once per generation. The NOT-4
   `run.interrupted` claim becomes per generation, so a second loss is
   reported again. `run.finished` (and its `[command]`/webhook) fires once,
   from whichever coordinator finalizes.
@@ -279,12 +281,12 @@ summary, finalization, and finish notifications.
 
 | Interface | Change |
 |---|---|
-| CLI | `rotari adopt` (§1). The DUR-13 stop message, CLI-51 recovery text, `show`/`lineage` hints, and `unlock`'s refusal for active work suggest `adopt` first, and `unlock` + `retry` as the alternative. |
-| MCP | `rotari_preview_adopt` and `rotari_adopt` with a revision guard, mirroring `rotari_preview_unlock` and `rotari_unlock` ([server.go](../../internal/mcp/server.go)). |
-| Web | The Recover dialog (WEB-25) offers "Continue this run" (adopt) beside "Release" (unlock), using the same preview. Adds `/api/adopt`. |
-| Python | `client.adopt(...)` through the generated wrapper ([client.py](../../python/rotari/client.py)). |
-| Agent guide | `rotari guide` recovery section: adopt first. |
-| Status | `show`, `runs`, and `/api/run` show the coordinator history (generation, adopted at, host, attested). The run remains `running` while adopted. |
+| CLI | `rotari continue` (§1). The DUR-13 stop message, CLI-51 recovery text, `show`/`lineage` hints, and `unlock`'s refusal for active work suggest `continue` first, and `unlock` + `retry` as the alternative. |
+| MCP | `rotari_preview_continue` and `rotari_continue` with a revision guard, mirroring `rotari_preview_unlock` and `rotari_unlock` ([server.go](../../internal/mcp/server.go)). |
+| Web | The Recover dialog (WEB-25) offers "Continue this run" beside "Release" (unlock), using the same preview. Adds `/api/continue`. |
+| Python | `client.continue_run(...)` through the generated wrapper ([client.py](../../python/rotari/client.py)). |
+| Agent guide | `rotari guide` recovery section: use `rotari continue` first. |
+| Status | `show`, `runs`, and `/api/run` show coordinator history (generation, handover time, host, attestation); the run remains `running` throughout. |
 
 ### 9. Login-node guidance (documentation)
 
@@ -298,15 +300,15 @@ and [GETTING_STARTED.md](../../docs/GETTING_STARTED.md) (then
   lingering), login-node CPU or time limits, reboots;
 - several login nodes behind one hostname: use the coordinator's host
   (shown by `show`) or attest;
-- recovery is `rotari adopt`.
+- recovery is `rotari continue`.
 
 ## Decisions
 
-- **D1. Command name.** Recommended: `rotari adopt`. It is free (`resume`
-  already resumes suspended jobs; the Web "Recover" means unlock), and it
-  names what happens to live jobs. Alternatives: `rotari continue`;
-  `unlock --continue`, which overloads a command whose meaning is
-  "release".
+- **D1. Command name.** Decided: `rotari continue`. It describes the
+  operator's intent: keep the interrupted run going under a new coordinator.
+  `resume` already means resuming suspended jobs, and the Web "Recover"
+  dialog means unlock. `unlock --continue` would overload a command whose
+  meaning is "release".
 - **D2. Executor scope of the first release.** Recommended: Slurm, PBS,
   LSF, and SGE, plus local jobs when adopting on the coordinator's host and
   in its PID namespace. Active SSH units, or local units on another host,
@@ -325,24 +327,24 @@ and [GETTING_STARTED.md](../../docs/GETTING_STARTED.md) (then
   informational. Alternative: the `unlock` gate unchanged.
 - **D5. Environment for jobs dispatched after adoption.** Recommended: at
   `Begin`, store a keyed digest per passed name (per-run random key, run
-  directory permissions). `adopt` compares the adopter's values and, on a
-  difference, refuses and lists the names (never values). With
+  directory permissions). `continue` compares the new coordinator's values
+  and, on a difference, refuses and lists the names (never values). With
   `--accept-environment-change`, it proceeds and records those names in the
-  adoption history. In ALL mode, a documented list of per-shell names
+  coordinator history. In ALL mode, a documented list of per-shell names
   (`SSH_*`, `TERM`, `SHLVL`, `PWD`, `OLDPWD`, `_`, `TMUX*`, `DISPLAY`,
   `XDG_SESSION_*`, ...) is excluded. Caveat: anyone who can read the run
   directory can brute-force a low-entropy value against its digest.
   Alternatives: persist the values (exact, but writes secrets to a shared
-  filesystem); use the adopter's environment silently (violates "never
+  filesystem); use the new coordinator's environment silently (violates "never
   silently change").
-- **D6. Runs from older rotari versions.** Recommended: refuse to adopt
+- **D6. Runs from older rotari versions.** Recommended: refuse to continue
   runs without `run_options.json` (or with an unsupported version), and name
-  `unlock` + `retry --run-id`. Alternative: adopt with current options,
+  `unlock` + `retry --run-id`. Alternative: continue with current options,
   which silently changes retries and settings.
 - **D7. Sync or async.** Recommended: same as `run`, following by default
   and detaching with `--async`. Alternative: always async, since recovery
   is often unattended.
-- **D8. Notifications.** Recommended: `run.adopted` once per generation and
+- **D8. Notifications.** Recommended: `run.continued` once per generation and
   a per-generation `run.interrupted` claim (§7). Alternative: no new event.
 - **D9. Detecting site kill policies.** Recommended: documentation now.
   Warning at start when logind would kill the coordinator at logout comes
@@ -378,7 +380,7 @@ user-visible phase (4) adds the release note fragment and conformance.
      shared by preview and supervisor.
    - Imported attempts go through the normal completion callback.
 4. **CLI.**
-   - `rotari adopt` with preview, JSON, attestation, and async.
+   - `rotari continue` with preview, JSON, attestation, and async.
    - Recovery hints in DUR-13 messages, CLI-51, `show`, and `unlock`
      refusals.
    - New contracts and conformance; release note.
@@ -410,7 +412,7 @@ user-visible phase (4) adds the release note fragment and conformance.
   - coordinator history shown.
 - **Changed rules:**
   - DUR-4: recovery is still explicit, but it may continue the run.
-  - DUR-6: `unlock` is unchanged; `adopt` reconciles.
+  - DUR-6: `unlock` is unchanged; `continue` reconciles.
   - SAFE-4/SAFE-13: shared gate.
   - SAFE-16: the inventory also feeds adoption.
   - RUN-39: adoption takes over entries.
@@ -434,8 +436,8 @@ Slurm executor and local jobs:
   - D: fails while the coordinator is dead, retry budget 1;
   - E: a native array with some tasks running.
 
-  SIGKILL the coordinator, then `adopt --dry-run --json` (check the table),
-  then `adopt`. Expect:
+  SIGKILL the coordinator, then `rotari continue --dry-run --json` (check the
+  table), then `rotari continue`. Expect:
   - no second submission for B or E's tasks (count fake `sbatch` calls);
   - `output_check.json` written for A;
   - C dispatched after A;
@@ -444,13 +446,14 @@ Slurm executor and local jobs:
   - the same results in `show`, `/api/run`, MCP, and Python.
 - **Gate:** a live coordinator is refused; unknown ownership needs
   `--assume-stopped`; an ended enclosing scheduler job counts as stopped.
-- **Concurrency:** two adopters at once, exactly one wins.
-- **Fencing:** freeze the old coordinator (SIGSTOP), attest, adopt, then
-  SIGCONT. The old coordinator must exit without submitting, writing a
+- **Concurrency:** two coordinators trying `continue` at once, exactly one
+  wins.
+- **Fencing:** freeze the old coordinator (SIGSTOP), attest, run `continue`,
+  then SIGCONT. The old coordinator must exit without submitting, writing a
   summary, or finalizing (a hook places it just before a check).
 - **Crash windows:** kill between `sbatch` and the `job.json` write; the
   adopter finds the job by name or holds it, and never resubmits. Kill the
-  adopter mid-adoption; adopt again as generation 2.
+  new coordinator mid-handover; run `continue` again as generation 2.
 - **Environment:** a mismatch refuses and lists names only;
   `--accept-environment-change` records them.
 - **Refusals:**
@@ -464,7 +467,7 @@ Slurm executor and local jobs:
     interrupted.
 - **Limits:** shared limits are not double-counted or released during the
   handover.
-- **Notifications:** `run.adopted` is recorded once; a second loss reports
+- **Notifications:** `run.continued` is recorded once; a second loss reports
   `run.interrupted` again; `run.finished` fires once.
 - **Checks:** focused package tests, then `go test ./conformance`, then
   `scripts/check.sh`.
