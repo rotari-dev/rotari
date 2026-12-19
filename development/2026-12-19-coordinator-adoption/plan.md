@@ -17,8 +17,7 @@ Regression tests cover a takeover not ending a running attempt's wall-time
 measurement (CLI-45) and a change to the run lock's host not superseding a
 live coordinator of the same generation (ADOPT-4).
 
-Validation: `scripts/check.sh` (including conformance and `-race`), Python
-tests, and generated Python CLI metadata checks passed.
+See the [work log](work-log.md) for implementation and validation.
 
 This plan supersedes the deferred
 [supervisor restart plan](../2026-10-09-supervisor-restart/plan.md). It reuses
