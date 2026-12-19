@@ -4,6 +4,80 @@ What changed in each rotari release, newest first. The same notes are on each
 [GitHub release](https://github.com/rotari-dev/rotari/releases). Releases up to
 v0.1.36 have no notes; their GitHub releases link the commits they contain.
 
+## v0.1.40 — 2026-12-19
+
+### Added
+
+- **CLI, Web UI, Python client:** `rotari change --set-executor-option=--mem=56G` sets one executor option in
+  the selected jobs' own options and keeps the others: a `--mem=` word is
+  replaced where it stands, and the option is appended when the job has none.
+  It refuses, changing no job, a job that takes its options from the run, and
+  an option given as a bare `--mem 32G`. `POST /api/change` takes the same
+  options as `set_executor_options`. To raise memory for the failed jobs of
+  a finished run, run `rotari change -r RUN_ID ... --set-executor-option=...`
+  and then `rotari retry`. The help of `resubmit --executor-option` now says
+  that sbatch uses the last of two values for one option, and the help of
+  `--total-concurrency` and `--tag-concurrency` points to the
+  `[concurrency.project]` and `[concurrency.basedir]` limits shared by runs.
+- **CLI, Web UI, MCP, Python client:** `rotari continue` resumes an interrupted run under a replacement coordinator, reattaching supported active jobs without submitting them again. The Web Recover dialog, MCP tools, and Python client can preview and start the same handover; each generation is recorded in inbox notifications.
+
+  The Web Recover dialog requires explicit acceptance when the coordinator's
+  environment changed, matching the CLI, MCP, and Python client.
+
+  When a run is interrupted, the CLI, Web run list and details, MCP, and
+  notifications show how to preview and continue it before suggesting
+  `unlock`. For registered runs, `rotari continue RUN_ID --dry-run` works
+  without a project or state directory.
+- **CLI, Python client:** `rotari lineage --latest RUN_ID` follows the jobs of one run through the
+  project's later runs and shows each job's newest run, job ID there, and
+  status, so a record that keeps the ID of the run it started does not read a
+  job that a retry fixed as still failing. Jobs are followed through the
+  origins that retries, copies, and runs record, and otherwise by name, so a
+  job added again and run separately is followed too; the `MATCHED BY` column
+  and `matched_by` in `--json` say which applied.
+- **MCP:** The MCP `change` tool takes `set_executor_options`, which sets single executor
+  options as `rotari change --set-executor-option` does, and `timeout`, so an
+  agent can raise a job's memory or time limit before a retry without the CLI.
+- **MCP:** The default `rotari mcp --listen` tool set now includes `continue`. Preview
+  with `dry_run: true`, then continue an interrupted run on the listener's
+  host without changing its run ID or resubmitting active jobs.
+- **CLI, Server, Web UI, Python client, MCP:** `rotari resubmit --dry-run` and **Preview** in the Web dialog show what the
+  active run would do, including commands and executor options, without
+  stopping or submitting jobs. When starting from a saved run, `retry` and
+  `run` warn about resubmit options they would drop. Use
+  `--use-resubmit-options` to keep additions such as `--exclude=ks600` on
+  the affected jobs only, without editing the queue.
+
+### Changed
+
+- **CLI:** `rotari lineage RUN_ID` prints the run's `Lifecycle:` line as `show` does:
+  for an interrupted run, how its coordinator stopped (the signal, time, and
+  host) or that no stop was recorded, how many jobs were never submitted, are
+  running, or are unknown, and the commands that recover the run.
+  `lineage --json` includes the same `interruption` object.
+- **CLI, Web UI:** When jobs fail because a `--require-written` output is missing, their
+  failure group in `lineage`, `show`, and the Web now suggests a fix: correct
+  the command or pattern if the job should write the output, and otherwise
+  change the declaration with `rotari change` (`--require-written` or
+  `--clear-require-written`, with `--expect-written` to keep a warning)
+  before `rotari retry`, since a retry alone checks the same declaration.
+- **CLI:** An unknown option now names the options it most likely meant, for example
+  `rotari status --project` answers `did you mean --project-name (-p)?`, and
+  is still rejected. `add` and `change` report unknown options in the same
+  words as other commands, with the pointer to `--help`, instead of Go's
+  `flag provided but not defined`.
+
+### Fixed
+
+- **CLI, Web UI:** A job with `--require-written` outputs that finished after its run's
+  coordinator stopped no longer shows as failed with `missing_written` when it
+  wrote its outputs. `show`, `lineage`, the Web run, and `retry` now check its
+  recorded outputs against its declarations when they read it, so it succeeds
+  or fails as the coordinator would have judged it, and `retry` reruns only
+  jobs that really missed an output.
+- **Web UI:** Choosing a project in a relinked terminal window no longer leaves the opening
+  tab on the previous project if it misses the window's navigation message.
+
 ## v0.1.39 — 2026-12-18
 
 ### Breaking
