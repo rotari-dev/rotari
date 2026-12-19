@@ -343,17 +343,12 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	}
 	// Resubmit requests reach the engine through the service; the job's
 	// executor decides whether extra executor options can apply.
-	var dispatcher *run.Dispatcher
 	jobsByID := make(map[string]model.JobSpec, len(jobs))
 	for _, job := range jobs {
+		job.ExecutorOptions = options.Settings.JobOptions(job.Executor, job.ExecutorOptions, options.ExecutorOptions, queue.DefaultExecutorOptions)
 		jobsByID[job.ID] = job
 	}
-	resubmits, err := runner.startResubmits(runDir, func(jobID string) string {
-		if name := jobsByID[jobID].Executor; name != "" {
-			return name
-		}
-		return dispatcher.DefaultExecutor()
-	})
+	resubmits, err := runner.startResubmits(runDir, jobsByID)
 	if err != nil {
 		return 1, err
 	}
@@ -422,7 +417,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	if sharedLimits != nil {
 		dispatchOptions.SharedLimits = sharedLimits
 	}
-	dispatcher = run.NewDispatcher(runDir, queue, dispatchOptions, func(job model.JobSpec) {
+	dispatcher := run.NewDispatcher(runDir, queue, dispatchOptions, func(job model.JobSpec) {
 		artifacts.started(job)
 		if observer.Started != nil {
 			observer.Started(job)

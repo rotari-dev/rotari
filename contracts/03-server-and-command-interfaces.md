@@ -671,7 +671,8 @@ does not promise to detect a lost remote client.
   plan by job ID) and a job that executes only because a job it depends on
   executes marked `depends_on_rerun=NAME` (`run.Plan.RerunDependencies`). The
   revision a run preview prints is the project's revision and, after a dot,
-  a hash of the jobs the plan executes and carries and the run it builds from
+  a hash of the jobs the plan executes and carries, the run it builds from,
+  and any resubmit options it reuses (RUN-47)
   (`projectrun.PlanRevision`). `--if-revision` with it starts the run only
   while the project is at that revision and the run's own plan has the same
   hash, compared again by the supervisor when it begins the run, so a start
@@ -1074,7 +1075,9 @@ as the CLI and hold no rules of their own.
   `rotari_start_run`) requires that revision and applies only while it still
   holds; otherwise it fails and changes nothing. A run the write starts
   executes the jobs its preview listed, and a start whose inputs plan other
-  jobs is refused. Start output includes `interrupted_runs` when unresolved
+  jobs is refused. `use_resubmit_options` opts into RUN-47 on both calls;
+  the agent preview gives a `resubmit_option_count` per affected job instead
+  of disclosing option values. Start output includes `interrupted_runs` when unresolved
   siblings exist, warning that jobs may survive and recovery precedes reuse.
   `rotari_check` and project overviews expose `active_runs` and
   `interrupted_runs` separately from readiness and `last_run_lifecycle`.

@@ -263,6 +263,9 @@
           "name": "cancel"
         },
         {
+          "name": "dry-run"
+        },
+        {
           "name": "executor-option",
           "value_name": "OPTION"
         },
@@ -2022,6 +2025,9 @@
           "value_name": "ID"
         },
         {
+          "name": "use-resubmit-options"
+        },
+        {
           "name": "to-project",
           "value_name": "NAME"
         },
@@ -2370,6 +2376,9 @@
           "name": "run-id",
           "short": "r",
           "value_name": "ID"
+        },
+        {
+          "name": "use-resubmit-options"
         },
         {
           "name": "to-project",

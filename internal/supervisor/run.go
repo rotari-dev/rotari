@@ -127,6 +127,11 @@ func (ops Operations) Run(request server.Request, progress func(server.Response)
 	paths, runID := started.paths, started.runID
 	stream := ops.progressStream(request, started, progress)
 	started.runner.Warnf = stream.warnf
+	// Unlike an async start, the attached client reads warnings from the
+	// journal, not the startup response.
+	for _, warning := range started.warnings {
+		stream.warnf("%s", warning)
+	}
 	exitCode, err := ops.runWithAttachmentMonitor(started.runner, paths, runID, started.options, stream.observer)
 	ops.logRunEnd(runID, stream)
 	if err != nil {
@@ -482,7 +487,8 @@ func planRequest(request server.Request) projectrun.PlanRequest {
 		Selection: request.Selection, JobIDs: request.JobIDs, Scope: requestScope(request), Filter: request.Filter,
 		SourceRunID: request.SourceRunID, SourcePolicy: projectrun.SourcePolicy(request.SourcePolicy), SourceProject: request.SourceProject,
 		CopyAttempts: request.CopyAttempts, CopyJobIDs: request.CopyJobIDs,
-		PartialArray: request.PartialArray, MatchBy: request.MatchBy,
+		UseResubmitOptions: request.UseResubmitOptions,
+		PartialArray:       request.PartialArray, MatchBy: request.MatchBy,
 		FileConfig: request.FileConfig,
 	}
 }

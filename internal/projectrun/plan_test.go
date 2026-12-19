@@ -270,6 +270,43 @@ func TestPreviewRunCopiesSavedSourceWithoutChangingNextQueue(t *testing.T) {
 	}
 }
 
+func TestSavedResubmitOptionsStayWithExecutedTasks(t *testing.T) {
+	runner, paths := testRunner(t)
+	source := model.Queue{Commands: []model.QueuedCommand{
+		{ID: "grid", Command: []string{"true"}, Executor: "slurm", Array: &model.ArraySpec{First: 1, Last: 3}},
+	}}
+	dir := filepath.Join(paths.RunsDir, "source-run")
+	if err := state.WriteJSON(filepath.Join(dir, "commands.json"), source); err != nil {
+		t.Fatal(err)
+	}
+	results := []model.JobResult{{ID: "grid-1", ExitCode: 1}, {ID: "grid-2"}, {ID: "grid-3", ExitCode: 1}}
+	if err := state.WriteJSON(filepath.Join(dir, "summary.json"), model.RunSummary{RunID: "source-run", Results: results}); err != nil {
+		t.Fatal(err)
+	}
+	saved := map[string][]string{"grid-1": {"--exclude=ks600"}, "grid-2": {"--mem=8G"}}
+	if err := runner.Store.SaveResubmitOptions(dir, saved); err != nil {
+		t.Fatal(err)
+	}
+	writePlanQueue(t, paths, source.Commands...)
+	request := PlanRequest{SourceRunID: "source-run", SourcePolicy: SourceCopyRun, Selection: "failed", PartialArray: true, UseResubmitOptions: true}
+	planned, revision, err := runner.PreviewRun(paths, nil, request, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string][]string{"grid-1": {"--exclude=ks600"}}; !reflect.DeepEqual(planned.Plan.ResubmitOptions, want) || !planned.Plan.Execute["grid-3"] {
+		t.Fatalf("plan = %+v; want only grid-1 to receive options, grid-2 carried and grid-3 unchanged", planned.Plan)
+	}
+	request.UseResubmitOptions = false
+	if _, _, err := runner.PreviewRun(paths, nil, request, revision); !errors.Is(err, ErrPlanChanged) {
+		t.Fatalf("dropping the previewed options did not invalidate the revision: %v", err)
+	}
+	request.UseResubmitOptions = true
+	request.SourcePolicy = SourceKeepQueue
+	if _, _, err := runner.PreviewRun(paths, nil, request, ""); err == nil || !strings.Contains(err.Error(), "--run-id") {
+		t.Fatalf("a queued array with matching IDs must not receive saved options: %v", err)
+	}
+}
+
 func TestPlanRunFromAnotherProjectAppliesTheSelectionToTheSource(t *testing.T) {
 	runner, source := testRunner(t)
 	runner.Executors = executor.NewRegistry(runner.Store, func(string, ...any) {})

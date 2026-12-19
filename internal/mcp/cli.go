@@ -99,9 +99,10 @@ type runToolInput struct {
 
 type retryToolInput struct {
 	runToolInput
-	RunID      string `json:"run_id,omitempty"`
-	Failed     bool   `json:"failed,omitempty"`
-	Unfinished bool   `json:"unfinished,omitempty"`
+	RunID              string `json:"run_id,omitempty"`
+	UseResubmitOptions bool   `json:"use_resubmit_options,omitempty" jsonschema:"reuse each executed job's additional resubmit options from the saved run, not the next queue"`
+	Failed             bool   `json:"failed,omitempty"`
+	Unfinished         bool   `json:"unfinished,omitempty"`
 }
 
 type changeToolInput struct {
@@ -314,6 +315,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args := arguments("retry", input.cliCommonInput)
 		runArguments(args, input.runToolInput)
 		args.Value("run-id", input.RunID)
+		args.Flag("use-resubmit-options", input.UseResubmitOptions)
 		args.Flag("failed", input.Failed)
 		args.Flag("unfinished", input.Unfinished)
 		return run(ctx, input.cliCommonInput, cliCall{command: "retry", args: args, mutating: !input.DryRun})

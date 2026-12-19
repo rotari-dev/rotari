@@ -12,6 +12,7 @@ type ResubmitRequest struct {
 	// Source is who asked: cli, web, or mcp.
 	Source string   `json:"source"`
 	JobIDs []string `json:"job_ids"`
+	DryRun bool     `json:"dry_run,omitempty"`
 	// Cancel lets the request stop a running or pending attempt first.
 	Cancel bool `json:"cancel,omitempty"`
 	// ExecutorOptions are appended to the executor options of each job's
@@ -36,6 +37,11 @@ type ResubmitTarget struct {
 	Action string `json:"action"`
 	// Reason says why a job was skipped, or what a stop led to.
 	Reason string `json:"reason,omitempty"`
+	// A preview includes what the coordinator would submit, in option order.
+	Name            string   `json:"name,omitempty"`
+	Command         []string `json:"command,omitempty"`
+	Executor        string   `json:"executor,omitempty"`
+	ExecutorOptions []string `json:"executor_options,omitempty"`
 }
 
 // Actions a ResubmitTarget records.

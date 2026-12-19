@@ -178,11 +178,10 @@ type webJobControlRequest struct {
 }
 
 type webResubmitRequest struct {
-	QueueName       string   `json:"project_name"`
-	RunID           string   `json:"run_id"`
-	JobIDs          []string `json:"job_ids"`
-	Cancel          bool     `json:"cancel,omitempty"`
-	ExecutorOptions []string `json:"executor_options,omitempty"`
+	jobcontrol.ResubmitOptions
+	QueueName string   `json:"project_name"`
+	RunID     string   `json:"run_id"`
+	JobIDs    []string `json:"job_ids"`
 }
 
 // webExecutorOptionLimit caps one executor option a Web request may add.
@@ -1205,7 +1204,7 @@ func (s site) baseHandler() http.Handler {
 		}
 		writeWebJSON(writer, map[string]string{"message": message})
 	})
-	mux.HandleFunc("/api/resubmit", func(writer http.ResponseWriter, request *http.Request) {
+	resubmitJobs := func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
 			methodNotAllowed(writer)
 			return
@@ -1230,13 +1229,17 @@ func (s site) baseHandler() http.Handler {
 			writeWebError(writer, err)
 			return
 		}
-		message, targets, err := s.Controller.Resubmit(baseDir, resubmit.QueueName, resubmit.RunID, jobIDs, resubmit.Cancel, resubmit.ExecutorOptions, jobcontrol.CancelFromWeb)
+		resubmit.DryRun = resubmit.DryRun || request.URL.Path == "/api/resubmit-preview"
+		message, targets, err := s.Controller.Resubmit(baseDir, resubmit.QueueName, resubmit.RunID, jobIDs, resubmit.ResubmitOptions, jobcontrol.CancelFromWeb)
 		if err != nil {
 			writeWebJSONStatus(writer, http.StatusBadRequest, map[string]any{"error": err.Error(), "message": message, "targets": targets})
 			return
 		}
 		writeWebJSON(writer, map[string]any{"message": message, "targets": targets})
-	})
+	}
+	mux.HandleFunc("/api/resubmit", resubmitJobs)
+	// A server predating previews would ignore dry_run on /api/resubmit.
+	mux.HandleFunc("/api/resubmit-preview", resubmitJobs)
 	mux.HandleFunc("/api/suspend-job", func(writer http.ResponseWriter, request *http.Request) {
 		if request.Method != http.MethodPost {
 			methodNotAllowed(writer)

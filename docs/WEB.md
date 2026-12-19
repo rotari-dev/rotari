@@ -267,7 +267,12 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   resubmitted and which are skipped, and why. It also takes executor options
   (one per line) and has a **Stop running jobs first** checkbox, which
   changes the button to **Stop and resubmit**. With options, jobs not
-  submitted yet are updated in place, without a stop. It does what
+  submitted yet are updated in place, without a stop. Choose **Preview** to
+  replace the initial status-based estimate with the active run's decisions,
+  commands and effective options. Preview never stops jobs. Resubmitting
+  does not edit the queue; to keep the additions after the run, see
+  [Keep a resubmit exclusion on retry](RECOVERING.md#keep-a-resubmit-exclusion-on-retry).
+  The dialog does what
   [`rotari resubmit`](RECOVERING.md#resubmit-jobs-of-the-active-run) does,
   and needs a server started with job control.
 - **Files:** [artifacts](#artifacts), [tables](#viewing-tables), and

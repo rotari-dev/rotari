@@ -24,6 +24,9 @@ type Trial struct {
 // state lock is held only while planning, so a caller holding no lock never
 // nests it with the trial project's.
 func Plan(runner projectrun.Runner, sourcePaths state.ProjectPaths, request projectrun.PlanRequest, ifRevision string, settings Settings) (Trial, error) {
+	if request.UseResubmitOptions {
+		return Trial{}, errors.New("--use-resubmit-options cannot be combined with --smoke")
+	}
 	if runner.NewJobID == nil {
 		return Trial{}, errors.New("planning a smoke run needs a job ID source")
 	}

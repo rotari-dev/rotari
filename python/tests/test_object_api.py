@@ -68,9 +68,12 @@ def test_check_returns_json_even_when_not_runnable():
 def test_retry_returns_new_run_and_object_methods_delegate():
     client, job, run = client_objects()
     with patch("subprocess.run", return_value=response("  Run ID: run-2\n")) as invoke:
-        retried = client.retry(run_name="fixed", async_=True, quiet=True)
+        retried = client.retry(
+            run_name="fixed", async_=True, quiet=True, use_resubmit_options=True
+        )
     assert retried.id == "run-2"
     assert retried.run_name == "fixed"
+    assert "--use-resubmit-options" in invoke.call_args.args[0]
     assert "--quiet" not in invoke.call_args.args[0]
     assert "--quiet=false" in invoke.call_args.args[0]
     with patch(
@@ -238,6 +241,7 @@ def test_control_run_jobs_and_object_shortcuts():
         (lambda: client.suspend([job, other]), "suspend", ["job-1", "job-2"]),
         (lambda: job.resume(), "resume", ["job-1"]),
         (lambda: job.resubmit(), "resubmit", ["job-1"]),
+        (lambda: job.resubmit(dry_run=True), "resubmit", ["--dry-run", "job-1"]),
         (
             lambda: client.resubmit([job, other], cancel=True),
             "resubmit",

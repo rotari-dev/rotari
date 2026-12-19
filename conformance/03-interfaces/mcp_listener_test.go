@@ -302,6 +302,10 @@ func TestMCPCallMakesOneToolCallFromAShell(t *testing.T) {
 	if code != 0 || !strings.Contains(stdout, "from-call") || !strings.Contains(stdout, "/work\n") {
 		t.Fatalf("--call show exit %d stdout=%q stderr=%q; want the failed job's log, run in the caller's directory", code, stdout, stderr)
 	}
+	code, stdout, stderr = call("", "--call", "retry", "--arguments", arguments(map[string]any{"project": "demo", "run_id": started.RunID, "use_resubmit_options": true, "dry_run": true}))
+	if code != 4 || !strings.Contains(stderr, "no saved resubmit options") {
+		t.Fatalf("--call retry should refuse missing resubmit options: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
 	// usage and unlock accept project, which usage's run_id requires; a by
 	// key that is neither built in nor a tag names the built-in keys.
 	code, stdout, stderr = call("", "--call", "usage", "--arguments", arguments(map[string]any{"project": "demo", "run_id": started.RunID, "by": []string{"run-id"}}))

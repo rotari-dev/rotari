@@ -15,6 +15,7 @@
     controlSelectedRunJobs: (_, args) => controlSelectedRunJobs(...args),
     resubmitSelectedRunJobs: () => resubmitSelectedRunJobs(),
     resubmitRunJob: (_, args) => resubmitRunJob(...args),
+    previewResubmit: () => confirmResubmit(true),
     confirmResubmit: () => confirmResubmit(),
     closeResubmitDialog: () => closeResubmitDialog(),
     openCreateBasedirDialog: () => openCreateBasedirDialog(),

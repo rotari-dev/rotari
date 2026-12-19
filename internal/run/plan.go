@@ -13,6 +13,9 @@ type Plan struct {
 	// RerunDependencies names, for a job that executes only because a job it
 	// depends on executes, that dependency, so a preview can say why.
 	RerunDependencies map[string]string
+	// ResubmitOptions are the saved additions to reuse for executed jobs,
+	// keyed by job (not array) ID.
+	ResubmitOptions map[string][]string
 }
 
 func joinStrings(values []string, separator string) string {

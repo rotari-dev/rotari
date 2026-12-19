@@ -51,8 +51,8 @@ func awaitResubmitResponse(t *testing.T, store state.Store, runDir, requestID st
 func TestResubmitServiceKeepsTheOptionsOfAcceptedJobs(t *testing.T) {
 	store := state.NewStore(0o700, 0o600)
 	runDir := t.TempDir()
-	executors := map[string]string{"gpu": "slurm", "hold": "local"}
-	service, err := Runner{Store: store}.startResubmits(runDir, func(jobID string) string { return executors[jobID] })
+	jobs := map[string]model.JobSpec{"gpu": {Executor: "slurm"}, "hold": {Executor: "local"}}
+	service, err := Runner{Store: store}.startResubmits(runDir, jobs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestResubmitServiceKeepsTheOptionsOfAcceptedJobs(t *testing.T) {
 func TestResubmitServiceRefusesRequestsLeftAtTheEnd(t *testing.T) {
 	store := state.NewStore(0o700, 0o600)
 	runDir := t.TempDir()
-	service, err := Runner{Store: store}.startResubmits(runDir, func(string) string { return "slurm" })
+	service, err := Runner{Store: store}.startResubmits(runDir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +115,8 @@ func TestResubmitServiceNamesScontrolUpdateForSubmittedSlurmJobs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(runDir, "gpu", "job.json"), []byte(`{"slurm_job_id": "4242"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	executors := map[string]string{"gpu": "slurm", "cpu": "slurm", "grid": "sge"}
-	service, err := Runner{Store: store}.startResubmits(runDir, func(jobID string) string { return executors[jobID] })
+	jobs := map[string]model.JobSpec{"gpu": {Executor: "slurm"}, "cpu": {Executor: "slurm"}, "grid": {Executor: "sge"}}
+	service, err := Runner{Store: store}.startResubmits(runDir, jobs)
 	if err != nil {
 		t.Fatal(err)
 	}

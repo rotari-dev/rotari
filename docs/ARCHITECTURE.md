@@ -254,7 +254,15 @@ flowchart LR
   job, and writes the answer under `resubmit/responses/` and a line in
   `resubmits.jsonl`. A job not submitted yet is updated in place through
   `Dispatcher.UpdateUnsubmitted`, which shares the lock under which a lane
-  claims a job for submission and reads its options.
+  claims a job for submission and reads its options. `resubmit --dry-run`
+  and `/api/resubmit-preview` use a `.json.preview` request that older
+  coordinators ignore. The same engine decides without applying changes;
+  the service reports the effective options instead of writing an audit
+  line, and the client removes the exchange without stopping any jobs.
+  For `run` or `retry` from a saved snapshot, `Runner.PlanRun` warns about
+  dropped additions or, with `--use-resubmit-options`, binds the executed
+  jobs' additions to the plan revision. `Runner.Begin` initializes the new
+  run's `resubmit-options.json` so the same dispatch path applies them.
 
 ### Sync and async runs
 

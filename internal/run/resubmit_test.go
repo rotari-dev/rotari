@@ -197,8 +197,13 @@ func TestResubmitReopensACancelledJobAndItsDependents(t *testing.T) {
 	run.waitStart("cleanup")
 	run.end("cleanup", 0, "")
 
-	got := run.resubmit(false, []string{"--exclude=gpu12"}, "asr", "keep", "cleanup", "report", "missing")
 	want := map[string]string{"asr": model.ResubmitReopened, "keep": model.ResubmitSkipped, "cleanup": model.ResubmitUpdated, "report": model.ResubmitUpdated, "missing": model.ResubmitSkipped}
+	reply := make(chan []model.ResubmitTarget, 1)
+	run.requests <- ResubmitRequest{DryRun: true, JobIDs: []string{"asr", "keep", "cleanup", "report", "missing"}, ExecutorOptions: []string{"--exclude=dry"}, Reply: reply}
+	if preview := <-reply; !reflect.DeepEqual(actions(preview), want) {
+		t.Fatalf("preview = %+v, want %v", preview, want)
+	}
+	got := run.resubmit(false, []string{"--exclude=gpu12"}, "asr", "keep", "cleanup", "report", "missing")
 	if !reflect.DeepEqual(actions(got), want) {
 		t.Fatalf("resubmit targets = %+v, want %v", got, want)
 	}

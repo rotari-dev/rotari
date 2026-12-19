@@ -97,7 +97,6 @@ type lane struct {
 	name      string
 	executor  executor.JobExecutor
 	local     bool
-	options   []string
 	// limits are the run's limits other than its lanes' own (see
 	// Dispatcher.limits). With them, cancelled reports whether a cancel
 	// reached a queued job, recordCancelled records the result of such a
@@ -471,9 +470,6 @@ func (dispatcher *Dispatcher) lane(name string) (*lane, bool) {
 		created.limits, created.cancelled, created.recordCancelled, created.wake = dispatcher.limits, dispatcher.cancelRequested, dispatcher.cancelledBeforeStart, dispatcher.wake
 	}
 	created.capacity, _ = dispatcher.options.Settings.LaneLimit(name, dispatcher.options.LocalConcurrency, dispatcher.options.BatchMaxActive)
-	if !created.local {
-		created.options = dispatcher.options.Settings.Options(name, dispatcher.options.ExecutorOptions)
-	}
 	dispatcher.lanes[name] = created
 	return created, true
 }
@@ -718,23 +714,13 @@ func (dispatcher *Dispatcher) UpdateUnsubmitted(jobID string, update func()) boo
 }
 
 func (dispatcher *Dispatcher) jobOptions(selected *lane, job model.JobSpec) []string {
-	options := dispatcher.queue.DefaultExecutorOptions
-	if len(job.ExecutorOptions) > 0 {
-		options = job.ExecutorOptions
-	} else if len(selected.options) > 0 {
-		options = selected.options
-	}
+	options := dispatcher.options.Settings.JobOptions(selected.name, job.ExecutorOptions, dispatcher.options.ExecutorOptions, dispatcher.queue.DefaultExecutorOptions)
 	if dispatcher.options.ExtraExecutorOptions != nil {
 		if extra := dispatcher.options.ExtraExecutorOptions(job.ID); len(extra) > 0 {
 			return append(append([]string(nil), options...), extra...)
 		}
 	}
 	return options
-}
-
-// DefaultExecutor is the executor of jobs that name none.
-func (dispatcher *Dispatcher) DefaultExecutor() string {
-	return dispatcher.defaultExecutor
 }
 
 // runArray submits tasks as one native array. Like before, an array does not

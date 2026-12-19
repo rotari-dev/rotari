@@ -27,11 +27,11 @@ const resubmitPollInterval = 300 * time.Millisecond
 type resubmitService struct {
 	runner Runner
 	runDir string
-	// executorOf returns the executor a job's attempts use.
-	executorOf func(jobID string) string
-	requests   chan run.ResubmitRequest
-	stop       chan struct{}
-	done       chan struct{}
+	// jobs have the executor and base options the dispatcher uses.
+	jobs     map[string]model.JobSpec
+	requests chan run.ResubmitRequest
+	stop     chan struct{}
+	done     chan struct{}
 
 	mu      sync.Mutex
 	options map[string][]string
@@ -39,13 +39,13 @@ type resubmitService struct {
 	stops map[string]string
 }
 
-func (runner Runner) startResubmits(runDir string, executorOf func(jobID string) string) (*resubmitService, error) {
+func (runner Runner) startResubmits(runDir string, jobs map[string]model.JobSpec) (*resubmitService, error) {
 	options, err := runner.Store.LoadResubmitOptions(runDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read resubmit options: %w", err)
 	}
 	service := &resubmitService{
-		runner: runner, runDir: runDir, executorOf: executorOf,
+		runner: runner, runDir: runDir, jobs: jobs,
 		requests: make(chan run.ResubmitRequest), stop: make(chan struct{}), done: make(chan struct{}),
 		options: options, stops: map[string]string{},
 	}
@@ -92,15 +92,23 @@ func (service *resubmitService) answer(request model.ResubmitRequest) bool {
 	var targets []model.ResubmitTarget
 	var forward []string
 	for _, jobID := range request.JobIDs {
-		if len(request.ExecutorOptions) > 0 && service.executorOf(jobID) == "local" {
-			targets = append(targets, model.ResubmitTarget{JobID: jobID, Action: model.ResubmitSkipped, Reason: "the local executor takes no executor options"})
-			continue
+		if len(request.ExecutorOptions) > 0 {
+			job := service.jobs[jobID]
+			if job.Executor == "local" {
+				targets = append(targets, model.ResubmitTarget{JobID: jobID, Action: model.ResubmitSkipped, Reason: "the local executor takes no executor options"})
+				continue
+			}
+			options := slices.Concat(job.ExecutorOptions, service.extraOptions(jobID), request.ExecutorOptions)
+			if err := validateExecutorOptions(job.Executor, options, job.ArrayGroup != ""); err != nil {
+				targets = append(targets, model.ResubmitTarget{JobID: jobID, Action: model.ResubmitSkipped, Reason: fmt.Sprintf("invalid executor options: %v", err)})
+				continue
+			}
 		}
 		forward = append(forward, jobID)
 	}
 	if len(forward) > 0 {
 		reply := make(chan []model.ResubmitTarget, 1)
-		engineRequest := run.ResubmitRequest{JobIDs: forward, Cancel: request.Cancel, ExecutorOptions: request.ExecutorOptions, Reply: reply}
+		engineRequest := run.ResubmitRequest{JobIDs: forward, Cancel: request.Cancel, DryRun: request.DryRun, ExecutorOptions: request.ExecutorOptions, Reply: reply}
 		select {
 		case service.requests <- engineRequest:
 		case <-service.stop:
@@ -115,13 +123,19 @@ func (service *resubmitService) answer(request model.ResubmitRequest) bool {
 			return false
 		}
 		for index, target := range answered {
-			if target.Reason == run.SubmittedSkipReason && service.executorOf(target.JobID) == "slurm" {
+			if target.Reason == run.SubmittedSkipReason && service.jobs[target.JobID].Executor == "slurm" {
 				answered[index].Reason += service.slurmUpdateHint(target.JobID)
 			}
 		}
 		service.mu.Lock()
 		for _, target := range answered {
-			if target.Action == model.ResubmitStopping {
+			if request.DryRun && target.Action != model.ResubmitSkipped {
+				job := service.jobs[target.JobID]
+				target.Name, target.Command, target.Executor = job.Name, job.Command, job.Executor
+				if job.Executor != "local" {
+					target.ExecutorOptions = slices.Concat(job.ExecutorOptions, service.options[target.JobID], request.ExecutorOptions)
+				}
+			} else if target.Action == model.ResubmitStopping {
 				service.stops[target.JobID] = request.ID
 			}
 			targets = append(targets, target)
@@ -158,8 +172,10 @@ func (service *resubmitService) respond(request model.ResubmitRequest, targets [
 	if refused != nil {
 		response.Error, record.Error = refused.Error(), refused.Error()
 	}
-	if err := state.AppendResubmitRecord(service.runDir, record); err != nil {
-		service.runner.warnf("failed to record resubmit request %s: %v", request.ID, err)
+	if !request.DryRun {
+		if err := state.AppendResubmitRecord(service.runDir, record); err != nil {
+			service.runner.warnf("failed to record resubmit request %s: %v", request.ID, err)
+		}
 	}
 	if err := service.runner.Store.WriteResubmitResponse(service.runDir, response); err != nil {
 		service.runner.warnf("failed to answer resubmit request %s: %v", request.ID, err)

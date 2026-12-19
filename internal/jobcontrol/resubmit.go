@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/resolve"
@@ -21,6 +23,12 @@ var resubmitAnswerTimeout = 2 * time.Minute
 // resubmitPoll is how often Resubmit looks for the answer.
 var resubmitPoll = 100 * time.Millisecond
 
+type ResubmitOptions struct {
+	Cancel          bool     `json:"cancel,omitempty"`
+	DryRun          bool     `json:"dry_run,omitempty"`
+	ExecutorOptions []string `json:"executor_options,omitempty"`
+}
+
 // Resubmit asks project's active run, which must be runID when runID is not
 // empty, to run jobIDs again as new attempts in the same run, appending
 // executorOptions to their later attempts. Array job IDs stand for their
@@ -29,8 +37,10 @@ var resubmitPoll = 100 * time.Millisecond
 // without being stopped. With cancel, jobs submitted to their executor are
 // stopped and then run again; without it they are skipped. It returns what
 // the run did to each job; it fails when the run refused the request, has
-// finished, or resubmitted or updated nothing.
-func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []string, cancel bool, executorOptions []string, source CancelSource) (string, []model.ResubmitTarget, error) {
+// finished, or resubmitted or updated nothing. DryRun asks for the same
+// decision without applying it or signalling any jobs.
+func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []string, options ResubmitOptions, source CancelSource) (string, []model.ResubmitTarget, error) {
+	executorOptions := options.ExecutorOptions
 	if len(jobIDs) == 0 {
 		return "", nil, errors.New("resubmit needs a job selection: job IDs, --job-name, --stage, --matrix, or --filter-* options")
 	}
@@ -52,12 +62,17 @@ func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []s
 	}
 	request := model.ResubmitRequest{
 		ID: resubmitRequestID(), At: now(), Source: string(source),
-		JobIDs: targets, Cancel: cancel, ExecutorOptions: executorOptions,
+		JobIDs: targets, Cancel: options.Cancel, DryRun: options.DryRun, ExecutorOptions: executorOptions,
 	}
 	if err := controller.Store.WriteResubmitRequest(runDir, request); err != nil {
 		return "", nil, fmt.Errorf("failed to write the resubmit request: %w", err)
 	}
 	response, err := controller.awaitResubmit(paths, runDir, lock.RunID, request.ID)
+	if options.DryRun {
+		if cleanupErr := state.RemoveResubmitPreview(runDir, request.ID); cleanupErr != nil {
+			err = errors.Join(err, fmt.Errorf("clean up resubmit preview: %w", cleanupErr))
+		}
+	}
 	if err != nil {
 		return "", nil, fmt.Errorf("%w\n%s", err, finishedRunHint(paths, lock.RunID, jobIDs, executorOptions))
 	}
@@ -74,11 +89,14 @@ func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []s
 			acted = append(acted, target.JobID)
 		}
 	}
-	message := resubmitMessage(project, lock.RunID, response.Targets)
-	if len(stops) > 0 {
+	message := resubmitMessage(project, lock.RunID, response.Targets, options.DryRun)
+	if !options.DryRun && len(stops) > 0 {
 		if _, err := controller.CancelJobs(runDir, project, lock.RunID, stops, source); err != nil {
 			return message, response.Targets, fmt.Errorf("the run will resubmit %s once stopped, but stopping failed: %w", strings.Join(stops, ", "), err)
 		}
+	}
+	if len(acted) == 0 && options.DryRun {
+		return message, response.Targets, errors.New("no selected job would be resubmitted or updated")
 	}
 	if len(acted) == 0 && len(executorOptions) > 0 {
 		return message, response.Targets, errors.New("no selected job was resubmitted or updated")
@@ -87,9 +105,13 @@ func (controller Controller) Resubmit(baseDir, project, runID string, jobIDs []s
 		return message, response.Targets, errors.New("no selected job was resubmitted")
 	}
 	if len(executorOptions) > 0 {
-		message += "\n  The queue keeps its executor options; to use these in the next run too:"
-		for _, command := range keepOptionsCommands(paths, lock.RunID, acted, executorOptions) {
-			message += "\n    " + command
+		message += "\n  The queue is unchanged. A retry drops resubmit options unless you use --use-resubmit-options."
+		if !options.DryRun {
+			message += "\n    rotari retry " + projectHint(paths) + " --run-id " + quoteOption(lock.RunID) + " --use-resubmit-options --dry-run"
+			message += "\n  To add just these options to the next queue instead (replaces the job's list; array edits apply to all tasks):"
+			for _, command := range keepOptionsCommands(paths, lock.RunID, acted, executorOptions) {
+				message += "\n    " + command
+			}
 		}
 	}
 	return message, response.Targets, nil
@@ -180,9 +202,13 @@ func resubmitRequestID() string {
 	return time.Now().UTC().Format("20060102-150405.000000000") + "-" + strconv.Itoa(os.Getpid())
 }
 
-func resubmitMessage(project, runID string, targets []model.ResubmitTarget) string {
+func resubmitMessage(project, runID string, targets []model.ResubmitTarget, dryRun bool) string {
 	var builder strings.Builder
-	fmt.Fprintf(&builder, "Resubmit requested\n  Project: %s\n  Run: %s", project, runID)
+	title := "Resubmit requested"
+	if dryRun {
+		title = "dry run: resubmit (no jobs changed)"
+	}
+	fmt.Fprintf(&builder, "%s\n  Project: %s\n  Run: %s", title, project, runID)
 	for _, target := range targets {
 		line := target.Action
 		switch target.Action {
@@ -197,6 +223,12 @@ func resubmitMessage(project, runID string, targets []model.ResubmitTarget) stri
 			line += ": " + target.Reason
 		}
 		fmt.Fprintf(&builder, "\n  %s: %s", target.JobID, line)
+		if dryRun && target.Action != model.ResubmitSkipped {
+			if target.Name != "" {
+				fmt.Fprintf(&builder, " job_name=%s", quoteOption(target.Name))
+			}
+			fmt.Fprintf(&builder, " executor=%s executor_options=[%s] command=%s", target.Executor, strings.Join(target.ExecutorOptions, " "), executor.JoinShellWords(target.Command))
+		}
 	}
 	return builder.String()
 }
@@ -245,12 +277,13 @@ func finishedRunHint(paths state.ProjectPaths, runID string, jobIDs []string, ex
 // runID with --run-id; the later ones edit what it restored. Only when no
 // job is known does a command name JOB_ID for the user to fill in.
 func keepOptionsCommands(paths state.ProjectPaths, runID string, jobIDs, executorOptions []string) []string {
-	option := " --executor-option=" + quoteOption(strings.Join(executorOptions, " "))
+	optionsOf := map[string][]string{}
 	commandOf := map[string]string{}
 	if state.IsValidPathElement(runID) {
 		if runDir, err := state.SafeJoin(paths.RunsDir, runID); err == nil {
 			if snapshot, err := loadCommandSnapshot(runDir); err == nil {
 				for _, command := range snapshot.Commands {
+					optionsOf[command.ID] = command.ExecutorOptions
 					for _, job := range model.QueueToJobs([]model.QueuedCommand{command}) {
 						commandOf[job.ID] = command.ID
 					}
@@ -277,15 +310,25 @@ func keepOptionsCommands(paths state.ProjectPaths, runID string, jobIDs, executo
 		ids = append(ids, id)
 	}
 	if len(ids) == 0 {
-		return []string{"rotari change " + projectHint(paths) + " --job-id JOB_ID" + option}
+		return []string{"rotari change " + projectHint(paths) + " --job-id JOB_ID --executor-option=" + quoteOption(strings.Join(executorOptions, " "))}
 	}
 	restore := ""
-	if queue, err := state.LoadQueue(paths.QueueFile); err == nil && len(queue.Commands) == 0 && len(commandOf) > 0 {
-		restore = " --run-id " + quoteOption(runID)
+	if queue, err := state.LoadQueue(paths.QueueFile); err == nil {
+		if len(queue.Commands) == 0 && len(commandOf) > 0 {
+			restore = " --run-id " + quoteOption(runID)
+		}
+		for _, command := range queue.Commands {
+			optionsOf[command.ID] = command.ExecutorOptions
+		}
 	}
 	commands := make([]string, 0, len(ids))
 	for _, id := range ids {
-		commands = append(commands, "rotari change "+projectHint(paths)+restore+" --job-id "+quoteOption(id)+option)
+		// change replaces the whole list, unlike resubmit.
+		command := "rotari change " + projectHint(paths) + restore + " --job-id " + quoteOption(id)
+		for _, option := range slices.Concat(optionsOf[id], executorOptions) {
+			command += " --executor-option=" + quoteOption(option)
+		}
+		commands = append(commands, command)
 		restore = ""
 	}
 	return commands

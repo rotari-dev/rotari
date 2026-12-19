@@ -68,6 +68,31 @@ func TestResubmitRequestThatCannotBeReadIsReturnedWithItsError(t *testing.T) {
 	}
 }
 
+func TestResubmitPreviewIsInvisibleToOlderCoordinators(t *testing.T) {
+	store := NewStore(0o700, 0o600)
+	dir := t.TempDir()
+	preview := model.ResubmitRequest{ID: "preview", JobIDs: []string{"a"}, Cancel: true, DryRun: true}
+	if err := store.WriteResubmitRequest(dir, preview); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := filepath.Glob(filepath.Join(dir, ResubmitDirName, "requests", "*.json")); err != nil || len(files) > 0 {
+		t.Fatalf("legacy coordinator would execute the preview: %v, %v", files, err)
+	}
+	requests, errs, err := store.PendingResubmitRequests(dir)
+	if err != nil || !reflect.DeepEqual(requests, []model.ResubmitRequest{preview}) || errs[0] != nil {
+		t.Fatalf("pending previews = %v, %v, %v", requests, errs, err)
+	}
+	if err := store.WriteResubmitResponse(dir, model.ResubmitResponse{ID: preview.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveResubmitPreview(dir, preview.ID); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := filepath.Glob(filepath.Join(dir, ResubmitDirName, "*", "*")); err != nil || len(files) > 0 {
+		t.Fatalf("preview exchange not removed: %v, %v", files, err)
+	}
+}
+
 func TestResubmitOptionsRoundTrip(t *testing.T) {
 	store := NewStore(0o700, 0o600)
 	runDir := t.TempDir()

@@ -2,6 +2,7 @@ package run
 
 import (
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -67,6 +68,7 @@ type EngineOptions struct {
 // ResubmitRequest asks ExecuteJobs to run jobs again within the run.
 type ResubmitRequest struct {
 	JobIDs []string
+	DryRun bool
 	// Cancel lets the request take running or pending jobs: they run again
 	// once their current attempt ends, which the caller then stops.
 	Cancel bool
@@ -309,20 +311,26 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 	}
 	// resubmit decides a request's effect on each job; see ResubmitRequest.
 	resubmit := func(request ResubmitRequest) []model.ResubmitTarget {
+		// Reopening a prerequisite changes what a later target in this
+		// same request would do. Simulate those decisions on a copy.
+		isFinal := final
+		if request.DryRun {
+			isFinal = maps.Clone(final)
+		}
 		targets := make([]model.ResubmitTarget, 0, len(request.JobIDs))
 		skip := func(id, reason string) {
 			targets = append(targets, model.ResubmitTarget{JobID: id, Action: model.ResubmitSkipped, Reason: reason})
 		}
 		accept := func(id, action string) {
 			targets = append(targets, model.ResubmitTarget{JobID: id, Action: action})
-			if options.Resubmitting != nil {
+			if !request.DryRun && options.Resubmitting != nil {
 				options.Resubmitting(id, action, request)
 			}
 		}
 		for _, id := range request.JobIDs {
 			job, executes := jobsByID[id]
 			switch {
-			case !executes && final[id]:
+			case !executes && isFinal[id]:
 				skip(id, "it carries its result from an earlier run")
 			case !executes:
 				skip(id, "it is not a job of this run")
@@ -330,15 +338,22 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 				skip(id, "the run is being cancelled")
 			case stopping[id]:
 				skip(id, "an earlier request is already resubmitting it")
-			case final[id] && results[id].ExitCode == 0:
+			case isFinal[id] && results[id].ExitCode == 0:
 				skip(id, "it succeeded")
-			case final[id] && results[id].OutcomeUnknown:
+			case isFinal[id] && results[id].OutcomeUnknown:
 				skip(id, "its outcome is unknown; the attempt may still be running")
-			case final[id] && model.IsBlockedResult(results[id]):
+			case isFinal[id] && model.IsBlockedResult(results[id]):
 				skip(id, "it is blocked by a failed dependency; resubmit that job instead")
-			case final[id]:
+			case isFinal[id]:
 				accept(id, model.ResubmitReopened)
-				reopen(job)
+				if request.DryRun {
+					delete(isFinal, id)
+					for _, dependent := range dependents(id) {
+						delete(isFinal, dependent)
+					}
+				} else {
+					reopen(job)
+				}
 			case len(request.ExecutorOptions) > 0 && !inFlight[id]:
 				// It waits for its dependencies or a retry delay, so its
 				// next attempt is submitted after this.
@@ -352,7 +367,9 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 			case !request.Cancel:
 				skip(id, "it has not started its next attempt; add --cancel to give it the new options")
 			case inFlight[id]:
-				stopping[id] = true
+				if !request.DryRun {
+					stopping[id] = true
+				}
 				accept(id, model.ResubmitStopping)
 			default:
 				accept(id, model.ResubmitWaiting)
@@ -370,7 +387,9 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 		case event = <-events:
 		case request := <-options.Resubmits:
 			request.Reply <- resubmit(request)
-			schedule()
+			if !request.DryRun {
+				schedule()
+			}
 			continue
 		}
 		if interrupted(options.Interrupt) {

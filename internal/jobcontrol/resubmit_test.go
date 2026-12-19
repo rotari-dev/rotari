@@ -92,7 +92,7 @@ func TestResubmitStopsTheJobsTheRunWillResubmit(t *testing.T) {
 			{JobID: "done", Action: model.ResubmitSkipped, Reason: "it succeeded"},
 		}}
 	})
-	message, targets, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs", "done"}, true, []string{"--exclude=node12"}, CancelFromCLI)
+	message, targets, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs", "done"}, ResubmitOptions{Cancel: true, ExecutorOptions: []string{"--exclude=node12"}}, CancelFromCLI)
 	if err != nil {
 		t.Fatalf("Resubmit: %v", err)
 	}
@@ -116,7 +116,7 @@ func TestResubmitFailsWhenNothingWasResubmitted(t *testing.T) {
 	answerResubmits(t, fixture.controller.Store, fixture.runDir, func(request model.ResubmitRequest) model.ResubmitResponse {
 		return model.ResubmitResponse{Targets: []model.ResubmitTarget{{JobID: "on-pbs", Action: model.ResubmitSkipped, Reason: "it is running; add --cancel to stop and resubmit it"}}}
 	})
-	message, targets, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs"}, false, nil, CancelFromCLI)
+	message, targets, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs"}, ResubmitOptions{}, CancelFromCLI)
 	if err == nil || !strings.Contains(err.Error(), "no selected job was resubmitted") {
 		t.Fatalf("Resubmit error = %v", err)
 	}
@@ -131,7 +131,7 @@ func TestResubmitReportsTheRunsRefusal(t *testing.T) {
 	answerResubmits(t, fixture.controller.Store, fixture.runDir, func(request model.ResubmitRequest) model.ResubmitResponse {
 		return model.ResubmitResponse{Error: "run " + testRunID + " has finished; resubmit acts only on the active run, so use rotari retry"}
 	})
-	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs"}, false, nil, CancelFromCLI)
+	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs"}, ResubmitOptions{}, CancelFromCLI)
 	if err == nil || !strings.Contains(err.Error(), "has finished") || !strings.Contains(err.Error(), "rotari retry -b") {
 		t.Fatalf("Resubmit error = %v", err)
 	}
@@ -146,7 +146,7 @@ func TestResubmitFailsWhenTheRunEndsUnanswered(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		_ = os.Remove(fixture.paths.LockFile)
 	}()
-	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs"}, false, nil, CancelFromCLI)
+	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs"}, ResubmitOptions{}, CancelFromCLI)
 	if err == nil || !strings.Contains(err.Error(), "no longer running") || !strings.Contains(err.Error(), "rotari retry") {
 		t.Fatalf("Resubmit error = %v", err)
 	}
@@ -157,11 +157,11 @@ func TestResubmitWithoutAnActiveRunNamesRetry(t *testing.T) {
 	if err := os.Remove(fixture.paths.LockFile); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs"}, false, []string{"--exclude=node 12"}, CancelFromCLI)
+	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-pbs"}, ResubmitOptions{ExecutorOptions: []string{"--exclude=node 12"}}, CancelFromCLI)
 	if err == nil || !strings.Contains(err.Error(), "rotari retry -b") || !strings.Contains(err.Error(), "-j on-pbs") || !strings.Contains(err.Error(), "--executor-option='--exclude=node 12'") {
 		t.Fatalf("Resubmit error = %v", err)
 	}
-	if _, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", nil, false, nil, CancelFromCLI); err == nil {
+	if _, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", nil, ResubmitOptions{}, CancelFromCLI); err == nil {
 		t.Fatal("Resubmit accepted an empty selection")
 	}
 }
@@ -194,7 +194,7 @@ func TestResubmitNamesTheChangeForEachResubmittedCommand(t *testing.T) {
 			{JobID: "done", Action: model.ResubmitSkipped, Reason: "it succeeded"},
 		}}
 	})
-	message, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"grid", "on-pbs", "done"}, false, []string{"--exclude=node12"}, CancelFromCLI)
+	message, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"grid", "on-pbs", "done"}, ResubmitOptions{ExecutorOptions: []string{"--exclude=node12"}}, CancelFromCLI)
 	if err != nil {
 		t.Fatalf("Resubmit: %v", err)
 	}
@@ -222,7 +222,8 @@ func TestResubmitAfterTheRunNamesTheChangeForItsJobs(t *testing.T) {
 	}
 	project := "-b " + fixture.baseDir + " -p demo"
 	attempt := state.MakeAttemptID(testRunID, "on-slurm", 0)
-	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"grid-2", attempt}, false, []string{"--exclude=node12"}, CancelFromCLI)
+	options := ResubmitOptions{ExecutorOptions: []string{"--exclude=node12"}}
+	_, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"grid-2", attempt}, options, CancelFromCLI)
 	want := []string{
 		"rotari change " + project + " --run-id " + testRunID + " --job-id grid --executor-option=--exclude=node12",
 		"rotari change " + project + " --job-id on-slurm --executor-option=--exclude=node12",
@@ -234,7 +235,7 @@ func TestResubmitAfterTheRunNamesTheChangeForItsJobs(t *testing.T) {
 	if err := state.WriteJSON(fixture.paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "grid", Command: []string{"true"}, Array: &model.ArraySpec{First: 1, Last: 3}}}}); err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"grid-2"}, false, []string{"--exclude=node12"}, CancelFromCLI)
+	_, _, err = fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"grid-2"}, options, CancelFromCLI)
 	want = []string{"rotari change " + project + " --job-id grid --executor-option=--exclude=node12"}
 	if err == nil || !reflect.DeepEqual(changeLines(err.Error()), want) {
 		t.Fatalf("Resubmit error with a queue = %v, want change commands %q", err, want)
@@ -254,7 +255,8 @@ func TestResubmitReportsJobsUpdatedInPlace(t *testing.T) {
 		}
 		return model.ResubmitResponse{Targets: targets}
 	})
-	message, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-slurm", "waiting"}, false, []string{"--partition=long"}, CancelFromCLI)
+	options := ResubmitOptions{ExecutorOptions: []string{"--partition=long"}}
+	message, _, err := fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-slurm", "waiting"}, options, CancelFromCLI)
 	if err != nil {
 		t.Fatalf("Resubmit: %v", err)
 	}
@@ -270,7 +272,7 @@ func TestResubmitReportsJobsUpdatedInPlace(t *testing.T) {
 	if len(fixture.slurm.cancelled) != 0 {
 		t.Fatalf("cancelled = %v, want no stop", fixture.slurm.cancelled)
 	}
-	_, _, err = fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-slurm"}, false, []string{"--partition=long"}, CancelFromCLI)
+	_, _, err = fixture.controller.Resubmit(fixture.baseDir, "demo", "", []string{"on-slurm"}, options, CancelFromCLI)
 	if err == nil || err.Error() != "no selected job was resubmitted or updated" {
 		t.Fatalf("Resubmit of a submitted job alone: error = %v", err)
 	}

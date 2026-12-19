@@ -90,7 +90,7 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		"executor": "local", "executor_options": []string{"-x", "-y"}, "slurm_options": []string{"-s", "-t"},
 		"stage": "-stage", "job_ids": []string{"-j1", "-j2"}, "job_name": "-name", "if_revision": "rev", "watch_dirs": []string{"-w", "."},
 	}
-	retry := map[string]any{"run_id": "-r", "failed": true, "unfinished": true}
+	retry := map[string]any{"run_id": "-r", "failed": true, "unfinished": true, "use_resubmit_options": true}
 	for key, value := range run {
 		retry[key] = value
 	}

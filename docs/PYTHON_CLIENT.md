@@ -297,6 +297,7 @@ project.suspend([train, evaluate])
 project.resume(train)                  # or train.resume(): suspended job
 project.resume([train, evaluate])
 project.resubmit(train)                # or train.resubmit(): failed or cancelled job
+print(train.resubmit(dry_run=True, cancel=True, executor_options=["--exclude=gpu12"]).stdout)
 project.resubmit(train, cancel=True, executor_options=["--exclude=gpu12"])
 ```
 
@@ -309,7 +310,11 @@ select jobs, not whole runs. `resubmit()` runs the jobs again in the same
 active run, as
 [`rotari resubmit`](RECOVERING.md#resubmit-jobs-of-the-active-run) does, and
 raises `RotariError` when nothing was resubmitted or updated. With
-`executor_options`, jobs not submitted yet take them in place. `cancel()` without a target needs a project-bound `Rotari` client or an explicit `run_id`.
+`executor_options`, jobs not submitted yet take them in place. `dry_run=True`
+only previews the actions and effective options. After the run, use
+`project.retry(run_id=run.id, use_resubmit_options=True)` to keep the
+additions on the jobs that execute, without changing the next queue.
+`cancel()` without a target needs a project-bound `Rotari` client or an explicit `run_id`.
 
 The Python client intentionally leaves interactive viewers, long-running
 servers and administrative operations such as deleting history to the CLI.

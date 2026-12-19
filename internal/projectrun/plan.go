@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
@@ -38,13 +40,14 @@ type PlanRequest struct {
 	SourcePolicy    SourcePolicy
 	// SourceProject, when it names another project, holds SourceRunID; see
 	// sourceSnapshot.
-	SourceProject    string
-	CopyAttempts     bool
-	CopyJobIDs       []string
-	PartialArray     bool
-	MatchBy          string
-	LocalConcurrency int
-	IncludeEstimates bool
+	SourceProject      string
+	CopyAttempts       bool
+	CopyJobIDs         []string
+	UseResubmitOptions bool
+	PartialArray       bool
+	MatchBy            string
+	LocalConcurrency   int
+	IncludeEstimates   bool
 	// FileConfig is the config the run reads, as loaded; limits.Load
 	// rejects a level above the run in any of its files but those that may
 	// set it, which it reads itself.
@@ -169,6 +172,9 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	planned.SnapshotFromSource = copySource
 	planned.Request = request
 	planned.SharedLimits = sharedLimits
+	if err := runner.planResubmitOptions(paths, &planned); err != nil {
+		return PlannedRun{}, err
+	}
 	planned.UsedQueueWithSource = len(next) > 0 && request.SourcePolicy == SourceCopyIfEmpty
 	if request.SourcePolicy == SourceCopyRun && (request.SourceProject == "" || request.SourceProject == paths.ProjectName) {
 		planned.BypassedQueueJobs = model.QueueJobCount(next)
@@ -180,6 +186,62 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		}
 	}
 	return planned, nil
+}
+
+// Only a snapshot copied from this project has the source run's job IDs
+// and definitions. A queued job with the same ID may have been edited.
+func (runner Runner) planResubmitOptions(paths state.ProjectPaths, planned *PlannedRun) error {
+	request := planned.Request
+	if !planned.SnapshotFromSource || request.SourceProject != "" && request.SourceProject != paths.ProjectName {
+		if request.UseResubmitOptions {
+			return fmt.Errorf("--use-resubmit-options needs a saved run in this project; use --run-id RUN_ID instead of the next queue")
+		}
+		return nil
+	}
+	runDir, err := state.SafeJoin(paths.RunsDir, planned.SourceRunID)
+	if err != nil {
+		return err
+	}
+	saved, err := runner.Store.LoadResubmitOptions(runDir)
+	if err != nil {
+		return fmt.Errorf("read resubmit options of run %s: %w", planned.SourceRunID, err)
+	}
+	if len(saved) == 0 && !request.UseResubmitOptions {
+		return nil
+	}
+	var omitted []string
+	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
+		extra := saved[job.ID]
+		if !planned.Plan.Execute[job.ID] || len(extra) == 0 {
+			continue
+		}
+		if !request.UseResubmitOptions {
+			omitted = append(omitted, job.ID)
+			continue
+		}
+		name := job.Executor
+		if name == "" {
+			name = DefaultExecutor(planned.Queue, request.Executor)
+		}
+		if name == "local" {
+			return fmt.Errorf("job %s: cannot reuse resubmit options on the local executor", job.ID)
+		}
+		base := request.Settings.JobOptions(name, job.ExecutorOptions, request.ExecutorOptions, planned.Queue.DefaultExecutorOptions)
+		if err := validateExecutorOptions(name, slices.Concat(base, extra), job.ArrayGroup != ""); err != nil {
+			return fmt.Errorf("job %s resubmit options: %w", job.ID, err)
+		}
+		if planned.Plan.ResubmitOptions == nil {
+			planned.Plan.ResubmitOptions = make(map[string][]string)
+		}
+		planned.Plan.ResubmitOptions[job.ID] = extra
+	}
+	if request.UseResubmitOptions && len(planned.Plan.ResubmitOptions) == 0 {
+		return fmt.Errorf("--use-resubmit-options: no saved resubmit options for any executed job of run %s", planned.SourceRunID)
+	}
+	if len(omitted) > 0 {
+		planned.Warnings = append(planned.Warnings, fmt.Sprintf("Resubmit options from run %s are not applied to %s; use --use-resubmit-options to keep them.", planned.SourceRunID, strings.Join(omitted, ", ")))
+	}
+	return nil
 }
 
 func (runner Runner) estimateDurations(paths state.ProjectPaths, planned *PlannedRun, request PlanRequest) error {

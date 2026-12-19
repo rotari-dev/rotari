@@ -600,6 +600,23 @@
   read still fails closed as an unverified output. Covered by
   `TestOutputsOfJobsFinishingAfterTheCoordinatorAreJudged` in
   [`conformance/04-coordination/unjudged_outputs_test.go`](../conformance/04-coordination/unjudged_outputs_test.go).
+- **RUN-47** When `run` or `retry` builds a snapshot from a saved run of
+  the same project, the preview and start warn about executed jobs whose
+  resubmit additions (CAN-12) are omitted by default. `--use-resubmit-options`
+  instead appends each executed job's saved additions, in order, after its
+  normal options. A task never receives a sibling's additions. The preview
+  reports them as `resubmit_executor_options` on each affected `execute`
+  entry and binds them to its revision. The new run keeps the additions
+  separately, without editing either snapshot's definitions or the next
+  queue. The flag is refused for a queued, cross-project or smoke run,
+  when no executed job has additions, or when a job cannot take them.
+  Implemented by `planResubmitOptions` in
+  [internal/projectrun/plan.go](../internal/projectrun/plan.go) and `Begin` in
+  [internal/projectrun/lifecycle.go](../internal/projectrun/lifecycle.go).
+  Covered by `TestResubmitPreviewAndRetryOptions` in
+  [conformance/02-lifecycle/resubmit_test.go](../conformance/02-lifecycle/resubmit_test.go)
+  and `TestSavedResubmitOptionsStayWithExecutedTasks` in
+  [internal/projectrun/plan_test.go](../internal/projectrun/plan_test.go).
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are
@@ -1696,11 +1713,13 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   resubmitted or updated nothing exits 1. Covered by
   `TestResubmitStopsAndRerunsARunningJob` and
   `TestResubmitUnblocksTheDependentsOfAFailedJob`.
-- **CAN-12** `--executor-option` (repeated) is appended to the job's own
-  executor options for its later attempts in this run only, including the
+- **CAN-12** `--executor-option` (repeated) is appended to the job's effective
+  executor options for its later attempts in this run only by default (RUN-47), including the
   next attempt of a job not submitted yet (RUN-40): the queue and
   the run's job definitions keep the job's own, which `retry` starts from,
-  and the output names the `rotari change` commands that keep them: one per
+  and the output names the `retry --use-resubmit-options` preview and the
+  alternative `rotari change` commands that include the job's own options
+  before the new additions: one per
   resubmitted queued command, naming an array rather than its tasks since
   `change` takes one job ID, the first with `--run-id` restoring the run
   when the queue is empty (CAN-13's hint names the requested jobs the same
@@ -1722,13 +1741,27 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   [internal/projectrun/resubmit.go](../internal/projectrun/resubmit.go),
   which refuses requests left when the run ends; covered by
   `TestResubmitNeedsTheActiveRun`.
-- **CAN-14** Every resubmit request the run handles is appended as one JSON
+- **CAN-14** Every non-preview resubmit request the run handles is appended as one JSON
   line to the run's `resubmits.jsonl`: when, its request ID and source
   (`cli` or `web`), the IDs it requested, `cancel`, its executor options,
   what it did to each job with the reason for each skip, and its error. A
   stop it asked for adds a line, with `stop`, once the stopped attempt has
   ended. Covered by `TestResubmitStopsAndRerunsARunningJob` and
   `TestResubmitOptionsApplyToLaterAttemptsInTheRun`.
+- **CAN-15** `resubmit --dry-run` asks the active run for its decisions
+  without asking for confirmation, even for a filtered selection. It lists
+  skip reasons and, for each accepted job, the command, executor and options
+  in order (effective base, earlier additions, new additions). It exits 1
+  when none qualify. It never stops a job, even with `--cancel`, reopens or
+  updates jobs, saves options, or writes a resubmit record. The decisions
+  are not reserved for a later real request. Preview requests have a
+  distinct filename so older coordinators cannot execute them. Implemented
+  by [internal/state/resubmit.go](../internal/state/resubmit.go),
+  [internal/projectrun/resubmit.go](../internal/projectrun/resubmit.go) and
+  [internal/run/engine.go](../internal/run/engine.go); covered by
+  `TestResubmitPreviewAndRetryOptions`, `TestResubmitStopsAndRerunsARunningJob`
+  and `TestResubmitGivesOptionsToJobsNotSubmittedYet` in
+  [conformance/02-lifecycle/resubmit_test.go](../conformance/02-lifecycle/resubmit_test.go).
 - **RUN-40** With `--executor-option`, with or without `--cancel`, a
   selected job of the active run whose next attempt has not been submitted
   to its executor yet (waiting for its dependencies, a retry delay, or a

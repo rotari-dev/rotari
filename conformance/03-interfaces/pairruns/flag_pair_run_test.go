@@ -100,6 +100,7 @@ func assertPairPreviewOutcome(t *testing.T, r support.Result) {
 		"project changed since the planned revision", "no jobs matching selection",
 		"no queued commands", "no previous run", "not found",
 		"executor command", "unsupported executor", "invalid scheduler", "invalid dependencies:",
+		"--use-resubmit-options needs a saved run", "--use-resubmit-options: no saved resubmit options", "--use-resubmit-options cannot be combined with --smoke",
 	} {
 		if strings.Contains(r.Stderr, message) {
 			return

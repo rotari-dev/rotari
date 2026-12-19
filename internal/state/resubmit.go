@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -35,7 +34,30 @@ func (store Store) WriteResubmitRequest(runDir string, request model.ResubmitReq
 	if err != nil {
 		return err
 	}
+	// Older coordinators act on every .json request, ignoring new fields.
+	if request.DryRun {
+		path += ".preview"
+	}
 	return store.WriteJSON(path, request)
+}
+
+// RemoveResubmitPreview removes the temporary exchange, request first so
+// the coordinator cannot see an unanswered request again.
+func RemoveResubmitPreview(runDir, id string) error {
+	request, err := resubmitPath(runDir, "requests", id)
+	if err != nil {
+		return err
+	}
+	response, err := resubmitPath(runDir, "responses", id)
+	if err != nil {
+		return err
+	}
+	for _, path := range []string{request + ".preview", response} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // PendingResubmitRequests returns the requests in runDir without a
@@ -51,25 +73,32 @@ func (store Store) PendingResubmitRequests(runDir string) ([]model.ResubmitReque
 	if err != nil {
 		return nil, nil, err
 	}
-	names := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if name, ok := strings.CutSuffix(entry.Name(), ".json"); ok && !entry.IsDir() && IsValidPathElement(name) {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
 	var requests []model.ResubmitRequest
 	var errs []error
-	for _, name := range names {
+	for _, entry := range entries {
+		file, preview := strings.CutSuffix(entry.Name(), ".preview")
+		name, ok := strings.CutSuffix(file, ".json")
+		if !ok || entry.IsDir() || !IsValidPathElement(name) {
+			continue
+		}
 		responsePath, _ := resubmitPath(runDir, "responses", name)
 		if _, err := os.Stat(responsePath); err == nil {
 			continue
 		}
 		requestPath, _ := resubmitPath(runDir, "requests", name)
+		if preview {
+			requestPath += ".preview"
+		}
 		var request model.ResubmitRequest
 		err := store.ReadJSON(requestPath, &request)
+		if preview && errors.Is(err, os.ErrNotExist) {
+			continue // the client already collected the answer
+		}
 		if err == nil && request.ID != name {
 			err = fmt.Errorf("request ID %q differs from its file name", request.ID)
+		}
+		if preview {
+			request.DryRun = true
 		}
 		request.ID = name
 		requests = append(requests, request)

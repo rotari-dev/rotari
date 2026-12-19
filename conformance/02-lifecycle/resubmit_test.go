@@ -109,7 +109,7 @@ func resubmitRecords(t *testing.T, e *support.Env, project, runID string) []map[
 // its dependent runs after it, and the run succeeds (CAN-10, CAN-11). Each
 // request is recorded in resubmits.jsonl with its source (CAN-14).
 func TestResubmitStopsAndRerunsARunningJob(t *testing.T) {
-	covers(t, "CAN-10", "CAN-11", "CAN-14")
+	covers(t, "CAN-10", "CAN-11", "CAN-14", "CAN-15")
 	for _, web := range []bool{false, true} {
 		t.Run(fmt.Sprintf("web=%t", web), func(t *testing.T) {
 			e := support.NewEnv(t)
@@ -130,6 +130,10 @@ func TestResubmitStopsAndRerunsARunningJob(t *testing.T) {
 			}
 
 			if !web {
+				preview := e.MustRotari("resubmit", "-p", project, "--dry-run", "--cancel", "--filter-state", "running")
+				if !strings.Contains(preview.Stdout, flaky+": stopping, then resubmitting") || !strings.Contains(preview.Stdout, "executor=local") {
+					t.Fatalf("preview of a stop without --yes: %s", preview)
+				}
 				skipped := e.Rotari("resubmit", "-p", project, flaky)
 				if skipped.Code == 0 || !strings.Contains(skipped.Stdout+skipped.Stderr, "add --cancel") {
 					t.Fatalf("resubmit of a running job without --cancel: %s", skipped)
@@ -275,6 +279,87 @@ echo $((100000 + n))
 	return bin
 }
 
+func TestResubmitPreviewAndRetryOptions(t *testing.T) {
+	covers(t, "CAN-15", "RUN-47")
+	dir := t.TempDir()
+	bin := writeFakeSlurm(t, dir, "#!/bin/sh\n", `#!/bin/sh
+case "$*" in
+*100001*|*100002*) echo 'FAILED|3:0' ;;
+*) echo 'COMPLETED|0:0' ;;
+esac
+`)
+	e := support.NewEnv(t).WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "preview"
+	gpu := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "train", "-e", "slurm", "--executor-option=--partition=gpu", "--", "true"))
+	done := filepath.Join(e.Root, "done")
+	hold := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--", "sh", "-c", fmt.Sprintf("while [ ! -f %q ]; do sleep 0.1; done", done)))
+	e.MustRotari("run", "-p", project, "--quiet", "--async")
+	t.Cleanup(func() {
+		_ = os.WriteFile(done, nil, 0o600)
+		_ = e.Rotari("cancel", "-p", project, "--wait")
+	})
+	runID := waitForStatuses(t, e, project, map[string]string{gpu: "failed", hold: "running"})
+	runDir := filepath.Join(e.Base, "projects", project, "runs", runID)
+	const exclude = "--exclude=ks600"
+	t.Run("preview", func(t *testing.T) {
+		r := e.Rotari("resubmit", "-p", project, "-r", runID, "--dry-run", "--cancel", "--executor-option="+exclude, gpu, hold)
+		if r.Code != 0 {
+			t.Fatal(r)
+		}
+		for _, want := range []string{"dry run", runID, gpu + ": resubmitted", "train", "executor=slurm", "--partition=gpu " + exclude, hold + ": skipped: the local executor"} {
+			if !strings.Contains(r.Stdout, want) {
+				t.Fatalf("preview lacks %q: %s", want, r)
+			}
+		}
+		for _, name := range []string{"resubmits.jsonl", "resubmit-options.json"} {
+			if _, err := os.Stat(filepath.Join(runDir, name)); !os.IsNotExist(err) {
+				t.Fatalf("dry run left %s: %v", name, err)
+			}
+		}
+		if got := slurmSubmissions(t, dir); len(got) != 1 {
+			t.Fatalf("preview submitted work: %q", got)
+		}
+	})
+	r := e.MustRotari("resubmit", "-p", project, "--executor-option="+exclude, gpu)
+	if err := os.WriteFile(done, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if wait := e.Rotari("wait", "-p", project, "--timeout", "60s"); wait.Code == 0 {
+		t.Fatalf("expected the second attempt to fail: %s", wait)
+	}
+	plain := e.MustRotari("retry", "-p", project, "-r", runID, "--dry-run")
+	for _, output := range []string{plain.Stdout + plain.Stderr, r.Stdout} {
+		if !strings.Contains(output, "--use-resubmit-options") || !strings.Contains(output, gpu) {
+			t.Errorf("missing warning about losing %s on retry:\n%s", exclude, output)
+		}
+	}
+	preview := e.MustRotari("retry", "-p", project, "--use-resubmit-options", "--dry-run")
+	if !strings.Contains(preview.Stdout, exclude) {
+		t.Fatalf("retry preview dropped the exclusion: %s", preview)
+	}
+	var plan struct {
+		Revision string `json:"revision"`
+		Execute  []struct {
+			ID      string   `json:"job_id"`
+			Options []string `json:"resubmit_executor_options"`
+		} `json:"execute"`
+	}
+	jsonPlan := e.MustRotari("retry", "-p", project, "-r", runID, "--use-resubmit-options", "--dry-run", "--json")
+	if err := json.Unmarshal([]byte(jsonPlan.Stdout), &plan); err != nil || plan.Revision == "" || len(plan.Execute) != 1 || plan.Execute[0].ID != gpu || !slices.Equal(plan.Execute[0].Options, []string{exclude}) {
+		t.Fatalf("unexpected retry plan: %s, %v", jsonPlan, err)
+	}
+	e.MustRotari("retry", "-p", project, "-r", runID, "--use-resubmit-options", "--if-revision", plan.Revision, "--quiet")
+	submissions := slurmSubmissions(t, dir)
+	if len(submissions) != 3 || !slices.Contains(submissions[2], "--partition=gpu") || !slices.Contains(submissions[2], exclude) {
+		t.Fatalf("retry lost the job's options or its exclusion: %q", submissions)
+	}
+	without := e.MustRotari("retry", "-p", project, "-r", runID, "--quiet")
+	submissions = slurmSubmissions(t, dir)
+	if !strings.Contains(without.Stdout+without.Stderr, "--use-resubmit-options") || len(submissions) != 4 || slices.Contains(submissions[3], exclude) {
+		t.Fatalf("default retry should warn but not reuse the exclusion: %s, %q", without, submissions)
+	}
+}
+
 // TestResubmitOptionsApplyToLaterAttemptsInTheRun resubmits a failed Slurm
 // job with an executor option: its next submission carries the job's own
 // options and the added one, `show` and `show --json` list it, and the
@@ -359,6 +444,9 @@ func TestResubmitOptionsApplyToLaterAttemptsInTheRun(t *testing.T) {
 	// The run consumed the queue; the printed command restores it and keeps
 	// the options for the next run.
 	runPrintedChanges(t, e, project, keep, gpu, "--exclude=node12")
+	if queue, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "queue.json")); err != nil || !strings.Contains(string(queue), "--partition=gpu") {
+		t.Fatalf("the suggested change dropped the job's partition: %s, %v", queue, err)
+	}
 }
 
 // TestResubmitNeedsTheActiveRun asks to resubmit a job of a finished run
@@ -431,20 +519,20 @@ func submits(args []string, jobID string) bool {
 // their own, and skips the pending job, naming --cancel and scontrol update
 // (RUN-40). /api/resubmit reports such a job as updated too (WEB-86).
 func TestResubmitGivesOptionsToJobsNotSubmittedYet(t *testing.T) {
-	covers(t, "RUN-40", "RUN-41", "WEB-86")
+	covers(t, "RUN-40", "RUN-41", "WEB-86", "CAN-15")
 	dir := t.TempDir()
 	release := filepath.Join(dir, "release")
 	bin := writeFakeSlurm(t, dir, fmt.Sprintf("#!/bin/sh\n[ -f %q ] || echo 'PENDING|Resources'\n", release), "#!/bin/sh\necho 'COMPLETED|0:0'\n")
 	e := support.NewEnv(t).WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const project = "pending"
 	add := func(name string, args ...string) string {
-		args = append([]string{"add", "-p", project, "--job-name", name, "-e", "slurm", "--executor-option=--partition=short"}, args...)
+		args = append([]string{"add", "-p", project, "--job-name", name, "-e", "slurm"}, args...)
 		return support.AddedJobID(t, e.MustRotari(append(args, "--", "true")...))
 	}
-	first := add("first")
-	second := add("second")
+	first := add("first", "--executor-option=--partition=short")
+	second := add("second", "--executor-option=--partition=short")
 	after := add("after", "--depends-on", "first")
-	e.MustRotari("run", "-p", project, "--quiet", "--async", "--batch-concurrency", "1")
+	e.MustRotari("run", "-p", project, "--quiet", "--async", "--batch-concurrency", "1", "--slurm-options=--partition=default")
 	t.Cleanup(func() {
 		_ = os.WriteFile(release, nil, 0o600)
 		_ = e.Rotari("cancel", "-p", project, "--wait")
@@ -469,6 +557,12 @@ func TestResubmitGivesOptionsToJobsNotSubmittedYet(t *testing.T) {
 	}
 	runID := e.LastRunID(project)
 
+	preview := e.MustRotari("resubmit", "-p", project, "--dry-run", "--executor-option=--partition=long", first, second, after)
+	for _, want := range []string{queued + ": updated", after + ": updated", held + ": skipped", "scontrol update JobId=100001"} {
+		if !strings.Contains(preview.Stdout, want) {
+			t.Fatalf("preview lacks %q: %s", want, preview)
+		}
+	}
 	changed := e.MustRotari("change", "-p", project, "--run-id", runID, "--all", "--executor-option=--partition=long")
 	var resubmit string
 	for _, line := range strings.Split(changed.Stderr, "\n") {
@@ -494,7 +588,12 @@ func TestResubmitGivesOptionsToJobsNotSubmittedYet(t *testing.T) {
 			t.Fatalf("resubmit output lacks %q:\n%s", want, r)
 		}
 	}
-	got := e.HTTPPostJSON(e.StartWeb()+"/api/resubmit", map[string]any{"project_name": project, "run_id": runID, "job_ids": []string{after}, "executor_options": []string{"--mem=8G"}})
+	url := e.StartWeb() + "/api/resubmit"
+	dry := e.HTTPPostJSON(url+"-preview", map[string]any{"project_name": project, "run_id": runID, "job_ids": []string{after}, "executor_options": []string{"--mem=4G"}})
+	if dry.Status != 200 || !strings.Contains(dry.Body, `"executor_options":["--partition=default","--partition=long","--mem=4G"]`) {
+		t.Fatalf("preview lacks the original, prior and new options: %s", dry.Body)
+	}
+	got := e.HTTPPostJSON(url, map[string]any{"project_name": project, "run_id": runID, "job_ids": []string{after}, "executor_options": []string{"--mem=8G"}})
 	var answer struct {
 		Targets []struct {
 			JobID  string `json:"job_id"`
@@ -524,8 +623,15 @@ func TestResubmitGivesOptionsToJobsNotSubmittedYet(t *testing.T) {
 			t.Fatalf("no later submission of %s: %q", id, submissions)
 		}
 		args := submissions[index]
-		short, long := slices.Index(args, "--partition=short"), slices.Index(args, "--partition=long")
-		if short < 0 || long < short {
+		if slices.Contains(args, "--mem=4G") {
+			t.Fatalf("preview options reached a submission: %q", args)
+		}
+		base := "--partition=short"
+		if id == after {
+			base = "--partition=default"
+		}
+		original, long := slices.Index(args, base), slices.Index(args, "--partition=long")
+		if original < 0 || long < original {
 			t.Fatalf("submission of %s does not give the new option after its own: %q", id, args)
 		}
 		if mem := slices.Contains(args, "--mem=8G"); mem != (id == after) {

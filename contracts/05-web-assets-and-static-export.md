@@ -2646,7 +2646,10 @@ sign-in message names `--allow-terminal` or `--allow-exec` only when something s
 **WEB-86** `POST /api/resubmit` with `executor_options` answers a job whose next attempt has not been submitted yet with
 the action `updated` (RUN-40), which counts as done, so the request succeeds when nothing else was resubmitted. The run
 page's Resubmit dialog previews such a job (status `pending`) as updated once options are typed, with or without
-"Stop running jobs first", and lists the answer's `updated` jobs as given the options without a stop. Saving a queued
+"Stop running jobs first", and lists the answer's `updated` jobs as given the options without a stop.
+**Preview** sends the same selection to `POST /api/resubmit-preview` under
+the same job-control permission. It shows the active run's decisions and
+effective options without applying them (CAN-15). Saving a queued
 job in the Web UI shows the warnings `/api/change` returns, such as RUN-41's resubmit command. Implemented by
 `jobcontrol.Controller.Resubmit` and `resubmitPreview`/`resubmitTargetRows` in
 [internal/webui/assets/web_app_actions.js](../internal/webui/assets/web_app_actions.js); covered by

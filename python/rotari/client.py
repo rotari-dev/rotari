@@ -371,7 +371,11 @@ class Rotari:
         )
 
     def retry(self, **options: object) -> Run:
-        """Retry failed and unfinished jobs; ``run_id`` leaves the next queue untouched."""
+        """Retry failed and unfinished jobs; ``run_id`` leaves the next queue untouched.
+
+        Set ``use_resubmit_options=True`` to reuse the saved run's extra
+        executor options for the jobs that execute.
+        """
 
         arguments = build_command_arguments("retry", {**options, "quiet": False})
         arguments.insert(1, _REQUIRE_OUTPUT)
@@ -851,7 +855,8 @@ class Rotari:
         running ones first, and ``executor_options`` to add options to their
         later attempts in this run. With ``executor_options``, jobs not yet
         submitted to their executor take the options for their next attempt
-        in place, without stopping.
+        in place, without stopping. Use ``dry_run=True`` to preview the
+        actions and effective executor options without changing jobs.
         """
 
         return self._control("resubmit", target, options)

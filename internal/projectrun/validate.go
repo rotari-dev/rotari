@@ -57,13 +57,7 @@ func (runner Runner) ValidateQueue(queue model.Queue, requestedExecutor string, 
 		if !runner.Executors.Known(executorName) {
 			return fmt.Errorf("job %q uses unsupported executor: %s", queued.ID, executorName)
 		}
-		options := queued.ExecutorOptions
-		if len(options) == 0 {
-			options = settings.Options(executorName, executorOptions)
-		}
-		if len(options) == 0 {
-			options = queue.DefaultExecutorOptions
-		}
+		options := settings.JobOptions(executorName, queued.ExecutorOptions, executorOptions, queue.DefaultExecutorOptions)
 		if err := validateExecutorOptions(executorName, options, queued.Array != nil); err != nil {
 			return fmt.Errorf("job %q executor options: %w", queued.ID, err)
 		}

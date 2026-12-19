@@ -165,7 +165,7 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | `add` | `project`, `command` (argv array, not a shell string), `env` and `tags` (`KEY=VALUE` arrays), `executor`, `executor_options`, `profile` ([Executor profiles](CONFIGURATION.md#executor-profiles)), `require_written`, `expect_written`, `require_readable`, `depends_on`, `depends_on_finished`, `job_name`, `stage`, `working_directory`, `timeout`, `retry`, `array`, `dry_run`, `if_revision` |
 | `change` | one `job_id`; at least one of `set_env` (`KEY=VALUE` array), `clear_require_written`, `set_executor_options` (`--NAME=VALUE` array), and `timeout`; `restore_run_id` (explicitly restore and replace the next queue); exactly one of `dry_run` or `if_revision` |
 | `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `total_concurrency`, `tag_concurrency` (`KEY=N` array), `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
-| `retry` | as `run`, plus `run_id`, `failed`, `unfinished` |
+| `retry` | as `run`, plus `run_id`, `failed`, `unfinished`, `use_resubmit_options` |
 | `status` | `run_id` |
 | `show` | `selector`, `run_id`, or `job_id`; `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report` |
 | `cancel` | `run_id`; optionally `job_ids`, `job_names`, or `stage` |
@@ -302,7 +302,7 @@ read-only tools are annotated as such.
 | Preview | Write | Input | CLI equivalent |
 | --- | --- | --- | --- |
 | `rotari_preview_import` | `rotari_import` | `basedir_ref`, `project`, `manifest` (text), optional `format` (`yaml`, `json`, or `toml`), `overwrite`, and `detail`; the write also `if_revision` | `rotari import --dry-run` / `--if-revision` |
-| `rotari_preview_run` | `rotari_start_run` | `basedir_ref`, `project`, optional `retry`, source `run_id`, `smoke`, `then_run`, `cwd`, and `watch_dirs` ([Watched directories](#watched-directories)); the write also `if_revision` and optional `run_name` and `note` (why the run is made, RUN-16) | `rotari run` or `retry`, with `--dry-run` / `--async --if-revision`; `rotari run --smoke [--then-run]` |
+| `rotari_preview_run` | `rotari_start_run` | `basedir_ref`, `project`, optional `retry`, source `run_id`, `use_resubmit_options`, `smoke`, `then_run`, `cwd`, and `watch_dirs` ([Watched directories](#watched-directories)); the write also `if_revision` and optional `run_name` and `note` (why the run is made, RUN-16) | `rotari run` or `retry`, with `--dry-run` / `--async --if-revision`; `rotari run --smoke [--then-run]` |
 
 An import tool returns the plan's summary: each job with its status, an
 array's tasks counted by status, the statuses counted over the plan, the
@@ -320,6 +320,13 @@ copy, as the run would. `rotari_start_run` returns the
 `run_id` of the run it started in the background; follow it with
 `rotari_wait_run`, calling it again while it returns `timeout`. Right after
 the start, the run may have no jobs yet.
+
+To [reuse resubmit options](RECOVERING.md#keep-a-resubmit-exclusion-on-retry)
+from a saved run, pass its `run_id` and `use_resubmit_options: true` to
+both preview and start. The agent preview reports `resubmit_option_count`
+on affected jobs, not the values. Without the flag the plan warns about
+omitted additions.
+
 Inside a scheduler allocation, the start still succeeds but includes the
 same `warnings` as the CLI; the coordinator cannot outlive that allocation.
 A run starts as `rotari run` run in `cwd` would: that directory's workspace

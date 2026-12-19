@@ -100,7 +100,11 @@ or cancelled job again in that run, and `--cancel` first stops one that is
 still running, such as a stuck job. With `--executor-option=OPT`, a job
 whose next attempt has not been submitted yet is `updated` in place: its
 submission carries OPT after its own options, with no stop or extra
-attempt; submitted jobs are skipped unless `--cancel` is given. `change`
+attempt; submitted jobs are skipped unless `--cancel` is given. Preview
+with `resubmit --dry-run` before stopping jobs. The queue stays unchanged.
+After the run, use `retry -r RUN_ID --use-resubmit-options --dry-run` to
+check which jobs will keep additions such as node exclusions. Remove
+`--dry-run` to start that retry. `change`
 edits only the queue for the next run, and prints that `resubmit` command
 when a run is active. To change many jobs at once, read
 `rotari guide manifests`.

@@ -186,6 +186,7 @@ func cmdResubmit(args []string) int {
 	var jobIDs stringSliceFlag
 	cliValue(fs, &jobIDs, "job-id")
 	cancel := cliBool(fs, "cancel", false)
+	dryRun := cliBool(fs, "dry-run", false)
 	var executorOptions stringSliceFlag
 	cliValue(fs, &executorOptions, "executor-option")
 	control := cliJobControlOptions(fs, resubmitStates)
@@ -213,6 +214,9 @@ func cmdResubmit(args []string) int {
 		printError("resubmit needs a job selection: job IDs, --job-name, --stage, --matrix, or --filter-* options")
 		return 1
 	}
+	if *dryRun {
+		*control.yes = true
+	}
 	target, err = resolveJobControl(target, control, resubmitStates, "resubmit")
 	if err != nil {
 		if strings.Contains(err.Error(), "is not running") {
@@ -221,7 +225,8 @@ func cmdResubmit(args []string) int {
 		printError(err)
 		return 1
 	}
-	message, _, err := jobController().Resubmit(target.BaseDir, target.ProjectName, target.RunID, target.JobIDs, *cancel, executorOptions, jobcontrol.CancelFromCLI)
+	options := jobcontrol.ResubmitOptions{Cancel: *cancel, DryRun: *dryRun, ExecutorOptions: executorOptions}
+	message, _, err := jobController().Resubmit(target.BaseDir, target.ProjectName, target.RunID, target.JobIDs, options, jobcontrol.CancelFromCLI)
 	if message != "" {
 		fmt.Println(message)
 	}

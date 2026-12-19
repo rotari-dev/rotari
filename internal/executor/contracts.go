@@ -111,6 +111,20 @@ func (settings RunSettingsMap) Options(name string, fallback []string) []string 
 	return fallback
 }
 
+// JobOptions resolves the options before any per-attempt additions. A job's
+// own list replaces, rather than extends, the run and queue defaults.
+func (settings RunSettingsMap) JobOptions(name string, own, run, queue []string) []string {
+	if len(own) > 0 {
+		return own
+	}
+	if name != "local" {
+		if options := settings.Options(name, run); len(options) > 0 {
+			return options
+		}
+	}
+	return queue
+}
+
 func MergeEnvironment(base, overrides []string) []string {
 	values := make(map[string]string)
 	order := make([]string, 0, len(base)+len(overrides))

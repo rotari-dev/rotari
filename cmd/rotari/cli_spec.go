@@ -180,6 +180,7 @@ var cliCommandSpecs = []cliCommandSpec{
 			cliFlagSpec{Name: "stage", Description: "resubmit the jobs of this stage", ValueName: "STAGE"},
 			cliFlagSpec{Name: "matrix", Description: "resubmit the jobs of this matrix", ValueName: "NAME"},
 			cliFlagSpec{Name: "cancel", Description: "stop selected running or submitted jobs first, then run them again; without it they are skipped", CommandLineOnly: true},
+			cliFlagSpec{Name: "dry-run", Description: "preview each job's action, command, executor and effective options without stopping or changing jobs; filters need no confirmation", CommandLineOnly: true},
 			cliFlagSpec{Name: "executor-option", Description: "append this executor option after the jobs' options (their own, or else the run's) in their later attempts in this run, including the next attempt of jobs not submitted yet; when an option is then given twice, the executor decides which value takes effect: sbatch uses the last, so --executor-option=--mem=56G overrides a job's --mem=32G; may be repeated; the queue is not changed", ValueName: "OPTION", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "yes", Description: "resubmit the jobs that filters select without asking", CommandLineOnly: true},
 		), jobControlFilterSpecs(resubmitStates)...),
@@ -769,6 +770,7 @@ func cliUsage(name string) string {
 func runCommandFlags(retry bool) []cliFlagSpec {
 	flags := append(append(commonCLIFlags(),
 		cliFlagSpec{Name: "run-id", Description: "build the run from this saved run without changing the next queue; without it, a result filter copies the latest run only into an empty queue and otherwise uses the queued jobs", ValueName: "ID"},
+		cliFlagSpec{Name: "use-resubmit-options", Description: "when starting from a saved run in this project, append each executed job's saved resubmit options after its normal options; not with --smoke", CommandLineOnly: true},
 		cliFlagSpec{Name: "to-project", Description: "start the run in this project instead, creating it if needed, from the selected jobs of the saved run (--run-id, else the latest run); all of them execute there and no result is carried", ValueName: "NAME", CommandLineOnly: true},
 		cliFlagSpec{Name: "run-name", Description: "run name label", ValueName: "NAME"},
 		cliFlagSpec{Name: "actor", Description: "who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page", ValueName: "LABEL"},

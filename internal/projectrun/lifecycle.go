@@ -65,7 +65,7 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"context.json", "commands.json", "summary.json"} {
+	for _, name := range []string{"context.json", "commands.json", "summary.json", state.ResubmitOptionsFileName} {
 		if _, err := os.Lstat(filepath.Join(runDir, name)); err == nil {
 			return fmt.Errorf("run %q already exists", start.RunID)
 		} else if !errors.Is(err, os.ErrNotExist) {
@@ -95,7 +95,7 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 		return fmt.Errorf("create run lock directory: %w", err)
 	}
 	registered, ownsLock, recorded := false, false, false
-	contextWritten, commandsWritten, planWritten := false, false, false
+	contextWritten, commandsWritten, planWritten, optionsWritten := false, false, false, false
 	defer func() {
 		if err == nil {
 			return
@@ -128,7 +128,7 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 			return
 		}
 		// Do not remove pre-existing diagnostic or optional metadata paths.
-		for name, written := range map[string]bool{"context.json": contextWritten, "commands.json": commandsWritten, AcceptedPlanFileName: planWritten} {
+		for name, written := range map[string]bool{"context.json": contextWritten, "commands.json": commandsWritten, AcceptedPlanFileName: planWritten, state.ResubmitOptionsFileName: optionsWritten} {
 			if written {
 				if removeErr := os.Remove(filepath.Join(runDir, name)); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 					err = errors.Join(err, fmt.Errorf("remove failed run's %s: %w", name, removeErr))
@@ -149,6 +149,12 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 			return fmt.Errorf("failed to save the run's accepted plan: %w", err)
 		}
 		planWritten = true
+		if options := start.Plan.Plan.ResubmitOptions; len(options) > 0 {
+			if err := runner.Store.SaveResubmitOptions(runDir, options); err != nil {
+				return fmt.Errorf("failed to save the run's resubmit options: %w", err)
+			}
+			optionsWritten = true
+		}
 	}
 	if start.Note != "" {
 		if err := state.AppendRunNote(runDir, model.RunNote{At: runner.timestamp(), Text: start.Note}); err != nil {

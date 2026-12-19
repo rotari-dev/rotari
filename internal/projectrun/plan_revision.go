@@ -23,7 +23,8 @@ const planRevisionSeparator = "."
 
 // PlanRevision is the revision a run preview reports: the project's revision
 // and, after a dot, a hash of the jobs the plan executes and carries and the
-// run it builds from. Agent previews also bind execution settings and
+// run it builds from, including any reused resubmit options. Agent
+// previews also bind execution settings and
 // shared limits. A run given this revision starts only while these
 // still hold, so a start whose options select other jobs than its preview
 // fails instead of running them.
@@ -42,6 +43,11 @@ func PlanRevision(projectRevision string, planned PlannedRun) string {
 	sort.Strings(carried)
 	hash := sha256.New()
 	fmt.Fprintf(hash, "source %s\nexecute %s\ncarry %s\n", planned.SourceRunID, strings.Join(executed, " "), strings.Join(carried, " "))
+	for _, id := range executed {
+		if options := planned.Plan.ResubmitOptions[id]; len(options) > 0 {
+			fmt.Fprintf(hash, "resubmit %q %q\n", id, options)
+		}
+	}
 	if planned.Request.OptionsRevision != "" {
 		for _, limits := range planned.SharedLimits {
 			fmt.Fprintf(hash, "%s %d %v %v\n", limits.Level, limits.Total, limits.Executors, limits.Tags)

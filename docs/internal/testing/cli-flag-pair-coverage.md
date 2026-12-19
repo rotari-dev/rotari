@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 13,231 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 13,549 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -115,7 +115,7 @@ implementation imports. The staged rollout is tracked in the
   witness verifies `--matrix-exclude` persists its rule and removes the
   requested combination. These focused witnesses supplement the pair loop,
   rather than treating a successful exit as proof that each option took effect.
-- `TestCLIFlagPairPreviews` executes all 3,240 `run` and 3,240 `retry` pairs
+- `TestCLIFlagPairPreviews` executes all 3,321 `run` and 3,321 `retry` pairs
   in both orders through `--dry-run`. Four concurrent cases compare output and
   exit status and verify that fixture state stays unchanged. Standalone
   samples and dedicated async-conflict, run-name, and selection witnesses
@@ -216,15 +216,15 @@ only robustness/order coverage; they do not claim a semantic ignore oracle.
 
 ## Deferred command adapters
 
-Every pair is inventoried, and twenty-eight of the thirty-one commands with
-at least two advertised flags have adapters; only `bug-report`'s,
-`tableview`'s, and `resubmit`'s pairs are deferred.
+Every pair is inventoried. Of the 13,549 pairs, 13,179 have adapters and
+370 are deferred.
 
 | Commands | Pairs | Required next work |
 | --- | ---: | --- |
 | `bug-report` | 36 | An adapter that normalizes the collection time, the basedir clock probe, and the host's scheduler commands before comparing the two orders |
 | `tableview` | 6 | An adapter that starts the server on a temporary file in each order of `--host`, `--port`, and `--auth-token` and compares the pages it serves, and checks that each of them paired with `--static-dir` is refused the same way in both orders |
-| `resubmit` | 276 | An adapter on the job-control fixture's live run that resets each selected job to a final failure (or keeps it running for `--cancel`) before every invocation, and compares the jobs each order resubmitted and the options their next attempts received |
+| `stickies` | 28 | A command adapter for sticky messages |
+| `resubmit` | 300 | An adapter on the job-control fixture's live run that resets each selected job to a final failure (or keeps it running for `--cancel`) before every invocation, and compares the jobs each order resubmitted and the options their next attempts received |
 | `schema`, `completion`, `guide`, `version`, `env`, `init` | 0 | Fewer than two advertised flags; subcommand/positional coverage is separate |
 
 The 8,527 executed pairs consist of 1,428 read-only, 42 file-output, 179

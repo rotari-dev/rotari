@@ -140,6 +140,7 @@ Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--stage` | `STAGE` | `ROTARI_RESUBMIT_STAGE` | resubmit the jobs of this stage |
 | `--matrix` | `NAME` | `ROTARI_RESUBMIT_MATRIX` | resubmit the jobs of this matrix |
 | `--cancel` | `` | `CLI only` | stop selected running or submitted jobs first, then run them again; without it they are skipped |
+| `--dry-run` | `` | `CLI only` | preview each job's action, command, executor and effective options without stopping or changing jobs; filters need no confirmation |
 | `--executor-option` | `OPTION (repeatable)` | `CLI only` | append this executor option after the jobs' options (their own, or else the run's) in their later attempts in this run, including the next attempt of jobs not submitted yet; when an option is then given twice, the executor decides which value takes effect: sbatch uses the last, so --executor-option=--mem=56G overrides a job's --mem=32G; may be repeated; the queue is not changed |
 | `--yes` | `` | `CLI only` | resubmit the jobs that filters select without asking |
 | `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
@@ -773,6 +774,7 @@ Usage: `rotari run [RUN_ID]`
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
 | `-r` / `--run-id` | `ID` | `ROTARI_RUN_ID` | build the run from this saved run without changing the next queue; without it, a result filter copies the latest run only into an empty queue and otherwise uses the queued jobs |
+| `--use-resubmit-options` | `` | `CLI only` | when starting from a saved run in this project, append each executed job's saved resubmit options after its normal options; not with --smoke |
 | `--to-project` | `NAME` | `CLI only` | start the run in this project instead, creating it if needed, from the selected jobs of the saved run (--run-id, else the latest run); all of them execute there and no result is carried |
 | `--run-name` | `NAME` | `ROTARI_RUN_NAME` | run name label |
 | `--actor` | `LABEL` | `ROTARI_ACTOR` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |
@@ -867,6 +869,7 @@ Usage: `rotari retry [RUN_ID]`
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
 | `-r` / `--run-id` | `ID` | `ROTARI_RUN_ID` | build the retry from this saved run without changing the next queue; without it, retry copies the latest run only into an empty queue and otherwise uses the queued jobs |
+| `--use-resubmit-options` | `` | `CLI only` | when starting from a saved run in this project, append each executed job's saved resubmit options after its normal options; not with --smoke |
 | `--to-project` | `NAME` | `CLI only` | start the run in this project instead, creating it if needed, from the selected jobs of the saved run (--run-id, else the latest run); all of them execute there and no result is carried |
 | `--run-name` | `NAME` | `ROTARI_RUN_NAME` | run name label |
 | `--actor` | `LABEL` | `ROTARI_ACTOR` | who starts the run, such as an agent's name; recorded with the run and shown by show, runs, lineage, and the Web Activity page |

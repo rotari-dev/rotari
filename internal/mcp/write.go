@@ -84,14 +84,15 @@ type ApplyImportInput struct {
 }
 
 type RunInput struct {
-	BaseDirRef string   `json:"basedir_ref" jsonschema:"basedir_ref of the project, from rotari_list_projects"`
-	Project    string   `json:"project" jsonschema:"project name"`
-	RunID      string   `json:"run_id,omitempty" jsonschema:"settled source run ID, or latest; build the new run from it without changing the next queue"`
-	Retry      bool     `json:"retry,omitempty" jsonschema:"run only failed and unfinished jobs and carry other results, as rotari retry does: use a non-empty next queue as-is, or build a run snapshot from the last run when the queue is empty"`
-	Smoke      bool     `json:"smoke,omitempty" jsonschema:"first try the jobs the run would execute, as rotari run --smoke does: copies run in project PROJECT.smoke with the project's [smoke] settings (shorter env values, executor options, timeout) and ROTARI_SMOKE=1, leaving the queue and the project's results untouched"`
-	ThenRun    bool     `json:"then_run,omitempty" jsonschema:"with smoke: once every trial job passed, start the real run in the project, as rotari run --smoke --then-run does"`
-	WatchDirs  []string `json:"watch_dirs,omitempty" jsonschema:"directories, absolute or relative to each job's working directory (by default cwd), in which each attempt's written files are recorded, as rotari run --watch-dir does; require_written and expect_written need none"`
-	CWD        string   `json:"cwd,omitempty" jsonschema:"absolute directory on the MCP server host for workspace execution defaults and jobs without a working directory; config selection filters are ignored with a warning; defaults to the server's working directory"`
+	BaseDirRef         string   `json:"basedir_ref" jsonschema:"basedir_ref of the project, from rotari_list_projects"`
+	Project            string   `json:"project" jsonschema:"project name"`
+	RunID              string   `json:"run_id,omitempty" jsonschema:"settled source run ID, or latest; build the new run from it without changing the next queue"`
+	Retry              bool     `json:"retry,omitempty" jsonschema:"run only failed and unfinished jobs and carry other results, as rotari retry does: use a non-empty next queue as-is, or build a run snapshot from the last run when the queue is empty"`
+	UseResubmitOptions bool     `json:"use_resubmit_options,omitempty" jsonschema:"reuse each executed job's additional resubmit options from the saved run, not the next queue; not with smoke"`
+	Smoke              bool     `json:"smoke,omitempty" jsonschema:"first try the jobs the run would execute, as rotari run --smoke does: copies run in project PROJECT.smoke with the project's [smoke] settings (shorter env values, executor options, timeout) and ROTARI_SMOKE=1, leaving the queue and the project's results untouched"`
+	ThenRun            bool     `json:"then_run,omitempty" jsonschema:"with smoke: once every trial job passed, start the real run in the project, as rotari run --smoke --then-run does"`
+	WatchDirs          []string `json:"watch_dirs,omitempty" jsonschema:"directories, absolute or relative to each job's working directory (by default cwd), in which each attempt's written files are recorded, as rotari run --watch-dir does; require_written and expect_written need none"`
+	CWD                string   `json:"cwd,omitempty" jsonschema:"absolute directory on the MCP server host for workspace execution defaults and jobs without a working directory; config selection filters are ignored with a warning; defaults to the server's working directory"`
 }
 
 type StartRunInput struct {
@@ -102,8 +103,9 @@ type StartRunInput struct {
 }
 
 type PlannedJob struct {
-	ID   string `json:"id"`
-	Name string `json:"name,omitempty"`
+	ID                  string `json:"id"`
+	Name                string `json:"name,omitempty"`
+	ResubmitOptionCount int    `json:"resubmit_option_count,omitempty" jsonschema:"number of saved resubmit options to append to this job"`
 	// DependsOnRerun names the dependency that executes, for a job the
 	// selection left out but that executes because of it.
 	DependsOnRerun string                  `json:"depends_on_rerun,omitempty" jsonschema:"for a job that executes only because a job it depends on executes: that dependency"`
@@ -222,6 +224,7 @@ func (tools writeTools) runPlanRequest(paths state.ProjectPaths, cwd string, inp
 	request := &resolved.Request
 	resolved.Warnings = append(resolved.Warnings, request.Environment.Warnings()...)
 	request.CWD, request.MatchBy = cwd, model.MatchByIDAndFingerprint
+	request.UseResubmitOptions = input.UseResubmitOptions
 	if input.WatchDirs != nil {
 		request.WatchDirs = input.WatchDirs
 		if resolved.Options != nil {
@@ -261,7 +264,8 @@ func (tools writeTools) runPlanRequest(paths state.ProjectPaths, cwd string, inp
 		CWD: cwd, Executor: request.Executor, ExecutorOptions: request.ExecutorOptions, Settings: request.ExecutorSettings,
 		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten, LocalConcurrency: request.LocalConcurrency,
 		Selection: request.Selection, PartialArray: request.PartialArray, MatchBy: request.MatchBy,
-		FileConfig: request.FileConfig, OptionsRevision: request.OptionsRevision,
+		UseResubmitOptions: request.UseResubmitOptions,
+		FileConfig:         request.FileConfig, OptionsRevision: request.OptionsRevision,
 	}
 	if err := configureRunSource(paths, &plan, input.RunID); err != nil {
 		return resolved, plan, err
@@ -358,6 +362,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 		if planned.Plan.Execute[job.ID] {
 			output.Execute = append(output.Execute, PlannedJob{
 				ID: job.ID, Name: job.Name, DependsOnRerun: planned.Plan.RerunDependencies[job.ID], Estimate: planned.Estimates[job.ID],
+				ResubmitOptionCount: len(planned.Plan.ResubmitOptions[job.ID]),
 			})
 		}
 	}

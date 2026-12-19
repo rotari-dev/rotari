@@ -61,6 +61,7 @@ func runJobs(args []string, defaultSelection string) int {
 	queueNameOption := cliString(fs, "project-name", "")
 	toProject := cliString(fs, "to-project", "")
 	runIDOption := cliString(fs, "run-id", "")
+	useResubmitOptions := cliBool(fs, "use-resubmit-options", false)
 	jobNameOption := cliString(fs, "job-name", "")
 	jsonOutput := cliBool(fs, "json", false)
 	if rejectRunOverwrite(args) {
@@ -86,6 +87,7 @@ func runJobs(args []string, defaultSelection string) int {
 		return usageCode(*jsonOutput)
 	}
 	request := readOptions()
+	request.UseResubmitOptions = *useResubmitOptions
 	var override *string
 	if cliOptionSet(fs, "env") {
 		override = envMode
@@ -370,7 +372,8 @@ func runJobs(args []string, defaultSelection string) int {
 		WatchDirs: request.WatchDirs, ExpectWritten: request.ExpectWritten,
 		Selection: selection, JobIDs: jobIDs, Scope: scope, Filter: filter, SourceRunID: sourceRunID,
 		SourcePolicy: sourcePolicy, SourceProject: sourceProject, CopyAttempts: attemptSelection, CopyJobIDs: copyJobIDs,
-		PartialArray: request.PartialArray, MatchBy: *matchBy, LocalConcurrency: request.LocalConcurrency,
+		UseResubmitOptions: request.UseResubmitOptions,
+		PartialArray:       request.PartialArray, MatchBy: *matchBy, LocalConcurrency: request.LocalConcurrency,
 		FileConfig: fileConfig,
 	}
 	preview := environmentReport(request.Environment, mcp)
@@ -774,10 +777,11 @@ func (printer *runProgressPrinter) print(response serverinternal.Response) {
 }
 
 type previewJob struct {
-	JobID          string                  `json:"job_id"`
-	JobName        *string                 `json:"job_name"`
-	DependsOnRerun *string                 `json:"depends_on_rerun"`
-	Estimate       *usage.DurationEstimate `json:"estimate"`
+	JobID           string                  `json:"job_id"`
+	JobName         *string                 `json:"job_name"`
+	DependsOnRerun  *string                 `json:"depends_on_rerun"`
+	Estimate        *usage.DurationEstimate `json:"estimate"`
+	ResubmitOptions []string                `json:"resubmit_executor_options,omitempty"`
 }
 
 type runEnvironmentReport struct {
@@ -862,7 +866,8 @@ func (info runEnvironmentReport) printRunPreview(paths state.ProjectPaths, plann
 		if planned.Plan.Execute[job.ID] {
 			preview.Execute = append(preview.Execute, previewJob{
 				JobID: job.ID, JobName: optionalString(job.Name), DependsOnRerun: optionalString(planned.Plan.RerunDependencies[job.ID]),
-				Estimate: planned.Estimates[job.ID],
+				Estimate:        planned.Estimates[job.ID],
+				ResubmitOptions: planned.Plan.ResubmitOptions[job.ID],
 			})
 		}
 	}
@@ -879,6 +884,9 @@ func (info runEnvironmentReport) printRunPreview(paths state.ProjectPaths, plann
 		}
 		if job.DependsOnRerun != nil {
 			fmt.Printf(" depends_on_rerun=%s", *job.DependsOnRerun)
+		}
+		if len(job.ResubmitOptions) > 0 {
+			fmt.Printf(" resubmit_executor_options=[%s]", strings.Join(job.ResubmitOptions, " "))
 		}
 		if job.Estimate == nil {
 			fmt.Print(" estimate=unavailable")

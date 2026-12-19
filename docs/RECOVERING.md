@@ -147,6 +147,19 @@ rotari resubmit -p sweep --cancel --executor-option=--exclude=gpu12 JOB_ID
 rotari resubmit -p sweep --executor-option=--partition=long JOB_ID   # a job not submitted yet
 ```
 
+To check a node exclusion before stopping anything, ask the active run:
+
+```sh
+rotari resubmit -r RUN_ID --dry-run --cancel --executor-option=--exclude=ks600 JOB_ID
+```
+
+The preview lists each action or skip reason. For jobs that would take
+the request it shows the command, executor and options in submission order:
+the job's own options (or its defaults), earlier resubmit additions, then
+the new ones. Even with `--cancel` it stops nothing and saves no options.
+Filtered previews need no `--yes`. Remove `--dry-run` to apply the request;
+the run checks again because jobs may have progressed in the meantime.
+
 Each resubmitted job gets a new attempt in the same run:
 
 - A failed or cancelled job runs again, and the jobs it blocked wait for
@@ -159,13 +172,10 @@ Each resubmitted job gets a new attempt in the same run:
   attempt reads as `resubmitted`, not `cancelled`. A job that succeeds
   before the stop reaches it keeps its success.
 - A resubmitted attempt does not count against `--retry`.
-- `--executor-option` adds options to the job's later attempts in this run
-  only. `show JOB` lists them as `Resubmit options:`. The queue keeps the
-  job's own options, and `resubmit` prints the `rotari change` commands
-  that keep them for the next run too: one for each resubmitted job, or
-  for an array rather than each of its tasks. Since the run consumed the
-  queue, the first one restores the run with `--run-id`. Jobs on the local
-  executor take no executor options and are skipped when options are given.
+- `--executor-option` adds options to the job's later attempts in this run.
+  `show JOB` lists them as `Resubmit options:`. Neither the saved job
+  definitions nor the next queue change. Jobs on the local executor take
+  no executor options and are skipped when options are given.
 
 `resubmit` selects jobs like `cancel` does: job, attempt, or array IDs,
 `--job-name`, `--stage`, `--matrix`, and `--filter-*` options. Skipped jobs
@@ -176,11 +186,39 @@ When nothing was resubmitted or updated, it exits 1.
 `resubmit` acts only on the selected active run. With concurrent runs, use
 `rotari resubmit RUN_ID JOB_ID --cancel` to disambiguate a repeated job.
 Once that run has ended,
-it fails and prints the `rotari retry` command to use instead. Each
+it fails and prints the `rotari retry` command to use instead. Each non-preview
 request, and what it did to each job, is recorded in the run's
 `resubmits.jsonl`. In the Web UI, select jobs on the run page and choose
 **Resubmit selected**, or use a job row's **Resubmit** button (see
 [Web UI](WEB.md#what-you-can-do)).
+
+### Keep a resubmit exclusion on retry
+
+By default, a retry from a saved run **does not reuse** options added by
+`resubmit`. It warns about the affected jobs. To keep additions such as
+`--exclude=ks600` once the run has finished:
+
+```sh
+rotari retry -r RUN_ID --use-resubmit-options --dry-run
+rotari retry -r RUN_ID --use-resubmit-options
+```
+
+Check `resubmit_executor_options` on each job in the preview. Only jobs
+that execute get their own saved additions, including individual array
+tasks. They follow the new run's normal options; this does not restore
+other run-level settings. The new run saves the additions separately too.
+
+`-r RUN_ID` bypasses the next queue, including any edits in it. Without
+`-r`, the flag works for `retry` only when the queue is empty. It also works
+with `run -r RUN_ID`. It fails for a different destination project, a smoke
+run or a selection with no saved additions to apply.
+
+To edit the next queue instead, review the `rotari change` commands printed
+by `resubmit`. They include the job's own options and the additions from
+that request, not inherited defaults or earlier requests. They replace the
+job's option list and apply to **all** tasks of an array. When the queue is
+empty the first command restores the saved batch. Retry the edited queue
+**without** `-r`.
 
 ### Change the options of jobs not submitted yet
 

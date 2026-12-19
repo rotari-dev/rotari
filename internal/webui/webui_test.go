@@ -1847,6 +1847,11 @@ const dom = new JSDOM(html, {
 		window.fetch = async (url, options = {}) => {
 			if (url === '/api/state') return {ok: true, json: async () => state};
 			requests.push({url, body: JSON.parse(options.body)});
+			if (url === '/api/resubmit-preview') {
+				return {ok: true, text: async () => JSON.stringify({targets: [
+					{job_id: 'failed-1', action: 'resubmitted', executor: 'slurm', executor_options: ['--mem=8G', '--exclude=node12', '--mem=16G'], command: ['echo', '<test>']},
+				]})};
+			}
 			return {ok: true, text: async () => JSON.stringify({message: 'ok', targets: [
 				{job_id: 'running-1', action: 'stopping'},
 				{job_id: 'failed-1', action: 'resubmitted'},
@@ -1891,10 +1896,16 @@ setTimeout(async () => {
 		assert(confirmButton.textContent === 'Stop and resubmit', 'confirm label with stopping: ' + confirmButton.textContent);
 		assert(preview().includes('running-1 \u2014 stopped, then resubmitted'), 'stopping preview: ' + preview());
 		dialog.querySelector('.resubmit-options textarea').value = ' --exclude=node12 \n\n--mem=16G';
+		dialog.querySelector('.resubmit-dry-run').click();
+		await new Promise(resolve => setTimeout(resolve, 20));
+		assert(requests.length === 1 && requests[0].url === '/api/resubmit-preview' && requests[0].body.cancel, 'preview should only ask for a dry run');
+		assert(preview().includes('slurm --mem=8G --exclude=node12 --mem=16G') && preview().includes('echo <test>'), 'effective preview: ' + preview());
+		assert(dialog.hasAttribute('open') && !confirmButton.disabled, 'preview should leave confirmation available');
 		confirmButton.click();
 		await new Promise(resolve => setTimeout(resolve, 20));
-		assert(requests.length === 1 && requests[0].url === '/api/resubmit', 'requests: ' + JSON.stringify(requests));
-		const body = requests[0].body;
+		assert(requests.length === 2 && requests[1].url === '/api/resubmit', 'requests: ' + JSON.stringify(requests));
+		const body = requests[1].body;
+		assert(!body.dry_run, 'confirm should apply');
 		assert(body.project_name === 'demo' && body.run_id === 'run-1' && body.cancel === true, 'request: ' + JSON.stringify(body));
 		assert(body.job_ids.join() === 'running-1,failed-1,done-1,later-1', 'job IDs: ' + body.job_ids);
 		assert(body.executor_options.join('|') === '--exclude=node12|--mem=16G', 'options: ' + body.executor_options);
@@ -2764,6 +2775,7 @@ func TestWebReadOnlyControlEndpointsRejectMutations(t *testing.T) {
 	}{
 		{name: "cancel-job", path: "/api/cancel-job", body: `{"project_name":"demo","run_id":"run-1","job_id":"job-1"}`},
 		{name: "resubmit", path: "/api/resubmit", body: `{"project_name":"demo","run_id":"run-1","job_ids":["job-1"]}`},
+		{name: "resubmit-preview", path: "/api/resubmit-preview", body: `{"project_name":"demo","run_id":"run-1","job_ids":["job-1"]}`},
 		{name: "remove", path: "/api/remove", body: `{"project_name":"demo","job_id":"job-1"}`},
 		{name: "clear-run", path: "/api/clear-run", body: `{"project_name":"demo","run_id":"run-1"}`},
 		{name: "delete-project", path: "/api/delete-project", body: `{"project_name":"demo"}`},

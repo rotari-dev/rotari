@@ -414,6 +414,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "preview each job's action, command, executor "
+                    "and effective options without stopping or "
+                    "changing jobs; filters need no confirmation",
+                    "name": "dry-run",
+                },
+                {
+                    "command_line_only": True,
                     "description": "append this executor option after the jobs' "
                     "options (their own, or else the run's) in "
                     "their later attempts in this run, including "
@@ -3379,6 +3386,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "when starting from a saved run in this "
+                    "project, append each executed job's saved "
+                    "resubmit options after its normal options; "
+                    "not with --smoke",
+                    "name": "use-resubmit-options",
+                },
+                {
+                    "command_line_only": True,
                     "description": "start the run in this project instead, "
                     "creating it if needed, from the selected "
                     "jobs of the saved run (--run-id, else the "
@@ -4006,6 +4021,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "run-id",
                     "short": "r",
                     "value_name": "ID",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "when starting from a saved run in this "
+                    "project, append each executed job's saved "
+                    "resubmit options after its normal options; "
+                    "not with --smoke",
+                    "name": "use-resubmit-options",
                 },
                 {
                     "command_line_only": True,

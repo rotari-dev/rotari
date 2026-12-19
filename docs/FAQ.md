@@ -505,8 +505,10 @@ No. `rotari resubmit JOB_ID` runs a failed or cancelled job again in the same
 run, and the jobs it blocked wait for its new result. `--cancel` first stops
 a job that is still running, and `--executor-option` sends the new attempt
 elsewhere, such as `--executor-option=--exclude=gpu12`. A resubmitted
-attempt does not count against `--retry`. After the run has ended, use
-`rotari retry` instead. See
+attempt does not count against `--retry`. Add `--dry-run` to check the
+actions and settings first. After the run ends, use `rotari retry` instead;
+to keep the exclusion, use
+[`rotari retry -r RUN_ID --use-resubmit-options`](RECOVERING.md#keep-a-resubmit-exclusion-on-retry). See
 [Resubmit jobs of the active run](RECOVERING.md#resubmit-jobs-of-the-active-run).
 
 ### Can I change the partition of a running run's jobs that have not been submitted yet?
