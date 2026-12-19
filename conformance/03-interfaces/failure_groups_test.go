@@ -652,6 +652,61 @@ func TestFailureGroupRetryHintsWork(t *testing.T) {
 	}
 }
 
+// A job that exits 0 without its required output fails as missing_written,
+// and its group's fix says how to drop or soften the declaration before a
+// retry, which alone would check the same declaration again. Following it
+// lets the retry succeed with only a warning.
+func TestMissingRequiredOutputSuggestsChangingTheDeclaration(t *testing.T) {
+	covers(t, "CLI-4")
+	e := support.NewEnv(t)
+	work := filepath.Join(e.Root, "work")
+	if err := os.MkdirAll(work, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	in := e.In(work)
+	in.MustRotari("add", "-p", "evalonly", "--job-name", "eval", "--require-written", "model.pt", "--", "true")
+	if run := in.RotariRun("run", "-p", "evalonly", "--quiet"); run.Code != 1 {
+		t.Fatalf("run: %s", run)
+	}
+	runID := e.LastRunID("evalonly")
+	text := e.MustRotari("lineage", "-p", "evalonly", runID).Stdout
+	_, group, _ := strings.Cut(text, "1 missing_written (exit 1): eval\n")
+	fix := ""
+	for _, line := range strings.Split(group, "\n") {
+		if after, ok := strings.CutPrefix(strings.TrimSpace(line), "fix: "); ok {
+			fix = after
+			break
+		}
+	}
+	for _, want := range []string{"rotari change -r RUN_ID --job-name NAME", "--require-written PATTERN", "--clear-require-written", "--expect-written PATTERN", "rotari retry"} {
+		if !strings.Contains(fix, want) {
+			t.Errorf("missing_written fix omits %q:\n%s", want, text)
+		}
+	}
+	var lineage struct {
+		Failures []struct {
+			Kind       string `json:"kind"`
+			Suggestion string `json:"suggestion"`
+		} `json:"failures"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("lineage", "-p", "evalonly", "--json", runID).Stdout), &lineage); err != nil {
+		t.Fatal(err)
+	}
+	if len(lineage.Failures) != 1 || lineage.Failures[0].Kind != "missing_written" || lineage.Failures[0].Suggestion != fix {
+		t.Fatalf("lineage --json failures = %+v, want the text's fix %q", lineage.Failures, fix)
+	}
+	if again := in.RotariRun("retry", "-p", "evalonly", "--quiet"); again.Code != 1 {
+		t.Fatalf("a retry alone checks the same declaration: %s", again)
+	}
+	e.MustRotari("change", "-p", "evalonly", "-r", runID, "--job-name", "eval", "--clear-require-written", "--expect-written", "model.pt")
+	if retried := in.RotariRun("retry", "-p", "evalonly", "--quiet"); retried.Code != 0 {
+		t.Fatalf("retry after following the fix: %s", retried)
+	}
+	if shown := e.MustRotari("show", "-p", "evalonly").Stdout; !strings.Contains(shown, "job eval wrote nothing matching: model.pt") {
+		t.Fatalf("the retried job does not warn about its expected output:\n%s", shown)
+	}
+}
+
 // TestPrintedHintsNameOnlyANonImplicitBaseDir runs a failing project in the
 // implicit state directory (ROTARI_BASEDIR) and one in another directory.
 // The retry hints of lineage and the failure-summary hint of show name

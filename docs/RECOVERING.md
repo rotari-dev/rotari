@@ -246,7 +246,9 @@ rotari retry -p sweep --run-id SETTLED_RUN_ID --async
 This leaves the shared next queue untouched. Without an explicit source,
 `retry` keeps queue priority and falls back to the newest-started settled run
 only when the queue is empty. Active sources are rejected; an interrupted
-source must be recovered first, even though unrelated starts are allowed.
+source must be recovered first, even though unrelated starts are allowed. For
+a failed job of an interrupted run whose other jobs still run, see
+[Interrupted coordinators](INSPECT.md#interrupted-coordinators).
 
 Use another project only when you want a separate queue and history:
 

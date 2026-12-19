@@ -574,20 +574,26 @@ func Lineage(runs []Run) []LineageEntry {
 
 // Summarize tallies one run's jobs by resolved status.
 func Summarize(run Run) Counts {
-	counts := Counts{Jobs: len(run.Jobs)}
+	counts := Counts{}
 	for _, job := range run.Jobs {
-		switch job.Status {
-		case StatusSuccess:
-			counts.Succeeded++
-		case StatusFailed:
-			counts.Failed++
-		case StatusBlocked:
-			counts.Blocked++
-		case StatusUnknown:
-			counts.Unknown++
-		default:
-			counts.Unfinished++
-		}
+		counts.add(job.Status)
 	}
 	return counts
+}
+
+// add counts one job with the resolved status.
+func (counts *Counts) add(status string) {
+	counts.Jobs++
+	switch status {
+	case StatusSuccess:
+		counts.Succeeded++
+	case StatusFailed:
+		counts.Failed++
+	case StatusBlocked:
+		counts.Blocked++
+	case StatusUnknown:
+		counts.Unknown++
+	default:
+		counts.Unfinished++
+	}
 }

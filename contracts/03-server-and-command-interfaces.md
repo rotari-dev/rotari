@@ -523,7 +523,11 @@ does not promise to detect a lost remote client.
   scheduler's time limit or a job's own exit 124, as from GNU `timeout`, is not
   rotari's timeout, which also records `timed out after ...`: it has the failure
   kind `timeout`, but its cause comes from its diagnosis or its other kinds, so
-  its group does not advise `change --timeout`. Groups
+  its group does not advise `change --timeout`. A `missing_written` group's
+  fix says that a retry alone checks the same declaration, and how to
+  replace or clear it with `change -r RUN_ID --job-name NAME`
+  (`--require-written`, `--clear-require-written`, keeping a warning with
+  `--expect-written`) before `retry`. Groups
   list the most frequent cause first. A group's example line is its first
   job's matched diagnosis line, else its single-node logless startup summary
   (CLI-36), else its recorded error or saved `last_output_line`.
@@ -577,6 +581,35 @@ does not promise to detect a lost remote client.
   [`cmd/rotari/failure_groups.go`](../cmd/rotari/failure_groups.go)
   (`writeNodeFailures`, `nodeFailureHints`). Tested by
   [`TestFailuresByNodeSuggestExcludingANodeWhereJobsFailedQuickly`](../conformance/03-interfaces/failure_groups_test.go).
+- **CLI-51** `lineage RUN` prints the run's `Lifecycle:` as `show` does
+  (`runLifecycleText` in [`cmd/rotari/show.go`](../cmd/rotari/show.go)): for
+  an interrupted run, the coordinator's recorded stop (the signal, time,
+  host, and allocation) or that no stop reason was recorded, the counts of
+  jobs never submitted, running, and unknown, and the `unlock` and rerun
+  commands. `lineage RUN --json` gives the same `interruption` object as
+  `show --json`, `info --json`, and the Web run. Tested by
+  `TestCoordinatorSIGTERMExplainsInterruptedRun` (recorded stop) and
+  `TestOutputsOfJobsFinishingAfterTheCoordinatorAreJudged` (no recorded
+  stop) in
+  [`conformance/04-coordination`](../conformance/04-coordination/).
+- **CLI-50** `lineage --latest RUN` follows each job of one run through the
+  project's later runs, in start order, and reports the newest run that has
+  the job, its job ID there, and its status, counted as `lineage RUN` counts
+  a run. A later job continues an earlier one when its recorded origin
+  names that job or a job that already continued it: retries and copies
+  record origins, and `run` records one for a job whose definition matches
+  the latest settled run; in one later run, these origins are matched
+  first. A later job that no origin ties to the run's jobs continues the
+  job of the same name (or, unnamed, the same job ID) that no origin in
+  that run continues, unless two of the jobs share the name. Each job
+  reports whether its newest result was carried and whether it was matched
+  by origin or by name, and `--json` adds the later runs that continued any
+  job and the newest run's lifecycle. `--latest` without exactly one run ID
+  is a usage error. The matching is
+  [`runlineage.Latest`](../internal/runlineage/latest.go) and the command
+  `showLatest` in [`cmd/rotari/lineage.go`](../cmd/rotari/lineage.go).
+  Tested by
+  [`TestLineageLatestFollowsJobsToTheirNewestRun`](../conformance/03-interfaces/lineage_latest_test.go).
 - **CLI-5** `projects` shows each project's
   last run and its result, and the commands it suggests work as printed, with
   their placeholders filled in, for every listed project. A suggestion names
@@ -786,6 +819,17 @@ does not promise to detect a lost remote client.
   included: options are read only for commands that exist. Implemented in
   [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go) and
   [`cmd/rotari/main.go`](../cmd/rotari/main.go), and checked by
+  [`conformance/03-interfaces/subcommand_guidance_test.go`](../conformance/03-interfaces/subcommand_guidance_test.go).
+- **CLI-52** An unknown long option names the command's options it most
+  likely meant: up to three options it begins, such as `--project-name (-p)`
+  for `--project`, or else the single closest one within two edits, and
+  nothing when that is ambiguous. Every command reports it alike, including
+  `add` and `change`, which read only the options before the job command,
+  followed by a pointer to the command's help; with `--json` it is the
+  error's `message`. The option is still rejected: rotari does not guess
+  which option was meant. Implemented by `cliFlagErrorIn` in
+  [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go), and checked by
+  `TestUnknownOptionsNameTheOptionMeant` in
   [`conformance/03-interfaces/subcommand_guidance_test.go`](../conformance/03-interfaces/subcommand_guidance_test.go).
 - **CLI-15** A single-value CLI option may be specified only once in an
   invocation; a second occurrence is rejected before command effects. Options

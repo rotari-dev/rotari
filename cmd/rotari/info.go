@@ -359,9 +359,11 @@ func infoRunJobLivenessWithAssessment(runDir string, assessment project.Executio
 }
 
 // countFinished counts a job with a final result, and whether it failed.
+// The run recorded that result after judging the job's declared outputs,
+// so the job's spec adds nothing.
 func (liveness *infoJobLiveness) countFinished(job jobstatus.Job) {
 	liveness.Finished++
-	if runview.LineageStatus(job) == runlineage.StatusFailed {
+	if runview.LineageStatus(job, model.JobSpec{}) == runlineage.StatusFailed {
 		liveness.Failed++
 	}
 }

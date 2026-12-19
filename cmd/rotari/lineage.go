@@ -9,6 +9,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/joblist"
@@ -28,6 +29,7 @@ func cmdLineage(args []string) int {
 	var ids stringSliceFlag
 	cliValue(fs, &ids, "run-id")
 	jsonOutput := cliBool(fs, "json", false)
+	latest := cliBool(fs, "latest", false)
 	if err := cliParse(fs, args); err != nil {
 		return usageCode(*jsonOutput)
 	}
@@ -43,6 +45,10 @@ func cmdLineage(args []string) int {
 	}
 	if len(ids) == 0 {
 		ids = fs.Args()
+	}
+	if *latest && len(ids) != 1 {
+		printError("--latest follows the jobs of one run; give exactly one run ID")
+		return usageCode(*jsonOutput)
 	}
 	if len(ids) == 0 {
 		baseDir, _, err := state.ResolveBaseDir(*basedir)
@@ -98,7 +104,96 @@ func cmdLineage(args []string) int {
 		printErrorf("failed to resolve paths: %v", err)
 		return 1
 	}
+	if *latest {
+		return showLatest(paths, ids[0], *jsonOutput)
+	}
 	return showLineage(paths, ids, *jsonOutput)
+}
+
+// showLatest follows each job of runID through the project's later runs to
+// the newest run that has it, so a record that keeps the first run's ID can
+// see the jobs' current results after retries.
+func showLatest(paths state.ProjectPaths, runID string, jsonOutput bool) int {
+	reportInterruptedProject(paths)
+	resolved, err := resolve.RunID(paths, runID)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	start, err := runview.LoadRun(paths, resolved, jsonStore())
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	runIDs, err := runview.RunsByStart(paths)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	position := slices.Index(runIDs, resolved)
+	if position < 0 {
+		printErrorf("run %s is not among the runs of project %s", resolved, paths.ProjectName)
+		return 1
+	}
+	laterIDs := runIDs[position+1:]
+	loaded := make([]runlineage.Run, len(laterIDs))
+	errs := make([]error, len(laterIDs))
+	state.ReadEach(len(laterIDs), func(index int) {
+		loaded[index], errs[index] = runview.LoadRun(paths, laterIDs[index], jsonStore())
+	})
+	later := make([]runlineage.Run, 0, len(laterIDs))
+	for index, err := range errs {
+		if err != nil {
+			// An active run may not have written commands.json yet.
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			printError(err)
+			return 1
+		}
+		later = append(later, loaded[index])
+	}
+	result := runlineage.Latest(start, later)
+	lifecycle, err := runview.RunLifecycleLabel(paths, result.LatestRunID)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	if jsonOutput {
+		return encodeJSON(struct {
+			SchemaVersion int    `json:"schema_version"`
+			Project       string `json:"project"`
+			runlineage.LatestResult
+			LatestRunLifecycle string `json:"latest_run_lifecycle"`
+		}{machineSchemaVersion, paths.ProjectName, result, lifecycle}, "latest results")
+	}
+	writeLatest(os.Stdout, paths, result, lifecycle)
+	return 0
+}
+
+func writeLatest(writer io.Writer, paths state.ProjectPaths, result runlineage.LatestResult, lifecycle string) {
+	fmt.Fprintf(writer, "%s %s\n", cyan("Project:"), paths.ProjectName)
+	fmt.Fprintf(writer, "%s %s\n", cyan("Run:"), result.RunID)
+	fmt.Fprintf(writer, "%s %s (%s)\n", cyan("Latest run:"), result.LatestRunID, lifecycle)
+	if len(result.LaterRuns) > 0 {
+		fmt.Fprintf(writer, "%s %s\n", cyan("Later runs:"), strings.Join(result.LaterRuns, ", "))
+	}
+	counts := result.Counts
+	fmt.Fprintf(writer, "%s jobs %d, succeeded %d, failed %d, blocked %d, unfinished %d", cyan("Latest results:"),
+		counts.Jobs, counts.Succeeded, counts.Failed, counts.Blocked, counts.Unfinished)
+	if counts.Unknown > 0 {
+		fmt.Fprintf(writer, ", unknown %d", counts.Unknown)
+	}
+	fmt.Fprintln(writer)
+	table := textTable{columns: []tableColumn{{header: "JOB"}, {header: "STATUS"}, {header: "LATEST RUN"}, {header: "LATEST JOB ID"}, {header: "MATCHED BY"}}}
+	for _, job := range result.Jobs {
+		status := job.Status
+		if job.Carried {
+			status += " (carried)"
+		}
+		table.rows = append(table.rows, []string{job.Name, status, job.LatestRunID, job.LatestJobID, firstNonEmpty(job.MatchedBy, "-")})
+	}
+	table.write(writer)
 }
 
 func writeRunDiff(writer io.Writer, paths state.ProjectPaths, result runlineage.Result, showAll bool) {
@@ -337,7 +432,12 @@ func showLineage(paths state.ProjectPaths, runIDs []string, jsonOutput bool) int
 					machineRunResult
 				}{summary, run}, "run summary")
 			}
-			writeRunSummary(os.Stdout, paths, summary)
+			lifecycle, err := runview.RunLifecycleLabel(paths, resolvedIDs[0])
+			if err != nil {
+				printError(err)
+				return 1
+			}
+			writeRunSummary(os.Stdout, paths, summary, runLifecycleText(paths, resolvedIDs[0], lifecycle))
 			return 0
 		}
 		from, err := runview.LoadRun(paths, resolvedIDs[0], jsonStore())
@@ -482,9 +582,15 @@ func writeRunGrid(writer io.Writer, paths state.ProjectPaths, grid runlineage.Gr
 	table.write(writer)
 }
 
-func writeRunSummary(writer io.Writer, paths state.ProjectPaths, summary runlineage.RunSummary) {
+// writeRunSummary prints one run's summary; lifecycle, when given, is the
+// run's runLifecycleText, which for an interrupted run adds the coordinator's
+// stop evidence and the recovery commands.
+func writeRunSummary(writer io.Writer, paths state.ProjectPaths, summary runlineage.RunSummary, lifecycle string) {
 	fmt.Fprintf(writer, "%s %s\n", cyan("Project:"), paths.ProjectName)
 	fmt.Fprintf(writer, "%s %s\n", cyan("Run:"), model.RunLabel(summary.Run.ID, summary.Run.Name))
+	if lifecycle != "" {
+		fmt.Fprintf(writer, "%s %s\n", cyan("Lifecycle:"), lifecycle)
+	}
 	if summary.Run.StartedBy != nil {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Started by:"), summary.Run.StartedBy.Label())
 	}

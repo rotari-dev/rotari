@@ -616,6 +616,7 @@ List runs, summarize one run, or compare two runs.
 | --- | --- | --- |
 | `config` | `str` | config file to use |
 | `run_id` | `Sequence[str]` | run to summarize or compare instead of positional IDs; may be repeated |
+| `latest` | `bool` | follow each job of the one given run through later retries, copies, and runs that added it again by name, and show its newest run, job ID, and status there |
 
 ## `Rotari.usage`
 

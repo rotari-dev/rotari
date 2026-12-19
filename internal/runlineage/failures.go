@@ -222,6 +222,7 @@ var recordedCauseSuggestions = map[string]string{
 	model.FailureKindBlocked:   "The job never ran because a dependency failed. Fix that dependency; a retry then runs this job with it.",
 	// FailureGroups and Failure name the hosts when the failures have them.
 	model.FailureKindUnreadablePath: "A required path or the working directory was not accessible on the node the job started on, as on a node that does not mount a file system. Fix the node or the path; on a scheduler, consider excluding the node on retry.",
+	model.FailureKindMissingWritten: "The command exited but a required output (--require-written) was missing or could not be checked; the evidence names it. If the command should write it, fix the command or the pattern. If this job does not need it, change the declaration with rotari change -r RUN_ID --job-name NAME and --require-written PATTERN (which replaces the list) or --clear-require-written, adding --expect-written PATTERN to keep a warning, then rotari retry: a retry alone checks the same declaration.",
 }
 
 // classifyFailure returns a failed job's cause, as model.FailureCause

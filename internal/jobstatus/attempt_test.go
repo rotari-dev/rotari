@@ -1,6 +1,7 @@
 package jobstatus
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -151,6 +152,66 @@ func TestReadAttemptFailsClosedWhenRequiredOutputWasNotChecked(t *testing.T) {
 	warning, ok := attempt.Result(model.JobSpec{ID: "job", ExpectWritten: []string{"optional.csv"}})
 	if !ok || warning.ExitCode != 0 || !strings.Contains(warning.WrittenError, "output check record is missing") {
 		t.Fatalf("unverified warning-only output = %#v, %v; want success with an inspection warning", warning, ok)
+	}
+}
+
+func TestReadAttemptJudgesOutputsTheRunLeftUnchecked(t *testing.T) {
+	work := t.TempDir()
+	attemptDir := filepath.Join(t.TempDir(), "run", "job", "attempts", "att-0")
+	if err := os.MkdirAll(attemptDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spec := model.JobSpec{ID: "job", Command: []string{"true"}, WorkingDirectory: work,
+		ExpectWritten: []string{"optional.csv"}, RequireWritten: []string{"$ROTARI_JOB_DIR/summary.json", "out/$SEED.csv"},
+		Environment: []string{"SEED=7"}}
+	if err := state.WriteJSON(filepath.Join(attemptDir, "command.json"), spec); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(attemptDir, "status"), "0\n")
+	listing := func(found ...string) {
+		writeFile(t, filepath.Join(attemptDir, state.DeclaredWrittenFileName), strings.Join(found, "\n")+"\n")
+	}
+
+	listing(">0", ">1", filepath.Join(attemptDir, "summary.json"), ">2", filepath.Join(work, "out", "7.csv"))
+	attempt := ReadAttempt(testStore(), attemptDir)
+	result, ok := attempt.Result(spec)
+	if !ok || result.ExitCode != 0 || attempt.Source != SourceStatus || result.Error != "" ||
+		!reflect.DeepEqual(result.MissingWritten, []string{"optional.csv"}) || len(result.RequiredWrittenMissing) != 0 {
+		t.Fatalf("written outputs: result = %#v, %v; attempt=%#v", result, ok, attempt)
+	}
+	if empty, ok := attempt.Result(model.JobSpec{}); !ok || empty.ExitCode != 0 {
+		t.Fatalf("written outputs without the spec = %#v, %v, want the same success", empty, ok)
+	}
+
+	listing(">0", ">1", filepath.Join(attemptDir, "summary.json"), ">2")
+	attempt = ReadAttempt(testStore(), attemptDir)
+	result, ok = attempt.Result(model.JobSpec{})
+	if !ok || result.ExitCode == 0 || attempt.Source != SourceOutputCheck ||
+		!reflect.DeepEqual(result.RequiredWrittenMissing, []string{"out/$SEED.csv"}) {
+		t.Fatalf("missing required output: result = %#v, %v; attempt=%#v", result, ok, attempt)
+	}
+	if _, err := os.Stat(filepath.Join(attemptDir, model.OutputCheckFileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("reading the attempt recorded a verdict: %v", err)
+	}
+
+	// The run judges before it records the final result, so readers leave
+	// an attempt with one as the run recorded it.
+	finalPath := filepath.Join(attemptDir, state.FinalResultFileName)
+	if err := state.WriteJSON(finalPath, model.JobResult{ID: "job"}); err != nil {
+		t.Fatal(err)
+	}
+	attempt = ReadAttempt(testStore(), attemptDir)
+	if result, ok := attempt.Result(model.JobSpec{}); !ok || result.ExitCode != 0 || attempt.Source != SourceStatus {
+		t.Fatalf("recorded final result: result = %#v, %v; attempt=%#v, want the run's success unjudged", result, ok, attempt)
+	}
+	if err := os.Remove(finalPath); err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, filepath.Join(attemptDir, "command.json"), "{")
+	result, ok = ReadAttempt(testStore(), attemptDir).Result(spec)
+	if !ok || result.ExitCode == 0 || !strings.Contains(result.WrittenError, "output check record is missing and the attempt's command is unreadable") {
+		t.Fatalf("unreadable command: result = %#v, %v, want the unverified failure naming the command", result, ok)
 	}
 }
 

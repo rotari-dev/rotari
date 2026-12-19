@@ -79,9 +79,6 @@ func cmdAdd(args []string) int {
 		fs.SetOutput(io.Discard)
 	}
 	if err := parseLeadingFlags(fs, args); err != nil {
-		if machineCLI != nil && machineCLI.message == "" && !errors.Is(err, flag.ErrHelp) {
-			printError(cliFlagError(err.Error()))
-		}
 		return usageCode(*jsonOutput)
 	}
 	left := fs.Args()

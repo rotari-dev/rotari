@@ -112,6 +112,39 @@ func TestCliParseFlagErrorsNameOptionsAndPointToHelp(t *testing.T) {
 	}
 }
 
+// An unknown option names the options it begins, or the one closest to it,
+// and nothing when the choice would be a guess.
+func TestUnknownOptionsSuggestTheOptionMeant(t *testing.T) {
+	fs := flag.NewFlagSet("show", flag.ContinueOnError)
+	cliString(fs, "project-name", "")
+	cliString(fs, "job-id", "")
+	cliString(fs, "job-name", "")
+	cliString(fs, "filter-stage", "")
+	cliString(fs, "filter-host", "")
+	cliString(fs, "filter-name", "")
+	cliString(fs, "filter-status", "")
+	cliBool(fs, "json", false)
+	cliBool(fs, "jobs", false)
+	cliString(fs, "stage", "")
+	cliString(fs, "state", "")
+	for _, test := range []struct{ unknown, want string }{
+		{"project", "unknown option --project; did you mean --project-name (-p)?"},
+		{"job", "unknown option --job; did you mean --job-id (-j) or --job-name or --jobs?"},
+		{"projetc-name", "unknown option --projetc-name; did you mean --project-name (-p)?"},
+		{"filter", "unknown option --filter"},
+		{"jsn", "unknown option --jsn; did you mean --json?"},
+		{"jso", "unknown option --jso; did you mean --json?"},
+		{"stake", "unknown option --stake"},
+		{"jo", "unknown option --jo; did you mean --job-id (-j) or --job-name or --jobs?"},
+		{"x", "unknown option -x"},
+		{"failed", "unknown option --failed"},
+	} {
+		if got := cliFlagErrorIn(fs, "flag provided but not defined: -"+test.unknown); got != test.want {
+			t.Errorf("--%s: %q, want %q", test.unknown, got, test.want)
+		}
+	}
+}
+
 // Short options are kept to the target selectors used across commands;
 // output options such as --format have none.
 func TestShortOptionsAreOnlyTargetSelectors(t *testing.T) {

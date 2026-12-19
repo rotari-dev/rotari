@@ -1466,6 +1466,9 @@
           "value_name": "ID"
         },
         {
+          "name": "latest"
+        },
+        {
           "name": "json"
         }
       ],

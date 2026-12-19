@@ -267,20 +267,22 @@ func TestFailureGroupsTellAJobsOwnExit124FromRotarisTimeout(t *testing.T) {
 }
 
 // TestFailureGroupsSuggestAFixForCausesRotariRecords groups a timeout, a
-// cancellation, and a blocked job, whose causes rotari records itself rather
+// cancellation, a blocked job, and a missing required output, whose causes rotari records itself rather
 // than a diagnosis rule, and checks that each group still suggests a fix.
 func TestFailureGroupsSuggestAFixForCausesRotariRecords(t *testing.T) {
 	timedOut := failedTask(1, StatusFailed, model.JobResult{ExitCode: model.TimeoutExitCode, Error: "timed out after 5s"})
 	cancelled := failedTask(2, StatusFailed, model.JobResult{ExitCode: 143, Error: model.CancelledError("")})
 	blocked := failedTask(3, StatusBlocked, model.JobResult{ExitCode: 1, Error: "blocked by failed dependency"})
+	missing := failedTask(4, StatusFailed, model.JobResult{ExitCode: 1, Error: "required output missing: model.pt", RequiredWrittenMissing: []string{"model.pt"}})
 	want := map[string]string{
-		model.FailureKindTimeout:   "change --timeout",
-		model.FailureKindCancelled: "retry",
-		model.FailureKindBlocked:   "dependency",
+		model.FailureKindTimeout:        "change --timeout",
+		model.FailureKindCancelled:      "retry",
+		model.FailureKindBlocked:        "dependency",
+		model.FailureKindMissingWritten: "--clear-require-written",
 	}
-	groups := FailureGroups(Run{Jobs: []Job{timedOut, cancelled, blocked}})
-	if len(groups) != 3 {
-		t.Fatalf("groups = %+v, want three", groups)
+	groups := FailureGroups(Run{Jobs: []Job{timedOut, cancelled, blocked, missing}})
+	if len(groups) != 4 {
+		t.Fatalf("groups = %+v, want four", groups)
 	}
 	for _, group := range groups {
 		if !strings.Contains(group.Suggestion, want[group.Kind]) {

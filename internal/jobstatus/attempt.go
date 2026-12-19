@@ -11,6 +11,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/written"
 )
 
 // Source names the step of the fallback chain that supplied an exit code.
@@ -71,8 +72,14 @@ type Attempt struct {
 	SchedulerObservedAt string
 	Slurm               *model.SlurmEvidence
 	finalResult         *model.JobResult
-	outputCheck         *model.OutputCheck
-	outputCheckError    string
+	// outputCheck is the run's recorded verdict on the attempt's declared
+	// outputs, or the one readers made for an attempt that finished
+	// unjudged (judgeUnrecordedOutputs).
+	outputCheck      *model.OutputCheck
+	outputCheckError string
+	// outputUnjudged is why readers could not judge an attempt the run
+	// left unjudged.
+	outputUnjudged string
 	// finalRecorded reports that the run recorded the job's final result in
 	// this directory, which it does once no retry follows; finalRecordErr is
 	// why that could not be checked. See Job.Final.
@@ -198,6 +205,17 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 			} else if !errors.Is(statErr, os.ErrNotExist) {
 				attempt.ExitCode, attempt.Source = 1, SourceOutputCheckUnknown
 				attempt.outputCheckError = fmt.Sprintf("output check record is unreadable: %v", statErr)
+			} else if attempt.HasAttempt && !attempt.finalRecorded && attempt.finalRecordErr == nil {
+				// The run judges before it records the final result, so
+				// only an attempt without one can have been left unjudged.
+				if check, err := judgeUnrecordedOutputs(store, jobDir); err != nil {
+					attempt.outputUnjudged = err.Error()
+				} else if check != nil {
+					attempt.outputCheck = check
+					if len(check.MissingRequired) > 0 {
+						attempt.ExitCode, attempt.Source = 1, SourceOutputCheck
+					}
+				}
 			}
 		}
 	}
@@ -209,6 +227,43 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 		}
 	}
 	return attempt
+}
+
+// judgeUnrecordedOutputs judges the declared outputs of a finished attempt
+// whose run recorded no verdict for them, as the run does after each
+// attempt: a run whose coordinator stopped while the attempt ran never
+// judges it. The attempt's command.json is the spec it was dispatched
+// with, and its wrapper wrote the listing judged before its final status.
+// Readers do not record the verdict. It returns nil without error for an
+// attempt whose wrapper searched for no declared outputs, which then stays
+// unverified.
+func judgeUnrecordedOutputs(store state.Store, attemptDir string) (*model.OutputCheck, error) {
+	if !searchedDeclaredOutputs(attemptDir) {
+		return nil, nil
+	}
+	path, err := state.ValidatedStateFile(attemptDir, "command.json")
+	if err != nil {
+		return nil, err
+	}
+	var job model.JobSpec
+	if err := store.ReadJSON(path, &job); err != nil {
+		return nil, fmt.Errorf("the attempt's command is unreadable: %w", err)
+	}
+	declared, err := written.ExpandDeclarations(job, attemptDir)
+	if err != nil {
+		return nil, err
+	}
+	check := written.Judge(attemptDir, job.WorkingDirectory, job.ExpectWritten, job.RequireWritten, declared)
+	return &check, nil
+}
+
+// searchedDeclaredOutputs reports whether the attempt's wrapper listed what
+// it found for the job's declared outputs, which it does only for a job
+// that declares some.
+func searchedDeclaredOutputs(attemptDir string) bool {
+	// codeql[go/path-injection]: attemptDir is a validated attempt directory and the name is fixed.
+	_, err := os.Stat(filepath.Join(attemptDir, state.DeclaredWrittenFileName))
+	return err == nil
 }
 
 func applyMissingOutputCheck(result *model.JobResult, job model.JobSpec, attempt Attempt) {
@@ -223,6 +278,9 @@ func applyMissingOutputCheck(result *model.JobResult, job model.JobSpec, attempt
 		return
 	}
 	result.WrittenError = "declared outputs were not checked: output check record is missing"
+	if attempt.outputUnjudged != "" {
+		result.WrittenError += " and " + attempt.outputUnjudged
+	}
 	if len(job.RequireWritten) > 0 {
 		result.ExitCode = 1
 		result.RequiredWrittenMissing = append([]string(nil), job.RequireWritten...)

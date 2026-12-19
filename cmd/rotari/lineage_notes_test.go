@@ -28,7 +28,7 @@ func TestWriteRunSummaryKeepsLongNotesAfterSummary(t *testing.T) {
 		Diagnoses: []runlineage.DiagnosisCount{{Name: "OOM", Count: 1}},
 	}
 	var output bytes.Buffer
-	writeRunSummary(&output, state.ProjectPaths{ProjectName: "demo"}, summary)
+	writeRunSummary(&output, state.ProjectPaths{ProjectName: "demo"}, summary, "")
 	text := output.String()
 	linesOut := strings.Split(text, "\n")
 	if len(linesOut) < 40 {

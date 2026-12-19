@@ -212,14 +212,23 @@ func listWritten(store state.Store, attemptDir, workingDirectory string) *Writte
 	paths, limitReached, ok, listingErr := written.ReadListing(filepath.Join(attemptDir, state.WrittenFileName))
 	listing := &WrittenListing{Entries: make([]WrittenEntry, 0, len(paths)), LimitReached: limitReached}
 	var result model.JobResult
-	if err := store.ReadJSON(filepath.Join(attemptDir, state.FinalResultFileName), &result); err == nil {
+	resultErr := store.ReadJSON(filepath.Join(attemptDir, state.FinalResultFileName), &result)
+	if resultErr == nil {
 		listing.Overlaps, listing.Error, listing.MissingWritten = result.WrittenOverlaps, result.WrittenError, result.MissingWritten
 		listing.RequiredWrittenMissing = result.RequiredWrittenMissing
-	} else if !errors.Is(err, os.ErrNotExist) {
-		listing.Error = err.Error()
+	} else if !errors.Is(resultErr, os.ErrNotExist) {
+		listing.Error = resultErr.Error()
 	}
 	var outputCheck model.OutputCheck
-	if err := store.ReadJSON(filepath.Join(attemptDir, model.OutputCheckFileName), &outputCheck); err == nil {
+	err := store.ReadJSON(filepath.Join(attemptDir, model.OutputCheckFileName), &outputCheck)
+	if errors.Is(err, os.ErrNotExist) && errors.Is(resultErr, os.ErrNotExist) && searchedDeclaredOutputs(attemptDir) {
+		// A run whose coordinator stopped left the attempt unjudged;
+		// ReadAttempt judges it as the run would have.
+		if judged := ReadAttempt(store, attemptDir).outputCheck; judged != nil {
+			outputCheck, err = *judged, nil
+		}
+	}
+	if err == nil {
 		listing.MissingWritten = append([]string(nil), outputCheck.MissingExpected...)
 		listing.RequiredWrittenMissing = append([]string(nil), outputCheck.MissingRequired...)
 		if outputCheck.Error != "" {

@@ -203,7 +203,7 @@ func TestRunSummaryTextOmitsNoMatchDiagnoses(t *testing.T) {
 	writeRunSummary(&output, state.ProjectPaths{ProjectName: "demo"}, runlineage.RunSummary{
 		Run:       runlineage.RunInfo{ID: "run-1"},
 		Diagnoses: []runlineage.DiagnosisCount{{Name: "OOM", Count: 2}, {Name: model.DiagnosisNoMatch, Count: 3}},
-	})
+	}, "")
 	text := output.String()
 	if !strings.Contains(text, "Diagnoses:\n  OOM 2\n") || strings.Contains(text, model.DiagnosisNoMatch) {
 		t.Fatalf("summary text:\n%s", text)
@@ -212,7 +212,7 @@ func TestRunSummaryTextOmitsNoMatchDiagnoses(t *testing.T) {
 	writeRunSummary(&output, state.ProjectPaths{ProjectName: "demo"}, runlineage.RunSummary{
 		Run:       runlineage.RunInfo{ID: "run-1"},
 		Diagnoses: []runlineage.DiagnosisCount{{Name: model.DiagnosisNoMatch, Count: 3}},
-	})
+	}, "")
 	if strings.Contains(output.String(), "Diagnoses:") {
 		t.Fatalf("a summary with only no_match printed a Diagnoses section:\n%s", output.String())
 	}

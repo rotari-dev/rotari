@@ -114,7 +114,7 @@ func TestSchedulerAllocationWarnsBeforeWebStartup(t *testing.T) {
 }
 
 func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
-	covers(t, "DUR-13", "NOT-4", "NOT-8")
+	covers(t, "DUR-13", "NOT-4", "NOT-8", "CLI-51")
 	e, runID, runDir := interruptedNoticeFixture(t)
 	stopNoticeCoordinator(t, runDir, syscall.SIGTERM)
 
@@ -140,6 +140,7 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 	assertInterruptedCommand(t, e, runDir)
 	for _, args := range [][]string{
 		{"show", "-r", runID},
+		{"lineage", "-p", "p", runID},
 		{"runs", "--basedir", e.Base, "p"},
 		{"info", "-p", "p"},
 	} {
@@ -182,6 +183,12 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 	if !strings.Contains(string(listed[0].Interruption), "execution counts not assessed") {
 		t.Fatalf("runs JSON does not explain unassessed counts: %s", listed[0].Interruption)
 	}
+	var lineage struct {
+		Interruption json.RawMessage `json:"interruption"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("lineage", "-p", "p", runID, "--json").Stdout), &lineage); err != nil {
+		t.Fatalf("lineage JSON = %+v, %v", lineage, err)
+	}
 	var info struct {
 		Runs []struct {
 			Interruption json.RawMessage `json:"interruption"`
@@ -201,7 +208,7 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 	if err := json.Unmarshal([]byte(web.Body), &webRun); err != nil {
 		t.Fatal(err)
 	}
-	for _, data := range []json.RawMessage{info.Runs[0].Interruption, webRun.Interruption} {
+	for _, data := range []json.RawMessage{info.Runs[0].Interruption, lineage.Interruption, webRun.Interruption} {
 		details := shown.Interruption
 		details.NeverSubmitted = -1
 		if err := json.Unmarshal(data, &details); err != nil || details != shown.Interruption {

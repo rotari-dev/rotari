@@ -81,7 +81,7 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 	}
 	summaryResult, hasSummary := results[spec.ID]
 	resolved := jobstatus.ReadJob(store, jobDir, summaryResult, hasSummary)
-	status := LineageStatus(resolved)
+	status := LineageStatus(resolved, spec)
 	origin := origins[spec.ID]
 	carried := runlineage.IsCarried(origin, attemptID, resolved.Blocked(), hasSummary)
 	// While the run is active, a job that reached its final result has
@@ -130,15 +130,20 @@ func Execution(attempt jobstatus.Attempt, finishedAt string) *runlineage.Executi
 }
 
 // LineageStatus classifies a resolved job for run lineage summaries, which
-// count cancellations as failures.
-func LineageStatus(job jobstatus.Job) string {
-	result, hasResult := job.Result(model.JobSpec{})
+// count cancellations as failures. spec is the job's queued spec, whose
+// declared outputs decide a success the run left unchecked, as show does.
+func LineageStatus(job jobstatus.Job, spec model.JobSpec) string {
+	result, hasResult := job.Result(spec)
+	exitCode := job.ExitCode
+	if hasResult {
+		exitCode = result.ExitCode
+	}
 	switch {
 	case !job.Finished():
 		return runlineage.StatusUnfinished
 	case hasResult && result.OutcomeUnknown:
 		return runlineage.StatusUnknown
-	case job.Accepted() || job.ExitCode == 0:
+	case job.Accepted() || exitCode == 0:
 		return runlineage.StatusSuccess
 	case job.Blocked():
 		return runlineage.StatusBlocked

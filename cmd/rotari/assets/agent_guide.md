@@ -75,6 +75,10 @@ apply when you have not read it.
   `rotari show -j ATTEMPT_ID --report` gives one job's command, status,
   diagnosis, and the log lines around its evidence. Read logs through
   `show` with `--no-pager`, not the state directory.
+- Each retry starts a new run with a new ID. If your records keep the ID of
+  the run you started, read its jobs' current state with
+  `rotari lineage --latest RUN_ID --json`: each job's newest run, job ID
+  there, and status, so a job a retry fixed does not still read as failed.
 - In `add` and `change`, put rotari options before the job command and
   separate them with `--`: every argument after the command's first word goes
   to the job, so `add python train.py --timeout 30` passes `--timeout 30` to

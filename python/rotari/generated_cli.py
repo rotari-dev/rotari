@@ -2400,6 +2400,14 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "ID",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "follow each job of the one given run through "
+                    "later retries, copies, and runs that added "
+                    "it again by name, and show its newest run, "
+                    "job ID, and status there",
+                    "name": "latest",
+                },
+                {
                     "description": "print the lineage, summary, or comparison as JSON",
                     "environment": "ROTARI_LINEAGE_JSON",
                     "name": "json",

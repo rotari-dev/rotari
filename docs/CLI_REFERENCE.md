@@ -581,6 +581,7 @@ Usage: `rotari lineage [RUN_ID ...]`
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
 | `-r` / `--run-id` | `ID (repeatable)` | `CLI only` | run to summarize or compare instead of positional IDs; may be repeated |
+| `--latest` | `` | `CLI only` | follow each job of the one given run through later retries, copies, and runs that added it again by name, and show its newest run, job ID, and status there |
 | `--json` | `` | `ROTARI_LINEAGE_JSON` | print the lineage, summary, or comparison as JSON |
 
 ### `rotari jobs`

@@ -23,9 +23,11 @@ func TestLineageStatusClassifiesResolvedJobs(t *testing.T) {
 		{"cancelled counts as failed", jobstatus.ResolveJob(jobstatus.Attempt{}, model.JobResult{ExitCode: 130, Error: model.MarkedCancelledError}, true), runlineage.StatusFailed},
 		{"blocked", jobstatus.ResolveJob(jobstatus.Attempt{}, model.JobResult{ExitCode: 1, Error: "blocked by failed dependency"}, true), runlineage.StatusBlocked},
 		{"attempt failure", jobstatus.ResolveJob(jobstatus.Attempt{ExitCode: 2, Source: jobstatus.SourceStatus}, model.JobResult{}, false), runlineage.StatusFailed},
+		{"unverified required output", jobstatus.ResolveJob(jobstatus.Attempt{ExitCode: 0, Source: jobstatus.SourceStatus}, model.JobResult{}, false), runlineage.StatusFailed},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := LineageStatus(test.job); got != test.status {
+			spec := model.JobSpec{ID: "job", RequireWritten: []string{"out.csv"}}
+			if got := LineageStatus(test.job, spec); got != test.status {
 				t.Fatalf("LineageStatus() = %q, want %q", got, test.status)
 			}
 		})

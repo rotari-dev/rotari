@@ -437,6 +437,7 @@ var cliCommandSpecs = []cliCommandSpec{
 		Description: "list runs, summarize one run, or compare two runs",
 		Flags: append(commonCLIFlags(),
 			cliFlagSpec{Name: "run-id", Description: "run to summarize or compare instead of positional IDs; may be repeated", ValueName: "ID", Repeated: true, CommandLineOnly: true},
+			cliFlagSpec{Name: "latest", Description: "follow each job of the one given run through later retries, copies, and runs that added it again by name, and show its newest run, job ID, and status there", CommandLineOnly: true},
 			cliFlagSpec{Name: "json", Description: "print the lineage, summary, or comparison as JSON"},
 		),
 		Positional: "[RUN_ID ...]",
@@ -979,12 +980,15 @@ func writeCommandHelp(w io.Writer, name string, fs *flag.FlagSet) {
 // option, which begins the job's command. Help is written as cliParse writes
 // it.
 func parseLeadingFlags(fs *flag.FlagSet, args []string) error {
-	fs.Usage = func() {}
+	var parseOutput strings.Builder
+	originalOutput := fs.Output()
+	fs.SetOutput(&parseOutput)
 	err := parseCLIFlagSet(fs, args, true)
+	fs.SetOutput(originalOutput)
 	if errors.Is(err, flag.ErrHelp) {
 		writeCommandHelp(os.Stdout, helpCommandName(fs), fs)
-	} else if err != nil && machineCLI != nil {
-		machineCLI.message = err.Error()
+	} else if err != nil {
+		reportCLIFlagError(fs, originalOutput, parseOutput.String())
 	}
 	return err
 }
@@ -1178,18 +1182,8 @@ func cliParse(fs *flag.FlagSet, args []string) error {
 	var positional []string
 	for {
 		if err := parseCLIFlagSet(fs, args, false); err != nil {
-			output := parseOutput.String()
 			if err != flag.ErrHelp {
-				if newline := strings.IndexByte(output, '\n'); newline >= 0 {
-					// The flag package follows its error with every option's
-					// description; point to the command's help instead.
-					printError(cliFlagError(output[:newline]))
-					if strings.TrimSpace(output[newline+1:]) != "" {
-						fmt.Fprintf(originalOutput, "Run 'rotari %s --help' to list its options.\n", helpCommandName(fs))
-					}
-				} else if output != "" {
-					printError(cliFlagError(strings.TrimSuffix(output, "\n")))
-				}
+				reportCLIFlagError(fs, originalOutput, parseOutput.String())
 			} else {
 				writeCommandHelp(os.Stdout, helpCommandName(fs), fs)
 			}
@@ -1209,6 +1203,77 @@ func cliParse(fs *flag.FlagSet, args []string) error {
 	return fs.Parse(append([]string{"--"}, positional...))
 }
 
+// reportCLIFlagError prints the error the flag package wrote to output,
+// naming options as users type them and suggesting the option an unknown
+// one most likely meant. The flag package follows its error with every
+// option's description; the report points to the command's help instead.
+func reportCLIFlagError(fs *flag.FlagSet, helpOutput io.Writer, output string) {
+	message, descriptions, _ := strings.Cut(strings.TrimSuffix(output, "\n"), "\n")
+	if message == "" {
+		return
+	}
+	printError(cliFlagErrorIn(fs, message))
+	if strings.TrimSpace(descriptions) != "" {
+		fmt.Fprintf(helpOutput, "Run 'rotari %s --help' to list its options.\n", helpCommandName(fs))
+	}
+}
+
+var cliUnknownFlagPattern = regexp.MustCompile(`^flag provided but not defined: -(\S+)$`)
+
+// cliFlagErrorIn is cliFlagError for an error of fs, adding to an unknown
+// option the options of fs it most likely meant.
+func cliFlagErrorIn(fs *flag.FlagSet, message string) string {
+	translated := cliFlagError(message)
+	if match := cliUnknownFlagPattern.FindStringSubmatch(message); match != nil {
+		if similar := cliSimilarOptions(fs, match[1]); len(similar) > 0 {
+			names := make([]string, len(similar))
+			for index, name := range similar {
+				names[index] = "--" + name
+				if short := cliShortFlagNames[name]; short != "" && fs.Lookup(short) != nil {
+					names[index] += " (-" + short + ")"
+				}
+			}
+			translated += "; did you mean " + strings.Join(names, " or ") + "?"
+		}
+	}
+	return translated
+}
+
+// cliSimilarOptions returns the long options of fs that the unknown long
+// option most likely meant: the up to three it begins, such as --project-name
+// for --project, or else the one closest within two edits. It returns none
+// for a single letter, when more options begin with it, or when two are
+// equally close.
+func cliSimilarOptions(fs *flag.FlagSet, unknown string) []string {
+	if len(unknown) < 2 {
+		return nil
+	}
+	var prefixed []string
+	best, bestDistance := "", 3
+	fs.VisitAll(func(defined *flag.Flag) {
+		if len(defined.Name) < 2 {
+			return
+		}
+		if strings.HasPrefix(defined.Name, unknown) {
+			prefixed = append(prefixed, defined.Name)
+		}
+		if distance := cliEditDistance(unknown, defined.Name); distance < bestDistance {
+			best, bestDistance = defined.Name, distance
+		} else if distance == bestDistance {
+			best = ""
+		}
+	})
+	switch {
+	case len(prefixed) > 3:
+		return nil
+	case len(prefixed) > 0:
+		return prefixed
+	case best != "" && len(unknown) > bestDistance*2:
+		return []string{best}
+	}
+	return nil
+}
+
 // cliFlagErrorPatterns rewrites the flag package's errors to name options
 // with the dashes users type: two for long names, one for single letters.
 // Each format receives the option name, then the pattern's other groups.
@@ -1216,7 +1281,7 @@ var cliFlagErrorPatterns = []struct {
 	pattern *regexp.Regexp
 	format  string
 }{
-	{regexp.MustCompile(`^flag provided but not defined: -(\S+)$`), "unknown option %s"},
+	{cliUnknownFlagPattern, "unknown option %s"},
 	{regexp.MustCompile(`^flag needs an argument: -(\S+)$`), "option %s needs a value"},
 	{regexp.MustCompile(`^invalid boolean value (?P<value>".*") for -(\S+): (?P<reason>.*)$`), "invalid boolean value %[2]s for option %[1]s: %[3]s"},
 	{regexp.MustCompile(`^invalid value (?P<value>".*") for flag -(\S+): (?P<reason>.*)$`), "invalid value %[2]s for option %[1]s: %[3]s"},

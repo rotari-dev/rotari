@@ -128,8 +128,8 @@ runs, projects, or state directories, and `show` to inspect details.
 ### Interrupted coordinators
 
 If the coordinator receives SIGTERM, it records the signal, time, host, and
-enclosing scheduler allocation before exiting. `show`, `runs`, `info`, their
-JSON, the Web run list/page, and MCP summary/wait results show this evidence
+enclosing scheduler allocation before exiting. `show`, `lineage RUN`, `runs`,
+`info`, their JSON, the Web run list/page, and MCP summary/wait results show this evidence
 under `interruption`, including a `message` and `recovery` hint.
 SIGKILL cannot record a reason; those runs explicitly say the reason was not
 recorded. An allocation ending is a possible explanation, not proof.
@@ -159,6 +159,18 @@ Neither the stop record nor a missing heartbeat relaxes `unlock`: verified
 active work still refuses recovery, and unknown evidence still needs explicit
 attestation after checking the jobs. Unsubmitted jobs remain in the old run,
 not the next project's queue. See [Recovering](RECOVERING.md).
+
+Jobs that keep running after their coordinator stopped still record their
+results. A job that declared outputs with `--expect-written` or
+`--require-written` is judged when it is read, as the coordinator would have
+judged it, so `show`, `lineage`, the Web, and a later `retry` agree on it.
+
+Because `unlock` refuses while a job of the run still runs, a failed job of an
+interrupted run reruns once the others have finished: then `unlock` and
+`retry --run-id RUN_ID` execute only the failed and unfinished jobs and carry
+the rest. To start a failed job sooner, add it again under the same name and
+run it as a separate run; `lineage --latest RUN_ID` follows the job there by
+its name.
 
 Inspecting commands can now invoke a run's **saved** notification `[command]`
 once when they discover an interruption; no Web server is required. See
@@ -884,6 +896,42 @@ origin.
 In text output, each run's summary and causes come before its complete notes.
 For a comparison, both note blocks follow the summary, job table, hidden-job
 count and definition changes, so long notes do not hide the results.
+
+### Following a run's jobs to their latest results
+
+Each retry starts a new run, so a run ID kept in an outside record goes
+stale once its failed jobs are retried. `--latest` follows the jobs of one
+run through the project's later runs and shows each job's newest run, its
+job ID there, and its status:
+
+```sh
+rotari lineage -p sweep --latest RUN_ID
+rotari lineage -p sweep --latest RUN_ID --json
+```
+
+```text
+Project: sweep
+Run: 20261219-064151-08ba785b
+Latest run: 20261219-064344-3f4d84e9 (finished)
+Later runs: 20261219-064151-7769f8a1, 20261219-064344-3f4d84e9
+Latest results: jobs 3, succeeded 3, failed 0, blocked 0, unfinished 0
+JOB  STATUS             LATEST RUN                LATEST JOB ID  MATCHED BY
+lr1  success (carried)  20261219-064151-7769f8a1  2760d6ecb      origin
+lr2  success            20261219-064151-7769f8a1  7a6d76ad9      origin
+lr3  success            20261219-064344-3f4d84e9  38cffa78b      name
+```
+
+A later job continues an earlier one through its recorded origin: retries
+and copies record one, and `run` records one for a job whose definition
+matches the latest settled run. A later job that no origin ties to the
+run's jobs continues the job with the same name, so a job added again
+under its name and run separately, or rerun from an older run, is
+followed too; `MATCHED BY` shows which applied. A name that two of the jobs share is not followed,
+and an unrelated later job that reuses a name is taken as its
+continuation, so give experiments distinct names. `(carried)` marks a
+result the newest run carried rather than executed. In JSON,
+`latest_run_lifecycle` tells whether the newest run is still running or
+was interrupted.
 
 ### Notes on runs
 

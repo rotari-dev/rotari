@@ -587,6 +587,19 @@
   `TestShowJobStatusFollowsTheResolvedOutcome` in
   [`conformance/03-interfaces/show_summary_failure_test.go`](../conformance/03-interfaces/show_summary_failure_test.go),
   and through MCP by `TestMCPRunWatchDirsReachTheRun`.
+- **RUN-46** An attempt that finished after its coordinator stopped, and so
+  was never checked by it, is judged when read: if the run recorded no final
+  result for it (the run judges before recording one) and its wrapper
+  recorded `declared-written.txt`, readers judge it against the
+  declarations in the attempt's `command.json` with the same RUN-33 check,
+  without writing the verdict. `show` (text and `--json`), `show -j ID --artifacts`, `lineage`,
+  the Web run, and retry's carrying all use that verdict through the shared
+  `jobstatus` chain, so a job that wrote its required outputs succeeds and a
+  job that missed one fails as `missing_written` naming it; after `unlock`,
+  `retry` reruns only the latter. An attempt whose declarations cannot be
+  read still fails closed as an unverified output. Covered by
+  `TestOutputsOfJobsFinishingAfterTheCoordinatorAreJudged` in
+  [`conformance/04-coordination/unjudged_outputs_test.go`](../conformance/04-coordination/unjudged_outputs_test.go).
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are
