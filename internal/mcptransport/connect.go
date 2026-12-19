@@ -112,7 +112,10 @@ func runSSHBridge(ctx context.Context, host, executable, socketPath string, stdi
 		return errors.New("MCP endpoint has no valid absolute socket path")
 	}
 	remote := "exec " + shellQuote(executable) + " mcp --connect --endpoint " + shellQuote("unix:"+socketPath)
-	command := exec.CommandContext(ctx, "ssh", "-T", "-o", "BatchMode=yes", host, remote)
+	// The user's own ssh is found on PATH, as their shell would find it. A
+	// fixed path would protect nothing: whoever can write a directory on PATH
+	// can already replace the rotari that MCP clients start by name.
+	command := exec.CommandContext(ctx, "ssh", "-T", "-o", "BatchMode=yes", host, remote) // NOSONAR: ssh comes from the user's PATH by design; see above.
 	command.Stderr = stderr
 	remoteStdin, err := command.StdinPipe()
 	if err != nil {

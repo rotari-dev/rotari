@@ -210,12 +210,12 @@ func webSignInBase(address string) string {
 	hostPort := strings.TrimPrefix(address, "http://")
 	host, port, err := net.SplitHostPort(hostPort)
 	if err != nil {
-		return "http://" + hostPort
+		return "http://" + hostPort // NOSONAR: rotari web serves plain HTTP; this is the address to sign in at.
 	}
 	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
 		host = "127.0.0.1"
 	}
-	return "http://" + net.JoinHostPort(host, port)
+	return "http://" + net.JoinHostPort(host, port) // NOSONAR: rotari web serves plain HTTP; this is the address to sign in at.
 }
 
 // spawnDetachedWeb starts this command again in a session of its own, with
