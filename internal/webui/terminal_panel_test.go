@@ -2711,7 +2711,12 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   assert.equal(popping.window.sessionStorage.getItem('rotari-terminal-layout:/b:p1'), null);
   assert.equal(popping.window.localStorage.getItem('rotari-theme'), null, 'the window set something not its panes');
   // The window's project list takes the page along, only from that window and only on this server.
-  const assigned = [];
+  popping.window.goWithTerminal(fakeWindow(), '/project/p2');
+  popping.window.goWithTerminal(poppedWindow, '//attacker.example/x');
+  assert.equal(popping.window.sessionStorage.getItem('rotari-terminal-followed'), '/project/p1', 'an unrelated window or non-local path moved the page directly');
+  popping.window.goWithTerminal(poppedWindow, '/project/p3/run/r1');
+  assert.equal(popping.window.sessionStorage.getItem('rotari-terminal-followed'), '/project/p3', 'the page did not follow the window directly');
+  popping.window.sessionStorage.setItem('rotari-terminal-followed', '/project/p1');
   post(popping, { type: 'rotari-terminal-go', path: '//attacker.example/x' }, poppedWindow);
   post(popping, { type: 'rotari-terminal-go', path: '/project/p2' }, fakeWindow());
   assert.equal(popping.window.sessionStorage.getItem('rotari-terminal-followed'), '/project/p1', 'a path not on this server, or another window, moved the page');

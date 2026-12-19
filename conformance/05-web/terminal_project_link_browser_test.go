@@ -22,6 +22,9 @@ const { cdp, close } = await launchChrome(chrome);
 let failure = '';
 const prepare = [
   '(() => {',
+  '  addEventListener("message", (event) => {',
+  '    if (sessionStorage.getItem("rotari-test-hold-messages") === "1") event.stopImmediatePropagation();',
+  '  });',
   '  if (sessionStorage.getItem("rotari-test-hold-messages") !== "1") return;',
   '  sessionStorage.removeItem("rotari-test-hold-messages");',
   '  const add = window.addEventListener, later = window.setTimeout;',
@@ -204,8 +207,8 @@ await withPage(cdp, base + '/_auth/login?next=/project/p1', { width: 1280, heigh
 
   await win.evaluate('document.querySelector(".terminal-project-link").click()');
   await until(win, 'the relinked window following the page', pressed('true') + ' && ' + shown(p3));
-  // Hold the new page's message listeners while the window changes and closes:
-  // state must survive even if every postMessage during that reload is lost.
+  // Miss messages from the window's outgoing document as it navigates, then
+  // hold the new page's listeners while the window changes and closes.
   await page.evaluate('sessionStorage.setItem("rotari-test-hold-messages", "1")');
   await chooseGroup(win, '/_terminal/window/project/p1');
   await until(page, 'the page following the relinked window', 'location.pathname === "/project/p1" && window.__heldTerminalMessages?.length >= 2 && typeof window.__terminalWindowWait === "function"');

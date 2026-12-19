@@ -2633,7 +2633,16 @@ function shellWord(value) {
   const goToPage = (path) => {
     if (inWindow) {
       if (window.opener && !window.opener.closed) {
-        tellOpener({ type: "rotari-terminal-go", path });
+        // Navigate the opener before replacing this document. A posted message
+        // can reach the page too late to be recognized as coming from us.
+        try {
+          if (window.opener.goWithTerminal)
+            window.opener.goWithTerminal(window, path);
+          else tellOpener({ type: "rotari-terminal-go", path });
+        } catch (error) {
+          console.warn("The terminal could not move its page:", error);
+          showNote("The terminal could not move its page.", 6000);
+        }
         if (projectLinked) location.assign(windowPath + path);
       } else if (projectLinked) {
         location.assign(windowPath + path);
@@ -9169,6 +9178,13 @@ function shellWord(value) {
       }
     }
   });
+  const goWithTerminal = (source, path) => {
+    if (!terminalWindow || source !== terminalWindow || !localPath(path))
+      return;
+    rememberFollowed(projectPath(path));
+    location.assign(path);
+  };
+  if (!inWindow) window.goWithTerminal = goWithTerminal;
   // Only this server's pages, and only the window this page opened, have a say. A page
   // loaded while the panel was in a window takes the first that says it is there.
   addEventListener("message", (event) => {
@@ -9217,16 +9233,7 @@ function shellWord(value) {
     } else if (type === "rotari-terminal-back") {
       windowGone();
     } else if (type === "rotari-terminal-go") {
-      // Only a path on this server: one starting // would be another.
-      const { path } = event.data;
-      if (
-        typeof path === "string" &&
-        path.startsWith("/") &&
-        !path.startsWith("//")
-      ) {
-        rememberFollowed(projectPath(path));
-        location.assign(path);
-      }
+      goWithTerminal(event.source, event.data.path);
     } else if (
       type === "rotari-terminal-sent" &&
       sendsWaiting.has(event.data.id)

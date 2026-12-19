@@ -1802,7 +1802,9 @@ group, and each group's pane layout are kept for the browser tab through page lo
 and back, even when the page is reloading and misses the window's messages. The same choice applies in that window.
 An independently opened terminal window does not change its opener's saved terminal state.
 Turning the link on has the panel follow the current page; its
-window follows the page except on Activity and History search, which leave it as WEB-33 says. When unlinked, **+**
+window follows the page except on Activity and History search, which leave it as WEB-33 says.
+Choosing a project in the relinked window moves the opening page even if it misses the outgoing window
+document's messages. When unlinked, **+**
 and splits start in the terminal's group, and the Explorer starts a shell there in the named directory; **Open a
 terminal here** explicitly switches to the page's project and starts in its run. A send button still types into
 the displayed shell without Enter, naming its project when it differs from the page's. Differently escaped paths

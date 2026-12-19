@@ -224,7 +224,8 @@ flowchart LR
    [web_shell.js](../internal/webui/assets/web_shell.js) loads xterm.js when first opened and connects only to the
    tab shown. Its project link can be turned off per browser tab, keeping the terminal's selected group and pane
    layout across page loads and handing them to its separate window and back. A per-window identifier lets the
-   window save that state in its opening tab's session storage even while the page reloads. On macOS,
+   window save that state in its opening tab's session storage even while the page reloads. A project choice
+   asks the opener to navigate synchronously, before the terminal window replaces its own document. On macOS,
    [internal/terminal](../internal/terminal/) reads a foreground process's argument vector through `kern.procargs2`,
    keeping argument boundaries without starting `ps` for every output chunk. A shell is not a run: it takes no
    project lock and writes

@@ -378,6 +378,9 @@ Shells belong to projects: a project's pages show that project's tabs. A state
 directory also has shells of its own, for work across its projects, which its
 projects' pages show under **Shared across projects**. Turn off **Link terminal
 and project** to keep the terminal's project while you visit other pages.
+When you turn it back on in a separate terminal window, the window follows
+the current project page. Choosing a project in the window then moves both
+the window and the page.
 
 | Where you are | Where a new shell starts |
 |---|---|
