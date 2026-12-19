@@ -1195,7 +1195,7 @@ as the CLI and hold no rules of their own.
   `TestMCPConnectOverSSHReachesTheListener`,
   `TestMCPRejectsOptionsTheModeWouldIgnore`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
-- **MCP-11** The `cli` profile exposes `add`, `change`, `run`, `retry`, `status`,
+- **MCP-11** The `cli` profile exposes `add`, `change`, `run`, `retry`, `continue`, `status`,
   `show`, `cancel`, `unlock`, and `usage` as typed MCP inputs mapped to the
   corresponding CLI argv. It runs the CLI in required absolute `cwd`, whose
   workspace config the command reads, sets the listener's master directory,
@@ -1208,7 +1208,11 @@ as the CLI and hold no rules of their own.
   `--project-name`, so `unlock` and `usage` (whose `run_id` needs it) accept
   it. `usage` requires `by`, and its schema names the built-in keys.
   `run` and `retry` record `started_by`
-  as `mcp`. `change` edits one exact queued job, only after an explicit
+  as `mcp`. `continue` takes a registered `run_id` or a `project` with one
+  interrupted run. `dry_run` assesses without mutation; `assume_stopped` and
+  `accept_environment_change` have the same limits as in the CLI. An apply
+  reassesses the run and reports a refusal as a tool error, not a receipt.
+  `change` edits one exact queued job, only after an explicit
   preview or with the preview's required revision; it may set environment
   keys, request clearing required-written outputs, set single executor
   options as CLI-49 does (`set_executor_options`), or replace the timeout,
@@ -1224,21 +1228,24 @@ as the CLI and hold no rules of their own.
   `TestMCPChangePreviewsGuardsAndRetriesEditedQueue`,
   `TestMCPIgnoredDefaults`, `TestMCPCLIEnvironmentIgnoresCommandDefaults`,
   `TestMCPAgentRunsHonorConcurrencyLimits`,
+  `TestMCPCLIContinuesInterruptedRun`,
   `TestMCPCLIToolsAcceptEveryInput`,
   `TestMCPCallMakesOneToolCallFromAShell`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-12** Both profiles use the server's startup master directory
   (`--masterdir` over `ROTARI_MASTERDIR`) for preview, run registration and
   global limits, including smoke and its follow-up run. A non-dry-run
-  `run` or `retry` from a resident listener is
+  `run`, `retry` or `continue` from a resident listener is
   asynchronous and returns the accepted `run_id` without waiting for job
-  completion. Disconnecting the client or terminating only the listener
-  process does not stop the run's separately started coordinator. Its
-  `started_by.interface` is `mcp`. Implemented in
+  completion. `continue` returns the same ID, not a new run. Disconnecting
+  the client or terminating only the listener process does not stop the
+  separately started coordinator. New runs record `started_by.interface`
+  as `mcp`. Implemented in
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by
-  `TestMCPAgentUsesServerMasterDir`, `TestMCPSmokeRunTriesJobsThenStartsTheRealRun` and
+  `TestMCPAgentUsesServerMasterDir`, `TestMCPSmokeRunTriesJobsThenStartsTheRealRun`,
+  `TestMCPCLIContinuesInterruptedRun` and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
-- **MCP-13** The eight existing CLI-profile tools support concise text by default and
+- **MCP-13** CLI-profile tools such as `run`, `retry` and `continue` support concise text by default and
   `format=json`. Text defaults to 40 lines and accepts 1–400; output beyond
   the limit reports omitted lines and narrowing inputs. One bounding rule
   applies to all text: log output (`show` with `logs`, `failed_logs`, or
@@ -1249,7 +1256,8 @@ as the CLI and hold no rules of their own.
   returned partially: oversized output is marked truncated with its size and
   narrowing hint, and its error says that it was truncated, while an
   accepted run ID is retained when present, also as `format=json`'s result.
-  `run` and `retry` text says `(details truncated)` only when output was
+  A truncated `continue` preview is never an acceptance even though it
+  names a run ID. `run`, `retry` and `continue` text says `(details truncated)` only when output was
   cut. A write whose result cannot be
   identified is reported as an unknown outcome, not a successful receipt.
   `cancel` JSON wraps its one CLI invocation in a typed acceptance receipt.
@@ -1264,6 +1272,8 @@ as the CLI and hold no rules of their own.
   `TestCLIStatusFiltersExactRunAndCapsText`,
   `TestCLIToolErrorTextStatesTheError`,
   `TestCLIRunTruncationPreservesAcceptedRunID`,
+  `TestCLIContinueTruncationDistinguishesPreviewFromReceipt`,
+  `TestMCPCLIContinuesInterruptedRun`,
   `TestCLIOutputBoundingKeepsALogsEnd`,
   `TestCLIMutatingTimeoutHasUnknownOutcome`,
   `TestMCPCLIShowKeepsAFailedJobsLastLogLines`,

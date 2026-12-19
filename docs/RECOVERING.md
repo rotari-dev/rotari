@@ -39,7 +39,9 @@ be safely reattached, including active SSH jobs. In that case, use
 `rotari unlock` and then `rotari retry --run-id RUN_ID` only after checking
 the remaining jobs. The Web UI's **Recover…** dialog offers continuation
 when its preview allows it and otherwise shows the explicit release flow;
-the Python client provides `continue_run(...)`.
+the Python client provides `continue_run(...)`. With the default MCP
+listener, preview with `rotari mcp --call continue --arguments '{"run_id":"RUN_ID","dry_run":true}'`.
+See [MCP tools](MCP.md#cli-tools) for applying the takeover on the listener's host.
 
 ## Rerun failed jobs
 

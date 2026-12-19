@@ -117,6 +117,8 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		{"run", map[string]any{"dry_run": true}},
 		{"retry", retry},
 		{"retry", map[string]any{"dry_run": true}},
+		{"continue", map[string]any{"run_id": "-r", "assume_stopped": true, "accept_environment_change": true, "dry_run": true, "format": "json"}},
+		{"continue", map[string]any{"run_id": "-r"}},
 		{"status", map[string]any{"run_id": "-r"}},
 		{"show", map[string]any{
 			"selector": "--project-name=other", "run_id": "-r", "job_id": "-j", "failed": true, "unfinished": true, "success": true,

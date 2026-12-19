@@ -166,6 +166,7 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | `change` | one `job_id`; at least one of `set_env` (`KEY=VALUE` array), `clear_require_written`, `set_executor_options` (`--NAME=VALUE` array), and `timeout`; `restore_run_id` (explicitly restore and replace the next queue); exactly one of `dry_run` or `if_revision` |
 | `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `total_concurrency`, `tag_concurrency` (`KEY=N` array), `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
 | `retry` | as `run`, plus `run_id`, `failed`, `unfinished`, `use_resubmit_options` |
+| `continue` | `run_id` or a `project` with one interrupted run, `dry_run`, `assume_stopped`, `accept_environment_change` |
 | `status` | `run_id` |
 | `show` | `selector`, `run_id`, or `job_id`; `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report` |
 | `cancel` | `run_id`; optionally `job_ids`, `job_names`, or `stage` |
@@ -183,18 +184,34 @@ host. Every call needs `cwd`, an absolute directory on that host.
   a failure's reason usually is, and says first how many earlier lines were
   left out; beyond 64 KiB, the kept end of the output is shown.
 - JSON output over 64 KiB is not returned in part: the result says that it
-  was truncated, with its size and how to narrow the call. A `run` or
-  `retry` whose JSON was cut still returns its `run_id`.
+  was truncated, with its size and how to narrow the call. An accepted
+  `run`, `retry` or `continue` whose JSON was cut still returns its `run_id`.
 - Every value is passed to the command as that value: options as
   `--name=VALUE` and positional values (`show`'s `selector`, `cancel`'s
   `run_id` and `job_ids`, `add`'s `command`) after `--`, so a value that
   starts with `-` is never read as an option. The tools pass only options
   that the command defines.
-- `run` and `retry` return the `run_id` as soon as the run is accepted;
+- `run`, `retry` and `continue` return the `run_id` as soon as the run is accepted;
   their text says `(details truncated)` only when the command's output was
   cut. If `retry` uses a saved run instead of a non-empty queue, the
   preview and receipt identify the source and the jobs left queued
   (`source_run_id` and `bypassed_queue_jobs` in the CLI result).
+- `continue` takes over an interrupted run on the listener's host. Unlike
+  `retry`, it keeps the same run ID and monitors supported active jobs
+  without submitting them again. Preview first, then apply only if allowed:
+
+  ```sh
+  rotari mcp --call continue --arguments '{"run_id":"RUN_ID","dry_run":true}'
+  rotari mcp --call continue --arguments '{"run_id":"RUN_ID"}'
+  ```
+
+  With `"format":"json"` and `--json`, check `result.allowed` in the
+  preview: a refusal is still a successful inspection. The second call
+  checks again. Set `assume_stopped` only after independently confirming
+  that an unverifiable coordinator has stopped. Review any changed
+  environment names before setting `accept_environment_change`. Neither
+  option overrides a live coordinator or uncertain execution evidence.
+  See [Recovering](RECOVERING.md) for reattachment limits.
 - `add` returns the CLI's warnings too, for example about environment
   variables or declared outputs.
 - `add` returns the new job IDs (`Added job IDs: …`). A later `add` can pass
@@ -422,7 +439,13 @@ active and interrupted runs are left untouched, and run history is kept, as
 with `rotari reset`. The removed `recover_interrupted` argument is rejected
 with a hint to use the unlock tools.
 
-To recover a run left interrupted without touching the queue, preview with
+To continue an interrupted run in the `agent` profile, call
+`rotari_preview_continue` with `basedir_ref`, `project` and `run_id`.
+If `allowed`, call `rotari_continue` with the same arguments and the
+preview's `revision` as `if_revision`. The same constraints and optional
+attestations apply as for the [listener's `continue`](#cli-tools).
+
+To release an interrupted run instead, without touching the queue, preview with
 `rotari_preview_unlock` (`basedir_ref`, `project`, optional `run_id` and
 `assume_stopped`). It reports the interrupted run, `coordinator` assessment
 and identity, `allowed`, `refusal_code`, `applied: false`, recorded-job

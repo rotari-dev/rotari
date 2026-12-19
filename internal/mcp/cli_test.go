@@ -362,6 +362,25 @@ func TestCLIRunTruncationPreservesAcceptedRunID(t *testing.T) {
 	}
 }
 
+func TestCLIContinueTruncationDistinguishesPreviewFromReceipt(t *testing.T) {
+	invoke := func(_ context.Context, _ CLIInvocation) (CLIResult, error) {
+		return CLIResult{Stdout: `{"run_id":"run-1","more":`, StdoutTruncated: true}, nil
+	}
+	input := cliCommonInput{CWD: t.TempDir(), Format: "json"}
+	args := newCLIArguments(testCLICommand, "continue")
+	args.Flag("json", true)
+	call := cliCall{command: "continue", args: args}
+	preview := invokeCLITool(context.Background(), invoke, input, call)
+	if preview["exit_code"] == 0 || preview["outcome"] == "accepted" || preview["result"] != nil {
+		t.Fatalf("truncated assessment looked like an acceptance: %#v", preview)
+	}
+	call.mutating = true
+	receipt := invokeCLITool(context.Background(), invoke, input, call)
+	if receipt["exit_code"] != 0 || receipt["outcome"] != "accepted" || receipt["run_id"] != "run-1" {
+		t.Fatalf("truncated receipt lost run ID: %#v", receipt)
+	}
+}
+
 // TestCLIOutputBoundingKeepsALogsEnd checks the bounding of text: a log
 // keeps its last lines, other text its first, each with a line saying what
 // was left out; truncated JSON says so; and run says "truncated" only when
@@ -495,7 +514,7 @@ func TestEveryCLIToolSupportsJSONOutput(t *testing.T) {
 		switch invocation.Args[0] {
 		case "add":
 			stdout = `{"job_id":"job-1","job_ids":["job-1"]}`
-		case "run", "retry":
+		case "run", "retry", "continue":
 			stdout = `{"run_id":"run-1","state":"running"}`
 		case "status":
 			stdout = `{"runs":[]}`
@@ -523,6 +542,7 @@ func TestEveryCLIToolSupportsJSONOutput(t *testing.T) {
 		{"add", map[string]any{"command": []any{"true"}}},
 		{"run", map[string]any{}},
 		{"retry", map[string]any{}},
+		{"continue", map[string]any{"run_id": "run-1"}},
 		{"status", map[string]any{}},
 		{"show", map[string]any{"selector": "run-1"}},
 		{"cancel", map[string]any{"run_id": "run-1"}},
@@ -592,9 +612,10 @@ func testCLICommand(name string) (CLICommand, bool) {
 			"job-id": value, "run-id": value, "set-env": repeated, "clear-require-written": flag, "set-executor-option": repeated, "timeout": value,
 			"dry-run": flag, "if-revision": value,
 		}},
-		"run":    {Options: run},
-		"retry":  {Options: run},
-		"status": {},
+		"run":      {Options: run},
+		"retry":    {Options: run},
+		"continue": {Options: map[string]CLIOption{"run-id": value, "assume-stopped": flag, "accept-environment-change": flag, "dry-run": flag, "async": flag}},
+		"status":   {},
 		"show": {Positional: true, Options: map[string]CLIOption{
 			"run-id": value, "job-id": value, "failed": flag, "unfinished": flag, "success": flag, "logs": flag,
 			"failed-logs": flag, "report": flag, "stage": value, "tail": value, "no-pager": flag,

@@ -1032,7 +1032,7 @@ serve rotari's tools over MCP on stdio or a Unix socket, or connect to a residen
 
 Modes: each process runs in one mode. With neither --listen nor --connect, rotari mcp serves one MCP client on its stdin/stdout and exits when that client disconnects. --listen is the server side: it keeps running and serves many clients on a Unix socket instead of stdin/stdout; it prints where it listens and how to connect on start. --connect is the client side: it relays its stdin/stdout to a running listener, so an MCP client can start rotari mcp --connect as its stdio server. --call TOOL and --list-tools are client sides for shells and scripts: each connects as --connect does, makes one request, prints the result, and exits. --endpoint only tells the client side where the listener is; without it, the client uses the listener recorded under the master directory. Stdio servers and a listener can run at the same time as separate processes, but only one listener may serve a master directory.
 
-Tool sets: --tools chooses which tools a server offers. agent (the default on stdin/stdout) offers rotari_* tools that read runs and preview each change before making it. cli (the default with --listen) offers add, run, retry, status, show, cancel, unlock, usage, note, stickies_list, stickies_add and stickies_append, shaped like the CLI commands; run and retry return a run ID at once. A client uses the listener's tool set.
+Tool sets: --tools chooses which tools a server offers. agent (the default on stdin/stdout) offers rotari_* tools that read runs and preview each change before making it. cli (the default with --listen) offers add, change, run, retry, continue, status, show, cancel, unlock, usage, note, stickies_list, stickies_add and stickies_append, shaped like the CLI commands. Run and retry return a new run ID at once; continue returns the interrupted run's existing ID. A client uses the listener's tool set.
 
 Addresses: --listen with no value uses MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses the socket. --endpoint takes unix:/absolute/path on the listener's host, or ssh:HOST:/absolute/path from another host. TCP and HTTP are not supported, because the owner-only socket is the access control.
 
@@ -1047,6 +1047,8 @@ Examples, for agents whose jobs end before their runs do:
     rotari mcp --call add --arguments '{"project": "demo", "executor": "slurm", "command": ["python", "train.py"]}'
     rotari mcp --call run --arguments '{"project": "demo"}'
     rotari mcp --call status --arguments '{"project": "demo"}'
+    # if interrupted, preview before continuing the same run
+    rotari mcp --call continue --arguments '{"run_id": "RUN_ID", "dry_run": true}'
     # from a host that does not see it, over SSH
     rotari mcp --list-tools --endpoint ssh:login1:/home/me/.local/state/rotari/master/mcp/login1.sock
 
@@ -1063,7 +1065,7 @@ rotari guide short-jobs explains this workflow.
 | `--arguments` | `JSON` | `CLI only` | with --call: the tool's arguments as a JSON object, or - to read them from stdin |
 | `--json` | `` | `CLI only` | with --call or --list-tools: print the structured result, or the tool list, as JSON |
 | `--endpoint` | `ENDPOINT` | `CLI only` | where the client side finds the listener: unix:/absolute/path on its host, or ssh:HOST:/absolute/path from another host (TCP is not supported) |
-| `--tools` | `PROFILE` | `CLI only` | which tools a server offers: agent (rotari_* tools with previews; default on stdin/stdout) or cli (add, run, retry, status, show, cancel, unlock, usage, note, stickies_list, stickies_add, stickies_append; default with --listen); not with --connect, --call, or --list-tools (choices: agent, cli) |
+| `--tools` | `PROFILE` | `CLI only` | which tools a server offers: agent (rotari_* tools with previews; default on stdin/stdout) or cli (add, change, run, retry, continue, status, show, cancel, unlock, usage, note, stickies_list, stickies_add, stickies_append; default with --listen); not with --connect, --call, or --list-tools (choices: agent, cli) |
 
 ### `rotari completion`
 

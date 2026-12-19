@@ -267,8 +267,10 @@ uses the run's saved options and refuses changed environment variables unless
 their names are explicitly accepted with `--accept-environment-change`.
 
 If a run lacks saved recovery options or has unsupported active work, use the
-`unlock` and `retry --run-id` path above instead. The Web Recover dialog still
-performs `unlock`; continuation is currently available through the CLI.
+`unlock` and `retry --run-id` path above instead. The Web **Recover…** dialog,
+Python's `continue_run()` and [both MCP profiles](MCP.md#cli-tools) also
+offer continuation. With `rotari mcp --listen`, the replacement coordinator
+runs on the listener's host, not the connecting client's.
 
 ### Attested finalization repair
 

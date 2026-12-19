@@ -60,6 +60,11 @@ rotari mcp --call show --arguments '{"run_id": "RUN_ID", "failed_logs": true, "t
   `slurm_concurrency` (or `batch_concurrency` for every scheduler).
 - `run` and `retry` return a `run_id` at once; keep it. If a response is
   lost, call `status` before repeating a call.
+- If the coordinator stopped, preview
+  `rotari mcp --call continue --arguments '{"run_id":"RUN_ID","dry_run":true}'`.
+  If allowed, omit `dry_run` to continue the same run asynchronously on the
+  listener host without resubmitting active jobs. Never assume it stopped
+  just because the listener was restarted.
 - To see why a job failed, call `show` with the `run_id`,
   `"failed_logs": true` and `tail`.
 - Text output stops at 40 lines; pass `max_lines` or narrow the call, or ask

@@ -5078,11 +5078,12 @@ CLI_SCHEMA: dict[str, Any] = {
                     "command_line_only": True,
                     "description": "which tools a server offers: agent (rotari_* "
                     "tools with previews; default on "
-                    "stdin/stdout) or cli (add, run, retry, "
-                    "status, show, cancel, unlock, usage, note, "
-                    "stickies_list, stickies_add, "
-                    "stickies_append; default with --listen); not "
-                    "with --connect, --call, or --list-tools",
+                    "stdin/stdout) or cli (add, change, run, "
+                    "retry, continue, status, show, cancel, "
+                    "unlock, usage, note, stickies_list, "
+                    "stickies_add, stickies_append; default with "
+                    "--listen); not with --connect, --call, or "
+                    "--list-tools",
                     "name": "tools",
                     "value_name": "PROFILE",
                     "values": ["agent", "cli"],
@@ -5109,11 +5110,12 @@ CLI_SCHEMA: dict[str, Any] = {
             "Tool sets: --tools chooses which tools a server offers. agent "
             "(the default on stdin/stdout) offers rotari_* tools that read "
             "runs and preview each change before making it. cli (the "
-            "default with --listen) offers add, run, retry, status, show, "
-            "cancel, unlock, usage, note, stickies_list, stickies_add and "
-            "stickies_append, shaped like the CLI commands; run and retry "
-            "return a run ID at once. A client uses the listener's tool "
-            "set.\n"
+            "default with --listen) offers add, change, run, retry, "
+            "continue, status, show, cancel, unlock, usage, note, "
+            "stickies_list, stickies_add and stickies_append, shaped like "
+            "the CLI commands. Run and retry return a new run ID at once; "
+            "continue returns the interrupted run's existing ID. A client "
+            "uses the listener's tool set.\n"
             "\n"
             "Addresses: --listen with no value uses "
             "MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses "
@@ -5144,6 +5146,9 @@ CLI_SCHEMA: dict[str, Any] = {
             '"demo"}\'\n'
             '    rotari mcp --call status --arguments \'{"project": '
             '"demo"}\'\n'
+            "    # if interrupted, preview before continuing the same run\n"
+            '    rotari mcp --call continue --arguments \'{"run_id": '
+            '"RUN_ID", "dry_run": true}\'\n'
             "    # from a host that does not see it, over SSH\n"
             "    rotari mcp --list-tools --endpoint "
             "ssh:login1:/home/me/.local/state/rotari/master/mcp/login1.sock\n"

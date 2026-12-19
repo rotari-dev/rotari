@@ -104,6 +104,68 @@ func TestMCPCLIRetryIdentifiesBypassedQueue(t *testing.T) {
 	}
 }
 
+func TestMCPCLIContinuesInterruptedRun(t *testing.T) {
+	covers(t, "MCP-11", "MCP-12", "MCP-13")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	done := filepath.Join(e.Root, "done")
+	t.Cleanup(func() { _ = os.WriteFile(done, nil, 0o600) })
+	jobID := e.OrphanRun("demo", `i=0; while [ ! -f done ]; do i=$((i+1)); [ "$i" -lt 60 ] || exit 1; sleep 1; done`)
+	runID := e.LastRunID("demo")
+	listener, _ := startMCPListener(t, e.WithVar("CONTINUE_PROBE", "changed"))
+	workdir := mcpWorkdir(t, e)
+	args := map[string]any{"run_id": runID, "basedir": "", "dry_run": true, "format": "json"}
+	code, stdout, stderr := mcpCLICall(t, e, workdir, "continue", args, "--json")
+	var preview struct {
+		Result struct {
+			RunID       string `json:"run_id"`
+			Allowed     bool   `json:"allowed"`
+			RefusalCode string `json:"refusal_code"`
+			Actions     struct {
+				Monitor int `json:"monitor"`
+			} `json:"actions"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &preview); err != nil || code != 0 || preview.Result.RunID != runID ||
+		preview.Result.Allowed || preview.Result.RefusalCode != "environment_changed" || preview.Result.Actions.Monitor != 1 {
+		t.Fatalf("continue preview: exit %d stdout=%q stderr=%q (%v)", code, stdout, stderr, err)
+	}
+	delete(args, "dry_run")
+	delete(args, "format")
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "continue", args)
+	if code == 0 || !strings.Contains(stderr, "CONTINUE_PROBE") || e.RunLifecycle("demo", runID) != "interrupted" {
+		t.Fatalf("unaccepted environment change: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "continue", map[string]any{
+		"project": "demo", "dry_run": true, "accept_environment_change": true,
+	})
+	if code != 0 || !strings.Contains(stdout, "run_id="+runID+" allowed=true") || !strings.Contains(stdout, "monitor 1") {
+		t.Fatalf("continue project preview: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	args["accept_environment_change"] = true
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "continue", args, "--json")
+	var receipt struct {
+		RunID string `json:"run_id"`
+		Text  string `json:"text"`
+	}
+	if err := json.Unmarshal([]byte(stdout), &receipt); err != nil || code != 0 || receipt.RunID != runID || !strings.Contains(receipt.Text, runID) {
+		t.Fatalf("continue receipt: exit %d stdout=%q stderr=%q (%v)", code, stdout, stderr, err)
+	}
+	args["assume_stopped"] = true
+	code, stdout, stderr = mcpCLICall(t, e, workdir, "continue", args)
+	if code == 0 || !strings.Contains(stderr, "live coordinator") || support.JobProcesses(t, e.Root, jobID) != 1 {
+		t.Fatalf("continuing a live run: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	stopMCPListener(listener)
+	if err := os.WriteFile(done, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		state := e.RunLifecycle("demo", runID)
+		return state == "finished", "continued run lifecycle is " + state
+	})
+}
+
 // TestMCPCLIPositionalValuesAreNeverOptions checks that a value an MCP
 // client gives, even one starting with "-", reaches the command as that
 // value: positional values follow "--" and option values are --name=VALUE.
@@ -226,6 +288,7 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 		{"cancel", map[string]any{"project": "every", "run_id": "nosuch", "job_ids": []string{"-a", "b"}}, false},
 		{"cancel", map[string]any{"project": "every", "run_id": "nosuch", "job_names": []string{"-a", "b"}, "stage": "fit"}, false},
 		{"unlock", map[string]any{"project": "every", "run_id": "nosuch", "assume_stopped": true, "dry_run": true, "format": "json"}, false},
+		{"continue", map[string]any{"project": "every", "run_id": "-r", "assume_stopped": true, "accept_environment_change": true, "dry_run": true, "format": "json"}, false},
 		{"usage", map[string]any{"project": "every", "run_id": "nosuch", "by": []string{"project", "script"}, "since": "1d", "estimate": true, "attempts": true, "success": true}, false},
 		{"usage", map[string]any{"project": "every", "by": []string{"project"}, "since": "7d", "attempts": true, "format": "json"}, true},
 	}

@@ -105,6 +105,14 @@ type retryToolInput struct {
 	Unfinished         bool   `json:"unfinished,omitempty"`
 }
 
+type continueToolInput struct {
+	cliCommonInput
+	RunID                   string `json:"run_id,omitempty" jsonschema:"interrupted run ID; omit only for a project with one interrupted run"`
+	DryRun                  bool   `json:"dry_run,omitempty" jsonschema:"preview the takeover without changing the run; check allowed before applying"`
+	AssumeStopped           bool   `json:"assume_stopped,omitempty" jsonschema:"attest that an unverifiable coordinator has stopped; never overrides a live coordinator"`
+	AcceptEnvironmentChange bool   `json:"accept_environment_change,omitempty" jsonschema:"accept the environment differences named in the preview for newly dispatched jobs"`
+}
+
 type changeToolInput struct {
 	CWD                 string   `json:"cwd" jsonschema:"absolute working directory on the MCP server host"`
 	Project             string   `json:"project" jsonschema:"project name"`
@@ -215,7 +223,7 @@ type cliCall struct {
 // every call's arguments are built.
 func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "rotari", Version: "0.1.0"}, &mcpsdk.ServerOptions{
-		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs default to NONE, not the connecting shell's environment. Check environment with dry_run before starting; ask the user to declare [environment] if needed. Read add's warnings. change edits one queued job, such as its environment, timeout, or one executor option like --mem=56G: preview with dry_run, then apply with if_revision from that preview; restore_run_id replaces the next queue, and retry the edited queue without run_id. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run and retry always start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
+		Instructions: "These tools invoke rotari commands on the MCP server host, in the supplied absolute cwd. Jobs default to NONE, not the connecting shell's environment. Check environment with dry_run before starting; ask the user to declare [environment] if needed. Read add's warnings. change edits one queued job, such as its environment, timeout, or one executor option like --mem=56G: preview with dry_run, then apply with if_revision from that preview; restore_run_id replaces the next queue, and retry the edited queue without run_id. add uses the configured executor, local by default, which runs the job on this server host; pass executor slurm (with executor_options) to run it on the cluster. run has no concurrency limit unless one is set: cap it with slurm_concurrency, batch_concurrency, or local_concurrency. The same user who can connect to this socket can run arbitrary commands as that user. Run, retry and continue start asynchronously and return a run_id; inspect status or show before repeating a call whose response was lost. For an interrupted run, preview continue with dry_run before considering unlock and retry. To see why a job failed, call show with the run_id, failed_logs and tail; log output keeps its last lines. Once you have read the results, leave what you concluded with note on the run or on one attempt; for a word to whoever opens a Web UI page next, use stickies_add, and check stickies_list for notes left for you.",
 	})
 	// arguments starts command's argv with the options every tool shares.
 	arguments := func(command string, input cliCommonInput) *cliArguments {
@@ -226,7 +234,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 	}
 	run := func(ctx context.Context, input cliCommonInput, call cliCall) cliCallOutput {
 		input = normalizedCLIInput(input)
-		if call.command == "run" || call.command == "retry" {
+		if call.command == "run" || call.command == "retry" || call.command == "continue" {
 			call.warnings = options.RunWarnings
 		}
 		return invokeCLITool(ctx, options.RunCLI, input, call)
@@ -319,6 +327,19 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Flag("failed", input.Failed)
 		args.Flag("unfinished", input.Unfinished)
 		return run(ctx, input.cliCommonInput, cliCall{command: "retry", args: args, mutating: !input.DryRun})
+	})
+	addCLITool(server, "continue", "Continue an interrupted run asynchronously on the MCP server host, keeping its run_id and reattaching supported active jobs without resubmitting them. Preview with dry_run first. Give run_id or a project with one interrupted run.", continueToolInput{}, func(ctx context.Context, input continueToolInput) cliCallOutput {
+		if input.RunID == "" && input.Project == "" {
+			return cliInputError("run_id or project is required")
+		}
+		args := arguments("continue", input.cliCommonInput)
+		args.Value("run-id", input.RunID)
+		args.Flag("assume-stopped", input.AssumeStopped)
+		args.Flag("accept-environment-change", input.AcceptEnvironmentChange)
+		args.Flag("dry-run", input.DryRun)
+		args.Flag("async", !input.DryRun)
+		args.Flag("json", !input.DryRun || input.Format == "json")
+		return run(ctx, input.cliCommonInput, cliCall{command: "continue", args: args, mutating: !input.DryRun})
 	})
 	addCLITool(server, "status", "List run states, optionally filtered to one exact run_id.", statusToolInput{}, func(ctx context.Context, input statusToolInput) cliCallOutput {
 		if err := validateCLIInput(input.cliCommonInput); err != nil {
@@ -637,12 +658,28 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 		output["narrow_with"] = cliNarrowHint(command)
 	}
 	jsonTruncated := false
+	// A refused continuation prints execution evidence and a diagnostic,
+	// not a JSON receipt. Keep the CLI's reason and exit status.
+	if command == "continue" && result.ExitCode != 0 {
+		text, omitted := boundedCLIText(result, input.MaxLines, command, false)
+		if omitted || result.StdoutTruncated || result.StderrTruncated {
+			markTruncated()
+		}
+		output["error"] = text
+		output["is_error"] = true
+		if result.ExitCode == 4 {
+			output["outcome"] = "unknown"
+		}
+		return output
+	}
+	// A continuation preview already has a run ID; it is not a receipt.
+	runOutput := command == "run" || command == "retry" || (command == "continue" && call.mutating)
 	if jsonOutput {
 		var decoded any
 		if result.StdoutTruncated || result.StdoutBytes > maxCLIOutputBytes {
 			jsonTruncated = true
 			markTruncated()
-			if command == "run" || command == "retry" {
+			if runOutput {
 				var env model.RunEnvironment
 				if extractTopLevel(result.Stdout, "environment", &env) && env.Mode != "" {
 					output["environment"] = env
@@ -674,7 +711,7 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 		} else {
 			output["result"] = decoded
 			if object, ok := decoded.(map[string]any); ok {
-				if (command == "run" || command == "retry") && object["environment"] != nil {
+				if runOutput && object["environment"] != nil {
 					output["environment"] = object["environment"]
 					output["environment_summary"] = object["environment_summary"]
 				}
@@ -712,7 +749,7 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 		switch {
 		case output["outcome"] == "unknown":
 			text, _ = output["error"].(string)
-		case (command == "run" || command == "retry") && output["outcome"] == "accepted":
+		case runOutput && output["outcome"] == "accepted":
 			text = fmt.Sprintf("Run accepted: %s (details truncated)", output["run_id"])
 		case jsonTruncated:
 			text = truncatedJSONError()
@@ -1033,7 +1070,7 @@ func renderCLIJSON(command string, result any) string {
 	object, _ := result.(map[string]any)
 	var notice string
 	switch command {
-	case "run", "retry":
+	case "run", "retry", "continue":
 		runID, _ := object["run_id"].(string)
 		state, _ := object["state"].(string)
 		source, _ := object["source_run_id"].(string)
