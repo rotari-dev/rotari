@@ -27,13 +27,15 @@ const HeartbeatStaleAfter = 10 * HeartbeatInterval
 // not agree with.
 const HeartbeatClockMargin = time.Minute
 
-// Heartbeat is one beat of a run's coordinator. Seq changes with every beat
-// a coordinator writes; it starts again at 1 when another coordinator takes
-// the run over, so a reader compares it for change, not order. At is the
-// coordinator's own clock, which another host's clock need not agree with.
+// Heartbeat is one beat of a run's coordinator. Generation identifies the
+// owner; Seq changes with every beat and starts again when another
+// coordinator takes the run over, so a reader compares it for change, not
+// order. At is the coordinator's own clock, which another host's clock need
+// not agree with.
 type Heartbeat struct {
 	Seq          uint64 `json:"seq"`
 	At           string `json:"at"`
+	Generation   int    `json:"generation"`
 	Host         string `json:"host,omitempty"`
 	PID          int    `json:"pid,omitempty"`
 	PIDNamespace string `json:"pid_namespace,omitempty"`

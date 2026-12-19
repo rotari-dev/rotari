@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -97,5 +98,7 @@ func InterruptionRecovery(runID, location string) string {
 	if location = strings.TrimSpace(location); location != "" {
 		location += " "
 	}
-	return fmt.Sprintf("Check remaining jobs first, then:\n  rotari unlock %s--run-id %s\n%s\n  rotari run %s--unfinished --run-id %s", location, runID, project.AssumeStoppedHint, location, runID)
+	selector := executor.JoinShellWords([]string{"--run-id", runID})
+	target := location + selector
+	return project.RecoveryHint(target, false) + "\nAfter unlocking, rerun unfinished jobs:\n  rotari run " + location + "--unfinished " + selector
 }

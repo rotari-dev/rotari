@@ -5,7 +5,8 @@
 // <run-id>.jsonl, with one record per notification batch. Only the run's own
 // process appends to a file while it runs, so concurrent runs never write the
 // same file, even on NFS; a signal handler, CLI reader, or Web watcher may
-// claim one run.interrupted record through AppendOnce. Records are kept
+// claim one run.interrupted record per coordinator generation through
+// AppendOnce. Records are kept
 // for Retention; inbox-state.json holds the shared read and cleared cursors
 // of each basedir.
 package notificationlog
@@ -279,9 +280,10 @@ func (log Log) AppendStickyMessage(baseDir, project, page, text string) error {
 }
 
 // AppendOnce appends event, of one run under baseDir, unless the run's file
-// already records an event of its kind. Callers of AppendOnce, in this and
-// other processes, take turns, so the event is recorded once. It reports
-// whether it appended.
+// already records an event of its kind. Interrupted and continued events are
+// unique per generation; other events are unique per run and kind. Callers
+// of AppendOnce, in this and other processes, take turns, so the event is
+// recorded once. It reports whether it appended.
 func (log Log) AppendOnce(baseDir string, event notification.Event) (bool, error) {
 	return log.AppendOnceContext(context.Background(), baseDir, event)
 }
@@ -312,7 +314,9 @@ func (log Log) AppendOnceContext(ctx context.Context, baseDir string, event noti
 			continue
 		}
 		for _, recorded := range record.Events {
-			if recorded.Kind == event.Kind {
+			if recorded.Kind == event.Kind &&
+				(event.Kind != notification.RunInterrupted && event.Kind != notification.RunContinued ||
+					recorded.Generation == event.Generation) {
 				return false, nil
 			}
 		}

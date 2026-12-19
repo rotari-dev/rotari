@@ -386,7 +386,11 @@ func cmdShow(args []string) int {
 		} else if projectState == project.Interrupted {
 			selectedRunID = stateRunID
 			if !*jsonOutput {
-				printInterruptedRunNotice(paths, stateRunID)
+				printInterruptedRunNotice(stateRunID)
+				// These views omit the lifecycle header and its recovery commands.
+				if *showLogs || *showFailedLogs || *reportOutput || *artifactsOutput {
+					fmt.Println(runview.InterruptionRecovery(stateRunID, hintLocation(paths)))
+				}
 			}
 		} else {
 			queue, err := state.LoadQueue(paths.QueueFile)
@@ -748,7 +752,7 @@ func showOpenRuns(paths state.ProjectPaths, open []project.RunInspection, filter
 	}
 	for _, current := range open {
 		if current.State == project.Interrupted {
-			printInterruptedRunNotice(paths, current.RunID)
+			printInterruptedRunNotice(current.RunID)
 		}
 		if code := showRun(paths, current.RunID, filter, wide); code != 0 {
 			return code
@@ -979,10 +983,8 @@ func showViewLabel(mode string) string {
 	}
 }
 
-func printInterruptedRunNotice(paths state.ProjectPaths, runID string) {
+func printInterruptedRunNotice(runID string) {
 	fmt.Printf("%s\n", yellow(fmt.Sprintf("Run %s appears to have been interrupted.", runID)))
-	fmt.Printf("Recover this run before reusing its results:\n  rotari unlock %s --run-id %s\n%s\n\n",
-		hintLocation(paths), executor.ShellQuote(runID), project.AssumeStoppedHint)
 }
 
 func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide bool) int {

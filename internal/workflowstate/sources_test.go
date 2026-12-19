@@ -184,8 +184,10 @@ func TestLoadSettledRunRefusesUnsettledRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := LoadSettledRun(paths, "run-1", accept); err == nil ||
-		!strings.Contains(err.Error(), "was interrupted; recover it with 'rotari unlock ") ||
-		!strings.Contains(err.Error(), "--project-name 'demo' --run-id 'run-1'") {
+		!strings.Contains(err.Error(), "was interrupted") ||
+		!strings.Contains(err.Error(), "--project-name 'demo' --run-id 'run-1' --dry-run") ||
+		!strings.Contains(err.Error(), "rotari continue ") ||
+		strings.Index(err.Error(), "rotari unlock ") < strings.Index(err.Error(), "rotari continue ") {
 		t.Fatalf("LoadSettledRun(interrupted) error = %v", err)
 	}
 	if err := RequireSettledRun(paths, "run-0"); err != nil {

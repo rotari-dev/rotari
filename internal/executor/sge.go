@@ -75,6 +75,21 @@ func (sge SGE) Wait(runDir string, handle JobHandle) model.JobResult {
 	return waitSGEJob(sge.Store, runDir, metadata)
 }
 
+func (sge SGE) Reattach(runDir string, job model.JobSpec) (JobHandle, error) {
+	jobDir, err := state.AttemptJobDir(runDir, job)
+	if err != nil {
+		return JobHandle{}, err
+	}
+	metadata, err := readSGEMetadata(sge.Store, jobDir)
+	if err != nil {
+		return JobHandle{}, err
+	}
+	if metadata.Executor != "sge" || metadata.JobID != job.ID || metadata.AttemptID != "" && metadata.AttemptID != job.AttemptID {
+		return JobHandle{}, fmt.Errorf("SGE metadata does not match job %s attempt %s", job.ID, job.AttemptID)
+	}
+	return JobHandle{Job: job, Native: metadata.SGEJobID}, nil
+}
+
 func (sge SGE) Cancel(jobDir string) error {
 	metadata, err := readSGEMetadata(sge.Store, jobDir)
 	if err != nil {

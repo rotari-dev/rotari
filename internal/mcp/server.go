@@ -43,7 +43,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 			"check the preview's environment (MCP defaults to NONE; ask the user to declare [environment] if needed), " +
 			"then apply with the preview's revision (rotari_import, rotari_start_run); a changed project or run settings require a new preview. " +
 			"To stop or pause a running run, list its jobs with rotari_preview_job_control, then call rotari_cancel, rotari_suspend, or rotari_resume with its run_id. " +
-			"To clear a queue, use rotari_preview_reset and rotari_reset; to recover an interrupted run, use rotari_preview_unlock and rotari_unlock.",
+			"To clear a queue, use rotari_preview_reset and rotari_reset; to continue an interrupted run with supported recovery state, preview with rotari_preview_continue and apply with rotari_continue; use rotari_preview_unlock and rotari_unlock only to release it and rerun jobs.",
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_list_projects",
@@ -151,17 +151,31 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_preview_unlock",
-		Description: "Preview recovering an interrupted run, as rotari unlock --dry-run does: coordinator identity and ownership, allowed/refusal_code, recorded job status and the project revision. Unknown ownership needs assume_stopped; verified live ownership cannot be overridden. Execution termination is not checked. Changes nothing.",
+		Description: "Preview releasing an interrupted run, as rotari unlock --dry-run does: coordinator identity and ownership, allowed/refusal_code, recorded job status and the project revision. Use rotari_preview_continue first when the run has saved recovery state and supported executions. Unknown ownership needs assume_stopped; verified live ownership cannot be overridden. Execution termination is not checked. Changes nothing.",
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
 	}, func(_ context.Context, input UnlockInput) (UnlockOutput, error) {
 		return writes.unlock(input, project.Guard{DryRun: true})
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_unlock",
-		Description: "Recover an interrupted run only at the preview's revision, reassessing coordinator ownership before applying. Unknown ownership requires assume_stopped; verified live ownership is always refused, even without a run lock. Leaves the queue intact. Execution termination is not checked: independently confirm jobs stopped. Then use rotari_preview_run and rotari_start_run with retry and run_id.",
+		Description: "Release an interrupted run only at the preview's revision, reassessing coordinator ownership before applying. Unknown ownership requires assume_stopped; verified live ownership is always refused, even without a run lock. Leaves the queue intact. Execution termination is not checked: independently confirm jobs stopped. Prefer rotari_preview_continue and rotari_continue when supported recovery state is available; after release use rotari_preview_run and rotari_start_run with retry and run_id.",
 		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(true)},
 	}, func(_ context.Context, input ApplyUnlockInput) (UnlockOutput, error) {
 		return writes.applyUnlock(input)
+	})
+	addTool(server, masterDir, &mcpsdk.Tool{
+		Name:        "rotari_preview_continue",
+		Description: "Assess continuing an interrupted run under a replacement coordinator. Reports results to keep, stopped attempts to import, active attempts to monitor, jobs never submitted, uncertain executions, environment differences, and a revision. Changes nothing.",
+		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
+	}, func(_ context.Context, input ContinueInput) (ContinueOutput, error) {
+		return writes.previewContinue(input)
+	})
+	addTool(server, masterDir, &mcpsdk.Tool{
+		Name:        "rotari_continue",
+		Description: "Continue the same interrupted run only at rotari_preview_continue's revision. Reattaches supported active work without resubmitting it and starts the supervisor asynchronously. Live coordinator ownership always refuses takeover; unknown ownership requires assume_stopped; uncertain executions and active SSH work are refused.",
+		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
+	}, func(_ context.Context, input ApplyContinueInput) (ContinueOutput, error) {
+		return writes.continueRun(input)
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_preview_job_control",

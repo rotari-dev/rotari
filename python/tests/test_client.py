@@ -223,6 +223,50 @@ def test_unlock_builds_location_aware_argv():
     ]
 
 
+def test_continue_run_targets_existing_run_and_returns_handle():
+    client = Rotari("rotari", basedir="state", project="demo")
+    output = "=== Run finished ===\n  Project: demo\n  Run: run-1\n  Exit code: 0\n"
+    with patch("subprocess.run", return_value=completed(output)) as run:
+        result = client.continue_run("run-1", async_=True, assume_stopped=True)
+
+    assert run.call_args.args[0] == [
+        "rotari",
+        "continue",
+        "--basedir",
+        "state",
+        "--project-name",
+        "demo",
+        "--run-id",
+        "run-1",
+        "--assume-stopped",
+        "--async",
+    ]
+    assert isinstance(result, Run)
+    assert result.id == "run-1"
+
+
+def test_continue_run_dry_run_returns_command_result():
+    output = '{"run_id":"run-1","allowed":true}'
+    with patch("subprocess.run", return_value=completed(output)) as run:
+        result = Rotari("rotari", basedir="state", project="demo").continue_run(
+            run_id="run-1", dry_run=True, json=True
+        )
+
+    assert run.call_args.args[0] == [
+        "rotari",
+        "continue",
+        "--basedir",
+        "state",
+        "--project-name",
+        "demo",
+        "--run-id",
+        "run-1",
+        "--dry-run",
+        "--json",
+    ]
+    assert result.stdout == output
+
+
 def test_unlock_projects_ownership_attestation_and_preview():
     with patch("subprocess.run", return_value=completed('{"allowed": false}')) as run:
         result = Rotari("rotari", basedir="state", project="demo").unlock(

@@ -12,6 +12,34 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
+func TestRunContinuedIsRecordedOncePerGeneration(t *testing.T) {
+	paths := testWebhookPaths(t)
+	masterDir := t.TempDir()
+	manager := NewManager(masterDir, t.Logf)
+	manager.RunContinued(paths, "run-continue", 1, true)
+	manager.RunContinued(paths, "run-continue", 1, true)
+	manager.RunContinued(paths, "run-continue", 2, false)
+
+	records, problems, err := notificationlog.Open(masterDir).Records()
+	if err != nil || len(problems) != 0 || len(records) != 2 {
+		t.Fatalf("records = %#v, problems = %v, err = %v", records, problems, err)
+	}
+	generations := map[int]bool{}
+	for _, record := range records {
+		if len(record.Events) != 1 {
+			t.Fatalf("record has %d events", len(record.Events))
+		}
+		event := record.Events[0]
+		if event.Kind != notification.RunContinued || event.RunID != "run-continue" {
+			t.Fatalf("event = %+v", event)
+		}
+		generations[event.Generation] = true
+	}
+	if !generations[1] || !generations[2] {
+		t.Fatalf("generations = %v", generations)
+	}
+}
+
 func TestRunNotificationManagerBatchesJobsUntilRunFinishes(t *testing.T) {
 	paths := testWebhookPaths(t)
 	if err := os.WriteFile(filepath.Join(paths.BaseDir, notification.FileName), []byte(`[webhook]

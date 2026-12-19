@@ -84,6 +84,26 @@ func (limits *runLimits) Acquire(executor string, jobs []model.JobSpec) (int, er
 	return chosen, nil
 }
 
+// Adopt restores an already-counted attempt without acquiring another
+// shared-limit reservation.
+func (limits *runLimits) Adopt(job model.JobSpec) {
+	limits.mu.Lock()
+	defer limits.mu.Unlock()
+	key := taskKey(job)
+	if _, exists := limits.running[key]; exists {
+		return
+	}
+	limits.running[key] = job.Tags
+	for name := range limits.tags {
+		if value, ok := job.Tags[name]; ok {
+			if limits.tagCounts[name] == nil {
+				limits.tagCounts[name] = make(map[string]int)
+			}
+			limits.tagCounts[name][value]++
+		}
+	}
+}
+
 // fits reports whether every tag limit has room for job. The caller holds
 // mu.
 func (limits *runLimits) fits(job model.JobSpec) bool {

@@ -22,6 +22,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/runregistry"
 	"github.com/rotari-dev/rotari/internal/runwatch"
+	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	stateinternal "github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/updatecheck"
 	"github.com/rotari-dev/rotari/internal/webdetach"
@@ -608,11 +609,22 @@ func webOptions(baseDir string, allowControl, notifications bool) webui.Options 
 	return webui.Options{
 		BaseDir: baseDir, RootBaseDir: baseDir, AllowControl: allowControl, Notifications: notifications,
 		Store: jsonStore(), Editor: queueEditor(), Controller: jobController(),
+		ContinueRun:            startContinueRunForWeb,
 		Executors:              executorRegistry.Names(),
 		Environments:           environmentDefinitions(),
 		ConfigTemplate:         func() ([]byte, error) { return configTemplate("toml") },
 		ConfigTemplateForScope: func(scope string) ([]byte, error) { return configTemplate("toml", scope) },
 	}
+}
+
+func startContinueRunForWeb(paths stateinternal.ProjectPaths, request serverinternal.Request) (serverinternal.Response, error) {
+	reportInterruptedProject(paths)
+	client, err := startSupervisor(paths)
+	if err != nil {
+		return serverinternal.Response{}, err
+	}
+	defer client.Close()
+	return client.Send(request)
 }
 
 // webAbout says which rotari serves the Web pages, for their Settings menu.

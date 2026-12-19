@@ -573,10 +573,13 @@ func TestCmdShowConcurrentProjectAndExactRun(t *testing.T) {
 	if code := show(); code != 0 {
 		t.Fatalf("show = %d: %s", code, output.String())
 	}
-	for _, want := range []string{"active-a", "active-b", "interrupted", "queued-job", "Recover this run"} {
+	for _, want := range []string{"active-a", "active-b", "interrupted", "queued-job", "rotari unlock"} {
 		if !strings.Contains(output.String(), want) {
 			t.Fatalf("show omitted %q: %s", want, output.String())
 		}
+	}
+	if strings.Count(output.String(), "rotari continue ") != 2 || strings.Count(output.String(), "--dry-run") != 1 {
+		t.Fatalf("want one preview and one continue command for the interrupted run:\n%s", output.String())
 	}
 	if strings.Count(output.String(), "=== Next queue ===") != 1 {
 		t.Fatalf("next queue repeated: %s", output.String())

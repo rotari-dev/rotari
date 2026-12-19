@@ -265,6 +265,24 @@ Usage: `rotari unlock [PROJECT]`
 | `--dry-run` | `` | `CLI only` | change nothing; print whether unlock may recover the run, whether it would finalize or release it, and the evidence about its coordinator and jobs; run it before unlock |
 | `--json` | `` | `CLI only` | print recovery assessment and refusal codes as JSON |
 
+### `rotari continue`
+
+continue an interrupted run under a new coordinator without resubmitting its active jobs
+
+Usage: `rotari continue [RUN_ID]`
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--config` | `FILE` | `CLI only` | config file to use |
+| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
+| `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
+| `-r` / `--run-id` | `ID` | `ROTARI_RUN_ID` | select the interrupted run to continue |
+| `--assume-stopped` | `` | `CLI only` | attest that an unverifiable coordinator has stopped; never overrides a live coordinator |
+| `--accept-environment-change` | `` | `CLI only` | allow new jobs to use a changed coordinator environment, recording the changed variable names |
+| `--dry-run` | `` | `CLI only` | show what would be retained, imported, monitored, and dispatched without changing the run |
+| `--json` | `` | `CLI only` | print machine-readable continuation assessment or run state |
+| `--async` | `` | `ROTARI_RUN_ASYNC` | continue in the background without following progress |
+
 ### `rotari change`
 
 change queued jobs, or with --run-id the jobs of that run, which replace the queue first; a command after the options replaces the jobs' command

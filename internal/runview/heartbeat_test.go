@@ -22,6 +22,7 @@ func TestHeartbeatWarningOnlyForAStaleRemoteRun(t *testing.T) {
 		name string
 		// lockHost is "" for no lock.
 		lockHost, lockRun string
+		lockGeneration    int
 		// beat is the heartbeat file's content; "" for none.
 		beat string
 		want string
@@ -31,6 +32,7 @@ func TestHeartbeatWarningOnlyForAStaleRemoteRun(t *testing.T) {
 		{name: "another run's lock", lockHost: "login2", lockRun: "run-2", beat: beatAt(now.Add(-time.Hour))},
 		{name: "no heartbeat", lockHost: "login2", lockRun: "run-1"},
 		{name: "recent beat", lockHost: "login2", lockRun: "run-1", beat: beatAt(now.Add(-time.Minute))},
+		{name: "stale coordinator generation", lockHost: "login2", lockRun: "run-1", lockGeneration: 1, beat: beatAt(now.Add(-time.Hour))},
 		{name: "just within the margin", lockHost: "login2", lockRun: "run-1", beat: beatAt(now.Add(-stale + time.Second))},
 		{name: "stale beat", lockHost: "login2", lockRun: "run-1", beat: beatAt(now.Add(-stale - 90*time.Second)), want: "no heartbeat from beat-host for 7m"},
 		{name: "damaged heartbeat", lockHost: "login2", lockRun: "run-1", beat: "{", want: "heartbeat unreadable: "},
@@ -46,7 +48,7 @@ func TestHeartbeatWarningOnlyForAStaleRemoteRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			if test.lockHost != "" {
-				lock := model.LockInfo{PID: 1 << 30, RunID: test.lockRun, Host: test.lockHost, PIDNamespace: state.PIDNamespace()}
+				lock := model.LockInfo{PID: 1 << 30, RunID: test.lockRun, Host: test.lockHost, PIDNamespace: state.PIDNamespace(), Generation: test.lockGeneration}
 				if err := state.WriteJSON(paths.LockFile, lock); err != nil {
 					t.Fatal(err)
 				}

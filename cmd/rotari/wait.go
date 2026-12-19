@@ -1209,12 +1209,7 @@ func endedRunHint(paths state.ProjectPaths, runID, condition string, recover boo
 	if !recover {
 		return fmt.Sprintf("run %s %s. Inspect it:\n  %s", runID, condition, show)
 	}
-	unlock := "rotari unlock " + hintLocation(paths) + " --run-id " + executor.ShellQuote(runID) + "\n" + project.AssumeStoppedHint
-	// Jobs recorded as unfinished may outlive the supervisor; say so before
-	// offering recovery, as commands refusing an interrupted project do.
+	target := hintLocation(paths) + " --run-id " + executor.ShellQuote(runID)
 	detail, stillRunning := project.InterruptedRunDetail(paths, runID)
-	if stillRunning {
-		return fmt.Sprintf("run %s %s%s.\nInspect it:\n  %s\n%s Then recover:\n  %s", runID, condition, detail, show, project.UnconfirmedStopWarning, unlock)
-	}
-	return fmt.Sprintf("run %s %s%s. Inspect it, then recover:\n  %s\n  %s", runID, condition, detail, show, unlock)
+	return fmt.Sprintf("run %s %s%s.\nInspect it:\n  %s\n%s", runID, condition, detail, show, project.RecoveryHint(target, stillRunning))
 }

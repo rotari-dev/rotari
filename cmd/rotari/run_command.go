@@ -695,8 +695,13 @@ func sendRunRequest(client *serverinternal.Client, request serverinternal.Reques
 
 func printInterruptedStartWarning(paths state.ProjectPaths, runIDs []string) {
 	if len(runIDs) > 0 {
-		printWarningf("interrupted runs remain unresolved: %s. Their jobs may still be running. Recover a run before reusing its results:\n  rotari unlock %s --run-id RUN_ID\n%s",
-			strings.Join(runIDs, ", "), hintLocation(paths), project.AssumeStoppedHint)
+		runID := "RUN_ID"
+		if len(runIDs) == 1 {
+			runID = runIDs[0]
+		}
+		target := hintLocation(paths) + " " + executor.JoinShellWords([]string{"--run-id", runID})
+		printWarningf("interrupted runs remain unresolved: %s. Their jobs may still be running.\n%s",
+			strings.Join(runIDs, ", "), project.RecoveryHint(target, true))
 	}
 }
 

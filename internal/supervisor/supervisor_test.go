@@ -12,9 +12,84 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/projectrun"
+	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
 )
+
+func TestPrepareContinuationUsesSavedOptionsAndTakesOwnership(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(paths.ProjectDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job", Command: []string{"true"}}}}
+	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
+		t.Fatal(err)
+	}
+	store := state.NewStore(0o755, 0o644)
+	logf := func(string, ...any) {}
+	runner := projectrun.Runner{Store: store, Executors: executor.NewRegistry(store, logf), Logf: logf}
+	if err := runner.Begin(paths, projectrun.Start{
+		RunID: "run-1", Options: projectrun.Options{Retry: 2, EnvMode: model.EnvModeNone},
+		Environment: &model.RunEnvironment{Mode: model.EnvModeNone},
+		Plan:        &projectrun.PlannedRun{Queue: queue, Plan: run.Plan{Execute: map[string]bool{"job": true}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	runDir := filepath.Join(paths.RunsDir, "run-1")
+	context, err := state.LoadContext(store, runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	context.Coordinator.ProcessStart = "not-the-current-process"
+	if err := state.SaveContext(store, runDir, context); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := store.LoadCoordinatorOwnership(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.ProcessStart = "not-the-current-process"
+	if err := store.SaveCoordinatorOwnership(runDir, owner); err != nil {
+		t.Fatal(err)
+	}
+	lockPath, err := state.RunLockPath(paths, "run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock, err := state.LoadLock(lockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.PID = -1
+	if err := state.WriteJSON(lockPath, lock); err != nil {
+		t.Fatal(err)
+	}
+
+	ops := Operations{BaseDir: baseDir, Project: "demo", Runner: runner}
+	started, err := ops.prepareContinuation(server.Request{ContinueRunID: "run-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !started.options.Continue || started.options.Retry != 2 || started.runner.Generation != 1 {
+		t.Fatalf("continued options/owner = %+v, generation %d", started.options, started.runner.Generation)
+	}
+	owner, err = store.LoadCoordinatorOwnership(runDir)
+	if err != nil || owner.Generation != 1 || owner.PID != os.Getpid() {
+		t.Fatalf("takeover owner = %+v, %v", owner, err)
+	}
+	if exitCode, err := started.runner.Run(paths, started.options, projectrun.Observer{}); err != nil || exitCode != 0 {
+		t.Fatalf("continued run exit = %d, err = %v", exitCode, err)
+	}
+	summary, err := state.LoadRunSummary(filepath.Join(runDir, "summary.json"))
+	if err != nil || summary.ExitCode != 0 || summary.FinishedAt == "" || len(summary.Results) != 1 || summary.Results[0].ExitCode != 0 {
+		t.Fatalf("continued run summary = %+v, %v", summary, err)
+	}
+}
 
 func TestResolveQueueExecutorUsesDefaultExecutor(t *testing.T) {
 	baseDir := t.TempDir()

@@ -14,6 +14,33 @@ Automatic retries within a run are a separate feature: `run --retry N` and
 its run is still going, such as one stuck on a bad node, see
 [Resubmit jobs of the active run](#resubmit-jobs-of-the-active-run).
 
+## Continue an interrupted run
+
+When the coordinator stopped but the run still has recoverable work, keep
+the same run ID, attempts, and history with `rotari continue` instead of
+starting a replacement run:
+
+```sh
+rotari continue -p sweep --run-id RUN_ID --dry-run
+rotari continue -p sweep --run-id RUN_ID
+```
+
+For a registered run, the ID alone locates the project and state directory:
+`rotari continue RUN_ID --dry-run` also works. The read-only preview shows
+results kept, completed attempts to import,
+active jobs to monitor without resubmitting, and never-submitted jobs to
+dispatch. A live coordinator always prevents takeover. If its state is
+unknown, continue only after independently confirming it stopped, then add
+`--assume-stopped`. A changed coordinator environment requires reviewing the
+named variable differences and passing `--accept-environment-change`.
+
+Continuation refuses work whose status is unknown or whose executor cannot
+be safely reattached, including active SSH jobs. In that case, use
+`rotari unlock` and then `rotari retry --run-id RUN_ID` only after checking
+the remaining jobs. The Web UI's **Recover…** dialog offers continuation
+when its preview allows it and otherwise shows the explicit release flow;
+the Python client provides `continue_run(...)`.
+
 ## Rerun failed jobs
 
 ```sh
@@ -581,7 +608,9 @@ Keep in mind:
   by job ID, keeps its link to its earlier result, even after `change` edits
   its command; fingerprints are only compared for the remaining jobs.
 
-To continue a specific saved run instead of rebuilding the queue, use
+To keep an interrupted run and its attempt history, use
+`rotari continue --run-id RUN_ID` when it has supported saved recovery state.
+To start a new run from a saved job set instead of rebuilding the queue, use
 `retry --run-id RUN_ID` or `copy --run-id RUN_ID`.
 
 ### What makes two fingerprints equal?

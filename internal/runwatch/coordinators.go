@@ -27,7 +27,7 @@ const (
 	entrySchemaVersion = 1
 	entryExtension     = ".json"
 	sideExtension      = ".d"
-	// ClaimInterrupted is the claim of a run's one run.interrupted event.
+	// ClaimInterrupted is the claim of generation zero's run.interrupted event.
 	ClaimInterrupted = "interrupted"
 	unresponsiveName = "unresponsive-"
 	responsiveName   = "responsive-"
@@ -46,6 +46,7 @@ type Entry struct {
 	BaseDir       string `json:"basedir"`
 	Project       string `json:"project"`
 	RunID         string `json:"run_id"`
+	Generation    int    `json:"generation,omitempty"`
 	Host          string `json:"host"`
 	PIDNamespace  string `json:"pid_namespace,omitempty"`
 	PID           int    `json:"pid"`
@@ -95,11 +96,30 @@ func CurrentEntry(paths state.ProjectPaths, runID string, now time.Time) (Entry,
 	if err != nil {
 		return Entry{}, err
 	}
+	generation := 0
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return Entry{}, err
+	}
+	context, err := state.LoadContext(state.NewStore(state.DirectoryMode(), state.FileMode()), runDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Entry{}, fmt.Errorf("read coordinator generation: %w", err)
+	}
+	if err == nil && context.Coordinator != nil {
+		generation = context.Coordinator.Generation
+	}
 	return Entry{
-		SchemaVersion: entrySchemaVersion, BaseDir: baseDir, Project: paths.ProjectName, RunID: runID,
+		SchemaVersion: entrySchemaVersion, BaseDir: baseDir, Project: paths.ProjectName, RunID: runID, Generation: generation,
 		Host: host, PIDNamespace: state.PIDNamespace(), PID: os.Getpid(), ProcessStart: state.ProcessStart(os.Getpid()),
 		Scheduler: model.DetectSchedulerJob(os.Getenv), RegisteredAt: now.UTC().Format(time.RFC3339Nano),
 	}, nil
+}
+
+func interruptedClaim(generation int) string {
+	if generation <= 0 {
+		return ClaimInterrupted
+	}
+	return ClaimInterrupted + "-" + strconv.Itoa(generation)
 }
 
 // Register lists entry. Its claim directory is made first, so a checker that

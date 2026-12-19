@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -56,7 +57,9 @@ func (err *UnlockRefusedError) Error() string {
 		return "execution_unknown: recovery requires --assume-stopped after confirming all managed executions, including earlier attempts and carried origins, stopped; terminal outcome records are not termination evidence"
 	}
 	if err.Result.RefusalCode == "execution_active" {
-		return "execution_active: a fresh probe verified active managed execution; inspect repair.executions and stop the work before recovery; --assume-stopped cannot override it"
+		return "execution_active: a fresh probe verified active managed execution; --assume-stopped cannot override it.\n" +
+			ContinueHint(executor.JoinShellWords([]string{"--run-id", err.Result.RunID})) +
+			"\nTo unlock instead, inspect repair.executions and wait for the work to stop."
 	}
 	return fmt.Sprintf("coordinator_unknown: %s%s; inspect on the original host in the same PID namespace if accessible, or explicitly attest that the coordinator stopped with --assume-stopped; job termination is not verified", err.Result.Coordinator.Reason, location)
 }

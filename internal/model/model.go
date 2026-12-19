@@ -553,6 +553,7 @@ type LockInfo struct {
 	RunID          string `json:"run_id"`
 	RunName        string `json:"run_name,omitempty"`
 	StartedAt      string `json:"started_at"`
+	Generation     int    `json:"generation"`
 	Host           string `json:"host,omitempty"`
 	PIDNamespace   string `json:"pid_namespace,omitempty"`
 	ClientAttached bool   `json:"client_attached,omitempty"`
@@ -619,6 +620,7 @@ type JobSpec struct {
 	// the run prepares it; scheduler array names show it. It is not saved.
 	ProjectName      string            `json:"-"`
 	AttemptID        string            `json:"attempt_id,omitempty"`
+	AttemptOrigin    AttemptOrigin     `json:"-"`
 	EnvMode          string            `json:"env_mode,omitempty"`
 	Command          []string          `json:"command"`
 	WorkingDirectory string            `json:"working_directory,omitempty"`
@@ -687,6 +689,24 @@ type JobSpec struct {
 	LogMode        string `json:"log_mode,omitempty"`
 	OpenMode       string `json:"open_mode,omitempty"`
 }
+
+type AttemptOrigin string
+
+const (
+	AttemptOriginFirst    AttemptOrigin = "first"
+	AttemptOriginRetry    AttemptOrigin = "retry"
+	AttemptOriginResubmit AttemptOrigin = "resubmit"
+	AttemptOriginRerun    AttemptOrigin = "rerun"
+)
+
+type SubmissionIntent struct {
+	Version    int           `json:"version"`
+	AttemptID  string        `json:"attempt_id"`
+	Origin     AttemptOrigin `json:"origin"`
+	IntendedAt string        `json:"intended_at"`
+}
+
+const SubmissionIntentVersion = 1
 
 const (
 	EnvModeAll       = "ALL"
@@ -964,6 +984,7 @@ func (binary RunBinary) Differs(other RunBinary) bool {
 type RunCoordinator struct {
 	Host                 string `json:"host"`
 	PID                  int    `json:"pid"`
+	Generation           int    `json:"generation"`
 	PIDNamespace         string `json:"pid_namespace,omitempty"`
 	ProcessStart         string `json:"process_start,omitempty"`
 	RecordedAt           string `json:"recorded_at"`
@@ -980,14 +1001,32 @@ type RunCoordinator struct {
 	Listed bool `json:"listed,omitempty"`
 }
 
+const RunCoordinatorOwnershipVersion = 1
+
+type RunCoordinatorOwnership struct {
+	Version      int    `json:"version"`
+	RunID        string `json:"run_id"`
+	Generation   int    `json:"generation"`
+	Host         string `json:"host"`
+	PID          int    `json:"pid"`
+	PIDNamespace string `json:"pid_namespace,omitempty"`
+	ProcessStart string `json:"process_start,omitempty"`
+	UpdatedAt    string `json:"updated_at"`
+}
+
+// RunRecoveryActionContinue marks a recovery record written when a new
+// coordinator took over the run; unlock's "finalize" and "release" end it.
+const RunRecoveryActionContinue = "continue"
+
 type RunRecovery struct {
-	At                string              `json:"at"`
-	AssumeStopped     bool                `json:"assume_stopped"`
-	CoordinatorState  string              `json:"coordinator_state"`
-	CoordinatorReason string              `json:"coordinator_reason"`
-	Coordinator       *RunCoordinator     `json:"coordinator,omitempty"`
-	Action            string              `json:"action,omitempty"`
-	Executions        []RecoveryExecution `json:"executions,omitempty"`
+	At                 string              `json:"at"`
+	AssumeStopped      bool                `json:"assume_stopped"`
+	CoordinatorState   string              `json:"coordinator_state"`
+	CoordinatorReason  string              `json:"coordinator_reason"`
+	Coordinator        *RunCoordinator     `json:"coordinator,omitempty"`
+	Action             string              `json:"action,omitempty"`
+	Executions         []RecoveryExecution `json:"executions,omitempty"`
+	EnvironmentChanged []string            `json:"environment_changed,omitempty"`
 }
 
 type RecoveryExecution struct {

@@ -71,21 +71,32 @@ flowchart LR
   before claiming and delivering `run.interrupted`. The total shutdown budget
   is ten seconds, including command/Webhook delivery and cleanup.
 - **Run execution.** Every run, sync or async, executes inside its
-  supervisor; see [Sync and async runs](#sync-and-async-runs).
+  supervisor; see [Sync, async, and continued runs](#sync-async-and-continued-runs).
   Before execution, `projectrun` saves its coordinator identity (host, PID,
-  PID namespace, and process start time) in the run's `context.json`, separate
-  from the removable execution lock. It records successful management
-  completion after finalization and lock cleanup, without treating that
-  marker as process death. `project.AssessCoordinator` owns the read-only
+  PID namespace, and process start time) in `context.json` and the
+  versioned `coordinator_owner.json`, separate from the removable execution
+  lock. The owner record and lock carry a generation; the coordinator checks
+  both before submissions, result and summary writes, finalization, and each
+  heartbeat, and a superseded coordinator stops without finalizing. It records
+  successful management completion after finalization and lock cleanup,
+  without treating that marker as process death. `project.AssessCoordinator` owns the read-only
   live/stopped/unknown assessment used by `info`, including when the run lock
   has disappeared.   `project.Unlock` reuses it to gate recovery: live refuses, unknown requires
   explicit attestation, and stopped permits recovery. Execution probes run
   outside the state lock; unlock then reacquires it and compares a recovery
   fingerprint covering the target's lifecycle, ownership and execution
   evidence before applying; unrelated sibling/queue edits do not invalidate it.
-  CLI dry-run, MCP preview, and the Web's `GET /api/unlock` return the same
-  policy evidence without mutation; CLI, MCP, Python, and the Web's Recover
-  dialog (`internal/webui/unlock.go`) expose the attestation.
+  `rotari continue` uses the same ownership gate, then `Runner.Takeover`
+  increments the generation under the project state lock. It loads the run's
+  saved options and accepted plan, rebuilds attempt counters and results from
+  the run directory, and passes active attempts to executor `Reattach`
+  implementations. The existing run engine then handles reattached and
+  never-submitted work in the same run; it does not create a replacement run.
+  CLI dry-run, MCP preview, and the Web's `GET /api/continue` return the same
+  continuation assessment without mutation; CLI, MCP, Python, and the Web's
+  Recover dialog (`internal/webui/continuation.go`) expose preview and apply.
+  The dialog continues only when the preview allows it and otherwise uses the
+  existing `unlock` release flow.
   Recovery authorization is recorded in the existing run context, without
   changing the coordinator record. `project`'s `repair.go` validates summary
   completeness against expanded commands, carried origins/status marks and
@@ -264,7 +275,7 @@ flowchart LR
   jobs' additions to the plan revision. `Runner.Begin` initializes the new
   run's `resubmit-options.json` so the same dispatch path applies them.
 
-### Sync and async runs
+### Sync, async, and continued runs
 
 Both modes run the same lifecycle, `projectrun.Runner.Run`, inside the run's
 supervisor; they differ only in whether the client stays attached.
@@ -275,6 +286,11 @@ supervisor; they differ only in whether the client stays attached.
 | Process that executes the jobs | The supervisor | The supervisor |
 | PID in `run-locks/<run-id>` | The supervisor | The supervisor |
 | Entry point | `supervisor.Operations.Run` ([internal/supervisor/run.go](../internal/supervisor/run.go)) | `supervisor.Operations.StartRun`, which runs `Runner.Run` in a goroutine |
+
+`rotari continue` uses the same sync/async client behavior but sends a
+continuation request for an existing run. Its supervisor takes ownership
+before execution and uses the saved run options rather than the replacement
+CLI's run settings.
 
 ```text
 sync:   client ─request/accept─▶ supervisor: Begin → Run (Execute → Finish)
@@ -504,7 +520,7 @@ are checked against this graph by
 | [internal/smoke](../internal/smoke/) | Smoke runs (`run --smoke`): the `[smoke]` settings and their flag overrides, the trial queue copied from a planned run of the real project (`Plan`, `BuildQueue`), and each trial job's verdict, kept in the run's `smoke.json` (`Evaluate`, `Record`). The supervisor runs and judges the trial; the CLI, MCP, and Web UI read the record. | `settings.go`, `queue.go`, `record.go` |
 | [internal/pathglob](../internal/pathglob/) | Matches slash-separated paths against glob patterns with `**` and `{a,b}`, for table views of directories and the shared expected-written checks in `written`. | `pathglob.go` (`Expand`, `Match`) |
 | [internal/runview](../internal/runview/) | Read-side loading of a persisted run snapshot and resolution of each job's displayed status, a project's runs in start order, the run lifecycle and initiating-client connection projection, the one-run summary, and the failures with no retry left that `wait --until-failure` stops on. Shared by run comparison, history views, CLI status displays, the Web run lineage summary, and the MCP tools. | `run.go` (`LoadRun`, `LineageStatus`), `client.go` (`ClientStatus`, `RunLifecycleLabel`), `order.go` (`RunsByStart`, `Summary`, `FinalFailureGroups`) |
-| [internal/supervisor](../internal/supervisor/) | The work behind supervisor requests: sync and async runs, including preflight selection planning, and smoke runs' trial planning, judging, and `--then-run` start (`smoke.go`). Implements `server.Operations` and returns plain-text messages; the completion message the client prints is built in `cmd/rotari` from the run's files. | `run.go` (`Operations.Run`, `StartRun`) |
+| [internal/supervisor](../internal/supervisor/) | The work behind supervisor requests: sync and async runs, explicit continuation of an interrupted run, including preflight selection planning, and smoke runs' trial planning, judging, and `--then-run` start (`smoke.go`). Implements `server.Operations` and returns plain-text messages; the completion message the client prints is built in `cmd/rotari` from the run's files. | `run.go` (`Operations.Run`, `StartRun`, `prepareContinuation`) |
 | [internal/server](../internal/server/) | Supervisor startup transport: request/acceptance types, inherited startup pipes, the lease and liveness check, and idle shutdown. The pipe is closed after run acceptance; ongoing progress and attachment are file-backed. Work is delegated to an `Operations` interface. | `protocol.go`, `serve.go`, `client.go`, `lease.go` |
 | [internal/jobcontrol](../internal/jobcontrol/) | Cancel, suspend, resume of running jobs through executors. | `jobcontrol.go` |
 | [internal/webui](../internal/webui/) | The Web UI: HTTP handlers and JSON API, static export, embedded assets, the auth wrapper and its narrow authentication-event interface, the cross-site guard every live server applies to state-changing requests (`WithControlGuard`) and the wider one for launching and the terminal (`WithExecGuard`), the launch API, the `/_launch/` service proxy, and the Table viewer's page and API (`/tableview/`, `TableViewHandler` for `rotari tableview`, and `GenerateStaticTableView` for its static snapshot). CLI metadata, environment definitions, the config template, and the launcher manager come in through `Options`. | `webui.go` (`handler`), `auth.go` (`WithAuthToken`), `options.go`, `artifacts.go`, `artifact_files.go`, `launches.go`, `launch_guard.go` (`WithControlGuard`, `WithExecGuard`), `launch_proxy.go`, `table_view.go`, `table_view_static.go`, `table_view_shell.go` (a terminal shell's directory, or a path from the Explorer, in the Table viewer), `terminal.go` and `terminal_files.go` (the terminal's routes and the Explorer's listing), `assets/` |

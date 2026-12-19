@@ -1,7 +1,9 @@
 package runview
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/project"
@@ -28,11 +30,24 @@ func HeartbeatWarning(paths state.ProjectPaths, runID string, now time.Time) str
 	if err != nil {
 		return "heartbeat unreadable: " + err.Error()
 	}
-	beat, found, err := state.NewStore(state.DirectoryMode(), state.FileMode()).LoadHeartbeat(runDir)
+	store := state.NewStore(state.DirectoryMode(), state.FileMode())
+	beat, found, err := store.LoadHeartbeat(runDir)
 	if err != nil {
 		return "heartbeat unreadable: " + err.Error()
 	}
 	if !found {
+		return ""
+	}
+	owner, err := store.LoadCoordinatorOwnership(runDir)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			return "heartbeat unreadable: coordinator ownership: " + err.Error()
+		}
+		owner.Generation = lock.Generation
+	} else if owner.RunID != runID {
+		return ""
+	}
+	if beat.Generation != owner.Generation {
 		return ""
 	}
 	at, err := time.Parse(time.RFC3339Nano, beat.At)

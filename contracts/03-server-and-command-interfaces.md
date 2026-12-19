@@ -377,7 +377,8 @@ does not promise to detect a lost remote client.
   while its wrapper's `status.json` still says running, or one finalized as
   `OutcomeUnknown`, is measured up to its run's end: the summary's
   `finished_at`, or for a run `unlock` released without a summary, the
-  recovery time. So is a still-running attempt of a run that has ended,
+  recovery time; a `continue` takeover does not end the run. So is a
+  still-running attempt of a run that has ended,
   whose outcome is then `unknown`, not running. Such an attempt is marked
   `end_estimated` and counted in `estimated_ends`. A running attempt whose
   start is after the reader's clock has run for no time. An attempt whose

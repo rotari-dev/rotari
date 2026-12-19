@@ -224,7 +224,7 @@ class Job(CommandResult):
 
 @dataclass(frozen=True)
 class Run(CommandResult):
-    """A newly started run, whether synchronous or asynchronous."""
+    """A run handle, whether started by a run request or continued."""
 
     id: str
     name: str | None
@@ -391,6 +391,35 @@ class Rotari:
             result.stderr,
             id=run_id,
             name=str(name) if name is not None else None,
+            _client=self,
+        )
+
+    def continue_run(
+        self, target: Run | str | None = None, **options: object
+    ) -> Run | CommandResult:
+        """Continue an interrupted run, or return its read-only dry-run preview."""
+
+        if target is not None:
+            if "run_id" in options:
+                raise ValueError("target and run_id cannot be used together")
+            options["run_id"] = self._run_id("continue", target)
+        dry_run = bool(options.get("dry_run"))
+        arguments = build_command_arguments("continue", options)
+        result = self.command(*arguments)
+        if dry_run:
+            return result
+        run_id = result.run_id
+        if run_id is None and target is not None:
+            run_id = self._run_id("continue", target)
+        if run_id is None:
+            raise ValueError("rotari continue did not report a run ID")
+        return Run(
+            result.args,
+            result.returncode,
+            result.stdout,
+            result.stderr,
+            id=run_id,
+            name=None,
             _client=self,
         )
 

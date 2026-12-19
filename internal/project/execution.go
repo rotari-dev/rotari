@@ -36,11 +36,18 @@ const (
 )
 
 var recoveryEvidenceFiles = map[string]bool{
-	"commands.json": true, "summary.json": true, "carried.json": true,
+	"commands.json": true, "summary.json": true, "carried.json": true, state.RunCoordinatorOwnershipFileName: true,
 	"context.json": true, "job.json": true, "command.json": true,
+	"run_options.json": true, "environment.json": true, "environment.key": true,
 	"status": true, "status.json": true, "scheduler_status.json": true,
 	"pid": true, "cancelled": true, "submitted_at": true, "finished_at": true,
 	state.RunClientStatusFileName: true,
+}
+
+// RecoveryRevision fingerprints the selected run's lifecycle, ownership, and
+// execution evidence for a preview/apply continuation workflow.
+func RecoveryRevision(paths state.ProjectPaths, runID string) (string, error) {
+	return recoveryRevision(paths, runID)
 }
 
 // recoveryRevision binds a preview to the selected lifecycle, ownership and
@@ -252,6 +259,14 @@ func AssessExecutionsContext(ctx context.Context, paths state.ProjectPaths, runI
 				attemptID, dir, err := state.LatestAttempt(runDir, job.ID)
 				if err != nil {
 					return assessment, err
+				}
+				if origin == nil && attemptID == "" {
+					if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+						assessment.NeverSubmitted = append(assessment.NeverSubmitted, job.ID)
+						continue
+					} else if err != nil {
+						return assessment, fmt.Errorf("inspect undispatched job %s: %w", job.ID, err)
+					}
 				}
 				attempt := jobstatus.ReadAttempt(store, dir)
 				if origin == nil && attempt.Undispatched {

@@ -104,3 +104,25 @@ func TestLocalSubmitStartsCancellableJob(t *testing.T) {
 		t.Fatal("cancelled job did not end")
 	}
 }
+
+func TestLocalReattachWaitsForWrapperStatus(t *testing.T) {
+	runDir := t.TempDir()
+	job := model.JobSpec{ID: "job", AttemptID: "att_20260101-000000-00000000-job-0", Command: []string{"sh", "-c", "sleep 0.1"}}
+	local := NewLocal(testStore(), testLogf)
+	original, err := local.Submit(runDir, job, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reattached, err := local.Reattach(runDir, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := local.Wait(runDir, reattached)
+	if result.ExitCode != 0 || result.OutcomeUnknown {
+		t.Fatalf("reattached result = %+v; want successful wrapper result", result)
+	}
+	if result.AttemptID != job.AttemptID {
+		t.Fatalf("reattached attempt ID = %q; want %q", result.AttemptID, job.AttemptID)
+	}
+	local.Wait(runDir, original)
+}

@@ -41,8 +41,8 @@ type BrowserMessage struct {
 }
 
 // NewBrowserMessage renders one run's events with browser settings. Selected
-// job failures, then job successes, each up to settings.MaxJobs, and the run's
-// completion become sections of "field name: value" lines in settings.Fields
+// job failures, then job successes, each up to settings.MaxJobs, and a run
+// event become sections of "field name: value" lines in settings.Fields
 // order. It reports false when settings select none of the events.
 func NewBrowserMessage(events []Event, settings ChannelSettings) (BrowserMessage, bool) {
 	var failed, succeeded []Event
@@ -74,7 +74,9 @@ func NewBrowserMessage(events []Event, settings ChannelSettings) (BrowserMessage
 	switch {
 	case run != nil:
 		outcome := "succeeded"
-		if run.Kind == RunInterrupted {
+		if run.Kind == RunContinued {
+			outcome = "continued"
+		} else if run.Kind == RunInterrupted {
 			outcome = "interrupted"
 		} else if run.Kind == RunUnresponsive {
 			outcome = "unresponsive"

@@ -13,6 +13,20 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
+func TestInterruptionRecoveryQuotesRunID(t *testing.T) {
+	recovery := InterruptionRecovery("run one", "")
+	for _, command := range []string{
+		"rotari continue --run-id 'run one' --dry-run\n",
+		"rotari continue --run-id 'run one'\n",
+		"rotari unlock --run-id 'run one'\n",
+		"rotari run --unfinished --run-id 'run one'",
+	} {
+		if !strings.Contains(recovery, command) {
+			t.Errorf("missing %q in recovery:\n%s", command, recovery)
+		}
+	}
+}
+
 func TestInterruptionDistinguishesUnsubmittedTasksFromPartialAttempts(t *testing.T) {
 	paths := state.ProjectPaths{RunsDir: t.TempDir()}
 	runDir := filepath.Join(paths.RunsDir, "run-1")

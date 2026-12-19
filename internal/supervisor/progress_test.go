@@ -110,6 +110,11 @@ func testProgressJournalRun(t *testing.T, async, quiet bool) []server.Response {
 	request := server.Request{QueueName: "demo", LocalConcurrency: 1, Retry: 1, Quiet: quiet, Async: async, CWD: t.TempDir()}
 	forwarded := executeProgressTestRun(t, ops, request, 1)
 	runDir := filepath.Join(paths.RunsDir, "run-1")
+	options, err := projectrun.LoadRunOptions(runDir)
+	if err != nil || options.Retry != request.Retry || options.LocalConcurrency != request.LocalConcurrency ||
+		options.EnvMode != model.EnvModeAll || options.RunID != "run-1" {
+		t.Fatalf("saved run options = %+v, %v", options, err)
+	}
 	events := progressResponses(t, runDir)
 	if !async && !reflect.DeepEqual(events, forwarded) {
 		t.Fatalf("journal differs from attached stream:\n%+v\n%+v", events, forwarded)

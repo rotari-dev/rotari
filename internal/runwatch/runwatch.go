@@ -190,6 +190,17 @@ func interruptedEvent(paths state.ProjectPaths, run model.RunSummary, now time.T
 	}
 	event := notification.NewInterruptedRunEvent(paths.ProjectName, run, now)
 	event.Interruption = details
+	runDir, err := state.SafeJoin(paths.RunsDir, run.RunID)
+	if err != nil {
+		return notification.Event{}, err
+	}
+	record, err := state.LoadContext(state.NewStore(state.DirectoryMode(), state.FileMode()), runDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return notification.Event{}, fmt.Errorf("read coordinator generation: %w", err)
+	}
+	if record.Coordinator != nil {
+		event.Generation = record.Coordinator.Generation
+	}
 	if details.Stop != nil {
 		event.OccurredAt = details.Stop.At
 	}
@@ -203,7 +214,11 @@ func interruptedEvent(paths state.ProjectPaths, run model.RunSummary, now time.T
 // failed, shares the notification log's claim instead. It reports whether
 // this process recorded the event.
 func StopInterrupted(ctx context.Context, list List, log notificationlog.Log, paths state.ProjectPaths, run model.RunSummary, now time.Time, notify func(state.ProjectPaths, notification.Event) error) (bool, error) {
-	claimed, err := list.Claim(run.RunID, ClaimInterrupted)
+	event, err := interruptedEvent(paths, run, now)
+	if err != nil {
+		return false, err
+	}
+	claimed, err := list.Claim(run.RunID, interruptedClaim(event.Generation))
 	if errors.Is(err, ErrNotListed) {
 		return RecordInterrupted(ctx, log, paths, run, now, notify)
 	}
@@ -212,10 +227,9 @@ func StopInterrupted(ctx context.Context, list List, log notificationlog.Log, pa
 	}
 	var errs []error
 	if claimed {
-		event, err := interruptedEvent(paths, run, now)
+		added, err := log.AppendOnceContext(ctx, paths.BaseDir, event)
 		if err == nil {
-			err = log.Append(paths.BaseDir, []notification.Event{event})
-			if notify != nil {
+			if added && notify != nil {
 				err = errors.Join(err, notify(paths, event))
 			}
 		}

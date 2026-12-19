@@ -239,8 +239,24 @@ func TestAppendOnceRecordsAnEventOncePerRun(t *testing.T) {
 	if ok, err := log.AppendOnce("/state", interrupted("run-b")); err != nil || !ok {
 		t.Fatalf("another run = %v, %v", ok, err)
 	}
+	nextGeneration := interrupted("run-a")
+	nextGeneration.Generation = 1
+	if ok, err := log.AppendOnce("/state", nextGeneration); err != nil || !ok {
+		t.Fatalf("another generation = %v, %v", ok, err)
+	}
+	if ok, err := log.AppendOnce("/state", nextGeneration); err != nil || ok {
+		t.Fatalf("same generation = %v, %v", ok, err)
+	}
+	continued := notification.NewContinuedRunEvent("demo", "run-a", 1, true, now)
+	if ok, err := log.AppendOnce("/state", continued); err != nil || !ok {
+		t.Fatalf("continued = %v, %v", ok, err)
+	}
+	continued.Generation = 2
+	if ok, err := log.AppendOnce("/state", continued); err != nil || !ok {
+		t.Fatalf("continued in next generation = %v, %v", ok, err)
+	}
 	records, problems, err := log.Records()
-	if err != nil || len(problems) != 0 || len(records) != 3 {
+	if err != nil || len(problems) != 0 || len(records) != 6 {
 		t.Fatalf("records = %d, problems %v, err %v", len(records), problems, err)
 	}
 }

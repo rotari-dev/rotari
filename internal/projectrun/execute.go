@@ -13,6 +13,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/sourcerev"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -59,6 +60,9 @@ type Options struct {
 	SourceRunID  string
 	PartialArray bool
 	MatchBy      string
+	// Continue restores attempts from a run whose coordinator was replaced.
+	// It is transient and never stored with ordinary run options.
+	Continue bool
 }
 
 // Observer receives run progress. All fields are optional.
@@ -81,12 +85,20 @@ type Observer struct {
 // Execute records the error in the run's summary (see recordFailure) unless
 // the coordinator was stopped, which leaves the run interrupted.
 func (runner Runner) Execute(paths state.ProjectPaths, options Options, observer Observer) (int, error) {
+	if runner.ownership == nil {
+		var stopOwnership func()
+		runner, stopOwnership = runner.watchOwnership(paths, options.RunID)
+		defer stopOwnership()
+	}
 	var progress executionProgress
 	exitCode, err := runner.execute(paths, options, observer, &progress)
-	if err == nil || errors.Is(err, ErrCoordinatorStopped) {
+	if err == nil || errors.Is(err, ErrCoordinatorStopped) || errors.Is(err, ErrContinuationUnsafe) {
 		return exitCode, err
 	}
 	if recordErr := runner.recordFailure(paths, options, progress, err); recordErr != nil {
+		if errors.Is(recordErr, ErrCoordinatorStopped) {
+			return 1, recordErr
+		}
 		err = errors.Join(err, fmt.Errorf("record the run's failure: %w", recordErr))
 	}
 	return 1, err
@@ -121,6 +133,9 @@ func (runner Runner) recordFailure(paths state.ProjectPaths, options Options, pr
 	if progress.runDir == "" {
 		return nil
 	}
+	if err := runner.requireOwnership(paths, options.RunID); err != nil {
+		return err
+	}
 	summaryPath := filepath.Join(progress.runDir, "summary.json")
 	if _, err := os.Lstat(summaryPath); err == nil {
 		return nil
@@ -139,6 +154,9 @@ func (runner Runner) recordFailure(paths state.ProjectPaths, options Options, pr
 		}
 	}
 	for _, job := range progress.jobs {
+		if err := runner.requireOwnership(paths, options.RunID); err != nil {
+			return err
+		}
 		if !state.IsValidPathElement(job.ID) {
 			continue
 		}
@@ -158,12 +176,17 @@ func (runner Runner) recordFailure(paths state.ProjectPaths, options Options, pr
 			errs = append(errs, err)
 			continue
 		}
-		if err := os.MkdirAll(jobDir, state.DirectoryMode()); err != nil {
-			errs = append(errs, fmt.Errorf("record job %s not started: %w", job.ID, err))
-			continue
-		}
 		result := model.JobResult{ID: job.ID, Name: job.Name, Command: job.Command, ExitCode: 1, NotStarted: true, Error: model.NotStartedPrefix + message}
-		if err := state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result); err != nil {
+		err = runner.withOwnership(paths, options.RunID, func() error {
+			if err := os.MkdirAll(jobDir, state.DirectoryMode()); err != nil {
+				return err
+			}
+			return state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result)
+		})
+		if errors.Is(err, ErrCoordinatorStopped) {
+			return err
+		}
+		if err != nil {
 			errs = append(errs, fmt.Errorf("record job %s not started: %w", job.ID, err))
 		}
 	}
@@ -173,7 +196,10 @@ func (runner Runner) recordFailure(paths state.ProjectPaths, options Options, pr
 	}
 	summary := run.BuildRunSummary(options.RunID, options.RunName, startedAt, progress.jobs, progress.results, false, nil)
 	summary.ExitCode, summary.Status, summary.Error = 1, model.StatusFailed, message
-	if err := state.WriteJSON(summaryPath, summary); err != nil {
+	err := runner.withOwnership(paths, options.RunID, func() error {
+		return state.WriteJSON(summaryPath, summary)
+	})
+	if err != nil {
 		errs = append(errs, fmt.Errorf("write the run summary: %w", err))
 	}
 	return errors.Join(errs...)
@@ -204,6 +230,9 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	runID := options.RunID
 	if !state.IsValidPathElement(runID) {
 		return 1, fmt.Errorf("invalid run ID %q", runID)
+	}
+	if err := runner.requireOwnership(paths, runID); err != nil {
+		return 1, err
 	}
 	startedAt := runner.timestamp()
 	lockPath, err := state.RunLockPath(paths, runID)
@@ -276,7 +305,9 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	if err := os.MkdirAll(runDir, state.DirectoryMode()); err != nil {
 		return 1, fmt.Errorf("failed to create run directory: %w", err)
 	}
-	if err := state.WriteJSON(filepath.Join(runDir, "commands.json"), queue); err != nil {
+	if err := runner.withOwnership(paths, runID, func() error {
+		return state.WriteJSON(filepath.Join(runDir, "commands.json"), queue)
+	}); err != nil {
 		return 1, fmt.Errorf("failed to save run commands: %w", err)
 	}
 
@@ -291,7 +322,9 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	}
 	run.ApplyCarriedOrigins(queue.Commands, plan.CarriedOrigins)
 	// The first snapshot keeps a failed plan inspectable; this one records origins.
-	if err := state.WriteJSON(filepath.Join(runDir, "commands.json"), queue); err != nil {
+	if err := runner.withOwnership(paths, runID, func() error {
+		return state.WriteJSON(filepath.Join(runDir, "commands.json"), queue)
+	}); err != nil {
 		return 1, fmt.Errorf("failed to save run commands: %w", err)
 	}
 	// Readers tell carried jobs from pending ones by these results until the
@@ -301,7 +334,9 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		carried.Results = append(carried.Results, result)
 	}
 	sort.Slice(carried.Results, func(i, j int) bool { return carried.Results[i].ID < carried.Results[j].ID })
-	if err := state.WriteJSON(filepath.Join(runDir, state.CarriedResultsFileName), carried); err != nil {
+	if err := runner.withOwnership(paths, runID, func() error {
+		return state.WriteJSON(filepath.Join(runDir, state.CarriedResultsFileName), carried)
+	}); err != nil {
 		return 1, fmt.Errorf("failed to save carried results: %w", err)
 	}
 	// Recorded before any job starts, so the commit IDs name the code the
@@ -312,7 +347,10 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			executedDirs = append(executedDirs, job.WorkingDirectory)
 		}
 	}
-	if err := state.SaveRunSources(runDir, sourcerev.ReadAll(executedDirs)); err != nil {
+	sources := sourcerev.ReadAll(executedDirs)
+	if err := runner.withOwnership(paths, runID, func() error {
+		return state.SaveRunSources(runDir, sources)
+	}); err != nil {
 		return 1, fmt.Errorf("failed to save run sources: %w", err)
 	}
 
@@ -377,7 +415,23 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		Settings: options.Settings, ResolveExecutor: runner.Executors.Lookup,
 		Callbacks: run.BatchLaneCallbacks{
 			ValidatedJobDir: state.SafeJoin,
-			JobCancelled:    cancellationRequested,
+			RecordSubmissionIntent: func(job model.JobSpec) error {
+				return runner.withOwnership(paths, runID, func() error {
+					attemptDir, err := state.AttemptJobDir(runDir, job)
+					if err != nil {
+						return err
+					}
+					if err := os.MkdirAll(attemptDir, state.DirectoryMode()); err != nil {
+						return fmt.Errorf("create attempt directory: %w", err)
+					}
+					intent := model.SubmissionIntent{
+						Version: model.SubmissionIntentVersion, AttemptID: job.AttemptID,
+						Origin: job.AttemptOrigin, IntendedAt: runner.timestampNano(),
+					}
+					return runner.Store.WriteJSON(filepath.Join(attemptDir, "submission_intent.json"), intent)
+				})
+			},
+			JobCancelled: cancellationRequested,
 			RecordCancelled: func(jobDir string, job model.JobSpec) model.JobResult {
 				return executor.RecordCancelledJob(jobDir, job, runner.Store)
 			},
@@ -423,9 +477,58 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			observer.Started(job)
 		}
 	})
+	restored := resumePlan{}
+	if options.Continue {
+		assessment, err := project.AssessExecutions(paths, runID)
+		if err != nil {
+			return 1, fmt.Errorf("%w: assess executions: %v", ErrContinuationUnsafe, err)
+		}
+		restored, err = buildResumePlan(runner.Store, runDir, pending, assessment.Executions, assessment.NeverSubmitted)
+		if err != nil {
+			return 1, fmt.Errorf("%w: rebuild execution state: %v", ErrContinuationUnsafe, err)
+		}
+	}
 	pending = run.ExecuteJobs(pending, finalResults, run.EngineOptions{
-		Interrupt: runner.Interrupt,
-		RunRetry:  options.Retry,
+		Interrupt:        runner.Interrupt,
+		RunRetry:         options.Retry,
+		AttemptCounts:    restored.AttemptCounts,
+		ResumeAttempts:   restored.Attempts,
+		CompletedResults: restored.CompletedResult,
+		Reattach: func(attempt run.ResumeAttempt, done func(model.JobResult)) {
+			unknown := func(reason string) {
+				done(model.JobResult{
+					ID: attempt.Job.ID, Name: attempt.Job.Name, AttemptID: attempt.Job.AttemptID,
+					Command: attempt.Job.Command, ExitCode: 1, OutcomeUnknown: true, Error: reason,
+				})
+			}
+			jobExecutor, ok := runner.Executors.Lookup(attempt.Job.Executor)
+			if !ok {
+				go unknown(fmt.Sprintf("cannot reattach: unsupported executor %q", attempt.Job.Executor))
+				return
+			}
+			if configurer, ok := jobExecutor.(executor.RunSettingsConfigurer); ok {
+				jobExecutor = configurer.WithRunSettings(options.Settings[attempt.Job.Executor])
+			}
+			reattacher, ok := jobExecutor.(executor.JobReattacher)
+			if !ok {
+				go unknown(fmt.Sprintf("executor %q cannot reattach to this attempt", attempt.Job.Executor))
+				return
+			}
+			handle, err := reattacher.Reattach(runDir, attempt.Job)
+			if err != nil {
+				go unknown(fmt.Sprintf("cannot reattach to attempt: %v", err))
+				return
+			}
+			wait := func() model.JobResult {
+				return jobExecutor.Wait(runDir, handle)
+			}
+			if !dispatcher.Reattach(attempt.Job, wait, func(result model.JobResult) {
+				result = runner.classifyOutputCheck(paths, runID, runDir, attempt.Job, result)
+				done(result)
+			}) {
+				go unknown(fmt.Sprintf("cannot reattach: unsupported executor %q", attempt.Job.Executor))
+			}
+		},
 		Start: func(jobs []model.JobSpec, done func(model.JobResult)) {
 			jobByID := make(map[string]model.JobSpec, len(jobs))
 			for _, job := range jobs {
@@ -433,7 +536,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			}
 			dispatcher.Start(jobs, func(result model.JobResult) {
 				if job, ok := jobByID[result.ID]; ok {
-					result = runner.classifyOutputCheck(runDir, job, result)
+					result = runner.classifyOutputCheck(paths, runID, runDir, job, result)
 				}
 				done(result)
 			})
@@ -470,13 +573,22 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			if runner.Diagnose != nil && !result.OutcomeUnknown {
 				result = runner.Diagnose(runDir, result)
 			}
-			writtenFiles.finished(runDir, job, &result)
-			if jobDir, err := state.LatestAttemptJobDir(runDir, job.ID); err == nil {
-				if err := os.MkdirAll(jobDir, state.DirectoryMode()); err == nil {
-					if err := state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result); err != nil {
-						runner.warnf("failed to record final result for job %s: %v", job.ID, err)
-					}
+			err := runner.withOwnership(paths, runID, func() error {
+				writtenFiles.finished(runDir, job, &result)
+				jobDir, err := state.LatestAttemptJobDir(runDir, job.ID)
+				if err != nil {
+					return err
 				}
+				if err := os.MkdirAll(jobDir, state.DirectoryMode()); err != nil {
+					return err
+				}
+				return state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result)
+			})
+			if errors.Is(err, ErrCoordinatorStopped) {
+				return result
+			}
+			if err != nil {
+				runner.warnf("failed to record final result for job %s: %v", job.ID, err)
 			}
 			if runner.JobFinished != nil {
 				runner.JobFinished(paths, runID, options.RunName, job, result)
@@ -506,7 +618,10 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	}
 	cancelled := meta.RunPhase(runID) == "cancelling"
 	summary := run.BuildRunSummary(runID, options.RunName, startedAt, jobs, finalResults, cancelled, nil)
-	if err := state.WriteJSON(filepath.Join(runDir, "summary.json"), summary); err != nil {
+	err = runner.withOwnership(paths, runID, func() error {
+		return state.WriteJSON(filepath.Join(runDir, "summary.json"), summary)
+	})
+	if err != nil {
 		return 1, fmt.Errorf("failed to save run summary: %w", err)
 	}
 	return summary.ExitCode, nil

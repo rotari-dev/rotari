@@ -218,6 +218,7 @@ func TestMCPWarnsAndExplainsCoordinatorInterruption(t *testing.T) {
 		if message := session.call(tool, map[string]any{"run_id": started.RunID}, &output); message != "" ||
 			output.State != "interrupted" || output.Interruption.Running != 1 ||
 			!strings.Contains(output.Interruption.Message, "signal SIGTERM") ||
+			!strings.Contains(output.Interruption.Recovery, "rotari continue --run-id "+started.RunID+" --dry-run") ||
 			!strings.Contains(output.Interruption.Recovery, "rotari run --unfinished --run-id "+started.RunID) {
 			t.Fatalf("%s omitted interruption: %+v, %s", tool, output, message)
 		}

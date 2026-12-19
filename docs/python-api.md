@@ -1,6 +1,8 @@
 # Python API
 
-`add()` returns `Job`; `run()` and `retry()` return `Run`. All expose the CLI result
+`add()` returns `Job`; `run()`, `retry()`, and `continue_run()` return `Run`
+when they start or continue a run. `continue_run(dry_run=True)` returns a
+`CommandResult`. All expose the CLI result
 attributes (`args`, `returncode`, `stdout`, `stderr`). `Job` has `id`, `name`,
 and `command`; `Run` has `id` and `name`. For a matrix addition, `Job.id` and
 `Job.name` are `None` because the CLI returns only the job count. Other methods
@@ -673,6 +675,18 @@ List the sticky notes on Web UI pages, add one for whoever opens the page next, 
 | `notify` | `bool` | with add, also put the note in the Web inbox as a notification |
 
 <!-- END GENERATED CLI OPTIONS -->
+
+## `Rotari.continue_run`
+
+```python
+Rotari.continue_run(target: Run | str | None = None, **options: object) -> Run | CommandResult
+```
+
+Continue an interrupted run under a replacement coordinator. `target` may be
+a `Run` or run ID; without it, CLI project selection must identify exactly
+one interrupted run. Options are `assume_stopped`, `accept_environment_change`,
+`dry_run`, `json`, and `async_`. The dry-run result is a `CommandResult`;
+otherwise the method returns a `Run` handle for the existing run.
 
 ::: rotari
     options:

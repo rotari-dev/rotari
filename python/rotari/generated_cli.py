@@ -1000,6 +1000,73 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[PROJECT]",
         },
         {
+            "description": "continue an interrupted run under a new coordinator "
+            "without resubmitting its active jobs",
+            "flags": [
+                {
+                    "command_line_only": True,
+                    "description": "config file to use",
+                    "name": "config",
+                    "value_name": "FILE",
+                },
+                {
+                    "description": "state directory",
+                    "environment": "ROTARI_BASEDIR",
+                    "name": "basedir",
+                    "short": "b",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "project name",
+                    "environment": "ROTARI_PROJECT_NAME",
+                    "name": "project-name",
+                    "short": "p",
+                    "value_name": "NAME",
+                },
+                {
+                    "description": "select the interrupted run to continue",
+                    "environment": "ROTARI_RUN_ID",
+                    "name": "run-id",
+                    "short": "r",
+                    "value_name": "ID",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "attest that an unverifiable coordinator has "
+                    "stopped; never overrides a live coordinator",
+                    "name": "assume-stopped",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "allow new jobs to use a changed coordinator "
+                    "environment, recording the changed variable "
+                    "names",
+                    "name": "accept-environment-change",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "show what would be retained, imported, "
+                    "monitored, and dispatched without changing "
+                    "the run",
+                    "name": "dry-run",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "print machine-readable continuation "
+                    "assessment or run state",
+                    "name": "json",
+                },
+                {
+                    "description": "continue in the background without following "
+                    "progress",
+                    "environment": "ROTARI_RUN_ASYNC",
+                    "name": "async",
+                },
+            ],
+            "name": "continue",
+            "positional": "[RUN_ID]",
+        },
+        {
             "description": "change queued jobs, or with --run-id the jobs of that "
             "run, which replace the queue first; a command after the "
             "options replaces the jobs' command",

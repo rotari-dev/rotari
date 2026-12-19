@@ -24,6 +24,10 @@ type JobExecutor interface {
 	Wait(runDir string, handle JobHandle) model.JobResult
 }
 
+type JobReattacher interface {
+	Reattach(runDir string, job model.JobSpec) (JobHandle, error)
+}
+
 // RunSettingsConfigurer returns an executor copy configured for one run.
 // Implementations must not mutate a shared registry instance.
 type RunSettingsConfigurer interface {

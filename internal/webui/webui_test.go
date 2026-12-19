@@ -4324,7 +4324,8 @@ func TestWriteRunContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writeRunContext(paths, "run-1", "/work/project"); err != nil {
+	runner := testRunner()
+	if err := runner.WriteContext(paths, projectrun.Start{RunID: "run-1", CWD: "/work/project"}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(paths.RunsDir, "run-1", "context.json"))
@@ -4358,7 +4359,28 @@ func TestWriteRunContext(t *testing.T) {
 	if context.StartedLoad != nil && len(samples) != 1 {
 		t.Fatalf("load samples = %#v, want initial load sample", samples)
 	}
-	if err := finishRunContext(paths, "run-1"); err != nil {
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runDir := filepath.Join(paths.RunsDir, "run-1")
+	owner := model.RunCoordinatorOwnership{
+		Version: model.RunCoordinatorOwnershipVersion, RunID: "run-1", Host: host,
+		PID: os.Getpid(), PIDNamespace: stateinternal.PIDNamespace(), ProcessStart: stateinternal.ProcessStart(os.Getpid()),
+	}
+	if err := runner.Store.SaveCoordinatorOwnership(runDir, owner); err != nil {
+		t.Fatal(err)
+	}
+	lockPath, err := stateinternal.RunLockPath(paths, "run-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := stateinternal.AcquireRunLock(lockPath, model.LockInfo{
+		PID: os.Getpid(), RunID: "run-1", Generation: 0, Host: host, PIDNamespace: stateinternal.PIDNamespace(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := runner.FinishContext(paths, "run-1"); err != nil {
 		t.Fatal(err)
 	}
 	data, err = os.ReadFile(filepath.Join(paths.RunsDir, "run-1", "context.json"))

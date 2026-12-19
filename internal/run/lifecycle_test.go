@@ -74,6 +74,80 @@ func TestExecuteJobsRunsDependenciesAndReportsRetries(t *testing.T) {
 	}
 }
 
+func TestExecuteJobsResumesCurrentAttemptBeforeRetrying(t *testing.T) {
+	job := model.JobSpec{ID: "recover", AttemptID: "att_run-recover-1"}
+	results := make(map[string]model.JobResult)
+	var reattached bool
+	var assigned []int
+	pending := ExecuteJobs(resolved([]model.JobSpec{job}), results, EngineOptions{
+		RunRetry: 1,
+		ResumeAttempts: []ResumeAttempt{{
+			Job: job, AttemptsStarted: 1, NextAttemptNumber: 3,
+		}},
+		Reattach: func(attempt ResumeAttempt, done func(model.JobResult)) {
+			reattached = attempt.Job.AttemptID == job.AttemptID
+			go done(model.JobResult{ID: job.ID, AttemptID: job.AttemptID, ExitCode: 1, Error: "recovered failure"})
+		},
+		AssignAttemptID: func(job *model.JobSpec, number int) {
+			assigned = append(assigned, number)
+			job.AttemptID = "retry-" + string(rune('0'+number))
+		},
+		Start: func(ready []model.JobSpec, done func(model.JobResult)) {
+			if len(ready) != 1 {
+				t.Errorf("retry batch = %+v, want one job", ready)
+				return
+			}
+			go done(model.JobResult{ID: ready[0].ID, AttemptID: ready[0].AttemptID})
+		},
+	})
+	FinalizePendingResults(pending, results)
+	if !reattached || len(assigned) != 1 || assigned[0] != 3 {
+		t.Fatalf("reattached=%t, next attempt numbers=%v; want existing attempt then attempt 3", reattached, assigned)
+	}
+	if result := results[job.ID]; result.ExitCode != 0 || result.AttemptID != "retry-3" {
+		t.Fatalf("final result = %+v; want successful attempt 3", result)
+	}
+}
+
+func TestExecuteJobsImportsCompletedResumeAttempt(t *testing.T) {
+	job := model.JobSpec{ID: "recover", AttemptID: "att_run-recover-1"}
+	result := model.JobResult{ID: job.ID, AttemptID: job.AttemptID, ExitCode: 0}
+	results := make(map[string]model.JobResult)
+	reattached, started := false, false
+	ExecuteJobs(resolved([]model.JobSpec{job}), results, EngineOptions{
+		ResumeAttempts: []ResumeAttempt{{Job: job, AttemptsStarted: 1, NextAttemptNumber: 2, Result: &result}},
+		Reattach: func(ResumeAttempt, func(model.JobResult)) {
+			reattached = true
+		},
+		Start: func([]model.JobSpec, func(model.JobResult)) {
+			started = true
+		},
+	})
+	if reattached || started || results[job.ID].ExitCode != 0 {
+		t.Fatalf("reattached=%t started=%t result=%+v", reattached, started, results[job.ID])
+	}
+}
+
+func TestExecuteJobsDoesNotRepeatCompletedResultHooks(t *testing.T) {
+	job := model.JobSpec{ID: "already-final"}
+	result := model.JobResult{ID: job.ID, ExitCode: 0}
+	results := make(map[string]model.JobResult)
+	finalized := false
+	ExecuteJobs(resolved([]model.JobSpec{job}), results, EngineOptions{
+		CompletedResults: map[string]model.JobResult{job.ID: result},
+		Start: func([]model.JobSpec, func(model.JobResult)) {
+			t.Error("started a job whose final result was already recorded")
+		},
+		FinalResult: func(model.JobSpec, model.JobResult) model.JobResult {
+			finalized = true
+			return result
+		},
+	})
+	if finalized || results[job.ID].ExitCode != 0 {
+		t.Fatalf("finalized=%t result=%+v", finalized, results[job.ID])
+	}
+}
+
 func TestExecuteJobsReportsOnlyFinalResults(t *testing.T) {
 	jobs := []model.JobSpec{{ID: "flaky", Name: "flaky"}, {ID: "blocked", Name: "blocked", DependsOn: []string{"flaky"}}}
 	results := make(map[string]model.JobResult)

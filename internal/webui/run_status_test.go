@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/runview"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
 	webprojection "github.com/rotari-dev/rotari/internal/web"
@@ -272,7 +273,7 @@ setTimeout(async () => {
       ];
       runs[0].interruption = {
         message: 'coordinator stopped by signal SIGTERM <img src=x onerror=alert(1)>; 2 jobs never submitted, 1 running, 0 unknown',
-        recovery: 'Check remaining jobs first, then:\n  rotari unlock --run-id interrupted\n  rotari run --unfinished --run-id interrupted',
+        recovery: process.argv[3],
       };
       window.renderQueue({project_name: 'default', queue: {commands: []}, runs});
       const rows = [...window.document.querySelectorAll('#app tbody tr')];
@@ -299,6 +300,8 @@ setTimeout(async () => {
       assert.equal(cell(rows[7], 'client').textContent, 'detached (async)');
       const interruption = cell(rows[0], 'status').querySelector('.run-interruption');
       assert(interruption.textContent.includes(runs[0].interruption.message));
+      assert.equal(interruption.querySelector('pre').textContent, runs[0].interruption.recovery);
+      assert(interruption.textContent.includes('rotari continue --run-id interrupted --dry-run'));
       assert(interruption.textContent.includes('rotari run --unfinished'));
       assert.equal(interruption.querySelector('img'), null, 'interruption evidence became HTML');
       assert(window.document.getElementById('summary').textContent.includes('1 running'));
@@ -358,7 +361,7 @@ setTimeout(async () => {
 `
 	for _, name := range []string{"queue", "cache", "concurrent"} {
 		t.Run(name, func(t *testing.T) {
-			if output, err := exec.Command("node", "-e", script, htmlPath, name).CombinedOutput(); err != nil {
+			if output, err := exec.Command("node", "-e", script, htmlPath, name, runview.InterruptionRecovery("interrupted", "")).CombinedOutput(); err != nil {
 				t.Fatalf("run status runtime check failed: %v\n%s", err, output)
 			}
 		})

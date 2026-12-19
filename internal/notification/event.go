@@ -11,6 +11,8 @@ type EventKind string
 const (
 	JobFinished EventKind = "job.finished"
 	RunFinished EventKind = "run.finished"
+	// RunContinued records an explicit coordinator handover.
+	RunContinued EventKind = "run.continued"
 	// RunInterrupted is a run whose process stopped before finishing it,
 	// recorded by a stopping coordinator or a reader that notices its death.
 	RunInterrupted EventKind = "run.interrupted"
@@ -24,7 +26,7 @@ const (
 
 // IsRunKind reports whether kind is about a whole run rather than a job.
 func IsRunKind(kind EventKind) bool {
-	return kind == RunFinished || kind == RunInterrupted || kind == RunUnresponsive || kind == RunResponsive
+	return kind == RunFinished || kind == RunContinued || kind == RunInterrupted || kind == RunUnresponsive || kind == RunResponsive
 }
 
 type Event struct {
@@ -34,6 +36,8 @@ type Event struct {
 	RunID             string           `json:"run_id,omitempty"`
 	RunName           string           `json:"run_name,omitempty"`
 	RunStatus         string           `json:"run_status,omitempty"`
+	Generation        int              `json:"generation,omitempty"`
+	AssumedStopped    bool             `json:"assumed_stopped,omitempty"`
 	JobStatus         string           `json:"job_status,omitempty"`
 	ExitCode          int              `json:"exit_code,omitempty"`
 	Successes         int              `json:"success_count,omitempty"`
@@ -99,6 +103,11 @@ func NewInterruptedRunEvent(project string, run model.RunSummary, occurredAt tim
 		RunStatus: "interrupted", StartedAt: run.StartedAt}
 }
 
+func NewContinuedRunEvent(project, runID string, generation int, assumedStopped bool, occurredAt time.Time) Event {
+	return Event{Kind: RunContinued, OccurredAt: occurredAt.UTC().Format(time.RFC3339Nano), Project: project,
+		RunID: runID, RunStatus: "running", Generation: generation, AssumedStopped: assumedStopped}
+}
+
 // NewUnresponsiveRunEvent reports run, which has its ID and, when they were
 // recorded, its name and start time, as unresponsive: its coordinator on host
 // last wrote a heartbeat at lastBeatAt, by its own clock, and the beat had
@@ -117,10 +126,13 @@ func NewResponsiveRunEvent(project string, run model.RunSummary, host, lastBeatA
 	return event
 }
 
-// Includes reports whether the channel delivers event. Interrupted,
-// unresponsive, and responsive runs are run failures; a responsive run
-// follows an unresponsive one to the same channels.
+// Includes reports whether the channel delivers event. Continued runs follow
+// the run-success setting; interrupted, unresponsive, and responsive runs are
+// run failures, and a responsive run follows an unresponsive one.
 func (settings ChannelSettings) Includes(event Event) bool {
+	if event.Kind == RunContinued {
+		return settings.RunSuccess
+	}
 	if event.Kind == RunInterrupted || event.Kind == RunUnresponsive || event.Kind == RunResponsive {
 		return settings.RunFailure
 	}

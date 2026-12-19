@@ -197,7 +197,10 @@ What separates rotari from all of them:
   [Experiment trackers](#experiment-trackers)).
 - **No service to operate** (also the difference from the orchestrators).
   There is no resident server or database, and on a cluster the site's
-  scheduler does the placement and resource allocation.
+  scheduler does the placement and resource allocation. If a per-run
+  coordinator stops, `rotari continue` can explicitly hand the same saved run
+  to a replacement coordinator; this is recovery, not automatic failover or a
+  long-lived service.
 
 Choose a workflow engine when the pipeline itself is the product: shared with
 others, rerun on new data, or operated on a schedule. Rotari is not a step

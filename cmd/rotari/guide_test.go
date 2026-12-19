@@ -150,7 +150,7 @@ func TestAgentGuideCoreKeepsSafetyRules(t *testing.T) {
 		{"Ask the user before running `rotari init`", "setup"},
 		{"do not automatically resubmit", "failures"},
 		{"Do not add a `[command]` section", "notifications"},
-		{"Do not run\n  `rotari unlock` or resubmit its jobs on that notice alone", "notifications"},
+		{"Do not run\n  `rotari continue`, `rotari unlock`, or resubmit its jobs on that notice\n  alone", "notifications"},
 		{"do not start runs inside one", "short-jobs"},
 		{"distinct paths", "experiment-design"},
 	} {

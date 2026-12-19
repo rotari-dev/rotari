@@ -43,16 +43,26 @@ func testRunLockPath(t *testing.T, paths state.ProjectPaths, runID string) strin
 func TestBeginRecordsContextBeforeMarkingRunning(t *testing.T) {
 	runner, paths := testRunner(t)
 	var contextSeen bool
+	var recoveryStateSeen bool
+	var ownershipSeen bool
 	runner.RegisterRun = func(paths state.ProjectPaths, runID string) error {
 		context, err := state.LoadContext(runner.Store, filepath.Join(paths.RunsDir, runID))
 		contextSeen = err == nil && context.Coordinator != nil && context.Coordinator.PID == os.Getpid()
+		owner, ownerErr := runner.Store.LoadCoordinatorOwnership(filepath.Join(paths.RunsDir, runID))
+		ownershipSeen = ownerErr == nil && owner.Version == model.RunCoordinatorOwnershipVersion &&
+			owner.RunID == runID && owner.Generation == 0 && owner.PID == os.Getpid()
+		if options, optionsErr := LoadRunOptions(filepath.Join(paths.RunsDir, runID)); optionsErr == nil &&
+			options.RunID == runID {
+			_, fingerprintErr := CompareRunEnvironment(filepath.Join(paths.RunsDir, runID), options)
+			recoveryStateSeen = fingerprintErr == nil
+		}
 		return nil
 	}
 	if err := runner.Begin(paths, Start{RunID: "run-1", RunName: "nightly", CWD: "/work"}); err != nil {
 		t.Fatal(err)
 	}
-	if !contextSeen {
-		t.Fatal("context.json was not written before the run was registered")
+	if !contextSeen || !recoveryStateSeen || !ownershipSeen {
+		t.Fatalf("context/recovery/ownership state written before registration = %t/%t/%t", contextSeen, recoveryStateSeen, ownershipSeen)
 	}
 	lock, err := state.LoadLock(testRunLockPath(t, paths, "run-1"))
 	if err != nil || lock.RunID != "run-1" || lock.PID != os.Getpid() || lock.Host == "" {
@@ -66,10 +76,125 @@ func TestBeginRecordsContextBeforeMarkingRunning(t *testing.T) {
 	if err != nil || context.CWD != "/work" {
 		t.Fatalf("context = %+v, err = %v", context, err)
 	}
-	if context.Coordinator == nil || context.Coordinator.Host != lock.Host ||
+	if context.Coordinator == nil || context.Coordinator.Generation != 0 || context.Coordinator.Host != lock.Host ||
 		context.Coordinator.RecordedAt == "" || context.Coordinator.ProcessStart != state.ProcessStart(os.Getpid()) ||
 		context.Coordinator.PIDNamespace != state.PIDNamespace() {
 		t.Fatalf("coordinator identity = %+v", context.Coordinator)
+	}
+	if lock.Generation != 0 {
+		t.Fatalf("lock generation = %d, want 0", lock.Generation)
+	}
+}
+
+func TestBeginPersistsRunOptionsAndFingerprintsPassedEnvironment(t *testing.T) {
+	const secret = "sensitive-inherited-value"
+	const passedName = "ROTARI_CONTINUE_TEST_PASS"
+	const missingName = "ROTARI_CONTINUE_TEST_MISSING"
+	t.Setenv(passedName, secret)
+	if err := os.Unsetenv(missingName); err != nil {
+		t.Fatal(err)
+	}
+	runner, paths := testRunner(t)
+	options := Options{
+		Retry: 2, RetryOn: []string{"oom"}, NoRetryOn: []string{"timeout"},
+		Executor: "slurm", ExecutorOptions: []string{"--partition=short"},
+		LocalConcurrency: 3, BatchMaxActive: 8, TotalLimit: 9, TagLimits: map[string]int{"gpu": 2},
+		EnvMode: model.EnvModeNone, EnvPass: []string{passedName, missingName}, EnvSet: []string{"FIXED=value"},
+		WatchDirs: []string{"results"}, ExpectWritten: []string{"*.csv"},
+		Settings: executor.RunSettingsMap{"slurm": {Concurrency: 4, Options: []string{"--qos=normal"}}},
+	}
+	if err := runner.Begin(paths, Start{RunID: "run-1", Options: options}); err != nil {
+		t.Fatal(err)
+	}
+	runDir := filepath.Join(paths.RunsDir, "run-1")
+	saved, err := LoadRunOptions(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.RunID != "run-1" || saved.Retry != options.Retry ||
+		!reflect.DeepEqual(saved.RetryOn, options.RetryOn) ||
+		!reflect.DeepEqual(saved.NoRetryOn, options.NoRetryOn) ||
+		saved.Executor != options.Executor ||
+		!reflect.DeepEqual(saved.ExecutorOptions, options.ExecutorOptions) ||
+		saved.LocalConcurrency != options.LocalConcurrency ||
+		saved.BatchMaxActive != options.BatchMaxActive || saved.TotalLimit != options.TotalLimit ||
+		!reflect.DeepEqual(saved.TagLimits, options.TagLimits) ||
+		saved.EnvMode != model.EnvModeNone || !reflect.DeepEqual(saved.EnvPass, options.EnvPass) ||
+		!reflect.DeepEqual(saved.EnvSet, options.EnvSet) ||
+		!reflect.DeepEqual(saved.WatchDirs, options.WatchDirs) ||
+		!reflect.DeepEqual(saved.ExpectWritten, options.ExpectWritten) ||
+		!reflect.DeepEqual(saved.Settings, options.Settings) {
+		t.Fatalf("saved options = %+v; want %+v", saved, options)
+	}
+	different, err := CompareRunEnvironment(runDir, saved)
+	if err != nil || len(different) != 0 {
+		t.Fatalf("initial environment differences = %v, %v", different, err)
+	}
+	for _, name := range []string{RunOptionsFileName, EnvironmentFingerprintsFileName} {
+		data, err := os.ReadFile(filepath.Join(runDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(data), secret) {
+			t.Fatalf("%s contains an inherited environment value", name)
+		}
+	}
+	keyInfo, err := os.Stat(filepath.Join(runDir, environmentFingerprintKeyFileName))
+	if err != nil || keyInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("environment fingerprint key mode = %v, %v; want 0600", keyInfo, err)
+	}
+	t.Setenv(passedName, "changed")
+	different, err = CompareRunEnvironment(runDir, saved)
+	if err != nil || !reflect.DeepEqual(different, []string{passedName}) {
+		t.Fatalf("changed passed variable differences = %v, %v; want [%s]", different, err, passedName)
+	}
+	t.Setenv(passedName, secret)
+	t.Setenv(missingName, "now-set")
+	different, err = CompareRunEnvironment(runDir, saved)
+	if err != nil || !reflect.DeepEqual(different, []string{missingName}) {
+		t.Fatalf("newly-set variable differences = %v, %v; want [%s]", different, err, missingName)
+	}
+}
+
+func TestLoadRunOptionsRejectsMissingAndUnknownVersions(t *testing.T) {
+	runDir := filepath.Join(t.TempDir(), "run-1")
+	if _, err := LoadRunOptions(runDir); err == nil || !strings.Contains(err.Error(), RunOptionsFileName) {
+		t.Fatalf("missing run options error = %v", err)
+	}
+	if err := os.MkdirAll(runDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(filepath.Join(runDir, RunOptionsFileName), savedRunOptions{Version: runOptionsVersion + 1, RunID: "run-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadRunOptions(runDir); err == nil || !strings.Contains(err.Error(), "version") {
+		t.Fatalf("unknown run options version error = %v", err)
+	}
+}
+
+func TestCompareRunEnvironmentIgnoresVolatileNamesInAllMode(t *testing.T) {
+	const volatileName = "SSH_CONNECTION"
+	const stableName = "ROTARI_CONTINUE_TEST_STABLE"
+	t.Setenv(volatileName, "first-connection")
+	t.Setenv(stableName, "initial")
+	runner, paths := testRunner(t)
+	if err := runner.Begin(paths, Start{RunID: "run-1", Options: Options{EnvMode: model.EnvModeAll}}); err != nil {
+		t.Fatal(err)
+	}
+	runDir := filepath.Join(paths.RunsDir, "run-1")
+	options, err := LoadRunOptions(runDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(volatileName, "new-connection")
+	different, err := CompareRunEnvironment(runDir, options)
+	if err != nil || len(different) != 0 {
+		t.Fatalf("volatile environment differences = %v, %v; want none", different, err)
+	}
+	t.Setenv(stableName, "changed")
+	different, err = CompareRunEnvironment(runDir, options)
+	if err != nil || !reflect.DeepEqual(different, []string{stableName}) {
+		t.Fatalf("stable environment differences = %v, %v; want [%s]", different, err, stableName)
 	}
 }
 
@@ -341,7 +466,8 @@ func TestRunExecutesOnlyTheJobsItTook(t *testing.T) {
 	if err := state.WriteJSON(paths.QueueFile, taken); err != nil {
 		t.Fatal(err)
 	}
-	beginPlanned(t, runner, paths, Start{RunID: "run-1", CWD: t.TempDir()}, PlanRequest{})
+	startOptions := Options{LocalConcurrency: 1, EnvMode: model.EnvModeNone}
+	beginPlanned(t, runner, paths, Start{RunID: "run-1", CWD: t.TempDir(), Options: startOptions}, PlanRequest{})
 	next := model.Queue{Commands: []model.QueuedCommand{{ID: "next", Command: []string{"true"}}}}
 	if err := state.WriteJSON(paths.QueueFile, next); err != nil {
 		t.Fatal(err)
@@ -353,12 +479,154 @@ func TestRunExecutesOnlyTheJobsItTook(t *testing.T) {
 	if attempts := state.ListAttemptIDs(runDir, "taken"); len(attempts) != 1 {
 		t.Fatalf("taken attempts = %v", attempts)
 	}
+	var intent model.SubmissionIntent
+	attemptDir, err := state.LatestAttemptJobDir(runDir, "taken")
+	if err != nil || runner.Store.ReadJSON(filepath.Join(attemptDir, "submission_intent.json"), &intent) != nil ||
+		intent.Version != model.SubmissionIntentVersion || intent.Origin != model.AttemptOriginFirst {
+		t.Fatalf("submission intent = %+v, %v", intent, err)
+	}
 	if attempts := state.ListAttemptIDs(runDir, "next"); len(attempts) != 0 {
 		t.Fatalf("job queued after the start ran: %v", attempts)
 	}
 	left, err := state.LoadQueue(paths.QueueFile)
 	if err != nil || !reflect.DeepEqual(left.Commands, next.Commands) {
 		t.Fatalf("queue after Finish = %+v, err = %v", left, err)
+	}
+}
+
+func TestSupersededCoordinatorDoesNotStartNextJobOrFinishRun(t *testing.T) {
+	runner, paths := testRunner(t)
+	runner.Executors = executor.NewRegistry(runner.Store, func(string, ...any) {})
+	started, release, second := filepath.Join(t.TempDir(), "started"), filepath.Join(t.TempDir(), "release"), filepath.Join(t.TempDir(), "second")
+	queue := model.Queue{Commands: []model.QueuedCommand{
+		{ID: "first", Command: []string{"sh", "-c", `touch "$1"; while [ ! -e "$2" ]; do sleep 0.02; done`, "sh", started, release}},
+		{ID: "second", Command: []string{"sh", "-c", `touch "$1"`, "sh", second}},
+	}}
+	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
+		t.Fatal(err)
+	}
+	options := Options{RunID: "run-1", LocalConcurrency: 1, EnvMode: model.EnvModeNone}
+	beginPlanned(t, runner, paths, Start{RunID: options.RunID, Options: options}, PlanRequest{})
+
+	type runResult struct {
+		code int
+		err  error
+	}
+	finished := make(chan runResult, 1)
+	go func() {
+		code, err := runner.Run(paths, options, Observer{})
+		finished <- runResult{code: code, err: err}
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(started); err == nil {
+			break
+		}
+		select {
+		case result := <-finished:
+			t.Fatalf("run ended before first job started: %+v", result)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("first job did not start")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	releaseState, err := state.AcquireStateLock(paths.StateLockFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lockPath := testRunLockPath(t, paths, options.RunID)
+	lock, err := state.LoadLock(lockPath)
+	if err != nil {
+		releaseState()
+		t.Fatal(err)
+	}
+	lock.Generation++
+	runDir := filepath.Join(paths.RunsDir, options.RunID)
+	owner, err := runner.Store.LoadCoordinatorOwnership(runDir)
+	if err != nil {
+		releaseState()
+		t.Fatal(err)
+	}
+	owner.Generation++
+	owner.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	if err := runner.Store.SaveCoordinatorOwnership(runDir, owner); err != nil {
+		releaseState()
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(lockPath, lock); err != nil {
+		releaseState()
+		t.Fatal(err)
+	}
+	releaseState()
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case result := <-finished:
+		if !errors.Is(result.err, ErrCoordinatorStopped) {
+			t.Fatalf("Run = %d, %v; want ownership loss to stop coordination", result.code, result.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("superseded coordinator did not stop")
+	}
+	if _, err := os.Stat(second); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("second job was started by superseded coordinator: %v", err)
+	}
+	firstAttempt, err := state.LatestAttemptJobDir(filepath.Join(paths.RunsDir, options.RunID), "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(firstAttempt, state.FinalResultFileName)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("superseded coordinator wrote a final result: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(paths.RunsDir, options.RunID, "summary.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("superseded coordinator wrote a summary: %v", err)
+	}
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil || meta.RunPhase(options.RunID) != "running" {
+		t.Fatalf("run lifecycle = %q, err = %v; want running", meta.RunPhase(options.RunID), err)
+	}
+	lock, err = state.LoadLock(lockPath)
+	if err != nil || lock.Generation != 1 {
+		t.Fatalf("new coordinator lock = %+v, err = %v", lock, err)
+	}
+}
+
+func TestRunRecordsSubmissionIntentOriginForRetry(t *testing.T) {
+	runner, paths := testRunner(t)
+	runner.Executors = executor.NewRegistry(runner.Store, func(string, ...any) {})
+	queue := model.Queue{Commands: []model.QueuedCommand{{
+		ID: "retry", Command: []string{"sh", "-c", `if [ ! -e "$1" ]; then touch "$1"; exit 1; fi`, "sh", filepath.Join(t.TempDir(), "once")},
+	}}}
+	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
+		t.Fatal(err)
+	}
+	options := Options{RunID: "run-1", LocalConcurrency: 1, Retry: 1, EnvMode: model.EnvModeNone}
+	beginPlanned(t, runner, paths, Start{RunID: options.RunID, Options: options}, PlanRequest{})
+	if code, err := runner.Run(paths, options, Observer{}); err != nil || code != 0 {
+		t.Fatalf("Run = %d, %v; want a successful retry", code, err)
+	}
+	runDir := filepath.Join(paths.RunsDir, options.RunID)
+	attempts := state.ListAttemptIDs(runDir, "retry")
+	if len(attempts) != 2 {
+		t.Fatalf("attempts = %v, want two", attempts)
+	}
+	wantOrigins := []model.AttemptOrigin{model.AttemptOriginFirst, model.AttemptOriginRetry}
+	for index, attemptID := range attempts {
+		attemptDir, err := state.SpecificAttemptJobDir(runDir, "retry", attemptID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var intent model.SubmissionIntent
+		if err := runner.Store.ReadJSON(filepath.Join(attemptDir, "submission_intent.json"), &intent); err != nil {
+			t.Fatal(err)
+		}
+		if intent.Version != model.SubmissionIntentVersion || intent.AttemptID != attemptID || intent.Origin != wantOrigins[index] || intent.IntendedAt == "" {
+			t.Fatalf("intent for attempt %s = %+v", attemptID, intent)
+		}
 	}
 }
 

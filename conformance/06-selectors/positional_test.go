@@ -176,6 +176,8 @@ var positionalCases = []positionalCase{
 	{name: "complete run ID", args: "lineage {run:sweep-second}", want: "Run: second ({run:sweep-second})"},
 	{name: "complete run ID", args: "export {run:remote-run}", want: "- {run:remote-run}"},
 	{name: "complete run ID", args: "wait {run:remote-run}", want: "Run: remote ({run:remote-run})"},
+	{name: "complete run ID", args: "continue {run:live} --dry-run", setup: setupInterrupted, want: "dry run: project=sweep run_id={run:live}"},
+	{name: "complete run ID option", args: "continue --run-id {run:live} --dry-run", setup: setupInterrupted, want: "dry run: project=sweep run_id={run:live}"},
 	{name: "complete run ID", args: "unlock --run-id {run:live}", setup: setupInterrupted, want: "recovered queue project=sweep run_id={run:live}"},
 
 	// A project that does not exist, for commands that read or edit one.

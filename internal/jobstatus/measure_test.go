@@ -27,6 +27,7 @@ func TestRunUsageMeasuresEachAttemptOrSaysWhyNot(t *testing.T) {
 		name      string
 		runEnd    string // "" leaves the run live
 		released  string // a recovery time without a summary
+		continued string // a continue takeover time without a summary
 		files     map[string]string
 		scheduler string
 		want      want
@@ -60,6 +61,9 @@ func TestRunUsageMeasuresEachAttemptOrSaysWhyNot(t *testing.T) {
 		{name: "still running in a released run", released: at(-15 * time.Minute), files: map[string]string{
 			"status.json": `{"phase":"running","started_at":"` + at(-time.Hour) + `"}`,
 		}, want: want{started: true, wall: 2700, outcome: OutcomeUnknown, estimated: true}},
+		{name: "still running in a continued run", continued: at(-15 * time.Minute), files: map[string]string{
+			"status.json": `{"phase":"running","started_at":"` + at(-time.Hour) + `"}`,
+		}, want: want{started: true, wall: 3600, outcome: OutcomeRunning, running: true}},
 		{name: "ended run before the start on a skewed clock", runEnd: at(-2 * time.Hour), files: map[string]string{
 			"status.json": `{"phase":"running","started_at":"` + at(-time.Hour) + `"}`,
 		}, want: want{started: true, outcome: OutcomeUnknown, estimated: true}},
@@ -96,6 +100,11 @@ func TestRunUsageMeasuresEachAttemptOrSaysWhyNot(t *testing.T) {
 			}
 			if test.released != "" {
 				if err := state.SaveContext(testStore(), runDir, model.RunContext{Recovery: &model.RunRecovery{At: test.released, Action: "release"}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.continued != "" {
+				if err := state.SaveContext(testStore(), runDir, model.RunContext{Recovery: &model.RunRecovery{At: test.continued, Action: model.RunRecoveryActionContinue}}); err != nil {
 					t.Fatal(err)
 				}
 			}

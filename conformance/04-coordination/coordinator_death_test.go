@@ -145,7 +145,7 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 		{"info", "-p", "p"},
 	} {
 		result := e.MustRotari(args...)
-		wants := []string{"SIGTERM", "Slurm job 812345", "rotari unlock", "rotari run", "--assume-stopped", "cannot override live work"}
+		wants := []string{"SIGTERM", "Slurm job 812345", "rotari continue", "--run-id " + runID + " --dry-run", "rotari unlock", "rotari run", "--assume-stopped", "cannot override live work"}
 		if args[0] == "runs" {
 			wants = append(wants, "execution counts not assessed")
 		} else {
@@ -171,7 +171,8 @@ func TestCoordinatorSIGTERMExplainsInterruptedRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	if shown.Lifecycle != "interrupted" || shown.Interruption.NeverSubmitted != 2 || shown.Interruption.Running != 1 ||
-		!strings.Contains(shown.Interruption.Message, "SIGTERM") || !strings.Contains(shown.Interruption.Recovery, "--unfinished") {
+		!strings.Contains(shown.Interruption.Message, "SIGTERM") || !strings.Contains(shown.Interruption.Recovery, "--unfinished") ||
+		!strings.Contains(shown.Interruption.Recovery, "rotari continue") {
 		t.Fatalf("incorrect interrupted projection: %+v", shown)
 	}
 	var listed []struct {

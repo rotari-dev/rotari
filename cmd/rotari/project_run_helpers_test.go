@@ -43,6 +43,10 @@ func executeMixedRun(paths state.ProjectPaths, runID, runName string, localConcu
 			return 1
 		}
 	}
+	if err := ensureTestRunOwnership(paths, runID); err != nil {
+		printError(err)
+		return 1
+	}
 	// The plan Begin would keep for the run. Its selection is planned as
 	// PlanRun plans it, without PlanRun's refusals, so these tests reach
 	// Execute with any selection.
@@ -62,7 +66,21 @@ func executeMixedRun(paths state.ProjectPaths, runID, runName string, localConcu
 	if len(settings) > 0 {
 		options.Settings = settings[0]
 	}
-	exitCode, err := projectRunner().Execute(paths, options, projectrun.Observer{Progress: progress, Started: onStart})
+	runner := projectRunner()
+	exitCode, err := runner.Execute(paths, options, projectrun.Observer{Progress: progress, Started: onStart})
+	lockPath, lockErr := state.RunLockPath(paths, runID)
+	if lockErr == nil {
+		lock, readErr := state.LoadLock(lockPath)
+		if readErr == nil && lock.RunID == runID && lock.PID == os.Getpid() {
+			lockErr = os.Remove(lockPath)
+		} else if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+			lockErr = readErr
+		}
+	}
+	if lockErr != nil {
+		printError(lockErr)
+		return 1
+	}
 	if err != nil {
 		printError(err)
 	}
@@ -70,7 +88,50 @@ func executeMixedRun(paths state.ProjectPaths, runID, runName string, localConcu
 }
 
 func writeRunContext(paths state.ProjectPaths, runID, cwd string) error {
-	return projectRunner().WriteContext(paths, projectrun.Start{RunID: runID, CWD: cwd, ConfigPath: config.EffectivePath(paths.BaseDir, paths.ProjectName)})
+	if err := projectRunner().WriteContext(paths, projectrun.Start{RunID: runID, CWD: cwd, ConfigPath: config.EffectivePath(paths.BaseDir, paths.ProjectName)}); err != nil {
+		return err
+	}
+	return ensureTestRunOwnership(paths, runID)
+}
+
+func ensureTestRunOwnership(paths state.ProjectPaths, runID string) error {
+	runner := projectRunner()
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(runDir, state.RunCoordinatorOwnershipFileName)); errors.Is(err, os.ErrNotExist) {
+		host, err := os.Hostname()
+		if err != nil {
+			return err
+		}
+		if err := runner.Store.SaveCoordinatorOwnership(runDir, model.RunCoordinatorOwnership{
+			Version: model.RunCoordinatorOwnershipVersion, RunID: runID, Generation: runner.Generation,
+			Host: host, PID: os.Getpid(), PIDNamespace: state.PIDNamespace(),
+			ProcessStart: state.ProcessStart(os.Getpid()), UpdatedAt: nowRFC3339Nano(),
+		}); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	lockPath, err := state.RunLockPath(paths, runID)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(lockPath); errors.Is(err, os.ErrNotExist) {
+		host, err := os.Hostname()
+		if err != nil {
+			return err
+		}
+		return state.AcquireRunLock(lockPath, model.LockInfo{
+			PID: os.Getpid(), RunID: runID, StartedAt: nowRFC3339Nano(),
+			Generation: runner.Generation, Host: host, PIDNamespace: state.PIDNamespace(),
+		})
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 func finishRunContext(paths state.ProjectPaths, runID string) error {

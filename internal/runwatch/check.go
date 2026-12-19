@@ -109,7 +109,10 @@ func (checker Checker) stopped(entry Entry, paths state.ProjectPaths) error {
 	if err != nil {
 		return err
 	}
-	claimed, err := checker.List.Claim(entry.RunID, ClaimInterrupted)
+	if event.Generation != entry.Generation {
+		return nil
+	}
+	claimed, err := checker.List.Claim(entry.RunID, interruptedClaim(event.Generation))
 	if errors.Is(err, ErrNotListed) {
 		return nil // another checker reported it and removed the entry
 	}
@@ -146,9 +149,24 @@ func (checker Checker) remote(entry Entry, paths state.ProjectPaths) error {
 	if err != nil {
 		return err
 	}
-	beat, ok, err := state.NewStore(state.DirectoryMode(), state.FileMode()).LoadHeartbeat(runDir)
+	store := state.NewStore(state.DirectoryMode(), state.FileMode())
+	beat, ok, err := store.LoadHeartbeat(runDir)
 	if err != nil || !ok {
 		return err
+	}
+	owner, ownerErr := store.LoadCoordinatorOwnership(runDir)
+	if ownerErr != nil && !errors.Is(ownerErr, fs.ErrNotExist) {
+		return ownerErr
+	}
+	generation := 0
+	if ownerErr == nil {
+		if owner.RunID != entry.RunID {
+			return fmt.Errorf("coordinator ownership names run %q, not %q", owner.RunID, entry.RunID)
+		}
+		generation = owner.Generation
+	}
+	if beat.Generation != generation {
+		return nil
 	}
 	now := checker.Now()
 	count, open, err := checker.List.occurrence(entry.RunID)

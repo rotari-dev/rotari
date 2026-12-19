@@ -28,7 +28,9 @@ Representative implementation and tests:
 - **DUR-4** Detached supervisors are not automatically restarted. Crash detection is
   file-backed: the run lock records the supervisor PID and host, and readers
   inspect per-job status files and missing summaries to report an active or
-  interrupted run. Recovery remains an explicit operator action.
+  interrupted run. Recovery remains an explicit operator action; `continue`
+  may hand the same run to a replacement coordinator without restarting active
+  jobs.
 - **DUR-5** Readers consume this state through one fallback chain: the attempt's
   `status`, then a terminal `status.json`, then a terminal
   `scheduler_status.json`, and finally the run's recorded result, which
@@ -57,9 +59,10 @@ Representative implementation and tests:
   latest attempt. The Web API's `final`, failure groups, and dependency wait
   reasons read it; a file that cannot be checked is an error, not a job
   awaiting retry.
-- **DUR-6** This does not kill or reconcile leftover jobs during recovery;
-  `unlock` requires the operator to confirm that jobs have stopped, and a job
-  that was still running keeps running and records its result.
+- **DUR-6** `unlock` does not kill or reconcile leftover jobs and requires the
+  operator to confirm they have stopped. `continue` is a separate recovery
+  action that reconciles persisted results and reattaches supported active
+  jobs; jobs that were still running keep running and record their result.
 - **DUR-7** Before it dispatches any job, a run records the results it carries
   forward from earlier runs in `carried.json` beside `commands.json` (a
   `model.RunSummary` holding only those results). Until the run writes
@@ -170,8 +173,10 @@ Representative implementation and tests:
   Positive undispatched evidence is required for `never_submitted`; partial
   publication is unknown, and any active attempt keeps its job active.
   The allocation ending is only a possible cause, never inferred proof.
-  The recovery hint says to check remaining work before `unlock`, then
-  `run --unfinished --run-id`; MCP omits filesystem paths. These details
+  The recovery hint first offers `continue --run-id RUN --dry-run` and
+  `continue --run-id RUN` (ADOPT-1), then, as the alternative, says to check
+  remaining work before `unlock`, then `run --unfinished --run-id`; MCP omits
+  filesystem paths. These details
   change neither interruption classification nor recovery authorization:
   live execution still refuses unlock, unknown still needs attestation.
   Implemented in [projectrun/context.go](../internal/projectrun/context.go),
@@ -182,9 +187,46 @@ Representative implementation and tests:
   `TestCoordinatorNotificationHasTenSecondDeadline`, and
   `TestMCPWarnsAndExplainsCoordinatorInterruption`.
 
+## Continuing interrupted runs
+
+- **ADOPT-1** `rotari continue` is an explicit action on the same saved run.
+  Its dry-run is read-only. When an active local attempt is verifiably
+  reattachable on the current host and PID namespace, continuation monitors
+  that attempt without submitting a new one, then records its result and
+  finalizes the original run. Each successful handover records one
+  `run.continued` inbox event per coordinator generation; a later generation
+  can record another `run.interrupted` event.
+- **ADOPT-2** A live coordinator always prevents takeover. A stopped
+  coordinator permits it; unknown coordinator ownership requires the
+  operator's explicit `--assume-stopped` attestation.
+- **ADOPT-3** Continuation uses the run's saved, versioned options and rejects
+  a changed execution environment unless the operator explicitly accepts the
+  changed variable names. Runs without supported recovery state are refused
+  with the `unlock` and `retry --run-id` alternative.
+- **ADOPT-4** Takeover increments a durable coordinator generation and
+  replaces run ownership. Every coordinator write and dispatch is fenced by
+  that generation; a superseded coordinator cannot submit, record completion,
+  or finalize. The run lock's host, PID, and namespace only describe the
+  owner to readers: a changed value of the same generation does not stop a
+  live coordinator. If publishing a later takeover record or registering the
+  new coordinator fails, takeover restores the previous state; if rollback
+  itself fails, it keeps the new generation so the previous coordinator
+  remains fenced and reports the rollback error.
+- **ADOPT-5** Continuation refuses active SSH attempts and any execution with
+  unknown status rather than resubmitting it. The operator must use the
+  `unlock` and `retry --run-id` path when that attempt cannot be safely
+  monitored.
+
 Implementation and tests: the wrapper is built in
 [`internal/executor/wrapper.go`](../internal/executor/wrapper.go), with
 [`cmd/rotari/job_executor_test.go`](../cmd/rotari/job_executor_test.go).
+Continuation assessment and takeover are shared by the interfaces in
+[`internal/projectrun/continuation.go`](../internal/projectrun/continuation.go)
+and [`internal/projectrun/takeover.go`](../internal/projectrun/takeover.go);
+rollback and coordinator fencing are checked in
+[`internal/projectrun/takeover_test.go`](../internal/projectrun/takeover_test.go).
+The CLI gates and local reattachment are covered through the binary in
+[`conformance/04-coordination/durability_test.go`](../conformance/04-coordination/durability_test.go).
 DUR-3, DUR-4, and DUR-6 are checked through the binary by
 [`conformance/04-coordination/durability_test.go`](../conformance/04-coordination/durability_test.go), which
 kills a run's supervisor with SIGKILL. DUR-5 is implemented by
@@ -382,7 +424,9 @@ uses the original project-wide `running.lock` restrictions.
   and MCP start output carry `interrupted_runs`; Python retains CLI warnings
   in the returned run's `stderr`. Nothing marks the interrupted run ended.
   Reusing it via run/retry, copy, or export requires recovery; deleting it
-  remains forbidden. Errors name the run and recovery guidance. Printed
+  remains forbidden. Errors name the run and give recovery guidance.
+  For a single interrupted run, the start warning and recovery hints offer
+  `continue --dry-run` and `continue` with that run's ID before `unlock`. Printed
   `unlock` commands keep `--assume-stopped` out of the command line and
   explicitly name `unlock --assume-stopped` separately, requiring
   independent confirmation of termination before using it (SAFE-13). See `project.AssumeStoppedHint`

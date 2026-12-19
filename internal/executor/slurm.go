@@ -86,6 +86,21 @@ func (slurm Slurm) Wait(runDir string, handle JobHandle) model.JobResult {
 	return waitSlurmJob(slurm.Store, runDir, metadata)
 }
 
+func (slurm Slurm) Reattach(runDir string, job model.JobSpec) (JobHandle, error) {
+	jobDir, err := state.AttemptJobDir(runDir, job)
+	if err != nil {
+		return JobHandle{}, err
+	}
+	metadata, err := readSlurmMetadata(slurm.Store, jobDir)
+	if err != nil {
+		return JobHandle{}, err
+	}
+	if metadata.JobID != job.ID || metadata.AttemptID != "" && metadata.AttemptID != job.AttemptID {
+		return JobHandle{}, fmt.Errorf("Slurm metadata does not match job %s attempt %s", job.ID, job.AttemptID)
+	}
+	return JobHandle{Job: job, Native: metadata.SlurmJobID}, nil
+}
+
 func (slurm Slurm) Suspend(jobDir string) error {
 	return slurm.scontrol(jobDir, "suspend")
 }

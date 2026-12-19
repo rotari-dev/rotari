@@ -1,6 +1,7 @@
 package projectrun
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -22,14 +23,25 @@ func (runner Runner) startHeartbeat(paths state.ProjectPaths, runID string, inte
 	if err != nil {
 		runner.errorf("run %s heartbeat names no host: %v", runID, err)
 	}
-	beat := state.Heartbeat{Host: host, PID: os.Getpid(), PIDNamespace: state.PIDNamespace()}
+	beat := state.Heartbeat{Generation: runner.Generation, Host: host, PID: os.Getpid(), PIDNamespace: state.PIDNamespace()}
 	failing := false
 	write := func() {
-		beat.Seq++
-		beat.At = runner.timestampNano()
-		err := requireRunDir(runDir)
-		if err == nil {
-			err = runner.Store.WriteHeartbeat(runDir, beat)
+		writeBeat := func() error {
+			beat.Seq++
+			beat.At = runner.timestampNano()
+			if err := requireRunDir(runDir); err != nil {
+				return err
+			}
+			return runner.Store.WriteHeartbeat(runDir, beat)
+		}
+		var err error
+		if runner.ownership != nil {
+			err = runner.withOwnership(paths, runID, writeBeat)
+			if errors.Is(err, ErrCoordinatorStopped) {
+				return
+			}
+		} else {
+			err = writeBeat()
 		}
 		switch {
 		case err != nil && !failing:

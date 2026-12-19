@@ -60,6 +60,21 @@ func testChecker(t *testing.T, masterDir string, sink *deliveries, now *time.Tim
 	return checker
 }
 
+func TestCurrentEntryDefaultsMissingContextToGenerationZero(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "legacy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(paths.RunsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	entry, err := CurrentEntry(paths, "run-legacy", time.Now())
+	if err != nil || entry.Generation != 0 {
+		t.Fatalf("CurrentEntry() = %+v, %v; want legacy generation 0", entry, err)
+	}
+}
+
 // A listed local coordinator that is gone is reported once, by whichever of
 // several checkers claims it first, and then leaves the list; a live one
 // and a finished run are never reported.
@@ -185,6 +200,35 @@ func TestCheckerReportsAnUnresponsiveRemoteCoordinatorPerOccurrence(t *testing.T
 	check()
 	if entries, _, err := list.Entries(); err != nil || len(entries) != 0 {
 		t.Fatalf("a finished run stays listed: %#v, %v", entries, err)
+	}
+}
+
+func TestCheckerIgnoresHeartbeatFromSupersededCoordinator(t *testing.T) {
+	baseDir, masterDir := t.TempDir(), t.TempDir()
+	list := OpenList(masterDir)
+	runDir := writeRemoteRun(t, baseDir, "remote", "run-remote", 1)
+	paths, err := state.ResolveProjectPaths(baseDir, "remote")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.NewStore(0o755, 0o644).SaveCoordinatorOwnership(runDir, model.RunCoordinatorOwnership{
+		Version: model.RunCoordinatorOwnershipVersion, RunID: "run-remote", Generation: 1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(paths.MetaFile, model.Meta{Phase: model.ConcurrentProjectPhase, Runs: map[string]model.RunLifecycle{
+		"run-remote": {Phase: "running", RunName: "nightly"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	listedEntry(t, list, baseDir, "remote", "run-remote", "login2.invalid", 4242)
+	sink := &deliveries{}
+	now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC).Add(ListedUnresponsiveAfter + time.Minute)
+	if err := testChecker(t, masterDir, sink, &now).Check(); err != nil {
+		t.Fatal(err)
+	}
+	if kinds := sink.kinds(); len(kinds) != 0 {
+		t.Fatalf("stale generation heartbeat caused notifications: %v", kinds)
 	}
 }
 

@@ -86,6 +86,14 @@ func TestNewBrowserMessageAppliesSelection(t *testing.T) {
 	}
 }
 
+func TestNewBrowserMessageNamesContinuedRun(t *testing.T) {
+	event := NewContinuedRunEvent("demo", "run-1", 2, false, time.Now())
+	message, ok := NewBrowserMessage([]Event{event}, ChannelSettings{RunSuccess: true, Fields: []string{"run_id"}})
+	if !ok || message.Title != "rotari: run continued" || !strings.Contains(message.Body, "run-1") {
+		t.Fatalf("message = %+v, %t", message, ok)
+	}
+}
+
 func TestNewBrowserMessageTruncatesTheBody(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	event := NewJobEvent("demo", "run-1", "", model.JobSpec{ID: "job", Name: strings.Repeat("é", 1200)}, model.JobResult{ID: "job", ExitCode: 1}, now)

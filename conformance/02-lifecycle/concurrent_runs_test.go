@@ -413,7 +413,7 @@ func TestInterruptedRunBesideIndependentWork(t *testing.T) {
 		e.MustRotari("add", "-p", project, "--", "true")
 		args := append([]string{"run", "-p", project}, options...)
 		started := e.MustRotari(args...)
-		if !strings.Contains(started.Stderr, interrupted.id) || !strings.Contains(started.Stderr, "may still") {
+		if !strings.Contains(started.Stderr, "rotari continue --project-name 'shared' --run-id "+interrupted.id+" --dry-run") || !strings.Contains(started.Stderr, "may still") {
 			t.Fatalf("new run omitted the unresolved-run warning: %s", started)
 		}
 		if slices.Contains(options, "--json") && !json.Valid([]byte(started.Stdout)) {

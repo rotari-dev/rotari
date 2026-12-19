@@ -90,6 +90,31 @@ func TestReportInterruptedRecordsEachInterruptedRunOnce(t *testing.T) {
 	}
 }
 
+func TestInterruptedNotificationRecordsCoordinatorGeneration(t *testing.T) {
+	baseDir := t.TempDir()
+	writeProject(t, baseDir, "demo", "run-continue", 1<<30)
+	paths, err := state.ResolveProjectPaths(baseDir, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runDir := filepath.Join(paths.RunsDir, "run-continue")
+	if err := state.WriteJSON(state.ContextPath(runDir), model.RunContext{
+		Coordinator: &model.RunCoordinator{Generation: 2},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	log := notificationlog.Open(t.TempDir())
+	added, err := RecordInterrupted(context.Background(), log, paths, model.RunSummary{RunID: "run-continue"}, time.Now(), nil)
+	if err != nil || !added {
+		t.Fatalf("record interrupted = %t, %v", added, err)
+	}
+	records, problems, err := log.Records()
+	if err != nil || len(problems) != 0 || len(records) != 1 || len(records[0].Events) != 1 ||
+		records[0].Events[0].Generation != 2 {
+		t.Fatalf("records = %#v, problems = %v, err = %v", records, problems, err)
+	}
+}
+
 func TestConcurrentReadersDeliverInterruptionOnceOutsideStateLock(t *testing.T) {
 	baseDir := t.TempDir()
 	writeProject(t, baseDir, "killed", "run-killed", 1<<30)

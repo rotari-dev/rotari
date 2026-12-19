@@ -258,8 +258,12 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
 - **Control:** change jobs, and create or append to a queue, which a separate
   `rotari run` executes. Saving new executor options for jobs that an
   active run has not finished shows the `rotari resubmit` command that
-  gives them to that run too. **Recover…** on an interrupted run does what
-  `rotari unlock` does; see
+  gives them to that run too. For an interrupted run, the run list and
+  detail page show the `rotari continue --dry-run` and `rotari continue`
+  commands for that run. **Recover…** offers to continue the same run when
+  the preview allows it, or to release it with `rotari unlock`. When the coordinator
+  environment differs, the dialog requires explicit acceptance before
+  continuing. See
   [Operations](OPERATIONS.md#shared-filesystem-use).
 - **Job control on a running run:** select jobs on the run page to cancel,
   suspend, or resume them, or to resubmit them. **Resubmit selected**, or a

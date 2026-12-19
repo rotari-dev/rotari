@@ -114,6 +114,21 @@ func (pbs PBS) Wait(runDir string, handle JobHandle) model.JobResult {
 	return waitPBSJob(pbs.Store, runDir, metadata)
 }
 
+func (pbs PBS) Reattach(runDir string, job model.JobSpec) (JobHandle, error) {
+	jobDir, err := state.AttemptJobDir(runDir, job)
+	if err != nil {
+		return JobHandle{}, err
+	}
+	metadata, err := readPBSMetadata(pbs.Store, jobDir)
+	if err != nil {
+		return JobHandle{}, err
+	}
+	if metadata.JobID != job.ID || metadata.AttemptID != "" && metadata.AttemptID != job.AttemptID {
+		return JobHandle{}, fmt.Errorf("PBS metadata does not match job %s attempt %s", job.ID, job.AttemptID)
+	}
+	return JobHandle{Job: job, Native: metadata.PBSJobID}, nil
+}
+
 func (pbs PBS) Suspend(jobDir string) error {
 	return pbs.qsig(jobDir, "suspend")
 }

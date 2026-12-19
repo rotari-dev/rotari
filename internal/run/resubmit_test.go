@@ -18,6 +18,7 @@ type controlledRun struct {
 	mu        sync.Mutex
 	done      map[string]func(model.JobResult)
 	attempts  map[string][]string
+	origins   map[string][]model.AttemptOrigin
 	started   chan string
 	seen      map[string]int
 	requests  chan ResubmitRequest
@@ -37,7 +38,7 @@ type controlledRun struct {
 func startControlledRun(t *testing.T, jobs []model.JobSpec, retry int) *controlledRun {
 	t.Helper()
 	run := &controlledRun{
-		t: t, done: map[string]func(model.JobResult){}, attempts: map[string][]string{},
+		t: t, done: map[string]func(model.JobResult){}, attempts: map[string][]string{}, origins: map[string][]model.AttemptOrigin{},
 		started: make(chan string, 100), seen: map[string]int{},
 		requests: make(chan ResubmitRequest), finished: make(chan struct{}),
 		results: map[string]model.JobResult{}, finals: map[string][]model.JobResult{},
@@ -54,6 +55,7 @@ func startControlledRun(t *testing.T, jobs []model.JobSpec, retry int) *controll
 				for _, job := range ready {
 					run.done[job.ID] = done
 					run.attempts[job.ID] = append(run.attempts[job.ID], job.AttemptID)
+					run.origins[job.ID] = append(run.origins[job.ID], job.AttemptOrigin)
 					run.started <- job.ID
 				}
 			},
@@ -225,6 +227,14 @@ func TestResubmitReopensACancelledJobAndItsDependents(t *testing.T) {
 	if !reflect.DeepEqual(run.attempts["asr"], []string{"asr-0", "asr-1"}) || len(run.attempts["cleanup"]) != 2 {
 		t.Errorf("attempts = %v, want asr and cleanup twice with increasing attempt numbers", run.attempts)
 	}
+	wantOrigins := map[string][]model.AttemptOrigin{
+		"asr":   {model.AttemptOriginFirst, model.AttemptOriginResubmit},
+		"score": {model.AttemptOriginRerun}, "report": {model.AttemptOriginRerun},
+		"cleanup": {model.AttemptOriginFirst, model.AttemptOriginRerun}, "keep": {model.AttemptOriginFirst},
+	}
+	if !reflect.DeepEqual(run.origins, wantOrigins) {
+		t.Errorf("attempt origins = %v, want %v", run.origins, wantOrigins)
+	}
 	wantOptions := map[string][]string{"asr": {"--exclude=gpu12"}, "cleanup": {"--exclude=gpu12"}, "report": {"--exclude=gpu12"}}
 	if !reflect.DeepEqual(run.options, wantOptions) {
 		t.Errorf("Resubmitting options = %v, want %v", run.options, wantOptions)
@@ -280,6 +290,9 @@ func TestResubmitDoesNotUseTheRetryLimit(t *testing.T) {
 	run.wait()
 	if got := run.count("flaky"); got != 3 {
 		t.Fatalf("flaky ran %d attempts, want 3: two from --retry 1 and one resubmitted", got)
+	}
+	if want := []model.AttemptOrigin{model.AttemptOriginFirst, model.AttemptOriginRetry, model.AttemptOriginResubmit}; !reflect.DeepEqual(run.origins["flaky"], want) {
+		t.Errorf("flaky attempt origins = %v, want %v", run.origins["flaky"], want)
 	}
 }
 

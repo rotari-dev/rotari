@@ -16,6 +16,7 @@ import (
 type Start struct {
 	Environment *model.RunEnvironment
 	Concurrency *model.RunConcurrency
+	Options     Options
 	RunID       string
 	RunName     string
 	// Note, when not empty, is why the run is made; Begin records it as the
@@ -65,7 +66,10 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"context.json", "commands.json", "summary.json", state.ResubmitOptionsFileName} {
+	for _, name := range []string{
+		"context.json", "coordinator_owner.json", "commands.json", "summary.json", state.ResubmitOptionsFileName,
+		RunOptionsFileName, EnvironmentFingerprintsFileName, environmentFingerprintKeyFileName,
+	} {
 		if _, err := os.Lstat(filepath.Join(runDir, name)); err == nil {
 			return fmt.Errorf("run %q already exists", start.RunID)
 		} else if !errors.Is(err, os.ErrNotExist) {
@@ -95,7 +99,8 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 		return fmt.Errorf("create run lock directory: %w", err)
 	}
 	registered, ownsLock, recorded := false, false, false
-	contextWritten, commandsWritten, planWritten, optionsWritten := false, false, false, false
+	contextWritten, ownershipWritten, commandsWritten, planWritten, resubmitOptionsWritten := false, false, false, false, false
+	var recoveryFiles []string
 	defer func() {
 		if err == nil {
 			return
@@ -128,7 +133,14 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 			return
 		}
 		// Do not remove pre-existing diagnostic or optional metadata paths.
-		for name, written := range map[string]bool{"context.json": contextWritten, "commands.json": commandsWritten, AcceptedPlanFileName: planWritten, state.ResubmitOptionsFileName: optionsWritten} {
+		writtenFiles := map[string]bool{
+			"context.json": contextWritten, state.RunCoordinatorOwnershipFileName: ownershipWritten, "commands.json": commandsWritten,
+			AcceptedPlanFileName: planWritten, state.ResubmitOptionsFileName: resubmitOptionsWritten,
+		}
+		for _, name := range recoveryFiles {
+			writtenFiles[name] = true
+		}
+		for name, written := range writtenFiles {
 			if written {
 				if removeErr := os.Remove(filepath.Join(runDir, name)); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
 					err = errors.Join(err, fmt.Errorf("remove failed run's %s: %w", name, removeErr))
@@ -153,8 +165,18 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 			if err := runner.Store.SaveResubmitOptions(runDir, options); err != nil {
 				return fmt.Errorf("failed to save the run's resubmit options: %w", err)
 			}
-			optionsWritten = true
+			resubmitOptionsWritten = true
 		}
+	}
+	options := start.Options
+	options.RunID = start.RunID
+	if options.EnvMode == "" && start.Environment != nil {
+		options.EnvMode = start.Environment.Mode
+	}
+	var recoveryErr error
+	recoveryFiles, recoveryErr = writeRecoveryState(runDir, runner.Store, options)
+	if recoveryErr != nil {
+		return fmt.Errorf("failed to save run recovery state: %w", recoveryErr)
 	}
 	if start.Note != "" {
 		if err := state.AppendRunNote(runDir, model.RunNote{At: runner.timestamp(), Text: start.Note}); err != nil {
@@ -170,7 +192,20 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 		}
 	}
 	startedAt := runner.timestamp()
-	if err := state.AcquireRunLock(lockPath, model.LockInfo{PID: os.Getpid(), RunID: start.RunID, RunName: start.RunName, StartedAt: startedAt}); err != nil {
+	hostname, err := os.Hostname()
+	if err != nil {
+		return fmt.Errorf("identify coordinator host: %w", err)
+	}
+	owner := model.RunCoordinatorOwnership{
+		Version: model.RunCoordinatorOwnershipVersion, RunID: start.RunID, Generation: runner.Generation,
+		Host: hostname, PID: os.Getpid(), PIDNamespace: state.PIDNamespace(),
+		ProcessStart: state.ProcessStart(os.Getpid()), UpdatedAt: runner.timestampNano(),
+	}
+	if err := runner.Store.SaveCoordinatorOwnership(runDir, owner); err != nil {
+		return fmt.Errorf("failed to save coordinator ownership: %w", err)
+	}
+	ownershipWritten = true
+	if err := state.AcquireRunLock(lockPath, model.LockInfo{PID: os.Getpid(), RunID: start.RunID, RunName: start.RunName, StartedAt: startedAt, Generation: runner.Generation}); err != nil {
 		return fmt.Errorf("run %q cannot acquire ownership: %w", start.RunID, err)
 	}
 	ownsLock = true
@@ -268,6 +303,8 @@ func queueForStart(paths state.ProjectPaths, start Start) (model.Queue, bool, er
 // finished, with exit code 1 and the failure in its summary (see Execute),
 // and Run returns that failure.
 func (runner Runner) Run(paths state.ProjectPaths, options Options, observer Observer) (int, error) {
+	runner, stopOwnership := runner.watchOwnership(paths, options.RunID)
+	defer stopOwnership()
 	stopHeartbeat := runner.startHeartbeat(paths, options.RunID, state.HeartbeatInterval)
 	defer stopHeartbeat()
 	stopSampling := runner.startLoadSampling(paths, options.RunID)
@@ -275,6 +312,9 @@ func (runner Runner) Run(paths state.ProjectPaths, options Options, observer Obs
 	stopSampling()
 	if runner.interrupted() {
 		return 1, ErrCoordinatorStopped
+	}
+	if errors.Is(executeErr, ErrContinuationUnsafe) {
+		return 1, executeErr
 	}
 	if executeErr != nil {
 		runner.errorf("run %s failed: %v", options.RunID, executeErr)
@@ -313,10 +353,7 @@ func (err *ExecutionError) Unwrap() error { return err.Err }
 // releases its ownership. A failed finalization leaves only this run
 // interrupted, without changing its siblings or the next queue.
 func (runner Runner) Finish(paths state.ProjectPaths, runID string, exitCode int) error {
-	if runner.interrupted() {
-		return ErrCoordinatorStopped
-	}
-	if err := verifyRunLock(paths, runID); err != nil {
+	if err := runner.requireOwnership(paths, runID); err != nil {
 		return err
 	}
 	err := runner.FinishContext(paths, runID)
@@ -326,7 +363,7 @@ func (runner Runner) Finish(paths state.ProjectPaths, runID string, exitCode int
 	if errors.Is(err, ErrCoordinatorStopped) {
 		return err
 	}
-	err = errors.Join(err, removeOwnLock(paths, runID))
+	err = errors.Join(err, runner.removeOwnLock(paths, runID))
 	if err == nil {
 		err = runner.finishCoordinator(paths, runID)
 	}
@@ -344,10 +381,7 @@ func (runner Runner) Finalize(paths state.ProjectPaths, runID string, exitCode i
 	}
 	defer release()
 
-	if runner.interrupted() {
-		return ErrCoordinatorStopped
-	}
-	if err := verifyRunLock(paths, runID); err != nil {
+	if err := runner.requireOwnership(paths, runID); err != nil {
 		return err
 	}
 	meta, err := state.LoadMeta(paths.MetaFile)
@@ -381,21 +415,6 @@ func (runner Runner) Finalize(paths state.ProjectPaths, runID string, exitCode i
 	return nil
 }
 
-func verifyRunLock(paths state.ProjectPaths, runID string) error {
-	lockPath, err := state.RunLockPath(paths, runID)
-	if err != nil {
-		return err
-	}
-	lock, err := state.LoadLock(lockPath)
-	if err != nil {
-		return fmt.Errorf("failed to verify run lock: %w", err)
-	}
-	if lock.RunID != runID {
-		return fmt.Errorf("run lock belongs to %q, not %q", lock.RunID, runID)
-	}
-	return nil
-}
-
 func removeLock(lockPath string) error {
 	if err := os.Remove(lockPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -404,7 +423,7 @@ func removeLock(lockPath string) error {
 }
 
 // removeOwnLock removes the run lock unless it belongs to another run.
-func removeOwnLock(paths state.ProjectPaths, runID string) error {
+func (runner Runner) removeOwnLock(paths state.ProjectPaths, runID string) error {
 	release, err := state.AcquireStateLock(paths.StateLockFile)
 	if err != nil {
 		return fmt.Errorf("lock state before releasing run ownership: %w", err)
@@ -415,8 +434,20 @@ func removeOwnLock(paths state.ProjectPaths, runID string) error {
 		return err
 	}
 	lock, err := state.LoadLock(lockPath)
-	if err == nil && lock.RunID != runID {
-		return nil
+	if err == nil {
+		if lock.RunID != runID || lock.Generation != runner.Generation || lock.PID != os.Getpid() ||
+			(lock.PIDNamespace != "" && lock.PIDNamespace != state.PIDNamespace()) {
+			return ErrCoordinatorStopped
+		}
+		if lock.Host != "" {
+			host, err := os.Hostname()
+			if err != nil {
+				return fmt.Errorf("identify coordinator host before releasing run ownership: %w", err)
+			}
+			if lock.Host != host {
+				return ErrCoordinatorStopped
+			}
+		}
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("read run ownership before releasing it: %w", err)

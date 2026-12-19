@@ -36,6 +36,27 @@ func (local Local) Wait(runDir string, handle JobHandle) model.JobResult {
 	return handle.local.wait()
 }
 
+func (local Local) Reattach(runDir string, job model.JobSpec) (JobHandle, error) {
+	jobDir, err := state.AttemptJobDir(runDir, job)
+	if err != nil {
+		return JobHandle{}, err
+	}
+	identity, err := LocalJobIdentity(local.Store, jobDir)
+	if err != nil && !errors.Is(err, errLaunching) {
+		return JobHandle{}, err
+	}
+	if identity.PID > 0 {
+		location := state.LocateProcess(identity)
+		if location.Verdict == state.ProcessOtherHost || location.Verdict == state.ProcessOtherNamespace || !location.LocationVerified {
+			return JobHandle{}, state.Elsewhere(identity, location)
+		}
+	}
+	return JobHandle{Job: job, local: &localJob{
+		job: job, jobDir: jobDir, store: local.Store, logf: local.Logf,
+		hostname: identity.Host, identity: identity, reattached: true,
+	}}, nil
+}
+
 func (local Local) Suspend(jobDir string) error { return local.signal(jobDir, syscall.SIGSTOP) }
 func (local Local) Resume(jobDir string) error  { return local.signal(jobDir, syscall.SIGCONT) }
 
@@ -178,14 +199,16 @@ func RunLocalJob(runDir string, job model.JobSpec, store state.Store, logf func(
 // localJob is a local job's process, or the result of a job that ended
 // before its process started.
 type localJob struct {
-	job      model.JobSpec
-	jobDir   string
-	store    state.Store
-	logf     func(string, ...any)
-	hostname string
-	process  *exec.Cmd
-	logs     *jobLogs
-	ended    *model.JobResult
+	job        model.JobSpec
+	jobDir     string
+	store      state.Store
+	logf       func(string, ...any)
+	hostname   string
+	identity   state.ProcessIdentity
+	reattached bool
+	process    *exec.Cmd
+	logs       *jobLogs
+	ended      *model.JobResult
 }
 
 func endedLocalJob(result model.JobResult) *localJob {
@@ -278,6 +301,9 @@ func (started *localJob) wait() model.JobResult {
 	if started.ended != nil {
 		return *started.ended
 	}
+	if started.reattached {
+		return started.waitReattached()
+	}
 	job, jobDir, store := started.job, started.jobDir, started.store
 	defer started.logs.Close()
 	err := started.process.Wait()
@@ -303,6 +329,39 @@ func (started *localJob) wait() model.JobResult {
 	_ = os.WriteFile(filepath.Join(jobDir, "finished_at"), []byte(nowRFC3339()+"\n"), store.FileMode)
 	started.logf("%s\n", formatJobResult(job.ID, job.Command, exitCode))
 	return model.JobResult{ID: job.ID, Command: job.Command, ExitCode: exitCode, Error: errorMessage, Hosts: []string{started.hostname}}
+}
+
+func (started *localJob) waitReattached() model.JobResult {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if status, ok := LoadWrapperStatus(started.store, filepath.Join(started.jobDir, "status.json")); ok {
+			switch strings.ToLower(status.Phase) {
+			case "finished", "unknown":
+				result := jobResultFromStatus(started.job.ID, started.job.Command, status)
+				result.AttemptID = started.job.AttemptID
+				if len(result.Hosts) == 0 && started.hostname != "" {
+					result.Hosts = []string{started.hostname}
+				}
+				return result
+			}
+		}
+		if started.identity.PID > 0 && state.ObserveProcessGroup(started.identity).Verdict == state.ProcessGone {
+			return model.JobResult{
+				ID: started.job.ID, AttemptID: started.job.AttemptID, Command: started.job.Command,
+				ExitCode: 1, OutcomeUnknown: true, Error: "local process ended without terminal wrapper status",
+				Hosts: nonemptyHost(started.hostname),
+			}
+		}
+		<-ticker.C
+	}
+}
+
+func nonemptyHost(host string) []string {
+	if host == "" {
+		return nil
+	}
+	return []string{host}
 }
 
 func failedLocalResult(job model.JobSpec, err error) model.JobResult {

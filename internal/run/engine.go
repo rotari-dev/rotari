@@ -3,6 +3,7 @@ package run
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -19,6 +20,16 @@ type EngineOptions struct {
 	// Start runs jobs that became ready together and calls done once per job,
 	// from another goroutine, with its result.
 	Start func(jobs []model.JobSpec, done func(model.JobResult))
+	// ResumeAttempts are attempts already started in an earlier coordinator.
+	// Reattach monitors them without submitting them again.
+	ResumeAttempts []ResumeAttempt
+	// AttemptCounts restores retries and attempt numbers even when the most
+	// recent allocated attempt was positively never submitted.
+	AttemptCounts map[string]ResumeAttempt
+	Reattach      func(attempt ResumeAttempt, done func(model.JobResult))
+	// CompletedResults are final attempts already recorded by the prior
+	// coordinator. Their completion hooks must not run a second time.
+	CompletedResults map[string]model.JobResult
 	// AssignAttemptID sets the attempt ID and environment of a job's attempt,
 	// numbered from 0 for each job.
 	AssignAttemptID func(job *model.JobSpec, attempt int)
@@ -63,6 +74,14 @@ type EngineOptions struct {
 	// ended: resubmitted reports whether the job runs again, which it does
 	// unless the attempt succeeded before the stop. Optional.
 	StopEnded func(job model.JobSpec, result model.JobResult, resubmitted bool)
+}
+
+type ResumeAttempt struct {
+	Job                 model.JobSpec
+	AttemptsStarted     int
+	ResubmittedAttempts int
+	NextAttemptNumber   int
+	Result              *model.JobResult
 }
 
 // ResubmitRequest asks ExecuteJobs to run jobs again within the run.
@@ -126,18 +145,45 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 			final[id] = true
 		}
 	}
+	for id, result := range options.CompletedResults {
+		results[id] = result
+		final[id] = true
+	}
 	attempts := make(map[string]int, len(pending))
+	nextAttemptNumber := make(map[string]int, len(pending))
+	nextAttemptOrigin := make(map[string]model.AttemptOrigin, len(pending))
 	// resubmitted counts the attempts of each job that resubmit requests
 	// started, which do not use its retry limit.
 	resubmitted := make(map[string]int, len(pending))
 	// inFlight holds jobs with an attempt started and not ended.
-	inFlight := make(map[string]bool, len(pending))
+	inFlight := make(map[string]bool, len(pending)+len(options.ResumeAttempts))
 	// stopping holds jobs a request asked to resubmit once the stop of their
 	// current attempt ends it; rerun holds jobs to run again after their
 	// current attempt, because a job they depend on was reopened.
 	stopping := make(map[string]bool)
 	rerun := make(map[string]bool)
 	waiting := append([]model.JobSpec(nil), pending...)
+	resuming := make(map[string]ResumeAttempt, len(options.ResumeAttempts))
+	running, delayed := 0, 0
+	for id, attempt := range options.AttemptCounts {
+		attempts[id] = attempt.AttemptsStarted
+		nextAttemptNumber[id] = attempt.NextAttemptNumber
+		resubmitted[id] = attempt.ResubmittedAttempts
+	}
+	for _, attempt := range options.ResumeAttempts {
+		resuming[attempt.Job.ID] = attempt
+		attempts[attempt.Job.ID] = attempt.AttemptsStarted
+		nextAttemptNumber[attempt.Job.ID] = attempt.NextAttemptNumber
+		resubmitted[attempt.Job.ID] = attempt.ResubmittedAttempts
+		inFlight[attempt.Job.ID] = true
+		running++
+	}
+	if len(resuming) > 0 || len(options.CompletedResults) > 0 {
+		waiting = slices.DeleteFunc(waiting, func(job model.JobSpec) bool {
+			_, resume := resuming[job.ID]
+			return resume || final[job.ID]
+		})
+	}
 	events := make(chan engineEvent)
 	send := func(event engineEvent) {
 		select {
@@ -145,8 +191,6 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 		case <-options.Interrupt:
 		}
 	}
-	running, delayed := 0, 0
-
 	readiness := func(job model.JobSpec) (ready bool, blockedReason string) {
 		for _, id := range job.Prerequisites {
 			result, done := results[id]
@@ -227,9 +271,19 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 				case isReady:
 					attempt := job
 					attempt.Environment = append([]string(nil), job.Environment...)
-					if options.AssignAttemptID != nil {
-						options.AssignAttemptID(&attempt, attempts[job.ID])
+					origin := nextAttemptOrigin[job.ID]
+					if origin == "" {
+						origin = model.AttemptOriginRetry
+						if attempts[job.ID] == 0 {
+							origin = model.AttemptOriginFirst
+						}
 					}
+					attempt.AttemptOrigin = origin
+					delete(nextAttemptOrigin, job.ID)
+					if options.AssignAttemptID != nil {
+						options.AssignAttemptID(&attempt, nextAttemptNumber[job.ID])
+					}
+					nextAttemptNumber[job.ID]++
 					attempts[job.ID]++
 					running++
 					inFlight[job.ID] = true
@@ -292,6 +346,7 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 	}
 	reopen := func(job model.JobSpec) {
 		discard(job.ID)
+		nextAttemptOrigin[job.ID] = model.AttemptOriginResubmit
 		resubmitted[job.ID]++
 		if !isWaiting(job.ID) {
 			waiting = append(waiting, job)
@@ -300,6 +355,7 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 			switch {
 			case final[id]:
 				discard(id)
+				nextAttemptOrigin[id] = model.AttemptOriginRerun
 				resubmitted[id]++
 				if !isWaiting(id) {
 					waiting = append(waiting, jobsByID[id])
@@ -379,6 +435,20 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 	}
 
 	schedule()
+	for _, attempt := range options.ResumeAttempts {
+		if attempt.Result != nil {
+			result := *attempt.Result
+			go send(engineEvent{result: result})
+		} else if options.Reattach != nil {
+			options.Reattach(attempt, func(result model.JobResult) { send(engineEvent{result: result}) })
+		} else {
+			result := model.JobResult{
+				ID: attempt.Job.ID, AttemptID: attempt.Job.AttemptID, Command: attempt.Job.Command,
+				ExitCode: 1, OutcomeUnknown: true, Error: "cannot reattach to the running attempt",
+			}
+			go send(engineEvent{result: result})
+		}
+	}
 	for running > 0 || delayed > 0 {
 		var event engineEvent
 		select {
@@ -418,6 +488,7 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 			}
 			if again {
 				resubmitted[job.ID]++
+				nextAttemptOrigin[job.ID] = model.AttemptOriginResubmit
 				delete(rerun, job.ID)
 				waiting = append(waiting, job)
 				schedule()
@@ -430,6 +501,7 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 			delete(rerun, job.ID)
 			if !stopped() && !result.OutcomeUnknown {
 				resubmitted[job.ID]++
+				nextAttemptOrigin[job.ID] = model.AttemptOriginRerun
 				waiting = append(waiting, job)
 				schedule()
 				continue
@@ -443,6 +515,7 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 			results[job.ID] = result
 		}
 		if retrying {
+			nextAttemptOrigin[job.ID] = model.AttemptOriginRetry
 			progress(model.JobResult{ID: job.ID, Command: job.Command, Error: fmt.Sprintf("retry:%d", used)})
 			progress(result)
 			delayed++

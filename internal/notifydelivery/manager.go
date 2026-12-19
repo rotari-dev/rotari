@@ -37,8 +37,9 @@ type pendingBatch struct {
 // Manager batches a run coordinator's notification events and delivers each
 // batch to the inbox record and, when configured, the Webhook and command.
 type Manager struct {
-	mu      sync.Mutex
-	pending map[string]*pendingBatch
+	mu        sync.Mutex
+	masterDir string
+	pending   map[string]*pendingBatch
 	// After starts a batch window; tests replace it.
 	After   func(time.Duration, func()) *time.Timer
 	now     func() time.Time
@@ -54,10 +55,11 @@ type Manager struct {
 // run's notify-command.log and passed to warnf (Warn).
 func NewManager(masterDir string, warnf func(string, ...any)) *Manager {
 	manager := &Manager{
-		pending: make(map[string]*pendingBatch),
-		After:   time.AfterFunc,
-		now:     time.Now,
-		Warnf:   warnf,
+		masterDir: masterDir,
+		pending:   make(map[string]*pendingBatch),
+		After:     time.AfterFunc,
+		now:       time.Now,
+		Warnf:     warnf,
 	}
 	manager.send = func(settings notification.WebhookSettings, runDir, baseDir string, batch notification.Batch) {
 		if err := SendWebhook(context.Background(), settings, baseDir, batch); err != nil {
@@ -80,6 +82,33 @@ func NewManager(masterDir string, warnf func(string, ...any)) *Manager {
 		return log.Append(baseDir, events)
 	}
 	return manager
+}
+
+// RunContinued records an explicit handover once per generation in the Web
+// inbox. It is not a run outcome, so it is not sent to outcome channels.
+func (manager *Manager) RunContinued(paths state.ProjectPaths, runID string, generation int, assumedStopped bool) {
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		Warn("", manager.Warnf, "cannot prepare continuation notification: %v", err)
+		return
+	}
+	baseDir, err := filepath.Abs(paths.BaseDir)
+	if err != nil {
+		Warn(runDir, manager.Warnf, "cannot resolve basedir for continuation notification: %v", err)
+		return
+	}
+	log := notificationlog.Open(manager.masterDir)
+	if manager.masterDir == "" {
+		log, err = notificationlog.Default()
+		if err != nil {
+			Warn(runDir, manager.Warnf, "cannot open notification log for continuation: %v", err)
+			return
+		}
+	}
+	event := notification.NewContinuedRunEvent(paths.ProjectName, runID, generation, assumedStopped, manager.now())
+	if _, err := log.AppendOnce(baseDir, event); err != nil {
+		Warn(runDir, manager.Warnf, "cannot record continuation notification: %v", err)
+	}
 }
 
 // JobFinished adds a job's final result to its run's pending batch.

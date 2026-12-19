@@ -88,6 +88,7 @@ they do not raise `RotariError` or make a successful job retryable.
 | `remove(target=None, **options)` | Remove a job, a list of jobs, or a CLI selection from the queue. |
 | `copy(target=None, **options)` | Copy jobs from a saved run into the queue. For a nonempty destination, choose `append=True` or `overwrite=True`; Python does not prompt. |
 | `run(**options)` / `retry(**options)` | Start a run (or retry selected work) and return a `Run`. `run_id=...` builds from that saved run without changing the next queue. Pass `async_=True` to return after starting it. |
+| `continue_run(target=None, **options)` | Continue an interrupted run under a replacement coordinator and return its existing `Run`; pass a run ID or `Run` as `target`. With `dry_run=True`, return the read-only preview as a `CommandResult`. |
 | `check(**options)` | Return a JSON readiness dict even when the project is not runnable. |
 | `reset(**options)` | Clear queued work for the next run without changing an active or interrupted run. |
 | `unlock(run_id=None, assume_stopped=False, dry_run=False, json=False)` | Preview or recover an interrupted run, keeping the queue. Unknown ownership needs explicit `assume_stopped`; verified live ownership always blocks. Finalization and ordinary release both assess local groups, scheduler allocations, and SSH remote process groups over all relevant attempts and carried origins: stopped needs no execution attestation, unknown needs attestation, and verified active always blocks (`execution_active`), even with terminal outcomes. Incomplete summaries only release (`action: "release"`); `retry(run_id=...)` can then rerun failed/unfinished jobs. With `json=True`, inspect `allowed`, `action` and `repair` even if preview succeeds. `execution_checked` means a nonempty inventory has scoped active/stopped evidence, not that all work stopped or recovery is allowed. Refused applies retain JSON evidence in the normal command error. SSH evidence requires retained remote token state and `/proc`; missing evidence is unknown. See [recovery and migration](OPERATIONS.md#attested-finalization-repair). |
@@ -122,6 +123,21 @@ ID or name; `job.json()["job_ids"]` lists its allocated command IDs, and
 `job.json()["jobs"]` lists the executable tasks. `add()`, `run()`, and
 `retry()` disable CLI quiet output (even when configured) to capture IDs
 in text mode as well.
+
+For an interrupted run, preview before applying:
+
+```python
+preview = project.continue_run(run_id="RUN_ID", dry_run=True, json=True)
+if preview.json()["allowed"]:
+    continued = project.continue_run(run_id="RUN_ID", async_=True)
+```
+
+`continue_run()` keeps the same run and attempt IDs. It reattaches supported
+scheduler attempts and local attempts on the same host and PID namespace.
+Unknown execution evidence and active SSH work are refused instead of being
+resubmitted. Unknown coordinator ownership requires `assume_stopped=True`
+after independent confirmation; changed environment names require
+`accept_environment_change=True`.
 
 Workflow manifests can be exchanged as dictionaries without an intermediate
 file. `export(as_dict=True)` returns a JSON-compatible dict, and `import_()`

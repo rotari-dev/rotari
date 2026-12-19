@@ -13,7 +13,7 @@ func TestHeartbeatRoundTripAndAbsence(t *testing.T) {
 	if _, found, err := store.LoadHeartbeat(runDir); err != nil || found {
 		t.Fatalf("LoadHeartbeat of a run without one = %t, %v; want not found and no error", found, err)
 	}
-	beat := Heartbeat{Seq: 7, At: "2026-11-17T00:00:00.000000001Z", Host: "login1", PID: 42, PIDNamespace: "pid:[1]"}
+	beat := Heartbeat{Seq: 7, At: "2026-11-17T00:00:00.000000001Z", Generation: 3, Host: "login1", PID: 42, PIDNamespace: "pid:[1]"}
 	if err := store.WriteHeartbeat(runDir, beat); err != nil {
 		t.Fatal(err)
 	}

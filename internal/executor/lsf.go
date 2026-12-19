@@ -81,6 +81,21 @@ func (lsf LSF) Wait(runDir string, handle JobHandle) model.JobResult {
 	return waitLSFJob(lsf.Store, runDir, metadata)
 }
 
+func (lsf LSF) Reattach(runDir string, job model.JobSpec) (JobHandle, error) {
+	jobDir, err := state.AttemptJobDir(runDir, job)
+	if err != nil {
+		return JobHandle{}, err
+	}
+	metadata, err := readLSFMetadata(lsf.Store, jobDir)
+	if err != nil {
+		return JobHandle{}, err
+	}
+	if metadata.JobID != job.ID || metadata.AttemptID != "" && metadata.AttemptID != job.AttemptID {
+		return JobHandle{}, fmt.Errorf("LSF metadata does not match job %s attempt %s", job.ID, job.AttemptID)
+	}
+	return JobHandle{Job: job, Native: metadata.LSFJobID}, nil
+}
+
 func (lsf LSF) Suspend(jobDir string) error {
 	return lsf.runControl(jobDir, "bstop")
 }

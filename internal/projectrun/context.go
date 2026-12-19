@@ -32,7 +32,7 @@ func (runner Runner) WriteContext(paths state.ProjectPaths, start Start) error {
 		CWD: start.CWD, Hostname: hostname, LaunchOrigin: start.LaunchOrigin, StartedBy: start.StartedBy, StartedLoad: readLoadAverage(),
 		Concurrency: start.Concurrency, Environment: start.Environment,
 		Coordinator: &model.RunCoordinator{
-			Host: hostname, PID: os.Getpid(), PIDNamespace: state.PIDNamespace(),
+			Host: hostname, PID: os.Getpid(), Generation: runner.Generation, PIDNamespace: state.PIDNamespace(),
 			ProcessStart: state.ProcessStart(os.Getpid()), RecordedAt: runner.timestampNano(),
 			Binary:    runner.Binary,
 			Scheduler: model.DetectSchedulerJob(os.Getenv),
@@ -100,8 +100,8 @@ func (runner Runner) FinishContext(paths state.ProjectPaths, runID string) error
 		return err
 	}
 	defer release()
-	if runner.interrupted() {
-		return ErrCoordinatorStopped
+	if err := runner.requireOwnership(paths, runID); err != nil {
+		return err
 	}
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
@@ -137,6 +137,10 @@ func (runner Runner) RecordCoordinatorStop(ctx context.Context, paths state.Proj
 	if phase := meta.RunPhase(runID); phase != "running" && phase != "cancelling" {
 		return model.RunSummary{}, false, nil
 	}
+	if err := runner.runLockOwnershipError(paths, runID); err != nil {
+		runner.markSuperseded(runID, err)
+		return model.RunSummary{}, false, fmt.Errorf("%w: %v", ErrCoordinatorStopped, err)
+	}
 	runDir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
 		return model.RunSummary{}, false, err
@@ -146,7 +150,7 @@ func (runner Runner) RecordCoordinatorStop(ctx context.Context, paths state.Proj
 		return model.RunSummary{}, false, err
 	}
 	coordinator := record.Coordinator
-	if coordinator == nil || coordinator.PID != os.Getpid() || coordinator.ProcessStart != state.ProcessStart(os.Getpid()) {
+	if coordinator == nil || coordinator.PID != os.Getpid() || coordinator.Generation != runner.Generation || coordinator.ProcessStart != state.ProcessStart(os.Getpid()) {
 		return model.RunSummary{}, false, fmt.Errorf("run %s does not belong to this coordinator", runID)
 	}
 	if coordinator.Stop == nil {

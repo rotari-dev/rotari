@@ -185,11 +185,29 @@ PATH` makes an empty one). `rotari show` inspects
 the selected project, run, job, or attempt; when project selection is
 ambiguous, it points to `rotari projects`.
 
-If you want a run to continue in the background, start it asynchronously:
+If you want a run to continue in the background, start it asynchronously.
+Closing the terminal or SSH connection does not stop it, so `tmux` or `nohup`
+is not needed:
 
 ```sh
 rotari run --async
 ```
+
+The coordinator can still stop because of a site's logout policy, a
+login-node limit, a reboot, or the end of a scheduler allocation. If a run
+becomes `interrupted`, `rotari show` and the Web UI display commands for
+that run. Preview the handover first, then continue if the preview allows it:
+
+```sh
+rotari continue --run-id RUN_ID --dry-run
+rotari continue --run-id RUN_ID
+```
+
+This keeps the same run ID and reattaches supported jobs without submitting
+them again. If one login hostname leads to several nodes, use `rotari info`
+to find the original host. Active local jobs require that host and PID
+namespace; scheduler jobs can be reattached by their native IDs. See
+[where to start a scheduler-backed run](docs/EXECUTORS.md#where-to-start-a-scheduler-backed-run).
 
 If a run has failed jobs, inspect their logs and retry failed or unfinished
 work; successful jobs are reused:

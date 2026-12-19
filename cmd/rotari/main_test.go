@@ -2275,6 +2275,9 @@ func TestFinishRunKeepsQueueAndRunHistory(t *testing.T) {
 	if err := writeJSON(paths.LockFile, model.LockInfo{RunID: "run-1", PID: os.Getpid()}); err != nil {
 		t.Fatal(err)
 	}
+	if err := writeRunContext(paths, "run-1", ""); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := finishRun(paths, "run-1", 1); err != nil {
 		t.Fatal(err)

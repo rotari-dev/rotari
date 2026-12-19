@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
@@ -43,8 +44,11 @@ type DispatchOptions struct {
 type BatchLaneCallbacks struct {
 	// ValidatedJobDir resolves a job directory for scheduler submission checks.
 	ValidatedJobDir func(runDir, jobID string) (string, error)
-	JobCancelled    func(jobDir string) bool
-	RecordCancelled func(jobDir string, job model.JobSpec) model.JobResult
+	// RecordSubmissionIntent writes the attempt's origin before an executor
+	// can launch or submit it.
+	RecordSubmissionIntent func(job model.JobSpec) error
+	JobCancelled           func(jobDir string) bool
+	RecordCancelled        func(jobDir string, job model.JobSpec) model.JobResult
 	// CancelSubmitted cancels job, just submitted, through canceller when a
 	// cancel reached it after the pre-start check. That cancel found the job
 	// not submitted and could only record the request.
@@ -175,6 +179,9 @@ type laneTask struct {
 	job  model.JobSpec
 	run  func(submitted func()) model.JobResult
 	done func(model.JobResult)
+	// preserveCount keeps an adopted submission's shared-limit reservation
+	// if this coordinator is superseded while it waits for the job.
+	preserveCount bool
 	// limited is set once the run's limits count the job; err, when the
 	// limits could not be checked, fails it unsubmitted.
 	limited bool
@@ -393,13 +400,20 @@ func (selected *lane) start(task laneTask, gate *arrayGate) {
 	selected.lastSubmitted = submitted
 	go func() {
 		var once sync.Once
-		markSubmitted := func() { once.Do(func() { close(submitted) }) }
+		var submittedToExecutor atomic.Bool
+		markSubmitted := func() {
+			once.Do(func() {
+				submittedToExecutor.Store(true)
+				close(submitted)
+			})
+		}
 		finish := func() {
-			markSubmitted()
+			once.Do(func() { close(submitted) })
 			// The attempt has ended or was never submitted: one that the
 			// executor still waits for when the coordinator stops never
 			// gets here, and stays counted.
-			if task.limited {
+			keepCount := interrupted(selected.interrupt) && (task.preserveCount || submittedToExecutor.Load())
+			if task.limited && !keepCount {
 				selected.limits.Release(task.job)
 			}
 			selected.mu.Lock()
@@ -520,6 +534,39 @@ func (dispatcher *Dispatcher) Start(jobs []model.JobSpec, done func(model.JobRes
 	}
 }
 
+// Reattach waits for an attempt that an earlier coordinator already
+// submitted. It reserves lane and run-level capacity without acquiring a
+// second shared-limit entry.
+func (dispatcher *Dispatcher) Reattach(job model.JobSpec, wait func() model.JobResult, done func(model.JobResult)) bool {
+	name := job.Executor
+	if name == "" {
+		name = dispatcher.defaultExecutor
+	}
+	selected, ok := dispatcher.lane(name)
+	if !ok {
+		return false
+	}
+	if adopter, ok := dispatcher.limits.(interface{ Adopt(model.JobSpec) }); ok {
+		adopter.Adopt(job)
+	}
+	selected.mu.Lock()
+	gate := selected.gate(job)
+	if gate != nil {
+		gate.single++
+	}
+	selected.start(laneTask{
+		job: job, done: done, limited: dispatcher.limits != nil, preserveCount: true,
+		run: func(submitted func()) model.JobResult {
+			submitted()
+			result := wait()
+			result.AttemptID = job.AttemptID
+			return result
+		},
+	}, gate)
+	selected.mu.Unlock()
+	return true
+}
+
 // wake starts what lanes other than except can start, once a job freed a
 // slot of the run's limits.
 func (dispatcher *Dispatcher) wake(except *lane) {
@@ -585,6 +632,10 @@ func (dispatcher *Dispatcher) runLocal(selected *lane, job model.JobSpec, submit
 	}
 	var result model.JobResult
 	dispatcher.claim(selected, job)
+	if err := dispatcher.recordSubmissionIntent(job); err != nil {
+		submitted()
+		return submissionIntentFailure(job, err)
+	}
 	handle, err := selected.executor.Submit(dispatcher.runDir, job, nil)
 	submitted()
 	if err != nil {
@@ -764,6 +815,15 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 		return
 	}
 	submitter := selected.executor.(executor.ArraySubmitter)
+	for _, job := range tasks {
+		if err := dispatcher.recordSubmissionIntent(job); err != nil {
+			for _, failed := range tasks {
+				selected.removeNative(failed)
+				done(submissionIntentFailure(failed, fmt.Errorf("job %s: %w", job.ID, err)))
+			}
+			return
+		}
+	}
 	handles, err := submitter.SubmitArray(dispatcher.runDir, tasks, options)
 	if err != nil {
 		for _, job := range tasks {
@@ -801,13 +861,31 @@ func (dispatcher *Dispatcher) submitAndWait(selected *lane, job model.JobSpec, s
 	if result, stopped := dispatcher.cancelledBeforeStart(job); stopped {
 		return result
 	}
-	handle, err := selected.executor.Submit(dispatcher.runDir, job, dispatcher.claim(selected, job))
+	options := dispatcher.claim(selected, job)
+	if err := dispatcher.recordSubmissionIntent(job); err != nil {
+		return submissionIntentFailure(job, err)
+	}
+	handle, err := selected.executor.Submit(dispatcher.runDir, job, options)
 	submitted()
 	if err != nil {
 		return executor.SubmissionResult(job, err)
 	}
 	dispatcher.afterSubmit(selected, job)
 	return selected.executor.Wait(dispatcher.runDir, handle)
+}
+
+func (dispatcher *Dispatcher) recordSubmissionIntent(job model.JobSpec) error {
+	if dispatcher.options.Callbacks.RecordSubmissionIntent == nil {
+		return nil
+	}
+	return dispatcher.options.Callbacks.RecordSubmissionIntent(job)
+}
+
+func submissionIntentFailure(job model.JobSpec, err error) model.JobResult {
+	return model.JobResult{
+		ID: job.ID, AttemptID: job.AttemptID, Command: job.Command,
+		ExitCode: 1, Error: fmt.Sprintf("record submission intent: %v", err),
+	}
 }
 
 func (dispatcher *Dispatcher) logFailure(result model.JobResult) {

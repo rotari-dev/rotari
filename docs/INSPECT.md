@@ -147,7 +147,22 @@ execution evidence stays unknown. The `running` count includes scheduler
 executions verified active, including submitted work waiting in the scheduler.
 It is separate from the job table's recorded phase.
 
-Check remaining jobs before recovering:
+For a run with supported saved recovery state, preview and continue the
+interrupted run under a replacement coordinator:
+
+```sh
+rotari continue -p experiment --run-id RUN_ID --dry-run
+rotari continue -p experiment --run-id RUN_ID --async
+```
+
+`continue` keeps the run ID and attempt numbering, reattaches supported
+active local and scheduler jobs, imports completed attempts, and dispatches
+work that had not started. It refuses active SSH work, unknown execution
+evidence, and runs started by versions without saved recovery options. Local
+jobs can only be reattached on their original host and PID namespace.
+
+If you want to release the interrupted run and start a different run instead,
+check remaining jobs before recovering:
 
 ```sh
 rotari info -p experiment
@@ -155,10 +170,13 @@ rotari unlock -p experiment --run-id RUN_ID
 rotari run -p experiment --unfinished --run-id RUN_ID
 ```
 
-Neither the stop record nor a missing heartbeat relaxes `unlock`: verified
-active work still refuses recovery, and unknown evidence still needs explicit
-attestation after checking the jobs. Unsubmitted jobs remain in the old run,
-not the next project's queue. See [Recovering](RECOVERING.md).
+Neither the stop record nor a missing heartbeat proves that the coordinator
+stopped: a live coordinator always refuses takeover. Unknown coordinator
+ownership needs explicit attestation after checking the original host and
+PID namespace. For `unlock`, verified active execution still refuses
+recovery, and unknown execution evidence needs explicit attestation. Its
+unsubmitted jobs remain in the old run, not the next project's queue. See
+[Recovering](RECOVERING.md).
 
 Jobs that keep running after their coordinator stopped still record their
 results. A job that declared outputs with `--expect-written` or
@@ -819,16 +837,20 @@ viewer, is described in [Web UI: Artifacts](WEB.md#artifacts).
 
 ### Interrupted runs
 
-If a runner exits before finalizing its run, `show` reports the interrupted run.
-Recover it before reusing its results. First confirm that the coordinator
-and all job attempts have stopped:
+If the coordinator stops before finalizing its run, `show` reports the
+interruption and prints recovery commands with the run ID filled in:
 
 ```sh
 rotari show -p sweep
 ```
 
-Then execute the `rotari unlock` command printed by `show` (for example,
-`rotari unlock -r RUN_ID`). If rotari cannot verify termination, use
+To keep the same run, start with `rotari continue -r RUN_ID --dry-run`.
+If the preview allows it, use `rotari continue -r RUN_ID` to
+[continue the run](RECOVERING.md#continue-an-interrupted-run).
+
+To release it instead, first confirm that the coordinator and all job
+attempts have stopped, then run `rotari unlock -r RUN_ID`. If rotari
+cannot verify termination, use
 `rotari unlock --assume-stopped -r RUN_ID` only after that independent check. A run's age or an
 empty `squeue` alone is not confirmation. The flag cannot override verified
 live work. The run took its jobs from the queue when it

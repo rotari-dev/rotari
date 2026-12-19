@@ -340,7 +340,8 @@ func ReadRunEnd(store state.Store, runDir string) (end time.Time, ended bool, er
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("read run context: %w", err)
 	}
-	if context.Recovery == nil || strings.TrimSpace(context.Recovery.At) == "" {
+	// A continue takeover hands the run to a new coordinator; it does not end it.
+	if context.Recovery == nil || strings.TrimSpace(context.Recovery.At) == "" || context.Recovery.Action == model.RunRecoveryActionContinue {
 		return time.Time{}, false, nil
 	}
 	end, err = time.Parse(time.RFC3339Nano, strings.TrimSpace(context.Recovery.At))

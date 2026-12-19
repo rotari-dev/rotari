@@ -638,14 +638,14 @@ async function removeQueueJob(queue, jobID, label) {
   }
   await refresh();
 }
-// recoverRunButton opens the Recover dialog for an interrupted run.
+// recoverRunButton opens the recovery dialog for an interrupted run.
 function recoverRunButton(project, runID) {
   return (
     '<button type="button" class="recover-run" data-project="' +
     esc(project) +
     '" data-run="' +
     esc(runID) +
-    '" title="Recover the interrupted run, as rotari unlock does" data-action="showRecoverRun">Recover…</button>'
+    '" title="Continue the interrupted run or release it, as rotari continue or unlock do" data-action="showRecoverRun">Recover…</button>'
   );
 }
 // recoverActionText says what applying the preview does.
@@ -658,7 +658,11 @@ function recoverActionText(preview) {
 // execution's evidence, as rotari unlock --dry-run prints them.
 function recoverEvidenceHTML(preview) {
   const coordinator = preview.coordinator || {};
-  const rows = (preview.repair?.executions || [])
+  const rows = (
+    preview.executions?.executions ||
+    preview.repair?.executions ||
+    []
+  )
     .map(
       (execution) =>
         "<tr><td>" +
@@ -687,11 +691,16 @@ function recoverEvidenceHTML(preview) {
       : '<p class="meta">No managed executions are recorded.</p>')
   );
 }
-// showRecoverRun previews `rotari unlock` for an interrupted run and offers
+// showUnlockRun previews `rotari unlock` for an interrupted run and offers
 // to apply it. A live coordinator or execution keeps it refused; unknown
 // evidence needs the user's confirmation that the work stopped, sent as
 // assume_stopped. The apply carries the preview's revision.
-async function showRecoverRun(project, runID, assumeStopped = false) {
+async function showUnlockRun(
+  project,
+  runID,
+  assumeStopped = false,
+  continueNote = "",
+) {
   const modal = document.getElementById("output-modal");
   modal.dataset.view = "recover";
   modal.querySelector("strong").textContent = "Recover run";
@@ -728,6 +737,9 @@ async function showRecoverRun(project, runID, assumeStopped = false) {
   );
   const attestable = unverified || (assumeStopped && preview.allowed);
   view.innerHTML =
+    (continueNote
+      ? '<p class="meta">Continue unavailable: ' + esc(continueNote) + "</p>"
+      : "") +
     "<p><strong>" +
     esc(recoverActionText(preview)) +
     "</strong></p>" +
@@ -787,6 +799,122 @@ async function showRecoverRun(project, runID, assumeStopped = false) {
         ? "Finalized: recorded results and finish time were preserved."
         : "Released. Rerun its failed and unfinished jobs with: " +
           result.rerun_command;
+    await refresh();
+  };
+}
+// showRecoverRun prefers continuing the same run when its preview is safe;
+// otherwise it shows the existing explicit unlock/release flow.
+async function showRecoverRun(
+  project,
+  runID,
+  assumeStopped = false,
+  acceptEnvironmentChange = false,
+) {
+  const params = new URLSearchParams({ project_name: project, run_id: runID });
+  if (assumeStopped) params.set("assume_stopped", "true");
+  if (acceptEnvironmentChange) params.set("accept_environment_change", "true");
+  let preview;
+  try {
+    const response = await fetch("/api/continue?" + params, {
+      cache: "no-store",
+    });
+    if (!response.ok) throw new Error((await response.text()).trim());
+    preview = await response.json();
+  } catch (error) {
+    await showUnlockRun(project, runID, assumeStopped, error.message);
+    return;
+  }
+  if (
+    !preview.run_id ||
+    (!preview.allowed && preview.refusal_code !== "environment_changed")
+  ) {
+    await showUnlockRun(
+      project,
+      runID,
+      assumeStopped,
+      preview.refusal || "the continuation preview did not allow takeover",
+    );
+    return;
+  }
+
+  const modal = document.getElementById("output-modal");
+  modal.dataset.view = "recover";
+  modal.querySelector("strong").textContent = "Continue run";
+  if (followTimer) clearInterval(followTimer);
+  followTimer = null;
+  selectedLog = null;
+  selectedOutput = "";
+  openOutputModal(true);
+  const view = document.getElementById("recover-view");
+  const actions = preview.actions || {};
+  const environmentChanged = preview.environment_changed || [];
+  view.innerHTML =
+    "<p><strong>This continues the same run; it does not create a replacement run.</strong></p>" +
+    "<p>Recorded results kept: " +
+    esc(actions.keep || 0) +
+    "; stopped attempts imported: " +
+    esc(actions.import || 0) +
+    "; active executions monitored: " +
+    esc(actions.monitor || 0) +
+    "; jobs to dispatch: " +
+    esc(actions.dispatch || 0) +
+    ".</p>" +
+    recoverEvidenceHTML(preview) +
+    (environmentChanged.length
+      ? '<p class="recover-refusal">Coordinator environment differs for: ' +
+        esc(environmentChanged.join(", ")) +
+        ".</p>"
+      : "") +
+    (environmentChanged.length && !acceptEnvironmentChange
+      ? '<label class="recover-attest"><input type="checkbox" class="continue-accept-environment"> <span>I accept these coordinator environment changes for the remaining jobs.</span></label>'
+      : "") +
+    (environmentChanged.length && acceptEnvironmentChange
+      ? '<p class="meta">Coordinator environment changes accepted for: ' +
+        esc(environmentChanged.join(", ")) +
+        ".</p>"
+      : "") +
+    '<p class="meta">Continuation never resubmits an execution whose state is uncertain.</p>' +
+    '<div class="toolbar"><button type="button" class="continue-apply"' +
+    (preview.allowed ? "" : " disabled") +
+    ">Continue run</button></div>" +
+    '<p class="continue-outcome" role="status"></p>';
+  const acceptEnvironment = view.querySelector(".continue-accept-environment");
+  if (acceptEnvironment)
+    acceptEnvironment.onchange = () =>
+      showRecoverRun(project, runID, assumeStopped, acceptEnvironment.checked);
+  view.querySelector(".continue-apply").onclick = async () => {
+    const button = view.querySelector(".continue-apply");
+    const outcome = view.querySelector(".continue-outcome");
+    button.disabled = true;
+    const response = await fetch("/api/continue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project_name: project,
+        run_id: runID,
+        if_revision: preview.revision,
+        assume_stopped: assumeStopped,
+        accept_environment_change: acceptEnvironmentChange,
+      }),
+    });
+    const text = await response.text();
+    let result = {};
+    try {
+      result = JSON.parse(text);
+    } catch {
+      result = { error: text.trim() };
+    }
+    if (!response.ok) {
+      outcome.className = "continue-outcome recover-refusal";
+      outcome.textContent =
+        "Not continued: " +
+        (result.error || text.trim()) +
+        (response.status === 409 ? " Preview again before applying." : "");
+      button.disabled = false;
+      return;
+    }
+    outcome.className = "continue-outcome";
+    outcome.textContent = "Continuing run " + runID + " in the background.";
     await refresh();
   };
 }

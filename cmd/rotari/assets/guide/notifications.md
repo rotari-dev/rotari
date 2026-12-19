@@ -52,16 +52,21 @@ Without a `[command]`, an agent learns that a run ended with
 `rotari notifications` lists recorded notifications from the command line
 (`--since 7d`, `--unread`, `--json`); it never marks them read.
 
+- `run.continued`: a replacement coordinator took over the same run. It is
+  recorded once per generation in the inbox and is not sent to `[command]`
+  or Webhooks.
 - `run.finished`: the run ended; `ROTARI_RUN_STATUS` and `ROTARI_EXIT_CODE`
   give its outcome. Read it with `rotari lineage RUN_ID`.
 - `run.interrupted`: the coordinator stopped before the run ended, for
   example on SIGTERM or because a later command found its process gone.
   The run's jobs were not cancelled and unsubmitted work did not complete.
-  Assess it with `rotari unlock -r RUN_ID --dry-run` before recovering, and
-  recover it before reusing its results.
+Assess it with `rotari continue -r RUN_ID --dry-run` before continuing; if
+that refuses unsupported recovery state, preview
+`rotari unlock -r RUN_ID --dry-run` and follow its recovery guidance before
+reusing results.
 - `run.unresponsive`: a coordinator on another host stopped writing its
   heartbeat. Its death is not established. Check as the notification's
   message says (`ssh HOST ps -p PID`, `squeue -j JOB`) and ask the user; do
-  not run `rotari unlock` or resubmit its jobs on that notice alone, which
-  could run them twice.
+  not run `rotari continue`, `rotari unlock`, or resubmit its jobs on that
+  notice alone, which could run them twice.
 - `run.responsive`: the heartbeat moved again after `run.unresponsive`.

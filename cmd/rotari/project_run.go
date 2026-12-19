@@ -56,6 +56,7 @@ func projectRunner() projectrun.Runner {
 		ListsCoordinator: true,
 		Diagnose:         diagnoseJobResult,
 		JobFinished:      runNotifications.JobFinished,
+		RunContinued:     runNotifications.RunContinued,
 		RunFinished: func(paths state.ProjectPaths, runID string, exitCode int) {
 			// The run is final: no checker needs to watch its coordinator.
 			if err := unlistCoordinator(runID); err != nil {

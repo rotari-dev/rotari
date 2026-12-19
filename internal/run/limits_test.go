@@ -319,8 +319,98 @@ func TestRunLimitsOfferSharedLimitsOnlyJobsTheyHaveRoomFor(t *testing.T) {
 	if results := dispatchAll(t, dispatcher, jobs); len(results) != len(jobs) {
 		t.Fatalf("results = %d, want %d", len(results), len(jobs))
 	}
+
 	// fakeShared panics on a release of a job it did not count.
 	if counting.peak != 1 || len(shared.acquired) != 3 || shared.countedJobs() != 0 {
 		t.Fatalf("peak = %d, counted %v, %d still counted; want one at a time, each counted and released", counting.peak, shared.acquired, shared.countedJobs())
+	}
+}
+
+func TestDispatcherReattachCountsAttemptAgainstRunLimits(t *testing.T) {
+	fake := &testExecutor{name: "slurm"}
+	dispatcher := NewDispatcher("/runs/run-1", model.Queue{}, DispatchOptions{
+		TotalLimit: 1,
+		ResolveExecutor: func(name string) (executor.JobExecutor, bool) {
+			return fake, name == fake.name
+		},
+		Callbacks: testCallbacks(),
+	}, nil)
+	job := model.JobSpec{ID: "existing", Executor: "slurm", AttemptID: "att-run-1-existing-0"}
+	release := make(chan struct{})
+	results := make(chan model.JobResult, 2)
+	if !dispatcher.Reattach(job, func() model.JobResult {
+		<-release
+		return model.JobResult{ID: job.ID, ExitCode: 0}
+	}, func(result model.JobResult) {
+		results <- result
+	}) {
+		t.Fatal("could not create reattached executor lane")
+	}
+	dispatcher.Start([]model.JobSpec{{ID: "new", Executor: "slurm"}}, func(result model.JobResult) {
+		results <- result
+	})
+	fake.mu.Lock()
+	submittedWhileExistingActive := len(fake.submitted)
+	fake.mu.Unlock()
+	if submittedWhileExistingActive != 0 {
+		t.Fatalf("submitted jobs while reattached attempt occupied the total limit: %v", fake.submitted)
+	}
+	close(release)
+	for range 2 {
+		select {
+		case <-results:
+		case <-time.After(5 * time.Second):
+			t.Fatal("reattached and queued jobs did not finish")
+		}
+	}
+
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.submitted) != 1 || fake.submitted[0] != "new" {
+		t.Fatalf("submitted jobs = %v; want only the queued job", fake.submitted)
+	}
+}
+
+func TestDispatcherKeepsSubmittedSharedReservationOnInterrupt(t *testing.T) {
+	interrupt := make(chan struct{})
+	release := make(chan struct{})
+	fake := &holdingExecutor{
+		testExecutor: testExecutor{name: "slurm"},
+		release:      map[string]chan struct{}{"existing": release},
+	}
+	shared := newFakeShared(2)
+	dispatcher := NewDispatcher("/runs/run-1", model.Queue{}, DispatchOptions{
+		Interrupt: interrupt, SharedLimits: shared, Callbacks: testCallbacks(),
+		ResolveExecutor: func(name string) (executor.JobExecutor, bool) {
+			return fake, name == fake.name
+		},
+	}, nil)
+	results := make(chan model.JobResult, 1)
+	dispatcher.Start([]model.JobSpec{{ID: "existing", Executor: "slurm"}}, func(result model.JobResult) {
+		results <- result
+	})
+	deadline := time.After(5 * time.Second)
+	for {
+		fake.mu.Lock()
+		submitted := len(fake.submitted) > 0
+		fake.mu.Unlock()
+		if submitted {
+			break
+		}
+		select {
+		case <-deadline:
+			t.Fatal("job was not submitted")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	close(interrupt)
+	close(release)
+	select {
+	case <-results:
+	case <-time.After(5 * time.Second):
+		t.Fatal("submitted job did not finish")
+	}
+	if shared.countedJobs() != 1 {
+		t.Fatalf("shared reservations after coordinator interruption = %d, want 1", shared.countedJobs())
 	}
 }

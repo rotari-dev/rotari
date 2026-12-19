@@ -9,6 +9,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/queueops"
+	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/terminal"
 	"github.com/rotari-dev/rotari/internal/updatecheck"
@@ -75,6 +76,8 @@ type Options struct {
 	Store      state.Store
 	Editor     queueops.Editor
 	Controller jobcontrol.Controller
+	// ContinueRun starts a replacement supervisor for an interrupted run.
+	ContinueRun func(state.ProjectPaths, serverinternal.Request) (serverinternal.Response, error)
 	// Executors lists the executor names the UI offers.
 	Executors []string
 	// Environments are included in the Web state projection.

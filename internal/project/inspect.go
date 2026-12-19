@@ -390,13 +390,7 @@ func ensureIdleInspection(paths state.ProjectPaths, operation string, inspection
 		target := commandLocation(paths) + " --run-id " + executor.ShellQuote(runID)
 		message := fmt.Sprintf("project %q has interrupted run %q%s; %s is not allowed.\nInspect it:\n  rotari show %s\n",
 			paths.ProjectName, runID, detail, operation, target)
-		if stillRunning {
-			message += UnconfirmedStopWarning + " Then recover:\n"
-		} else {
-			message += "Then recover:\n"
-		}
-		message += "  rotari unlock " + target + "\n"
-		message += AssumeStoppedHint + "\n"
+		message += RecoveryHint(target, stillRunning) + "\n"
 		message += "Then rerun its failed and unfinished jobs:\n  " + RerunCommand(paths, runID)
 		return errors.New(message)
 	default:
@@ -426,7 +420,9 @@ func EnsureRunSettled(paths state.ProjectPaths, runID, operation string) error {
 	case Running:
 		return fmt.Errorf("run %s of project %s is still running; wait for it with 'rotari wait %s --run-id %s', then %s", inspection.RunID, paths.ProjectName, commandLocation(paths), executor.ShellQuote(inspection.RunID), operation)
 	case Interrupted:
-		return fmt.Errorf("run %s of project %s was interrupted; recover it with 'rotari unlock %s --run-id %s' first.\n%s", inspection.RunID, paths.ProjectName, commandLocation(paths), executor.ShellQuote(inspection.RunID), AssumeStoppedHint)
+		target := commandLocation(paths) + " --run-id " + executor.ShellQuote(inspection.RunID)
+		return fmt.Errorf("run %s of project %s was interrupted; cannot %s yet.\n%s",
+			inspection.RunID, paths.ProjectName, operation, RecoveryHint(target, false))
 	default:
 		return nil
 	}
@@ -491,10 +487,27 @@ func scanInterruptedRunJobs(runDir string) (interruptedRunJobs, error) {
 
 // UnconfirmedStopWarning precedes a recovery command for an interrupted run
 // whose jobs InterruptedRunDetail reports as possibly still running.
-const UnconfirmedStopWarning = "Do not recover until you have independently confirmed those jobs have actually stopped."
+const UnconfirmedStopWarning = "Do not unlock until you have independently confirmed those jobs have actually stopped."
 
 // AssumeStoppedHint stays separate from the copyable unlock command.
 const AssumeStoppedHint = "If termination is unknown, use 'unlock --assume-stopped' with the same target only after you independently confirm the coordinator and all job attempts have stopped. It cannot override live work."
+
+// ContinueHint offers continuing an interrupted run under a new coordinator,
+// which keeps its running jobs, before any unlock commands. target is the
+// command location followed by --run-id.
+func ContinueHint(target string) string {
+	command := "rotari continue " + target
+	return "Preview a new coordinator taking over the same run:\n  " + command + " --dry-run\nIf allowed, continue it:\n  " + command
+}
+
+// RecoveryHint keeps the stop warning with unlock, not with continuation.
+func RecoveryHint(target string, jobsMayBeRunning bool) string {
+	release := "Or, after checking the remaining jobs, release the run:"
+	if jobsMayBeRunning {
+		release = "Or release the run. " + UnconfirmedStopWarning
+	}
+	return ContinueHint(target) + "\n" + release + "\n  rotari unlock " + target + "\n" + AssumeStoppedHint
+}
 
 // InterruptedRunDetail renders the job-count and phase/timestamp clause shared
 // by EnsureIdle and reset's interrupted-run messages. The returned string is

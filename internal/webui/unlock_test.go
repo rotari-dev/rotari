@@ -131,13 +131,32 @@ const previews = {
 };
 let scenario = 'active';
 const requests = [];
+const continuePreviews = [];
 const posts = [];
+const continues = [];
 const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
   runScripts: 'dangerously', url: 'http://127.0.0.1/', virtualConsole,
   beforeParse(window) {
     window.setInterval = () => 1;
     window.fetch = async (url, init) => {
       url = String(url);
+      if (url.startsWith('/api/continue?')) {
+        continuePreviews.push(url);
+        if (scenario === 'continue') return {ok: true, json: async () => ({run_id: 'run-1', allowed: true, revision: 'c1',
+          coordinator: {state: 'stopped', reason: 'process exited'}, executions: {executions: []},
+          actions: {keep: 1, import: 2, monitor: 3, dispatch: 4, uncertain: 0}})};
+        if (scenario === 'environment') {
+          const accepted = new URLSearchParams(url.split('?')[1]).get('accept_environment_change') === 'true';
+          return {ok: true, json: async () => ({run_id: 'run-1', allowed: accepted, refusal_code: accepted ? '' : 'environment_changed',
+            environment_changed: ['PATH'], revision: 'c2', coordinator: {state: 'stopped', reason: 'process exited'},
+            executions: {executions: []}, actions: {keep: 0, import: 0, monitor: 0, dispatch: 1, uncertain: 0}})};
+        }
+        return {ok: true, json: async () => ({run_id: 'run-1', allowed: false, refusal: 'continuation was refused'})};
+      }
+      if (url === '/api/continue') {
+        continues.push(JSON.parse(init.body));
+        return {ok: true, text: async () => JSON.stringify({run_id: 'run-1', applied: true})};
+      }
       if (url.startsWith('/api/unlock?')) {
         requests.push(url);
         const assume = new URLSearchParams(url.split('?')[1]).get('assume_stopped') === 'true';
@@ -167,6 +186,18 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 30));
     if (!w.projectRunsHTML({project_name: 'demo', runs: [{run_id: 'run-1', lifecycle: 'interrupted'}]}).includes('Recover'))
       throw Error('no Recover on the project page');
 
+    scenario = 'continue';
+    await w.showRecoverRun('demo', 'run-1');
+    const continueButton = view().querySelector('.continue-apply');
+    if (!continueButton || apply() || !view().textContent.includes('same run') || !view().textContent.includes('jobs to dispatch: 4'))
+      throw Error('safe continuation was not offered: ' + view().innerHTML);
+    continueButton.click();
+    await settle();
+    if (continues.at(-1).if_revision !== 'c1' || continues.at(-1).run_id !== 'run-1' ||
+        !view().querySelector('.continue-outcome').textContent.includes('Continuing run'))
+      throw Error('continuation was not applied with its preview revision');
+
+    scenario = 'active';
     await w.showRecoverRun('demo', 'run-1');
     if (view().hidden || !apply().disabled || view().querySelector('.recover-assume-stopped') || !view().textContent.includes('stop the work') || !view().textContent.includes('train'))
       throw Error('live work was not refused: ' + view().innerHTML);
@@ -185,6 +216,22 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 30));
     if (sent.if_revision !== 'r2' || sent.assume_stopped !== true || sent.project_name !== 'demo' || sent.run_id !== 'run-1')
       throw Error('apply sent ' + JSON.stringify(sent));
     if (!view().querySelector('.recover-outcome').textContent.includes('rotari retry --run-id run-1')) throw Error('no rerun command');
+
+    scenario = 'environment';
+    await w.showRecoverRun('demo', 'run-1');
+    const acceptEnvironment = view().querySelector('.continue-accept-environment');
+    const continueApply = () => view().querySelector('.continue-apply');
+    if (!acceptEnvironment || !continueApply().disabled || !view().textContent.includes('PATH'))
+      throw Error('environment change was not held for explicit acceptance');
+    acceptEnvironment.checked = true;
+    acceptEnvironment.dispatchEvent(new w.Event('change'));
+    await settle();
+    if (!continuePreviews.at(-1).includes('accept_environment_change=true') || continueApply().disabled)
+      throw Error('the environment acceptance did not re-preview');
+    continueApply().click();
+    await settle();
+    if (continues.at(-1).accept_environment_change !== true || continues.at(-1).if_revision !== 'c2')
+      throw Error('environment acceptance was not applied with its preview revision');
 
     scenario = 'finalize';
     await w.showRecoverRun('demo', 'run-1');

@@ -38,10 +38,11 @@ from a run's merged command configuration.
 
 ## Browser notifications
 
-Each run records its job results and its completion in the master directory
-as they happen, whether or not a Web page is open. The live Web UI shows these
-records in an in-page inbox, so a run that finished while no page was open is
-there when you open one. Records are kept for 10 days. A record that cannot be
+Each run records its job results, each explicit coordinator handover, and its
+completion in the master directory as they happen, whether or not a Web page
+is open. The live Web UI shows these records in an in-page inbox, so a run that
+finished while no page was open is there when you open one. Records are kept
+for 10 days. A record that cannot be
 written is a warning and does not change the run's result. This is entirely
 local and never sends data to an external service.
 
@@ -92,9 +93,11 @@ records **rotari: run unresponsive** once and delivers it to your
 (`ssh HOST ps -p PID`, and `squeue -j JOB` or your scheduler's equivalent
 when the coordinator ran in an allocation). This does not prove the run
 stopped: the host may be unreachable or suspended, or the shared file
-system may be stalled. Check on that host before you run `rotari unlock`,
-which still treats the run as one it cannot verify, and do not resubmit its
-jobs on this notice alone. When the heartbeat moves again, **rotari: run
+system may be stalled. Check on that host before you run `rotari continue` or
+`rotari unlock`, and do not resubmit its jobs on this notice alone.
+`rotari continue --run-id RUN_ID --dry-run` reports whether takeover can be
+verified; an unresponsive heartbeat by itself is not proof that the
+coordinator stopped. When the heartbeat moves again, **rotari: run
 responsive again** follows; a run can go unresponsive more than once, and
 each time is reported once. Runs started by a rotari without heartbeats are
 never reported. Whether or not any command checks, `show`, `runs`, and the
@@ -156,6 +159,12 @@ external delivery. Later checkers, on any host and with any master
 directory, do not repeat the command, even if delivery failed or its sender
 died. This is at-most-once invocation, not guaranteed delivery: a crash
 between the claim and delivery can lose the notice.
+
+Each coordinator generation has its own `run.interrupted` claim, so a run
+that is continued and later interrupted can report the later stop too.
+Successful handover records one `run.continued` entry per generation in the
+Web inbox and `rotari notifications`; it is not sent to Webhooks or the
+configured command channel.
 
 Notifications include the stop evidence when available and a safe recovery
 hint, regardless of selected display fields. They do not probe job executions:

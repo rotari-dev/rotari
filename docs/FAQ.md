@@ -453,7 +453,28 @@ It works when the shared filesystem correctly provides locking and atomic operat
 
 ### A runner or supervisor process died mid-run — what do I do?
 
-Inspect `rotari show --run-id RUN_ID` and `rotari info`, then preview with `rotari unlock PROJECT --dry-run --json`. `unlock` checks durable coordinator identity even without a lock and assesses managed executions for both finalization and ordinary release. A verified live coordinator or execution always blocks; unknown ownership or execution evidence needs explicit `--assume-stopped` after independent confirmation. A complete matching summary can repair metadata to `finished` without rerunning jobs. Local, scheduler, and SSH probes inspect relevant attempts and carried origins within their stated scope; terminal job outcomes alone do not prove termination. Legacy identities, missing remote SSH token state, failed remote process queries, and escaped process-group descendants limit what can be verified. Preview distinguishes `finalize` from `release` and explains incomplete summaries. Release returns to collecting without making up results; rerun failed and unfinished jobs separately with `rotari retry --run-id RUN_ID`, which `unlock` prints after release. Both actions preserve the next queue. See [finalization repair and probe limits](OPERATIONS.md#attested-finalization-repair). Use `rotari cancel` to stop a live run, not `unlock`.
+For a run with saved recovery state, inspect `rotari show --run-id RUN_ID`
+and preview with `rotari continue -p PROJECT --run-id RUN_ID --dry-run`.
+Continuation keeps the same run and attempts, reattaches supported active
+local or scheduler work, and dispatches jobs that had not started. It refuses
+active SSH work and unknown execution evidence rather than risking duplicate
+submissions. Local work can only be reattached on the original host and PID
+namespace. A live coordinator always prevents takeover; unknown coordinator
+ownership requires `--assume-stopped` after independent confirmation.
+
+For older runs without saved recovery state, or when you want to release the
+run and start a different one, preview with
+`rotari unlock PROJECT --dry-run --json`. `unlock` checks durable coordinator
+identity even without a lock and assesses managed executions for both
+finalization and ordinary release. Unknown ownership or execution evidence
+needs explicit `--assume-stopped` after independent confirmation. A complete
+matching summary can repair metadata to `finished` without rerunning jobs.
+Preview distinguishes `finalize` from `release` and explains incomplete
+summaries. Release returns to collecting without making up results; rerun
+failed and unfinished jobs separately with `rotari retry --run-id RUN_ID`,
+which `unlock` prints after release. Both actions preserve the next queue.
+See [finalization repair and probe limits](OPERATIONS.md#attested-finalization-repair).
+Use `rotari cancel` to stop a live run, not `unlock` or `continue`.
 Without `--run-id`, `unlock` of a project with no lock or a project not yet created succeeds without changing state.
 
 ### A remote host's lock looks stuck even though the job actually stopped — why won't `unlock` go away automatically?

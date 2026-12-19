@@ -643,6 +643,45 @@
           "value_name": "ID"
         },
         {
+          "name": "assume-stopped"
+        },
+        {
+          "name": "accept-environment-change"
+        },
+        {
+          "name": "dry-run"
+        },
+        {
+          "name": "json"
+        },
+        {
+          "name": "async"
+        }
+      ],
+      "name": "continue"
+    },
+    {
+      "flags": [
+        {
+          "name": "config",
+          "value_name": "FILE"
+        },
+        {
+          "name": "basedir",
+          "short": "b",
+          "value_name": "DIR"
+        },
+        {
+          "name": "project-name",
+          "short": "p",
+          "value_name": "NAME"
+        },
+        {
+          "name": "run-id",
+          "short": "r",
+          "value_name": "ID"
+        },
+        {
           "name": "job-id",
           "short": "j",
           "value_name": "ID"

@@ -27,6 +27,33 @@ import (
 // StartRun starts an async run inside the supervisor and returns at once.
 // onDone, if not nil, is called once the run has finished.
 func (ops Operations) StartRun(request server.Request, onDone func()) (server.Response, error) {
+	if request.ContinueRunID != "" {
+		started, err := ops.prepareContinuation(request)
+		if err != nil {
+			return server.Response{}, err
+		}
+		stream := ops.progressStream(request, started, nil)
+		started.runner.Warnf = stream.warnf
+		go func() {
+			if onDone != nil {
+				defer onDone()
+			}
+			var failed *projectrun.ExecutionError
+			if _, err := ops.runWithAttachmentMonitor(started.runner, started.paths, started.runID, started.options, stream.observer); err != nil && !errors.As(err, &failed) {
+				ops.logf("continued run %s failed: %v", started.runID, err)
+			}
+			ops.logRunEnd(started.runID, stream)
+		}()
+		runDir, err := state.SafeJoin(started.paths.RunsDir, started.runID)
+		if err != nil {
+			return server.Response{}, err
+		}
+		return server.Response{
+			RunID: started.runID,
+			Message: fmt.Sprintf("=== Run continued ===\n  Project: %s\n  Run: %s\n  Directory: %s\n\nWait for it:\n  rotari wait -r %s\n",
+				ops.Project, started.runID, runDir, started.runID),
+		}, nil
+	}
 	started, err := ops.beginRun(request)
 	if err != nil {
 		return server.Response{}, err
@@ -120,10 +147,29 @@ func (ops Operations) runWithAttachmentMonitor(runner projectrun.Runner, paths s
 // Run executes a run inside the supervisor, reporting progress to the
 // attached client, and returns once it has finished.
 func (ops Operations) Run(request server.Request, progress func(server.Response)) (string, int, error) {
+	if request.ContinueRunID != "" {
+		started, err := ops.prepareContinuation(request)
+		if err != nil {
+			return "", 1, err
+		}
+		stream := ops.progressStream(request, started, progress)
+		started.runner.Warnf = stream.warnf
+		for _, warning := range started.warnings {
+			stream.warnf("%s", warning)
+		}
+		progress(server.Response{RunID: started.runID})
+		exitCode, err := ops.runWithAttachmentMonitor(started.runner, started.paths, started.runID, started.options, stream.observer)
+		ops.logRunEnd(started.runID, stream)
+		if err != nil {
+			return "", 1, err
+		}
+		return fmt.Sprintf("=== Run continued ===\n  Project: %s\n  Run: %s\n  Exit code: %d", ops.Project, started.runID, exitCode), exitCode, nil
+	}
 	started, err := ops.beginRun(request)
 	if err != nil {
 		return "", 1, err
 	}
+
 	paths, runID := started.paths, started.runID
 	stream := ops.progressStream(request, started, progress)
 	started.runner.Warnf = stream.warnf
@@ -140,6 +186,89 @@ func (ops Operations) Run(request server.Request, progress func(server.Response)
 	// The client reads the completion from the run's files, as wait does
 	// (cmd/rotari run_completion.go), so this message only closes the request.
 	return fmt.Sprintf("=== Run finished ===\n  Project: %s\n  Run: %s\n  Exit code: %d", request.QueueName, runID, exitCode), exitCode, nil
+}
+
+func (ops Operations) prepareContinuation(request server.Request) (startedRun, error) {
+	runID := request.ContinueRunID
+	if !state.IsValidPathElement(runID) {
+		return startedRun{}, fmt.Errorf("invalid run ID %q", runID)
+	}
+	paths, err := state.ResolveProjectPaths(ops.BaseDir, ops.Project)
+	if err != nil {
+		return startedRun{}, err
+	}
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return startedRun{}, err
+	}
+	options, err := projectrun.LoadRunOptions(runDir)
+	if err != nil {
+		return startedRun{}, err
+	}
+	environmentChanged, err := projectrun.CompareRunEnvironment(runDir, options)
+	if err != nil {
+		return startedRun{}, err
+	}
+	if len(environmentChanged) > 0 && !request.AcceptEnvironmentChange {
+		return startedRun{}, fmt.Errorf("the coordinator environment differs for %s; review and rerun with --accept-environment-change", strings.Join(environmentChanged, ", "))
+	}
+	assessment, err := project.AssessExecutions(paths, runID)
+	if err != nil {
+		return startedRun{}, fmt.Errorf("assess executions before continuation: %w", err)
+	}
+	var uncertain []string
+	for _, execution := range assessment.Executions {
+		if execution.State == "unknown" || execution.State == "active" && execution.Backend == "ssh" {
+			unit := execution.JobID
+			if execution.AttemptID != "" {
+				unit += "/" + execution.AttemptID
+			}
+			if execution.Reason != "" {
+				unit += ": " + execution.Reason
+			}
+			uncertain = append(uncertain, unit)
+		}
+	}
+	if len(uncertain) > 0 {
+		return startedRun{}, fmt.Errorf("cannot safely continue run %s while executions are uncertain or cannot be reattached: %s", runID, strings.Join(uncertain, "; "))
+	}
+	owner, err := ops.Runner.Store.LoadCoordinatorOwnership(runDir)
+	if err != nil {
+		return startedRun{}, fmt.Errorf("read coordinator generation: %w", err)
+	}
+	runner, err := ops.Runner.Takeover(paths, projectrun.TakeoverOptions{
+		RunID: runID, ExpectedGeneration: owner.Generation,
+		ExpectedRevision: request.ExpectedRecoveryRevision,
+		AssumeStopped:    request.AssumeStopped, Executions: assessment.Executions,
+		EnvironmentChanged: environmentChanged,
+	})
+	if err != nil {
+		return startedRun{}, err
+	}
+	options.Continue = true
+	clientStatus := model.RunClientStatus{Mode: model.RunClientModeSync, State: model.RunClientAttached}
+	if request.Async {
+		clientStatus = model.RunClientStatus{Mode: model.RunClientModeAsync, State: model.RunClientDetached, Reason: model.RunClientReasonAsync}
+	}
+	if err := runner.SetRunClientStatus(paths, runID, clientStatus); err != nil {
+		return startedRun{}, fmt.Errorf("record continuation client status: %w", err)
+	}
+	files, err := state.LoadRunSnapshot(runDir)
+	if err != nil {
+		return startedRun{}, fmt.Errorf("read continued run snapshot: %w", err)
+	}
+	if files.CommandsErr != nil {
+		return startedRun{}, fmt.Errorf("read continued run commands: %w", files.CommandsErr)
+	}
+	jobs := model.QueueToJobs(files.Commands.Commands)
+	warnings := make([]string, 0, 1)
+	if len(environmentChanged) > 0 {
+		warnings = append(warnings, "coordinator environment differs for: "+strings.Join(environmentChanged, ", "))
+	}
+	return startedRun{
+		paths: paths, runID: runID, options: options, runner: runner,
+		submitted: len(jobs), total: len(jobs), warnings: warnings,
+	}, nil
 }
 
 // startedRun is a run that Begin has recorded and that is ready to execute.
@@ -185,6 +314,11 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 	if request.Async {
 		clientStatus = model.RunClientStatus{Mode: model.RunClientModeAsync, State: model.RunClientDetached, Reason: model.RunClientReasonAsync}
 	}
+	options := runRequestOptions(request, runID)
+	options.Executor = prepared.executor
+	if prepared.smoke != nil {
+		options.WrittenIndexDir = smoke.WrittenIndexDir
+	}
 	if err := attachment.EnableRun(prepared.paths, runID); err != nil {
 		return startedRun{}, fmt.Errorf("failed to initialize run attachments: %w", err)
 	}
@@ -193,7 +327,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 			return startedRun{}, fmt.Errorf("failed to accept client attachment: %w", err)
 		}
 	}
-	start := projectrun.Start{RunID: runID, RunName: request.RunName, Note: request.Note, ClientStatus: clientStatus, CWD: request.CWD, ConfigPath: request.ConfigPath, FileConfig: request.FileConfig, LaunchOrigin: request.LaunchOrigin, StartedBy: request.StartedBy}
+	start := projectrun.Start{RunID: runID, RunName: request.RunName, Note: request.Note, ClientStatus: clientStatus, CWD: request.CWD, ConfigPath: request.ConfigPath, FileConfig: request.FileConfig, LaunchOrigin: request.LaunchOrigin, StartedBy: request.StartedBy, Options: options}
 	start.Concurrency = prepared.concurrency(request)
 	start.Environment = &request.Environment
 	if prepared.snapshotFromSource {
@@ -204,8 +338,6 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 	if err := ops.Runner.Begin(prepared.paths, start); err != nil {
 		return startedRun{}, err
 	}
-	options := runRequestOptions(request, runID)
-	options.Executor = prepared.executor
 	runner := ops.Runner
 	if prepared.smoke != nil {
 		// The run is recorded; a record it cannot write leaves it a plain
@@ -213,7 +345,6 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		if err := ops.writeSmokeRecord(prepared.paths, runID, prepared.smoke); err != nil {
 			ops.logf("smoke run %s: write its record: %v", runID, err)
 		}
-		options.WrittenIndexDir = smoke.WrittenIndexDir
 		runner = ops.smokeRunner(runner, options, prepared.smoke)
 	}
 	jobs := model.QueueToJobs(prepared.queue.Commands)

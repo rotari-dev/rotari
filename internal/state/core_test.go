@@ -38,6 +38,14 @@ func TestValidatedStateFileAllowsJobLogs(t *testing.T) {
 	}
 }
 
+func TestValidatedStateFileAllowsCoordinatorOwnership(t *testing.T) {
+	runDir := t.TempDir()
+	got, err := ValidatedStateFile(runDir, RunCoordinatorOwnershipFileName)
+	if err != nil || got != filepath.Join(runDir, RunCoordinatorOwnershipFileName) {
+		t.Fatalf("ValidatedStateFile() = %q, %v", got, err)
+	}
+}
+
 func TestLatestAttemptIDSelectsHighestValidAttempt(t *testing.T) {
 	runID := "20260924-120000-abcdef01"
 	runDir := filepath.Join(t.TempDir(), runID)

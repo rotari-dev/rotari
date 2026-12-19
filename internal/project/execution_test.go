@@ -32,6 +32,24 @@ func TestExpireStaleExecutionEvidenceIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestAssessExecutionsIdentifiesMissingJobDirectoryAsNeverSubmitted(t *testing.T) {
+	paths := repairFixture(t)
+	runDir := filepath.Join(paths.RunsDir, repairRunID)
+	if err := os.Remove(filepath.Join(runDir, "summary.json")); err != nil {
+		t.Fatal(err)
+	}
+	removeLegacyRepairJob(t, runDir)
+
+	assessment, err := AssessExecutions(paths, repairRunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if assessment.Unknown != 0 || assessment.Active != 0 || assessment.Stopped != 0 ||
+		len(assessment.NeverSubmitted) != 1 || assessment.NeverSubmitted[0] != "training" {
+		t.Fatalf("assessment = %+v; want the missing execution directory positively undispatched", assessment)
+	}
+}
+
 func TestRepairExecutionEvidencePolicy(t *testing.T) {
 	process := exec.Command("sleep", "30")
 	process.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -167,6 +185,34 @@ func TestRecoveryRevisionIncludesCarriedOriginEvidence(t *testing.T) {
 	}
 	if before == after {
 		t.Fatal("preview revision omitted execution evidence behind a carried origin")
+	}
+}
+
+func TestRecoveryRevisionIncludesCoordinatorOwnership(t *testing.T) {
+	paths := repairFixture(t)
+	runDir := filepath.Join(paths.RunsDir, repairRunID)
+	owner := model.RunCoordinatorOwnership{
+		Version: model.RunCoordinatorOwnershipVersion, RunID: repairRunID, Generation: 1,
+		Host: "login1", PID: 42, ProcessStart: "123", UpdatedAt: "2026-12-19T00:00:00Z",
+	}
+	if err := state.NewStore(0o755, 0o644).SaveCoordinatorOwnership(runDir, owner); err != nil {
+		t.Fatal(err)
+	}
+	before, err := recoveryRevision(paths, repairRunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner.Generation++
+	owner.UpdatedAt = "2026-12-19T00:00:01Z"
+	if err := state.NewStore(0o755, 0o644).SaveCoordinatorOwnership(runDir, owner); err != nil {
+		t.Fatal(err)
+	}
+	after, err := recoveryRevision(paths, repairRunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before == after {
+		t.Fatal("preview revision omitted coordinator ownership")
 	}
 }
 

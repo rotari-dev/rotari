@@ -102,13 +102,17 @@ apply when you have not read it.
   `rotari guide notifications`.
 - `run.unresponsive` means only that a coordinator on another host stopped
   writing its heartbeat: its death is not established. Do not run
-  `rotari unlock` or resubmit its jobs on that notice alone, which could run
-  them twice; `rotari guide notifications` says what to check.
-- Before recovering an interrupted run, run
-  `rotari unlock -r RUN_ID --dry-run`: it changes nothing and prints whether
-  `unlock` may recover the run, whether it would finalize or release it, and
-  what is known about its coordinator and jobs. Then run
-  `rotari unlock -r RUN_ID` without `--dry-run`.
+  `rotari continue`, `rotari unlock`, or resubmit its jobs on that notice
+  alone, which could run them twice; `rotari guide notifications` says what to
+  check.
+- Before continuing an interrupted run, run
+  `rotari continue -r RUN_ID --dry-run`: it changes nothing and reports
+  whether takeover is safe, which active attempts can be reattached, and
+  which jobs would be dispatched. Then run `rotari continue -r RUN_ID`.
+  A live coordinator always prevents takeover. Use `--assume-stopped` for
+  unknown coordinator ownership only after independently confirming it has
+  stopped. If continuation refuses unsupported recovery state, preview
+  `rotari unlock -r RUN_ID --dry-run` and follow its recovery guidance instead.
 
 ## Typical loop
 

@@ -245,6 +245,31 @@ The queue stays intact. Incomplete runs return to collecting, and rerunning
 failed/unfinished jobs still requires `retry --run-id RUN_ID`; complete runs
 can repair finalization instead.
 
+### Continue the same interrupted run
+
+`rotari continue` is a separate CLI recovery path for runs with saved
+recovery options. It takes over the same run rather than releasing it and
+starting another:
+
+```sh
+rotari continue -p sweep --run-id RUN_ID --dry-run
+rotari continue -p sweep --run-id RUN_ID --async
+```
+
+The preview reports recorded results to keep, stopped attempts to import,
+active attempts to monitor, jobs never submitted, and uncertain executions.
+Supported active scheduler jobs are reattached by scheduler ID; a local
+process can be reattached only from its original host and PID namespace.
+Active SSH work and other uncertain executions are refused rather than
+resubmitted. A live coordinator always prevents takeover; unknown coordinator
+ownership needs `--assume-stopped` after independent confirmation. Continuation
+uses the run's saved options and refuses changed environment variables unless
+their names are explicitly accepted with `--accept-environment-change`.
+
+If a run lacks saved recovery options or has unsupported active work, use the
+`unlock` and `retry --run-id` path above instead. The Web Recover dialog still
+performs `unlock`; continuation is currently available through the CLI.
+
 ### Attested finalization repair
 
 Computation may have finished while management finalization failed. If the
@@ -261,7 +286,8 @@ behind carried results:
 - All executions assessed `stopped`: repair needs no execution attestation.
 - Any verified `active` execution: `execution_active`, even with
   `--assume-stopped`. A terminal outcome does not override positive activity;
-  the evidence exposes the conflict.
+  the evidence exposes the conflict. To keep that work instead, hand the run
+  to a new coordinator with [`rotari continue`](RECOVERING.md).
 - Any `unknown` execution: `execution_unknown` unless you independently
   confirm stopped work and explicitly attest with `--assume-stopped`.
 

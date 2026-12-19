@@ -129,6 +129,53 @@ func TestSGEControlsUseRecordedJobID(t *testing.T) {
 	}
 }
 
+func TestSGEReattachUsesRecordedJobID(t *testing.T) {
+	runDir := t.TempDir()
+	job := model.JobSpec{ID: "job-1", AttemptID: "att_run-1-job-1-0", Command: []string{"echo", "hello"}}
+	jobDir, err := state.AttemptJobDir(runDir, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(jobDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), sgeJobMetadata{
+		Executor: "sge", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command, SGEJobID: "12345",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	handle, err := (SGE{Store: testStore()}).Reattach(runDir, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if handle.Native != "12345" || handle.Job.AttemptID != job.AttemptID {
+		t.Fatalf("reattached handle = %+v", handle)
+	}
+	if err := state.WriteJSON(filepath.Join(jobDir, "status.json"), WrapperStatus{
+		Phase: "finished", ExitCode: 0, FinishedAt: time.Now().UTC().Format(time.RFC3339),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	result := (SGE{Store: testStore()}).Wait(runDir, handle)
+	if result.ID != job.ID || result.ExitCode != 0 || result.OutcomeUnknown {
+		t.Fatalf("reattached wait result = %+v", result)
+	}
+
+	job.AttemptID = "another-attempt"
+	if _, err := (SGE{Store: testStore()}).Reattach(runDir, job); err == nil {
+		t.Fatal("reattached metadata for a different attempt")
+	}
+	job.AttemptID = "att_run-1-job-1-0"
+	if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), sgeJobMetadata{
+		Executor: "slurm", JobID: job.ID, AttemptID: job.AttemptID, SGEJobID: "12345",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (SGE{Store: testStore()}).Reattach(runDir, job); err == nil {
+		t.Fatal("reattached metadata for a different executor")
+	}
+}
+
 func TestSGEWithRunSettingsCopiesSubmissionPolicy(t *testing.T) {
 	base := NewSGE(testStore(), nil)
 	configured, ok := base.WithRunSettings(RunSettings{SubmitInterval: 250 * time.Millisecond, SubmitRetryLimit: 4}).(SGE)

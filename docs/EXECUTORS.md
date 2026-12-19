@@ -38,6 +38,38 @@ scheduler allocation that encloses the coordinator. Starting it inside a
 short Slurm job can leave work unsubmitted when that allocation ends, even
 though the submitted jobs continue elsewhere.
 
+`--async` needs no `tmux`, `screen`, or `nohup`: the coordinator runs in its
+own session without a terminal, so closing the terminal or the SSH
+connection does not stop it. Site policies still can:
+
+- Some systems end every process of a login session at logout, including
+  `tmux`. On such a host, `loginctl show-session -p KillUserProcesses`
+  prints `KillUserProcesses=yes`; ask your administrators how to keep a
+  long-lived process.
+- Login nodes may limit each user's CPU time, run time, or memory.
+- Login nodes reboot for maintenance.
+
+The coordinator does not need to remain on the same login node forever: after
+it stops, continue the interrupted run from a replacement coordinator with
+`rotari continue`.
+
+Continuation keeps the run ID and attempt history. It reattaches supported
+active local and scheduler jobs instead of submitting them again, and
+dispatches jobs that had not started. The local executor can only be
+reattached from the same host and PID namespace; active SSH jobs and
+unverifiable execution state are refused rather than resubmitted. Preview
+first with `rotari continue --run-id RUN_ID --dry-run`; use
+`--assume-stopped` only after independently confirming an unverifiable
+coordinator has stopped. New jobs use the replacement coordinator's
+environment, so a changed environment must be explicitly accepted with
+`--accept-environment-change`.
+
+When one login hostname leads to several login nodes, find the coordinator's
+host in `rotari info` (`host=`) and log in to that node to continue. There
+rotari can confirm the coordinator stopped and reattach active local jobs.
+From another node the coordinator's state is unknown, so `continue` needs
+`--assume-stopped`, and it refuses a run with active local jobs.
+
 Rotari warns, but starts anyway, when `run`/`retry` (sync or async), an MCP
 start, or `rotari web` starts inside an allocation. It recognizes
 `SLURM_JOB_ID`, `PBS_JOBID`, `LSB_JOBID`, and SGE's `JOB_ID` together with

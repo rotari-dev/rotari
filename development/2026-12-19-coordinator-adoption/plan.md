@@ -1,8 +1,25 @@
 # Plan: Continue an Interrupted Run (Coordinator Handover)
 
 Created: 2026-12-19 (before implementation)
-Status: Proposed. D1 is decided as `continue`; D2–D10 remain recommendations.
-Nothing is implemented.
+
+Status: `continue` is implemented for CLI, MCP, Web, and Python, including
+local and scheduler reattachment, environment checks, generation-scoped
+notifications, and rollback. The §8 coordinator history display remains
+open: only the latest `context.recovery` is stored. Active SSH reattachment
+is deferred to phase 7; uncertain work is refused (D3). ADOPT-4 and ADOPT-5
+conformance coverage remains partial.
+
+Interrupted-run notices show how to preview and continue the same run
+before suggesting release (DUR-13). Registered IDs in the path-free MCP
+and `unlock` examples resolve outside the original workspace (SEL-1).
+The login-node guidance in §9 is in Getting Started and Executors.
+Regression tests cover a takeover not ending a running attempt's wall-time
+measurement (CLI-45) and a change to the run lock's host not superseding a
+live coordinator of the same generation (ADOPT-4).
+
+Validation: `scripts/check.sh` (including conformance and `-race`), Python
+tests, and generated Python CLI metadata checks passed.
+
 This plan supersedes the deferred
 [supervisor restart plan](../2026-10-09-supervisor-restart/plan.md). It reuses
 that plan's outline and replaces its open decisions with recommendations.
@@ -203,6 +220,11 @@ adopted. Units the chosen executor scope cannot monitor block it (D2).
 - A superseded coordinator stops dispatching and stops its heartbeat. It
   writes no summary, does not finalize, keeps its shared-limit entries, and
   exits. It logs the reason and leaves the run's notification state alone.
+- The owner record, run lock, and context are separate atomic writes under the
+  project state lock. If a later write or coordinator registration fails,
+  takeover restores the previous context and lock before restoring ownership.
+  If either restore fails, it retains the new owner generation so the old
+  coordinator stays fenced, and reports the rollback errors.
 - **Residual window:** a coordinator that was frozen (SIGSTOP, an NFS hang)
   between its last check and a submit can submit once more after the
   takeover. Only attested adoption (`--assume-stopped`) can hit this, since
@@ -271,10 +293,11 @@ summary, finalization, and finish notifications.
   releases and re-acquires, so no other run can take the slot in between.
 - **Coordinator list (NOT-9):** the adopter lists itself. The superseded
   entry leaves the list without a notice.
-- **Notifications:** record `run.continued` once per generation. The NOT-4
-  `run.interrupted` claim becomes per generation, so a second loss is
-  reported again. `run.finished` (and its `[command]`/webhook) fires once,
-  from whichever coordinator finalizes.
+- **Notifications:** record `run.continued` once per generation in the Web
+  inbox and CLI listing. The NOT-4 `run.interrupted` claim is per generation,
+  so a second loss is reported again. Handover notices are not sent to
+  Webhooks or the configured command channel. `run.finished` (and its
+  `[command]`/webhook) fires once, from whichever coordinator finalizes.
 - **Heartbeat** records include the generation; readers ignore a stale one.
 
 ### 8. Interfaces
@@ -283,7 +306,7 @@ summary, finalization, and finish notifications.
 |---|---|
 | CLI | `rotari continue` (§1). The DUR-13 stop message, CLI-51 recovery text, `show`/`lineage` hints, and `unlock`'s refusal for active work suggest `continue` first, and `unlock` + `retry` as the alternative. |
 | MCP | `rotari_preview_continue` and `rotari_continue` with a revision guard, mirroring `rotari_preview_unlock` and `rotari_unlock` ([server.go](../../internal/mcp/server.go)). |
-| Web | The Recover dialog (WEB-25) offers "Continue this run" beside "Release" (unlock), using the same preview. Adds `/api/continue`. |
+| Web | The Recover dialog (WEB-25) continues when its preview allows it and offers Release (unlock) otherwise, using the shared preview. Adds `/api/continue`. |
 | Python | `client.continue_run(...)` through the generated wrapper ([client.py](../../python/rotari/client.py)). |
 | Agent guide | `rotari guide` recovery section: use `rotari continue` first. |
 | Status | `show`, `runs`, and `/api/run` show coordinator history (generation, handover time, host, attestation); the run remains `running` throughout. |
@@ -296,10 +319,9 @@ and [GETTING_STARTED.md](../../docs/GETTING_STARTED.md) (then
 
 - `--async` needs no tmux;
 - what can still stop a coordinator: site policies such as systemd's
-  `KillUserProcesses` at logout (check `loginctl show-user`, ask about
-  lingering), login-node CPU or time limits, reboots;
+  `KillUserProcesses` at logout, login-node CPU or time limits, reboots;
 - several login nodes behind one hostname: use the coordinator's host
-  (shown by `show`) or attest;
+  (shown by `rotari info`) or attest;
 - recovery is `rotari continue`.
 
 ## Decisions
@@ -315,7 +337,14 @@ and [GETTING_STARTED.md](../../docs/GETTING_STARTED.md) (then
   refuse adoption and list the units. Stopped units of any executor are
   fine. SSH follows as phase 7 and needs the remote wrapper to record its
   exit status. Alternative: Slurm only first (smaller, covers E-669).
-- **D3. Uncertain units.** Recommended: hold the job and its dependents and
+- **D3. Uncertain units.** First-release decision: use the conservative
+  alternative and refuse the entire continuation when any execution is
+  uncertain; `unlock` plus `retry --run-id` remains the explicit fallback.
+  The engine currently cannot keep an uncertain attempt pending while
+  independently progressing unrelated work without adding a durable
+  re-probe/hold lifecycle. No uncertain attempt is resubmitted. Revisit this
+  after the shared re-probe lifecycle is designed and tested.
+  Recommended alternative: hold the job and its dependents and
   continue independent work. The adopter keeps polling the attempt's
   `status.json` (the wrapper writes it wherever the job ran) and re-probing.
   The run finishes only when the unit resolves or the user cancels the job.
@@ -485,5 +514,6 @@ Slurm executor and local jobs:
 
 - A coordinator inside a long allocation that resubmits itself before the
   allocation ends.
-- Offering adoption from `rotari web` or from notifications when a run is
-  interrupted (a one-click action, never automatic by default).
+- Offering continuation from a notification when a run is interrupted (a
+  one-click action, never automatic by default). The Web Recover dialog is
+  implemented in this plan.
