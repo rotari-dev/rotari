@@ -17,7 +17,6 @@ const activityView = {
   actor: null,
 };
 const activityLaneLimit = 12;
-const activityProjectColors = 8;
 
 function activityDayStart(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -68,7 +67,7 @@ function activityIsStatic() {
   return typeof rewriteStaticLinks === "function";
 }
 // activityRuns turns the response's runs into dated runs, each with its
-// project key, colour, and tone.
+// project key and tone.
 function activityRuns(data) {
   return (data.runs || []).map((run) => ({
     ...run,
@@ -94,36 +93,22 @@ function activityClippedMs(run, day) {
   const to = activityAddDays(from, 1);
   return Math.max(0, Math.min(+run.end, +to) - Math.max(+run.start, +from));
 }
-// activityColors gives the eight projects with the most running time in the
-// shown month their own colour; the rest share grey. It reads every run, so
-// a filter never repaints a project.
-function activityColors(runs, month) {
-  const from = new Date(month.getFullYear(), month.getMonth(), 1);
-  const to = new Date(month.getFullYear(), month.getMonth() + 1, 1);
-  const time = new Map();
-  runs.forEach((run) => {
-    const ms = Math.max(
-      0,
-      Math.min(+run.end, +to) - Math.max(+run.start, +from),
-    );
-    if (run.start < to && run.end >= from)
-      time.set(run.key, (time.get(run.key) || 0) + ms);
-  });
-  const colors = new Map();
-  [...time.entries()]
-    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-    .forEach(([key], index) =>
-      colors.set(
-        key,
-        index < activityProjectColors
-          ? "var(--c" + (index + 1) + ")"
-          : "var(--s-off)",
-      ),
-    );
-  return colors;
+// activityProjectIcon marks a project by its identicon, the one it has on
+// every page, so any number of projects stay apart and keep their mark from
+// month to month and under a filter.
+function activityProjectIcon(basedirs, key) {
+  const id = key.slice(0, key.indexOf("/"));
+  return idIconHTML(
+    "project",
+    basedirIconKey(basedirs.get(id) || { id }),
+    activityProjectName(key),
+  );
 }
-function activityColor(colors, key) {
-  return colors.get(key) || "var(--s-off)";
+// activityProjectTitle names a project with its basedir's path, for hover
+// text, since a name can repeat across basedirs.
+function activityProjectTitle(basedirs, key) {
+  const id = key.slice(0, key.indexOf("/"));
+  return (basedirs.get(id)?.path || id) + " / " + activityProjectName(key);
 }
 function activityBasedirs() {
   const byID = new Map();
@@ -302,8 +287,6 @@ function activityDraw() {
   const page = document.querySelector(".activity-page");
   if (!page || !activityView.data) return;
   const all = activityRuns(activityView.data);
-  // Colours come from every run, so narrowing by actor repaints nothing.
-  const colors = activityColors(all, activityView.month);
   const runs =
     activityView.actor === null
       ? all
@@ -312,9 +295,9 @@ function activityDraw() {
         );
   activityDrawActors(page, all);
   activityDrawProblems(page);
-  activityDrawCalendar(page, runs, colors);
-  activityDrawDay(page, runs, colors);
-  activityDrawProjects(page, runs, colors);
+  activityDrawCalendar(page, runs);
+  activityDrawDay(page, runs);
+  activityDrawProjects(page, runs);
 }
 // activityDrawActors offers every actor label among the loaded runs, and
 // unlabelled runs; a run without an actor is unlabelled, never a person's.
@@ -408,9 +391,10 @@ function activityHeat(ms) {
 function activityProjectName(key) {
   return key.slice(key.indexOf("/") + 1);
 }
-function activityDrawCalendar(page, runs, colors) {
+function activityDrawCalendar(page, runs) {
   const month = activityView.month;
   const today = activityDayStart(new Date());
+  const basedirs = activityBasedirs();
   page.querySelector(".activity-month-title").textContent = formatDate(month, {
     month: "long",
     year: "numeric",
@@ -422,21 +406,27 @@ function activityDrawCalendar(page, runs, colors) {
   let html = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     .map((name) => '<div class="activity-dow">' + name + "</div>")
     .join("");
-  const shown = new Set();
+  // shown holds each project's running time in the month, for the legend.
+  const shown = new Map();
   for (let day = grid.start; day < grid.end; day = activityAddDays(day, 1)) {
     const outside = day.getMonth() !== month.getMonth();
     const future = day > today;
     const stats = future ? null : activityDayStats(runs, day);
-    if (stats && !outside) stats.projects.forEach((key) => shown.add(key));
+    if (stats && !outside)
+      stats.perProject.forEach((ms, key) =>
+        shown.set(key, (shown.get(key) || 0) + ms),
+      );
     const count = stats ? stats.list.length : 0;
     const dots = stats
       ? stats.projects
           .slice(0, 3)
           .map(
             (key) =>
-              '<span class="activity-dot" style="background:' +
-              activityColor(colors, key) +
-              '"></span>',
+              '<span class="activity-dot" title="' +
+              esc(activityProjectTitle(basedirs, key)) +
+              '">' +
+              activityProjectIcon(basedirs, key) +
+              "</span>",
           )
           .join("") +
         (stats.projects.length > 3
@@ -497,15 +487,14 @@ function activityDrawCalendar(page, runs, colors) {
         (cell.onclick = () =>
           activitySelectDay(new Date(Number(cell.dataset.day)))),
     );
-  const legend = [...shown]
-    .sort((a, b) =>
-      activityColor(colors, a) < activityColor(colors, b) ? -1 : 1,
-    )
+  const legend = [...shown.entries()]
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
     .map(
-      (key) =>
-        '<span class="activity-legend-item"><span class="activity-dot" style="background:' +
-        activityColor(colors, key) +
-        '"></span>' +
+      ([key]) =>
+        '<span class="activity-legend-item" title="' +
+        esc(activityProjectTitle(basedirs, key)) +
+        '">' +
+        activityProjectIcon(basedirs, key) +
         esc(activityProjectName(key)) +
         "</span>",
     )
@@ -516,7 +505,7 @@ function activityDrawCalendar(page, runs, colors) {
     '</div><div class="activity-legend meta"><span class="activity-heat-key">Less <i class="heat-1"></i><i class="heat-2"></i><i class="heat-3"></i><i class="heat-4"></i><i class="heat-5"></i> more time running</span><span><span class="activity-mark-bad">✕</span> failed or interrupted</span><span><span class="activity-mark-run">▶</span> running</span></div>';
 }
 
-function activityDrawDay(page, runs, colors) {
+function activityDrawDay(page, runs) {
   const container = page.querySelector(".activity-day");
   const day = activityView.day;
   const today = activityDayStart(new Date());
@@ -709,10 +698,9 @@ function activityDrawDay(page, runs, colors) {
         .join("");
       rows +=
         '<div class="activity-row activity-lane"><div class="activity-lane-label" title="' +
-        esc(entry.path + " / " + activityProjectName(lane.key)) +
-        '"><span class="activity-chip" style="background:' +
-        activityColor(colors, lane.key) +
-        '"></span>' +
+        esc(activityProjectTitle(basedirs, lane.key)) +
+        '">' +
+        activityProjectIcon(basedirs, lane.key) +
         esc(activityProjectName(lane.key)) +
         '</div><div class="activity-track">' +
         tickHTML(false) +
@@ -775,7 +763,7 @@ function activityBindDay(container, day) {
 // activityDrawProjects answers "where was I working": each project with runs
 // in the loaded weeks up to the selected day, its last run, working
 // directories, and latest source revision.
-function activityDrawProjects(page, runs, colors) {
+function activityDrawProjects(page, runs) {
   const until = activityAddDays(activityView.day, 1);
   const basedirs = activityBasedirs();
   const byKey = new Map();
@@ -803,10 +791,8 @@ function activityDrawProjects(page, runs, colors) {
       return (
         '<tr data-day="' +
         +activityDayStart(last.start) +
-        '"><td><div class="activity-project-name"><span class="activity-chip" style="background:' +
-        activityColor(colors, key) +
-        '"></span><strong>' +
-        idIconHTML("project", basedirIconKey(entry), activityProjectName(key)) +
+        '"><td><div class="activity-project-name"><strong>' +
+        activityProjectIcon(basedirs, key) +
         esc(activityProjectName(key)) +
         '</strong></div><div class="meta">' +
         basedirLabelHTML(entry) +

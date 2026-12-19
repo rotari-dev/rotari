@@ -103,9 +103,11 @@ into the browser's days by each run's `ends_at` (the server's span end), and
 opens on today, or on the latest day with runs when today has none, saying so.
 A day's lanes are one per (basedir, project), grouped by basedir and
 collapsible, newest first, with lanes past twelve folded behind a "more"
-button; bars are coloured by result and link to the run page. The eight
-projects with the most running time in the shown month get the categorical
-colours `--c1`–`--c8`, always beside their names; the rest share grey. A
+button; bars are coloured by result and link to the run page. Each project is
+marked by its project identicon (`idIconHTML`), the one it has on every page:
+up to three per calendar day, busiest first, in the month's legend, on its
+lane, and in the project table. So any number of projects stay apart, and a
+project keeps its mark from month to month and under the actor filter. A
 missing or unreadable basedir is listed above the calendar. A static export
 embeds every run of its basedir for the page and says the page shows that
 basedir only. Covered by `TestActivityPage` in

@@ -3071,11 +3071,18 @@ tr.artifact-row > td:first-child {
   color: var(--muted);
   font-size: 11px;
 }
+/* A project's identicon on the shaded day, on a disc of the surface so the
+   shade does not blur it. */
 .activity-dot {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
+  display: inline-flex;
   border-radius: 50%;
+  background: var(--surface);
+}
+.activity-dot > .id-icon,
+.activity-legend-item > .id-icon {
+  width: 14px;
+  height: 14px;
+  margin-right: 0;
 }
 .activity-marks {
   display: flex;
@@ -3286,11 +3293,8 @@ tr.artifact-row > td:first-child {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.activity-chip {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+.activity-lane-label > .id-icon {
+  margin-right: 0;
 }
 .activity-bar {
   position: absolute;
@@ -3423,6 +3427,10 @@ tr.artifact-row > td:first-child {
   .activity-count-unit,
   .activity-more-dots {
     display: none;
+  }
+  .activity-dot > .id-icon {
+    width: 11px;
+    height: 11px;
   }
   .activity-cell-head {
     flex-wrap: wrap;

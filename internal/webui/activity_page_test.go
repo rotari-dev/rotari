@@ -8,8 +8,8 @@ import (
 )
 
 // The Activity page opens on the latest day with runs when today has none,
-// and says so; it groups that day's lanes by basedir, one per project, gives
-// the busiest projects their own colours, links each bar to its run page,
+// and says so; it groups that day's lanes by basedir, one per project, marks
+// each project with its project icon, links each bar to its run page,
 // lists where each project ran, and reports a missing basedir.
 func TestActivityPage(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
@@ -89,9 +89,29 @@ setTimeout(() => {
     assert(failed.classList.contains('tone-bad'));
     assert.equal(failed.getAttribute('href'), '/_basedir/A/project/train/run/r2');
     assert.equal(bars.find(bar => bar.dataset.run === 'B/default/r4').getAttribute('href'), '/_basedir/B/project/default/run/r4');
-    // The busiest project gets the first colour.
-    const chip = name => [...page.querySelectorAll('.activity-lane-label')].find(l => l.textContent === name).querySelector('.activity-chip').style.background;
-    assert.equal(chip('train'), 'var(--c1)');
+    // Each project is marked by its own project icon, as on every page: in
+    // the day's cell (busiest first), the month's legend, and its lane.
+    const iconOf = (basedir, project) => {
+      const template = document.createElement('template');
+      template.innerHTML = dom.window.idIconHTML('project', basedir, project);
+      return template.content.firstChild.outerHTML;
+    };
+    const trainIcon = iconOf('/work/asr/.rotari-state', 'train');
+    const evalIcon = iconOf('/work/asr/.rotari-state', 'eval');
+    const defaultIcon = iconOf('/work/tts/.rotari-state', 'default');
+    const icons = root => [...root.querySelectorAll('svg.id-icon-project')].map(icon => icon.outerHTML);
+    assert.deepEqual(icons(selected.querySelector('.activity-dots')), [trainIcon, defaultIcon, evalIcon]);
+    assert.deepEqual(
+      [...page.querySelectorAll('.activity-legend-item')].map(item => [item.textContent, item.title, ...icons(item)]),
+      [
+        ['train', '/work/asr/.rotari-state / train', trainIcon],
+        ['default', '/work/tts/.rotari-state / default', defaultIcon],
+        ['eval', '/work/asr/.rotari-state / eval', evalIcon],
+      ],
+    );
+    const laneIcon = name => icons([...page.querySelectorAll('.activity-lane-label')].find(l => l.textContent === name));
+    assert.deepEqual(laneIcon('train'), [trainIcon]);
+    assert.deepEqual(laneIcon('default'), [defaultIcon]);
     // Where you worked: train's last run, both working directories.
     const train = [...page.querySelectorAll('.activity-project-table tbody tr')].find(row => row.textContent.includes('train'));
     assert(train.textContent.includes('lr-3e-4') && train.textContent.includes('/src/asr') && train.textContent.includes('/src/asr-wt/agent'));
@@ -100,15 +120,15 @@ setTimeout(() => {
     // Hovering a bar shows its note.
     dom.window.document.querySelector('[data-run="B/default/r4"]').dispatchEvent(new dom.window.MouseEvent('pointerover', { bubbles: true }));
     assert(page.querySelector('.activity-card').textContent.includes('beam 8'));
-    // The actor filter narrows runs without repainting projects; an agent's
-    // run is marked.
+    // The actor filter narrows runs without changing a project's mark; an
+    // agent's run is marked.
     assert(failed.querySelector('.activity-actor-mark'), 'the agent run is not marked');
     const select = page.querySelector('.activity-actor-select');
     assert.deepEqual([...select.options].map(o => o.textContent), ['all runs', 'claude-code', 'unlabelled']);
     select.value = 'claude-code';
     select.dispatchEvent(new dom.window.Event('change'));
     assert.deepEqual([...page.querySelectorAll('.activity-bar')].map(bar => bar.textContent), ['◆lr-3e-4']);
-    assert.equal(chip('train'), 'var(--c1)', 'filtering repainted a project');
+    assert.deepEqual(laneIcon('train'), [trainIcon], 'filtering changed a project\'s mark');
     select.value = '-';
     select.dispatchEvent(new dom.window.Event('change'));
     assert.equal(page.querySelectorAll('.activity-bar').length, 3);
