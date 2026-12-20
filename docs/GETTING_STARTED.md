@@ -17,8 +17,6 @@
   Slack.
 - **Follow outputs from command to artifact.** Rotari detects likely artifacts
   from job commands and lets you inspect their contents in the Web UI.
-- **For people and AI agents.** Submit jobs, follow logs, and inspect outputs
-  with rotari.
 
 ## Built for AI coding agents
 
@@ -44,8 +42,8 @@ its work:
   the project or the set of jobs changed since.
 - **Every run explains itself.** Runs record who started them and why, so you
   can review the agent's work in the Web UI.
-- **One ID to follow.** Starting from the first run's ID, the agent can still
-  see each job's latest result after any number of retries.
+- **Did everything pass?** Even if only the report job reruns, the agent can
+  check the latest result for every job in the overnight run.
 
 ## Installation
 
