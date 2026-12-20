@@ -73,6 +73,11 @@ apply when you have not read it.
   request with the same `if_revision` to get the accepted run ID. Do not
   make a new preview when recovering that request: a fresh revision is a
   distinct start and may run overlapping work.
+- For an operator-provided evaluation goal, `rotari experiment -p PROJECT
+  --dry-run --json GOAL.json` checks artifacts, not attempt success.
+  Follow `monitor` runs and investigate `hold` rows; do not overwrite them.
+  Get operator approval of the saved plan before starting `evaluate` rows.
+  Only `satisfied: true` means the goal is complete.
 - Do not rely on prompts. `copy` into a non-empty queue needs `--append` or
   `--overwrite`.
 - Read summaries before logs. `rotari lineage RUN_ID` prints a run's counts

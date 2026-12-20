@@ -138,6 +138,70 @@ func TestAsyncRetryWithSameRevisionReturnsAcceptedRun(t *testing.T) {
 	}
 }
 
+func TestGuardedStartSurvivesLostSchedulerReply(t *testing.T) {
+	covers(t, "RUN-49", "ADOPT-5")
+	e := support.NewEnv(t)
+	const project = "lost-reply"
+	gate := filepath.Join(e.Root, "release")
+	submitted := filepath.Join(e.Root, "submitted")
+	useFakeSlurm(t, e, gate, submitted)
+	// Slurm has accepted the job but the coordinator has no native ID yet.
+	writeConfigFile(t, filepath.Join(e.Root, "scheduler-bin", "sbatch"), `#!/bin/sh
+: > "`+submitted+`/$$"
+for i in $(seq 1 300); do
+    test -e "`+gate+`" && break
+    sleep 0.1
+done
+echo $$
+`)
+	t.Cleanup(func() { releaseGatedRun(t, gatedRun{gate: gate}) })
+	e.MustRotari("add", "-p", project, "-e", "slurm", "--", "true")
+	var preview struct{ Revision string }
+	if err := json.Unmarshal([]byte(e.MustRotari("run", "-p", project, "--dry-run", "--json").Stdout), &preview); err != nil || preview.Revision == "" {
+		t.Fatalf("missing start revision: %v", err)
+	}
+	args := []string{"run", "-p", project, "--async", "--json", "--if-revision", preview.Revision}
+	first, second := e.Command(args...), e.Command(args...)
+	var out, stderr bytes.Buffer
+	first.Stderr, second.Stdout, second.Stderr = &stderr, &out, &out
+	if err := first.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Discard the first acceptance reply. A second client must find the run.
+	secondErr := second.Run()
+	if err := first.Wait(); err != nil || secondErr != nil {
+		t.Fatalf("competing clients: %v %v: %s %s", err, secondErr, stderr.String(), out.String())
+	}
+	runID := e.LastRunID(project)
+	if !strings.Contains(out.String(), runID) {
+		t.Fatalf("second client did not find %s: %s", runID, out.String())
+	}
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		entries, err := os.ReadDir(submitted)
+		return err == nil && len(entries) == 1, "expected one scheduler submission"
+	})
+	support.KillSupervisors(t, e.Root)
+	releaseGatedRun(t, gatedRun{gate: gate})
+	support.WaitForInterrupted(t, e, project)
+	var recovery struct {
+		Allowed bool   `json:"allowed"`
+		Refusal string `json:"refusal_code"`
+	}
+	result := e.MustRotari("continue", "-r", runID, "--dry-run", "--json")
+	if err := json.Unmarshal([]byte(result.Stdout), &recovery); err != nil || recovery.Allowed || recovery.Refusal != "execution_uncertain" {
+		t.Fatalf("takeover without a native ID: %v %s", err, result)
+	}
+	if result := e.Rotari("continue", "-r", runID, "--async"); result.Code == 0 {
+		t.Fatalf("uncertain takeover succeeded: %s", result)
+	}
+	if replay := e.MustRotari(args...); !strings.Contains(replay.Stdout, runID) {
+		t.Fatalf("interrupted replay did not find %s: %s", runID, replay)
+	}
+	if entries, err := os.ReadDir(submitted); err != nil || len(entries) != 1 {
+		t.Fatalf("scheduler submissions after handoff: %v, %v", entries, err)
+	}
+}
+
 func TestConcurrentSavedJobsKeepControlRunScoped(t *testing.T) {
 	covers(t, "CORE-5", "RES-18", "CAN-10", "CAN-11")
 	for _, test := range []struct {

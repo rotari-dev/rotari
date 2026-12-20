@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/rotari-dev/rotari/internal/experiment"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -24,6 +25,7 @@ const acceptedPlanVersion = 1
 // it carries. Execute reads it, so a check PlanRun made before acceptance
 // cannot be contradicted by a second planning pass after it.
 type acceptedPlan struct {
+	Experiment     *experiment.Plan            `json:"experiment,omitempty"`
 	Version        int                         `json:"version"`
 	Queue          model.Queue                 `json:"queue"`
 	Execute        []string                    `json:"execute"`
@@ -36,7 +38,8 @@ type acceptedPlan struct {
 
 func newAcceptedPlan(planned PlannedRun) acceptedPlan {
 	accepted := acceptedPlan{
-		Version: acceptedPlanVersion, Queue: planned.Queue, Execute: []string{},
+		Experiment: planned.Experiment,
+		Version:    acceptedPlanVersion, Queue: planned.Queue, Execute: []string{},
 		CarriedResults: planned.Plan.CarriedResults, CarriedOrigins: planned.Plan.CarriedOrigins,
 		SharedLimits: planned.SharedLimits,
 	}

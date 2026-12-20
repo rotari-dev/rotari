@@ -966,6 +966,24 @@ Usage: `rotari retry [RUN_ID]`
 | `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
 | `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
 
+### `rotari experiment`
+
+preview evaluation targets or start only the missing evaluations from a reviewed plan
+
+Pilot for independent --stage evaluate jobs in one saved run. Preview with --dry-run --json GOAL.json. Review the rows, then supply --approve PLAN.json --if-revision REVISION GOAL.json. Starts asynchronously and leaves the next queue untouched.
+
+Usage: `rotari experiment GOAL.json`
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--config` | `FILE` | `CLI only` | config file to use |
+| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
+| `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
+| `--approve` | `PLAN` | `CLI only` | approve this saved JSON preview for one guarded apply |
+| `--json` | `` | `CLI only` | print the plan or accepted run ID as JSON |
+| `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+
 ### `rotari server`
 
 manage the background server

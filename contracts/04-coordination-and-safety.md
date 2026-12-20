@@ -215,7 +215,10 @@ Representative implementation and tests:
 - **ADOPT-5** Continuation refuses active SSH attempts and any execution with
   unknown status rather than resubmitting it. The operator must use the
   `unlock` and `retry --run-id` path when that attempt cannot be safely
-  monitored.
+  monitored. `TestGuardedStartSurvivesLostSchedulerReply` in
+  [concurrent_runs_test.go](../conformance/02-lifecycle/concurrent_runs_test.go)
+  interrupts a coordinator after scheduler acceptance but before the native
+  ID arrives and checks the submission count across replay and takeover.
 
 Implementation and tests: the wrapper is built in
 [`internal/executor/wrapper.go`](../internal/executor/wrapper.go), with

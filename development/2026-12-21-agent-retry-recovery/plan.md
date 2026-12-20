@@ -1,18 +1,22 @@
 # Safe retries and experiment recovery across agent sessions
 
-Created 2026-12-21. Status: phase 1's core fix and preview, and phase 2's
-command-replacement guard, are implemented in the current change set.
-The operator withdrew the `lineage --latest` report after checking the
-attempts. Both confirmed incidents were stale queue origins. Phases 3 and
-4 remain proposed. Phase 3's guarded async request-replay slice is now
-implemented; independent-work reservation remains proposed.
+Created 2026-12-21. Status: implemented through the phase 4 **manual CLI
+pilot**. See the [work log](work-log.md) for commits and validation and
+[Recover only missing evaluations](../../docs/RECOVERING.md#recover-only-missing-evaluations)
+for the goal format and approval procedure.
 
-The current change resolves a restored finished/ended run to its recorded
-results before rebuilding queue origins, and exposes carried-result
-provenance in CLI and agent MCP previews. It also binds that provenance and
-verdict to the plan revision, and records accepted async start requests so an
-exact replay returns the same run. The remaining investigations and design
-work are still listed below; this status does not mean the entire plan is done.
+1. Restored origins follow the selected settled results. CLI and MCP
+   previews expose the producing attempts and bind them to the revision.
+2. A command replacement mixed with edits requires `--`. The operator
+   withdrew the cancellation report; `lineage --latest` was correct.
+3. Guarded async starts can recover a lost reply. Independent experiment
+   plans also respect existing reservations in the same project.
+4. `rotari experiment` verifies outputs and submits only reviewed missing
+   evaluations. This is not automatic reconciliation or site authorization.
+
+The E-735 request pair, the site's service restart, the actual evaluation
+format and operator rules still need field evidence. No real GPU jobs
+were submitted to validate this pilot.
 
 ## Goal
 
@@ -156,7 +160,7 @@ preview and saved carried results retain the correct producing attempts.
 a trailing `--dry-run` became part of that command and the edit took effect.
 The reported 13 edits were not reproduced as one bulk edit; `--all` refused.
 
-- Implemented in the current change set: a replacement command combined
+- A replacement command combined
   with other edits must follow `--`. Ambiguous input is rejected before
   restoring or writing the queue; an explicit separator still permits
   combined edits, while command-only replacement stays compatible. The
@@ -187,31 +191,22 @@ existing [`request_id`](../../internal/model/resubmit.go) belongs to
 resubmit records, not run acceptance.
 
 - If one accepted start was repeated after its reply was lost, make the
-  same guarded request return the original run. **Implemented first slice:**
+  same guarded request return the original run. **Implemented:**
   an async `run`/`retry` uses its existing `if_revision` as the idempotency
   key and records a fingerprint of the request; an exact replay returns
   the recorded run, while changed inputs at that revision are refused. See
   RUN-49 and the CLI/MCP conformance tests.
-- If two fresh requests independently select the same work, a project-wide
-  lock would break supported concurrent runs. A work reservation needs a
-  precise identity, overlap policy and an explicit way to request an
-  intentional duplicate.
-- The replay guard does not identify overlapping work from two fresh
-  previews: a new revision remains a distinct request and may start another
-  run. Keep work reservation deferred until the incident records establish
-  which case occurred and its intended repeat semantics. Needed evidence:
-  exact commands and options, source run and plan revision, timestamps,
-  accepted run IDs and scheduler job IDs for both chats.
-
-- For guarded recovery, retain the accepted revision and request fingerprint
-  in lifecycle metadata for lookup even after the run finishes. Do not treat
-  an unguarded CLI start as idempotent.
-- For independent requests, reserve the declared work and output targets
-  atomically before dispatch. Return the existing run for identical active
-  work; report partial overlaps and conflicting writers for replanning.
-  Start within one project. Do not serialize [independent runs](../2026-12-11-concurrent-project-runs/plan.md)
-  or infer identity from a job name alone. Define the work key and how to
-  request an intentional repeat before enabling this opt-in guard.
+- Two fresh ordinary previews may intentionally start overlapping work.
+  A project-wide lock would break [independent runs](../2026-12-11-concurrent-project-runs/plan.md).
+  **Implemented only for experiment plans:** reserve target name and
+  three content digests, plus the summary path, in the accepted plan
+  under the project lock. Monitor a matching reservation. Hold a
+  conflicting identity, job ID or output, including an ordinary open
+  run's matching declared outputs. Allow unrelated evaluations to proceed.
+  For an intentional parallel replicate, use a separate target, job and
+  output. After settlement, archive the old summary and preview again
+  before deliberately repeating an evaluation. Never force a reservation
+  out of the way just because a chat stopped responding.
 - A chat disconnect or expired lease is not evidence that a scheduler job
   stopped. If submission may have succeeded but its ID was not recorded,
   hold the work for reconciliation rather than resubmitting it.
@@ -224,11 +219,12 @@ evidence and surviving Slurm jobs. Prefer [continue](../2026-12-19-coordinator-a
 on the same run when its preview allows takeover. Do not automate
 `unlock` followed by `retry` when execution is uncertain.
 
-**Exit criteria:** race two clients, lose an acceptance reply, interrupt
-the coordinator around submission, and hand off to a fresh chat. Count
-actual scheduler submissions, not just run records. Expect one submission
-for the same work, none on uncertain takeover, and progress for unrelated
-work. Check partial overlap and explicit cancellation as well.
+**Local checks:** two CLI clients raced one guarded start and discarded
+one reply. Killing the coordinator after fake Slurm accepted the job but
+before its ID was recorded left one submission; takeover was refused and
+replay recovered the same run. With IDs recorded, interrupted reservations
+stayed held until takeover and cancellation. These tests do not establish
+which case occurred at the site.
 
 ## 4. Pilot a read-only experiment plan, then one guarded apply
 
@@ -238,7 +234,7 @@ outputs. Treat `mem=64G` as a resource request for new work, not a reason
 to invalidate a correct evaluation. The experiment must declare the
 training/evaluation boundary; rotari must not infer it from shell text.
 
-Example decisions, not observations from the incident:
+Decisions verified in the synthetic fixture, not counts from the incident:
 
 | Decision | Targets | Evidence |
 | --- | ---: | --- |
@@ -260,12 +256,19 @@ written marker passed. For evaluation-only branches, update a completion
 marker only after validating the evaluation, or declare separate stage
 outputs. Artifact reuse is a separate, opt-in decision.
 
-First compare two independent read-only plans against a manually reviewed
-13-target fixture. Require identical decisions and reasons, no state
-changes and no submissions. Then allow one approved apply after phase 3:
-recheck evidence, active work, policy and revision; refuse drift and show
-the changed rows. Reapplying must submit nothing extra. An all-satisfied
-goal needs no new run; do not change ordinary retry's no-match behavior.
+**Pilot result:** [TestExperimentRecovery](../../conformance/02-lifecycle/experiment_test.go)
+compares two identical previews and the expected decision for each target.
+The approved plan ran only `eval-11`. A changed shared limit, checkpoint,
+summary, reservation or edited approval invalidated the plan. Exact replay
+returned the accepted run and a verified goal needed no run. Ordinary
+retry's no-match behavior is unchanged.
+
+The `evaluation-v1` validator requires a complete summary with a numeric
+score, target and the three SHA-256 digests. Operators must check that the
+saved `--stage evaluate` job really consumes those files and that no other
+writer can change them. Only plain independent jobs with a dedicated
+required summary are eligible. The new command is available through the
+CLI (including Python's command interface), not a new MCP or Web action.
 
 ## Admission, rollout and limits
 

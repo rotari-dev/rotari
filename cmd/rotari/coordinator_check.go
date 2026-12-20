@@ -48,14 +48,15 @@ func unlistCoordinator(runID string) error {
 
 // checksCoordinators reports whether command, run with args, checks the
 // coordinator list at its start. Internal commands, shell completion, help,
-// and version do not, nor does any command inside a rotari job, such as one
-// an array task runs. rotari web and the MCP server check on a timer instead.
+// and version do not, nor does any command inside a rotari job. Experiment
+// previews must not emit notifications or change the coordinator registry.
+// Rotari web and the MCP server check on a timer instead.
 func checksCoordinators(command string, args []string) bool {
 	if strings.HasPrefix(command, "__") {
 		return false
 	}
 	switch command {
-	case "completion", "version", "--version", "help", "web", "mcp":
+	case "completion", "version", "--version", "help", "web", "mcp", "experiment":
 		return false
 	}
 	for _, arg := range args {

@@ -30,7 +30,7 @@ var machineCLI *machineInvocation
 
 func wantsMachineReply(command string, args []string) bool {
 	switch command {
-	case "add", "run", "retry", "show", "wait", "lineage", "status":
+	case "add", "run", "retry", "experiment", "show", "wait", "lineage", "status":
 		options, _ := configInvocationOptions(args)
 		if values := options["json"]; len(values) != 0 {
 			value := values[len(values)-1]

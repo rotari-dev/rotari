@@ -11,6 +11,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/attachment"
 	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/experiment"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
@@ -357,7 +358,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		start.Snapshot = &prepared.queue
 	}
 	// Execute runs what was planned here, under this lock.
-	start.Plan = &projectrun.PlannedRun{Queue: prepared.queue, Plan: prepared.plan, SharedLimits: prepared.sharedLimits}
+	start.Plan = &projectrun.PlannedRun{Queue: prepared.queue, Plan: prepared.plan, SharedLimits: prepared.sharedLimits, Experiment: prepared.experiment}
 	if err := ops.Runner.Begin(prepared.paths, start); err != nil {
 		return startedRun{}, err
 	}
@@ -398,6 +399,7 @@ type preparedRun struct {
 	paths               state.ProjectPaths
 	existingRunID       string
 	requestFingerprint  string
+	experiment          *experiment.Plan
 	queue               model.Queue
 	plan                run.Plan
 	executor            string
@@ -466,6 +468,9 @@ func TagConcurrencySource(key string) string {
 // prepareRun validates a run request and takes the project's state lock. On
 // success the caller must call release.
 func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
+	if request.Experiment != nil && (!request.Async || request.Smoke != nil || request.Experiment.Approved == nil || request.IfRevision == "") {
+		return preparedRun{}, errors.New("experiment start needs a reviewed plan and its revision")
+	}
 	if mode := request.Environment.Mode; mode != "" && mode != model.EnvModeAll && mode != model.EnvModeNone {
 		return preparedRun{}, fmt.Errorf("invalid environment mode %q (choose ALL or NONE)", mode)
 	}
@@ -498,11 +503,16 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 		requestFingerprint = fingerprint
 	}
 	var trial *smokeTrial
-	var smokePlanErr error
+	var evidence experiment.Evidence
+	var preflightErr error
+	if request.Experiment != nil {
+		// A replay can still recover the run after evidence has moved.
+		evidence, preflightErr = experiment.Inspect(request.Experiment.GoalPath)
+	}
 	if request.Smoke != nil {
-		trial, smokePlanErr = ops.planSmoke(request)
-		if smokePlanErr != nil && !errors.Is(smokePlanErr, project.ErrRevisionChanged) {
-			return preparedRun{}, smokePlanErr
+		trial, preflightErr = ops.planSmoke(request)
+		if preflightErr != nil && !errors.Is(preflightErr, project.ErrRevisionChanged) {
+			return preparedRun{}, preflightErr
 		}
 	}
 	paths, err := state.ResolveProjectPaths(ops.BaseDir, request.QueueName)
@@ -534,15 +544,15 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 			}, nil
 		}
 	}
-	if smokePlanErr != nil {
+	if preflightErr != nil {
 		release()
-		return preparedRun{}, smokePlanErr
+		return preparedRun{}, preflightErr
 	}
 	if err := project.EnsureStartable(paths); err != nil {
 		release()
 		return preparedRun{}, err
 	}
-	planned, err := ops.planProjectRun(paths, request, trial)
+	planned, err := ops.planProjectRun(paths, request, trial, evidence)
 	if err != nil {
 		release()
 		return preparedRun{}, err
@@ -570,7 +580,7 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	}
 	return preparedRun{
 		paths: paths, queue: queue, plan: plan, executor: resolvedExecutor,
-		requestFingerprint: requestFingerprint,
+		requestFingerprint: requestFingerprint, experiment: planned.Experiment,
 		queueBypass:        bypass,
 		snapshotFromSource: planned.SnapshotFromSource, usedQueueWithSource: planned.UsedQueueWithSource,
 		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, sharedLimits: planned.SharedLimits, release: release,
@@ -589,7 +599,17 @@ func queueBypass(planned projectrun.PlannedRun) server.QueueBypass {
 // caller holds: a smoke run's trial queue, or else the project's queue at the
 // revision request requires. Planning happens before Begin changes the
 // project's last run, so a planning error creates no incomplete run.
-func (ops Operations) planProjectRun(paths state.ProjectPaths, request server.Request, trial *smokeTrial) (projectrun.PlannedRun, error) {
+func (ops Operations) planProjectRun(paths state.ProjectPaths, request server.Request, trial *smokeTrial, evidence experiment.Evidence) (projectrun.PlannedRun, error) {
+	if request.Experiment != nil {
+		planned, err := planExperiment(ops.Runner, paths, request, evidence)
+		if err != nil {
+			return projectrun.PlannedRun{}, err
+		}
+		if !planned.Experiment.NeedsRun() {
+			return projectrun.PlannedRun{}, errors.New("the approved experiment has no new evaluations")
+		}
+		return planned, nil
+	}
 	if trial != nil {
 		planned, err := ops.Runner.PlanRun(paths, trial.queue, projectrun.PlanRequest{
 			CWD:      request.CWD,
