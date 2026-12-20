@@ -662,28 +662,6 @@ UI and the supervisor call the same `queueops.Editor` methods.
 
 No supervisor is involved.
 
-### `rotari experiment`
-
-[The CLI](../cmd/rotari/experiment.go) previews a goal under a shared
-project lock. An approved plan with no new evaluations uses the same path,
-without a supervisor. Otherwise `OpRun` carries the goal path, reviewed
-plan and revision to a one-run supervisor. Both paths hash the input,
-checkpoint and evaluation files once per distinct path before locking.
-[The validator](../internal/experiment/plan.go) checks file identity,
-size and modification time again under the lock and reads the summaries.
-
-[PlanExperiment](../internal/projectrun/experiment.go) reads the explicit
-source snapshot and the accepted plans of open runs. It passes only missing
-evaluations to `PlanRun`; reused artifacts are not carried attempts. The
-experiment revision binds the decisions and evidence, project revision,
-execution settings, evaluation snapshot and shared limits.
-[The supervisor](../internal/supervisor/experiment.go) checks the approval
-under the same exclusive lock that `Begin` uses to publish the accepted
-plan. Its `experiment` rows with decision `evaluate` reserve the work and
-paths for other experiment plans until lifecycle settlement, including
-across coordinator loss. The ordinary async replay check precedes new
-acceptance, so the same approval can recover a lost run ID after completion.
-
 ### `rotari run`
 
 Client side, in [run_command.go](../cmd/rotari/run_command.go):

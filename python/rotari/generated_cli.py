@@ -4691,64 +4691,6 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[RUN_ID]",
         },
         {
-            "description": "preview evaluation targets or start only the missing "
-            "evaluations from a reviewed plan",
-            "flags": [
-                {
-                    "command_line_only": True,
-                    "description": "config file to use",
-                    "name": "config",
-                    "value_name": "FILE",
-                },
-                {
-                    "description": "state directory",
-                    "environment": "ROTARI_BASEDIR",
-                    "name": "basedir",
-                    "short": "b",
-                    "value_name": "DIR",
-                },
-                {
-                    "description": "project name",
-                    "environment": "ROTARI_PROJECT_NAME",
-                    "name": "project-name",
-                    "short": "p",
-                    "value_name": "NAME",
-                },
-                {
-                    "command_line_only": True,
-                    "description": "approve this saved JSON preview for one "
-                    "guarded apply",
-                    "name": "approve",
-                    "value_name": "PLAN",
-                },
-                {
-                    "command_line_only": True,
-                    "description": "print the plan or accepted run ID as JSON",
-                    "name": "json",
-                },
-                {
-                    "command_line_only": True,
-                    "description": "print what the command would change, and the "
-                    "project revision, without writing",
-                    "name": "dry-run",
-                },
-                {
-                    "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
-                    "name": "if-revision",
-                    "value_name": "REVISION",
-                },
-            ],
-            "name": "experiment",
-            "notes": "Pilot for independent --stage evaluate jobs in one saved run. "
-            "Preview with --dry-run --json GOAL.json. Review the rows, "
-            "then supply --approve PLAN.json --if-revision REVISION "
-            "GOAL.json. Starts asynchronously and leaves the next queue "
-            "untouched.",
-            "positional": "GOAL.json",
-        },
-        {
             "description": "manage the background server",
             "flags": [
                 {

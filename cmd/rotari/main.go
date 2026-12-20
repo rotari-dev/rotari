@@ -133,8 +133,6 @@ func dispatch(args []string) int {
 		return cmdUnlock(args[1:])
 	case "continue":
 		return cmdContinue(args[1:])
-	case "experiment":
-		return cmdExperiment(args[1:])
 	case "note":
 		return cmdNote(args[1:])
 	case "change":

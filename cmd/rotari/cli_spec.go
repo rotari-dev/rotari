@@ -569,15 +569,6 @@ var cliCommandSpecs = []cliCommandSpec{
 		Positional:  "[RUN_ID]",
 	},
 	{
-		Name:        "experiment",
-		Description: "preview evaluation targets or start only the missing evaluations from a reviewed plan",
-		Notes:       "Pilot for independent --stage evaluate jobs in one saved run. Preview with --dry-run --json GOAL.json. Review the rows, then supply --approve PLAN.json --if-revision REVISION GOAL.json. Starts asynchronously and leaves the next queue untouched.",
-		Flags: append(commonCLIFlags(),
-			cliFlagSpec{Name: "approve", Description: "approve this saved JSON preview for one guarded apply", ValueName: "PLAN", CommandLineOnly: true},
-			cliFlagSpec{Name: "json", Description: "print the plan or accepted run ID as JSON", CommandLineOnly: true}),
-		Positional: "GOAL.json",
-	},
-	{
 		Name:        "server",
 		Description: "manage the background server",
 		Flags: []cliFlagSpec{

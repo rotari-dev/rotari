@@ -2,7 +2,6 @@ package server
 
 import (
 	"github.com/rotari-dev/rotari/internal/executor"
-	"github.com/rotari-dev/rotari/internal/experiment"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/smoke"
@@ -87,8 +86,7 @@ type Request struct {
 	// Smoke, when set, makes the run a trial of Smoke.Project's planned run
 	// in QueueName, its smoke project; the other fields select and configure
 	// the real run as they would without it.
-	Smoke      *smoke.Request      `json:"smoke,omitempty"`
-	Experiment *experiment.Request `json:"experiment,omitempty"`
+	Smoke *smoke.Request `json:"smoke,omitempty"`
 }
 
 // QueueBypass describes a saved run used instead of a non-empty next queue.

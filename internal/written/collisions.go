@@ -127,19 +127,6 @@ func DeclaredCollisions(declarations []DeclaredOutput, indexDir string, now time
 	return warnings, nil
 }
 
-// MatchesOutput reports whether a job declares a given absolute output.
-func (declared Declared) MatchesOutput(workingDirectory, output string) bool {
-	for _, pattern := range declared.Patterns() {
-		if !filepath.IsAbs(pattern) {
-			pattern = joinLiteral(workingDirectory, pattern)
-		}
-		if declarationOverlap(path.Clean(pattern), pathglob.QuoteMeta(output)) != "" {
-			return true
-		}
-	}
-	return false
-}
-
 func declarationOverlap(left, right string) string {
 	leftGlob, rightGlob := pathglob.HasMeta(left), pathglob.HasMeta(right)
 	switch {

@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
-	"github.com/rotari-dev/rotari/internal/experiment"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/joblist"
 	"github.com/rotari-dev/rotari/internal/limits"
@@ -59,7 +58,6 @@ type PlanRequest struct {
 // applied, which of its jobs execute and which carry results, and the
 // resolved reference run.
 type PlannedRun struct {
-	Experiment          *experiment.Plan
 	Queue               model.Queue
 	Plan                run.Plan
 	SourceRunID         string

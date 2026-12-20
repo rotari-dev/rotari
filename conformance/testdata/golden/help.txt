@@ -38,7 +38,6 @@ Commands:
   copy           copy the latest run's jobs into the queue
   run            execute queued commands, optionally selecting jobs from a run; jobs that depend on a selected job execute too
   retry          run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend on them execute too
-  experiment     preview evaluation targets or start only the missing evaluations from a reviewed plan
   server         manage the background server
   web            serve the web status UI
   tableview      view a delimited or JSON Lines table, a Markdown or script file, a PDF, an image, audio, or video file, or a directory's files in the Web UI's Table viewer

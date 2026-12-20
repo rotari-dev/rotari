@@ -2760,39 +2760,6 @@
           "value_name": "DIR"
         },
         {
-          "name": "project-name",
-          "short": "p",
-          "value_name": "NAME"
-        },
-        {
-          "name": "approve",
-          "value_name": "PLAN"
-        },
-        {
-          "name": "json"
-        },
-        {
-          "name": "dry-run"
-        },
-        {
-          "name": "if-revision",
-          "value_name": "REVISION"
-        }
-      ],
-      "name": "experiment"
-    },
-    {
-      "flags": [
-        {
-          "name": "config",
-          "value_name": "FILE"
-        },
-        {
-          "name": "basedir",
-          "short": "b",
-          "value_name": "DIR"
-        },
-        {
           "name": "masterdir",
           "value_name": "DIR"
         }

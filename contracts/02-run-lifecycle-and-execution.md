@@ -651,45 +651,6 @@
   [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go)
   and `TestMCPStartRunReplaysAcceptedRevision` in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
-- **RUN-50** `experiment --dry-run GOAL.json` reads independent plain
-  `--stage evaluate` jobs from one explicit finished snapshot. Each target
-  names one job and its sole required output, a literal absolute summary
-  path. A version 1 JSON plan reports one reasoned decision per target in
-  input order. `evaluation-v1` verifies the input, checkpoint and evaluation
-  files against their SHA-256 digests. `reuse` requires a complete summary
-  with a numeric score and matching target and digests. A missing summary
-  with verified inputs permits `evaluate`; invalid or incomplete evidence
-  does not. `monitor` identifies matching work reserved in an open run
-  (RUN-51). `hold` prevents submission on missing or mismatched inputs,
-  invalid summaries, interrupted reservations or conflicting writers.
-  Only all `reuse` means `satisfied`. A preview neither submits nor changes
-  project state; reuse never changes attempt verdicts or creates carried
-  results. Implemented in [experiment](../internal/experiment/plan.go) and
-  [projectrun](../internal/projectrun/experiment.go); covered by
-  `TestExperimentRecovery` in
-  [experiment_test.go](../conformance/02-lifecycle/experiment_test.go) and
-  `TestEvaluationEvidence` in [plan_test.go](../internal/experiment/plan_test.go).
-- **RUN-51** `experiment --approve PLAN.json --if-revision REV GOAL.json`
-  requires the reviewed JSON plan and its revision. Before a new acceptance,
-  recheck the project, execution settings, applicable shared limits, evidence
-  and open work. Refuse a different plan, even if the number of evaluations
-  did not change. Under the project lock, accept only `evaluate` rows as
-  one async local/Slurm run without automatic job retries; leave the next
-  queue untouched. This run's accepted plan reserves each evaluation
-  (target and three digests) and its output until the run settles. Another
-  experiment in this project monitors an identical reservation at the same
-  path, and holds conflicting work by identity, output or job ID, including
-  matching declared outputs of open ordinary runs. This does not restrict
-  ordinary starts. Interrupted reservations survive coordinator loss.
-  An exact replay returns the accepted run as in RUN-49. With no `evaluate`
-  rows return the rechecked plan instead of creating a run, identifying a
-  single run to follow when it covers all outstanding work. RUN-23 is
-  unchanged. See the [CLI](../cmd/rotari/experiment.go),
-  [approval check](../internal/supervisor/experiment.go),
-  [run acceptance](../internal/supervisor/run.go) and
-  [accepted plan](../internal/projectrun/accepted.go). Covered by
-  `TestExperimentRecovery` in
-  [experiment_test.go](../conformance/02-lifecycle/experiment_test.go).
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are
