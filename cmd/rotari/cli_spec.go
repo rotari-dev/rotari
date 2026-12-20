@@ -255,7 +255,7 @@ var cliCommandSpecs = []cliCommandSpec{
 	},
 	{
 		Name:        "change",
-		Description: "change queued jobs, or with --run-id the jobs of that run, which replace the queue first; a command after the options replaces the jobs' command",
+		Description: "change queued jobs, or with --run-id the jobs of that run, which replace the queue first; a command after the options replaces the jobs' command; put -- before it when combining with other edits",
 		Flags: append(append(commonCLIFlags(),
 			cliFlagSpec{Name: "run-id", Description: "first replace the queue with this run's jobs, then change them", ValueName: "ID"},
 			cliFlagSpec{Name: "job-id", Description: "target job ID", ValueName: "ID"},

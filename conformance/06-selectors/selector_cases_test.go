@@ -173,5 +173,5 @@ var selectorCases = []selectorCase{
 	{name: "changed timeout", cmd: "retry", args: "-b {B} -p sweep", queued: true, change: "-b {B} -p sweep --job-name prep --timeout 5m", jobs: []string{"eval-2", "late", "train-SEED2"}},
 	{name: "changed command and failed", cmd: "run", args: "-b {B} -p sweep --failed", queued: true, change: "-b {B} -p sweep --job-name prep echo edited", jobs: []string{"eval-2", "train-SEED2"}},
 	{name: "changed command and unfinished", cmd: "run", args: "-b {B} -p sweep --unfinished", queued: true, change: "-b {B} -p sweep --job-name prep echo edited", jobs: []string{"late"}},
-	{name: "changed command marked unfinished", cmd: "retry", args: "-b {B} -p sweep", queued: true, change: "-b {B} -p sweep --job-name prep --status unfinished echo edited", jobs: []string{"eval-2", "late", "prep", "train-SEED2"}},
+	{name: "changed command marked unfinished", cmd: "retry", args: "-b {B} -p sweep", queued: true, change: "-b {B} -p sweep --job-name prep --status unfinished -- echo edited", jobs: []string{"eval-2", "late", "prep", "train-SEED2"}},
 }

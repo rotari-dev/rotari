@@ -60,13 +60,19 @@ apply when you have not read it.
   preview lists, in `uncommitted_files`, scripts the jobs run that are
   untracked, ignored, or modified in version control: the run records only
   the commit, so check each is the code you mean and tell the user before
-  starting. Check the preview's `environment` too. MCP defaults to `NONE`;
+  starting. For retry, inspect `carried_jobs` in JSON to check each reused
+  result's status and producing attempt; a missing `exit_code` means the
+  attempt evidence is unavailable. Check the preview's `environment` too. MCP defaults to `NONE`;
   inherited variables come from the server, not the connecting shell.
   Ask the user to declare `[environment]` if needed; do not edit it yourself.
   `rotari check PROJECT` exits 0 only when the queued run can start, and
   prints the project's revision alone;
   `rotari import --dry-run FILE` previews a manifest; `rotari schema --json`
   lists every command and flag.
+- If an MCP `rotari_start_run` response is lost, resend the exact same
+  request with the same `if_revision` to get the accepted run ID. Do not
+  make a new preview when recovering that request: a fresh revision is a
+  distinct start and may run overlapping work.
 - Do not rely on prompts. `copy` into a non-empty queue needs `--append` or
   `--overwrite`.
 - Read summaries before logs. `rotari lineage RUN_ID` prints a run's counts
@@ -82,7 +88,9 @@ apply when you have not read it.
 - In `add` and `change`, put rotari options before the job command and
   separate them with `--`: every argument after the command's first word goes
   to the job, so `add python train.py --timeout 30` passes `--timeout 30` to
-  the script. Other commands accept options anywhere.
+  the script. In `change`, include `--` before a replacement command when
+  combining it with other edits. Quote option values that contain spaces.
+  Other commands accept options anywhere.
 - Commands run without a shell, so `$LR` in an argument reaches the program
   as the two characters `$` and `LR`, and `add` warns about it. Matrix values
   and `--env` reach the job as environment variables: read them in the

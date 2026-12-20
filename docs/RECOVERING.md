@@ -60,6 +60,12 @@ holds jobs, such as ones edited with `change`, it uses those instead and
 does not silently add the latest run's failures. The preview and run report
 the latest run's failed or unfinished jobs that are not represented in the
 queue, with a `copy --failed --unfinished --append` command to include them.
+When `change -r RUN` or `remove -r RUN` restores a finished or ended run,
+its queue records the results resolved in that run rather than the older
+origins the run itself inherited. Active or interrupted runs may still
+change, so their partial results are not rebased. Check the `carried_jobs`
+list in `rotari retry --dry-run --json` to see each carried job's status and
+producing attempt before starting.
 
 Use `change --set-env KEY=VALUE` to add or replace one variable without
 changing the others. Repeat it for multiple variables. The existing
@@ -709,6 +715,12 @@ options as the preview. A start that would execute other jobs, for example
 because it left out a `--filter-*` option the preview had, is refused and
 changes nothing; preview again with the options you mean. A revision from
 `check`, which has no plan hash, guards only the project's state.
+
+For an asynchronous start with `--if-revision`, repeating the same request
+returns the run already accepted, including after it finishes. Reusing the
+revision with different inputs is refused. A fresh preview is a distinct
+request and can start overlapping work; this guard handles replay, not work
+reservation.
 
 A `run` or `retry` preview also warns about code the run's source record
 (see [Which code a run executed](INSPECT.md#which-code-a-run-executed))

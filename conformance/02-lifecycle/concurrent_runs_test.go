@@ -83,6 +83,61 @@ func TestCompetingStartsConsumeTheQueueOnce(t *testing.T) {
 	}
 }
 
+func TestAsyncRetryWithSameRevisionReturnsAcceptedRun(t *testing.T) {
+	covers(t, "RUN-49")
+	e := support.NewEnv(t)
+	const project = "idempotent-retry"
+	marker := filepath.Join(e.Root, "retry-success")
+	e.MustRotari("add", "-p", project, "--job-name", "retry", "--", "test", "-f", marker)
+	if result := e.RotariRun("run", "-p", project, "--quiet"); result.Code == 0 {
+		t.Fatalf("initial run unexpectedly succeeded: %s", result)
+	}
+	sourceRunID := e.LastRunID(project)
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	preview := e.MustRotari("retry", "-p", project, "--dry-run", "--json")
+	var planned struct {
+		Revision string `json:"revision"`
+	}
+	if err := json.Unmarshal([]byte(preview.Stdout), &planned); err != nil || planned.Revision == "" {
+		t.Fatalf("decode retry preview revision: %v\n%s", err, preview.Stdout)
+	}
+
+	args := []string{"retry", "-p", project, "--async", "--quiet", "--json", "--if-revision", planned.Revision}
+	first := e.MustRotari(args...)
+	var firstStart struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal([]byte(first.Stdout), &firstStart); err != nil {
+		t.Fatalf("decode first start: %v\n%s", err, first.Stdout)
+	}
+	e.MustRotari("wait", "-p", project, "--run-id", firstStart.RunID, "--quiet")
+	second := e.Rotari(args...)
+	var secondStart struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal([]byte(second.Stdout), &secondStart); second.Code != 0 || err != nil {
+		t.Fatalf("same start request was not idempotent: code=%d err=%v stdout=%s stderr=%s",
+			second.Code, err, second.Stdout, second.Stderr)
+	}
+	if firstStart.RunID == "" || secondStart.RunID != firstStart.RunID {
+		t.Fatalf("repeated start IDs = %q and %q, want the same accepted run", firstStart.RunID, secondStart.RunID)
+	}
+
+	different := e.Rotari(append(args, "--note", "different request")...)
+	if different.Code == 0 || !strings.Contains(different.Stderr, "already accepted") {
+		t.Fatalf("same revision with different inputs = %s, want a clear refusal", different)
+	}
+	runs, err := os.ReadDir(filepath.Join(e.Base, "projects", project, "runs"))
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("runs after repeated request = %d, %v; want source plus one retry", len(runs), err)
+	}
+	if firstStart.RunID == sourceRunID {
+		t.Fatalf("retry reused source run ID %s", sourceRunID)
+	}
+}
+
 func TestConcurrentSavedJobsKeepControlRunScoped(t *testing.T) {
 	covers(t, "CORE-5", "RES-18", "CAN-10", "CAN-11")
 	for _, test := range []struct {

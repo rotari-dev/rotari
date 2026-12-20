@@ -526,12 +526,21 @@ type RunLifecycle struct {
 	StartedAt string `json:"started_at"`
 }
 
+// AcceptedStart binds a guarded asynchronous start to the run it created.
+type AcceptedStart struct {
+	RunID              string `json:"run_id"`
+	RequestFingerprint string `json:"request_fingerprint"`
+}
+
 type Meta struct {
 	Phase           string                  `json:"phase"`
 	LastRunID       string                  `json:"last_run_id,omitempty"`
 	LastRunExitCode int                     `json:"last_run_exit_code,omitempty"`
 	UpdatedAt       string                  `json:"updated_at"`
 	Runs            map[string]RunLifecycle `json:"runs,omitempty"`
+	// AcceptedStarts remains after run lifecycle cleanup so a lost async
+	// acceptance response can still be replayed.
+	AcceptedStarts map[string]AcceptedStart `json:"accepted_starts,omitempty"`
 }
 
 // RunPhase returns only the named run's recorded phase, never a sibling's.

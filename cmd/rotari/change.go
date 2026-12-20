@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"os"
+	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/queueops"
@@ -84,6 +85,10 @@ func cmdChange(args []string) int {
 	quiet := cliBool(fs, "quiet", false)
 	guard := cliGuardFlags(fs)
 	if err := parseLeadingFlags(fs, args); err != nil {
+		return 1
+	}
+	if len(fs.Args()) > 0 && changeHasAdditionalEdits(fs) && !hasOptionTerminatorBeforePositional(fs, args) {
+		printError("a replacement command combined with other edits must follow --; quote option values that contain spaces")
 		return 1
 	}
 	scope, err := filterOptions.scope()
@@ -265,4 +270,42 @@ func optionalRetry(fs *flag.FlagSet, value int) *int {
 		return nil
 	}
 	return &value
+}
+
+func changeHasAdditionalEdits(fs *flag.FlagSet) bool {
+	selectorsAndGuards := map[string]bool{
+		"basedir": true, "project-name": true, "run-id": true, "job-id": true, "job-name": true,
+		"all": true, "stage": true, "matrix": true,
+		"failed": true, "unfinished": true, "success": true,
+		"dry-run": true, "if-revision": true, "json": true, "quiet": true,
+	}
+	additionalEdit := false
+	fs.Visit(func(option *flag.Flag) {
+		name := cliCanonicalFlagName(option.Name)
+		if selectorsAndGuards[name] || strings.HasPrefix(name, "filter-") {
+			return
+		}
+		additionalEdit = true
+	})
+	return additionalEdit
+}
+
+func hasOptionTerminatorBeforePositional(fs *flag.FlagSet, args []string) bool {
+	for i := 0; i < len(args); i++ {
+		name, hasValue, isOption, endOptions := cliArgumentOption(args[i])
+		if endOptions {
+			return true
+		}
+		if !isOption {
+			return false
+		}
+		option := fs.Lookup(cliCanonicalFlagName(name))
+		if option == nil {
+			return false
+		}
+		if cliOptionConsumesNextArgument(option, hasValue) {
+			i++
+		}
+	}
+	return false
 }

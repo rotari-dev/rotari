@@ -31,7 +31,7 @@ func TestCmdChangeUpdatesExecutorEnvironmentAndCommandByJobID(t *testing.T) {
 		"--basedir", baseDir, "--project-name", "default", "--job-id", jobID,
 		"--executor", "slurm", "--executor-option", "-p short",
 		"--env", "TOKEN=secret", "--set-job-name", "renamed",
-		"echo", "new",
+		"--", "echo", "new",
 	})
 	if code != 0 {
 		t.Fatalf("cmdChange exit code = %d, want 0", code)

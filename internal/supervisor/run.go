@@ -25,7 +25,8 @@ import (
 )
 
 // StartRun starts an async run inside the supervisor and returns at once.
-// onDone, if not nil, is called once the run has finished.
+// onDone, if not nil, releases this request's server run slot when execution
+// finishes or the request replays an already accepted start.
 func (ops Operations) StartRun(request server.Request, onDone func()) (server.Response, error) {
 	if request.ContinueRunID != "" {
 		started, err := ops.prepareContinuation(request)
@@ -57,6 +58,16 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (server.Re
 	started, err := ops.beginRun(request)
 	if err != nil {
 		return server.Response{}, err
+	}
+	if started.duplicate {
+		if onDone != nil {
+			onDone()
+		}
+		return server.Response{
+			RunID: started.runID,
+			Message: fmt.Sprintf("=== Run already accepted ===\n  Project: %s\n  Run: %s\n\nWait for it:\n  rotari wait -r %s\n\nCheck status:\n  rotari show -r %s\n",
+				request.QueueName, started.runID, started.runID, started.runID),
+		}, nil
 	}
 	runDir, err := state.SafeJoin(started.paths.RunsDir, started.runID)
 	if err != nil {
@@ -273,9 +284,10 @@ func (ops Operations) prepareContinuation(request server.Request) (startedRun, e
 
 // startedRun is a run that Begin has recorded and that is ready to execute.
 type startedRun struct {
-	paths   state.ProjectPaths
-	runID   string
-	options projectrun.Options
+	paths     state.ProjectPaths
+	runID     string
+	duplicate bool
+	options   projectrun.Options
 	// runner runs it: ops.Runner, or for a smoke run one that judges it.
 	runner projectrun.Runner
 	// submitted and total count the jobs the run executes and the queue's
@@ -304,6 +316,9 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		return startedRun{}, err
 	}
 	defer prepared.release()
+	if prepared.existingRunID != "" {
+		return startedRun{paths: prepared.paths, runID: prepared.existingRunID, duplicate: true}, nil
+	}
 	if prepared.smoke != nil {
 		request = smokeRunRequest(request)
 	}
@@ -327,7 +342,15 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 			return startedRun{}, fmt.Errorf("failed to accept client attachment: %w", err)
 		}
 	}
-	start := projectrun.Start{RunID: runID, RunName: request.RunName, Note: request.Note, ClientStatus: clientStatus, CWD: request.CWD, ConfigPath: request.ConfigPath, FileConfig: request.FileConfig, LaunchOrigin: request.LaunchOrigin, StartedBy: request.StartedBy, Options: options}
+	start := projectrun.Start{
+		RunID: runID, RunName: request.RunName, Note: request.Note, ClientStatus: clientStatus,
+		CWD: request.CWD, ConfigPath: request.ConfigPath, FileConfig: request.FileConfig,
+		LaunchOrigin: request.LaunchOrigin, StartedBy: request.StartedBy, Options: options,
+	}
+	if request.Async {
+		start.RequestRevision = request.IfRevision
+		start.RequestFingerprint = prepared.requestFingerprint
+	}
 	start.Concurrency = prepared.concurrency(request)
 	start.Environment = &request.Environment
 	if prepared.snapshotFromSource {
@@ -373,6 +396,8 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 // the project's state lock.
 type preparedRun struct {
 	paths               state.ProjectPaths
+	existingRunID       string
+	requestFingerprint  string
 	queue               model.Queue
 	plan                run.Plan
 	executor            string
@@ -464,11 +489,20 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	if err := jobfilter.ValidateRetryConditions(request.RetryOn, request.NoRetryOn); err != nil {
 		return preparedRun{}, err
 	}
-	var trial *smokeTrial
-	if request.Smoke != nil {
-		var err error
-		if trial, err = ops.planSmoke(request); err != nil {
+	var requestFingerprint string
+	if request.Async && request.IfRevision != "" {
+		fingerprint, err := startRequestFingerprint(request)
+		if err != nil {
 			return preparedRun{}, err
+		}
+		requestFingerprint = fingerprint
+	}
+	var trial *smokeTrial
+	var smokePlanErr error
+	if request.Smoke != nil {
+		trial, smokePlanErr = ops.planSmoke(request)
+		if smokePlanErr != nil && !errors.Is(smokePlanErr, project.ErrRevisionChanged) {
+			return preparedRun{}, smokePlanErr
 		}
 	}
 	paths, err := state.ResolveProjectPaths(ops.BaseDir, request.QueueName)
@@ -487,6 +521,22 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	release, err := state.AcquireStateLock(paths.StateLockFile)
 	if err != nil {
 		return preparedRun{}, err
+	}
+	if requestFingerprint != "" {
+		runID, err := findAcceptedStart(paths, request, requestFingerprint)
+		if err != nil {
+			release()
+			return preparedRun{}, err
+		}
+		if runID != "" {
+			return preparedRun{
+				paths: paths, existingRunID: runID, requestFingerprint: requestFingerprint, release: release,
+			}, nil
+		}
+	}
+	if smokePlanErr != nil {
+		release()
+		return preparedRun{}, smokePlanErr
 	}
 	if err := project.EnsureStartable(paths); err != nil {
 		release()
@@ -520,6 +570,7 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	}
 	return preparedRun{
 		paths: paths, queue: queue, plan: plan, executor: resolvedExecutor,
+		requestFingerprint: requestFingerprint,
 		queueBypass:        bypass,
 		snapshotFromSource: planned.SnapshotFromSource, usedQueueWithSource: planned.UsedQueueWithSource,
 		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, sharedLimits: planned.SharedLimits, release: release,

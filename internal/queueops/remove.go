@@ -27,7 +27,7 @@ func (editor Editor) RemoveWithFilter(baseDir, projectName, requestedRunID strin
 	var restored string
 	err = project.EditQueueGuarded(paths, editor.Guard, func(queue *model.Queue) error {
 		var err error
-		if restored, err = restoreSnapshot(paths, requestedRunID, queue); err != nil {
+		if restored, err = restoreSnapshot(editor, paths, requestedRunID, queue); err != nil {
 			return err
 		}
 		if err := checkEditable(*queue, projectName, selector); err != nil {

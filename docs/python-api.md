@@ -79,7 +79,7 @@ Add a command to a queue.
 Rotari.change(target: Job | str | None = None, *, command: Sequence[str] | None = None, **options: object) -> CommandResult
 ```
 
-Change queued jobs, or with --run-id the jobs of that run, which replace the queue first; a command after the options replaces the jobs' command.
+Change queued jobs, or with --run-id the jobs of that run, which replace the queue first; a command after the options replaces the jobs' command; put -- before it when combining with other edits.
 
 | Option | Value | Description |
 | --- | --- | --- |

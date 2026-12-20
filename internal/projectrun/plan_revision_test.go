@@ -43,6 +43,36 @@ func TestPlanRevisionTellsPlansApart(t *testing.T) {
 	}
 }
 
+func TestPlanRevisionIncludesCarriedProvenanceAndVerdict(t *testing.T) {
+	base := plannedRun("r1", nil, []string{"carried"})
+	base.Queue.Commands[0].Name = "carried-job"
+	base.Queue.Commands[0].Origin = &model.JobOrigin{RunID: "r1", JobID: "carried"}
+	base.Plan.CarriedResults["carried"] = model.JobResult{
+		ID: "carried", AttemptID: "att_20260101-000000-00000001-carried-0",
+	}
+	revision := PlanRevision("project", base)
+
+	changedOrigin := plannedRun("r1", nil, []string{"carried"})
+	changedOrigin.Queue.Commands[0].Origin = &model.JobOrigin{RunID: "r2", JobID: "carried"}
+	changedOrigin.Plan.CarriedResults["carried"] = base.Plan.CarriedResults["carried"]
+	changedAttempt := plannedRun("r1", nil, []string{"carried"})
+	changedAttempt.Queue.Commands[0].Origin = base.Queue.Commands[0].Origin
+	changedAttempt.Plan.CarriedResults["carried"] = model.JobResult{ID: "carried", AttemptID: "att_20260101-000000-00000002-carried-0"}
+	changedVerdict := plannedRun("r1", nil, []string{"carried"})
+	changedVerdict.Queue.Commands[0].Origin = base.Queue.Commands[0].Origin
+	changedVerdict.Plan.CarriedResults["carried"] = model.JobResult{ID: "carried", ExitCode: 1}
+
+	for name, other := range map[string]string{
+		"origin":  PlanRevision("project", changedOrigin),
+		"attempt": PlanRevision("project", changedAttempt),
+		"verdict": PlanRevision("project", changedVerdict),
+	} {
+		if other == revision {
+			t.Errorf("a carried result with another %s has the same revision %q", name, revision)
+		}
+	}
+}
+
 func TestCheckRunPlanRevision(t *testing.T) {
 	previewed := plannedRun("r1", []string{"a"}, []string{"b", "c"})
 	started := plannedRun("r1", []string{"a", "b"}, []string{"c"})

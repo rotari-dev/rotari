@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -11,8 +12,10 @@ import (
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
+	"github.com/rotari-dev/rotari/internal/queueedit"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/runlineage"
+	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/written"
 )
@@ -175,7 +178,7 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	envBefore, envAfter := make(map[string][]string), make(map[string][]string)
 	err = project.EditQueueGuarded(paths, editor.Guard, func(queue *model.Queue) error {
 		var err error
-		if restored, err = restoreSnapshot(paths, requestedRunID, queue); err != nil {
+		if restored, err = restoreSnapshot(editor, paths, requestedRunID, queue); err != nil {
 			return err
 		}
 		if err := checkEditable(*queue, projectName, selector); err != nil {
@@ -512,7 +515,7 @@ func validateRename(queue model.Queue, jobIndex int, newName string) error {
 // restoreSnapshot replaces queue with the command snapshot of
 // requestedRunID, or leaves it alone when requestedRunID is empty. It returns
 // a line that says so, for the edit's output, or "" when it leaves the queue.
-func restoreSnapshot(paths state.ProjectPaths, requestedRunID string, queue *model.Queue) (string, error) {
+func restoreSnapshot(editor Editor, paths state.ProjectPaths, requestedRunID string, queue *model.Queue) (string, error) {
 	if requestedRunID == "" {
 		return "", nil
 	}
@@ -531,6 +534,19 @@ func restoreSnapshot(paths state.ProjectPaths, requestedRunID string, queue *mod
 	if len(snapshot.Commands) == 0 {
 		return "", errors.New("command snapshot has no jobs")
 	}
+	phase, err := project.RunPhaseOf(paths, runID)
+	if err != nil {
+		return "", fmt.Errorf("failed to check run %s state: %w", runID, err)
+	}
+	// Active and interrupted runs may still change or have live work; keep
+	// their saved origins rather than treating a partial view as final.
+	if phase != project.RunPhaseRunning && phase != project.RunPhaseInterrupted {
+		source, err := resolvedRunQueue(editor, paths, runID, snapshot)
+		if err != nil {
+			return "", err
+		}
+		queueedit.RebaseOrigins(snapshot.Commands, source)
+	}
 	// Marks applied to that run, whose results already show them.
 	for index := range snapshot.Commands {
 		snapshot.Commands[index].MarkedStatus = ""
@@ -539,6 +555,50 @@ func restoreSnapshot(paths state.ProjectPaths, requestedRunID string, queue *mod
 	message := fmt.Sprintf("restored queue=%s from run=%s jobs=%d, replacing %d queued job(s)", paths.ProjectName, runID, model.QueueJobCount(snapshot.Commands), model.QueueJobCount(queue.Commands))
 	*queue = snapshot
 	return message, nil
+}
+
+// resolvedRunQueue reads the result each job of runID resolved to, including
+// completed attempts of a run that ended without a summary.
+func resolvedRunQueue(editor Editor, paths state.ProjectPaths, runID string, snapshot model.Queue) (queueedit.Run, error) {
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return queueedit.Run{}, err
+	}
+	resolved, err := runview.LoadRun(paths, runID, editor.Store)
+	if err != nil {
+		return queueedit.Run{}, fmt.Errorf("failed to resolve results from run %s: %w", runID, err)
+	}
+	results := make(map[string]model.JobResult, len(resolved.Jobs))
+	for _, job := range resolved.Jobs {
+		if !job.Final && job.Status == runlineage.StatusUnfinished {
+			continue
+		}
+		result := job.Result
+		if result.ID == "" {
+			result.ID = job.Spec.ID
+		}
+		if result.AttemptID == "" {
+			attemptID, _, err := state.LatestAttempt(runDir, job.Spec.ID)
+			if err != nil {
+				return queueedit.Run{}, fmt.Errorf("failed to find latest attempt for job %s in run %s: %w", job.Spec.ID, runID, err)
+			}
+			result.AttemptID = attemptID
+		}
+		results[job.Spec.ID] = result
+	}
+	cwd := ""
+	context, contextErr := state.LoadContext(editor.Store, runDir)
+	if contextErr == nil {
+		cwd = context.CWD
+	} else if !errors.Is(contextErr, os.ErrNotExist) {
+		return queueedit.Run{}, fmt.Errorf("failed to load context for run %s: %w", runID, contextErr)
+	}
+	return queueedit.Run{
+		ID: runID, Snapshot: snapshot, Results: results, CWD: cwd,
+		Timestamps: func(jobID string) (string, string) {
+			return state.ReadJobTimestamp(runDir, jobID, "submitted_at"), state.ReadJobTimestamp(runDir, jobID, "finished_at")
+		},
+	}, nil
 }
 
 // checkEditable rejects a change or remove on an empty queue, which never

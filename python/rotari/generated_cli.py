@@ -1069,7 +1069,8 @@ CLI_SCHEMA: dict[str, Any] = {
         {
             "description": "change queued jobs, or with --run-id the jobs of that "
             "run, which replace the queue first; a command after the "
-            "options replaces the jobs' command",
+            "options replaces the jobs' command; put -- before it when "
+            "combining with other edits",
             "flags": [
                 {
                     "command_line_only": True,

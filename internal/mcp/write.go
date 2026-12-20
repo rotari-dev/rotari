@@ -120,6 +120,7 @@ type RunPreviewOutput struct {
 	Execute            []PlannedJob                    `json:"execute" jsonschema:"jobs the run would execute"`
 	Jobs               int                             `json:"jobs" jsonschema:"jobs in the run snapshot"`
 	Carried            int                             `json:"carried" jsonschema:"results the run would carry forward instead of executing"`
+	CarriedJobs        []projectrun.CarriedJobPreview  `json:"carried_jobs" jsonschema:"each carried result and the attempt that produced it, when recorded"`
 	SourceRun          string                          `json:"source_run,omitempty" jsonschema:"saved run whose results the selection references"`
 	BypassedQueueJobs  int                             `json:"bypassed_queue_jobs,omitempty" jsonschema:"jobs left in the next queue because the run uses the saved source instead"`
 	OmittedSourceJobs  []string                        `json:"omitted_source_jobs,omitempty" jsonschema:"failed or unfinished jobs in the latest run not represented in a non-empty queue"`
@@ -348,9 +349,13 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 	} else if planned, revision, err = tools.runner().PreviewRun(paths, nil, request, ""); err != nil {
 		return RunPreviewOutput{}, err
 	}
+	carriedJobs, err := projectrun.CarriedJobPreviews(planned)
+	if err != nil {
+		return RunPreviewOutput{}, err
+	}
 	output := RunPreviewOutput{
 		Environment: configured.Request.Environment.WithoutPath(), EnvironmentSummary: configured.Request.Environment.Summary(true),
-		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults),
+		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults), CarriedJobs: carriedJobs,
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
 		Warnings:          append(planned.Warnings, configured.Warnings...), UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
@@ -412,19 +417,26 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	}
 	var planned projectrun.PlannedRun
 	if input.Smoke {
-		smokeTrial, err := smoke.Plan(tools.runner(), paths, request, input.IfRevision, start.Smoke.Settings)
-		if err != nil {
-			return StartRunOutput{}, err
+		smokeTrial, previewErr := smoke.Plan(tools.runner(), paths, request, input.IfRevision, start.Smoke.Settings)
+		if previewErr != nil && !errors.Is(previewErr, project.ErrRevisionChanged) {
+			return StartRunOutput{}, previewErr
 		}
-		planned = smokeTrial.Planned
+		if previewErr == nil {
+			planned = smokeTrial.Planned
+		}
 		if runPaths, err = state.ResolveProjectPaths(baseDir, smoke.ProjectName(paths.ProjectName)); err != nil {
 			return StartRunOutput{}, err
 		}
-	} else if planned, _, err = tools.runner().PreviewRun(paths, nil, request, input.IfRevision); err != nil {
-		return StartRunOutput{}, err
+	} else {
+		var previewErr error
+		planned, _, previewErr = tools.runner().PreviewRun(paths, nil, request, input.IfRevision)
+		if previewErr != nil && !errors.Is(previewErr, project.ErrRevisionChanged) {
+			return StartRunOutput{}, previewErr
+		}
 	}
 	start.Op, start.QueueName, start.Async = server.OpRun, runPaths.ProjectName, true
 	start.Note, start.IfRevision = note, input.IfRevision
+	start.SourceRunExplicit = input.RunID != "" || start.SourceProject != ""
 	start.StartedBy = &model.StartedBy{Interface: model.StartedByMCP, Actor: tools.options.Actor}
 	response, err := tools.options.StartRun(runPaths, start)
 	if err != nil {

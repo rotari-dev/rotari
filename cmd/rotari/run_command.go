@@ -443,6 +443,7 @@ func runJobs(args []string, defaultSelection string) int {
 	request.Selection, request.JobIDs, request.Filter = selection, jobIDs, filter
 	request.ScopeStage, request.ScopeMatrix = scope.Stage, scope.Matrix
 	request.SourceRunID, request.SourcePolicy, request.SourceProject = sourceRunID, string(sourcePolicy), sourceProject
+	request.SourceRunExplicit = cliOptionSet(fs, "run-id") || sourceProject != ""
 	request.CopyAttempts, request.CopyJobIDs = attemptSelection, copyJobIDs
 	request.MatchBy, request.IfRevision, request.Smoke = *matchBy, runRevision, trial
 	if runSession != nil {
@@ -801,20 +802,21 @@ func environmentReport(env model.RunEnvironment, mcp bool) runEnvironmentReport 
 
 type runPreview struct {
 	runEnvironmentReport
-	SchemaVersion       int          `json:"schema_version"`
-	DryRun              bool         `json:"dry_run"`
-	Project             string       `json:"project"`
-	RunName             *string      `json:"run_name"`
-	Note                *string      `json:"note"`
-	Revision            string       `json:"revision"`
-	Execute             []previewJob `json:"execute"`
-	Jobs                int          `json:"jobs"`
-	Carried             int          `json:"carried"`
-	SourceRunID         *string      `json:"source_run_id"`
-	BypassedQueueJobs   int          `json:"bypassed_queue_jobs,omitempty"`
-	UsedQueueWithSource bool         `json:"used_queue_with_source"`
-	OmittedSourceJobs   []string     `json:"omitted_source_jobs"`
-	Warnings            []string     `json:"warnings,omitempty"`
+	SchemaVersion       int                            `json:"schema_version"`
+	DryRun              bool                           `json:"dry_run"`
+	Project             string                         `json:"project"`
+	RunName             *string                        `json:"run_name"`
+	Note                *string                        `json:"note"`
+	Revision            string                         `json:"revision"`
+	Execute             []previewJob                   `json:"execute"`
+	Jobs                int                            `json:"jobs"`
+	Carried             int                            `json:"carried"`
+	CarriedJobs         []projectrun.CarriedJobPreview `json:"carried_jobs"`
+	SourceRunID         *string                        `json:"source_run_id"`
+	BypassedQueueJobs   int                            `json:"bypassed_queue_jobs,omitempty"`
+	UsedQueueWithSource bool                           `json:"used_queue_with_source"`
+	OmittedSourceJobs   []string                       `json:"omitted_source_jobs"`
+	Warnings            []string                       `json:"warnings,omitempty"`
 	// UncommittedFiles are the files executed jobs run that the run's
 	// source record would not hold.
 	UncommittedFiles []projectrun.UncommittedFile    `json:"uncommitted_files"`
@@ -858,11 +860,16 @@ func (info runEnvironmentReport) printRunPreview(paths state.ProjectPaths, plann
 		printErrorf("failed to determine working directory: %v", err)
 		return 1
 	}
+	carriedJobs, err := projectrun.CarriedJobPreviews(planned)
+	if err != nil {
+		printError(err)
+		return 1
+	}
 	jobs := model.QueueToJobs(planned.Queue.Commands)
 	preview := runPreview{
 		runEnvironmentReport: info,
 		SchemaVersion:        machineSchemaVersion, DryRun: true, Project: paths.ProjectName, RunName: optionalString(runName), Note: optionalString(note),
-		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults),
+		Revision: revision, Execute: []previewJob{}, Jobs: len(jobs), Carried: len(planned.Plan.CarriedResults), CarriedJobs: carriedJobs,
 		SourceRunID: optionalString(planned.SourceRunID), UsedQueueWithSource: planned.UsedQueueWithSource, OmittedSourceJobs: planned.OmittedSourceJobs,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
 		Warnings:          append(planned.Warnings, info.Environment.Warnings()...), UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
@@ -882,6 +889,7 @@ func (info runEnvironmentReport) printRunPreview(paths state.ProjectPaths, plann
 	fmt.Println(colorKeyValueMessage(fmt.Sprintf("dry run: run project=%s%s would execute %d of %d job(s), carrying %d result(s)", paths.ProjectName, strings.Join(optionalField(" run_name", runName), ""), len(preview.Execute), preview.Jobs, preview.Carried), green))
 	fmt.Print(projectrun.SavedRunNotice(planned.SourceRunID, planned.BypassedQueueJobs))
 	fmt.Println(preview.EnvironmentSummary)
+	printCarriedPreview(preview.CarriedJobs)
 	for _, job := range preview.Execute {
 		fmt.Printf("  execute job_id=%s", job.JobID)
 		if job.JobName != nil {
@@ -935,6 +943,32 @@ func (info runEnvironmentReport) printRunPreview(paths state.ProjectPaths, plann
 	fmt.Printf("revision=%s\n", revision)
 	warnUncommittedCode(preview.UncommittedFiles, preview.Execute)
 	return 0
+}
+
+func printCarriedPreview(jobs []projectrun.CarriedJobPreview) {
+	if len(jobs) == 0 {
+		return
+	}
+	counts := make(map[string]int)
+	for _, job := range jobs {
+		counts[job.Status]++
+	}
+	for _, status := range []string{"success", "failed", "cancelled", "unknown", "blocked", "unfinished"} {
+		if counts[status] > 0 {
+			fmt.Printf("  carried status=%s jobs=%d\n", status, counts[status])
+		}
+	}
+	for _, job := range jobs {
+		if job.Status == model.StatusSuccess && !job.Accepted {
+			continue
+		}
+		exitCode := "unknown"
+		if job.ExitCode != nil {
+			exitCode = fmt.Sprint(*job.ExitCode)
+		}
+		fmt.Printf("  carried job_id=%s status=%s source_run_id=%s source_job_id=%s run_id=%s attempt_job_id=%s attempt_id=%s exit_code=%s accepted=%t\n",
+			job.JobID, job.Status, job.SourceRunID, job.SourceJobID, job.RunID, job.AttemptJobID, job.AttemptID, exitCode, job.Accepted)
+	}
 }
 
 // warnUncommittedCode prints a warning for each file an executed job runs

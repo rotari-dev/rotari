@@ -37,6 +37,23 @@ func commandIDs(queue model.Queue) []string {
 	return ids
 }
 
+func TestRebaseOriginsDoesNotReviveAnOlderResultWhenSourceHasNone(t *testing.T) {
+	command := model.QueuedCommand{
+		ID: "job", Name: "job", Command: []string{"true"}, DependsOn: []string{"setup"},
+		Origin: &model.JobOrigin{RunID: "older-run", JobID: "job", AttemptID: "att-old", Status: model.StatusFailed},
+	}
+	commands := []model.QueuedCommand{command}
+	RebaseOrigins(commands, testRun([]model.QueuedCommand{command}))
+	want := &model.JobOrigin{RunID: "run-1", JobID: "job", Status: model.StatusUnfinished, CWD: "/work", SubmittedAt: "s-job", FinishedAt: "f-job"}
+	if !reflect.DeepEqual(commands[0].Origin, want) {
+		t.Fatalf("origin = %#v, want %#v", commands[0].Origin, want)
+	}
+	if commands[0].ID != command.ID || commands[0].Name != command.Name ||
+		!reflect.DeepEqual(commands[0].Command, command.Command) || !reflect.DeepEqual(commands[0].DependsOn, command.DependsOn) {
+		t.Fatalf("rebasing changed the command definition or dependencies: %#v", commands[0])
+	}
+}
+
 func TestCopySelectsFailedJobsAndDropsSucceededPrerequisites(t *testing.T) {
 	source := testRun([]model.QueuedCommand{
 		{ID: "prep", Name: "prep", Command: []string{"true"}},

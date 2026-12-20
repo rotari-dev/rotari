@@ -285,7 +285,7 @@ Usage: `rotari continue [RUN_ID]`
 
 ### `rotari change`
 
-change queued jobs, or with --run-id the jobs of that run, which replace the queue first; a command after the options replaces the jobs' command
+change queued jobs, or with --run-id the jobs of that run, which replace the queue first; a command after the options replaces the jobs' command; put -- before it when combining with other edits
 
 Usage: `rotari change <command ...>`
 

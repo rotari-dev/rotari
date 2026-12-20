@@ -610,7 +610,30 @@ does not promise to detect a lost remote client.
   [`runlineage.Latest`](../internal/runlineage/latest.go) and the command
   `showLatest` in [`cmd/rotari/lineage.go`](../cmd/rotari/lineage.go).
   Tested by
-  [`TestLineageLatestFollowsJobsToTheirNewestRun`](../conformance/03-interfaces/lineage_latest_test.go).
+  [`TestLineageLatestFollowsJobsToTheirNewestRun`](../conformance/03-interfaces/lineage_latest_test.go)
+  and [`TestChangeRestoreKeepsSuccessBeforeRunCancellation`](../conformance/02-lifecycle/retry_provenance_test.go).
+- **CLI-53** `run --dry-run --json` and `retry --dry-run --json` return
+  `carried_jobs` in run-snapshot order, with the queued job, its source run
+  and job, producing attempt and run when recorded, resolved status,
+  acceptance, and exit code (`null` when no attempt evidence exists). Text
+  previews summarize carried results by status and identify the source of
+  each non-success. `--if-revision` also binds the carried source, attempt
+  and verdict, so a change to any of them invalidates the plan. Implemented
+  by `CarriedJobPreviews` and `PlanRevision` in
+  [internal/projectrun](../internal/projectrun/); tested by
+  `TestRetryPreviewsCarriedAttemptInCLIAndMCP`,
+  `TestChangeRestoreKeepsSuccessBeforeRunCancellation` and
+  `TestPlanRevisionIncludesCarriedProvenanceAndVerdict`.
+- **CLI-54** A `change` that replaces a job's command alongside another
+  edit requires `--` before the command. This prevents a split option value
+  or a trailing guard flag from silently becoming part of a replacement
+  command and applying the edit. The rejection happens before the queue is
+  restored or written. An explicit separator still permits the combined
+  edit; a command-only replacement remains accepted without one. Implemented
+  in [`cmd/rotari/change.go`](../cmd/rotari/change.go); covered by
+  `TestChangeRejectsSplitWordsAsACommandAlongsideEdits` in
+  [`conformance/03-interfaces/change_command_separator_test.go`](../conformance/03-interfaces/change_command_separator_test.go)
+  and `TestCmdChangeUpdatesExecutorEnvironmentAndCommandByJobID`.
 - **CLI-5** `projects` shows each project's
   last run and its result, and the commands it suggests work as printed, with
   their placeholders filled in, for every listed project. A suggestion names
@@ -679,7 +702,11 @@ does not promise to detect a lost remote client.
   hash, compared again by the supervisor when it begins the run, so a start
   whose options select other jobs than its preview is refused and changes
   nothing (`projectrun.CheckRunPlanRevision`). A project revision without a
-  plan hash, as `check` reports, guards the project's state only. Covered by
+  plan hash, as `check` reports, guards the project's state only. For async
+  starts, the accepted revision and request fingerprint are recorded: replaying
+  the same request returns its run ID, while different inputs with that
+  revision are refused (RUN-49). A fresh preview can still intentionally
+  create an independent run. Covered by
   `TestRunPreviewMatchesTheRun` in
   [`conformance/03-interfaces/guard_test.go`](../conformance/03-interfaces/guard_test.go).
 - **CLI-11** When a command names a project that its state directory does not
@@ -1406,3 +1433,13 @@ as the CLI and hold no rules of their own.
   [environment resolution](../internal/config/environment.go) and the
   [agent](../internal/mcp/write.go) and [CLI](../internal/mcp/cli.go) tools;
   covered by `TestRunEnvironmentAcrossLaunchers`.
+- **MCP-21** Agent `rotari_preview_run` returns `carried_jobs` in snapshot
+  order, identifying each carried job's source, resolved status and
+  producing attempt and run when recorded. A missing attempt is represented
+  without invented exit-code evidence. The plan revision binds this
+  provenance and verdict, so a change between preview and start is refused.
+  Implemented by `CarriedJobPreviews` and `PlanRevision` in
+  [`internal/projectrun`](../internal/projectrun/) and the agent response in
+  [`internal/mcp/write.go`](../internal/mcp/write.go); covered by
+  `TestRetryPreviewsCarriedAttemptInCLIAndMCP` and
+  `TestPlanRevisionIncludesCarriedProvenanceAndVerdict`.

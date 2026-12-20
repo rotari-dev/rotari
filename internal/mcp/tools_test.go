@@ -70,7 +70,7 @@ func (f toolFixture) writeRun(t *testing.T, baseDir, runID, startedAt string, re
 	summary := model.RunSummary{RunID: runID, Status: "finished"}
 	for index, result := range results {
 		result.ID = "tr-" + strconv.Itoa(index+1)
-		result.AttemptID = "att-" + runID + "-" + result.ID
+		result.AttemptID = state.MakeAttemptID(runID, result.ID, 0)
 		if result.ExitCode != 0 {
 			summary.Status, summary.ExitCode = "failed", 1
 		}
@@ -135,7 +135,7 @@ func TestRunSummaryGroupsFailuresAndRedactsEvidence(t *testing.T) {
 		t.Fatalf("causes = %q, want %q", causes, want)
 	}
 	oom := output.Summary.Failures[0]
-	if !reflect.DeepEqual(oom.ExitCodes, []int{1, 3}) || oom.Example.AttemptID != "att-"+f.firstRun+"-tr-1" {
+	if !reflect.DeepEqual(oom.ExitCodes, []int{1, 3}) || oom.Example.AttemptID != state.MakeAttemptID(f.firstRun, "tr-1", 0) {
 		t.Errorf("OOM group = %+v, want exit codes 1 and 3 and task 1's attempt", oom)
 	}
 	if strings.Contains(oom.Example.Evidence, "/home/alice") || !strings.Contains(oom.Example.Evidence, "[REDACTED_PATH]") {

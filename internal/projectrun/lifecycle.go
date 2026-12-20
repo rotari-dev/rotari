@@ -41,6 +41,10 @@ type Start struct {
 	LaunchOrigin *model.LaunchOrigin
 	// StartedBy is how the run was started, recorded in its context.
 	StartedBy *model.StartedBy
+	// RequestRevision and RequestFingerprint bind a guarded async start to
+	// its accepted request so a replay can return the original run.
+	RequestRevision    string
+	RequestFingerprint string
 }
 
 // Begin records a new run and moves the queue into it. The caller must hold
@@ -55,6 +59,9 @@ type Start struct {
 // process; a caller that hands the run to another process rewrites the lock
 // with that process's PID.
 func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
+	if (start.RequestRevision == "") != (start.RequestFingerprint == "") {
+		return errors.New("a guarded start needs both a request revision and fingerprint")
+	}
 	if runner.interrupted() {
 		return ErrCoordinatorStopped
 	}
@@ -90,6 +97,11 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 	}
 	if _, exists := previous.Runs[start.RunID]; exists {
 		return fmt.Errorf("run %q already has a lifecycle record", start.RunID)
+	}
+	if start.RequestRevision != "" && start.RequestFingerprint != "" {
+		if accepted, exists := previous.AcceptedStarts[start.RequestRevision]; exists {
+			return fmt.Errorf("start revision %q was already accepted as run %s", start.RequestRevision, accepted.RunID)
+		}
 	}
 	lockPath, err := state.RunLockPath(paths, start.RunID)
 	if err != nil {
@@ -220,7 +232,18 @@ func (runner Runner) Begin(paths state.ProjectPaths, start Start) (err error) {
 	if meta.Runs == nil {
 		meta.Runs = make(map[string]model.RunLifecycle)
 	}
-	meta.Runs[start.RunID] = model.RunLifecycle{Phase: "running", RunName: start.RunName, StartedAt: startedAt}
+	meta.Runs[start.RunID] = model.RunLifecycle{
+		Phase: "running", RunName: start.RunName, StartedAt: startedAt,
+	}
+	if start.RequestRevision != "" && start.RequestFingerprint != "" {
+		meta.AcceptedStarts = maps.Clone(previous.AcceptedStarts)
+		if meta.AcceptedStarts == nil {
+			meta.AcceptedStarts = make(map[string]model.AcceptedStart)
+		}
+		meta.AcceptedStarts[start.RequestRevision] = model.AcceptedStart{
+			RunID: start.RunID, RequestFingerprint: start.RequestFingerprint,
+		}
+	}
 	meta.LastRunID = start.RunID
 	meta.UpdatedAt = runner.timestamp()
 	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {

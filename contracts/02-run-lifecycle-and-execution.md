@@ -617,6 +617,39 @@
   [conformance/02-lifecycle/resubmit_test.go](../conformance/02-lifecycle/resubmit_test.go)
   and `TestSavedResubmitOptionsStayWithExecutedTasks` in
   [internal/projectrun/plan_test.go](../internal/projectrun/plan_test.go).
+- **RUN-48** Restoring a finished or ended run with `change -r RUN` or
+  `remove -r RUN` makes each job and array task's origin resolve to the
+  result recorded by that run. When cancellation finishes the run (CAN-2),
+  jobs that already succeeded keep their successes. A carried result keeps
+  its producing attempt from earlier history; a job with no result in the
+  selected run does not fall back to an older incoming origin. Active and
+  interrupted runs keep their saved origins because their partial results
+  may still change. Ordinary edits of an existing queue do not rebase its
+  explicit origins. Both `change -r` and `remove -r` use the shared
+  `restoreSnapshot` in
+  [internal/queueops/change.go](../internal/queueops/change.go) using the
+  shared origin rules in [internal/queueedit/copy.go](../internal/queueedit/copy.go)
+  and resolved read-side results from [internal/runview/run.go](../internal/runview/run.go).
+  Covered by `TestChangeRestoreUsesTheSelectedRunsResults`,
+  `TestChangeRestoreKeepsSuccessBeforeRunCancellation`,
+  `TestChangeRestoreUsesTheSelectedArrayTaskResults`, and
+  `TestRemoveRestoreUsesTheSelectedRunResults` in
+  [conformance/02-lifecycle/retry_provenance_test.go](../conformance/02-lifecycle/retry_provenance_test.go)
+  and `TestChangeOfExecutorSettingsNamesResubmitForTheActiveRun` in
+  [internal/queueops/change_test.go](../internal/queueops/change_test.go).
+- **RUN-49** An async `run` or `retry` accepted with `--if-revision` records
+  that revision and a fingerprint of its request in project lifecycle
+  metadata. Repeating the same guarded request returns the original run ID,
+  even after it finishes; reusing the revision with different inputs is
+  refused. A new preview produces a different revision and may intentionally
+  start another run, so this is request replay protection, not a reservation
+  against independently planned overlapping work. Implemented in
+  [`internal/supervisor/start_idempotency.go`](../internal/supervisor/start_idempotency.go)
+  and recorded by [`projectrun.Begin`](../internal/projectrun/lifecycle.go).
+  Covered by `TestAsyncRetryWithSameRevisionReturnsAcceptedRun` in
+  [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go)
+  and `TestMCPStartRunReplaysAcceptedRevision` in
+  [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are

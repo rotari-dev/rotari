@@ -69,6 +69,9 @@ type Request struct {
 	Filter       jobfilter.Filter `json:"filter"`
 	SourceRunID  string           `json:"source_run_id,omitempty"`
 	SourcePolicy string           `json:"source_policy,omitempty"`
+	// SourceRunExplicit distinguishes a caller-chosen saved run from a source
+	// inferred from the project's latest settled run.
+	SourceRunExplicit bool `json:"source_run_explicit,omitempty"`
 	// SourceProject, when it names another project, holds SourceRunID.
 	SourceProject      string   `json:"source_project,omitempty"`
 	CopyAttempts       bool     `json:"copy_attempts,omitempty"`

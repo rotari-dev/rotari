@@ -228,6 +228,59 @@ func TestMCPWarnsAndExplainsCoordinatorInterruption(t *testing.T) {
 	}
 }
 
+func TestMCPStartRunReplaysAcceptedRevision(t *testing.T) {
+	covers(t, "RUN-49")
+	e := support.NewEnv(t)
+	const project = "idempotent-mcp-retry"
+	marker := filepath.Join(e.Root, "retry-success")
+	e.MustRotari("add", "-p", project, "--", "test", "-f", marker)
+	if result := e.RotariRun("run", "-p", project, "--quiet"); result.Code == 0 {
+		t.Fatalf("initial run unexpectedly succeeded: %s", result)
+	}
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	session := startMCP(t, e)
+	target := map[string]any{
+		"basedir_ref": baseDirRef(t, session, project),
+		"project":     project,
+		"retry":       true,
+	}
+	var preview struct {
+		Revision string `json:"revision"`
+	}
+	if message := session.call("rotari_preview_run", target, &preview); message != "" || preview.Revision == "" {
+		t.Fatalf("preview retry: %q %+v", message, preview)
+	}
+	target["if_revision"] = preview.Revision
+	var first, second struct {
+		RunID string `json:"run_id"`
+	}
+	if message := session.call("rotari_start_run", target, &first); message != "" || first.RunID == "" {
+		t.Fatalf("first start: %q %+v", message, first)
+	}
+	summary := waitWithMCP(t, session, first.RunID, false)
+	if summary.State != "finished" || summary.Summary.Counts.Failed != 0 {
+		t.Fatalf("first retry run summary = %+v, want finished success", summary)
+	}
+	if message := session.call("rotari_start_run", target, &second); message != "" || second.RunID != first.RunID {
+		t.Fatalf("replayed start: %q %+v, want run %s", message, second, first.RunID)
+	}
+	different := make(map[string]any, len(target)+1)
+	for key, value := range target {
+		different[key] = value
+	}
+	different["note"] = "different request"
+	if message := session.call("rotari_start_run", different, nil); !strings.Contains(message, "already accepted with different inputs") {
+		t.Fatalf("same revision with different inputs: %q, want a clear refusal", message)
+	}
+	runs, err := os.ReadDir(filepath.Join(e.Base, "projects", project, "runs"))
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("runs after replay = %d, %v; want source plus one retry", len(runs), err)
+	}
+}
+
 func TestMCPWritesApplyOnlyAtThePreviewedRevision(t *testing.T) {
 	covers(t, "MCP-1", "MCP-3", "CLI-41", "RUN-34")
 	e := support.NewEnv(t)

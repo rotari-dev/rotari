@@ -392,6 +392,7 @@ flowchart TB
   queueops --> project
   queueops --> resolve
   queueops --> queueedit
+  queueops --> runview
   queueops --> executor
   queueops --> state
   queueops --> jobstatus
@@ -533,7 +534,7 @@ are checked against this graph by
 | [internal/tableview](../internal/tableview/) | What the Table viewer reads: delimited files split on a chosen separator, JSON Lines files, Markdown and supported source/config document kinds, or a directory's immediate children and explicitly expanded subdirectories as rows or as files grouped by stem, indexed once per version so a page is read from a nearby checkpoint, filtered, sorted, described, and paged, and properties of image, audio, video, and PDF files its cells name. Callers supply a `Target`, the file and the roots it may be read under; every file must be lexically under a root and is opened through `os.Root`, or with symlinks followed when the caller sets `FollowLinks` (the Web UI does, for a request that could use the terminal). Knows nothing of jobs, runs, or HTTP. | `target.go` (`Target`, `RootOf`, `MediaTypes`), `delimited.go`, `jsonl.go`, `table.go` (`Table`), `filter.go`, `describe.go`, `media.go` (`Probe`), `directory.go` (`OpenDirectory`) |
 | [internal/fileops](../internal/fileops/) | Changes to files for the terminal's Explorer: making a folder or an empty file, moving without replacing anything (`renameat2` with `RENAME_NOREPLACE` on Linux) and never across file systems, copying a file or link (never a folder) with a name of its own beside it on request, removing, writing an upload under a temporary name renamed into place (`WriteNew`), and writing a folder as a zip while reading it (`WriteZip`). Every new name is one path element (`CheckName`). Knows nothing of jobs, runs, or HTTP. | `fileops.go` (`CheckName`, `Mkdir`, `CreateFile`, `Move`, `CopyFile`, `CopyName`, `Remove`), `transfer.go` (`WriteNew`, `WriteZip`, `ZipName`), `rename_linux.go`, `rename_other.go` |
 | [internal/web](../internal/web/) | JSON projections of runs, jobs, attempts, and timelines for the Web UI. | `loader.go` |
-| [internal/queueops](../internal/queueops/) | Queue and run-history edits shared by the CLI and Web UI: add, change, remove, copy, deleting runs or a whole project (`DeleteProject`), and adding notes to a run (`AddNote`). Loads and saves the files around `internal/queueedit` through the `internal/project` edit sequence, owns `ValidateJobs`, and builds saved-run command snapshots in memory for `projectrun`. | `editor.go` (`Editor`), `change.go`, `copy.go` |
+| [internal/queueops](../internal/queueops/) | Queue and run-history edits shared by the CLI and Web UI: add, change, remove, copy, deleting runs or a whole project (`DeleteProject`), and adding notes to a run (`AddNote`). Loads and saves the files around `internal/queueedit` through the `internal/project` edit sequence, resolves finished or ended run results when restoring a saved queue, owns `ValidateJobs`, and builds saved-run command snapshots in memory for `projectrun`. | `editor.go` (`Editor`), `change.go`, `copy.go` |
 | [internal/queueedit](../internal/queueedit/) | Pure queue edits, such as building a queue from an earlier run (`copy`, `retry`). | `copy.go` |
 | [internal/workflow](../internal/workflow/) | Workflow manifests: `export` merge and `import` reconciliation. | `manifest.go`, `export.go`, `reconcile.go` |
 | [internal/workflowstate](../internal/workflowstate/) | Applies workflow manifests to saved project state: reads saved runs as sources to reconcile a manifest, imports a manifest into the queue under a `project.Guard`, and loads a settled run for export. Shared by `rotari import`, `rotari export`, and the MCP import and export tools. | `import.go` (`Import.Apply`), `sources.go`, `export.go` (`LoadSettledRun`) |
@@ -890,7 +891,10 @@ agent-profile design is in the
 - **Starting and following a run.** `rotari_start_run` copies from the last
   run under the guard when `projectrun.RunSource` says to, then sends an
   async run request whose `IfRevision` the supervisor checks again before
-  `Begin`. It returns the run ID. `rotari_wait_run` and `rotari_run_summary`
+  `Begin`. The supervisor records the accepted revision and request
+  fingerprint, so the same async request returns its existing run ID if
+  repeated, even after the run finishes; a new preview is a distinct request.
+  It returns the run ID. `rotari_wait_run` and `rotari_run_summary`
   read the run's state through `project.RunPhaseOf`, which `rotari wait`
   also uses.
 - **Bounded, redacted output.** Evidence lines and the export view are

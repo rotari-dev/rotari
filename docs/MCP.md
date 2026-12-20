@@ -333,10 +333,17 @@ execute with historical duration estimates and a concurrency-based total,
 planned as the run itself is, and in `uncommitted_files` the scripts they
 run that the run's recorded commit would not hold, as `rotari run --dry-run
 --json` does (RUN-24, RUN-26); checking a jj repository snapshots its working
-copy, as the run would. `rotari_start_run` returns the
+copy, as the run would. Its `carried_jobs` list also gives each carried
+job's resolved status and the producing attempt when recorded; a null
+`exit_code` means attempt evidence is unavailable. These details are bound
+to the preview revision. `rotari_start_run` returns the
 `run_id` of the run it started in the background; follow it with
 `rotari_wait_run`, calling it again while it returns `timeout`. Right after
-the start, the run may have no jobs yet.
+the start, the run may have no jobs yet. If the start response is lost,
+repeat the same `rotari_start_run` request with the same `if_revision` and
+inputs: it returns the already accepted run ID. Reusing that revision with
+different inputs is refused. A new preview is a distinct request and can
+start another run, including overlapping work.
 
 To [reuse resubmit options](RECOVERING.md#keep-a-resubmit-exclusion-on-retry)
 from a saved run, pass its `run_id` and `use_resubmit_options: true` to

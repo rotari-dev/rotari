@@ -449,13 +449,7 @@ func narrowArrayCommand(command *model.QueuedCommand, taskIDs map[string]bool) {
 }
 
 func resultStatus(result model.JobResult) string {
-	if result.OutcomeUnknown {
-		return model.StatusUnknown
-	}
-	if result.ExitCode == 0 {
-		return "success"
-	}
-	return "failed"
+	return model.ResultStatus(result, true)
 }
 
 func commandOrigin(source Run, jobID string, array *model.ArraySpec, requestedAttempts map[string]string) *model.JobOrigin {
@@ -470,6 +464,19 @@ func commandOrigin(source Run, jobID string, array *model.ArraySpec, requestedAt
 	}
 	submittedAt, finishedAt := commandTimestamps(source, jobID, array)
 	return &model.JobOrigin{RunID: source.ID, JobID: jobID, AttemptID: attemptID, Status: status, CWD: source.CWD, SubmittedAt: submittedAt, FinishedAt: finishedAt}
+}
+
+// RebaseOrigins makes each command's origin describe the result of source,
+// without changing its definition, ID, or dependencies.
+func RebaseOrigins(commands []model.QueuedCommand, source Run) {
+	for index := range commands {
+		command := &commands[index]
+		command.Origin = commandOrigin(source, command.ID, command.Array, nil)
+		command.TaskOrigins = nil
+		if command.Array != nil {
+			command.TaskOrigins = taskOrigins(source, command.ID, command.Array, nil)
+		}
+	}
 }
 
 func taskOrigins(source Run, commandID string, array *model.ArraySpec, requestedAttempts map[string]string) map[string]*model.JobOrigin {
