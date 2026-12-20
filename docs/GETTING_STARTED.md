@@ -20,15 +20,23 @@
 - **For people and AI agents.** Submit jobs, follow logs, and inspect outputs
   with rotari.
 
-## Working with AI coding agents
+## Built for AI coding agents
 
-Hand your experiments to a coding agent and review what it did afterward.
+Rotari is designed to be used by AI coding agents as well as by people. You
+don't need to explain it to your agent: tell it to read `rotari guide`, which
+covers running jobs, finding failures, and rerunning only what needs work.
+Agents without shell access can use the [MCP server](MCP.md).
+
+So you can hand over a run and just say what you want:
 
 > **You:** The report job failed overnight. Find the cause, fix it, and show
 > me what would rerun before starting anything.  
 > **Agent:** It didn't write `report.txt`. I fixed its command. Only the
 > report job will run again; the passing checks will be kept.  
 > **You:** Go ahead, and note the fix.
+
+Rotari gives the agent what it needs to do this safely, and you a way to check
+its work:
 
 - **Failures summarized by cause.** The agent gets failures grouped by cause,
   each with a suggested fix, instead of reading every log.
@@ -38,9 +46,6 @@ Hand your experiments to a coding agent and review what it did afterward.
   can review the agent's work in the Web UI.
 - **One ID to follow.** Starting from the first run's ID, the agent can still
   see each job's latest result after any number of retries.
-
-Point your agent to `rotari guide`; no setup is needed. Agents without shell
-access can use the [MCP server](MCP.md).
 
 ## Installation
 
