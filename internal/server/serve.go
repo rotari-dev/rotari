@@ -130,7 +130,8 @@ func (server *Server) Stop() {
 	})
 }
 
-// Busy reports whether any run is active.
+// Busy reports whether any run is active or a run request is still being
+// answered.
 func (server *Server) Busy() bool {
 	server.accessMu.Lock()
 	defer server.accessMu.Unlock()
@@ -205,8 +206,14 @@ func (server *Server) Handle(conn io.ReadWriteCloser) {
 			response.Message = ErrRunAlreadyStarted.Error()
 			break
 		}
+		// The supervisor process exits once the server stops, so keep the
+		// server busy until the response is written: a start that fails, or
+		// an asynchronous run that ends at once, would otherwise stop it
+		// before the client reads the outcome.
 		server.BeginRun()
+		defer server.EndRun()
 		if request.Async {
+			server.BeginRun()
 			var err error
 			response, err = server.ops.StartRun(request, server.EndRun)
 			if err != nil {
@@ -216,7 +223,6 @@ func (server *Server) Handle(conn io.ReadWriteCloser) {
 				response.OK = true
 			}
 		} else {
-			defer server.EndRun()
 			message, exitCode, err := server.runAttached(request, encode)
 			response = messageResponse(message, err)
 			response.ExitCode = exitCode

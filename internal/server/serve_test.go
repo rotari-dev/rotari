@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -20,9 +21,14 @@ type fakeOperations struct {
 	runEntered chan struct{}
 	runGate    chan struct{}
 	startErr   error
+	// endAtOnce ends a started asynchronous run before StartRun returns.
+	endAtOnce bool
 }
 
-func (ops *fakeOperations) StartRun(_ Request, _ func()) (Response, error) {
+func (ops *fakeOperations) StartRun(_ Request, onDone func()) (Response, error) {
+	if ops.startErr == nil && ops.endAtOnce {
+		onDone()
+	}
 	return Response{}, ops.startErr
 }
 
@@ -164,8 +170,62 @@ func TestHandleRejectsSecondRun(t *testing.T) {
 func TestHandleAsyncRunStartFailureEndsRun(t *testing.T) {
 	server := New(&fakeOperations{startErr: errors.New("no commands")}, nil)
 	response := roundTrip(t, server, Request{Op: OpRun, Async: true})
+	waitIdle(server)
 	if response.OK || response.Message != "no commands" || server.Busy() {
 		t.Fatalf("run = %#v, busy = %v", response, server.Busy())
+	}
+}
+
+// stopWatchingConn records a response written after its server stopped.
+type stopWatchingConn struct {
+	net.Conn
+	server *Server
+	late   atomic.Bool
+}
+
+func (conn *stopWatchingConn) Write(data []byte) (int, error) {
+	if conn.server.Stopped() {
+		conn.late.Store(true)
+	}
+	return conn.Conn.Write(data)
+}
+
+// The supervisor process exits once its server stops, so a response written
+// after Stop can be lost, leaving the client with EOF instead of the reason.
+func TestServeAnswersBeforeItStops(t *testing.T) {
+	for name, test := range map[string]struct {
+		ops     *fakeOperations
+		ok      bool
+		message string
+	}{
+		"async start failed":      {ops: &fakeOperations{startErr: errors.New("no commands")}, message: "no commands"},
+		"async run ended at once": {ops: &fakeOperations{endAtOnce: true}, ok: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := New(test.ops, nil)
+			client, serverConn := net.Pipe()
+			defer client.Close()
+			conn := &stopWatchingConn{Conn: serverConn, server: server}
+			go server.Serve(conn)
+			if err := json.NewEncoder(client).Encode(Request{Op: OpRun, Async: true}); err != nil {
+				t.Fatal(err)
+			}
+			var response Response
+			if err := json.NewDecoder(client).Decode(&response); err != nil {
+				t.Fatal(err)
+			}
+			if response.OK != test.ok || response.Message != test.message {
+				t.Fatalf("response = %#v", response)
+			}
+			select {
+			case <-server.Done():
+			case <-time.After(2 * time.Second):
+				t.Fatal("server did not stop after its run")
+			}
+			if conn.late.Load() {
+				t.Fatal("server stopped before it wrote its response")
+			}
+		})
 	}
 }
 
