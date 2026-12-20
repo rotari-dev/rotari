@@ -193,21 +193,10 @@ is not needed:
 rotari run --async
 ```
 
-The coordinator can still stop because of a site's logout policy, a
-login-node limit, a reboot, or the end of a scheduler allocation. If a run
-becomes `interrupted`, `rotari show` and the Web UI display commands for
-that run. Preview the handover first, then continue if the preview allows it:
-
-```sh
-rotari continue --run-id RUN_ID --dry-run
-rotari continue --run-id RUN_ID
-```
-
-This keeps the same run ID and reattaches supported jobs without submitting
-them again. If one login hostname leads to several nodes, use `rotari info`
-to find the original host. Active local jobs require that host and PID
-namespace; scheduler jobs can be reattached by their native IDs. See
-[where to start a scheduler-backed run](docs/EXECUTORS.md#where-to-start-a-scheduler-backed-run).
+If the coordinator is stopped anyway, for example by a logout policy or a
+reboot, the run becomes `interrupted`, and `rotari show` and the Web UI print
+the commands to continue it. See
+[Continue an interrupted run](docs/RECOVERING.md#continue-an-interrupted-run).
 
 If a run has failed jobs, inspect their logs and retry failed or unfinished
 work; successful jobs are reused:
