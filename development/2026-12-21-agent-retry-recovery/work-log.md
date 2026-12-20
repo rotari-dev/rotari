@@ -60,3 +60,24 @@
   site policy including R-53/R-54 before automation. The isolated tests
   did not exercise a real Slurm cluster or use GPUs. Ordinary starts and
   writers outside the project are not fenced by these reservations.
+
+## 2026-12-21 08:56:22 +09:00 — `1feac63d` Keep recovery on the ordinary retry path
+
+- **Change:** removed the unreleased `experiment` command, validator,
+  reservations and approval path, including supervisor and saved-plan
+  fields. Removed the pilot tests, RUN-50/51, user and agent instructions
+  and unreleased announcement. Regenerated CLI and Python metadata.
+- **Reason:** the pilot required evaluation-only jobs, known digests and a
+  custom summary. The synthetic trial did not establish that operators or
+  agents would save work by adopting that format.
+- **Plan impact:** withdrew phase 4 and its phase 3 reservations. Retained
+  retry provenance, explicit command edits, guarded async replay and the
+  independent lost-scheduler-reply test for RUN-49 and ADOPT-5.
+- **Validation:** the binary rejected `experiment` as an unknown subcommand.
+  Help, guide and schema no longer advertise it. The focused CLI/MCP tests,
+  affected packages, `go test ./conformance`, pre-commit and `scripts/check.sh`
+  (including race) passed. Python: 89 passed with the rebuilt CLI. Ruff,
+  regenerated metadata comparison, reference checks and a strict MkDocs
+  build in an isolated Python 3.12 environment passed.
+- **Remaining:** independent starts can still overlap. The original E-735
+  requests and site restart records remain unavailable.
