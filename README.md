@@ -9,12 +9,14 @@
 [![web demo](https://img.shields.io/website?url=https%3A%2F%2Frotari-dev.github.io%2Frotari%2F&label=web%20demo&style=flat)](https://rotari-dev.github.io/rotari/) [![Table viewer demo](https://img.shields.io/website?url=https%3A%2F%2Frotari-dev.github.io%2Frotari%2Ftableview%2F&label=table%20viewer%20demo&style=flat)](https://rotari-dev.github.io/rotari/tableview/) [![Documentation](https://img.shields.io/badge/docs-MkDocs%20Material-526CFE)](https://rotari-dev.github.io/rotari/docs/) [![codecov](https://codecov.io/gh/rotari-dev/rotari/graph/badge.svg)](https://codecov.io/gh/rotari-dev/rotari) [![SonarCloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=rotari-dev_rotari&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=rotari-dev_rotari)
 
 
-**Rotari is a single-user, daemonless job queue and execution manager for command batches.** It runs jobs on workstations, over SSH, or through Slurm, PBS, LSF, and SGE.
+**Rotari lets you queue shell commands, run them in parallel, and track the results.**
+It runs jobs on your own machine, over SSH, or through Slurm, PBS, LSF, and SGE.
+It's built for one user and requires no background service.
 
-Rotari is designed for researchers and supports simple dependencies, arrays, and
-matrix jobs. If you've used [Kaldi](https://github.com/kaldi-asr/kaldi)'s or
-[ESPnet](https://github.com/espnet)'s `run.pl`/`queue.pl`, the basic idea should
-feel familiar.
+Use it to convert hundreds of files, test a build with different combinations
+of settings, or generate a report once all the tests pass. Rotari keeps each
+job's command, status, and logs together, so you can see what went wrong and
+retry just the jobs that failed.
 
 The [documentation site](https://rotari-dev.github.io/rotari/docs/) covers installation, concepts, command reference, and running rotari on clusters, with [short videos](https://rotari-dev.github.io/rotari/docs/VIDEOS/) of each feature. AI agents: use the [documentation index](https://rotari-dev.github.io/rotari/docs/llms.txt) to find relevant guides, or the [full documentation](https://rotari-dev.github.io/rotari/docs/llms-full.txt) for the complete set.
 
