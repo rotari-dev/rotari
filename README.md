@@ -59,6 +59,41 @@ pipeline you share, rerun on new data, or run on a schedule. [Comparison with
 other tools](docs/TOOL_COMPARISON.md) explains what each one does and how rotari
 differs.
 
+## Working with AI coding agents
+
+If your coding agent can run shell commands, ask it to read `rotari guide`.
+It explains how to inspect runs, diagnose failures, and rerun only what needs
+work. No MCP setup is needed.
+
+For example, suppose an overnight run's checks passed but its report job
+failed:
+
+> **You:** The report job failed. Find the cause, fix it, and show me what
+> would rerun before starting anything.  
+> **Agent:** The report job did not write `report.txt`. I fixed its command.
+> The preview shows that only the report job will run again; the successful
+> checks will be carried forward.  
+> **You:** Go ahead, and note the fix.
+
+The agent can inspect the failure, preview the retry, then start exactly the
+previewed plan:
+
+```sh
+rotari lineage RUN_ID
+rotari retry --dry-run --json --actor coding-agent --note "Fix missing report output"
+# Take REVISION from the preview before starting:
+rotari retry --async --if-revision REVISION --json --actor coding-agent --note "Fix missing report output"
+rotari wait NEW_RUN_ID --json
+rotari lineage --latest RUN_ID --json
+```
+
+The revision guard refuses to start if the project changed or the retry would
+run a different set of jobs than the preview. Afterward, `lineage --latest`
+follows each job from the original run ID to its newest result. The actor and
+note leave a record you can review in the Web UI.
+
+For agents without shell access, see the [MCP server](docs/MCP.md).
+
 ## Installation
 
 Prebuilt binaries for Linux and macOS are on the
