@@ -18,6 +18,10 @@ of settings, or generate a report once all the tests pass. Rotari keeps each
 job's command, status, and logs together, so you can see what went wrong and
 retry just the jobs that failed.
 
+Rotari is a lightweight job queue, not a workflow engine or a general-purpose
+parallel runner. If you're unsure which fits, see the
+[comparison with other tools](docs/TOOL_COMPARISON.md).
+
 The [documentation site](https://rotari-dev.github.io/rotari/docs/) covers installation, concepts, command reference, and running rotari on clusters, with [short videos](https://rotari-dev.github.io/rotari/docs/VIDEOS/) of each feature. AI agents: use the [documentation index](https://rotari-dev.github.io/rotari/docs/llms.txt) to find relevant guides, or the [full documentation](https://rotari-dev.github.io/rotari/docs/llms-full.txt) for the complete set.
 
 | Plain shell (background jobs) | rotari |
@@ -46,53 +50,27 @@ The [documentation site](https://rotari-dev.github.io/rotari/docs/) covers insta
 - **For people and AI agents.** Submit jobs, follow logs, and inspect outputs
   with rotari.
 
-## How is rotari different?
-
-Rotari covers a narrow need, and other tools may fit yours better: [GNU
-Parallel](https://www.gnu.org/software/parallel/) for one command over many
-inputs, [pueue](https://github.com/Nukesor/pueue) or
-[task-spooler](https://github.com/justanhduc/task-spooler) for a personal queue
-on one machine, and a workflow engine such as
-[Snakemake](https://snakemake.github.io/), [Nextflow](https://www.nextflow.io/),
-[Dagu](https://dagu.sh/), or [Airflow](https://airflow.apache.org/) for a
-pipeline you share, rerun on new data, or run on a schedule. [Comparison with
-other tools](docs/TOOL_COMPARISON.md) explains what each one does and how rotari
-differs.
-
 ## Working with AI coding agents
 
-If your coding agent can run shell commands, ask it to read `rotari guide`.
-It explains how to inspect runs, diagnose failures, and rerun only what needs
-work. No MCP setup is needed.
+Hand your experiments to a coding agent and review what it did afterward.
 
-For example, suppose an overnight run's checks passed but its report job
-failed:
-
-> **You:** The report job failed. Find the cause, fix it, and show me what
-> would rerun before starting anything.  
-> **Agent:** The report job did not write `report.txt`. I fixed its command.
-> The preview shows that only the report job will run again; the successful
-> checks will be carried forward.  
+> **You:** The report job failed overnight. Find the cause, fix it, and show
+> me what would rerun before starting anything.  
+> **Agent:** It didn't write `report.txt`. I fixed its command. Only the
+> report job will run again; the passing checks will be kept.  
 > **You:** Go ahead, and note the fix.
 
-The agent can inspect the failure, preview the retry, then start exactly the
-previewed plan:
+- **Failures summarized by cause.** The agent gets failures grouped by cause,
+  each with a suggested fix, instead of reading every log.
+- **Preview, then run exactly that.** A start tied to a preview is refused if
+  the project or the set of jobs changed since.
+- **Every run explains itself.** Runs record who started them and why, so you
+  can review the agent's work in the Web UI.
+- **One ID to follow.** Starting from the first run's ID, the agent can still
+  see each job's latest result after any number of retries.
 
-```sh
-rotari lineage RUN_ID
-rotari retry --dry-run --json --actor coding-agent --note "Fix missing report output"
-# Take REVISION from the preview before starting:
-rotari retry --async --if-revision REVISION --json --actor coding-agent --note "Fix missing report output"
-rotari wait NEW_RUN_ID --json
-rotari lineage --latest RUN_ID --json
-```
-
-The revision guard refuses to start if the project changed or the retry would
-run a different set of jobs than the preview. Afterward, `lineage --latest`
-follows each job from the original run ID to its newest result. The actor and
-note leave a record you can review in the Web UI.
-
-For agents without shell access, see the [MCP server](docs/MCP.md).
+Point your agent to `rotari guide`; no setup is needed. Agents without shell
+access can use the [MCP server](docs/MCP.md).
 
 ## Installation
 
