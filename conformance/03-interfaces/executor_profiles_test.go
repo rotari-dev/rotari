@@ -86,6 +86,21 @@ func TestAddProfileRecordsItsExecutorAndOptions(t *testing.T) {
 	assertShownExecutor(t, e, project, job, "local", "--configured")
 	job = add(e, "profile", "--profile", "large-gpu", "--executor-option=--time=1:00:00")
 	assertShownExecutor(t, e, project, job, "slurm", "--partition=a,b,c", "--exclude=gpu12", "--time=1:00:00")
+	// A dry run shows the executor and options it would record.
+	preview := e.MustRotari("add", "-p", project, "--dry-run", "--profile", "large-gpu", "--executor-option=--time=1:00:00", "--", "true")
+	if want := " executor=slurm executor_options=[--partition=a,b,c --exclude=gpu12 --time=1:00:00]"; !strings.Contains(preview.Stdout, want) {
+		t.Errorf("add --dry-run = %q, want %q", preview.Stdout, want)
+	}
+	var previewJSON struct {
+		DryRun          bool     `json:"dry_run"`
+		Executor        string   `json:"executor"`
+		ExecutorOptions []string `json:"executor_options"`
+	}
+	output := e.MustRotari("add", "-p", project, "--dry-run", "--json", "--profile", "large-gpu", "--", "true").Stdout
+	if err := json.Unmarshal([]byte(output), &previewJSON); err != nil || !previewJSON.DryRun || previewJSON.Executor != "slurm" ||
+		!reflect.DeepEqual(previewJSON.ExecutorOptions, []string{"--partition=a,b,c", "--exclude=gpu12"}) {
+		t.Errorf("add --dry-run --json = %s (%v), want the profile's executor and options", output, err)
+	}
 	job = add(e.WithVar("ROTARI_EXECUTOR_OPTIONS", "--from-env"), "env-options", "--profile", "cpu")
 	assertShownExecutor(t, e, project, job, "pbs", "--from-env")
 	job = add(e.WithVar("ROTARI_ADD_PROFILE", "cpu").WithVar("ROTARI_EXECUTOR", "sge"), "env-profile")

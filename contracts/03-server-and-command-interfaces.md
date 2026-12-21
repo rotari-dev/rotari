@@ -411,7 +411,9 @@ does not promise to detect a lost remote client.
   `--profile` with `--executor` on the command line is an error, and an
   empty profile name selects no profile. The job records the executor and
   options, never the profile's name, so later edits of the profile change no
-  queued job; workflow manifests carry the options, not a profile. An
+  queued job; `add`, with `--dry-run` too, prints them (`executor=` and
+  `executor_options=[...]`, and `executor` and `executor_options` in
+  `--json`); workflow manifests carry the options, not a profile. An
   unknown profile is an error listing the defined profiles, or saying none
   is defined and how to define one, and names the variable or file that gave
   it. Using a profile checks every profile of the invocation's config files;

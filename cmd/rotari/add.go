@@ -305,20 +305,33 @@ func addedMessage(project string, commands []model.QueuedCommand) string {
 			message += fmt.Sprintf(" job_name=%s", commands[0].Name)
 		}
 	}
-	return fmt.Sprintf("%s command=%v", message, commands[0].Command)
+	message = fmt.Sprintf("%s command=%v", message, commands[0].Command)
+	// Every job of one add records the same executor and options; showing
+	// them lets a dry run preview what a profile or the config gives.
+	if commands[0].Executor != "" {
+		message += " executor=" + commands[0].Executor
+	}
+	if len(commands[0].ExecutorOptions) > 0 {
+		message += " executor_options=[" + strings.Join(commands[0].ExecutorOptions, " ") + "]"
+	}
+	return message
 }
 
 type machineAddResult struct {
-	SchemaVersion int               `json:"schema_version"`
-	Project       string            `json:"project"`
-	JobName       *string           `json:"job_name"`
-	Command       []string          `json:"command"`
-	JobID         *string           `json:"job_id"`
-	JobIDs        []string          `json:"job_ids"`
-	MatrixGroupID *string           `json:"matrix_group_id"`
-	Jobs          []machineAddedJob `json:"jobs"`
-	DryRun        bool              `json:"dry_run"`
-	Revision      string            `json:"revision"`
+	SchemaVersion int      `json:"schema_version"`
+	Project       string   `json:"project"`
+	JobName       *string  `json:"job_name"`
+	Command       []string `json:"command"`
+	JobID         *string  `json:"job_id"`
+	JobIDs        []string `json:"job_ids"`
+	MatrixGroupID *string  `json:"matrix_group_id"`
+	// Executor and ExecutorOptions are what the jobs record as their own:
+	// null and [] when they use the run's.
+	Executor        *string           `json:"executor"`
+	ExecutorOptions []string          `json:"executor_options"`
+	Jobs            []machineAddedJob `json:"jobs"`
+	DryRun          bool              `json:"dry_run"`
+	Revision        string            `json:"revision"`
 }
 
 type machineAddedJob struct {
@@ -331,7 +344,8 @@ type machineAddedJob struct {
 // JobIDs names the queued commands; Jobs names their executable leaves,
 // which differ for arrays. Both come from this edit, not a second queue read.
 func machineAddedJobs(project, name string, added []model.QueuedCommand) machineAddResult {
-	reply := machineAddResult{SchemaVersion: machineSchemaVersion, Project: project, JobName: optionalString(name), Command: added[0].Command}
+	reply := machineAddResult{SchemaVersion: machineSchemaVersion, Project: project, JobName: optionalString(name), Command: added[0].Command,
+		Executor: optionalString(added[0].Executor), ExecutorOptions: append([]string{}, added[0].ExecutorOptions...)}
 	if len(added) == 1 {
 		reply.JobID = &added[0].ID
 	}

@@ -274,7 +274,10 @@ rotari add --profile large-gpu -- python train.py
 
 The job gets the profile's executor and options exactly as if they were
 given with `--executor` and `--executor-option`; `show` and `show --json`
-list them. The job records them, not the profile's name, so editing or
+list them. `add` prints them as `executor=` and `executor_options=[...]`
+(`executor` and `executor_options` with `--json`), so
+`rotari add --dry-run --profile large-gpu -- true` previews what a profile
+gives. The job records them, not the profile's name, so editing or
 removing the profile later does not change jobs already added. A workflow
 manifest from `rotari export` likewise carries the options, not a profile,
 and has no profile key.
