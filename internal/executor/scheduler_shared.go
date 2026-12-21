@@ -243,6 +243,24 @@ func SchedulerCommandHint(binary string, output []byte, err error) error {
 	return err
 }
 
+// schedulerForgottenJobAnswers are what each scheduler's queue command says,
+// exiting non-zero, about a job it no longer holds: Slurm once MinJobAge has
+// passed, Torque and OpenPBS for a purged job (OpenPBS with job history says
+// it has finished), and LSF once CLEAN_PERIOD has passed. Polling and recovery
+// probes both read these as the job having left the queue.
+var schedulerForgottenJobAnswers = map[string][]string{
+	"slurm": {"invalid job id specified"},
+	"pbs":   {"unknown job id", "job has finished"},
+	"lsf":   {"is not found"},
+}
+
+// schedulerForgotJob reports whether backend's queue command answered, by
+// failing, that the scheduler no longer holds the job.
+func schedulerForgotJob(backend string, err error, output []byte) bool {
+	answers := schedulerForgottenJobAnswers[backend]
+	return len(answers) > 0 && schedulerAnsweredUnknownJob(err, output, answers...)
+}
+
 // schedulerAnsweredUnknownJob reports whether a queue command that ran and
 // exited non-zero said that the scheduler no longer knows the job, which
 // answers that the job has left the queue. Any other failure, such as an

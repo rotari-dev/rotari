@@ -161,6 +161,101 @@ func TestUnlockExecutionEvidenceOverridesTerminalOutcome(t *testing.T) {
 	}
 }
 
+// A scheduler forgets an ended job after a while; Slurm's squeue then exits 1
+// with "Invalid job id specified". That answer, with a terminal sacct record,
+// shows the job stopped, so release needs no attestation. Another squeue
+// failure still leaves the job unknown.
+func TestUnlockReadsAJobTheSchedulerForgotAsStopped(t *testing.T) {
+	covers(t, "SAFE-16")
+	for _, test := range []struct {
+		name, squeue string
+		stopped      bool
+	}{
+		{"forgotten", "slurm_load_jobs error: Invalid job id specified", true},
+		{"controller timeout", "slurm_load_jobs error: Socket timed out on send/recv operation", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			e := support.NewEnv(t)
+			bin := filepath.Join(e.Root, "bin")
+			if err := os.MkdirAll(bin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for name, script := range map[string]string{
+				"squeue": "#!/bin/sh\necho '" + test.squeue + "' >&2\nexit 1\n",
+				"sacct":  "#!/bin/sh\necho '812345|COMPLETED|0:0'\n",
+			} {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			e.MustRotari("add", "-p", "forgotten", "--", "true")
+			e.MustRotari("run", "-p", "forgotten", "--quiet")
+			waitForCoordinatorRelease(t, e, "forgotten")
+			// Make the finished local run look like a Slurm run whose
+			// coordinator stopped before the job's result was recorded.
+			projectDir := filepath.Join(e.Base, "projects", "forgotten")
+			metaPath := filepath.Join(projectDir, "meta.json")
+			meta := readUnlockJSON(t, metaPath)
+			runDir := filepath.Join(projectDir, "runs", meta["last_run_id"].(string))
+			summaryPath := filepath.Join(runDir, "summary.json")
+			summary := readUnlockJSON(t, summaryPath)
+			result := summary["results"].([]any)[0].(map[string]any)
+			summary["results"] = []any{}
+			writeUnlockJSON(t, summaryPath, summary)
+			attemptDir := filepath.Join(runDir, result["id"].(string), "attempts", result["attempt_id"].(string))
+			for _, name := range []string{"status", "status.json"} {
+				if err := os.Remove(filepath.Join(attemptDir, name)); err != nil && !os.IsNotExist(err) {
+					t.Fatal(err)
+				}
+			}
+			writeUnlockJSON(t, filepath.Join(attemptDir, "job.json"), map[string]any{"executor": "slurm", "slurm_job_id": "812345"})
+			commandsPath := filepath.Join(runDir, "commands.json")
+			commands := readUnlockJSON(t, commandsPath)
+			for _, command := range commands["commands"].([]any) {
+				command.(map[string]any)["executor"] = "slurm"
+			}
+			writeUnlockJSON(t, commandsPath, commands)
+			attemptCommandPath := filepath.Join(attemptDir, "command.json")
+			attemptCommand := readUnlockJSON(t, attemptCommandPath)
+			attemptCommand["executor"] = "slurm"
+			writeUnlockJSON(t, attemptCommandPath, attemptCommand)
+			contextPath := filepath.Join(runDir, "context.json")
+			context := readUnlockJSON(t, contextPath)
+			coordinator := support.CurrentCoordinator(t)
+			coordinator.PID = 1 << 30
+			context["coordinator"] = coordinator
+			writeUnlockJSON(t, contextPath, context)
+			meta["phase"] = "running"
+			writeUnlockJSON(t, metaPath, meta)
+
+			var preview unlockAssessment
+			if err := json.Unmarshal([]byte(e.MustRotari("unlock", "-p", "forgotten", "--dry-run", "--json").Stdout), &preview); err != nil {
+				t.Fatal(err)
+			}
+			if len(preview.Repair.Executions) != 1 {
+				t.Fatalf("preview executions = %+v", preview.Repair.Executions)
+			}
+			execution := preview.Repair.Executions[0]
+			if !test.stopped {
+				if preview.Allowed || preview.RefusalCode != "execution_unknown" || execution["state"] != "unknown" ||
+					!strings.Contains(fmt.Sprint(execution["reason"]), "Socket timed out") {
+					t.Fatalf("a failed queue query was read as an answer: %+v", preview)
+				}
+				return
+			}
+			if !preview.Allowed || preview.RefusalCode != "" || !preview.ExecutionChecked || preview.Action != "release" ||
+				execution["state"] != "stopped" || execution["source"] != "scheduler_accounting" {
+				t.Fatalf("a job the scheduler forgot was not read as stopped: %+v", preview)
+			}
+			applied := e.Rotari("unlock", "-p", "forgotten", "--json")
+			if applied.Code != 0 {
+				t.Fatalf("release without --assume-stopped = %s", applied)
+			}
+		})
+	}
+}
+
 func TestUnlockFinalizationRepair(t *testing.T) {
 	covers(t, "SAFE-15", "SAFE-16", "SAFE-4", "SAFE-7", "RES-7", "WEB-25")
 	for _, variant := range []string{"plain", "legacy", "array", "carried-array", "matrix", "incomplete", "incomplete-legacy", "duplicate"} {

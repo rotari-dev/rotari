@@ -562,7 +562,11 @@ uses the original project-wide `running.lock` restrictions.
   and backend-owned parsers. Queued, held and suspended jobs are active;
   positive activity overrides terminal outcomes and is not overridable.
   Stopped requires a matching unique terminal accounting record and a
-  successful classifiable queue query without active evidence. Queue absence
+  successful classifiable queue query without active evidence. A queue
+  command that exits non-zero saying the scheduler no longer holds the job
+  (Slurm's "Invalid job id specified", PBS's unknown or finished job, LSF's
+  "is not found"), the answer job polling reads the same way, is such a query
+  showing the job absent; any other queue failure is not. Queue absence
   alone, wrong/ambiguous native identities, unknown states, query failures
   and missing accounting are unknown. SGE's whole-queue XML is fetched once
   per assessment, including its pending-job section. Queries use the current
@@ -593,11 +597,13 @@ uses the original project-wide `running.lock` restrictions.
   focused tests in
   [internal/executor/execution_probe_test.go](../internal/executor/execution_probe_test.go)
   and [internal/project/execution_test.go](../internal/project/execution_test.go).
-  `TestUnlockFinalizationRepair` and
-  `TestUnlockExecutionEvidenceOverridesTerminalOutcome` in
+  `TestUnlockFinalizationRepair`,
+  `TestUnlockExecutionEvidenceOverridesTerminalOutcome`, and
+  `TestUnlockReadsAJobTheSchedulerForgotAsStopped` in
   [conformance/03-interfaces/unlock_test.go](../conformance/03-interfaces/unlock_test.go)
   check CLI/MCP parity, unoverridable activity, terminal/live conflicts,
-  verified stopped repair, unknown legacy evidence and read-only previews.
+  verified stopped repair, unknown legacy evidence, read-only previews, and
+  release without attestation of a job the scheduler forgot.
   `TestSSHJobReadsAsRunning` in
   [conformance/02-lifecycle/ssh_executor_test.go](../conformance/02-lifecycle/ssh_executor_test.go)
   checks a loopback SSH job's active evidence on a host holding thousands of

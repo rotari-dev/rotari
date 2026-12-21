@@ -2,7 +2,8 @@
 
 Created: 2026-12-22 (before implementation)
 
-Status: proposed. Decisions D1–D4 below need the user's choice.
+Status: phase 1 implemented (see the [work log](work-log.md)). The user
+accepted the recommendations for D1–D4 on 2026-12-22. Phases 2 and 3 remain.
 
 Follows the [coordinator handover plan](../2026-12-19-coordinator-adoption/plan.md)
 and the [notification delivery plan](../2026-12-15-notification-delivery/plan.md).

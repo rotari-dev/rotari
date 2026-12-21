@@ -187,6 +187,50 @@ func TestSchedulerExecutionEvidence(t *testing.T) {
 	}
 }
 
+// Once a scheduler has forgotten an ended job, its queue command exits
+// non-zero saying so. Recovery reads that answer as polling does: the job has
+// left the queue, so a terminal accounting record shows it stopped. Any other
+// queue failure still leaves it unknown.
+func TestSchedulerExecutionEvidenceReadsForgottenJobAsLeftQueue(t *testing.T) {
+	for _, test := range []struct {
+		name, backend, queueCommand, queueAnswer, accountingCommand, accounting, want string
+	}{
+		{"slurm purged job", "slurm", "squeue", "slurm_load_jobs error: Invalid job id specified", "sacct", "42|COMPLETED|0:0", "stopped"},
+		{"slurm purged job without accounting", "slurm", "squeue", "slurm_load_jobs error: Invalid job id specified", "sacct", "", "unknown"},
+		{"slurm controller timeout", "slurm", "squeue", "slurm_load_jobs error: Socket timed out on send/recv operation", "sacct", "42|COMPLETED|0:0", "unknown"},
+		{"pbs unknown job", "pbs", "qstat", "qstat: Unknown Job Id 42", "qstat", "Job Id: 42\n job_state = F\n Exit_status = 0", "stopped"},
+		{"pbs finished job", "pbs", "qstat", "qstat: 42 Job has finished, use -x or -H to obtain historical job information", "qstat", "Job Id: 42\n job_state = F\n Exit_status = 0", "stopped"},
+		{"pbs server down", "pbs", "qstat", "Connection refused\nqstat: cannot connect to server pbs1 (errno=15010)", "qstat", "Job Id: 42\n job_state = F\n Exit_status = 0", "unknown"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			binDir := t.TempDir()
+			// The queue query comes first. PBS uses qstat for both, so the
+			// accounting query is told apart by -x.
+			queueScript := "printf '%s\\n' " + ShellQuote(test.queueAnswer) + " >&2\nexit 1\n"
+			accountingScript := "printf '%s\\n' " + ShellQuote(test.accounting) + "\n"
+			if test.queueCommand == test.accountingCommand {
+				writeExecutable(t, binDir, test.queueCommand, "#!/bin/sh\ncase \"$1\" in -x*) "+accountingScript+";; *) "+queueScript+";; esac\n")
+			} else {
+				writeExecutable(t, binDir, test.queueCommand, "#!/bin/sh\n"+queueScript)
+				writeExecutable(t, binDir, test.accountingCommand, "#!/bin/sh\n"+accountingScript)
+			}
+			t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			dir := t.TempDir()
+			metadata := executionMetadata{Executor: test.backend, SlurmID: "42", PBSID: "42"}
+			if err := testStore().WriteJSON(filepath.Join(dir, "job.json"), metadata); err != nil {
+				t.Fatal(err)
+			}
+			got := NewExecutionProber(testStore(), context.Background()).Assess(dir, test.backend)
+			if got.State != test.want {
+				t.Fatalf("state = %q, want %q: %+v", got.State, test.want, got)
+			}
+			if test.want == "unknown" && test.accounting != "" && !strings.Contains(got.Reason, "queue query failed") {
+				t.Fatalf("a queue failure that is not the scheduler's answer was hidden: %+v", got)
+			}
+		})
+	}
+}
+
 func TestSSHExecutionProbeUsesPrivateTokenAndBoundedQuery(t *testing.T) {
 	dir := t.TempDir()
 	token := "0123456789abcdef0123456789abcdef"

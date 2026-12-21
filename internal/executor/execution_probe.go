@@ -199,6 +199,12 @@ func (probe *ExecutionProber) scheduler(dir string, result model.RecoveryExecuti
 		return result
 	}
 	queueOutput, queueErr := probe.query(queue, result.Backend == "sge")
+	forgotten := queueErr != nil && schedulerForgotJob(result.Backend, queueErr, queueOutput)
+	if forgotten {
+		// The scheduler answered that it no longer holds the job, as it does
+		// once an ended job is purged: the queue is known to be without it.
+		queueOutput, queueErr = nil, nil
+	}
 	active, queueKnown := executionQueueState(result.Backend, result.NativeID, queueOutput)
 	if queueErr == nil && queueKnown && active {
 		result.State = "active"
@@ -230,6 +236,9 @@ func (probe *ExecutionProber) scheduler(dir string, result model.RecoveryExecuti
 		result.State = "stopped"
 		result.Source = "scheduler_accounting"
 		result.Reason = "fresh terminal accounting record and no active queue observation for the recorded native job/task"
+		if forgotten {
+			result.Reason = "fresh terminal accounting record, and the queue no longer holds the recorded native job/task"
+		}
 		return result
 	}
 	result.Reason = "queue absence or terminal wrapper outcome alone does not establish scheduler termination"

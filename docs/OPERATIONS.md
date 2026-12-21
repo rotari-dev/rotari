@@ -338,11 +338,16 @@ Slurm, PBS, SGE and LSF use fresh queue/accounting queries and existing
 backend parsers. Queued, held and suspended jobs count as active. A matching,
 unique terminal accounting record can establish scheduler-managed
 termination only alongside a successful classifiable queue observation
-without active evidence. Queue absence alone, expired/missing accounting,
-wrong or ambiguous native identities, errors and unrecognized states stay
-unknown. PBS/LSF installations that reject queries for removed jobs may
-therefore require attestation despite available history; LSF history-only
-`bhist` is not used as verified evidence. SGE fetches its whole queue once
+without active evidence. Once a scheduler has forgotten an ended job, its
+queue command fails saying so (Slurm's `Invalid job id specified`, PBS's
+`Unknown Job Id` or `Job has finished`, LSF's `is not found`). That answer
+counts as an observation that the job is no longer queued, so a terminal
+`sacct` or `qstat -x` record makes the job stopped without
+`--assume-stopped`. Queue absence alone, expired/missing accounting, other
+queue failures (such as an unreachable controller), wrong or ambiguous native
+identities and unrecognized states stay unknown. LSF usually forgets a job
+in `bjobs -a` at the same time, and history-only `bhist` is not used as
+verified evidence, so LSF may still require attestation. SGE fetches its whole queue once
 per assessment, including pending jobs.
 
 Scheduler probes run against the scheduler selected by the current command
