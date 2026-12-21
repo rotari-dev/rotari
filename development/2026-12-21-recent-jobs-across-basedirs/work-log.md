@@ -72,3 +72,24 @@
   `scripts/check.sh` for this commit alone (it ran with the next one).
 - **Remaining:** runs inside the window still decode their full summaries,
   as `AnnotateFailures` does again through `runview.LoadRun`.
+
+## 2026-12-22 05:12 +09:00 — `fa9b9451` Give Recent jobs an icon, show basedir icons in its picker, and list projects under each basedir
+
+- **Change:** Recent jobs has an icon among the Views. Its state directory
+  choice is a menu of radio buttons showing each state directory's icon,
+  closed by Escape or a click outside. The sidebar's basedir entries list
+  their projects directly; the All projects row under each is gone, and the
+  basedir row carries that page's sticky dot and terminal-shell mark. The
+  root project list of a page without registered basedirs keeps its row.
+- **Reason:** the user's requests on 2026-12-22: an icon for Recent jobs,
+  basedir icons in its dropdown (a native select cannot show them), and no
+  All projects row, since the basedir's own link opens that page.
+- **Plan impact:** none to D1–D6; the WEB-23-area sidebar note in contract 05
+  now describes the flat list.
+- **Validation:** `scripts/check.sh` failed twice only on the known
+  `TestRemoveRacingClaimsNeverClaimsTwice` flake (2 of 10 runs fail on
+  `f4f6bf26` too); every other step passed, and `go test -race ./...`,
+  run separately, passed. After rebasing onto `6d16b748`, the Web package
+  and 05-web conformance passed again. A scratch server on the user's state
+  served the picker with icons; not looked at in a real browser.
+- **Remaining:** none.
