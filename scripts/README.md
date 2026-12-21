@@ -10,7 +10,12 @@ are not part of the `rotari` command-line interface. Runnable samples are in
 - `promo-video/`: capture and render the promo videos (a vertical short and
   landscape videos for documentation pages) from real runs of rotari, its Web
   UI, and a namespaced Slurm cluster; see its README.
-- `generate-static-web.sh`: build the static web demo.
+- `generate-static-web.sh`: build the static web demo: runs that cover the
+  Web UI's states (an active run with waiting jobs, an interrupted run, smoke
+  runs, missing expected writes, failures, a sweep, artifacts) and stickies,
+  in a master directory of its own, exported with the hidden
+  `rotari web --static-demo`, which also records the live server's answers
+  for Home, Usage, duration estimates, stickies, and the inbox.
 - `screenshot-web.sh`: screenshot every page of the static web demo at desktop
   and phone widths in light and dark, for reviewing Web UI changes; needs
   Chrome or Chromium and Node 22 (`screenshot-web.mjs` drives the browser).

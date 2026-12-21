@@ -1,0 +1,269 @@
+package webui
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/notificationlog"
+	"github.com/rotari-dev/rotari/internal/stickies"
+)
+
+// staticDemoSite is a site exporting baseDir as the published demo does:
+// with --static-demo and a master directory for the inbox.
+func staticDemoSite(t *testing.T, baseDir string) site {
+	t.Helper()
+	s := siteFor(baseDir)
+	log := notificationlog.Open(t.TempDir())
+	s.NotificationLog = &log
+	s.About = About{Version: "v9.9.9-demo"}
+	s.StaticDemo = true
+	return s
+}
+
+// readStaticRecordings reads static-recorded.js of an export.
+func readStaticRecordings(t *testing.T, outputDir string) map[string]staticRecording {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(outputDir, staticRecordingsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.TrimSpace(string(data))
+	const prefix = "window.__ROTARI_STATIC_RECORDED__ = "
+	if !strings.HasPrefix(text, prefix) || !strings.HasSuffix(text, ";") {
+		t.Fatalf("%s does not set window.__ROTARI_STATIC_RECORDED__: %.80s", staticRecordingsFile, text)
+	}
+	var recordings map[string]staticRecording
+	if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(text, prefix), ";")), &recordings); err != nil {
+		t.Fatal(err)
+	}
+	return recordings
+}
+
+// A demo export records the read-only live server's answers for the pages it
+// computes, lays its pages out as the live server does, and loads the
+// recordings on every page by a relative path; a plain export does none of
+// this.
+func TestStaticDemoRecordsLivePages(t *testing.T) {
+	baseDir := t.TempDir()
+	day := time.Now().Add(-2 * time.Hour)
+	writeActivityRun(t, baseDir, "train", "run-1", "", day, day.Add(time.Hour))
+	if _, err := stickies.Save(baseDir, "project/train", []stickies.Note{{ID: "n1", Text: "check the loss", Color: "yellow"}}); err != nil {
+		t.Fatal(err)
+	}
+	outputDir := filepath.Join(t.TempDir(), "site")
+	demo := staticDemoSite(t, baseDir)
+	if err := demo.generateStaticWeb(outputDir); err != nil {
+		t.Fatal(err)
+	}
+	recordings := readStaticRecordings(t, outputDir)
+	live := newSite(Options{BaseDir: baseDir, RootBaseDir: baseDir, Store: demo.Store, About: demo.About, NotificationLog: demo.NotificationLog})
+	for _, target := range []string{
+		"/api/server",
+		"/api/queue-estimates?project_name=train",
+		"/api/project?project_name=train",
+		"/api/usage?attempts=true&by=project",
+		"/api/usage?attempts=true&by=project&project=train",
+		"/api/stickies",
+	} {
+		key, err := staticRecordingKey(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorded, ok := recordings[key]
+		if !ok {
+			t.Errorf("the demo did not record %s (key %q)", target, key)
+			continue
+		}
+		if recorded.Status != http.StatusOK || !strings.HasPrefix(recorded.ContentType, "application/json") {
+			t.Errorf("%s recorded with status %d and type %q", target, recorded.Status, recorded.ContentType)
+		}
+		if target == "/api/server" || target == "/api/usage?attempts=true&by=project" {
+			continue // they carry the time they were answered
+		}
+		response := httptest.NewRecorder()
+		live.baseHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
+		if response.Body.String() != recorded.Body {
+			t.Errorf("%s recorded\n%s\nbut the live server answers\n%s", target, recorded.Body, response.Body.String())
+		}
+	}
+	if body := recordings["/api/stickies?"].Body; !strings.Contains(body, "check the loss") {
+		t.Errorf("recorded stickies lack the project's note: %s", body)
+	}
+	if body := recordings["/api/server?"].Body; !strings.Contains(body, "v9.9.9-demo") {
+		t.Errorf("recorded server lacks its version: %s", body)
+	}
+	for page, script := range map[string]string{
+		"index.html":                         `<script src="static-recorded.js"></script>`,
+		"projects/index.html":                `<script src="../static-recorded.js"></script>`,
+		"usage/index.html":                   `<script src="../static-recorded.js"></script>`,
+		"project/train/run/run-1/index.html": `<script src="../../../../static-recorded.js"></script>`,
+	} {
+		data, err := os.ReadFile(filepath.Join(outputDir, page))
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := strings.Index(string(data), script)
+		bootstrap := strings.Index(string(data), "window.__ROTARI_STATIC_STATE__")
+		if at < 0 || bootstrap < at {
+			t.Errorf("%s does not load the recordings before its bootstrap (%q at %d, bootstrap at %d)", page, script, at, bootstrap)
+		}
+	}
+
+	plainDir := filepath.Join(t.TempDir(), "plain")
+	if err := siteFor(baseDir).generateStaticWeb(plainDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{staticRecordingsFile, "projects", "usage"} {
+		if _, err := os.Stat(filepath.Join(plainDir, name)); !os.IsNotExist(err) {
+			t.Errorf("a plain export has %s (stat error %v)", name, err)
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(plainDir, "index.html")); err != nil || strings.Contains(string(data), `<script src="static-recorded.js">`) {
+		t.Errorf("a plain export's page loads recordings (read error %v)", err)
+	}
+}
+
+// A demo whose live server cannot answer a request it records fails rather
+// than publish a page that would show the error.
+func TestStaticDemoFailsWhenARecordingFails(t *testing.T) {
+	baseDir := t.TempDir()
+	writeActivityRun(t, baseDir, "train", "run-1", "", time.Now().Add(-time.Hour), time.Now())
+	demo := staticDemoSite(t, baseDir)
+	demo.NotificationLog = nil
+	outputDir := filepath.Join(t.TempDir(), "site")
+	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(outputDir, "previous.txt")
+	if err := os.WriteFile(keep, []byte("old export"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := demo.generateStaticWeb(outputDir)
+	if err == nil || !strings.Contains(err.Error(), "/api/notifications") {
+		t.Fatalf("generateStaticWeb = %v, want the failed /api/notifications recording", err)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Errorf("a failed demo removed the previous export: %v", err)
+	}
+}
+
+// Keys leave out the parameters a page computes from the time, sort the
+// others by name, keep a repeated parameter's values in order, and escape
+// only what would make them ambiguous.
+func TestStaticRecordingKey(t *testing.T) {
+	for target, want := range map[string]string{
+		"/api/server": "/api/server?",
+		"/_basedir/X/api/stickies?page=project%2Ftrain":            "/api/stickies?page=project/train",
+		"/api/activity?to=2026-12-22T00%3A00%3A00Z&from=2026":      "/api/activity?",
+		"/api/usage?by=run-id&attempts=true&by=project":            "/api/usage?attempts=true&by=run-id&by=project",
+		"/api/queue-estimates?project_name=a%26b%3Dc&refresh=true": "/api/queue-estimates?project_name=a%26b%3Dc",
+		"/api/project?project_name=50%25":                          "/api/project?project_name=50%25",
+	} {
+		got, err := staticRecordingKey(target)
+		if err != nil {
+			t.Fatalf("staticRecordingKey(%q): %v", target, err)
+		}
+		if got != want {
+			t.Errorf("staticRecordingKey(%q) = %q, want %q", target, got, want)
+		}
+	}
+	if _, err := staticRecordingKey("/projects/"); err == nil {
+		t.Error("staticRecordingKey accepted a page that is not an API request")
+	}
+}
+
+// In a browser, a demo opens on Home, shows Usage and the stickies, and
+// answers every request its pages make on load from the recordings; a read
+// it did not record fails with the reason, and a write is refused.
+func TestStaticDemoPagesInBrowser(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	baseDir := t.TempDir()
+	day := time.Now().Add(-2 * time.Hour)
+	writeActivityRun(t, baseDir, "train", "run-1", "", day, day.Add(time.Hour))
+	if _, err := stickies.Save(baseDir, "project/train", []stickies.Note{{ID: "n1", Text: "check the loss", Color: "yellow"}}); err != nil {
+		t.Fatal(err)
+	}
+	outputDir := filepath.Join(t.TempDir(), "site")
+	if err := staticDemoSite(t, baseDir).generateStaticWeb(outputDir); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const path = require('path');
+const assert = require('node:assert/strict');
+const { JSDOM } = require('jsdom');
+const root = process.argv[1];
+// open loads a page as a browser opening the file would, with the
+// recordings its <script src> loads (jsdom loads no external scripts).
+async function open(page, query) {
+  const file = path.join(root, page);
+  const failed = [];
+  const dom = await JSDOM.fromFile(file, {
+    runScripts: 'dangerously',
+    url: 'http://localhost' + file + (query || ''),
+    beforeParse(window) {
+      Object.assign(window, { Response, Request, Headers });
+      window.setInterval = () => 1;
+      window.eval(fs.readFileSync(path.join(root, 'static-recorded.js'), 'utf8'));
+      let shim;
+      Object.defineProperty(window, 'fetch', {
+        configurable: true,
+        get: () => shim,
+        set(value) {
+          shim = async (input, init) => {
+            const response = await value(input, init);
+            if (!response.ok) failed.push(response.status + ' ' + input);
+            return response;
+          };
+        },
+      });
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  return { window: dom.window, document: dom.window.document, failed };
+}
+(async () => {
+  const home = await open('index.html');
+  assert.equal(home.document.title, 'Home · rotari');
+  assert.match(home.document.querySelector('.home-server').textContent, /v9\.9\.9-demo/);
+  assert.match(home.document.querySelector('.home-basedirs').textContent, /train|1/);
+  assert.equal(home.document.querySelector('.sidebar-usage-link').hidden, false);
+  assert.equal(home.document.querySelector('.sidebar-home-link').hidden, false);
+  assert.deepEqual(home.failed, []);
+
+  const overview = await open('projects/index.html');
+  assert.equal(overview.document.title, 'All projects · rotari');
+  assert.match(overview.document.querySelector('#app').textContent, /train/);
+  assert.deepEqual(overview.failed, []);
+
+  const usage = await open('usage/index.html');
+  assert.match(usage.document.querySelector('#app').textContent, /Wall time by project/);
+  assert.deepEqual(usage.failed, []);
+
+  const project = await open('project/train/index.html');
+  const notes = [...project.document.querySelectorAll('.sticky-note textarea')].map((note) => note.value);
+  assert.deepEqual(notes, ['check the loss']);
+  assert.deepEqual(project.failed, []);
+
+  const other = await open('usage/index.html', '?by=stage');
+  assert.match(other.document.querySelector('#app').textContent, /Not recorded in this demo/);
+
+  const write = await project.window.fetch('/api/copy', { method: 'POST', body: '{}' });
+  assert.equal(write.status, 403);
+  process.exit(0);
+})().catch((error) => { console.error(error); process.exit(1); });
+`
+	command := exec.Command("node", "-e", script, outputDir)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("demo pages in a browser: %v\n%s", err, output)
+	}
+}

@@ -38,7 +38,7 @@ const usageMetrics = [
 ];
 
 function usageIsStatic() {
-  return typeof rewriteStaticLinks === "function";
+  return staticWithoutServer();
 }
 // usageChoices are the page's choices, read from its URL.
 function usageChoices() {

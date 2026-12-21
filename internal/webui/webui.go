@@ -2208,8 +2208,29 @@ func (s site) generateStaticWeb(outputDir string) error {
 	if template == baseTemplate {
 		return errors.New("web HTML static stylesheet marker not found")
 	}
-	if bootstrap != "" && !strings.Contains(template, bootstrap) {
+	bootstrapAt := strings.Index(template, bootstrap)
+	if bootstrap != "" && bootstrapAt < 0 {
 		return errors.New("web HTML static bootstrap marker not found")
+	}
+	var recordings map[string]staticRecording
+	if s.StaticDemo {
+		// Recorded before the old export is removed, so a failure leaves it.
+		if recordings, err = s.recordStaticDemo(state); err != nil {
+			return err
+		}
+	}
+	// writePage writes the page of directory, which in a demo loads the
+	// recordings before the bootstrap that answers with them.
+	writePage := func(directory string) error {
+		script, err := staticRecordingsScript(outputDir, directory, recordings != nil)
+		if err != nil {
+			return err
+		}
+		page := template[:bootstrapAt] + script + template[bootstrapAt:]
+		if err := writeStaticWebPage(filepath.Join(directory, "index.html"), page); err != nil {
+			return err
+		}
+		return writeStaticStylesheet(outputDir, directory)
 	}
 	if err := os.RemoveAll(outputDir); err != nil {
 		return err
@@ -2217,28 +2238,22 @@ func (s site) generateStaticWeb(outputDir string) error {
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
 		return err
 	}
-	if err := writeStaticWebPage(filepath.Join(outputDir, "index.html"), template); err != nil {
-		return err
-	}
 	if err := writeStaticFonts(outputDir); err != nil {
 		return err
 	}
-	if err := writeStaticStylesheet(outputDir, outputDir); err != nil {
-		return err
+	// A demo's root is Home, as the live server's is, with All projects at
+	// projects/; a plain export opens on All projects.
+	topPages := []string{"", "search", "activity"}
+	if recordings != nil {
+		if err := writeStaticRecordings(outputDir, recordings); err != nil {
+			return err
+		}
+		topPages = append(topPages, "projects", "usage")
 	}
-	searchPath := filepath.Join(outputDir, "search")
-	if err := writeStaticWebPage(filepath.Join(searchPath, "index.html"), template); err != nil {
-		return err
-	}
-	if err := writeStaticStylesheet(outputDir, searchPath); err != nil {
-		return err
-	}
-	activityPath := filepath.Join(outputDir, "activity")
-	if err := writeStaticWebPage(filepath.Join(activityPath, "index.html"), template); err != nil {
-		return err
-	}
-	if err := writeStaticStylesheet(outputDir, activityPath); err != nil {
-		return err
+	for _, name := range topPages {
+		if err := writePage(filepath.Join(outputDir, name)); err != nil {
+			return err
+		}
 	}
 	projects, err := s.projectNames(baseDir)
 	if err != nil {
@@ -2274,18 +2289,11 @@ func (s site) generateStaticWeb(outputDir string) error {
 	}
 	for _, queue := range state.Queues {
 		queuePath := filepath.Join(outputDir, "project", url.PathEscape(queue.QueueName))
-		if err := writeStaticWebPage(filepath.Join(queuePath, "index.html"), template); err != nil {
-			return err
-		}
-		if err := writeStaticStylesheet(outputDir, queuePath); err != nil {
+		if err := writePage(queuePath); err != nil {
 			return err
 		}
 		for _, run := range queue.Runs {
-			runPath := filepath.Join(queuePath, "run", url.PathEscape(run.RunID))
-			if err := writeStaticWebPage(filepath.Join(runPath, "index.html"), template); err != nil {
-				return err
-			}
-			if err := writeStaticStylesheet(outputDir, runPath); err != nil {
+			if err := writePage(filepath.Join(queuePath, "run", url.PathEscape(run.RunID))); err != nil {
 				return err
 			}
 		}

@@ -14,6 +14,8 @@ window.__ROTARI_STATIC_LAUNCHERS__ = __ROTARI_STATIC_LAUNCHERS_DATA__;
 
 window.fetch = async function (input, init) {
   const request = new URL(input, window.location.href);
+  const recorded = staticRecordedResponse(request, init);
+  if (recorded) return recorded;
   if (request.pathname.endsWith("/api/activity")) {
     return new Response(JSON.stringify(window.__ROTARI_STATIC_ACTIVITY__), {
       headers: { "Content-Type": "application/json" },
@@ -171,11 +173,79 @@ window.fetch = async function (input, init) {
       headers: { "Content-Type": "text/markdown" },
     });
   }
+  if (staticDemo() && (init?.method || "GET").toUpperCase() === "GET") {
+    return new Response(
+      "Not recorded in this demo; the rotari web server answers this.\n",
+      { status: 404, headers: { "Content-Type": "text/plain" } },
+    );
+  }
   return new Response(
     "the web UI is read-only; restart with --allow-control to enable job control\n",
     { status: 403 },
   );
 };
+
+// staticDemo says whether this export is a demo, which recorded the live
+// server's answers for Home, Usage, duration estimates, stickies, and the
+// inbox (internal/webui/static_demo.go) in static-recorded.js.
+function staticDemo() {
+  return (
+    typeof window.__ROTARI_STATIC_RECORDED__ === "object" &&
+    window.__ROTARI_STATIC_RECORDED__ !== null
+  );
+}
+
+// staticRecordingKey names a request as staticRecordingKey in
+// internal/webui/static_demo.go does: its /api/ path, then its parameters
+// sorted by name, each name's values in order, without the ones computed
+// from the time or asking for fresh data.
+function staticRecordingKey(request) {
+  const path = request.pathname.slice(request.pathname.indexOf("/api/"));
+  const escape = (text) =>
+    text.replace(/%/g, "%25").replace(/&/g, "%26").replace(/=/g, "%3D");
+  const names = [...new Set(request.searchParams.keys())]
+    .filter((name) => !["from", "to", "refresh"].includes(name))
+    .sort();
+  const pairs = names.flatMap((name) =>
+    request.searchParams
+      .getAll(name)
+      .map((value) => escape(name) + "=" + escape(value)),
+  );
+  return path + "?" + pairs.join("&");
+}
+
+// staticRecordedResponse answers a read request of a demo with the live
+// server's recorded answer, or returns null. A page's stickies come from the
+// recorded list of every page's notes, so a page without notes gets the
+// empty list the server would give.
+function staticRecordedResponse(request, init) {
+  if (!staticDemo()) return null;
+  if ((init?.method || "GET").toUpperCase() !== "GET") return null;
+  if (!request.pathname.includes("/api/")) return null;
+  const recordings = window.__ROTARI_STATIC_RECORDED__;
+  const answer = (recording) =>
+    new Response(recording.body, {
+      status: recording.status,
+      headers: { "Content-Type": recording.content_type || "text/plain" },
+    });
+  const recording = recordings[staticRecordingKey(request)];
+  if (recording) return answer(recording);
+  const page = request.searchParams.get("page");
+  const pages = recordings["/api/stickies?"];
+  if (
+    request.pathname.endsWith("/api/stickies") &&
+    page !== null &&
+    [...request.searchParams.keys()].every((name) => name === "page") &&
+    pages
+  ) {
+    const listed = JSON.parse(pages.body).pages || [];
+    const found = listed.find((item) => item.page === page);
+    return new Response(JSON.stringify({ page, notes: found?.notes || [] }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+  return null;
+}
 
 function staticLogKey(queue, run, job, stream, attempt) {
   return [queue, run, job, stream, attempt || ""].join("/");
@@ -225,11 +295,15 @@ function staticWordCloudKey(project, run) {
 function staticRootPath() {
   const pathname = window.location.pathname;
   const parts = pathname.split("/").filter(Boolean);
-  // The export's top-level pages besides the overview: /search/ and
-  // /activity/, each a directory of its own.
+  // The export's top-level pages besides its root: /search/ and
+  // /activity/, and in a demo /projects/ and /usage/, each a directory of
+  // its own.
   const page =
     parts.at(-1) === "index.html" ? parts.length - 2 : parts.length - 1;
-  if (page >= 0 && (parts[page] === "search" || parts[page] === "activity"))
+  if (
+    page >= 0 &&
+    ["search", "activity", "projects", "usage"].includes(parts[page])
+  )
     return "/" + parts.slice(0, page).join("/");
   const projectIndex = parts.indexOf("project");
   if (projectIndex >= 0) {

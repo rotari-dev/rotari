@@ -62,6 +62,10 @@ echo "building rotari..."
 (cd "${repo_dir}" && "${go_binary}" build -o "${binary}" ./cmd/rotari)
 
 export ROTARI_BASEDIR="${state_dir}"
+# A master directory of its own, so the demo's runs, state directory, and
+# notifications are not registered with the user's, and the demo's inbox
+# shows only its own.
+export ROTARI_MASTERDIR="${work_dir}/master"
 export ROTARI_PROJECT_NAME=demo
 
 "${binary}" add --job-name prepare sh -c 'echo preparation complete'
@@ -228,9 +232,23 @@ kill -9 ${demo_pids}
 wait_for_running nightly 2
 active_run_id=$(find "${state_dir}/projects/nightly/runs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | tail -n 1)
 
+# Stickies on Home, a project, and a run, the first also sent to the inbox
+# as an agent or a script would.
+shards_run_id=$(find "${state_dir}/projects/shards/runs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | tail -n 1)
+"${binary}" stickies add --page home --notify \
+    "GPU nodes are down for maintenance on Friday; hold long runs until Monday."
+"${binary}" stickies add -p sweep \
+    "LR=0.001 fails for every model and seed: drop it from the next sweep."
+"${binary}" stickies add -p shards --page "project/shards/run/${shards_run_id}" \
+    "Shard 5 was killed (exit 137); retry it with more memory."
+
 echo "generating static pages in ${output_dir}..."
 # Export every project, not only the one ROTARI_PROJECT_NAME selects.
-env -u ROTARI_PROJECT_NAME "${binary}" web --static-dir "${output_dir}" --static-artifact-contents
+# --static-demo, which only this demo uses, also records the read-only live
+# server's answers for Home, Usage, duration estimates, stickies, and the
+# inbox, so those pages show in the export.
+env -u ROTARI_PROJECT_NAME "${binary}" web --static-dir "${output_dir}" \
+    --static-artifact-contents --static-demo
 
 # A Table viewer snapshot of an evaluation table whose cells name WAV files,
 # published at tableview/. It comes after the export, which replaces

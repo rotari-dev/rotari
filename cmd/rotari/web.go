@@ -30,6 +30,13 @@ import (
 	"github.com/rotari-dev/rotari/internal/webui"
 )
 
+// staticDemoFlag makes a static export a demo: it also records the read-only
+// live server's answers for Home, Usage, duration estimates, stickies, and
+// the inbox (internal/webui/static_demo.go). scripts/generate-static-web.sh
+// uses it for the published demo; it is not a user option and is left out of
+// help and the CLI reference.
+const staticDemoFlag = "static-demo"
+
 // cmdWeb serves the embedded Web UI or writes a static export of project state.
 func cmdWeb(args []string) int {
 	flags, code := parseWebFlags(args)
@@ -55,6 +62,20 @@ func cmdWeb(args []string) int {
 	}
 	if flags.staticDir != "" {
 		options.StaticArtifactContents = flags.staticArtifactContents
+		options.StaticDemo = flags.staticDemo
+		if flags.staticDemo {
+			// The demo's inbox shows the master directory's notification
+			// history for the exported state directory, as the live
+			// server's does.
+			masterDir, err := stateinternal.ResolveMasterDir("")
+			if err != nil {
+				printErrorf("failed to resolve master directory: %v", err)
+				return 1
+			}
+			log := notificationlog.Open(masterDir)
+			options.MasterDir = masterDir
+			options.NotificationLog = &log
+		}
 		options.StaticArtifactsCopied = func(files int, bytes int64) {
 			if files == 0 {
 				return
@@ -130,6 +151,9 @@ type webCommandFlags struct {
 	additionalMasterDirs []string
 	// staticArtifactContents copies artifact files into a static export.
 	staticArtifactContents bool
+	// staticDemo also records the live server's answers for the pages it
+	// computes; see staticDemoFlag.
+	staticDemo bool
 	// detach starts the server in the background; detached is set in that
 	// background process.
 	detach   bool
@@ -156,6 +180,9 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 	var masterDirs stringSliceFlag
 	cliValue(fs, &masterDirs, "add-masterdir")
 	staticArtifactContents := cliBool(fs, "static-artifact-contents", false)
+	// Defined on the flag set only, without CLI metadata, so help, the
+	// schema, completion, config, and the environment leave it out.
+	staticDemo := fs.Bool(staticDemoFlag, false, "")
 	detach := cliBool(fs, "detach", false)
 	disconnectAction := fs.String("disconnect-action", webDisconnectActionDefault(fs), webFlagUsage("disconnect-action"))
 	shutdown := cliBool(fs, "shutdown", false)
@@ -197,6 +224,10 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 			printErrorf("--%s cannot be combined with --static-dir; these options only apply to the live web server", strings.Join(serverOptions, ", --"))
 			return webCommandFlags{}, 1
 		}
+	}
+	if *staticDemo && *staticDir == "" {
+		printError("--" + staticDemoFlag + " requires --static-dir")
+		return webCommandFlags{}, 1
 	}
 	if *staticArtifactContents && *staticDir == "" {
 		printError("--static-artifact-contents requires --static-dir")
@@ -245,7 +276,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 		printError("--disconnect-action only applies without --detach, which detaches at once")
 		return webCommandFlags{}, 1
 	}
-	flags := webCommandFlags{basedir: *basedir, host: *host, port: *port, staticDir: *staticDir, authToken: *authToken, allowControl: *allowControl, notifications: *notifications, staticArtifactContents: *staticArtifactContents, detach: *detach, disconnectAction: *disconnectAction,
+	flags := webCommandFlags{basedir: *basedir, host: *host, port: *port, staticDir: *staticDir, authToken: *authToken, allowControl: *allowControl, notifications: *notifications, staticArtifactContents: *staticArtifactContents, staticDemo: *staticDemo, detach: *detach, disconnectAction: *disconnectAction,
 		allowExec: *allowExec, allowedHosts: allowedHosts, allowTerminal: *allowTerminal, terminal: terminalSettings, defaultedOn: defaultedOn}
 	for _, root := range artifactRoots {
 		absolute, err := filepath.Abs(root)

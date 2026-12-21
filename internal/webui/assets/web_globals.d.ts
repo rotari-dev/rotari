@@ -31,6 +31,10 @@ interface Window {
   // web_shell.js: the words of a line that may be paths.
   outputPathCandidates(text: string): { text: string; start: number; end: number }[];
   __ROTARI_STATIC_STATE__?: unknown;
+  __ROTARI_STATIC_RECORDED__?: Record<
+    string,
+    { status: number; content_type?: string; body: string }
+  >;
   __ROTARI_STATIC_WORD_CLOUDS__?: Record<string, unknown>;
 }
 

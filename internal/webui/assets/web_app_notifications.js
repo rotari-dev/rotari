@@ -70,7 +70,13 @@ function showDesktopNotification(item) {
 }
 updateNotifyToggleLabel();
 window.watchNotificationPermission(updateNotifyToggleLabel);
-if (typeof rewriteStaticLinks !== "function")
+// A static export has no inbox, except a demo, which recorded the server's
+// (staticDemo in web_static_bootstrap.js). This file is also loaded without
+// web_app_core.js, so it checks for itself.
+if (
+  typeof rewriteStaticLinks !== "function" ||
+  (typeof staticDemo === "function" && staticDemo())
+)
   window.initializeNotificationInbox({
     basedirIDs: notificationBasedirIDs,
     desktop: showDesktopNotification,

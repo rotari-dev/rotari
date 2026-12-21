@@ -242,11 +242,22 @@ function actionAttributes(name, ...args) {
     'data-action="' + name + '" data-args="' + esc(JSON.stringify(args)) + '"'
   );
 }
+// staticWithoutServer says whether the page is a static export without the
+// live server's answers for Home, Usage, duration estimates, stickies, and
+// the inbox. A demo export (staticDemo in web_static_bootstrap.js) recorded
+// them, so it shows those pages as the live server does.
+function staticWithoutServer() {
+  return (
+    typeof rewriteStaticLinks === "function" &&
+    !(typeof staticDemo === "function" && staticDemo())
+  );
+}
 // The live server's root is Home, which lists every registered basedir, so a
 // basedir's All projects page is /projects/ below its mount; a static export
-// has no Home and keeps All projects at its root.
+// has no Home and keeps All projects at its root, except a demo, which is
+// laid out as the live server is.
 function hasHomePage() {
-  return typeof rewriteStaticLinks !== "function";
+  return !staticWithoutServer();
 }
 function overviewPath() {
   return hasHomePage() ? "/projects/" : "/";
@@ -1187,8 +1198,8 @@ function renderSidebar(queues) {
   const usageLink = sidebar.querySelector(".sidebar-usage-link");
   if (usageLink) {
     usageLink.classList.toggle("active", parts[0] === "usage");
-    // Usage is computed by the server; a static export has none.
-    usageLink.hidden = typeof rewriteStaticLinks === "function";
+    // Usage is computed by the server; only a demo export recorded it.
+    usageLink.hidden = staticWithoutServer();
   }
   const activeProject =
     parts[0] === "project" ? decodeURIComponent(parts[1]) : "";
@@ -2342,9 +2353,9 @@ function renderQueue(q) {
   app.prepend(renderQueueCommands(q));
 }
 // projectUsageLink opens the Usage page on the project's attempts; a static
-// export has no Usage page.
+// export other than a demo has no Usage page.
 function projectUsageLink(projectName) {
-  if (typeof rewriteStaticLinks === "function") return "";
+  if (staticWithoutServer()) return "";
   const basedir =
     mountedBasedirID ||
     registeredBasedirs.find((item) => item.current)?.id ||
@@ -2596,7 +2607,7 @@ function renderRun(q, runID) {
                 (usage.unmeasured_attempts === 1 ? " attempt" : " attempts") +
                 " unmeasured</span>"
               : "") +
-            (usageLink && typeof rewriteStaticLinks !== "function"
+            (usageLink && !staticWithoutServer()
               ? ' · <a class="link" href="' +
                 esc(usageLink) +
                 '">Usage details</a>'

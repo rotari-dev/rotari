@@ -877,8 +877,14 @@ function setStickiesMenuOpen(open) {
   button.setAttribute("aria-expanded", String(open));
   if (open) renderStickyList();
 }
-// A static export has no server to keep notes.
-if (typeof rewriteStaticLinks !== "function") {
+// A static export has no server to keep notes; a demo shows the notes it
+// recorded (staticDemo in web_static_bootstrap.js), and cannot save changes.
+// The Recent jobs page loads this file without web_app_core.js, so it checks
+// for itself.
+if (
+  typeof rewriteStaticLinks !== "function" ||
+  (typeof staticDemo === "function" && staticDemo())
+) {
   const menu = document.getElementById("stickies-menu");
   if (menu) menu.hidden = false;
   document.getElementById("stickies-button")?.addEventListener("click", () => {
