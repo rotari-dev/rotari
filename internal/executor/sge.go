@@ -189,18 +189,18 @@ func submitSGEJobWithPolicies(store state.Store, logf func(string, ...any), runD
 // in its spaces and parentheses. Grid Engine also rejects a name that starts
 // with a digit, which a job's own name may, so such a name gets "r_" first.
 func sgeJobName(job model.JobSpec) string {
-	name := strings.Map(func(r rune) rune {
+	// SGE names may not start with a digit, and only a job's own name, which
+	// comes first, can. Prefixing the name before it is shortened keeps the
+	// attempt ID at the end whole.
+	if name, ok := schedulerNameOf(job); ok && name[0] >= '0' && name[0] <= '9' {
+		job.Name = "r_" + job.Name
+	}
+	return strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' || r == '.' {
 			return r
 		}
 		return '_'
 	}, schedulerJobName(job))
-	// A job's own name comes first and may start with a digit.
-	if name != "" && name[0] >= '0' && name[0] <= '9' {
-		// The name is ASCII here, so cutting bytes keeps it valid.
-		name = ("r_" + name)[:min(len(name)+2, schedulerMaxJobNameBytes)]
-	}
-	return name
 }
 
 func parseSGEJobID(output string) (string, error) {

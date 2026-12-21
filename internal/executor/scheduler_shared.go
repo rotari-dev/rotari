@@ -53,7 +53,7 @@ func schedulerJobName(job model.JobSpec) string {
 }
 
 // schedulerNameOf returns the job's own name for a scheduler, with control
-// characters, which a job name may contain, replaced by "_". A job without
+// and format characters, which a job name may contain, replaced by "_". A job without
 // --job-name has no name, or its job ID as one.
 func schedulerNameOf(job model.JobSpec) (string, bool) {
 	if job.Name == "" || job.Name == job.ID {
@@ -62,9 +62,11 @@ func schedulerNameOf(job model.JobSpec) (string, bool) {
 	return schedulerSafeText(job.Name), true
 }
 
+// schedulerSafeText replaces control and format characters, such as a
+// bidirectional override that would reorder a listing's text, with "_".
 func schedulerSafeText(text string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return '_'
 		}
 		return r
