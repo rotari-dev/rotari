@@ -604,12 +604,17 @@ func resolvedRunQueue(editor Editor, paths state.ProjectPaths, runID string, sna
 	}, nil
 }
 
+// RestoredQueueConfirmation follows a change that restored a run's jobs into
+// the queue: the queue, not the saved run, changed, and it now holds every
+// job of that run rather than only the edited one.
+const RestoredQueueConfirmation = "Only the queue was changed: it now holds all of that run's jobs, successful ones included. The saved run is unchanged."
+
 // checkEditable rejects a change or remove on an empty queue, which never
 // restores a run on its own (copy or --run-id restores one explicitly), and
 // an attempt ID in selector, which names an attempt rather than a queued job.
 func checkEditable(queue model.Queue, projectName string, selector model.CommandSelector) error {
 	if len(queue.Commands) == 0 {
-		return fmt.Errorf("project %q has no queued jobs; restore a run with 'rotari copy' or pass --run-id", projectName)
+		return fmt.Errorf("project %q has no queued jobs; pass --run-id RUN_ID to first copy all of that run's jobs, successful ones included, into the queue, or restore only some with 'rotari copy'", projectName)
 	}
 	for _, id := range selector.IDs {
 		if payload, err := state.DecodeAttemptID(id); err == nil {

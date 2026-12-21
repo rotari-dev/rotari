@@ -749,9 +749,12 @@ does not promise to detect a lost remote client.
   check is
   [`conformance/03-interfaces/guard_test.go`](../conformance/03-interfaces/guard_test.go).
   After restoring a run and applying an edit, [`change --run-id`](../cmd/rotari/change.go)
-  confirms once that only the queue changed, not the saved run. The line
+  confirms once that only the queue changed, not the saved run, and that the
+  queue now holds all of that run's jobs, successful ones included. The line
   precedes any new revision and is absent on dry runs, failures, `--quiet`
-  and edits without a restore (`TestRunRestoringEditsSayTheyReplaceTheQueue`).
+  and edits without a restore. An edit of an empty queue fails, saying that
+  `--run-id` would first copy all of a run's jobs into the queue
+  (`TestRunRestoringEditsSayTheyReplaceTheQueue`).
   `run` and `retry` take the same options: `--dry-run` lists the jobs the run
   would execute, planned by `projectrun.Runner.PlanRun` as the run itself is,
   with each task of an array that runs whole listed (`run.PlanRerun` keys the

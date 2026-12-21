@@ -101,8 +101,11 @@ is not accepted by `run` or `retry`.
 
 **Use `--run-id` on `change` to restore a batch, not on the subsequent
 `retry` to run your edits.** `change -r RUN_ID` replaces the entire queue
-before editing the selected jobs. It confirms `Only the queue was changed.
-The saved run is unchanged.` If the batch is already queued, omit `-r`
+before editing the selected jobs: the queue then holds all of that run's
+jobs, successful ones included. It confirms `Only the queue was changed: it
+now holds all of that run's jobs, successful ones included. The saved run is
+unchanged.` An edit of an empty queue without `-r` fails and says what `-r`
+would restore. If the batch is already queued, omit `-r`
 on `change` too, so you keep your other edits.
 
 For example, if a failed training job will only evaluate a model this time

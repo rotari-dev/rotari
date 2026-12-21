@@ -231,8 +231,9 @@ host. Every call needs `cwd`, an absolute directory on that host.
   The response repeats the requested options and timeout; `show` with the
   `job_id` gives the job's resulting options. Use
   `restore_run_id` only when restoring a saved run's queue is intended: it
-  replaces the next queue, and the response reports how many queued jobs it
-  replaces. After applying, call `retry` without `run_id` to use the edited
+  replaces the next queue with all of that run's jobs, successful ones
+  included, and the response reports how many queued jobs it replaces and
+  that the queue now holds the run's jobs. After applying, call `retry` without `run_id` to use the edited
   queue. `change` has no `format` input; its bounded text includes the
   revision and warnings.
 - `cancel` confirms that cancellation was accepted, not that jobs have

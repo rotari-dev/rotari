@@ -508,7 +508,7 @@ func safeChangeCLIResult(result CLIResult, input changeToolInput) CLIResult {
 			}
 			switch {
 			case strings.HasPrefix(line, "restored queue="),
-				line == "Only the queue was changed. The saved run is unchanged.",
+				strings.HasPrefix(line, "Only the queue was changed"),
 				strings.HasPrefix(line, "revision="):
 				output = append(output, line)
 				seen[line] = true

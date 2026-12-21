@@ -168,7 +168,7 @@ func TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues(t *testing.T)
 		return CLIResult{
 			Stdout: "restored queue=demo from run=run-1 jobs=1, replacing 2 queued job(s)\n" +
 				"changed queue=demo job=job-1 environment+=TOKEN=secret-value require_written=[]\n" +
-				"Only the queue was changed. The saved run is unchanged.\nrevision=rev-2\n",
+				"Only the queue was changed: it now holds all of that run's jobs, successful ones included. The saved run is unchanged.\nrevision=rev-2\n",
 		}, nil
 	}})
 	clientTransport, serverTransport := mcpsdk.NewInMemoryTransports()
@@ -199,8 +199,9 @@ func TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues(t *testing.T)
 	text := preview.Content[0].(*mcpsdk.TextContent).Text
 	if strings.Contains(text, "secret-value") || !strings.Contains(text, "TOKEN") ||
 		!strings.Contains(text, "replacing 2 queued job(s)") || !strings.Contains(text, "revision=rev-2") ||
+		!strings.Contains(text, "now holds all of that run's jobs, successful ones included") ||
 		!strings.Contains(text, "executor options set: --mem=56G --partition=long") || !strings.Contains(text, "timeout: 2h") {
-		t.Fatalf("change preview text = %q; want key-only environment, restore count, executor options, timeout, and revision", text)
+		t.Fatalf("change preview text = %q; want key-only environment, restore count and contents, executor options, timeout, and revision", text)
 	}
 	if len(invocations) != 1 || invocations[0].Mutating ||
 		!containsSequence(invocations[0].Args, "--job-id=job-1") ||

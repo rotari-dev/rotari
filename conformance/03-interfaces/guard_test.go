@@ -310,7 +310,8 @@ func TestChangePreviewNamesTheFieldsItChanges(t *testing.T) {
 
 // TestRunRestoringEditsSayTheyReplaceTheQueue previews change -r and
 // remove -r on a project with a queued job and checks that each says it
-// replaces the queue with the run's jobs before editing them.
+// replaces the queue with the run's jobs before editing them. An edit of the
+// empty queue first says that --run-id would copy all of the run's jobs.
 func TestRunRestoringEditsSayTheyReplaceTheQueue(t *testing.T) {
 	covers(t, "CLI-7")
 	e := support.NewEnv(t)
@@ -320,9 +321,13 @@ func TestRunRestoringEditsSayTheyReplaceTheQueue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	const hint = "pass --run-id RUN_ID to first copy all of that run's jobs, successful ones included, into the queue"
+	if empty := e.Rotari("change", "-p", run.Project, "-j", run.BadJob, "--timeout", "1m"); empty.Code == 0 || !strings.Contains(empty.Stderr, hint) {
+		t.Fatalf("change on the empty queue does not say what --run-id restores: %s", empty)
+	}
 	e.MustRotari("add", "-p", "p1", "--job-name", "queued", "--", "true")
 	want := "restored queue=p1 from run=" + run.RunID + " jobs=2, replacing 1 queued job(s)\n"
-	const confirmation = "Only the queue was changed. The saved run is unchanged."
+	const confirmation = "Only the queue was changed: it now holds all of that run's jobs, successful ones included. The saved run is unchanged."
 	for _, args := range [][]string{
 		{"change", "-p", "p1", "-r", run.RunID, "-j", run.BadJob, "--timeout", "1m", "--dry-run"},
 		{"remove", "-p", "p1", "-r", run.RunID, run.BadJob, "--dry-run"},

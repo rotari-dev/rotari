@@ -402,7 +402,7 @@ func TestMCPChangePreviewsGuardsAndRetriesEditedQueue(t *testing.T) {
 		t.Fatalf("change preview after queue race: exit %d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	code, stdout, stderr = mcpCLICall(t, e, workdir, "change", call(false, revision), "--json")
-	if code != 0 || strings.Contains(stdout, "MODE=eval") || strings.Contains(stdout, "Only the queue was changed. The saved run is unchanged.") == false {
+	if code != 0 || strings.Contains(stdout, "MODE=eval") || strings.Contains(stdout, "Only the queue was changed: it now holds all of that run's jobs, successful ones included. The saved run is unchanged.") == false {
 		t.Fatalf("change apply: exit %d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	if got := e.MustRotari("show", source.RunID, "--json").Stdout; got != sourceBefore {
