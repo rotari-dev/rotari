@@ -236,6 +236,11 @@ func collectHistorySearchRows(records []HistorySearchRecord, request HistorySear
 }
 
 func historySearchRecordMatches(record HistorySearchRecord, request HistorySearchRequest, target string, from, to time.Time) bool {
+	// A run's record without a job carries only run fields; a job search
+	// returns jobs.
+	if target == HistorySearchJob && record.JobID == "" {
+		return false
+	}
 	return historySearchInWindow(record, target, from, to) && historySearchMatchesWithOptions(record, target, request.Filters, !request.CaseSensitive, request.Fuzzy)
 }
 

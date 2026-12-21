@@ -375,3 +375,39 @@ func TestHistorySearchOfRemovedBasedirFails(t *testing.T) {
 		}
 	}
 }
+
+// TestHistorySearchForJobsByProjectReturnsOnlyJobs: a job search whose only
+// condition is on the project returns the project's jobs, with no extra row
+// for a run itself.
+func TestHistorySearchForJobsByProjectReturnsOnlyJobs(t *testing.T) {
+	covers(t, "WEB-2")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "alpha", "--", "true")
+	e.MustRotari("run", "-p", "alpha", "--quiet")
+	base := e.StartWeb()
+	absBase, err := filepath.Abs(e.Base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := e.HTTPPostJSON(base+"/api/history-search", map[string]any{
+		"scopes":  []map[string]string{{"basedir_id": base64.RawURLEncoding.EncodeToString([]byte(filepath.Clean(absBase)))}},
+		"target":  "job",
+		"filters": []map[string]string{{"target": "project", "field": "project_name", "word": "alpha"}},
+	})
+	if response.Status != 200 {
+		t.Fatalf("history search: status %d: %s", response.Status, response.Body)
+	}
+	var result struct {
+		Total int `json:"total"`
+		Rows  []struct {
+			Target string `json:"target"`
+			JobID  string `json:"job_id"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(response.Body), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.Total != 1 || len(result.Rows) != 1 || result.Rows[0].Target != "job" || result.Rows[0].JobID == "" {
+		t.Fatalf("jobs of alpha = %s, want its one job", response.Body)
+	}
+}

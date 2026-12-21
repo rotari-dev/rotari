@@ -206,3 +206,31 @@ func TestValidateHistorySearchRequestRejectsConditionMoreSpecificThanTarget(t *t
 		t.Fatal("ValidateHistorySearchRequest() accepted a job condition for run results")
 	}
 }
+
+// TestSearchHistoryForJobsLeavesOutRunRecords: each run also contributes a
+// record without a job, which a project or run condition matches; a search
+// for jobs returns only the run's jobs, never a row for that record.
+func TestSearchHistoryForJobsLeavesOutRunRecords(t *testing.T) {
+	records := []HistorySearchRecord{
+		{BaseDirID: "base", ProjectName: "alpha", RunID: "run-a", RunName: "nightly", RunStatus: "success", Timestamp: "2026-10-01T09:00:00Z"},
+		{BaseDirID: "base", ProjectName: "alpha", RunID: "run-a", RunName: "nightly", RunStatus: "success", JobID: "job-a", JobName: "build", JobStatus: "success", Command: "make", Timestamp: "2026-10-01T10:00:00Z"},
+	}
+	for _, target := range []string{HistorySearchProject, HistorySearchRun} {
+		field := map[string]string{HistorySearchProject: "project_name", HistorySearchRun: "run_name"}[target]
+		word := map[string]string{HistorySearchProject: "alpha", HistorySearchRun: "nightly"}[target]
+		got, err := SearchHistory(records, HistorySearchRequest{Target: HistorySearchJob, Filters: []HistorySearchFilter{{Target: target, Field: field, Word: word}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Total != 1 || len(got.Rows) != 1 || got.Rows[0].JobID != "job-a" {
+			t.Errorf("jobs where %s = %q: %#v, want only job-a", field, word, got)
+		}
+	}
+	got, err := SearchHistory(records, HistorySearchRequest{Target: HistorySearchRun, Filters: []HistorySearchFilter{{Target: HistorySearchProject, Field: "project_name", Word: "alpha"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Total != 1 || got.Rows[0].RunID != "run-a" {
+		t.Errorf("runs of alpha = %#v, want run-a", got)
+	}
+}
