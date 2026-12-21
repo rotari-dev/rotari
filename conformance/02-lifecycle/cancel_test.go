@@ -310,6 +310,38 @@ func TestCancelledPendingJobNeverStarts(t *testing.T) {
 	}
 }
 
+// TestCancelledQueuedJobEndsWhileItsLaneIsFull checks CAN-6 for a job queued
+// behind a full concurrency limit: the cancel is recorded within seconds,
+// while the job holding the only slot still runs, not once a slot frees.
+func TestCancelledQueuedJobEndsWhileItsLaneIsFull(t *testing.T) {
+	covers(t, "CAN-6")
+	e := support.NewEnv(t)
+	const project = "full-lane"
+	long := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "long", "--", "sleep", "300"))
+	queued := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "queued", "--", "sleep", "300"))
+	e.MustRotari("run", "-p", project, "--async", "--quiet", "--local-concurrency", "1")
+	t.Cleanup(func() { _ = e.Rotari("cancel", "-p", project, "--wait") })
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		return support.JobProcesses(t, e.Root, long) == 1, "the long job did not start"
+	})
+	e.MustRotari("cancel", "-p", project, queued)
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		out := e.Rotari("show", "-p", project).Stdout
+		for _, line := range strings.Split(out, "\n") {
+			if strings.HasPrefix(line, queued+" ") && strings.Contains(line, " cancelled ") {
+				return true, out
+			}
+		}
+		return false, out
+	})
+	if support.JobProcesses(t, e.Root, long) != 1 {
+		t.Fatal("the long job stopped; the queued job's cancel must not wait for its slot")
+	}
+	if support.JobProcesses(t, e.Root, queued) != 0 {
+		t.Fatal("the cancelled queued job started")
+	}
+}
+
 // TestAsyncStartHintsWork starts a run with --async and runs the commands
 // its message suggests, as printed: the message ends its last line, its
 // cancel command names the run and cancels it, and its wait command waits

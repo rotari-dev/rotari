@@ -2,6 +2,7 @@ package run
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -192,6 +193,51 @@ func TestSharedLimitRecordsTheCancelOfAHeldJobAtOnce(t *testing.T) {
 	}
 	if len(counting.submitted) != 0 || len(shared.acquired) != 0 {
 		t.Fatalf("submitted %v and counted %v; a cancelled held job takes no slot", counting.submitted, shared.acquired)
+	}
+}
+
+// A cancel reaches a job queued behind its lane's full concurrency limit
+// while the lane stays full: the job does not wait for a slot to be
+// recorded as cancelled.
+func TestFullLaneRecordsTheCancelOfAQueuedJobAtOnce(t *testing.T) {
+	fastLimitRecheck(t)
+	release := map[string]chan struct{}{"long": make(chan struct{})}
+	counting := &countingExecutor{testExecutor: testExecutor{name: "local"}, release: release}
+	var mu sync.Mutex
+	cancelled := map[string]bool{}
+	callbacks := testCallbacks()
+	callbacks.ValidatedJobDir = func(_, jobID string) (string, error) { return "/runs/run-1/" + jobID, nil }
+	callbacks.JobCancelled = func(jobDir string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return cancelled[jobDir]
+	}
+	callbacks.RecordCancelled = func(_ string, job model.JobSpec) model.JobResult {
+		return model.JobResult{ID: job.ID, ExitCode: 130, Error: "cancelled"}
+	}
+	dispatcher := NewDispatcher("/runs/run-1", model.Queue{}, DispatchOptions{
+		LocalConcurrency: 1,
+		ResolveExecutor:  func(string) (executor.JobExecutor, bool) { return counting, true }, Callbacks: callbacks,
+	}, nil)
+	results := make(chan model.JobResult, 2)
+	dispatcher.Start([]model.JobSpec{
+		{ID: "long", Executor: "local", Command: []string{"run"}},
+		{ID: "queued", Executor: "local", Command: []string{"run"}},
+	}, func(result model.JobResult) { results <- result })
+	defer close(release["long"])
+	time.Sleep(30 * time.Millisecond)
+	mu.Lock()
+	cancelled["/runs/run-1/queued"] = true
+	mu.Unlock()
+	result := receive(t, results, "the cancelled queued job while the lane is full")
+	if result.ID != "queued" || result.Error != "cancelled" {
+		t.Fatalf("result = %+v, want queued cancelled", result)
+	}
+	counting.mu.Lock()
+	submitted := slices.Clone(counting.submitted)
+	counting.mu.Unlock()
+	if slices.Contains(submitted, "queued") {
+		t.Fatalf("submitted %v; a cancelled queued job takes no slot", submitted)
 	}
 }
 

@@ -1717,10 +1717,13 @@ the request, on the host that owns the run.
   for a dependency, keeps it from starting: when the run reaches it, the job
   records a cancelled result instead of being submitted. Every path that
   submits jobs checks this first: local jobs, scheduler jobs, and the tasks of
-  a native array, which is then submitted without them. Implemented once in
+  a native array, which is then submitted without them. A job queued behind
+  a full concurrency limit, the lane's own or another, is checked again
+  every few seconds while it waits, so its cancel is recorded without
+  waiting for a slot. Implemented once in
   `Dispatcher.cancelledBeforeStart` in
   [internal/run/dispatch.go](../internal/run/dispatch.go); covered by
-  `TestDispatcherNeverSubmitsACancelledJob` and `TestCancelledPendingJobNeverStarts` in
+  `TestDispatcherNeverSubmitsACancelledJob`, `TestCancelledPendingJobNeverStarts`, and `TestCancelledQueuedJobEndsWhileItsLaneIsFull` in
   [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle/cancel_test.go).
   A cancel, of the job or the whole run, that reaches a job after this check
   but before its submission is recorded finds nothing to signal; the job is

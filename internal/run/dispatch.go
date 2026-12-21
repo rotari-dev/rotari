@@ -67,9 +67,10 @@ type BatchLaneCallbacks struct {
 var arrayRecheckInterval = 2 * time.Second
 
 // limitRecheckInterval is how often, plus up to half of it at random, a
-// lane looks again at jobs a limit other than its own holds back, since
-// other runs free their slots without telling it, and at cancels that
-// reached such jobs.
+// lane looks again at the jobs it holds queued: at those a limit other than
+// its own holds back, since other runs free their slots without telling it,
+// and at cancels that reached any queued job, which would otherwise be
+// recorded only once a slot frees.
 var limitRecheckInterval = 2 * time.Second
 
 // Dispatcher runs jobs on one lane per executor for the whole run. Each lane
@@ -102,10 +103,10 @@ type lane struct {
 	executor  executor.JobExecutor
 	local     bool
 	// limits are the run's limits other than its lanes' own (see
-	// Dispatcher.limits). With them, cancelled reports whether a cancel
-	// reached a queued job, recordCancelled records the result of such a
-	// job (Dispatcher.cancelledBeforeStart), and wake starts what other
-	// lanes can start once a slot of the limits is free.
+	// Dispatcher.limits); with them, wake starts what other lanes can start
+	// once a slot of the limits is free. cancelled reports whether a cancel
+	// reached a queued job, and recordCancelled records the result of such
+	// a job (Dispatcher.cancelledBeforeStart).
 	limits          Limits
 	cancelled       func(model.JobSpec) bool
 	recordCancelled func(model.JobSpec) (model.JobResult, bool)
@@ -126,9 +127,9 @@ type lane struct {
 	taskStarted func(job model.JobSpec) bool
 	// recheck is set while a timer to look at native tasks again is pending.
 	recheck bool
-	// limitRecheck is set while a timer to look at jobs the limits hold
-	// back is pending.
-	limitRecheck bool
+	// queueRecheck is set while a timer to look at the queued jobs is
+	// pending (recheckQueued).
+	queueRecheck bool
 }
 
 // arrayGate counts the running tasks of one array that has a limit
@@ -250,7 +251,13 @@ func (selected *lane) removeNative(task model.JobSpec) {
 // run's other limits. A task held back by its array or another limit does
 // not hold back later tasks. The caller holds mu.
 func (selected *lane) next() (laneTask, *arrayGate, bool) {
-	if interrupted(selected.interrupt) || (selected.capacity > 0 && selected.active >= selected.capacity) {
+	if interrupted(selected.interrupt) {
+		return laneTask{}, nil, false
+	}
+	if selected.capacity > 0 && selected.active >= selected.capacity {
+		if len(selected.queue) > 0 {
+			selected.recheckQueued()
+		}
 		return laneTask{}, nil, false
 	}
 	waitingOnNative := false
@@ -275,6 +282,9 @@ func (selected *lane) next() (laneTask, *arrayGate, bool) {
 			return task, selected.gate(task.job), true
 		}
 	}
+	if len(selected.queue) > 0 {
+		selected.recheckQueued()
+	}
 	if waitingOnNative && !selected.recheck {
 		selected.recheck = true
 		time.AfterFunc(arrayRecheckInterval, func() {
@@ -289,7 +299,7 @@ func (selected *lane) next() (laneTask, *arrayGate, bool) {
 
 // nextLimited removes and returns the first of the candidate tasks,
 // indexes into the queue, that the run's limits have room for, counted
-// against them. When none fits, it looks again later. A failure to check
+// against them. When none fits, next looks again later. A failure to check
 // the limits fails the first candidate. The caller holds mu.
 func (selected *lane) nextLimited(candidates []int) (laneTask, bool) {
 	jobs := make([]model.JobSpec, len(candidates))
@@ -300,7 +310,6 @@ func (selected *lane) nextLimited(candidates []int) (laneTask, bool) {
 	if err != nil {
 		position = 0
 	} else if position < 0 || position >= len(candidates) {
-		selected.recheckLimited()
 		return laneTask{}, false
 	}
 	index := candidates[position]
@@ -314,15 +323,16 @@ func (selected *lane) nextLimited(candidates []int) (laneTask, bool) {
 	return task, true
 }
 
-// recheckLimited looks again, after limitRecheckInterval and some jitter,
+// recheckQueued looks again, after limitRecheckInterval and some jitter,
 // at the queued jobs: the cancel of those a cancel reached is recorded at
-// once, without a slot, and the rest start if the limits now have room.
-// The caller holds mu.
-func (selected *lane) recheckLimited() {
-	if selected.limitRecheck {
+// once, without a slot, and the rest start if the lane and the limits now
+// have room. next arms it whenever it leaves jobs queued. The caller holds
+// mu.
+func (selected *lane) recheckQueued() {
+	if selected.queueRecheck {
 		return
 	}
-	selected.limitRecheck = true
+	selected.queueRecheck = true
 	delay := limitRecheckInterval + time.Duration(rand.Int64N(int64(limitRecheckInterval/2)+1))
 	time.AfterFunc(delay, func() {
 		selected.mu.Lock()
@@ -343,7 +353,7 @@ func (selected *lane) recheckLimited() {
 			}
 		}
 		selected.mu.Lock()
-		selected.limitRecheck = false
+		selected.queueRecheck = false
 		var claimed []laneTask
 		if len(cancelled) > 0 {
 			kept := selected.queue[:0]
@@ -480,8 +490,9 @@ func (dispatcher *Dispatcher) lane(name string) (*lane, bool) {
 		return nil, false
 	}
 	created := &lane{name: name, executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name]), local: name == "local", taskStarted: dispatcher.options.Callbacks.TaskStarted, interrupt: dispatcher.options.Interrupt}
+	created.cancelled, created.recordCancelled = dispatcher.cancelRequested, dispatcher.cancelledBeforeStart
 	if dispatcher.limits != nil {
-		created.limits, created.cancelled, created.recordCancelled, created.wake = dispatcher.limits, dispatcher.cancelRequested, dispatcher.cancelledBeforeStart, dispatcher.wake
+		created.limits, created.wake = dispatcher.limits, dispatcher.wake
 	}
 	created.capacity, _ = dispatcher.options.Settings.LaneLimit(name, dispatcher.options.LocalConcurrency, dispatcher.options.BatchMaxActive)
 	dispatcher.lanes[name] = created
