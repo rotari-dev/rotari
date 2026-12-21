@@ -244,6 +244,10 @@ func TestCollectEmptyAndMissingScopes(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Lifecycle != "incomplete" {
 		t.Fatalf("named project in another basedir: rows = %#v, err = %v", rows, err)
 	}
+	// It recorded no jobs, which the listing says rather than failing.
+	if rows[0].Released == nil || rows[0].Released.Label() != "no summary, no jobs recorded" {
+		t.Fatalf("released = %#v", rows[0].Released)
+	}
 }
 
 func TestCollectOrderTiesByRunID(t *testing.T) {

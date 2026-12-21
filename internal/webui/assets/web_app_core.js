@@ -98,6 +98,11 @@ function interruptionNotice(run) {
     "</pre></div>"
   );
 }
+// releasedNotice says what an incomplete run left behind, as rotari runs does.
+function releasedNotice(run) {
+  if (!run.released_label) return "";
+  return '<div class="meta">' + esc(run.released_label) + "</div>";
+}
 // smokeBadge labels a smoke run (rotari run --smoke), which tried another
 // project's run with shortened settings.
 function smokeBadge(run) {
@@ -2402,6 +2407,7 @@ function projectRunsHTML(q) {
         ) +
         heartbeatWarningPill(r) +
         interruptionNotice(r) +
+        releasedNotice(r) +
         "</td><td>" +
         esc(r.client_label || clientStatusLabel(r.client_status)) +
         "</td><td>" +
@@ -2633,7 +2639,8 @@ function renderRun(q, runID) {
       "Lifecycle",
       esc(run.lifecycle || "unknown") +
         heartbeatWarningPill(run) +
-        interruptionNotice(run),
+        interruptionNotice(run) +
+        releasedNotice(run),
     ),
     fact(
       "Client",

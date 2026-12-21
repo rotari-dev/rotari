@@ -12,6 +12,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/joblist"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/runlist"
+	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -88,6 +89,9 @@ func newRunListRow(run runlist.Run) runListRow {
 	}
 	if run.HeartbeatWarning != "" {
 		row.Status += " (" + run.HeartbeatWarning + ")"
+	}
+	if run.Released != nil {
+		row.Status += " (" + run.Released.Label() + ")"
 	}
 	if run.ExitCode != nil {
 		row.ExitCode = strconv.Itoa(*run.ExitCode)
@@ -172,11 +176,13 @@ type runListJSON struct {
 	// HeartbeatWarning is runview.HeartbeatWarning for a running run.
 	HeartbeatWarning string                 `json:"heartbeat_warning,omitempty"`
 	Interruption     *model.RunInterruption `json:"interruption,omitempty"`
-	ClientStatus     model.RunClientStatus  `json:"client_status"`
-	ClientLabel      string                 `json:"client_label"`
-	ExitCode         *int                   `json:"exit_code"`
-	StartedAt        string                 `json:"started_at,omitempty"`
-	FinishedAt       string                 `json:"finished_at,omitempty"`
+	// Released is what an incomplete run left behind.
+	Released     *runview.ReleasedRun  `json:"released,omitempty"`
+	ClientStatus model.RunClientStatus `json:"client_status"`
+	ClientLabel  string                `json:"client_label"`
+	ExitCode     *int                  `json:"exit_code"`
+	StartedAt    string                `json:"started_at,omitempty"`
+	FinishedAt   string                `json:"finished_at,omitempty"`
 	// Where the run ran, which code it ran, and its own notes.
 	CWD       string   `json:"cwd,omitempty"`
 	Host      string   `json:"host,omitempty"`
@@ -286,8 +292,8 @@ func printRunRowsJSON(runs []runlist.Run) int {
 		rows = append(rows, runListJSON{
 			BaseDir: run.BaseDir, Project: run.Project, RunID: run.RunID, RunName: run.RunName,
 			Lifecycle: run.Lifecycle, HeartbeatWarning: run.HeartbeatWarning, ClientStatus: run.ClientStatus, ClientLabel: run.ClientLabel,
-			Interruption: run.Interruption,
-			ExitCode:     run.ExitCode, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
+			Interruption: run.Interruption, Released: run.Released,
+			ExitCode: run.ExitCode, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt,
 			CWD: details.WorkingDirectory, Host: details.Host, Sources: details.Sources, NoteCount: details.NoteCount,
 			StartedBy: details.StartedBy,
 		})

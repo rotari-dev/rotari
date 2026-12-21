@@ -1908,7 +1908,15 @@ func (s site) loadWebRunSummary(paths stateinternal.ProjectPaths, runID string, 
 			return webprojection.Run{}, err
 		}
 	}
-	return webprojection.Run{RunSummary: summary, Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, Interruption: interruption, ClientStatus: clientStatus, ClientLabel: runview.ClientStatusLabel(clientStatus), Running: running}, nil
+	var released *runview.ReleasedRun
+	releasedLabel := ""
+	if lifecycle == "incomplete" {
+		if released, err = runview.LoadReleased(paths, runID); err != nil {
+			return webprojection.Run{}, err
+		}
+		releasedLabel = released.Label()
+	}
+	return webprojection.Run{RunSummary: summary, Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, Interruption: interruption, Released: released, ReleasedLabel: releasedLabel, ClientStatus: clientStatus, ClientLabel: runview.ClientStatusLabel(clientStatus), Running: running}, nil
 }
 
 func (s site) loadWebRunDetail(baseDir, projectName, runID string) (webprojection.Run, error) {

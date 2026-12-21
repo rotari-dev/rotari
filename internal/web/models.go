@@ -28,10 +28,14 @@ type Run struct {
 	HeartbeatWarning string                 `json:"heartbeat_warning,omitempty"`
 	Usage            UsageTotals            `json:"usage"`
 	Interruption     *model.RunInterruption `json:"interruption,omitempty"`
-	ClientStatus     model.RunClientStatus  `json:"client_status"`
-	ClientLabel      string                 `json:"client_label,omitempty"`
-	CWD              string                 `json:"cwd,omitempty"`
-	Context          model.RunContext       `json:"context,omitempty"`
+	// Released is what an incomplete run left behind, and ReleasedLabel the
+	// text `rotari runs` shows for it.
+	Released      *runview.ReleasedRun  `json:"released,omitempty"`
+	ReleasedLabel string                `json:"released_label,omitempty"`
+	ClientStatus  model.RunClientStatus `json:"client_status"`
+	ClientLabel   string                `json:"client_label,omitempty"`
+	CWD           string                `json:"cwd,omitempty"`
+	Context       model.RunContext      `json:"context,omitempty"`
 	// Sources is the code the run's executed jobs ran from, and SourceLabels
 	// each as model.SourceLabel describes it for `show`.
 	Sources      []model.SourceRevision `json:"sources,omitempty"`

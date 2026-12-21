@@ -74,6 +74,19 @@ Representative implementation and tests:
   [cmd/rotari/info.go](../cmd/rotari/info.go);
   covered by `TestServerCommandsActOnOtherProjectsWhenOneCannotBeRead` in
   [conformance/03-interfaces](../conformance/03-interfaces/).
+- **CLI-58** An incomplete run (one with neither a summary nor a lock, such
+  as a run `unlock` released) says what it left. `runs` shows `incomplete
+  (released, N of M jobs unfinished)`, or `incomplete (released, retried by
+  RUN)` once a later run of the project took jobs from it (a command whose
+  `origin.run_id` names it); a run without a release record shows `no
+  summary` in place of `released`. `runs --json` and the Web run JSON carry
+  `released` (`released_at`, `assume_stopped`, `counts` from the shared
+  status chain, `retried_by`), and the Web run JSON also `released_label`.
+  Its STARTED comes from its run ID. The lifecycle value and its filter stay
+  `incomplete`. Implemented by `runview.LoadReleased` in
+  [internal/runview/released.go](../internal/runview/released.go); covered
+  by `TestRunsSaysWhatAReleasedRunLeft` in
+  [conformance/03-interfaces/released_run_test.go](../conformance/03-interfaces/released_run_test.go).
 - A detached server discards its output until it accepts a run (RUN-53), so
   `runServer` writes a `start failed`
   event to `server.log` when it cannot start for any reason other than

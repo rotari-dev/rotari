@@ -228,6 +228,13 @@ hold an independent session, and the run is attached while any verified live
 session remains. Launch mode and the initiating client's last detach reason
 remain recorded as history; Web and MCP readers do not count as attachments.
 
+An `incomplete` run has neither a summary nor a lock, usually because
+`unlock` released it after its coordinator stopped. `STATUS` says what it
+left: `incomplete (released, 1 of 13 jobs unfinished)`, or
+`incomplete (released, retried by RUN_ID)` once a later run took its jobs.
+`runs --json` gives the same under `released`, and the Web run page shows
+the label next to the lifecycle.
+
 ### Why are only a few jobs running?
 
 Use `rotari status -r RUN_ID` for counts by wait reason and

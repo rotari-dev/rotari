@@ -108,6 +108,8 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 		summary.Error = runview.RunError(summary)
 		heartbeatWarning := ""
 		var interruption *model.RunInterruption
+		var released *runview.ReleasedRun
+		releasedLabel := ""
 		clientStatus := model.RunClientStatus{State: "unknown"}
 		if loader.Paths.ProjectDir != "" {
 			if lifecycle == "running" {
@@ -118,6 +120,12 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 					return QueueState{}, err
 				}
 			}
+			if lifecycle == "incomplete" {
+				if released, err = runview.LoadReleased(loader.Paths, runID); err != nil {
+					return QueueState{}, err
+				}
+				releasedLabel = released.Label()
+			}
 			if resolved, statusErr := runview.ClientStatusIn(loader.Paths, runID, phase); statusErr == nil {
 				clientStatus = resolved
 			}
@@ -126,9 +134,9 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 			RunSummary: summary, LineageSummary: buildLineageSummary(summary, jobs), Jobs: jobs,
 			Usage:     runUsageTotals(jobs),
 			Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus,
-			Interruption: interruption,
-			ClientLabel:  runview.ClientStatusLabel(clientStatus),
-			CWD:          context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: phase == project.RunPhaseRunning, Waits: waits,
+			Interruption: interruption, Released: released, ReleasedLabel: releasedLabel,
+			ClientLabel: runview.ClientStatusLabel(clientStatus),
+			CWD:         context.CWD, Context: context, Timeline: buildTimeline(summary, jobs, context.LoadSamples), Lanes: BuildJobLanes(summary.FinishedAt, timelineInputs(jobs)), Running: phase == project.RunPhaseRunning, Waits: waits,
 			Sources: sources, SourceLabels: sourceLabels(sources), Notes: notes, Smoke: smokeRun,
 		})
 	}

@@ -30,12 +30,16 @@ type Run struct {
 	// HeartbeatWarning is runview.HeartbeatWarning for a running run.
 	HeartbeatWarning string
 	Interruption     *model.RunInterruption
-	ClientStatus     model.RunClientStatus
-	ClientLabel      string
+	// Released is what an incomplete run left behind (runview.LoadReleased).
+	Released     *runview.ReleasedRun
+	ClientStatus model.RunClientStatus
+	ClientLabel  string
 	// ExitCode is nil until the run has a summary.
 	ExitCode *int
 	// StartedAt and FinishedAt are as recorded (RFC 3339), empty when
-	// unknown; Started and Finished are their parsed times.
+	// unknown; Started and Finished are their parsed times. A run with
+	// neither a summary nor a lock, such as a released one, takes its start
+	// from its run ID.
 	StartedAt  string
 	FinishedAt string
 	Started    time.Time
@@ -180,6 +184,8 @@ func readRun(paths state.ProjectPaths, projectName string, entry os.DirEntry, in
 		// the name and start time.
 		run.RunName = current.Info.RunName
 		run.StartedAt = current.Info.StartedAt
+	} else if started, ok := state.RunIDStart(runID); ok {
+		run.StartedAt = started.UTC().Format(time.RFC3339)
 	}
 	run.Started, _ = time.Parse(time.RFC3339Nano, run.StartedAt)
 	run.Finished, _ = time.Parse(time.RFC3339Nano, run.FinishedAt)
@@ -193,6 +199,11 @@ func readRun(paths state.ProjectPaths, projectName string, entry os.DirEntry, in
 	}
 	if run.Lifecycle == "interrupted" {
 		if run.Interruption, err = runview.LoadInterruptionNotice(paths, runID); err != nil {
+			return Run{}, err
+		}
+	}
+	if run.Lifecycle == "incomplete" {
+		if run.Released, err = runview.LoadReleased(paths, runID); err != nil {
 			return Run{}, err
 		}
 	}
