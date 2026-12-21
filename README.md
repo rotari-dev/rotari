@@ -55,25 +55,23 @@ don't need to explain it to your agent: tell it to read `rotari guide`, which
 covers running jobs, finding failures, and rerunning only what needs work.
 Agents without shell access can use the [MCP server](docs/MCP.md).
 
-So you can hand over a run and just say what you want:
+For example, after an overnight run:
 
-> **You:** The report job failed overnight. Find the cause, fix it, and show
-> me what would rerun before starting anything.  
-> **Agent:** It didn't write `report.txt`. I fixed its command. Only the
-> report job will run again; the passing checks will be kept.  
-> **You:** Go ahead, and note the fix.
+> **You:** 40 jobs failed overnight. Where should we start?  
+> **Agent:** `rotari lineage` grouped the failures by cause. Of the 40 jobs,
+> 36 hit the same error. I'd start with the log excerpt rotari picked out
+> for that group.
 
-Rotari gives the agent what it needs to do this safely, and you a way to check
-its work:
+From diagnosis to retry, you can check the agent's work:
 
-- **Failures summarized by cause.** The agent gets failures grouped by cause,
-  each with a suggested fix, instead of reading every log.
+- **Investigate one example.** For each group, rotari suggests a fix and
+  points the agent to a job it can inspect in detail.
 - **Preview, then run exactly that.** A start tied to a preview is refused if
   the project or the set of jobs changed since.
 - **Every run explains itself.** Runs record who started them and why, so you
   can review the agent's work in the Web UI.
-- **Did everything pass?** Even if only the report job reruns, the agent can
-  check the latest result for every job in the overnight run.
+- **Did everything pass?** If the agent retries just those 36 jobs, it can
+  still check the latest results for all 40.
 
 ## Installation
 
