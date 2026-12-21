@@ -715,7 +715,8 @@ function idIconData(...parts) {
 // chosen one's identicon shows inside it, before its text; an option that
 // stands for one names it in data-id-icon (idIconData). A change event
 // redraws the icon, and syncIdIconSelects redraws those under root after the
-// script changes a select's options or value.
+// script changes a select's options or value. The browser's own list of
+// options shows text only, so the select opens openIdIconList's instead.
 function idIconSelectHTML(kind, selectHTML) {
   return (
     '<span class="id-icon-select" data-id-icon-kind="' +
@@ -747,6 +748,296 @@ document.addEventListener(
   },
   true,
 );
+// openIdIconList opens a list of a wrapped select's options (idIconSelectHTML)
+// with each one's identicon, below the select or above it when there is more
+// room there. The select keeps the focus and stays the source of the options
+// and the value: the list follows the options while it is open, and choosing
+// one selects it and fires the select's input and change events, as the
+// browser's list does. A mouse press on the select, or Enter, Space, F4, or
+// an arrow key on it, opens the list (a touch opens the browser's own); in
+// the list, the arrows, Home, End, Page Up, Page Down, and typing an option's
+// start move, Enter, Space, or a click chooses, and Escape, Tab, or a press
+// elsewhere closes it.
+let idIconList = null;
+function openIdIconList(select) {
+  closeIdIconList();
+  const list = document.createElement("div");
+  list.className = "id-icon-list";
+  list.id = "id-icon-list";
+  list.setAttribute("role", "listbox");
+  const label =
+    select.getAttribute("aria-label") ||
+    select.labels?.[0]?.firstChild?.textContent?.trim();
+  if (label) list.setAttribute("aria-label", label);
+  list.style.fontSize = getComputedStyle(select).fontSize;
+  const open = { select, list, options: [], active: -1, typed: "", typedAt: 0 };
+  idIconList = open;
+  list.addEventListener("mousedown", (event) => event.preventDefault());
+  list.addEventListener("mousemove", (event) => {
+    const item = event.target.closest?.('[role="option"]');
+    if (item) moveIdIconList(Number(item.dataset.index), false);
+  });
+  list.addEventListener("click", (event) => {
+    const item = event.target.closest?.('[role="option"]');
+    if (item) chooseIdIconList(Number(item.dataset.index));
+  });
+  fillIdIconList();
+  document.body.append(list);
+  placeIdIconList();
+  open.follow = (event) => {
+    if (!(event?.target instanceof Node && list.contains(event.target)))
+      placeIdIconList();
+  };
+  window.addEventListener("scroll", open.follow, true);
+  window.addEventListener("resize", open.follow);
+  open.observer = new MutationObserver((records) => {
+    if (idIconList !== open) return;
+    if (!select.isConnected || select.disabled || select.closest("[hidden]"))
+      closeIdIconList();
+    else if (records.some((record) => select.contains(record.target))) {
+      fillIdIconList();
+      placeIdIconList();
+    }
+  });
+  open.observer.observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: [
+      "hidden",
+      "disabled",
+      "label",
+      "value",
+      "title",
+      "data-id-icon",
+    ],
+  });
+  select.setAttribute("aria-expanded", "true");
+  select.setAttribute("aria-controls", list.id);
+}
+function closeIdIconList() {
+  const open = idIconList;
+  if (!open) return;
+  idIconList = null;
+  open.observer?.disconnect();
+  window.removeEventListener("scroll", open.follow, true);
+  window.removeEventListener("resize", open.follow);
+  open.list.remove();
+  for (const name of [
+    "aria-expanded",
+    "aria-controls",
+    "aria-activedescendant",
+  ])
+    open.select.removeAttribute(name);
+}
+function fillIdIconList() {
+  const open = idIconList;
+  const kind = open.select.parentElement.dataset.idIconKind;
+  const activeValue = open.options[open.active]?.value;
+  open.options = [...open.select.options].filter((option) => !option.hidden);
+  const icons = open.options.some((option) => option.dataset.idIcon);
+  open.list.replaceChildren(
+    ...open.options.map((option, index) => {
+      const item = document.createElement("div");
+      item.id = "id-icon-list-" + index;
+      item.dataset.index = String(index);
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(option.selected));
+      if (option.disabled) item.setAttribute("aria-disabled", "true");
+      if (option.title) item.title = option.title;
+      const key = option.dataset.idIcon;
+      item.innerHTML =
+        (key
+          ? idIconHTML(kind, ...JSON.parse(key))
+          : icons
+            ? '<span class="id-icon-list-blank"></span>'
+            : "") +
+        "<span>" +
+        esc(option.label) +
+        "</span>";
+      return item;
+    }),
+  );
+  open.active = -1;
+  const active = open.options.findIndex(
+    (option) => option.value === activeValue,
+  );
+  moveIdIconList(
+    active >= 0 ? active : open.options.findIndex((option) => option.selected),
+  );
+}
+function placeIdIconList() {
+  const { select, list } = idIconList;
+  const box = select.getBoundingClientRect();
+  const margin = 8;
+  const below = window.innerHeight - box.bottom - margin;
+  const above = box.top - margin;
+  const up = below < Math.min(list.scrollHeight, 240) && above > below;
+  list.style.minWidth = box.width + "px";
+  list.style.maxWidth = window.innerWidth - 2 * margin + "px";
+  list.style.maxHeight = Math.max(0, Math.min(360, up ? above : below)) + "px";
+  list.style.top = up ? "" : box.bottom + 2 + "px";
+  list.style.bottom = up ? window.innerHeight - box.top + 2 + "px" : "";
+  list.style.left =
+    Math.max(
+      margin,
+      Math.min(box.left, window.innerWidth - margin - list.offsetWidth),
+    ) + "px";
+}
+// moveIdIconList makes the index'th option the active one, which Enter
+// chooses, and scrolls the list to it unless the pointer chose it.
+function moveIdIconList(index, scroll = true) {
+  const { select, list } = idIconList;
+  list.children[idIconList.active]?.classList.remove("active");
+  idIconList.active = index;
+  const item = list.children[index];
+  if (!item) {
+    select.removeAttribute("aria-activedescendant");
+    return;
+  }
+  item.classList.add("active");
+  select.setAttribute("aria-activedescendant", item.id);
+  if (!scroll) return;
+  if (item.offsetTop < list.scrollTop) list.scrollTop = item.offsetTop;
+  else if (
+    item.offsetTop + item.offsetHeight >
+    list.scrollTop + list.clientHeight
+  )
+    list.scrollTop = item.offsetTop + item.offsetHeight - list.clientHeight;
+}
+// stepIdIconList is the option steps enabled options after (or, when steps
+// is negative, before) the index'th, or the last enabled one on the way.
+function stepIdIconList(index, steps) {
+  const options = idIconList.options;
+  const direction = Math.sign(steps);
+  let found = idIconList.active;
+  for (
+    let next = index + direction, left = Math.abs(steps);
+    left > 0 && next >= 0 && next < options.length;
+    next += direction
+  )
+    if (!options[next].disabled) {
+      found = next;
+      left--;
+    }
+  return found;
+}
+function chooseIdIconList(index) {
+  const { select, options } = idIconList;
+  const option = options[index];
+  if (!option || option.disabled || !select.contains(option)) return;
+  closeIdIconList();
+  select.focus();
+  if (option.selected) return;
+  option.selected = true;
+  select.dispatchEvent(new Event("input", { bubbles: true }));
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+}
+// typeIdIconList moves to the next option whose label starts with what was
+// typed within a second; typing one letter again goes on to the next.
+function typeIdIconList(key) {
+  const open = idIconList;
+  const now = Date.now();
+  open.typed =
+    (now - open.typedAt < 1000 ? open.typed : "") + key.toLowerCase();
+  open.typedAt = now;
+  const count = open.options.length;
+  const start = Math.max(0, open.active + (open.typed.length === 1 ? 1 : 0));
+  for (let offset = 0; offset < count; offset++) {
+    const index = (start + offset) % count;
+    const option = open.options[index];
+    if (
+      !option.disabled &&
+      option.label.trim().toLowerCase().startsWith(open.typed)
+    ) {
+      moveIdIconList(index);
+      return;
+    }
+  }
+}
+// A touch opens the browser's own list, whatever mousedown does, so a press
+// that follows one leaves the select to it.
+let idIconListPointer = "mouse";
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    idIconListPointer = event.pointerType;
+  },
+  true,
+);
+document.addEventListener(
+  "mousedown",
+  (event) => {
+    const open = idIconList;
+    if (open?.list.contains(event.target)) return;
+    const select = event.target.closest?.(".id-icon-select > select");
+    if (open) closeIdIconList();
+    if (
+      !select ||
+      event.button !== 0 ||
+      select.disabled ||
+      idIconListPointer === "touch"
+    )
+      return;
+    event.preventDefault();
+    select.focus();
+    if (select !== open?.select) openIdIconList(select);
+  },
+  true,
+);
+document.addEventListener(
+  "keydown",
+  (event) => {
+    const select = event.target;
+    if (
+      !select.matches?.(".id-icon-select > select") ||
+      select.disabled ||
+      event.ctrlKey ||
+      event.metaKey
+    )
+      return;
+    const key = event.key;
+    const open = idIconList?.select === select ? idIconList : null;
+    if (!open) {
+      if (["ArrowDown", "ArrowUp", "Enter", " ", "F4"].includes(key)) {
+        event.preventDefault();
+        openIdIconList(select);
+      }
+      return;
+    }
+    const typing =
+      key.length === 1 &&
+      !event.altKey &&
+      (key !== " " || (open.typed && Date.now() - open.typedAt < 1000));
+    const steps = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 };
+    if (key === "Tab") {
+      closeIdIconList();
+      return;
+    }
+    if (key === "Escape") {
+      event.stopPropagation();
+      closeIdIconList();
+    } else if (typing) typeIdIconList(key);
+    else if (
+      key === "Enter" ||
+      key === " " ||
+      key === "F4" ||
+      (key === "ArrowUp" && event.altKey)
+    )
+      chooseIdIconList(open.active);
+    else if (key in steps)
+      moveIdIconList(stepIdIconList(open.active, steps[key]));
+    else if (key === "Home") moveIdIconList(stepIdIconList(-1, 1));
+    else if (key === "End")
+      moveIdIconList(stepIdIconList(open.options.length, -1));
+    else return;
+    event.preventDefault();
+  },
+  true,
+);
+document.addEventListener("focusout", (event) => {
+  if (idIconList && event.target === idIconList.select) closeIdIconList();
+});
 // basedirLabelHTML labels a basedir by its parent directory, in bold, and
 // its own name, from the label newWebBaseDir (assets.go) computes; it is the
 // same markup as Go's basedirLabelHTML.

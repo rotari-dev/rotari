@@ -11,7 +11,8 @@ import (
 // writes that choice to the URL; it draws one bar and one table row per
 // group from the report, keeps unknown resource counts off the hours chart, links each
 // attempt to its run, reports a missing basedir, keeps its choices in the
-// URL, and shows the CLI command. A static export has no Usage page.
+// URL, shows identicons in its selects' lists, and shows the CLI command. A
+// static export has no Usage page.
 func TestUsagePage(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
@@ -172,6 +173,54 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
     [...page.querySelectorAll('.usage-row .usage-label')].map(label => label.querySelector('svg.id-icon-project')?.outerHTML ?? null),
     [null, iconOf('project', otherPath, 'tts')],
   );
+  // The project select opens a list that shows each option's identicon:
+  // tts's, and a blank in its place for All projects and asr. It follows
+  // the options while it is open; the keys move in it, Enter or a click
+  // chooses as the browser's list does, and Escape or a press elsewhere
+  // closes it.
+  const projectSelect = page.querySelector('.usage-project');
+  const press = target => target.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }));
+  const key = name => projectSelect.dispatchEvent(new window.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+  const list = () => document.querySelector('.id-icon-list');
+  const items = () => [...list().querySelectorAll('[role="option"]')];
+  press(projectSelect);
+  assert.equal(document.activeElement, projectSelect);
+  assert.deepEqual(items().map(item => item.textContent), ['All projects', 'asr (2 state directories)', 'tts']);
+  assert.deepEqual(
+    items().map(item => item.querySelector('svg.id-icon')?.outerHTML ?? (item.querySelector('.id-icon-list-blank') ? 'blank' : null)),
+    ['blank', 'blank', iconOf('project', otherPath, 'tts')],
+  );
+  assert.deepEqual(items().map(item => item.getAttribute('aria-selected')), ['true', 'false', 'false']);
+  assert.equal(projectSelect.getAttribute('aria-activedescendant'), items()[0].id);
+  projectSelect.add(new window.Option('later', 'later'));
+  await settle();
+  assert.equal(items().at(-1).textContent, 'later');
+  projectSelect.lastElementChild.remove();
+  await settle();
+  assert.equal(items().length, 3);
+  key('t');
+  assert(items()[2].classList.contains('active'));
+  key('Escape');
+  assert.equal(list(), null);
+  assert.equal(projectSelect.value, '');
+  const asked = requests.length;
+  key('ArrowDown');
+  key('End');
+  key('ArrowUp');
+  key('Enter');
+  assert.equal(list(), null);
+  await settle();
+  assert.equal(projectSelect.value, 'asr');
+  assert.equal(query(window.location.search).get('project'), 'asr');
+  assert.equal(requests.length, asked + 1);
+  press(projectSelect);
+  items()[0].click();
+  assert.equal(list(), null);
+  await settle();
+  assert.equal(query(window.location.search).has('project'), false);
+  press(projectSelect);
+  press(page);
+  assert.equal(list(), null);
   const since = page.querySelector('.usage-since');
   since.value = '7d';
   since.dispatchEvent(new window.Event('change'));

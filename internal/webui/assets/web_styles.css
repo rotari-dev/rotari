@@ -1461,6 +1461,48 @@ pre,
 .id-icon-select.has-id-icon > select {
   padding-left: 26px;
 }
+/* The list such a select opens (openIdIconList), each option with its
+   identicon, and options without one lined up with those that have one. */
+.id-icon-list {
+  position: fixed;
+  z-index: 200;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+}
+.id-icon-list [role="option"] {
+  display: flex;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 5px;
+  white-space: nowrap;
+  cursor: default;
+}
+.id-icon-list [role="option"] > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.id-icon-list [role="option"].active {
+  background: var(--surface-2);
+}
+.id-icon-list [role="option"][aria-selected="true"] {
+  font-weight: 650;
+}
+.id-icon-list [role="option"][aria-disabled="true"] {
+  color: var(--muted);
+}
+.id-icon-list-blank {
+  flex: none;
+  width: 1em;
+  margin-right: 0.35em;
+}
 
 .history-search-scope-help {
   margin: 0 0 12px;

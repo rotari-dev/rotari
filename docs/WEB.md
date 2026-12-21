@@ -200,13 +200,15 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   project, and its stickies and shells work before it has one.
 - **Icons for names:** each state directory, project, and run has a small
   patterned icon before its name in the sidebar, the page path, tables,
-  search results, and the chosen item of the **History search** and
-  **Usage** menus. **Activity** marks projects with their icons too: each
-  day of its calendar shows its busiest projects' icons, named in the legend
-  below. A state directory's icon is drawn from its path, a
-  project's from its state directory and name, and a run's from its state
-  directory, project, and run ID, so the same project name in two state
-  directories, or the same run ID in two projects, gets different icons.
+  search results, and the **History search** and **Usage** menus, both
+  on the chosen item and on each item of the list a menu opens with the
+  mouse or keyboard (a touch opens the browser's own list, without icons).
+  **Activity** marks projects with their icons too: each day of its
+  calendar shows its busiest projects' icons, named in the legend below. A
+  state directory's icon is drawn from its path, a project's from its state
+  directory and name, and a run's from its state directory, project, and
+  run ID, so the same project name in two state directories, or the same
+  run ID in two projects, gets different icons.
   Each one gets the same icon on every page, so it is easy to spot. A
   **Usage** row or project menu item that adds up same-named projects or
   runs of several state directories has no icon. The icon only helps the
