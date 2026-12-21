@@ -1,0 +1,58 @@
+# Work log: live-only pages in the static web demo
+
+## 2026-12-22 06:39 +0900 — 3e1462510: demo states for the run pages
+
+- **Change:** `scripts/generate-static-web.sh` adds an active run
+  (`nightly`: three array tasks held by `--local-concurrency 2`, one job
+  waiting on a dependency), an interrupted run (`resume`: its coordinator
+  and jobs killed with `SIGKILL`), a failing then passing smoke run with
+  `--then-run` (`eval`), and a run-level `--expect-written` warning on the
+  `artifacts` run. An exit trap cancels the active run, waits for its
+  coordinator, and kills what is left of the interrupted one before the work
+  directory goes.
+- **Reason:** option A of the discussion: the demo had only finished runs,
+  so the Waiting card, a running run's controls, Recover…, smoke verdicts,
+  and missing-write warnings never appeared.
+- **Plan impact:** prerequisite of this plan; it gives the recordings an
+  active and an interrupted run to show.
+- **Validation:** the generator ran to exit 0 repeatedly, with a kept and a
+  temporary work directory, with no `sleep 600` left behind; the run pages
+  rendered in jsdom showed the Waiting card (`3 rotari limit · 1
+  dependency`, `local 2/2 slots`), smoke `FAIL … wrote nothing matching:
+  results/scores.csv` and `PASS`, `⚠ wrote nothing matching:
+  results/eval.csv`, and the interrupted run with its `rotari continue`
+  commands on the project page.
+- **Remaining:** the run then still registered its state directory in the
+  user's master directory; fixed in the next entry.
+
+## 2026-12-22 07:44 +0900 — 9ed57c44b: recorded live pages
+
+- **Change:** `internal/webui/static_demo.go` (request list, recording
+  through the read-only `baseHandler`, keys, `static-recorded.js`),
+  `generateStaticWeb` (records before replacing the export, writes each page
+  through `writePage`, demo pages `projects/` and `usage/`),
+  `Options.StaticDemo`; `web_static_bootstrap.js` (lookup, stickies by page,
+  404 for unrecorded reads, `staticRootPath`); gates in `web_app_core.js`
+  (`staticWithoutServer`), `web_app_usage.js`, `web_app_notifications.js`,
+  `web_app_stickies.js`; `web_globals.d.ts`; the hidden
+  `rotari web --static-demo` in `cmd/rotari/web.go`, which also opens the
+  master directory's notification log; the generator uses it, adds three
+  stickies, and sets `ROTARI_MASTERDIR` to its work directory.
+  `docs/ARCHITECTURE.md` and `scripts/README.md` describe it.
+- **Reason:** option B, with D1 (a) chosen by the user.
+- **Plan impact:** D1 decided; D4 (History search deferred), D5 (one
+  recordings file), and D6 (live layout) recorded.
+- **Validation:** `scripts/check.sh` (vet, typecheck, release notes,
+  `go test`, `go test -race`) passed before the rebase onto `main`; after
+  it, `go vet`, `tsc`, and `go test` of `internal/webui`, `cmd/rotari`, and
+  `conformance/05-web` passed. New tests: `TestStaticDemoRecordsLivePages`,
+  `TestStaticDemoFailsWhenARecordingFails`, `TestStaticRecordingKey`,
+  `TestStaticDemoPagesInBrowser`, `TestWebStaticDemoFlag`. The first full
+  check found that the Recent jobs page and notification tests load
+  `web_app_stickies.js` and `web_app_notifications.js` without
+  `web_app_core.js`; those files now check for themselves. The generator ran
+  to exit 0 and left the user's basedir registry unchanged (49 entries);
+  Home, All projects, Usage, a queue with estimates, and run pages rendered
+  in jsdom with no failed request.
+- **Remaining:** History search (D4). Usage shows 0.0 h for the demo's
+  seconds-long jobs.
