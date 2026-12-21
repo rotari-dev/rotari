@@ -64,6 +64,12 @@ Representative implementation and tests:
   interrupted with its jobs still running; `cancel` is how to stop a run.
   `server list` shows the supervisors registered in the master directory,
   keyed by project and instance ID. Cleanup unregisters only its own instance.
+- **CLI-57** When a project's supervisors cannot be read, `server status`
+  and `server shutdown` name that project in an error, still list or stop
+  the other projects' supervisors, and exit non-zero. Implemented by
+  `runningSupervisors` in [cmd/rotari/server.go](../cmd/rotari/server.go);
+  covered by `TestServerCommandsActOnOtherProjectsWhenOneCannotBeRead` in
+  [conformance/03-interfaces](../conformance/03-interfaces/).
 - A detached server discards its output until it accepts a run (RUN-53), so
   `runServer` writes a `start failed`
   event to `server.log` when it cannot start for any reason other than

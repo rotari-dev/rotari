@@ -95,13 +95,15 @@ func projectSupervisors(paths state.ProjectPaths) ([]runningSupervisor, error) {
 }
 
 // runningSupervisors returns the supervisors of baseDir's projects that
-// hold their lease, in project order.
-func runningSupervisors(baseDir string) ([]runningSupervisor, error) {
+// hold their lease, in project order, and an error naming each project whose
+// supervisors could not be read, so a caller still acts on the others.
+func runningSupervisors(baseDir string) ([]runningSupervisor, []error, error) {
 	names, err := state.ProjectNamesOrNone(baseDir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var supervisors []runningSupervisor
+	var problems []error
 	for _, name := range names {
 		paths, err := state.ResolveProjectPaths(baseDir, name)
 		if err != nil {
@@ -109,11 +111,12 @@ func runningSupervisors(baseDir string) ([]runningSupervisor, error) {
 		}
 		projectServers, err := projectSupervisors(paths)
 		if err != nil {
-			return nil, err
+			problems = append(problems, fmt.Errorf("project %q: %w", name, err))
+			continue
 		}
 		supervisors = append(supervisors, projectServers...)
 	}
-	return supervisors, nil
+	return supervisors, problems, nil
 }
 
 // cmdServerStatus reports the running supervisors of the selected base
@@ -130,17 +133,30 @@ func cmdServerStatus(args []string) int {
 		printErrorf("failed to resolve state directory: %v", err)
 		return 1
 	}
-	supervisors, err := runningSupervisors(baseDir)
+	supervisors, problems, err := runningSupervisors(baseDir)
 	if err != nil {
 		printErrorf("failed to list projects: %v", err)
 		return 1
 	}
+	code := reportSupervisorProblems(problems)
 	if len(supervisors) == 0 {
 		printError("server is not running")
 		return 1
 	}
 	for _, supervisor := range supervisors {
 		fmt.Printf("server is running pid=%d project=%s instance=%s state=%s\n", supervisor.pid, supervisor.paths.ProjectName, supervisor.instanceID, baseDir)
+	}
+	return code
+}
+
+// reportSupervisorProblems prints each project whose supervisors could not
+// be read, and returns the exit code they call for.
+func reportSupervisorProblems(problems []error) int {
+	for _, problem := range problems {
+		printErrorf("failed to read supervisors of %v", problem)
+	}
+	if len(problems) > 0 {
+		return 1
 	}
 	return 0
 }
@@ -185,16 +201,16 @@ func cmdServerShutdown(args []string) int {
 		printErrorf("failed to resolve state directory: %v", err)
 		return 1
 	}
-	supervisors, err := runningSupervisors(baseDir)
+	supervisors, problems, err := runningSupervisors(baseDir)
 	if err != nil {
 		printErrorf("failed to list projects: %v", err)
 		return 1
 	}
+	code := reportSupervisorProblems(problems)
 	if len(supervisors) == 0 {
 		printError("server is not running")
 		return 1
 	}
-	code := 0
 	for _, supervisor := range supervisors {
 		if err := stopSupervisor(supervisor); err != nil {
 			printErrorf("failed to stop server of project %q: %v", supervisor.paths.ProjectName, err)
