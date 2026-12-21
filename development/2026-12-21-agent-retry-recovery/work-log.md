@@ -106,3 +106,33 @@
   tests and documentation links on the concurrent README merge.
 - **Remaining:** this is a warning, not a lock. The original E-735 source
   IDs are still unknown; the local trial does not reconstruct that incident.
+
+## 2026-12-21 13:21:08 +09:00 — `1020d7a4` Warn about a rerun an interrupted run may still be running
+
+- **Change:** RUN-52's overlap check also reads interrupted runs that are
+  not unlocked. A matching job counts unless it has a final result or
+  `jobstatus` reports `Attempt.Undispatched`. The warning says the run may
+  still be rerunning the jobs and names `rotari continue -r RUN --dry-run`.
+  Updated RUN-52, the recovery, MCP and agent guides, ARCHITECTURE and the
+  unreleased overlapping-reruns fragment.
+- **Reason:** in a review on the same day, the operator chose to cover the
+  coordinator-loss case: an interrupted run's jobs can keep running in the
+  scheduler, and a second session retrying the same source job only saw
+  the generic unresolved-run warning.
+- **Plan impact:** phase 3's independent-start warning now covers active
+  and interrupted runs. Still a warning, not a lock; plan revision and
+  selection are unchanged.
+- **Validation:** `TestRetryWarnsAboutAnInterruptedRerunInCLIAndMCP` kills
+  the coordinator with SIGKILL while the rerun's job runs, then checks
+  CLI text and JSON previews, the MCP CLI profile, and MCP preview and
+  start. It failed on `3b606d15` with no warning and passed after the
+  change. The unit test covers a final task, a dispatched unfinished task
+  and a never-dispatched pending task. `scripts/check.sh` (vet, Web type
+  check, release notes, all Go packages including conformance, race)
+  passed before the rebase onto `c6c3bf08`; the README status-table
+  conflict with RUN-53 was resolved by keeping both rows' updates, then
+  the focused package and conformance tests passed again.
+- **Remaining:** the warning does not probe schedulers, so a job of an
+  interrupted run that has already ended outside rotari is still named
+  until the run is continued or unlocked. Simultaneous starts that plan
+  before either is accepted were not examined.

@@ -200,7 +200,10 @@ resubmit records, not run acceptance.
   result for it. This works without output declarations and does not
   treat two jobs with identical commands as the same job. Inspect the
   named run before deciding whether to start another. No reservation
-  from the withdrawn phase 4 pilot is needed.
+  from the withdrawn phase 4 pilot is needed. An interrupted run that is
+  not unlocked counts too, for jobs that may have been dispatched; its
+  warning points to `continue --dry-run`, since the coordinator loss of
+  December 19-20 left jobs running under an interrupted run.
 - A chat disconnect or expired lease is not evidence that a scheduler job
   stopped. If submission may have succeeded but its ID was not recorded,
   hold the work for reconciliation rather than resubmitting it.
