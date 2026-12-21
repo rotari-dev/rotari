@@ -139,17 +139,23 @@ func NodeFailures(run Run) []NodeFailure {
 const slurmExecutor = "slurm"
 
 // nodeExcludeHint suggests excluding host, where count jobs failed quickly.
-// Only Slurm's option is named, for Slurm jobs. A run's --executor-option
-// reaches only jobs without their own executor options, so for jobs with
-// their own it says to add the option to them.
+// Only Slurm's option is named, for Slurm jobs, as slurmExcludeAdvice words
+// it.
 func nodeExcludeHint(host string, count int, ownOptions, slurm bool) string {
 	hint := fmt.Sprintf("Possible node issue: %d jobs failed within %ds on %s, where no job succeeded or ran longer, while jobs on other hosts did. ", count, int(QuickFailure.Seconds()), host)
 	if !slurm {
 		return hint + "Check the host before running jobs there again."
 	}
-	hint += "Consider excluding it"
+	return hint + "Consider excluding it" + slurmExcludeAdvice(host, ownOptions)
+}
+
+// slurmExcludeAdvice says how to exclude host from Slurm jobs, finishing
+// "Consider excluding it". A run's --executor-option reaches only jobs
+// without their own executor options, so when ownOptions says one of the
+// jobs has its own, it says to add the option to them.
+func slurmExcludeAdvice(host string, ownOptions bool) string {
 	if ownOptions {
-		return hint + fmt.Sprintf(" by adding --exclude=%s to the jobs' executor options; a retry's --executor-option does not reach jobs with their own.", host)
+		return fmt.Sprintf(" by adding --exclude=%s to the jobs' executor options; a retry's --executor-option does not reach jobs with their own.", host)
 	}
-	return hint + fmt.Sprintf(" on retry with --executor-option=--exclude=%s.", host)
+	return fmt.Sprintf(" on retry with --executor-option=--exclude=%s.", host)
 }

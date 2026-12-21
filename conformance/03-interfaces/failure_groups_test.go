@@ -206,6 +206,44 @@ func TestMemoryDiagnosesAreFailureKindOOM(t *testing.T) {
 	}
 }
 
+// TestStartupNodeHintFollowsTheJobsOwnOptions: jobs with their own
+// executor options do not take a retry's --executor-option, so the startup
+// node hint, in show -j, show, and the Web, says to add --exclude to theirs.
+func TestStartupNodeHintFollowsTheJobsOwnOptions(t *testing.T) {
+	covers(t, "CLI-36")
+	bin := t.TempDir()
+	for name, script := range map[string]string{
+		"sbatch": "echo 12345",
+		"squeue": "exit 0",
+		"sacct": `case "$*" in
+*State,ExitCode,NodeList,ElapsedRaw*) echo 'FAILED|1:0|ks602|1' ;;
+*) echo 'FAILED|1:0' ;;
+esac`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := support.NewEnv(t)
+	cluster := e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "own-options"
+	id := support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--executor-option=--partition=gpu", "--array", "1-2", "--", "train"))
+	if result := cluster.Rotari("run", "-p", project, "--quiet"); result.Code != 1 {
+		t.Fatalf("expected a failed array: %s", result)
+	}
+	runID := e.LastRunID(project)
+	const hint = "Possible node issue: 2 jobs failed at startup without logs on ks602. Consider excluding it by adding --exclude=ks602 to the jobs' executor options"
+	for view, out := range map[string]string{
+		"show -j": e.MustRotari("show", "-p", project, "-j", id+"-1").Stdout,
+		"show":    e.MustRotari("show", "-p", project).Stdout,
+		"Web":     e.HTTPGet(e.StartWeb() + "/api/run?project_name=" + project + "&run_id=" + runID).Body,
+	} {
+		if !strings.Contains(out, hint) || strings.Contains(out, "on retry with --executor-option=--exclude") {
+			t.Errorf("%s does not suggest adding --exclude to the jobs' own options:\n%s", view, out)
+		}
+	}
+}
+
 func TestSlurmStartupFailuresNameNodeAndElapsedTime(t *testing.T) {
 	covers(t, "CLI-36", "CLI-4", "DUR-10", "CLI-34")
 	bin := t.TempDir()

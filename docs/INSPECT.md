@@ -608,7 +608,10 @@ If at least two jobs in the same run failed at startup without logs on the
 same single Slurm node, the failure groups suggest comparing with another
 node. This is a clue, not a diagnosis of faulty hardware. Only the final
 failure of each executed job in the view counts, not retries or results
-carried from another run. The hint does not change retry selection.
+carried from another run. The hint does not change retry selection. When
+one of those jobs has its own executor options, which a retry's
+`--executor-option` does not reach, it says to add `--exclude=NODE` to the
+jobs' executor options instead.
 
 Each job is classified on its own result: a block by a failed dependency, a
 cancellation, a node that could not read the job's working directory or a

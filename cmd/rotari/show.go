@@ -2040,22 +2040,25 @@ func startupNodeHint(paths state.ProjectPaths, runID string, result model.JobRes
 			return "", err
 		}
 		node := result.Slurm.SingleNode()
-		affected := false
+		affected, ownOptions := false, false
 		for _, job := range run.Jobs {
 			if node != "" && job.Final && !job.Carried && job.Result.StartupFailureNode() == node {
 				count++
 				affected = affected || job.Spec.ID == result.ID
+				ownOptions = ownOptions || len(job.Spec.ExecutorOptions) > 0
 			}
 		}
 		if !affected {
 			return "", nil
 		}
-		return runlineage.StartupNodeHint(node, count), nil
+		return runlineage.StartupNodeHint(node, count, ownOptions), nil
 	}
 	node := result.StartupFailureNode()
 	if node == "" {
 		return "", nil
 	}
+	specs := loadRunJobSpecs(filepath.Join(paths.RunsDir, runID))
+	ownOptions := false
 	for _, other := range summary.Results {
 		if other.StartupFailureNode() != node {
 			continue
@@ -2063,9 +2066,10 @@ func startupNodeHint(paths state.ProjectPaths, runID string, result model.JobRes
 		// A carried result's attempt belongs to another run.
 		if _, err := state.DecodeAttemptIDForRun(other.AttemptID, summary.RunID); err == nil {
 			count++
+			ownOptions = ownOptions || len(specs[other.ID].ExecutorOptions) > 0
 		}
 	}
-	return runlineage.StartupNodeHint(node, count), nil
+	return runlineage.StartupNodeHint(node, count, ownOptions), nil
 }
 
 func printSlurmLogHint(writer io.Writer, jobDir string, evidence *model.SlurmEvidence, nodeHint string) {

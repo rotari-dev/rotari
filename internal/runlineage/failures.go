@@ -91,12 +91,15 @@ type FailureMember struct {
 	LabelError string `json:"label_error,omitempty"`
 }
 
-// StartupNodeHint describes a pattern across jobs, not a proven failure cause.
-func StartupNodeHint(node string, count int) string {
+// StartupNodeHint describes a pattern across jobs, not a proven failure
+// cause: count Slurm jobs failed at startup without logs on node.
+// ownOptions reports that one of them has its own executor options, which
+// a retry's --executor-option does not reach.
+func StartupNodeHint(node string, count int, ownOptions bool) string {
 	if count < 2 {
 		return ""
 	}
-	return fmt.Sprintf("Possible node issue: %d jobs failed at startup without logs on %s. Consider excluding it on retry with --executor-option=--exclude=%s.", count, node, node)
+	return fmt.Sprintf("Possible node issue: %d jobs failed at startup without logs on %s. Consider excluding it", count, node) + slurmExcludeAdvice(node, ownOptions)
 }
 
 // FailureGroups groups a run's failed and blocked jobs by cause, largest
@@ -107,6 +110,7 @@ func FailureGroups(run Run) []FailureGroup {
 	groups := make([]FailureGroup, 0)
 	index := make(map[failureCause]int)
 	startups := make(map[string]int)
+	startupOwnOptions := make(map[string]bool)
 	firstGroup := make(map[string]int)
 	for _, job := range run.Jobs {
 		if !failed(job) {
@@ -128,6 +132,7 @@ func FailureGroups(run Run) []FailureGroup {
 				firstGroup[node] = position
 			}
 			startups[node]++
+			startupOwnOptions[node] = startupOwnOptions[node] || len(job.Spec.ExecutorOptions) > 0
 		}
 		group.Count++
 		if job.Carried {
@@ -150,7 +155,7 @@ func FailureGroups(run Run) []FailureGroup {
 	}
 	// Count across causes without changing a job's cause or retry selection.
 	for _, node := range slices.Sorted(maps.Keys(startups)) {
-		if hint := StartupNodeHint(node, startups[node]); hint != "" {
+		if hint := StartupNodeHint(node, startups[node], startupOwnOptions[node]); hint != "" {
 			group := &groups[firstGroup[node]]
 			group.Suggestion = strings.TrimSpace(group.Suggestion + " " + hint)
 		}
