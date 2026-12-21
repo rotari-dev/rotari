@@ -127,6 +127,32 @@ func TestClassifySchedulerSubmissionFailureRetriesUnresolvableCommand(t *testing
 	}
 }
 
+// TestSchedulerSubmissionRetryWarnsTheRun reports each retry as a warning of
+// the run, and not as a log line, once a run gives the executor its warnf.
+func TestSchedulerSubmissionRetryWarnsTheRun(t *testing.T) {
+	runDir, job := t.TempDir(), model.JobSpec{ID: "job"}
+	if err := os.Mkdir(filepath.Join(runDir, job.ID), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var logs, warnings []string
+	slurm := NewSlurm(testStore(), nil).WithWarnf(func(format string, args ...any) { warnings = append(warnings, fmt.Sprintf(format, args...)) }).(Slurm)
+	policy := slurm.SubmissionRetry
+	policy.RetryLimit, policy.Timing = 1, schedulerTiming{Sleep: func(time.Duration) {}, Jitter: func(delay time.Duration) time.Duration { return delay }}
+	calls := 0
+	if _, err := policy.submitJobs(testStore(), func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }, runDir, []model.JobSpec{job}, "slurm", func() ([]byte, error) {
+		calls++
+		if calls == 1 {
+			return []byte("sbatch: error: Batch job submission failed: Unable to contact slurm controller (connect failure)\n"), errors.New("exit status 1")
+		}
+		return []byte("123\n"), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 0 || len(warnings) != 1 || !strings.HasPrefix(warnings[0], "slurm submission failed; retry 1/1 in 1s: ") || !strings.Contains(warnings[0], "Unable to contact slurm controller") {
+		t.Fatalf("logs = %q, warnings = %q; want one warning and no log line", logs, warnings)
+	}
+}
+
 // TestSchedulerSubmissionRetryReportsExhaustedRetries keeps the original
 // error and says how many retries failed and how to allow more, and logs each
 // retry with the failure that caused it.

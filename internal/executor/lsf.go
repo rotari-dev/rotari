@@ -44,6 +44,12 @@ func NewLSF(store state.Store, logf func(string, ...any)) LSF {
 
 func (LSF) Name() string { return "lsf" }
 
+// WithWarnf reports submission retries with warnf; see WarningConfigurer.
+func (lsf LSF) WithWarnf(warnf func(string, ...any)) JobExecutor {
+	lsf.SubmissionRetry.Warnf = warnf
+	return lsf
+}
+
 func (lsf LSF) WithRunSettings(settings RunSettings) JobExecutor {
 	if settings.SubmitRetryLimit > 0 {
 		lsf.SubmissionRetry.RetryLimit = settings.SubmitRetryLimit

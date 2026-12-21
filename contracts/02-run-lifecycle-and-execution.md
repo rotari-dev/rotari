@@ -772,7 +772,10 @@
   would reach this point.
 - **RUN-36** A run's own warnings, such as a final result, output verdict,
   or resubmit request its supervisor failed to record, a job it failed to
-  cancel, or a notification it could not deliver, are journaled in the run's
+  cancel, a notification it could not deliver, or its executors' warnings
+  (a scheduler submission retried after a transient failure, a local job
+  whose identity could not be recorded; `executor.WarningConfigurer`, given
+  each run's warning function in place of the process's log), are journaled in the run's
   `progress.jsonl` as events with level `warning`, one per warning, with
   control characters other than newlines and tabs removed and the text cut
   at 4096 bytes. A synchronous run prints them as they come, also with
@@ -791,7 +794,8 @@
   `TestSupervisorPanicIsLoggedWithItsRun` in
   [internal/supervisor](../internal/supervisor/), and through the binary by
   `TestRunWarningsReachEveryInterface` in
-  [conformance/03-interfaces/run_warnings_test.go](../conformance/03-interfaces/run_warnings_test.go),
+  [conformance/03-interfaces/run_warnings_test.go](../conformance/03-interfaces/run_warnings_test.go)
+  and `TestSchedulerSubmissionRetryIsARunWarning`,
   with a binary built with the `rotari_fault_injection` tag
   (`ROTARI_FAULT_WARNING`).
 - **RUN-53** From the moment a supervisor accepts a run (a new run once

@@ -34,6 +34,15 @@ type RunSettingsConfigurer interface {
 	WithRunSettings(RunSettings) JobExecutor
 }
 
+// WarningConfigurer returns an executor copy that reports its warnings,
+// such as a scheduler submission it retries, with warnf, so a run keeps them
+// with its own warnings, instead of as log lines a background run's
+// supervisor discards. Implementations must not mutate a shared registry
+// instance.
+type WarningConfigurer interface {
+	WithWarnf(warnf func(string, ...any)) JobExecutor
+}
+
 type ArraySubmitter interface {
 	SubmitArray(runDir string, jobs []model.JobSpec, options []string) ([]JobHandle, error)
 }

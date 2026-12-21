@@ -81,6 +81,12 @@ func NewPBS(store state.Store, logf func(string, ...any)) PBS {
 
 func (PBS) Name() string { return "pbs" }
 
+// WithWarnf reports submission retries with warnf; see WarningConfigurer.
+func (pbs PBS) WithWarnf(warnf func(string, ...any)) JobExecutor {
+	pbs.SubmissionRetry.Warnf = warnf
+	return pbs
+}
+
 func (pbs PBS) WithRunSettings(settings RunSettings) JobExecutor {
 	if settings.SubmitRetryLimit > 0 {
 		pbs.SubmissionRetry.RetryLimit = settings.SubmitRetryLimit

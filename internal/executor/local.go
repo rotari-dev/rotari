@@ -18,6 +18,9 @@ import (
 type Local struct {
 	Store state.Store
 	Logf  func(string, ...any)
+	// Warnf, when set, reports warnings apart from Logf's lines; see
+	// WarningConfigurer.
+	Warnf func(string, ...any)
 }
 
 func NewLocal(store state.Store, logf func(string, ...any)) Local {
@@ -26,9 +29,15 @@ func NewLocal(store state.Store, logf func(string, ...any)) Local {
 
 func (Local) Name() string { return "local" }
 
+// WithWarnf reports the executor's warnings with warnf; see WarningConfigurer.
+func (local Local) WithWarnf(warnf func(string, ...any)) JobExecutor {
+	local.Warnf = warnf
+	return local
+}
+
 // Submit starts the job, which can be cancelled once Submit returns.
 func (local Local) Submit(runDir string, job model.JobSpec, options []string) (JobHandle, error) {
-	return JobHandle{Job: job, local: startLocalJob(runDir, job, local.Store, local.Logf)}, nil
+	return JobHandle{Job: job, local: startLocalJob(runDir, job, local.Store, local.Logf, local.Warnf)}, nil
 }
 
 // Wait waits for the job that Submit started.
@@ -193,7 +202,7 @@ func processAlive(pid int) bool {
 }
 
 func RunLocalJob(runDir string, job model.JobSpec, store state.Store, logf func(string, ...any)) model.JobResult {
-	return startLocalJob(runDir, job, store, logf).wait()
+	return startLocalJob(runDir, job, store, logf, nil).wait()
 }
 
 // localJob is a local job's process, or the result of a job that ended
@@ -217,7 +226,8 @@ func endedLocalJob(result model.JobResult) *localJob {
 
 // startLocalJob starts job's process and records its pid, which makes the
 // job cancellable, before it returns.
-func startLocalJob(runDir string, job model.JobSpec, store state.Store, logf func(string, ...any)) *localJob {
+// warnf, when set, takes the warnings that otherwise go to logf.
+func startLocalJob(runDir string, job model.JobSpec, store state.Store, logf, warnf func(string, ...any)) *localJob {
 	hostname, _ := os.Hostname()
 	jobDir, err := state.AttemptJobDir(runDir, job)
 	if err != nil {
@@ -290,7 +300,11 @@ func startLocalJob(runDir string, job model.JobSpec, store state.Store, logf fun
 	identity.PID = process.Process.Pid
 	identity.ProcessStart = state.ProcessStart(identity.PID)
 	if err := store.WriteJSON(filepath.Join(jobDir, "job.json"), identity); err != nil {
-		logf("warning: cannot publish local execution identity job=%s pid=%d: %v; termination assessment will remain unknown\n", job.ID, identity.PID, err)
+		if warnf != nil {
+			warnf("cannot publish the local execution identity of job %s (pid %d): %v; termination assessment will remain unknown", job.ID, identity.PID, err)
+		} else {
+			logf("warning: cannot publish local execution identity job=%s pid=%d: %v; termination assessment will remain unknown\n", job.ID, identity.PID, err)
+		}
 	}
 	logf("[%s] submit job=%s pid=%d command=%s\n", nowRFC3339(), job.ID, process.Process.Pid, strings.Join(job.Command, " "))
 	return &localJob{job: job, jobDir: jobDir, store: store, logf: logf, hostname: hostname, process: process, logs: logs}

@@ -465,7 +465,8 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 				_, started := executor.LoadWrapperStatus(runner.Store, filepath.Join(attemptDir, "status.json"))
 				return started
 			},
-			Logf: runner.logf,
+			Logf:  runner.logf,
+			Warnf: runner.Warnf,
 		},
 	}
 	if sharedLimits != nil {
@@ -506,9 +507,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 				go unknown(fmt.Sprintf("cannot reattach: unsupported executor %q", attempt.Job.Executor))
 				return
 			}
-			if configurer, ok := jobExecutor.(executor.RunSettingsConfigurer); ok {
-				jobExecutor = configurer.WithRunSettings(options.Settings[attempt.Job.Executor])
-			}
+			jobExecutor = run.ConfiguredExecutor(jobExecutor, options.Settings[attempt.Job.Executor], runner.Warnf)
 			reattacher, ok := jobExecutor.(executor.JobReattacher)
 			if !ok {
 				go unknown(fmt.Sprintf("executor %q cannot reattach to this attempt", attempt.Job.Executor))

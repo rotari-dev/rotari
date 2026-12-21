@@ -47,6 +47,12 @@ func NewSlurm(store state.Store, logf func(string, ...any)) Slurm {
 
 func (Slurm) Name() string { return "slurm" }
 
+// WithWarnf reports submission retries with warnf; see WarningConfigurer.
+func (slurm Slurm) WithWarnf(warnf func(string, ...any)) JobExecutor {
+	slurm.SubmissionRetry.Warnf = warnf
+	return slurm
+}
+
 func (slurm Slurm) WithRunSettings(settings RunSettings) JobExecutor {
 	if settings.SubmitRetryLimit > 0 {
 		slurm.SubmissionRetry.RetryLimit = settings.SubmitRetryLimit

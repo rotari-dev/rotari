@@ -51,6 +51,12 @@ func NewSGE(store state.Store, logf func(string, ...any)) SGE {
 
 func (SGE) Name() string { return "sge" }
 
+// WithWarnf reports submission retries with warnf; see WarningConfigurer.
+func (sge SGE) WithWarnf(warnf func(string, ...any)) JobExecutor {
+	sge.SubmissionRetry.Warnf = warnf
+	return sge
+}
+
 func (sge SGE) WithRunSettings(settings RunSettings) JobExecutor {
 	if settings.SubmitRetryLimit > 0 {
 		sge.SubmissionRetry.RetryLimit = settings.SubmitRetryLimit

@@ -67,7 +67,8 @@ as `failed` with exit code 1, and its summary's `error` field says why:
 
 A run can also warn about itself: for example, when its supervisor could
 not record a job's final result or cancel a job, or could not deliver a
-notification. Those warnings are kept in the run's progress
+notification, or when a scheduler refused a submission for a moment and the
+executor retried it (`slurm submission failed; retry 1/6 in 1s: …`). Those warnings are kept in the run's progress
 (`progress.jsonl` in its directory). A synchronous `run` prints them as they come (also with `--quiet`),
 the `run` and `wait` completion counts them as `Warnings: N`, and `rotari
 show -r RUN_ID` lists the most recent 20. The JSON results give them as

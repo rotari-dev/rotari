@@ -353,6 +353,9 @@ type schedulerSubmissionRetryPolicy struct {
 	InitialDelay time.Duration
 	MaxDelay     time.Duration
 	Timing       schedulerTiming
+	// Warnf, when set, reports each retry as a warning of the run instead
+	// of a log line; see WarningConfigurer.
+	Warnf func(string, ...any)
 }
 
 // schedulerSubmissionRetries outlasts a scheduler controller or shared mount
@@ -454,7 +457,9 @@ func (policy schedulerSubmissionRetryPolicy) submit(logf func(string, ...any), s
 		if retry >= policy.RetryLimit {
 			return output, fmt.Errorf("%w (still failing after %d retries; allow more with --%s-submit-retry-limit or ROTARI_RUN_%s_SUBMIT_RETRY_LIMIT)", err, retry, scheduler, strings.ToUpper(scheduler))
 		}
-		if logf != nil {
+		if policy.Warnf != nil {
+			policy.Warnf("%s submission failed; retry %d/%d in %s: %s", scheduler, retry+1, policy.RetryLimit, delay, schedulerFailureText(err, output))
+		} else if logf != nil {
 			logf("retry scheduler=%s attempt=%d/%d delay=%s error=%q\n", scheduler, retry+1, policy.RetryLimit, delay, schedulerFailureText(err, output))
 		}
 		timing.Sleep(delay)

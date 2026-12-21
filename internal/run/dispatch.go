@@ -59,6 +59,9 @@ type BatchLaneCallbacks struct {
 	// one by one. Without it, every unfinished native task counts.
 	TaskStarted func(job model.JobSpec) bool
 	Logf        func(string, ...any)
+	// Warnf, when set, takes the executors' warnings; see
+	// executor.WarningConfigurer.
+	Warnf func(string, ...any)
 }
 
 // arrayRecheckInterval is how often a lane looks again at the native tasks
@@ -489,7 +492,7 @@ func (dispatcher *Dispatcher) lane(name string) (*lane, bool) {
 	if !ok {
 		return nil, false
 	}
-	created := &lane{name: name, executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name]), local: name == "local", taskStarted: dispatcher.options.Callbacks.TaskStarted, interrupt: dispatcher.options.Interrupt}
+	created := &lane{name: name, executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name], dispatcher.options.Callbacks.Warnf), local: name == "local", taskStarted: dispatcher.options.Callbacks.TaskStarted, interrupt: dispatcher.options.Interrupt}
 	created.cancelled, created.recordCancelled = dispatcher.cancelRequested, dispatcher.cancelledBeforeStart
 	if dispatcher.limits != nil {
 		created.limits, created.wake = dispatcher.limits, dispatcher.wake
