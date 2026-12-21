@@ -573,7 +573,8 @@ uses the original project-wide `running.lock` restrictions.
   failed queries remain unknown. Descendants that leave the group are outside
   scope. Remote token state is
   retained for 30 days and pruned on a later SSH wrapper only when the
-  recorded process group is absent; active or unverifiable groups are kept.
+  recorded process group is absent, or when no process was recorded but the
+  job's completion was; active or unverifiable groups are kept.
   The wrapper prunes after its job has started and recorded its process, and
   examines only state past the retention, so retained state never delays a
   job's start, however many SSH jobs ran on the host.

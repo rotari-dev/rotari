@@ -401,7 +401,8 @@ exit "$exit_code"
 }
 
 // sshRemoteStateCleanupScript defines cleanup_old_state, which removes token
-// directories older than retention whose recorded process group is gone. The
+// directories older than retention whose recorded process group is gone, or
+// that record no process but the job's finish. The
 // wrapper runs it in the background after the job has started and recorded
 // its process, so pruning never delays a job. find selects the expired
 // directories in one pass: the directories retained cost nothing, however
@@ -421,6 +422,12 @@ func sshRemoteStateCleanupScript(retention time.Duration) string {
 		owner=$(stat -c %u "$candidate" 2>/dev/null) || continue
 		mode=$(stat -c %a "$candidate" 2>/dev/null) || continue
 		[ "$owner" = "$uid" ] && [ "$mode" = "700" ] || continue
+		if [ ! -e "$candidate/process" ] && [ ! -L "$candidate/process" ]; then
+			# The job ended before its process could be recorded, as one
+			# that exits at once can; without either file it may still run.
+			[ -f "$candidate/finished" ] && [ ! -L "$candidate/finished" ] && rm -rf "$candidate"
+			continue
+		fi
 		[ -f "$candidate/process" ] && [ ! -L "$candidate/process" ] || continue
 		read remote_pid recorded_start extra < "$candidate/process" || continue
 		case "$remote_pid:$recorded_start" in *[!0-9:]*|:*|*:) continue ;; esac

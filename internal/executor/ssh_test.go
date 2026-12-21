@@ -216,6 +216,25 @@ func TestSSHWrapperPrunesOldStoppedRemoteState(t *testing.T) {
 	if err := os.Chtimes(activeDir, old, old); err != nil {
 		t.Fatal(err)
 	}
+	// A job that ended before its process could be recorded leaves only
+	// its finished marker; one with neither file may still be starting.
+	oldState := func(token string, files ...string) string {
+		dir := filepath.Join(stateRoot, token)
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("1\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Chtimes(dir, old, old); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	unrecordedDir := oldState("11111111111111111111111111111111", "finished")
+	startingDir := oldState("22222222222222222222222222222222")
 	newToken := "abcdef0123456789abcdef0123456789"
 	script := sshWrapperScript([]string{"true"}, nil, "", newToken, "")
 	cmd := exec.Command("sh", "-c", script)
@@ -224,6 +243,12 @@ func TestSSHWrapperPrunesOldStoppedRemoteState(t *testing.T) {
 	}
 	if _, err := os.Stat(oldDir); !os.IsNotExist(err) {
 		t.Fatalf("old stopped state remains: %v", err)
+	}
+	if _, err := os.Stat(unrecordedDir); !os.IsNotExist(err) {
+		t.Fatalf("old finished state without a recorded process remains: %v", err)
+	}
+	if _, err := os.Stat(startingDir); err != nil {
+		t.Fatalf("old state with neither a process nor a finish was pruned: %v", err)
 	}
 	if _, err := os.Stat(activeDir); err != nil {
 		t.Fatalf("old active state was pruned: %v", err)
