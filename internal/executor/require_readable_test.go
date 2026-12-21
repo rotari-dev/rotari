@@ -333,3 +333,27 @@ func TestSSHPrestartErrorOnlyReadsTheScriptsOwnFailure(t *testing.T) {
 		})
 	}
 }
+
+// TestWrapperEscapesTheHostnameInStatus: a hostname with a quote, a
+// backslash, or a control character still gives a status.json that parses,
+// with the hostname in its hosts and in a prestart failure's error.
+func TestWrapperEscapesTheHostnameInStatus(t *testing.T) {
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "hostname"), []byte("#!/bin/sh\nprintf 'we\"ird\\\\ho\\tst\\n'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const host = `we"ird\host`
+
+	status, _, ran := runRequireReadableWrapper(t, t.TempDir(), nil)
+	if !ran || status.Phase != "finished" || status.ExitCode != 0 || len(status.Hosts) != 1 || status.Hosts[0] != host {
+		t.Fatalf("status = %#v (ran %v), want a success on host %q", status, ran, host)
+	}
+
+	work := filepath.Join(t.TempDir(), "gone")
+	status, _, ran = runRequireReadableWrapper(t, work, nil)
+	wantError := model.InaccessibleWorkdirErrorPrefix + host + ": " + work
+	if ran || status.Error != wantError || len(status.Hosts) != 1 || status.Hosts[0] != host {
+		t.Fatalf("status = %#v (ran %v), want error %q on host %q", status, ran, wantError, host)
+	}
+}

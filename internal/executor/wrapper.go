@@ -481,6 +481,9 @@ func statusWrapperBody(commandLine string, timeoutSeconds int, detection, presta
 	}
 	return `case $status_path in /*) ;; *) status_path=$PWD/$status_path ;; esac
 hostname=$(hostname 2>/dev/null || true)
+# The hostname as JSON string content: control characters dropped, and
+# backslashes and quotes escaped.
+hostname_json=$(printf '%s' "$hostname" | tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
 finish_logs() { :; }
 write_status() {
     phase=$1
@@ -492,11 +495,11 @@ write_status() {
     # outlives its running record.
     if [ "$phase" = "running" ]; then
 	started_at=$now
-	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"%s%s}\n' "$hostname" "$now" "$gpus_json" "$cpus_json" > "$tmp"
+	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"%s%s}\n' "$hostname_json" "$now" "$gpus_json" "$cpus_json" > "$tmp"
     elif [ -n "$error" ]; then
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname_json" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
     else
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname" "$code" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname_json" "$code" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
     fi
     mv -f "$tmp" "$status_path"
 }
@@ -583,7 +586,7 @@ fi
 prestart_failed() {
     ` + prestartFailureLog(`"$hostname"`) + `    [ -z "$watchdog_pid" ] || kill "$watchdog_pid" 2>/dev/null
     finish_logs || true
-    write_status finished 1 "$2$hostname: $4"
+    write_status finished 1 "$2$hostname_json: $4"
     exit 1
 }
 ` + prestart + `if [ -n "${` + WatchedDirsVariable + `:-}$written_searches" ]; then
