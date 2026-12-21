@@ -2385,8 +2385,10 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `ROTARI_RUN_STATUS` and `ROTARI_EXIT_CODE` are in its environment, with
   the run's absolute basedir as `ROTARI_BASEDIR` and its project as
   `ROTARI_PROJECT_NAME`, replacing values the coordinator inherited. The
-  environment never holds `ROTARI_WEB_AUTH_TOKEN` or `ROTARI_WEBHOOK_URL`. The
-  coordinator waits for it up to `timeout` (default 5 minutes, at most 10),
+  environment never holds `ROTARI_WEB_AUTH_TOKEN` or `ROTARI_WEBHOOK_URL`,
+  nor the variables that describe a rotari job (a job's own ID, attempt ID,
+  name, directories, label file, resource counts, and array task) that a
+  coordinator started inside one inherited. The coordinator waits for it up to `timeout` (default 5 minutes, at most 10),
   then kills its process group. On SIGTERM, stop recording and selected interruption
   notifications have a shared ten-second shutdown budget, regardless of a
   longer command timeout; command and Webhook delivery run concurrently.

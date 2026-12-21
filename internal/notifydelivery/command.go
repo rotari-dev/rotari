@@ -62,7 +62,7 @@ func RunCommand(parent context.Context, settings notification.CommandSettings, r
 	command.Dir = run.WorkDir
 	command.Env = append(slices.DeleteFunc(os.Environ(), func(value string) bool {
 		name, _, _ := strings.Cut(value, "=")
-		return slices.Contains(withheldVariables, name)
+		return slices.Contains(withheldVariables, name) || slices.Contains(JobVariables, name)
 	}), commandEnvironment(run, batch)...)
 	command.Stdin = bytes.NewReader(data)
 	output := &boundedWriter{writer: logFile, remaining: maxCommandOutput}
@@ -120,6 +120,20 @@ func batchDescription(batch notification.Batch) string {
 // outcome, which the command gets for its own batch, and the secrets of a
 // process that may start it, such as rotari web's token.
 var withheldVariables = []string{"ROTARI_RUN_STATUS", "ROTARI_EXIT_CODE", "ROTARI_WEB_AUTH_TOKEN", WebhookURLVariable}
+
+// JobVariables describe the rotari job a process runs in, as a job's
+// environment gives them: not defaults a user sets for rotari commands, but
+// the job's own identity, directories, and resources. A run started inside
+// a job leaves its coordinator holding that job's, which do not describe the
+// run a notification is about; a rotari command the notification command
+// runs, or a label it writes, would act on that job. They are not passed on.
+var JobVariables = []string{
+	"ROTARI_JOB_ID", "ROTARI_ATTEMPT_ID", "ROTARI_JOB_NAME",
+	"ROTARI_BIN", "ROTARI_RUN_DIR", "ROTARI_JOB_DIR", "ROTARI_CWD", "ROTARI_LABEL_FILE",
+	"ROTARI_WATCHED_DIRS", "ROTARI_OUTPUT_SEARCHES",
+	"ROTARI_GPU_COUNT", "ROTARI_ASSUMED_GPU_COUNT", "ROTARI_CPU_COUNT", "ROTARI_ASSUMED_CPU_COUNT",
+	"ROTARI_ARRAY_TASK_ID", "ROTARI_ARRAY_FIRST", "ROTARI_ARRAY_LAST", "ROTARI_ARRAY_SIZE",
+}
 
 const (
 	// maxCommandLog is the size past which notify-command.log is moved to

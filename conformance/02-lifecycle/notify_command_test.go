@@ -113,3 +113,40 @@ func TestNotificationCommandRunsWhenARunEnds(t *testing.T) {
 		})
 	}
 }
+
+// TestNotificationCommandLeavesOutTheSurroundingJob checks NOT-8 for a run
+// started inside a rotari job: the coordinator inherits the variables that
+// describe that job, and the notification command does not get them, so a
+// rotari command it runs, or a label it writes, does not act on that job.
+func TestNotificationCommandLeavesOutTheSurroundingJob(t *testing.T) {
+	covers(t, "NOT-8")
+	e := support.NewEnv(t)
+	record := t.TempDir()
+	script := `env | grep '^ROTARI_' > "$RECORD/env-$ROTARI_PROJECT.txt"`
+	settings := "[command]\nargv = [\"sh\", \"-c\", " + strconv.Quote("RECORD="+strconv.Quote(record)+"; "+script) + "]\n"
+	if err := os.MkdirAll(e.Base, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(e.Base, "notifications.toml"), []byte(settings), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("add", "-p", "inner", "--", "true")
+	// The run ID, job ID, and name would be the nested run's --run-id,
+	// --job-id, and --job-name defaults, so the job clears them.
+	e.MustRotari("add", "-p", "outer", "--job-name", "starter", "--", "sh", "-c", `env -u ROTARI_RUN_ID -u ROTARI_JOB_ID -u ROTARI_JOB_NAME "$ROTARI_BIN" run --basedir "$ROTARI_BASEDIR" -p inner --quiet`)
+	if run := e.RotariRun("run", "-p", "outer", "--quiet"); run.Code != 0 {
+		t.Fatalf("the outer run failed: %s", run)
+	}
+	inner, err := os.ReadFile(filepath.Join(record, "env-inner.txt"))
+	if err != nil {
+		t.Fatalf("the inner run's command did not run: %v", err)
+	}
+	if !strings.Contains(string(inner), "ROTARI_PROJECT_NAME=inner\n") {
+		t.Errorf("the command does not name its run's project:\n%s", inner)
+	}
+	for _, name := range []string{"ROTARI_ATTEMPT_ID", "ROTARI_JOB_DIR", "ROTARI_RUN_DIR", "ROTARI_LABEL_FILE", "ROTARI_CWD"} {
+		if strings.Contains(string(inner), name+"=") {
+			t.Errorf("the command got the surrounding job's %s:\n%s", name, inner)
+		}
+	}
+}

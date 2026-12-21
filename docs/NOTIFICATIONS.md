@@ -148,7 +148,8 @@ and deliver the same way; `jobs`, `runs`, and `projects` no longer do.
 
 The command uses the notification file captured at the run's start and its
 original working directory, with the environment of the command that found
-the run, less `ROTARI_WEB_AUTH_TOKEN` and `ROTARI_WEBHOOK_URL`. Adding a
+the run, less `ROTARI_WEB_AUTH_TOKEN`, `ROTARI_WEBHOOK_URL`, and the
+variables that describe a surrounding rotari job. Adding a
 notification command after that run started does not opt the old run in.
 This is deliberate execution of the program you configured, even when the
 detecting command is `show`. It runs outside project locks, up to its
@@ -343,7 +344,10 @@ run_success = true
   the coordinator inherited, so a `rotari` command it runs, such as
   `rotari show --run-id "$ROTARI_RUN_ID"`, reads that run. It never holds
   `ROTARI_WEB_AUTH_TOKEN` or `ROTARI_WEBHOOK_URL`, even when the command
-  that started it had them. An unresponsive or responsive event has a
+  that started it had them. When the run was started inside a rotari job,
+  the variables that describe that job, such as `ROTARI_JOB_ID`,
+  `ROTARI_ATTEMPT_ID`, `ROTARI_JOB_DIR`, and `ROTARI_LABEL_FILE`, are left
+  out too, so the command does not act on that job. An unresponsive or responsive event has a
   `message` saying what was seen and how to check.
 - Write `argv = ["sh", "-c", "…"]` to use a shell. `argv` must name a
   program and hold no NUL character; a `[command]` section without it is an
