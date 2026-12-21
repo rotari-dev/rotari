@@ -62,7 +62,10 @@ apply when you have not read it.
   the commit, so check each is the code you mean and tell the user before
   starting. For retry, inspect `carried_jobs` in JSON to check each reused
   result's status and producing attempt; a missing `exit_code` means the
-  attempt evidence is unavailable. Check the preview's `environment` too. MCP defaults to `NONE`;
+  attempt evidence is unavailable. If `warnings` names a run already
+  rerunning the same source jobs, inspect it with `rotari show -r RUN_ID`
+  before starting a duplicate. The warning does not block the start.
+  Check the preview's `environment` too. MCP defaults to `NONE`;
   inherited variables come from the server, not the connecting shell.
   Ask the user to declare `[environment]` if needed; do not edit it yourself.
   `rotari check PROJECT` exits 0 only when the queued run can start, and

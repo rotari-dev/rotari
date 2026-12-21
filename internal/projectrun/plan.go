@@ -169,6 +169,7 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	if err != nil {
 		return PlannedRun{}, fmt.Errorf("check declared output collisions: %w", err)
 	}
+	planned.Warnings = append(planned.Warnings, runner.rerunWarnings(paths, planned.Queue, selectedIDs)...)
 	planned.SnapshotFromSource = copySource
 	planned.Request = request
 	planned.SharedLimits = sharedLimits

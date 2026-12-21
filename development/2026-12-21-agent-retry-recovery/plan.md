@@ -8,8 +8,8 @@ the phase 4 CLI pilot was withdrawn before release. See the
    previews expose the producing attempts and bind them to the revision.
 2. A command replacement mixed with edits requires `--`. The operator
    withdrew the cancellation report; `lineage --latest` was correct.
-3. Guarded async starts can recover a lost reply. Independently planned
-   runs can still overlap.
+3. Guarded async starts can recover a lost reply. Independent starts
+   warn about overlapping reruns but still allow them.
 4. Artifact-based evaluation planning and reservations were removed.
 
 The E-735 request pair and the site's service restart still need field
@@ -195,8 +195,12 @@ resubmit records, not run acceptance.
   RUN-49 and the CLI/MCP conformance tests.
 - Two fresh ordinary previews may intentionally start overlapping work.
   A project-wide lock would break [independent runs](../2026-12-11-concurrent-project-runs/plan.md).
-  The phase 4 reservation mechanism applied only to the withdrawn pilot.
-  Replay protection does not deduplicate independent requests.
+  **Implemented (RUN-52):** warn at preview and start when both plans
+  execute the same source run/job pair and the active run has no final
+  result for it. This works without output declarations and does not
+  treat two jobs with identical commands as the same job. Inspect the
+  named run before deciding whether to start another. No reservation
+  from the withdrawn phase 4 pilot is needed.
 - A chat disconnect or expired lease is not evidence that a scheduler job
   stopped. If submission may have succeeded but its ID was not recorded,
   hold the work for reconciliation rather than resubmitting it.

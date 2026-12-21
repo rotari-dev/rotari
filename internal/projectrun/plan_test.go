@@ -52,6 +52,56 @@ func TestConcurrentPlanningRejectsOnlyItsUnsettledSource(t *testing.T) {
 	}
 }
 
+func TestRerunWarningsFollowUnfinishedSourceTasks(t *testing.T) {
+	runner, paths := testRunner(t)
+	array := model.QueuedCommand{
+		ID: "copy", Command: []string{"false"}, Array: &model.ArraySpec{First: 1, Last: 4},
+		Origin: &model.JobOrigin{RunID: "source", JobID: "original"},
+		TaskOrigins: map[string]*model.JobOrigin{
+			"copy-4": {RunID: "another", JobID: "original-4"},
+		},
+	}
+	active := model.Queue{Commands: []model.QueuedCommand{array}}
+	beginPlanned(t, runner, paths, Start{RunID: "active", Snapshot: &active}, PlanRequest{})
+	// Both attempts failed, but only the first job has exhausted its retries.
+	for _, id := range []string{"copy-1", "copy-2"} {
+		dir := filepath.Join(paths.RunsDir, "active", id, "attempts", state.MakeAttemptID("active", id, 0))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "status"), []byte("1\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if id == "copy-1" {
+			if err := state.WriteJSON(filepath.Join(dir, state.FinalResultFileName), model.JobResult{ID: id, ExitCode: 1}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	array.ID, array.TaskOrigins = "next", nil
+	next := model.Queue{Commands: []model.QueuedCommand{array}}
+	preview := func() PlannedRun {
+		t.Helper()
+		planned, err := runner.PlanRun(paths, next, PlanRequest{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return planned
+	}
+	planned := preview()
+	if len(planned.Warnings) != 1 || !strings.Contains(planned.Warnings[0], "original-2, original-3") ||
+		strings.Contains(planned.Warnings[0], "original-1") || strings.Contains(planned.Warnings[0], "original-4") {
+		t.Fatalf("warnings = %q, want only the retrying and pending source tasks", planned.Warnings)
+	}
+	if err := os.Remove(testRunLockPath(t, paths, "active")); err != nil {
+		t.Fatal(err)
+	}
+	interrupted := preview()
+	if len(interrupted.Warnings) != 0 || PlanRevision("same", interrupted) != PlanRevision("same", planned) {
+		t.Fatalf("interruption should clear the overlap warning without changing the plan: %q", interrupted.Warnings)
+	}
+}
+
 func TestCheckQueueBesideConcurrentRuns(t *testing.T) {
 	runner, paths := testRunner(t)
 	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "job", Command: []string{"true"}}}}

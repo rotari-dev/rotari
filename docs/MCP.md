@@ -388,6 +388,10 @@ If the queue is non-empty, preview and start return `source_run` and
 `bypassed_queue_jobs`: the number of jobs left queued, counting each array
 task. Without `run_id`, a retry using a non-empty queue reports the latest
 settled run's failed or unfinished jobs the queue omits (`omitted_source_jobs`).
+Both MCP profiles include [overlapping reruns](RECOVERING.md#rerun-failed-jobs-while-the-project-is-running)
+in `warnings` at preview and start. If another run is already rerunning a
+selected job from the same source run, inspect that run before starting a
+second one. The warning does not prevent a new start.
 
 With `smoke`, the run first tries the jobs it would execute, as
 `rotari run --smoke` does ([Smoke runs](RUNNING.md#smoke-runs)): copies run in

@@ -187,7 +187,7 @@ func (ops Operations) Run(request server.Request, progress func(server.Response)
 	// Unlike an async start, the attached client reads warnings from the
 	// journal, not the startup response.
 	for _, warning := range started.warnings {
-		stream.warnf("%s", warning)
+		stream.warnf("%s", strings.TrimPrefix(warning, "warning: "))
 	}
 	exitCode, err := ops.runWithAttachmentMonitor(started.runner, paths, runID, started.options, stream.observer)
 	ops.logRunEnd(runID, stream)

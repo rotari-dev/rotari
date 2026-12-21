@@ -203,7 +203,7 @@ echo $$
 }
 
 func TestConcurrentSavedJobsKeepControlRunScoped(t *testing.T) {
-	covers(t, "CORE-5", "RES-18", "CAN-10", "CAN-11")
+	covers(t, "CORE-5", "RES-18", "CAN-10", "CAN-11", "RUN-52")
 	for _, test := range []struct {
 		name    string
 		addArgs []string
@@ -233,8 +233,11 @@ func TestConcurrentSavedJobsKeepControlRunScoped(t *testing.T) {
 				}
 			})
 			for range 2 {
-				e.MustRotari("run", "-p", project, "--run-id", source, "--async", "--quiet", "--local-concurrency", "4")
+				start := e.MustRotari("run", "-p", project, "--run-id", source, "--async", "--quiet", "--local-concurrency", "4")
 				runs = append(runs, e.LastRunID(project))
+				if len(runs) == 2 && (!strings.Contains(start.Stderr, runs[0]) || !strings.Contains(start.Stderr, source)) {
+					t.Fatalf("second start did not warn about rerunning jobs from %s in %s: %s", source, runs[0], start)
+				}
 			}
 			job := concurrentRunState(t, e, runs[0]).Jobs[0].Job.ID
 			attempts := func(runID string) int {

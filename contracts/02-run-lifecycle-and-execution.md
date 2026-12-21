@@ -651,6 +651,20 @@
   [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go)
   and `TestMCPStartRunReplaysAcceptedRevision` in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
+- **RUN-52** `run` and `retry` previews and starts warn when a job selected
+  for execution shares its recorded source run ID and source job ID with
+  an unfinished execution in an active run of the same project. Compare
+  execution plans, not fingerprints, producing attempts or output paths.
+  Count each array task separately. Exclude carried jobs on both sides and
+  jobs with final results, but include pending work and automatic retry
+  delays. Interrupted runs are not counted as active. The warning names the
+  active run, source run and matching source job IDs. It neither reserves
+  work nor changes selection, plan revision or outcome. Implemented in
+  [`projectrun.rerunWarnings`](../internal/projectrun/rerun_warnings.go).
+  Covered by `TestConcurrentSavedJobsKeepControlRunScoped` in
+  [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go)
+  and `TestRetryWarnsAboutAnActiveRerunInCLIAndMCP` in
+  [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written
   history. Literal equality, literal/glob matches, and identical globs are

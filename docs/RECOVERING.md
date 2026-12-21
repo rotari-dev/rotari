@@ -323,6 +323,22 @@ source must be recovered first, even though unrelated starts are allowed. For
 a failed job of an interrupted run whose other jobs still run, see
 [Interrupted coordinators](INSPECT.md#interrupted-coordinators).
 
+Before starting another retry, check `rotari retry -r RUN_ID --dry-run`.
+If another active run in this project is already rerunning the same job
+from that saved run, the preview and start warn, for example:
+
+```text
+warning: run B is already rerunning job 123 from run A (rotari show -r B)
+```
+
+Inspect run B first. If it is doing the work you wanted, follow it with
+`rotari wait -r B` instead of starting another run. The warning does **not**
+block a second start. It also applies to `run` and to queued copies that
+retain their source. It compares source run and job IDs, not commands or
+output paths. It includes jobs waiting to start or retry, but skips carried
+results and jobs that already have a final result, even if other jobs in B
+are still running. Array tasks are checked individually.
+
 Use another project only when you want a separate queue and history:
 
 ```sh

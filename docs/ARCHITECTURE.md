@@ -673,6 +673,9 @@ Client side, in [run_command.go](../cmd/rotari/run_command.go):
    `--to-project`, the request names the destination project and carries the
    source project in `SourceProject`; planning (`projectrun.PlanRun`) builds
    the snapshot from the source run with the selection already applied.
+   For previews and starts, [rerun warnings](../internal/projectrun/rerun_warnings.go)
+   compare selected job origins with the execution lists in active siblings'
+   accepted plans. `jobstatus.Job.Final` excludes jobs already settled.
 2. `startSupervisor` starts a new supervisor for this run as a child process,
    so it inherits the command's working directory and environment, and waits
    for its ready message on the inherited pipes. Each instance has its own
