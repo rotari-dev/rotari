@@ -1958,6 +1958,111 @@ func TestWebRunGuidanceUsesRunIDOnly(t *testing.T) {
 	}
 }
 
+// TestRunJobControlsReadRecordedStatuses: the live server reports unfinished
+// jobs as "running (recorded)", "waiting (recorded)", and "suspended
+// (recorded)". The run page's job controls read them as running, waiting in
+// the executor's queue, and suspended: Cancel and Suspend are offered for a
+// running job, Resume for a suspended one, Select failed/unfinished picks
+// all three, and the resubmit preview asks to stop each first, as the
+// coordinator would skip it otherwise.
+func TestRunJobControlsReadRecordedStatuses(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	pagePath := filepath.Join(t.TempDir(), "index.html")
+	statePath := filepath.Join(t.TempDir(), "state.json")
+	if err := os.WriteFile(pagePath, []byte(testSite().webHTML()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	state := webprojection.State{Queues: []webprojection.QueueState{{
+		QueueName: "demo",
+		Runs: []webprojection.Run{{
+			RunSummary: model.RunSummary{RunID: "run-1", Status: "running"},
+			Running:    true,
+			Jobs: []webprojection.Job{
+				{ID: "running-1", Name: "active", ExecutionStatus: "running (recorded)"},
+				{ID: "queued-1", Name: "queued", ExecutionStatus: "waiting (recorded)"},
+				{ID: "paused-1", Name: "paused", ExecutionStatus: "suspended (recorded)"},
+				{ID: "done-1", Name: "done", Result: &model.JobResult{ExitCode: 0}, ExecutionStatus: "success"},
+			},
+		}},
+	}}}
+	data, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const html = fs.readFileSync(process.argv[1], 'utf8');
+const state = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+const dom = new JSDOM(html, {
+	runScripts: 'dangerously',
+	url: 'http://127.0.0.1/project/demo/run/run-1',
+	virtualConsole,
+	beforeParse(window) {
+		window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+		window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+		window.fetch = async (url) => {
+			if (url === '/api/state') return {ok: true, json: async () => state};
+			throw new Error('unexpected request ' + url);
+		};
+		window.alert = message => { throw new Error(String(message)); };
+		window.setInterval = () => 1;
+	},
+});
+setTimeout(() => {
+	const assert = (condition, message) => { if (!condition) throw new Error(message); };
+	const document = dom.window.document;
+	const row = id => document.querySelector('tr[data-job-id="' + id + '"] .job-selection');
+	const only = ids => {
+		document.querySelectorAll('.job-selection').forEach(input => { input.checked = false; });
+		ids.forEach(id => { row(id).checked = true; });
+		row(ids[0]).dispatchEvent(new dom.window.Event('change', {bubbles: true}));
+	};
+	try {
+		const cancel = document.querySelector('.cancel-selected-jobs');
+		const suspendResume = document.querySelector('.suspend-resume-selected-jobs');
+		only(['running-1']);
+		assert(!cancel.disabled, 'Cancel selected is disabled for a running (recorded) job');
+		assert(!suspendResume.disabled && suspendResume.dataset.operation === 'suspend', 'Suspend is not offered for a running (recorded) job');
+		only(['paused-1']);
+		assert(!suspendResume.disabled && suspendResume.dataset.operation === 'resume', 'Resume is not offered for a suspended (recorded) job');
+		dom.window.selectFailedUnfinishedJobs();
+		const picked = [...document.querySelectorAll('.job-selection')].filter(input => input.checked).map(input => input.closest('tr').dataset.jobId).sort();
+		assert(picked.join() === 'paused-1,queued-1,running-1', 'Select failed/unfinished picked ' + picked);
+		document.querySelector('.resubmit-selected-jobs').click();
+		const dialog = document.getElementById('resubmit-dialog');
+		const preview = () => dialog.querySelector('.resubmit-preview').textContent;
+		assert(!/Will resubmit/.test(preview()), 'unexpected preview without stopping: ' + preview());
+		assert(preview().includes('running-1 \u2014 it is running; check') && preview().includes('queued-1 \u2014 it is waiting in its executor\u2019s queue; check') && preview().includes('paused-1 \u2014 it is suspended; check'), 'preview without stopping: ' + preview());
+		const options = dialog.querySelector('.resubmit-options textarea');
+		options.value = '--partition=long';
+		options.dispatchEvent(new dom.window.Event('input', {bubbles: true}));
+		assert(preview().includes('queued-1 \u2014 it is waiting in its executor\u2019s queue; check'), 'a submitted job does not take new options in place: ' + preview());
+		const stop = dialog.querySelector('.resubmit-stop input');
+		stop.checked = true;
+		stop.dispatchEvent(new dom.window.Event('change', {bubbles: true}));
+		assert(preview().includes('running-1 \u2014 stopped, then resubmitted') && preview().includes('queued-1 \u2014 stopped, then resubmitted') && preview().includes('paused-1 \u2014 stopped, then resubmitted'), 'preview with stopping: ' + preview());
+		if (errors.length) throw new Error(errors.join('\n'));
+	} catch (error) {
+		console.error(error.stack || String(error));
+		process.exit(1);
+	}
+	process.exit(0);
+}, 50);
+`
+	if output, err := exec.Command("node", "-e", script, pagePath, statePath).CombinedOutput(); err != nil {
+		t.Fatalf("job controls check failed: %v\n%s", err, output)
+	}
+}
+
 func TestRunSelectionCheckboxesUseCompactDimensions(t *testing.T) {
 	for _, marker := range []string{
 		".job-selection,\n#select-all-jobs {",

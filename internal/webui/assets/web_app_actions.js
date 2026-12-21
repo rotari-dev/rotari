@@ -17,6 +17,13 @@ function selectedRunJobs() {
 }
 // runJobItems are the jobs of the run the page shows, with their displayed
 // status, run, and project.
+// jobControlStatus is a job's status as the run page's job controls read
+// it: the server marks each unfinished state it read from the job's records
+// " (recorded)", which tells no two controls apart. "waiting" is a job
+// submitted to its executor and queued there.
+function jobControlStatus(job, run) {
+  return jobDisplayStatus(job, run).replace(" (recorded)", "");
+}
 function runJobItems() {
   const parts = pageParts();
   if (parts[0] !== "project" || parts[2] !== "run") return [];
@@ -29,7 +36,7 @@ function runJobItems() {
   if (!run) return [];
   return (run.jobs || []).map((job) => ({
     job,
-    status: jobDisplayStatus(job, run),
+    status: jobControlStatus(job, run),
     run,
     project,
   }));
@@ -122,14 +129,23 @@ function resubmitPreview(item, stopFirst, hasOptions) {
   // A job rotari has not submitted yet takes the options in place.
   if (status === "pending" && hasOptions)
     return { resubmit: true, reason: resubmitUpdatedReason };
-  if (["running", "pending", "suspended"].includes(status) && !stopFirst)
+  // An unfinished job is skipped unless it is stopped first.
+  if (
+    ["running", "pending", "waiting", "suspended"].includes(status) &&
+    !stopFirst
+  )
     return {
       resubmit: false,
-      reason: "it is " + status + "; check \u201cStop running jobs first\u201d",
+      reason:
+        "it is " +
+        (status === "waiting"
+          ? "waiting in its executor\u2019s queue"
+          : status) +
+        "; check \u201cStop running jobs first\u201d",
     };
   return {
     resubmit: true,
-    reason: ["running", "suspended"].includes(status)
+    reason: ["running", "waiting", "suspended"].includes(status)
       ? "stopped, then resubmitted"
       : "",
   };
@@ -368,11 +384,12 @@ function updateSelectedRunJobs() {
       project &&
       project.runs.find((item) => item.run_id === decodeURIComponent(parts[3]));
     const selectable = (run && run.jobs ? run.jobs : []).filter((job) => {
-      const status = jobDisplayStatus(job, run);
+      const status = jobControlStatus(job, run);
       return (
         status === "failed" ||
         status === "pending" ||
         status === "running" ||
+        status === "waiting" ||
         status === "suspended"
       );
     });
@@ -435,7 +452,7 @@ function selectJobsByStatus(statuses) {
     const row = [...document.querySelectorAll("tr[data-job-id]")].find(
       (item) => item.dataset.jobId === job.id,
     );
-    const status = jobDisplayStatus(job, run);
+    const status = jobControlStatus(job, run);
     if (row)
       row.querySelector(".job-selection").checked = statuses.includes(status);
   });
@@ -464,7 +481,7 @@ function selectFailedJobs() {
   selectJobsByStatus(["failed"]);
 }
 function selectFailedUnfinishedJobs() {
-  selectJobsByStatus(["failed", "pending", "running", "suspended"]);
+  selectJobsByStatus(["failed", "pending", "running", "waiting", "suspended"]);
 }
 function clearSelectedJobs() {
   document
