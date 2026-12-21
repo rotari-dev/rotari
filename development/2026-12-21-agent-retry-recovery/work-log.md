@@ -81,3 +81,28 @@
   build in an isolated Python 3.12 environment passed.
 - **Remaining:** independent starts can still overlap. The original E-735
   requests and site restart records remain unavailable.
+
+## 2026-12-21 10:30:56 +09:00 — `32c8c907` Spot a retry another session already started
+
+- **Change:** `projectrun` compares selected source run/job pairs with
+  active runs' accepted execution lists and checks each matching job's
+  final result. CLI and MCP previews and starts identify the other run and
+  the source jobs. Updated the recovery and agent guides and added RUN-52.
+- **Reason:** two sessions can independently retry the same failure. An
+  identical command alone is not evidence of a duplicate, and output
+  declarations should not be necessary to notice one.
+- **Plan impact:** phase 3 now distinguishes a replay (return the existing
+  run) from an independent overlapping start (warn, but allow it). No new
+  saved state or reservation is required.
+- **Validation:** before the change, the CLI preview and concurrent starts
+  reported no overlap. Focused tests passed for both MCP profiles, plain
+  jobs, arrays, matrices, carried results, pending retries and guarded
+  replay. An isolated Python client trial confirmed the warning appeared
+  only during the overlap, including a synchronous retry after `change -r`
+  and an async JSON receipt. Package tests, `go test ./conformance`, release
+  notes and pre-commit passed. The first race run failed only the known
+  [coordinator notification deadline test](../ISSUES.md); its isolated
+  rerun and the complete `scripts/check.sh` rerun passed. Rechecked focused
+  tests and documentation links on the concurrent README merge.
+- **Remaining:** this is a warning, not a lock. The original E-735 source
+  IDs are still unknown; the local trial does not reconstruct that incident.
