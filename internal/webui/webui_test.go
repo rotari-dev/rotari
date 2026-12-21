@@ -649,7 +649,9 @@ setTimeout(() => {
 	const viewsHeading = [...dom.window.document.querySelectorAll('.sidebar-section-heading')].find(heading => heading.textContent.trim() === 'Views');
 	const homeLink = viewsHeading?.nextElementSibling;
 	if (!homeLink || !homeLink.classList.contains('sidebar-home-link') || homeLink.textContent.trim() !== 'Home' || homeLink.getAttribute('href') !== '/' || homeLink.hidden) process.exit(36);
-	const activityLink = homeLink.nextElementSibling;
+	const jobsLink = homeLink.nextElementSibling;
+	if (!jobsLink || !jobsLink.classList.contains('sidebar-jobs-link') || jobsLink.textContent.trim() !== 'Recent jobs' || jobsLink.getAttribute('href') !== '/jobs/') process.exit(36);
+	const activityLink = jobsLink.nextElementSibling;
 	const historySearchLink = activityLink?.nextElementSibling;
 	const usageLink = historySearchLink?.nextElementSibling;
 	if (!activityLink || !activityLink.classList.contains('sidebar-activity-link') || activityLink.textContent.trim() !== 'Activity' || !historySearchLink || !historySearchLink.classList.contains('sidebar-search-link') || historySearchLink.textContent.trim() !== 'History search' || !usageLink || !usageLink.classList.contains('sidebar-usage-link') || usageLink.textContent.trim() !== 'Usage' || usageLink.hidden || usageLink.nextElementSibling.textContent.trim() !== 'Registered basedirs') process.exit(36);
@@ -2282,10 +2284,11 @@ setTimeout(async () => {
 		root = dom.window.document.querySelector(rootSelector);
 		assert(!root.querySelector(':scope > .basedir-contents').hidden, 'collapsed basedir cannot be reopened');
 		assert(root.querySelector('.sidebar-project-link.basedir-path').title.startsWith('/'), 'basedir path tooltip is not absolute');
-		const recentJobs = root.querySelector('a[href="/jobs/"]');
+		// Recent jobs is one page across basedirs, under Views, not in each basedir.
+		assert(!root.querySelector('a[href*="/jobs/"]'), 'a basedir still links its own Recent jobs');
+		assert(dom.window.document.querySelector('.sidebar-jobs-link')?.getAttribute('href') === '/jobs/', 'Views do not link Recent jobs');
 		const allProjects = [...root.querySelectorAll('.sidebar-project-link')].find(link => link.textContent.trim() === 'All projects');
-		assert(recentJobs && allProjects, 'Recent jobs or All projects is missing from its basedir');
-		assert(allProjects.compareDocumentPosition(recentJobs) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'Recent jobs should appear after the All projects tree');
+		assert(allProjects, 'All projects is missing from its basedir');
 		assert(allProjects.closest('.all-projects').querySelector('.project-list'), 'project list is not nested under All projects');
 		const allProjectsToggle = allProjects.closest('.sidebar-project-row').querySelector('.sidebar-toggle');
 		assert(allProjectsToggle && allProjectsToggle.getAttribute('aria-expanded') === 'true', 'All projects should have an expanded toggle');
@@ -3525,7 +3528,7 @@ func TestWebJobsPageShowsRecentJobs(t *testing.T) {
 		"job-1",
 		`href="/project/demo"`,
 		`href="/project/demo/run/` + runID + `"`,
-		`href="/jobs/">Recent jobs</a>`,
+		`class="sidebar-link sidebar-jobs-link active"`,
 		`title="Copy command"`,
 		`title="Copy attempt ID"`,
 		`data-copy-value="true"`,
@@ -3548,11 +3551,12 @@ func TestWebJobsPageShowsRecentJobs(t *testing.T) {
 	if strings.Contains(body, `sidebar-config-controls`) {
 		t.Fatal("Recent jobs sidebar still holds the notification controls")
 	}
+	// Recent jobs is one page across basedirs: a View, before the basedirs,
+	// none of which links a Recent jobs of its own.
+	recentJobsIndex := strings.Index(body, `sidebar-jobs-link`)
 	allProjectsIndex := strings.Index(body, `>All projects</a>`)
-	projectListIndex := strings.Index(body, `class="sidebar-projects project-list"`)
-	recentJobsIndex := strings.Index(body, `href="/jobs/">Recent jobs</a>`)
-	if allProjectsIndex < 0 || projectListIndex <= allProjectsIndex || recentJobsIndex <= projectListIndex {
-		t.Fatalf("Recent jobs sidebar order is invalid: All projects=%d project list=%d Recent jobs=%d", allProjectsIndex, projectListIndex, recentJobsIndex)
+	if recentJobsIndex < 0 || allProjectsIndex <= recentJobsIndex || strings.Contains(body[allProjectsIndex:], `jobs/">Recent jobs`) {
+		t.Fatalf("Recent jobs sidebar order is invalid: Recent jobs=%d All projects=%d", recentJobsIndex, allProjectsIndex)
 	}
 }
 
@@ -3582,9 +3586,14 @@ func TestWebSwitchesBetweenRegisteredBasedirs(t *testing.T) {
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("GET unregistered basedir status = %d, want 404", response.Code)
 	}
-	response = serveWebGet(t, handler, "/_basedir/"+otherID+"/jobs/")
+	// A basedir's own Recent jobs address opens the one page with it chosen.
+	response = serveWebGet(t, handler, "/_basedir/"+otherID+"/jobs/?window=6h")
+	if location := response.Header().Get("Location"); response.Code != http.StatusFound || location != "/jobs/?basedir="+otherID+"&window=6h" {
+		t.Fatalf("GET basedir Recent jobs page = (%d, %q), want a redirect to /jobs/ with it chosen", response.Code, location)
+	}
+	response = serveWebGet(t, handler, "/jobs/?basedir="+otherID)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `href="/_basedir/`+otherID+`/project/other-project"`) {
-		t.Fatalf("GET basedir Recent jobs page = (%d, %q), want links scoped to selected basedir", response.Code, response.Body.String())
+		t.Fatalf("GET Recent jobs of a basedir = (%d, %q), want links scoped to selected basedir", response.Code, response.Body.String())
 	}
 	response = serveWebGet(t, handler, "/_basedir/"+otherID+"/jobs")
 	if response.Code != http.StatusMovedPermanently || response.Header().Get("Location") != "/_basedir/"+otherID+"/jobs/" {
@@ -4713,7 +4722,7 @@ func TestSettingsSayWhichRotariServes(t *testing.T) {
 			return composeWebPage(livePage{nonce: "n", about: about}, nil, false, "", "")
 		},
 		"recent jobs": func(about About) string {
-			return jobsPage(livePage{nonce: "n", about: about}, "/", nil, nil, jobsSelection{}, true, false, "")
+			return jobsPage(livePage{nonce: "n", about: about}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
 		},
 	}
 	for name, page := range pages {

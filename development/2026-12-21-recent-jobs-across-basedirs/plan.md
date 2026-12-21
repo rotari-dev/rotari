@@ -1,8 +1,9 @@
 # Plan: Recent jobs across state directories, chosen by state
 
 Created: 2026-12-21 (before implementation)
-Status: Proposed; D1–D6 await the user's decisions. Replaces the separate
-Failures page drafted the same day, which is not committed (see
+Status: Accepted 2026-12-21 (D1–D6 below, with the user's later change:
+one Recent jobs page replaces the per-state-directory ones). Replaces the
+separate Failures page drafted the same day, which is not committed (see
 "Relation to the Failures draft").
 
 ## Problem
@@ -72,7 +73,7 @@ running  ◆tts/vocoder  slow       -                     -                  …
 ## Design decisions (for the user)
 
 - **D1 — Default scope:** `all` registered state directories, as `rotari
-  jobs` does (recommended), or the mount's own one as today, with `all`
+jobs` does (recommended), or the mount's own one as today, with `all`
   one click away.
 - **D2 — State choices:** four groups (running / failed / succeeded /
   other), all checked by default (recommended), or one checkbox per state
@@ -89,7 +90,32 @@ running  ◆tts/vocoder  slow       -                     -                  …
   both `rotari jobs` and the page (recommended), or keep failing as the CLI
   does today.
 
-## Implementation (once decided)
+## Decisions (2026-12-21)
+
+- D1: all registered state directories by default.
+- D2: four groups, all checked by default.
+- D3: Cause and Since are shown for failed rows.
+- D4: CLI parity. Because `rotari jobs`'s `--failed` and `--running` narrow
+  together (both must hold), the groups cannot be written with the existing
+  options; `rotari jobs --show running,failed,succeeded,other` takes the
+  same groups, and the page shows that command. `--json` gains
+  `failure_cause` and `followup`; the text table gains CAUSE and SINCE when
+  only failed jobs are asked for (`--failed`, or `--show failed`).
+- D5: a "group by cause" switch is part of this work: failed rows grouped by
+  cause, with counts by follow-up and hosts.
+- D6: a missing or unreadable state directory, and a run whose follow-up
+  could not be read, are named; the rest is listed.
+- Later the same day the user asked to drop the per-state-directory Recent
+  jobs pages and keep only this one, with the range bar dragged as before:
+  - Recent jobs moves to the sidebar's Views (`/jobs/`).
+  - The **Recent jobs** link under each state directory in the sidebar is
+    removed.
+  - `/_basedir/ID/jobs/` redirects to `/jobs/?basedir=ID`, with its other
+    parameters, so old links keep their meaning.
+  - Home's per-directory link opens the page with that directory chosen.
+  - The bar shows the chosen state directory's runs, or every one's.
+
+## Implementation
 
 - Move `collectJobsAcrossBaseDirs` and `filterJobs` from `cmd/rotari` into
   `internal/joblist`, so `rotari jobs` and `/jobs/` share collection,

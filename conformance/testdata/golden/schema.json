@@ -1548,6 +1548,10 @@
           "name": "json"
         },
         {
+          "name": "show",
+          "value_name": "GROUPS"
+        },
+        {
           "name": "wide"
         },
         {

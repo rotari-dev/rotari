@@ -1,6 +1,9 @@
 package web
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +55,75 @@ func TestRecentJobsSelectsFinishedJobsByRange(t *testing.T) {
 	} {
 		if got := e.HTTPGet(web + path); got.Status != 400 {
 			t.Errorf("GET %s: status %d, want 400", path, got.Status)
+		}
+	}
+}
+
+// TestRecentJobsListsEveryBasedirByState checks that Recent jobs is one page
+// across the registered state directories: every one by default, or one
+// chosen (a state directory's own address redirects to it), narrowed by
+// state group, with failed jobs' cause and follow-up, grouped by cause on
+// request, naming an unreadable state directory while listing the rest, and
+// refusing unknown choices.
+func TestRecentJobsListsEveryBasedirByState(t *testing.T) {
+	covers(t, "WEB-93")
+	e := support.NewEnv(t)
+	run := e.CreateFinishedRun()
+	other := filepath.Join(e.Root, "other-basedir")
+	e.MustRotari("basedirs", "create", other)
+	e.MustRotari("add", "--basedir", other, "-p", "elsewhere", "--job-name", "fine", "--", "true")
+	e.MustRotari("run", "--basedir", other, "-p", "elsewhere", "--quiet")
+	broken := filepath.Join(e.Root, "broken-basedir")
+	e.MustRotari("basedirs", "create", broken)
+	if err := os.MkdirAll(filepath.Join(broken, "projects", "q"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(broken, "projects", "q", "runs"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	web := e.StartWeb()
+	var listed struct {
+		BaseDirs []struct {
+			ID   string `json:"id"`
+			Path string `json:"path"`
+		} `json:"basedirs"`
+	}
+	if err := json.Unmarshal([]byte(e.HTTPGet(web+"/api/basedirs").Body), &listed); err != nil {
+		t.Fatal(err)
+	}
+	otherID := ""
+	for _, entry := range listed.BaseDirs {
+		if entry.Path == other {
+			otherID = entry.ID
+		}
+	}
+	if otherID == "" {
+		t.Fatalf("/api/basedirs does not list %s: %+v", other, listed)
+	}
+
+	all := e.HTTPGet(web + "/jobs/")
+	for _, want := range []string{run.BadAttempt, ">fine</a>", "<th data-sort=\"cause\">Cause</th>", ">error</td>", ">still failing</td>", "Jobs could not be listed for state directory " + broken} {
+		if all.Status != 200 || !strings.Contains(all.Body, want) {
+			t.Errorf("GET /jobs/: status %d, want 200 with %q", all.Status, want)
+		}
+	}
+	if got := e.HTTPGet(web + "/jobs/?show=failed"); got.Status != 200 || !strings.Contains(got.Body, run.BadAttempt) || strings.Contains(got.Body, ">fine</a>") {
+		t.Errorf("GET /jobs/?show=failed: status %d, want the failed job alone", got.Status)
+	}
+	if got := e.HTTPGet(web + "/jobs/?show=running"); got.Status != 200 || strings.Contains(got.Body, run.BadAttempt) || !strings.Contains(got.Body, "No running jobs found.") {
+		t.Errorf("GET /jobs/?show=running: status %d, want no jobs", got.Status)
+	}
+	// The other state directory's own address opens the page with it chosen.
+	chosen := e.HTTPGet(web + "/_basedir/" + otherID + "/jobs/")
+	if chosen.Status != 200 || !strings.Contains(chosen.Body, ">fine</a>") || strings.Contains(chosen.Body, run.BadAttempt) || !strings.Contains(chosen.Body, `data-basedir-id="`+otherID+`"`) {
+		t.Errorf("GET /_basedir/%s/jobs/: status %d, want that state directory's jobs alone", otherID, chosen.Status)
+	}
+	if got := e.HTTPGet(web + "/jobs/?group=cause"); got.Status != 200 || !strings.Contains(got.Body, `<h2 class="jobs-cause-title">error</h2>`) || !strings.Contains(got.Body, "1 job, 1 still failing") {
+		t.Errorf("GET /jobs/?group=cause: status %d, want the failure under its cause", got.Status)
+	}
+	for _, query := range []string{"basedir=nope", "basedir=", "show=", "show=done", "group=host", "show=failed&show=running"} {
+		if got := e.HTTPGet(web + "/jobs/?" + query); got.Status != 400 {
+			t.Errorf("GET /jobs/?%s: status %d, want 400", query, got.Status)
 		}
 	}
 }

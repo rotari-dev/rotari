@@ -114,8 +114,90 @@ code {
   color: var(--text);
 }
 
-/* The Recent jobs window presets and range bar. The bar draws this
-   basedir's runs in up to three lanes, day or hour ticks beneath them, and
+/* The Recent jobs choices above the range bar: the state directory, the
+   state groups shown, and grouping failed jobs by cause, in one wrapping
+   row. */
+.jobs-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin: 0 0 10px;
+}
+
+.jobs-filters select {
+  margin-left: 6px;
+  max-width: 28em;
+}
+
+.jobs-filter-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.jobs-filter-groups legend {
+  float: left;
+  margin-right: 8px;
+  padding: 0;
+}
+
+.jobs-filter-groups label,
+.jobs-filter-cause {
+  white-space: nowrap;
+}
+
+.jobs-cli {
+  margin: 0 0 12px;
+}
+
+/* What could not be read; the rest of the page is listed. */
+.jobs-problems {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--s-warn);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.jobs-problems ul {
+  margin: 6px 0 0;
+  padding-left: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* Failed jobs grouped by cause: one section for each, with its counts. */
+.jobs-cause {
+  margin: 0 0 20px;
+}
+
+.jobs-cause-title {
+  margin: 0 0 2px;
+  font-size: 15px;
+}
+
+.jobs-cause-summary {
+  margin: 0 0 8px;
+}
+
+.jobs-followup-still-failing,
+.jobs-followup-failed-again {
+  color: var(--s-bad);
+}
+
+.jobs-followup-fixed {
+  color: var(--s-ok);
+}
+
+.jobs-followup-in-progress {
+  color: var(--s-run);
+}
+
+/* The Recent jobs window presets and range bar. The bar draws the
+   listed state directories' runs in up to three lanes, day or hour ticks beneath them, and
    the selected range over both; pressed buttons and the selection use the
    link colour, like the Activity calendar's selected day. */
 .jobs-range {

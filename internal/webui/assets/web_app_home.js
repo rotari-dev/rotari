@@ -294,7 +294,7 @@ function homeDraw() {
           "</div>"
         : "-") +
       '</td><td><a class="link basedir-switch" href="' +
-      esc(basedirURL(entry.id, "/jobs/")) +
+      esc("/jobs/?basedir=" + encodeURIComponent(entry.id)) +
       '">Recent jobs</a></td></tr>'
     );
   });

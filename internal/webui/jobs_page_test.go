@@ -139,7 +139,7 @@ func TestResolveJobsDefaultFollowsLatestRun(t *testing.T) {
 	}
 
 	empty := t.TempDir()
-	selection, err := resolveJobsDefault(jobsSelection{Default: true}, empty, now)
+	selection, err := resolveJobsDefault(jobsSelection{Default: true}, []string{empty}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestResolveJobsDefaultFollowsLatestRun(t *testing.T) {
 	fresh := t.TempDir()
 	started := now.Add(-30 * time.Hour)
 	writeTestJobsRun(t, fresh, "demo", runID(started, 1), "job", started, now.Add(-20*time.Hour), 0)
-	if selection, err = resolveJobsDefault(jobsSelection{Default: true}, fresh, now); err != nil {
+	if selection, err = resolveJobsDefault(jobsSelection{Default: true}, []string{fresh}, now); err != nil {
 		t.Fatal(err)
 	}
 	recent(t, selection)
@@ -160,7 +160,7 @@ func TestResolveJobsDefaultFollowsLatestRun(t *testing.T) {
 	writeTestJobsRun(t, old, "demo", runID(longStart, 1), "long-job", longStart, longEnd, 0)
 	shortStart := now.Add(-6 * 24 * time.Hour)
 	writeTestJobsRun(t, old, "other", runID(shortStart, 2), "short-job", shortStart, shortStart.Add(time.Hour), 0)
-	if selection, err = resolveJobsDefault(jobsSelection{Default: true}, old, now); err != nil {
+	if selection, err = resolveJobsDefault(jobsSelection{Default: true}, []string{old}, now); err != nil {
 		t.Fatal(err)
 	}
 	to := time.Date(2026, 10, 24, 18, 4, 0, 0, time.UTC)
@@ -172,16 +172,18 @@ func TestResolveJobsDefaultFollowsLatestRun(t *testing.T) {
 	}
 
 	chosen := jobsSelection{Window: time.Hour, Spans: []joblist.Interval{{Start: now.Add(-time.Hour)}}}
-	if selection, err = resolveJobsDefault(chosen, old, now); err != nil || selection.Latest || selection.Window != time.Hour {
+	if selection, err = resolveJobsDefault(chosen, []string{old}, now); err != nil || selection.Latest || selection.Window != time.Hour {
 		t.Fatalf("a chosen window = %#v, %v; want it kept", selection, err)
 	}
 }
 
-// The bar draws this basedir's runs only, ticks, and the selected window;
+// The bar draws every listed basedir's runs, or the chosen one's, ticks, and
+// the selected window;
 // dragging selects a range snapped to the hour in the default 7d view, a
 // click selects the local day under it, dragging the selection moves it,
 // presets go back to now while view buttons keep the bar's page, and ‹ and
-// › page by the view's width, › disabled at now.
+// › page by the view's width, › disabled at now; each keeps the state
+// directory and state choices.
 func TestJobsRangeBarInBrowser(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
@@ -240,7 +242,7 @@ const param = (url, name) => new URL('http://localhost' + url).searchParams.get(
   if ([...views].map(b => b.getAttribute('aria-pressed')).join() !== 'false,true,false') fail('views');
   if (page.fetched.length !== 1 || param(page.fetched[0].replace(/^[^?]*/, '/x'), 'to') === null) fail('fetched', page.fetched);
   const runs = page.document.querySelectorAll('.jobs-range-run');
-  if (runs.length !== 1 || !runs[0].classList.contains('tone-bad')) fail('runs', [...runs].map(r => r.outerHTML));
+  if (runs.length !== 2 || !runs[0].classList.contains('tone-bad') || !runs[1].classList.contains('tone-run')) fail('runs', [...runs].map(r => r.outerHTML));
   if (page.document.querySelectorAll('.jobs-range-tick').length < 6) fail('ticks');
   const selection = page.document.querySelector('.jobs-range-selection');
   if (selection.hidden || Math.abs(parseFloat(selection.style.width) - 100 / 28) > 0.01) fail('window selection', selection.style.width);
@@ -271,6 +273,16 @@ const param = (url, name) => new URL('http://localhost' + url).searchParams.get(
   url = page.visited[2];
   if (param(url, 'window') !== '6h' || Math.abs(Date.parse(param(url, 'end')) - (now - 7 * day)) > 1000) fail('earlier', url);
 
+  // One state directory chosen: its runs alone, and the choices are kept.
+  const original = fs.readFileSync(process.argv[1], 'utf8');
+  fs.writeFileSync(process.argv[1], original.replace('data-basedir-id=""', 'data-basedir-id="b2"'));
+  page = await open('?basedir=b2&show=failed,running');
+  const chosen = page.document.querySelectorAll('.jobs-range-run');
+  if (chosen.length !== 1 || !chosen[0].classList.contains('tone-run')) fail('chosen runs', [...chosen].map(r => r.outerHTML));
+  page.buttons('Window')[0].click();
+  if (page.visited.pop() !== '/jobs/?basedir=b2&show=failed,running&window=1h') fail('choices kept', page.visited);
+  fs.writeFileSync(process.argv[1], original);
+
   // A range opened from a link before the view is shown; moving it keeps its length.
   const linkFrom = now - 20 * day - (now % hour), linkTo = linkFrom + 2 * day;
   fs.writeFileSync(process.argv[1], fs.readFileSync(process.argv[1], 'utf8').replace('data-window="6h"', 'data-window="" data-from="' + iso(linkFrom) + '" data-to="' + iso(linkTo) + '"'));
@@ -295,5 +307,154 @@ const param = (url, name) => new URL('http://localhost' + url).searchParams.get(
 	command.Env = append(os.Environ(), "TZ=UTC")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("range bar check failed: %v\n%s", err, output)
+	}
+}
+
+// The page's state directory, state group, and grouping choices are read
+// strictly: all or a registered ID, known groups, and cause; anything else,
+// or a parameter given twice, is refused.
+func TestParseJobsFilter(t *testing.T) {
+	basedirs := []webBaseDir{{ID: "b1", Path: "/one"}, {ID: "b2", Path: "/two"}}
+	parse := func(query, defaultID string) (jobsFilter, error) {
+		values, err := url.ParseQuery(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parseJobsFilter(values, basedirs, defaultID)
+	}
+	if filter, err := parse("", ""); err != nil || filter.BaseDirID != "" || filter.Groups != nil || filter.ByCause {
+		t.Errorf("default filter = %+v, %v", filter, err)
+	}
+	if filter, err := parse("", "b2"); err != nil || filter.BaseDirID != "b2" {
+		t.Errorf("mount default = %+v, %v", filter, err)
+	}
+	if filter, err := parse("basedir=all", "b2"); err != nil || filter.BaseDirID != "" {
+		t.Errorf("basedir=all = %+v, %v", filter, err)
+	}
+	if filter, err := parse("basedir=b1&show=failed,running&group=cause", ""); err != nil || filter.BaseDirID != "b1" || strings.Join(filter.Groups, ",") != "failed,running" || !filter.ByCause {
+		t.Errorf("full filter = %+v, %v", filter, err)
+	}
+	if filter, err := parse("show=running,failed,succeeded,other", ""); err != nil || filter.Groups != nil {
+		t.Errorf("every group = %+v, %v, want all groups as none chosen", filter, err)
+	}
+	for _, query := range []string{"basedir=b9", "basedir=", "show=", "show=done", "show=failed&show=running", "group=host", "basedir=b1&basedir=b2"} {
+		if _, err := parse(query, ""); err == nil {
+			t.Errorf("parse(%q) succeeded, want an error", query)
+		}
+	}
+}
+
+// Across state directories the page names each row's, gives failed rows a
+// Cause and a Since linking the newest run, groups them by cause when asked,
+// names what could not be read, and shows the `rotari jobs` command for a
+// window but none for a range.
+func TestJobsPageAcrossBasedirsShowsCauseAndFollowup(t *testing.T) {
+	basedirs := []webBaseDir{newWebBaseDir("b1", "/data/one/.rotari-state", true), newWebBaseDir("b2", "/data/two/.rotari-state", false)}
+	rows := []joblist.Row{
+		{State: "failed", BaseDir: "/data/two/.rotari-state", Project: "q", RunID: "r1", JobID: "j1", JobName: "train", AttemptID: "a1", Hosts: []string{"gpu12"},
+			Failure: &joblist.Failure{Kind: "diagnosis", Cause: "CUDA OOM", Followup: joblist.Fixed, LatestRunID: "r2", LatestJobID: "j9"}},
+		{State: "failed", BaseDir: "/data/one/.rotari-state", Project: "p", RunID: "r3", JobID: "j2", JobName: "eval", AttemptID: "a2", Hosts: []string{"gpu12"},
+			Failure: &joblist.Failure{Kind: "error", Cause: "error", Followup: joblist.StillFailing, LatestRunID: "r3", LatestJobID: "j2"}},
+		{State: "running", BaseDir: "/data/one/.rotari-state", Project: "p", RunID: "r4", JobID: "j3", JobName: "decode", AttemptID: "a3"},
+	}
+	view := jobsView{homePath: "/", rows: rows, selection: jobsSelection{Window: 6 * time.Hour}, live: true, basedirs: basedirs, problems: []string{"Jobs could not be listed for state directory /x: denied"}}
+	page := jobsPage(livePage{}, view)
+	for _, want := range []string{
+		`<th data-sort="basedir">State directory</th>`,
+		`<th data-sort="cause">Cause</th><th data-sort="since">Since</th>`,
+		`href="/_basedir/b2/project/q/run/r1"`,
+		`href="/project/p/run/r3"`,
+		`<td class="jobs-cause-cell">CUDA OOM (rule)</td>`,
+		`fixed in <a href="/_basedir/b2/project/q/run/r2">`,
+		`>still failing</td>`,
+		`Jobs could not be listed for state directory /x: denied`,
+		`<option value="all" selected>All</option>`,
+		`<code>rotari jobs --since 6h</code>`,
+		`data-basedir-id=""`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page does not contain %q", want)
+		}
+	}
+	if strings.Contains(page, `class="jobs-cause"`) {
+		t.Error("rows are grouped by cause without being asked")
+	}
+
+	view.filter = jobsFilter{BaseDirID: "b2", Groups: []string{"failed"}, ByCause: true}
+	view.selection = jobsSelection{From: time.Now().Add(-2 * time.Hour), To: time.Now().Add(-time.Hour)}
+	page = jobsPage(livePage{}, view)
+	if strings.Contains(page, `<th data-sort="basedir">`) || strings.Contains(page, `<code>rotari jobs`) {
+		t.Error("one chosen state directory still has its column, or a range names a rotari jobs command")
+	}
+	errorCause, ruleCause := strings.Index(page, `<h2 class="jobs-cause-title">error</h2>`), strings.Index(page, `<h2 class="jobs-cause-title">CUDA OOM (rule)</h2>`)
+	if errorCause < 0 || ruleCause < 0 || errorCause > ruleCause {
+		t.Errorf("cause groups missing or not still-failing first: error at %d, rule at %d", errorCause, ruleCause)
+	}
+	if !strings.Contains(page, `1 job, 1 fixed · on gpu12 ×1`) || !strings.Contains(page, `<h2 class="jobs-cause-title">Other jobs</h2>`) {
+		t.Error("cause summary or the other jobs' section is missing")
+	}
+	if !strings.Contains(page, `data-basedir-id="b2"`) || !strings.Contains(page, `<option value="b2" title="/data/two/.rotari-state" selected>`) {
+		t.Error("the chosen state directory is not chosen on the bar and in the form")
+	}
+
+	view.rows = nil
+	if page := jobsPage(livePage{}, view); !strings.Contains(page, "No failed jobs found.") {
+		t.Error("an empty page does not name the chosen groups")
+	}
+	if got := jobsShellWord("/data/my state/it's"); got != `'/data/my state/it'\''s'` {
+		t.Errorf("shell word = %s", got)
+	}
+}
+
+// Changing a choice reloads the page with it, keeping the range: the shown
+// groups as one show list (none when all are shown), grouping only while
+// failed jobs are shown, and the last group checked cannot be cleared.
+func TestJobsFiltersInBrowser(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
+	basedirs := []webBaseDir{{ID: "b1", Path: "/data/one", Current: true}, {ID: "b2", Path: "/data/two"}}
+	view := newJobsView("/", nil, nil, jobsSelection{From: time.Now().Add(-2 * time.Hour), To: time.Now().Add(-time.Hour)}, true, false, "", basedirs)
+	view.filter = jobsFilter{Groups: []string{"failed"}, ByCause: true}
+	if err := os.WriteFile(htmlPath, []byte(jobsPage(livePage{}, view)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM } = require('jsdom');
+const fail = (...args) => { console.error(...args); process.exit(2); };
+const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+  url: 'http://localhost/jobs/?show=failed&group=cause&from=2026-12-01T00:00:00Z&to=2026-12-01T06:00:00Z',
+  runScripts: 'dangerously',
+  beforeParse(window) {
+    window.fetch = async () => ({ ok: false, json: async () => ({ runs: [], entries: [] }), text: async () => '' });
+  },
+});
+setTimeout(() => {
+  const { window } = dom;
+  const visited = [];
+  window.jobsNavigateTo = url => visited.push(decodeURIComponent(url));
+  const document = window.document;
+  const box = value => document.querySelector('input[name="show"][value="' + value + '"]');
+  const change = element => element.dispatchEvent(new window.Event('change', { bubbles: true }));
+  // The last group checked stays checked and nothing reloads.
+  box('failed').checked = false;
+  change(box('failed'));
+  if (!box('failed').checked || visited.length) fail('last group cleared', visited);
+  box('running').checked = true;
+  change(box('running'));
+  const want = '/jobs/?from=2026-12-01T00:00:00Z&to=2026-12-01T06:00:00Z&basedir=all&show=running,failed&group=cause';
+  if (visited.pop() !== want) fail('group added', visited, want);
+  document.querySelector('select[name="basedir"]').value = 'b2';
+  ['succeeded', 'other'].forEach(value => { box(value).checked = true; });
+  change(document.querySelector('select[name="basedir"]'));
+  if (visited.pop() !== '/jobs/?from=2026-12-01T00:00:00Z&to=2026-12-01T06:00:00Z&basedir=b2&group=cause') fail('every group', visited);
+  process.exit(0);
+}, 30);
+`
+	command := exec.Command("node", "-e", script, htmlPath)
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("filters check failed: %v\n%s", err, output)
 	}
 }

@@ -2543,6 +2543,16 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "json",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "list only jobs in these state groups, "
+                    "comma-separated: running (running, waiting, "
+                    "pending, suspended), failed (failed, "
+                    "blocked, cancelled), succeeded, or other "
+                    "(unknown and the rest)",
+                    "name": "show",
+                    "value_name": "GROUPS",
+                },
+                {
                     "description": "add job names and elapsed times to the "
                     "default fields, keep the time zone, "
                     "(recorded), and the project and state "

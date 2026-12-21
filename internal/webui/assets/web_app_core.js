@@ -1124,8 +1124,6 @@ function sidebarBasedirHTML(
   activeRun,
 ) {
   const isActive = entry.id === activeID;
-  const page = pageParts()[0];
-  const isJobsPage = page === "jobs";
   const isOverview = isOverviewPage();
   if (!Object.hasOwn(expandedSidebarBasedirs, entry.id))
     expandedSidebarBasedirs[entry.id] = isActive;
@@ -1179,11 +1177,7 @@ function sidebarBasedirHTML(
     (allProjectsExpanded ? "" : " hidden") +
     ">" +
     projectLinks +
-    '</div></div><a class="sidebar-run' +
-    (isActive && isJobsPage ? " active" : "") +
-    ' basedir-switch" href="' +
-    basedirURL(entry.id, "/jobs/") +
-    '">Recent jobs</a></div></div>'
+    "</div></div></div></div>"
   );
 }
 function renderSidebar(queues) {

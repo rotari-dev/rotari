@@ -618,6 +618,7 @@ Usage: `rotari jobs [PROJECT]`
 | `--format` | `FORMAT` | `ROTARI_JOBS_FORMAT` | output fields; use %s %b %p %a %n %c %t %f %e %h %l (%t is submitted time, %f finished time, %h the hosts, %l the attempt label) |
 | `--since` | `DURATION` | `ROTARI_JOBS_SINCE` | include jobs finished within this duration (default 1d), such as 24h or 7d; unfinished jobs are always included |
 | `--json` | `` | `ROTARI_JOBS_JSON` | print machine-readable JSON; not with --format |
+| `--show` | `GROUPS` | `CLI only` | list only jobs in these state groups, comma-separated: running (running, waiting, pending, suspended), failed (failed, blocked, cancelled), succeeded, or other (unknown and the rest) |
 | `--wide` | `` | `ROTARI_JOBS_WIDE` | add job names and elapsed times to the default fields, keep the time zone, (recorded), and the project and state directory columns even when every job shares them, and print whole state directories and commands; not with --format or --json |
 | `--filter-failed` | `` | `CLI only` | select jobs with a failed result |
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |

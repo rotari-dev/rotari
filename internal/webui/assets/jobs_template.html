@@ -29,6 +29,12 @@
         <div class="sidebar-section-heading">Views</div>
         __ROTARI_HOME_LINK__
         <a
+          class="sidebar-link sidebar-jobs-link active"
+          href="__ROTARI_JOBS_PATH__"
+          aria-current="page"
+          >Recent jobs</a
+        >
+        <a
           class="sidebar-link sidebar-activity-link"
           href="__ROTARI_ACTIVITY_PATH__"
           >Activity</a
@@ -183,8 +189,8 @@
         });
 
       // The window presets and range bar. The bar shows ?view= (1d, 7d, or
-      // 30d) ending at ?end= (now when absent), paged by ‹ and ›, with this
-      // basedir's runs behind it. Dragging on it selects a range, snapped
+      // 30d) ending at ?end= (now when absent), paged by ‹ and ›, with the
+      // listed state directories' runs behind it. Dragging on it selects a range, snapped
       // to the view's step; a click selects the local day (the hour in the
       // 1d view) under it; the selection's ends resize it and its middle
       // moves it. The page reloads with ?from= and ?to=, or ?window= for a
@@ -229,11 +235,15 @@
       }
 
       // jobsRangeURL builds the page URL for a state: a range or a window,
-      // and the bar's view and end when they are not the defaults. The
-      // window is always named: with none the server picks the default,
-      // which follows the latest run.
+      // and the bar's view and end when they are not the defaults, keeping
+      // the state directory and state choices. The window is always named:
+      // with none the server picks the default, which follows the latest
+      // run.
       function jobsRangeURL(state) {
-        const query = new URLSearchParams();
+        const query = new URLSearchParams(location.search);
+        ["window", "from", "to", "view", "end"].forEach((name) =>
+          query.delete(name),
+        );
         if (state.from !== null) {
           query.set("from", jobsISO(state.from));
           query.set("to", jobsISO(state.to));
@@ -301,8 +311,13 @@
           return;
         }
         const lanes = [];
+        // Every state directory's runs, or the chosen one's.
         data.runs
-          .filter((run) => run.basedir_id === range.dataset.basedirId)
+          .filter(
+            (run) =>
+              !range.dataset.basedirId ||
+              run.basedir_id === range.dataset.basedirId,
+          )
           .map((run) => ({
             run,
             from: Math.max(Date.parse(run.started_at), start),
@@ -574,6 +589,48 @@
 
       const jobsRange = document.querySelector(".jobs-range");
       if (jobsRange) renderJobsRange(jobsRange);
+
+      // The state directory and state choices reload the page as soon as
+      // one changes, keeping the range. The shown groups travel as one
+      // show= list, left out when all are shown; the last one checked
+      // cannot be cleared.
+      function submitJobsFilters(form) {
+        const query = new URLSearchParams(location.search);
+        ["basedir", "show", "group"].forEach((name) => query.delete(name));
+        query.set("basedir", form.elements.basedir.value);
+        const boxes = [...form.querySelectorAll('input[name="show"]')];
+        const shown = boxes
+          .filter((box) => box.checked)
+          .map((box) => box.value);
+        if (shown.length < boxes.length) query.set("show", shown.join(","));
+        const cause = form.querySelector('input[name="group"]');
+        if (cause && cause.checked && !cause.disabled)
+          query.set("group", "cause");
+        jobsNavigateTo(location.pathname + "?" + query.toString());
+      }
+      const jobsFilters = document.querySelector("[data-jobs-filters]");
+      if (jobsFilters) {
+        const params = new URLSearchParams(location.search);
+        jobsFilters.querySelectorAll("[data-range-field]").forEach((field) => {
+          if (params.has(field.name)) field.value = params.get(field.name);
+          else field.disabled = true;
+        });
+        jobsFilters.addEventListener("change", (event) => {
+          const boxes = [...jobsFilters.querySelectorAll('input[name="show"]')];
+          if (
+            event.target.name === "show" &&
+            !boxes.some((box) => box.checked)
+          ) {
+            event.target.checked = true;
+            return;
+          }
+          submitJobsFilters(jobsFilters);
+        });
+        jobsFilters.addEventListener("submit", (event) => {
+          event.preventDefault();
+          submitJobsFilters(jobsFilters);
+        });
+      }
 
       const jobsPageIsLive = __ROTARI_JOBS_LIVE__;
       // History search and Usage run on the server; a static export has

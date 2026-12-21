@@ -73,7 +73,7 @@ func TestStickiesAPIRejectsInvalidAndReadOnly(t *testing.T) {
 // controls as the application pages; its static export has none of them,
 // since it has no server behind it.
 func TestRecentJobsPageHasTheSharedTopBarControls(t *testing.T) {
-	live := jobsPage(livePage{logout: true}, "/", nil, nil, jobsSelection{}, true, false, "")
+	live := jobsPage(livePage{logout: true}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
 	for _, want := range []string{`action="/_auth/logout"`, `id="stickies-menu"`, `id="launches-button"`, "function showJobsPageLaunches", "function renderStickies"} {
 		if !strings.Contains(live, want) {
 			t.Errorf("live Recent jobs page lacks %s", want)
@@ -88,7 +88,7 @@ func TestRecentJobsPageHasTheSharedTopBarControls(t *testing.T) {
 			t.Errorf("static Recent jobs page has %s", unwanted)
 		}
 	}
-	if noAuth := jobsPage(livePage{}, "/", nil, nil, jobsSelection{}, true, false, ""); strings.Contains(noAuth, `action="/_auth/logout"`) {
+	if noAuth := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, "")); strings.Contains(noAuth, `action="/_auth/logout"`) {
 		t.Error("Sign out is offered without a sign-in")
 	}
 }
@@ -112,7 +112,7 @@ func TestRecentJobsPageMarksStickiesAndKeepsSettingsMenuWorking(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, "/", []string{"alpha", "beta"}, nil, jobsSelection{}, true, false, "")
+	page := jobsPage(livePage{}, newJobsView("/", []string{"alpha", "beta"}, nil, jobsSelection{}, true, false, ""))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestStickiesBrowserKeepsAndShowsNotesAddedElsewhere(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, "/", nil, nil, jobsSelection{}, true, false, "")
+	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -360,7 +360,7 @@ func TestStickiesBrowserCoversEveryBasedir(t *testing.T) {
 	there := newWebBaseDir("bbbb", filepath.Join(state, "there"), false)
 	locked := newWebBaseDir("cccc", filepath.Join(state, "locked"), false)
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, "/_basedir/bbbb/", []string{"alpha"}, nil, jobsSelection{}, true, false, "", []webBaseDir{here, locked, there})
+	page := jobsPage(livePage{}, newJobsView("/_basedir/bbbb/", []string{"alpha"}, nil, jobsSelection{}, true, false, "", []webBaseDir{here, locked, there}))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +421,6 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   };
   const marks = {
     '/projects/': 'sticky-pin-orange',
-    '/jobs/': '',
     '/_basedir/cccc/projects/': '',
     '/_basedir/bbbb/projects/': '',
     '/_basedir/bbbb/project/alpha': 'sticky-pin-below',
@@ -472,7 +471,7 @@ func TestStickiesBrowserShowsAndOrdersByLastUpdate(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, "/", nil, nil, jobsSelection{}, true, false, "")
+	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +555,7 @@ func TestStickiesBrowserTakesChangesMadeElsewhere(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, "/", nil, nil, jobsSelection{}, true, false, "")
+	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -721,7 +720,7 @@ func TestStickiesBrowserRefreshRemovesDeletedNotes(t *testing.T) {
 		t.Skip("node is not installed")
 	}
 	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
-	page := jobsPage(livePage{}, "/", nil, nil, jobsSelection{}, true, false, "")
+	page := jobsPage(livePage{}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))
 	if err := os.WriteFile(htmlPath, []byte(page), 0o600); err != nil {
 		t.Fatal(err)
 	}

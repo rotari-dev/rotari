@@ -315,7 +315,7 @@ func TestFilterJobsSharesResultSelectionAndMatchesNamedStates(t *testing.T) {
 		{JobID: "failed", State: "failed"},
 		{JobID: "success", State: "success (accepted) (carried)"},
 	}
-	filtered := filterJobs(rows, results.selection(), states)
+	filtered := joblist.Select(rows, joblist.Selection{Result: results.selection(), States: states.names()})
 	if len(filtered) != 1 || filtered[0].JobID != "running" {
 		t.Fatalf("filtered jobs = %#v, want only running unfinished job", filtered)
 	}
@@ -327,7 +327,7 @@ func TestFilterJobsSharesResultSelectionAndMatchesNamedStates(t *testing.T) {
 	if err := cliParse(fs, []string{"--failed"}); err != nil {
 		t.Fatal(err)
 	}
-	filtered = filterJobs(rows, results.selection(), states)
+	filtered = joblist.Select(rows, joblist.Selection{Result: results.selection(), States: states.names()})
 	if len(filtered) != 1 || filtered[0].JobID != "failed" {
 		t.Fatalf("short result filter = %#v, want only failed job", filtered)
 	}

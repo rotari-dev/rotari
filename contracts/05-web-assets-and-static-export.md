@@ -468,11 +468,11 @@ basedir, and the history search's basedir choice label the basedir by its parent
 with the full path in its tooltip, because basedirs usually share a name such
 as `.rotari-state`; `newWebBaseDir` in [assets.go](../internal/webui/assets.go)
 computes the label once for both page kinds
-(`TestNewWebBaseDirLabelsByParentAndName`). `All projects` and `Recent jobs` are nested
-inside each basedir entry rather than offered once at the top level, since both
-pages describe a single basedir. `All projects` has its own disclosure control;
-its project list is nested beneath it, and `Recent jobs` follows the project
-tree. The sidebar scrolls independently of the page body, preserves its
+(`TestNewWebBaseDirLabelsByParentAndName`). `All projects` is nested
+inside each basedir entry rather than offered once at the top level, since it
+describes a single basedir, and has its own disclosure control with its
+project list nested beneath it. `Recent jobs`, which lists every basedir
+(WEB-93), is one of the Views. The sidebar scrolls independently of the page body, preserves its
 manually selected position during background refreshes, and remembers the
 position per basedir. A separator at the sidebar/content boundary is shown on
 hover and can be dragged to resize the sidebar; a label too long for the
@@ -1626,8 +1626,8 @@ with the page checked by `TestStaticTableViewInBrowser` and the refusals by
 
 **WEB-23** The live Recent jobs page (`/jobs/`) offers window presets
 (`1h`, `6h`, and the default `24h`) and a range bar showing 1, 7 (the
-default), or 30 days, with this basedir's runs from `/api/activity` behind
-it; `‹` and `›` page it by its width, `›` disabled when it ends now.
+default), or 30 days, with the listed state directories' runs from
+`/api/activity` behind it (WEB-93); `‹` and `›` page it by its width, `›` disabled when it ends now.
 Dragging on the bar selects one range, snapped to 15 minutes, an hour, or 6
 hours by width; a click selects the local day (the hour on the 1-day bar)
 under it; dragging the selection's ends resizes it and its middle moves it.
@@ -1635,10 +1635,10 @@ The page reloads with `from` and `to` (RFC 3339) or `window`, and the bar's
 `view` and `end` when they are not the defaults; a range opened without them
 is shown. The page then lists unfinished jobs and jobs that finished from
 `from` up to `to`, or inside the window before now, and names which under
-its title. With neither, it lists the 24 hours before now unless this
-basedir's latest run, by the end of every run meeting the time since the
+its title. With neither, it lists the 24 hours before now unless the
+listed state directories' latest run, by the end of every run meeting the time since the
 latest start, ended before them; then it opens on the 24 hours up to that end,
-rounded up to the minute, so a quiet basedir shows its last work. The static
+rounded up to the minute, so quiet state directories show their last work. The static
 `jobs/index.html` lists the same default without the bar. `since`, which the page took before, answers 400 rather than
 being ignored, as do another window or view, a window with a range, `from`
 without `to` or the reverse, a malformed time, `to` not after `from`, `from`
@@ -2698,6 +2698,35 @@ tested by `TestWebChangeSetsOneExecutorOption` in
 interface's change goes through; tested by
 `TestWebChangeRefusesSettingAndClearingWrittenPatterns` in
 [conformance/05-web/require_readable_test.go](../conformance/05-web/require_readable_test.go).
+
+**WEB-93** Recent jobs is one page across the registered state
+directories, linked from the sidebar's Views; no state directory links one
+of its own. `/jobs/` lists every registered state directory by default,
+and `basedir` chooses one by ID (`all` for every one); a state directory's
+own `/_basedir/ID/jobs/` redirects to `/jobs/?basedir=ID` with its other
+parameters, so its old links keep their meaning. `show` lists only the
+named state groups, comma-separated, as `rotari jobs --show` (CLI-56) does,
+and `group=cause` puts the failed jobs under their causes, most still
+failing first, each with its counts by follow-up and the hosts its jobs
+ran on. A failed row's Cause and Since come from `joblist.AnnotateFailures`,
+as in `rotari jobs --json`; Since links the newest run that has the job.
+A state directory column appears when more than one is listed, and the
+page gives the equivalent `rotari jobs` command for a window (a dragged
+range has none). A registered state directory that is gone, one whose jobs
+cannot be read, and a run a follow-up cannot read are named above the
+table, and the rest is listed. An unregistered or empty `basedir`, an
+unknown, repeated, or empty group, a `group` other than `cause`, and a
+repeated parameter answer 400. The range bar (WEB-23) draws the chosen
+state directory's runs, or every one's, and keeps these choices when it
+changes the range, as the choices keep the range. A master directory's
+mounts, which have no root of their own, answer in place. Implemented by
+`serveRecentJobs` and `parseJobsFilter` in
+[internal/webui/jobs_page.go](../internal/webui/jobs_page.go); covered by
+`TestRecentJobsListsEveryBasedirByState` in
+[conformance/05-web/recent_jobs_test.go](../conformance/05-web/recent_jobs_test.go),
+with `TestParseJobsFilter`, `TestJobsPageAcrossBasedirsShowsCauseAndFollowup`,
+`TestJobsFiltersInBrowser`, and `TestJobsRangeBarInBrowser` in
+[internal/webui/jobs_page_test.go](../internal/webui/jobs_page_test.go).
 
 **WEB-36** `--allow-terminal`, `--allow-exec`, `--allowed-host`, and the `--terminal-*` options of `rotari web` have
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other

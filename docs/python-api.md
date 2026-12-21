@@ -578,6 +578,7 @@ List running and recently finished jobs across known state directories.
 | `config` | `str` | config file to use |
 | `masterdir` | `str` | master registry directory |
 | `since` | `str` | include jobs finished within this duration (default 1d), such as 24h or 7d; unfinished jobs are always included |
+| `show` | `str` | list only jobs in these state groups, comma-separated: running (running, waiting, pending, suspended), failed (failed, blocked, cancelled), succeeded, or other (unknown and the rest) |
 | `filter_failed` | `bool` | select jobs with a failed result |
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |

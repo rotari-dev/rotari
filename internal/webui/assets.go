@@ -357,92 +357,87 @@ func jobsHTML(homePath string, projects []string, rows []joblist.Row, selection 
 	return jobsHTMLWithSession(homePath, projects, rows, selection, canFilter, notifications, "", basedirLists...)
 }
 
-// jobsHTMLWithSession renders the Recent jobs page for selection; the zero
-// selection is the default window. The live page's script draws the
-// window presets and range bar into .jobs-range, with this basedir's runs
-// from the Activity API behind the bar.
+// jobsHTMLWithSession renders the Recent jobs page of rows for selection
+// (newJobsView); the zero selection is the default window.
 func jobsHTMLWithSession(homePath string, projects []string, rows []joblist.Row, selection jobsSelection, canFilter, notifications bool, notificationSession string, basedirLists ...[]webBaseDir) string {
-	return jobsPage(livePage{}, homePath, projects, rows, selection, canFilter, notifications, notificationSession, basedirLists...)
+	return jobsPage(livePage{}, newJobsView(homePath, projects, rows, selection, canFilter, notifications, notificationSession, basedirLists...))
 }
 
-// jobsPage is the Recent jobs page.
-func jobsPage(page livePage, homePath string, projects []string, rows []joblist.Row, selection jobsSelection, canFilter, notifications bool, notificationSession string, basedirLists ...[]webBaseDir) string {
+// newJobsView is the Recent jobs page of rows with every state group shown.
+// A homePath below a state directory's mount chooses that one.
+func newJobsView(homePath string, projects []string, rows []joblist.Row, selection jobsSelection, canFilter, notifications bool, notificationSession string, basedirLists ...[]webBaseDir) jobsView {
+	view := jobsView{homePath: homePath, projects: projects, rows: rows, selection: selection, live: canFilter, notifications: notifications, notificationSession: notificationSession}
+	if len(basedirLists) > 0 {
+		view.basedirs = basedirLists[0]
+	}
+	if strings.HasPrefix(homePath, basedirRoutePrefix) {
+		view.filter.BaseDirID = strings.Split(strings.TrimPrefix(homePath, basedirRoutePrefix), "/")[0]
+	}
+	return view
+}
+
+// jobsPage is the Recent jobs page: the jobs of every registered state
+// directory or one, chosen by state group, in a window or a range dragged
+// on the bar of their runs. The live page's script draws the window
+// presets and range bar into .jobs-range, with the runs from the Activity
+// API behind the bar.
+func jobsPage(page livePage, view jobsView) string {
+	homePath := view.homePath
 	var builder strings.Builder
-	if canFilter {
-		basedirID := ""
-		if len(basedirLists) > 0 {
-			basedirID = jobsActiveBasedirID(homePath, basedirLists[0])
-		}
+	if view.live {
+		writeJobsFilters(&builder, view)
 		window := ""
 		for _, preset := range jobsWindows {
-			if selection.From.IsZero() && (preset.Window == selection.Window || selection.Window == 0 && preset.Window == joblist.DefaultSince) {
+			if view.selection.From.IsZero() && (preset.Window == view.selection.Window || view.selection.Window == 0 && preset.Window == joblist.DefaultSince) {
 				window = preset.Text
 			}
 		}
 		builder.WriteString(`<div class="jobs-range" data-activity-url="`)
 		builder.WriteString(html.EscapeString(homePath + "api/activity"))
 		builder.WriteString(`" data-basedir-id="`)
-		builder.WriteString(html.EscapeString(basedirID))
+		builder.WriteString(html.EscapeString(view.filter.BaseDirID))
 		builder.WriteString(`" data-window="`)
 		builder.WriteString(window)
-		if !selection.From.IsZero() {
+		if !view.selection.From.IsZero() {
 			builder.WriteString(`" data-from="`)
-			builder.WriteString(selection.From.UTC().Format(time.RFC3339))
+			builder.WriteString(view.selection.From.UTC().Format(time.RFC3339))
 			builder.WriteString(`" data-to="`)
-			builder.WriteString(selection.To.UTC().Format(time.RFC3339))
+			builder.WriteString(view.selection.To.UTC().Format(time.RFC3339))
 		}
 		builder.WriteString(`"></div>`)
 	}
+	writeJobsProblems(&builder, view.problems)
 	// The live server's root is Home, so its basedirs' All projects pages
 	// are below their mounts; a static export keeps them at its root.
 	overview, brandPath, homeLink := "", homePath, ""
-	if canFilter {
+	if view.live {
 		overview, brandPath = strings.TrimPrefix(overviewRoute, "/"), "/"
 		homeLink = `<a class="sidebar-link sidebar-home-link basedir-switch" href="/">Home</a>`
 	}
-	// The page's basedir keys its projects' icons: the registered entry's
-	// path, as the script's pageBasedirIconKey has it, or else the rows' own.
 	iconBasedir := ""
-	if len(basedirLists) > 0 {
-		activeID := jobsActiveBasedirID(homePath, basedirLists[0])
-		for _, entry := range basedirLists[0] {
-			if entry.ID == activeID {
-				iconBasedir = basedirIconKey(entry)
-			}
-		}
-	}
-	if iconBasedir == "" && len(rows) > 0 {
-		iconBasedir = rows[0].BaseDir
+	if len(view.rows) > 0 {
+		iconBasedir = view.jobsIconKey(view.rows[0].BaseDir)
 	}
 	var sidebar strings.Builder
-	if len(basedirLists) > 0 {
-		writeJobsBasedirSidebar(&sidebar, homePath, overview, iconBasedir, projects, basedirLists[0])
+	if len(view.basedirs) > 0 {
+		writeJobsBasedirSidebar(&sidebar, view, overview)
 	} else {
-		writeJobsSidebarProjects(&sidebar, homePath, iconBasedir, projects)
+		writeJobsSidebarProjects(&sidebar, homePath, iconBasedir, view.projects)
 	}
-	scrollKey := ""
-	if len(basedirLists) > 0 {
-		scrollKey = currentBasedirScrollID(basedirLists[0])
-	}
+	scrollKey := currentBasedirScrollID(view.basedirs)
 	notificationControl := `<button id="notify-toggle" type="button" data-action="toggleJobsNotifications">Notification off</button>`
 	var toolbar, stickiesMenu, controlsScript string
-	if canFilter {
+	if view.live {
 		toolbar = `<button id="launches-button" type="button" hidden>Launches</button><button id="refresh-button" type="button" data-action="reloadPage">Refresh</button>`
 		stickiesMenu = stickiesMenuHTML
-		basedirs := []webBaseDir{}
-		if len(basedirLists) > 0 {
-			basedirs = basedirLists[0]
-		}
-		basedirJSON, _ := json.Marshal(basedirs)
 		// composeInfoHTML does not search the script it inserts, so the
 		// script's own placeholder is filled first.
-		controlsScript = strings.NewReplacer("__ROTARI_BASEDIRS__", string(basedirJSON)).Replace(jobsPageControlsJS) + "\n" + webAppStickiesJS
+		controlsScript = strings.NewReplacer("__ROTARI_BASEDIRS__", jobsBasedirsJSON(view.basedirs)).Replace(jobsPageControlsJS) + "\n" + webAppStickiesJS
 	}
 	var crumbs strings.Builder
-	if len(basedirLists) > 0 {
-		activeID := jobsActiveBasedirID(homePath, basedirLists[0])
-		for _, entry := range basedirLists[0] {
-			if entry.ID == activeID {
+	if !view.live {
+		for _, entry := range view.basedirs {
+			if entry.Current {
 				writeBasedirCrumb(&crumbs, homePath+overview, entry)
 				crumbs.WriteString(`<span class="crumb-sep">/</span>`)
 			}
@@ -459,86 +454,28 @@ func jobsPage(page livePage, homePath string, projects []string, rows []joblist.
 		"__ROTARI_JOBS_PROJECTS__", sidebar.String(),
 		"__ROTARI_BRAND_PATH__", html.EscapeString(brandPath),
 		"__ROTARI_HOME_LINK__", homeLink,
+		"__ROTARI_JOBS_PATH__", html.EscapeString(strings.TrimRight(homePath, "/") + "/jobs/"),
 		"__ROTARI_ALL_BASEDIRS_BELL__", allBasedirsBellHTML("toggleAllJobsNotificationBasedirs"),
 		"__ROTARI_BASEDIR_SCROLL_KEY__", scrollKey,
 		"__ROTARI_JOBS_CRUMBS__", crumbs.String(),
-		"__ROTARI_JOBS_SCOPE__", html.EscapeString(jobsScopeText(selection)),
+		"__ROTARI_JOBS_SCOPE__", html.EscapeString(jobsScopeText(view.selection)),
 		"__ROTARI_JOBS_NOTIFICATION_CONTROL__", notificationControl,
 		"__ROTARI_JOBS_TOOLBAR__", toolbar,
 		"__ROTARI_AUTH_LOGOUT__", page.logoutControl(),
 		"__ROTARI_STICKIES_MENU__", stickiesMenu,
 		"__ROTARI_JOBS_CONTROLS_SCRIPT__", controlsScript,
-		"__ROTARI_JOBS_LIVE__", strconv.FormatBool(canFilter),
-		"__ROTARI_NOTIFICATION_DEFAULT__", strconv.FormatBool(notifications),
-		"__ROTARI_NOTIFICATION_SESSION__", notificationSession,
+		"__ROTARI_JOBS_LIVE__", strconv.FormatBool(view.live),
+		"__ROTARI_NOTIFICATION_DEFAULT__", strconv.FormatBool(view.notifications),
+		"__ROTARI_NOTIFICATION_SESSION__", view.notificationSession,
 		"__ROTARI_NOTIFICATION_ICON__", faviconDataURL(webFaviconDarkSVG),
 	}
-	if len(rows) == 0 {
-		builder.WriteString(`<p class="meta">No unfinished or recently finished jobs found.</p>`)
+	if len(view.rows) == 0 {
+		builder.WriteString(`<p class="meta">`)
+		builder.WriteString(html.EscapeString(jobsEmptyText(view.filter)))
+		builder.WriteString(`</p>`)
 		return composeInfoHTML(jobsTemplateHTML, homePath, builder.String(), values...)
 	}
-	builder.WriteString(`<section class="jobs-section"><table class="jobs-table"><thead><tr><th data-sort="state">State</th><th data-sort="project">Project</th><th data-sort="job">Job</th><th data-sort="attempt">Attempt</th><th data-sort="started">Started</th><th data-sort="finished">Finished</th><th data-sort="elapsed">Elapsed</th></tr></thead><tbody>`)
-	for _, row := range rows {
-		builder.WriteString(`<tr><td class="jobs-state">`)
-		builder.WriteString(statusPillHTML(row.State))
-		builder.WriteString(`</td><td><a href="`)
-		builder.WriteString(html.EscapeString(homePath))
-		builder.WriteString(`project/`)
-		builder.WriteString(url.PathEscape(row.Project))
-		builder.WriteString(`">`)
-		builder.WriteString(idIconHTML("project", iconBasedir, row.Project))
-		builder.WriteString(html.EscapeString(row.Project))
-		builder.WriteString(`</a>`)
-		builder.WriteString(`</td><td><a href="`)
-		builder.WriteString(html.EscapeString(homePath))
-		builder.WriteString(`project/`)
-		builder.WriteString(url.PathEscape(row.Project))
-		builder.WriteString(`/run/`)
-		builder.WriteString(url.PathEscape(row.RunID))
-		builder.WriteString(`">`)
-		builder.WriteString(html.EscapeString(row.JobName))
-		// The command is shown under the job name, as on the run page.
-		builder.WriteString(`</a><div class="jobs-command"><code title="`)
-		builder.WriteString(html.EscapeString(row.FullCommand))
-		builder.WriteString(`">`)
-		builder.WriteString(html.EscapeString(row.Command))
-		builder.WriteString(`</code>`)
-		writeJobsCopyButton(&builder, row.FullCommand, "command")
-		builder.WriteString(`</div>`)
-		if row.AttemptID == "" {
-			builder.WriteString(`</td><td>-`)
-		} else {
-			builder.WriteString(`</td><td class="jobs-attempt" data-sort-value="`)
-			builder.WriteString(html.EscapeString(row.AttemptID))
-			builder.WriteString(`">`)
-			builder.WriteString(idTailHTML(row.AttemptID))
-			writeJobsCopyButton(&builder, row.AttemptID, "attempt ID")
-		}
-		builder.WriteString(`</td><td class="jobs-time" data-sort-value="`)
-		if !row.StartedAt.IsZero() {
-			builder.WriteString(html.EscapeString(row.StartedAt.Format(time.RFC3339Nano)))
-		}
-		builder.WriteString(`">`)
-		if row.StartedAt.IsZero() {
-			builder.WriteString(`-`)
-		} else {
-			builder.WriteString(html.EscapeString(joblist.FormatTimestamp(row.StartedAt)))
-		}
-		builder.WriteString(`</td><td class="jobs-time" data-sort-value="`)
-		if !row.FinishedAt.IsZero() {
-			builder.WriteString(html.EscapeString(row.FinishedAt.Format(time.RFC3339Nano)))
-		}
-		builder.WriteString(`">`)
-		if row.FinishedAt.IsZero() {
-			builder.WriteString(`-`)
-		} else {
-			builder.WriteString(html.EscapeString(joblist.FormatTimestamp(row.FinishedAt)))
-		}
-		builder.WriteString(`</td><td>`)
-		builder.WriteString(html.EscapeString(joblist.FormatRunTime(row.RunTime)))
-		builder.WriteString(`</td></tr>`)
-	}
-	builder.WriteString(`</tbody></table></section>`)
+	writeJobsTables(&builder, view)
 	return composeInfoHTML(jobsTemplateHTML, homePath, builder.String(), values...)
 }
 
@@ -551,41 +488,34 @@ func currentBasedirScrollID(basedirs []webBaseDir) string {
 	return ""
 }
 
-func writeJobsBasedirSidebar(builder *strings.Builder, homePath, overview, iconBasedir string, projects []string, basedirs []webBaseDir) {
-	if len(basedirs) == 0 {
-		writeJobsSidebarProjects(builder, homePath, iconBasedir, projects)
-		return
-	}
-	activeID := jobsActiveBasedirID(homePath, basedirs)
-	for _, entry := range basedirs {
-		writeJobsBasedirEntry(builder, homePath, overview, projects, entry, activeID)
-	}
-}
-
-func jobsActiveBasedirID(homePath string, basedirs []webBaseDir) string {
-	if strings.HasPrefix(homePath, basedirRoutePrefix) {
-		return strings.Split(strings.TrimPrefix(homePath, basedirRoutePrefix), "/")[0]
-	}
-	for _, entry := range basedirs {
-		if entry.Current {
-			return entry.ID
+// writeJobsBasedirSidebar lists the registered state directories, the one
+// the page lists expanded; on a static export, its own.
+func writeJobsBasedirSidebar(builder *strings.Builder, view jobsView, overview string) {
+	for _, entry := range view.basedirs {
+		expanded := entry.ID == view.filter.BaseDirID || !view.live && entry.Current
+		basePath := view.homePath
+		if view.live {
+			basePath = jobsBasedirHomePath(entry)
 		}
+		// The projects a caller passes are the expanded entry's; the others
+		// are read.
+		projects := view.projects
+		if projects == nil || !expanded {
+			projects = jobsBasedirProjects(entry)
+		}
+		writeJobsBasedirEntry(builder, basePath, overview, projects, entry, expanded)
 	}
-	return ""
 }
 
-func writeJobsBasedirEntry(builder *strings.Builder, homePath, overview string, currentProjects []string, entry webBaseDir, activeID string) {
-	active := entry.ID == activeID
-	basePath := jobsBasedirHomePath(homePath, entry, active)
-	projectNames := jobsBasedirProjects(entry, active, currentProjects)
+func writeJobsBasedirEntry(builder *strings.Builder, basePath, overview string, projectNames []string, entry webBaseDir, expanded bool) {
 	builder.WriteString(`<div class="sidebar-project basedir-entry`)
-	if active {
+	if expanded {
 		builder.WriteString(` expanded`)
 	}
 	builder.WriteString(`" data-basedir-id="`)
 	builder.WriteString(html.EscapeString(entry.ID))
 	builder.WriteString(`"><div class="sidebar-project-row basedir-row"><button type="button" class="sidebar-toggle" aria-expanded="`)
-	builder.WriteString(strconv.FormatBool(active))
+	builder.WriteString(strconv.FormatBool(expanded))
 	builder.WriteString(`" aria-label="Toggle projects" data-action="toggleJobsSidebar"></button><a class="sidebar-project-link basedir-path" title="`)
 	builder.WriteString(html.EscapeString(entry.Path))
 	builder.WriteString(`" href="`)
@@ -595,7 +525,7 @@ func writeJobsBasedirEntry(builder *strings.Builder, homePath, overview string, 
 	builder.WriteString(`</a>`)
 	builder.WriteString(basedirBellHTML(entry, "", "toggleJobsNotificationBasedir"))
 	builder.WriteString(`</div><div class="sidebar-projects basedir-contents"`)
-	if !active {
+	if !expanded {
 		builder.WriteString(` hidden`)
 	}
 	builder.WriteString(`><div class="sidebar-project expanded all-projects"><div class="sidebar-project-row"><button type="button" class="sidebar-toggle" aria-expanded="true" aria-label="Toggle project list" data-action="toggleJobsSidebar"></button><a class="sidebar-project-link" href="`)
@@ -604,13 +534,7 @@ func writeJobsBasedirEntry(builder *strings.Builder, homePath, overview string, 
 	for _, project := range projectNames {
 		writeJobsBasedirProject(builder, basePath, basedirIconKey(entry), project)
 	}
-	builder.WriteString(`</div></div><a class="sidebar-run`)
-	if active {
-		builder.WriteString(` active`)
-	}
-	builder.WriteString(`" href="`)
-	builder.WriteString(html.EscapeString(basePath))
-	builder.WriteString(`jobs/">Recent jobs</a></div></div>`)
+	builder.WriteString(`</div></div></div></div>`)
 }
 
 // writeBasedirCrumb writes the breadcrumb that names a page's basedir, with
@@ -626,20 +550,16 @@ func writeBasedirCrumb(builder *strings.Builder, homePath string, entry webBaseD
 	writeJobsCopyButton(builder, entry.Path, "state directory path")
 }
 
-func jobsBasedirHomePath(homePath string, entry webBaseDir, active bool) string {
-	if active {
-		return homePath
-	}
+// jobsBasedirHomePath is where a registered state directory's pages start
+// on the live server.
+func jobsBasedirHomePath(entry webBaseDir) string {
 	if entry.Current {
 		return "/"
 	}
 	return basedirRoutePrefix + entry.ID + "/"
 }
 
-func jobsBasedirProjects(entry webBaseDir, active bool, currentProjects []string) []string {
-	if active {
-		return currentProjects
-	}
+func jobsBasedirProjects(entry webBaseDir) []string {
 	projects, err := joblist.Projects(entry.Path, "")
 	if err != nil {
 		return nil

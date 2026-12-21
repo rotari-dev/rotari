@@ -198,6 +198,21 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   directory is only registered; any other directory that is not empty is
   refused. An empty state directory's page says how to add its first
   project, and its stickies and shells work before it has one.
+- **Recent jobs:** **Recent jobs** in the sidebar (`/jobs/`) lists running
+  and recently finished jobs of every registered state directory on one page;
+  a state directory's own address (`/_basedir/ID/jobs/`) opens it with that
+  one chosen. Choose one **State directory** or all, and which jobs to
+  **Show**: running (also waiting, pending, suspended), failed (also
+  blocked, cancelled), succeeded, and other. A failed job's **Cause** is
+  the one its run page gives, and **Since** says whether a later run fixed
+  it, failed it again, is running it again, or whether it is still failing,
+  linking the newest run that has the job. **Group failed jobs by cause**
+  puts them under their causes, with counts and the hosts they ran on. Pick
+  when the jobs finished with **1h**, **6h**, **24h**, or by dragging on
+  the bar of runs below them. The page gives the same list as a `rotari
+  jobs` command for a window (a dragged range has none). A state directory
+  that is gone or cannot be read is named above the table, and the others
+  are listed.
 - **Icons for names:** each state directory, project, and run has a small
   patterned icon before its name in the sidebar, the page path, tables,
   search results, and the **History search** and **Usage** menus, both
@@ -391,7 +406,7 @@ the window and the page.
 |---|---|
 | A project's page | Where its latest run started |
 | A run's page | Where that run started |
-| Home (the startup state directory), or a state directory's All projects or Recent jobs | The workspace it belongs to, otherwise your home directory |
+| Home (the startup state directory), Recent jobs, or a state directory's All projects | The workspace it belongs to, otherwise your home directory |
 | Activity, History search, or Usage | Your home directory |
 
 A state directory belongs to a workspace when it is named `.rotari-state` or

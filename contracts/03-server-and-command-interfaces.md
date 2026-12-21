@@ -652,6 +652,30 @@ does not promise to detect a lost remote client.
   `LoadHistory`); covered by `TestOneUnreadableRunDoesNotFailUsage` in
   [`conformance/03-interfaces/usage_test.go`](../conformance/03-interfaces/usage_test.go)
   and in [`internal/usage/usage_test.go`](../internal/usage/usage_test.go).
+- **CLI-56** `rotari jobs --show GROUPS` lists only jobs in the named state
+  groups, comma-separated: `running` (running, waiting, pending,
+  suspended), `failed` (failed, blocked, cancelled), `succeeded`, and
+  `other` (the rest); an unknown, repeated, or empty group is refused. The
+  groups are `joblist.StateGroup`, which the Web UI's Recent jobs page
+  (WEB-93) shares, and narrow together with the result and state options.
+  A failed job's `--json` row has `failure_cause` (`kind`, `name`, as
+  `runlineage.Failure` gives them) and `followup` (`state`:
+  `still_failing`, `fixed`, `failed_again`, `in_progress`, or `unknown`;
+  `latest_run_id`, `latest_job_id`): its job followed through the
+  project's later runs in start order (`runview.RunsByStart`) with
+  `runlineage.Latest`; a later run that only carried the failure on leaves
+  it still failing. With only failed jobs asked for (`--failed`, or `--show
+  failed`) the default table adds `CAUSE` and `SINCE`. A state directory
+  whose jobs cannot be read, or a run a follow-up cannot read, is named in a
+  warning and the rest is listed; the command fails only when no state
+  directory could be read. Implemented in
+  [`internal/joblist`](../internal/joblist/across.go) (`CollectAcross`,
+  `Select`, `AnnotateFailures`) and
+  [`cmd/rotari/jobs.go`](../cmd/rotari/jobs.go); covered by
+  `TestJobsShowsStateGroupsAndFailureCauses` in
+  [`conformance/03-interfaces/jobs_groups_test.go`](../conformance/03-interfaces/jobs_groups_test.go)
+  and the tests in
+  [`internal/joblist/across_test.go`](../internal/joblist/across_test.go).
 - **CLI-5** `projects` shows each project's
   last run and its result, and the commands it suggests work as printed, with
   their placeholders filled in, for every listed project. A suggestion names

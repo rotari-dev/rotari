@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -11,16 +10,21 @@ import (
 	"strings"
 	"time"
 
-	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/joblist"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
-	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
 const defaultJobsFormat = "%s %p %a %n %c %f %e"
 const basedirJobsFormat = "%s %b %p %a %n %c %f %e"
+
+// jobsCauseCode and jobsSinceCode are the columns a listing of failed jobs
+// adds to the default fields; no --format field names them.
+const (
+	jobsCauseCode byte = 1
+	jobsSinceCode byte = 2
+)
 
 type jobsColumn struct {
 	header string
@@ -41,6 +45,7 @@ func cmdJobs(args []string) int {
 	results := cliJobResultOptions(fs)
 	states := cliJobsStateOptions(fs)
 	jsonOutput := cliBool(fs, "json", false)
+	show := cliString(fs, "show", "")
 	wide := cliBool(fs, "wide", false)
 	if err := cliParse(fs, args); err != nil {
 		return 1
@@ -69,6 +74,13 @@ func cmdJobs(args []string) int {
 	if err != nil {
 		printErrorf("invalid --format: %v", err)
 		return 1
+	}
+	selection := joblist.Selection{Result: results.selection(), States: states.names()}
+	if cliOptionSet(fs, "show") {
+		if selection.Groups, err = joblist.ParseGroups(*show); err != nil {
+			printErrorf("invalid --show: %v", err)
+			return 1
+		}
 	}
 	window, err := joblist.ParseSince(*since)
 	if err != nil {
@@ -100,13 +112,20 @@ func cmdJobs(args []string) int {
 			return 1
 		}
 	}
-	rows, err := collectJobsAcrossBaseDirs(baseDirs, projectFilter, time.Now(), window)
-	if err != nil {
-		printError(err)
+	now := time.Now()
+	rows, problems := joblist.CollectAcross(jsonStore(), baseDirs, projectFilter, now, []joblist.Interval{{Start: now.Add(-window)}})
+	rows = joblist.Select(rows, selection)
+	joblist.Sort(rows)
+	if *jsonOutput || !customFormat && selection.OnlyFailed() {
+		// Only these print a cause and follow-up, which read the projects'
+		// later runs.
+		problems = append(problems, joblist.AnnotateFailures(jsonStore(), rows)...)
+	}
+	warnJobsProblems(problems)
+	if len(baseDirs) > 0 && unreadableBaseDirs(problems) == len(baseDirs) {
+		// No state directory could be read: an error, not an empty listing.
 		return 1
 	}
-	rows = filterJobs(rows, results.selection(), states)
-	joblist.Sort(rows)
 	if *jsonOutput {
 		return printJobsJSON(rows)
 	}
@@ -120,7 +139,7 @@ func cmdJobs(args []string) int {
 		if projectFilter != "" {
 			scope = fmt.Sprintf("project %q in %s", projectFilter, scope)
 		}
-		if results.selection() != "" || states.anySelected() {
+		if results.selection() != "" || states.anySelected() || len(selection.Groups) > 0 {
 			fmt.Printf("No jobs matched the requested filters in %s (finished within %s).\n", scope, *since)
 		} else {
 			fmt.Printf("No unfinished or recently finished jobs found in %s (finished within %s).\n", scope, *since)
@@ -130,44 +149,13 @@ func cmdJobs(args []string) int {
 	if !customFormat && len(baseDirs) > 1 {
 		columns, _ = parseJobsFormat(basedirJobsFormat)
 	}
+	if !customFormat && selection.OnlyFailed() {
+		// Failed jobs alone also say why they failed and whether a later
+		// run fixed them.
+		columns = append(columns, jobsColumn{header: "CAUSE", code: jobsCauseCode}, jobsColumn{header: "SINCE", code: jobsSinceCode})
+	}
 	printJobsTableFormat(rows, columns, !customFormat, *wide)
 	return 0
-}
-
-func filterJobs(rows []joblist.Row, resultSelection string, states jobsStateOptions) []joblist.Row {
-	filtered := make([]joblist.Row, 0, len(rows))
-	filter := jobfilter.Filter{}
-	filterStates := states.anySelected()
-	for _, row := range rows {
-		state := normalizedJobsState(row.State)
-		if filterStates && !states.selected(state) {
-			continue
-		}
-		if resultSelection != "" {
-			result := model.JobResult{}
-			finished := false
-			switch state {
-			case model.StatusSuccess:
-				finished = true
-			case model.StatusFailed, model.StatusCancelled, "blocked":
-				finished, result.ExitCode = true, 1
-			}
-			// An empty filter on a job with no attributes or log to read
-			// has no error.
-			if selected, _ := filter.Selects(resultSelection, jobfilter.Job{Result: result, Finished: finished}); !selected {
-				continue
-			}
-		}
-		filtered = append(filtered, row)
-	}
-	return filtered
-}
-
-func normalizedJobsState(value string) string {
-	for _, annotation := range []string{" (recorded)", " (carried)", " (accepted)"} {
-		value = strings.TrimSuffix(value, annotation)
-	}
-	return value
 }
 
 // jobsJSON is one job of `jobs --json`, named like `runs --json`.
@@ -193,6 +181,21 @@ type jobsJSON struct {
 	// its file cannot be read.
 	Label      string `json:"label,omitempty"`
 	LabelError string `json:"label_error,omitempty"`
+	// FailureCause and Followup are set for a failed job: why it failed,
+	// and its job in the newest run of its project that has it.
+	FailureCause *jobsFailureCauseJSON `json:"failure_cause,omitempty"`
+	Followup     *jobsFollowupJSON     `json:"followup,omitempty"`
+}
+
+type jobsFailureCauseJSON struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+type jobsFollowupJSON struct {
+	State       string `json:"state"`
+	LatestRunID string `json:"latest_run_id"`
+	LatestJobID string `json:"latest_job_id"`
 }
 
 func printJobsJSON(rows []joblist.Row) int {
@@ -223,6 +226,10 @@ func printJobsJSON(rows []joblist.Row) int {
 		if row.Running && row.Quiet >= 0 {
 			seconds := row.Quiet.Seconds()
 			job.QuietSeconds = &seconds
+		}
+		if failure := row.Failure; failure != nil {
+			job.FailureCause = &jobsFailureCauseJSON{Kind: failure.Kind, Name: failure.Cause}
+			job.Followup = &jobsFollowupJSON{State: failure.Followup, LatestRunID: failure.LatestRunID, LatestJobID: failure.LatestJobID}
 		}
 		jobs = append(jobs, job)
 	}
@@ -360,6 +367,16 @@ func jobsColumnValue(code byte, row joblist.Row, wide, compact bool) string {
 	case 'l':
 		label, err := row.Label()
 		return labelCell(label, err, wide)
+	case jobsCauseCode:
+		if row.Failure == nil {
+			return "-"
+		}
+		return row.Failure.CauseText()
+	case jobsSinceCode:
+		if row.Failure == nil {
+			return "-"
+		}
+		return row.Failure.FollowupText()
 	default:
 		return ""
 	}
@@ -442,27 +459,6 @@ func jobsBaseDirs(requested, masterdir string) (baseDirs, missing []string, err 
 	return baseDirs, missing, nil
 }
 
-func collectJobsAcrossBaseDirs(baseDirs []string, project string, now time.Time, window time.Duration) ([]joblist.Row, error) {
-	rows := make([]joblist.Row, 0)
-	for _, baseDir := range baseDirs {
-		projects, err := joblist.Projects(baseDir, project)
-		if errors.Is(err, state.ErrBaseDirMissing) {
-			// The default basedir before its first run; a registered basedir
-			// that is gone has been reported and left out by jobsBaseDirs.
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		baseRows, err := joblist.Collect(jsonStore(), baseDir, projects, now, window)
-		if err != nil {
-			return nil, err
-		}
-		rows = append(rows, baseRows...)
-	}
-	return rows, nil
-}
-
 func shortenJobsPath(path string) string {
 	home, err := os.UserHomeDir()
 	if err == nil {
@@ -475,6 +471,29 @@ func shortenJobsPath(path string) string {
 		return path
 	}
 	return ".../" + filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
+}
+
+// warnJobsProblems names each state directory or run a listing could not
+// read; the rest of the listing stands.
+func warnJobsProblems(problems []joblist.Problem) {
+	for _, problem := range problems {
+		if problem.RunID != "" {
+			printWarningf("WARNING: failure follow-up left out %s", problem.Error())
+			continue
+		}
+		printWarningf("WARNING: could not list jobs of %s", problem.Error())
+	}
+}
+
+// unreadableBaseDirs counts the problems that are whole state directories.
+func unreadableBaseDirs(problems []joblist.Problem) int {
+	count := 0
+	for _, problem := range problems {
+		if problem.Project == "" && problem.RunID == "" {
+			count++
+		}
+	}
+	return count
 }
 
 // warnMissingBaseDirs reports missing registered basedirs once; gc --dry-run

@@ -339,6 +339,23 @@ rotari jobs --running
 rotari jobs --filter-failed --filter-running
 ```
 
+To list jobs by the groups the Web UI's Recent jobs page offers, give
+`--show` a comma-separated list of `running` (running, waiting, pending,
+suspended), `failed` (failed, blocked, cancelled), `succeeded`, and
+`other` (unknown and the rest). Unlike `--running --failed`, which narrow
+together, `--show running,failed` lists both:
+
+```sh
+rotari jobs --show running,failed
+```
+
+When only failed jobs are listed (`--failed`, or `--show failed`), the
+table adds `CAUSE`, the failure cause the run page gives (a saved rule's
+name ends with `(rule)`), and `SINCE`: `still failing`, or `fixed in RUN`,
+`failed again in RUN`, or `running again in RUN` for the newest later run
+that has the job. A later run that only carried the failure on leaves it
+still failing.
+
 Use `runs` lifecycle filters to narrow the `STATUS` column. The available
 choices are `running`, `interrupted`, `incomplete`, `finished`, `failed`, and
 `cancelled`; `--filter-*` forms also have shorter aliases, such as
@@ -374,6 +391,12 @@ IDs, command, submit and finish times (`submitted_at`, `finished_at`),
 recorded start and finish times, the working directory (`cwd`) and `host` it
 ran from, the recorded source revisions (`sources`), and the number of notes on
 the run itself (`note_count`).
+A failed job in `jobs --json` also has `failure_cause` (`kind` and `name`)
+and `followup` (`state`: `still_failing`, `fixed`, `failed_again`,
+`in_progress`, or `unknown`, with `latest_run_id` and `latest_job_id`).
+A state directory whose jobs cannot be read is named in a warning and the
+others are listed; `jobs` fails only when none can be read. A run that
+cannot be read for a follow-up is named the same way.
 
 ### Aggregate usage by tag
 

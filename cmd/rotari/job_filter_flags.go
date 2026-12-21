@@ -37,6 +37,7 @@ func jobsCommandFlags() []cliFlagSpec {
 		cliFlagSpec{Name: "format", Description: "output fields; use %s %b %p %a %n %c %t %f %e %h %l (%t is submitted time, %f finished time, %h the hosts, %l the attempt label)", ValueName: "FORMAT"},
 		cliFlagSpec{Name: "since", Description: "include jobs finished within this duration (default 1d), such as 24h or 7d; unfinished jobs are always included", ValueName: "DURATION"},
 		cliFlagSpec{Name: "json", Description: "print machine-readable JSON; not with --format"},
+		cliFlagSpec{Name: "show", Description: "list only jobs in these state groups, comma-separated: running (running, waiting, pending, suspended), failed (failed, blocked, cancelled), succeeded, or other (unknown and the rest)", ValueName: "GROUPS", CommandLineOnly: true},
 		cliFlagSpec{Name: "wide", Description: "add job names and elapsed times to the default fields, keep the time zone, (recorded), and the project and state directory columns even when every job shares them, and print whole state directories and commands; not with --format or --json"},
 	)
 	flags = append(flags, jobResultFilterSpecs()...)
@@ -100,6 +101,17 @@ func cliJobsStateOptions(fs *flag.FlagSet) jobsStateOptions {
 func (options jobsStateOptions) selected(state string) bool {
 	flags := options.flags[state]
 	return flags.filter != nil && *flags.filter || flags.short != nil && *flags.short
+}
+
+// names lists the selected states.
+func (options jobsStateOptions) names() []string {
+	var names []string
+	for _, state := range jobsStateFilterValues {
+		if options.selected(state) {
+			names = append(names, state)
+		}
+	}
+	return names
 }
 
 func (options jobsStateOptions) anySelected() bool {

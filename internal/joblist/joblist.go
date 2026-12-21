@@ -97,6 +97,9 @@ type Row struct {
 	// that produced a carried result.
 	Hosts []string
 	jobstatus.RunTime
+	// Failure is why a failed row failed and how its job has gone since,
+	// set by AnnotateFailures; nil for other rows and before it runs.
+	Failure *Failure
 	// labelSource locates the attempt whose label Label reads.
 	labelSource labelSource
 }

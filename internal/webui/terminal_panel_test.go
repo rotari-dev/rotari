@@ -28,7 +28,7 @@ func TestTerminalPanel(t *testing.T) {
 	}
 	jobsWithTerminal := filepath.Join(dir, "jobs.html")
 	jobRows := []joblist.Row{{State: "success", Project: "p", RunID: "r", JobName: "decode", Command: "sh -c echo…", FullCommand: "sh -c 'echo hi'", AttemptID: "attempt-1"}}
-	if err := os.WriteFile(jobsWithTerminal, []byte(jobsPage(livePage{nonce: "page-nonce", terminal: true, about: About{Version: "rotari v9", Executable: "/opt/rotari bin/rotari"}}, "/", nil, jobRows, jobsSelection{}, true, false, "")), 0o600); err != nil {
+	if err := os.WriteFile(jobsWithTerminal, []byte(jobsPage(livePage{nonce: "page-nonce", terminal: true, about: About{Version: "rotari v9", Executable: "/opt/rotari bin/rotari"}}, newJobsView("/", nil, jobRows, jobsSelection{}, true, false, ""))), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	terminalWindow := filepath.Join(dir, "window.html")
@@ -6452,7 +6452,7 @@ func TestTerminalThemeTokens(t *testing.T) {
 
 // The panel's scripts are served only with the terminal, and pages stay free of them.
 func TestTerminalAssetsAreSeparateFromPages(t *testing.T) {
-	for _, page := range []string{composeWebPage(livePage{terminal: true}, nil, false, "", ""), jobsPage(livePage{terminal: true}, "/", nil, nil, jobsSelection{}, true, false, "")} {
+	for _, page := range []string{composeWebPage(livePage{terminal: true}, nil, false, "", ""), jobsPage(livePage{terminal: true}, newJobsView("/", nil, nil, jobsSelection{}, true, false, ""))} {
 		if !strings.Contains(page, `id="terminal-button"`) {
 			t.Error("a page with the terminal has no Terminal button")
 		}

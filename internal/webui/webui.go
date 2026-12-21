@@ -505,32 +505,7 @@ func (s site) baseHandler() http.Handler {
 		writer.Header().Set("Content-Type", "text/css; charset=utf-8")
 		_, _ = writer.Write([]byte(webShellCSS))
 	})
-	mux.HandleFunc("/jobs/", func(writer http.ResponseWriter, request *http.Request) {
-		now := time.Now()
-		selection, err := parseJobsSelection(request.URL.Query(), now)
-		if err != nil {
-			writeWebError(writer, err)
-			return
-		}
-		if selection, err = resolveJobsDefault(selection, baseDir, now); err != nil {
-			writeWebError(writer, err)
-			return
-		}
-		projects, err := s.projectNames(baseDir)
-		if err != nil {
-			writeWebError(writer, err)
-			return
-		}
-		rows, err := joblist.CollectFinishedIn(s.Store, baseDir, projects, now, selection.Spans)
-		if err != nil {
-			writeWebError(writer, err)
-			return
-		}
-		joblist.Sort(rows)
-		_ = s.reloadBaseDirs()
-		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
-		_, _ = writer.Write([]byte(jobsPage(s.livePage(writer), s.currentBasePrefix()+"/", projects, rows, selection, true, s.Notifications, s.notificationSession, s.basedirEntries())))
-	})
+	mux.HandleFunc("/jobs/", s.serveRecentJobs)
 	mux.HandleFunc("/jobs", func(writer http.ResponseWriter, request *http.Request) {
 		http.Redirect(writer, request, s.currentBasePrefix()+"/jobs/", http.StatusMovedPermanently)
 	})
@@ -2270,7 +2245,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 		return err
 	}
 	now := time.Now()
-	selection, err := resolveJobsDefault(jobsSelection{Default: true}, baseDir, now)
+	selection, err := resolveJobsDefault(jobsSelection{Default: true}, []string{baseDir}, now)
 	if err != nil {
 		return err
 	}

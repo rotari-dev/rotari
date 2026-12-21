@@ -112,24 +112,30 @@ func parseJobsSelection(query url.Values, now time.Time) (jobsSelection, error) 
 }
 
 // resolveJobsDefault settles a selection that chose nothing: the 24 hours
-// before now when baseDir's latest run ended within them, is running, or
+// before now when the latest run of baseDirs ended within them, is running, or
 // there is no run, and otherwise the 24 hours up to that run's end, rounded
 // up to the minute so the jobs it finished last are inside. Other
 // selections are returned as they are.
-func resolveJobsDefault(selection jobsSelection, baseDir string, now time.Time) (jobsSelection, error) {
+func resolveJobsDefault(selection jobsSelection, baseDirs []string, now time.Time) (jobsSelection, error) {
 	if !selection.Default {
 		return selection, nil
 	}
 	recent := jobsSelection{Window: joblist.DefaultSince, Spans: []joblist.Interval{{Start: now.Add(-joblist.DefaultSince)}}}
-	latestStart, ok := runlist.LatestStart([]string{baseDir}, now)
+	latestStart, ok := runlist.LatestStart(baseDirs, now)
 	if !ok {
 		return recent, nil
 	}
 	// A run that started earlier may still end later, so every run
-	// meeting the time since the latest start is read.
-	runs, err := runlist.CollectBetween([]string{baseDir}, "", latestStart, now)
-	if err != nil {
-		return jobsSelection{}, err
+	// meeting the time since the latest start is read. A state directory
+	// whose runs cannot be listed is left out here, as runlist.LatestStart
+	// leaves it out; the listing names it.
+	var runs []runlist.Run
+	for _, baseDir := range baseDirs {
+		listed, err := runlist.CollectBetween([]string{baseDir}, "", latestStart, now)
+		if err != nil {
+			continue
+		}
+		runs = append(runs, listed...)
 	}
 	var latestEnd time.Time
 	for _, run := range runlist.Overlapping(runs, latestStart, now, now) {
