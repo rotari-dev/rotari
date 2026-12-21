@@ -30,6 +30,9 @@ type infoReport struct {
 	Supervisors    []infoSupervisor `json:"running_supervisors"`
 	RunLocks       []infoRunLock    `json:"run_locks"`
 	ActiveRuns     []infoRun        `json:"active_runs"`
+	// Unreadable names the projects whose supervisors or runs could not be
+	// read; the report leaves out only what they would have added.
+	Unreadable []infoUnreadable `json:"unreadable_projects"`
 }
 
 type infoConfigFiles struct {
@@ -70,6 +73,12 @@ type infoJobLiveness struct {
 	Alive   int `json:"alive"`
 	Gone    int `json:"gone"`
 	Unknown int `json:"unknown"`
+}
+
+// infoUnreadable is a project the report could not read in full.
+type infoUnreadable struct {
+	Project string `json:"project"`
+	Error   string `json:"error"`
 }
 
 func cmdInfo(args []string) int {
@@ -134,9 +143,21 @@ func cmdInfo(args []string) int {
 			printErrorf("failed to encode info: %v", err)
 			return 1
 		}
-		return 0
+		return reportInfoUnreadable(report.Unreadable)
 	}
 	printInfo(report)
+	return reportInfoUnreadable(report.Unreadable)
+}
+
+// reportInfoUnreadable names each project the report could not read in full
+// and fails when there is one, after the rest of the report is out.
+func reportInfoUnreadable(unreadable []infoUnreadable) int {
+	for _, project := range unreadable {
+		printErrorf("failed to read project %q: %s", project.Project, project.Error)
+	}
+	if len(unreadable) > 0 {
+		return 1
+	}
 	return 0
 }
 
@@ -159,12 +180,12 @@ func buildInfoReport(baseDir, masterDir, selectedProject string) (infoReport, er
 		ProjectChoices: choices,
 		VisibleConfigs: infoConfigFiles{Common: common, Projects: projectConfigs},
 	}
-	if report.Supervisors, err = infoSupervisors(baseDir, projects); err != nil {
-		return infoReport{}, fmt.Errorf("failed to inspect supervisors: %w", err)
+	report.Unreadable = make([]infoUnreadable, 0)
+	unreadable := func(name, what string, err error) {
+		report.Unreadable = append(report.Unreadable, infoUnreadable{Project: name, Error: fmt.Sprintf("failed to inspect %s: %v", what, err)})
 	}
-	if report.RunLocks, report.ActiveRuns, err = infoRuns(baseDir, projects); err != nil {
-		return infoReport{}, fmt.Errorf("failed to inspect runs: %w", err)
-	}
+	report.Supervisors = infoSupervisors(baseDir, projects, unreadable)
+	report.RunLocks, report.ActiveRuns = infoRuns(baseDir, projects, unreadable)
 	return report, nil
 }
 
@@ -177,7 +198,9 @@ func containsInfoProject(projects []string, name string) bool {
 	return name != "" && index < len(projects) && projects[index] == name
 }
 
-func infoSupervisors(baseDir string, projects []string) ([]infoSupervisor, error) {
+// infoSupervisors lists the projects' supervisors, passing each project it
+// cannot read to unreadable and going on with the others.
+func infoSupervisors(baseDir string, projects []string, unreadable func(name, what string, err error)) []infoSupervisor {
 	supervisors := make([]infoSupervisor, 0)
 	for _, name := range projects {
 		paths, err := state.ResolveProjectPaths(baseDir, name)
@@ -186,16 +209,19 @@ func infoSupervisors(baseDir string, projects []string) ([]infoSupervisor, error
 		}
 		instances, err := serverinternal.ProjectInstances(paths)
 		if err != nil {
-			return nil, err
+			unreadable(name, "supervisors", err)
+			continue
 		}
 		for _, instance := range instances {
 			supervisors = append(supervisors, infoSupervisor{Project: name, PID: instance.PID, InstanceID: instance.ID})
 		}
 	}
-	return supervisors, nil
+	return supervisors
 }
 
-func infoRuns(baseDir string, projects []string) ([]infoRunLock, []infoRun, error) {
+// infoRuns lists the projects' run locks and active runs, passing each
+// project it cannot read to unreadable and going on with the others.
+func infoRuns(baseDir string, projects []string, unreadable func(name, what string, err error)) ([]infoRunLock, []infoRun) {
 	locks := make([]infoRunLock, 0)
 	runs := make([]infoRun, 0)
 	for _, name := range projects {
@@ -205,22 +231,24 @@ func infoRuns(baseDir string, projects []string) ([]infoRunLock, []infoRun, erro
 		}
 		projectLocks, err := inspectInfoRunLocks(name, paths)
 		if err != nil {
-			return nil, nil, err
+			unreadable(name, "runs", err)
+			continue
 		}
-		locks = append(locks, projectLocks...)
 		projectRuns, err := infoProjectRuns(name, paths)
 		if err != nil {
-			return nil, nil, err
+			unreadable(name, "runs", err)
+			continue
 		}
+		locks = append(locks, projectLocks...)
 		runs = append(runs, projectRuns...)
 	}
-	return locks, runs, nil
+	return locks, runs
 }
 
 func inspectInfoRunLocks(name string, paths state.ProjectPaths) ([]infoRunLock, error) {
 	inspection, err := project.Inspect(paths)
 	if err != nil {
-		return nil, fmt.Errorf("project %q: %w", name, err)
+		return nil, err
 	}
 	var locks []infoRunLock
 	for _, current := range inspection.RunLocks() {
@@ -243,7 +271,7 @@ func infoProjectRuns(name string, paths state.ProjectPaths) ([]infoRun, error) {
 		if os.IsNotExist(err) {
 			return nil, nil
 		}
-		return nil, fmt.Errorf("list runs for project %q: %w", name, err)
+		return nil, fmt.Errorf("list runs: %w", err)
 	}
 	runs := make([]infoRun, 0)
 	var inspection *project.Inspection
@@ -254,7 +282,7 @@ func infoProjectRuns(name string, paths state.ProjectPaths) ([]infoRun, error) {
 		if inspection == nil {
 			inspected, err := project.Inspect(paths)
 			if err != nil {
-				return nil, fmt.Errorf("inspect run %q in project %q: %w", entry.Name(), name, err)
+				return nil, fmt.Errorf("inspect run %q: %w", entry.Name(), err)
 			}
 			inspection = &inspected
 		}

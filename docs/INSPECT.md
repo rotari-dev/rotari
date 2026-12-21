@@ -124,6 +124,11 @@ rotari info --json
 Add `--json` for structured output. Use the lists below to find other jobs,
 runs, projects, or state directories, and `show` to inspect details.
 
+A project whose supervisors or runs cannot be read, for example because of
+its permissions, is named in an error, and under `unreadable_projects` in
+the JSON; the report still covers the other projects, and `info` exits
+non-zero.
+
 ### Interrupted coordinators
 
 If the coordinator receives SIGTERM, it records the signal, time, host, and

@@ -66,8 +66,12 @@ Representative implementation and tests:
   keyed by project and instance ID. Cleanup unregisters only its own instance.
 - **CLI-57** When a project's supervisors cannot be read, `server status`
   and `server shutdown` name that project in an error, still list or stop
-  the other projects' supervisors, and exit non-zero. Implemented by
-  `runningSupervisors` in [cmd/rotari/server.go](../cmd/rotari/server.go);
+  the other projects' supervisors, and exit non-zero. `info` likewise names
+  a project whose supervisors or runs cannot be read, in an error and under
+  `unreadable_projects` in its JSON, reports the other projects, and exits
+  non-zero. Implemented by `runningSupervisors` in
+  [cmd/rotari/server.go](../cmd/rotari/server.go) and `buildInfoReport` in
+  [cmd/rotari/info.go](../cmd/rotari/info.go);
   covered by `TestServerCommandsActOnOtherProjectsWhenOneCannotBeRead` in
   [conformance/03-interfaces](../conformance/03-interfaces/).
 - A detached server discards its output until it accepts a run (RUN-53), so
