@@ -64,6 +64,7 @@ func loadCLIConfig(args []string) error {
 	cliLocationDefaults = nil
 	cliLocatedBaseDir = ""
 	cliGivenBaseDir = givenBaseDir{}
+	cliResolvedBaseDir = ""
 	cliFileConfig = config.Loaded{Values: map[string]any{}}
 	cliConfigLayers = nil
 	baseDir, projectName := configLocationArgs(args)
@@ -112,6 +113,9 @@ func loadCLIConfig(args []string) error {
 				}
 				baseDirFrom = configuredFromConfig("basedir").from
 			}
+		}
+		if cliResolvedBaseDir, _, err = state.ResolveBaseDir(baseDir); err != nil {
+			return err
 		}
 		return rememberGivenBaseDir(baseDir, baseDirFrom)
 	}
@@ -183,6 +187,7 @@ func loadCLIConfig(args []string) error {
 	if err != nil {
 		return err
 	}
+	cliResolvedBaseDir = resolvedBaseDir
 	if baseDir != "" && baseDirFrom != "" {
 		cliGivenBaseDir = givenBaseDir{path: resolvedBaseDir, from: baseDirFrom}
 	}

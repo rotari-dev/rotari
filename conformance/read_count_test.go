@@ -78,11 +78,14 @@ func TestReadCountsStayBounded(t *testing.T) {
 		args   []string
 		bounds map[string]int
 	}{
+		// Each command below first looks for interrupted runs in every
+		// project of the state directory (warnInterruptedRuns): one more read
+		// of each project's meta.json and run lock.
 		{name: "show executed run", args: []string{"show", "-p", "reads", "-r", executed}, bounds: readBounds(map[string]int{
-			"open project/meta.json": 5, "open project/running.lock": 5, "open run/commands.json": 3, "open run/summary.json": 5,
+			"open project/meta.json": 6, "open project/running.lock": 5, "open run/commands.json": 3, "open run/summary.json": 5,
 		})},
 		{name: "show latest run", args: []string{"show", "-p", "reads"}, bounds: readBounds(map[string]int{
-			"list runs": 3, "open project/meta.json": 8, "open project/queue.json": 3, "open project/running.lock": 7,
+			"list runs": 3, "open project/meta.json": 9, "open project/queue.json": 3, "open project/running.lock": 7,
 			"open run/commands.json": 3, "open run/summary.json": 6, "stat run": 9,
 		})},
 		{name: "jobs", args: []string{"jobs"}, bounds: readBounds(map[string]int{"stat run": 4})},
@@ -91,12 +94,14 @@ func TestReadCountsStayBounded(t *testing.T) {
 		})},
 		{name: "runs", args: []string{"runs"}, bounds: readBounds(nil)},
 		{name: "info", args: []string{"info", "-p", "reads"}, bounds: readBounds(nil)},
-		{name: "lineage", args: []string{"lineage", "-p", "reads"}, bounds: readBounds(map[string]int{"stat run": 4})},
+		{name: "lineage", args: []string{"lineage", "-p", "reads"}, bounds: readBounds(map[string]int{
+			"stat run": 4, "open project/meta.json": 3, "open project/running.lock": 3,
+		})},
 		// The attempt table reads each attempt's own facts (RES-31): one
 		// more stat of the shown attempt.
 		{name: "show one job", args: []string{"show", "-p", "reads", "-r", executed, "-j", oneJob}, bounds: readBounds(map[string]int{
 			"files attempts": 1, "files attempt/command.json": 1,
-			"open attempt/command.json": 3, "stat attempt": 4, "open project/meta.json": 3, "open project/running.lock": 4, "open run/summary.json": 4,
+			"open attempt/command.json": 3, "stat attempt": 4, "open project/meta.json": 4, "open project/running.lock": 4, "open run/summary.json": 4,
 		})},
 	} {
 		t.Run(test.name, func(t *testing.T) {

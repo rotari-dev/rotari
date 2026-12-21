@@ -145,6 +145,15 @@ gone, removes the lock, and keeps the run as interrupted until you recover it
 with `unlock`. A lock created on another host, or in another PID namespace
 such as a sandbox or container on the same host, is always treated as active,
 because rotari cannot tell whether that PID is still alive.
+Until an interrupted run is continued, released, or deleted, `status`,
+`show`, `lineage`, `wait`, `run`, `retry`, `add`, `change`, and `usage` print
+one warning on stderr naming every interrupted run of the state directory,
+whichever project they act on, with its unfinished job count and the
+`continue --dry-run` command for the oldest. (`runs` and `jobs` list them in
+their own output.) This matters when each experiment has its own project:
+the `run.interrupted` notification comes once, and after it the warning keeps
+the run in view.
+
 Independent runs can share a project, but they also share its next queue.
 Use different projects if separate hosts or agents need independent staging.
 Run limits and ownership do not isolate shared output files.

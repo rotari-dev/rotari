@@ -105,6 +105,7 @@ func dispatch(args []string) int {
 	}
 
 	checkCoordinatorsAtStart(args[0], args[1:])
+	warnInterruptedRuns(args[0], args[1:])
 
 	switch args[0] {
 	case "init":

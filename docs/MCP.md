@@ -383,6 +383,11 @@ saved notification command in a separate process under the
 [interruption notification rules](NOTIFICATIONS.md#interrupted-coordinators),
 so an agent hears that a run stopped without polling. An unresponsive notice
 does not establish that the run stopped.
+That notice comes once. After it, each CLI tool's `warnings` name every
+interrupted run of the state directory, whichever project the call is for,
+until the run is continued, released, or deleted. `rotari_preview_run` and
+`rotari_start_run` add the same warning, pointing to
+`rotari_preview_continue`.
 With `retry`, the run executes only the failed and unfinished jobs and
 carries the other results, as `rotari retry` does: those of the queue, such
 as one just imported, or of the newest-started settled run when the queue is empty.

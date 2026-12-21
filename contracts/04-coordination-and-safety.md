@@ -187,6 +187,23 @@ Representative implementation and tests:
   `TestInterruptedListingsDoNotProbeExecutions`,
   `TestCoordinatorNotificationHasTenSecondDeadline`, and
   `TestMCPWarnsAndExplainsCoordinatorInterruption`.
+- **DUR-14** An interrupted run stays in view, whichever project a reader
+  works in, until it is continued, released, or deleted. `status`, `runs`,
+  `jobs`, `show`, `lineage`, `wait`, `run`, `retry`, `add`, `change`, and
+  `usage` print one `WARNING:` line on stderr naming every interrupted run of
+  the state directory they use: the oldest five with their unfinished,
+  failed, and unknown job counts, how many more, and the command that previews
+  continuing the oldest. `runs` and `jobs` without a state directory, which
+  list every registered one, show interrupted runs in their own output
+  instead. Stdout, including JSON, is unchanged. MCP CLI tools
+  pass the line on in `warnings`, and the agent profile's run preview and
+  start add the same line, naming `rotari_preview_continue` instead of a
+  command with a path. The check changes nothing, so a stale lock is left
+  for the project's own reader (SAFE-11). It probes no executors, and job
+  counts come from the shared status chain (DUR-5). Implemented in
+  [runview/interrupted_runs.go](../internal/runview/interrupted_runs.go) and
+  [interrupted_notice.go](../cmd/rotari/interrupted_notice.go); covered by
+  `TestInterruptedRunsStayInViewFromOtherProjects`.
 
 ## Continuing interrupted runs
 

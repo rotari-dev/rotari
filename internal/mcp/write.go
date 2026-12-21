@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
@@ -17,6 +18,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/projectrun"
 	"github.com/rotari-dev/rotari/internal/report"
 	"github.com/rotari-dev/rotari/internal/resolve"
+	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/smoke"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -224,6 +226,7 @@ func (tools writeTools) runPlanRequest(paths state.ProjectPaths, cwd string, inp
 	resolved.Warnings = append(resolved.Warnings, tools.options.RunWarnings...)
 	request := &resolved.Request
 	resolved.Warnings = append(resolved.Warnings, request.Environment.Warnings()...)
+	resolved.Warnings = append(resolved.Warnings, interruptedRunWarnings(paths.BaseDir)...)
 	request.CWD, request.MatchBy = cwd, model.MatchByIDAndFingerprint
 	request.UseResubmitOptions = input.UseResubmitOptions
 	if input.WatchDirs != nil {
@@ -459,4 +462,22 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		Options:           configured.Options,
 		CWDSource:         cwdSource,
 	}, nil
+}
+
+// interruptedRunWarnings names the interrupted runs of baseDir, whichever
+// project a run is for, as the CLI's warnInterruptedRuns does, pointing to
+// rotari_preview_continue instead of a command with a path.
+func interruptedRunWarnings(baseDir string) []string {
+	runs, err := runview.InterruptedRuns(baseDir)
+	var warnings []string
+	notice := runview.InterruptedRunsNotice(runs, func(run runview.InterruptedRun) string {
+		return "rotari_preview_continue with project " + strconv.Quote(run.Project) + " and run_id " + run.RunID
+	})
+	if notice != "" {
+		warnings = append(warnings, notice)
+	}
+	if err != nil {
+		warnings = append(warnings, "cannot check every project for interrupted runs: "+hideBaseDir(err.Error(), baseDir))
+	}
+	return warnings
 }
