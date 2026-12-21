@@ -178,6 +178,8 @@ type Manager struct {
 	dir      string
 	// lock holds dir's flock so other managers' sweeps leave dir alone.
 	lock *os.File
+	// removeDir removes dir on Close; tests observe it.
+	removeDir func(string) error
 
 	mu       sync.Mutex
 	closed   bool
@@ -556,9 +558,16 @@ func (manager *Manager) Close() error {
 		}()
 	}
 	wg.Wait()
-	err := errors.Join(manager.lifetime.Close(), os.RemoveAll(manager.dir))
+	removeDir := manager.removeDir
+	if removeDir == nil {
+		removeDir = os.RemoveAll
+	}
+	// The lock file is inside dir: an open file there keeps the removal from
+	// finishing on NFS. Once it is closed a sweep may remove dir too, which
+	// is as good.
+	lifetimeErr := manager.lifetime.Close()
 	manager.lock.Close()
-	return err
+	return errors.Join(lifetimeErr, removeDir(manager.dir))
 }
 
 // newSecret is a launch token.

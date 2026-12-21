@@ -290,6 +290,9 @@ func startRemoteRun(t *testing.T, e *support.Env) string {
 	// The client waits for the run to end, which a lock naming another host
 	// never seems to do from here.
 	t.Cleanup(func() { _ = client.Process.Kill(); _ = client.Wait() })
+	// The coordinator is killed below, so nothing else stops the job: its
+	// wrapper and sleep would outlive the test and hold its directory open.
+	t.Cleanup(func() { support.KillStrays(t, e.Root) })
 	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
 		return support.JobProcesses(t, e.Root, jobID) == 1, "the job did not start"
 	})

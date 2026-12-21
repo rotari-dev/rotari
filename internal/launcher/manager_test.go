@@ -342,6 +342,28 @@ func TestManagerCloseStopsLaunchesAndCleansUp(t *testing.T) {
 	}
 }
 
+// TestManagerCloseReleasesItsLockBeforeRemovingItsDirectory checks that the
+// lock file inside the runtime directory is closed before the directory is
+// removed: on NFS an open file there becomes .nfsXXXX and the removal fails.
+func TestManagerCloseReleasesItsLockBeforeRemovingItsDirectory(t *testing.T) {
+	t.Parallel()
+	manager := newTestManager(t, ManagerConfig{})
+	heldAtRemoval := true
+	manager.removeDir = func(dir string) error {
+		heldAtRemoval = runtimeDirHeld(dir)
+		return os.RemoveAll(dir)
+	}
+	if err := manager.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if heldAtRemoval {
+		t.Fatal("the runtime directory was removed while its lock was still held")
+	}
+	if _, err := os.Stat(manager.dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("runtime directory remains after Close: %v", err)
+	}
+}
+
 func TestManagerKeepsRecentOutput(t *testing.T) {
 	t.Parallel()
 	manager := newTestManager(t, ManagerConfig{LogSegmentBytes: 64})
