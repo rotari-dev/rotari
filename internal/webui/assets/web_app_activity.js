@@ -8,6 +8,8 @@ const activityView = {
   day: null,
   data: null,
   loading: "",
+  // pending counts the month requests still waiting for an answer.
+  pending: 0,
   fallback: false,
   busyHours: false,
   expanded: false,
@@ -160,11 +162,13 @@ function renderActivityPage() {
   const app = document.getElementById("app");
   if (app.querySelector(".activity-page")) return;
   app.innerHTML =
-    '<div class="activity-page"><div class="activity-problems"></div>' +
+    '<div class="activity-page activity-pending" aria-busy="true"><div class="activity-problems"></div>' +
+    activityLoadingHTML() +
     '<div class="activity-toolbar"><button type="button" class="activity-prev-month" aria-label="Previous month">◀</button>' +
     '<h2 class="activity-month-title"></h2>' +
     '<button type="button" class="activity-next-month" aria-label="Next month">▶</button>' +
     '<button type="button" class="activity-today">Today</button>' +
+    '<span class="activity-status" role="status" hidden>Loading…</span>' +
     '<label class="activity-actor">Started by <select class="activity-actor-select"></select></label></div>' +
     '<section class="activity-calendar-panel" aria-label="Month calendar"><div class="activity-calendar"></div><div class="activity-calendar-foot"></div></section>' +
     '<section class="activity-day-panel" aria-label="Selected day"><div class="activity-day"></div></section>' +
@@ -172,11 +176,11 @@ function renderActivityPage() {
     '<div class="activity-card" hidden></div></div>';
   const page = app.querySelector(".activity-page");
   page.querySelector(".activity-prev-month").onclick = () =>
-    activityShowMonth(-1);
+    activityShowMonth(-1).catch(activityShowError);
   page.querySelector(".activity-next-month").onclick = () =>
-    activityShowMonth(1);
+    activityShowMonth(1).catch(activityShowError);
   page.querySelector(".activity-today").onclick = () =>
-    activitySelectDay(new Date());
+    activitySelectDay(new Date()).catch(activityShowError);
   page.querySelector(".activity-actor-select").onchange = (event) => {
     const value = event.target.value;
     activityView.actor = value === "*" ? null : value === "-" ? "" : value;
@@ -195,10 +199,43 @@ function renderActivityPage() {
     activityView.month = new Date(y, m - 1, 1);
   }
   activityView.fallback = false;
-  activityStart().catch((error) => {
-    page.querySelector(".activity-problems").innerHTML =
-      '<div class="empty error">' + esc(error.message) + "</div>";
-  });
+  activityStart().catch(activityShowError);
+}
+// activityLoadingHTML is the turning rotari mark the page shows before its
+// first state, here shown until the first month is drawn.
+function activityLoadingHTML() {
+  const mark =
+    document.querySelector(".sidebar-brand .brand-mark")?.innerHTML || "";
+  return (
+    '<div class="page-loading activity-loading" role="status">' +
+    '<span class="page-loading-mark" aria-hidden="true">' +
+    mark +
+    '</span><span class="page-loading-text">Loading activity…</span></div>'
+  );
+}
+// activityShowBusy marks the page busy while a month request waits; once a
+// month is drawn, it says so in the toolbar and dims the panels it will
+// replace.
+function activityShowBusy() {
+  const page = document.querySelector(".activity-page");
+  if (!page) return;
+  const busy = activityView.pending > 0;
+  page.setAttribute("aria-busy", String(busy));
+  page.classList.toggle("activity-busy", busy);
+  page.querySelector(".activity-status").hidden = !busy;
+}
+// activityEndFirstLoad takes away the first load's mark, to show the drawn
+// month or an error.
+function activityEndFirstLoad(page) {
+  page.classList.remove("activity-pending");
+  page.querySelector(".activity-loading")?.remove();
+}
+function activityShowError(error) {
+  const page = document.querySelector(".activity-page");
+  if (!page) return;
+  activityEndFirstLoad(page);
+  page.querySelector(".activity-problems").innerHTML =
+    '<div class="empty error">' + esc(error.message) + "</div>";
 }
 
 // activityStart opens the requested day or month, or else today; when today
@@ -269,10 +306,17 @@ async function activityLoad() {
     "&to=" +
     encodeURIComponent(grid.end.toISOString().replace(/\.\d{3}Z$/, "Z"));
   if (activityView.loading === query && activityView.data) return;
-  const response = await fetch("/api/activity?" + query);
-  if (!response.ok) throw new Error(await response.text());
-  activityView.data = await response.json();
-  activityView.loading = query;
+  activityView.pending++;
+  activityShowBusy();
+  try {
+    const response = await fetch("/api/activity?" + query);
+    if (!response.ok) throw new Error(await response.text());
+    activityView.data = await response.json();
+    activityView.loading = query;
+  } finally {
+    activityView.pending--;
+    activityShowBusy();
+  }
 }
 async function activityShowMonth(step) {
   activityView.month = new Date(
@@ -310,6 +354,7 @@ async function activitySelectDay(day) {
 function activityDraw() {
   const page = document.querySelector(".activity-page");
   if (!page || !activityView.data) return;
+  activityEndFirstLoad(page);
   const all = activityRuns(activityView.data);
   const runs =
     activityView.actor === null

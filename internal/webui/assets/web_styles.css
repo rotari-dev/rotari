@@ -2996,6 +2996,31 @@ tr.artifact-row > td:first-child {
 .activity-page > section {
   margin: 0;
 }
+/* Until the first month is drawn, only the loading mark and any error show. */
+.activity-pending > :not(.activity-problems):not(.activity-loading) {
+  display: none;
+}
+/* Later months: a note in the toolbar, and the panels it will replace dimmed,
+   both only once the wait is noticeable. */
+.activity-status {
+  color: var(--muted);
+  font-size: 12.5px;
+  opacity: 0;
+  animation: page-loading-in 0.2s ease-out 0.15s forwards;
+}
+.activity-page > section {
+  transition: opacity 0.2s ease-out;
+}
+.activity-busy > section {
+  opacity: 0.55;
+  transition-delay: 0.15s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .activity-status {
+    animation: none;
+    opacity: 1;
+  }
+}
 .activity-problems {
   display: flex;
   flex-direction: column;

@@ -170,3 +170,104 @@ setTimeout(() => {
 		t.Fatalf("activity page check failed: %v\n%s", err, output)
 	}
 }
+
+// The Activity page shows the turning rotari mark until its first month is
+// drawn; a later month's request marks the toolbar and the page busy until it
+// answers, and a failed one ends the wait with its error.
+func TestActivityPageShowsLoading(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	htmlPath := filepath.Join(t.TempDir(), "index.html")
+	if err := os.WriteFile(htmlPath, []byte(testSite().webHTML()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const today = new Date(); today.setHours(10, 0, 0, 0);
+const activity = {
+  now: new Date().toISOString(),
+  latest_started_at: today.toISOString(),
+  basedirs: [{ id: 'A', path: '/work/.rotari-state', parent: 'work', name: '.rotari-state', current: true }],
+  runs: [{ basedir_id: 'A', project_name: 'train', run_id: 'r1', lifecycle: 'finished', exit_code: 0,
+    started_at: today.toISOString(), ends_at: new Date(today.getTime() + 3600000).toISOString(),
+    finished_at: new Date(today.getTime() + 3600000).toISOString(), note_count: 0 }],
+};
+const waiting = [];
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+  runScripts: 'dangerously',
+  url: 'http://127.0.0.1/activity/',
+  virtualConsole,
+  beforeParse(window) {
+    window.setInterval = () => 1;
+    window.fetch = (url) => {
+      if (url === '/api/state') return Promise.resolve({ ok: true, json: async () => ({ base_dir: '/work/.rotari-state', projects: [] }) });
+      if (String(url).startsWith('/api/activity?')) return new Promise(resolve => waiting.push(resolve));
+      throw new Error('unexpected fetch: ' + url);
+    };
+  },
+});
+const tick = () => new Promise(resolve => setTimeout(resolve, 50));
+const answer = response => waiting.shift()(response);
+const ok = { ok: true, json: async () => activity };
+(async () => {
+  try {
+    await tick();
+    const document = dom.window.document;
+    const page = document.querySelector('#app .activity-page');
+    assert(page, 'the Activity page is not drawn');
+    assert.equal(waiting.length, 1);
+    // First load: the mark, and no empty panels.
+    const loading = page.querySelector('.activity-loading');
+    assert(loading, 'no loading mark before the first month');
+    assert.equal(loading.getAttribute('role'), 'status');
+    assert(loading.querySelector('.page-loading-mark .brand-icon'), 'the loading mark has no rotari icon');
+    assert(page.classList.contains('activity-pending'));
+    assert.equal(page.getAttribute('aria-busy'), 'true');
+    answer(ok);
+    await tick();
+    assert.equal(page.querySelector('.activity-loading'), null, 'the loading mark stayed after the month was drawn');
+    assert(!page.classList.contains('activity-pending'));
+    assert.equal(page.getAttribute('aria-busy'), 'false');
+    assert(page.querySelectorAll('.activity-bar').length > 0, 'the month is not drawn');
+    const status = page.querySelector('.activity-status');
+    assert(status.hidden, 'the toolbar says loading after the month was drawn');
+    // A later month: the toolbar says so and the page is busy; the drawn
+    // month stays until the answer.
+    page.querySelector('.activity-prev-month').click();
+    await tick();
+    assert.equal(waiting.length, 1);
+    assert(!status.hidden, 'the toolbar does not say loading');
+    assert(page.classList.contains('activity-busy'));
+    assert.equal(page.getAttribute('aria-busy'), 'true');
+    answer({ ok: true, json: async () => ({ ...activity, runs: [] }) });
+    await tick();
+    assert(status.hidden);
+    assert(!page.classList.contains('activity-busy'));
+    assert.equal(page.getAttribute('aria-busy'), 'false');
+    // A failed request ends the wait and says why.
+    page.querySelector('.activity-prev-month').click();
+    await tick();
+    assert(!status.hidden);
+    answer({ ok: false, text: async () => 'activity is unavailable' });
+    await tick();
+    assert(status.hidden, 'the toolbar still says loading after a failed request');
+    assert.equal(page.getAttribute('aria-busy'), 'false');
+    assert(page.querySelector('.activity-problems').textContent.includes('activity is unavailable'));
+    if (errors.length) throw new Error(errors.join('\\n'));
+  } catch (error) {
+    console.error(error.stack || String(error));
+    process.exit(1);
+  }
+  process.exit(0);
+})();
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
+		t.Fatalf("activity loading check failed: %v\n%s", err, output)
+	}
+}
