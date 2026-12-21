@@ -3292,31 +3292,29 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   assert.match(specialOverview.requests.findLast((request) => request.startsWith('POST')), /project=x%2By$/);
 
   // The sidebar marks each project with shells, with the panel closed, and again after
-  // the sidebar is drawn again, and a basedir's All projects for the basedir's own shells;
-  // a basedir's row and a shell of no project mark nothing.
+  // the sidebar is drawn again, and a basedir's row, which leads to its All projects, for
+  // the basedir's own shells; a shell of no project marks nothing.
   const marking = load(process.argv[1], { shells: [inProject('1', 1, 'p 1'), inProject('2', 2, 'p 1'), inProject('3', 1, 'p3'), plain('4', 1), ofBasedir('5', 1, '/c')] });
   const sidebarRows = '<div class="sidebar-project-row basedir-row"><a class="sidebar-project-link" href="/">b</a></div>' +
-    '<div class="sidebar-project all-projects"><div class="sidebar-project-row"><a class="sidebar-project-link" href="/">All projects</a></div></div>' +
     '<div class="sidebar-project-row basedir-row"><a class="sidebar-project-link" href="/_basedir/c/">c</a></div>' +
-    '<div class="sidebar-project all-projects"><div class="sidebar-project-row"><a class="sidebar-project-link" href="/_basedir/c/">All projects</a></div></div>' +
     '<div class="sidebar-project"><div class="sidebar-project-row"><a class="sidebar-project-link" href="/project/p%201">p 1</a></div></div>' +
     '<div class="sidebar-project"><div class="sidebar-project-row"><a class="sidebar-project-link" href="/project/p2">p2</a></div></div>';
   marking.document.getElementById('sidebar-basedirs').innerHTML = sidebarRows;
   await wait(50);
   const marks = () => [...marking.document.querySelectorAll('#sidebar-basedirs .sidebar-project-row')].map((row) => [row.textContent, row.dataset.terminalShells || '', row.title]);
-  assert.deepEqual(marks(), [['b', '', ''], ['All projects', '', ''], ['c', '', ''], ['All projects', '1', '1 shell in the terminal'], ['p 1', '2', '2 shells in the terminal'], ['p2', '', '']]);
+  assert.deepEqual(marks(), [['b', '', ''], ['c', '1', '1 shell in the terminal'], ['p 1', '2', '2 shells in the terminal'], ['p2', '', '']]);
   marking.document.getElementById('sidebar-basedirs').innerHTML = sidebarRows;
   await wait(10);
-  assert.deepEqual(marks()[4], ['p 1', '2', '2 shells in the terminal'], 'a sidebar drawn again lost its mark');
-  assert.deepEqual(marks()[3], ['All projects', '1', '1 shell in the terminal'], 'a sidebar drawn again lost its basedir\'s mark');
+  assert.deepEqual(marks()[2], ['p 1', '2', '2 shells in the terminal'], 'a sidebar drawn again lost its mark');
+  assert.deepEqual(marks()[1], ['c', '1', '1 shell in the terminal'], 'a sidebar drawn again lost its basedir\'s mark');
   marking.server.shells = marking.server.shells.filter((shell) => shell.id !== '2');
   marking.polls[0]();
   await wait(20);
-  assert.deepEqual(marks()[4], ['p 1', '1', '1 shell in the terminal']);
+  assert.deepEqual(marks()[2], ['p 1', '1', '1 shell in the terminal']);
   marking.server.shells = marking.server.shells.filter((shell) => shell.id !== '1');
   marking.polls[0]();
   await wait(20);
-  assert.deepEqual(marks()[4], ['p 1', '', ''], 'a project with no shell kept its mark');
+  assert.deepEqual(marks()[2], ['p 1', '', ''], 'a project with no shell kept its mark');
   assert.match(webShellCSS, /\.sidebar-project-row\[data-terminal-shells\]::after \{/);
 
   // All shells shows every project's shells in the page's dialog, as a log is, this page's

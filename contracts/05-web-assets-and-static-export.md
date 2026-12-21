@@ -468,10 +468,11 @@ basedir, and the history search's basedir choice label the basedir by its parent
 with the full path in its tooltip, because basedirs usually share a name such
 as `.rotari-state`; `newWebBaseDir` in [assets.go](../internal/webui/assets.go)
 computes the label once for both page kinds
-(`TestNewWebBaseDirLabelsByParentAndName`). `All projects` is nested
-inside each basedir entry rather than offered once at the top level, since it
-describes a single basedir, and has its own disclosure control with its
-project list nested beneath it. `Recent jobs`, which lists every basedir
+(`TestNewWebBaseDirLabelsByParentAndName`). The entry's own link opens the
+basedir's All projects page, and an expanded entry lists its projects directly
+beneath it, with no All projects row of its own: the link already stands for
+that page, and carries its sticky-note dot and its terminal-shell mark.
+`Recent jobs`, which lists every basedir
 (WEB-93), is one of the Views. The sidebar scrolls independently of the page body, preserves its
 manually selected position during background refreshes, and remembers the
 position per basedir. A separator at the sidebar/content boundary is shown on

@@ -536,7 +536,6 @@ function render() {
 }
 const expandedSidebarProjects = {};
 const expandedSidebarBasedirs = {};
-const expandedSidebarAllProjects = {};
 const remoteProjectsByBasedir = {};
 const notificationBasedirsKey =
   "rotari-notification-basedirs:" + "__ROTARI_NOTIFICATION_SESSION__";
@@ -1124,7 +1123,6 @@ function sidebarBasedirHTML(
   activeRun,
 ) {
   const isActive = entry.id === activeID;
-  const isOverview = isOverviewPage();
   if (!Object.hasOwn(expandedSidebarBasedirs, entry.id))
     expandedSidebarBasedirs[entry.id] = isActive;
   const isExpanded = !!expandedSidebarBasedirs[entry.id];
@@ -1141,9 +1139,6 @@ function sidebarBasedirHTML(
       .map((name) => sidebarProjectLink(name, entry, false))
       .join("");
   }
-  if (!Object.hasOwn(expandedSidebarAllProjects, entry.id))
-    expandedSidebarAllProjects[entry.id] = true;
-  const allProjectsExpanded = !!expandedSidebarAllProjects[entry.id];
   return (
     '<div class="sidebar-project basedir-entry' +
     (isExpanded ? " expanded" : "") +
@@ -1163,21 +1158,10 @@ function sidebarBasedirHTML(
     entry.id +
     '" aria-label="Notify about runs in this basedir" data-change-action="toggleNotificationBasedir" />' +
     bellIconSVG +
-    '</label></div><div class="sidebar-projects basedir-contents"' +
+    '</label></div><div class="sidebar-projects basedir-contents project-list"' +
     (isExpanded ? ">" : " hidden>") +
-    '<div class="sidebar-project all-projects' +
-    (allProjectsExpanded ? " expanded" : "") +
-    '"><div class="sidebar-project-row"><button type="button" class="sidebar-toggle" aria-expanded="' +
-    (allProjectsExpanded ? "true" : "false") +
-    '" aria-label="Toggle project list" data-action="toggleSidebarAllProjects"></button><a class="sidebar-project-link basedir-switch' +
-    (isActive && isOverview ? " active" : "") +
-    '" href="' +
-    basedirURL(entry.id, overviewPath()) +
-    '">All projects</a></div><div class="sidebar-projects project-list"' +
-    (allProjectsExpanded ? "" : " hidden") +
-    ">" +
     projectLinks +
-    "</div></div></div></div>"
+    "</div></div>"
   );
 }
 function renderSidebar(queues) {
@@ -1319,13 +1303,6 @@ async function loadSidebarProject(projectName) {
   pruneProjectRunCache(projectName, project);
   state.projects = mergeWebIndex(state).projects;
   renderSidebar(state.projects);
-}
-function toggleSidebarAllProjects(button) {
-  const basedir = button.closest(".basedir-entry");
-  const id = basedir.dataset.basedirId;
-  expandedSidebarAllProjects[id] =
-    button.getAttribute("aria-expanded") !== "true";
-  renderSidebar(state ? state.projects || [] : []);
 }
 function applyBasedirLinks() {
   if (!mountedBasedirID) return;

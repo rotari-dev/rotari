@@ -125,9 +125,90 @@ code {
   margin: 0 0 10px;
 }
 
-.jobs-filters select {
-  margin-left: 6px;
+/* The state directory menu: the closed menu shows the chosen state
+   directory with its icon, the open one every choice. */
+.jobs-filter-basedir {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jobs-basedir-picker {
+  position: relative;
+}
+
+.jobs-basedir-picker > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   max-width: 28em;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.jobs-basedir-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.jobs-basedir-picker > summary::after {
+  content: "▾";
+  margin-left: auto;
+  padding-left: 4px;
+  color: var(--text-2);
+}
+
+.jobs-basedir-menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 100%;
+  max-height: min(60vh, 32em);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.jobs-basedir-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.jobs-basedir-option:hover,
+.jobs-basedir-option:focus-within {
+  background: var(--surface-2);
+}
+
+.jobs-basedir-option:has(input:checked) {
+  font-weight: 600;
+}
+
+/* The radio stays focusable for the keyboard, but the row's highlight
+   shows the choice. */
+.jobs-basedir-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.jobs-basedir-picker .basedir-parent {
+  color: var(--text-2);
 }
 
 .jobs-filter-groups {

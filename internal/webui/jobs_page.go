@@ -127,37 +127,51 @@ func (view jobsView) basedirEntry(baseDir string) (webBaseDir, bool) {
 	return webBaseDir{}, false
 }
 
+// writeJobsBasedirPicker writes the state directory choice as a menu of
+// radio buttons, so that each choice shows its basedir icon as the sidebar
+// does; the closed menu shows the chosen one.
+func writeJobsBasedirPicker(builder *strings.Builder, view jobsView) {
+	chosen := `<span class="jobs-basedir-all">All</span>`
+	var options strings.Builder
+	writeOption := func(value, title, label string, checked bool) {
+		options.WriteString(`<label class="jobs-basedir-option"`)
+		if title != "" {
+			options.WriteString(` title="`)
+			options.WriteString(html.EscapeString(title))
+			options.WriteString(`"`)
+		}
+		options.WriteString(`><input type="radio" name="basedir" value="`)
+		options.WriteString(html.EscapeString(value))
+		options.WriteString(`"`)
+		if checked {
+			options.WriteString(` checked`)
+		}
+		options.WriteString(`>`)
+		options.WriteString(label)
+		options.WriteString(`</label>`)
+	}
+	writeOption("all", "Every registered state directory", `<span class="jobs-basedir-all">All</span>`, view.filter.BaseDirID == "")
+	for _, entry := range view.basedirs {
+		label := basedirLabelHTML(entry)
+		if entry.ID == view.filter.BaseDirID {
+			chosen = label
+		}
+		writeOption(entry.ID, entry.Path, label, entry.ID == view.filter.BaseDirID)
+	}
+	builder.WriteString(`<div class="jobs-filter-basedir"><span id="jobs-basedir-label">State directory</span><details class="jobs-basedir-picker"><summary aria-describedby="jobs-basedir-label">`)
+	builder.WriteString(chosen)
+	builder.WriteString(`</summary><div class="jobs-basedir-menu" role="radiogroup" aria-labelledby="jobs-basedir-label">`)
+	builder.WriteString(options.String())
+	builder.WriteString(`</div></details></div>`)
+}
+
 // writeJobsFilters writes the page's state directory and state choices as
 // a form the page script submits on change; its hidden fields keep the
 // range.
 func writeJobsFilters(builder *strings.Builder, view jobsView) {
 	builder.WriteString(`<form class="jobs-filters" method="get" data-jobs-filters>`)
-	builder.WriteString(`<label class="jobs-filter-basedir">State directory <select name="basedir"><option value="all"`)
-	if view.filter.BaseDirID == "" {
-		builder.WriteString(` selected`)
-	}
-	builder.WriteString(`>All</option>`)
-	for _, entry := range view.basedirs {
-		builder.WriteString(`<option value="`)
-		builder.WriteString(html.EscapeString(entry.ID))
-		builder.WriteString(`" title="`)
-		builder.WriteString(html.EscapeString(entry.Path))
-		builder.WriteString(`"`)
-		if entry.ID == view.filter.BaseDirID {
-			builder.WriteString(` selected`)
-		}
-		builder.WriteString(`>`)
-		label := entry.Name
-		if entry.Parent != "" {
-			label = entry.Parent + "/" + entry.Name
-		}
-		builder.WriteString(html.EscapeString(label))
-		if entry.Missing {
-			builder.WriteString(` (missing)`)
-		}
-		builder.WriteString(`</option>`)
-	}
-	builder.WriteString(`</select></label><fieldset class="jobs-filter-groups"><legend>Show</legend>`)
+	writeJobsBasedirPicker(builder, view)
+	builder.WriteString(`<fieldset class="jobs-filter-groups"><legend>Show</legend>`)
 	for _, group := range joblist.Groups {
 		builder.WriteString(`<label><input type="checkbox" name="show" value="`)
 		builder.WriteString(group)

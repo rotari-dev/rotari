@@ -52,3 +52,23 @@
   are no longer shown on a page (recorded in `development/ISSUES.md`).
   Follow-ups load every later run of a project with a failed row, which
   can be slow for a failure far back in a busy project; not measured.
+
+## 2026-12-22 04:32 +09:00 — `abec2bcc` Read run summary heads without their results, and state directories concurrently
+
+- **Change:** `state.LoadRunSummaryHead` streams the summary and stops
+  before its `results`, which `RunSummary` writes last
+  (`TestRunSummaryWritesResultsLast` pins the order); `CollectAcross` reads
+  the state directories concurrently.
+- **Reason:** the user found Recent jobs spinning with nothing shown on
+  their state (49 state directories). A CPU profile showed JSON decoding
+  of `summary.json` files of 2–10 MB, from 13-job runs whose results list
+  366 written-file overlaps each.
+- **Plan impact:** none to the decisions; the listing's cost moved off run
+  heads. The summaries' size is a separate issue, in `development/ISSUES.md`.
+- **Validation:** on that state, `rotari jobs` went from 4.2 s to 1.2 s and
+  `/jobs/` from 5.4 s to 2.0 s (4.3 MB of HTML for 1,170 rows remains).
+  State, joblist, runlist, usage, jobstatus, runwatch, runview, `cmd/rotari`,
+  Web package, conformance root, and 03-interfaces passed; no full
+  `scripts/check.sh` for this commit alone (it ran with the next one).
+- **Remaining:** runs inside the window still decode their full summaries,
+  as `AnnotateFailures` does again through `runview.LoadRun`.

@@ -2288,7 +2288,7 @@ func TestWebSidebarStylesAreSharedWithJobsPage(t *testing.T) {
 	if !strings.Contains(jobsHTML, `class="sidebar-project-row"><span class="sidebar-toggle-placeholder"`) {
 		t.Fatal("Recent jobs project links do not use the shared sidebar row layout")
 	}
-	for _, marker := range []string{".sidebar-section-heading {", ".sidebar-section-note {", ".sidebar-link {", ".sidebar-resizer {", ".basedir-bell {", ".basedir-bell:has(input:checked) {", ".basedir-contents {", "margin-left: 20px;", ".basedir-parent {", ".sidebar-run-dot.tone-ok {", "overflow-y: auto;", "overflow-x: hidden;", "overscroll-behavior: contain;", "overflow-anchor: none;", "text-overflow: ellipsis;", ".crumb-basedir {", "@media (max-width: 760px)", "body.drawer-open .sidebar {"} {
+	for _, marker := range []string{".sidebar-section-heading {", ".sidebar-section-note {", ".sidebar-link {", ".sidebar-resizer {", ".basedir-bell {", ".basedir-bell:has(input:checked) {", ".basedir-parent {", ".sidebar-run-dot.tone-ok {", "overflow-y: auto;", "overflow-x: hidden;", "overscroll-behavior: contain;", "overflow-anchor: none;", "text-overflow: ellipsis;", ".crumb-basedir {", "@media (max-width: 760px)", "body.drawer-open .sidebar {"} {
 		if !strings.Contains(webShellCSS, marker) {
 			t.Fatalf("shared sidebar style is missing %q", marker)
 		}
@@ -2392,17 +2392,9 @@ setTimeout(async () => {
 		// Recent jobs is one page across basedirs, under Views, not in each basedir.
 		assert(!root.querySelector('a[href*="/jobs/"]'), 'a basedir still links its own Recent jobs');
 		assert(dom.window.document.querySelector('.sidebar-jobs-link')?.getAttribute('href') === '/jobs/', 'Views do not link Recent jobs');
-		const allProjects = [...root.querySelectorAll('.sidebar-project-link')].find(link => link.textContent.trim() === 'All projects');
-		assert(allProjects, 'All projects is missing from its basedir');
-		assert(allProjects.closest('.all-projects').querySelector('.project-list'), 'project list is not nested under All projects');
-		const allProjectsToggle = allProjects.closest('.sidebar-project-row').querySelector('.sidebar-toggle');
-		assert(allProjectsToggle && allProjectsToggle.getAttribute('aria-expanded') === 'true', 'All projects should have an expanded toggle');
-		allProjectsToggle.click();
-		root = dom.window.document.querySelector(rootSelector);
-		assert(root.querySelector('.all-projects > .sidebar-projects').hidden, 'All projects list cannot be collapsed');
-		root.querySelector('.all-projects .sidebar-toggle').click();
-		root = dom.window.document.querySelector(rootSelector);
-		assert(!root.querySelector('.all-projects > .sidebar-projects').hidden, 'All projects list cannot be reopened');
+		// The basedir's own link leads to its All projects page; its projects follow it directly.
+		assert(![...root.querySelectorAll('.sidebar-project-link')].some(link => link.textContent.trim() === 'All projects'), 'a basedir still has an All projects row');
+		assert(root.querySelector(':scope > .basedir-contents.project-list > .sidebar-project .sidebar-project-link'), 'projects are not listed directly under their basedir');
 		const sidebar = dom.window.document.querySelector('.sidebar');
 		sidebar.scrollTop = 87;
 		sidebar.dispatchEvent(new dom.window.Event('scroll'));
@@ -3659,9 +3651,13 @@ func TestWebJobsPageShowsRecentJobs(t *testing.T) {
 	// Recent jobs is one page across basedirs: a View, before the basedirs,
 	// none of which links a Recent jobs of its own.
 	recentJobsIndex := strings.Index(body, `sidebar-jobs-link`)
-	allProjectsIndex := strings.Index(body, `>All projects</a>`)
-	if recentJobsIndex < 0 || allProjectsIndex <= recentJobsIndex || strings.Contains(body[allProjectsIndex:], `jobs/">Recent jobs`) {
-		t.Fatalf("Recent jobs sidebar order is invalid: Recent jobs=%d All projects=%d", recentJobsIndex, allProjectsIndex)
+	basedirsIndex := strings.Index(body, `class="sidebar-project basedir-entry`)
+	if recentJobsIndex < 0 || basedirsIndex <= recentJobsIndex || strings.Contains(body[basedirsIndex:], `jobs/">Recent jobs`) {
+		t.Fatalf("Recent jobs sidebar order is invalid: Recent jobs=%d basedirs=%d", recentJobsIndex, basedirsIndex)
+	}
+	// A basedir's projects follow its own link, with no All projects row.
+	if strings.Contains(body, `>All projects</a>`) || !strings.Contains(body, `basedir-contents project-list`) {
+		t.Fatal("the Recent jobs sidebar still lists All projects in a basedir")
 	}
 }
 

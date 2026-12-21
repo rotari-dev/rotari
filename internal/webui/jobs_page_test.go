@@ -368,7 +368,7 @@ func TestJobsPageAcrossBasedirsShowsCauseAndFollowup(t *testing.T) {
 		`fixed in <a href="/_basedir/b2/project/q/run/r2">`,
 		`>still failing</td>`,
 		`Jobs could not be listed for state directory /x: denied`,
-		`<option value="all" selected>All</option>`,
+		`<input type="radio" name="basedir" value="all" checked><span class="jobs-basedir-all">All</span>`,
 		`<code>rotari jobs --since 6h</code>`,
 		`data-basedir-id=""`,
 	} {
@@ -393,7 +393,7 @@ func TestJobsPageAcrossBasedirsShowsCauseAndFollowup(t *testing.T) {
 	if !strings.Contains(page, `1 job, 1 fixed · on gpu12 ×1`) || !strings.Contains(page, `<h2 class="jobs-cause-title">Other jobs</h2>`) {
 		t.Error("cause summary or the other jobs' section is missing")
 	}
-	if !strings.Contains(page, `data-basedir-id="b2"`) || !strings.Contains(page, `<option value="b2" title="/data/two/.rotari-state" selected>`) {
+	if !strings.Contains(page, `data-basedir-id="b2"`) || !strings.Contains(page, `title="/data/two/.rotari-state"><input type="radio" name="basedir" value="b2" checked>`) {
 		t.Error("the chosen state directory is not chosen on the bar and in the form")
 	}
 
@@ -446,9 +446,21 @@ setTimeout(() => {
   change(box('running'));
   const want = '/jobs/?from=2026-12-01T00:00:00Z&to=2026-12-01T06:00:00Z&basedir=all&show=running,failed&group=cause';
   if (visited.pop() !== want) fail('group added', visited, want);
-  document.querySelector('select[name="basedir"]').value = 'b2';
+  // The state directory menu shows each choice with its basedir icon, and
+  // closed, the chosen one; a click outside or Escape closes it.
+  const picker = document.querySelector('.jobs-basedir-picker');
+  if (picker.querySelectorAll('.jobs-basedir-option svg.id-icon-basedir').length !== 2) fail('basedir choices have no icons', picker.innerHTML);
+  if (picker.querySelector('summary').textContent !== 'All') fail('closed menu', picker.querySelector('summary').textContent);
+  picker.open = true;
+  document.body.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  if (picker.open) fail('a click outside left the menu open');
+  picker.open = true;
+  picker.querySelector('input[value="b1"]').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  if (picker.open) fail('Escape left the menu open');
+  const radio = picker.querySelector('input[name="basedir"][value="b2"]');
+  radio.checked = true;
   ['succeeded', 'other'].forEach(value => { box(value).checked = true; });
-  change(document.querySelector('select[name="basedir"]'));
+  change(radio);
   if (visited.pop() !== '/jobs/?from=2026-12-01T00:00:00Z&to=2026-12-01T06:00:00Z&basedir=b2&group=cause') fail('every group', visited);
   process.exit(0);
 }, 30);

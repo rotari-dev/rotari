@@ -113,7 +113,6 @@
     toggleSettingsMenu: () => toggleSettingsMenu(),
     toggleTerminalPanel: () => toggleTerminalPanel(),
     openTerminalHere: () => openTerminalHere(),
-    toggleSidebarAllProjects: (el) => toggleSidebarAllProjects(el),
     toggleSidebarBasedir: (el) => toggleSidebarBasedir(el),
     toggleSidebarProject: (el) => toggleSidebarProject(el),
     closeOutputModalOnBackdrop: (el, _, event) => {
@@ -2113,7 +2112,7 @@ function shellWord(value) {
     );
   };
   // markSidebarProjects marks each project in the sidebar that has shells, and each
-  // basedir's All projects that has shells of its own, which web_shell.css draws as an
+  // basedir whose All projects page has shells of its own, which web_shell.css draws as an
   // icon on its row. Links are compared decoded, since the
   // server and the page encode a project's name differently.
   const linkPath = (href) => {
@@ -2136,7 +2135,7 @@ function shellWord(value) {
       "#sidebar-basedirs .sidebar-project-link",
     )) {
       const row = link.closest(".sidebar-project-row");
-      if (!row || row.classList.contains("basedir-row")) continue;
+      if (!row) continue;
       const count = counts.get(linkPath(link.getAttribute("href") || "")) || 0;
       const marked = row.dataset.terminalShells || "";
       if (marked === (count ? String(count) : "")) continue;

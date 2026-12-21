@@ -630,6 +630,19 @@
           event.preventDefault();
           submitJobsFilters(jobsFilters);
         });
+        // The state directory menu closes on Escape or a click outside it.
+        const picker = jobsFilters.querySelector(".jobs-basedir-picker");
+        if (picker) {
+          document.addEventListener("click", (event) => {
+            if (picker.open && !picker.contains(event.target))
+              picker.open = false;
+          });
+          picker.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape" || !picker.open) return;
+            picker.open = false;
+            picker.querySelector("summary").focus();
+          });
+        }
       }
 
       const jobsPageIsLive = __ROTARI_JOBS_LIVE__;

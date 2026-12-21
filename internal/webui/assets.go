@@ -524,17 +524,15 @@ func writeJobsBasedirEntry(builder *strings.Builder, basePath, overview string, 
 	builder.WriteString(basedirLabelHTML(entry))
 	builder.WriteString(`</a>`)
 	builder.WriteString(basedirBellHTML(entry, "", "toggleJobsNotificationBasedir"))
-	builder.WriteString(`</div><div class="sidebar-projects basedir-contents"`)
+	builder.WriteString(`</div><div class="sidebar-projects basedir-contents project-list"`)
 	if !expanded {
 		builder.WriteString(` hidden`)
 	}
-	builder.WriteString(`><div class="sidebar-project expanded all-projects"><div class="sidebar-project-row"><button type="button" class="sidebar-toggle" aria-expanded="true" aria-label="Toggle project list" data-action="toggleJobsSidebar"></button><a class="sidebar-project-link" href="`)
-	builder.WriteString(html.EscapeString(basePath + overview))
-	builder.WriteString(`">All projects</a></div><div class="sidebar-projects project-list">`)
+	builder.WriteString(`>`)
 	for _, project := range projectNames {
 		writeJobsBasedirProject(builder, basePath, basedirIconKey(entry), project)
 	}
-	builder.WriteString(`</div></div></div></div>`)
+	builder.WriteString(`</div></div>`)
 }
 
 // writeBasedirCrumb writes the breadcrumb that names a page's basedir, with

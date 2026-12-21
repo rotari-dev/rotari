@@ -188,7 +188,9 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   run list and on its page, which gives each job's PASS or FAIL with its
   cause, fix, and missing `expect_written` patterns, and links to the real
   run `--then-run` started or says why none started.
-- **Several projects and state directories:** switch from the sidebar, or look
+- **Several projects and state directories:** switch from the sidebar, where
+  each state directory's name opens its All projects page and, expanded,
+  lists its projects below it; or look
   across them with **Activity**, **Recent jobs**, and **History search** (live
   server only). `rotari gc` unregisters a state directory marked **missing**.
   With job control, the **+** by **Registered basedirs** creates an empty
@@ -201,7 +203,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
 - **Recent jobs:** **Recent jobs** in the sidebar (`/jobs/`) lists running
   and recently finished jobs of every registered state directory on one page;
   a state directory's own address (`/_basedir/ID/jobs/`) opens it with that
-  one chosen. Choose one **State directory** or all, and which jobs to
+  one chosen. Choose one **State directory** (each shown with its icon) or
+  all, and which jobs to
   **Show**: running (also waiting, pending, suspended), failed (also
   blocked, cancelled), succeeded, and other. A failed job's **Cause** is
   the one its run page gives, and **Since** says whether a later run fixed
