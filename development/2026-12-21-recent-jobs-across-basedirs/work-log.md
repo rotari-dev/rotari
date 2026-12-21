@@ -93,3 +93,29 @@
   and 05-web conformance passed again. A scratch server on the user's state
   served the picker with icons; not looked at in a real browser.
 - **Remaining:** none.
+
+## 2026-12-22 06:23 +09:00 — `72e7ab03` Open Recent jobs at once and load its rows after it, without the rotari jobs line
+
+- **Change:** the live page answers without its rows, showing the shared
+  loading mark where they go, and fetches them from `/jobs/rows` with the
+  same query (the rows alone; the same 400s); a failure says why in their
+  place, and the terminal panel adds its send buttons when they arrive
+  (`rotari-jobs-rows`). A static export keeps its rows in the page. The
+  `.page-loading` styles moved to `web_shell.css`, which both page kinds
+  load. The "In a terminal: rotari jobs …" line is gone, with `jobsCommand`.
+- **Reason:** the user saw the terminal panel vanish and come back on
+  opening the page: the old page stayed for the ~2 s the rows took, and
+  the new one had no panel until it finished parsing. They suggested the
+  loading mark the other pages show, and asked to drop the command line.
+  Starting the panel early from a mid-page event was tried first and
+  dropped for this.
+- **Plan impact:** WEB-93 now says the page loads its rows from
+  `/jobs/rows`; conformance reads them through `support.Env.RecentJobs`.
+- **Validation:** on the user's state the page answers in 0.18 s and its
+  rows in 1.8 s. `scripts/check.sh` passed in full; after rebasing onto
+  `26be05e0` the Web package and 05-web passed again, and after the
+  rebase onto `f3438159` (run-page cancel changes) the build and the Web
+  jobs, sidebar, and cancel tests. New `TestJobsPageLoadsItsRowsInBrowser`.
+  Not looked at in a real browser.
+- **Remaining:** the page frame is still about 1 MB with 49 state
+  directories' sidebar entries.
