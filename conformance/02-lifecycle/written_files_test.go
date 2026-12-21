@@ -114,6 +114,20 @@ func TestRunWithoutWatchedDirectoriesRecordsNoWrittenFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.Base, "written")); !os.IsNotExist(err) {
 		t.Fatalf("basedir has a written-files index without --watch-dir: %v", err)
 	}
+	// A run started inside a job of a watching run inherits that run's
+	// variables; the inner run's own, empty, list replaces them.
+	outer := filepath.Join(e.Root, "outer")
+	if err := os.MkdirAll(outer, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("add", "-p", "inner", "--", "sh", "-c", "echo x > "+filepath.Join(outer, "made.txt"))
+	if run := e.WithVar("ROTARI_WATCHED_DIRS", outer).WithVar("ROTARI_OUTPUT_SEARCHES", outer).RotariRun("run", "-p", "inner", "--quiet"); run.Code != 0 {
+		t.Fatalf("inner run: %s", run)
+	}
+	attempt, _, _ = lastResult(t, e, "inner")
+	if artifacts := e.MustRotari("show", "-p", "inner", "-j", attempt, "--artifacts").Stdout; strings.Contains(artifacts, "Written by this attempt") {
+		t.Fatalf("listing of a run without --watch-dir that inherited ROTARI_WATCHED_DIRS:\n%s", artifacts)
+	}
 	if empty := e.Rotari("run", "-p", "p1", "--watch-dir", ""); empty.Code == 0 || !strings.Contains(empty.Stderr, "must not be empty") {
 		t.Fatalf("empty --watch-dir: %s", empty)
 	}

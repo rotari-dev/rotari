@@ -99,10 +99,12 @@ func PrepareJobEnvironments(jobs []model.JobSpec, config EnvironmentConfig) {
 		if len(job.WatchedDirs) > 0 {
 			watchDirs = job.WatchedDirs
 		}
-		if len(watchDirs) > 0 && config.Names.WatchedDirs != "" {
+		// The run's own lists, empty ones included, replace any a
+		// surrounding run's job passed on, as the GPU and CPU counts do.
+		if config.Names.WatchedDirs != "" {
 			environment = append(environment, config.Names.WatchedDirs+"="+strings.Join(watchDirs, "\n"))
 		}
-		if job.OutputSearches != "" && config.Names.OutputSearches != "" {
+		if config.Names.OutputSearches != "" {
 			environment = append(environment, config.Names.OutputSearches+"="+job.OutputSearches)
 		}
 		if config.Names.GPUs != "" {

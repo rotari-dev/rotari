@@ -148,7 +148,7 @@ func environmentDefinitions() []webprojection.EnvironmentDefinition {
 		{Name: envRunDir, Job: true, Array: true, Description: "Current run directory."},
 		{Name: envJobDir, Job: true, Array: true, Description: "Current job directory."},
 		{Name: model.EnvLabelFile, Job: true, Array: true, Description: "File the job may write one line to; rotari shows it as the attempt's label."},
-		{Name: executor.WatchedDirsVariable, Job: true, Array: true, Description: "Directories, one per line, in which the job's wrapper lists the files the attempt changed (run --watch-dir); set only when the run watches some."},
+		{Name: executor.WatchedDirsVariable, Job: true, Array: true, Description: "Directories, one per line, in which the job's wrapper lists the files the attempt changed (run --watch-dir); empty when the run watches none, replacing a value inherited from a surrounding run."},
 		{Name: executor.OutputSearchesVariable, Job: true, Array: true, Description: "Wrapper-only searches for the files a job's expect_written and require_written patterns can match; the wrapper removes it before the job command starts."},
 		{Name: executor.GPUsVariable, Job: true, Array: true, Description: "The GPU count detected by the wrapper or supplied by --assume-gpus; empty when unknown."},
 		{Name: executor.AssumedGPUsVariable, Job: true, Array: true, Description: "Wrapper-only GPU count fallback supplied by --assume-gpus; the wrapper removes it before the job command starts."},
