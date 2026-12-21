@@ -2,8 +2,9 @@
 
 Created: 2026-12-22 (before implementation)
 
-Status: phase 1 implemented (see the [work log](work-log.md)). The user
-accepted the recommendations for D1–D4 on 2026-12-22. Phases 2 and 3 remain.
+Status: phases 1 and 2 implemented (see the [work log](work-log.md); phase 2
+differs from its text below as the log records). The user accepted the
+recommendations for D1–D4 on 2026-12-22. Phase 3 remains.
 
 Follows the [coordinator handover plan](../2026-12-19-coordinator-adoption/plan.md)
 and the [notification delivery plan](../2026-12-15-notification-delivery/plan.md).
