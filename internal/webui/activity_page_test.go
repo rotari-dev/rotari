@@ -10,7 +10,9 @@ import (
 // The Activity page opens on the latest day with runs when today has none,
 // and says so; it groups that day's lanes by basedir, one per project, marks
 // each project with its project icon, links each bar to its run page,
-// lists where each project ran, and reports a missing basedir.
+// lists where each project ran, and reports a missing basedir. The legend
+// names the selected day's projects and folds the month's others behind a
+// button; legend, lane, and Where you worked names link to the project.
 func TestActivityPage(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
@@ -45,6 +47,10 @@ const activity = {
     run('B', 'default', 'r4', 10, 12, 'finished', { first_note: 'beam 8', note_count: 1 }),
   ],
 };
+// A project that ran the day before in the same month, but not on the
+// selected day, folds away in the legend.
+const earlierInMonth = day.getDate() > 1;
+if (earlierInMonth) activity.runs.push(run('B', 'older', 'r5', -14, -13, 'finished'));
 const state = { base_dir: '/work/asr/.rotari-state', projects: [] };
 const requests = [];
 const errors = [];
@@ -101,20 +107,40 @@ setTimeout(() => {
     const defaultIcon = iconOf('/work/tts/.rotari-state', 'default');
     const icons = root => [...root.querySelectorAll('svg.id-icon-project')].map(icon => icon.outerHTML);
     assert.deepEqual(icons(selected.querySelector('.activity-dots')), [trainIcon, defaultIcon, evalIcon]);
+    const legendItems = () => [...page.querySelectorAll('.activity-legend-item')];
     assert.deepEqual(
-      [...page.querySelectorAll('.activity-legend-item')].map(item => [item.textContent, item.title, ...icons(item)]),
+      legendItems().map(item => [item.textContent, item.title, item.getAttribute('href'), ...icons(item)]),
       [
-        ['train', '/work/asr/.rotari-state / train', trainIcon],
-        ['default', '/work/tts/.rotari-state / default', defaultIcon],
-        ['eval', '/work/asr/.rotari-state / eval', evalIcon],
+        ['train', '/work/asr/.rotari-state / train', '/_basedir/A/project/train', trainIcon],
+        ['default', '/work/tts/.rotari-state / default', '/_basedir/B/project/default', defaultIcon],
+        ['eval', '/work/asr/.rotari-state / eval', '/_basedir/A/project/eval', evalIcon],
       ],
     );
+    assert.equal(page.querySelector('.activity-legend-day').textContent, dom.window.activityDate(day));
+    const legendToggle = () => page.querySelector('.activity-legend-toggle');
+    if (earlierInMonth) {
+      assert.equal(legendToggle().textContent, '+1 other project this month');
+      assert.equal(legendToggle().getAttribute('aria-expanded'), 'false');
+      legendToggle().click();
+      assert.deepEqual(legendItems().map(item => item.textContent), ['train', 'default', 'eval', 'older']);
+      assert.equal(legendItems()[3].getAttribute('href'), '/_basedir/B/project/older');
+      assert.equal(legendToggle().getAttribute('aria-expanded'), 'true');
+      legendToggle().click();
+      assert.equal(legendItems().length, 3);
+    } else {
+      assert.equal(legendToggle(), null);
+    }
     const laneIcon = name => icons([...page.querySelectorAll('.activity-lane-label')].find(l => l.textContent === name));
     assert.deepEqual(laneIcon('train'), [trainIcon]);
     assert.deepEqual(laneIcon('default'), [defaultIcon]);
+    assert.deepEqual(
+      [...page.querySelectorAll('.activity-lane-label')].map(l => l.getAttribute('href')),
+      ['/_basedir/A/project/eval', '/_basedir/A/project/train', '/_basedir/B/project/default'],
+    );
     // Where you worked: train's last run, both working directories.
     const train = [...page.querySelectorAll('.activity-project-table tbody tr')].find(row => row.textContent.includes('train'));
     assert(train.textContent.includes('lr-3e-4') && train.textContent.includes('/src/asr') && train.textContent.includes('/src/asr-wt/agent'));
+    assert.equal(train.querySelector('.activity-project-name').getAttribute('href'), '/_basedir/A/project/train');
     // The missing basedir is reported.
     assert(page.querySelector('.activity-problems').textContent.includes('no longer exists'));
     // Hovering a bar shows its note.

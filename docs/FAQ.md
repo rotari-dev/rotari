@@ -659,8 +659,11 @@ Open `Activity` in the Web sidebar. It shows a month calendar of runs across
 every registered state directory, and for a selected day one lane per
 project with each run's span, coloured by result; hover a run for its working
 directory, host, source revision, and first note, and click it to open the run.
-It opens on today, or on the latest day with runs. Below it, `Where you worked`
-lists each project's last run, working directories, and source revision. From
+It opens on today, or on the latest day with runs. Below the calendar, the
+legend names the selected day's projects; a button opens the month's others.
+Below the day, `Where you worked` lists each project's last run, working
+directories, and source revision. A project's name in the legend, its lane, or
+`Where you worked` opens the project. From
 a terminal, `rotari runs --json` gives the same facts.
 
 ### Can I search old jobs across projects?

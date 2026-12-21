@@ -12,6 +12,9 @@ const activityView = {
   busyHours: false,
   expanded: false,
   collapsed: new Set(),
+  // legendOpen shows the month's other projects in the calendar's legend,
+  // which otherwise names only the selected day's.
+  legendOpen: false,
   // actor narrows the page to runs with that actor label, "" to unlabelled
   // runs, or null to every run.
   actor: null,
@@ -116,6 +119,27 @@ function activityBasedirs() {
     byID.set(entry.id, entry),
   );
   return byID;
+}
+function activityProjectURL(key) {
+  return basedirURL(
+    key.slice(0, key.indexOf("/")),
+    "/project/" + encodeURIComponent(activityProjectName(key)),
+  );
+}
+// activityProjectLink is a project's icon and name, linking to its page.
+function activityProjectLink(basedirs, key, className) {
+  return (
+    '<a class="' +
+    className +
+    '" href="' +
+    esc(activityProjectURL(key)) +
+    '" title="' +
+    esc(activityProjectTitle(basedirs, key)) +
+    '">' +
+    activityProjectIcon(basedirs, key) +
+    esc(activityProjectName(key)) +
+    "</a>"
+  );
 }
 function activityRunURL(run) {
   return basedirURL(
@@ -487,22 +511,60 @@ function activityDrawCalendar(page, runs) {
         (cell.onclick = () =>
           activitySelectDay(new Date(Number(cell.dataset.day)))),
     );
-  const legend = [...shown.entries()]
+  // The legend names the selected day's projects, busiest first; the month's
+  // others fold behind a button, so a busy month does not bury the day.
+  const day = activityView.day;
+  const dayProjects =
+    day && day.getMonth() === month.getMonth()
+      ? activityDayStats(runs, day).projects
+      : [];
+  const others = [...shown.entries()]
+    .filter(([key]) => !dayProjects.includes(key))
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-    .map(
-      ([key]) =>
-        '<span class="activity-legend-item" title="' +
-        esc(activityProjectTitle(basedirs, key)) +
-        '">' +
-        activityProjectIcon(basedirs, key) +
-        esc(activityProjectName(key)) +
-        "</span>",
-    )
-    .join("");
-  page.querySelector(".activity-calendar-foot").innerHTML =
+    .map(([key]) => key);
+  const item = (key) =>
+    activityProjectLink(basedirs, key, "activity-legend-item");
+  let legend = "";
+  if (day && dayProjects.length)
+    legend +=
+      '<span class="activity-legend-day meta">' +
+      esc(activityDate(day)) +
+      "</span>" +
+      dayProjects.map(item).join("");
+  else if (day && others.length)
+    legend +=
+      '<span class="activity-legend-day meta">No runs on ' +
+      esc(activityDate(day)) +
+      "</span>";
+  if (others.length) {
+    if (activityView.legendOpen)
+      legend +=
+        '<span class="activity-legend-rest">' +
+        others.map(item).join("") +
+        "</span>";
+    legend +=
+      '<button type="button" class="activity-legend-toggle" aria-expanded="' +
+      activityView.legendOpen +
+      '">' +
+      (activityView.legendOpen
+        ? "Show " + (dayProjects.length ? "this day's only" : "fewer")
+        : "+" +
+          others.length +
+          (others.length === 1 ? " other project" : " other projects") +
+          " this month") +
+      "</button>";
+  }
+  const foot = page.querySelector(".activity-calendar-foot");
+  foot.innerHTML =
     '<div class="activity-legend">' +
     (legend || '<span class="meta">No runs this month.</span>') +
     '</div><div class="activity-legend meta"><span class="activity-heat-key">Less <i class="heat-1"></i><i class="heat-2"></i><i class="heat-3"></i><i class="heat-4"></i><i class="heat-5"></i> more time running</span><span><span class="activity-mark-bad">✕</span> failed or interrupted</span><span><span class="activity-mark-run">▶</span> running</span></div>';
+  const toggle = foot.querySelector(".activity-legend-toggle");
+  if (toggle)
+    toggle.onclick = () => {
+      activityView.legendOpen = !activityView.legendOpen;
+      activityDraw();
+    };
 }
 
 function activityDrawDay(page, runs) {
@@ -697,12 +759,9 @@ function activityDrawDay(page, runs) {
         })
         .join("");
       rows +=
-        '<div class="activity-row activity-lane"><div class="activity-lane-label" title="' +
-        esc(activityProjectTitle(basedirs, lane.key)) +
-        '">' +
-        activityProjectIcon(basedirs, lane.key) +
-        esc(activityProjectName(lane.key)) +
-        '</div><div class="activity-track">' +
+        '<div class="activity-row activity-lane">' +
+        activityProjectLink(basedirs, lane.key, "activity-lane-label") +
+        '<div class="activity-track">' +
         tickHTML(false) +
         bars +
         "</div></div>";
@@ -791,10 +850,9 @@ function activityDrawProjects(page, runs) {
       return (
         '<tr data-day="' +
         +activityDayStart(last.start) +
-        '"><td><div class="activity-project-name"><strong>' +
-        activityProjectIcon(basedirs, key) +
-        esc(activityProjectName(key)) +
-        '</strong></div><div class="meta">' +
+        '"><td>' +
+        activityProjectLink(basedirs, key, "activity-project-name") +
+        '<div class="meta">' +
         basedirLabelHTML(entry) +
         '</div></td><td class="activity-last-run">' +
         statusPill(last.lifecycle) +

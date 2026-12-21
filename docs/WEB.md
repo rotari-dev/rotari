@@ -204,7 +204,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   on the chosen item and on each item of the list a menu opens with the
   mouse or keyboard (a touch opens the browser's own list, without icons).
   **Activity** marks projects with their icons too: each day of its
-  calendar shows its busiest projects' icons, named in the legend below. A
+  calendar shows its busiest projects' icons. The legend below names the
+  selected day's projects; a button opens the month's others. A
   state directory's icon is drawn from its path, a project's from its state
   directory and name, and a run's from its state directory, project, and
   run ID, so the same project name in two state directories, or the same

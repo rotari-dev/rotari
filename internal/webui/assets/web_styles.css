@@ -3158,6 +3158,32 @@ tr.artifact-row > td:first-child {
   align-items: center;
   gap: 6px;
 }
+/* The legend, a lane's label, and a Where you worked row name a project and
+   link to its page. */
+.activity-legend-item,
+.activity-lane-label,
+.activity-project-name {
+  color: inherit;
+  text-decoration: none;
+}
+.activity-legend-item:hover,
+.activity-lane-label:hover,
+.activity-project-name:hover {
+  text-decoration: underline;
+}
+.activity-project-name {
+  font-weight: 600;
+}
+.activity-legend-day {
+  font-weight: 600;
+}
+.activity-legend-rest {
+  display: contents;
+}
+.activity-legend-toggle {
+  padding: 1px 8px;
+  font-size: 12px;
+}
 .activity-heat-key {
   display: inline-flex;
   align-items: center;
