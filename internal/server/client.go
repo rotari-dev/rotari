@@ -170,7 +170,9 @@ func (client *Client) AcceptRun(request Request) (Response, error) {
 // environment with the launcher's master directory, if supplied. The job
 // environment is selected separately for each run. Start never reuses
 // a running supervisor: it fails with ErrAlreadyRunning when another one
-// holds the lease. logPath names the log that explains a failed start.
+// holds the lease. logPath names the log that explains a failed start. Its
+// standard streams are the null device; a supervisor that accepts a run moves
+// its output to that run's coordinator log.
 func Start(command []string, logPath, masterDir string) (*Client, error) {
 	child := exec.Command(command[0], command[1:]...)
 	if masterDir != "" {

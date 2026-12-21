@@ -783,6 +783,35 @@
   [conformance/03-interfaces/run_warnings_test.go](../conformance/03-interfaces/run_warnings_test.go),
   with a binary built with the `rotari_fault_injection` tag
   (`ROTARI_FAULT_WARNING`).
+- **RUN-53** From the moment a supervisor accepts a run (a new run once
+  `Begin` records it, or a continued run), its standard output and standard
+  error go to the run's `coordinator.log` instead of the null device, so its
+  job lines, what it prints, and the Go runtime's report if it crashes stay
+  with the run. Each coordinator appends a section headed `=== rotari
+  coordinator started TIME: PID N on HOST, VERSION ===`; the file has the
+  state file mode and is never truncated. Before acceptance, output is still
+  discarded and a failed start goes to `server.log`. A log that cannot be
+  opened, or a job whose ID is `coordinator.log`, leaves the output discarded
+  and is reported in `server.log`; the run goes on. For an interrupted run
+  with no recorded stop (DUR-13), the first line of a crash report in the
+  latest section (`panic: `, `fatal error: `, or a fatal signal such as
+  `SIGABRT: `, with a `[signal ...]` line that follows it), control
+  characters removed and cut at 1024 bytes, is the interruption's `crash`
+  and is added to its `message`; only the last 4 MiB of the log are read.
+  The synchronous `run` and `wait` ending name it too, and `bug-report`
+  includes the log's end and names the crash. A log that cannot be read is
+  said in the message without its path. Implemented by `captureOutput` in
+  [internal/supervisor/run.go](../internal/supervisor/run.go),
+  `captureCoordinatorOutput` in [cmd/rotari/server.go](../cmd/rotari/server.go),
+  [internal/state/coordinator_log.go](../internal/state/coordinator_log.go),
+  and [internal/runview/interruption.go](../internal/runview/interruption.go);
+  covered by the tests in
+  [internal/state/coordinator_log_test.go](../internal/state/coordinator_log_test.go)
+  and `TestRunCapturesOutputOnceAccepted` in
+  [internal/supervisor](../internal/supervisor/), and through the binary by `TestCoordinatorCrashIsKeptWithTheRun` in
+  [conformance/03-interfaces/coordinator_crash_test.go](../conformance/03-interfaces/coordinator_crash_test.go),
+  with a binary built with the `rotari_fault_injection` tag
+  (`ROTARI_FAULT_CRASH`).
 - **RUN-16** A run can carry notes: why it was made, and what its results
   showed. `run --note TEXT` and `retry --note TEXT` (and the MCP
   `rotari_start_run` `note`) record the run's first note when it starts; a

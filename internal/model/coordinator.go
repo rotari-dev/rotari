@@ -72,10 +72,13 @@ type CoordinatorStop struct {
 }
 
 type RunInterruption struct {
-	Stop           *CoordinatorStop `json:"stop,omitempty"`
-	NeverSubmitted *int             `json:"never_submitted,omitempty"`
-	Running        *int             `json:"running,omitempty"`
-	Unknown        *int             `json:"unknown,omitempty"`
-	Message        string           `json:"message"`
-	Recovery       string           `json:"recovery"`
+	Stop *CoordinatorStop `json:"stop,omitempty"`
+	// Crash is the first line of the Go runtime's crash report that ends the
+	// coordinator's log, with its signal line, when no stop was recorded.
+	Crash          string `json:"crash,omitempty"`
+	NeverSubmitted *int   `json:"never_submitted,omitempty"`
+	Running        *int   `json:"running,omitempty"`
+	Unknown        *int   `json:"unknown,omitempty"`
+	Message        string `json:"message"`
+	Recovery       string `json:"recovery"`
 }

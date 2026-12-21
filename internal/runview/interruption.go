@@ -3,6 +3,7 @@ package runview
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
 
@@ -42,8 +43,41 @@ func loadInterruption(paths state.ProjectPaths, runID string) (*model.RunInterru
 			result.Message += " inside " + result.Stop.Scheduler.Label() + " (possibly the allocation ending)"
 		}
 	}
+	if result.Stop == nil {
+		var clause string
+		result.Crash, clause = coordinatorCrash(runDir)
+		result.Message += clause
+	}
 	result.Recovery = InterruptionRecovery(runID, project.ExplicitCommandLocation(paths))
 	return result, nil
+}
+
+// CoordinatorCrashClause returns the clause that interruption messages add
+// for the crash report ending runID's coordinator log, such as "; it crashed:
+// panic: ...", or for a log that could not be read; "" when there is neither.
+func CoordinatorCrashClause(paths state.ProjectPaths, runID string) string {
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return "; its " + state.CoordinatorLogFileName + " could not be read: " + err.Error()
+	}
+	_, clause := coordinatorCrash(runDir)
+	return clause
+}
+
+func coordinatorCrash(runDir string) (crash, clause string) {
+	crash, err := state.CoordinatorCrash(runDir)
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) {
+		// Messages reach MCP, which gives no paths.
+		err = pathErr.Err
+	}
+	switch {
+	case err != nil:
+		return "", "; its " + state.CoordinatorLogFileName + " could not be read: " + err.Error()
+	case crash != "":
+		return crash, "; it crashed: " + crash + " (" + state.CoordinatorLogFileName + " in the run directory has the report)"
+	}
+	return "", ""
 }
 
 // LoadInterruption assesses remaining executions without changing lifecycle.

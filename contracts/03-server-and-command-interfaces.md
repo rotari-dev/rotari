@@ -64,7 +64,8 @@ Representative implementation and tests:
   interrupted with its jobs still running; `cancel` is how to stop a run.
   `server list` shows the supervisors registered in the master directory,
   keyed by project and instance ID. Cleanup unregisters only its own instance.
-- A detached server discards stderr, so `runServer` writes a `start failed`
+- A detached server discards its output until it accepts a run (RUN-53), so
+  `runServer` writes a `start failed`
   event to `server.log` when it cannot start for any reason other than
   another server holding the lease, and sends the reason to its client;
   `server.Start` reports it with the log's path, as it does when the server

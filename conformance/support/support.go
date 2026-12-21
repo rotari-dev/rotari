@@ -148,8 +148,9 @@ func BuildReleaseRotari(path, version string) error {
 // BuildFaultInjectionRotari builds cmd/rotari at path with the
 // rotari_fault_injection tag: with ROTARI_FAULT_EXECUTE set in the
 // supervisor's environment, each accepted run fails with that message
-// before it starts a job, and with ROTARI_FAULT_WARNING it reports that
-// warning. Run it from e.UseBinary.
+// before it starts a job, with ROTARI_FAULT_WARNING it reports that
+// warning, and with ROTARI_FAULT_CRASH the supervisor crashes with an
+// unrecovered panic of that message. Run it from e.UseBinary.
 func BuildFaultInjectionRotari(path string) error {
 	return buildRotari(path, "-tags=rotari_fault_injection")
 }

@@ -272,8 +272,8 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 	defer conn.Close()
 	logger := newServerLogger(paths)
 	fail := func(err error) int {
-		// A detached server's stderr is discarded, so record why it stopped
-		// and tell the client.
+		// Until it accepts a run, a detached server's output is discarded,
+		// so record why it stopped and tell the client.
 		if !errors.Is(err, serverinternal.ErrAlreadyRunning) {
 			logger.Writef("start failed: %v", err)
 		}
@@ -323,9 +323,10 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 	}
 
 	// Notification warnings of the runs this process coordinates go to the
-	// run's notify-command.log and to server.log; stderr is not kept.
+	// run's notify-command.log and to server.log.
 	runNotifications.Warnf = logger.Writef
 	ops := supervisorOperations(paths, logger)
+	ops.CaptureOutput = captureCoordinatorOutput
 	interrupt := make(chan struct{})
 	ops.Runner.Interrupt = interrupt
 	ops.NewRunID = func() string { return instanceID }
@@ -367,6 +368,23 @@ func runServer(paths state.ProjectPaths, conn io.ReadWriteCloser) int {
 	return 0
 }
 
+// captureCoordinatorOutput points this supervisor's standard output and
+// standard error, until now the null device, at the coordinator log of the
+// run it accepted: its job lines, the warnings it prints, and the Go
+// runtime's report if it crashes then land with the run.
+func captureCoordinatorOutput(runDir string) error {
+	host, err := os.Hostname()
+	if err != nil {
+		host = "unknown host"
+	}
+	file, err := state.OpenCoordinatorLog(runDir, fmt.Sprintf("PID %d on %s, %s", os.Getpid(), host, versionString()), time.Now())
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return redirectOutput(file)
+}
+
 // The caller holds the project state lock, so deletion cannot race creation.
 func createSupervisorDirectory(paths state.ProjectPaths, instanceID string) (string, error) {
 	if err := project.EnsureStartable(paths); err != nil {
@@ -405,7 +423,8 @@ func newRotariServer(paths state.ProjectPaths) *serverinternal.Server {
 // supervisorOperations performs the run of paths' project.
 func supervisorOperations(paths state.ProjectPaths, logger *serverinternal.Logger) supervisor.Operations {
 	runner := projectRunner()
-	// The supervisor's stderr is discarded; its run errors belong in server.log.
+	// The supervisor's output is a file only once it accepts a run
+	// (captureCoordinatorOutput); its run errors belong in server.log.
 	runner.Errorf = logger.Writef
 	return supervisor.Operations{
 		BaseDir: paths.BaseDir, Project: paths.ProjectName, Controller: jobController(), Runner: runner,

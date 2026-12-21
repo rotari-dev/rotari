@@ -60,6 +60,7 @@ func (collector *collector) run() error {
 	for _, name := range runStateFiles {
 		collector.addStateFile(prefix+name, filepath.Join(runDir, name))
 	}
+	collector.coordinatorLog(prefix, runDir)
 
 	summary, err := state.LoadRunSummary(filepath.Join(runDir, "summary.json"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -85,6 +86,11 @@ func (collector *collector) run() error {
 		collector.note("warnings of run %s not read: %v", options.RunID, err)
 	} else if warnings.Count > 0 {
 		fmt.Fprintf(builder, "- Warnings: %d, in the run's %s\n", warnings.Count, state.ProgressFileName)
+	}
+	if crash, err := state.CoordinatorCrash(runDir); err != nil {
+		collector.note("%s of run %s not read: %v", state.CoordinatorLogFileName, options.RunID, err)
+	} else if crash != "" {
+		fmt.Fprintf(builder, "- Coordinator crash: %s, in the run's %s\n", crash, state.CoordinatorLogFileName)
 	}
 	fmt.Fprintf(builder, "- Started: %s; finished: %s\n", valueOr(summary.StartedAt, "-"), valueOr(summary.FinishedAt, "-"))
 	selection := "jobs that did not succeed"
@@ -281,6 +287,31 @@ func (collector *collector) probe(store state.Store, dirPrefix, dir string) bool
 	collector.summary.WriteString("Scheduler queries run now:\n\n")
 	writeFence(&collector.summary, text.String())
 	return true
+}
+
+// coordinatorLog adds the end of the run's coordinator log, as server.log is
+// added: it holds the coordinator's job lines and any crash report.
+func (collector *collector) coordinatorLog(prefix, runDir string) {
+	path := filepath.Join(runDir, state.CoordinatorLogFileName)
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err == nil && !info.Mode().IsRegular() {
+		err = errors.New("not a regular file")
+	}
+	var data []byte
+	if err == nil {
+		data, err = readTail(path, serverLogBytes)
+	}
+	if err != nil {
+		collector.note("%s not read: %v", prefix+state.CoordinatorLogFileName, err)
+		return
+	}
+	if info.Size() > serverLogBytes {
+		collector.note("%s holds the last %d of %d bytes", prefix+state.CoordinatorLogFileName, serverLogBytes, info.Size())
+	}
+	collector.addFile(prefix+state.CoordinatorLogFileName, data)
 }
 
 // addStateFile adds a state file with secrets removed and returns what it

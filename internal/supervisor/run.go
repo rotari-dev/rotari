@@ -96,9 +96,10 @@ func (ops Operations) StartRun(request server.Request, onDone func()) (server.Re
 // when a client is killed without running cleanup. Session locks remain held
 // across suspension; an unverifiable remote session is conservatively live.
 func (ops Operations) runWithAttachmentMonitor(runner projectrun.Runner, paths state.ProjectPaths, runID string, options projectrun.Options, observer projectrun.Observer) (int, error) {
-	// A panic would end the supervisor with its stderr discarded: log it
-	// with the run first, then let it end the supervisor, which leaves the
-	// run interrupted for the next command to find.
+	// A panic ends the supervisor: log it with the run first, then let it
+	// end the supervisor, whose crash report goes to the run's coordinator
+	// log (CaptureOutput) and which leaves the run interrupted for the next
+	// command to find.
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			ops.logf("run %s: supervisor panic: %v\n%s", runID, recovered, debug.Stack())
@@ -272,6 +273,7 @@ func (ops Operations) prepareContinuation(request server.Request) (startedRun, e
 		return startedRun{}, fmt.Errorf("read continued run commands: %w", files.CommandsErr)
 	}
 	jobs := model.QueueToJobs(files.Commands.Commands)
+	ops.captureOutput(paths, runID, jobs)
 	warnings := make([]string, 0, 1)
 	if len(environmentChanged) > 0 {
 		warnings = append(warnings, "coordinator environment differs for: "+strings.Join(environmentChanged, ", "))
@@ -306,6 +308,29 @@ type startedRun struct {
 	progressJobIDCollision bool
 	// smoke is the trial a smoke run tries, nil for any other run.
 	smoke *smokeTrial
+}
+
+// captureOutput sends the supervisor's own output to the coordinator log of
+// the run it has accepted (Operations.CaptureOutput). A job whose ID is the
+// log's name keeps its path, and a log that cannot be opened is reported in
+// server.log; either way the run goes on with its output discarded.
+func (ops Operations) captureOutput(paths state.ProjectPaths, runID string, jobs []model.JobSpec) {
+	if ops.CaptureOutput == nil {
+		return
+	}
+	for _, job := range jobs {
+		if job.ID == state.CoordinatorLogFileName {
+			ops.logf("run %s coordinator log disabled: job ID %s uses its path; the coordinator's output is discarded", runID, state.CoordinatorLogFileName)
+			return
+		}
+	}
+	runDir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err == nil {
+		err = ops.CaptureOutput(runDir)
+	}
+	if err != nil {
+		ops.logf("run %s coordinator log failed: %v; the coordinator's output is discarded", runID, err)
+	}
 }
 
 // beginRun validates a run request and records the new run with Begin, under
@@ -361,6 +386,8 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 	if err := ops.Runner.Begin(prepared.paths, start); err != nil {
 		return startedRun{}, err
 	}
+	jobs := model.QueueToJobs(prepared.queue.Commands)
+	ops.captureOutput(prepared.paths, runID, jobs)
 	runner := ops.Runner
 	if prepared.smoke != nil {
 		// The run is recorded; a record it cannot write leaves it a plain
@@ -370,7 +397,6 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		}
 		runner = ops.smokeRunner(runner, options, prepared.smoke)
 	}
-	jobs := model.QueueToJobs(prepared.queue.Commands)
 	progressJobIDCollision := false
 	for _, job := range jobs {
 		if job.ID == state.ProgressFileName {

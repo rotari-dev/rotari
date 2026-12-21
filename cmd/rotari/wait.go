@@ -1211,5 +1211,6 @@ func endedRunHint(paths state.ProjectPaths, runID, condition string, recover boo
 	}
 	target := hintLocation(paths) + " --run-id " + executor.ShellQuote(runID)
 	detail, stillRunning := project.InterruptedRunDetail(paths, runID)
+	detail += runview.CoordinatorCrashClause(paths, runID)
 	return fmt.Sprintf("run %s %s%s.\nInspect it:\n  %s\n%s", runID, condition, detail, show, project.RecoveryHint(target, stillRunning))
 }

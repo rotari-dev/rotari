@@ -68,8 +68,7 @@ as `failed` with exit code 1, and its summary's `error` field says why:
 A run can also warn about itself: for example, when its supervisor could
 not record a job's final result or cancel a job, or could not deliver a
 notification. Those warnings are kept in the run's progress
-(`progress.jsonl` in its directory), not in the supervisor's discarded
-output. A synchronous `run` prints them as they come (also with `--quiet`),
+(`progress.jsonl` in its directory). A synchronous `run` prints them as they come (also with `--quiet`),
 the `run` and `wait` completion counts them as `Warnings: N`, and `rotari
 show -r RUN_ID` lists the most recent 20. The JSON results give them as
 `run_warnings` (`count` and `recent`), `rotari_run_summary` and the Web run
@@ -133,6 +132,14 @@ enclosing scheduler allocation before exiting. `show`, `lineage RUN`, `runs`,
 under `interruption`, including a `message` and `recovery` hint.
 SIGKILL cannot record a reason; those runs explicitly say the reason was not
 recorded. An allocation ending is a possible explanation, not proof.
+
+From the moment it accepts a run, the coordinator writes its own output to
+`coordinator.log` in the run's directory, one section per coordinator, so
+a continued run appends its own. If the coordinator crashed, the Go
+runtime's report is there, and the interruption names its first line, such
+as `it crashed: panic: ...`, under `crash` in JSON and in the `message`;
+a synchronous `run` or `wait` that sees the run end says so too, and
+`rotari bug-report` includes the end of the log.
 
 Run lists, Web project/activity summaries, and interruption notifications
 do not contact schedulers to assess remaining work. They say that execution

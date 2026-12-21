@@ -164,7 +164,8 @@ Representative implementation and tests:
   Interrupted `show`, `runs`, `info`, their JSON, Web run/list views, and MCP
   summary/wait results share recorded stop evidence and recovery guidance
   from `runview`. JSON's `interruption` contains `stop` when known,
-  `message`, and `recovery`. Detailed `show`, `info`, Web run details, and
+  `crash` when no stop was recorded and the coordinator log ends with a
+  crash report (RUN-53), `message`, and `recovery`. Detailed `show`, `info`, Web run details, and
   MCP use `runview.LoadInterruption` to add `never_submitted`, `running`,
   and `unknown`. Lightweight listings and passive notifications omit those
   unassessed counts and explain their absence (CLI-40). Counts use SAFE-7's

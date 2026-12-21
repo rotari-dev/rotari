@@ -22,6 +22,11 @@ type Operations struct {
 	// Logf receives events, such as an async run that failed, that have no
 	// client to report them to. Nil drops them.
 	Logf func(format string, args ...any)
+	// CaptureOutput, if set, sends the process's own standard output and
+	// standard error to the coordinator log in an accepted run's directory,
+	// so that a crash leaves its report with the run. Only a supervisor
+	// process, which serves one run, sets it.
+	CaptureOutput func(runDir string) error
 }
 
 var _ server.Operations = Operations{}

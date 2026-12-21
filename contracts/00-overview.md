@@ -57,6 +57,7 @@ The normal state layout is:
         ├── commands.json
         ├── carried.json  # results carried from earlier runs, written at start
         ├── context.json
+        ├── coordinator.log # each coordinator's own output from acceptance on, including a crash report (RUN-53)
         ├── progress.jsonl # optional append-only display events for run/wait, and the run's warnings
         ├── summary.json
         └── <job-id>/
