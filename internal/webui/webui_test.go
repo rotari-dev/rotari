@@ -1774,7 +1774,7 @@ setTimeout(async () => {
 		assert(positions.every(index => index >= 0) && positions.every((index, i) => i === 0 || positions[i - 1] < index), 'bulk job actions are not between Report and Delete run: ' + labels.join(' | '));
 		assert(button('.cancel-selected-jobs').disabled && button('.suspend-resume-selected-jobs').disabled, 'control buttons should start disabled');
 		select('suspended-1');
-		assert(button('.cancel-selected-jobs').disabled, 'Cancel should stay disabled without a selected running job');
+		assert(!button('.cancel-selected-jobs').disabled, 'Cancel should be offered for a selected suspended job');
 		assert(!button('.suspend-resume-selected-jobs').disabled && button('.suspend-resume-selected-jobs').textContent === 'Resume selected', 'toggle should switch to Resume for a selected suspended job');
 		await dom.window.controlSelectedRunJobs('suspend-resume');
 		assert(requests[0].url === '/api/resume-job' && requests[0].body.job_ids.join() === 'suspended-1', 'Resume did not target the checked suspended job');
@@ -2000,6 +2000,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 const html = fs.readFileSync(process.argv[1], 'utf8');
 const state = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const errors = [];
+const cancels = [];
 const virtualConsole = new VirtualConsole();
 virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
 const dom = new JSDOM(html, {
@@ -2009,15 +2010,20 @@ const dom = new JSDOM(html, {
 	beforeParse(window) {
 		window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
 		window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
-		window.fetch = async (url) => {
+		window.fetch = async (url, options = {}) => {
 			if (url === '/api/state') return {ok: true, json: async () => state};
+			if (url === '/api/cancel-job') {
+				cancels.push(JSON.parse(options.body).job_ids);
+				return {ok: true, text: async () => '{"message":"ok"}'};
+			}
 			throw new Error('unexpected request ' + url);
 		};
+		window.confirm = () => true;
 		window.alert = message => { throw new Error(String(message)); };
 		window.setInterval = () => 1;
 	},
 });
-setTimeout(() => {
+setTimeout(async () => {
 	const assert = (condition, message) => { if (!condition) throw new Error(message); };
 	const document = dom.window.document;
 	const row = id => document.querySelector('tr[data-job-id="' + id + '"] .job-selection');
@@ -2034,6 +2040,14 @@ setTimeout(() => {
 		assert(!suspendResume.disabled && suspendResume.dataset.operation === 'suspend', 'Suspend is not offered for a running (recorded) job');
 		only(['paused-1']);
 		assert(!suspendResume.disabled && suspendResume.dataset.operation === 'resume', 'Resume is not offered for a suspended (recorded) job');
+		// A job waiting in its executor's queue is cancelled like a running
+		// one, as rotari cancel does, alone or beside others.
+		only(['queued-1']);
+		assert(!cancel.disabled, 'Cancel selected is disabled for a waiting (recorded) job');
+		await dom.window.controlSelectedRunJobs('cancel');
+		only(['queued-1', 'running-1']);
+		await dom.window.controlSelectedRunJobs('cancel');
+		assert(cancels.length === 2 && cancels[0].join() === 'queued-1' && cancels[1].slice().sort().join() === 'queued-1,running-1', 'Cancel selected targeted ' + JSON.stringify(cancels));
 		dom.window.selectFailedUnfinishedJobs();
 		const picked = [...document.querySelectorAll('.job-selection')].filter(input => input.checked).map(input => input.closest('tr').dataset.jobId).sort();
 		assert(picked.join() === 'paused-1,queued-1,running-1', 'Select failed/unfinished picked ' + picked);

@@ -289,7 +289,9 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   continuing. See
   [Operations](OPERATIONS.md#shared-filesystem-use).
 - **Job control on a running run:** select jobs on the run page to cancel,
-  suspend, or resume them, or to resubmit them. **Resubmit selected**, or a
+  suspend, or resume them, or to resubmit them. **Cancel selected** cancels
+  the checked jobs that have not finished, including those waiting in their
+  executor's queue (`waiting (recorded)`). **Resubmit selected**, or a
   job row's **Resubmit** button, opens a dialog. It lists which jobs will be
   resubmitted and which are skipped, and why. It also takes executor options
   (one per line) and has a **Stop running jobs first** checkbox, which

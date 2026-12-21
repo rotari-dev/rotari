@@ -841,10 +841,12 @@ The toolbar actions after Report and before the run's own actions (a button
 per command for the directory holding the basedir where launching is
 available, Cancel run while the run is running, and Delete run) operate on
 the checked jobs:
-Cancel includes selected pending, running, and suspended jobs; Suspend targets
-selected running jobs; Resume targets selected suspended jobs. Cancel and
-Suspend stay disabled unless at least one checked job is running, while Resume
-is enabled when a checked job is suspended. The Web API accepts one `job_id`
+Cancel includes selected pending, waiting (submitted and queued in their
+executor), running, and suspended jobs, as `rotari cancel` does, and is
+enabled when a checked job is one of these; Suspend targets selected running
+jobs and stays disabled unless one is checked; Resume targets selected
+suspended jobs and is enabled when a checked job is suspended. Recorded
+statuses such as `waiting (recorded)` count as their plain status. The Web API accepts one `job_id`
 for existing callers or a `job_ids` list for these bulk actions. The browser
 selection and action state are implemented in
 [`web_app_actions.js`](../internal/webui/assets/web_app_actions.js) and

@@ -41,13 +41,23 @@ function runJobItems() {
     project,
   }));
 }
+// cancellableJobStatuses are the job-control statuses Cancel selected
+// stops, as rotari cancel does: jobs not started yet, waiting in their
+// executor's queue, running, or suspended.
+const cancellableJobStatuses = ["pending", "waiting", "running", "suspended"];
+function cancellableRunJobs(selected) {
+  return selected.filter((item) =>
+    cancellableJobStatuses.includes(item.status),
+  );
+}
 function updateSelectedRunControlButtons() {
   const selected = selectedRunJobs();
   const hasRunning = selected.some((item) => item.status === "running");
   const hasSuspended = selected.some((item) => item.status === "suspended");
   const cancel = document.querySelector(".cancel-selected-jobs");
   const suspendResume = document.querySelector(".suspend-resume-selected-jobs");
-  if (cancel) cancel.disabled = runJobControlBusy || !hasRunning;
+  if (cancel)
+    cancel.disabled = runJobControlBusy || !cancellableRunJobs(selected).length;
   const resubmit = document.querySelector(".resubmit-selected-jobs");
   if (resubmit) {
     const live = selected.length > 0 && selected[0].run.running;
@@ -75,10 +85,8 @@ async function controlSelectedRunJobs(operation) {
   let targets;
   let endpoint;
   if (operation === "cancel") {
-    if (!hasRunning) return;
-    targets = selected.filter((item) =>
-      ["pending", "running", "suspended"].includes(item.status),
-    );
+    targets = cancellableRunJobs(selected);
+    if (!targets.length) return;
     endpoint = "/api/cancel-job";
     if (!confirm("Cancel " + targets.length + " selected jobs?")) return;
   } else if (operation === "suspend") {
