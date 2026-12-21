@@ -9,13 +9,48 @@ output_dir=${1:-"${repo_dir}/docs/web-demo"}
 if [[ -n "${DEMO_WORK_DIR:-}" ]]; then
     work_dir=${DEMO_WORK_DIR}
     mkdir -p "${work_dir}"
+    remove_work_dir=false
 else
     work_dir=$(mktemp -d)
-    trap 'rm -rf "${work_dir}"' EXIT INT TERM
+    remove_work_dir=true
 fi
-
 binary="${work_dir}/rotari"
 state_dir="${work_dir}/state"
+# demo_coordinator prints the PID of the process coordinating PROJECT's run.
+demo_coordinator() {
+    pgrep -f -x "${binary} __server --basedir ${state_dir} --project-name $1" || true
+}
+
+# The demo leaves one run active and one interrupted while it exports; stop
+# their jobs on the way out, whatever happens, before the work directory goes.
+active_run_id=""
+cleanup() {
+    if [[ -n "${active_run_id}" ]]; then
+        "${binary}" cancel -p nightly --run-id "${active_run_id}" >/dev/null ||
+            echo "warning: could not cancel the demo run ${active_run_id}; stop its jobs by hand" >&2
+        # Its coordinator still records the cancellation after cancel
+        # returns; let it finish before the directory is removed.
+        local attempt
+        for attempt in $(seq 1 100); do
+            [[ -z $(demo_coordinator nightly) ]] && break
+            sleep 0.1
+        done
+    elif [[ -d "${state_dir}/projects" ]]; then
+        # The script stopped before handing the runs over: cancel whichever
+        # of them is still going (a project without an active run is fine).
+        "${binary}" cancel -p resume >/dev/null 2>&1 || true
+        "${binary}" cancel -p nightly >/dev/null 2>&1 || true
+    fi
+    if [[ -n "${demo_pids:-}" ]]; then
+        # shellcheck disable=SC2086 # one PID per word
+        kill -9 ${demo_pids} 2>/dev/null || true
+    fi
+    if [[ "${remove_work_dir}" == true ]]; then
+        rm -rf "${work_dir}"
+    fi
+}
+trap cleanup EXIT INT TERM
+
 go_binary=${GO_BINARY:-/usr/bin/go}
 
 if [[ ! -x "${go_binary}" ]]; then
@@ -115,7 +150,83 @@ SCRIPT
 "${binary}" add -p artifacts --job-name train --working-directory "${workspace}" \
     --env CACHE_DIR=results/checkpoints --output logs/train.log \
     -- sh train.sh --config conf/train.yaml
-"${binary}" run -p artifacts --run-name "Training with artifacts"
+# The run expects an evaluation table the script does not write yet, so its
+# job table and Artifacts view show a missing-write warning; the job still
+# succeeds.
+"${binary}" run -p artifacts --run-name "Training with artifacts" \
+    --watch-dir "${workspace}/results" --expect-written 'results/eval.csv'
+
+# A smoke run that catches a job writing the wrong file name, then, once the
+# job is fixed, passes and starts the real run with --then-run. The run list
+# labels both smoke runs, and their pages give each job's PASS or FAIL.
+eval_dir="${work_dir}/eval"
+mkdir -p "${eval_dir}"
+"${binary}" add -p eval --job-name score --working-directory "${eval_dir}" \
+    --expect-written 'results/scores.csv' \
+    sh -c 'mkdir -p results && echo "accuracy 0.91" > results/score.csv'
+"${binary}" add -p eval --job-name plot --working-directory "${eval_dir}" \
+    sh -c 'echo plotted the score curves'
+"${binary}" run -p eval --smoke --run-name "Evaluation" || true
+"${binary}" change -p eval --job-name score -- \
+    sh -c 'mkdir -p results && echo "accuracy 0.91" > results/scores.csv'
+"${binary}" run -p eval --smoke --then-run --run-name "Evaluation"
+
+# descendants prints the PIDs below PID, deepest first.
+descendants() {
+    local child
+    for child in $(pgrep -P "$1" || true); do
+        descendants "${child}"
+        echo "${child}"
+    done
+}
+
+# wait_for_running waits until PROJECT's run has COUNT jobs running.
+wait_for_running() {
+    local attempt
+    for attempt in $(seq 1 100); do
+        if [[ $("${binary}" show -p "$1" --json 2>/dev/null | python3 -c '
+import json, sys
+show = json.load(sys.stdin)
+runs = show.get("runs") or [show]
+print(sum(job.get("state") == "running" for job in runs[-1].get("jobs") or []))
+' 2>/dev/null || echo 0) -ge "$2" ]]; then
+            return 0
+        fi
+        sleep 0.1
+    done
+    echo "project $1 did not reach $2 running jobs" >&2
+    exit 1
+}
+
+# A run whose coordinator died: its page and the project list say it was
+# interrupted and give the rotari continue commands, and Recover... offers
+# to continue or unlock it. Killing the coordinator and its jobs stands in
+# for a lost login node.
+"${binary}" add -p resume --job-name finetune --array 1-3 sh -c 'sleep 600'
+"${binary}" run -p resume --run-name "Interrupted fine-tuning" --async >/dev/null
+wait_for_running resume 3
+coordinator=$(demo_coordinator resume)
+if [[ -z "${coordinator}" ]]; then
+    echo "the resume run has no coordinator to interrupt" >&2
+    exit 1
+fi
+demo_pids="$(descendants "${coordinator}") ${coordinator}"
+# shellcheck disable=SC2086 # one PID per word
+kill -9 ${demo_pids}
+
+# A run still going while the export is written, so its page shows running
+# jobs, the Waiting card (three tasks held by the local limit of 2, evaluate
+# by its dependency), and the controls for a running run. It is cancelled when the
+# script exits.
+"${binary}" add -p nightly --job-name fetch sh -c 'echo fetching; sleep 600'
+"${binary}" add -p nightly --job-name tokenize --array 1-4 \
+    sh -c 'echo "tokenizing part $ROTARI_ARRAY_TASK_ID"; sleep 600'
+"${binary}" add -p nightly --job-name evaluate --depends-on tokenize \
+    sh -c 'echo evaluated'
+"${binary}" run -p nightly --run-name "Nightly preprocessing" \
+    --local-concurrency 2 --async >/dev/null
+wait_for_running nightly 2
+active_run_id=$(find "${state_dir}/projects/nightly/runs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | tail -n 1)
 
 echo "generating static pages in ${output_dir}..."
 # Export every project, not only the one ROTARI_PROJECT_NAME selects.
