@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
 )
@@ -46,6 +47,7 @@ func TestUnlockExecutionEvidenceOverridesTerminalOutcome(t *testing.T) {
 				e := support.NewEnv(t)
 				e.MustRotari("add", "-p", "live-execution", "--", "true")
 				e.MustRotari("run", "-p", "live-execution", "--quiet")
+				waitForCoordinatorRelease(t, e, "live-execution")
 				projectDir := filepath.Join(e.Base, "projects", "live-execution")
 				metaPath := filepath.Join(projectDir, "meta.json")
 				meta := readUnlockJSON(t, metaPath)
@@ -174,6 +176,7 @@ func TestUnlockFinalizationRepair(t *testing.T) {
 				}
 				e.MustRotari(append(args, "--", "true")...)
 				e.MustRotari("run", "-p", "repair", "--quiet")
+				waitForCoordinatorRelease(t, e, "repair")
 				projectDir := filepath.Join(e.Base, "projects", "repair")
 				metaPath := filepath.Join(projectDir, "meta.json")
 				meta := readUnlockJSON(t, metaPath)
@@ -398,6 +401,32 @@ func webUnlock(t *testing.T, e *support.Env, base, method string, body map[strin
 	if err := json.Unmarshal([]byte(response.Body), result); err != nil {
 		t.Fatalf("%s /api/unlock: %v: %s", method, err, response.Body)
 	}
+}
+
+// waitForCoordinatorRelease waits until the coordinator of project's last
+// run has finished managing it. A synchronous `run` returns once the run is
+// finished in meta.json, before its coordinator removes the run from
+// meta.json and records management_finished_at in context.json; a test that
+// rewrites those files must wait for those last writes.
+func waitForCoordinatorRelease(t *testing.T, e *support.Env, project string) {
+	t.Helper()
+	projectDir := filepath.Join(e.Base, "projects", project)
+	support.WaitUntil(t, 30*time.Second, func() (bool, string) {
+		meta := readUnlockJSON(t, filepath.Join(projectDir, "meta.json"))
+		if runs, _ := meta["runs"].(map[string]any); len(runs) != 0 {
+			return false, fmt.Sprintf("meta.json still lists runs: %v", runs)
+		}
+		runID, _ := meta["last_run_id"].(string)
+		if runID == "" {
+			return false, "meta.json names no last run"
+		}
+		context := readUnlockJSON(t, filepath.Join(projectDir, "runs", runID, "context.json"))
+		coordinator, _ := context["coordinator"].(map[string]any)
+		if finished, _ := coordinator["management_finished_at"].(string); finished == "" {
+			return false, fmt.Sprintf("the coordinator of run %s has not finished: %v", runID, coordinator)
+		}
+		return true, ""
+	})
 }
 
 func readUnlockJSON(t *testing.T, path string) map[string]any {

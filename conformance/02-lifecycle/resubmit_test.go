@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 // runPrintedChanges runs the rotari change commands output names for keeping
@@ -65,7 +66,10 @@ func resubmitStatuses(t *testing.T, e *support.Env, project string) (string, map
 }
 
 // waitForStatuses waits until each job of want has its status in project's
-// latest run, and returns the run's ID.
+// latest run, and returns the run's ID. For a final status it also waits for
+// the run to have finalized the job's latest attempt: `show` can read an
+// attempt's status before the run has taken its result, and until then the
+// run still answers a resubmit as if the attempt were running.
 func waitForStatuses(t *testing.T, e *support.Env, project string, want map[string]string) string {
 	t.Helper()
 	var runID string
@@ -77,7 +81,23 @@ func waitForStatuses(t *testing.T, e *support.Env, project string, want map[stri
 				return false, fmt.Sprintf("statuses = %v, want %v", statuses, want)
 			}
 		}
-		return runID != "", ""
+		if runID == "" {
+			return false, "no run yet"
+		}
+		runDir := filepath.Join(e.Base, "projects", project, "runs", runID)
+		for id, status := range want {
+			if status != "failed" && status != "success" && status != "blocked" {
+				continue
+			}
+			jobDir, err := state.LatestAttemptJobDir(runDir, id)
+			if err != nil {
+				return false, err.Error()
+			}
+			if _, err := os.Stat(filepath.Join(jobDir, state.FinalResultFileName)); err != nil {
+				return false, fmt.Sprintf("the run has not finalized %s (%s) yet: %v", id, status, err)
+			}
+		}
+		return true, ""
 	})
 	return runID
 }
