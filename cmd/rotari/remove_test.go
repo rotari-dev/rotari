@@ -161,7 +161,7 @@ func TestCmdRemoveRejectsUnknownJobID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code != 1 || !strings.Contains(string(output), "job not found") {
+	if code != 1 || !strings.Contains(string(output), `job ID "missing" not found in the queue of project "default"`) {
 		t.Fatalf("cmdRemove exit code = %d, stderr = %q", code, output)
 	}
 }
@@ -196,7 +196,7 @@ func TestCmdRemoveByIDsRejectsWhenOneIDIsMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code != 1 || !strings.Contains(string(output), "one or more jobs not found") {
+	if code != 1 || !strings.Contains(string(output), `job ID "missing" not found in the queue of project "default"`) {
 		t.Fatalf("cmdRemove exit code = %d, stderr = %q", code, output)
 	}
 

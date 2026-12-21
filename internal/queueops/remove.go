@@ -34,7 +34,7 @@ func (editor Editor) RemoveWithFilter(baseDir, projectName, requestedRunID strin
 			return err
 		}
 
-		indexes, err := model.SelectCommands(queue.Commands, selector)
+		indexes, err := model.SelectCommandsIn(queue.Commands, selector, editedQueue(projectName, requestedRunID))
 		if err != nil {
 			return err
 		}

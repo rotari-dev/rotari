@@ -17,14 +17,3 @@ type Plan struct {
 	// keyed by job (not array) ID.
 	ResubmitOptions map[string][]string
 }
-
-func joinStrings(values []string, separator string) string {
-	if len(values) == 0 {
-		return ""
-	}
-	result := values[0]
-	for _, value := range values[1:] {
-		result += separator + value
-	}
-	return result
-}

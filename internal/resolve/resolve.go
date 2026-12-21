@@ -784,7 +784,7 @@ func jobIDsTarget(scope Scope, cliProjectName string, jobIDs []string, includeQu
 			return Job{}, err
 		}
 		if len(targets) == 0 {
-			return Job{}, fmt.Errorf("job %q not found in %s", jobID, where)
+			return Job{}, JobIDNotFound(scope, cliProjectName, jobID, where, includeQueue)
 		}
 		if len(targets) > 1 {
 			return Job{}, AmbiguousError(fmt.Sprintf("job %q", jobID), targets)
@@ -807,11 +807,11 @@ func RunID(paths state.ProjectPaths, requested string) (string, error) {
 	}
 	if requested != "" {
 		if !state.IsValidPathElement(requested) {
-			return "", fmt.Errorf("run %q not found", requested)
+			return "", runNotFound(paths, requested)
 		}
 		// codeql[go/path-injection]: requested is validated by IsValidPathElement.
 		if _, err := os.Stat(filepath.Join(paths.RunsDir, requested)); err != nil {
-			return "", fmt.Errorf("run %q not found", requested)
+			return "", runNotFound(paths, requested)
 		}
 		return requested, nil
 	}

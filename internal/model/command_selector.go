@@ -90,6 +90,12 @@ func (selector CommandSelector) Matches(command QueuedCommand) bool {
 // SelectCommands returns the indexes of the selected commands in queue order.
 // It fails when nothing is selected, or when a requested job ID is missing.
 func SelectCommands(commands []QueuedCommand, selector CommandSelector) ([]int, error) {
+	return SelectCommandsIn(commands, selector, "")
+}
+
+// SelectCommandsIn is SelectCommands for commands from where, such as "the
+// queue of project \"p\"", which a missing job ID's error names.
+func SelectCommandsIn(commands []QueuedCommand, selector CommandSelector, where string) ([]int, error) {
 	var indexes []int
 	found := make(map[string]bool, len(selector.IDs))
 	for index, command := range commands {
@@ -113,18 +119,76 @@ func SelectCommands(commands []QueuedCommand, selector CommandSelector) ([]int, 
 		}
 	}
 	switch {
-	case len(missing) > 0 && len(missing) < len(selector.IDs):
-		sort.Strings(missing)
-		return nil, fmt.Errorf("one or more jobs not found: %s", strings.Join(missing, ", "))
+	case len(missing) > 0:
+		return nil, JobIDsNotFound(commands, missing, where)
 	case selector.Stage != "":
 		return nil, fmt.Errorf("no jobs in stage %q", selector.Stage)
 	case selector.Matrix != "":
 		return nil, fmt.Errorf("no matrix named %q", selector.Matrix)
 	case selector.All:
 		return nil, errors.New("no jobs to select")
+	case selector.Name != "":
+		return nil, fmt.Errorf("no job named %q%s", selector.Name, whereSuffix(where))
 	default:
 		return nil, errors.New("job not found")
 	}
+}
+
+// JobIDsNotFound reports job IDs missing from commands, which come from
+// where (empty when the caller does not say). --job-id takes only IDs, as
+// job names need not be unique and one job's name can be another's ID; so a
+// missing ID that is the name of a job or array task in commands is not
+// selected by name but named, with the option that selects by name.
+func JobIDsNotFound(commands []QueuedCommand, missing []string, where string) error {
+	missing = append([]string(nil), missing...)
+	sort.Strings(missing)
+	var message string
+	if len(missing) == 1 {
+		message = fmt.Sprintf("job ID %q not found%s", missing[0], whereSuffix(where))
+	} else {
+		quoted := make([]string, len(missing))
+		for index, id := range missing {
+			quoted[index] = fmt.Sprintf("%q", id)
+		}
+		message = fmt.Sprintf("job IDs not found%s: %s", whereSuffix(where), strings.Join(quoted, ", "))
+	}
+	names := make(map[string]bool)
+	for _, job := range QueueToJobs(commands) {
+		names[job.Name] = true
+	}
+	for _, command := range commands {
+		names[command.Name] = true
+	}
+	var named []string
+	for _, id := range missing {
+		if id != "" && names[id] {
+			named = append(named, id)
+		}
+	}
+	if len(named) > 0 {
+		message += "; " + JobNameHint(named)
+	}
+	return errors.New(message)
+}
+
+// JobNameHint says that values given as job IDs are job names, and which
+// option selects jobs by name.
+func JobNameHint(names []string) string {
+	quoted := make([]string, len(names))
+	for index, name := range names {
+		quoted[index] = fmt.Sprintf("%q", name)
+	}
+	if len(names) == 1 {
+		return fmt.Sprintf("%s is a job name, and --job-id takes only job IDs: select it with --job-name (MCP job_name)", quoted[0])
+	}
+	return fmt.Sprintf("%s are job names, and --job-id takes only job IDs: select them with --job-name (MCP job_name)", strings.Join(quoted, ", "))
+}
+
+func whereSuffix(where string) string {
+	if where == "" {
+		return ""
+	}
+	return " in " + where
 }
 
 // arrayTaskError explains that requested names a task of an array command,

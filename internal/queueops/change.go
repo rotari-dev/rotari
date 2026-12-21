@@ -187,7 +187,7 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 		if err := checkEditable(*queue, projectName, selector); err != nil {
 			return err
 		}
-		indexes, err := model.SelectCommands(queue.Commands, selector)
+		indexes, err := model.SelectCommandsIn(queue.Commands, selector, editedQueue(projectName, requestedRunID))
 		if err != nil {
 			return err
 		}
@@ -513,6 +513,15 @@ func validateRename(queue model.Queue, jobIndex int, newName string) error {
 		}
 	}
 	return nil
+}
+
+// editedQueue names the queue change and remove select jobs from: the
+// project's queue, or the jobs of requestedRunID restored into it.
+func editedQueue(projectName, requestedRunID string) string {
+	if requestedRunID != "" {
+		return fmt.Sprintf("run %s (restored as the queue of project %q)", requestedRunID, projectName)
+	}
+	return fmt.Sprintf("the queue of project %q", projectName)
 }
 
 // restoreSnapshot replaces queue with the command snapshot of

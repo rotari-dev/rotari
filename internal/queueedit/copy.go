@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strings"
 
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -259,8 +258,7 @@ func selectCommands(source Run, selection string, inScope func(model.QueuedComma
 		for jobID := range requested {
 			missing = append(missing, jobID)
 		}
-		sort.Strings(missing)
-		return nil, nil, fmt.Errorf("job IDs not found in run %s: %s", source.ID, strings.Join(missing, ", "))
+		return nil, nil, model.JobIDsNotFound(source.Snapshot.Commands, missing, "run "+source.ID)
 	}
 	if len(selected) == 0 {
 		jobs := model.QueueToJobs(source.Snapshot.Commands)

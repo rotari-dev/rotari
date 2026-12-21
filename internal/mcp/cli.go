@@ -118,7 +118,8 @@ type changeToolInput struct {
 	Project             string   `json:"project" jsonschema:"project name"`
 	BaseDir             string   `json:"basedir,omitempty" jsonschema:"state directory on the MCP server host"`
 	MaxLines            int      `json:"max_lines,omitempty" jsonschema:"maximum text lines to return, 1 to 400 (default 40)"`
-	JobID               string   `json:"job_id" jsonschema:"one exact queued job ID; no bulk selector"`
+	JobID               string   `json:"job_id,omitempty" jsonschema:"one exact queued job ID; give this or job_name"`
+	JobName             string   `json:"job_name,omitempty" jsonschema:"queued job name, instead of job_id; job names need not be unique, so this edits every queued job of that name, which the response lists"`
 	SetEnv              []string `json:"set_env,omitempty" jsonschema:"environment keys to add or replace as KEY=VALUE; other keys are kept, values are not returned"`
 	ClearRequireWritten bool     `json:"clear_require_written,omitempty" jsonschema:"request clearing this job's required-written outputs"`
 	SetExecutorOptions  []string `json:"set_executor_options,omitempty" jsonschema:"executor options to set, each one --NAME=VALUE word such as --mem=56G: each of the job's own options giving --NAME a value is replaced, others are kept, and the option is appended when none does; refused for a job without executor options of its own"`
@@ -138,6 +139,7 @@ type showToolInput struct {
 	Selector   string `json:"selector,omitempty" jsonschema:"project, run ID, job ID, or attempt ID"`
 	RunID      string `json:"run_id,omitempty"`
 	JobID      string `json:"job_id,omitempty"`
+	JobName    string `json:"job_name,omitempty" jsonschema:"job name, instead of job_id; with run_id, the job of that name in that run"`
 	Failed     bool   `json:"failed,omitempty"`
 	Unfinished bool   `json:"unfinished,omitempty"`
 	Success    bool   `json:"success,omitempty"`
@@ -269,7 +271,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Positional(input.Command...)
 		return run(ctx, input.cliCommonInput, cliCall{command: "add", args: args, mutating: !input.DryRun})
 	})
-	addCLITool(server, "change", "Edit one queued job. Preview with dry_run, then apply the same request with if_revision from that preview. set_env adds or replaces keys without returning values; clear_require_written requests clearing required outputs; set_executor_options sets single executor options such as --mem=56G, keeping the job's others; timeout replaces the job timeout. restore_run_id is explicit and replaces the next queue before editing; the response reports the replacement count. Retry the edited queue without run_id.", changeToolInput{}, func(ctx context.Context, input changeToolInput) cliCallOutput {
+	addCLITool(server, "change", "Edit one queued job, given by job_id, or the queued jobs named job_name. Preview with dry_run, then apply the same request with if_revision from that preview. set_env adds or replaces keys without returning values; clear_require_written requests clearing required outputs; set_executor_options sets single executor options such as --mem=56G, keeping the job's others; timeout replaces the job timeout. restore_run_id is explicit and replaces the next queue before editing; the response reports the replacement count. Retry the edited queue without run_id.", changeToolInput{}, func(ctx context.Context, input changeToolInput) cliCallOutput {
 		common := cliCommonInput{CWD: input.CWD, Project: input.Project, BaseDir: input.BaseDir, MaxLines: input.MaxLines}
 		if err := validateCLIInput(common); err != nil {
 			return cliInputError(err.Error())
@@ -277,8 +279,8 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		switch {
 		case input.Project == "":
 			return cliInputError("project is required")
-		case input.JobID == "":
-			return cliInputError("job_id is required")
+		case (input.JobID == "") == (input.JobName == ""):
+			return cliInputError("give exactly one of job_id or job_name")
 		case len(input.SetEnv) == 0 && !input.ClearRequireWritten && len(input.SetExecutorOptions) == 0 && input.Timeout == "":
 			return cliInputError("at least one of set_env, clear_require_written, set_executor_options, or timeout is required")
 		case input.DryRun == (input.IfRevision != ""):
@@ -286,6 +288,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		}
 		args := arguments("change", common)
 		args.Value("job-id", input.JobID)
+		args.Value("job-name", input.JobName)
 		args.Value("run-id", input.RestoreRunID)
 		args.Values("set-env", input.SetEnv)
 		args.Flag("clear-require-written", input.ClearRequireWritten)
@@ -354,6 +357,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args := arguments("show", input.cliCommonInput)
 		args.Value("run-id", input.RunID)
 		args.Value("job-id", input.JobID)
+		args.Value("job-name", input.JobName)
 		args.Flag("failed", input.Failed)
 		args.Flag("unfinished", input.Unfinished)
 		args.Flag("success", input.Success)
@@ -497,13 +501,27 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 }
 
 func safeChangeCLIResult(result CLIResult, input changeToolInput) CLIResult {
-	var output []string
+	var output, jobIDs []string
 	seen := make(map[string]bool)
 	for _, captured := range []string{result.Stdout, result.StdoutTail} {
 		for _, line := range strings.Split(captured, "\n") {
 			line = strings.TrimSuffix(line, "\r")
 			line = strings.TrimPrefix(line, "dry run: ")
 			if seen[line] {
+				continue
+			}
+			if changed, ok := strings.CutPrefix(line, "changed queue="); ok {
+				// The line is "changed queue=P job=ID CHANGES", and its
+				// changes can show values, such as an environment's: keep
+				// only the job ID, which holds no space, from the first
+				// " job=", which comes before them.
+				if _, rest, ok := strings.Cut(changed, " job="); ok {
+					id, _, _ := strings.Cut(rest, " ")
+					if id != "" && !seen["job="+id] {
+						seen["job="+id] = true
+						jobIDs = append(jobIDs, id)
+					}
+				}
 				continue
 			}
 			switch {
@@ -541,7 +559,14 @@ func safeChangeCLIResult(result CLIResult, input changeToolInput) CLIResult {
 	if !input.DryRun {
 		prefix = "Applied requested changes"
 	}
-	output = append(output, prefix+" for one queued job ("+strings.Join(requested, "; ")+").")
+	jobs := "one queued job"
+	switch {
+	case len(jobIDs) == 1:
+		jobs = "queued job " + jobIDs[0]
+	case len(jobIDs) > 1:
+		jobs = fmt.Sprintf("%d queued jobs (%s)", len(jobIDs), strings.Join(jobIDs, ", "))
+	}
+	output = append(output, prefix+" for "+jobs+" ("+strings.Join(requested, "; ")+").")
 	result.Stdout = strings.Join(output, "\n")
 	result.StdoutBytes = int64(len(result.Stdout))
 	result.StdoutLines = countLines(result.Stdout)

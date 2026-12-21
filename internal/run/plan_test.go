@@ -194,10 +194,10 @@ func TestPlanRerunSelectsWholeArrayByAnyTask(t *testing.T) {
 }
 
 func TestPlanRerunReportsUnknownJobIDs(t *testing.T) {
-	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "known"}}}
+	queue := model.Queue{Commands: []model.QueuedCommand{{ID: "known", Name: "named"}}}
 	source := &fakeOriginResults{runs: map[string]map[string]model.JobResult{"run-1": {}}}
-	_, err := PlanRerun(queue, "job-id", []string{"missing", "also-missing"}, model.CommandSelector{}, jobfilter.Filter{}, "run-1", false, source)
-	if err == nil || err.Error() != "job IDs not found in queue: also-missing, missing" {
+	_, err := PlanRerun(queue, "job-id", []string{"missing", "also-missing", "named"}, model.CommandSelector{}, jobfilter.Filter{}, "run-1", false, source)
+	if err == nil || err.Error() != `job IDs not found in queue: "also-missing", "missing", "named"; "named" is a job name, and --job-id takes only job IDs: select it with --job-name (MCP job_name)` {
 		t.Fatalf("PlanRerun() error = %v", err)
 	}
 }

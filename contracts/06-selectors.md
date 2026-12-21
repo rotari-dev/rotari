@@ -56,6 +56,33 @@ Covered by the "complete" rows of `TestPositionalArguments` in
 | Filter | `--filter-*` | narrows a result filter or a group; see [Filters](#filters) |
 | Run name | positional `NAME` of `show` and `wait` | a run by its `--run-name` label |
 
+**SEL-14** `--run-id` and `--job-id` take only IDs (and `--job-id` attempt
+IDs). Run names (`--run-name`) and job names need not be unique, and one
+job's name can be another job's ID, so a value these options do not find is
+never looked up as a name and used. The command fails instead, and its error
+names the value and where it was looked for, then what the value matches:
+
+- `--run-id`: the runs of the project with that run name, newest first in the
+  shared run order, to pass to `--run-id`.
+- `--job-id`, in the queue or run it reads (`change`, `remove`, `copy`, and
+  `run`/`retry` with `--run-id`): that the value is the name of a job or
+  array command there, to select with `--job-name`.
+- `--job-id` searched without `--run-id` (`show`, `copy`, `run`, `retry`):
+  that the value is a job's name where the search looked, and the saved runs
+  of the searched projects that hold a job with that ID, to pass to
+  `--run-id`; when neither, the saved runs with a job of that name, to pass
+  to `--run-id` with `--job-name`.
+
+Each hint also names the MCP argument (`run_id`, `job_name`); MCP `change`
+and `show` take `job_name` as well as `job_id`. A value that matches nothing
+fails with the value and the place alone. Implemented by
+`model.JobIDsNotFound` in
+[internal/model/command_selector.go](../internal/model/command_selector.go)
+and `resolve.JobIDNotFound` and `runNotFound` in
+[internal/resolve/notfound.go](../internal/resolve/notfound.go); covered by
+`TestNotFoundIDsNameWhatTheyMatch` in
+[conformance/06-selectors/notfound_test.go](../conformance/06-selectors/notfound_test.go).
+
 A command, not a task, is the unit of queue edits: an array command is
 selected as a whole by its job ID or name. Commands that act on results or
 output (`show`, `copy`, `run`, `retry`) may also select one task.

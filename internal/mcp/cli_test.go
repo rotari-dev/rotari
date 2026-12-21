@@ -72,10 +72,13 @@ func TestCLIToolsExposeInputsAndReturnWarningsAndAsyncRunID(t *testing.T) {
 			t.Errorf("add schema has no %q property: %#v", property, schemas["add"])
 		}
 	}
-	for _, property := range []string{"cwd", "project", "max_lines", "job_id", "set_env", "clear_require_written", "restore_run_id", "dry_run", "if_revision"} {
+	for _, property := range []string{"cwd", "project", "max_lines", "job_id", "job_name", "set_env", "clear_require_written", "restore_run_id", "dry_run", "if_revision"} {
 		if _, ok := schemas["change"][property]; !ok {
 			t.Errorf("change schema has no %q property: %#v", property, schemas["change"])
 		}
+	}
+	if _, ok := schemas["show"]["job_name"]; !ok {
+		t.Errorf("show schema has no job_name property: %#v", schemas["show"])
 	}
 	if _, ok := schemas["change"]["format"]; ok {
 		t.Error("change schema accepts format even though change has no --json output")
@@ -200,8 +203,9 @@ func TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues(t *testing.T)
 	if strings.Contains(text, "secret-value") || !strings.Contains(text, "TOKEN") ||
 		!strings.Contains(text, "replacing 2 queued job(s)") || !strings.Contains(text, "revision=rev-2") ||
 		!strings.Contains(text, "now holds all of that run's jobs, successful ones included") ||
-		!strings.Contains(text, "executor options set: --mem=56G --partition=long") || !strings.Contains(text, "timeout: 2h") {
-		t.Fatalf("change preview text = %q; want key-only environment, restore count and contents, executor options, timeout, and revision", text)
+		!strings.Contains(text, "executor options set: --mem=56G --partition=long") || !strings.Contains(text, "timeout: 2h") ||
+		!strings.Contains(text, "for queued job job-1 (") {
+		t.Fatalf("change preview text = %q; want key-only environment, restore count and contents, executor options, timeout, the job, and revision", text)
 	}
 	if len(invocations) != 1 || invocations[0].Mutating ||
 		!containsSequence(invocations[0].Args, "--job-id=job-1") ||
@@ -252,6 +256,42 @@ func TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues(t *testing.T)
 		t.Fatalf("change with both preview modes = %#v", refused.Content)
 	}
 	if len(invocations) != 2 {
+		t.Fatalf("refused change invoked CLI: %+v", invocations)
+	}
+
+	// A job name, which need not be unique, edits every queued job of
+	// that name, and the response lists them. Exactly one of job_id and
+	// job_name is taken.
+	delete(input, "if_revision")
+	delete(input, "job_id")
+	input["job_name"] = "train"
+	byName, err := clientSession.CallTool(ctx, &mcpsdk.CallToolParams{Name: "change", Arguments: input})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if byName.IsError || len(invocations) != 3 || !containsSequence(invocations[2].Args, "--job-name=train") || containsSequence(invocations[2].Args, "--job-id=job-1") {
+		t.Fatalf("change by job_name = %q, invocations %+v", byName.Content[0].(*mcpsdk.TextContent).Text, invocations)
+	}
+	for _, both := range []map[string]any{{"job_id": "job-1"}, {"job_name": ""}} {
+		retried := map[string]any{}
+		for key, value := range input {
+			retried[key] = value
+		}
+		for key, value := range both {
+			retried[key] = value
+		}
+		if value, _ := retried["job_name"].(string); value == "" {
+			delete(retried, "job_name")
+		}
+		refused, err = clientSession.CallTool(ctx, &mcpsdk.CallToolParams{Name: "change", Arguments: retried})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !refused.IsError || !strings.Contains(refused.Content[0].(*mcpsdk.TextContent).Text, "give exactly one of job_id or job_name") {
+			t.Fatalf("change with %v = %#v", both, refused.Content)
+		}
+	}
+	if len(invocations) != 3 {
 		t.Fatalf("refused change invoked CLI: %+v", invocations)
 	}
 }
@@ -610,7 +650,7 @@ func testCLICommand(name string) (CLICommand, bool) {
 			"stage": value, "working-directory": value, "timeout": value, "retry": value, "array": value, "dry-run": flag, "if-revision": value,
 		}},
 		"change": {Options: map[string]CLIOption{
-			"job-id": value, "run-id": value, "set-env": repeated, "clear-require-written": flag, "set-executor-option": repeated, "timeout": value,
+			"job-id": value, "job-name": value, "run-id": value, "set-env": repeated, "clear-require-written": flag, "set-executor-option": repeated, "timeout": value,
 			"dry-run": flag, "if-revision": value,
 		}},
 		"run":      {Options: run},

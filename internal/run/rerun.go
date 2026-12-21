@@ -3,7 +3,6 @@ package run
 import (
 	"errors"
 	"fmt"
-	"sort"
 
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -336,8 +335,7 @@ func planByOrigin(queue model.Queue, selection string, jobIDs []string, inScope 
 		for jobID := range requested {
 			missing = append(missing, jobID)
 		}
-		sort.Strings(missing)
-		return Plan{}, fmt.Errorf("job IDs not found in queue: %s", joinStrings(missing, ", "))
+		return Plan{}, model.JobIDsNotFound(queue.Commands, missing, "queue")
 	}
 	return plan, nil
 }

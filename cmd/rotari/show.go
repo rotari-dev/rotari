@@ -225,7 +225,7 @@ func cmdShow(args []string) int {
 			return 1
 		}
 		if len(targets) == 0 {
-			printErrorf("job %q not found", *jobIDOption)
+			printError(resolve.JobIDNotFound(cliScope(fs, *basedir), *queueNameOption, *jobIDOption, "queues or latest runs", true))
 			return 1
 		}
 		if len(targets) > 1 {

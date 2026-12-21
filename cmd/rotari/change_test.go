@@ -122,7 +122,7 @@ func TestCmdChangeRejectsUnknownJobID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code != 1 || !strings.Contains(string(output), "job not found") {
+	if code != 1 || !strings.Contains(string(output), `job ID "missing" not found in the queue of project "default"`) {
 		t.Fatalf("cmdChange exit code = %d, stderr = %q", code, output)
 	}
 }

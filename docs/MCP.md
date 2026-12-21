@@ -163,12 +163,12 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | Tool | Main inputs |
 | --- | --- |
 | `add` | `project`, `command` (argv array, not a shell string), `env` and `tags` (`KEY=VALUE` arrays), `executor`, `executor_options`, `profile` ([Executor profiles](CONFIGURATION.md#executor-profiles)), `require_written`, `expect_written`, `require_readable`, `depends_on`, `depends_on_finished`, `job_name`, `stage`, `working_directory`, `timeout`, `retry`, `array`, `dry_run`, `if_revision` |
-| `change` | one `job_id`; at least one of `set_env` (`KEY=VALUE` array), `clear_require_written`, `set_executor_options` (`--NAME=VALUE` array), and `timeout`; `restore_run_id` (explicitly restore and replace the next queue); exactly one of `dry_run` or `if_revision` |
+| `change` | one `job_id`, or a `job_name`, which edits every queued job of that name and lists them; at least one of `set_env` (`KEY=VALUE` array), `clear_require_written`, `set_executor_options` (`--NAME=VALUE` array), and `timeout`; `restore_run_id` (explicitly restore and replace the next queue); exactly one of `dry_run` or `if_revision` |
 | `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `total_concurrency`, `tag_concurrency` (`KEY=N` array), `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
 | `retry` | as `run`, plus `run_id`, `failed`, `unfinished`, `use_resubmit_options` |
 | `continue` | `run_id` or a `project` with one interrupted run, `dry_run`, `assume_stopped`, `accept_environment_change` |
 | `status` | `run_id` |
-| `show` | `selector`, `run_id`, or `job_id`; `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report` |
+| `show` | `selector`, `run_id`, `job_id`, or `job_name`; `failed`, `unfinished`, `success`, `stage`, `logs`, `failed_logs`, `tail`, `report` |
 | `cancel` | `run_id`; optionally `job_ids`, `job_names`, or `stage` |
 | `unlock` | `run_id`, `assume_stopped`, `dry_run` |
 | `note` | `run_id` or `attempt_id`, and `text`: adds a note to the run or to one job attempt, as `rotari note` does; a lost response may have added it, so check `show` before calling again |

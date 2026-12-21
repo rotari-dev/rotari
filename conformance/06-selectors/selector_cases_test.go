@@ -114,7 +114,7 @@ var selectorCases = []selectorCase{
 	{name: "job IDs positional", cmd: "remove", args: "-b {B} -p sweep {job:prep} {job:report}", queued: true, jobs: []string{"prep", "report"}},
 	{name: "job ID in any project's queue", cmd: "remove", args: "-b {B} {job:report}", queued: true, jobs: []string{"report"}},
 	{name: "job IDs both ways", cmd: "remove", args: "-b {B} -p sweep -j {job:prep} {job:report}", queued: true, err: "usage"},
-	{name: "one job ID missing", cmd: "remove", args: "-b {B} -p sweep -j {job:prep} -j nope", queued: true, err: "one or more jobs not found: nope"},
+	{name: "one job ID missing", cmd: "remove", args: "-b {B} -p sweep -j {job:prep} -j nope", queued: true, err: `job ID "nope" not found in the queue of project "sweep"`},
 	{name: "stage", cmd: "remove", args: "-b {B} -p sweep --stage evaluation", queued: true, jobs: []string{"eval"}},
 	{name: "matrix of latest run", cmd: "remove", args: "-b {B} -p sweep --run-id latest --matrix train", jobs: []string{"train-SEED1", "train-SEED2"}},
 	{name: "all", cmd: "remove", args: "-b {B} -p sweep --all", queued: true, jobs: []string{"eval", "late", "prep", "report", "train-SEED1", "train-SEED2"}},
