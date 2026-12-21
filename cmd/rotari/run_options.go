@@ -70,7 +70,7 @@ func runConfigForMCP(paths state.ProjectPaths, cwd string, input rotarimcp.RunIn
 		return result, err
 	}
 	if input.Smoke {
-		settings, err := smoke.ParseConfig(loaded.Values[smoke.ConfigSection])
+		settings, err := smoke.LoadConfig(layers, loaded.Values[smoke.ConfigSection])
 		if err != nil {
 			return result, err
 		}

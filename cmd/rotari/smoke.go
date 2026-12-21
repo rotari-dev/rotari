@@ -45,7 +45,7 @@ func (flags *smokeFlags) settings(fs *flag.FlagSet, watching bool) (smoke.Settin
 		}
 		return smoke.Settings{}, nil
 	}
-	settings, err := smoke.ParseConfig(cliConfig[smoke.ConfigSection])
+	settings, err := smoke.LoadConfig(cliConfigLayers, cliConfig[smoke.ConfigSection])
 	if err != nil {
 		return smoke.Settings{}, err
 	}

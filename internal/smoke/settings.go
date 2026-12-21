@@ -86,6 +86,25 @@ type Overrides struct {
 	Timeout         string
 }
 
+// LoadConfig reads the [smoke] section merged from layers, the config files
+// lowest scope first. Each file's own section is checked first, so an
+// invalid setting is reported with the file it is in.
+func LoadConfig(layers []config.Loaded, merged any) (Settings, error) {
+	for _, layer := range layers {
+		value := layer.Values[ConfigSection]
+		if value == nil {
+			continue
+		}
+		if _, err := ParseConfig(value); err != nil {
+			if len(layer.Sources) == 0 {
+				return Settings{}, err
+			}
+			return Settings{}, fmt.Errorf("%s config %s: %w", layer.Sources[0].Scope, layer.Sources[0].Path, err)
+		}
+	}
+	return ParseConfig(merged)
+}
+
 // ParseConfig reads the [smoke] config table. A nil value is no table.
 func ParseConfig(value any) (Settings, error) {
 	var settings Settings
