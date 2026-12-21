@@ -83,6 +83,7 @@ type WrittenListing struct {
 	// files.
 	LimitReached           bool                   `json:"limit_reached,omitempty"`
 	Overlaps               []model.WrittenOverlap `json:"overlaps,omitempty"`
+	OverlapsOmitted        int                    `json:"overlaps_omitted,omitempty"`
 	MissingWritten         []string               `json:"missing_written,omitempty"`
 	RequiredWrittenMissing []string               `json:"required_written_missing,omitempty"`
 	// Error is why the listing, or the comparison with other attempts,
@@ -215,6 +216,7 @@ func listWritten(store state.Store, attemptDir, workingDirectory string) *Writte
 	resultErr := store.ReadJSON(filepath.Join(attemptDir, state.FinalResultFileName), &result)
 	if resultErr == nil {
 		listing.Overlaps, listing.Error, listing.MissingWritten = result.WrittenOverlaps, result.WrittenError, result.MissingWritten
+		listing.OverlapsOmitted = result.WrittenOverlapsOmitted
 		listing.RequiredWrittenMissing = result.RequiredWrittenMissing
 	} else if !errors.Is(resultErr, os.ErrNotExist) {
 		listing.Error = resultErr.Error()

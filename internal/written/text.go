@@ -14,6 +14,15 @@ func DescribeMissing(patterns []string) string {
 	return "wrote nothing matching: " + strings.Join(patterns, ", ")
 }
 
+// DescribeOmitted says, in one line, that omitted more attempts than a
+// result lists wrote files its attempt wrote.
+func DescribeOmitted(omitted int) string {
+	if omitted == 1 {
+		return "and 1 more job's attempt wrote files this attempt wrote"
+	}
+	return fmt.Sprintf("and %d more jobs' attempts wrote files this attempt wrote", omitted)
+}
+
 // Describe says, in one line, what overlap means for the attempt it belongs
 // to, naming the other job and how to show it.
 func Describe(overlap model.WrittenOverlap) string {

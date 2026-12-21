@@ -93,26 +93,26 @@ func ReadListing(path string) (paths []string, limitReached, ok bool, err error)
 
 // Record adds attempt to the index in dir, normally the basedir's
 // state.WrittenIndexDirName, and returns the other jobs' attempts in it that
-// wrote any of attempt's paths. Entries older than Retention at now are
-// dropped.
-func Record(dir string, attempt Attempt, now time.Time) ([]model.WrittenOverlap, error) {
+// wrote any of attempt's paths, as Overlaps bounds them, with the number
+// left out. Entries older than Retention at now are dropped.
+func Record(dir string, attempt Attempt, now time.Time) ([]model.WrittenOverlap, int, error) {
 	if err := os.MkdirAll(dir, state.DirectoryMode()); err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	release, err := state.AcquireStateLock(filepath.Join(dir, lockFileName))
 	if err != nil {
-		return nil, fmt.Errorf("lock the written-files index: %w", err)
+		return nil, 0, fmt.Errorf("lock the written-files index: %w", err)
 	}
 	defer release()
 	indexPath := filepath.Join(dir, indexFileName)
 	earlier, expired, err := readIndex(indexPath, now)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
-	overlaps := Overlaps(earlier, attempt)
+	overlaps, omitted := Overlaps(earlier, attempt)
 	line, err := json.Marshal(attempt)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if expired {
 		err = rewriteIndex(indexPath, earlier, line)
@@ -120,9 +120,9 @@ func Record(dir string, attempt Attempt, now time.Time) ([]model.WrittenOverlap,
 		err = appendIndex(indexPath, line)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("update the written-files index: %w", err)
+		return nil, 0, fmt.Errorf("update the written-files index: %w", err)
 	}
-	return overlaps, nil
+	return overlaps, omitted, nil
 }
 
 // readIndex returns the index's attempts that finished within Retention of
@@ -210,11 +210,12 @@ func rewriteIndex(path string, kept []Attempt, line []byte) error {
 }
 
 // Overlaps returns the attempts in earlier that wrote any of attempt's
-// paths, newest first. An attempt with attempt's ID or fingerprint is not
+// paths, newest first, at most model.WrittenOverlapLimit of them, and how
+// many more there were. An attempt with attempt's ID or fingerprint is not
 // one. An attempt whose run time overlaps attempt's is reported as
 // model.WrittenConcurrent, since both listings then hold the other's files;
 // one that had finished before attempt started was overwritten by it.
-func Overlaps(earlier []Attempt, attempt Attempt) []model.WrittenOverlap {
+func Overlaps(earlier []Attempt, attempt Attempt) ([]model.WrittenOverlap, int) {
 	mine := make(map[string]bool, len(attempt.Paths))
 	for _, path := range attempt.Paths {
 		mine[path] = true
@@ -256,9 +257,13 @@ func Overlaps(earlier []Attempt, attempt Attempt) []model.WrittenOverlap {
 		order[index] = index
 	}
 	sort.SliceStable(order, func(i, j int) bool { return finished[order[i]].After(finished[order[j]]) })
-	sorted := make([]model.WrittenOverlap, len(overlaps))
+	omitted := 0
+	if len(order) > model.WrittenOverlapLimit {
+		order, omitted = order[:model.WrittenOverlapLimit], len(order)-model.WrittenOverlapLimit
+	}
+	sorted := make([]model.WrittenOverlap, len(order))
 	for index, from := range order {
 		sorted[index] = overlaps[from]
 	}
-	return sorted
+	return sorted, omitted
 }

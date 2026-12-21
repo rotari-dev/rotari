@@ -32,6 +32,10 @@ const (
 	WrittenConcurrent = "written_while_both_ran"
 )
 
+// WrittenOverlapLimit bounds the overlaps one JobResult lists;
+// JobResult.WrittenOverlapsOmitted counts the rest.
+const WrittenOverlapLimit = 10
+
 // WrittenOverlapPathLimit bounds the paths one WrittenOverlap names;
 // PathCount counts them all.
 const WrittenOverlapPathLimit = 20

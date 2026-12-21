@@ -129,6 +129,9 @@ func writeWrittenListing(writer io.Writer, listing *jobstatus.WrittenListing, li
 	for _, overlap := range listing.Overlaps {
 		fmt.Fprintf(writer, "%s %s\n", yellow("!"), written.Describe(overlap))
 	}
+	if listing.OverlapsOmitted > 0 {
+		fmt.Fprintf(writer, "%s %s\n", yellow("!"), written.DescribeOmitted(listing.OverlapsOmitted))
+	}
 	if len(listing.MissingWritten) > 0 {
 		fmt.Fprintf(writer, "%s %s\n", yellow("!"), written.DescribeMissing(listing.MissingWritten))
 	}

@@ -783,9 +783,13 @@ type JobResult struct {
 	// WrittenOverlaps lists the other jobs' attempts that wrote files this
 	// attempt wrote in the run's watched directories (run --watch-dir).
 	// WrittenError says why the files it wrote could not be recorded or
-	// compared. Neither changes the job's outcome.
-	WrittenOverlaps []WrittenOverlap `json:"written_overlaps,omitempty"`
-	WrittenError    string           `json:"written_error,omitempty"`
+	// compared. Neither changes the job's outcome. At most
+	// WrittenOverlapLimit overlaps are listed, the newest first;
+	// WrittenOverlapsOmitted counts the rest, so a result, and the run
+	// summary that repeats it, stays small however many jobs share a file.
+	WrittenOverlaps        []WrittenOverlap `json:"written_overlaps,omitempty"`
+	WrittenOverlapsOmitted int              `json:"written_overlaps_omitted,omitempty"`
+	WrittenError           string           `json:"written_error,omitempty"`
 	// MissingWritten contains run --expect-written patterns unmatched by
 	// this successful attempt's listing. It does not change the outcome.
 	MissingWritten         []string `json:"missing_written,omitempty"`

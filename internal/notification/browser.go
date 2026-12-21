@@ -23,7 +23,7 @@ func (event Event) Recordable() Event {
 		result := *event.Result
 		event.Result = &model.JobResult{ID: result.ID, AttemptID: result.AttemptID, ExitCode: result.ExitCode, Error: result.Error,
 			Command: result.Command, Hosts: result.Hosts, Diagnoses: result.Diagnoses, DiagnosisStatus: result.DiagnosisStatus,
-			DiagnosisRules: result.DiagnosisRules, WrittenOverlaps: result.WrittenOverlaps,
+			DiagnosisRules: result.DiagnosisRules, WrittenOverlaps: result.WrittenOverlaps, WrittenOverlapsOmitted: result.WrittenOverlapsOmitted,
 			WrittenError: result.WrittenError, MissingWritten: result.MissingWritten,
 			RequiredWrittenMissing: result.RequiredWrittenMissing}
 	}

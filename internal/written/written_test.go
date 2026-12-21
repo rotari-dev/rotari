@@ -106,7 +106,7 @@ func TestOverlapsTellOverwritesFromConcurrentWrites(t *testing.T) {
 		attempt("other", "fo", 0, 5, "/r/unrelated.json"),
 	}
 	mine := attempt("e115", "f115", 20, 30, "/r/rows_e72.json", "/r/summary_e72.json")
-	got := Overlaps(earlier, mine)
+	got, _ := Overlaps(earlier, mine)
 	if len(got) != 2 {
 		t.Fatalf("overlaps = %+v, want e73 (concurrent) and e72 (overwritten)", got)
 	}
@@ -123,7 +123,7 @@ func TestOverlapsTellOverwritesFromConcurrentWrites(t *testing.T) {
 
 func TestOverlapsSkipAnAttemptThatStartedAfterThisOneEnded(t *testing.T) {
 	later := attempt("later", "fl", 40, 50, "/r/a")
-	if got := Overlaps([]Attempt{later}, attempt("me", "fm", 0, 10, "/r/a")); len(got) != 0 {
+	if got, _ := Overlaps([]Attempt{later}, attempt("me", "fm", 0, 10, "/r/a")); len(got) != 0 {
 		t.Fatalf("overlaps = %+v, want none: the later attempt reports this one", got)
 	}
 }
@@ -133,7 +133,7 @@ func TestOverlapsBoundThePathsNamed(t *testing.T) {
 	for index := range model.WrittenOverlapPathLimit + 5 {
 		paths = append(paths, fmt.Sprintf("/r/%03d", index))
 	}
-	got := Overlaps([]Attempt{attempt("a", "fa", 0, 1, paths...)}, attempt("b", "fb", 2, 3, paths...))
+	got, _ := Overlaps([]Attempt{attempt("a", "fa", 0, 1, paths...)}, attempt("b", "fb", 2, 3, paths...))
 	if len(got) != 1 || len(got[0].Paths) != model.WrittenOverlapPathLimit || got[0].PathCount != len(paths) {
 		t.Fatalf("overlaps = %+v", got)
 	}
@@ -142,14 +142,35 @@ func TestOverlapsBoundThePathsNamed(t *testing.T) {
 	}
 }
 
+func TestOverlapsBoundTheAttemptsListed(t *testing.T) {
+	var earlier []Attempt
+	for index := range model.WrittenOverlapLimit + 5 {
+		earlier = append(earlier, attempt(fmt.Sprintf("e%02d", index), fmt.Sprintf("f%02d", index), index, index+1, "/r/x"))
+	}
+	got, omitted := Overlaps(earlier, attempt("me", "fm", 100, 101, "/r/x"))
+	if len(got) != model.WrittenOverlapLimit || omitted != 5 {
+		t.Fatalf("overlaps = %d listed, %d omitted; want %d and 5", len(got), omitted, model.WrittenOverlapLimit)
+	}
+	// The newest are kept.
+	if newest := fmt.Sprintf("e%02d", model.WrittenOverlapLimit+4); got[0].JobName != newest || got[len(got)-1].JobName != "e05" {
+		t.Errorf("listed %s..%s, want %s..e05", got[0].JobName, got[len(got)-1].JobName, newest)
+	}
+	if text := DescribeOmitted(omitted); text != "and 5 more jobs' attempts wrote files this attempt wrote" {
+		t.Errorf("DescribeOmitted = %q", text)
+	}
+	if text := DescribeOmitted(1); text != "and 1 more job's attempt wrote files this attempt wrote" {
+		t.Errorf("DescribeOmitted(1) = %q", text)
+	}
+}
+
 func TestRecordComparesAcrossCallsAndDropsOldAttempts(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), state.WrittenIndexDirName)
 	old := attempt("old", "fo", 0, 1, "/r/x")
-	if _, err := Record(dir, old, base); err != nil {
+	if _, _, err := Record(dir, old, base); err != nil {
 		t.Fatal(err)
 	}
 	first := attempt("first", "f1", 2, 3, "/r/x")
-	got, err := Record(dir, first, base.Add(time.Hour))
+	got, _, err := Record(dir, first, base.Add(time.Hour))
 	if err != nil || len(got) != 1 || got[0].JobName != "old" {
 		t.Fatalf("Record = %+v, %v; want the old attempt", got, err)
 	}
@@ -157,7 +178,7 @@ func TestRecordComparesAcrossCallsAndDropsOldAttempts(t *testing.T) {
 	later := base.Add(Retention + 2*time.Minute)
 	second := attempt("second", "f2", 60*24*31, 60*24*31+1, "/r/x")
 	second.StartedAt, second.FinishedAt = later, later.Add(time.Minute)
-	got, err = Record(dir, second, later.Add(time.Minute))
+	got, _, err = Record(dir, second, later.Add(time.Minute))
 	if err != nil || len(got) != 1 || got[0].JobName != "first" {
 		t.Fatalf("Record = %+v, %v; want only the first attempt", got, err)
 	}
@@ -178,7 +199,7 @@ func TestRecordReportsACorruptIndex(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, indexFileName), []byte("not json\n{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Record(dir, attempt("a", "f", 0, 1, "/r/x"), base); err == nil || !strings.Contains(err.Error(), "line 1") {
+	if _, _, err := Record(dir, attempt("a", "f", 0, 1, "/r/x"), base); err == nil || !strings.Contains(err.Error(), "line 1") {
 		t.Fatalf("Record error = %v, want the bad line named", err)
 	}
 }

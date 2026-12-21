@@ -71,7 +71,7 @@ func TestDeclaredCollisionsFindsLiteralGlobAndIdenticalGlob(t *testing.T) {
 func TestDeclaredCollisionsFindsOtherJobInWrittenIndex(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()
-	_, err := Record(dir, Attempt{
+	_, _, err := Record(dir, Attempt{
 		Project: "old-project", RunID: "run-old", JobID: "old-job", JobName: "old-name", AttemptID: "att-old",
 		Fingerprint: "old-definition", StartedAt: now.Add(-time.Hour), FinishedAt: now.Add(-time.Minute), Paths: []string{"/work/results.csv"},
 	}, now)

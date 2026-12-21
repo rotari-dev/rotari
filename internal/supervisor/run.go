@@ -902,6 +902,9 @@ func writtenWarning(result model.JobResult) string {
 	for _, overlap := range result.WrittenOverlaps {
 		lines = append(lines, "  "+written.Describe(overlap))
 	}
+	if result.WrittenOverlapsOmitted > 0 {
+		lines = append(lines, "  "+written.DescribeOmitted(result.WrittenOverlapsOmitted))
+	}
 	if len(result.MissingWritten) > 0 {
 		lines = append(lines, "  "+written.DescribeMissing(result.MissingWritten))
 	}

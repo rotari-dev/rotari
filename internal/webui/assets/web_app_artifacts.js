@@ -165,6 +165,8 @@ function formatArtifactListing(listing) {
     (written.overlaps || []).forEach((overlap) =>
       lines.push("! " + describeWrittenOverlap(overlap)),
     );
+    if (written.overlaps_omitted)
+      lines.push("! " + describeOmittedOverlaps(written.overlaps_omitted));
     if ((written.missing_written || []).length)
       lines.push(
         "! wrote nothing matching: " + written.missing_written.join(", "),
@@ -206,6 +208,13 @@ function describeWrittenOverlap(overlap) {
   return overlap.kind === "written_while_both_ran"
     ? files + " also written by " + other + " while both ran"
     : "overwrote " + files + " written by " + other;
+}
+// describeOmittedOverlaps counts the overlaps a result left out, as
+// written.DescribeOmitted does for the CLI.
+function describeOmittedOverlaps(omitted) {
+  return omitted === 1
+    ? "and 1 more job's attempt wrote files this attempt wrote"
+    : "and " + omitted + " more jobs' attempts wrote files this attempt wrote";
 }
 function writtenOverlapLink(overlap) {
   const href = appURL(
@@ -334,6 +343,11 @@ function renderArtifactListing() {
           "</li>",
       )
       .join("") +
+    (written && written.overlaps_omitted
+      ? '<li><span class="written-warning">⚠</span> ' +
+        esc(describeOmittedOverlaps(written.overlaps_omitted)) +
+        "</li>"
+      : "") +
     (written && written.missing_written && written.missing_written.length
       ? '<li><span class="written-warning">⚠</span> wrote nothing matching: ' +
         esc(written.missing_written.join(", ")) +

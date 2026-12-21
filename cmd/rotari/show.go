@@ -1083,6 +1083,9 @@ func showRun(paths state.ProjectPaths, runID string, filter showJobFilter, wide 
 		for _, overlap := range result.WrittenOverlaps {
 			fmt.Printf("%s job %s %s\n", yellow("Written files:"), jobDisplayName(result), written.Describe(overlap))
 		}
+		if result.WrittenOverlapsOmitted > 0 {
+			fmt.Printf("%s job %s %s\n", yellow("Written files:"), jobDisplayName(result), written.DescribeOmitted(result.WrittenOverlapsOmitted))
+		}
 		if len(result.MissingWritten) > 0 {
 			fmt.Printf("%s job %s %s\n", yellow("Written files:"), jobDisplayName(result), written.DescribeMissing(result.MissingWritten))
 		}
@@ -1918,6 +1921,9 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	if outputs, ok := resolved.Result(jobSpec); ok {
 		for _, overlap := range outputs.WrittenOverlaps {
 			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), written.Describe(overlap))
+		}
+		if outputs.WrittenOverlapsOmitted > 0 {
+			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), written.DescribeOmitted(outputs.WrittenOverlapsOmitted))
 		}
 		if len(outputs.MissingWritten) > 0 {
 			fmt.Fprintf(writer, "%s %s\n", yellow("Written files:"), written.DescribeMissing(outputs.MissingWritten))

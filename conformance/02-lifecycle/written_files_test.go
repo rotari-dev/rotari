@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -96,6 +97,52 @@ func TestRunWarnsWhenAJobOverwritesAnotherJobsFiles(t *testing.T) {
 	both := in.RotariRun("run", "-p", "both", "--watch-dir", "results")
 	if both.Code != 0 || !strings.Contains(both.Stdout+both.Stderr, "while both ran") || strings.Contains(both.Stdout+both.Stderr, "overwrote") {
 		t.Fatalf("concurrent jobs: %s", both)
+	}
+}
+
+// TestWrittenOverlapsListTheNewestAttemptsAndCountTheRest checks that a
+// job overwriting a file many earlier jobs wrote lists only the newest of
+// them in its result, which the run summary repeats, and counts the rest,
+// so a run's summary stays small however many jobs share an output.
+func TestWrittenOverlapsListTheNewestAttemptsAndCountTheRest(t *testing.T) {
+	covers(t, "RUN-25")
+	e := support.NewEnv(t)
+	work := filepath.Join(e.Root, "work")
+	if err := os.MkdirAll(filepath.Join(work, "results"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	in := e.In(work)
+	const earlier = 13
+	for index := range earlier {
+		// Each job is distinct work, so each is reported.
+		in.MustRotari("add", "-p", "many", "--job-name", "w"+strconv.Itoa(index), "--", "sh", "-c", `echo "$1" > results/shared.json`, "sh", strconv.Itoa(index))
+	}
+	in.MustRotari("run", "-p", "many", "--watch-dir", "results", "--quiet")
+	in.MustRotari("add", "-p", "last", "--job-name", "last", "--", "sh", "-c", `echo last > results/shared.json`)
+	run := in.RotariRun("run", "-p", "last", "--watch-dir", "results")
+	output := run.Stdout + run.Stderr
+	if run.Code != 0 || strings.Count(output, "overwrote 1 file written by job w") != 10 || !strings.Contains(output, "and 3 more jobs' attempts wrote files this attempt wrote") {
+		t.Fatalf("run warning, want 10 overlaps and 3 more: %s", run)
+	}
+	var shown struct {
+		Summary struct {
+			Results []struct {
+				AttemptID string           `json:"attempt_id"`
+				Overlaps  []writtenOverlap `json:"written_overlaps"`
+				Omitted   int              `json:"written_overlaps_omitted"`
+			} `json:"results"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", "last", "--json").Stdout), &shown); err != nil || len(shown.Summary.Results) != 1 {
+		t.Fatalf("show --json: %v %+v", err, shown)
+	}
+	if result := shown.Summary.Results[0]; len(result.Overlaps) != 10 || result.Omitted != earlier-10 {
+		t.Fatalf("result lists %d overlaps and omits %d, want 10 and %d", len(result.Overlaps), result.Omitted, earlier-10)
+	}
+	for _, args := range [][]string{{"show", "-p", "last"}, {"show", "-p", "last", "-j", shown.Summary.Results[0].AttemptID}, {"show", "-p", "last", "-j", shown.Summary.Results[0].AttemptID, "--artifacts"}} {
+		if out := e.MustRotari(args...).Stdout; !strings.Contains(out, "and 3 more jobs' attempts wrote files this attempt wrote") {
+			t.Errorf("%v does not count the omitted overlaps:\n%s", args, out)
+		}
 	}
 }
 

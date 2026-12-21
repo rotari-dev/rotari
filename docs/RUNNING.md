@@ -592,7 +592,11 @@ and working directory) is not reported. `show` of the job and of its run
 repeat the warning as `Written files:` lines, `show -j JOB --artifacts` lists
 the files under "Written by this attempt", marking with `!` those another job
 wrote, and `show --json`, the Web UI, and the `job.finished` notification
-carry them as `written_overlaps` in the job's result.
+carry them as `written_overlaps` in the job's result. A job lists at most the
+10 most recent other attempts that wrote its files and counts the rest, as
+`and 3 more jobs' attempts wrote files this attempt wrote`
+(`written_overlaps_omitted` in JSON), so a run whose jobs all write one
+shared file keeps a small summary.
 
 ## Expected outputs in ordinary runs
 

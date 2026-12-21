@@ -352,7 +352,12 @@
   when their run times overlapped, since each listing then holds the
   other's files. An attempt with the same job fingerprint (the same work
   run again) is not reported, nor is one that started after this one
-  finished, which reports this one itself. A failure to read, record, or
+  finished, which reports this one itself. A result lists at most the 10
+  newest such attempts, each naming at most 20 of the shared files with
+  their count, and counts the rest as `written_overlaps_omitted`, which
+  every place that shows the overlaps also reports, so the result and the
+  run summary that repeats it stay small however many jobs share a file.
+  A failure to read, record, or
   compare the listing, and a listing cut at the limit, is `written_error`.
   Neither changes the job's outcome. The run's progress output prints a
   `WARNING:` block naming the other job, its project, run, and attempt, and

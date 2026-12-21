@@ -542,7 +542,8 @@ selected output fields.
 | Navigation | `link` |
 
 `written_overlaps` lists, one line each, the other jobs that wrote files the
-job wrote in a run started with `--watch-dir` (see
+job wrote in a run started with `--watch-dir`, at most 10 of them and a line
+counting the rest (see
 [Files two jobs both wrote](RUNNING.md#files-two-jobs-both-wrote)). Such a job
 usually succeeded, so it reaches a channel only when the channel includes
 successful jobs (`job_success = true`).

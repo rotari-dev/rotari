@@ -3265,6 +3265,11 @@ function runJobCells(q, run, runID, j) {
               "</div>",
           )
           .join("") +
+        (result && result.written_overlaps_omitted
+          ? '<div class="written-overlap"><span class="written-warning">⚠</span> ' +
+            esc(describeOmittedOverlaps(result.written_overlaps_omitted)) +
+            "</div>"
+          : "") +
         (result && result.missing_written && result.missing_written.length
           ? '<div class="written-overlap"><span class="written-warning">⚠</span> wrote nothing matching: ' +
             esc(result.missing_written.join(", ")) +

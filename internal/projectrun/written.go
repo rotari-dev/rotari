@@ -54,8 +54,8 @@ func (recorder *writtenRecorder) finished(runDir string, job model.JobSpec, resu
 	if recorder == nil {
 		return
 	}
-	overlaps, err := recorder.record(runDir, job, *result)
-	result.WrittenOverlaps = overlaps
+	overlaps, omitted, err := recorder.record(runDir, job, *result)
+	result.WrittenOverlaps, result.WrittenOverlapsOmitted = overlaps, omitted
 	if len(recorder.expected) > 0 && model.ResultStatus(*result, true) == model.StatusSuccess {
 		attemptDir, checkErr := state.LatestAttemptJobDir(runDir, job.ID)
 		if checkErr == nil {
@@ -72,37 +72,37 @@ func (recorder *writtenRecorder) finished(runDir string, job model.JobSpec, resu
 	}
 }
 
-func (recorder *writtenRecorder) record(runDir string, job model.JobSpec, result model.JobResult) ([]model.WrittenOverlap, error) {
+func (recorder *writtenRecorder) record(runDir string, job model.JobSpec, result model.JobResult) ([]model.WrittenOverlap, int, error) {
 	attemptDir, err := state.LatestAttemptJobDir(runDir, job.ID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	paths, limitReached, ok, err := written.ReadListing(filepath.Join(attemptDir, state.WrittenFileName))
 	if err != nil {
-		return nil, fmt.Errorf("read the files the attempt wrote: %w", err)
+		return nil, 0, fmt.Errorf("read the files the attempt wrote: %w", err)
 	}
 	if !ok {
-		return nil, nil
+		return nil, 0, nil
 	}
 	status, _ := executor.LoadWrapperStatus(recorder.store, filepath.Join(attemptDir, "status.json"))
 	startedAt, startErr := time.Parse(time.RFC3339, status.StartedAt)
 	finishedAt, finishErr := time.Parse(time.RFC3339, status.FinishedAt)
 	if startErr != nil || finishErr != nil {
-		return nil, fmt.Errorf("files written not compared: the attempt's start and end times are not recorded")
+		return nil, 0, fmt.Errorf("files written not compared: the attempt's start and end times are not recorded")
 	}
 	attemptID := result.AttemptID
 	if attemptID == "" {
 		attemptID = job.AttemptID
 	}
-	overlaps, err := written.Record(recorder.indexDir, written.Attempt{
+	overlaps, omitted, err := written.Record(recorder.indexDir, written.Attempt{
 		Project: recorder.project, RunID: recorder.runID, JobID: job.ID, JobName: job.Name, AttemptID: attemptID,
 		Fingerprint: recorder.fingerprints[job.ID], StartedAt: startedAt, FinishedAt: finishedAt, Paths: paths,
 	}, recorder.now())
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if limitReached {
-		return overlaps, fmt.Errorf("only the first %d files the attempt wrote were recorded and compared", state.WrittenLimit)
+		return overlaps, omitted, fmt.Errorf("only the first %d files the attempt wrote were recorded and compared", state.WrittenLimit)
 	}
-	return overlaps, nil
+	return overlaps, omitted, nil
 }
