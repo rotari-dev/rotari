@@ -348,16 +348,20 @@ func TestManagerCloseStopsLaunchesAndCleansUp(t *testing.T) {
 func TestManagerCloseReleasesItsLockBeforeRemovingItsDirectory(t *testing.T) {
 	t.Parallel()
 	manager := newTestManager(t, ManagerConfig{})
-	heldAtRemoval := true
+	// It asks whether the manager closed its lock file rather than probing
+	// the flock: a launch another parallel test forks shares the open file
+	// until the child execs.
+	openAtRemoval := true
 	manager.removeDir = func(dir string) error {
-		heldAtRemoval = runtimeDirHeld(dir)
+		_, err := manager.lock.Stat()
+		openAtRemoval = !errors.Is(err, os.ErrClosed)
 		return os.RemoveAll(dir)
 	}
 	if err := manager.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if heldAtRemoval {
-		t.Fatal("the runtime directory was removed while its lock was still held")
+	if openAtRemoval {
+		t.Fatal("the runtime directory was removed while its lock file was still open")
 	}
 	if _, err := os.Stat(manager.dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("runtime directory remains after Close: %v", err)
