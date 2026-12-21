@@ -560,3 +560,38 @@ func TestNativeArrayClaimRechecksUpdatedOptions(t *testing.T) {
 		t.Fatal("a claimed task took options")
 	}
 }
+
+// TestResubmitWithoutOptionsSaysWhyItSkipsJobs: a request with neither new
+// options nor --cancel skips a job submitted to its executor, one still
+// waiting to be submitted, and one that has not started its next attempt,
+// each with what it is doing, and offers --cancel only where it acts.
+func TestResubmitWithoutOptionsSaysWhyItSkipsJobs(t *testing.T) {
+	run := startControlledRun(t, []model.JobSpec{
+		{ID: "busy", Name: "busy"},
+		{ID: "queued", Name: "queued"},
+		{ID: "next", Name: "next", DependsOn: []string{"busy"}},
+	}, 0)
+	run.setQueued("queued", true)
+	run.waitStart("busy")
+	run.waitStart("queued")
+
+	want := map[string]string{
+		"busy":   "it has been submitted to its executor; add --cancel to stop and resubmit it",
+		"queued": "it is waiting to be submitted to its executor; add --cancel to stop and resubmit it",
+		"next":   "it has not started its next attempt; there is nothing to resubmit",
+	}
+	for _, target := range run.resubmit(false, nil, "busy", "queued", "next") {
+		if target.Action != model.ResubmitSkipped || target.Reason != want[target.JobID] {
+			t.Errorf("%s: %s because %q, want skipped because %q", target.JobID, target.Action, target.Reason, want[target.JobID])
+		}
+	}
+	if len(run.options) != 0 {
+		t.Errorf("Resubmitting options = %v, want none", run.options)
+	}
+
+	run.end("queued", 0, "")
+	run.end("busy", 0, "")
+	run.waitStart("next")
+	run.end("next", 0, "")
+	run.wait()
+}

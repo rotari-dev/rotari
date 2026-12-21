@@ -418,10 +418,15 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 				options.UpdateUnsubmitted(id, func() { accept(id, model.ResubmitUpdated) }):
 			case len(request.ExecutorOptions) > 0 && !request.Cancel:
 				skip(id, SubmittedSkipReason)
+			case !request.Cancel && inFlight[id] && options.UpdateUnsubmitted != nil && options.UpdateUnsubmitted(id, func() {}):
+				// Started but still waiting, such as for a lane slot; the
+				// empty update only asks.
+				skip(id, "it is waiting to be submitted to its executor; add --cancel to stop and resubmit it")
 			case !request.Cancel && inFlight[id]:
-				skip(id, "it is running; add --cancel to stop and resubmit it")
+				skip(id, "it has been submitted to its executor; add --cancel to stop and resubmit it")
 			case !request.Cancel:
-				skip(id, "it has not started its next attempt; add --cancel to give it the new options")
+				// Without new options there is nothing to give it.
+				skip(id, "it has not started its next attempt; there is nothing to resubmit")
 			case inFlight[id]:
 				if !request.DryRun {
 					stopping[id] = true
