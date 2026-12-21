@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/queueedit"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -161,7 +162,7 @@ func cmdCopy(args []string) int {
 				latestRunID, err := resolve.RunID(paths, model.Latest)
 				if err != nil {
 					if errors.Is(err, resolve.ErrNoSettledRuns) {
-						printErrorf("project %q has no previous run", projectName)
+						printError(project.NoSettledRunError(paths, "copy"))
 						return 1
 					}
 					printError(err)

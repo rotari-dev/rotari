@@ -362,7 +362,7 @@ func sourceRunIDForPlan(paths state.ProjectPaths, request PlanRequest) (string, 
 		return "", err
 	}
 	if sourceRunID == "" {
-		return "", fmt.Errorf("queue %q has no previous run", paths.ProjectName)
+		return "", project.NoSettledRunError(paths, startFromResults)
 	}
 	return sourceRunID, nil
 }
@@ -392,7 +392,7 @@ func (runner Runner) planQueue(paths state.ProjectPaths, queue model.Queue, requ
 		}
 	}
 	if sourceRunID != "" {
-		if err := project.EnsureRunSettled(paths, sourceRunID, "start a run from its results"); err != nil {
+		if err := project.EnsureRunSettled(paths, sourceRunID, startFromResults); err != nil {
 			return PlannedRun{}, err
 		}
 	}

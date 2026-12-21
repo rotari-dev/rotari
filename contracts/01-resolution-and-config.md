@@ -424,7 +424,9 @@ Implemented by [internal/state/project_names.go](../internal/state/project_names
   Reusable-source selection (copy, export, filtered run/retry) instead chooses
   the newest-started settled run, excluding every active/interrupted run,
   and fixes that source when planning. Explicit sources and carried origins
-  must also be settled. Ordinary `run` on an empty queue still fails.
+  must also be settled. When no run is settled yet, the refusal names the
+  newest run and how to wait for it or recover it, rather than saying the
+  project has no previous run. Ordinary `run` on an empty queue still fails.
   `show` prefers all open runs, or a non-empty idle queue before history,
   and `export` picks a non-empty queue before settled history; see
   [06-selectors.md](06-selectors.md) for the options that skip the queue.

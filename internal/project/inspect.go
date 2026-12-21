@@ -428,6 +428,23 @@ func EnsureRunSettled(paths state.ProjectPaths, runID, operation string) error {
 	}
 }
 
+// NoSettledRunError explains why a command that falls back to the project's
+// newest settled run found none: its newest run is still active or was
+// interrupted, which EnsureRunSettled describes with the command that waits
+// for or recovers it, or the project has no runs at all.
+func NoSettledRunError(paths state.ProjectPaths, operation string) error {
+	runID, err := state.NewestRunID(paths)
+	if err != nil {
+		return err
+	}
+	if runID != "" {
+		if err := EnsureRunSettled(paths, runID, operation); err != nil {
+			return err
+		}
+	}
+	return fmt.Errorf("project %q has no previous run", paths.ProjectName)
+}
+
 // RerunCommand returns the command that reruns an interrupted run's failed
 // and unfinished jobs once it is recovered. The run took its jobs from the
 // queue when it started, so recovery does not bring them back into the queue.

@@ -301,7 +301,7 @@ func runJobs(args []string, defaultSelection string) int {
 		if *runIDOption == "" {
 			latestRunID, err := resolve.RunID(sourcePaths, model.Latest)
 			if errors.Is(err, resolve.ErrNoSettledRuns) {
-				printErrorf("project %q has no previous run", queueName)
+				printError(project.NoSettledRunError(sourcePaths, "start a run from its results"))
 				return 1
 			}
 			if err != nil {

@@ -19,13 +19,23 @@ import (
 // the project has none.
 var ErrNoPreviousRun = run.ErrNoReferenceRun
 
+// noPreviousRunError says why the project has no settled run, and remains
+// ErrNoPreviousRun for callers that test for it.
+type noPreviousRunError struct{ error }
+
+func (err noPreviousRunError) Unwrap() []error { return []error{err.error, ErrNoPreviousRun} }
+
+// startFromResults is the operation an open newest run refuses when a run
+// would select or copy jobs from its results.
+const startFromResults = "start a run from its results"
+
 // PlanSelection decides which of the queue's jobs a run executes, reading
 // earlier results from the project's runs; see run.PlanRerun. referenceRunID
 // comes from ReferenceRun.
 func (runner Runner) PlanSelection(paths state.ProjectPaths, queue model.Queue, selection string, jobIDs []string, scope model.CommandSelector, filter jobfilter.Filter, referenceRunID string, partialArray bool) (run.Plan, error) {
 	plan, err := run.PlanRerun(queue, selection, jobIDs, scope, filter, referenceRunID, partialArray, originResults{paths: paths, store: runner.Store})
 	if errors.Is(err, ErrNoPreviousRun) {
-		return run.Plan{}, fmt.Errorf("project '%s' has no previous run: %w", paths.ProjectName, err)
+		return run.Plan{}, noPreviousRunError{project.NoSettledRunError(paths, startFromResults)}
 	}
 	return plan, err
 }
