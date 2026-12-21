@@ -40,7 +40,13 @@ Representative implementation and tests:
   that will not run, the `final_result.json` in its job directory, so a job
   blocked while its run is active reads as `blocked`; a resubmit that reopens
   the job (CAN-10) removes that file, and the job is `pending` again. A summary result still supplies acceptance, blocked state,
-  hosts, and diagnoses when an attempt file decides the exit code. `show` of a
+  hosts, and diagnoses when an attempt file decides the exit code. The latest
+  attempt of a run that has not ended (its coordinator alive, or its heartbeat
+  fresh) whose exit is recorded but whose `final_result.json` is not yet is
+  not the job's result: the run may still check its outputs, retry it, or wait
+  out its retry delay, so the job reads as an unfinished `running` until the
+  run records the file or its summary, as the run itself answers a resubmit or
+  cancel. `cancel --wait` still counts such a job as stopped. `show` of a
   run and of a job, `jobs`, reports, and the Web UI all use it, so they never
   disagree about a job; each labels a job as `show` does, through
   `jobstatus.DisplayLabel`, including `success (accepted)` and `(carried)`. The summary result belongs to the latest attempt, so

@@ -302,7 +302,9 @@ executor probes: `running (recorded)` does not prove that the process is still
 alive. `waiting (recorded)` and `suspended (recorded)` have the same limitation.
 A job rotari has not dispatched yet, such as one waiting for a dependency,
 shows `pending`; a job a scheduler has accepted but not started shows
-`waiting (recorded)`. When an attempt's state is missing or cannot be
+`waiting (recorded)`. A job whose attempt has exited but whose run has not yet
+recorded its final result, such as one waiting out its retry delay, still
+shows `running`: the run may retry it. When an attempt's state is missing or cannot be
 interpreted,
 Rotari displays `unknown`. Completed jobs show `success`,
 `failed`, `cancelled`, or `blocked`; results carried from another run are marked

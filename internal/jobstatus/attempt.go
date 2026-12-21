@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -88,6 +89,11 @@ type Attempt struct {
 	// Resubmitted marks a failed attempt that a resubmit request stopped;
 	// its job ran again in the same run.
 	Resubmitted bool
+	// awaitingFinal marks the latest attempt of a run that has not ended
+	// whose exit is recorded but whose final result the run has not: the run
+	// is still deciding on it (output check, retry, diagnosis) or will retry
+	// it. Until then the job is unfinished; see ResolveJob.
+	awaitingFinal bool
 }
 
 // Finished reports whether the attempt has a terminal exit code.
@@ -226,7 +232,25 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 			attempt.Resubmitted = true
 		}
 	}
+	if attempt.HasAttempt && attempt.Finished() && !attempt.finalRecorded && attempt.finalRecordErr == nil && !attempt.Resubmitted {
+		attempt.awaitingFinal = awaitingFinal(store, jobDir)
+	}
 	return attempt
+}
+
+// awaitingFinal reports whether attemptDir, an attempt without a final
+// result, is its job's latest attempt in a run that has not ended
+// (ReadRunEnd), so the run may still record its final result or retry it.
+// A record that cannot be read leaves the attempt as its exit says.
+func awaitingFinal(store state.Store, attemptDir string) bool {
+	jobDir := filepath.Dir(filepath.Dir(attemptDir))
+	runDir := filepath.Dir(jobDir)
+	latest, _, err := state.LatestAttempt(runDir, filepath.Base(jobDir))
+	if err != nil || latest != filepath.Base(attemptDir) {
+		return false
+	}
+	_, ended, err := ReadRunEnd(store, runDir, time.Now())
+	return err == nil && !ended
 }
 
 // judgeUnrecordedOutputs judges the declared outputs of a finished attempt

@@ -767,3 +767,84 @@ func TestAcceptedJobLabelAgreesAcrossViews(t *testing.T) {
 		}
 	}
 }
+
+// TestAttemptAwaitingItsRetryReadsAsRunning checks that a failed attempt
+// the run has not yet taken as the job's final result, here one whose job
+// waits out its retry delay, reads as running in every view, as the run
+// itself treats the job, and as its result once the run records it.
+func TestAttemptAwaitingItsRetryReadsAsRunning(t *testing.T) {
+	covers(t, "DUR-5")
+	e := support.NewEnv(t)
+	project := "awaiting-retry"
+	job := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "flaky",
+		"--retry", "1", "--retry-delay", "20s", "--", "sh", "-c", "exit 3"))
+	e.MustRotari("run", "-p", project, "--async", "--quiet")
+	runID := e.LastRunID(project)
+	attemptsDir := filepath.Join(e.Base, "projects", project, "runs", runID, job, "attempts")
+	support.WaitUntil(t, 30*time.Second, func() (bool, string) {
+		done, err := filepath.Glob(filepath.Join(attemptsDir, "*", "finished_at"))
+		if err != nil {
+			return false, err.Error()
+		}
+		return len(done) == 1, fmt.Sprintf("finished attempts = %d, want the first failed attempt", len(done))
+	})
+
+	views := func() (string, bool, string, string, string) {
+		var shown struct {
+			Jobs []struct {
+				Job struct {
+					ID string `json:"id"`
+				} `json:"job"`
+				Status   string `json:"status"`
+				Finished bool   `json:"finished"`
+			} `json:"jobs"`
+		}
+		if err := json.Unmarshal([]byte(e.MustRotari("show", "-p", project, "--run-id", runID, "--json").Stdout), &shown); err != nil {
+			t.Fatal(err)
+		}
+		status, finished := "", false
+		for _, got := range shown.Jobs {
+			if got.Job.ID == job {
+				status, finished = got.Status, got.Finished
+			}
+		}
+		row := ""
+		for _, line := range strings.Split(e.MustRotari("show", "-p", project, "-r", runID).Stdout, "\n") {
+			if strings.HasPrefix(line, job+" ") {
+				row = line
+			}
+		}
+		one := e.MustRotari("show", "-p", project, "-r", runID, "-j", job).Stdout
+		web := loadWebJobs(t, e.HTTPGet(webRunURL(e.StartWeb(), project, runID)).Body, project, runID)[job].ExecutionStatus
+		return status, finished, row, one, web
+	}
+	status, finished, row, one, web := views()
+	if status != "running" || finished {
+		t.Errorf("show --json = %q finished %t, want an unfinished running job", status, finished)
+	}
+	if !strings.Contains(row, " running ") {
+		t.Errorf("show row = %q, want running", row)
+	}
+	if !strings.Contains(one, "Execution state: running") {
+		t.Errorf("show -j does not report the job as running:\n%s", one)
+	}
+	if web != "running" {
+		t.Errorf("Web execution status = %q, want running", web)
+	}
+	if listed := e.MustRotari("jobs", "--running", "-p", project).Stdout; !strings.Contains(listed, job) {
+		t.Errorf("jobs --running does not list %s:\n%s", job, listed)
+	}
+	if got := e.Rotari("resubmit", "-p", project, job); got.Code == 0 {
+		t.Errorf("resubmit without --cancel = %s, want it refused for a job that has not finished, as show reports", got)
+	}
+
+	// The run takes the cancel when the retry delay ends.
+	e.MustRotari("cancel", "-p", project, job, "--wait")
+	support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+		_, err := os.Stat(filepath.Join(e.Base, "projects", project, "runs", runID, "summary.json"))
+		return err == nil, fmt.Sprintf("run summary not written: %v", err)
+	})
+	if status, finished, _, _, web := views(); status != "cancelled" || !finished || web != "cancelled" {
+		t.Errorf("after cancel: show --json %q finished %t, Web %q; want a finished cancelled job", status, finished, web)
+	}
+}

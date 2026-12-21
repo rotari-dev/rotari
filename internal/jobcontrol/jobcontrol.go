@@ -859,7 +859,10 @@ func (controller Controller) jobsStopped(paths state.ProjectPaths, runDir, runID
 		if job.Attempt.Undispatched {
 			continue
 		}
-		if !job.Finished() {
+		// Stopped means no process of the attempt is left: a job waiting out
+		// its retry delay has stopped, though the run has yet to take its
+		// result, which it does only when the delay ends.
+		if !job.Attempt.Finished() {
 			return false
 		}
 		// A local job's wrapper records the cancel before the command's

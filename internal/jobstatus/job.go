@@ -42,6 +42,9 @@ func ResolveJob(attempt Attempt, summary model.JobResult, hasSummary bool) Job {
 	}
 	job := Job{Attempt: attempt, Summary: summary, HasSummary: hasSummary}
 	switch {
+	// An attempt the run has yet to take is not the job's outcome yet, so
+	// show agrees with what the run answers a resubmit or cancel.
+	case attempt.awaitingFinal && !hasSummary:
 	case attempt.Finished():
 		job.ExitCode, job.Source = attempt.ExitCode, attempt.Source
 	case hasSummary:
@@ -122,6 +125,9 @@ func (job Job) DisplayStatus(spec model.JobSpec) string {
 			return model.StatusCancelled
 		}
 		return status
+	}
+	if job.Attempt.awaitingFinal && !job.HasSummary {
+		return "running"
 	}
 	if state := recordedState(phase, schedulerState); state != "" {
 		return state

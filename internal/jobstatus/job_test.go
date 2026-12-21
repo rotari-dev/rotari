@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -394,4 +395,64 @@ func TestDisplayLabelAddsAcceptedAndCarried(t *testing.T) {
 			t.Errorf("DisplayLabel(%q, %t, %t) = %q, want %q", test.status, test.accepted, test.carried, got, test.want)
 		}
 	}
+}
+
+// TestAttemptAwaitingItsFinalResultReadsAsRunning checks that the latest
+// attempt of a live run whose wrapper recorded its exit, but for which the
+// run has not yet recorded a final result, is unfinished and running: the
+// run is still deciding on it, or will retry it. Its final result, the
+// run's end, and a later attempt each make it read as its exit says.
+func TestAttemptAwaitingItsFinalResultReadsAsRunning(t *testing.T) {
+	spec := model.JobSpec{ID: "job", Command: []string{"false"}}
+	setup := func(t *testing.T) (string, string) {
+		t.Helper()
+		runDir := filepath.Join(t.TempDir(), state.NewRunID(time.Now()))
+		runID := filepath.Base(runDir)
+		attemptDir, err := state.SpecificAttemptJobDir(runDir, spec.ID, state.MakeAttemptID(runID, spec.ID, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(attemptDir, "status.json"), `{"phase":"finished","exit_code":3,"started_at":"2026-12-22T00:00:00Z","finished_at":"2026-12-22T00:01:00Z"}`)
+		return runDir, attemptDir
+	}
+	read := func(attemptDir string, summary model.JobResult, hasSummary bool) Job {
+		return ResolveJob(ReadAttempt(testStore(), attemptDir), summary, hasSummary)
+	}
+	t.Run("awaiting", func(t *testing.T) {
+		_, attemptDir := setup(t)
+		job := read(attemptDir, model.JobResult{}, false)
+		if job.Finished() || job.DisplayStatus(spec) != "running" {
+			t.Fatalf("finished %t, status %q; want an unfinished running job", job.Finished(), job.DisplayStatus(spec))
+		}
+		if !ReadAttempt(testStore(), attemptDir).Finished() {
+			t.Error("the attempt itself lost its recorded exit")
+		}
+	})
+	t.Run("final recorded", func(t *testing.T) {
+		_, attemptDir := setup(t)
+		writeFile(t, filepath.Join(attemptDir, state.FinalResultFileName), `{"id":"job","exit_code":3}`)
+		if job := read(attemptDir, model.JobResult{}, false); !job.Finished() || job.DisplayStatus(spec) != "failed" {
+			t.Fatalf("finished %t, status %q; want failed", job.Finished(), job.DisplayStatus(spec))
+		}
+	})
+	t.Run("run ended", func(t *testing.T) {
+		runDir, attemptDir := setup(t)
+		if err := testStore().WriteJSON(filepath.Join(runDir, "summary.json"), model.RunSummary{RunID: filepath.Base(runDir), FinishedAt: "2026-12-22T00:02:00Z"}); err != nil {
+			t.Fatal(err)
+		}
+		if job := read(attemptDir, model.JobResult{}, false); !job.Finished() || job.DisplayStatus(spec) != "failed" {
+			t.Fatalf("finished %t, status %q; want failed", job.Finished(), job.DisplayStatus(spec))
+		}
+	})
+	t.Run("older attempt", func(t *testing.T) {
+		runDir, attemptDir := setup(t)
+		later, err := state.SpecificAttemptJobDir(runDir, spec.ID, state.MakeAttemptID(filepath.Base(runDir), spec.ID, 1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(later, "status.json"), `{"phase":"running","started_at":"2026-12-22T00:02:00Z"}`)
+		if job := read(attemptDir, model.JobResult{}, false); !job.Finished() || job.DisplayStatus(spec) != "failed" {
+			t.Fatalf("finished %t, status %q; want failed", job.Finished(), job.DisplayStatus(spec))
+		}
+	})
 }
