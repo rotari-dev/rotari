@@ -28,6 +28,7 @@ func TestRunUsageMeasuresEachAttemptOrSaysWhyNot(t *testing.T) {
 		runEnd    string // "" leaves the run live
 		released  string // a recovery time without a summary
 		continued string // a continue takeover time without a summary
+		heartbeat string // the coordinator's last beat
 		files     map[string]string
 		scheduler string
 		want      want
@@ -61,6 +62,17 @@ func TestRunUsageMeasuresEachAttemptOrSaysWhyNot(t *testing.T) {
 		{name: "still running in a released run", released: at(-15 * time.Minute), files: map[string]string{
 			"status.json": `{"phase":"running","started_at":"` + at(-time.Hour) + `"}`,
 		}, want: want{started: true, wall: 2700, outcome: OutcomeUnknown, estimated: true}},
+		// A coordinator that stopped beating is gone: the run ended at its
+		// last beat, whether or not anyone has unlocked it since.
+		{name: "still running in a run whose coordinator stopped", heartbeat: at(-40 * time.Minute), files: map[string]string{
+			"status.json": `{"phase":"running","started_at":"` + at(-time.Hour) + `"}`,
+		}, want: want{started: true, wall: 1200, outcome: OutcomeUnknown, estimated: true}},
+		{name: "still running in a run whose coordinator beat recently", heartbeat: at(-time.Minute), files: map[string]string{
+			"status.json": `{"phase":"running","started_at":"` + at(-time.Hour) + `"}`,
+		}, want: want{started: true, wall: 3600, outcome: OutcomeRunning, running: true}},
+		{name: "still running in a run released long after its coordinator stopped", heartbeat: at(-40 * time.Minute), released: at(-15 * time.Minute), files: map[string]string{
+			"status.json": `{"phase":"running","started_at":"` + at(-time.Hour) + `"}`,
+		}, want: want{started: true, wall: 1200, outcome: OutcomeUnknown, estimated: true}},
 		{name: "still running in a continued run", continued: at(-15 * time.Minute), files: map[string]string{
 			"status.json": `{"phase":"running","started_at":"` + at(-time.Hour) + `"}`,
 		}, want: want{started: true, wall: 3600, outcome: OutcomeRunning, running: true}},
@@ -100,6 +112,11 @@ func TestRunUsageMeasuresEachAttemptOrSaysWhyNot(t *testing.T) {
 			}
 			if test.released != "" {
 				if err := state.SaveContext(testStore(), runDir, model.RunContext{Recovery: &model.RunRecovery{At: test.released, Action: "release"}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if test.heartbeat != "" {
+				if err := testStore().WriteHeartbeat(runDir, state.Heartbeat{Seq: 3, At: test.heartbeat}); err != nil {
 					t.Fatal(err)
 				}
 			}

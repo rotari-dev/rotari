@@ -422,9 +422,13 @@ no included attempt had a known count.
 
 An attempt that finished without recording when, such as one Slurm killed out
 of memory before its wrapper could write the end, is measured up to the end
-of its run (the run's finish time, or when `unlock` released it). So is an
+of its run. That is the run's finish time; for an interrupted run, its
+coordinator's last heartbeat, once no heartbeat has come for six minutes
+(a live coordinator writes one every 30 seconds); and for a run `unlock`
+released, when it was released, or that last heartbeat if earlier. So is an
 attempt still marked running in a run that has ended, whose outcome is then
-`unknown`. The table notes how many attempts were measured this way, and
+`unknown`: an interrupted run's jobs stop adding hours at its last
+heartbeat, even before anyone unlocks it. The table notes how many attempts were measured this way, and
 `--attempts` marks each `(to run end)`; JSON gives `end_estimated` per
 attempt and `estimated_ends` per group. A running attempt whose start is
 after this host's clock, as when its node's clock is ahead, counts no time

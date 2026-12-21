@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 func TestUsageCountsResourceHoursByTagAndProject(t *testing.T) {
@@ -621,4 +622,72 @@ func TestOneUnreadableRunDoesNotFailUsage(t *testing.T) {
 	if response := e.HTTPGet(base + "/api/queue-estimates?project_name=good"); response.Status != 200 || !strings.Contains(response.Body, `"unreadable_runs"`) {
 		t.Errorf("GET /api/queue-estimates = %d %s, want the unreadable run", response.Status, response.Body)
 	}
+}
+
+// TestUsageEndsAnInterruptedRunAtItsLastHeartbeat checks that a job still
+// running in a run whose coordinator stopped is measured up to the
+// coordinator's last heartbeat, not to the reader's clock, once the
+// heartbeat has stopped for longer than a live coordinator ever leaves it,
+// and that an unlock days later does not lengthen it.
+func TestUsageEndsAnInterruptedRunAtItsLastHeartbeat(t *testing.T) {
+	covers(t, "CLI-45")
+	e := support.NewEnv(t)
+	jobID := e.OrphanRun("p", "sleep 30")
+	t.Cleanup(func() { support.KillStrays(t, e.Root) })
+	runID := e.LastRunID("p")
+	runDir := filepath.Join(e.Base, "projects", "p", "runs", runID)
+	// Its only attempt started 30 minutes ago, and its coordinator last
+	// beat 20 minutes ago, as if the run had been interrupted then.
+	lastBeat := time.Now().Add(-20 * time.Minute).UTC()
+	statusPath := filepath.Join(runDir, jobID, "attempts", state.MakeAttemptID(runID, jobID, 0), "status.json")
+	var status map[string]any
+	data, err := os.ReadFile(statusPath)
+	if err != nil || json.Unmarshal(data, &status) != nil {
+		t.Fatalf("status.json: %s, %v", data, err)
+	}
+	status["started_at"] = lastBeat.Add(-10 * time.Minute).Format(time.RFC3339Nano)
+	if data, err = json.Marshal(status); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statusPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	beat := `{"seq":9,"at":"` + lastBeat.Format(time.RFC3339Nano) + `"}`
+	if err := os.WriteFile(filepath.Join(runDir, "heartbeat.json"), []byte(beat), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	type attempt struct {
+		StartedAt    string  `json:"started_at"`
+		FinishedAt   string  `json:"finished_at"`
+		WallSeconds  float64 `json:"wall_seconds"`
+		Outcome      string  `json:"outcome"`
+		EndEstimated bool    `json:"end_estimated"`
+	}
+	measured := func() (attempt, bool) {
+		t.Helper()
+		var report struct {
+			Groups []struct {
+				Running     bool      `json:"running"`
+				AttemptList []attempt `json:"attempt_list"`
+			} `json:"groups"`
+		}
+		out := e.MustRotari("usage", "--project-name", "p", "--run-id", runID, "--by", "run-id", "--attempts", "--json").Stdout
+		if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Groups) != 1 || len(report.Groups[0].AttemptList) != 1 {
+			t.Fatalf("usage --json: %v\n%s", err, out)
+		}
+		return report.Groups[0].AttemptList[0], report.Groups[0].Running
+	}
+	check := func(when string) {
+		t.Helper()
+		got, running := measured()
+		finished, err := time.Parse(time.RFC3339Nano, got.FinishedAt)
+		if running || got.Outcome != "unknown" || !got.EndEstimated || err != nil || !finished.Equal(lastBeat) || got.WallSeconds != 600 {
+			t.Fatalf("%s: attempt %+v (group running %t), want it ended unknown at the last heartbeat %s, 600 s after it started", when, got, running, lastBeat.Format(time.RFC3339Nano))
+		}
+	}
+	check("interrupted")
+	// The job dies without recording an end, as on a crashed host.
+	support.KillStrays(t, e.Root)
+	e.MustRotari("unlock", "-p", "p", "--assume-stopped")
+	check("after unlock")
 }

@@ -311,16 +311,22 @@ func finishedOutcome(attempt Attempt, job model.JobSpec) string {
 // not been unlocked.
 func (run *RunUsage) runEnd() (end time.Time, ended bool, err error) {
 	run.once.Do(func() {
-		run.end, run.endFound, run.endErr = ReadRunEnd(run.store, run.runDir)
+		run.end, run.endFound, run.endErr = ReadRunEnd(run.store, run.runDir, run.now)
 	})
 	return run.end, run.endFound, run.endErr
 }
 
-// ReadRunEnd returns when the run in runDir ended: its summary's finish
-// time, or for a run unlock released without a summary, the time of that
-// recovery. ended is false while neither is recorded. A record that exists
-// but cannot be read or parsed is an error.
-func ReadRunEnd(store state.Store, runDir string) (end time.Time, ended bool, err error) {
+// ReadRunEnd returns when the run in runDir ended, as of now: its summary's
+// finish time; for a run without a summary whose coordinator has stopped
+// beating, its last heartbeat, when the coordinator was last known alive; or
+// for a run unlock released without a summary, the time of that recovery,
+// or the last heartbeat when that came first. A heartbeat has stopped once
+// it is older than state.HeartbeatStaleAfter plus
+// state.HeartbeatClockMargin, as runview.HeartbeatWarning reads it; a live
+// coordinator rewrites it every state.HeartbeatInterval. ended is false
+// while none of these is recorded. A record that exists but cannot be read
+// or parsed is an error.
+func ReadRunEnd(store state.Store, runDir string, now time.Time) (end time.Time, ended bool, err error) {
 	head, err := state.LoadRunSummaryHead(filepath.Join(runDir, "summary.json"))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -333,20 +339,33 @@ func ReadRunEnd(store state.Store, runDir string) (end time.Time, ended bool, er
 		}
 		return end, true, nil
 	}
-	context, err := state.LoadContext(store, runDir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return time.Time{}, false, nil
-	}
+	beat, beatFound, err := store.LoadHeartbeat(runDir)
 	if err != nil {
+		return time.Time{}, false, fmt.Errorf("read run heartbeat: %w", err)
+	}
+	var lastBeat time.Time
+	if beatFound {
+		if lastBeat, err = time.Parse(time.RFC3339Nano, strings.TrimSpace(beat.At)); err != nil {
+			return time.Time{}, false, fmt.Errorf("invalid run heartbeat time %q", beat.At)
+		}
+	}
+	context, err := state.LoadContext(store, runDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return time.Time{}, false, fmt.Errorf("read run context: %w", err)
 	}
 	// A continue takeover hands the run to a new coordinator; it does not end it.
-	if context.Recovery == nil || strings.TrimSpace(context.Recovery.At) == "" || context.Recovery.Action == model.RunRecoveryActionContinue {
-		return time.Time{}, false, nil
+	if err == nil && context.Recovery != nil && strings.TrimSpace(context.Recovery.At) != "" && context.Recovery.Action != model.RunRecoveryActionContinue {
+		end, err = time.Parse(time.RFC3339Nano, strings.TrimSpace(context.Recovery.At))
+		if err != nil {
+			return time.Time{}, false, fmt.Errorf("invalid run recovery time %q", context.Recovery.At)
+		}
+		if beatFound && lastBeat.Before(end) {
+			end = lastBeat
+		}
+		return end, true, nil
 	}
-	end, err = time.Parse(time.RFC3339Nano, strings.TrimSpace(context.Recovery.At))
-	if err != nil {
-		return time.Time{}, false, fmt.Errorf("invalid run recovery time %q", context.Recovery.At)
+	if beatFound && now.Sub(lastBeat) >= state.HeartbeatStaleAfter+state.HeartbeatClockMargin {
+		return lastBeat, true, nil
 	}
-	return end, true, nil
+	return time.Time{}, false, nil
 }

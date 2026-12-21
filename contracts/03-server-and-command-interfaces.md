@@ -393,8 +393,13 @@ does not promise to detect a lost remote client.
   finish time, such as an attempt the scheduler recorded as out of memory
   while its wrapper's `status.json` still says running, or one finalized as
   `OutcomeUnknown`, is measured up to its run's end: the summary's
-  `finished_at`, or for a run `unlock` released without a summary, the
-  recovery time; a `continue` takeover does not end the run. So is a
+  `finished_at`; without a summary, the coordinator's last heartbeat once it
+  is older than `state.HeartbeatStaleAfter` plus `state.HeartbeatClockMargin`
+  (six minutes; a live coordinator rewrites it every 30 s), so an
+  interrupted run stops adding hours at its last beat; or for a run `unlock`
+  released without a summary, the recovery time, or the last heartbeat when
+  that is earlier. A `continue` takeover does not end the run, and its new
+  coordinator's beats keep it live. So is a
   still-running attempt of a run that has ended,
   whose outcome is then `unknown`, not running. Such an attempt is marked
   `end_estimated` and counted in `estimated_ends`. A running attempt whose
@@ -409,8 +414,8 @@ does not promise to detect a lost remote client.
   page shows the reason in the job row and the count in the run summary.
   Duration estimates use only measured successful attempts.
   Covered by
-  [`TestOneUnmeasurableAttemptDoesNotFailUsage`](../conformance/03-interfaces/usage_test.go)
-  and the unit tests in
+  [`TestOneUnmeasurableAttemptDoesNotFailUsage`](../conformance/03-interfaces/usage_test.go),
+  `TestUsageEndsAnInterruptedRunAtItsLastHeartbeat`, and the unit tests in
   [`measure_test.go`](../internal/jobstatus/measure_test.go).
 - **CLI-46** A `[profiles.NAME]` table in any config file names an executor
   and its options: it sets only `executor`, one `add --executor` accepts, and
