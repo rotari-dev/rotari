@@ -793,11 +793,17 @@
   discarded and a failed start goes to `server.log`. A log that cannot be
   opened, or a job whose ID is `coordinator.log`, leaves the output discarded
   and is reported in `server.log`; the run goes on. For an interrupted run
-  with no recorded stop (DUR-13), the first line of a crash report in the
-  latest section (`panic: `, `fatal error: `, or a fatal signal such as
+  with no recorded stop (DUR-13), the first line of the last crash report in
+  the latest section (`panic: `, `fatal error: `, or a fatal signal such as
   `SIGABRT: `, with a `[signal ...]` line that follows it), control
   characters removed and cut at 1024 bytes, is the interruption's `crash`
   and is added to its `message`; only the last 4 MiB of the log are read.
+  A crash report is shaped as the Go runtime writes one: after the headline,
+  its indented continuation lines, the `[signal ...]` line, and a fatal
+  signal's `PC=` line, the log ends (`GOTRACEBACK=none`) or a blank line and
+  a goroutine header or `runtime stack:` follow. A line of a job's command
+  in a job line, which is not quoted, is therefore not taken for a crash
+  unless a whole report follows it.
   The synchronous `run` and `wait` ending name it too, and `bug-report`
   includes the log's end and names the crash. A log that cannot be read is
   said in the message without its path. Implemented by `captureOutput` in
@@ -808,7 +814,8 @@
   covered by the tests in
   [internal/state/coordinator_log_test.go](../internal/state/coordinator_log_test.go)
   and `TestRunCapturesOutputOnceAccepted` in
-  [internal/supervisor](../internal/supervisor/), and through the binary by `TestCoordinatorCrashIsKeptWithTheRun` in
+  [internal/supervisor](../internal/supervisor/), and through the binary by
+  `TestCoordinatorKilledAfterAScriptShapedLikeACrash` and `TestCoordinatorCrashIsKeptWithTheRun` in
   [conformance/03-interfaces/coordinator_crash_test.go](../conformance/03-interfaces/coordinator_crash_test.go),
   with a binary built with the `rotari_fault_injection` tag
   (`ROTARI_FAULT_CRASH`).

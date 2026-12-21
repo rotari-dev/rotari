@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -103,23 +104,61 @@ func coordinatorCrash(log string) string {
 		log = log[header+1:]
 	}
 	lines := strings.Split(log, "\n")
-	for index, line := range lines {
-		if !crashStart(line) {
+	// The log also holds job lines, whose commands are not quoted: a line of
+	// a multi-line script can look like a headline. A crash ends the
+	// coordinator, so its report is the last one, and it is shaped as the
+	// runtime writes it.
+	for index := len(lines) - 1; index >= 0; index-- {
+		if !crashStart(lines[index]) {
 			continue
 		}
-		headline := line
-		for _, next := range lines[index+1:] {
-			if next == "" {
-				break
-			}
-			if strings.HasPrefix(next, "[signal ") {
-				headline += " " + next
-				break
-			}
+		if headline, ok := crashReport(lines[index:]); ok {
+			return cleanCrashHeadline(headline)
 		}
-		return cleanCrashHeadline(headline)
 	}
 	return ""
+}
+
+// crashReport returns the headline of the report that lines start with, if
+// they are shaped as the Go runtime writes one: the headline, its panic
+// value's indented continuation lines, a "[signal ...]" line and, for a
+// fatal signal, a "PC=" line; then either the end of the log, with
+// GOTRACEBACK=none, or a blank line and a goroutine header or "runtime
+// stack:".
+func crashReport(lines []string) (string, bool) {
+	headline := lines[0]
+	rest := lines[1:]
+	for len(rest) > 0 && strings.HasPrefix(rest[0], "\t") {
+		rest = rest[1:]
+	}
+	if len(rest) > 0 && strings.HasPrefix(rest[0], "[signal ") {
+		headline += " " + rest[0]
+		rest = rest[1:]
+	}
+	if len(rest) > 0 && strings.HasPrefix(rest[0], "PC=") {
+		rest = rest[1:]
+	}
+	if !slices.ContainsFunc(rest, func(line string) bool { return line != "" }) {
+		return headline, true
+	}
+	if len(rest) > 1 && rest[0] == "" && (rest[1] == "runtime stack:" || goroutineHeader(rest[1])) {
+		return headline, true
+	}
+	return "", false
+}
+
+// goroutineHeader reports whether line starts a goroutine's traceback, such
+// as "goroutine 1 [running]:" or "goroutine 0 gp=0x1 m=0 mp=0x2 [idle]:".
+func goroutineHeader(line string) bool {
+	rest, found := strings.CutPrefix(line, "goroutine ")
+	if !found {
+		return false
+	}
+	number, rest, found := strings.Cut(rest, " ")
+	if !found || number == "" || strings.Trim(number, "0123456789") != "" {
+		return false
+	}
+	return (strings.HasPrefix(rest, "[") || strings.Contains(rest, " [")) && strings.HasSuffix(rest, "]:")
 }
 
 // crashStart reports whether line starts a Go runtime crash report: an

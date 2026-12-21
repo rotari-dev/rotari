@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
 )
@@ -98,5 +100,57 @@ func TestCoordinatorCrashIsKeptWithTheRun(t *testing.T) {
 	}
 	if shown := e.MustRotari("show", "-p", "p", "--run-id", runID); strings.Contains(shown.Stdout, "it crashed") || strings.Contains(shown.Stdout, "Lifecycle: interrupted") {
 		t.Fatalf("the continued run is still described by the earlier crash: %s", shown)
+	}
+}
+
+// TestCoordinatorKilledAfterAScriptShapedLikeACrash checks that the job lines
+// in coordinator.log, which carry each command unquoted, are not taken for a
+// crash report: a coordinator killed by SIGKILL, which leaves no report,
+// after starting a job whose script has a line "panic: ...", is not said to
+// have crashed.
+func TestCoordinatorKilledAfterAScriptShapedLikeACrash(t *testing.T) {
+	covers(t, "RUN-53")
+	e := support.NewEnv(t)
+	t.Cleanup(func() { support.KillStrays(t, e.Root) })
+	const forged = "panic: not a coordinator crash"
+	e.MustRotari("add", "-p", "p", "--job-name", "script", "--", "sh", "-c", "cat >/dev/null <<EOF\n"+forged+"\nEOF\nsleep 60")
+	e.MustRotari("run", "-p", "p", "--async", "--quiet")
+	runID := e.LastRunID("p")
+	runDir := filepath.Join(e.Base, "projects", "p", "runs", runID)
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		data, _ := os.ReadFile(filepath.Join(runDir, "coordinator.log"))
+		return strings.Contains(string(data), "\n"+forged+"\n"), "coordinator.log has no job line with the script:\n" + string(data)
+	})
+	data, err := os.ReadFile(filepath.Join(e.Base, "projects", "p", "run-locks", runID))
+	var lock struct {
+		PID int `json:"pid"`
+	}
+	if err != nil || json.Unmarshal(data, &lock) != nil || lock.PID <= 0 {
+		t.Fatalf("run ownership: %s, %v", data, err)
+	}
+	if args, alive, err := support.ProcessArgs(lock.PID); err != nil || !alive || !strings.Contains(strings.Join(args, " "), e.Root) {
+		t.Fatalf("not the fixture's supervisor: %q, alive=%v, %v", args, alive, err)
+	}
+	if err := syscall.Kill(lock.PID, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	var shown struct {
+		Interruption *struct {
+			Crash   string `json:"crash"`
+			Message string `json:"message"`
+		} `json:"interruption"`
+	}
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		r := e.MustRotari("show", "-p", "p", "--run-id", runID, "--json")
+		if err := json.Unmarshal([]byte(r.Stdout), &shown); err != nil {
+			return false, err.Error()
+		}
+		return shown.Interruption != nil, "run not interrupted: " + r.Stdout
+	})
+	if shown.Interruption.Crash != "" || strings.Contains(shown.Interruption.Message, "crashed") {
+		t.Fatalf("a job line was taken for a crash: %+v", *shown.Interruption)
+	}
+	if text := e.MustRotari("show", "-p", "p", "--run-id", runID).Stdout; strings.Contains(text, "crashed") {
+		t.Fatalf("show names a crash:\n%s", text)
 	}
 }
