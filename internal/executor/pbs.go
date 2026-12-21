@@ -258,7 +258,11 @@ func submitPBSArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 		return nil, err
 	}
 	wrapperPath := filepath.Join(runDir, jobs[0].ArrayGroup+"-pbs-array-wrapper.sh")
-	if err := os.WriteFile(wrapperPath, []byte(schedulerArrayWrapperScript(jobs, "PBS_ARRAY_INDEX")), store.ScriptMode); err != nil {
+	wrapper, err := schedulerArrayWrapperScript(jobs, "PBS_ARRAY_INDEX")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(wrapperPath, []byte(wrapper), store.ScriptMode); err != nil {
 		return nil, err
 	}
 	expandedOptions, err := ExpandShellOptions(executorOptions)

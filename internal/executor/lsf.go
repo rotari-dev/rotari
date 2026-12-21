@@ -238,7 +238,11 @@ func submitLSFArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 	if err := RejectArraySchedulerOptions(executorOptions, "-J"); err != nil {
 		return nil, err
 	}
-	wrapper := "#BSUB -o /dev/null\n#BSUB -e /dev/null\n" + schedulerArrayWrapperScript(jobs, "LSB_JOBINDEX")
+	arrayWrapper, err := schedulerArrayWrapperScript(jobs, "LSB_JOBINDEX")
+	if err != nil {
+		return nil, err
+	}
+	wrapper := "#BSUB -o /dev/null\n#BSUB -e /dev/null\n" + arrayWrapper
 	expandedOptions, err := ExpandShellOptions(executorOptions)
 	if err != nil {
 		return nil, err

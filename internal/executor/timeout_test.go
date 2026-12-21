@@ -438,7 +438,7 @@ func TestSchedulerArrayWrapperEnforcesTimeout(t *testing.T) {
 	job := model.JobSpec{ID: "array-1", ArrayTaskID: &task, Command: []string{"sleep", "30"}, Timeout: "1s",
 		Environment: []string{model.EnvJobDir + "=" + jobDir}}
 	wrapper := filepath.Join(runDir, "wrapper.sh")
-	if err := os.WriteFile(wrapper, []byte(schedulerArrayWrapperScript([]model.JobSpec{job}, "TASK")), 0o755); err != nil {
+	if err := os.WriteFile(wrapper, []byte(mustArrayWrapperScript(t, []model.JobSpec{job}, "TASK")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	command := exec.Command("/bin/sh", wrapper)

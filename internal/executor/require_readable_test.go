@@ -213,7 +213,7 @@ func TestSchedulerArrayTaskChecksItsRequiredPathsOnTheNode(t *testing.T) {
 				Environment:      []string{"ROTARI_ARRAY_TASK_ID=1", model.EnvJobDir + "=" + jobDir},
 			}
 			wrapper := filepath.Join(runDir, "wrapper.sh")
-			if err := os.WriteFile(wrapper, []byte(schedulerArrayWrapperScript([]model.JobSpec{job}, "SLURM_ARRAY_TASK_ID")), 0o755); err != nil {
+			if err := os.WriteFile(wrapper, []byte(mustArrayWrapperScript(t, []model.JobSpec{job}, "SLURM_ARRAY_TASK_ID")), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			command := exec.Command("sh", wrapper)

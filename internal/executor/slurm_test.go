@@ -302,9 +302,9 @@ printf '54321;fake-host\n'
 	runDir := filepath.Join(t.TempDir(), "runs", "run-1")
 	taskOne, taskThree, taskFour := 1, 3, 4
 	jobs := []model.JobSpec{
-		{ID: "array-1", ArrayGroup: "array", ArrayTaskID: &taskOne, ArrayFirst: 1, ArrayLast: 4, Command: []string{"echo", "hello"}},
-		{ID: "array-3", ArrayGroup: "array", ArrayTaskID: &taskThree, ArrayFirst: 1, ArrayLast: 4, Command: []string{"echo", "hello"}},
-		{ID: "array-4", ArrayGroup: "array", ArrayTaskID: &taskFour, ArrayFirst: 1, ArrayLast: 4, Command: []string{"echo", "hello"}},
+		{ID: "array-1", ArrayGroup: "array", ArrayTaskID: &taskOne, ArrayFirst: 1, ArrayLast: 4, Command: []string{"echo", "hello"}, Environment: arrayTaskEnvironment(runDir, "array-1")},
+		{ID: "array-3", ArrayGroup: "array", ArrayTaskID: &taskThree, ArrayFirst: 1, ArrayLast: 4, Command: []string{"echo", "hello"}, Environment: arrayTaskEnvironment(runDir, "array-3")},
+		{ID: "array-4", ArrayGroup: "array", ArrayTaskID: &taskFour, ArrayFirst: 1, ArrayLast: 4, Command: []string{"echo", "hello"}, Environment: arrayTaskEnvironment(runDir, "array-4")},
 	}
 	if _, err := submitSlurmArray(testStore(), testLogf, runDir, jobs, nil); err != nil {
 		t.Fatal(err)
@@ -732,7 +732,8 @@ printf '54321;fake-host\n'
 		jobs := make([]model.JobSpec, 0, len(test.tasks))
 		for _, task := range test.tasks {
 			task := task
-			jobs = append(jobs, model.JobSpec{ID: fmt.Sprintf("array-%d", task), ArrayGroup: "array", ArrayTaskID: &task, ArrayFirst: 0, ArrayLast: 2, ArrayConcurrency: 2, Command: []string{"true"}})
+			id := fmt.Sprintf("array-%d", task)
+			jobs = append(jobs, model.JobSpec{ID: id, ArrayGroup: "array", ArrayTaskID: &task, ArrayFirst: 0, ArrayLast: 2, ArrayConcurrency: 2, Command: []string{"true"}, Environment: arrayTaskEnvironment(runDir, id)})
 		}
 		if _, err := submitSlurmArray(testStore(), testLogf, runDir, jobs, nil); err != nil {
 			t.Fatal(err)

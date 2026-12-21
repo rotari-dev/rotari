@@ -465,8 +465,8 @@ printf '%%s\n' "$@" > %q
 	runDir := t.TempDir()
 	taskOne, taskTwo := 1, 2
 	jobs := []model.JobSpec{
-		{ID: "array-1", ArrayGroup: "array", ArrayTaskID: &taskOne, ArrayFirst: 1, ArrayLast: 2, ArrayConcurrency: 1, Command: []string{"true"}},
-		{ID: "array-2", ArrayGroup: "array", ArrayTaskID: &taskTwo, ArrayFirst: 1, ArrayLast: 2, ArrayConcurrency: 1, Command: []string{"true"}},
+		{ID: "array-1", ArrayGroup: "array", ArrayTaskID: &taskOne, ArrayFirst: 1, ArrayLast: 2, ArrayConcurrency: 1, Command: []string{"true"}, Environment: arrayTaskEnvironment(runDir, "array-1")},
+		{ID: "array-2", ArrayGroup: "array", ArrayTaskID: &taskTwo, ArrayFirst: 1, ArrayLast: 2, ArrayConcurrency: 1, Command: []string{"true"}, Environment: arrayTaskEnvironment(runDir, "array-2")},
 	}
 	if _, err := submitLSFArray(testStore(), testLogf, runDir, jobs, nil); err != nil {
 		t.Fatal(err)

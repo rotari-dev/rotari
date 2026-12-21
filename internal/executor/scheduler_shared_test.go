@@ -681,7 +681,7 @@ func TestSlurmArrayWrapperWritesFinishedTaskStatus(t *testing.T) {
 				},
 			}
 			wrapper := filepath.Join(runDir, "wrapper.sh")
-			if err := os.WriteFile(wrapper, []byte(schedulerArrayWrapperScript([]model.JobSpec{job}, testCase.taskVariable)), 0o755); err != nil {
+			if err := os.WriteFile(wrapper, []byte(mustArrayWrapperScript(t, []model.JobSpec{job}, testCase.taskVariable)), 0o755); err != nil {
 				t.Fatal(err)
 			}
 			command := exec.Command("sh", wrapper)
@@ -894,4 +894,43 @@ func TestWaitForSchedulerResultKeepsTheWrapperStartOverAccounting(t *testing.T) 
 			}
 		})
 	}
+}
+
+func mustArrayWrapperScript(t *testing.T, jobs []model.JobSpec, taskVariable string) string {
+	t.Helper()
+	script, err := schedulerArrayWrapperScript(jobs, taskVariable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return script
+}
+
+// TestArrayWrapperRefusesATaskItCannotPlace: a scheduler array task without
+// the job directory its environment should name, or without a valid ID or
+// task ID, is an error, not a task run in a guessed directory or left out of
+// the script to exit without a status.
+func TestArrayWrapperRefusesATaskItCannotPlace(t *testing.T) {
+	task := 1
+	valid := model.JobSpec{ID: "job-1", ArrayTaskID: &task, Command: []string{"true"}, Environment: []string{model.EnvJobDir + "=/run/job-1"}}
+	if _, err := schedulerArrayWrapperScript([]model.JobSpec{valid}, "TASK"); err != nil {
+		t.Fatalf("a complete task: %v", err)
+	}
+	noDir := valid
+	noDir.Environment = []string{"ROTARI_RUN_DIR=/run"}
+	badID := valid
+	badID.ID = "../job-1"
+	noTask := valid
+	noTask.ArrayTaskID = nil
+	for name, job := range map[string]model.JobSpec{"no job directory": noDir, "invalid ID": badID, "no task ID": noTask} {
+		script, err := schedulerArrayWrapperScript([]model.JobSpec{valid, job}, "TASK")
+		if err == nil {
+			t.Errorf("%s: no error; script:\n%s", name, script)
+		}
+	}
+}
+
+// arrayTaskEnvironment is the job directory variable the engine gives each
+// scheduler array task (run.PrepareJobEnvironments).
+func arrayTaskEnvironment(runDir, id string) []string {
+	return []string{model.EnvJobDir + "=" + filepath.Join(runDir, id)}
 }

@@ -501,12 +501,17 @@ func RejectArraySchedulerOptions(options []string, names ...string) error {
 	return nil
 }
 
-func schedulerArrayWrapperScript(jobs []model.JobSpec, taskVariable string) string {
+// schedulerArrayWrapperScript is the script every task of one scheduler
+// array runs. It is an error for a task it could not run: one without a
+// valid ID, a task ID, or the job directory its environment names.
+func schedulerArrayWrapperScript(jobs []model.JobSpec, taskVariable string) (string, error) {
 	caseLines := make([]string, 0, len(jobs))
 	for _, job := range jobs {
-		if caseLine, ok := schedulerArrayCaseLine(job); ok {
-			caseLines = append(caseLines, caseLine)
+		caseLine, err := schedulerArrayCaseLine(job)
+		if err != nil {
+			return "", err
 		}
+		caseLines = append(caseLines, caseLine)
 	}
 	// Tasks of one array share the command and its timeout.
 	seconds := model.TimeoutSeconds(jobs[0].Timeout)
@@ -521,7 +526,7 @@ func schedulerArrayWrapperScript(jobs []model.JobSpec, taskVariable string) stri
 	}
 	script := "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "case \"$" + taskVariable + "\" in\n" + strings.Join(caseLines, "\n") + "\n    *) exit 1 ;;\nesac\n" + redirect + "status_path=\"$job_dir/status.json\"\n" +
 		statusWrapperBody(commandLine, seconds, schedulerDetectionShell(), "job_prestart\n")
-	return script
+	return script, nil
 }
 
 func schedulerJobCommandLine(job model.JobSpec) string {
@@ -543,9 +548,12 @@ func wrapEnvironment(environment []string, envMode, command string) string {
 	return "env -i " + strings.Join(assignments, " ") + " " + command
 }
 
-func schedulerArrayCaseLine(job model.JobSpec) (string, bool) {
-	if !state.IsValidPathElement(job.ID) || job.ArrayTaskID == nil {
-		return "", false
+func schedulerArrayCaseLine(job model.JobSpec) (string, error) {
+	if !state.IsValidPathElement(job.ID) {
+		return "", fmt.Errorf("invalid job ID %q for an array task", job.ID)
+	}
+	if job.ArrayTaskID == nil {
+		return "", fmt.Errorf("job %s is in a scheduler array but has no task ID", job.ID)
 	}
 	environment := jobEnvironment(job)
 	exports := make([]string, 0, len(environment))
@@ -562,14 +570,14 @@ func schedulerArrayCaseLine(job model.JobSpec) (string, bool) {
 		exports = append(exports, "export "+parts[0]+"="+ShellQuote(parts[1]))
 	}
 	if jobDir == "" {
-		jobDir = "$ROTARI_RUN_DIR/" + job.ID
+		return "", fmt.Errorf("array task %s has no %s in its environment", job.ID, model.EnvJobDir)
 	}
 	// The shared body runs the task's prestart once its status records the
 	// host, so a task that cannot reach its working directory or a required
 	// path records that failure too.
 	prestart := "        job_prestart() {\n" + prestartShell(job.WorkingDirectory, job.RequireReadable) + "        }\n"
 	commandLine := ShellQuote(schedulerJobCommandLine(job))
-	return fmt.Sprintf("    %d)\n        %s\n        job_dir=%s\n        export %s=%s\n        mkdir -p \"$job_dir\" || exit 1\n%s        job_command_line=%s\n        ;;", *job.ArrayTaskID, strings.Join(exports, "\n        "), ShellQuote(jobDir), model.EnvJobDir, ShellQuote(jobDir), prestart, commandLine), true
+	return fmt.Sprintf("    %d)\n        %s\n        job_dir=%s\n        export %s=%s\n        mkdir -p \"$job_dir\" || exit 1\n%s        job_command_line=%s\n        ;;", *job.ArrayTaskID, strings.Join(exports, "\n        "), ShellQuote(jobDir), model.EnvJobDir, ShellQuote(jobDir), prestart, commandLine), nil
 }
 
 type schedulerPollingPolicy struct {

@@ -229,7 +229,11 @@ func submitSlurmArrayWithPolicies(store state.Store, logf func(string, ...any), 
 		}
 	}
 	wrapperPath := filepath.Join(runDir, jobs[0].ArrayGroup+"-array-wrapper.sh")
-	if err := os.WriteFile(wrapperPath, []byte(schedulerArrayWrapperScript(jobs, "SLURM_ARRAY_TASK_ID")), store.ScriptMode); err != nil {
+	wrapper, err := schedulerArrayWrapperScript(jobs, "SLURM_ARRAY_TASK_ID")
+	if err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(wrapperPath, []byte(wrapper), store.ScriptMode); err != nil {
 		return nil, err
 	}
 	expandedOptions, err := ExpandShellOptions(executorOptions)

@@ -419,9 +419,13 @@ func TestSlurmSubmissionClassification(t *testing.T) {
 				BatchMaxActive: 1, ResolveExecutor: func(string) (executor.JobExecutor, bool) { return slurm, true }, Callbacks: testCallbacks(),
 			}, nil)
 			jobs := []model.JobSpec{{ID: "plain", Executor: "slurm", Command: []string{"true"}}}
+			runDir := t.TempDir()
 			for i := 1; i <= 2; i++ {
-				jobs = append(jobs, model.JobSpec{ID: fmt.Sprintf("array-%d", i), Executor: "slurm", Command: []string{"true"},
-					ArrayGroup: "array", ArrayTaskID: intPointer(i), ArrayFirst: 1, ArrayLast: 2})
+				id := fmt.Sprintf("array-%d", i)
+				// Array tasks carry the job directory PrepareJobEnvironments gives them.
+				jobs = append(jobs, model.JobSpec{ID: id, Executor: "slurm", Command: []string{"true"},
+					ArrayGroup: "array", ArrayTaskID: intPointer(i), ArrayFirst: 1, ArrayLast: 2,
+					Environment: []string{model.EnvJobDir + "=" + filepath.Join(runDir, id)}})
 			}
 			for _, result := range dispatchAll(t, dispatcher, jobs) {
 				if _, ok := result.KnownExitCode(); ok || result.SubmissionFailure != tt.kind {
