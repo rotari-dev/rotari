@@ -128,6 +128,22 @@ type Report struct {
 	// UnmeasuredAttempts lists the counted attempts whose records cannot be
 	// measured, each with the reason.
 	UnmeasuredAttempts []Attempt `json:"unmeasured_attempts,omitempty"`
+	// UnreadableRuns lists the runs that could not be read, each with the
+	// reason; none of their attempts is counted, nor in an estimate.
+	UnreadableRuns []UnreadableRun `json:"unreadable_runs,omitempty"`
+}
+
+// UnreadableRun is a run usage could not read, such as one whose commands
+// or summary do not parse. Error is why.
+type UnreadableRun struct {
+	BaseDir string `json:"basedir"`
+	Project string `json:"project"`
+	RunID   string `json:"run_id"`
+	Error   string `json:"error"`
+}
+
+func newUnreadableRun(run runRef, err error) UnreadableRun {
+	return UnreadableRun{BaseDir: run.baseDir, Project: run.project, RunID: run.id, Error: err.Error()}
 }
 
 // ProjectNotFoundError is a project filter that names no project in the
@@ -152,8 +168,9 @@ func (err *RunNotFoundError) Error() string {
 // with different groupings and filters can be made from it. It is not
 // changed after ScanAttempts returns and may be shared.
 type Scan struct {
-	window   Window
-	attempts []scannedAttempt
+	window     Window
+	attempts   []scannedAttempt
+	unreadable []UnreadableRun
 }
 
 type scannedAttempt struct {
@@ -316,44 +333,18 @@ func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, erro
 			return nil
 		}
 		foundRun = true
-		head, err := state.LoadRunSummaryHead(filepath.Join(run.dir, "summary.json"))
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("read summary for run %q in project %q: %w", run.id, run.project, err)
-		}
-		if err == nil && head.FinishedAt != "" {
-			finishedAt, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(head.FinishedAt))
-			if parseErr != nil {
-				return fmt.Errorf("invalid finish time for run %q in project %q: %w", run.id, run.project, parseErr)
+		attempts, err := scanRun(store, run, window, cutoff)
+		if err != nil {
+			// A report of the whole window leaves an unreadable run out and
+			// names it; a report of that one run has nothing else to show.
+			if window.RunID != "" {
+				return err
 			}
-			if !window.WholeRun && finishedAt.Before(cutoff) {
-				return nil
-			}
-		}
-		queue, ok, err := loadRunQueue(run)
-		if err != nil || !ok {
-			return err
-		}
-		jobNames := make(map[string]string)
-		measure := jobstatus.NewRunUsage(store, run.dir, window.Now)
-		return eachAttempt(run, model.QueueToJobs(queue.Commands), func(job model.JobSpec, attemptID, attemptDir string) error {
-			measured, include := readAttempt(measure, attemptDir, job, cutoff, window.WholeRun)
-			if !include {
-				return nil
-			}
-			name, ok := jobNames[job.ID]
-			if !ok {
-				name = job.Name
-				if name == "" {
-					name = state.ReadJobName(filepath.Dir(filepath.Dir(attemptDir)))
-				}
-				jobNames[job.ID] = name
-			}
-			measured.Attempt.BaseDir, measured.Project, measured.RunID, measured.RunName = run.baseDir, run.project, run.id, head.RunName
-			measured.JobID, measured.JobName, measured.AttemptID = job.ID, name, attemptID
-			measured.job = job
-			scan.attempts = append(scan.attempts, measured)
+			scan.unreadable = append(scan.unreadable, newUnreadableRun(run, err))
 			return nil
-		})
+		}
+		scan.attempts = append(scan.attempts, attempts...)
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -362,6 +353,54 @@ func ScanAttempts(store state.Store, scopes []Scope, window Window) (*Scan, erro
 		return nil, &RunNotFoundError{RunID: window.RunID}
 	}
 	return scan, nil
+}
+
+// scanRun reads the attempts of run started within window, or an error when
+// any part of the run cannot be read.
+func scanRun(store state.Store, run runRef, window Window, cutoff time.Time) ([]scannedAttempt, error) {
+	var attempts []scannedAttempt
+	head, err := state.LoadRunSummaryHead(filepath.Join(run.dir, "summary.json"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("read summary for run %q in project %q: %w", run.id, run.project, err)
+	}
+	if err == nil && head.FinishedAt != "" {
+		finishedAt, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(head.FinishedAt))
+		if parseErr != nil {
+			return nil, fmt.Errorf("invalid finish time for run %q in project %q: %w", run.id, run.project, parseErr)
+		}
+		if !window.WholeRun && finishedAt.Before(cutoff) {
+			return nil, nil
+		}
+	}
+	queue, ok, err := loadRunQueue(run)
+	if err != nil || !ok {
+		return nil, err
+	}
+	jobNames := make(map[string]string)
+	measure := jobstatus.NewRunUsage(store, run.dir, window.Now)
+	err = eachAttempt(run, model.QueueToJobs(queue.Commands), func(job model.JobSpec, attemptID, attemptDir string) error {
+		measured, include := readAttempt(measure, attemptDir, job, cutoff, window.WholeRun)
+		if !include {
+			return nil
+		}
+		name, ok := jobNames[job.ID]
+		if !ok {
+			name = job.Name
+			if name == "" {
+				name = state.ReadJobName(filepath.Dir(filepath.Dir(attemptDir)))
+			}
+			jobNames[job.ID] = name
+		}
+		measured.Attempt.BaseDir, measured.Project, measured.RunID, measured.RunName = run.baseDir, run.project, run.id, head.RunName
+		measured.JobID, measured.JobName, measured.AttemptID = job.ID, name, attemptID
+		measured.job = job
+		attempts = append(attempts, measured)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return attempts, nil
 }
 
 // ComputedAt is the time the scan measured running attempts up to.
@@ -453,6 +492,14 @@ func (scan *Scan) Report(options Options, history *History) (Report, error) {
 		report.UnmeasuredAttempts = unmeasured
 		report.Warnings = append(report.Warnings, unmeasuredWarning(unmeasured))
 	}
+	unreadable := append([]UnreadableRun(nil), scan.unreadable...)
+	if history != nil {
+		unreadable = mergeUnreadableRuns(unreadable, history.unreadable)
+	}
+	if len(unreadable) > 0 {
+		report.UnreadableRuns = unreadable
+		report.Warnings = append(report.Warnings, UnreadableWarning(unreadable))
+	}
 	for key := range tagKeys {
 		report.TagKeys = append(report.TagKeys, key)
 	}
@@ -467,6 +514,41 @@ func (scan *Scan) Report(options Options, history *History) (Report, error) {
 	}
 	report.Total = total.result()
 	return report, nil
+}
+
+// mergeUnreadableRuns adds to runs those of more it does not name yet, so a
+// run neither the scan nor the history could read is named once.
+func mergeUnreadableRuns(runs, more []UnreadableRun) []UnreadableRun {
+	seen := make(map[[3]string]bool, len(runs))
+	for _, run := range runs {
+		seen[[3]string{run.BaseDir, run.Project, run.RunID}] = true
+	}
+	for _, run := range more {
+		key := [3]string{run.BaseDir, run.Project, run.RunID}
+		if !seen[key] {
+			seen[key] = true
+			runs = append(runs, run)
+		}
+	}
+	return runs
+}
+
+// UnreadableWarning names the first unreadable runs, with their state
+// directories and reasons, and counts the rest.
+func UnreadableWarning(runs []UnreadableRun) string {
+	reasons := make([]string, 0, maxUnmeasuredInWarning)
+	for index, run := range runs {
+		if index == maxUnmeasuredInWarning {
+			reasons = append(reasons, fmt.Sprintf("and %d more", len(runs)-index))
+			break
+		}
+		reasons = append(reasons, fmt.Sprintf("run %s of project %s in state directory %s: %s", run.RunID, run.Project, run.BaseDir, run.Error))
+	}
+	noun := "run"
+	if len(runs) != 1 {
+		noun = "runs"
+	}
+	return fmt.Sprintf("%d %s could not be read and %s left out: %s", len(runs), noun, map[bool]string{true: "is", false: "are"}[len(runs) == 1], strings.Join(reasons, "; "))
 }
 
 // maxUnmeasuredInWarning bounds how many unmeasured attempts the warning

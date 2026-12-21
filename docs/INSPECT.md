@@ -411,6 +411,13 @@ names each such attempt and why. JSON counts them in each group's
 `unmeasured` and lists them, with the reason in `unmeasured`, in
 `unmeasured_attempts`.
 
+A run that cannot be read at all, for example one whose `commands.json` an
+unreleased build wrote in another format, does not fail the report either.
+None of its attempts is counted, and a warning names the run, its state
+directory, and why; JSON lists it in `unreadable_runs`. Duration estimates
+leave it out the same way, and `rotari run --dry-run` warns about it.
+Asking for that run alone with `--run-id` fails with the reason.
+
 Group by a tag key or by the built-in `project`, `script`, `stage`, `job-name`,
 `run-id`, or `job-id` field. Repeat `--by` to form compound groups; `(none)`
 identifies a missing tag or field. `job-id` groups matching IDs across runs

@@ -281,11 +281,13 @@ func (s site) usageBaseDirs(id string) ([]string, error) {
 // job's duration estimate, in queue order, as `rotari run --dry-run`
 // estimates the jobs it would execute, and the queue's total if every queued
 // job ran without a concurrency limit. An estimate or total without
-// history is null.
+// history is null. UnreadableRuns are the runs of the history that could not
+// be read, which no estimate counts.
 type queueEstimatesResponse struct {
-	ComputedAt    string                     `json:"computed_at"`
-	Jobs          []queueJobEstimate         `json:"jobs"`
-	TotalEstimate *usage.RunDurationEstimate `json:"total_estimate"`
+	ComputedAt     string                     `json:"computed_at"`
+	Jobs           []queueJobEstimate         `json:"jobs"`
+	TotalEstimate  *usage.RunDurationEstimate `json:"total_estimate"`
+	UnreadableRuns []usage.UnreadableRun      `json:"unreadable_runs,omitempty"`
 }
 
 // queueJobEstimate is one queued job's estimate; an array task names its
@@ -360,9 +362,10 @@ func (s site) queueEstimates(baseDir, projectName string, refresh bool) (queueEs
 		return queueEstimatesResponse{}, err
 	}
 	response := queueEstimatesResponse{
-		ComputedAt:    at.UTC().Format(time.RFC3339),
-		Jobs:          make([]queueJobEstimate, 0, len(jobs)),
-		TotalEstimate: usage.EstimateTotal(jobs, estimates, 0),
+		ComputedAt:     at.UTC().Format(time.RFC3339),
+		Jobs:           make([]queueJobEstimate, 0, len(jobs)),
+		TotalEstimate:  usage.EstimateTotal(jobs, estimates, 0),
+		UnreadableRuns: history.UnreadableRuns(),
 	}
 	for _, job := range jobs {
 		response.Jobs = append(response.Jobs, queueJobEstimate{JobID: job.ID, ArrayGroup: job.ArrayGroup, Estimate: estimates[job.ID]})

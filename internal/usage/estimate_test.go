@@ -47,7 +47,7 @@ func TestEstimateJobsUsesFingerprintSharedEnvironmentAndScriptFallbacks(t *testi
 			WorkingDirectory: "/work", Environment: []string{"SEED=2", "DATA=x"},
 		},
 	}}
-	estimates, err := EstimateJobs(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, targetQueue, model.QueueToJobs(targetQueue.Commands))
+	estimates, _, err := EstimateJobs(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, targetQueue, model.QueueToJobs(targetQueue.Commands))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestEstimateJobsTreatsMatrixValuesAsSharedEnvironment(t *testing.T) {
 			Matrix: &model.MatrixSpec{GroupID: "seed", Values: []model.MatrixValue{{Name: "SEED", Value: "1"}}},
 		},
 	}}
-	estimates, err := EstimateJobs(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, target, model.QueueToJobs(target.Commands))
+	estimates, _, err := EstimateJobs(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, target, model.QueueToJobs(target.Commands))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestEstimateJobsMatchesArrayTaskFingerprintsIndependently(t *testing.T) {
 		ID: "array-new", Command: []string{"python", "train.py"}, Array: &model.ArraySpec{First: 1, Last: 2},
 	}}}
 	targetJobs := model.QueueToJobs(target.Commands)
-	estimates, err := EstimateJobs(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, target, targetJobs)
+	estimates, _, err := EstimateJobs(store, []Scope{{BaseDir: base, Projects: []string{"training"}}}, target, targetJobs)
 	if err != nil {
 		t.Fatal(err)
 	}

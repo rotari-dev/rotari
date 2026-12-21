@@ -555,3 +555,70 @@ func TestOneUnmeasurableAttemptDoesNotFailUsage(t *testing.T) {
 		}
 	}
 }
+
+// TestOneUnreadableRunDoesNotFailUsage checks that a run whose commands
+// cannot be read is left out of `usage`, `/api/usage`, and duration
+// estimates and named with its reason in each, while the other runs are
+// counted, and that a report of that run alone fails with the reason
+// (CLI-55).
+func TestOneUnreadableRunDoesNotFailUsage(t *testing.T) {
+	covers(t, "CLI-55")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "good", "--", "true")
+	e.RotariRun("run", "-p", "good", "--quiet")
+	e.MustRotari("add", "-p", "bad", "--", "true")
+	e.RotariRun("run", "-p", "bad", "--quiet")
+	badRun := e.LastRunID("bad")
+	// An unreleased build wrote tags as a list.
+	commands := filepath.Join(e.Base, "projects", "bad", "runs", badRun, "commands.json")
+	if err := os.WriteFile(commands, []byte(`{"commands":[{"id":"x","command":["true"],"tags":["idea=I-16"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	type unreadableRun struct {
+		BaseDir string `json:"basedir"`
+		Project string `json:"project"`
+		RunID   string `json:"run_id"`
+		Error   string `json:"error"`
+	}
+	var report struct {
+		Warnings []string `json:"warnings"`
+		Total    struct {
+			Attempts int `json:"attempts"`
+		} `json:"total"`
+		UnreadableRuns []unreadableRun `json:"unreadable_runs"`
+	}
+	output := e.MustRotari("usage", "--by", "project", "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &report); err != nil {
+		t.Fatalf("usage JSON is invalid: %v\n%s", err, output)
+	}
+	if report.Total.Attempts != 1 {
+		t.Errorf("usage total = %+v, want the good run's one attempt", report.Total)
+	}
+	if len(report.UnreadableRuns) != 1 || report.UnreadableRuns[0].Project != "bad" || report.UnreadableRuns[0].RunID != badRun || !strings.Contains(report.UnreadableRuns[0].Error, "tags") {
+		t.Errorf("unreadable runs = %+v, want run %s of bad with its reason", report.UnreadableRuns, badRun)
+	}
+	if warnings := strings.Join(report.Warnings, "\n"); !strings.Contains(warnings, "1 run could not be read and is left out") || !strings.Contains(warnings, badRun) {
+		t.Errorf("warnings = %q, want the unreadable run", report.Warnings)
+	}
+	if result := e.MustRotari("usage", "--by", "project"); !strings.Contains(result.Stderr, badRun) || !strings.Contains(result.Stdout, "good") {
+		t.Errorf("usage table = %q / stderr %q, want the good project and a warning naming %s", result.Stdout, result.Stderr, badRun)
+	}
+	if result := e.Rotari("usage", "bad", "--by", "job-id", "--run-id", badRun); result.Code == 0 || !strings.Contains(result.Stderr, "tags") {
+		t.Errorf("usage of the unreadable run alone = %d %q, want its read error", result.Code, result.Stderr)
+	}
+
+	// Estimates read the history of every project in the state directory.
+	e.MustRotari("add", "-p", "good", "--", "true")
+	if result := e.Rotari("run", "-p", "good", "--dry-run"); result.Code != 0 || !strings.Contains(result.Stdout+result.Stderr, "duration estimates: 1 run could not be read") {
+		t.Errorf("run --dry-run with an unreadable run = %d\n%s%s", result.Code, result.Stdout, result.Stderr)
+	}
+
+	base := e.StartWeb()
+	if response := e.HTTPGet(base + "/api/usage?by=project"); response.Status != 200 || !strings.Contains(response.Body, `"unreadable_runs"`) || !strings.Contains(response.Body, badRun) {
+		t.Errorf("GET /api/usage = %d %s, want the unreadable run", response.Status, response.Body)
+	}
+	if response := e.HTTPGet(base + "/api/queue-estimates?project_name=good"); response.Status != 200 || !strings.Contains(response.Body, `"unreadable_runs"`) {
+		t.Errorf("GET /api/queue-estimates = %d %s, want the unreadable run", response.Status, response.Body)
+	}
+}

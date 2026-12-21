@@ -42,7 +42,14 @@ type durationSample struct {
 // scopes (HistoryWindow), read once, for estimating jobs and scripts. It is not changed after
 // LoadHistory returns and may be shared.
 type History struct {
-	samples []durationSample
+	samples    []durationSample
+	unreadable []UnreadableRun
+}
+
+// UnreadableRuns lists the runs the history could not read; their attempts
+// are in no estimate.
+func (history *History) UnreadableRuns() []UnreadableRun {
+	return append([]UnreadableRun(nil), history.unreadable...)
 }
 
 // RunDurationEstimate is a run's estimated duration from its jobs' medians
@@ -55,14 +62,15 @@ type RunDurationEstimate struct {
 }
 
 // EstimateJobs estimates each target from the successful attempts in scopes
-// that LoadHistory reads.
+// that LoadHistory reads, and lists the runs it could not read.
 // The target queue supplies the persisted fingerprints for its expanded jobs.
-func EstimateJobs(store state.Store, scopes []Scope, queue model.Queue, targets []model.JobSpec) (map[string]*DurationEstimate, error) {
+func EstimateJobs(store state.Store, scopes []Scope, queue model.Queue, targets []model.JobSpec) (map[string]*DurationEstimate, []UnreadableRun, error) {
 	history, err := LoadHistory(store, scopes)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return history.EstimateJobs(queue, targets)
+	estimates, err := history.EstimateJobs(queue, targets)
+	return estimates, history.UnreadableRuns(), err
 }
 
 // EstimateJobs estimates each target from the history. The target queue
@@ -222,34 +230,10 @@ func loadHistory(store state.Store, scopes []Scope, now time.Time) (*History, er
 	history := &History{samples: make([]durationSample, 0)}
 	cutoff := now.Add(-HistoryWindow)
 	err := eachRun(scopes, func(run runRef) error {
-		summaryPath := filepath.Join(run.dir, "summary.json")
-		head, err := state.LoadRunSummaryHead(summaryPath)
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("read summary for run %q in project %q: %w", run.id, run.project, err)
-		}
-		finished := err == nil && strings.TrimSpace(head.FinishedAt) != ""
-		var version string
-		if finished {
-			finishedAt, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(head.FinishedAt))
-			if err != nil {
-				return fmt.Errorf("invalid finish time for run %q in project %q: %w", run.id, run.project, err)
-			}
-			if finishedAt.Before(cutoff) {
-				return nil
-			}
-			if info, err := os.Stat(summaryPath); err == nil {
-				version = head.FinishedAt + "\x00" + info.ModTime().UTC().Format(time.RFC3339Nano) + "\x00" + fmt.Sprint(info.Size())
-			}
-		}
-		samples, cached := runHistoryCache.get(run.dir, version)
-		if !cached {
-			samples, err = runSamples(store, run, now)
-			if err != nil {
-				return err
-			}
-			if version != "" {
-				runHistoryCache.put(run.dir, version, samples)
-			}
+		samples, err := historyRun(store, run, cutoff, now)
+		if err != nil {
+			history.unreadable = append(history.unreadable, newUnreadableRun(run, err))
+			return nil
 		}
 		for _, sample := range samples {
 			if !sample.started.Before(cutoff) {
@@ -262,6 +246,41 @@ func loadHistory(store state.Store, scopes []Scope, now time.Time) (*History, er
 		return nil, err
 	}
 	return history, nil
+}
+
+// historyRun reads the successful attempts of run unless it finished before
+// cutoff, or an error when any part of the run cannot be read.
+func historyRun(store state.Store, run runRef, cutoff, now time.Time) ([]durationSample, error) {
+	summaryPath := filepath.Join(run.dir, "summary.json")
+	head, err := state.LoadRunSummaryHead(summaryPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("read summary for run %q in project %q: %w", run.id, run.project, err)
+	}
+	finished := err == nil && strings.TrimSpace(head.FinishedAt) != ""
+	var version string
+	if finished {
+		finishedAt, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(head.FinishedAt))
+		if err != nil {
+			return nil, fmt.Errorf("invalid finish time for run %q in project %q: %w", run.id, run.project, err)
+		}
+		if finishedAt.Before(cutoff) {
+			return nil, nil
+		}
+		if info, err := os.Stat(summaryPath); err == nil {
+			version = head.FinishedAt + "\x00" + info.ModTime().UTC().Format(time.RFC3339Nano) + "\x00" + fmt.Sprint(info.Size())
+		}
+	}
+	samples, cached := runHistoryCache.get(run.dir, version)
+	if !cached {
+		samples, err = runSamples(store, run, now)
+		if err != nil {
+			return nil, err
+		}
+		if version != "" {
+			runHistoryCache.put(run.dir, version, samples)
+		}
+	}
+	return samples, nil
 }
 
 // runSamples reads the duration of each successful attempt of run.

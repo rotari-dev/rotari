@@ -635,6 +635,21 @@ does not promise to detect a lost remote client.
   `TestChangeRejectsSplitWordsAsACommandAlongsideEdits` in
   [`conformance/03-interfaces/change_command_separator_test.go`](../conformance/03-interfaces/change_command_separator_test.go)
   and `TestCmdChangeUpdatesExecutorEnvironmentAndCommandByJobID`.
+- **CLI-55** One run that cannot be read, such as one whose `commands.json`
+  or summary does not parse or whose attempts cannot be listed, fails none
+  of `usage`, `/api/usage`, or duration estimates (`run --dry-run`,
+  previews, `/api/queue-estimates`, `usage --estimate`) over a window or a
+  set of projects. None of its attempts is counted or sampled; the others
+  are. `usage` names it, with its state directory and the reason, in a
+  warning and in `unreadable_runs` (`basedir`, `project`, `run_id`,
+  `error`), once even when the history could not read it either; a
+  preview warns `duration estimates: …`, and `/api/queue-estimates` lists
+  it in `unreadable_runs`. A report of that one run (`--run-id`) has
+  nothing else to show, so it fails with the reason. Implemented in
+  [`internal/usage`](../internal/usage/usage.go) (`ScanAttempts`,
+  `LoadHistory`); covered by `TestOneUnreadableRunDoesNotFailUsage` in
+  [`conformance/03-interfaces/usage_test.go`](../conformance/03-interfaces/usage_test.go)
+  and in [`internal/usage/usage_test.go`](../internal/usage/usage_test.go).
 - **CLI-5** `projects` shows each project's
   last run and its result, and the commands it suggests work as printed, with
   their placeholders filled in, for every listed project. A suggestion names

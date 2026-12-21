@@ -257,9 +257,12 @@ func (runner Runner) estimateDurations(paths state.ProjectPaths, planned *Planne
 			executed = append(executed, job)
 		}
 	}
-	estimates, err := usage.EstimateJobs(runner.Store, []usage.Scope{{BaseDir: paths.BaseDir, Projects: projects}}, planned.Queue, executed)
+	estimates, unreadable, err := usage.EstimateJobs(runner.Store, []usage.Scope{{BaseDir: paths.BaseDir, Projects: projects}}, planned.Queue, executed)
 	if err != nil {
 		return fmt.Errorf("estimate run durations: %w", err)
+	}
+	if len(unreadable) > 0 {
+		planned.Warnings = append(planned.Warnings, "duration estimates: "+usage.UnreadableWarning(unreadable))
 	}
 	planned.Estimates = estimates
 	planned.TotalEstimate = usage.EstimateTotal(executed, estimates, request.LocalConcurrency)

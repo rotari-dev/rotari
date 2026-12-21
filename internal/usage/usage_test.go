@@ -460,3 +460,65 @@ func TestReportWarnsForEveryShadowedTagKey(t *testing.T) {
 		t.Errorf("groups = %+v, want the built-in project value", report.Groups)
 	}
 }
+
+// TestOneUnreadableRunDoesNotFailUsage checks that a run whose commands
+// cannot be read, here one an unreleased build wrote with tags as a list, is
+// left out and named with its reason, while every other run is counted; a
+// --run-id report of that run still fails.
+func TestOneUnreadableRunDoesNotFailUsage(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	runUsageFixture(t, store, base, "good", "20261214-good", []model.QueuedCommand{
+		{ID: "a", Command: []string{"python", "train.py"}},
+	}, map[string][]attemptFixture{
+		"a": {{number: 0, start: now.Add(-2 * time.Hour), finish: now.Add(-time.Hour), exitCode: 0}},
+	})
+	runUsageFixture(t, store, base, "bad", "20261214-bad", []model.QueuedCommand{
+		{ID: "b", Command: []string{"python", "train.py"}},
+	}, map[string][]attemptFixture{
+		"b": {{number: 0, start: now.Add(-2 * time.Hour), finish: now.Add(-time.Hour), exitCode: 0}},
+	})
+	badCommands := filepath.Join(base, "projects", "bad", "runs", "20261214-bad", "commands.json")
+	if err := os.WriteFile(badCommands, []byte(`{"commands":[{"id":"b","command":["python","train.py"],"tags":["idea=I-16"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	scopes := []Scope{{BaseDir: base, Projects: []string{"bad", "good"}}}
+
+	report, err := Collect(store, scopes, Window{Since: 30 * 24 * time.Hour, Text: "30d", Now: now}, Options{By: []string{"script"}, Estimate: true, Attempts: true})
+	if err != nil {
+		t.Fatalf("one unreadable run failed the report: %v", err)
+	}
+	if report.Total.Attempts != 1 || len(report.Groups) != 1 || len(report.Groups[0].AttemptList) != 1 || report.Groups[0].AttemptList[0].Project != "good" {
+		t.Errorf("report = %+v, want the good run's one attempt", report)
+	}
+	if report.Groups[0].Estimate == nil || report.Groups[0].Estimate.Samples != 1 {
+		t.Errorf("estimate = %+v, want one sample from the good run", report.Groups[0].Estimate)
+	}
+	if len(report.UnreadableRuns) != 1 {
+		t.Fatalf("unreadable runs = %+v, want the bad run once", report.UnreadableRuns)
+	}
+	unreadable := report.UnreadableRuns[0]
+	if unreadable.BaseDir != base || unreadable.Project != "bad" || unreadable.RunID != "20261214-bad" || !strings.Contains(unreadable.Error, "tags") {
+		t.Errorf("unreadable run = %+v, want the bad run with the tags error", unreadable)
+	}
+	warned := false
+	for _, warning := range report.Warnings {
+		warned = warned || (strings.Contains(warning, "left out") && strings.Contains(warning, "20261214-bad") && strings.Contains(warning, base))
+	}
+	if !warned {
+		t.Errorf("warnings = %q, want one naming the bad run and its state directory", report.Warnings)
+	}
+
+	if _, err := Collect(store, scopes, Window{Now: now, RunID: "20261214-bad", WholeRun: true}, Options{By: []string{"job-id"}}); err == nil || !strings.Contains(err.Error(), "tags") {
+		t.Errorf("a report of the unreadable run alone = %v, want its read error", err)
+	}
+
+	history, err := LoadHistory(store, scopes)
+	if err != nil {
+		t.Fatalf("one unreadable run failed the history: %v", err)
+	}
+	if runs := history.UnreadableRuns(); len(runs) != 1 || runs[0].RunID != "20261214-bad" {
+		t.Errorf("history unreadable runs = %+v, want the bad run", runs)
+	}
+}

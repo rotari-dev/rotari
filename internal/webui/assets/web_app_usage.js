@@ -1185,6 +1185,35 @@ function queueEstimateTotalHTML(entry) {
       : "No total estimate: a queued job has no successful history.") +
     " Estimated from successful history read " +
     esc(formatClock(data.computed_at)) +
-    "; a run skips jobs whose result it can carry."
+    "; a run skips jobs whose result it can carry." +
+    queueEstimateUnreadableHTML(data.unreadable_runs || [])
+  );
+}
+// queueEstimateUnreadableHTML says how many runs of the history could not be
+// read, naming each with its reason in the hover text.
+function queueEstimateUnreadableHTML(runs) {
+  if (!runs.length) return "";
+  const title = runs
+    .map(
+      (run) =>
+        "run " +
+        run.run_id +
+        " of project " +
+        run.project +
+        " in " +
+        run.basedir +
+        ": " +
+        run.error,
+    )
+    .join("\n");
+  return (
+    ' <span class="error" title="' +
+    esc(title) +
+    '">' +
+    runs.length +
+    (runs.length === 1 ? " run" : " runs") +
+    " could not be read and " +
+    (runs.length === 1 ? "is" : "are") +
+    " left out.</span>"
   );
 }
