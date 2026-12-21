@@ -339,6 +339,18 @@ output paths. It includes jobs waiting to start or retry, but skips carried
 results and jobs that already have a final result, even if other jobs in B
 are still running. Array tasks are checked individually.
 
+An [interrupted](INSPECT.md#interrupted-coordinators) run that has not been
+unlocked is checked too, because its jobs may still be running without a
+coordinator:
+
+```text
+warning: interrupted run B may still be rerunning job 123 from run A (rotari continue -r B --dry-run)
+```
+
+Preview `rotari continue -r B --dry-run` first: continuing B takes the job
+over instead of submitting it again. Jobs of B that were never dispatched
+are not named.
+
 Use another project only when you want a separate queue and history:
 
 ```sh

@@ -37,13 +37,14 @@ func (runner Runner) rerunWarnings(paths state.ProjectPaths, queue model.Queue, 
 		return []string{fmt.Sprintf("warning: cannot check for overlapping reruns: %v", err)}
 	}
 	var warnings []string
-	for _, active := range inspection.OpenRuns() {
-		if active.State != project.Running {
+	for _, open := range inspection.OpenRuns() {
+		interrupted := open.State == project.Interrupted
+		if open.State != project.Running && !interrupted {
 			continue
 		}
-		overlaps, err := runner.activeReruns(paths, active.RunID, wanted)
+		overlaps, err := runner.activeReruns(paths, open.RunID, wanted, interrupted)
 		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("warning: cannot check for overlapping reruns in run %s: %v", active.RunID, err))
+			warnings = append(warnings, fmt.Sprintf("warning: cannot check for overlapping reruns in run %s: %v", open.RunID, err))
 		}
 		for _, source := range slices.Sorted(maps.Keys(overlaps)) {
 			ids := overlaps[source]
@@ -54,13 +55,21 @@ func (runner Runner) rerunWarnings(paths state.ProjectPaths, queue model.Queue, 
 				jobs = fmt.Sprintf("%d jobs", len(ids))
 				list = ": " + strings.Join(ids, ", ")
 			}
-			warnings = append(warnings, fmt.Sprintf("warning: run %s is already rerunning %s from run %s (rotari show -r %s)%s", active.RunID, jobs, source, active.RunID, list))
+			if interrupted {
+				warnings = append(warnings, fmt.Sprintf("warning: interrupted run %s may still be rerunning %s from run %s (rotari continue -r %s --dry-run)%s", open.RunID, jobs, source, open.RunID, list))
+			} else {
+				warnings = append(warnings, fmt.Sprintf("warning: run %s is already rerunning %s from run %s (rotari show -r %s)%s", open.RunID, jobs, source, open.RunID, list))
+			}
 		}
 	}
 	return warnings
 }
 
-func (runner Runner) activeReruns(paths state.ProjectPaths, runID string, wanted map[rerunSource]bool) (map[string][]string, error) {
+// activeReruns returns, by source run, the source jobs that runID executes
+// for wanted and has not finished. For an interrupted run, whose coordinator
+// is gone, a job counts only if it may have been dispatched: one with
+// positive evidence that no attempt was dispatched is not running anywhere.
+func (runner Runner) activeReruns(paths state.ProjectPaths, runID string, wanted map[rerunSource]bool, interrupted bool) (map[string][]string, error) {
 	dir, err := state.SafeJoin(paths.RunsDir, runID)
 	if err != nil {
 		return nil, err
@@ -94,8 +103,12 @@ func (runner Runner) activeReruns(paths state.ProjectPaths, runID string, wanted
 			return
 		}
 		result, recorded := results[id]
+		job := jobstatus.ReadJob(runner.Store, jobDir, result, recorded)
 		// A failed attempt may still be waiting for an automatic retry.
-		final[i], errs[i] = jobstatus.ReadJob(runner.Store, jobDir, result, recorded).Final()
+		final[i], errs[i] = job.Final()
+		if interrupted && job.Attempt.Undispatched {
+			final[i], errs[i] = true, nil
+		}
 	})
 	overlaps := make(map[string][]string)
 	for i, id := range matches {

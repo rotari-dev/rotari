@@ -657,13 +657,19 @@
   execution plans, not fingerprints, producing attempts or output paths.
   Count each array task separately. Exclude carried jobs on both sides and
   jobs with final results, but include pending work and automatic retry
-  delays. Interrupted runs are not counted as active. The warning names the
-  active run, source run and matching source job IDs. It neither reserves
-  work nor changes selection, plan revision or outcome. Implemented in
+  delays. An interrupted run that has not been unlocked counts too, since
+  its jobs may still run without a coordinator; there a job also counts
+  only if it may have been dispatched, so one with positive evidence that no
+  attempt was dispatched (no job directory, or only a cancel marker) is
+  excluded. The warning names the run, source run and matching source job
+  IDs, and for an interrupted run says it may still be rerunning them and
+  points to `rotari continue -r RUN --dry-run`. It neither reserves work
+  nor changes selection, plan revision or outcome. Implemented in
   [`projectrun.rerunWarnings`](../internal/projectrun/rerun_warnings.go).
   Covered by `TestConcurrentSavedJobsKeepControlRunScoped` in
   [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go)
-  and `TestRetryWarnsAboutAnActiveRerunInCLIAndMCP` in
+  and `TestRetryWarnsAboutAnActiveRerunInCLIAndMCP` and
+  `TestRetryWarnsAboutAnInterruptedRerunInCLIAndMCP` in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
 - **RUN-34** Run/retry planning, previews, and starts report non-blocking warnings for
   colliding declared outputs among selected jobs and against recent written

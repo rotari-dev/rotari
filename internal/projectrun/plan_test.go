@@ -96,9 +96,12 @@ func TestRerunWarningsFollowUnfinishedSourceTasks(t *testing.T) {
 	if err := os.Remove(testRunLockPath(t, paths, "active")); err != nil {
 		t.Fatal(err)
 	}
+	// The interrupted run's coordinator is gone: the job with an attempt may
+	// still run, but the pending task without one was never dispatched.
 	interrupted := preview()
-	if len(interrupted.Warnings) != 0 || PlanRevision("same", interrupted) != PlanRevision("same", planned) {
-		t.Fatalf("interruption should clear the overlap warning without changing the plan: %q", interrupted.Warnings)
+	if len(interrupted.Warnings) != 1 || !strings.Contains(interrupted.Warnings[0], "interrupted run active may still be rerunning job original-2 from run source (rotari continue -r active --dry-run)") ||
+		PlanRevision("same", interrupted) != PlanRevision("same", planned) {
+		t.Fatalf("warnings = %q, want only the dispatched unfinished task, without changing the plan", interrupted.Warnings)
 	}
 }
 

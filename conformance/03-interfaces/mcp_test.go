@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -364,6 +365,98 @@ func TestRetryWarnsAboutAnActiveRerunInCLIAndMCP(t *testing.T) {
 	if text := e.MustRotari("retry", "-p", project, "-r", source, "--dry-run").Stdout; strings.Contains(text, active) || strings.Contains(text, start.RunID) {
 		t.Fatalf("warned for a completed rerun: %s", text)
 	}
+}
+
+// TestRetryWarnsAboutAnInterruptedRerunInCLIAndMCP checks that a rerun whose
+// coordinator was killed while its job ran still warns: the job may still be
+// running although no coordinator is left to record it.
+func TestRetryWarnsAboutAnInterruptedRerunInCLIAndMCP(t *testing.T) {
+	covers(t, "RUN-52")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	t.Cleanup(func() { support.KillStrays(t, e.Root) })
+	const project = "orphaned"
+	ready, release, started := filepath.Join(e.Root, "ready"), filepath.Join(e.Root, "release"), filepath.Join(e.Root, "started")
+	t.Cleanup(func() { _ = os.WriteFile(release, nil, 0o600) })
+	first := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "first", "--",
+		"sh", "-c", `test -f "$1" || exit 1; touch "$3"; until test -f "$2"; do sleep 0.05; done`, "gate", ready, release, started))
+	if result := e.RotariRun("run", "-p", project, "--quiet"); result.Code == 0 {
+		t.Fatalf("initial run unexpectedly succeeded: %s", result)
+	}
+	source := e.LastRunID(project)
+	if err := os.WriteFile(ready, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("retry", "-p", project, "-r", source, "-j", first, "--async", "--quiet")
+	orphaned := e.LastRunID(project)
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		_, err := os.Stat(started)
+		return err == nil, "the rerun's job has not started"
+	})
+	data, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "run-locks", orphaned))
+	var lock struct {
+		PID int `json:"pid"`
+	}
+	if err != nil || json.Unmarshal(data, &lock) != nil || lock.PID <= 0 {
+		t.Fatalf("run ownership: %s, %v", data, err)
+	}
+	if args, alive, err := support.ProcessArgs(lock.PID); err != nil || !alive || !strings.Contains(strings.Join(args, " "), e.Root) {
+		t.Fatalf("not the fixture's supervisor: %q, alive=%v, %v", args, alive, err)
+	}
+	if err := syscall.Kill(lock.PID, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	support.WaitUntil(t, 10*time.Second, func() (bool, string) {
+		var view struct {
+			Lifecycle string `json:"lifecycle"`
+		}
+		r := e.MustRotari("show", "-p", project, "-r", orphaned, "--json")
+		return json.Unmarshal([]byte(r.Stdout), &view) == nil && view.Lifecycle == "interrupted", "run not interrupted: " + r.Stdout
+	})
+	want := "interrupted run " + orphaned + " may still be rerunning job " + first + " from run " + source + " (rotari continue -r " + orphaned + " --dry-run)"
+	check := func(name string, warnings []string) {
+		t.Helper()
+		if !slices.ContainsFunc(warnings, func(warning string) bool { return strings.Contains(warning, want) }) {
+			t.Fatalf("%s warnings = %q, want %q", name, warnings, want)
+		}
+	}
+	type result struct {
+		Warnings []string `json:"warnings"`
+		Revision string   `json:"revision"`
+		RunID    string   `json:"run_id"`
+	}
+	var cli, cliProfile, preview, start result
+	if err := json.Unmarshal([]byte(e.MustRotari("retry", "-p", project, "-r", source, "--dry-run", "--json").Stdout), &cli); err != nil {
+		t.Fatal(err)
+	}
+	check("CLI preview", cli.Warnings)
+	if text := e.MustRotari("retry", "-p", project, "-r", source, "--dry-run").Stdout; !strings.Contains(text, want) {
+		t.Fatalf("text preview lacks %q:\n%s", want, text)
+	}
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	code, stdout, stderr := mcpCLICall(t, e, mcpWorkdir(t, e), "retry", map[string]any{
+		"project": project, "run_id": source, "dry_run": true,
+	}, "--json")
+	if err := json.Unmarshal([]byte(stdout), &cliProfile); err != nil || code != 0 {
+		t.Fatalf("MCP CLI retry preview: exit %d stdout=%q stderr=%q (%v)", code, stdout, stderr, err)
+	}
+	check("MCP CLI profile preview", cliProfile.Warnings)
+	session := startMCP(t, e)
+	target := map[string]any{"basedir_ref": baseDirRef(t, session, project), "project": project, "retry": true, "run_id": source}
+	if message := session.call("rotari_preview_run", target, &preview); message != "" {
+		t.Fatal(message)
+	}
+	check("MCP preview", preview.Warnings)
+	target["if_revision"] = preview.Revision
+	if message := session.call("rotari_start_run", target, &start); message != "" || start.RunID == "" || start.RunID == orphaned {
+		t.Fatalf("independent retry was not accepted: %q %+v", message, start)
+	}
+	check("MCP start", start.Warnings)
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("wait", "-r", start.RunID, "--timeout", "15s", "--quiet")
 }
 
 func TestMCPWritesApplyOnlyAtThePreviewedRevision(t *testing.T) {
