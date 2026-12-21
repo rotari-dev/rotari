@@ -406,7 +406,17 @@ func jobsPage(page livePage, view jobsView) string {
 		}
 		builder.WriteString(`"></div>`)
 	}
-	writeJobsProblems(&builder, view.problems)
+	if view.rowsURL != "" {
+		builder.WriteString(`<div class="jobs-rows" aria-busy="true" data-jobs-rows-url="`)
+		builder.WriteString(html.EscapeString(view.rowsURL))
+		builder.WriteString(`"><div class="page-loading" role="status"><span class="page-loading-mark" aria-hidden="true">`)
+		builder.WriteString(brandIcon())
+		builder.WriteString(`</span><span class="page-loading-text">Loading jobs…</span></div></div>`)
+	} else {
+		builder.WriteString(`<div class="jobs-rows">`)
+		writeJobsRows(&builder, view)
+		builder.WriteString(`</div>`)
+	}
 	// The live server's root is Home, so its basedirs' All projects pages
 	// are below their mounts; a static export keeps them at its root.
 	overview, brandPath, homeLink := "", homePath, ""
@@ -469,14 +479,21 @@ func jobsPage(page livePage, view jobsView) string {
 		"__ROTARI_NOTIFICATION_SESSION__", view.notificationSession,
 		"__ROTARI_NOTIFICATION_ICON__", faviconDataURL(webFaviconDarkSVG),
 	}
+	return composeInfoHTML(jobsTemplateHTML, homePath, builder.String(), values...)
+}
+
+// writeJobsRows writes what the Recent jobs page lists: what could not be
+// read, then the jobs' tables or why there are none. The live page asks for
+// it after the page itself; a static export has it in the page.
+func writeJobsRows(builder *strings.Builder, view jobsView) {
+	writeJobsProblems(builder, view.problems)
 	if len(view.rows) == 0 {
 		builder.WriteString(`<p class="meta">`)
 		builder.WriteString(html.EscapeString(jobsEmptyText(view.filter)))
 		builder.WriteString(`</p>`)
-		return composeInfoHTML(jobsTemplateHTML, homePath, builder.String(), values...)
+		return
 	}
-	writeJobsTables(&builder, view)
-	return composeInfoHTML(jobsTemplateHTML, homePath, builder.String(), values...)
+	writeJobsTables(builder, view)
 }
 
 func currentBasedirScrollID(basedirs []webBaseDir) string {

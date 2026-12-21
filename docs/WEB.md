@@ -212,8 +212,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   linking the newest run that has the job. **Group failed jobs by cause**
   puts them under their causes, with counts and the hosts they ran on. Pick
   when the jobs finished with **1h**, **6h**, **24h**, or by dragging on
-  the bar of runs below them. The page gives the same list as a `rotari
-  jobs` command for a window (a dragged range has none). A state directory
+  the bar of runs below them. The page opens at once and shows a loading
+  mark until its jobs are listed. A state directory
   that is gone or cannot be read is named above the table, and the others
   are listed.
 - **Icons for names:** each state directory, project, and run has a small

@@ -33,7 +33,7 @@ func TestPagesKeepPlaceholderTextInValues(t *testing.T) {
 		}
 	}
 
-	got := e.HTTPGet(e.StartWeb() + "/jobs/")
+	got := e.RecentJobs(e.StartWeb() + "/jobs/")
 	if got.Status != 200 {
 		t.Fatalf("GET /jobs/: status %d", got.Status)
 	}

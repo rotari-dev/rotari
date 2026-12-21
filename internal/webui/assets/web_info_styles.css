@@ -231,8 +231,9 @@ code {
   white-space: nowrap;
 }
 
-.jobs-cli {
-  margin: 0 0 12px;
+/* The rows could not be loaded at all. */
+.jobs-rows-error {
+  color: var(--s-bad);
 }
 
 /* What could not be read; the rest of the page is listed. */

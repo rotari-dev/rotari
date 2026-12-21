@@ -3636,13 +3636,9 @@ func TestWebJobsPageShowsRecentJobs(t *testing.T) {
 		`href="/project/demo"`,
 		`class="brand-icon"`,
 		`class="jobs-range" data-activity-url="/api/activity"`,
-		"job-1",
-		`href="/project/demo"`,
-		`href="/project/demo/run/` + runID + `"`,
 		`class="sidebar-link sidebar-jobs-link active"`,
-		`title="Copy command"`,
-		`title="Copy attempt ID"`,
-		`data-copy-value="true"`,
+		`<div class="jobs-rows" aria-busy="true" data-jobs-rows-url="rows?">`,
+		`<span class="page-loading-text">Loading jobs…</span>`,
 		`id="notify-toggle"`,
 		`data-action="toggleJobsNotifications"`,
 		`data-action="reloadPage">Refresh</button>`,
@@ -3652,6 +3648,19 @@ func TestWebJobsPageShowsRecentJobs(t *testing.T) {
 		if !strings.Contains(response.Body.String(), want) {
 			t.Fatalf("GET /jobs/ response does not contain %q: %s", want, response.Body.String())
 		}
+	}
+	// The page comes before its rows, which it asks for beside it.
+	if strings.Contains(response.Body.String(), "job-1") {
+		t.Fatal("GET /jobs/ waited for its rows")
+	}
+	rows := serveWebGet(t, Handler(testOptions(baseDir, false)), "/jobs/rows?")
+	for _, want := range []string{"job-1", `href="/project/demo"`, `href="/project/demo/run/` + runID + `"`, `title="Copy command"`, `title="Copy attempt ID"`, `data-copy-value="true"`} {
+		if rows.Code != http.StatusOK || !strings.Contains(rows.Body.String(), want) {
+			t.Fatalf("GET /jobs/rows = %d without %q: %s", rows.Code, want, rows.Body.String())
+		}
+	}
+	if strings.Contains(rows.Body.String(), "<html") || strings.Contains(rows.Body.String(), `class="sidebar`) {
+		t.Fatalf("GET /jobs/rows is more than the rows: %s", rows.Body.String())
 	}
 	body := response.Body.String()
 	// The notification toggle is in the top bar, as on the application page.
@@ -3848,8 +3857,9 @@ func TestWebJobsPageFiltersByRange(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("GET %s status = %d, want %d: %s", path, response.Code, http.StatusOK, body)
 	}
-	if !strings.Contains(body, "inside-job") || strings.Contains(body, "before-job") || strings.Contains(body, "after-job") {
-		t.Fatalf("GET %s does not list exactly the range's job: %s", path, body)
+	rowsPath := strings.Replace(path, "/jobs/?", "/jobs/rows?", 1)
+	if rows := serveWebGet(t, Handler(testOptions(baseDir, false)), rowsPath).Body.String(); !strings.Contains(rows, "inside-job") || strings.Contains(rows, "before-job") || strings.Contains(rows, "after-job") {
+		t.Fatalf("GET %s does not list exactly the range's job: %s", rowsPath, rows)
 	}
 	if !strings.Contains(body, `data-from="`+from+`" data-to="`+to+`"`) {
 		t.Fatalf("GET %s does not hand the range to the bar: %s", path, body)
@@ -3866,10 +3876,11 @@ func TestWebJobsPageDefaultsToLatestRun(t *testing.T) {
 	response := serveWebGet(t, Handler(testOptions(baseDir, false)), "/jobs/")
 	body := response.Body.String()
 	to := started.Add(time.Hour).Truncate(time.Minute).Add(time.Minute)
-	if response.Code != http.StatusOK || !strings.Contains(body, "old-job") || !strings.Contains(body, "around the latest run") || !strings.Contains(body, `data-to="`+to.Format(time.RFC3339)+`"`) {
-		t.Fatalf("GET /jobs/ = %d, want the old run's job in the 24 hours up to %v: %s", response.Code, to, body)
+	rows := serveWebGet(t, Handler(testOptions(baseDir, false)), "/jobs/rows?").Body.String()
+	if response.Code != http.StatusOK || !strings.Contains(rows, "old-job") || !strings.Contains(body, "around the latest run") || !strings.Contains(body, `data-to="`+to.Format(time.RFC3339)+`"`) {
+		t.Fatalf("GET /jobs/ = %d, want the old run's job in the 24 hours up to %v: %s\n%s", response.Code, to, body, rows)
 	}
-	if response := serveWebGet(t, Handler(testOptions(baseDir, false)), "/jobs/?window=24h"); strings.Contains(response.Body.String(), "old-job") {
+	if response := serveWebGet(t, Handler(testOptions(baseDir, false)), "/jobs/rows?window=24h"); strings.Contains(response.Body.String(), "old-job") {
 		t.Fatal("GET /jobs/?window=24h lists a job that finished 5 days ago")
 	}
 }

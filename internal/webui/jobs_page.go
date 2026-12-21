@@ -90,6 +90,9 @@ type jobsView struct {
 	projects []string
 	// problems name what could not be read; the rest is listed.
 	problems []string
+	// rowsURL, when set, is where the page asks for its rows (problems,
+	// tables) instead of having them.
+	rowsURL string
 }
 
 // jobsLinkPrefix is what links to pages of the state directory baseDir start
@@ -197,46 +200,6 @@ func writeJobsFilters(builder *strings.Builder, view jobsView) {
 		builder.WriteString(`" data-range-field>`)
 	}
 	builder.WriteString(`</form>`)
-	if command := jobsCommand(view); command != "" {
-		builder.WriteString(`<div class="jobs-cli meta">In a terminal: <code>`)
-		builder.WriteString(html.EscapeString(command))
-		builder.WriteString(`</code>`)
-		writeJobsCopyButton(builder, command, "rotari jobs command")
-		builder.WriteString(`</div>`)
-	}
-}
-
-// jobsCommand is the `rotari jobs` command that lists the same jobs, or
-// empty for a range, which `rotari jobs --since` cannot name.
-func jobsCommand(view jobsView) string {
-	if !view.selection.From.IsZero() {
-		return ""
-	}
-	words := []string{"rotari", "jobs"}
-	if view.filter.BaseDirID != "" {
-		for _, entry := range view.basedirs {
-			if entry.ID == view.filter.BaseDirID {
-				words = append(words, "--basedir", jobsShellWord(entry.Path))
-			}
-		}
-	}
-	if len(view.filter.Groups) > 0 {
-		words = append(words, "--show", strings.Join(view.filter.Groups, ","))
-	}
-	if window := view.selection.Window; window != 0 && window != joblist.DefaultSince {
-		words = append(words, "--since", strconv.Itoa(int(window.Hours()))+"h")
-	}
-	return strings.Join(words, " ")
-}
-
-// jobsShellWord quotes value for a POSIX shell when it needs it.
-func jobsShellWord(value string) string {
-	if value != "" && strings.IndexFunc(value, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-+:@%", r))
-	}) < 0 {
-		return value
-	}
-	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }
 
 func writeJobsProblems(builder *strings.Builder, problems []string) {
@@ -573,6 +536,24 @@ func (s site) serveRecentJobs(writer http.ResponseWriter, request *http.Request)
 		writeWebError(writer, err)
 		return
 	}
+	homePath := "/"
+	if prefix != "" {
+		homePath = prefix + "/"
+	}
+	view := jobsView{
+		homePath: homePath, selection: selection, filter: filter, live: true,
+		notifications: s.Notifications, notificationSession: s.notificationSession,
+		basedirs: entries,
+	}
+	// The page comes at once with a loading mark where its rows go, and asks
+	// for them at rows, beside it, with the same query: listing every state
+	// directory's jobs can take seconds.
+	if !strings.HasSuffix(request.URL.Path, "/"+jobsRowsPath) {
+		view.rowsURL = jobsRowsPath + "?" + request.URL.RawQuery
+		writer.Header().Set(headerContentType, "text/html; charset=utf-8")
+		_, _ = writer.Write([]byte(jobsPage(s.livePage(writer), view)))
+		return
+	}
 	var problems []string
 	if len(missing) > 0 {
 		problems = append(problems, fmt.Sprintf("%s registered but gone, so not listed (rotari gc removes stale entries): %s", plural(len(missing), "state directory is", "state directories are"), strings.Join(missing, ", ")))
@@ -590,15 +571,13 @@ func (s site) serveRecentJobs(writer http.ResponseWriter, request *http.Request)
 		}
 		problems = append(problems, "Jobs could not be listed for "+problem.Error())
 	}
-	homePath := "/"
-	if prefix != "" {
-		homePath = prefix + "/"
-	}
-	view := jobsView{
-		homePath: homePath, rows: rows, selection: selection, filter: filter, live: true,
-		notifications: s.Notifications, notificationSession: s.notificationSession,
-		basedirs: entries, problems: problems,
-	}
+	view.rows, view.problems = rows, problems
+	var builder strings.Builder
+	writeJobsRows(&builder, view)
 	writer.Header().Set(headerContentType, "text/html; charset=utf-8")
-	_, _ = writer.Write([]byte(jobsPage(s.livePage(writer), view)))
+	_, _ = writer.Write([]byte(builder.String()))
 }
+
+// jobsRowsPath is where the Recent jobs page asks for its rows, relative to
+// the page.
+const jobsRowsPath = "rows"

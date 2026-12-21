@@ -2890,3 +2890,48 @@ td :has(> .id-icon) > .id-icon {
   position: relative;
   top: 0.15em;
 }
+
+/* The page before its first state arrives (web_template.html), and the Recent jobs
+   page before its rows: the rotari mark turning, shown only once the wait is
+   noticeable. */
+.page-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 72px 20px;
+  color: var(--muted);
+  font-size: 13px;
+  opacity: 0;
+  animation: page-loading-in 0.2s ease-out 0.15s forwards;
+}
+.page-loading-mark {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  animation: page-loading-turn 2.4s linear infinite;
+}
+.page-loading-mark .brand-icon {
+  width: 44px;
+  height: 44px;
+}
+@keyframes page-loading-in {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes page-loading-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-loading {
+    animation: none;
+    opacity: 1;
+  }
+  .page-loading-mark {
+    animation: none;
+  }
+}

@@ -38,7 +38,7 @@ func TestRunPageShowsRunningAttemptID(t *testing.T) {
 	if job := detail.Jobs[0]; job.ID != run.Jobs[0] || job.AttemptID != attemptID {
 		t.Errorf("/api/run job = %+v, want %s with attempt ID %s", job, run.Jobs[0], attemptID)
 	}
-	if recent := e.HTTPGet(web + "/jobs/"); recent.Status != 200 || !strings.Contains(recent.Body, attemptID) {
+	if recent := e.RecentJobs(web + "/jobs/"); recent.Status != 200 || !strings.Contains(recent.Body, attemptID) {
 		t.Errorf("Recent jobs: status %d, want it listing %s:\n%s", recent.Status, attemptID, recent.Body)
 	}
 }

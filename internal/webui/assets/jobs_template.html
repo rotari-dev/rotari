@@ -171,9 +171,8 @@
         });
       }
 
-      document
-        .querySelectorAll(".jobs-table th[data-sort]")
-        .forEach((header) => {
+      function setUpJobsTables(root) {
+        root.querySelectorAll(".jobs-table th[data-sort]").forEach((header) => {
           header.dataset.label = header.textContent.trim();
           header.textContent = header.dataset.label + " ↕";
           header.title = "Sort by " + header.dataset.label;
@@ -187,6 +186,39 @@
             );
           });
         });
+      }
+
+      // The live page comes before its rows, with a loading mark where they go, and asks
+      // for them, since listing every state directory's jobs can take seconds; a static
+      // export has them already. When they are in, rotari-jobs-rows tells the terminal
+      // panel, which adds its send buttons beside the copy buttons.
+      async function loadJobsRows(rows) {
+        let text;
+        try {
+          const response = await fetch(rows.dataset.jobsRowsUrl, {
+            cache: "no-store",
+          });
+          text = await response.text();
+          if (!response.ok)
+            throw new Error(text.trim() || "HTTP " + response.status);
+        } catch (error) {
+          const message = document.createElement("p");
+          message.className = "jobs-rows-error";
+          message.setAttribute("role", "alert");
+          message.textContent = "Jobs could not be loaded: " + error.message;
+          rows.replaceChildren(message);
+          rows.removeAttribute("aria-busy");
+          return;
+        }
+        rows.innerHTML = text;
+        rows.removeAttribute("aria-busy");
+        setUpJobsTables(rows);
+        document.dispatchEvent(new Event("rotari-jobs-rows"));
+      }
+
+      const jobsRows = document.querySelector("[data-jobs-rows-url]");
+      if (jobsRows) loadJobsRows(jobsRows);
+      else setUpJobsTables(document);
 
       // The window presets and range bar. The bar shows ?view= (1d, 7d, or
       // 30d) ending at ?end= (now when absent), paged by ‹ and ›, with the

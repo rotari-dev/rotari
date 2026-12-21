@@ -369,7 +369,6 @@ func TestJobsPageAcrossBasedirsShowsCauseAndFollowup(t *testing.T) {
 		`>still failing</td>`,
 		`Jobs could not be listed for state directory /x: denied`,
 		`<input type="radio" name="basedir" value="all" checked><span class="jobs-basedir-all">All</span>`,
-		`<code>rotari jobs --since 6h</code>`,
 		`data-basedir-id=""`,
 	} {
 		if !strings.Contains(page, want) {
@@ -383,8 +382,8 @@ func TestJobsPageAcrossBasedirsShowsCauseAndFollowup(t *testing.T) {
 	view.filter = jobsFilter{BaseDirID: "b2", Groups: []string{"failed"}, ByCause: true}
 	view.selection = jobsSelection{From: time.Now().Add(-2 * time.Hour), To: time.Now().Add(-time.Hour)}
 	page = jobsPage(livePage{}, view)
-	if strings.Contains(page, `<th data-sort="basedir">`) || strings.Contains(page, `<code>rotari jobs`) {
-		t.Error("one chosen state directory still has its column, or a range names a rotari jobs command")
+	if strings.Contains(page, `<th data-sort="basedir">`) {
+		t.Error("one chosen state directory still has its column")
 	}
 	errorCause, ruleCause := strings.Index(page, `<h2 class="jobs-cause-title">error</h2>`), strings.Index(page, `<h2 class="jobs-cause-title">CUDA OOM (rule)</h2>`)
 	if errorCause < 0 || ruleCause < 0 || errorCause > ruleCause {
@@ -400,9 +399,6 @@ func TestJobsPageAcrossBasedirsShowsCauseAndFollowup(t *testing.T) {
 	view.rows = nil
 	if page := jobsPage(livePage{}, view); !strings.Contains(page, "No failed jobs found.") {
 		t.Error("an empty page does not name the chosen groups")
-	}
-	if got := jobsShellWord("/data/my state/it's"); got != `'/data/my state/it'\''s'` {
-		t.Errorf("shell word = %s", got)
 	}
 }
 
@@ -468,5 +464,79 @@ setTimeout(() => {
 	command := exec.Command("node", "-e", script, htmlPath)
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("filters check failed: %v\n%s", err, output)
+	}
+}
+
+// The live page comes before its rows, with a loading mark where they go,
+// and asks for them beside it: they arrive sortable and with the terminal's
+// send buttons, and a failure to load them says why in their place.
+func TestJobsPageLoadsItsRowsInBrowser(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	dir := t.TempDir()
+	view := newJobsView("/", nil, nil, jobsSelection{}, true, false, "", []webBaseDir{{ID: "b1", Path: "/data/one", Current: true}})
+	view.rowsURL = "rows?show=failed"
+	page := filepath.Join(dir, "jobs.html")
+	if err := os.WriteFile(page, []byte(jobsPage(livePage{terminal: true}, view)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	view.rows = []joblist.Row{{State: "failed", Project: "p", RunID: "r", JobName: "decode", Command: "false", FullCommand: "false", AttemptID: "attempt-1"}}
+	var rows strings.Builder
+	writeJobsRows(&rows, view)
+	fragment := filepath.Join(dir, "rows.html")
+	if err := os.WriteFile(fragment, []byte(rows.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const fail = (...args) => { console.error(...args); process.exit(2); };
+const load = (answer) => {
+  const asked = [];
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+    url: 'http://localhost/jobs/?show=failed',
+    runScripts: 'dangerously',
+    virtualConsole: new VirtualConsole(),
+    beforeParse(window) {
+      window.setInterval = () => 1;
+      window.fetch = async url => {
+        url = String(url);
+        if (url.includes('rows?')) {
+          const where = new window.URL(url, window.location.href);
+          asked.push(where.pathname + where.search);
+          await held;
+          return answer();
+        }
+        return { ok: false, status: 404, json: async () => ({ runs: [], entries: [] }), text: async () => '' };
+      };
+    },
+  });
+  return { document: dom.window.document, asked, release };
+};
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+(async () => {
+  const page = load(() => ({ ok: true, status: 200, text: async () => fs.readFileSync(process.argv[2], 'utf8') }));
+  await wait(30);
+  const rows = page.document.querySelector('.jobs-rows');
+  if (!rows.querySelector('.page-loading') || rows.getAttribute('aria-busy') !== 'true') fail('no loading mark before the rows', rows.outerHTML);
+  if (page.asked.length !== 1 || !page.asked[0].endsWith('/jobs/rows?show=failed')) fail('rows asked at', page.asked);
+  page.release();
+  await wait(30);
+  if (rows.querySelector('.page-loading') || rows.hasAttribute('aria-busy') || !rows.textContent.includes('decode')) fail('rows not shown', rows.outerHTML);
+  if (!rows.querySelector('th[data-sort]').textContent.endsWith(' ↕')) fail('rows cannot be sorted');
+  if (!rows.querySelector('.jobs-copy.terminal-send')) fail('rows have no send buttons');
+  const broken = load(() => ({ ok: false, status: 500, text: async () => 'listing failed\n' }));
+  broken.release();
+  await wait(30);
+  const error = broken.document.querySelector('.jobs-rows .jobs-rows-error');
+  if (!error || error.textContent !== 'Jobs could not be loaded: listing failed' || broken.document.querySelector('.jobs-rows .page-loading')) fail('failure not shown', broken.document.querySelector('.jobs-rows').outerHTML);
+  process.exit(0);
+})();
+`
+	if output, err := exec.Command("node", "-e", script, page, fragment).CombinedOutput(); err != nil {
+		t.Fatalf("rows check failed: %v\n%s", err, output)
 	}
 }

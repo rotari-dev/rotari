@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,6 +84,8 @@ type Result struct {
 type HTTPResult struct {
 	Status int
 	Body   string
+	// URL is where HTTPGet's request ended, after redirects.
+	URL string
 }
 
 type ActiveRun struct {
@@ -728,7 +732,29 @@ func (e *Env) HTTPGet(url string) HTTPResult {
 	if err != nil {
 		e.T.Fatal(err)
 	}
-	return HTTPResult{Status: response.StatusCode, Body: string(body)}
+	return HTTPResult{Status: response.StatusCode, Body: string(body), URL: response.Request.URL.String()}
+}
+
+// RecentJobs gets the Recent jobs page at pageURL and then the rows it asks
+// for, as a browser does, and returns them as one body after the page. A
+// page that fails, or names no rows, is returned as it is.
+func (e *Env) RecentJobs(pageURL string) HTTPResult {
+	e.T.Helper()
+	page := e.HTTPGet(pageURL)
+	match := regexp.MustCompile(`data-jobs-rows-url="([^"]*)"`).FindStringSubmatch(page.Body)
+	if page.Status != http.StatusOK || match == nil {
+		return page
+	}
+	base, err := url.Parse(page.URL)
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	relative, err := url.Parse(html.UnescapeString(match[1]))
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	rows := e.HTTPGet(base.ResolveReference(relative).String())
+	return HTTPResult{Status: rows.Status, Body: page.Body + rows.Body, URL: page.URL}
 }
 
 func (e *Env) HTTPPostJSON(url string, body any) HTTPResult {

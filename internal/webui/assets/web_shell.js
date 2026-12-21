@@ -9397,8 +9397,12 @@ function shellWord(value) {
     });
   };
   // The Recent jobs page is drawn on the server, which leaves its copy buttons plain.
+  // Rows the Recent jobs page asks for after it loads get theirs when they come in.
   const addJobsSendButtons = () => {
     for (const copy of document.querySelectorAll(".jobs-copy")) {
+      if (copy.classList.contains("terminal-send")) continue;
+      if (copy.nextElementSibling?.classList.contains("terminal-send"))
+        continue;
       const send = copy.cloneNode(true);
       const label = (copy.getAttribute("aria-label") || "").replace(
         /^Copy /,
@@ -9674,6 +9678,7 @@ function shellWord(value) {
     if (offered) {
       if (!inWindow) {
         addJobsSendButtons();
+        document.addEventListener("rotari-jobs-rows", addJobsSendButtons);
         guardSignOut();
       }
       // The sidebar is drawn again with every refresh, without the marks.

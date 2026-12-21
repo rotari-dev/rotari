@@ -2713,9 +2713,13 @@ and `group=cause` puts the failed jobs under their causes, most still
 failing first, each with its counts by follow-up and the hosts its jobs
 ran on. A failed row's Cause and Since come from `joblist.AnnotateFailures`,
 as in `rotari jobs --json`; Since links the newest run that has the job.
-A state directory column appears when more than one is listed, and the
-page gives the equivalent `rotari jobs` command for a window (a dragged
-range has none). A registered state directory that is gone, one whose jobs
+A state directory column appears when more than one is listed. The live
+page answers at once, without its rows: a loading mark stands where they
+go, and the page asks for them at `/jobs/rows` with the same query, which
+answers with the rows alone and refuses what the page refuses, since
+listing every state directory's jobs can take seconds; one that cannot be
+loaded says why in their place. A static export has its rows in the page.
+A registered state directory that is gone, one whose jobs
 cannot be read, and a run a follow-up cannot read are named above the
 table, and the rest is listed. An unregistered or empty `basedir`, an
 unknown, repeated, or empty group, a `group` other than `cause`, and a

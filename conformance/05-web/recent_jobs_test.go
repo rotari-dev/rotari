@@ -24,22 +24,22 @@ func TestRecentJobsSelectsFinishedJobsByRange(t *testing.T) {
 	at := func(offset time.Duration) string { return now.Add(offset).Format(time.RFC3339) }
 
 	inside := web + "/jobs/?from=" + at(-time.Hour) + "&to=" + at(time.Hour)
-	if got := e.HTTPGet(inside); got.Status != 200 || !strings.Contains(got.Body, run.BadAttempt) {
+	if got := e.RecentJobs(inside); got.Status != 200 || !strings.Contains(got.Body, run.BadAttempt) {
 		t.Fatalf("GET %s: status %d, want 200 listing %s:\n%s", inside, got.Status, run.BadAttempt, got.Body)
 	} else if !strings.Contains(got.Body, "jobs finished from ") {
 		t.Fatalf("GET %s does not describe the range:\n%s", inside, got.Body)
 	}
 	// A range long before the bar's first view, with the bar paged back.
 	before := web + "/jobs/?from=" + at(-60*24*time.Hour) + "&to=" + at(-59*24*time.Hour) + "&view=30d&end=" + at(-30*24*time.Hour)
-	if got := e.HTTPGet(before); got.Status != 200 || strings.Contains(got.Body, run.BadAttempt) {
+	if got := e.RecentJobs(before); got.Status != 200 || strings.Contains(got.Body, run.BadAttempt) {
 		t.Fatalf("GET %s: status %d, want 200 without %s", before, got.Status, run.BadAttempt)
 	}
 	// With a run in the last 24 hours, the default is those 24 hours.
-	if got := e.HTTPGet(web + "/jobs/"); got.Status != 200 || !strings.Contains(got.Body, run.BadAttempt) || !strings.Contains(got.Body, "jobs finished in the last 24 hours") {
+	if got := e.RecentJobs(web + "/jobs/"); got.Status != 200 || !strings.Contains(got.Body, run.BadAttempt) || !strings.Contains(got.Body, "jobs finished in the last 24 hours") {
 		t.Fatalf("GET /jobs/: status %d, want 200 listing %s in the last 24 hours:\n%s", got.Status, run.BadAttempt, got.Body)
 	}
 	recent := web + "/jobs/?window=1h"
-	if got := e.HTTPGet(recent); got.Status != 200 || !strings.Contains(got.Body, run.BadAttempt) || !strings.Contains(got.Body, "jobs finished in the last hour") {
+	if got := e.RecentJobs(recent); got.Status != 200 || !strings.Contains(got.Body, run.BadAttempt) || !strings.Contains(got.Body, "jobs finished in the last hour") {
 		t.Fatalf("GET %s: status %d, want 200 listing %s in the last hour:\n%s", recent, got.Status, run.BadAttempt, got.Body)
 	}
 	for _, path := range []string{
@@ -101,29 +101,35 @@ func TestRecentJobsListsEveryBasedirByState(t *testing.T) {
 		t.Fatalf("/api/basedirs does not list %s: %+v", other, listed)
 	}
 
-	all := e.HTTPGet(web + "/jobs/")
+	all := e.RecentJobs(web + "/jobs/")
 	for _, want := range []string{run.BadAttempt, ">fine</a>", "<th data-sort=\"cause\">Cause</th>", ">error</td>", ">still failing</td>", "Jobs could not be listed for state directory " + broken} {
 		if all.Status != 200 || !strings.Contains(all.Body, want) {
 			t.Errorf("GET /jobs/: status %d, want 200 with %q", all.Status, want)
 		}
 	}
-	if got := e.HTTPGet(web + "/jobs/?show=failed"); got.Status != 200 || !strings.Contains(got.Body, run.BadAttempt) || strings.Contains(got.Body, ">fine</a>") {
+	if got := e.RecentJobs(web + "/jobs/?show=failed"); got.Status != 200 || !strings.Contains(got.Body, run.BadAttempt) || strings.Contains(got.Body, ">fine</a>") {
 		t.Errorf("GET /jobs/?show=failed: status %d, want the failed job alone", got.Status)
 	}
-	if got := e.HTTPGet(web + "/jobs/?show=running"); got.Status != 200 || strings.Contains(got.Body, run.BadAttempt) || !strings.Contains(got.Body, "No running jobs found.") {
+	if got := e.RecentJobs(web + "/jobs/?show=running"); got.Status != 200 || strings.Contains(got.Body, run.BadAttempt) || !strings.Contains(got.Body, "No running jobs found.") {
 		t.Errorf("GET /jobs/?show=running: status %d, want no jobs", got.Status)
 	}
 	// The other state directory's own address opens the page with it chosen.
-	chosen := e.HTTPGet(web + "/_basedir/" + otherID + "/jobs/")
+	chosen := e.RecentJobs(web + "/_basedir/" + otherID + "/jobs/")
 	if chosen.Status != 200 || !strings.Contains(chosen.Body, ">fine</a>") || strings.Contains(chosen.Body, run.BadAttempt) || !strings.Contains(chosen.Body, `data-basedir-id="`+otherID+`"`) {
 		t.Errorf("GET /_basedir/%s/jobs/: status %d, want that state directory's jobs alone", otherID, chosen.Status)
 	}
-	if got := e.HTTPGet(web + "/jobs/?group=cause"); got.Status != 200 || !strings.Contains(got.Body, `<h2 class="jobs-cause-title">error</h2>`) || !strings.Contains(got.Body, "1 job, 1 still failing") {
+	if got := e.RecentJobs(web + "/jobs/?group=cause"); got.Status != 200 || !strings.Contains(got.Body, `<h2 class="jobs-cause-title">error</h2>`) || !strings.Contains(got.Body, "1 job, 1 still failing") {
 		t.Errorf("GET /jobs/?group=cause: status %d, want the failure under its cause", got.Status)
 	}
 	for _, query := range []string{"basedir=nope", "basedir=", "show=", "show=done", "group=host", "show=failed&show=running"} {
-		if got := e.HTTPGet(web + "/jobs/?" + query); got.Status != 400 {
-			t.Errorf("GET /jobs/?%s: status %d, want 400", query, got.Status)
+		for _, path := range []string{"/jobs/?", "/jobs/rows?"} {
+			if got := e.HTTPGet(web + path + query); got.Status != 400 {
+				t.Errorf("GET %s%s: status %d, want 400", path, query, got.Status)
+			}
 		}
+	}
+	// The page comes before its rows, with a loading mark where they go.
+	if page := e.HTTPGet(web + "/jobs/?show=failed"); page.Status != 200 || strings.Contains(page.Body, run.BadAttempt) || !strings.Contains(page.Body, `data-jobs-rows-url="rows?show=failed"`) || !strings.Contains(page.Body, "Loading jobs…") {
+		t.Errorf("GET /jobs/?show=failed: status %d, want the page without its rows, naming where they are", page.Status)
 	}
 }
