@@ -69,11 +69,13 @@ func planSmokeTrial(sourcePaths state.ProjectPaths, request projectrun.PlanReque
 	return smoke.Plan(projectRunner(), sourcePaths, request, ifRevision, settings)
 }
 
-// createSmokeProject creates the smoke project directory a supervisor needs
-// before it starts.
-func createSmokeProject(paths state.ProjectPaths) error {
+// createRunProject creates the project directory a supervisor needs before it
+// starts, for a run into a project that may not exist yet: a smoke project or
+// a --to-project destination. A synchronous start would also create it when
+// it reserves its attachment, but an --async start reserves none.
+func createRunProject(paths state.ProjectPaths) error {
 	if err := os.MkdirAll(paths.ProjectDir, state.DirectoryMode()); err != nil {
-		return fmt.Errorf("failed to create smoke project %q: %w", paths.ProjectName, err)
+		return fmt.Errorf("failed to create project %q: %w", paths.ProjectName, err)
 	}
 	return nil
 }

@@ -390,6 +390,10 @@ func runJobs(args []string, defaultSelection string) int {
 			printError(err)
 			return 1
 		}
+		if err := createRunProject(paths); err != nil {
+			printError(err)
+			return 1
+		}
 	}
 	if trial != nil {
 		// Likewise for the smoke project, which must exist before its
@@ -398,7 +402,7 @@ func runJobs(args []string, defaultSelection string) int {
 			printError(err)
 			return 1
 		}
-		if err := createSmokeProject(paths); err != nil {
+		if err := createRunProject(paths); err != nil {
 			printError(err)
 			return 1
 		}

@@ -448,6 +448,18 @@ func TestRetryInAnotherProject(t *testing.T) {
 		}
 	}
 
+	// --async reserves no attachment, which a synchronous start creates the
+	// destination with; the destination is still created.
+	if r := e.Rotari("retry", "-p", "src", "--to-project", "fresh", "--async", "--quiet"); r.Code != 0 {
+		t.Fatalf("asynchronous retry into a new project: %s", r)
+	}
+	freshRun := e.LastRunID("fresh")
+	e.Rotari("wait", "-p", "fresh", "--run-id", freshRun, "--timeout", "30s", "--quiet")
+	fresh := readSummary(t, e, "fresh")
+	if fresh.RunID != freshRun || len(fresh.Results) != 2 {
+		t.Errorf("asynchronous destination run %s = %+v, want the failed job and task", freshRun, fresh)
+	}
+
 	busy := e.StartRun("busy", 1, false)
 	if r := e.RotariRun("retry", "-p", "src", "--to-project", "busy", "--quiet"); r.Code != 1 {
 		t.Fatalf("retry into a running destination should execute its failed jobs: %s", r)

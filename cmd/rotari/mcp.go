@@ -393,7 +393,7 @@ func startRunForMCP(paths state.ProjectPaths, request serverinternal.Request) (s
 		return serverinternal.Response{}, errors.New("an MCP run start has no working directory")
 	}
 	if request.Smoke != nil {
-		if err := createSmokeProject(paths); err != nil {
+		if err := createRunProject(paths); err != nil {
 			return serverinternal.Response{}, err
 		}
 	}

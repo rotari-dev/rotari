@@ -886,7 +886,8 @@
   `TestCopyIntoAnotherProject` in
   [conformance/02-lifecycle/lifecycle_test.go](../conformance/02-lifecycle/lifecycle_test.go).
 - **RUN-19** `run --to-project NAME` and `retry --to-project NAME` start a
-  run in another project of the basedir, creating it when absent, from a
+  run in another project of the basedir, creating it when absent (with
+  `--async` too), from a
   settled run of the source project: `--run-id`, else its latest run, never
   its queue. The source project may be running; the destination must be
   idle (SAFE-2). The selection (result filters, `--job-id`, `--stage`,
