@@ -1021,6 +1021,23 @@ func JobProcesses(t *testing.T, root, job string) int {
 	return count
 }
 
+// Finalized reports whether project's run runID has finalized jobID's latest
+// attempt, and if not, why. A job's status file can say it failed before the
+// run has taken that result: until then `lineage` and `show` already count
+// the failure, but the run still answers a resubmit as if the attempt were
+// running. Wait for this before acting on a job's final state.
+func (e *Env) Finalized(project, runID, jobID string) (bool, string) {
+	runDir := filepath.Join(e.Base, "projects", project, "runs", runID)
+	jobDir, err := state.LatestAttemptJobDir(runDir, jobID)
+	if err != nil {
+		return false, err.Error()
+	}
+	if _, err := os.Stat(filepath.Join(jobDir, state.FinalResultFileName)); err != nil {
+		return false, fmt.Sprintf("the run has not finalized %s yet: %v", jobID, err)
+	}
+	return true, ""
+}
+
 func WaitUntil(t *testing.T, timeout time.Duration, done func() (bool, string)) {
 	t.Helper()
 	deadline := time.Now().Add(timeout)

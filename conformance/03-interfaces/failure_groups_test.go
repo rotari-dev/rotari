@@ -411,7 +411,7 @@ esac`,
 	e := support.NewEnv(t)
 	cluster := e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const project = "nodes"
-	support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--array", "1-5", "--", "train"))
+	array := support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--array", "1-5", "--", "train"))
 	gate := filepath.Join(e.Root, "done")
 	cluster.MustRotari("add", "-p", project, "--", "sh", "-c", `while [ ! -f "$1" ]; do sleep 0.05; done`, "sh", gate)
 	cluster.MustRotari("run", "-p", project, "--async", "--quiet")
@@ -426,6 +426,16 @@ esac`,
 	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
 		out := e.Rotari("lineage", "-p", project, runID).Stdout
 		return strings.Contains(out, "Failures by node:\n"+tally+suggestion+resubmit), out
+	})
+	// lineage counts a failure from the attempt's status; the run answers a
+	// resubmit of it as running until it has finalized the attempt.
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		for _, task := range []string{"1", "2", "3"} {
+			if ok, why := e.Finalized(project, runID, array+"-"+task); !ok {
+				return false, why
+			}
+		}
+		return true, ""
 	})
 	// The printed resubmit, confirmed, submits the node's jobs again with
 	// the option.
