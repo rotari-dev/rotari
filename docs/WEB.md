@@ -419,7 +419,12 @@ when the `.rotari.toml` beside it names it as `basedir`.
 
 `ROTARI_BASEDIR` and `ROTARI_PROJECT_NAME` are set in a project's shells, so
 `rotari show` needs no `-p`, wherever you `cd`. A state directory's own shells
-have only `ROTARI_BASEDIR`.
+have only `ROTARI_BASEDIR`. A shell opened from Activity, History search, or
+Usage has neither, even if `rotari web` was started with them, so `rotari`
+there uses the state directory and project of where you `cd`, or the options
+you give. Every other variable of the environment `rotari web` started in,
+other `ROTARI_*` defaults included, passes on to the shells, except the Web
+token; see [Environment variables](ENVIRONMENT_VARIABLES.md#web-terminal-shells).
 
 **All shells** lists every running shell, with its directory and command. Drag a
 card to another project to move the shell there; a command already running keeps

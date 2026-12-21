@@ -765,7 +765,8 @@ func TestTerminalRunOutlivesItsShell(t *testing.T) {
 	e.MustRotari("add", "-p", "panel", "--", "sh", "-c", `sleep 2; touch "$0"`, done)
 	base := e.StartWeb("--allow-terminal")
 	page := openTerminalPage(t, base)
-	page.typeLine(fmt.Sprintf(`%q run -p panel`, e.Command().Path))
+	// A shell of no project is given no basedir, so the command names it.
+	page.typeLine(fmt.Sprintf(`%q run -b %q -p panel`, e.Command().Path, e.Base))
 	// The job's run has started once the project reports it.
 	support.WaitUntil(t, terminalWait, func() (bool, string) {
 		check := e.Rotari("check", "panel").Stdout

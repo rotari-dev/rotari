@@ -18,6 +18,7 @@ import (
 // project. One starts in the workspace the basedir belongs to, which is its parent when the
 // basedir is named .rotari-state or is the one the parent's .rotari.toml names, and at home
 // otherwise; it knows its basedir and no project, whatever project rotari web was given.
+// A shell of no project knows neither.
 func TestTerminalBasedirShellsStartInTheirWorkspace(t *testing.T) {
 	covers(t, "WEB-34")
 	e := terminalEnv(t)
@@ -125,9 +126,14 @@ func TestTerminalBasedirShellsStartInTheirWorkspace(t *testing.T) {
 		}
 	}
 	// The server's basedir has its project's shell, its own, and one of no project, each the first of its group.
-	if plain := start(""); project.Number != 1 || plain.Number != 1 || plain.Link != "/activity" {
+	plain := start("")
+	if project.Number != 1 || plain.Number != 1 || plain.Link != "/activity" {
 		t.Errorf("the project's shell %+v and the one of no project %+v", project, plain)
 	}
+	// A shell of no project names no project to rotari, whatever rotari web was started with.
+	plainPage := open(plain)
+	plainPage.typeLine(`echo "plain-base-[${ROTARI_BASEDIR-unset}] plain-project-[${ROTARI_PROJECT_NAME-unset}]"`)
+	plainPage.await("plain-base-[unset] plain-project-[unset]")
 
 	for name, test := range map[string]struct {
 		query string

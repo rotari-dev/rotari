@@ -1734,7 +1734,9 @@ value read from the parent, and otherwise in the home directory, saying nothing;
 on this host or its `.rotari.toml` cannot be read, it starts in the home directory and says why, as above. With
 neither it starts in the home directory, and belongs to no project. A project's shell has `ROTARI_BASEDIR` and
 `ROTARI_PROJECT_NAME` set to its basedir and project, and a basedir's own shell `ROTARI_BASEDIR` set and
-`ROTARI_PROJECT_NAME` removed, whatever the server's environment says. Up to eight shells run per project of a
+`ROTARI_PROJECT_NAME` removed, and a shell of no project has both removed, whatever the server's environment
+says, so `rotari` typed there acts on no project the server was started with. Every other variable of the server's
+environment, other `ROTARI_*` defaults included, passes on unchanged. Up to eight shells run per project of a
 basedir, as many for each basedir's own, and thirty-two in all, or what
 `--terminal-max-shells-per-project` and `--terminal-max-shells` say. `--terminal-shell` replaces `$SHELL`, and
 `--terminal-replay-size` the 256 KiB of output kept per shell. These flags and `--terminal-idle-timeout` are

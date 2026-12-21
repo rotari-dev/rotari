@@ -203,3 +203,20 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_WEB_ALLOWED_HOST` | yes | no | no | Default for rotari web --allowed-host. |
 
 <!-- END GENERATED ENVIRONMENT REFERENCE -->
+
+## Web terminal shells
+
+A shell of the Web terminal (`rotari web --allow-terminal`) gets the
+environment `rotari web` started in, less `ROTARI_WEB_AUTH_TOKEN`, with
+`TERM=xterm-256color`. Defaults such as `ROTARI_EXECUTOR` therefore apply
+in it as they do where the server started. Its place then sets or removes
+the variables that name a project:
+
+| Shell | `ROTARI_BASEDIR` | `ROTARI_PROJECT_NAME` |
+| --- | --- | --- |
+| A project's | its state directory | its project |
+| A state directory's own | that state directory | removed |
+| Of no project (Activity, History search, Usage) | removed | removed |
+
+So `rotari` typed in a shell of no project never acts on a project named
+only in the server's environment. See [Terminal](WEB.md#terminal).

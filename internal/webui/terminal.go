@@ -473,6 +473,10 @@ func (s site) serveTerminalShells(writer http.ResponseWriter, request *http.Requ
 			// A project named in the server's own environment is not this basedir's.
 			start.Env = []string{stateinternal.BaseDirEnv + "=" + place.BaseDir}
 			start.Unset = []string{stateinternal.ProjectNameEnv}
+		default:
+			// Nor are the basedir and project the server was started with this shell's:
+			// rotari typed in a shell of no project must not act on them unasked.
+			start.Unset = []string{stateinternal.BaseDirEnv, stateinternal.ProjectNameEnv}
 		}
 		if s.masterPrefix != "" {
 			start.Env = append(start.Env, stateinternal.MasterDirEnv+"="+s.MasterDir)
