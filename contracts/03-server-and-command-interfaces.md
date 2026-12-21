@@ -1501,3 +1501,18 @@ as the CLI and hold no rules of their own.
   [`internal/mcp/write.go`](../internal/mcp/write.go); covered by
   `TestRetryPreviewsCarriedAttemptInCLIAndMCP` and
   `TestPlanRevisionIncludesCarriedProvenanceAndVerdict`.
+- **MCP-22** The agent profile's `rotari_note` adds a note to the
+  registered run (`run_id`) or job attempt (`attempt_id`) it names, as
+  `rotari note` does (RUN-16), through `queueops.AddNote`. A note changes no
+  result or project revision, so the tool has no preview and no
+  `if_revision`, unlike the profile's other writes (MCP-1). Exactly one of
+  `run_id` and `attempt_id` is required; an attempt ID given as `run_id`, an
+  ID that is not an attempt ID given as `attempt_id`, or empty text is
+  refused before anything is written. The run is found from the attempt
+  ID's run. The result names the project, run, and, for an attempt, its job
+  and attempt, with the note's time; errors name no state directory
+  (MCP-3). Calling again after a lost response adds the note twice, so check
+  `rotari_run_summary` first. Implemented in
+  [`internal/mcp/note.go`](../internal/mcp/note.go); covered by
+  `TestNoteToolAddsANoteToARunOrAnAttempt` and
+  `TestMCPAgentNoteAddsNotesToARunAndAnAttempt`.

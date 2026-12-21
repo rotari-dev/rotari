@@ -832,7 +832,8 @@
   (also `rotari note -r RUN_ID TEXT`) adds a
   note to a run, and `rotari note ATTEMPT_ID TEXT` to one job attempt of it,
   while the run is active or after it finished; the resident MCP listener's
-  `note` tool does the same (MCP-18). Notes are kept in the run's
+  `note` tool (MCP-18) and the agent profile's `rotari_note` (MCP-22) do the
+  same. Notes are kept in the run's
   `notes.jsonl`, the one run file that changes after a run finishes, and only
   by appending: a note never changes a result, so `note` takes neither
   `--dry-run` nor `--if-revision` (CLI-7). A note is trimmed and must have 1

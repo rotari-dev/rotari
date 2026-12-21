@@ -289,9 +289,11 @@ importing a manifest and starting a run are in
 | `rotari_check_project` | `basedir_ref`, `project` | whether the project's queued run can start: its state (`ready`, `empty`, `running`, `locked`, or `interrupted`), queued job count, and lock, after validating the queue's jobs, dependencies, and executors | `rotari check PROJECT` (without `--deep`) |
 | `rotari_export_run` | `run_id`, optional `format` (`yaml`, `json`, or `toml`) | the finished run as a workflow manifest for reading, with environment values, executor options, and paths redacted; the MCP import tools refuse it until the placeholders are replaced, and `rotari export` gives the full manifest | `rotari export RUN_ID` |
 | `rotari_compare_runs` | `run_id`, optional `previous_run_id` and `all_jobs` | which jobs were fixed, still fail, or newly fail, each run's failure cause and whether it changed, which job definitions changed, and whether each repository's code changed; `previous_run_id` defaults to the run that started just before `run_id`, and jobs that did not change are only counted in `hidden_unchanged`, as `rotari lineage` hides them; at most 20 changed jobs are listed, those whose result changed first, and the rest, whose only change is their definition, are counted in `hidden_changed`; `all_jobs` lists every job | `rotari lineage PREVIOUS_RUN_ID RUN_ID` |
+| `rotari_note` | `run_id` or `attempt_id`, and `text` | adds a note to the run or to one job attempt, kept as given, and returns the project, run, job, attempt, and time; a note changes no result, so it needs no preview, and `rotari_run_summary` and `rotari_compare_runs` return it; a lost response may have added it, so check `rotari_run_summary` before calling again | `rotari note RUN_ID TEXT` / `rotari note ATTEMPT_ID TEXT` |
 
 A typical session lists projects, summarizes the run with failures, inspects
-one job from a failure group's attempt, and compares a later run with it.
+one job from a failure group's attempt, compares a later run with it, and
+leaves what it concluded as a note on the run or the attempt.
 Tools that act on a project rather than a run take the `basedir_ref` and
 `project` that `rotari_list_projects` returns.
 

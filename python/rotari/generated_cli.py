@@ -5120,13 +5120,13 @@ CLI_SCHEMA: dict[str, Any] = {
             "\n"
             "Tool sets: --tools chooses which tools a server offers. agent "
             "(the default on stdin/stdout) offers rotari_* tools that read "
-            "runs and preview each change before making it. cli (the "
-            "default with --listen) offers add, change, run, retry, "
-            "continue, status, show, cancel, unlock, usage, note, "
-            "stickies_list, stickies_add and stickies_append, shaped like "
-            "the CLI commands. Run and retry return a new run ID at once; "
-            "continue returns the interrupted run's existing ID. A client "
-            "uses the listener's tool set.\n"
+            "runs, add notes to them, and preview each change to a project "
+            "before making it. cli (the default with --listen) offers add, "
+            "change, run, retry, continue, status, show, cancel, unlock, "
+            "usage, note, stickies_list, stickies_add and stickies_append, "
+            "shaped like the CLI commands. Run and retry return a new run "
+            "ID at once; continue returns the interrupted run's existing "
+            "ID. A client uses the listener's tool set.\n"
             "\n"
             "Addresses: --listen with no value uses "
             "MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses "
@@ -5672,7 +5672,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "cli_default": False,
             "description": "Directories, one per line, in which the job's "
             "wrapper lists the files the attempt changed (run "
-            "--watch-dir); set only when the run watches some.",
+            "--watch-dir); empty when the run watches none, "
+            "replacing a value inherited from a surrounding run.",
             "job": True,
             "name": "ROTARI_WATCHED_DIRS",
         },

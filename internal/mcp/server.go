@@ -37,7 +37,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	}, &mcpsdk.ServerOptions{
 		Instructions: "Inspect and run rotari projects. Start with rotari_list_projects to find recent runs and their results, " +
 			"then rotari_run_summary for a run's failures grouped by cause (rotari_wait_run waits for a running one), rotari_get_job_info for one job's evidence, " +
-			"and rotari_compare_runs to see what a later run fixed. Runs are named by run ID; the server finds their state directory " +
+			"and rotari_compare_runs to see what a later run fixed; leave what you concluded with rotari_note on the run or one attempt. Runs are named by run ID; the server finds their state directory " +
 			"and project itself and returns no absolute paths. Paths and hostnames in logs and evidence are redacted where detected. " +
 			"To change a project, preview first (rotari_preview_import, rotari_preview_run), show the user what will happen, " +
 			"check the preview's environment (MCP defaults to NONE; ask the user to declare [environment] if needed), " +
@@ -75,6 +75,13 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	}, func(_ context.Context, input GetJobInfoInput) (GetJobInfoOutput, error) {
 		output, err := getJobInfo(masterDir, input)
 		return output, err
+	})
+	addTool(server, masterDir, &mcpsdk.Tool{
+		Name:        "rotari_note",
+		Description: "Add a note to a run (run_id) or to one job attempt (attempt_id), as rotari note does: what a result showed or why the run was made. Notes are appended, never replaced, and change no project revision, so there is no preview; rotari_run_summary and rotari_compare_runs return them. If the outcome is unknown, check rotari_run_summary before calling again, or the note is added twice.",
+		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
+	}, func(_ context.Context, input NoteInput) (NoteOutput, error) {
+		return addNote(masterDir, input)
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_check_project",
