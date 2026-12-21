@@ -40,6 +40,43 @@ func TestCLIOptionPrecedence(t *testing.T) {
 	}
 	assertExplicitCLIValueWins(t, e, configPath)
 	assertQuietPrecedence(t, e)
+	assertRepeatedCLIValuesReplaceConfig(t, e)
+}
+
+// assertRepeatedCLIValuesReplaceConfig: a repeated option given on the
+// command line replaces its configured values, as its environment variable
+// does, rather than adding to them; without it the configured values stay.
+func assertRepeatedCLIValuesReplaceConfig(t *testing.T, e *support.Env) {
+	t.Helper()
+	configPath := filepath.Join(e.Root, "repeated.yaml")
+	config := "add:\n  executor-option: [\"--partition=gpu\", \"--gres=gpu:1\"]\n  env: [\"FROM_CONFIG=1\"]\n"
+	if err := os.WriteFile(configPath, []byte(config), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	type queued struct {
+		ExecutorOptions []string `json:"executor_options"`
+		Environment     []string `json:"environment"`
+	}
+	add := func(project string, args ...string) queued {
+		t.Helper()
+		e.MustRotari(append([]string{"add", "--config", configPath, "-p", project, "-e", "slurm"}, append(args, "--", "true")...)...)
+		var queue struct {
+			Commands []queued `json:"commands"`
+		}
+		data, err := os.ReadFile(filepath.Join(e.Base, "projects", project, "queue.json"))
+		if err != nil || json.Unmarshal(data, &queue) != nil || len(queue.Commands) != 1 {
+			t.Fatalf("queue of %s: %v: %s", project, err, data)
+		}
+		return queue.Commands[0]
+	}
+	configured := add("repeated-config")
+	if strings.Join(configured.ExecutorOptions, " ") != "--partition=gpu --gres=gpu:1" || strings.Join(configured.Environment, " ") != "FROM_CONFIG=1" {
+		t.Errorf("without command-line values the job lost its configured ones: %+v", configured)
+	}
+	given := add("repeated-cli", "--executor-option=--partition=cpu", "--env", "FROM_CLI=1")
+	if strings.Join(given.ExecutorOptions, " ") != "--partition=cpu" || strings.Join(given.Environment, " ") != "FROM_CLI=1" {
+		t.Errorf("command-line values did not replace the configured ones: %+v", given)
+	}
 }
 
 func writePrecedenceConfig(t *testing.T, e *support.Env) (path, baseDir, masterDir string) {

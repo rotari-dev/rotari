@@ -39,6 +39,10 @@ YAML, TOML, or JSON file instead of looking in the project, basedir, workspace, 
 locations. Both `--config FILE` and `--config=FILE` are supported. An explicitly
 selected file must exist and parse successfully; `--config` itself cannot be
 set by an environment variable or another config file.
+An option that may be repeated, such as `--executor-option`, `--env`, or
+`--watch-dir`, takes its values from one level only: values on the command
+line replace those of the environment and the configuration, rather than
+adding to them.
 This value precedence applies across commands; see the
 [CLI contract](https://github.com/rotari-dev/rotari/blob/main/contracts/03-server-and-command-interfaces.md#cli-presentation).
 
@@ -182,9 +186,9 @@ executor-option = ["--partition=gpu --exclude=node[01-02]", "--gres=gpu:1"]
 Each `rotari add` then records them on the job as if they were on its
 command line, and `rotari add --help` shows them as defaults. A local job
 keeps the options and does not use them. `add --executor-option` on the
-command line adds its values after the configured ones rather than replacing
-them, while `ROTARI_EXECUTOR_OPTIONS` replaces them. To give one job other
-options, replace them after adding it, or set one and keep the others:
+command line replaces the configured values, as `ROTARI_EXECUTOR_OPTIONS`
+does. To give an added job other options, give them all on its command line;
+to change queued jobs, replace them, or set one and keep the others:
 
 ```sh
 rotari change --job-name eval --executor-option="--partition=cpu"

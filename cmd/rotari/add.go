@@ -28,8 +28,6 @@ func cmdAdd(args []string) int {
 	workingDirectory := cliString(fs, "working-directory", "")
 	var executorOptions stringSliceFlag
 	cliValue(fs, &executorOptions, "executor-option")
-	// The command line appends its executor options to these configured ones.
-	configuredExecutorOptions := len(executorOptions)
 	var outputPaths stringSliceFlag
 	cliValue(fs, &outputPaths, "output")
 	var errorPaths stringSliceFlag
@@ -110,7 +108,7 @@ func cmdAdd(args []string) int {
 		printError(err)
 		return usageCode(*jsonOutput)
 	}
-	jobExecutor, jobExecutorOptions, err := addExecutor(fs, *profile, *executor, executorOptions, executorOptions[configuredExecutorOptions:])
+	jobExecutor, jobExecutorOptions, err := addExecutor(fs, *profile, *executor, executorOptions, commandLineValues(fs, "executor-option", executorOptions))
 	if err != nil {
 		printError(err)
 		return usageCode(*jsonOutput)

@@ -291,7 +291,13 @@ does not promise to detect a lost remote client.
   command-line value, then environment, then configuration, then the built-in
   default. Within configuration, the command-specific section takes precedence
   over the root value. For `quiet`, a command-specific environment variable
-  takes precedence over `ROTARI_QUIET`. `--config FILE` selects the config
+  takes precedence over `ROTARI_QUIET`. A repeated option takes its values
+  from the highest level that gives any: command-line values replace the
+  environment's and configuration's, and the environment's replace the
+  configuration's (`replacingValue` in
+  [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go)); an executor
+  profile's own options are the exception, which `add` documents.
+  `--config FILE` selects the config
   source; it does not change this value precedence. This applies to every
   command exposing such options. The shared loaders are in
   [`cmd/rotari/cli_spec.go`](../cmd/rotari/cli_spec.go) and

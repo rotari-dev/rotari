@@ -17,6 +17,10 @@ func (flag *retryConditionFlag) String() string {
 	return strings.Join(*flag, ",")
 }
 
+func (flag *retryConditionFlag) Reset() {
+	*flag = nil
+}
+
 func (flag *retryConditionFlag) Set(value string) error {
 	condition, err := jobfilter.ParseRetryCondition(value)
 	if err != nil {

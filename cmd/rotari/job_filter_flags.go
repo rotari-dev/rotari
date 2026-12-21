@@ -390,6 +390,10 @@ func (flag *diagnosisFlag) String() string {
 	return strings.Join(*flag, ",")
 }
 
+func (flag *diagnosisFlag) Reset() {
+	*flag = nil
+}
+
 func (flag *diagnosisFlag) Set(value string) error {
 	if err := diagnose.ResolveRuleSelectors([]string{value}); err != nil {
 		return err
@@ -407,6 +411,10 @@ func (flag *tagFilterFlag) String() string {
 		return ""
 	}
 	return strings.Join(model.FormatTags(*flag), ",")
+}
+
+func (flag *tagFilterFlag) Reset() {
+	*flag = nil
 }
 
 func (flag *tagFilterFlag) Set(value string) error {
@@ -434,6 +442,10 @@ func (flag *failureCauseFlag) String() string {
 		return ""
 	}
 	return strings.Join(*flag, ",")
+}
+
+func (flag *failureCauseFlag) Reset() {
+	*flag = nil
 }
 
 func (flag *failureCauseFlag) Set(value string) error {
@@ -547,6 +559,10 @@ func (flag *regexFlag) Set(value string) error {
 type cliChoiceList struct {
 	values  []string
 	choices []string
+}
+
+func (list *cliChoiceList) Reset() {
+	list.values = nil
 }
 
 func (list *cliChoiceList) String() string {

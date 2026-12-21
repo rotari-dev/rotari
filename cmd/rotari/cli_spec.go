@@ -1352,6 +1352,15 @@ func parseCLIFlagSet(fs *flag.FlagSet, args []string, stopAtPositional bool) err
 	return nil
 }
 
+// commandLineValues is values, a repeated option's, when the command line
+// gave the option, whose values then replaced its defaults; otherwise none.
+func commandLineValues(fs *flag.FlagSet, name string, values []string) []string {
+	if cliOptionSet(fs, name) {
+		return values
+	}
+	return nil
+}
+
 func cliOptionSet(fs *flag.FlagSet, name string) bool {
 	set := false
 	fs.Visit(func(actual *flag.Flag) {
@@ -1596,18 +1605,43 @@ func (d optionDefaults) durationFlag(fs *flag.FlagSet, name string, defaultValue
 	return target
 }
 
-func cliValue(fs *flag.FlagSet, target flag.Value, name string) {
+// resettableValue is the value of a repeated or custom option, from which
+// the values its defaults gave can be cleared.
+type resettableValue interface {
+	flag.Value
+	Reset()
+}
+
+func cliValue(fs *flag.FlagSet, target resettableValue, name string) {
 	cliDefaults().valueFlag(fs, target, name)
 }
 
-func (d optionDefaults) valueFlag(fs *flag.FlagSet, target flag.Value, name string) {
+func (d optionDefaults) valueFlag(fs *flag.FlagSet, target resettableValue, name string) {
 	spec := cliCommandFlag(fs.Name(), name)
-	if !spec.CommandLineOnly {
-		d.configuredRepeated(fs, target, name)
+	var value flag.Value = target
+	if !spec.CommandLineOnly && d.configuredRepeated(fs, target, name) {
+		value = &replacingValue{resettableValue: target}
 	}
 	description := cliFlagDescriptionFor(fs.Name(), spec)
-	fs.Var(target, spec.Name, description)
+	fs.Var(value, spec.Name, description)
 	if short := cliShortFlagNames[name]; short != "" {
-		fs.Var(target, short, description+" (shorthand)")
+		fs.Var(value, short, description+" (shorthand)")
 	}
+}
+
+// replacingValue holds the values the environment or configuration gave a
+// repeated option. The first value on the command line clears them, so the
+// command line's values replace them, as an explicit value takes precedence
+// over its defaults (CLI-3).
+type replacingValue struct {
+	resettableValue
+	given bool
+}
+
+func (value *replacingValue) Set(text string) error {
+	if !value.given {
+		value.given = true
+		value.Reset()
+	}
+	return value.resettableValue.Set(text)
 }

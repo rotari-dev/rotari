@@ -292,9 +292,13 @@ func (d optionDefaults) configuredString(fs *flag.FlagSet, spec cliFlagSpec, def
 }
 
 // configuredRepeated adds the config values of the repeated or custom option
-// name to target, or else the environment's, which replaces them.
-func (d optionDefaults) configuredRepeated(fs *flag.FlagSet, target flag.Value, name string) {
+// name to target, or else the environment's, which replaces them. It
+// reports whether either gave a value, which values on the command line
+// then replace (valueFlag).
+func (d optionDefaults) configuredRepeated(fs *flag.FlagSet, target resettableValue, name string) bool {
+	configured := false
 	if value := d.config(name); value.set {
+		configured = true
 		texts, err := value.scalarTexts(name)
 		if err != nil {
 			addConfiguredProblem(fs, err)
@@ -307,12 +311,11 @@ func (d optionDefaults) configuredRepeated(fs *flag.FlagSet, target flag.Value, 
 	}
 	value := d.environment(cliCommandEnvironmentVariable(fs.Name(), name))
 	if !value.set {
-		return
+		return configured
 	}
-	if resettable, ok := target.(interface{ Reset() }); ok {
-		resettable.Reset()
-	}
+	target.Reset()
 	if err := target.Set(value.raw.(string)); err != nil {
 		addConfiguredProblem(fs, value.invalid(name, err))
 	}
+	return true
 }
