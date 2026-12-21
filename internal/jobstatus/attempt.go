@@ -239,18 +239,41 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 }
 
 // awaitingFinal reports whether attemptDir, an attempt without a final
-// result, is its job's latest attempt in a run that has not ended
-// (ReadRunEnd), so the run may still record its final result or retry it.
-// A record that cannot be read leaves the attempt as its exit says.
+// result, is its job's latest attempt in a run whose coordinator still holds
+// its lock (runCoordinated) and that has not ended (ReadRunEnd), so the run
+// may still record its final result or retry it. A record that cannot be
+// read leaves the attempt as its exit says.
 func awaitingFinal(store state.Store, attemptDir string) bool {
 	jobDir := filepath.Dir(filepath.Dir(attemptDir))
 	runDir := filepath.Dir(jobDir)
 	latest, _, err := state.LatestAttempt(runDir, filepath.Base(jobDir))
-	if err != nil || latest != filepath.Base(attemptDir) {
+	if err != nil || latest != filepath.Base(attemptDir) || !runCoordinated(runDir) {
 		return false
 	}
 	_, ended, err := ReadRunEnd(store, runDir, time.Now())
 	return err == nil && !ended
+}
+
+// runCoordinated reports whether runDir's run lock names a coordinator that
+// may still be running it: a live local process, or one on another host or
+// PID namespace, whose heartbeat ReadRunEnd then judges. A run without its
+// lock, or whose local coordinator has exited, is not coordinated: nothing
+// will record a final result until it is continued.
+func runCoordinated(runDir string) bool {
+	projectDir := filepath.Dir(filepath.Dir(runDir))
+	paths, err := state.ResolveProjectPaths(filepath.Dir(filepath.Dir(projectDir)), filepath.Base(projectDir))
+	if err != nil || filepath.Clean(paths.RunsDir) != filepath.Dir(runDir) {
+		return false
+	}
+	lockPath, err := state.RunLockPath(paths, filepath.Base(runDir))
+	if err != nil {
+		return false
+	}
+	lockState, lock, err := state.InspectLock(lockPath)
+	if err != nil || lock.RunID != filepath.Base(runDir) {
+		return false
+	}
+	return lockState == state.LockActive || lockState == state.LockRemote
 }
 
 // judgeUnrecordedOutputs judges the declared outputs of a finished attempt

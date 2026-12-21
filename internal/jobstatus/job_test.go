@@ -404,10 +404,22 @@ func TestDisplayLabelAddsAcceptedAndCarried(t *testing.T) {
 // run's end, and a later attempt each make it read as its exit says.
 func TestAttemptAwaitingItsFinalResultReadsAsRunning(t *testing.T) {
 	spec := model.JobSpec{ID: "job", Command: []string{"false"}}
+	// setup writes a run that a live coordinator, this process, holds.
 	setup := func(t *testing.T) (string, string) {
 		t.Helper()
-		runDir := filepath.Join(t.TempDir(), state.NewRunID(time.Now()))
-		runID := filepath.Base(runDir)
+		paths, err := state.ResolveProjectPaths(t.TempDir(), "p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		runID := state.NewRunID(time.Now())
+		runDir := filepath.Join(paths.RunsDir, runID)
+		host, err := os.Hostname()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := testStore().WriteJSON(paths.LockFile, model.LockInfo{PID: os.Getpid(), RunID: runID, Host: host}); err != nil {
+			t.Fatal(err)
+		}
 		attemptDir, err := state.SpecificAttemptJobDir(runDir, spec.ID, state.MakeAttemptID(runID, spec.ID, 0))
 		if err != nil {
 			t.Fatal(err)
@@ -426,6 +438,15 @@ func TestAttemptAwaitingItsFinalResultReadsAsRunning(t *testing.T) {
 		}
 		if !ReadAttempt(testStore(), attemptDir).Finished() {
 			t.Error("the attempt itself lost its recorded exit")
+		}
+	})
+	t.Run("coordinator gone", func(t *testing.T) {
+		runDir, attemptDir := setup(t)
+		if err := os.Remove(filepath.Join(filepath.Dir(filepath.Dir(runDir)), "running.lock")); err != nil {
+			t.Fatal(err)
+		}
+		if job := read(attemptDir, model.JobResult{}, false); !job.Finished() || job.DisplayStatus(spec) != "failed" {
+			t.Fatalf("finished %t, status %q; want failed: nothing will take the result", job.Finished(), job.DisplayStatus(spec))
 		}
 	})
 	t.Run("final recorded", func(t *testing.T) {
