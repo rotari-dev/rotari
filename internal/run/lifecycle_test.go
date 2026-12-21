@@ -1,6 +1,7 @@
 package run
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -518,4 +519,74 @@ func TestShouldRetryKeepsTheResultItDecidedOn(t *testing.T) {
 func resolved(jobs []model.JobSpec) []model.JobSpec {
 	model.ResolvePrerequisites(jobs)
 	return jobs
+}
+
+// TestExecuteJobsEndsARetryDelayOnCancel checks that a retry waiting out its
+// delay is started as soon as RetryCancelled reports a cancel of its job,
+// within one poll, so the pre-submit check records the cancel then and not
+// when the delay ends; without a cancel the delay is waited out in full.
+func TestExecuteJobsEndsARetryDelayOnCancel(t *testing.T) {
+	for _, cancel := range []bool{true, false} {
+		t.Run(fmt.Sprintf("cancel=%t", cancel), func(t *testing.T) {
+			retries := 1
+			job := model.JobSpec{ID: "job", Name: "job", Retry: &retries, RetryDelay: "10s"}
+			var mu sync.Mutex
+			var delays []time.Duration
+			starts := 0
+			ExecuteJobs(resolved([]model.JobSpec{job}), make(map[string]model.JobResult), EngineOptions{
+				Start: func(ready []model.JobSpec, done func(model.JobResult)) {
+					mu.Lock()
+					starts++
+					mu.Unlock()
+					go done(model.JobResult{ID: "job", ExitCode: 1})
+				},
+				RetryCancelled: func(model.JobSpec) bool { return cancel },
+				After: func(delay time.Duration, f func()) {
+					mu.Lock()
+					delays = append(delays, delay)
+					mu.Unlock()
+					go f()
+				},
+			})
+			var waited time.Duration
+			for _, delay := range delays {
+				waited += delay
+			}
+			if starts != 2 {
+				t.Fatalf("starts = %d, want the retry started once", starts)
+			}
+			if cancel && waited != retryCancelPoll {
+				t.Fatalf("waited %v (%v), want one poll of %v before the cancelled retry started", waited, delays, retryCancelPoll)
+			}
+			if !cancel && waited != 10*time.Second {
+				t.Fatalf("waited %v (%v), want the whole 10s delay", waited, delays)
+			}
+		})
+	}
+	// A whole-run cancel during the delay ends it at the next poll too.
+	t.Run("run stopped", func(t *testing.T) {
+		retries := 1
+		job := model.JobSpec{ID: "job", Name: "job", Retry: &retries, RetryDelay: "10s"}
+		var mu sync.Mutex
+		var delays []time.Duration
+		ExecuteJobs(resolved([]model.JobSpec{job}), make(map[string]model.JobResult), EngineOptions{
+			Start: func(ready []model.JobSpec, done func(model.JobResult)) {
+				go done(model.JobResult{ID: "job", ExitCode: 1})
+			},
+			Stopped: func() bool {
+				mu.Lock()
+				defer mu.Unlock()
+				return len(delays) > 0
+			},
+			After: func(delay time.Duration, f func()) {
+				mu.Lock()
+				delays = append(delays, delay)
+				mu.Unlock()
+				go f()
+			},
+		})
+		if len(delays) != 1 || delays[0] != retryCancelPoll {
+			t.Fatalf("delays = %v, want one poll before the stopped run ended the delay", delays)
+		}
+	})
 }

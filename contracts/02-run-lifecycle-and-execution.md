@@ -1675,7 +1675,9 @@ the request, on the host that owns the run.
 
 - **CAN-1** A whole-run cancel of an active run (`rotari cancel` with no job
   selection or only the run ID, or the Web UI's cancel-run) stops every job of
-  the run that is running, and no job of the run starts afterwards. A job that
+  the run that is running, and no job of the run starts afterwards; a retry
+  waiting out its delay ends at once, within a second, and the job is not
+  retried (`TestCancelSelectsAJobWaitingOutItsRetryDelay`). A job that
   ends between the request and the signal is already stopped, so it does not
   fail the cancel; nor does a local job still being launched, with no process
   recorded yet, which the recorded cancel stops
@@ -1711,7 +1713,10 @@ the request, on the host that owns the run.
   run-level or job-level retry is waiting out its delay. The run's `--retry`
   does not start the cancelled job again: a cancel is final unless the job is
   resubmitted (CAN-10). A job waiting out its delay is selected as pending by
-  `--job-name` and the filters (SEL-12). Covered by
+  `--job-name` and the filters (SEL-12), and the run takes its cancel within
+  a second instead of when the delay ends: the engine checks for a cancel of
+  the job every second of the delay (`EngineOptions.RetryCancelled`, as it
+  checks `Stopped`) and then lets the pre-submit check record it. Covered by
   `TestCancelJobDuringRetryDelayPreventsRetry`,
   `TestCancelSelectsAJobWaitingOutItsRetryDelay`, and
   `TestCLIFlagPairCancel`, which also checks selected matrix and array jobs.

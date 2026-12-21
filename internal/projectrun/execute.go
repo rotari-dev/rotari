@@ -491,6 +491,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 	}
 	pending = run.ExecuteJobs(pending, finalResults, run.EngineOptions{
 		Interrupt:        runner.Interrupt,
+		RetryCancelled:   dispatcher.CancelRequested,
 		RunRetry:         options.Retry,
 		AttemptCounts:    restored.AttemptCounts,
 		ResumeAttempts:   restored.Attempts,

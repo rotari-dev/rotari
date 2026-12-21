@@ -838,9 +838,9 @@ func TestAttemptAwaitingItsRetryReadsAsRunning(t *testing.T) {
 		t.Errorf("resubmit without --cancel = %s, want it refused for a job that has not finished, as show reports", got)
 	}
 
-	// The run takes the cancel when the retry delay ends.
+	// The run ends the retry delay and takes the cancel within a second.
 	e.MustRotari("cancel", "-p", project, job, "--wait")
-	support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
 		_, err := os.Stat(filepath.Join(e.Base, "projects", project, "runs", runID, "summary.json"))
 		return err == nil, fmt.Sprintf("run summary not written: %v", err)
 	})

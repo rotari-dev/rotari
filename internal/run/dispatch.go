@@ -599,6 +599,12 @@ func (dispatcher *Dispatcher) wake(except *lane) {
 	}
 }
 
+// CancelRequested reports whether a cancel reached job, which is not
+// submitted, such as one waiting out its retry delay (EngineOptions.RetryCancelled).
+func (dispatcher *Dispatcher) CancelRequested(job model.JobSpec) bool {
+	return dispatcher.cancelRequested(job)
+}
+
 // cancelRequested reports whether a cancel reached job, which has not been
 // submitted, or its directory is invalid; cancelledBeforeStart then
 // records its result. It records nothing itself.

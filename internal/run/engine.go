@@ -49,6 +49,11 @@ type EngineOptions struct {
 	FinalResult func(job model.JobSpec, result model.JobResult) model.JobResult
 	// After runs f after d; it defaults to time.AfterFunc.
 	After func(d time.Duration, f func())
+	// RetryCancelled reports whether a cancel reached a job waiting out its
+	// retry delay. The engine asks every retryCancelPoll, as it asks Stopped,
+	// and then ends the delay at once, so the pre-submit check records the
+	// cancel instead of the job waiting out the rest of the delay. Optional.
+	RetryCancelled func(job model.JobSpec) bool
 	// Resubmits delivers resubmit requests: each runs selected jobs of the
 	// run again, as new attempts that do not use their retry limit. A
 	// request is answered on its Reply channel once the engine has decided
@@ -132,6 +137,14 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 		after = func(delay time.Duration, f func()) { time.AfterFunc(delay, f) }
 	}
 	stopped := func() bool { return options.Stopped != nil && options.Stopped() }
+	// retryStopped ends a retry delay early: the run is being cancelled, or
+	// a cancel reached the job.
+	var retryStopped func(model.JobSpec) bool
+	if options.Stopped != nil || options.RetryCancelled != nil {
+		retryStopped = func(job model.JobSpec) bool {
+			return stopped() || (options.RetryCancelled != nil && options.RetryCancelled(job))
+		}
+	}
 	total := len(pending)
 	jobsByID := make(map[string]model.JobSpec, len(pending))
 	for _, job := range pending {
@@ -525,7 +538,7 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 			progress(result)
 			delayed++
 			retry := job
-			after(job.RetryDelayFor(used), func() { send(engineEvent{retry: &retry}) })
+			waitRetry(after, job.RetryDelayFor(used), retryStopped, retry, func() { send(engineEvent{retry: &retry}) })
 		} else {
 			finalize(job, result, true)
 		}
@@ -538,6 +551,27 @@ func ExecuteJobs(pending []model.JobSpec, results map[string]model.JobResult, op
 		return nil
 	}
 	return waiting
+}
+
+// retryCancelPoll is how often a retry delay checks for a cancel of its job.
+const retryCancelPoll = time.Second
+
+// waitRetry calls fire once remaining has passed, or sooner, at a poll, once
+// cancelled reports a cancel of job. Without cancelled it waits in one step.
+func waitRetry(after func(time.Duration, func()), remaining time.Duration, cancelled func(model.JobSpec) bool, job model.JobSpec, fire func()) {
+	if cancelled == nil || remaining <= 0 {
+		after(remaining, fire)
+		return
+	}
+	step := min(remaining, retryCancelPoll)
+	after(step, func() {
+		remaining -= step
+		if remaining <= 0 || cancelled(job) {
+			fire()
+			return
+		}
+		waitRetry(after, remaining, cancelled, job, fire)
+	})
 }
 
 func interrupted(interrupt <-chan struct{}) bool {
