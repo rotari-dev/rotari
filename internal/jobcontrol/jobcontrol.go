@@ -290,11 +290,11 @@ func (controller Controller) cancel(baseDir, project, runID string, jobIDs []str
 		if _, ok := carried[job.ID]; ok {
 			continue
 		}
-		jobDir, err := state.LatestAttemptJobDir(runDir, job.ID)
+		jobState, _, err := controller.jobState(runDir, job.ID)
 		if err != nil {
 			return "", err
 		}
-		if controller.jobFinished(jobDir) {
+		if jobState == StateFinished {
 			continue
 		}
 		targets = append(targets, job.ID)
@@ -459,8 +459,8 @@ func (controller Controller) cancelSubmitted(runDir, jobDir, jobID string) (bool
 const (
 	StateRunning = "running"
 	StatePending = "pending"
-	// StateFinished is a job whose latest attempt has ended; only resubmit
-	// selects such jobs.
+	// StateFinished is a job whose final result the run has recorded (see
+	// jobState); only resubmit selects such jobs.
 	StateFinished = "finished"
 )
 
@@ -550,18 +550,12 @@ func (controller Controller) selectJobs(runDir string, selection Selection, now 
 			if _, ok := carried[job.ID]; ok {
 				continue
 			}
-			jobDir, err := state.LatestAttemptJobDir(runDir, job.ID)
+			jobState, jobDir, err := controller.jobState(runDir, job.ID)
 			if err != nil {
 				return nil, err
 			}
-			jobState := StatePending
-			if controller.jobFinished(jobDir) {
-				if !slices.Contains(selection.States, StateFinished) {
-					continue
-				}
-				jobState = StateFinished
-			} else if _, err := controller.Executors.Owner(controller.Store, jobDir); err == nil {
-				jobState = StateRunning
+			if jobState == StateFinished && !slices.Contains(selection.States, StateFinished) {
+				continue
 			}
 			if len(selection.States) > 0 && !slices.Contains(selection.States, jobState) {
 				continue
@@ -680,14 +674,11 @@ func (controller Controller) expandArrays(runDir string, jobIDs []string, pendin
 			if _, ok := carried[task.ID]; ok {
 				continue
 			}
-			taskDir, err := state.LatestAttemptJobDir(runDir, task.ID)
+			taskState, _, err := controller.jobState(runDir, task.ID)
 			if err != nil {
 				return nil, err
 			}
-			if controller.jobFinished(taskDir) {
-				continue
-			}
-			if _, err := controller.Executors.Owner(controller.Store, taskDir); err != nil && !pending {
+			if taskState == StateFinished || (taskState == StatePending && !pending) {
 				continue
 			}
 			expanded = append(expanded, task.ID)
@@ -707,6 +698,37 @@ func runDirectory(paths state.ProjectPaths, lock model.LockInfo) (string, error)
 	return state.SafeJoin(paths.RunsDir, lock.RunID)
 }
 
+// jobState classifies a job of an active run for selection: finished once
+// the run has recorded its final result (jobstatus.Job.Final), which a job
+// blocked before any attempt has too; pending while the run has yet to take
+// an ended attempt's result, such as during a retry delay, since it may run
+// the job again; running while an executor owns its latest attempt; and
+// pending otherwise. It returns the directory holding the job's latest state.
+func (controller Controller) jobState(runDir, jobID string) (string, string, error) {
+	attemptID, jobDir, err := state.LatestAttempt(runDir, jobID)
+	if err != nil {
+		return "", "", err
+	}
+	exited := controller.jobFinished(jobDir)
+	if exited || attemptID == "" {
+		final, err := jobstatus.ReadJob(controller.Store, jobDir, model.JobResult{}, false).Final()
+		if err != nil {
+			return "", "", fmt.Errorf("job %s of run %s: %w", jobID, filepath.Base(runDir), err)
+		}
+		if final {
+			return StateFinished, jobDir, nil
+		}
+	}
+	if !exited {
+		if _, err := controller.Executors.Owner(controller.Store, jobDir); err == nil {
+			return StateRunning, jobDir, nil
+		}
+	}
+	return StatePending, jobDir, nil
+}
+
+// jobFinished reports whether the attempt in jobDir has ended; the run may
+// still retry its job (see jobState).
 func (controller Controller) jobFinished(jobDir string) bool {
 	if path, err := state.ValidatedStateFile(jobDir, "finished_at"); err == nil {
 		// codeql[go/path-injection]: path is returned by ValidatedStateFile for a fixed state file.

@@ -369,7 +369,12 @@ active run, array tasks one by one, through `jobcontrol.Controller.Select`:
   `--filter-longer-than`, `--filter-shorter-than`, the `--filter-not-*` forms
   of stage and matrix, and `--filter-state running|pending` (repeated, OR).
   A job is running once its executor owns it and pending before; a running
-  job's duration ends now. `suspend` and `resume` accept only `running`.
+  job's duration ends now. A job is finished, and not selected, once the run
+  has recorded its final result (`jobstatus.Job.Final`), as for a job blocked
+  before any attempt; one whose attempt has ended without it, such as one
+  waiting out its retry delay, is pending, since the run may run it again.
+  `jobcontrol.Controller.jobState` decides this for the selection, a
+  whole-run `cancel`, and the tasks of a cancelled array. `suspend` and `resume` accept only `running`.
   As in SEL-11, a host or time recorded in a file that cannot be read fails
   the command, naming the file, before any job is acted on; the attempt is
   read only for a host or time condition, through `jobfilter.Filter.Selects`.
@@ -387,7 +392,8 @@ active run, array tasks one by one, through `jobcontrol.Controller.Select`:
   `--yes` skips the question and is required without a terminal. The jobs
   listed are the ones acted on; the filters are not evaluated again.
 
-Covered by `TestSelectJobsFiltersUnfinishedJobs` in
+Covered by `TestSelectJobsFiltersUnfinishedJobs` and
+`TestSelectJobsReadsWhetherTheRunTookTheResult` in
 [internal/jobcontrol/jobcontrol_test.go](../internal/jobcontrol/jobcontrol_test.go)
 and the job-control tests in
 [cmd/rotari/job_control_test.go](../cmd/rotari/job_control_test.go).

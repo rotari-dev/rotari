@@ -78,6 +78,10 @@ func newActiveRunFixture(t *testing.T) activeRunFixture {
 		if err := os.WriteFile(filepath.Join(runDir, jobID, "finished_at"), []byte(now()), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		// The run has taken their results, so no retry follows.
+		if err := os.WriteFile(filepath.Join(runDir, jobID, state.FinalResultFileName), []byte(`{"exit_code":0}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	host, err := os.Hostname()
 	if err != nil {

@@ -151,6 +151,10 @@ func TestSelectJobsFiltersUnfinishedJobs(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(runDir, "done", "finished_at"), []byte(now()), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The run has taken done's result, so no retry follows.
+	if err := os.WriteFile(filepath.Join(runDir, "done", state.FinalResultFileName), []byte(`{"id":"done","exit_code":0}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	now := started.Add(3 * time.Hour)
 	for _, test := range []struct {
 		name      string
@@ -247,5 +251,59 @@ func TestRunnerHostMismatch(t *testing.T) {
 	}
 	if recorded, mismatch := runnerHostMismatch(model.LockInfo{Host: host + "-other"}); !mismatch || recorded != host+"-other" {
 		t.Fatalf("other host = %q, %v", recorded, mismatch)
+	}
+}
+
+// TestSelectJobsReadsWhetherTheRunTookTheResult checks that a job is
+// finished for job control only once the run has recorded its final result:
+// a failed attempt waiting out its retry delay is pending, as the run will
+// run it again, and a job blocked before any attempt is finished.
+func TestSelectJobsReadsWhetherTheRunTookTheResult(t *testing.T) {
+	controller, _ := testController()
+	runDir := filepath.Join(t.TempDir(), testRunID)
+	if err := os.MkdirAll(runDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(runDir, "commands.json"), []byte(`{"commands":[
+		{"id":"retrying","name":"retrying","command":["false"]},
+		{"id":"final","name":"final","command":["false"]},
+		{"id":"blocked","name":"blocked","command":["true"]}
+	]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeFile := func(path, data string) {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, jobID := range []string{"retrying", "final"} {
+		dir := filepath.Join(runDir, jobID, "attempts", state.MakeAttemptID(testRunID, jobID, 0))
+		writeJobJSON(t, dir, "slurm")
+		writeFile(filepath.Join(dir, "status.json"), `{"phase":"finished","exit_code":1}`)
+		writeFile(filepath.Join(dir, "finished_at"), now())
+		if jobID == "final" {
+			writeFile(filepath.Join(dir, state.FinalResultFileName), `{"id":"final","exit_code":1}`)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(runDir, "blocked"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(filepath.Join(runDir, "blocked", state.FinalResultFileName), `{"id":"blocked","exit_code":1,"blocked":true}`)
+
+	for _, test := range []struct {
+		name   string
+		states []string
+		want   string
+	}{
+		{"unfinished", nil, "retrying"},
+		{"pending", []string{StatePending}, "retrying"},
+		{"finished", []string{StateFinished}, "blocked,final"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := controller.selectJobs(runDir, Selection{States: test.states}, time.Now())
+			if err != nil || strings.Join(got, ",") != test.want {
+				t.Fatalf("selectJobs() = %v, %v, want %s", got, err, test.want)
+			}
+		})
 	}
 }

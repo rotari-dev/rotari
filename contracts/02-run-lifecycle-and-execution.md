@@ -1710,8 +1710,10 @@ the request, on the host that owns the run.
   finishes normally, including when its previous attempt has finished and a
   run-level or job-level retry is waiting out its delay. The run's `--retry`
   does not start the cancelled job again: a cancel is final unless the job is
-  resubmitted (CAN-10). Covered by
-  `TestCancelJobDuringRetryDelayPreventsRetry` and
+  resubmitted (CAN-10). A job waiting out its delay is selected as pending by
+  `--job-name` and the filters (SEL-12). Covered by
+  `TestCancelJobDuringRetryDelayPreventsRetry`,
+  `TestCancelSelectsAJobWaitingOutItsRetryDelay`, and
   `TestCLIFlagPairCancel`, which also checks selected matrix and array jobs.
 - **CAN-5** A job that a cancel stopped, whether the whole run's or its own,
   records a cancelled result: its error is `cancelled`, keeping an earlier

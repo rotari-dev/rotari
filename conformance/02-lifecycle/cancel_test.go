@@ -558,3 +558,50 @@ func TestCancelledJobsStopBeforeTheyAreRecorded(t *testing.T) {
 		t.Errorf("the job is not recorded cancelled:\n%s", shown)
 	}
 }
+
+// TestCancelSelectsAJobWaitingOutItsRetryDelay checks that a job whose
+// failed attempt waits out its retry delay is unfinished and pending for a
+// cancel selection, as the run will run it again: selecting it by name or by
+// --filter-state pending cancels it, and the run does not retry it.
+func TestCancelSelectsAJobWaitingOutItsRetryDelay(t *testing.T) {
+	covers(t, "CAN-4")
+	for name, selection := range map[string][]string{
+		"job name":      {"--job-name", "flaky"},
+		"pending state": {"--filter-state", "pending"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := support.NewEnv(t)
+			project := "cancel-retry-selection"
+			job := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "flaky",
+				"--retry", "1", "--retry-delay", "20s", "--", "sh", "-c", "exit 3"))
+			e.MustRotari("run", "-p", project, "--async", "--quiet")
+			runID := e.LastRunID(project)
+			attemptsDir := filepath.Join(e.Base, "projects", project, "runs", runID, job, "attempts")
+			support.WaitUntil(t, 30*time.Second, func() (bool, string) {
+				done, err := filepath.Glob(filepath.Join(attemptsDir, "*", "finished_at"))
+				if err != nil {
+					return false, err.Error()
+				}
+				return len(done) == 1, fmt.Sprintf("finished attempts = %d, want the first failed attempt", len(done))
+			})
+
+			if got := e.Rotari(append([]string{"cancel", "-p", project, "--yes"}, selection...)...); got.Code != 0 || !strings.Contains(got.Stdout, "Jobs: 1\n") {
+				t.Fatalf("cancel %v during the retry delay = %s, want it to cancel %s", selection, got, job)
+			}
+			support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+				_, err := os.Stat(filepath.Join(e.Base, "projects", project, "runs", runID, "summary.json"))
+				return err == nil, fmt.Sprintf("run summary not written: %v", err)
+			})
+			attempts, err := filepath.Glob(filepath.Join(attemptsDir, "*"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(attempts) != 1 {
+				t.Errorf("attempts = %v, want only the first: the cancel should have stopped the retry", attempts)
+			}
+			if shown := e.MustRotari("show", "-p", project, "-r", runID, "-j", job).Stdout; !strings.Contains(shown, "Execution state: cancelled") {
+				t.Errorf("show -j does not report the job as cancelled:\n%s", shown)
+			}
+		})
+	}
+}
