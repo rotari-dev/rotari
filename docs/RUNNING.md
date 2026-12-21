@@ -672,7 +672,9 @@ job's working directory unless absolute; the working directory is taken
 literally, so glob characters in its name match only themselves. The same fields
 are available on workflow manifests and Python `add()` calls. `change
 --expect-written` and `--require-written` replace the corresponding lists;
-`--clear-expect-written` and `--clear-require-written` clear them.
+`--clear-expect-written` and `--clear-require-written` clear them. A list
+and clearing the same list cannot be given together, there or in the Web
+change API.
 
 When an attempt ends, the job's wrapper looks for the files each pattern can
 match that changed while the command ran. It searches only where the pattern

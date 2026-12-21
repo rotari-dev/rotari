@@ -2691,6 +2691,14 @@ conditions as CLI-49, including together with `executor_options` or
 tested by `TestWebChangeSetsOneExecutorOption` in
 [conformance/05-web/require_readable_test.go](../conformance/05-web/require_readable_test.go).
 
+**WEB-92** `POST /api/change` refuses `expect_written` together with
+`clear_expect_written`, and `require_written` together with
+`clear_require_written`, with an error status, leaving the job unchanged, as
+`change` refuses the same flag pairs. Implemented in `queueops`, which every
+interface's change goes through; tested by
+`TestWebChangeRefusesSettingAndClearingWrittenPatterns` in
+[conformance/05-web/require_readable_test.go](../conformance/05-web/require_readable_test.go).
+
 **WEB-36** `--allow-terminal`, `--allow-exec`, `--allowed-host`, and the `--terminal-*` options of `rotari web` have
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other
 options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`

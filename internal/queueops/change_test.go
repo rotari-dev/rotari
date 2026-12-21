@@ -387,3 +387,34 @@ func TestChangeRejectsSetExecutorOptionsItCannotSet(t *testing.T) {
 		t.Fatalf("options = %q, want unchanged", got)
 	}
 }
+
+// TestChangeRejectsSettingAndClearingWrittenPatterns: a written pattern list
+// and clearing the same list in one change is refused here, so the Web API
+// refuses it as the CLI does, and the job keeps its patterns.
+func TestChangeRejectsSettingAndClearingWrittenPatterns(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := model.QueuedCommand{ID: "job-id", Command: []string{"true"}, ExpectWritten: []string{"old-expect"}, RequireWritten: []string{"old-require"}}
+	if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{original}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, mutation := range []Mutation{
+		{ExpectWritten: []string{"new"}, ClearExpectWritten: true},
+		{RequireWritten: []string{"new"}, ClearRequireWritten: true},
+	} {
+		_, err := testEditor().Change(baseDir, "default", "", model.CommandSelector{IDs: []string{"job-id"}}, mutation)
+		if err == nil || !strings.Contains(err.Error(), "cannot be combined") {
+			t.Errorf("change %+v error = %v, want it refused", mutation, err)
+		}
+	}
+	queue, err := state.LoadQueue(paths.QueueFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := queue.Commands[0]; !reflect.DeepEqual(got.ExpectWritten, original.ExpectWritten) || !reflect.DeepEqual(got.RequireWritten, original.RequireWritten) {
+		t.Fatalf("patterns = %q, %q; want unchanged", got.ExpectWritten, got.RequireWritten)
+	}
+}

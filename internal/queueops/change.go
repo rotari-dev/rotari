@@ -130,6 +130,9 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	if err := written.ValidateDeclaredPatterns(append(append([]string(nil), mutation.ExpectWritten...), mutation.RequireWritten...)); err != nil {
 		return "", err
 	}
+	if len(mutation.ExpectWritten) > 0 && mutation.ClearExpectWritten || len(mutation.RequireWritten) > 0 && mutation.ClearRequireWritten {
+		return "", errors.New("a written pattern and clearing that pattern cannot be combined")
+	}
 	if err := model.ValidateRequireReadable(mutation.RequireReadable); err != nil {
 		return "", err
 	}

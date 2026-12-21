@@ -167,3 +167,43 @@ func TestWebChangeSetsOneExecutorOption(t *testing.T) {
 		t.Fatalf("refused changes left executor options %q, want %q", got, want)
 	}
 }
+
+// TestWebChangeRefusesSettingAndClearingWrittenPatterns: /api/change refuses
+// a written pattern list together with clearing it, as change does, and
+// leaves the job's patterns unchanged.
+func TestWebChangeRefusesSettingAndClearingWrittenPatterns(t *testing.T) {
+	covers(t, "WEB-92")
+	e := support.NewEnv(t)
+	id := support.AddedJobID(t, e.MustRotari("add", "-p", "p1", "--expect-written", "old-expect", "--require-written", "old-require", "--", "true"))
+	base := e.StartWeb()
+	serverURL, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := map[string]string{"X-Rotari-Token": support.WebTokenFor(base), "Origin": "http://" + serverURL.Host}
+	for _, refused := range []string{
+		`,"expect_written":["new"],"clear_expect_written":true`,
+		`,"require_written":["new"],"clear_require_written":true`,
+	} {
+		got := e.HTTPDo(http.MethodPost, base+"/api/change", page, `{"project_name":"p1","job_id":"`+id+`","command":["true"]`+refused+`}`)
+		if got.Status == http.StatusOK {
+			t.Errorf("change with %s = %d %s, want it refused", refused, got.Status, got.Body)
+		}
+	}
+	var shown struct {
+		Commands struct {
+			Commands []struct {
+				ExpectWritten  []string `json:"expect_written"`
+				RequireWritten []string `json:"require_written"`
+			} `json:"commands"`
+		} `json:"commands"`
+	}
+	output := e.MustRotari("show", "-p", "p1", "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &shown); err != nil || len(shown.Commands.Commands) != 1 {
+		t.Fatalf("show --json: %v\n%s", err, output)
+	}
+	job := shown.Commands.Commands[0]
+	if !slices.Equal(job.ExpectWritten, []string{"old-expect"}) || !slices.Equal(job.RequireWritten, []string{"old-require"}) {
+		t.Fatalf("patterns after refused changes = %q, %q; want unchanged", job.ExpectWritten, job.RequireWritten)
+	}
+}
