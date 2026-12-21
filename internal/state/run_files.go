@@ -1,6 +1,7 @@
 package state
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -127,6 +128,12 @@ func LoadRunSummary(path string) (model.RunSummary, error) {
 // LoadRunSummaryHead is LoadRunSummary without the per-job results, which
 // it leaves nil: a listing of many runs needs only their times, names,
 // status, and exit code, and a run of many jobs has a large summary.
+//
+// It reads the file only up to its results: RunSummary declares Results
+// last, so every summary rotari writes has its run facts first, and a run
+// whose results record many written-file overlaps can take megabytes past
+// them. A malformed file is still an ErrInvalidJSON error when the fault
+// lies before its results.
 func LoadRunSummaryHead(path string) (model.RunSummary, error) {
 	var head struct {
 		StateVersion int    `json:"state_version"`
@@ -138,14 +145,58 @@ func LoadRunSummaryHead(path string) (model.RunSummary, error) {
 		ExitCode     int    `json:"exit_code"`
 		Error        string `json:"error"`
 	}
-	if err := NewStore(0o700, 0o600).ReadJSON(path, &head); err != nil {
+	if err := ValidateStatePath(path); err != nil {
 		return model.RunSummary{}, err
+	}
+	// codeql[go/path-injection]: path is validated before it reaches the filesystem boundary.
+	file, err := os.Open(path)
+	if err != nil {
+		return model.RunSummary{}, err
+	}
+	defer file.Close()
+	fields := map[string]any{"state_version": &head.StateVersion, "run_id": &head.RunID, "run_name": &head.RunName,
+		"status": &head.Status, "started_at": &head.StartedAt, "finished_at": &head.FinishedAt,
+		"exit_code": &head.ExitCode, "error": &head.Error}
+	if err := decodeObjectUntil(json.NewDecoder(bufio.NewReader(file)), fields, "results"); err != nil {
+		return model.RunSummary{}, fmt.Errorf("%w: %v", ErrInvalidJSON, err)
 	}
 	if err := checkStateVersion(path, head.StateVersion); err != nil {
 		return model.RunSummary{}, err
 	}
 	return model.RunSummary{StateVersion: head.StateVersion, RunID: head.RunID, RunName: head.RunName, Status: head.Status,
 		StartedAt: head.StartedAt, FinishedAt: head.FinishedAt, ExitCode: head.ExitCode, Error: head.Error}, nil
+}
+
+// decodeObjectUntil decodes the members of the JSON object decoder reads
+// into fields by name, skipping other members, and stops before the member
+// named stop or at the object's end.
+func decodeObjectUntil(decoder *json.Decoder, fields map[string]any, stop string) error {
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '{' {
+		return fmt.Errorf("want a JSON object")
+	}
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		name, _ := token.(string)
+		if name == stop {
+			return nil
+		}
+		var target any = new(json.RawMessage)
+		if field, ok := fields[name]; ok {
+			target = field
+		}
+		if err := decoder.Decode(target); err != nil {
+			return err
+		}
+	}
+	_, err = decoder.Token()
+	return err
 }
 
 // RunSourcesFileName is the run file in which a run records, before it

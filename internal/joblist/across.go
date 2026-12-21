@@ -49,23 +49,32 @@ func (problem Problem) Error() string {
 // (the default before its first run) adds nothing; one whose jobs cannot be
 // read is returned in problems and the others are still listed. Callers
 // report registered state directories that are gone themselves.
+//
+// The state directories are read concurrently, since each may be on a
+// network file system; rows and problems keep the order of baseDirs.
 func CollectAcross(store state.Store, baseDirs []string, project string, now time.Time, spans []Interval) (rows []Row, problems []Problem) {
-	rows = make([]Row, 0)
-	for _, baseDir := range baseDirs {
-		projects, err := Projects(baseDir, project)
+	type collected struct {
+		rows []Row
+		err  error
+	}
+	results := make([]collected, len(baseDirs))
+	state.ReadEach(len(baseDirs), func(index int) {
+		projects, err := Projects(baseDirs[index], project)
 		if errors.Is(err, state.ErrBaseDirMissing) {
+			return
+		}
+		if err == nil {
+			results[index].rows, err = CollectFinishedIn(store, baseDirs[index], projects, now, spans)
+		}
+		results[index].err = err
+	})
+	rows = make([]Row, 0)
+	for index, result := range results {
+		if result.err != nil {
+			problems = append(problems, Problem{BaseDir: baseDirs[index], Err: result.err})
 			continue
 		}
-		if err != nil {
-			problems = append(problems, Problem{BaseDir: baseDir, Err: err})
-			continue
-		}
-		baseRows, err := CollectFinishedIn(store, baseDir, projects, now, spans)
-		if err != nil {
-			problems = append(problems, Problem{BaseDir: baseDir, Err: err})
-			continue
-		}
-		rows = append(rows, baseRows...)
+		rows = append(rows, result.rows...)
 	}
 	return rows, problems
 }
