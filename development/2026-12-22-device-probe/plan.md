@@ -1,7 +1,7 @@
 # Plan: `rotari probe`, a report of what a job's process can use
 
 Created: 2026-12-22
-Status: Phases 1, 2, and 3 implemented on 2026-12-22 (see [work-log.md](work-log.md)); the manual Slurm check remains. Decisions A–D and phase 3's scope taken with the user on 2026-12-22.
+Status: Phases 1, 2, and 3 and the addendum to phase 3 implemented on 2026-12-22 (see [work-log.md](work-log.md)); the Slurm check on a GPU partition was done, a CPU-only node remains. Decisions A–D and phase 3's scope taken with the user on 2026-12-22.
 
 ## Purpose
 

@@ -158,3 +158,38 @@
 - **Remaining:** A CPU-only node was not tried; the suggestion to exclude
   nodes for a requirement no node can meet (more GPUs than requested) is
   unchanged.
+
+## Addendum to phase 3: unmet requirements every node shares — `af4adab4` (2026-12-22 22:22:29 +09:00)
+
+- **Change:** `rotari probe --allocated-gpus N` (refused without
+  `--require-gpus`); an unmet `--require-gpus` beyond it gets scope
+  `allocation`, an unmet `--require-free` on nfs, cifs, smb2, lustre,
+  gpfs, beegfs, ceph, or panfs scope `shared`, each ending its line with
+  `, the same on every node)`. The wrapper passes the GPU count it
+  detected (Slurm, `PBS_GPUFILE`, `CUDA_VISIBLE_DEVICES`; not
+  `--assume-gpus`), also under `--env-mode NONE`. `lineage` reads the
+  scope from the error (`model.UnmetRequirementScope`) and excludes only
+  the hosts of failures without one. New diagnosis "Probe requirement not
+  met on any node"; the node rule excludes the noted line. Contracts
+  CLI-60, RUN-54, RES-41; docs RUNNING, LOCAL_DIAGNOSIS, guide, CLI
+  reference; the two unreleased fragments updated; flag-pair inventory
+  (probe 10).
+- **Reason:** The Slurm trial's `--require-gpus 2` with `--gres=gpu:1` was
+  told to exclude nodes; decided with the user (plan addendum).
+- **Plan impact:** Addendum done as planned. The existing conformance case
+  (`--require-gpus 3` with `CUDA_VISIBLE_DEVICES=0,1`) is now an allocation
+  shortfall; a case with three allocated and two usable keeps the exclude
+  path covered.
+- **Validation:** Two `scripts/check.sh` runs (taskset 0-11). The first
+  failed only `TestCLIFlagPairInventory` (cmd/rotari passed); after the
+  inventory update, the second passed everything but cmd/rotari, where
+  `TestCommandHelpCoversEveryOptionAndExitsZero/run` hung for 15 minutes:
+  `captureShowStdout` reads its pipe only after the command returns, and
+  new pipes on this machine had 8,192 bytes of capacity at the time
+  (`F_GETPIPE_SZ`), less than `run --help`'s write. A later cmd/rotari run
+  also did not finish. On the cluster's `test` partition:
+  `--require-gpus 2` with `--gres=gpu:1` (also under `--env NONE`), no
+  gres, and `--require-free` of 1P on NFS each failed with their note, and
+  `lineage` suggested no `--exclude`; a met job ran.
+- **Remaining:** A CPU-only node; the help-test pipe deadlock above is
+  unrelated to the probe.
