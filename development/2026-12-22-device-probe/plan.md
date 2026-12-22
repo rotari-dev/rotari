@@ -270,10 +270,12 @@ Decided with the user on 2026-12-22. Follows the pattern of
   replaces the profile's value, and `--require-free` entries are added,
   replacing a profile entry with the same DIR. `[add]` defaults for both
   follow the same rules as other `[add]` keys.
-- **Smoke runs.** A trial checks the job's requirements unchanged. If the
-  smoke target (a test partition) has no GPU, `--require-gpus` fails the
-  trial, which correctly reports that the target cannot run the job;
-  documented in "Smoke runs". No `[smoke]` override for now.
+- **Smoke runs.** A trial checks the job's requirements unchanged. A
+  trial keeps the job's own executor options unless `[smoke]` executor
+  options or `--smoke-executor-option` replace them; if those send trials
+  to a partition without GPUs, `--require-gpus` fails the trial, which
+  correctly reports that the trial cannot run there. Documented in "Smoke
+  runs". No `[smoke]` override for now.
 - Contract rows and conformance tests through the binary: a met and an
   unmet requirement on the local executor with a fake `nvidia-smi`; the
   failure kind and stderr line; a missing binary fails the attempt without
