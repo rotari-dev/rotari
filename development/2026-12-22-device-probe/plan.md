@@ -201,10 +201,28 @@ All with the user on 2026-12-22.
   none and reporting an unreadable or invalid file as an error entry rather
   than skipping it.
 - **Interfaces.**
-  - Web: the job page's attempt view gains a "What the job saw" section:
-    host, CPUs, memory, GPUs, disks, and each requirement's verdict, with
-    failed ones first; `/api/run` (or the per-attempt endpoint the job page
-    uses) carries the probes. Static export includes them.
+  - Web (decided with the user on 2026-12-22): the run page's job table
+    ([internal/webui/assets/web_app_core.js](../../internal/webui/assets/web_app_core.js)
+    `runJobColumns` and the row actions) shows probes in three ways.
+    - A **Probe** column with a one-line verdict for the shown attempt:
+      `ok`, or the unmet requirements in short (`✗ gpus 0/1`,
+      `✗ /scratch full`). Beside Hosts it shows when failures gather on
+      one node. Its default is not `auto`, which hides a column whose
+      cells are all the same and would hide it exactly when every job
+      failed the same way: it is shown when any attempt of the run has a
+      probe record, and absent otherwise.
+    - A **Probe** button among the row actions, beside Diagnosis and
+      Notes, opening "What the job saw": host, CPUs, memory, GPUs, disks,
+      and each requirement's verdict, failed ones first, for each probe of
+      the attempt in order. Disabled without a record, with a tooltip on
+      how to get one (`rotari probe` in the command, or
+      `--require-gpus` / `--require-free`).
+    - **GPUs column cross-check.** When a probe saw fewer GPUs than the
+      attempt's recorded allocation (`gpus`, such as `1 (slurm)`), the
+      GPUs cell is highlighted, with a tooltip such as `allocated 1, seen
+      0 by rotari probe`.
+    `/api/run` carries the probes for each attempt. Static export
+    includes them, button included (it only reads).
   - CLI: `show JOB` prints a short probe summary for the shown attempt;
     `show --json` adds `probes` to each attempt row.
   - Python client and MCP `show`: pass the same field through; check the
