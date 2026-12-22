@@ -31,9 +31,10 @@ const startFromResults = "start a run from its results"
 
 // PlanSelection decides which of the queue's jobs a run executes, reading
 // earlier results from the project's runs; see run.PlanRerun. referenceRunID
-// comes from ReferenceRun.
-func (runner Runner) PlanSelection(paths state.ProjectPaths, queue model.Queue, selection string, jobIDs []string, scope model.CommandSelector, filter jobfilter.Filter, referenceRunID string, partialArray bool) (run.Plan, error) {
-	plan, err := run.PlanRerun(queue, selection, jobIDs, scope, filter, referenceRunID, partialArray, originResults{paths: paths, store: runner.Store})
+// comes from ReferenceRun; where names the place the queue's commands come
+// from, as run.PlanRerun takes it.
+func (runner Runner) PlanSelection(paths state.ProjectPaths, queue model.Queue, where string, selection string, jobIDs []string, scope model.CommandSelector, filter jobfilter.Filter, referenceRunID string, partialArray bool) (run.Plan, error) {
+	plan, err := run.PlanRerun(queue, where, selection, jobIDs, scope, filter, referenceRunID, partialArray, originResults{paths: paths, store: runner.Store})
 	if errors.Is(err, ErrNoPreviousRun) {
 		return run.Plan{}, noPreviousRunError{project.NoSettledRunError(paths, startFromResults)}
 	}

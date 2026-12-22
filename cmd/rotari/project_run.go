@@ -75,7 +75,7 @@ func planRerunSelection(paths state.ProjectPaths, queue model.Queue, selection s
 	if err != nil {
 		return runcontract.Plan{}, err
 	}
-	return projectRunner().PlanSelection(paths, queue, selection, jobIDs, model.CommandSelector{}, jobfilter.Filter{}, referenceRunID, partialArray)
+	return projectRunner().PlanSelection(paths, queue, "queue", selection, jobIDs, model.CommandSelector{}, jobfilter.Filter{}, referenceRunID, partialArray)
 }
 
 // finishRun finalizes a run whose jobs have ended; see

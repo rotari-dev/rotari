@@ -50,7 +50,7 @@ func executeMixedRun(paths state.ProjectPaths, runID, runName string, localConcu
 	// The plan Begin would keep for the run. Its selection is planned as
 	// PlanRun plans it, without PlanRun's refusals, so these tests reach
 	// Execute with any selection.
-	plan, err := projectRunner().PlanSelection(paths, queue, selection, jobIDs, model.CommandSelector{}, jobfilter.Filter{}, referenceRunID, partialArray)
+	plan, err := projectRunner().PlanSelection(paths, queue, "queue", selection, jobIDs, model.CommandSelector{}, jobfilter.Filter{}, referenceRunID, partialArray)
 	if err == nil {
 		err = projectrun.WriteAcceptedPlan(filepath.Join(paths.RunsDir, runID), projectrun.PlannedRun{Queue: queue, Plan: plan})
 	}

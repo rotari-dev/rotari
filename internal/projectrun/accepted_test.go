@@ -42,7 +42,7 @@ func beginSelected(t *testing.T, runner Runner, paths state.ProjectPaths, start 
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := runner.PlanSelection(paths, queue, "", nil, model.CommandSelector{}, jobfilter.Filter{}, "", false)
+	plan, err := runner.PlanSelection(paths, queue, "queue", "", nil, model.CommandSelector{}, jobfilter.Filter{}, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

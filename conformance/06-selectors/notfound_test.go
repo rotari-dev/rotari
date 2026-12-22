@@ -70,7 +70,8 @@ func TestNotFoundIDsNameWhatTheyMatch(t *testing.T) {
 		{[]string{"remove", "--job-id", "q"}, `job ID "q" not found in the queue of project "p"; ` + queuedName},
 		{[]string{"change", "--run-id", first, "--job-id", "agg", "--timeout", "5m", "--dry-run"}, `job ID "agg" not found in run ` + first + ` (restored as the queue of project "p"); "agg" is a job name`},
 		{[]string{"copy", "--run-id", first, "--job-id", "agg", "--append", "--dry-run"}, `job ID "agg" not found in run ` + first + `; "agg" is a job name`},
-		{[]string{"retry", "--run-id", first, "--job-id", "agg", "--dry-run"}, `job ID "agg" not found in queue; "agg" is a job name`},
+		{[]string{"retry", "--run-id", first, "--job-id", "agg", "--dry-run"}, `job ID "agg" not found in run ` + first + `; "agg" is a job name`},
+		{[]string{"run", "--run-id", first, "--job-id", "agg", "--dry-run"}, `job ID "agg" not found in run ` + first + `; "agg" is a job name`},
 	} {
 		r := rotari(tc.args...)
 		if r.code == 0 || !strings.Contains(r.stderr, tc.want) {

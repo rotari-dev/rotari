@@ -54,9 +54,12 @@ type OriginJobs interface {
 // jobIDs are the whole selection, and only with selection "job-id": jobs
 // named directly are not combined with a result selection or a filter.
 //
+// where names the place queue.Commands come from, such as "queue" or a
+// run they were copied from, for the error about a job ID not among them.
+//
 // The plan's Execute is keyed by job ID: an array that executes as a whole
 // is listed by its tasks, so a preview and the run read it the same way.
-func PlanRerun(queue model.Queue, selection string, jobIDs []string, scope model.CommandSelector, filter jobfilter.Filter, referenceRunID string, partialArray bool, source OriginResults) (Plan, error) {
+func PlanRerun(queue model.Queue, where string, selection string, jobIDs []string, scope model.CommandSelector, filter jobfilter.Filter, referenceRunID string, partialArray bool, source OriginResults) (Plan, error) {
 	if len(jobIDs) > 0 && selection != "job-id" {
 		return Plan{}, fmt.Errorf("job IDs cannot be combined with result selection %q", selection)
 	}
@@ -80,7 +83,7 @@ func PlanRerun(queue model.Queue, selection string, jobIDs []string, scope model
 			return scope.Matches(command) && filter.MatchesCommand(command)
 		}
 	}
-	plan, err := planByOrigin(queue, selection, jobIDs, inScope, filter, referenceRunID, partialArray, source)
+	plan, err := planByOrigin(queue, where, selection, jobIDs, inScope, filter, referenceRunID, partialArray, source)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -228,7 +231,7 @@ func (resolver *originResolver) commandResult(command model.QueuedCommand) (mode
 // planByOrigin applies a selection to the result recorded by each command's
 // origin. Commands added directly to the queue have no origin and fall back
 // to the reference run. Commands outside inScope never match the selection.
-func planByOrigin(queue model.Queue, selection string, jobIDs []string, inScope func(model.QueuedCommand) bool, filter jobfilter.Filter, referenceRunID string, partialArray bool, source OriginResults) (Plan, error) {
+func planByOrigin(queue model.Queue, where string, selection string, jobIDs []string, inScope func(model.QueuedCommand) bool, filter jobfilter.Filter, referenceRunID string, partialArray bool, source OriginResults) (Plan, error) {
 	requested := make(map[string]bool, len(jobIDs))
 	for _, jobID := range jobIDs {
 		requested[jobID] = true
@@ -335,7 +338,7 @@ func planByOrigin(queue model.Queue, selection string, jobIDs []string, inScope 
 		for jobID := range requested {
 			missing = append(missing, jobID)
 		}
-		return Plan{}, model.JobIDsNotFound(queue.Commands, missing, "queue")
+		return Plan{}, model.JobIDsNotFound(queue.Commands, missing, where)
 	}
 	return plan, nil
 }

@@ -110,7 +110,12 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	if err != nil {
 		return PlannedRun{}, err
 	}
-	planned, err := runner.planQueue(paths, queue, request)
+	where := "queue"
+	if copySource {
+		// The queue is the snapshot of the source run, not the project's queue.
+		where = "run " + request.SourceRunID
+	}
+	planned, err := runner.planQueue(paths, queue, where, request)
 	if err != nil {
 		return PlannedRun{}, err
 	}
@@ -367,7 +372,7 @@ func sourceRunIDForPlan(paths state.ProjectPaths, request PlanRequest) (string, 
 	return sourceRunID, nil
 }
 
-func (runner Runner) planQueue(paths state.ProjectPaths, queue model.Queue, request PlanRequest) (PlannedRun, error) {
+func (runner Runner) planQueue(paths state.ProjectPaths, queue model.Queue, where string, request PlanRequest) (PlannedRun, error) {
 	if err := runner.ValidateQueue(queue, request.Executor, request.ExecutorOptions, request.Settings); err != nil {
 		return PlannedRun{}, err
 	}
@@ -406,7 +411,7 @@ func (runner Runner) planQueue(paths state.ProjectPaths, queue model.Queue, requ
 	if err != nil {
 		return PlannedRun{}, err
 	}
-	plan, err := runner.PlanSelection(paths, queue, request.Selection, request.JobIDs, request.Scope, filter, sourceRunID, request.PartialArray)
+	plan, err := runner.PlanSelection(paths, queue, where, request.Selection, request.JobIDs, request.Scope, filter, sourceRunID, request.PartialArray)
 	if err != nil {
 		return PlannedRun{}, err
 	}
