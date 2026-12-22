@@ -372,7 +372,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		CWD: request.CWD, ConfigPath: request.ConfigPath, FileConfig: request.FileConfig,
 		LaunchOrigin: request.LaunchOrigin, StartedBy: request.StartedBy, Options: options,
 	}
-	if request.Async {
+	if prepared.requestFingerprint != "" {
 		start.RequestRevision = request.IfRevision
 		start.RequestFingerprint = prepared.requestFingerprint
 	}
@@ -520,8 +520,10 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	if err := jobfilter.ValidateRetryConditions(request.RetryOn, request.NoRetryOn); err != nil {
 		return preparedRun{}, err
 	}
+	// A guarded start is recorded as accepted with its revision, so the same
+	// preview starts one run; only an asynchronous start replays it.
 	var requestFingerprint string
-	if request.Async && request.IfRevision != "" {
+	if request.IfRevision != "" {
 		fingerprint, err := startRequestFingerprint(request)
 		if err != nil {
 			return preparedRun{}, err
@@ -553,7 +555,7 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	if err != nil {
 		return preparedRun{}, err
 	}
-	if requestFingerprint != "" {
+	if request.Async && requestFingerprint != "" {
 		runID, err := findAcceptedStart(paths, request, requestFingerprint)
 		if err != nil {
 			release()

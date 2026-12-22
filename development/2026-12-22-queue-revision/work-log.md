@@ -83,3 +83,27 @@ refused with `revision … already started run …`.
   which then replays the accepted run.
 - The shared `--dry-run` help text still says "the project revision" for
   `run` and `retry`; not regenerated.
+
+## 2026-12-22 — Record a guarded synchronous start, so one preview starts one run
+
+- **Change:** the supervisor (`internal/supervisor/run.go`) now fingerprints
+  and records every start given `--if-revision` in the project's accepted
+  starts, not only async ones. It still looks up an accepted start to replay
+  it only for an async request. A synchronous repeat is refused by
+  `CheckRunQueueRevision` (`revision … already started run …`). Test:
+  `TestSynchronousStartAppliesItsPreviewOnce` (conformance, CLI-7 and
+  RUN-49). RUN-49 text and both README rows name it.
+- **Reason:** found in review when integrating. Before the queue revision,
+  starting a run changed the project revision, so a repeated
+  `retry -r X --if-revision R` was refused. With the queue revision, a start
+  that leaves the queue unchanged kept `R` valid, so each repeat started
+  another run.
+- **Plan impact:** restores the existing one-preview-one-start behavior; no
+  new release note, since the queue revision itself is unreleased.
+- **Validation:** the test failed before the fix (the repeat exited 1 after
+  running the job again) and passes after it. These also pass:
+  `TestFreshPreviewOfAnAcceptedPlanIsANewRequest`, `TestSiblingRuns…`,
+  `internal/supervisor`, `internal/projectrun`, the `conformance/03-interfaces`
+  revision, replay, preview and smoke tests, `pairruns`, all of
+  `conformance/02-lifecycle`, and `TestContract`.
+- **Remaining:** none.

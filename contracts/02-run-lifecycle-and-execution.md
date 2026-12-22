@@ -678,9 +678,10 @@
   [conformance/02-lifecycle/retry_provenance_test.go](../conformance/02-lifecycle/retry_provenance_test.go)
   and `TestChangeOfExecutorSettingsNamesResubmitForTheActiveRun` in
   [internal/queueops/change_test.go](../internal/queueops/change_test.go).
-- **RUN-49** An async `run` or `retry` accepted with `--if-revision` records
+- **RUN-49** A `run` or `retry` accepted with `--if-revision` records
   that revision and a fingerprint of its request in project lifecycle
-  metadata. Repeating the same guarded request returns the original run ID,
+  metadata, so one preview starts one run. Repeating the same guarded async
+  request returns the original run ID,
   even after it finishes; reusing the revision with different inputs is
   refused. A new preview produces a different revision and may intentionally
   start another run, so this is request replay protection, not a reservation
@@ -688,13 +689,14 @@
   queue unchanged, such as a retry of a saved run, would otherwise leave a
   fresh preview of the same plan at the accepted revision, so the preview
   reports the next revision that no start has taken
-  (`projectrun.RunRevision.Plan`); a synchronous start with the accepted
-  revision is refused. Implemented in
+  (`projectrun.RunRevision.Plan`); a synchronous start with an accepted
+  revision, its own or an async one's, is refused. Implemented in
   [`internal/supervisor/start_idempotency.go`](../internal/supervisor/start_idempotency.go)
   and recorded by [`projectrun.Begin`](../internal/projectrun/lifecycle.go).
   Covered by `TestAsyncRetryWithSameRevisionReturnsAcceptedRun`,
   `TestGuardedStartSurvivesLostSchedulerReply` and
-  `TestFreshPreviewOfAnAcceptedPlanIsANewRequest` in
+  `TestFreshPreviewOfAnAcceptedPlanIsANewRequest`, and
+  `TestSynchronousStartAppliesItsPreviewOnce` in
   [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go)
   and `TestMCPStartRunReplaysAcceptedRevision` in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).

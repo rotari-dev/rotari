@@ -734,3 +734,33 @@ func TestFreshPreviewOfAnAcceptedPlanIsANewRequest(t *testing.T) {
 		t.Fatalf("runs = %d, %v; want the source and two retries", len(runs), err)
 	}
 }
+
+// A synchronous start with a previewed revision applies that preview once:
+// when it leaves the queue unchanged, as a retry of a saved run does, a
+// repeat with the same revision is refused, and a fresh preview names a new
+// one.
+func TestSynchronousStartAppliesItsPreviewOnce(t *testing.T) {
+	covers(t, "CLI-7", "RUN-49")
+	e := support.NewEnv(t)
+	const project = "sync-preview"
+	e.MustRotari("add", "-p", project, "--job-name", "flaky", "--", "false")
+	if result := e.RotariRun("run", "-p", project, "--quiet"); result.Code == 0 {
+		t.Fatalf("the source run unexpectedly succeeded: %s", result)
+	}
+	source := e.LastRunID(project)
+	previewed := revisionLine(t, e.MustRotari("retry", "-p", project, "-r", source, "--dry-run"))
+	// The retried job fails again, so the retry exits 1.
+	if first := e.RotariRun("retry", "-p", project, "-r", source, "--quiet", "--if-revision", previewed); first.Code != 1 {
+		t.Fatalf("the guarded retry: %s", first)
+	}
+	first := e.LastRunID(project)
+	if again := e.Rotari("retry", "-p", project, "-r", source, "--quiet", "--if-revision", previewed); again.Code == 0 || !strings.Contains(again.Stderr, "already started run "+first) {
+		t.Fatalf("a repeat with the same revision = %s, want refused", again)
+	}
+	if fresh := revisionLine(t, e.MustRotari("retry", "-p", project, "-r", source, "--dry-run")); fresh == previewed {
+		t.Fatalf("a fresh preview after the start repeats its revision %s", previewed)
+	}
+	if runs, err := os.ReadDir(filepath.Join(e.Base, "projects", project, "runs")); err != nil || len(runs) != 2 {
+		t.Fatalf("runs = %d, %v; want the source and one retry", len(runs), err)
+	}
+}
