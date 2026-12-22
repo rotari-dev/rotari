@@ -101,6 +101,7 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		{"add", map[string]any{
 			"command": []string{"-c", "--help"}, "env": []string{"A=-1", "B=2"}, "executor": "local", "executor_options": []string{"-x", "-y"},
 			"job_name": "-n", "tags": []string{"k=-v", "l=w"}, "require_written": []string{"-a/x", "b/y"}, "expect_written": []string{"-c/x", "d/y"}, "require_readable": []string{"-r/x", "s y"},
+			"require_gpus": 1, "require_free": []string{"-z=1G", "t y=2M"},
 			"depends_on": []string{"-d", "e"}, "depends_on_finished": []string{"-f", "g"}, "stage": "-s", "working_directory": "-w",
 			"timeout": "1m", "retry": 2, "array": "1-3", "dry_run": true, "if_revision": "rev",
 		}},

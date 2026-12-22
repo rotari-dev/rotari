@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/model"
 )
 
 // fixture is an Env over a fake root, with no GPUs and every directory
@@ -330,7 +332,7 @@ func TestDisksWriteOnlyWhereNamed(t *testing.T) {
 	f.vars["TMPDIR"] = "/work"
 	report := f.probe(Options{
 		Paths:        []string{"out"},
-		Requirements: Requirements{Free: []FreeRequirement{{Dir: "/scratch", Bytes: 50 << 30}}, Writable: []string{"/work/out"}},
+		Requirements: Requirements{Free: []model.FreeRequirement{{Dir: "/scratch", Bytes: 50 << 30}}, Writable: []string{"/work/out"}},
 	})
 	var summary []string
 	for _, disk := range report.Disks {
@@ -399,7 +401,7 @@ func TestDiskRequirementOutcomes(t *testing.T) {
 			if test.write != nil {
 				f.env.WriteCheck = test.write
 			}
-			report := f.probe(Options{Timeout: 50 * time.Millisecond, Requirements: Requirements{Free: []FreeRequirement{{Dir: "/scratch", Bytes: test.want}}}})
+			report := f.probe(Options{Timeout: 50 * time.Millisecond, Requirements: Requirements{Free: []model.FreeRequirement{{Dir: "/scratch", Bytes: test.want}}}})
 			verdict := report.Requirements[0]
 			if verdict.Have != test.wantHave || verdict.Met != test.wantMet {
 				t.Errorf("verdict = %+v, want have %q met %v", verdict, test.wantHave, test.wantMet)
@@ -439,40 +441,12 @@ func TestSystemStatfsReadsATemporaryDirectory(t *testing.T) {
 	}
 }
 
-func TestParseSize(t *testing.T) {
-	for text, want := range map[string]uint64{
-		"1024": 1024, "50G": 50 << 30, "50g": 50 << 30, "512M": 512 << 20, "2T": 2 << 40,
-		"4KiB": 4 << 10, "4KB": 4 << 10, "1P": 1 << 50, " 8G ": 8 << 30, "100B": 100,
-	} {
-		if got, err := ParseSize(text); err != nil || got != want {
-			t.Errorf("ParseSize(%q) = %d, %v, want %d", text, got, err, want)
-		}
-	}
-	for _, text := range []string{"", "G", "1.5G", "-1G", "50X", "18446744073709551615K", "ten"} {
-		if _, err := ParseSize(text); err == nil {
-			t.Errorf("ParseSize(%q) succeeded, want an error", text)
-		}
-	}
-}
-
 func TestFormatBytes(t *testing.T) {
 	for bytes, want := range map[uint64]string{
 		0: "0 B", 1023: "1023 B", 1024: "1 KiB", 50 << 30: "50 GiB", 3 << 39: "1.5 TiB",
 	} {
 		if got := FormatBytes(bytes); got != want {
 			t.Errorf("FormatBytes(%d) = %q, want %q", bytes, got, want)
-		}
-	}
-}
-
-func TestParseFreeRequirement(t *testing.T) {
-	got, err := ParseFreeRequirement("/data/a=b=1G")
-	if err != nil || got.Dir != "/data/a=b" || got.Bytes != 1<<30 {
-		t.Errorf("ParseFreeRequirement = %+v, %v", got, err)
-	}
-	for _, text := range []string{"/scratch", "=1G", "/scratch=", "/a\nb=1G", "/scratch=lots"} {
-		if _, err := ParseFreeRequirement(text); err == nil {
-			t.Errorf("ParseFreeRequirement(%q) succeeded, want an error", text)
 		}
 	}
 }

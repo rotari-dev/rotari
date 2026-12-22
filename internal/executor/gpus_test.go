@@ -19,14 +19,14 @@ func runGPUWrapper(t *testing.T, environment []string, runEnvironment []string) 
 
 // runWrapperStatus runs the wrapper script makes with exactly the given
 // environment (plus PATH) and returns the status.json it recorded.
-func runWrapperStatus(t *testing.T, script func([]string, string, []string, string, []string, string, ...string) string, environment []string, runEnvironment []string) WrapperStatus {
+func runWrapperStatus(t *testing.T, script func([]string, string, []string, string, Prestart, string, ...string) string, environment []string, runEnvironment []string) WrapperStatus {
 	t.Helper()
 	jobDir := filepath.Join(t.TempDir(), "job")
 	if err := os.MkdirAll(jobDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	wrapperPath := filepath.Join(jobDir, "local-wrapper.sh")
-	if err := os.WriteFile(wrapperPath, []byte(script([]string{"true"}, jobDir, runEnvironment, t.TempDir(), nil, "")), 0o755); err != nil {
+	if err := os.WriteFile(wrapperPath, []byte(script([]string{"true"}, jobDir, runEnvironment, t.TempDir(), Prestart{}, "")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("/bin/sh", wrapperPath)

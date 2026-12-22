@@ -858,6 +858,56 @@ so the job's log ends with it, and the local diagnosis
 such failures under that cause with the hosts they happened on. `rotari probe` reads no configuration, basedir, or
 project, so it works inside any job on any node where its binary can run.
 
+### Checking requirements before a job starts
+
+Instead of writing `rotari probe` into the command, give the requirements to
+`add`, and the job's wrapper runs the probe on the node before the command:
+
+```sh
+rotari add -e slurm --executor-option=--gres=gpu:1 \
+  --require-gpus 1 --require-free /scratch=50G -- python train.py
+```
+
+`--require-gpus N` asks for at least N usable GPUs, and repeatable
+`--require-free DIR=SIZE` for a writable `DIR` with at least `SIZE` free,
+once per directory, as `rotari probe` checks them. The wrapper runs the
+probe after recording the attempt's host and start time and after the
+checks of [`--require-readable`](#checking-paths-on-the-node-before-a-job-starts),
+in the job's working directory and environment, so a relative `DIR` is
+relative to the working directory. The probe's report is saved in the
+attempt as [above](#saved-probe-reports) and its stderr goes to the job's.
+
+The wrapper runs the rotari binary that runs the run, by its absolute path,
+never a `rotari` found on `PATH`, so the binary that checks is the one that
+planned the run. A job with these options therefore needs that binary at
+the same path on its node: on a cluster, install rotari on a shared file
+system. Jobs without them need no rotari on the node.
+
+When a requirement is not met or cannot be checked, or the binary cannot be
+run, the command never runs: the attempt fails with exit code 1, the job's
+stderr log ends with `rotari: requirement not met on HOST: DETAIL`, and the
+result's error is `requirement not met on HOST: DETAIL`, where `DETAIL` is
+the first requirement the probe found not met, such as
+`gpus >= 1: 0 usable`, or `cannot run PATH to check the requirements`.
+`show JOB` lists the attempt as `failed (exit 1, unmet_requirement)` with
+its host. The failure kind and cause are `unmet_requirement`, so
+`--filter-failure-kind unmet_requirement` and
+`--no-retry-on kind:unmet_requirement` select it, and `rotari lineage RUN`
+groups these failures with their hosts and suggests excluding those nodes
+on retry, as for `unreadable_path`.
+
+`change --require-gpus N` and `change --require-free DIR=SIZE` replace a
+queued job's count and list, and `--clear-require-gpus` and
+`--clear-require-free` clear them. They are also `require_gpus` and
+`require_free` in workflow manifests, Python `add()`, MCP `add`, and the Web
+change API (with `clear_require_gpus` and `clear_require_free`), and keys
+of [executor profiles](CONFIGURATION.md#executor-profiles). They are not
+part of the job's fingerprint. A [smoke trial](#smoke-runs) checks them
+unchanged, so a trial sent to a partition without GPUs fails
+`--require-gpus`, which says correctly that the job cannot run there. For
+SSH jobs, rotari reads the error from the last line of the attempt's
+stderr, as for `--require-readable`.
+
 ### Saved probe reports
 
 Inside a job, `rotari probe` also saves its report, the same document as
@@ -925,7 +975,10 @@ per_matrix = "first"                   # one member of each matrix or array
   their own key. Without them, a trial keeps each job's own executor
   options and runs where the real run would. Rotari knows no test
   partition: `test` above stands for a partition for short or debug jobs
-  that some clusters have, under a name of the site's choosing.
+  that some clusters have, under a name of the site's choosing. A trial
+  checks a job's [`--require-gpus` and `--require-free`](#checking-requirements-before-a-job-starts)
+  unchanged, so options that send trials where those cannot be met fail
+  them.
 - `timeout` replaces each job's timeout.
 - `expect_written` needs `--watch-dir` (see
   [Files two jobs both wrote](#files-two-jobs-both-wrote)): a job passes

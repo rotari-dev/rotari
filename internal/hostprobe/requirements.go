@@ -1,13 +1,13 @@
 package hostprobe
 
 import (
-	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/rotari-dev/rotari/internal/model"
 )
 
 // Requirements are the conditions a probe checks. A nil count is not
@@ -17,14 +17,8 @@ type Requirements struct {
 	CUDA     *CUDAVersion
 	CPUs     *int
 	Memory   *uint64
-	Free     []FreeRequirement
+	Free     []model.FreeRequirement
 	Writable []string
-}
-
-// FreeRequirement asks that Dir be writable with at least Bytes free.
-type FreeRequirement struct {
-	Dir   string
-	Bytes uint64
 }
 
 // Requirement kinds.
@@ -39,7 +33,7 @@ const (
 
 // RequirementNotMetPrefix starts the stderr line rotari probe prints for
 // each requirement that is not met; a local diagnosis rule matches it.
-const RequirementNotMetPrefix = "rotari probe: requirement not met:"
+const RequirementNotMetPrefix = model.ProbeRequirementNotMetPrefix
 
 // Verdict is one requirement's outcome.
 type Verdict struct {
@@ -233,42 +227,6 @@ func (v CUDAVersion) String() string {
 	return fmt.Sprintf("%d.%d", v.Major, v.Minor)
 }
 
-// ParseSize reads a size such as 50G: a whole number of bytes, or with K, M,
-// G, T, or P for powers of 1024, optionally followed by B or iB, in any case.
-func ParseSize(text string) (uint64, error) {
-	original := text
-	text = strings.TrimSpace(text)
-	upper := strings.ToUpper(text)
-	upper = strings.TrimSuffix(upper, "IB")
-	upper = strings.TrimSuffix(upper, "B")
-	shift := 0
-	if upper != "" {
-		switch upper[len(upper)-1] {
-		case 'K':
-			shift = 10
-		case 'M':
-			shift = 20
-		case 'G':
-			shift = 30
-		case 'T':
-			shift = 40
-		case 'P':
-			shift = 50
-		}
-		if shift != 0 {
-			upper = upper[:len(upper)-1]
-		}
-	}
-	if upper == "" || strings.IndexFunc(upper, func(r rune) bool { return !unicode.IsDigit(r) }) >= 0 {
-		return 0, fmt.Errorf("invalid size %q: want a whole number with an optional K, M, G, T, or P suffix, such as 50G", original)
-	}
-	value, err := strconv.ParseUint(upper, 10, 64)
-	if err != nil || value > math.MaxUint64>>shift {
-		return 0, fmt.Errorf("invalid size %q: too large", original)
-	}
-	return value << shift, nil
-}
-
 // FormatBytes gives bytes in binary units, such as "50 GiB" or "1.5 TiB".
 func FormatBytes(bytes uint64) string {
 	units := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"}
@@ -284,36 +242,6 @@ func FormatBytes(bytes uint64) string {
 	text := strconv.FormatFloat(value, 'f', 1, 64)
 	text = strings.TrimSuffix(text, ".0")
 	return text + " " + units[unit]
-}
-
-// ParseFreeRequirement reads DIR=SIZE, splitting at the last =, so that a
-// directory may hold one.
-func ParseFreeRequirement(text string) (FreeRequirement, error) {
-	index := strings.LastIndex(text, "=")
-	if index < 0 {
-		return FreeRequirement{}, fmt.Errorf("invalid %q: want DIR=SIZE, such as /scratch=50G", text)
-	}
-	dir := text[:index]
-	if err := CheckDir(dir); err != nil {
-		return FreeRequirement{}, err
-	}
-	bytes, err := ParseSize(text[index+1:])
-	if err != nil {
-		return FreeRequirement{}, err
-	}
-	return FreeRequirement{Dir: dir, Bytes: bytes}, nil
-}
-
-// CheckDir refuses a directory that is empty or holds a NUL or newline.
-// Directories are used as given: ~ and $VAR are not expanded.
-func CheckDir(dir string) error {
-	switch {
-	case dir == "":
-		return errors.New("empty directory")
-	case strings.ContainsAny(dir, "\x00\n\r"):
-		return fmt.Errorf("directory %q holds a NUL or newline", dir)
-	}
-	return nil
 }
 
 // maxTextLength bounds text a report copies from the host, such as a

@@ -79,6 +79,11 @@ func (ssh SSH) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 	if err := state.WriteJSON(filepath.Join(jobDir, "command.json"), job); err != nil {
 		return JobHandle{}, err
 	}
+	// The remote script runs its checks inside the job's environment.
+	checks, err := JobPrestart(job, "")
+	if err != nil {
+		return JobHandle{}, err
+	}
 	stdout, err := os.Create(filepath.Join(jobDir, state.StdoutFileName))
 	if err != nil {
 		return JobHandle{}, err
@@ -100,7 +105,7 @@ func (ssh SSH) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 		CPUsVariable + "=" + model.FormatCPUs(job.CPUs),
 		AssumedCPUsVariable + "=",
 	})
-	cmd.Stdin = strings.NewReader(sshWrapperScript(job.Command, remoteEnvironment, job.WorkingDirectory, remoteToken, job.Timeout, job))
+	cmd.Stdin = strings.NewReader(sshWrapperScript(job.Command, remoteEnvironment, job.WorkingDirectory, remoteToken, job.Timeout, checks, job))
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
@@ -206,7 +211,7 @@ func sshPrestartError(jobDir string, job model.JobSpec, exitCode int) string {
 	if err != nil {
 		return ""
 	}
-	text, _ := model.UnreadablePathErrorFromLog(line)
+	text, _ := model.PrestartErrorFromLog(line)
 	return text
 }
 
@@ -311,7 +316,7 @@ func validSSHRemoteToken(token string) bool {
 	return err == nil
 }
 
-func sshWrapperScript(command []string, environment []string, workingDirectory, remoteToken, timeout string, settings ...model.JobSpec) string {
+func sshWrapperScript(command []string, environment []string, workingDirectory, remoteToken, timeout string, checks Prestart, settings ...model.JobSpec) string {
 	exports := make([]string, 0, len(environment))
 	for _, entry := range environment {
 		parts := strings.SplitN(entry, "=", 2)
@@ -340,10 +345,6 @@ func sshWrapperScript(command []string, environment []string, workingDirectory, 
 	for _, arg := range remoteCommand {
 		quoted = append(quoted, ShellQuote(arg))
 	}
-	var requireReadable []string
-	if len(settings) > 0 {
-		requireReadable = settings[0].RequireReadable
-	}
 	// The checks before the command run in its process group, so a cancel or
 	// the timeout stops a check that hangs. The remote host's status is
 	// recorded locally, so a failed check only writes its line to stderr and
@@ -351,7 +352,7 @@ func sshWrapperScript(command []string, environment []string, workingDirectory, 
 	prestart := `prestart_failed() {
 	` + prestartFailureLog(`"$(hostname 2>/dev/null)"`) + `	exit 1
 }
-` + prestartShell(workingDirectory, requireReadable) + `exec "$@"`
+` + prestartShell(workingDirectory, checks) + `exec "$@"`
 	remoteJobCommand := "setsid sh -c " + ShellQuote(prestart) + " sh " + strings.Join(quoted, " ")
 	cleanEnvironment := []string{"PATH=/usr/local/bin:/usr/bin:/bin"}
 	cleanEnvironment = MergeEnvironment(cleanEnvironment, environment)

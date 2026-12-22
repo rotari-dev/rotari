@@ -156,6 +156,12 @@ type webChangeRequest struct {
 	// --require-readable and --clear-require-readable.
 	RequireReadable      []string `json:"require_readable,omitempty"`
 	ClearRequireReadable bool     `json:"clear_require_readable"`
+	// RequireGPUs, RequireFree, and their Clear fields mirror change
+	// --require-gpus, --require-free, and their --clear options.
+	RequireGPUs      *int     `json:"require_gpus,omitempty"`
+	ClearRequireGPUs bool     `json:"clear_require_gpus"`
+	RequireFree      []string `json:"require_free,omitempty"`
+	ClearRequireFree bool     `json:"clear_require_free"`
 }
 
 type webRemoveRequest struct {
@@ -1064,7 +1070,9 @@ func (s site) baseHandler() http.Handler {
 			Artifacts: change.Artifacts, ClearArtifacts: change.ClearArtifacts,
 			ExpectWritten: change.ExpectWritten, ClearExpectWritten: change.ClearExpectWritten,
 			RequireWritten: change.RequireWritten, ClearRequireWritten: change.ClearRequireWritten,
-			RequireReadable: change.RequireReadable, ClearRequireReadable: change.ClearRequireReadable, Command: change.Command,
+			RequireReadable: change.RequireReadable, ClearRequireReadable: change.ClearRequireReadable,
+			RequireGPUs: change.RequireGPUs, ClearRequireGPUs: change.ClearRequireGPUs,
+			RequireFree: change.RequireFree, ClearRequireFree: change.ClearRequireFree, Command: change.Command,
 		})
 		if err != nil {
 			writeWebError(writer, err)

@@ -2675,6 +2675,16 @@ the job unchanged. Implemented by the change handler in
 tested by `TestWebChangeSetsAndClearsRequiredReadablePaths` in
 [conformance/05-web/require_readable_test.go](../conformance/05-web/require_readable_test.go).
 
+**WEB-94** `POST /api/change` takes `require_gpus` and `require_free`,
+which replace the queued job's GPU count and DIR=SIZE entries as `change
+--require-gpus` and `--require-free` do, and `clear_require_gpus` and
+`clear_require_free`, which clear them (RUN-54). A value `add` would refuse
+and a value together with its clear are refused with an error status,
+leaving the job unchanged. Implemented by the change handler in
+[internal/webui/webui.go](../internal/webui/webui.go) through `queueops`;
+tested by `TestWebChangeSetsAndClearsProbeRequirements` in
+[conformance/05-web/require_probe_test.go](../conformance/05-web/require_probe_test.go).
+
 **WEB-88** `POST /api/change` takes `set_environment`, a list of `KEY=VALUE`
 assignments that adds or replaces only those keys on the queued job, keeping
 other variables. It uses the shared environment validation and merge rule;

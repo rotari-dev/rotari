@@ -11,7 +11,8 @@ const FailureCauseDiagnosis = "diagnosis"
 
 // FailureCause returns the one cause a failed result is grouped under, as
 // its kind and name, and empty strings for a success. Causes rotari records
-// itself (blocked, cancelled, unreadable_path, missing_written, timeout) come
+// itself (blocked, cancelled, unreadable_path, unmet_requirement,
+// missing_written, timeout) come
 // first because they are certain;
 // then the latest saved rule diagnosis, named by its rule; then the result's
 // first remaining failure kind. Failure summaries group jobs by it and
@@ -33,8 +34,10 @@ func FailureCause(result JobResult) (kind, name string) {
 		}
 	}
 	// The command never ran, so its outputs and logs show no other cause.
-	if slices.Contains(kinds, FailureKindUnreadablePath) {
-		return FailureKindUnreadablePath, FailureKindUnreadablePath
+	for _, prestart := range []string{FailureKindUnreadablePath, FailureKindUnmetRequirement} {
+		if slices.Contains(kinds, prestart) {
+			return prestart, prestart
+		}
 	}
 	if slices.Contains(kinds, FailureKindMissingWritten) {
 		return FailureKindMissingWritten, FailureKindMissingWritten

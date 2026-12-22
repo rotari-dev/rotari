@@ -382,6 +382,9 @@ SSH does not record per-attempt written-file listings. Jobs with
 `expect_written` or `require_written` output declarations are therefore
 refused before a run starts; see
 [Declaring outputs on a job](RUNNING.md#declaring-outputs-on-a-job).
+A job with [`--require-gpus` or `--require-free`](RUNNING.md#checking-requirements-before-a-job-starts)
+needs the coordinator's rotari binary at the same path on the remote host;
+otherwise it fails with `cannot run PATH to check the requirements`.
 Nor does it save [probe reports](RUNNING.md#saved-probe-reports): the job
 directory is on the coordinator's host, so `rotari probe` in an SSH job
 warns that its report is not saved, and the report is only in the job's log.

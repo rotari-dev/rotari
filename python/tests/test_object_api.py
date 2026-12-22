@@ -706,3 +706,24 @@ def test_real_cli_job_lifecycle_when_binary_is_available():
             pass
         else:
             raise AssertionError("run view accepted a job absent from the run")
+
+
+def test_probe_requirements_are_passed_to_add_and_change():
+    client, job, _ = client_objects()
+    with patch(
+        "subprocess.run", return_value=response("added project=demo job_id=job-2\n")
+    ) as invoke:
+        client.add(["true"], require_gpus=0, require_free=["/scratch=50G", "t=1M"])
+    assert invoke.call_args.args[0][-8:] == [
+        "--require-gpus",
+        "0",
+        "--require-free",
+        "/scratch=50G",
+        "--require-free",
+        "t=1M",
+        "--",
+        "true",
+    ]
+    with patch("subprocess.run", return_value=response()):
+        cleared = client.change(job, clear_require_gpus=True)
+    assert cleared.args[-3:] == ("--job-id", "job-1", "--clear-require-gpus")

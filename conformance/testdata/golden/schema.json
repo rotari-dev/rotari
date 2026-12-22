@@ -848,6 +848,20 @@
           "name": "clear-require-readable"
         },
         {
+          "name": "require-gpus",
+          "value_name": "N"
+        },
+        {
+          "name": "clear-require-gpus"
+        },
+        {
+          "name": "require-free",
+          "value_name": "DIR=SIZE"
+        },
+        {
+          "name": "clear-require-free"
+        },
+        {
           "name": "tag",
           "value_name": "KEY=VALUE"
         },
@@ -1352,6 +1366,7 @@
             "signal",
             "missing_written",
             "unreadable_path",
+            "unmet_requirement",
             "error"
           ]
         },
@@ -1806,6 +1821,14 @@
           "value_name": "PATH"
         },
         {
+          "name": "require-gpus",
+          "value_name": "N"
+        },
+        {
+          "name": "require-free",
+          "value_name": "DIR=SIZE"
+        },
+        {
           "name": "log-mode",
           "value_name": "MODE",
           "values": [
@@ -2009,6 +2032,7 @@
             "signal",
             "missing_written",
             "unreadable_path",
+            "unmet_requirement",
             "error"
           ]
         },
@@ -2356,6 +2380,7 @@
             "signal",
             "missing_written",
             "unreadable_path",
+            "unmet_requirement",
             "error"
           ]
         },
@@ -2709,6 +2734,7 @@
             "signal",
             "missing_written",
             "unreadable_path",
+            "unmet_requirement",
             "error"
           ]
         },

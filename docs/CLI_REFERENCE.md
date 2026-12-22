@@ -345,6 +345,10 @@ Usage: `rotari change <command ...>`
 | `--clear-require-written` | `` | `CLI only` | clear per-job required output patterns |
 | `--require-readable` | `PATH (repeatable)` | `CLI only` | replace the paths that must be readable on the node before the job's command starts; may be repeated |
 | `--clear-require-readable` | `` | `CLI only` | clear the paths that must be readable before the job's command starts |
+| `--require-gpus` | `N` | `CLI only` | replace the GPU count rotari probe checks on the node before the job's command starts (see add --require-gpus) |
+| `--clear-require-gpus` | `` | `CLI only` | remove the GPU count checked before the job's command starts |
+| `--require-free` | `DIR=SIZE (repeatable)` | `CLI only` | replace the directories and free space rotari probe checks on the node before the job's command starts (see add --require-free); may be repeated |
+| `--clear-require-free` | `` | `CLI only` | remove the free space checked before the job's command starts |
 | `--tag` | `KEY=VALUE (repeatable)` | `CLI only` | set or replace one KEY=VALUE tag (see add --tag), keeping the job's other tags; may be repeated |
 | `--clear-tag` | `KEY (repeatable)` | `CLI only` | remove the tag with this key; may be repeated |
 | `--assume-gpus` | `N` | `CLI only` | replace the fallback GPU count (see add --assume-gpus) |
@@ -536,7 +540,7 @@ Usage: `rotari show [SELECTOR]`
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |
 | `--filter-exit-code` | `N (repeatable)` | `CLI only` | select jobs with this exit code; may be repeated |
-| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, error) |
+| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
@@ -719,6 +723,8 @@ Usage: `rotari add <command ...>`
 | `--expect-written` | `PATTERN (repeatable)` | `CLI only` | warn when this job does not write a file matching the pattern, which may use the job's --env and matrix variables, $ROTARI_ARRAY_TASK_ID, and $ROTARI_JOB_DIR; may be repeated |
 | `--require-written` | `PATTERN (repeatable)` | `CLI only` | fail this job when it does not write a file matching the pattern, which may use the job's --env and matrix variables, $ROTARI_ARRAY_TASK_ID, and $ROTARI_JOB_DIR; may be repeated |
 | `--require-readable` | `PATH (repeatable)` | `CLI only` | fail this job before its command starts when PATH is not readable on the node it runs on (a directory must also be searchable); PATH is literal, without ~ or variable expansion, and absolute or relative to the job's working directory; may be repeated |
+| `--require-gpus` | `N` | `CLI only` | fail this job before its command starts unless rotari probe finds at least N GPUs its process can use on the node, 0 to 100000 (see rotari probe; needs this rotari binary at the same path on the node); a profile's value is replaced; not part of the job's definition |
+| `--require-free` | `DIR=SIZE (repeatable)` | `CLI only` | fail this job before its command starts unless rotari probe finds DIR writable with at least SIZE free on the node, such as /scratch=50G (K, M, G, T, P are powers of 1024; DIR is literal and absolute or relative to the job's working directory; needs this rotari binary at the same path on the node); may be repeated, once per DIR; replaces a profile's entry for the same DIR; not part of the job's definition |
 | `--log-mode` | `MODE` | `CLI only` | internal log mode (choices: merge, separate) |
 | `--open-mode` | `MODE` | `CLI only` | external output file mode (choices: append, truncate) |
 | `--working-directory` | `DIR` | `ROTARI_ADD_WORKING_DIRECTORY` | working directory for the job; by default, the directory where rotari run or retry is started |
@@ -775,7 +781,7 @@ Usage: `rotari copy [RUN_ID]`
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |
 | `--filter-exit-code` | `N (repeatable)` | `CLI only` | select jobs with this exit code; may be repeated |
-| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, error) |
+| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
@@ -868,7 +874,7 @@ Usage: `rotari run [RUN_ID]`
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |
 | `--filter-exit-code` | `N (repeatable)` | `CLI only` | select jobs with this exit code; may be repeated |
-| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, error) |
+| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
@@ -963,7 +969,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |
 | `--filter-exit-code` | `N (repeatable)` | `CLI only` | select jobs with this exit code; may be repeated |
-| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, error) |
+| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |

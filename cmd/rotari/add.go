@@ -39,6 +39,9 @@ func cmdAdd(args []string) int {
 	cliValue(fs, &requireWritten, "require-written")
 	var requireReadable stringSliceFlag
 	cliValue(fs, &requireReadable, "require-readable")
+	requireGPUs := cliInt(fs, "require-gpus", 0)
+	var requireFree stringSliceFlag
+	cliValue(fs, &requireFree, "require-free")
 	logMode := cliString(fs, "log-mode", model.LogModeMerge)
 	openMode := cliString(fs, "open-mode", model.OpenModeAppend)
 	var environment stringSliceFlag
@@ -108,7 +111,7 @@ func cmdAdd(args []string) int {
 		printError(err)
 		return usageCode(*jsonOutput)
 	}
-	jobExecutor, jobExecutorOptions, err := addExecutor(fs, *profile, *executor, executorOptions, commandLineValues(fs, "executor-option", executorOptions))
+	jobExecutor, jobExecutorOptions, jobProfile, err := addExecutor(fs, *profile, *executor, executorOptions, commandLineValues(fs, "executor-option", executorOptions))
 	if err != nil {
 		printError(err)
 		return usageCode(*jsonOutput)
@@ -158,6 +161,16 @@ func cmdAdd(args []string) int {
 		printErrorf("invalid --require-readable: %v", err)
 		return usageCode(*jsonOutput)
 	}
+	jobRequireGPUs, err := probeCountOption(fs, "require-gpus", requireGPUs)
+	if err != nil {
+		printError(err)
+		return usageCode(*jsonOutput)
+	}
+	if err := model.ValidateProbeRequirements(nil, requireFree); err != nil {
+		printErrorf("invalid --require-free: %v", err)
+		return usageCode(*jsonOutput)
+	}
+	jobRequireGPUs, jobRequireFree := probeRequirements(jobProfile, jobRequireGPUs, requireFree)
 	tags, err := model.ParseTags(tagValues)
 	if err != nil {
 		printErrorf("invalid --tag: %v", err)
@@ -213,6 +226,8 @@ func cmdAdd(args []string) int {
 		commands[index].ExpectWritten = append([]string(nil), expectWritten...)
 		commands[index].RequireWritten = append([]string(nil), requireWritten...)
 		commands[index].RequireReadable = append([]string(nil), requireReadable...)
+		commands[index].RequireGPUs = model.CloneGPUs(jobRequireGPUs)
+		commands[index].RequireFree = append([]string(nil), jobRequireFree...)
 		commands[index].Tags = model.CloneTags(tags)
 		commands[index].GPUs = model.CloneGPUs(jobGPUs)
 		commands[index].CPUs = model.CloneCPUs(jobCPUs)

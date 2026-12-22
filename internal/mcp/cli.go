@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,6 +66,8 @@ type addToolInput struct {
 	RequireWritten    []string `json:"require_written,omitempty"`
 	ExpectWritten     []string `json:"expect_written,omitempty"`
 	RequireReadable   []string `json:"require_readable,omitempty" jsonschema:"paths, absolute or relative to the working directory and taken literally, that must be readable on the node before the command starts; each maps to one --require-readable"`
+	RequireGPUs       *int     `json:"require_gpus,omitempty" jsonschema:"GPUs the job's process must be able to use on its node, checked by rotari probe before the command starts; maps to --require-gpus"`
+	RequireFree       []string `json:"require_free,omitempty" jsonschema:"entries in DIR=SIZE form, such as /scratch=50G, each a directory that must be writable with that much free space on the node before the command starts; each maps to one --require-free"`
 	DependsOn         []string `json:"depends_on,omitempty" jsonschema:"prerequisites that must succeed first: job, stage, array, or matrix names, or job IDs such as those an earlier add returned"`
 	DependsOnFinished []string `json:"depends_on_finished,omitempty" jsonschema:"prerequisites, by name or job ID, that must finish first, whatever their result"`
 	Stage             string   `json:"stage,omitempty"`
@@ -264,6 +267,10 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Values("require-written", input.RequireWritten)
 		args.Values("expect-written", input.ExpectWritten)
 		args.Values("require-readable", input.RequireReadable)
+		if input.RequireGPUs != nil {
+			args.Value("require-gpus", strconv.Itoa(*input.RequireGPUs))
+		}
+		args.Values("require-free", input.RequireFree)
 		args.Values("depends-on", input.DependsOn)
 		args.Values("depends-on-finished", input.DependsOnFinished)
 		args.Value("stage", input.Stage)

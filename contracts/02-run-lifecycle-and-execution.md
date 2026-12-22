@@ -779,6 +779,48 @@
   `TestInaccessibleWorkingDirectoryIsRecordedWithItsHost` and
   `TestRequiredReadablePathsAreCheckedOnSlurmNodes` in
   [`conformance/02-lifecycle/require_readable_test.go`](../conformance/02-lifecycle/require_readable_test.go).
+- **RUN-54** A job may require, through `add --require-gpus N` and
+  repeatable `add --require-free DIR=SIZE`, workflow manifests'
+  `require_gpus` and `require_free`, executor profiles' `require-gpus` and
+  `require-free`, Python `add()`, MCP `add`, and the Web change API
+  (WEB-94), that `rotari probe` (CLI-60) find at least N usable GPUs and
+  each DIR writable with SIZE free on the node before its command starts.
+  N is 0 to 100000; each entry names its DIR once and is otherwise refused
+  as `probe` refuses it (`model.ValidateProbeRequirements`), before the
+  queue changes. DIR is literal and relative to the working directory. A
+  profile's count is replaced by `--require-gpus`, and each
+  `--require-free` entry replaces the profile's entry for the same DIR;
+  `change --profile` applies a profile's requirements the same way.
+  `change --require-gpus` and `--require-free` replace the count and the
+  list, `--clear-require-gpus` and `--clear-require-free` clear them, and a
+  value with its clear is refused. Export and import keep them, `show`
+  (text and `--json`) gives them, `copy` keeps them, and they are not part
+  of the fingerprint. Every executor's wrapper (local, the schedulers' plain
+  and array-task wrappers, and SSH's remote script) runs `rotari probe` with
+  them after the checks of RUN-42 and RUN-43, in the job's environment
+  (as `--env-mode` gives it to the command), by the absolute path of the
+  coordinator's own binary, never one found on `PATH`; a job without them
+  needs no rotari binary on the node. The probe saves its report in the
+  attempt (CLI-61) and its stderr goes to the job's. Any exit other than 0
+  ends the attempt with exit code 1 without running the command: its
+  stderr log ends with `rotari: requirement not met on HOST: DETAIL`, and
+  its error is `requirement not met on HOST: DETAIL`, DETAIL being the
+  first requirement the probe found not met, `cannot run PATH to check the
+  requirements` when the binary cannot be run there, or `rotari probe could
+  not check the requirements (exit N)`. SSH reads the error from that last
+  stderr line, as RUN-42 does. A smoke trial checks the requirements
+  unchanged. The prefixes are `model.UnmetRequirementLogPrefix` and
+  `model.UnmetRequirementErrorPrefix`, shared by the wrappers and the
+  classification (RES-41). Implemented by `JobPrestart` and
+  `prestartShell` in
+  [internal/executor/wrapper.go](../internal/executor/wrapper.go), with
+  [internal/model/probe_requirements.go](../internal/model/probe_requirements.go)
+  and [internal/executorprofile/profile.go](../internal/executorprofile/profile.go).
+  Covered by `TestJobRequirementsAreCheckedByProbeBeforeTheCommand` and
+  `TestJobRequirementsAreEditedKeptAndTakenFromProfiles` in
+  [`conformance/02-lifecycle/require_probe_test.go`](../conformance/02-lifecycle/require_probe_test.go),
+  and by the unit tests in
+  [internal/executor/probe_prestart_test.go](../internal/executor/probe_prestart_test.go).
 - **RUN-35** A run that fails after the supervisor accepted it, before it
   could run its jobs or record their results, is finished, not left looking
   unfinished: `summary.json` records exit code 1, status `failed`, the

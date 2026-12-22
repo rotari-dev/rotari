@@ -25,7 +25,7 @@ func TestCancelWatchdogHandlesSignalBeforeTrap(t *testing.T) {
 		command := []string{"sh", "-c",
 			`trap ': > "$2"; while [ ! -f "$3" ]; do sleep 0.01; done; exit 143' TERM; : > "$1"; while :; do sleep 0.01; done`,
 			"sh", commandReady, commandStopping, commandRelease}
-		script := StatusWrapperScript(command, jobDir, nil, "", nil, "")
+		script := StatusWrapperScript(command, jobDir, nil, "", Prestart{}, "")
 		replace := func(before, after string) {
 			t.Helper()
 			script = replaceCancelWatchdogStep(t, script, before, after)
@@ -120,7 +120,7 @@ func testCancelWatchdogRetriesLostStopSignal(t *testing.T, signal syscall.Signal
 		command := []string{"sh", "-c",
 			`trap ': > "$2"; while [ ! -f "$3" ]; do sleep 0.01; done; exit 143' TERM; : > "$1"; while :; do sleep 0.01; done`,
 			"sh", commandReady, commandStopping, commandRelease}
-		script := StatusWrapperScript(command, jobDir, nil, "", nil, "")
+		script := StatusWrapperScript(command, jobDir, nil, "", Prestart{}, "")
 		graceSleep := fmt.Sprintf("            sleep %d &\n", timeoutGraceSeconds)
 		script = replaceCancelWatchdogStep(t, script, graceSleep, "            : > "+ShellQuote(timerReady)+"\n"+graceSleep)
 		signalTimer := `kill -USR1 "$cancel_killer" 2>/dev/null`

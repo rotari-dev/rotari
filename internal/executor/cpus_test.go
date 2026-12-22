@@ -15,7 +15,7 @@ func runCPUWrapper(t *testing.T, environment, runEnvironment []string) (*int, st
 		t.Fatal(err)
 	}
 	wrapperPath := filepath.Join(jobDir, "local-wrapper.sh")
-	script := StatusWrapperScript([]string{"true"}, jobDir, runEnvironment, t.TempDir(), nil, "")
+	script := StatusWrapperScript([]string{"true"}, jobDir, runEnvironment, t.TempDir(), Prestart{}, "")
 	if err := os.WriteFile(wrapperPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

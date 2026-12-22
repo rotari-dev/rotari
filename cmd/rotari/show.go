@@ -1519,6 +1519,12 @@ func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int
 		if len(job.RequireReadable) > 0 {
 			fmt.Printf("%s %s\n", cyan("Require readable:"), strings.Join(job.RequireReadable, ", "))
 		}
+		if job.RequireGPUs != nil {
+			fmt.Printf("%s %d\n", cyan("Require GPUs:"), *job.RequireGPUs)
+		}
+		if len(job.RequireFree) > 0 {
+			fmt.Printf("%s %s\n", cyan("Require free:"), strings.Join(job.RequireFree, ", "))
+		}
 		if job.Timeout != "" {
 			fmt.Printf("%s %s\n", cyan("Timeout:"), job.Timeout)
 		}
@@ -1857,6 +1863,12 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	}
 	if len(jobSpec.RequireReadable) > 0 {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Require readable:"), strings.Join(jobSpec.RequireReadable, ", "))
+	}
+	if jobSpec.RequireGPUs != nil {
+		fmt.Fprintf(writer, "%s %d\n", cyan("Require GPUs:"), *jobSpec.RequireGPUs)
+	}
+	if len(jobSpec.RequireFree) > 0 {
+		fmt.Fprintf(writer, "%s %s\n", cyan("Require free:"), strings.Join(jobSpec.RequireFree, ", "))
 	}
 	if timeout := jobSpec.Timeout; timeout != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Timeout:"), timeout)

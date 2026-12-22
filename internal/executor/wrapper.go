@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -299,21 +301,21 @@ func TimeoutMessage(seconds int) string {
 // status.json. A positive timeout (a model.ParseTimeout duration) stops the
 // command that long after it starts. It detects the job's GPU and CPU
 // counts from the scheduler allocation it runs in.
-func StatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout string, envMode ...string) string {
-	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, requireReadable, timeout, schedulerDetectionShell(), envMode...)
+func StatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory string, checks Prestart, timeout string, envMode ...string) string {
+	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, checks, timeout, schedulerDetectionShell(), envMode...)
 }
 
 // LocalStatusWrapperScript is StatusWrapperScript for a job the local
 // executor runs: it does not read an enclosing scheduler allocation's
 // variables as the job's counts (localDetectionShell).
-func LocalStatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout string, envMode ...string) string {
-	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, requireReadable, timeout, localDetectionShell(environment), envMode...)
+func LocalStatusWrapperScript(command []string, jobDir string, environment []string, workingDirectory string, checks Prestart, timeout string, envMode ...string) string {
+	return statusWrapperScript(shellCommandLine(command), jobDir, environment, workingDirectory, checks, timeout, localDetectionShell(environment), envMode...)
 }
 
 // LocalStatusWrapperScriptWithLogForwarder is
 // StatusWrapperScriptWithLogForwarder with the local executor's detection.
-func LocalStatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
-	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, requireReadable, timeout, localDetectionShell(environment), envMode...)
+func LocalStatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory string, checks Prestart, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
+	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, checks, timeout, localDetectionShell(environment), envMode...)
 }
 
 // schedulerDetectionShell detects an attempt's GPU and CPU counts from its
@@ -322,7 +324,7 @@ func schedulerDetectionShell() string {
 	return detectGPUsShell() + detectCPUsShell()
 }
 
-func statusWrapperScript(commandLine, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout, detection string, envMode ...string) string {
+func statusWrapperScript(commandLine, jobDir string, environment []string, workingDirectory string, checks Prestart, timeout, detection string, envMode ...string) string {
 	statusPath := filepath.Join(jobDir, "status.json")
 	exports := make([]string, 0, len(environment))
 	for _, entry := range environment {
@@ -348,17 +350,65 @@ func statusWrapperScript(commandLine, jobDir string, environment []string, worki
 		commandLine = "env -i " + strings.Join(assignments, " ") + " " + GPUsVariable + "=\"$gpus\" " + CPUsVariable + "=\"$cpus\" " + commandLine
 	}
 	return "#!/bin/sh\nset +e\n" + processGroupLeaderShell(seconds) + "status_path=" + ShellQuote(statusPath) + "\n" + strings.Join(exports, "\n") + "\n" +
-		statusWrapperBody(commandLine, seconds, detection, prestartShell(workingDirectory, requireReadable))
+		statusWrapperBody(commandLine, seconds, detection, prestartShell(workingDirectory, checks))
 }
 
-// prestartShell changes to a job's working directory and checks that each
-// of its required readable paths is readable, and a directory also
-// searchable, on the node, before the command starts. The paths are literal
-// and relative ones are under the working directory. A failed step calls
-// the wrapper's prestart_failed with the prefixes of the stderr line and of
-// the error (model.*LogPrefix and model.*ErrorPrefix), the path, and the
-// path as JSON string content for status.json.
-func prestartShell(workingDirectory string, requireReadable []string) string {
+// Prestart is what a job's wrapper checks on the node before the command
+// starts, after changing to its working directory: each RequireReadable
+// path, and Probe, the shell command line of rotari probe with the job's
+// add --require-gpus and --require-free requirements, empty without any
+// (see JobPrestart).
+type Prestart struct {
+	RequireReadable []string
+	Probe           string
+	// ProbeRotari is the rotari binary Probe runs, named when it cannot.
+	ProbeRotari string
+}
+
+// probeExecutable locates the rotari binary a job's wrapper runs rotari
+// probe with: the coordinator's own, so the binary that checks is the one
+// that planned the run. Tests replace it.
+var probeExecutable = os.Executable
+
+// JobPrestart returns job's prestart checks. Its probe runs the
+// coordinator's rotari binary by its path, never one found on PATH, with
+// the job's environment as envMode gives it to the command (wrapEnvironment);
+// a wrapper that already runs in that environment passes an empty envMode.
+func JobPrestart(job model.JobSpec, envMode string) (Prestart, error) {
+	checks := Prestart{RequireReadable: job.RequireReadable}
+	if job.RequireGPUs == nil && len(job.RequireFree) == 0 {
+		return checks, nil
+	}
+	rotari, err := probeExecutable()
+	if err != nil {
+		return Prestart{}, fmt.Errorf("locate the rotari binary to check the job's requirements: %w", err)
+	}
+	words := []string{rotari, "probe"}
+	if job.RequireGPUs != nil {
+		words = append(words, "--require-gpus", strconv.Itoa(*job.RequireGPUs))
+	}
+	for _, entry := range job.RequireFree {
+		words = append(words, "--require-free", entry)
+	}
+	checks.Probe = wrapEnvironment(jobEnvironment(job), envMode, shellCommandLine(words))
+	checks.ProbeRotari = rotari
+	return checks, nil
+}
+
+// prestartShell changes to a job's working directory, checks that each of
+// its required readable paths is readable, and a directory also searchable,
+// on the node, and runs its probe, before the command starts. The paths are
+// literal and relative ones are under the working directory. A failed step
+// calls the wrapper's prestart_failed with the prefixes of the stderr line
+// and of the error (model.*LogPrefix and model.*ErrorPrefix), the path or
+// requirement, and the same as JSON string content for status.json.
+//
+// The probe's report goes to the attempt (rotari probe saves it there) and
+// its stderr to the job's stderr. Any other exit than 0 fails the job, so the
+// command never runs unchecked: the error is the first requirement the
+// probe found not met, or else that rotari could not be run or could not
+// check them.
+func prestartShell(workingDirectory string, checks Prestart) string {
 	var script strings.Builder
 	failed := func(logPrefix, errorPrefix, path string) string {
 		return "prestart_failed " + ShellQuote(logPrefix) + " " + ShellQuote(errorPrefix) + " " + ShellQuote(path) + " " + ShellQuote(jsonStringContent(path)) + "\n"
@@ -367,9 +417,24 @@ func prestartShell(workingDirectory string, requireReadable []string) string {
 		script.WriteString("cd " + ShellQuote(workingDirectory) + " || " + failed(model.InaccessibleWorkdirLogPrefix, model.InaccessibleWorkdirErrorPrefix, workingDirectory))
 	}
 	script.WriteString("export PWD=\"$PWD\"\n") // NOSONAR: PWD is the effective job directory, not a credential.
-	for _, path := range requireReadable {
+	for _, path := range checks.RequireReadable {
 		quoted := ShellQuote(path)
 		script.WriteString("[ -r " + quoted + " ] && { [ ! -d " + quoted + " ] || [ -x " + quoted + " ]; } || " + failed(model.UnreadablePathLogPrefix, model.UnreadablePathErrorPrefix, path))
+	}
+	if checks.Probe != "" {
+		script.WriteString(`probe_status=0
+probe_errors=$( { ` + checks.Probe + ` >/dev/null; } 2>&1 ) || probe_status=$?
+[ -z "$probe_errors" ] || printf '%s\n' "$probe_errors" >&2
+if [ "$probe_status" -ne 0 ]; then
+    case $probe_status in
+    126|127) probe_detail=` + ShellQuote("cannot run "+checks.ProbeRotari+" to check the requirements") + ` ;;
+    *) probe_detail=$(printf '%s\n' "$probe_errors" | sed -n ` + ShellQuote("s/^"+model.ProbeRequirementNotMetPrefix+" //p") + ` | head -n 1)
+       [ -n "$probe_detail" ] || probe_detail="rotari probe could not check the requirements (exit $probe_status)" ;;
+    esac
+    probe_detail_json=$(printf '%s' "$probe_detail" | tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+    prestart_failed ` + ShellQuote(model.UnmetRequirementLogPrefix) + " " + ShellQuote(model.UnmetRequirementErrorPrefix) + ` "$probe_detail" "$probe_detail_json"
+fi
+`)
 	}
 	return script.String()
 }
@@ -391,12 +456,12 @@ func jsonStringContent(value string) string {
 	return encoded[1 : len(encoded)-1]
 }
 
-func StatusWrapperScriptWithDestinations(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
-	return StatusWrapperScriptWithLogForwarder(command, jobDir, environment, workingDirectory, requireReadable, timeout, openMode, outputPaths, errorPaths, "rotari", envMode...)
+func StatusWrapperScriptWithDestinations(command []string, jobDir string, environment []string, workingDirectory string, checks Prestart, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
+	return StatusWrapperScriptWithLogForwarder(command, jobDir, environment, workingDirectory, checks, timeout, openMode, outputPaths, errorPaths, "rotari", envMode...)
 }
 
-func StatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory string, requireReadable []string, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
-	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, requireReadable, timeout, schedulerDetectionShell(), envMode...)
+func StatusWrapperScriptWithLogForwarder(command []string, jobDir string, environment []string, workingDirectory string, checks Prestart, timeout, openMode string, outputPaths, errorPaths []string, helper string, envMode ...string) string {
+	return statusWrapperScript(forwardedCommandLine(command, openMode, outputPaths, errorPaths, helper), jobDir, environment, workingDirectory, checks, timeout, schedulerDetectionShell(), envMode...)
 }
 
 // forwardedCommandLine runs command, through helper's log forwarder when

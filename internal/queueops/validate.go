@@ -65,6 +65,9 @@ func ValidateJobs(queue model.Queue) error {
 		if err := model.ValidateRequireReadable(command.RequireReadable); err != nil {
 			return fmt.Errorf("job %q: %w", command.ID, err)
 		}
+		if err := model.ValidateProbeRequirements(command.RequireGPUs, command.RequireFree); err != nil {
+			return fmt.Errorf("job %q: %w", command.ID, err)
+		}
 		if err := model.ValidateTags(command.Tags); err != nil {
 			return fmt.Errorf("job %q: %w", command.ID, err)
 		}

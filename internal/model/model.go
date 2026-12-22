@@ -107,6 +107,12 @@ type QueuedCommand struct {
 	// starts; see ValidateRequireReadable. They are not part of the job's
 	// fingerprint.
 	RequireReadable []string `json:"require_readable,omitempty"`
+	// RequireGPUs and RequireFree are add --require-gpus and --require-free
+	// (DIR=SIZE entries, as given): the job's wrapper runs rotari probe with
+	// them on the node before the command starts; see
+	// ValidateProbeRequirements. They are not part of the job's fingerprint.
+	RequireGPUs *int     `json:"require_gpus,omitempty"`
+	RequireFree []string `json:"require_free,omitempty"`
 	// GPUs is the fallback GPU count from add --assume-gpus, nil when not
 	// given. The wrapper uses it only when it cannot detect a count; it is
 	// not part of the job's fingerprint.
@@ -688,6 +694,8 @@ type JobSpec struct {
 	ExpectWritten        []string `json:"expect_written,omitempty"`
 	RequireWritten       []string `json:"require_written,omitempty"`
 	RequireReadable      []string `json:"require_readable,omitempty"`
+	RequireGPUs          *int     `json:"require_gpus,omitempty"`
+	RequireFree          []string `json:"require_free,omitempty"`
 	// WatchedDirs are execution-only directories derived from this job's
 	// output declarations and merged with run-level watch directories.
 	WatchedDirs []string `json:"-"`
@@ -1165,7 +1173,8 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 		RetryDelay: queued.RetryDelay, RetryBackoff: queued.RetryBackoff, RetryMaxDelay: queued.RetryMaxDelay,
 		RetryOn: queued.RetryOn, NoRetryOn: queued.NoRetryOn,
 		Output: queued.Output, Error: queued.Error, Artifacts: queued.Artifacts,
-		ExpectWritten: queued.ExpectWritten, RequireWritten: queued.RequireWritten, RequireReadable: queued.RequireReadable, LogMode: queued.LogMode,
+		ExpectWritten: queued.ExpectWritten, RequireWritten: queued.RequireWritten, RequireReadable: queued.RequireReadable,
+		RequireGPUs: queued.RequireGPUs, RequireFree: queued.RequireFree, LogMode: queued.LogMode,
 		OpenMode: queued.OpenMode,
 	}
 	if taskID != nil {

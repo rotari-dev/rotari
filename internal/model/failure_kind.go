@@ -18,7 +18,11 @@ const (
 	FailureKindSignal         = "signal"
 	FailureKindMissingWritten = "missing_written"
 	FailureKindUnreadablePath = "unreadable_path"
-	FailureKindError          = "error"
+	// FailureKindUnmetRequirement is a job whose add --require-gpus or
+	// --require-free requirement rotari probe found not met on the node, or
+	// could not check there, before the command started.
+	FailureKindUnmetRequirement = "unmet_requirement"
+	FailureKindError            = "error"
 )
 
 // A job's wrapper checks on the node, before the command starts, that the
@@ -34,6 +38,32 @@ const (
 	UnreadablePathLogPrefix        = "rotari: required path is not readable on "
 	InaccessibleWorkdirLogPrefix   = "rotari: working directory is not accessible on "
 )
+
+// The wrapper of a job with add --require-gpus or --require-free runs
+// rotari probe on the node before the command starts. When a requirement is
+// not met or cannot be checked, the attempt ends with exit code 1, records
+// the error UnmetRequirementErrorPrefix starts, and writes the stderr line
+// UnmetRequirementLogPrefix starts, both followed by "HOST: REQUIREMENT".
+const (
+	UnmetRequirementErrorPrefix = "requirement not met on "
+	UnmetRequirementLogPrefix   = "rotari: requirement not met on "
+)
+
+// IsUnmetRequirementError reports whether a result's error is one a failed
+// probe before the command started records.
+func IsUnmetRequirementError(text string) bool {
+	return strings.HasPrefix(text, UnmetRequirementErrorPrefix)
+}
+
+// PrestartErrorFromLog returns the error for a line that a failed check
+// before the command started (a path, the working directory, or a probe
+// requirement) wrote to the job's stderr, and false for any other line.
+func PrestartErrorFromLog(line string) (string, bool) {
+	if rest, ok := strings.CutPrefix(line, UnmetRequirementLogPrefix); ok {
+		return UnmetRequirementErrorPrefix + rest, true
+	}
+	return UnreadablePathErrorFromLog(line)
+}
 
 // IsUnreadablePathError reports whether a result's error is one a failed
 // check before the command started records.
@@ -58,7 +88,7 @@ func UnreadablePathErrorFromLog(line string) (string, bool) {
 // OOMKilled, and not words that contain the letters, such as room or zoom.
 var oomWord = regexp.MustCompile(`\boom(?:[-_ ]?kill(?:ed|er)?)?\b`)
 
-var failureKinds = []string{FailureKindTimeout, FailureKindCancelled, FailureKindBlocked, FailureKindOOM, FailureKindSignal, FailureKindMissingWritten, FailureKindUnreadablePath, FailureKindError}
+var failureKinds = []string{FailureKindTimeout, FailureKindCancelled, FailureKindBlocked, FailureKindOOM, FailureKindSignal, FailureKindMissingWritten, FailureKindUnreadablePath, FailureKindUnmetRequirement, FailureKindError}
 
 // FailureKindValues returns the failure kinds in the order the CLI lists them.
 func FailureKindValues() []string {
@@ -78,9 +108,15 @@ func FailureKinds(result JobResult) []string {
 		found[FailureKindMissingWritten] = true
 	}
 	recorded := result.Error
-	if IsUnreadablePathError(recorded) {
+	switch {
+	case IsUnreadablePathError(recorded):
 		found[FailureKindUnreadablePath] = true
 		// The error names a host and a path, whose words are no cause.
+		recorded = ""
+	case IsUnmetRequirementError(recorded):
+		found[FailureKindUnmetRequirement] = true
+		// The error names a host and a requirement, such as a timed-out
+		// disk, whose words are no cause.
 		recorded = ""
 	}
 	text := strings.ToLower(strings.TrimSpace(recorded))

@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/rotari-dev/rotari/internal/executorprofile"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/queueops"
 	"github.com/rotari-dev/rotari/internal/resolve"
@@ -60,6 +61,11 @@ func cmdChange(args []string) int {
 	var requireReadable stringSliceFlag
 	cliValue(fs, &requireReadable, "require-readable")
 	clearRequireReadable := cliBool(fs, "clear-require-readable", false)
+	requireGPUs := cliInt(fs, "require-gpus", 0)
+	clearRequireGPUs := cliBool(fs, "clear-require-gpus", false)
+	var requireFree stringSliceFlag
+	cliValue(fs, &requireFree, "require-free")
+	clearRequireFree := cliBool(fs, "clear-require-free", false)
 	var tagValues, clearTags stringSliceFlag
 	cliValue(fs, &tagValues, "tag")
 	cliValue(fs, &clearTags, "clear-tag")
@@ -109,13 +115,15 @@ func cmdChange(args []string) int {
 	if selector.Kinds() != 1 ||
 		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && len(setExecutorOptions) == 0 && !*clearExecutorOptions && !cliOptionSet(fs, "profile") && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && len(setEnvironment) == 0 && !*clearEnvironment &&
 			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished &&
-			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(expectWritten) == 0 && !*clearExpectWritten && len(requireWritten) == 0 && !*clearRequireWritten && len(requireReadable) == 0 && !*clearRequireReadable && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
+			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(expectWritten) == 0 && !*clearExpectWritten && len(requireWritten) == 0 && !*clearRequireWritten && len(requireReadable) == 0 && !*clearRequireReadable && !cliOptionSet(fs, "require-gpus") && !*clearRequireGPUs && len(requireFree) == 0 && !*clearRequireFree && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
 			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && len(retryOn) == 0 && len(noRetryOn) == 0 && !*clearRetryOn && !cliOptionSet(fs, "array-concurrency") && !*clearArrayConcurrency && *status == "" && !*clearStatus) ||
 		(*executor != "" && !executorRegistry.Known(*executor)) {
 		printError("usage: " + cliUsage("change"))
 		return 1
 	}
 	mutatedExecutor, mutatedExecutorOptions, clearMutatedExecutorOptions := *executor, []string(executorOptions), *clearExecutorOptions
+	// A profile's requirements apply as add applies them, unless cleared.
+	var profileRequirements executorprofile.Profile
 	if cliOptionSet(fs, "profile") {
 		for _, name := range []string{"executor", "executor-option", "set-executor-option", "clear-executor-options"} {
 			if cliOptionSet(fs, name) {
@@ -129,6 +137,7 @@ func cmdChange(args []string) int {
 			return 1
 		}
 		mutatedExecutor, mutatedExecutorOptions = resolved.Executor, resolved.ExecutorOptions
+		profileRequirements = resolved
 		clearMutatedExecutorOptions = len(resolved.ExecutorOptions) == 0
 	}
 	if selector.Group() && (len(fs.Args()) > 0 || *setJobName != "") {
@@ -162,6 +171,27 @@ func cmdChange(args []string) int {
 	if *clearRequireReadable && len(requireReadable) > 0 {
 		printError("--require-readable and --clear-require-readable cannot be combined")
 		return 1
+	}
+	changedRequireGPUs, err := probeCountOption(fs, "require-gpus", requireGPUs)
+	if err != nil {
+		printError(err)
+		return 1
+	}
+	if err := model.ValidateProbeRequirements(nil, requireFree); err != nil {
+		printErrorf("invalid --require-free: %v", err)
+		return 1
+	}
+	if *clearRequireGPUs && changedRequireGPUs != nil || *clearRequireFree && len(requireFree) > 0 {
+		printError("a requirement and clearing it cannot be combined")
+		return 1
+	}
+	if profileRequirements.RequireGPUs != nil || len(profileRequirements.RequireFree) > 0 {
+		if !*clearRequireGPUs {
+			changedRequireGPUs, _ = probeRequirements(profileRequirements, changedRequireGPUs, nil)
+		}
+		if !*clearRequireFree {
+			_, requireFree = probeRequirements(profileRequirements, nil, requireFree)
+		}
 	}
 	tags, err := model.ParseTags(tagValues)
 	if err != nil {
@@ -243,6 +273,8 @@ func cmdChange(args []string) int {
 		ExpectWritten: expectWritten, ClearExpectWritten: *clearExpectWritten,
 		RequireWritten: requireWritten, ClearRequireWritten: *clearRequireWritten,
 		RequireReadable: requireReadable, ClearRequireReadable: *clearRequireReadable,
+		RequireGPUs: changedRequireGPUs, ClearRequireGPUs: *clearRequireGPUs,
+		RequireFree: requireFree, ClearRequireFree: *clearRequireFree,
 		Tags: tags, ClearTags: clearTags,
 		GPUs: jobGPUs, ClearGPUs: *clearGPUs,
 		CPUs: jobCPUs, ClearCPUs: *clearCPUs,

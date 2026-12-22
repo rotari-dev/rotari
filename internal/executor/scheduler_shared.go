@@ -600,7 +600,11 @@ func schedulerArrayCaseLine(job model.JobSpec) (string, error) {
 	// The shared body runs the task's prestart once its status records the
 	// host, so a task that cannot reach its working directory or a required
 	// path records that failure too.
-	prestart := "        job_prestart() {\n" + prestartShell(job.WorkingDirectory, job.RequireReadable) + "        }\n"
+	checks, err := JobPrestart(job, job.EnvMode)
+	if err != nil {
+		return "", err
+	}
+	prestart := "        job_prestart() {\n" + prestartShell(job.WorkingDirectory, checks) + "        }\n"
 	commandLine := ShellQuote(schedulerJobCommandLine(job))
 	return fmt.Sprintf("    %d)\n        %s\n        job_dir=%s\n        export %s=%s\n        mkdir -p \"$job_dir\" || exit 1\n%s        job_command_line=%s\n        ;;", *job.ArrayTaskID, strings.Join(exports, "\n        "), ShellQuote(jobDir), model.EnvJobDir, ShellQuote(jobDir), prestart, commandLine), nil
 }

@@ -1,7 +1,7 @@
 # Plan: `rotari probe`, a report of what a job's process can use
 
 Created: 2026-12-22
-Status: Phases 1 and 2 implemented on 2026-12-22 (see [work-log.md](work-log.md)); phase 3 not started. Decisions A–D and phase 3's scope taken with the user on 2026-12-22.
+Status: Phases 1, 2, and 3 implemented on 2026-12-22 (see [work-log.md](work-log.md)); the manual Slurm check remains. Decisions A–D and phase 3's scope taken with the user on 2026-12-22.
 
 ## Purpose
 
@@ -344,6 +344,36 @@ Decided with the user on 2026-12-22. Follows the pattern of
   profiles, EXECUTORS.md (binary on the node, SSH), CLI reference,
   WORKFLOW_MANIFESTS.md, release-note fragment.
 
+As built (2026-12-22):
+
+- Jobs keep `require_gpus` (a count) and `require_free` (the DIR=SIZE
+  entries as given). Size and DIR=SIZE parsing moved from
+  `internal/hostprobe` to `internal/model` (`ParseSize`,
+  `ParseFreeRequirement`, `ValidateProbeRequirements`), so `add`, `change`,
+  manifests, profiles, and `probe` refuse the same values; `internal/model`
+  may import nothing, and `internal/executor` cannot import `hostprobe`.
+- Every executor builds its checks with `executor.JobPrestart`, which turns
+  the old `requireReadable []string` argument of the wrapper builders into
+  a `Prestart` struct carrying the probe's command line. The probe runs the
+  coordinator's binary (`os.Executable`) by its absolute path, in the
+  job's environment as `--env-mode` gives it to the command; its stdout is
+  dropped (the report is saved in the attempt by phase 2) and its stderr
+  kept in the job's log. Exit 126/127 reads as `cannot run PATH to check
+  the requirements`. The path is resolved at submission, not recorded in
+  the run: `continue` and `resubmit` resolve it again.
+- Failure kind `unmet_requirement` with prefixes
+  `model.UnmetRequirementErrorPrefix` / `UnmetRequirementLogPrefix`; SSH
+  reads it with `model.PrestartErrorFromLog`. `lineage`'s host suggestion
+  is shared with `unreadable_path` (`hostFailureSuggestion`). No new
+  diagnosis rule: the probe's own stderr line already matches phase 1's.
+- Deviations: the options are command-line only, like `--require-readable`,
+  so there are no `[add] require-gpus` defaults or environment variables;
+  profiles are the configured way. MCP `change` keeps its narrow input set,
+  as for `--require-readable`, so only MCP `add` takes them. DIR in a matrix
+  or array is not expanded per member, as `--require-readable` paths are
+  not. `change --profile` applies a profile's requirements as `add` does.
+- Contracts RUN-54, RES-41, WEB-94 (CLI-60 and CLI-61 unchanged).
+
 ## Validation
 
 - `go test ./internal/hostprobe ./internal/diagnose ./cmd/rotari`.
@@ -355,4 +385,5 @@ Decided with the user on 2026-12-22. Follows the pattern of
 
 ## Remaining
 
-Phase 3; the manual Slurm check on a GPU and a CPU-only node.
+The manual Slurm check on a GPU and a CPU-only node, with `rotari probe`
+alone and with `add --require-gpus`.

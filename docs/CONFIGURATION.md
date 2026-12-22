@@ -289,8 +289,22 @@ manifest from `rotari export` likewise carries the options, not a profile,
 and has no profile key.
 
 A profile table sets only `executor`, one of the executors `add --executor`
-accepts, and `executor-option`, a string or list of strings, each split
-into words by shell quoting rules. A profile name is 1 to 64 letters,
+accepts; `executor-option`, a string or list of strings, each split
+into words by shell quoting rules; and optionally `require-gpus`, a count,
+and `require-free`, a `DIR=SIZE` string or list of them, which the job gets
+as [`add --require-gpus` and `--require-free`](RUNNING.md#checking-requirements-before-a-job-starts):
+
+```toml
+[profiles.large-gpu]
+executor = "slurm"
+executor-option = ["--partition=p1,p2,p3", "--gres=gpu:1"]
+require-gpus = 1
+require-free = ["/scratch=50G"]
+```
+
+`--require-gpus` on the command line replaces the profile's count, and
+each `--require-free` entry replaces the profile's entry for the same
+directory, the others kept; `change --profile` applies them the same way. A profile name is 1 to 64 letters,
 digits, `_`, `-`, and `.`. When a command uses a profile, it checks every
 profile of the config files it read: an unknown key, an executor it does
 not know, or a merged profile without an executor is an error naming the

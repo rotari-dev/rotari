@@ -236,7 +236,7 @@ func TestSSHWrapperPrunesOldStoppedRemoteState(t *testing.T) {
 	unrecordedDir := oldState("11111111111111111111111111111111", "finished")
 	startingDir := oldState("22222222222222222222222222222222")
 	newToken := "abcdef0123456789abcdef0123456789"
-	script := sshWrapperScript([]string{"true"}, nil, "", newToken, "")
+	script := sshWrapperScript([]string{"true"}, nil, "", newToken, "", Prestart{})
 	cmd := exec.Command("sh", "-c", script)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("SSH wrapper failed: %v: %s", err, output)
@@ -308,7 +308,7 @@ for arg in "$@"; do
 done
 exec %[4]s "$@"
 `, ShellQuote(stateRoot), ShellQuote(filepath.Join(stateRoot, newToken, "process")), ShellQuote(logPath), ShellQuote(realStat)))
-	cmd := exec.Command("sh", "-c", sshWrapperScript([]string{"sleep", "0.2"}, nil, "", newToken, ""))
+	cmd := exec.Command("sh", "-c", sshWrapperScript([]string{"sleep", "0.2"}, nil, "", newToken, "", Prestart{}))
 	cmd.Env = append(os.Environ(), "PATH="+binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("SSH wrapper failed: %v: %s", err, output)
@@ -385,7 +385,7 @@ func TestSSHTargetRequiresHost(t *testing.T) {
 }
 
 func TestSSHWrapperScriptChangesWorkingDirectory(t *testing.T) {
-	script := sshWrapperScript([]string{"pwd"}, nil, "/remote/work", "0123456789abcdef", "")
+	script := sshWrapperScript([]string{"pwd"}, nil, "/remote/work", "0123456789abcdef", "", Prestart{})
 	if !strings.Contains(script, `cd '\''/remote/work'\'' || prestart_failed `) {
 		t.Fatalf("script = %q", script)
 	}

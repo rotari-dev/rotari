@@ -1,18 +1,21 @@
 // Package executorprofile reads executor profiles: [profiles.NAME] config
-// tables that name an executor and its options, so that add and change can
-// give a job both by the profile's name. A job records the executor and
-// options a profile resolved to, never the profile's name.
+// tables that name an executor, its options, and optionally the
+// requirements rotari probe checks before the command starts, so that add
+// and change can give a job all of them by the profile's name. A job records
+// the values a profile resolved to, never the profile's name.
 package executorprofile
 
 import (
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/model"
 )
 
 // Section is the config table that holds the profiles, one [profiles.NAME]
@@ -23,15 +26,21 @@ const Section = "profiles"
 const (
 	KeyExecutor       = "executor"
 	KeyExecutorOption = "executor-option"
+	KeyRequireGPUs    = "require-gpus"
+	KeyRequireFree    = "require-free"
 )
 
 const maxNameLength = 64
 
-// Profile is an executor and its options under one name.
+// Profile is an executor and its options under one name, with the
+// requirements of add --require-gpus and --require-free it gives a job: nil
+// and empty when it sets none.
 type Profile struct {
 	Name            string
 	Executor        string
 	ExecutorOptions []string
+	RequireGPUs     *int
+	RequireFree     []string
 }
 
 // Set holds the profiles of an invocation's config files.
@@ -46,12 +55,14 @@ type definition struct {
 }
 
 // Load reads the [profiles] tables of layers, lowest scope first, and merges
-// them key by key, as config files merge: a higher scope's executor or
-// executor-option replaces a lower scope's, and a null value is unspecified.
-// Every key of every profile is checked, so a mistake is reported whichever
-// profile is used: a profile sets only executor, one of executors, and
-// executor-option, a string or list of strings that split into words by
-// shell quoting rules. Each merged profile must set an executor.
+// them key by key, as config files merge: a higher scope's value of a key
+// replaces a lower scope's, and a null value is unspecified. Every key of
+// every profile is checked, so a mistake is reported whichever profile is
+// used: a profile sets only executor, one of executors; executor-option, a
+// string or list of strings that split into words by shell quoting rules;
+// require-gpus, a count; and require-free, a DIR=SIZE string or list of
+// them (model.ValidateProbeRequirements). Each merged profile must set an
+// executor.
 func Load(layers []config.Loaded, executors []string) (Set, error) {
 	merged := map[string]*definition{}
 	for _, layer := range layers {
@@ -75,7 +86,7 @@ func Load(layers []config.Loaded, executors []string) (Set, error) {
 			}
 			keys, ok := value.(map[string]any)
 			if !ok {
-				return Set{}, fmt.Errorf("%s must be a table that sets %s and %s", label, KeyExecutor, KeyExecutorOption)
+				return Set{}, fmt.Errorf("%s must be a table that sets %s, %s, %s, or %s", label, KeyExecutor, KeyExecutorOption, KeyRequireGPUs, KeyRequireFree)
 			}
 			profile := merged[name]
 			if profile == nil {
@@ -121,8 +132,23 @@ func (profile *definition) set(key string, value any, executors []string) error 
 			return err
 		}
 		profile.ExecutorOptions = options
+	case KeyRequireGPUs:
+		count, ok := countValue(value)
+		if !ok {
+			return fmt.Errorf("invalid %s %s: want a whole number from 0 to %d", KeyRequireGPUs, valueText(value), model.MaxRequireCount)
+		}
+		profile.RequireGPUs = &count
+	case KeyRequireFree:
+		entries, err := optionTexts(value)
+		if err == nil {
+			err = model.ValidateProbeRequirements(nil, entries)
+		}
+		if err != nil {
+			return fmt.Errorf("invalid %s %s: %w", KeyRequireFree, valueText(value), err)
+		}
+		profile.RequireFree = entries
 	default:
-		return fmt.Errorf("unknown key %q; a profile sets only %s and %s", key, KeyExecutor, KeyExecutorOption)
+		return fmt.Errorf("unknown key %q; a profile sets only %s, %s, %s, and %s", key, KeyExecutor, KeyExecutorOption, KeyRequireGPUs, KeyRequireFree)
 	}
 	return nil
 }
@@ -163,6 +189,8 @@ func (set Set) Lookup(name string) (Profile, error) {
 		return Profile{}, fmt.Errorf("unknown profile %q; defined profiles: %s", name, strings.Join(set.Names(), ", "))
 	}
 	profile.ExecutorOptions = slices.Clone(profile.ExecutorOptions)
+	profile.RequireGPUs = model.CloneGPUs(profile.RequireGPUs)
+	profile.RequireFree = slices.Clone(profile.RequireFree)
 	return profile, nil
 }
 
@@ -190,6 +218,27 @@ func optionTexts(value any) ([]string, error) {
 		return options, nil
 	}
 	return nil, errors.New("want a string or a list of strings")
+}
+
+// countValue reads a count from a config value, which TOML, JSON, and YAML
+// decode as an integer or a float; out of 0 to model.MaxRequireCount, or not
+// whole, it is not one.
+func countValue(value any) (int, bool) {
+	var number float64
+	switch value := value.(type) {
+	case int:
+		number = float64(value)
+	case int64:
+		number = float64(value)
+	case float64:
+		number = value
+	default:
+		return 0, false
+	}
+	if number < 0 || number > model.MaxRequireCount || number != math.Trunc(number) {
+		return 0, false
+	}
+	return int(number), true
 }
 
 func valueText(value any) string {

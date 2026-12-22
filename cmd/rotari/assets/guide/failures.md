@@ -64,12 +64,14 @@ that have executor options of their own, which a retry's `--executor-option`
 does not reach, `change --set-executor-option=--exclude=HOST`.
 
 A job that ran far longer than expected, or slower on one node, may have
-started where it could not use its GPUs or scratch space. Put
-`rotari probe` in front of its command, such as
-`rotari probe --require-gpus 1 --require-free /scratch=50G && python train.py`,
-so it stops at once there; its failures get the diagnosis "Probe
-requirement not met on the node" and are grouped by host like the ones
-above. `rotari probe` alone, submitted as a job, reports what a node gives.
+started where it could not use its GPUs or scratch space. Add it with
+`--require-gpus 1 --require-free /scratch=50G`, or change a queued job
+with `change --require-gpus 1`, so its wrapper runs `rotari probe` on the
+node first and stops there at once; such failures have kind
+`unmet_requirement` and are grouped by host like the ones above (`rotari
+probe` in front of the command does the same check in the job's own
+script). `rotari probe` alone, submitted as a job, reports what a node
+gives.
 
 ## Rerunning
 

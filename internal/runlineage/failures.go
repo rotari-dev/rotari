@@ -145,12 +145,12 @@ func FailureGroups(run Run) []FailureGroup {
 		group.Hosts = addHosts(group.Hosts, job.Result.Hosts)
 	}
 	for index := range groups {
-		if group := &groups[index]; group.Kind == model.FailureKindUnreadablePath && len(group.Hosts) > 0 {
+		if group := &groups[index]; prestartHostSuggestion[group.Kind] != "" && len(group.Hosts) > 0 {
 			hosts := make([]string, 0, len(group.Hosts))
 			for _, host := range group.Hosts {
 				hosts = append(hosts, host.Host)
 			}
-			group.Suggestion = unreadablePathSuggestion(hosts)
+			group.Suggestion = hostFailureSuggestion(group.Kind, hosts)
 		}
 	}
 	// Count across causes without changing a job's cause or retry selection.
@@ -194,19 +194,26 @@ func Failure(job Job) (JobFailure, bool) {
 		return JobFailure{}, false
 	}
 	cause, suggestion, evidence := classifyFailure(job)
-	if cause.kind == model.FailureKindUnreadablePath && len(job.Result.Hosts) > 0 {
-		suggestion = unreadablePathSuggestion(job.Result.Hosts)
+	if prestartHostSuggestion[cause.kind] != "" && len(job.Result.Hosts) > 0 {
+		suggestion = hostFailureSuggestion(cause.kind, job.Result.Hosts)
 	}
 	return JobFailure{Kind: cause.kind, Cause: cause.name, Suggestion: suggestion, Evidence: evidence}, true
 }
 
-// unreadablePathSuggestion is the fix for unreadable_path failures on hosts,
-// which names the nodes to exclude. A run's --executor-option reaches only
-// jobs without their own executor options, as nodeExcludeHint says.
-func unreadablePathSuggestion(hosts []string) string {
+// prestartHostSuggestion says, for the failures a wrapper's check before the
+// command records on a node, what went wrong on the hosts it names.
+var prestartHostSuggestion = map[string]string{
+	model.FailureKindUnreadablePath:   "A required path or the working directory was not accessible on %s, as on a node that does not mount a file system. Fix the node or the path",
+	model.FailureKindUnmetRequirement: "rotari probe found a --require-gpus or --require-free requirement not met, or could not check it, on %s, as on a node whose GPU the job cannot see or whose scratch directory is full or missing. Fix the node or the requirement",
+}
+
+// hostFailureSuggestion is the fix for a kind of prestartHostSuggestion on
+// hosts, which names the nodes to exclude. A run's --executor-option reaches
+// only jobs without their own executor options, as nodeExcludeHint says.
+func hostFailureSuggestion(kind string, hosts []string) string {
 	hosts = slices.Compact(slices.Sorted(slices.Values(hosts)))
 	exclude := "--exclude=" + strings.Join(hosts, ",")
-	return fmt.Sprintf("A required path or the working directory was not accessible on %s, as on a node that does not mount a file system. Fix the node or the path; on Slurm, consider excluding it on retry with --executor-option=%s, or by adding %s to the executor options of jobs that have their own, which a retry's --executor-option does not reach.", strings.Join(hosts, ", "), exclude, exclude)
+	return fmt.Sprintf(prestartHostSuggestion[kind]+"; on Slurm, consider excluding it on retry with --executor-option=%s, or by adding %s to the executor options of jobs that have their own, which a retry's --executor-option does not reach.", strings.Join(hosts, ", "), exclude, exclude)
 }
 
 // failed reports whether job counts as a failure for grouping.
@@ -226,8 +233,9 @@ var recordedCauseSuggestions = map[string]string{
 	model.FailureKindCancelled: "A cancel stopped the job. Run it again with rotari retry if it should still run.",
 	model.FailureKindBlocked:   "The job never ran because a dependency failed. Fix that dependency; a retry then runs this job with it.",
 	// FailureGroups and Failure name the hosts when the failures have them.
-	model.FailureKindUnreadablePath: "A required path or the working directory was not accessible on the node the job started on, as on a node that does not mount a file system. Fix the node or the path; on a scheduler, consider excluding the node on retry.",
-	model.FailureKindMissingWritten: "The command exited but a required output (--require-written) was missing or could not be checked; the evidence names it. If the command should write it, fix the command or the pattern. If this job does not need it, change the declaration with rotari change -r RUN_ID --job-name NAME and --require-written PATTERN (which replaces the list) or --clear-require-written, adding --expect-written PATTERN to keep a warning, then rotari retry: a retry alone checks the same declaration.",
+	model.FailureKindUnreadablePath:   "A required path or the working directory was not accessible on the node the job started on, as on a node that does not mount a file system. Fix the node or the path; on a scheduler, consider excluding the node on retry.",
+	model.FailureKindUnmetRequirement: "rotari probe found a --require-gpus or --require-free requirement not met, or could not check it, on the node the job started on. Fix the node or the requirement; on a scheduler, consider excluding the node on retry.",
+	model.FailureKindMissingWritten:   "The command exited but a required output (--require-written) was missing or could not be checked; the evidence names it. If the command should write it, fix the command or the pattern. If this job does not need it, change the declaration with rotari change -r RUN_ID --job-name NAME and --require-written PATTERN (which replaces the list) or --clear-require-written, adding --expect-written PATTERN to keep a warning, then rotari retry: a retry alone checks the same declaration.",
 }
 
 // classifyFailure returns a failed job's cause, as model.FailureCause

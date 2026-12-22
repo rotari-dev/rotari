@@ -204,7 +204,7 @@ func TestWrapperCreatesRelativeDestinationAndMergesErrorByDefault(t *testing.T) 
 	}
 	script := StatusWrapperScriptWithDestinations(
 		[]string{"sh", "-c", "printf out; printf err >&2"}, jobDir, nil,
-		workingDirectory, nil, "", model.LogModeMerge, model.OpenModeTruncate,
+		workingDirectory, Prestart{}, "", model.LogModeMerge, model.OpenModeTruncate,
 		[]string{"nested/result.log"}, nil,
 	)
 	path := filepath.Join(jobDir, "wrapper.sh")
@@ -246,7 +246,7 @@ func TestWrapperSeparatesExternalOutputAndErrorWhenBothSpecified(t *testing.T) {
 	}
 	script := StatusWrapperScriptWithDestinations(
 		[]string{"sh", "-c", "printf out; printf err >&2"}, jobDir, nil,
-		workingDirectory, nil, "", model.LogModeMerge, model.OpenModeAppend,
+		workingDirectory, Prestart{}, "", model.LogModeMerge, model.OpenModeAppend,
 		[]string{"nested/stdout.log"}, []string{"nested/stderr.log"},
 	)
 	path := filepath.Join(jobDir, "wrapper.sh")
@@ -320,7 +320,7 @@ func TestLocalCancelBeforeWrapperStarts(t *testing.T) {
 	}
 	wrapperPath := filepath.Join(jobDir, "local-wrapper.sh")
 	command, marker := delayedCommand(runDir)
-	script := StatusWrapperScript(command, jobDir, nil, "", nil, "")
+	script := StatusWrapperScript(command, jobDir, nil, "", Prestart{}, "")
 	if err := os.WriteFile(wrapperPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -355,7 +355,7 @@ func TestLocalJobCancelStopsCommandBeforeForegroundExec(t *testing.T) {
 			t.Fatal(err)
 		}
 		command, marker := delayedCommand(runDir)
-		script := StatusWrapperScript(command, filepath.Dir(wrapperPath), nil, "", nil, "")
+		script := StatusWrapperScript(command, filepath.Dir(wrapperPath), nil, "", Prestart{}, "")
 		if err := os.WriteFile(wrapperPath, []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -410,7 +410,7 @@ func TestSSHWrapperTimeoutStopsRemoteCommand(t *testing.T) {
 	}
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	command := exec.Command("sh", "-s")
-	command.Stdin = strings.NewReader(sshWrapperScript([]string{"sleep", "30"}, nil, "", "0123456789abcdef0123456789abcdef", "1s"))
+	command.Stdin = strings.NewReader(sshWrapperScript([]string{"sleep", "30"}, nil, "", "0123456789abcdef0123456789abcdef", "1s", Prestart{}))
 	started := time.Now()
 	output, err := command.CombinedOutput()
 	exitError, ok := err.(*exec.ExitError)
@@ -496,7 +496,7 @@ func TestLocalJobTimeoutWorksWithoutUsablePs(t *testing.T) {
 func startCancelTestWrapper(t *testing.T, command func(jobDir string) string) (*exec.Cmd, string) {
 	t.Helper()
 	return startCancelTestWrapperWithScript(t, func(jobDir string) string {
-		return StatusWrapperScript([]string{"sh", "-c", command(jobDir)}, jobDir, nil, "", nil, "")
+		return StatusWrapperScript([]string{"sh", "-c", command(jobDir)}, jobDir, nil, "", Prestart{}, "")
 	})
 }
 

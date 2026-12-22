@@ -179,8 +179,12 @@ func submitLSFJobWithPolicies(store state.Store, logf func(string, ...any), runD
 	if job.EffectiveLogMode() == model.LogModeMerge {
 		stdoutPath, stderrPath = filepath.Join(jobDir, "output"), filepath.Join(jobDir, "output")
 	}
+	checks, err := JobPrestart(job, job.EnvMode)
+	if err != nil {
+		return lsfJobMetadata{}, err
+	}
 	wrapperPath := filepath.Join(jobDir, "lsf-wrapper.sh")
-	wrapper := lsfWrapperScript(job.Command, jobDir, stdoutPath, stderrPath, jobEnvironment(job), job.WorkingDirectory, job.RequireReadable, job.Timeout, job.EffectiveLogMode(), job.OpenMode, job.Output, job.Error, job.EnvMode)
+	wrapper := lsfWrapperScript(job.Command, jobDir, stdoutPath, stderrPath, jobEnvironment(job), job.WorkingDirectory, checks, job.Timeout, job.EffectiveLogMode(), job.OpenMode, job.Output, job.Error, job.EnvMode)
 	if err := os.WriteFile(wrapperPath, []byte(wrapper), store.ScriptMode); err != nil {
 		return lsfJobMetadata{}, err
 	}
@@ -288,8 +292,8 @@ func submitLSFArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 	return handles, nil
 }
 
-func lsfWrapperScript(command []string, jobDir, stdoutPath, stderrPath string, environment []string, workingDirectory string, requireReadable []string, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
-	return "#BSUB -o " + ShellQuote(stdoutPath) + "\n#BSUB -e " + ShellQuote(stderrPath) + "\n" + StatusWrapperScriptWithDestinations(command, jobDir, environment, workingDirectory, requireReadable, timeout, logMode, openMode, outputPaths, errorPaths, envMode...)
+func lsfWrapperScript(command []string, jobDir, stdoutPath, stderrPath string, environment []string, workingDirectory string, checks Prestart, timeout, logMode, openMode string, outputPaths, errorPaths []string, envMode ...string) string {
+	return "#BSUB -o " + ShellQuote(stdoutPath) + "\n#BSUB -e " + ShellQuote(stderrPath) + "\n" + StatusWrapperScriptWithDestinations(command, jobDir, environment, workingDirectory, checks, timeout, logMode, openMode, outputPaths, errorPaths, envMode...)
 }
 
 var lsfJobIDPattern = regexp.MustCompile(`<([0-9]+)>`)

@@ -152,6 +152,13 @@ job's working directory unless absolute. Exports keep them, and they do not
 affect whether a job counts as changed. See
 [Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
 
+`require_gpus` and `require_free` are the requirements of `rotari add
+--require-gpus` and `--require-free`, such as `require_gpus: 1` and
+`require_free: [/scratch=50G]`, which `rotari probe` checks on the node
+before the command starts. Exports keep them, and they do not affect
+whether a job counts as changed. See
+[Checking requirements before a job starts](RUNNING.md#checking-requirements-before-a-job-starts).
+
 ## Tags
 
 `tags` maps keys to values, like `rotari add --tag`; for example,

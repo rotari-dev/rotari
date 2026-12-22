@@ -1427,6 +1427,36 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "replace the GPU count rotari probe checks on "
+                    "the node before the job's command starts "
+                    "(see add --require-gpus)",
+                    "name": "require-gpus",
+                    "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "remove the GPU count checked before the "
+                    "job's command starts",
+                    "name": "clear-require-gpus",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "replace the directories and free space "
+                    "rotari probe checks on the node before the "
+                    "job's command starts (see add "
+                    "--require-free); may be repeated",
+                    "name": "require-free",
+                    "repeated": True,
+                    "value_name": "DIR=SIZE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "remove the free space checked before the "
+                    "job's command starts",
+                    "name": "clear-require-free",
+                },
+                {
+                    "command_line_only": True,
                     "description": "set or replace one KEY=VALUE tag (see add "
                     "--tag), keeping the job's other tags; may be "
                     "repeated",
@@ -2242,6 +2272,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "signal",
                         "missing_written",
                         "unreadable_path",
+                        "unmet_requirement",
                         "error",
                     ],
                 },
@@ -3024,6 +3055,34 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "fail this job before its command starts "
+                    "unless rotari probe finds at least N GPUs "
+                    "its process can use on the node, 0 to 100000 "
+                    "(see rotari probe; needs this rotari binary "
+                    "at the same path on the node); a profile's "
+                    "value is replaced; not part of the job's "
+                    "definition",
+                    "name": "require-gpus",
+                    "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "fail this job before its command starts "
+                    "unless rotari probe finds DIR writable with "
+                    "at least SIZE free on the node, such as "
+                    "/scratch=50G (K, M, G, T, P are powers of "
+                    "1024; DIR is literal and absolute or "
+                    "relative to the job's working directory; "
+                    "needs this rotari binary at the same path on "
+                    "the node); may be repeated, once per DIR; "
+                    "replaces a profile's entry for the same DIR; "
+                    "not part of the job's definition",
+                    "name": "require-free",
+                    "repeated": True,
+                    "value_name": "DIR=SIZE",
+                },
+                {
+                    "command_line_only": True,
                     "description": "internal log mode",
                     "name": "log-mode",
                     "value_name": "MODE",
@@ -3390,6 +3449,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "signal",
                         "missing_written",
                         "unreadable_path",
+                        "unmet_requirement",
                         "error",
                     ],
                 },
@@ -4007,6 +4067,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "signal",
                         "missing_written",
                         "unreadable_path",
+                        "unmet_requirement",
                         "error",
                     ],
                 },
@@ -4641,6 +4702,7 @@ CLI_SCHEMA: dict[str, Any] = {
                         "signal",
                         "missing_written",
                         "unreadable_path",
+                        "unmet_requirement",
                         "error",
                     ],
                 },

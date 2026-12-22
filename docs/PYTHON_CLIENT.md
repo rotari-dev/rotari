@@ -62,6 +62,10 @@ that each path can be read, as `rotari add --require-readable` does;
 `change(require_readable=[...])` replaces the list and
 `change(clear_require_readable=True)` clears it. See
 [Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
+`add(require_gpus=1, require_free=["/scratch=50G"])` has `rotari probe`
+check those on the node first, and `change()` takes the same keys and
+`clear_require_gpus=True` and `clear_require_free=True`; see
+[Checking requirements before a job starts](RUNNING.md#checking-requirements-before-a-job-starts).
 
 `run()` and `retry()` accept the same optional output checks as the CLI:
 

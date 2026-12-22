@@ -34,7 +34,7 @@ func runRequireReadableWrapper(t *testing.T, work string, requireReadable []stri
 	marker := filepath.Join(jobDir, "ran")
 	command := []string{"sh", "-c", "pwd > " + ShellQuote(marker)}
 	wrapperPath := filepath.Join(jobDir, "wrapper.sh")
-	if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScript(command, jobDir, nil, work, requireReadable, "")), 0o755); err != nil {
+	if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScript(command, jobDir, nil, work, Prestart{RequireReadable: requireReadable}, "")), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("/bin/sh", wrapperPath)
@@ -138,7 +138,7 @@ func TestWrapperRunsCommandInWorkingDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	wrapperPath := filepath.Join(jobDir, "wrapper.sh")
-	script := StatusWrapperScript([]string{"sh", "-c", `printf '%s %s' "$(pwd -P)" "$PWD"`}, jobDir, nil, work, nil, "")
+	script := StatusWrapperScript([]string{"sh", "-c", `printf '%s %s' "$(pwd -P)" "$PWD"`}, jobDir, nil, work, Prestart{}, "")
 	if err := os.WriteFile(wrapperPath, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestSchedulerArrayTaskChecksItsRequiredPathsOnTheNode(t *testing.T) {
 }
 
 func TestPrestartShellQuotesThePathForJSON(t *testing.T) {
-	script := prestartShell("", []string{"a\"b\\c\td"})
+	script := prestartShell("", Prestart{RequireReadable: []string{"a\"b\\c\td"}})
 	if !strings.Contains(script, ShellQuote(`a"b\c`+"\t"+`d`)+" "+ShellQuote(`a\"b\\c\td`)) {
 		t.Fatalf("script = %q", script)
 	}

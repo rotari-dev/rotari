@@ -58,6 +58,13 @@ type Mutation struct {
 	// when non-empty; ClearRequireReadable removes them.
 	RequireReadable      []string
 	ClearRequireReadable bool
+	// RequireGPUs replaces the GPU count rotari probe checks before the
+	// command starts when non-nil, and RequireFree the DIR=SIZE entries when
+	// non-empty; the Clear fields remove them.
+	RequireGPUs      *int
+	ClearRequireGPUs bool
+	RequireFree      []string
+	ClearRequireFree bool
 	// Tags sets or replaces each of its keys; ClearTags removes keys.
 	Tags      map[string]string
 	ClearTags []string
@@ -138,6 +145,15 @@ func (editor Editor) ChangeWithFilter(baseDir, projectName, requestedRunID strin
 	}
 	if len(mutation.RequireReadable) > 0 && mutation.ClearRequireReadable {
 		return "", errors.New("a required readable path and clearing the required readable paths cannot be combined")
+	}
+	if err := model.ValidateProbeRequirements(mutation.RequireGPUs, mutation.RequireFree); err != nil {
+		return "", err
+	}
+	if mutation.RequireGPUs != nil && mutation.ClearRequireGPUs {
+		return "", errors.New("a required GPU count and clearing it cannot be combined")
+	}
+	if len(mutation.RequireFree) > 0 && mutation.ClearRequireFree {
+		return "", errors.New("a required free space and clearing the required free space cannot be combined")
 	}
 	if mutation.Status != "" && !model.ValidMarkedStatus(mutation.Status) {
 		return "", fmt.Errorf("invalid status %q (choose success, failed, cancelled, or unfinished)", mutation.Status)
@@ -406,6 +422,12 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	}
 	if len(mutation.RequireReadable) > 0 || mutation.ClearRequireReadable {
 		changed.RequireReadable = append([]string(nil), mutation.RequireReadable...)
+	}
+	if mutation.RequireGPUs != nil || mutation.ClearRequireGPUs {
+		changed.RequireGPUs = model.CloneGPUs(mutation.RequireGPUs)
+	}
+	if len(mutation.RequireFree) > 0 || mutation.ClearRequireFree {
+		changed.RequireFree = append([]string(nil), mutation.RequireFree...)
 	}
 	if len(mutation.Tags) > 0 || len(mutation.ClearTags) > 0 {
 		tags := model.CloneTags(changed.Tags)

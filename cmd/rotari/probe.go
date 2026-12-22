@@ -12,11 +12,9 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/hostprobe"
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
 )
-
-// maxProbeCount bounds --require-gpus and --require-cpus.
-const maxProbeCount = 100000
 
 // cmdProbe reports what the calling process can use and checks the
 // requirements given. It reads no configuration, basedir, or project, so it
@@ -112,27 +110,27 @@ func probeOptions(gpus, cuda, cpus, memory string, free, writable, paths []strin
 		return options, err
 	}
 	if memory != "" {
-		bytes, err := hostprobe.ParseSize(memory)
+		bytes, err := model.ParseSize(memory)
 		if err != nil {
 			return options, fmt.Errorf("invalid --require-memory: %w", err)
 		}
 		options.Requirements.Memory = &bytes
 	}
 	for _, value := range free {
-		requirement, err := hostprobe.ParseFreeRequirement(value)
+		requirement, err := model.ParseFreeRequirement(value)
 		if err != nil {
 			return options, fmt.Errorf("invalid --require-free: %w", err)
 		}
 		options.Requirements.Free = append(options.Requirements.Free, requirement)
 	}
 	for _, dir := range writable {
-		if err := hostprobe.CheckDir(dir); err != nil {
+		if err := model.CheckRequirementDir(dir); err != nil {
 			return options, fmt.Errorf("invalid --require-writable: %w", err)
 		}
 		options.Requirements.Writable = append(options.Requirements.Writable, dir)
 	}
 	for _, dir := range paths {
-		if err := hostprobe.CheckDir(dir); err != nil {
+		if err := model.CheckRequirementDir(dir); err != nil {
 			return options, fmt.Errorf("invalid --path: %w", err)
 		}
 		options.Paths = append(options.Paths, dir)
@@ -145,8 +143,8 @@ func probeCount(name, value string) (*int, error) {
 		return nil, nil
 	}
 	count, err := strconv.Atoi(value)
-	if err != nil || count < 0 || count > maxProbeCount {
-		return nil, fmt.Errorf("invalid --%s %q: want a whole number from 0 to %d", name, value, maxProbeCount)
+	if err != nil || count < 0 || count > model.MaxRequireCount {
+		return nil, fmt.Errorf("invalid --%s %q: want a whole number from 0 to %d", name, value, model.MaxRequireCount)
 	}
 	return &count, nil
 }

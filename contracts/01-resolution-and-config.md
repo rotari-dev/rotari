@@ -360,6 +360,25 @@ and [attempt.go](../internal/jobstatus/attempt.go); tests:
 [built-binary conformance](../conformance/02-lifecycle/require_readable_test.go)
 (`TestRequiredReadablePathsAreCheckedOnTheNodeBeforeTheCommand`).
 
+**RES-41** A result whose error starts with
+`model.UnmetRequirementErrorPrefix` (RUN-54) has the failure kind
+`unmet_requirement`, whatever words the requirement holds. Its cause is
+`unmet_requirement`, after `blocked`, `cancelled`, and `unreadable_path`
+and before `missing_written`, rotari's timeout, and any saved diagnosis,
+since the command never ran. `--filter-failure-kind unmet_requirement`,
+`--filter-failure-cause unmet_requirement`, and retry conditions
+`kind:unmet_requirement` select it. `lineage RUN`, `show` failure groups,
+and the Web run summary group these failures under the cause with their
+hosts, and the group's suggestion names the hosts and how to avoid them on
+retry, as for `unreadable_path`. The probe's own `rotari probe: requirement
+not met:` line in the log also gets the diagnosis of CLI-60. Implementation:
+[failure_kind.go](../internal/model/failure_kind.go),
+[failure_cause.go](../internal/model/failure_cause.go), and
+[failures.go](../internal/runlineage/failures.go) (`hostFailureSuggestion`);
+tests: [unit](../internal/executor/probe_prestart_test.go) and
+[built-binary conformance](../conformance/02-lifecycle/require_probe_test.go)
+(`TestJobRequirementsAreCheckedByProbeBeforeTheCommand`).
+
 **RES-28** A basedir that does not exist is told apart from one that exists
 without projects, once, by `state.ProjectNames`; each reader decides what a
 missing basedir means for it:
