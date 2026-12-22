@@ -308,12 +308,15 @@ func printRunRowsJSON(runs []runlist.Run) int {
 }
 
 func printRunRows(rows []runListRow, showBaseDir bool) {
-	table := textTable{}
+	table := textTable{width: stdoutTableWidth()}
 	if showBaseDir {
-		table.columns = append(table.columns, tableColumn{header: "BASEDIR"})
+		table.columns = append(table.columns, tableColumn{header: "BASEDIR", homePath: true})
 	}
 	for _, header := range []string{"PROJECT", "RUN ID", "NAME", "STATUS", "CLIENT", "EXIT CODE", "STARTED", "FINISHED"} {
 		column := tableColumn{header: header}
+		if header == "FINISHED" {
+			column.shrink = shrinkFinished
+		}
 		if header == "STATUS" {
 			column.color = func(_ int, value string) string {
 				switch value {

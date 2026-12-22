@@ -1418,9 +1418,9 @@ func showQueueContent(paths state.ProjectPaths, queue model.Queue, jobs []model.
 	originByID := model.QueueOriginsByJobID(model.Queue(queue))
 	markedStatusByID := model.QueueMarkedStatusByJobID(queue)
 	declaredDependencies := model.DeclaredDependencies(queue.Commands, ",")
-	table := textTable{wide: wide, rowNoun: "listed jobs", columns: []tableColumn{
+	table := textTable{wide: wide, rowNoun: "listed jobs", width: stdoutTableWidth(), columns: []tableColumn{
 		{header: "JOB ID"},
-		{header: "NAME", fold: "Name"},
+		{header: "NAME", fold: "Name", shrink: shrinkName},
 		{header: "STAGE", fold: "Stage"},
 		{header: "TAGS", wideOnly: true},
 		{header: "DEPENDS ON", fold: "Depends on"},
@@ -1428,7 +1428,7 @@ func showQueueContent(paths state.ProjectPaths, queue model.Queue, jobs []model.
 		{header: "OUTPUTS", fold: "Outputs"},
 		{header: "SOURCE RUN", fold: "Source run"},
 		{header: "SOURCE STATUS", fold: "Source status"},
-		{header: "COMMAND", fold: "Command"},
+		{header: "COMMAND", fold: "Command", shrink: shrinkCommand},
 	}}
 	for _, job := range jobs {
 		name := job.Name
@@ -2645,12 +2645,12 @@ func displayTimestampOrDash(value string) string {
 }
 
 // runJobTable returns the run table's columns, in the order of a row's
-// cells.
+// cells, fitted to the terminal stdout is.
 func runJobTable(wide bool) textTable {
-	return textTable{wide: wide, rowNoun: "listed jobs", columns: []tableColumn{
+	return textTable{wide: wide, rowNoun: "listed jobs", width: stdoutTableWidth(), columns: []tableColumn{
 		{header: "JOB ID"},
 		{header: "LATEST ATTEMPT", wideOnly: true},
-		{header: "NAME", fold: "Name"},
+		{header: "NAME", fold: "Name", shrink: shrinkName},
 		{header: "LABEL", fold: "Label"},
 		{header: "STAGE", fold: "Stage"},
 		{header: "TAGS", wideOnly: true},
@@ -2658,10 +2658,10 @@ func runJobTable(wide bool) textTable {
 		{header: "STATUS", color: colorShowJobStatus},
 		{header: "EXECUTOR", fold: "Executor", color: colorExecutorCell},
 		{header: "SUBMITTED", wideOnly: true},
-		{header: "FINISHED"},
+		{header: "FINISHED", shrink: shrinkFinished},
 		{header: "ELAPSED"},
-		{header: "HOSTS", fold: "Hosts"},
-		{header: "COMMAND", fold: "Command"},
+		{header: "HOSTS", fold: "Hosts", shrink: shrinkHosts},
+		{header: "COMMAND", fold: "Command", shrink: shrinkCommand},
 	}}
 }
 

@@ -285,3 +285,24 @@ func TestListsRunsJSON(t *testing.T) {
 		t.Fatalf("empty runs --json = %d %q, want []", code, output.String())
 	}
 }
+
+func TestListsRunsTableShowsStateDirectoriesFromTildeOnATerminal(t *testing.T) {
+	oldCheck, oldWidth := terminalCheck, stdoutTableWidth
+	terminalCheck = func(*os.File) bool { return false }
+	t.Cleanup(func() { terminalCheck, stdoutTableWidth = oldCheck, oldWidth })
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	baseDir := filepath.Join(home, "state")
+	rows := []runListRow{
+		{BaseDir: baseDir, Project: "p", RunID: "r1", Name: "-", Status: "finished", ExitCode: "0", StartedAt: "-", Finished: "-"},
+		{BaseDir: "/other", Project: "p", RunID: "r2", Name: "-", Status: "finished", ExitCode: "0", StartedAt: "-", Finished: "-"},
+	}
+	for width, want := range map[int]string{0: baseDir, 200: filepath.Join("~", "state")} {
+		stdoutTableWidth = func() int { return width }
+		var output bytes.Buffer
+		captureShowStdout(t, &output, func() int { printRunRows(rows, true); return 0 })
+		if lines := strings.Split(output.String(), "\n"); !strings.HasPrefix(lines[1], want+" ") {
+			t.Errorf("terminal width %d: runs table =\n%s\nwant BASEDIR %s", width, output.String(), want)
+		}
+	}
+}

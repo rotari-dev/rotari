@@ -336,6 +336,28 @@ history, not a live connection. A finished run without a finalized client
 record still shows `unknown`. These classifications are best-effort and do not
 contact an executor or scheduler.
 
+### Fitting a terminal
+
+When their output is a terminal, the tables of `jobs`, `runs`, `projects`,
+and `show` (a run's jobs and the queue) fit its width, which rotari takes
+from the terminal or else from `COLUMNS`. A table that is too wide shrinks
+these columns, in this order, each only when the earlier ones are not
+enough:
+
+1. COMMAND is truncated with `…`;
+2. FINISHED shows the time of day for today and the date otherwise;
+3. HOSTS is printed once above the table, such as
+   `Hosts: node01 (all listed jobs with hosts)`, when every job ran on the
+   same hosts or has none;
+4. the job name is truncated with `…`.
+
+Job, attempt, and run IDs are never shortened, so they can be copied; a
+very narrow terminal can still show a wider table. Characters such as CJK
+ones count as two columns. On a terminal, `runs` and `projects` show a
+state directory under the home directory from `~`; the suggested
+`rotari show -b DIR` keeps the whole path. `--wide`, output to a pipe or
+file, and `jobs --format` print the full table.
+
 ### Scope and time window
 
 The lists cover state directories known to the master registry, not every
@@ -404,7 +426,8 @@ that every listed job shares is printed once above the table, and an
 unfinished state is shown without `(recorded)`, such as `running`; it is still
 a persisted observation. `--wide` adds the job names and elapsed times, keeps
 the shared columns, the time zone, and `(recorded)`, and prints whole state
-directories and commands. To choose its
+directories and commands. On a terminal, the table fits its width; see
+[Fitting a terminal](#fitting-a-terminal). To choose its
 displayed fields, use `--format`; see the
 [CLI reference](CLI_REFERENCE.md#rotari-jobs). For scripts, `jobs --json` and
 `runs --json` print the same rows as JSON arrays. Each job has its `state`,
@@ -581,9 +604,10 @@ stage, is printed once above the table, as `Executor: slurm (all listed
 jobs)`, and left out when it is `-`. Dependencies are listed as written, so a
 dependency on a stage or matrix names it rather than each of its jobs, and
 long commands are shortened. `show -j` prints a job's full command and
-expanded dependencies. `--wide` prints every column in full: the attempt IDs,
-the submit times, the expanded dependencies, the whole commands, and the
-columns every job shares. Its ELAPSED column, also
+expanded dependencies. On a terminal, both tables fit its width; see
+[Fitting a terminal](#fitting-a-terminal). `--wide` prints every column in
+full: the attempt IDs, the submit times, the expanded dependencies, the
+whole commands, and the columns every job shares. Its ELAPSED column, also
 printed by `show -j`, gives a finished job's run time, from when the job
 started rather than when it was submitted, so a task that waited for a free
 slot, such as under its array's concurrency limit, does not look slower. For a running job it

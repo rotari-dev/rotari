@@ -58,9 +58,9 @@ func showProjectsForBaseDirs(baseDirs []string) int {
 		return 0
 	}
 	fmt.Printf("\n%s\n", cyan(fmt.Sprintf("Projects: %d", len(projects))))
-	table := textTable{}
+	table := textTable{width: stdoutTableWidth()}
 	for _, header := range []string{"BASEDIR", "PROJECT", "QUEUED", "RUNS", "ACTIVE", "INTERRUPTED", "STATE", "LAST RUN", "LAST RESULT"} {
-		table.columns = append(table.columns, tableColumn{header: header})
+		table.columns = append(table.columns, tableColumn{header: header, homePath: header == "BASEDIR"})
 	}
 	for _, project := range projects {
 		table.rows = append(table.rows, []string{project.baseDir, project.name, strconv.Itoa(project.queued), strconv.Itoa(project.runs),

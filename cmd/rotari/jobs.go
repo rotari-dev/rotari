@@ -253,13 +253,24 @@ func printJobsTable(rows []joblist.Row, showBaseDir bool) {
 
 // printJobsTableFormat prints rows with formatColumns. Unless wide, the
 // default fields fold a project or state directory that every job shares,
-// leave out job names, elapsed times, and the time zone, and drop the
-// "(recorded)" that every unfinished state carries.
+// leave out job names, elapsed times, and the time zone, drop the
+// "(recorded)" that every unfinished state carries, and fit a terminal. A
+// --format, which cannot be combined with --wide, prints its fields as
+// chosen.
 func printJobsTableFormat(rows []joblist.Row, formatColumns []jobsColumn, defaultFields, wide bool) {
 	table := textTable{wide: wide, rowNoun: "listed jobs"}
+	if defaultFields {
+		table.width = stdoutTableWidth()
+	}
 	for _, column := range formatColumns {
 		tableColumn := tableColumn{header: column.header}
 		switch column.code {
+		case 'c':
+			tableColumn.shrink = shrinkCommand
+		case 'f':
+			tableColumn.shrink = shrinkFinished
+		case 'h':
+			tableColumn.shrink = shrinkHosts
 		case 's':
 			tableColumn.color = func(_ int, value string) string { return colorJobsState(value) }
 		case 'b':
@@ -270,7 +281,10 @@ func printJobsTableFormat(rows []joblist.Row, formatColumns []jobsColumn, defaul
 			if defaultFields {
 				tableColumn.fold = "Project"
 			}
-		case 'n', 'e':
+		case 'n':
+			tableColumn.wideOnly = defaultFields
+			tableColumn.shrink = shrinkName
+		case 'e':
 			tableColumn.wideOnly = defaultFields
 		}
 		table.columns = append(table.columns, tableColumn)
@@ -460,17 +474,28 @@ func jobsBaseDirs(requested, masterdir string) (baseDirs, missing []string, err 
 }
 
 func shortenJobsPath(path string) string {
-	home, err := os.UserHomeDir()
-	if err == nil {
-		if relative, relErr := filepath.Rel(home, path); relErr == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-			path = "~" + string(filepath.Separator) + relative
-		}
-	}
+	path = homeRelativePath(path)
 	const maxLength = 24
 	if len(path) <= maxLength {
 		return path
 	}
 	return ".../" + filepath.Base(filepath.Dir(path)) + "/" + filepath.Base(path)
+}
+
+// homeRelativePath shows path from ~ when it is under the home directory.
+func homeRelativePath(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	relative, err := filepath.Rel(home, path)
+	switch {
+	case err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)):
+		return path
+	case relative == ".":
+		return "~"
+	}
+	return "~" + string(filepath.Separator) + relative
 }
 
 // warnJobsProblems names each state directory or run a listing could not

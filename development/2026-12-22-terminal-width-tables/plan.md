@@ -1,7 +1,7 @@
 # Plan: Fit list tables to the terminal
 
 Created: 2026-12-22
-Status: Planned; decided with the user on 2026-12-22.
+Status: Implemented 2026-12-22 (CLI-59); decided with the user on 2026-12-22. See work-log.md.
 
 ## Purpose
 

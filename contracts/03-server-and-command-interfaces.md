@@ -309,6 +309,24 @@ does not promise to detect a lost remote client.
   column's width. The implementation is in
   [`cmd/rotari/jobs.go`](../cmd/rotari/jobs.go), with the end-to-end check in
   [`conformance/03-interfaces/jobs_presentation_test.go`](../conformance/03-interfaces/jobs_presentation_test.go).
+- **CLI-59** When stdout is a terminal and `--wide` is not given, the
+  tables of `show` (a run's jobs and the queue), `jobs`, `runs`, and
+  `projects` fit the terminal's width (from the terminal, else `COLUMNS`).
+  Until a table fits, its columns shrink in this order, each only when the
+  earlier ones cannot fit it: COMMAND is truncated with `…`; FINISHED shows
+  the time of day for today and the date otherwise; HOSTS is folded into a
+  line above the table when every job has the same hosts or none; the job
+  name is truncated with `…`. ID columns are never shortened, so a table can
+  stay wider than a very narrow terminal. Widths count East Asian wide
+  characters as two columns. On a terminal, BASEDIR in `runs` and `projects`
+  is shown from `~` under the home directory; the `show -b` hint keeps the
+  whole path. `--wide`, output that is not a terminal (a pipe or file), and
+  `jobs --format`, which cannot be combined with `--wide`, print the full
+  table as before. Implemented by `textTable.fit` in
+  [`cmd/rotari/table.go`](../cmd/rotari/table.go) and `stdoutTableWidth` in
+  [`cmd/rotari/terminal.go`](../cmd/rotari/terminal.go); covered by
+  `TestListTablesFitTheTerminal` in
+  [`conformance/03-interfaces/table_width_test.go`](../conformance/03-interfaces/table_width_test.go).
 - **CLI-3** For every CLI option that can be supplied by the command line, its
   matching environment variable, and configuration, precedence is explicit
   command-line value, then environment, then configuration, then the built-in
