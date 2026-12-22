@@ -37,11 +37,32 @@ func testProjectPaths(t *testing.T, baseDir, project string) state.ProjectPaths 
 
 // useInProcessSupervisor makes the run commands of this test serve their
 // run from a supervisor in the test process, instead of starting the test
-// binary as a child, and waits for each one to stop at cleanup.
+// binary as a child, and waits for each one to stop at cleanup. The
+// supervisor still opens each run's coordinator log, but leaves the test
+// binary's standard output and standard error where they were, so later
+// tests are still reported; cleanup checks that they were.
 func useInProcessSupervisor(t *testing.T) {
 	t.Helper()
-	previous := startSupervisor
-	t.Cleanup(func() { startSupervisor = previous })
+	stdout, stdoutErr := os.Stdout.Stat()
+	stderr, stderrErr := os.Stderr.Stat()
+	if stdoutErr != nil || stderrErr != nil {
+		t.Fatalf("stat standard output and error: %v, %v", stdoutErr, stderrErr)
+	}
+	previous, previousRedirect := startSupervisor, redirectSupervisorOutput
+	redirectSupervisorOutput = func(*os.File) error { return nil }
+	t.Cleanup(func() {
+		startSupervisor, redirectSupervisorOutput = previous, previousRedirect
+		for _, check := range []struct {
+			name   string
+			file   *os.File
+			before os.FileInfo
+		}{{"output", os.Stdout, stdout}, {"error", os.Stderr, stderr}} {
+			after, err := check.file.Stat()
+			if err != nil || !os.SameFile(check.before, after) {
+				t.Errorf("the in-process supervisor moved the test binary's standard %s (stat: %v)", check.name, err)
+			}
+		}
+	})
 	startSupervisor = func(paths state.ProjectPaths) (*serverinternal.Client, error) {
 		clientConn, serverConn, err := serverinternal.Pipe()
 		if err != nil {

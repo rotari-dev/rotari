@@ -398,8 +398,13 @@ func captureCoordinatorOutput(runDir string) error {
 		return err
 	}
 	defer file.Close()
-	return redirectOutput(file)
+	return redirectSupervisorOutput(file)
 }
+
+// redirectSupervisorOutput is redirectOutput. Tests that serve a supervisor
+// in their own process replace it, so the coordinator log does not take over
+// the test binary's standard output and standard error.
+var redirectSupervisorOutput = redirectOutput
 
 // The caller holds the project state lock, so deletion cannot race creation.
 func createSupervisorDirectory(paths state.ProjectPaths, instanceID string) (string, error) {
