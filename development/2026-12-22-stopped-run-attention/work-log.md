@@ -109,7 +109,9 @@ onto `main` as `7dcaca40` (07:51:35), and again as `f233a29a` after
   - The full `scripts/check.sh` on `dabbb627` exited 1. Its only failure was
     `internal/runwatch` `TestRemoveRacingClaimsNeverClaimsTwice` (round 22),
     the flake recorded in ISSUES.md. Phase 2 does not touch the claim list,
-    and with `-count=20` `main` failed 3 times and phase 2 6 times.
+    and with `-count=20` `main` failed 3 times and phase 2 6 times. The
+    script stops at the first failing step, so its `go test -race` pass did
+    not run here. It ran with phase 3 on top (see that entry).
   - After the rebase: `go vet`, then `go test` of `internal/runview`,
     `internal/mcp`, `internal/executor`, `internal/project`, `cmd/rotari`,
     `internal/runwatch`, `./conformance`, `conformance/02-lifecycle`,
@@ -119,3 +121,58 @@ onto `main` as `7dcaca40` (07:51:35), and again as `f233a29a` after
     `03-interfaces` passed. The release-note check passed (42 fragments).
 - **Remaining:** phase 3, and the Web and Python parts above if wanted. The
   runs still interrupted on this host are untouched.
+
+## 2026-12-22 09:17:09 +09:00 — `b25afeec` Phase 3: a released run says what it left
+
+Committed on `main` (`4e121f6f`) after one rebase of the uncommitted change.
+
+- **Change:**
+  - `internal/runview/released.go` adds `LoadReleased`. It reads the run's
+    `release` recovery record (time, `--assume-stopped`), its job counts
+    (`LoadRun` + `runlineage.Summarize`), and the later runs whose
+    `commands.json` records a job taken from it (`retried_by`).
+    `ReleasedRun.Label` gives `released, N of M jobs unfinished`, `released,
+    retried by RUN[ and N later run(s)]`, or `no summary, …` when there was
+    no release record. A run with no `commands.json` (stopped before it
+    recorded its jobs) reads `no jobs recorded`; any other read error fails
+    as before.
+  - `internal/runlist` sets `Released` for every `incomplete` run. When there
+    is no summary or lock, STARTED now comes from the run ID
+    (`state.RunIDStart`).
+  - `rotari runs` shows `incomplete (LABEL)`, and `runs --json` adds
+    `released`. The Web run list and run page show the label
+    (`released_label`, `releasedNotice` in `web_app_core.js`).
+  - The Python client's `runs()` returns the CLI rows, so it carries
+    `released` unchanged.
+  - Contract CLI-58 (`contracts/03-server-and-command-interfaces.md`, README
+    row), test `TestRunsSaysWhatAReleasedRunLeft`
+    (`conformance/03-interfaces/released_run_test.go`), unit test
+    `TestReleasedRunLabel`, and a check in `TestCollectEmptyAndMissingScopes`
+    for the run with no jobs. Docs: `docs/INSPECT.md`. Release note:
+    `changes/unreleased/released-run-left.md`.
+- **Reason:** phase 3 of the [plan](plan.md), problem C. After release, the
+  12-19 runs read only `incomplete` with STARTED `-` (seen on a copy of
+  cap-e715, which left 1 of 13 jobs unfinished). D4: `retried_by` turned out
+  cheap, one read of each later run's `commands.json`.
+- **Plan impact:** all three phases done. `status --json` and `show -r` were
+  not changed.
+- **Validation:**
+  - Before the fix, `TestCollectEmptyAndMissingScopes` failed on the first
+    version of `LoadReleased` (`failed to load run run-incomplete commands:
+    … commands.json: no such file or directory`), and passed after the
+    `no jobs recorded` case.
+  - The full `scripts/check.sh` on the change before its rebase exited 1, at
+    the plain `go test` pass. Its only failure was the `runwatch` claim flake
+    again, so the script did not reach `go test -race`.
+  - After the rebase: `go vet ./...`, and `go test` of `internal/runview`,
+    `internal/runlist`, `internal/web`, `cmd/rotari` and `./conformance`,
+    passed.
+  - `go test -race -timeout 15m ./...` (8 CPUs): every package passed except
+    `internal/webui`, whose only failure was `TestStaticDemoRecordsLivePages`.
+    The recorded and live `/api/usage?…&project=train` answers differed only
+    in `computed_at` (`00:24:17Z` and `00:24:18Z`), which is recorded in
+    ISSUES.md. That test then passed 5 times with `-race`.
+  - Before the commit: CLI-58 and DUR-14 conformance, `tsc` on the Web UI,
+    and the release-note check passed.
+- **Remaining:** the runs still interrupted on this host are untouched,
+  waiting for the user's decision.
