@@ -1,7 +1,7 @@
 # Plan: `rotari probe`, a report of what a job's process can use
 
 Created: 2026-12-22
-Status: Proposed; decisions A–D taken with the user on 2026-12-22. Not started.
+Status: Proposed; decisions A–D and phase 3's scope taken with the user on 2026-12-22. Not started.
 
 ## Purpose
 
@@ -86,24 +86,26 @@ nothing (decision D).
 - Disk health (SMART), I/O throughput benchmarks, or quota systems beyond
   what `statfs` reports. A user quota stricter than the filesystem's free
   space is not seen; document it.
-
 - Proving that CUDA initializes. Rotari is built without cgo and does not
   load CUDA or NVML; a framework-level check (`torch.cuda.is_available()`)
   stays the job's responsibility. Document this limit.
 - AMD/ROCm, Intel, or Apple GPUs. Report `gpus` as unsupported on platforms
   without NVIDIA tooling rather than as zero.
-- Changing scheduling, retry, or the wrapper. The wrapper's shell GPU count
-  ([internal/executor/wrapper.go](../../internal/executor/wrapper.go)
+- Changing scheduling or retry, or the wrapper's GPU count. The wrapper's
+  shell GPU count ([internal/executor/wrapper.go](../../internal/executor/wrapper.go)
   `detectGPUsShell`) stays the allocation record; `probe` reports the
-  process's view. The docs explain the difference.
+  process's view. The docs explain the difference. Phase 3 adds a step to
+  the wrapper, nothing more.
 - Containers. `probe` runs wherever its binary can run; nothing here is
   specific to them.
-- Replacing `add --require-readable`. That job option is checked by the
-  wrapper before the command and recorded as `unreadable_path`; `probe`'s
-  disk requirements are checked by the job's own command. Whether writable
-  and free-space conditions should later become job options checked the
-  same way is left for after phase 2, once probe records show which checks
-  users rely on.
+- Replacing `add --require-readable`. It stays a shell check in the
+  wrapper that needs no rotari binary on the node; phase 3's options follow
+  its pattern beside it.
+- `add` options for CPUs, memory, or writability (decided 2026-12-22). The
+  scheduler already enforces requested CPUs and memory, and such names read
+  as reservations; `--require-writable` would be confused with the existing
+  `--require-written`, and `--require-free` checks writability anyway.
+  These stay `probe` flags only.
 - Recording a content hash of inputs (`--record-hash`); declined on
   2026-12-22 in favor of versioned, never-overwritten input paths.
 
@@ -222,6 +224,66 @@ All with the user on 2026-12-22.
   (attempt details), the RUNNING.md section from phase 1, release-note
   fragment.
 
+### Phase 3: job options checked by the wrapper
+
+Decided with the user on 2026-12-22. Follows the pattern of
+`add --require-readable` ([docs/RUNNING.md](../../docs/RUNNING.md),
+"Checking paths on the node before a job starts").
+
+- **Options.** `add --require-gpus N` and `add --require-free DIR=SIZE`
+  (repeatable, one entry per DIR). Only these two: they catch node faults
+  (an allocated GPU the process cannot see; a missing, read-only, full, or
+  hung scratch directory). DIR is used as given, relative to the job's
+  working directory, no `~` or `$VAR` expansion; empty values and NUL or
+  newline are refused, as for `--require-readable`.
+- **Who checks.** The wrapper runs `rotari probe` with the job's
+  requirements after recording the attempt's host and start, and before
+  the command, so the check, its attempt record (phase 2), and its Web view
+  are the same as a guard the user writes. The requirement parsing and
+  verdicts are the ones `probe` uses (`internal/hostprobe`); nothing is
+  reimplemented in shell.
+- **The rotari binary on the node.** Accepted: a job with these options
+  needs rotari reachable on its node. The wrapper calls the coordinator's
+  executable path (`os.Executable`, as `executable_identity.go` resolves
+  it), recorded in the run; it does not search `PATH`, so the binary that
+  checks is the one that planned the run. When no
+  binary can be run, the requirement is not met: the command does not run
+  and the attempt fails saying rotari could not be run on HOST to check
+  it. Never run the command unchecked. Jobs without these options keep
+  needing no binary on the node.
+- **Failure record.** A new failure kind, such as `unmet_requirement`, with
+  exit code 1 and a stderr last line `rotari: requirement not met on HOST:
+  …`, read from stderr for SSH as `unreadable_path` is. It works with
+  `--filter-failure-kind`, `--no-retry-on kind:…`, the diagnosis rule from
+  phase 1, `lineage`'s host grouping, and the per-host `--exclude`
+  suggestion.
+- **Every interface.** `change --require-gpus` / `--clear-require-gpus`,
+  `change --require-free` / `--clear-require-free`; `show` and
+  `show --json`; workflow manifests and `export`; matrix and array members
+  (variables in DIR expanded per member, as for other per-member values);
+  Python `add()` / `change()`; MCP `add` and `change`; the Web change API
+  and job page. Not part of the fingerprint, as `--require-readable` is
+  not. `copy` keeps them.
+- **Profiles.** `[profiles.NAME]` accepts `require-gpus` and `require-free`
+  besides `executor` and `executor-option`; the job records the values, not
+  the profile name, as today. On the command line, `--require-gpus`
+  replaces the profile's value, and `--require-free` entries are added,
+  replacing a profile entry with the same DIR. `[add]` defaults for both
+  follow the same rules as other `[add]` keys.
+- **Smoke runs.** A trial checks the job's requirements unchanged. If the
+  smoke target (a test partition) has no GPU, `--require-gpus` fails the
+  trial, which correctly reports that the target cannot run the job;
+  documented in "Smoke runs". No `[smoke]` override for now.
+- Contract rows and conformance tests through the binary: a met and an
+  unmet requirement on the local executor with a fake `nvidia-smi`; the
+  failure kind and stderr line; a missing binary fails the attempt without
+  running the command; `change` and `--clear-*`; profile precedence;
+  manifest round trip; a smoke trial that checks the requirement; an SSH
+  job reading the failure from stderr (integration test).
+- Docs: the RUNNING.md section beside `--require-readable`, CONFIGURATION.md
+  profiles, EXECUTORS.md (binary on the node, SSH), CLI reference,
+  WORKFLOW_MANIFESTS.md, release-note fragment.
+
 ## Validation
 
 - `go test ./internal/hostprobe ./internal/diagnose ./cmd/rotari`.
@@ -233,4 +295,4 @@ All with the user on 2026-12-22.
 
 ## Remaining
 
-Phase 1, then phase 2.
+Phase 1, then phase 2, then phase 3.
