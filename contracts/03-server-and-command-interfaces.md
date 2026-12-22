@@ -1539,3 +1539,19 @@ as the CLI and hold no rules of their own.
   [`internal/mcp/note.go`](../internal/mcp/note.go); covered by
   `TestNoteToolAddsANoteToARunOrAnAttempt` and
   `TestMCPAgentNoteAddsNotesToARunAndAnAttempt`.
+- **MCP-23** The agent profile's `rotari_stickies_list`,
+  `rotari_stickies_add`, and `rotari_stickies_append` read and write the
+  sticky notes of Web UI pages as `rotari stickies list`, `add`, and
+  `append` do, through the `stickies` package, so the CLI, the Web UI, and
+  both MCP profiles see the same notes. They name a state directory by the
+  `basedir_ref` of `rotari_list_projects` and return no path: listing
+  covers every registered state directory unless one is named, and
+  redacts paths and hostnames in the text as run notes are redacted
+  (MCP-22); a note is stored as given. Without `page`, a note goes on the
+  `project`'s page or the home page (`stickies.PageOf`, which the CLI uses
+  too); append finds the note's page by its ID and refuses an ID on no page
+  or on several. Like notes, they change no project revision and have no
+  preview; a lost response may have written, so list before calling again.
+  Implemented in [`internal/mcp/stickies.go`](../internal/mcp/stickies.go);
+  covered by `TestAgentStickyToolsLeaveAndReadNotes` and
+  `TestMCPAgentStickiesLeaveAndReadNotes`.

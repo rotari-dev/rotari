@@ -37,7 +37,8 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	}, &mcpsdk.ServerOptions{
 		Instructions: "Inspect and run rotari projects. Start with rotari_list_projects to find recent runs and their results, " +
 			"then rotari_run_summary for a run's failures grouped by cause (rotari_wait_run waits for a running one), rotari_get_job_info for one job's evidence, " +
-			"and rotari_compare_runs to see what a later run fixed; leave what you concluded with rotari_note on the run or one attempt. Runs are named by run ID; the server finds their state directory " +
+			"and rotari_compare_runs to see what a later run fixed; leave what you concluded with rotari_note on the run or one attempt. " +
+			"For a word to whoever opens a Web UI page next, use rotari_stickies_add, and check rotari_stickies_list for notes left for you. Runs are named by run ID; the server finds their state directory " +
 			"and project itself and returns no absolute paths. Paths and hostnames in logs and evidence are redacted where detected. " +
 			"To change a project, preview first (rotari_preview_import, rotari_preview_run), show the user what will happen, " +
 			"check the preview's environment (MCP defaults to NONE; ask the user to declare [environment] if needed), " +
@@ -82,6 +83,27 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
 	}, func(_ context.Context, input NoteInput) (NoteOutput, error) {
 		return addNote(masterDir, input)
+	})
+	addTool(server, masterDir, &mcpsdk.Tool{
+		Name:        "rotari_stickies_list",
+		Description: "List the sticky notes people and agents left on Web UI pages, as rotari stickies list does: every registered state directory's, or one's (basedir_ref), most recently updated first, with their IDs. Paths and hostnames in the text are redacted. Check it for notes left for you. Changes nothing.",
+		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
+	}, func(_ context.Context, input StickiesListInput) (StickiesListOutput, error) {
+		return listStickies(masterDir, input)
+	})
+	addTool(server, masterDir, &mcpsdk.Tool{
+		Name:        "rotari_stickies_add",
+		Description: "Put a sticky note on a Web UI page for whoever opens it next, as rotari stickies add does: a question, or what to look at first; project puts it on the project's page. With notify, it also appears in the Web inbox. Returns the note with its ID. If the outcome is unknown, check rotari_stickies_list before calling again, or the note is added twice.",
+		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
+	}, func(_ context.Context, input StickiesAddInput) (StickyChangeOutput, error) {
+		return addSticky(masterDir, input)
+	})
+	addTool(server, masterDir, &mcpsdk.Tool{
+		Name:        "rotari_stickies_append",
+		Description: "Add text on a new line to an existing sticky note, found by its ID, as rotari stickies append does; use it to follow up on a note rather than adding another. Returns the note as saved. If the outcome is unknown, check rotari_stickies_list before calling again, or the line is added twice.",
+		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
+	}, func(_ context.Context, input StickiesAppendInput) (StickyChangeOutput, error) {
+		return appendSticky(masterDir, input)
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_check_project",

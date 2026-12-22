@@ -1,7 +1,7 @@
 # Plan: Sticky-note tools in the agent MCP profile
 
 Created: 2026-12-22
-Status: Planned; decided with the user on 2026-12-22.
+Status: Implemented 2026-12-22; decided with the user the same day.
 
 ## Purpose
 

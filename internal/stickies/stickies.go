@@ -165,6 +165,18 @@ type Page struct {
 	Notes []Note `json:"notes"`
 }
 
+// PageOf returns the page a note without an explicit page goes on: the
+// project's page, project/NAME, or the home page / without a project.
+func PageOf(project string) (string, error) {
+	if project == "" {
+		return "/", nil
+	}
+	if !state.IsValidPathElement(project) {
+		return "", fmt.Errorf("invalid project name %q", project)
+	}
+	return "project/" + project, nil
+}
+
 // Pages returns every page that has notes, ordered by page key.
 func Pages(baseDir string) ([]Page, error) {
 	stored, err := read(baseDir)

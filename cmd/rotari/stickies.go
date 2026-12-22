@@ -236,14 +236,10 @@ func cmdStickiesAdd(args []string) int {
 	if !cliOptionSet(fs, "page") {
 		// Only a project name the user gave (-p, ROTARI_PROJECT_NAME, or a
 		// config) picks the page; a basedir's only project is not guessed.
-		switch {
-		case *projectName == "":
-			*page = "/"
-		case !state.IsValidPathElement(*projectName):
-			printErrorf("invalid project name %q", *projectName)
+		var err error
+		if *page, err = stickies.PageOf(*projectName); err != nil {
+			printError(err)
 			return 1
-		default:
-			*page = "project/" + *projectName
 		}
 	} else if *page == "" {
 		printError("--page must not be empty; the home page is /")
