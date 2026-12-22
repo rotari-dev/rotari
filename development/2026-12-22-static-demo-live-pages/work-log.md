@@ -56,3 +56,25 @@
   in jsdom with no failed request.
 - **Remaining:** History search (D4). Usage shows 0.0 h for the demo's
   seconds-long jobs.
+
+## 2026-12-22 12:14 +0900 — 4691506c6: Recent jobs page Views in a demo
+
+- **Change:** `jobsView.demo`, set by `generateStaticWeb` for a demo; a
+  demo's Recent jobs page links Home at the export's root, shows Usage
+  (`__ROTARI_JOBS_USAGE__` in `jobs_template.html`), and links All projects
+  at `projects/` from the sidebar and the basedir crumb.
+  `TestStaticDemoRecordsLivePages` leaves `computed_at` out of its usage
+  comparison.
+- **Reason:** the user found that opening Recent jobs in the demo dropped
+  Home and Usage from the sidebar. The server writes that page whole, so the
+  sidebar gates of `web_app_core.js` never reached it. The usage comparison
+  failed once in a full `go test ./internal/webui/` when the recording and
+  the comparison fell in different seconds.
+- **Plan impact:** none; D6 (live layout) now covers Recent jobs too.
+- **Validation:** `TestStaticDemoPagesInBrowser` checks the demo's Recent
+  jobs Views; `TestStaticDemoRecordsLivePages` checks that a plain export's
+  page links neither. `go test ./internal/webui/` passed (the failing first
+  run is the comparison above), the demo tests passed three times in a row,
+  and `go vet`, `tsc`, and `go test` of `conformance/05-web` and
+  `cmd/rotari` (`Web|Jobs|Static`) passed.
+- **Remaining:** History search (D4).
