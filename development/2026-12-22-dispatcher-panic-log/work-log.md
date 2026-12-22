@@ -1,6 +1,8 @@
 # Work log: log a dispatcher goroutine's panic with its run
 
-## 2026-12-22 09:32:00 +09:00 — `ac4d801f` Log a dispatcher goroutine's panic with its run
+## 2026-12-22 09:32:00 +09:00 — `c7676fcf` Log a dispatcher goroutine's panic with its run
+
+First committed in the `decided-1222` workspace, then rebased onto `main` (`e5d4d17b`) with the other decided items before it was integrated.
 
 - **Change:** `internal/run/dispatch.go` runs the lane, native-array, and
   wait goroutines through `guarded`. It hands a recovered panic and

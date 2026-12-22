@@ -1,6 +1,8 @@
 # Work log: machine run states that say what the run is doing
 
-## 2026-12-22 09:45:32 +09:00 — `327601a7` Say interrupted, failed smoke, and timed-out waits in the machine run state
+## 2026-12-22 09:45:32 +09:00 — `53ba51a3` Say interrupted, failed smoke, and timed-out waits in the machine run state
+
+First committed in the `decided-1222` workspace, then rebased onto `main` (`e5d4d17b`) with the other decided items before it was integrated.
 
 - **Change:**
   - **Read order:** `machineRun` (`cmd/rotari/machine_json.go`) now calls
@@ -41,7 +43,7 @@
   - **MCP:** the `cli` profile passes the JSON through.
 - **Validation:**
   - **Unit test:** before the fix it read `unknown`; after it, it passes.
-  - **Conformance tests:** in a temporary workspace at `0d96707b`, all
+  - **Conformance tests:** in a temporary workspace at `0d96707b` (`5f02b50b` after the rebase), all
     three failed (status read `unknown`); with the change, they pass.
   - **Other checks:** `go test ./cmd/rotari`, `go vet`, `TestContract`,
     and `scripts/release_notes.py check` passed.

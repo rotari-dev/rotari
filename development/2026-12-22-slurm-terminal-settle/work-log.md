@@ -1,6 +1,8 @@
 # Work log: settle from an ended squeue state only after the accounting wait
 
-## 2026-12-22 09:33:28 +09:00 — `a6605713` Wait for the wrapper before settling a job from an ended squeue state
+## 2026-12-22 09:33:28 +09:00 — `0a48c988` Wait for the wrapper before settling a job from an ended squeue state
+
+First committed in the `decided-1222` workspace, then rebased onto `main` (`e5d4d17b`) with the other decided items before it was integrated.
 
 - **Change:** in `resolveMissingSchedulerState`
   (`internal/executor/scheduler_shared.go`), the condition to settle from the

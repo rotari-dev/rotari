@@ -1,6 +1,8 @@
 # Work log: sticky-note tools for the agent MCP profile
 
-## 2026-12-22 09:38:17 +09:00 — `0d96707b` Give the agent MCP profile sticky-note tools
+## 2026-12-22 09:38:17 +09:00 — `5f02b50b` Give the agent MCP profile sticky-note tools
+
+First committed in the `decided-1222` workspace, then rebased onto `main` (`e5d4d17b`) with the other decided items before it was integrated.
 
 - **Change:** the new `internal/mcp/stickies.go` adds `rotari_stickies_list`,
   `rotari_stickies_add`, and `rotari_stickies_append` to the agent profile.
