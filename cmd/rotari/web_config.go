@@ -19,9 +19,18 @@ import (
 // warning.
 var webTrustedOptions = []string{"allow-exec", "allow-terminal", "allowed-host"}
 
-// webExposedOptions are read like webTrustedOptions when the terminal or
-// launchers are on, and from every config otherwise.
+// webExposedOptions are read like webTrustedOptions by a live server that
+// accepts job control, the terminal, or launchers, and from every config
+// otherwise.
 var webExposedOptions = []string{"auth-token", "host"}
+
+// webAcceptsControl reports whether rotari web with these options serves a
+// live server that changes state on request: job control, launchers, or the
+// terminal. Its host and token are then webExposedOptions read the trusted
+// way, since whoever chooses the token chooses who controls it.
+func webAcceptsControl(allowControl bool, staticDir string, allowExec, allowTerminal bool) bool {
+	return allowControl && staticDir == "" || allowExec || allowTerminal
+}
 
 // trustedConfigScope reports whether a config file of scope may set
 // webTrustedOptions.
@@ -247,14 +256,14 @@ func warnIgnoredWebConfig(fs *flag.FlagSet, name string, ignored configSetting, 
 	}
 	when := ""
 	if exposed {
-		when = "with --allow-terminal or --allow-exec, "
+		when = "with job control on, "
 	}
 	printWarningf("WARNING: ignoring %s in %s; %srotari web reads it only from the command line, %s, the global config, or --config FILE",
 		setting, ignored.where(), when, cliCommandEnvironmentVariable("web", name))
 }
 
-// trustedWebExposedValue returns host or auth-token for a server with the
-// terminal or launchers on: the command line's or environment's value as
+// trustedWebExposedValue returns host or auth-token for a server that
+// webAcceptsControl: the command line's or environment's value as
 // parsed, or else a trusted config's, or else builtin. A local config's value
 // is ignored with a warning.
 func trustedWebExposedValue(fs *flag.FlagSet, name, parsed, builtin string) string {

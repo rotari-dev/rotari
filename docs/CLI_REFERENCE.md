@@ -991,7 +991,7 @@ serve the web status UI
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
-| `--host` | `HOST` | `ROTARI_WEB_HOST` | HTTP listen host (live server only; cannot be combined with --static-dir); with --allow-exec or --allow-terminal, not read from a workspace, basedir, or project config |
+| `--host` | `HOST` | `ROTARI_WEB_HOST` | HTTP listen host (live server only; cannot be combined with --static-dir); with job control, not read from a workspace, basedir, or project config |
 | `--port` | `PORT` | `ROTARI_WEB_PORT` | HTTP listen port (live server only; cannot be combined with --static-dir) |
 | `--detach` | `` | `CLI only` | start the live server in the background, where it outlives the session that started it, and return once it listens, printing its URL, PID, and log; if one already runs on this host for this user, report it instead, or fail if its options differ; stop it with --shutdown; cannot be combined with --static-dir |
 | `--disconnect-action` | `ACTION` | `ROTARI_WEB_DISCONNECT_ACTION` | when the terminal of an attached rotari web closes, or its client gets SIGHUP or SIGTERM or is killed, stop the server or detach it (default stop); Ctrl-D at a terminal always detaches and Ctrl-C always stops; not with --detach (choices: stop, detach) |
@@ -999,7 +999,7 @@ serve the web status UI
 | `--yes` | `` | `CLI only` | with --shutdown, stop the server without asking, even when its shells run something |
 | `--static-dir` | `DIR` | `ROTARI_WEB_STATIC_DIR` | generate a static web UI |
 | `--allow-control` | `` | `ROTARI_WEB_ALLOW_CONTROL` | enable job control (copy/change/remove/cancel/clear) in the live server, which then requires a token (generated and printed with a sign-in URL when none is set); false makes it read-only and serves it without a token unless one is set; incompatible with --static-dir |
-| `--auth-token` | `TOKEN` | `ROTARI_WEB_AUTH_TOKEN` | require this token on the live server: browsers sign in with it, API clients send it in Authorization: Bearer or X-Rotari-Token; with job control, one is generated when none is set; cannot be combined with --static-dir; prefer ROTARI_WEB_AUTH_TOKEN for secrets; with --allow-exec or --allow-terminal, not read from a workspace, basedir, or project config |
+| `--auth-token` | `TOKEN` | `ROTARI_WEB_AUTH_TOKEN` | require this token on the live server: browsers sign in with it, API clients send it in Authorization: Bearer or X-Rotari-Token; with job control, one is generated when none is set; cannot be combined with --static-dir; prefer ROTARI_WEB_AUTH_TOKEN for secrets; with job control, not read from a workspace, basedir, or project config |
 | `--notifications` | `` | `ROTARI_WEB_NOTIFICATIONS` | default state of the browser desktop-notification toggle; pass --notifications=false to default it off |
 | `--static-artifact-contents` | `` | `CLI only` | copy previewable artifact files (up to 10 MiB each, 100 MiB in all) into the static export so previews work there; requires --static-dir |
 | `--artifact-root` | `DIR (repeatable)` | `CLI only` | also serve recorded artifact files under this directory, besides each job's working directory (live server only; may be repeated; cannot be combined with --static-dir) |

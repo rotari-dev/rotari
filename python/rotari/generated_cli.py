@@ -4748,9 +4748,9 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "HTTP listen host (live server only; cannot "
-                    "be combined with --static-dir); with "
-                    "--allow-exec or --allow-terminal, not read "
-                    "from a workspace, basedir, or project config",
+                    "be combined with --static-dir); with job "
+                    "control, not read from a workspace, basedir, "
+                    "or project config",
                     "environment": "ROTARI_WEB_HOST",
                     "name": "host",
                     "value_name": "HOST",
@@ -4825,9 +4825,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "X-Rotari-Token; with job control, one is "
                     "generated when none is set; cannot be "
                     "combined with --static-dir; prefer "
-                    "ROTARI_WEB_AUTH_TOKEN for secrets; with "
-                    "--allow-exec or --allow-terminal, not read "
-                    "from a workspace, basedir, or project config",
+                    "ROTARI_WEB_AUTH_TOKEN for secrets; with job "
+                    "control, not read from a workspace, basedir, "
+                    "or project config",
                     "environment": "ROTARI_WEB_AUTH_TOKEN",
                     "name": "auth-token",
                     "value_name": "TOKEN",

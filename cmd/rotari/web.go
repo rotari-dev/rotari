@@ -210,7 +210,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 		warnIgnoredWebConfig(fs, name, configured.ignored[name], false)
 	}
 	defaultedOn := applyWebDefaultOn(fs, configured, *allowControl && *staticDir == "", map[string]*bool{"allow-exec": allowExec, "allow-terminal": allowTerminal})
-	if *allowExec || *allowTerminal {
+	if webAcceptsControl(*allowControl, *staticDir, *allowExec, *allowTerminal) {
 		*host = trustedWebExposedValue(fs, "host", *host, "127.0.0.1")
 		*authToken = trustedWebExposedValue(fs, "auth-token", *authToken, "")
 	}

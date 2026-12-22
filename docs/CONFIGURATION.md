@@ -87,7 +87,7 @@ command-line-only.
 A few `rotari web` options are read only from the global config and a file named
 with `--config`, besides the command line and the environment:
 `allow-terminal`, `allow-exec`, and `allowed-host`, and `host` and `auth-token`
-when the terminal or launchers are on. A workspace, basedir, or project
+on a server with job control, the default. A workspace, basedir, or project
 config's value for them is ignored with a warning; see
 [Setting them in a config or the environment](WEB.md#setting-them-in-a-config-or-the-environment).
 

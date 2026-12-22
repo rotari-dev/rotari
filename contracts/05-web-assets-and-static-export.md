@@ -2639,9 +2639,8 @@ unit tests `TestUpdateCheckRoute`, `TestTerminalPanel`, and those of
 **WEB-85** Since rotari v0.1.37, a live `rotari web` with job control has `--allow-terminal` and `--allow-exec` on
 by default, as it has job control; each stays on until the command line, the environment, or a config WEB-36 trusts
 sets it, or a local config turns it off. `--allow-control=false` and `--static-dir` turn off whichever of them nothing set, and are rejected only with
-one set on (WEB-13, WEB-34); a `false` from the environment or a config does not conflict with `--static-dir`. With
-either on only by default, the local config values WEB-36 ignores while the terminal or launchers are on are ignored
-too. When it serves, and when `--detach` starts it, a server with either on only by default says on stderr that it has
+one set on (WEB-13, WEB-34); a `false` from the environment or a config does not conflict with `--static-dir`. As
+job control is on, the local config values WEB-36 ignores for a server with it stay ignored. When it serves, and when `--detach` starts it, a server with either on only by default says on stderr that it has
 been on by default since v0.1.37 and how to turn it off (`--allow-terminal=false`, `--allow-exec=false`, the
 environment, or the global config). With a generated token it also says how to serve without authentication:
 `--allow-control=false`, with `--allow-terminal=false` and `--allow-exec=false` for those that something set on. The
@@ -2741,7 +2740,8 @@ with `TestParseJobsFilter`, `TestJobsPageAcrossBasedirsShowsCauseAndFollowup`,
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other
 options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`
 are read only from the command line, the environment, the global config, and a file named with `--config`; and so are
-`--host` and `--auth-token` when the terminal or launchers end up on. A workspace, basedir, or project config's value
+`--host` and `--auth-token` on a live server with job control (the default, and required by the terminal and
+launchers), since whoever chooses the token controls jobs (WEB-84). A workspace, basedir, or project config's value
 for them is ignored, except a `false` for `--allow-terminal` or `--allow-exec`, which only narrows the server and
 applies, over a trusted config's value too; the next place in the order (a trusted config, then the built-in default) supplying the value, and
 unless the command line or the environment replaces it anyway, `rotari web` says on stderr, before serving, which key,

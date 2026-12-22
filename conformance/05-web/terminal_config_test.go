@@ -87,8 +87,8 @@ func globalConfig(e *support.Env) string {
 
 // TestTerminalOptionsFromTrustedConfigs checks that the global config and the
 // environment can turn on the terminal, and that a workspace or basedir
-// config cannot, nor choose the host or token of a server with it on; rotari
-// web warns of each value it ignores.
+// config cannot, nor choose the host or token of a server with job control
+// on; rotari web warns of each value it ignores.
 func TestTerminalOptionsFromTrustedConfigs(t *testing.T) {
 	covers(t, "WEB-36")
 	token := map[string]string{"X-Rotari-Token": launchToken}
@@ -153,7 +153,28 @@ func TestTerminalOptionsFromTrustedConfigs(t *testing.T) {
 		}
 	})
 
-	t.Run("without the terminal, a basedir config chooses the host", func(t *testing.T) {
+	t.Run("with only job control, a basedir config cannot choose the host or token", func(t *testing.T) {
+		e := support.NewEnv(t)
+		writeConfig(t, filepath.Join(e.Base, "config.toml"), "[web]\nhost = \"127.0.0.2\"\nauth-token = \"basedir-secret\"\n")
+		base, stderr := startWebWithStderr(t, e, "--allow-terminal=false", "--allow-exec=false")
+		for _, want := range []string{`ignoring host = "127.0.0.2" in basedir config`, "ignoring auth-token in basedir config", "with job control on", "and this token as the password"} {
+			if !strings.Contains(stderr, want) {
+				t.Errorf("stderr does not say %q:\n%s", want, stderr)
+			}
+		}
+		if strings.Contains(stderr, "basedir-secret") {
+			t.Errorf("stderr shows the ignored token:\n%s", stderr)
+		}
+		if !strings.HasPrefix(base, "http://127.0.0.1:") {
+			t.Errorf("listening at %s, want 127.0.0.1", base)
+		}
+		ignored := map[string]string{"X-Rotari-Token": "basedir-secret"}
+		if got := e.HTTPDo(http.MethodGet, base+"/api/projects", ignored, ""); got.Status != http.StatusUnauthorized {
+			t.Errorf("GET /api/projects with the basedir's token: status %d, want 401", got.Status)
+		}
+	})
+
+	t.Run("a read-only server takes a basedir config's host", func(t *testing.T) {
 		// macOS configures only 127.0.0.1 on its loopback interface.
 		if probe, err := net.Listen("tcp", "127.0.0.2:0"); err != nil {
 			t.Skipf("127.0.0.2 cannot be bound here: %v", err)
@@ -162,7 +183,7 @@ func TestTerminalOptionsFromTrustedConfigs(t *testing.T) {
 		}
 		e := support.NewEnv(t)
 		writeConfig(t, filepath.Join(e.Base, "config.toml"), "[web]\nhost = \"127.0.0.2\"\n")
-		base, stderr := startWebWithStderr(t, e, "--allow-terminal=false", "--allow-exec=false")
+		base, stderr := startWebWithStderr(t, e, "--allow-control=false")
 		if !strings.HasPrefix(base, "http://127.0.0.2:") || strings.Contains(stderr, "ignoring") {
 			t.Errorf("listening at %s, stderr:\n%s", base, stderr)
 		}

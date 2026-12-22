@@ -118,8 +118,10 @@ terminal-max-shells = 16
 
 `allow-terminal`, `allow-exec`, and `allowed-host` are read only from the
 command line, the environment, the global config, or a file named with
-`--config`; so are `host` and `auth-token` when the terminal or launchers are
-on. A workspace (`.rotari.toml`), basedir, or project config may have been
+`--config`; so are `host` and `auth-token` on a live server with job control,
+the default, since whoever chooses the token chooses who can control jobs
+(only a read-only server, `--allow-control=false`, reads them from every
+config). A workspace (`.rotari.toml`), basedir, or project config may have been
 written by someone else, so its values for them are ignored with a warning.
 
 With `allow-terminal = true` or `allow-exec = true` in the global config or the
@@ -129,8 +131,8 @@ do not conflict with it.
 
 A workspace, basedir, or project config may still turn the terminal or
 launching off (`allow-terminal = false`), since that only narrows the server,
-but cannot turn them on, nor set `host` or `auth-token` while they are on,
-which is now the default.
+but cannot turn them on, nor set `host` or `auth-token` while job control is
+on.
 
 Settings in the Web UI cannot change `auth-token` in a config file; edit the
 file directly.

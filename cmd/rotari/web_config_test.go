@@ -34,7 +34,7 @@ func web(values map[string]any) map[string]any {
 
 // TestWebTrustedOptionsComeOnlyFromTrustedConfigs checks that a workspace,
 // basedir, or project config cannot turn on the terminal or launchers, add
-// allowed hosts, or, with either on, choose the host or token, and that
+// allowed hosts, or, with job control on, choose the host or token, and that
 // rotari web says so; the global config and --config FILE can (WEB-36).
 func TestWebTrustedOptionsComeOnlyFromTrustedConfigs(t *testing.T) {
 	for _, test := range []struct {
@@ -174,7 +174,7 @@ func TestWebTrustedOptionsComeOnlyFromTrustedConfigs(t *testing.T) {
 			},
 			args:  []string{"--allow-terminal"},
 			check: func(flags webCommandFlags) bool { return flags.host == "127.0.0.3" && flags.authToken == "" },
-			warns: []string{`ignoring host = "0.0.0.0" in project config`, "ignoring auth-token in project config", "with --allow-terminal or --allow-exec"},
+			warns: []string{`ignoring host = "0.0.0.0" in project config`, "ignoring auth-token in project config", "with job control on"},
 			quiet: []string{"project-secret"},
 		},
 		{
@@ -192,9 +192,20 @@ func TestWebTrustedOptionsComeOnlyFromTrustedConfigs(t *testing.T) {
 			quiet:  []string{"ignoring"},
 		},
 		{
-			name:   "without the terminal or launchers, a local host and token apply",
+			name: "with only job control on, a local host and token are ignored",
+			layers: []config.Loaded{
+				configLayer("global", web(map[string]any{"host": "127.0.0.6"})),
+				configLayer("workspace", web(map[string]any{"host": "0.0.0.0", "auth-token": "workspace-secret"})),
+			},
+			args:  []string{"--allow-terminal=false", "--allow-exec=false"},
+			check: func(flags webCommandFlags) bool { return flags.host == "127.0.0.6" && flags.authToken == "" },
+			warns: []string{`ignoring host = "0.0.0.0" in workspace config`, "ignoring auth-token in workspace config", "with job control on"},
+			quiet: []string{"workspace-secret"},
+		},
+		{
+			name:   "a read-only server takes a local host and token",
 			layers: []config.Loaded{configLayer("workspace", web(map[string]any{"host": "127.0.0.5", "auth-token": "local"}))},
-			args:   []string{"--allow-terminal=false", "--allow-exec=false"},
+			args:   []string{"--allow-control=false"},
 			check:  func(flags webCommandFlags) bool { return flags.host == "127.0.0.5" && flags.authToken == "local" },
 			quiet:  []string{"ignoring"},
 		},
