@@ -1650,14 +1650,24 @@ func captureShowStdout(t *testing.T, output *bytes.Buffer, show func() int) int 
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Read while show runs: a pipe holds as little as a page when the
+	// user's pipe buffers are short, and a larger write would block.
+	read := make(chan []byte, 1)
+	readErr := make(chan error, 1)
+	go func() {
+		data, err := io.ReadAll(reader)
+		read <- data
+		readErr <- err
+	}()
 	os.Stdout = writer
 	code := show()
 	_ = writer.Close()
 	os.Stdout = oldStdout
-	data, err := io.ReadAll(reader)
-	if err != nil {
+	data := <-read
+	if err := <-readErr; err != nil {
 		t.Fatal(err)
 	}
+	_ = reader.Close()
 	output.Write(data)
 	return code
 }
