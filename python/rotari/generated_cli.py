@@ -179,8 +179,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
+                    "description": "apply only if the project revision is still "
+                    "this one, as printed by --dry-run",
                     "name": "if-revision",
                     "value_name": "REVISION",
                 },
@@ -907,8 +907,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
+                    "description": "apply only if the project revision is still "
+                    "this one, as printed by --dry-run",
                     "name": "if-revision",
                     "value_name": "REVISION",
                 },
@@ -1522,8 +1522,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
+                    "description": "apply only if the project revision is still "
+                    "this one, as printed by --dry-run",
                     "name": "if-revision",
                     "value_name": "REVISION",
                 },
@@ -1626,8 +1626,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
+                    "description": "apply only if the project revision is still "
+                    "this one, as printed by --dry-run",
                     "name": "if-revision",
                     "value_name": "REVISION",
                 },
@@ -1754,8 +1754,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
+                    "description": "apply only if the project revision is still "
+                    "this one, as printed by --dry-run",
                     "name": "if-revision",
                     "value_name": "REVISION",
                 },
@@ -3151,8 +3151,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
+                    "description": "apply only if the project revision is still "
+                    "this one, as printed by --dry-run",
                     "name": "if-revision",
                     "value_name": "REVISION",
                 },
@@ -3418,8 +3418,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
+                    "description": "apply only if the project revision is still "
+                    "this one, as printed by --dry-run",
                     "name": "if-revision",
                     "value_name": "REVISION",
                 },
@@ -4042,13 +4042,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "print what the command would change, and the "
-                    "project revision, without writing",
+                    "queue and plan revision, without writing",
                     "name": "dry-run",
                 },
                 {
                     "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
+                    "description": "apply only if the queue and plan revision is "
+                    "still this one, as printed by --dry-run",
                     "name": "if-revision",
                     "value_name": "REVISION",
                 },
@@ -4676,13 +4676,13 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "print what the command would change, and the "
-                    "project revision, without writing",
+                    "queue and plan revision, without writing",
                     "name": "dry-run",
                 },
                 {
                     "command_line_only": True,
-                    "description": "apply only if the project is still at this "
-                    "revision, as printed by --dry-run",
+                    "description": "apply only if the queue and plan revision is "
+                    "still this one, as printed by --dry-run",
                     "name": "if-revision",
                     "value_name": "REVISION",
                 },

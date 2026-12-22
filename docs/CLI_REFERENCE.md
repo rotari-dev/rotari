@@ -90,7 +90,7 @@ Usage: `rotari reset [PROJECT]`
 | `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
 | `--quiet` | `` | `ROTARI_RESET_QUIET` | suppress success output |
 | `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
-| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ### `rotari cancel`
 
@@ -235,7 +235,7 @@ Usage: `rotari delete [RUN_ID]`
 | `--all` | `` | `CLI only` | delete every run of the project |
 | `--project` | `` | `CLI only` | delete the whole project named by --project-name: its queue, runs, and project configuration |
 | `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
-| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ### `rotari gc`
 
@@ -355,7 +355,7 @@ Usage: `rotari change <command ...>`
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `--filter-not-matrix` | `NAME (repeatable)` | `CLI only` | exclude jobs of this matrix, named by its base job name; may be repeated |
 | `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
-| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ### `rotari export`
 
@@ -387,7 +387,7 @@ Usage: `rotari import FILE [PROJECT]`
 | `--overwrite` | `` | `ROTARI_IMPORT_OVERWRITE` | replace a non-empty queue |
 | `--json` | `` | `ROTARI_IMPORT_JSON` | print the import plan as JSON |
 | `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
-| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ### `rotari remove`
 
@@ -414,7 +414,7 @@ Usage: `rotari remove [JOB_ID ...]`
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `--filter-not-matrix` | `NAME (repeatable)` | `CLI only` | exclude jobs of this matrix, named by its base job name; may be repeated |
 | `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
-| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ### `rotari basedirs`
 
@@ -728,7 +728,7 @@ Usage: `rotari add <command ...>`
 | `--json` | `` | `CLI only` | print allocated job IDs or the dry-run preview as JSON |
 | `--quiet` | `` | `ROTARI_ADD_QUIET` | suppress success output |
 | `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
-| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ### `rotari copy`
 
@@ -775,7 +775,7 @@ Usage: `rotari copy [RUN_ID]`
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `--filter-not-matrix` | `NAME (repeatable)` | `CLI only` | exclude jobs of this matrix, named by its base job name; may be repeated |
 | `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
-| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ### `rotari run`
 
@@ -869,8 +869,8 @@ Usage: `rotari run [RUN_ID]`
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `--filter-not-matrix` | `NAME (repeatable)` | `CLI only` | exclude jobs of this matrix, named by its base job name; may be repeated |
-| `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
-| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+| `--dry-run` | `` | `CLI only` | print what the command would change, and the queue and plan revision, without writing |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the queue and plan revision is still this one, as printed by --dry-run |
 
 ### `rotari retry`
 
@@ -964,8 +964,8 @@ Usage: `rotari retry [RUN_ID]`
 | `--filter-not-stage` | `NAME (repeatable)` | `CLI only` | exclude jobs in this stage; may be repeated |
 | `--filter-matrix` | `NAME` | `CLI only` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `--filter-not-matrix` | `NAME (repeatable)` | `CLI only` | exclude jobs of this matrix, named by its base job name; may be repeated |
-| `--dry-run` | `` | `CLI only` | print what the command would change, and the project revision, without writing |
-| `--if-revision` | `REVISION` | `CLI only` | apply only if the project is still at this revision, as printed by --dry-run |
+| `--dry-run` | `` | `CLI only` | print what the command would change, and the queue and plan revision, without writing |
+| `--if-revision` | `REVISION` | `CLI only` | apply only if the queue and plan revision is still this one, as printed by --dry-run |
 
 ### `rotari server`
 

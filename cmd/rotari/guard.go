@@ -56,19 +56,25 @@ func (flags guardFlags) printResult(message string, quiet bool) {
 // guardedCommands change a project and take --dry-run and --if-revision.
 var guardedCommands = []string{"add", "change", "copy", "delete", "import", "remove", "reset", "retry", "run"}
 
-// guardFlagSpecs are the specs of --dry-run and --if-revision. They apply to
-// one invocation, so neither is read from the environment or config.
-func guardFlagSpecs() []cliFlagSpec {
+// guardFlagSpecs are the specs of --dry-run and --if-revision for command.
+// A run or retry is guarded by its queue and plan revision, an edit by the
+// project revision. They apply to one invocation, so neither is read from
+// the environment or config.
+func guardFlagSpecs(command string) []cliFlagSpec {
+	revision := "project revision"
+	if command == "run" || command == "retry" {
+		revision = "queue and plan revision"
+	}
 	return []cliFlagSpec{
-		{Name: "dry-run", Description: "print what the command would change, and the project revision, without writing", CommandLineOnly: true},
-		{Name: "if-revision", Description: "apply only if the project is still at this revision, as printed by --dry-run", ValueName: "REVISION", CommandLineOnly: true},
+		{Name: "dry-run", Description: "print what the command would change, and the " + revision + ", without writing", CommandLineOnly: true},
+		{Name: "if-revision", Description: "apply only if the " + revision + " is still this one, as printed by --dry-run", ValueName: "REVISION", CommandLineOnly: true},
 	}
 }
 
 func init() {
 	for index := range cliCommandSpecs {
 		if slices.Contains(guardedCommands, cliCommandSpecs[index].Name) {
-			cliCommandSpecs[index].Flags = append(cliCommandSpecs[index].Flags, guardFlagSpecs()...)
+			cliCommandSpecs[index].Flags = append(cliCommandSpecs[index].Flags, guardFlagSpecs(cliCommandSpecs[index].Name)...)
 		}
 	}
 }

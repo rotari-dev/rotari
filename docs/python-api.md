@@ -71,7 +71,7 @@ Add a command to a queue.
 | `json` | `bool` | print allocated job IDs or the dry-run preview as JSON |
 | `quiet` | `bool` | suppress success output |
 | `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
-| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+| `if_revision` | `str` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ## `Rotari.change`
 
@@ -145,7 +145,7 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `filter_not_matrix` | `Sequence[str]` | exclude jobs of this matrix, named by its base job name; may be repeated |
 | `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
-| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+| `if_revision` | `str` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ## `Rotari.remove`
 
@@ -172,7 +172,7 @@ Remove queued jobs, or with --run-id jobs of that run, which replace the queue f
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `filter_not_matrix` | `Sequence[str]` | exclude jobs of this matrix, named by its base job name; may be repeated |
 | `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
-| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+| `if_revision` | `str` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ## `Rotari.copy`
 
@@ -219,7 +219,7 @@ Copy the latest run's jobs into the queue.
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `filter_not_matrix` | `Sequence[str]` | exclude jobs of this matrix, named by its base job name; may be repeated |
 | `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
-| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+| `if_revision` | `str` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ## `Rotari.run`
 
@@ -309,8 +309,8 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `filter_not_matrix` | `Sequence[str]` | exclude jobs of this matrix, named by its base job name; may be repeated |
-| `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
-| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+| `dry_run` | `bool` | print what the command would change, and the queue and plan revision, without writing |
+| `if_revision` | `str` | apply only if the queue and plan revision is still this one, as printed by --dry-run |
 
 ## `Rotari.retry`
 
@@ -400,8 +400,8 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
 | `filter_not_matrix` | `Sequence[str]` | exclude jobs of this matrix, named by its base job name; may be repeated |
-| `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
-| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+| `dry_run` | `bool` | print what the command would change, and the queue and plan revision, without writing |
+| `if_revision` | `str` | apply only if the queue and plan revision is still this one, as printed by --dry-run |
 
 ## `Rotari.note`
 
@@ -427,7 +427,7 @@ Discard the current, not-yet-run queue.
 | `config` | `str` | config file to use |
 | `quiet` | `bool` | suppress success output |
 | `dry_run` | `bool` | print what the command would change, and the project revision, without writing |
-| `if_revision` | `str` | apply only if the project is still at this revision, as printed by --dry-run |
+| `if_revision` | `str` | apply only if the project revision is still this one, as printed by --dry-run |
 
 ## `Rotari.wait`
 
