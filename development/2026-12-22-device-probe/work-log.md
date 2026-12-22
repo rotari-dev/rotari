@@ -60,3 +60,34 @@
   met (driver supports 12.5), `12.6` exited 1, `v12` was refused. The full
   `scripts/check.sh` was not rerun for this change.
 - **Remaining:** Phases 2 and 3; the Slurm node check.
+
+## Phase 2: probe reports saved in the attempt — `74f9adec` (2026-12-22 15:22:04 +09:00)
+
+- **Change:** `rotari probe` with `ROTARI_JOB_DIR` naming an attempt's job
+  directory (one holding `command.json`) saves its `--json` report as
+  `probes/<UTC time>-<pid>.json`, at most 20 of at most 256 KiB, through a
+  temporary file and rename, with the directory's permissions
+  (`state.WriteAttemptProbe`); otherwise it warns on stderr and keeps its
+  exit code. `jobstatus.ReadProbes` and `ProbeVerdict` are the one reader.
+  `show JOB` prints a `Probe:` line and one line per report; `show --json`
+  and `/api/run` attempts carry `probes`, `probe_verdict`, `probes_error`;
+  `bugreport` collects the files. Web run page: Probe column, Probe button
+  ("What the job saw"), and a `⚠ seen N` mark in the GPUs cell, the column
+  and button only in runs where some attempt saved a report. Contract
+  CLI-61 (CLI-60 now notes the attempt write); docs RUNNING, INSPECT, WEB,
+  EXECUTORS (SSH), ARCHITECTURE; help notes; release note
+  `rotari-probe-saved.md`.
+- **Reason:** Phase 2 of the plan, with the Web table design the user
+  approved.
+- **Plan impact:** Phase 2 done; as-built notes in the plan. The diagnosis
+  evidence link was not built (the log line and the Probe column already
+  show it). The verdict lets a failed requirement win over an unreadable
+  report. The Probe button is hidden in runs without reports so existing
+  run pages keep their row actions; `TestWebRunJobsTable` is unchanged.
+- **Validation:** `scripts/check.sh` (taskset 0-11) passed in full; Python
+  tests (84 passed, 5 skipped). New tests: state probe writer/reader,
+  `jobstatus` verdict and reader, Web `TestRunPageShowsProbeReports`,
+  conformance `TestProbeInAJobIsSavedInTheAttempt` and
+  `TestProbeOutsideAnAttemptSavesNothing`. Not run: a real SSH or Slurm
+  job saving a report.
+- **Remaining:** Phase 3; the Slurm node check.
