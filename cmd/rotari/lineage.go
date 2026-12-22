@@ -517,7 +517,12 @@ func showLineage(paths state.ProjectPaths, runIDs []string, jsonOutput bool) int
 				printError(err)
 				return 1
 			}
-			rows = append(rows, entry{machineSchemaVersion, machineState(label), item})
+			runState, err := machineRunStateOf(paths, item.Run.ID, label)
+			if err != nil {
+				printError(err)
+				return 1
+			}
+			rows = append(rows, entry{machineSchemaVersion, runState, item})
 		}
 		return encodeJSON(rows, "lineage")
 	}

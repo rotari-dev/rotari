@@ -216,7 +216,9 @@ return a list of summaries. An explicit list always returns a list in input
 order, including summaries of failed runs. With
 `any=True`, as with `rotari wait --any`, the list holds only the runs that had
 ended when the first did, still in input order; the others keep running and
-can be waited on again. Explicit `show()` targets have the same single/list
+can be waited on again. When `timeout` ends the wait first, the run's summary
+keeps its current `state` (such as `running`) and has `timed_out: True`.
+Explicit `show()` targets have the same single/list
 convention. Without a target, `show()` returns a project snapshot dict; when
 there are open runs, it contains `runs` and one `next_queue`. These are snapshots,
 not live-updating objects; lists may make one CLI call per target.

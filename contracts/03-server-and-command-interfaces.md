@@ -115,7 +115,14 @@ Representative implementation and tests:
   run row. Async receipts and `status` use each run's own start time and
   lifecycle, including when several runs are active. Machine state is
   `queued`, `running`, `succeeded`, `failed`,
-  `cancelled`, or `unknown`. A missing native ID is null, not an invented
+  `cancelled`, `interrupted`, or `unknown`, and a run's machine state is the
+  same in `run`, `wait`, `show`, `lineage`, and `status`: a run whose
+  coordinator stopped before it finished is `interrupted`, with
+  `interruption` in `status` (not assessing executions) and `show`; a smoke
+  run whose checks failed is `failed`; a run that finishes while it is read
+  reads as running or finished, never `unknown`. When `wait --json` stops at
+  `--timeout`, its object keeps the run's state and adds `timed_out: true`,
+  with `cli_exit_code` 4. A missing native ID is null, not an invented
   allocation. Slurm `evidence` includes `node_list` and `elapsed_seconds`
   when available from accounting (DUR-10), preserving zero seconds and
   omitting missing fields. The JSON run/wait client exit codes are 0 for success or
@@ -123,7 +130,8 @@ Representative implementation and tests:
   retryable submission failure, and 4 for an indeterminate outcome.
   Inspection of a known failed run is a successful read. `status` includes
   old runs and does not clean up stale locks. See the [CLI projection](../cmd/rotari/machine_json.go)
-  and [binary tests](../conformance/03-interfaces/machine_output_test.go).
+  and [binary tests](../conformance/03-interfaces/machine_output_test.go),
+  [machine_states_test.go](../conformance/03-interfaces/machine_states_test.go).
 - `wait` polls for the run's `summary.json`. While it is missing, `wait` also
   inspects the project state, removing a stale lock
   (SAFE-11); when the run is no longer active (for example, interrupted

@@ -882,6 +882,34 @@ type waitResult struct {
 	stopped bool
 }
 
+// waitTimedOut ends following runID at the --timeout deadline. With --json
+// it writes the run's state as of now with timed_out: true and cli_exit_code
+// 4, since the outcome is not established yet; without, wait exits 1.
+func waitTimedOut(paths state.ProjectPaths, runID string, jsonOutput bool, output *waitOutput) waitResult {
+	message := fmt.Sprintf("timed out waiting for run %s", runID)
+	output.errorf("%s", message)
+	if !jsonOutput {
+		return waitResult{exitCode: 1, timedOut: true}
+	}
+	run, err := machineRun(paths, runID, true)
+	if err != nil {
+		// The caller writes the unknown-state object with this error.
+		output.error(err)
+		return waitResult{exitCode: 1, timedOut: true}
+	}
+	run.QueueBypass = output.queueBypass
+	err = json.NewEncoder(output.stdoutWriter()).Encode(struct {
+		machineRunResult
+		TimedOut    bool   `json:"timed_out"`
+		CLIExitCode int    `json:"cli_exit_code"`
+		Message     string `json:"message"`
+	}{run, true, 4, message})
+	if err != nil {
+		output.error(err)
+	}
+	return waitResult{exitCode: 4, timedOut: true}
+}
+
 // waitForRun waits until runID finishes, or with untilFailure until one of
 // its jobs has failed with no retry left, whichever comes first.
 func waitForRun(basedir, queueNameOption, runID string, deadline time.Time, untilFailure, jsonOutput, quiet bool) waitResult {
@@ -1004,8 +1032,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 			}
 			if phase == project.RunPhaseRunning {
 				if !deadline.IsZero() && time.Now().After(deadline) {
-					output.errorf("timed out waiting for run %s", runID)
-					return waitResult{exitCode: 1, timedOut: true}
+					return waitTimedOut(paths, runID, jsonOutput, output)
 				}
 				if waitStopped(stop) {
 					return waitResult{stopped: true}
@@ -1093,8 +1120,7 @@ func followRunWithOutput(basedir, queueNameOption, runID string, deadline time.T
 			}
 		}
 		if !deadline.IsZero() && time.Now().After(deadline) {
-			output.errorf("timed out waiting for run %s", runID)
-			return waitResult{exitCode: 1, timedOut: true}
+			return waitTimedOut(paths, runID, jsonOutput, output)
 		}
 		if waitStopped(stop) {
 			return waitResult{stopped: true}

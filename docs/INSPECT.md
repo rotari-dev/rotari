@@ -78,10 +78,18 @@ detail as `warnings`, and `rotari bug-report` counts them. The basedir's
 journal, its warnings go there instead.
 
 Use the versioned `state` field for decisions. Its values are `queued`,
-`running`, `succeeded`, `failed`, `cancelled`, and `unknown`. Existing
-`status` and `lifecycle` fields retain their more detailed meanings. The
-`run --json` and `wait --json` process exit codes are distinct from the
-job's own exit code:
+`running`, `succeeded`, `failed`, `cancelled`, `interrupted`, and
+`unknown`. A run is `interrupted` when its coordinator stopped before it
+finished; `status --json` and `show --json` then add `interruption`, which
+says why (`status` without assessing what its jobs left running). A smoke
+run whose jobs succeeded but whose checks failed is `failed`. Existing
+`status` and `lifecycle` fields retain their more detailed meanings.
+
+When `wait --json` stops at `--timeout` before the run ends, its object
+keeps the run's current `state` (usually `running`) and adds
+`timed_out: true`, with `cli_exit_code` 4, since the outcome is not known
+yet; `wait` without `--json` exits 1. The `run --json` and `wait --json`
+process exit codes are distinct from the job's own exit code:
 
 | Code | Action |
 | --- | --- |

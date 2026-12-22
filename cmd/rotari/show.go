@@ -656,7 +656,9 @@ func loadRunShowJSON(paths state.ProjectPaths, runID, selection string) (showJSO
 	if err != nil {
 		return result, fmt.Errorf("failed to determine run lifecycle: %w", err)
 	}
-	result.State = machineState(result.Lifecycle)
+	if result.State, err = machineRunStateOf(paths, runID, result.Lifecycle); err != nil {
+		return result, err
+	}
 	if result.Lifecycle == "running" {
 		result.HeartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
 	}

@@ -109,12 +109,15 @@ func TestWaitProgressModes(t *testing.T) {
 					t.Fatalf("wait without a journal should only mark the attachment: %s", stdout)
 				}
 			case "json", "quiet-json":
+				// The run is still running; only the wait ended.
 				var reply struct {
-					State   string `json:"state"`
-					RunID   string `json:"run_id"`
-					Message string `json:"message"`
+					State       string `json:"state"`
+					TimedOut    bool   `json:"timed_out"`
+					CLIExitCode int    `json:"cli_exit_code"`
+					RunID       string `json:"run_id"`
+					Message     string `json:"message"`
 				}
-				if err := json.Unmarshal(stdout, &reply); err != nil || reply.State != "unknown" || reply.RunID != "run-1" || !strings.Contains(reply.Message, "timed out") {
+				if err := json.Unmarshal(stdout, &reply); err != nil || reply.State != "running" || !reply.TimedOut || reply.CLIExitCode != 4 || reply.RunID != "run-1" || !strings.Contains(reply.Message, "timed out") {
 					t.Fatalf("wait JSON after timeout = %s: %v", stdout, err)
 				}
 			}

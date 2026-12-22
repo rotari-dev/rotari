@@ -159,7 +159,10 @@ func showRunJobJSON(paths state.ProjectPaths, runID, jobID, attemptID, selection
 		Concurrency      *model.RunConcurrency  `json:"concurrency,omitempty"`
 	}{SchemaVersion: machineSchemaVersion, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: jobID, AttemptID: attemptID}
 	output.Lifecycle, _ = runview.RunLifecycleLabel(paths, runID)
-	output.State = machineState(output.Lifecycle)
+	if output.State, err = machineRunStateOf(paths, runID, output.Lifecycle); err != nil {
+		printError(err)
+		return 1
+	}
 	if output.Lifecycle == "running" {
 		output.HeartbeatWarning = runview.HeartbeatWarning(paths, runID, time.Now())
 	}

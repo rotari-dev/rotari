@@ -128,6 +128,35 @@ func machineObservationOf(query *model.SchedulerObservation) *machineObservation
 	return &machineObservation{query.State, optionalString(query.Error)}
 }
 
+// machineStateInterrupted is the machine state of a run whose coordinator
+// stopped before it finished.
+const machineStateInterrupted = "interrupted"
+
+// machineRunState is the machine state of a run from its lifecycle label
+// and smoke record: a smoke run that finished but whose checks failed is
+// failed, as its exit code says.
+func machineRunState(lifecycle string, record *smoke.Record) string {
+	state := machineState(lifecycle)
+	if state == "succeeded" && smokeFailed(record) {
+		return "failed"
+	}
+	return state
+}
+
+// machineRunStateOf is machineRunState for a run whose smoke record has not
+// been read.
+func machineRunStateOf(paths state.ProjectPaths, runID, lifecycle string) (string, error) {
+	dir, err := state.SafeJoin(paths.RunsDir, runID)
+	if err != nil {
+		return "", err
+	}
+	record, err := smoke.ReadRecord(dir)
+	if err != nil {
+		return "", fmt.Errorf("failed to read the smoke record of run %s: %w", runID, err)
+	}
+	return machineRunState(lifecycle, record), nil
+}
+
 func machineState(status string) string {
 	switch jobstatus.WithoutRecordedMark(status) {
 	case model.StatusSuccess, "finished":
@@ -141,6 +170,8 @@ func machineState(status string) string {
 		return "failed"
 	case model.StatusCancelled, model.StatusResubmitted:
 		return "cancelled"
+	case machineStateInterrupted:
+		return machineStateInterrupted
 	default:
 		return "unknown"
 	}
@@ -178,6 +209,10 @@ func machineExit(summary model.RunSummary) int {
 	return 1
 }
 
+// machineRunBetweenReads runs between machineRun's two reads of the run's
+// state; tests set it to finish a run at that moment.
+var machineRunBetweenReads = func() {}
+
 func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool) (machineRunResult, error) {
 	output := machineRunResult{SchemaVersion: machineSchemaVersion, Project: paths.ProjectName, RunID: runID, Attempts: []machineAttempt{}}
 	dir, err := state.SafeJoin(paths.RunsDir, runID)
@@ -196,6 +231,13 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 		output.runEnvironmentReport = environmentReport(*env, runContext.StartedBy != nil && runContext.StartedBy.Interface == model.StartedByMCP)
 		output.Warnings = append(output.Warnings, env.Warnings()...)
 	}
+	// PhaseFrom needs the lock read before the summary: a run that ends
+	// between the two reads then reads as running, not as neither.
+	inspection, err := project.InspectWithoutCleanup(paths)
+	if err != nil {
+		return output, err
+	}
+	machineRunBetweenReads()
 	files, err := state.LoadRunSnapshot(dir)
 	if err != nil {
 		return output, err
@@ -206,17 +248,13 @@ func machineRun(paths state.ProjectPaths, runID string, assessInterruption bool)
 	if files.SummaryErr != nil && !errors.Is(files.SummaryErr, os.ErrNotExist) {
 		return output, files.SummaryErr
 	}
-	inspection, err := project.InspectWithoutCleanup(paths)
-	if err != nil {
-		return output, err
-	}
 	phase := project.PhaseFrom(inspection, runID, files.SummaryErr == nil)
 	if assessInterruption && phase == project.RunPhaseInterrupted {
 		if output.Interruption, err = runview.LoadInterruption(paths, runID, nil); err != nil {
 			return output, err
 		}
 	}
-	output.State = machineState(runview.LifecycleLabel(phase, files.Summary))
+	output.State = machineRunState(runview.LifecycleLabel(phase, files.Summary), output.Smoke)
 	output.StartedAt = optionalString(files.Summary.StartedAt)
 	output.FinishedAt = optionalString(files.Summary.FinishedAt)
 	output.Error = runview.RunError(files.Summary)

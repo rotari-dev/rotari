@@ -340,6 +340,13 @@ func readStatusRun(paths state.ProjectPaths, id string) (statusRun, error) {
 	if err != nil {
 		return statusRun{}, err
 	}
+	// status queries no scheduler, so it says why the run stopped without
+	// assessing what its jobs left running.
+	if run.State == machineStateInterrupted {
+		if run.Interruption, err = runview.LoadInterruptionNotice(paths, id); err != nil {
+			return statusRun{}, err
+		}
+	}
 	dir, err := state.SafeJoin(paths.RunsDir, id)
 	if err != nil {
 		return statusRun{}, err

@@ -1,7 +1,7 @@
 # Plan: Machine run states that say what the run is doing
 
 Created: 2026-12-22
-Status: Planned; decided with the user on 2026-12-22.
+Status: Implemented on 2026-12-22; decided with the user on 2026-12-22.
 
 ## Purpose
 
