@@ -15,6 +15,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/textwidth"
 )
 
 const (
@@ -372,16 +373,16 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, activ
 	return rows, true, false, nil
 }
 
-// ShortenText cuts value to maxLength bytes, ending with "..." when
-// maxLength leaves room for it.
+// ShortenText cuts value to at most maxLength terminal columns, between
+// characters, ending with "..." when maxLength leaves room for it.
 func ShortenText(value string, maxLength int) string {
-	if len(value) <= maxLength {
+	if textwidth.Width(value) <= maxLength {
 		return value
 	}
 	if maxLength <= 3 {
-		return value[:maxLength]
+		return textwidth.Prefix(value, maxLength)
 	}
-	return value[:maxLength-3] + "..."
+	return textwidth.Prefix(value, maxLength-3) + "..."
 }
 
 func parseTimestamp(value string) (time.Time, error) {

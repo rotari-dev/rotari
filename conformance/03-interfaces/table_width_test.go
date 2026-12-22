@@ -90,6 +90,31 @@ func TestListTablesFitTheTerminal(t *testing.T) {
 	})
 }
 
+// TestShortenedCommandsKeepWholeCharacters checks the commands that show and
+// jobs shorten even into a pipe: a command of East Asian wide characters is
+// cut between characters, by the columns it takes.
+func TestShortenedCommandsKeepWholeCharacters(t *testing.T) {
+	covers(t, "CLI-59")
+	e := support.NewEnv(t)
+	project := "wide"
+	e.MustRotari("add", "-p", project, "--", "sh", "-c", "echo "+strings.Repeat("長", 40))
+	e.MustRotari("run", "-p", project, "--quiet")
+	for _, args := range [][]string{{"show", "-p", project}, {"jobs", "-p", project}} {
+		output := e.MustRotari(args...).Stdout
+		if !utf8.ValidString(output) {
+			t.Errorf("%v printed a cut character: %q", args, output)
+		}
+		if !strings.Contains(output, "長...") {
+			t.Errorf("%v did not shorten the command after a whole character:\n%s", args, output)
+		}
+		for _, line := range strings.Split(output, "\n") {
+			if strings.Contains(line, "長") && strings.Count(line, "長") > 30 {
+				t.Errorf("%v kept %d wide characters, more columns than the command column: %q", args, strings.Count(line, "長"), line)
+			}
+		}
+	}
+}
+
 // runOnTerminalOfWidth runs cmd with a pseudo-terminal of width columns as its
 // stdin, stdout, and stderr, and returns what it printed without carriage
 // returns.

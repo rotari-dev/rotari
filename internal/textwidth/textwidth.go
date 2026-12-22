@@ -1,22 +1,25 @@
-package main
+// Package textwidth measures and cuts text by the columns a terminal draws
+// it in.
+package textwidth
 
 import (
 	"strings"
 	"unicode"
 )
 
-// displayWidth returns how many terminal columns text takes: East Asian wide
+// Width returns how many terminal columns text takes: East Asian wide
 // and fullwidth characters take two, combining marks and other zero-width
 // characters none, and the rest one.
-func displayWidth(text string) int {
+func Width(text string) int {
 	width := 0
 	for _, character := range text {
-		width += runeWidth(character)
+		width += RuneWidth(character)
 	}
 	return width
 }
 
-func runeWidth(character rune) int {
+// RuneWidth returns the columns one character takes.
+func RuneWidth(character rune) int {
 	switch {
 	case character == 0x200b || character == 0x200d || character == 0xfeff,
 		unicode.In(character, unicode.Mn, unicode.Me, unicode.Cf, unicode.Cc):
@@ -109,11 +112,11 @@ func isWideRune(character rune) bool {
 	return false
 }
 
-// truncateToWidth shortens text to at most width columns, ending it with "…"
+// Truncate shortens text to at most width columns, ending it with "…"
 // when anything is cut. Text already shortened with "..." keeps no dots
 // before the "…".
-func truncateToWidth(text string, width int) string {
-	if displayWidth(text) <= width {
+func Truncate(text string, width int) string {
+	if Width(text) <= width {
 		return text
 	}
 	if width < 1 {
@@ -123,7 +126,7 @@ func truncateToWidth(text string, width int) string {
 	var builder strings.Builder
 	used := 0
 	for _, character := range text {
-		characterWidth := runeWidth(character)
+		characterWidth := RuneWidth(character)
 		if used+characterWidth > width-1 {
 			break
 		}
@@ -135,4 +138,18 @@ func truncateToWidth(text string, width int) string {
 		kept = strings.TrimRight(kept, ".")
 	}
 	return kept + "…"
+}
+
+// Prefix returns the longest start of text that takes at most width columns,
+// cut between characters.
+func Prefix(text string, width int) string {
+	used := 0
+	for index, character := range text {
+		characterWidth := RuneWidth(character)
+		if used+characterWidth > width {
+			return text[:index]
+		}
+		used += characterWidth
+	}
+	return text
 }

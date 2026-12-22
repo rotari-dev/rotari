@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/textwidth"
 )
 
 func TestTextTableAlignsColoredAndRightAlignedCells(t *testing.T) {
@@ -116,8 +118,8 @@ func TestTextTableFitsTheTerminalInTheDecidedOrder(t *testing.T) {
 				if strings.HasPrefix(line, "Hosts:") {
 					continue
 				}
-				if displayWidth(line) > test.width {
-					t.Errorf("width %d: line is %d columns: %q", test.width, displayWidth(line), line)
+				if textwidth.Width(line) > test.width {
+					t.Errorf("width %d: line is %d columns: %q", test.width, textwidth.Width(line), line)
 				}
 			}
 		}
@@ -184,19 +186,19 @@ func TestTextTableCountsWideCharactersAsTwoColumns(t *testing.T) {
 		t.Fatalf("table =\n%s\nwant\n%s", output.String(), want)
 	}
 	for _, line := range strings.Split(strings.TrimSuffix(output.String(), "\n"), "\n") {
-		if displayWidth(line) > 30 {
-			t.Errorf("line is %d columns: %q", displayWidth(line), line)
+		if textwidth.Width(line) > 30 {
+			t.Errorf("line is %d columns: %q", textwidth.Width(line), line)
 		}
 	}
 	for text, width := range map[string]int{"abc": 3, "日本": 4, "ｶﾞ": 2, "ＡＢ": 4, "e\u0301": 1, "…": 1, "🙂": 2} {
-		if got := displayWidth(text); got != width {
-			t.Errorf("displayWidth(%q) = %d, want %d", text, got, width)
+		if got := textwidth.Width(text); got != width {
+			t.Errorf("textwidth.Width(%q) = %d, want %d", text, got, width)
 		}
 	}
-	if got := truncateToWidth("sh -c echo abcdef...", 13); got != "sh -c echo a…" {
+	if got := textwidth.Truncate("sh -c echo abcdef...", 13); got != "sh -c echo a…" {
 		t.Errorf("truncateToWidth = %q", got)
 	}
-	if got := truncateToWidth("sh -c echo ab...", 15); got != "sh -c echo ab…" {
+	if got := textwidth.Truncate("sh -c echo ab...", 15); got != "sh -c echo ab…" {
 		t.Errorf("truncateToWidth of a shortened command = %q", got)
 	}
 }

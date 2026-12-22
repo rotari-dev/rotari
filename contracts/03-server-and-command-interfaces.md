@@ -318,7 +318,10 @@ does not promise to detect a lost remote client.
   line above the table when every job has the same hosts or none; the job
   name is truncated with `…`. ID columns are never shortened, so a table can
   stay wider than a very narrow terminal. Widths count East Asian wide
-  characters as two columns. On a terminal, BASEDIR in `runs` and `projects`
+  characters as two columns, and so does the shortening to `...` that `show`
+  and `jobs` apply to commands even outside a terminal, which cuts between
+  characters (`joblist.ShortenText`, covered by
+  `TestShortenedCommandsKeepWholeCharacters`). On a terminal, BASEDIR in `runs` and `projects`
   is shown from `~` under the home directory; the `show -b` hint keeps the
   whole path. `--wide`, output that is not a terminal (a pipe or file), and
   `jobs --format`, which cannot be combined with `--wide`, print the full

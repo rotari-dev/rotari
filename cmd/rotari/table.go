@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/textwidth"
 )
 
 // textTable is a table of the CLI's list views. Each column is as wide as its
@@ -123,9 +125,9 @@ func (table textTable) write(writer io.Writer) {
 
 // measure sets column index's width from its header and cells.
 func (layout *tableLayout) measure(index int, header string) {
-	layout.widths[index] = displayWidth(header)
+	layout.widths[index] = textwidth.Width(header)
 	for _, row := range layout.rows {
-		layout.widths[index] = max(layout.widths[index], displayWidth(row[index]))
+		layout.widths[index] = max(layout.widths[index], textwidth.Width(row[index]))
 	}
 }
 
@@ -184,9 +186,9 @@ func (table textTable) shrinkColumns(layout *tableLayout, shrink columnShrink) {
 		switch shrink {
 		case shrinkCommand, shrinkName:
 			excess := layout.totalWidth() - table.width
-			narrowest := max(displayWidth(column.header), minTruncatedWidth)
+			narrowest := max(textwidth.Width(column.header), minTruncatedWidth)
 			if width := max(narrowest, layout.widths[index]-excess); excess > 0 && width < layout.widths[index] {
-				layout.setColumn(index, func(value string) string { return truncateToWidth(value, width) })
+				layout.setColumn(index, func(value string) string { return textwidth.Truncate(value, width) })
 			}
 		case shrinkFinished:
 			today := tableClock().In(time.Local).Format(time.DateOnly)
@@ -270,7 +272,7 @@ func (table textTable) line(shown, widths []int, values []string, rowIndex int) 
 	var builder strings.Builder
 	for position, index := range shown {
 		column, value := table.columns[index], values[index]
-		padding := strings.Repeat(" ", max(widths[index]-displayWidth(value), 0))
+		padding := strings.Repeat(" ", max(widths[index]-textwidth.Width(value), 0))
 		cell := value
 		if rowIndex >= 0 && column.color != nil {
 			cell = column.color(rowIndex, value)
