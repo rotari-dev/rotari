@@ -51,5 +51,6 @@ user can write it.
 
 ## Remaining
 
-A "trust this file" registry (like direnv `allow`) if per-project configs
-need to set these options.
+None. A "trust this file" registry (like direnv `allow`) for per-project
+configs was declined by the user on 2026-12-22; per-project tokens use
+`--config FILE` or the environment.
