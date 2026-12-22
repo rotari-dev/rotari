@@ -119,7 +119,10 @@ the user-facing documentation, and the affected tests together.
   attempts, limits and results. Starting, finishing, cancelling, resubmitting
   or recovering one does not change a sibling. Limits are per run, not
   project-wide; shared working directories and output files are not isolated.
-  `last_run_id` means latest started, never latest finished.
+  `last_run_id` means latest started, never latest finished. A run
+  preview's revision covers the queue and the plan, not sibling runs, so a
+  sibling's start or end leaves it valid, including for the real run of
+  `run --smoke --then-run` (CLI-7).
   See [`internal/project/concurrent.go`](../internal/project/concurrent.go),
   [`internal/projectrun/lifecycle.go`](../internal/projectrun/lifecycle.go),
   and the race, control and completion-order cases in

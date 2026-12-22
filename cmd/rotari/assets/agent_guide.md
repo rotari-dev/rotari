@@ -71,7 +71,8 @@ apply when you have not read it.
   inherited variables come from the server, not the connecting shell.
   Ask the user to declare `[environment]` if needed; do not edit it yourself.
   `rotari check PROJECT` exits 0 only when the queued run can start, and
-  prints the project's revision alone;
+  prints the project's revision, which edits take, and its queue revision,
+  which a run start takes;
   `rotari import --dry-run FILE` previews a manifest; `rotari schema --json`
   lists every command and flag.
 - If an MCP `rotari_start_run` response is lost, resend the exact same

@@ -207,10 +207,10 @@ func TestPreviewRunPlansTheQueueUnderTheRevision(t *testing.T) {
 	}
 
 	// A replacement queue is planned instead of the project's. Its plan
-	// differs from the first preview's, so only the project's revision, as
+	// differs from the first preview's, so only the queue's revision, as
 	// check reports it, still holds.
 	replacement := model.Queue{Commands: []model.QueuedCommand{{ID: "job-9", Command: []string{"true"}}}}
-	planned, _, err = runner.PreviewRun(paths, &replacement, PlanRequest{}, projectPart(revision))
+	planned, _, err = runner.PreviewRun(paths, &replacement, PlanRequest{}, queuePart(revision))
 	if err != nil || !reflect.DeepEqual(planned.Plan.Execute, map[string]bool{"job-9": true}) {
 		t.Fatalf("PreviewRun(replacement) = %+v, %v", planned, err)
 	}
@@ -303,7 +303,7 @@ func TestPreviewRunCopiesSavedSourceWithoutChangingNextQueue(t *testing.T) {
 	if err := state.WriteJSON(paths.QueueFile, next); err != nil {
 		t.Fatal(err)
 	}
-	before, err := project.Revision(paths)
+	before, err := project.QueueRevision(paths)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestPreviewRunCopiesSavedSourceWithoutChangingNextQueue(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(left.Commands, next.Commands) {
 		t.Fatalf("next queue = %+v, %v; want unchanged %+v", left, err, next)
 	}
-	if after, _ := project.Revision(paths); after != before {
+	if after, _ := project.QueueRevision(paths); after != before {
 		t.Fatalf("preview changed revision: %s -> %s", before, after)
 	}
 }

@@ -633,7 +633,7 @@ func (ops Operations) planProjectRun(paths state.ProjectPaths, request server.Re
 		planned.SnapshotFromSource = true
 		return planned, err
 	}
-	revision, err := projectrun.CheckRunProjectRevision(paths, request.IfRevision)
+	revision, err := projectrun.CheckRunQueueRevision(paths, request.IfRevision)
 	if err != nil {
 		return projectrun.PlannedRun{}, err
 	}

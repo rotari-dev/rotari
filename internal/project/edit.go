@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -41,12 +42,44 @@ type Outcome struct {
 // another revision than the one it was planned on.
 var ErrRevisionChanged = errors.New("project changed since the planned revision")
 
+// ErrRevisionKind reports a revision of the other kind than the command
+// takes: a run's queue revision given to an edit, or a project revision
+// given to a run.
+var ErrRevisionKind = errors.New("this revision is of another kind than the command takes")
+
+// QueueRevisionPrefix starts every queue revision, so that a queue revision
+// and a project revision are never mistaken for each other.
+const QueueRevisionPrefix = "q"
+
 // Revision identifies the project's queue and metadata as they are now: it
 // changes whenever either file is written, including by a run or an earlier
 // edit. A caller that previews an edit passes it back as Guard.IfRevision.
 func Revision(paths state.ProjectPaths) (string, error) {
+	return hashFiles(paths.QueueFile, paths.MetaFile)
+}
+
+// QueueRevision identifies the project's queue as it is now: the queued jobs
+// and their definitions, which a run of the queue would take. Unlike
+// Revision, it does not change when a run starts or ends, so another run of
+// the project leaves a run preview valid. It starts with
+// QueueRevisionPrefix.
+func QueueRevision(paths state.ProjectPaths) (string, error) {
+	revision, err := hashFiles(paths.QueueFile)
+	if err != nil {
+		return "", err
+	}
+	return QueueRevisionPrefix + revision, nil
+}
+
+// IsQueueRevision reports whether revision, or the part of a run preview's
+// revision before its plan, is a queue revision.
+func IsQueueRevision(revision string) bool {
+	return strings.HasPrefix(revision, QueueRevisionPrefix)
+}
+
+func hashFiles(files ...string) (string, error) {
 	hash := sha256.New()
-	for _, path := range []string{paths.QueueFile, paths.MetaFile} {
+	for _, path := range files {
 		data, err := os.ReadFile(path) // NOSONAR: paths are the resolved project's own state files.
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", fmt.Errorf("failed to read project state: %w", err)
@@ -55,6 +88,15 @@ func Revision(paths state.ProjectPaths) (string, error) {
 		hash.Write(data)
 	}
 	return hex.EncodeToString(hash.Sum(nil))[:16], nil
+}
+
+// checkEditRevisionKind refuses a run's queue revision given to an edit,
+// which compares the project revision.
+func checkEditRevisionKind(ifRevision string) error {
+	if !IsQueueRevision(ifRevision) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s is a run's revision, which run and retry take; this command takes the project revision that its own --dry-run prints, or the revision check reports", ErrRevisionKind, ifRevision)
 }
 
 // Edit runs edit while holding the project's state lock, after checking that
@@ -173,6 +215,9 @@ func CreateQueueGuarded(paths state.ProjectPaths, guard Guard, edit func(queue *
 // not guard.IfRevision. Callers hold the state lock, unless the project does
 // not exist yet.
 func CheckRevision(paths state.ProjectPaths, guard Guard) (string, error) {
+	if err := checkEditRevisionKind(guard.IfRevision); err != nil {
+		return "", err
+	}
 	revision, err := Revision(paths)
 	if err != nil {
 		return "", err

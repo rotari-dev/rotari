@@ -468,7 +468,7 @@ func TestMCPWritesApplyOnlyAtThePreviewedRevision(t *testing.T) {
 	before := projectSnapshot(t, e)
 
 	// A retry preview lists the failed job, changes nothing, and gives the
-	// revision `check` reports.
+	// queue revision `check` reports.
 	target := map[string]any{"basedir_ref": ref, "project": run.Project, "retry": true}
 	var preview struct {
 		Execute []struct {
@@ -479,14 +479,14 @@ func TestMCPWritesApplyOnlyAtThePreviewedRevision(t *testing.T) {
 	if message := session.call("rotari_preview_run", target, &preview); message != "" {
 		t.Fatal(message)
 	}
-	if len(preview.Execute) != 1 || preview.Execute[0].ID != run.BadJob || !strings.HasPrefix(preview.Revision, checkRevision(t, e)+".") {
-		t.Fatalf("retry preview = %+v, want only %s at the checked revision", preview, run.BadJob)
+	if len(preview.Execute) != 1 || preview.Execute[0].ID != run.BadJob || !strings.HasPrefix(preview.Revision, checkQueueRevision(t, e)+".") {
+		t.Fatalf("retry preview = %+v, want only %s at the checked queue revision", preview, run.BadJob)
 	}
 	if projectSnapshot(t, e) != before {
 		t.Fatal("rotari_preview_run changed the project")
 	}
 
-	stale := map[string]any{"basedir_ref": ref, "project": run.Project, "retry": true, "if_revision": "0000000000000000"}
+	stale := map[string]any{"basedir_ref": ref, "project": run.Project, "retry": true, "if_revision": "q0000000000000000"}
 	if message := session.call("rotari_start_run", stale, nil); !strings.Contains(message, "project changed since the planned revision") {
 		t.Fatalf("start at a stale revision: %q", message)
 	}

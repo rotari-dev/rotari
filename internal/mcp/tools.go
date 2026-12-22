@@ -282,7 +282,8 @@ type CheckProjectOutput struct {
 	Queued          *int     `json:"queued" jsonschema:"queued jobs; null when the queue of an active or interrupted project cannot be read"`
 	Lock            string   `json:"lock"`
 	RunID           string   `json:"run_id,omitempty"`
-	Revision        string   `json:"revision"`
+	Revision        string   `json:"revision" jsonschema:"the project revision, which an edit's if_revision takes"`
+	QueueRevision   string   `json:"queue_revision" jsonschema:"the queue revision, which a run start's if_revision takes when it has no preview revision"`
 	ActiveRuns      []string `json:"active_runs"`
 	InterruptedRuns []string `json:"interrupted_runs"`
 	Warnings        []string `json:"warnings,omitempty"`
@@ -308,7 +309,7 @@ func checkProject(masterDir string, input CheckProjectInput) (CheckProjectOutput
 	if err != nil {
 		return CheckProjectOutput{}, err
 	}
-	output := CheckProjectOutput{BaseDirRef: input.BaseDirRef, Project: input.Project, State: result.State, Runnable: result.Runnable, Lock: result.Lock, RunID: result.RunID, Revision: result.Revision,
+	output := CheckProjectOutput{BaseDirRef: input.BaseDirRef, Project: input.Project, State: result.State, Runnable: result.Runnable, Lock: result.Lock, RunID: result.RunID, Revision: result.Revision, QueueRevision: result.QueueRevision,
 		ActiveRuns: result.ActiveRuns, InterruptedRuns: result.InterruptedRuns, Warnings: result.Warnings}
 	if result.QueuedKnown {
 		output.Queued = &result.Queued

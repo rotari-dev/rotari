@@ -491,10 +491,13 @@ type PairMutationFixture struct {
 	Initial PairSavedTree
 	// Current is the tree as last observed after an invocation; Restore
 	// diffs against it.
-	Current   *PairSavedTree
-	Revision  string
-	SecondRun string
-	Manifest  string
+	Current *PairSavedTree
+	// Revision is the project revision, which edits take; QueueRevision is
+	// the queue revision, which run and retry take.
+	Revision      string
+	QueueRevision string
+	SecondRun     string
+	Manifest      string
 }
 
 func NewPairMutationFixture(t *testing.T) PairMutationFixture {
@@ -535,19 +538,28 @@ func NewPairMutationFixture(t *testing.T) PairMutationFixture {
 	}
 	initial := SavePairTree(t, f.E.Root)
 	current := initial
-	return PairMutationFixture{PairFixture: f, Initial: initial, Current: &current, Revision: PairMutationRevision(t, f.E), SecondRun: shown.RunID, Manifest: manifest}
+	revision, queueRevision := pairRevisions(t, f.E)
+	return PairMutationFixture{PairFixture: f, Initial: initial, Current: &current, Revision: revision, QueueRevision: queueRevision, SecondRun: shown.RunID, Manifest: manifest}
 }
 
+// PairMutationRevision returns the project revision `check` reports.
 func PairMutationRevision(t *testing.T, e *Env) string {
+	t.Helper()
+	revision, _ := pairRevisions(t, e)
+	return revision
+}
+
+func pairRevisions(t *testing.T, e *Env) (string, string) {
 	t.Helper()
 	r := PairInvoke(t, e, "check", "--json")
 	var check struct {
-		Revision string `json:"revision"`
+		Revision      string `json:"revision"`
+		QueueRevision string `json:"queue_revision"`
 	}
-	if err := json.Unmarshal([]byte(r.Stdout), &check); err != nil || check.Revision == "" || r.Code < 0 || r.Code > 1 {
-		t.Fatalf("check did not report project revision: %s", r)
+	if err := json.Unmarshal([]byte(r.Stdout), &check); err != nil || check.Revision == "" || check.QueueRevision == "" || r.Code < 0 || r.Code > 1 {
+		t.Fatalf("check did not report project and queue revisions: %s", r)
 	}
-	return check.Revision
+	return check.Revision, check.QueueRevision
 }
 
 type PairMutationResult struct {

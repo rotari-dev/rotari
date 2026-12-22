@@ -264,6 +264,9 @@ func unlockSnapshot(paths state.ProjectPaths, requestedRunID string, guard Guard
 	if err != nil {
 		return unlockStateSnapshot{}, false, err
 	}
+	if err := checkEditRevisionKind(guard.IfRevision); err != nil {
+		return unlockStateSnapshot{}, false, err
+	}
 	revision, err := recoveryRevision(paths, runID)
 	if err != nil {
 		return unlockStateSnapshot{}, false, err

@@ -40,7 +40,7 @@ func pairRunSample(t *testing.T, f pairMutationFixture, flag pairFlag) []string 
 		"smoke-env": "STEPS=2", "smoke-executor-option": "--debug", "smoke-timeout": "5m",
 	}
 	if flag.Name == "if-revision" {
-		return []string{"--if-revision", f.Revision}
+		return []string{"--if-revision", f.QueueRevision}
 	}
 	if flag.ValueName == "" {
 		return []string{"--" + flag.Name + "=true"}

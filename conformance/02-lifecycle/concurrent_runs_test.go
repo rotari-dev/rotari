@@ -597,3 +597,140 @@ func TestInterruptedRunBesideIndependentWork(t *testing.T) {
 		t.Fatalf("targeted recovery ended its sibling: %+v", view)
 	}
 }
+
+// TestSiblingRunsLeaveARunPreviewValid previews a run of a project while a
+// sibling run is active, lets the sibling end, and starts the previewed run
+// with its revision: another run's start or end does not change what the
+// preview would run, so the start is accepted, and so is the real run of a
+// --smoke --then-run whose trial outlasts a sibling. An edit of the queue
+// still invalidates a run preview, and a run still invalidates an edit's
+// preview.
+func TestSiblingRunsLeaveARunPreviewValid(t *testing.T) {
+	covers(t, "CORE-5", "CLI-7")
+	e := support.NewEnv(t)
+	const project = "siblings"
+	sibling := startGatedRun(t, e, project, "sibling")
+	support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "next", "--", "true"))
+	revision := revisionLine(t, e.MustRotari("run", "-p", project, "--dry-run"))
+	releaseGatedRun(t, sibling)
+	e.MustRotari("wait", "--run-id", sibling.id, "--timeout", "15s", "--quiet")
+	if started := e.RotariRun("run", "-p", project, "--if-revision", revision, "--quiet"); started.Code != 0 {
+		t.Fatalf("a run previewed while a sibling ran, started after the sibling ended: %s", started)
+	}
+
+	// A queue edit between the preview and the start still refuses it.
+	e.MustRotari("add", "-p", project, "--job-name", "edited", "--", "true")
+	stale := revisionLine(t, e.MustRotari("run", "-p", project, "--dry-run"))
+	e.MustRotari("add", "-p", project, "--job-name", "added", "--", "true")
+	if refused := e.Rotari("run", "-p", project, "--if-revision", stale, "--quiet"); refused.Code == 0 || !strings.Contains(refused.Stderr, "changed since the planned revision") {
+		t.Fatalf("a run whose queue changed after its preview = %s, want refused", refused)
+	}
+	e.MustRotari("run", "-p", project, "--quiet")
+
+	// An edit's preview still guards the project's run history.
+	last := e.LastRunID(project)
+	deletion := revisionLine(t, e.MustRotari("delete", "-p", project, "-r", last, "--dry-run"))
+	e.MustRotari("add", "-p", project, "--job-name", "more", "--", "true")
+	e.MustRotari("run", "-p", project, "--quiet")
+	if refused := e.Rotari("delete", "-p", project, "-r", last, "--if-revision", deletion); refused.Code == 0 || !strings.Contains(refused.Stderr, "project changed since the planned revision") {
+		t.Fatalf("delete after another run = %s, want refused", refused)
+	}
+
+	// The real run of a smoke run starts although a sibling ended during
+	// the trial.
+	sibling = startGatedRun(t, e, project, "smoke-sibling")
+	trialStarted := filepath.Join(e.Root, "trial.started")
+	trialGate := filepath.Join(e.Root, "trial.release")
+	e.MustRotari("add", "-p", project, "--job-name", "tried", "--",
+		"sh", "-c", `touch "$1"; until test -f "$2"; do sleep 0.05; done`, "trial", trialStarted, trialGate)
+	smoke := e.Command("run", "-p", project, "--smoke", "--then-run")
+	type outcome struct {
+		output []byte
+		err    error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		output, err := smoke.CombinedOutput()
+		done <- outcome{output, err}
+	}()
+	t.Cleanup(func() {
+		_ = os.WriteFile(trialGate, nil, 0o600)
+	})
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		if _, err := os.Stat(trialStarted); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the smoke run's trial job did not start")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	releaseGatedRun(t, sibling)
+	e.MustRotari("wait", "--run-id", sibling.id, "--timeout", "15s", "--quiet")
+	if err := os.WriteFile(trialGate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := <-done
+	if result.err != nil || !strings.Contains(string(result.output), "Real run: ") || strings.Contains(string(result.output), "not started") {
+		t.Fatalf("smoke --then-run beside a sibling that ended: %v\n%s", result.err, result.output)
+	}
+}
+
+func revisionLine(t *testing.T, result support.Result) string {
+	t.Helper()
+	for _, line := range strings.Split(result.Stdout, "\n") {
+		if revision, ok := strings.CutPrefix(line, "revision="); ok {
+			return revision
+		}
+	}
+	t.Fatalf("no revision line: %s", result)
+	return ""
+}
+
+// TestFreshPreviewOfAnAcceptedPlanIsANewRequest starts a retry of a saved
+// run, which leaves the queue alone, with an async guarded start. A fresh
+// preview of the same retry then reports another revision, which starts
+// another run, while the accepted revision still replays its own run and
+// a synchronous start with it is refused.
+func TestFreshPreviewOfAnAcceptedPlanIsANewRequest(t *testing.T) {
+	covers(t, "RUN-49")
+	e := support.NewEnv(t)
+	const project = "fresh-preview"
+	e.MustRotari("add", "-p", project, "--job-name", "flaky", "--", "false")
+	if result := e.RotariRun("run", "-p", project, "--quiet"); result.Code == 0 {
+		t.Fatalf("the source run unexpectedly succeeded: %s", result)
+	}
+	source := e.LastRunID(project)
+	start := func(revision string) string {
+		t.Helper()
+		var started struct {
+			RunID string `json:"run_id"`
+		}
+		result := e.MustRotari("retry", "-p", project, "-r", source, "--async", "--quiet", "--json", "--if-revision", revision)
+		if err := json.Unmarshal([]byte(result.Stdout), &started); err != nil || started.RunID == "" {
+			t.Fatalf("decode start: %v\n%s", err, result)
+		}
+		// The retried job fails again, so wait exits 1.
+		e.Rotari("wait", "--run-id", started.RunID, "--timeout", "15s", "--quiet")
+		return started.RunID
+	}
+	accepted := revisionLine(t, e.MustRotari("retry", "-p", project, "-r", source, "--dry-run"))
+	first := start(accepted)
+	fresh := revisionLine(t, e.MustRotari("retry", "-p", project, "-r", source, "--dry-run"))
+	if fresh == accepted {
+		t.Fatalf("a fresh preview after the accepted start repeats its revision %s", accepted)
+	}
+	if second := start(fresh); second == first {
+		t.Fatalf("the fresh preview's start replayed run %s", first)
+	}
+	if replayed := start(accepted); replayed != first {
+		t.Fatalf("the accepted revision started %s, want its run %s", replayed, first)
+	}
+	if again := e.Rotari("retry", "-p", project, "-r", source, "--quiet", "--if-revision", accepted); again.Code == 0 || !strings.Contains(again.Stderr, "already started run "+first) {
+		t.Fatalf("a synchronous start with an accepted revision = %s, want refused", again)
+	}
+	if runs, err := os.ReadDir(filepath.Join(e.Base, "projects", project, "runs")); err != nil || len(runs) != 3 {
+		t.Fatalf("runs = %d, %v; want the source and two retries", len(runs), err)
+	}
+}

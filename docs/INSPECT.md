@@ -1144,7 +1144,10 @@ rotari check sweep
 ```
 
 `check` reports whether the project is ready to run, together with its project,
-queue, and lock state. It exits with status 0 when the queued run can start and
+queue, and lock state, and two revisions: `revision`, which an edit's
+`--if-revision` takes, and `queue_revision`, which a `run` or `retry` takes
+(see [Previewing and guarding changes](RECOVERING.md#previewing-and-guarding-changes)).
+It exits with status 0 when the queued run can start and
 status 1 otherwise. Pass `--json` for machine-readable output, or `--deep` to
 also check executables and local working directories on the current host. Both
 `check` and `reset` accept the project name as an optional positional argument;

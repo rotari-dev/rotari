@@ -24,7 +24,7 @@ func testWriteTools(f toolFixture, started *[]server.Request) writeTools {
 			if err != nil {
 				return server.Response{}, err
 			}
-			if _, err := projectrun.CheckRunProjectRevision(paths, request.IfRevision); err != nil {
+			if _, err := projectrun.CheckRunQueueRevision(paths, request.IfRevision); err != nil {
 				return server.Response{}, err
 			}
 			*started = append(*started, request)
@@ -96,8 +96,11 @@ func TestRunToolsPreviewAndStartTheRetry(t *testing.T) {
 		t.Fatal("the preview copied the run into the queue")
 	}
 
-	if _, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: "0000000000000000"}); err == nil || !strings.Contains(err.Error(), "project changed") || len(started) != 0 {
+	if _, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: "q0000000000000000"}); err == nil || !strings.Contains(err.Error(), "project changed") || len(started) != 0 {
 		t.Fatalf("stale start: %v, requests %d", err, len(started))
+	}
+	if _, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: "0000000000000000"}); !errors.Is(err, project.ErrRevisionKind) || len(started) != 0 {
+		t.Fatalf("start at a project revision: %v, requests %d", err, len(started))
 	}
 	output, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: preview.Revision})
 	if err != nil {
@@ -107,7 +110,7 @@ func TestRunToolsPreviewAndStartTheRetry(t *testing.T) {
 		t.Fatalf("start = %+v, requests %d", output, len(started))
 	}
 	request := started[0]
-	now, _ := project.Revision(paths)
+	now, _ := project.QueueRevision(paths)
 	if !request.Async || request.Selection != model.ResultSelection(true, true, false) || request.SourceRunID != f.secondRun || request.SourcePolicy != string(projectrun.SourceCopyIfEmpty) || request.IfRevision != preview.Revision || !strings.HasPrefix(preview.Revision, now+".") || output.SourceRun != f.secondRun {
 		t.Fatalf("run request = %+v; want an async retry of %s at the unchanged preview revision %s (current %s)", request, f.secondRun, preview.Revision, now)
 	}
@@ -220,7 +223,7 @@ func TestRunToolsReportFailedJobsOmittedByQueue(t *testing.T) {
 	if err := state.WriteJSON(paths.QueueFile, queue); err != nil {
 		t.Fatal(err)
 	}
-	before, err := project.Revision(paths)
+	before, err := project.QueueRevision(paths)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +236,7 @@ func TestRunToolsReportFailedJobsOmittedByQueue(t *testing.T) {
 		t.Fatalf("preview source report = %+v", preview)
 	}
 	if !strings.HasPrefix(preview.Revision, before+".") {
-		t.Fatalf("preview revision = %s, want the project revision %s and the plan's hash", preview.Revision, before)
+		t.Fatalf("preview revision = %s, want the queue revision %s and the plan's hash", preview.Revision, before)
 	}
 	output, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: preview.Revision})
 	if err != nil {
@@ -242,8 +245,8 @@ func TestRunToolsReportFailedJobsOmittedByQueue(t *testing.T) {
 	if output.SourceRun != f.secondRun || !reflect.DeepEqual(output.OmittedSourceJobs, preview.OmittedSourceJobs) || len(started) != 1 {
 		t.Fatalf("start source report = %+v, requests %d", output, len(started))
 	}
-	if after, _ := project.Revision(paths); after != before {
-		t.Fatalf("start changed project revision: %s -> %s", before, after)
+	if after, _ := project.QueueRevision(paths); after != before {
+		t.Fatalf("start changed queue revision: %s -> %s", before, after)
 	}
 	if got, err := state.LoadQueue(paths.QueueFile); err != nil || !reflect.DeepEqual(got.Commands, queue.Commands) {
 		t.Fatalf("next queue after start = %+v, %v", got, err)

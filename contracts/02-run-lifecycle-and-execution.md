@@ -684,11 +684,17 @@
   even after it finishes; reusing the revision with different inputs is
   refused. A new preview produces a different revision and may intentionally
   start another run, so this is request replay protection, not a reservation
-  against independently planned overlapping work. Implemented in
+  against independently planned overlapping work. A start that left the
+  queue unchanged, such as a retry of a saved run, would otherwise leave a
+  fresh preview of the same plan at the accepted revision, so the preview
+  reports the next revision that no start has taken
+  (`projectrun.RunRevision.Plan`); a synchronous start with the accepted
+  revision is refused. Implemented in
   [`internal/supervisor/start_idempotency.go`](../internal/supervisor/start_idempotency.go)
   and recorded by [`projectrun.Begin`](../internal/projectrun/lifecycle.go).
-  Covered by `TestAsyncRetryWithSameRevisionReturnsAcceptedRun` and
-  `TestGuardedStartSurvivesLostSchedulerReply` in
+  Covered by `TestAsyncRetryWithSameRevisionReturnsAcceptedRun`,
+  `TestGuardedStartSurvivesLostSchedulerReply` and
+  `TestFreshPreviewOfAnAcceptedPlanIsANewRequest` in
   [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go)
   and `TestMCPStartRunReplaysAcceptedRevision` in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).

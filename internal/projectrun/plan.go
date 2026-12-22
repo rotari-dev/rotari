@@ -471,7 +471,7 @@ func (runner Runner) OmittedFailedOrUnfinished(paths state.ProjectPaths, queue m
 // ifRevision is set, still at that revision, with the same plan when the
 // revision is a preview's. queue, when set, replaces the project's queue,
 // such as the queue a copy from the reference run would leave. It returns
-// the plan and its revision, PlanRevision.
+// the plan and its revision, RunRevision.Plan.
 func (runner Runner) PreviewRun(paths state.ProjectPaths, queue *model.Queue, request PlanRequest, ifRevision string) (PlannedRun, string, error) {
 	release, err := state.AcquireStateReadLock(paths.StateLockFile)
 	if err != nil {
@@ -481,7 +481,7 @@ func (runner Runner) PreviewRun(paths state.ProjectPaths, queue *model.Queue, re
 	if err := project.EnsureStartable(paths); err != nil {
 		return PlannedRun{}, "", err
 	}
-	revision, err := CheckRunProjectRevision(paths, ifRevision)
+	revision, err := CheckRunQueueRevision(paths, ifRevision)
 	if err != nil {
 		return PlannedRun{}, "", err
 	}
@@ -504,5 +504,5 @@ func (runner Runner) PreviewRun(paths state.ProjectPaths, queue *model.Queue, re
 	if err := CheckRunPlanRevision(ifRevision, revision, planned); err != nil {
 		return PlannedRun{}, "", err
 	}
-	return planned, PlanRevision(revision, planned), nil
+	return planned, revision.Plan(planned), nil
 }

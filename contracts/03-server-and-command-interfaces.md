@@ -781,7 +781,9 @@ does not promise to detect a lost remote client.
 - **CLI-7** The commands that change a project's queue or run history
   (`add`, `change`, `copy`, `delete`, `import`, `remove`, `reset`) take
   `--dry-run`, which writes nothing and prints the change and the project
-  revision that `check` also reports, and `--if-revision REVISION`, which applies the
+  revision (`project.Revision`, a hash of `queue.json` and `meta.json`, so
+  any run's start or end changes it) that `check` also reports, and
+  `--if-revision REVISION`, which applies the
   change only while the project is still at that revision, compared under the
   state lock, and prints the new revision. A stale revision fails and changes
   nothing. The rule is implemented once in `project.EditGuarded` and
@@ -801,21 +803,37 @@ does not promise to detect a lost remote client.
   with each task of an array that runs whole listed (`run.PlanRerun` keys the
   plan by job ID) and a job that executes only because a job it depends on
   executes marked `depends_on_rerun=NAME` (`run.Plan.RerunDependencies`). The
-  revision a run preview prints is the project's revision and, after a dot,
-  a hash of the jobs the plan executes and carries, the run it builds from,
-  and any resubmit options it reuses (RUN-47)
-  (`projectrun.PlanRevision`). `--if-revision` with it starts the run only
-  while the project is at that revision and the run's own plan has the same
-  hash, compared again by the supervisor when it begins the run, so a start
-  whose options select other jobs than its preview is refused and changes
-  nothing (`projectrun.CheckRunPlanRevision`). A project revision without a
-  plan hash, as `check` reports, guards the project's state only. For async
-  starts, the accepted revision and request fingerprint are recorded: replaying
-  the same request returns its run ID, while different inputs with that
-  revision are refused (RUN-49). A fresh preview can still intentionally
-  create an independent run. Covered by
+  revision a run preview prints is the queue's revision
+  (`project.QueueRevision`, a hash of `queue.json` alone, starting with `q`)
+  and, after a dot, a hash of the jobs the plan executes and carries, any
+  resubmit options it reuses (RUN-47), and the run it builds from when the
+  plan depends on it: a snapshot of a saved run, carried results, or a
+  selection by a scope, results or `--filter-*` conditions
+  (`projectrun.PlanRevision`). A plain run of the queue executes every queued
+  job whichever run is the latest, so its revision leaves the latest run out.
+  `--if-revision` with it starts the run only while the queue is at that
+  revision and the run's own plan has the same hash, compared again by the
+  supervisor when it begins the run, so a start whose options select other
+  jobs than its preview is refused and changes nothing
+  (`projectrun.CheckRunQueueRevision`, `projectrun.CheckRunPlanRevision`).
+  Another run of the project starting or ending changes neither (CORE-5).
+  `check` reports both revisions: `revision`, the project revision that the
+  edits above take, and `queue_revision`, which without a plan hash guards
+  the queue only. The kinds are not interchangeable: an edit given a run's
+  revision and a run given a project revision are refused with
+  `project.ErrRevisionKind`, naming the kind the command takes, never
+  compared. For async starts, the accepted revision and request fingerprint
+  are recorded: replaying the same request returns its run ID, while
+  different inputs with that revision are refused (RUN-49). A fresh preview
+  can still intentionally create an independent run: when the accepted start
+  left the queue unchanged, such as a retry of a saved run, the fresh preview
+  reports the next revision that no start has taken
+  (`projectrun.RunRevision.Plan`), and a synchronous start with the accepted
+  revision is refused. Covered by
   `TestRunPreviewMatchesTheRun` in
-  [`conformance/03-interfaces/guard_test.go`](../conformance/03-interfaces/guard_test.go).
+  [`conformance/03-interfaces/guard_test.go`](../conformance/03-interfaces/guard_test.go)
+  and `TestSiblingRunsLeaveARunPreviewValid` in
+  [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go).
 - **CLI-11** When a command names a project that its state directory does not
   have, the error lists the available projects in the selected state directory,
   sorted by name, with a `--project-name` hint, or `(none)` when it has no

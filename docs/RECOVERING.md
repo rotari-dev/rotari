@@ -741,20 +741,38 @@ rotari remove -p sweep --if-revision REVISION JOB_ID
 `run` and `retry` take the same options. `--dry-run` lists the jobs the run
 would execute and how many results it would carry, planned the way the run
 itself is, without copying a run into the queue or starting anything.
-`--if-revision` starts the run only if the project is still at that revision
+`--if-revision` starts the run only if the queue is still at that revision
 and the run would execute the same jobs: a run preview's revision is the
-project's revision followed by a hash of its plan, such as
-`revision=7c28f3b699fcae20.59b54b04`. Give the start the same selection
-options as the preview. A start that would execute other jobs, for example
-because it left out a `--filter-*` option the preview had, is refused and
-changes nothing; preview again with the options you mean. A revision from
-`check`, which has no plan hash, guards only the project's state.
+queue's revision, which starts with `q`, followed by a hash of its plan,
+such as `revision=q7c28f3b699fcae20.59b54b04`. Give the start the same
+selection options as the preview. A start that would execute other jobs, for
+example because it left out a `--filter-*` option the preview had, is
+refused and changes nothing; preview again with the options you mean.
+
+A run's revision covers what the run would take, not the project's other
+runs: another run of the project starting or ending leaves it valid, so a
+run previewed beside an active run still starts after that run ends, and so
+does the real run of `run --smoke --then-run`. An edit of the queue (`add`,
+`change`, `remove`, ...) invalidates it. When the plan depends on an earlier
+run, that run counts too: a `retry`, a run narrowed by a stage, matrix,
+result or `--filter-*` option, a run that carries results, and a run of a
+saved run. So a `retry` previewed before another run settles is refused once
+that run becomes the latest; preview it again.
+
+The two kinds of revision are not interchangeable. `rotari check` prints
+both: `revision`, the project revision that edits take, and
+`queue_revision`, the queue revision without a plan hash, which guards only
+the queue for `run` and `retry`. An edit's revision covers the run history
+as well, so any run's start or end invalidates it. Given the other kind, a
+command refuses it and names the kind it takes.
 
 For an asynchronous start with `--if-revision`, repeating the same request
 returns the run already accepted, including after it finishes. Reusing the
 revision with different inputs is refused. A fresh preview is a distinct
 request and can start overlapping work; this guard handles replay, not work
-reservation.
+reservation. When a start from a saved run left the queue unchanged, a fresh
+preview of the same plan prints a new revision for that reason, and a
+synchronous start with the accepted revision is refused.
 
 A `run` or `retry` preview also warns about code the run's source record
 (see [Which code a run executed](INSPECT.md#which-code-a-run-executed))
@@ -797,5 +815,6 @@ rotari retry -p sweep --dry-run                 # lists the jobs it would execut
 rotari retry -p sweep --if-revision REVISION --async
 ```
 
-A revision identifies the project's queue and metadata files; any write to
-either changes it.
+A project revision identifies the project's queue and metadata files; any
+write to either changes it. A queue revision identifies the queue file
+alone.

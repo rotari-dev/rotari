@@ -17,19 +17,74 @@ import (
 // revision it was given.
 var ErrPlanChanged = errors.New("this run would execute other jobs than its preview")
 
-// planRevisionSeparator joins the project's revision and the plan's hash in
-// a run preview's revision.
+// planRevisionSeparator joins the queue's revision and the plan's hash in a
+// run preview's revision.
 const planRevisionSeparator = "."
 
-// PlanRevision is the revision a run preview reports: the project's revision
-// and, after a dot, a hash of the jobs the plan executes and carries, the
-// carried results' origins and verdicts, and the run it builds from,
-// including any reused resubmit options. Agent
-// previews also bind execution settings and shared limits. A run given this
-// revision starts only while these
-// still hold, so a start whose options select other jobs than its preview
-// fails instead of running them.
-func PlanRevision(projectRevision string, planned PlannedRun) string {
+// RunRevision is what a run's --if-revision is compared with: the project's
+// queue revision (project.QueueRevision) and the guarded starts the project
+// has already accepted (RUN-49). Other runs of the project starting or
+// ending change neither.
+type RunRevision struct {
+	// Queue is the queue's revision, which `check` reports as its
+	// queue_revision.
+	Queue    string
+	accepted map[string]model.AcceptedStart
+}
+
+// LoadRunRevision reads the project's RunRevision. The caller holds the
+// project's state lock.
+func LoadRunRevision(paths state.ProjectPaths) (RunRevision, error) {
+	queue, err := project.QueueRevision(paths)
+	if err != nil {
+		return RunRevision{}, err
+	}
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		return RunRevision{}, fmt.Errorf("failed to load metadata: %w", err)
+	}
+	return RunRevision{Queue: queue, accepted: meta.AcceptedStarts}, nil
+}
+
+// Plan returns the revision a preview of planned reports: PlanRevision, or,
+// when a guarded start has already been accepted with that revision, the
+// next generation of it that has not. A fresh preview of a plan that an
+// accepted start did not consume, such as a retry of a saved run, so names
+// a new request rather than the accepted one, which a start with it would
+// replay (RUN-49).
+func (revision RunRevision) Plan(planned PlannedRun) string {
+	for generation := 0; ; generation++ {
+		candidate := planRevision(revision.Queue, planned, generation)
+		if _, accepted := revision.accepted[candidate]; !accepted {
+			return candidate
+		}
+	}
+}
+
+// PlanRevision is the revision a run preview reports, before any start was
+// accepted with it: the queue's revision and, after a dot, a hash of the
+// jobs the plan executes and carries, the carried results' origins and
+// verdicts, any reused resubmit options and, when the plan depends on it,
+// the run it builds from (see planDependsOnSource). Agent previews also
+// bind execution settings and shared limits. A run given this revision
+// starts only while these still hold, so a start whose options select other
+// jobs than its preview fails instead of running them.
+func PlanRevision(queueRevision string, planned PlannedRun) string {
+	return planRevision(queueRevision, planned, 0)
+}
+
+// planDependsOnSource reports whether planned depends on the run it builds
+// from beyond the queue: it copies that run's jobs, carries results, or
+// selects jobs by earlier results or definitions. A plain run of the queue
+// only matches its jobs' origins against the latest run, which another run
+// of the project changes, and executes every job whichever run that is.
+func planDependsOnSource(planned PlannedRun) bool {
+	request := planned.Request
+	return planned.SnapshotFromSource || len(planned.Plan.CarriedResults) > 0 || request.Selection != "" ||
+		request.Filter.Changed || request.Filter.New || request.Filter.HasRunConditions()
+}
+
+func planRevision(queueRevision string, planned PlannedRun, generation int) string {
 	executed := make([]string, 0, len(planned.Plan.Execute))
 	for id, execute := range planned.Plan.Execute {
 		if execute {
@@ -42,8 +97,12 @@ func PlanRevision(projectRevision string, planned PlannedRun) string {
 	}
 	sort.Strings(executed)
 	sort.Strings(carried)
+	source := ""
+	if planDependsOnSource(planned) {
+		source = planned.SourceRunID
+	}
 	hash := sha256.New()
-	fmt.Fprintf(hash, "source %s\nexecute %s\ncarry %s\n", planned.SourceRunID, strings.Join(executed, " "), strings.Join(carried, " "))
+	fmt.Fprintf(hash, "source %s\nexecute %s\ncarry %s\n", source, strings.Join(executed, " "), strings.Join(carried, " "))
 	for _, id := range carried {
 		result := planned.Plan.CarriedResults[id]
 		origin := planned.Plan.CarriedOrigins[id]
@@ -68,31 +127,35 @@ func PlanRevision(projectRevision string, planned PlannedRun) string {
 			fmt.Fprintf(hash, "%s %d %v %v\n", limits.Level, limits.Total, limits.Executors, limits.Tags)
 		}
 	}
-	revision := projectRevision + planRevisionSeparator + hex.EncodeToString(hash.Sum(nil))[:8]
+	if generation > 0 {
+		fmt.Fprintf(hash, "generation %d\n", generation)
+	}
+	revision := queueRevision + planRevisionSeparator + hex.EncodeToString(hash.Sum(nil))[:8]
 	if options := planned.Request.OptionsRevision; options != "" {
 		revision += planRevisionSeparator + options
 	}
 	return revision
 }
 
-// projectPart returns the project's revision within a run's ifRevision: all
-// of a revision `check` reports, or the part before the plan's hash.
-func projectPart(ifRevision string) string {
+// queuePart returns the queue's revision within a run's ifRevision: all of
+// the queue revision `check` reports, or the part before the plan's hash.
+func queuePart(ifRevision string) string {
 	revision, _, _ := strings.Cut(ifRevision, planRevisionSeparator)
 	return revision
 }
 
 // CheckRunPlanRevision refuses planned when ifRevision is a preview's revision
-// with another plan. A revision without a plan, such as `check` reports,
-// guards only the project's state, which project.CheckRevision checked.
-func CheckRunPlanRevision(ifRevision, projectRevision string, planned PlannedRun) error {
+// with another plan. A revision without a plan, such as the queue revision
+// `check` reports, guards only the queue, which CheckRunQueueRevision
+// checked.
+func CheckRunPlanRevision(ifRevision string, revision RunRevision, planned PlannedRun) error {
 	if options := planned.Request.OptionsRevision; options != "" && ifRevision != "" && !strings.HasSuffix(ifRevision, planRevisionSeparator+options) {
 		return fmt.Errorf("%w or use different execution options; preview the run again", ErrPlanChanged)
 	}
 	if !strings.Contains(ifRevision, planRevisionSeparator) {
 		return nil
 	}
-	if PlanRevision(projectRevision, planned) == ifRevision {
+	if revision.Plan(planned) == ifRevision {
 		return nil
 	}
 	executed := make([]string, 0, len(planned.Plan.Execute))
@@ -113,9 +176,31 @@ func CheckRunPlanRevision(ifRevision, projectRevision string, planned PlannedRun
 		ErrPlanChanged, len(executed), strings.Join(listed, ", "))
 }
 
-// CheckRunProjectRevision checks the project part of a run's ifRevision
-// under the state lock, before the run is planned, and returns the project's
-// revision; CheckRunPlanRevision checks the plan part after planning.
-func CheckRunProjectRevision(paths state.ProjectPaths, ifRevision string) (string, error) {
-	return project.CheckRevision(paths, project.Guard{IfRevision: projectPart(ifRevision)})
+// CheckRunQueueRevision checks the queue part of a run's ifRevision under
+// the state lock, before the run is planned, and returns the project's
+// RunRevision; CheckRunPlanRevision checks the plan part after planning. A
+// project revision, which edits take, is refused as such rather than
+// compared, and so is a revision a guarded start was already accepted with.
+func CheckRunQueueRevision(paths state.ProjectPaths, ifRevision string) (RunRevision, error) {
+	revision, err := LoadRunRevision(paths)
+	if err != nil {
+		return RunRevision{}, err
+	}
+	if ifRevision == "" {
+		return revision, nil
+	}
+	if accepted, ok := revision.accepted[ifRevision]; ok {
+		// An asynchronous start with the same request replays the accepted
+		// run before it is planned again; any other start would be a second
+		// run from the same preview.
+		return RunRevision{}, fmt.Errorf("%w: revision %s already started run %s; preview the run again to start another", project.ErrRevisionChanged, ifRevision, accepted.RunID)
+	}
+	planned := queuePart(ifRevision)
+	if !project.IsQueueRevision(planned) {
+		return RunRevision{}, fmt.Errorf("%w: %s is a project revision, which edits such as add and remove take; run and retry take the revision their own --dry-run prints, or the queue_revision check reports", project.ErrRevisionKind, ifRevision)
+	}
+	if planned != revision.Queue {
+		return RunRevision{}, fmt.Errorf("%w: the queue was planned on %s, now %s; preview the run again", project.ErrRevisionChanged, planned, revision.Queue)
+	}
+	return revision, nil
 }

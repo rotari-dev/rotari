@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/run"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 func plannedRun(source string, execute []string, carry []string) PlannedRun {
@@ -76,21 +78,102 @@ func TestPlanRevisionIncludesCarriedProvenanceAndVerdict(t *testing.T) {
 func TestCheckRunPlanRevision(t *testing.T) {
 	previewed := plannedRun("r1", []string{"a"}, []string{"b", "c"})
 	started := plannedRun("r1", []string{"a", "b"}, []string{"c"})
-	revision := PlanRevision("abc", previewed)
-	if err := CheckRunPlanRevision("", "abc", started); err != nil {
+	current := RunRevision{Queue: "qabc"}
+	revision := current.Plan(previewed)
+	if err := CheckRunPlanRevision("", current, started); err != nil {
 		t.Errorf("no revision: %v", err)
 	}
-	if err := CheckRunPlanRevision("abc", "abc", started); err != nil {
-		t.Errorf("a project revision, as check reports, refused the plan: %v", err)
+	if err := CheckRunPlanRevision("qabc", current, started); err != nil {
+		t.Errorf("a queue revision, as check reports, refused the plan: %v", err)
 	}
-	if err := CheckRunPlanRevision(revision, "abc", previewed); err != nil {
+	if err := CheckRunPlanRevision(revision, current, previewed); err != nil {
 		t.Errorf("the previewed plan was refused: %v", err)
 	}
-	err := CheckRunPlanRevision(revision, "abc", started)
+	err := CheckRunPlanRevision(revision, current, started)
 	if !errors.Is(err, ErrPlanChanged) || !strings.Contains(err.Error(), "execute 2 job(s) (a job-a, b job-b)") {
 		t.Errorf("another plan: error = %v, want ErrPlanChanged naming the jobs", err)
 	}
-	if got := projectPart(revision); got != "abc" {
-		t.Errorf("projectPart(%q) = %q", revision, got)
+	if got := queuePart(revision); got != "qabc" {
+		t.Errorf("queuePart(%q) = %q", revision, got)
+	}
+
+	// Once a start is accepted with the revision, a fresh preview of the
+	// same plan names another request, and the accepted revision is not
+	// taken for it.
+	accepted := RunRevision{Queue: "qabc", accepted: map[string]model.AcceptedStart{revision: {RunID: "first"}}}
+	fresh := accepted.Plan(previewed)
+	if fresh == revision || !strings.HasPrefix(fresh, "qabc.") {
+		t.Fatalf("fresh preview after an accepted start = %q, accepted %q", fresh, revision)
+	}
+	if err := CheckRunPlanRevision(fresh, accepted, previewed); err != nil {
+		t.Errorf("the fresh preview was refused: %v", err)
+	}
+	again := RunRevision{Queue: "qabc", accepted: map[string]model.AcceptedStart{revision: {RunID: "first"}, fresh: {RunID: "second"}}}
+	if third := again.Plan(previewed); third == revision || third == fresh {
+		t.Errorf("a third preview repeats an accepted revision: %q", third)
+	}
+}
+
+// TestPlanRevisionLeavesOutAnUnusedSource gives a plain run of the queue,
+// which executes every queued job whichever run is the latest, a source
+// that another run changed: the revision stays. A plan that selects by
+// earlier results, carries results or copies the source run still changes.
+func TestPlanRevisionLeavesOutAnUnusedSource(t *testing.T) {
+	plain := func(source string) PlannedRun { return plannedRun(source, []string{"a", "b"}, nil) }
+	if PlanRevision("q", plain("r1")) != PlanRevision("q", plain("r2")) {
+		t.Error("a plain run of the queue changed its revision with the latest run")
+	}
+	for name, change := range map[string]func(*PlannedRun){
+		"selection": func(planned *PlannedRun) { planned.Request.Selection = "failed,unfinished" },
+		"snapshot":  func(planned *PlannedRun) { planned.SnapshotFromSource = true },
+		"changed":   func(planned *PlannedRun) { planned.Request.Filter.Changed = true },
+		"exit code": func(planned *PlannedRun) { planned.Request.Filter.ExitCodes = []int{1} },
+	} {
+		first, second := plain("r1"), plain("r2")
+		change(&first)
+		change(&second)
+		if PlanRevision("q", first) == PlanRevision("q", second) {
+			t.Errorf("a plan that depends on its source by %s kept its revision for another source", name)
+		}
+	}
+}
+
+// TestCheckRunQueueRevision checks a run's revision against the project's
+// queue: a project revision is refused as the other kind, a stale queue as
+// changed, and a revision a guarded start was accepted with as already
+// used, before the run would be planned again.
+func TestCheckRunQueueRevision(t *testing.T) {
+	_, paths := testRunner(t)
+	if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "job", Command: []string{"true"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	current, err := CheckRunQueueRevision(paths, "")
+	if err != nil || !project.IsQueueRevision(current.Queue) {
+		t.Fatalf("CheckRunQueueRevision = %+v, %v", current, err)
+	}
+	if _, err := CheckRunQueueRevision(paths, current.Queue+".0123abcd"); err != nil {
+		t.Errorf("a preview of the current queue: %v", err)
+	}
+	projectRevision, err := project.Revision(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CheckRunQueueRevision(paths, projectRevision); !errors.Is(err, project.ErrRevisionKind) {
+		t.Errorf("a project revision: error = %v, want ErrRevisionKind", err)
+	}
+	if _, err := CheckRunQueueRevision(paths, "q0000000000000000.0123abcd"); !errors.Is(err, project.ErrRevisionChanged) {
+		t.Errorf("a stale queue: error = %v, want ErrRevisionChanged", err)
+	}
+	used := current.Queue + ".0123abcd"
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta.AcceptedStarts = map[string]model.AcceptedStart{used: {RunID: "first"}}
+	if err := state.WriteJSON(paths.MetaFile, meta); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CheckRunQueueRevision(paths, used); !errors.Is(err, project.ErrRevisionChanged) || !strings.Contains(err.Error(), "already started run first") {
+		t.Errorf("an accepted revision: error = %v, want it named as used", err)
 	}
 }

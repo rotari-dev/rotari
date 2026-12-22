@@ -1,7 +1,7 @@
 # Plan: Guard a run's start by what it would run, not by sibling runs
 
 Created: 2026-12-22
-Status: Planned; decided with the user on 2026-12-22.
+Status: Implemented on 2026-12-22; see [work-log.md](work-log.md).
 
 ## Purpose
 

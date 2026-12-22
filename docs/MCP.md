@@ -342,7 +342,13 @@ run that the run's recorded commit would not hold, as `rotari run --dry-run
 copy, as the run would. Its `carried_jobs` list also gives each carried
 job's resolved status and the producing attempt when recorded; a null
 `exit_code` means attempt evidence is unavailable. These details are bound
-to the preview revision. `rotari_start_run` returns the
+to the preview revision. A run preview's revision covers the queue and the
+plan, not the project's other runs: a sibling run starting or ending leaves
+it valid, while an edit of the queue, or a new latest run for a retry,
+refuses the start. `rotari_check_project` returns both kinds of revision:
+`revision`, which the edit tools take, and `queue_revision`, which only a
+run start takes; a write given the other kind is refused.
+`rotari_start_run` returns the
 `run_id` of the run it started in the background; follow it with
 `rotari_wait_run`, calling it again while it returns `timeout`. Right after
 the start, the run may have no jobs yet. If the start response is lost,

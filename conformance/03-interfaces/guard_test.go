@@ -13,7 +13,7 @@ import (
 	"github.com/rotari-dev/rotari/conformance/support"
 )
 
-var revisionLine = regexp.MustCompile(`(?m)^revision=([0-9a-f]+(?:\.[0-9a-f]+)?)$`)
+var revisionLine = regexp.MustCompile(`(?m)^revision=(q?[0-9a-f]+(?:\.[0-9a-f]+)?)$`)
 
 // TestGuardedCommandsPreviewAndCheckTheRevision gives every command that
 // changes a project the same three calls: --dry-run must change nothing and
@@ -115,6 +115,18 @@ func checkRevision(t *testing.T, e *support.Env) string {
 	return checked.Revision
 }
 
+func checkQueueRevision(t *testing.T, e *support.Env) string {
+	t.Helper()
+	var checked struct {
+		Revision string `json:"queue_revision"`
+	}
+	result := e.Rotari("check", "p1", "--json")
+	if err := json.Unmarshal([]byte(result.Stdout), &checked); err != nil || !strings.HasPrefix(checked.Revision, "q") {
+		t.Fatalf("check --json has no queue revision: %s", result)
+	}
+	return checked.Revision
+}
+
 // projectSnapshot describes the project's queue, metadata, and runs.
 func projectSnapshot(t *testing.T, e *support.Env) string {
 	t.Helper()
@@ -138,8 +150,10 @@ func projectSnapshot(t *testing.T, e *support.Env) string {
 
 // TestRunPreviewMatchesTheRun checks that `retry --dry-run` changes nothing
 // and lists the jobs the run then executes, and that the run starts only at
-// the previewed revision: the project's revision, which `check` reports,
-// and the plan's. A start whose options plan other jobs is refused.
+// the previewed revision: the queue's revision, which `check` reports as its
+// queue_revision, and the plan's. A start whose options plan other jobs is
+// refused, and so is a project revision, which edits take, and an edit
+// given a run's revision.
 func TestRunPreviewMatchesTheRun(t *testing.T) {
 	covers(t, "CLI-7")
 	e := support.NewEnv(t)
@@ -151,7 +165,7 @@ func TestRunPreviewMatchesTheRun(t *testing.T) {
 	if !strings.Contains(preview.Stdout, "would execute 1 of 2 job(s)") || !strings.Contains(preview.Stdout, "execute job_id="+run.BadJob) || strings.Contains(preview.Stdout, "execute job_id="+run.OKJob) {
 		t.Fatalf("retry --dry-run does not plan only the failed job:\n%s", preview.Stdout)
 	}
-	if !strings.HasPrefix(revision, checkRevision(t, e)+".") || projectSnapshot(t, e) != before {
+	if !strings.HasPrefix(revision, checkQueueRevision(t, e)+".") || projectSnapshot(t, e) != before {
 		t.Fatalf("retry --dry-run revision %s is not the checked revision with a plan, or the preview changed the project", revision)
 	}
 	// run of the same saved run would execute both jobs, not the previewed one.
@@ -162,8 +176,14 @@ func TestRunPreviewMatchesTheRun(t *testing.T) {
 		t.Fatal("a start refused for its plan changed the project")
 	}
 
-	if result := e.Rotari("retry", "-p", "p1", "--if-revision", "0000000000000000"); result.Code == 0 || !strings.Contains(result.Stderr, "project changed since the planned revision") {
+	if result := e.Rotari("retry", "-p", "p1", "--if-revision", "q0000000000000000"); result.Code == 0 || !strings.Contains(result.Stderr, "project changed since the planned revision") {
 		t.Fatalf("retry with a stale revision = %s, want refused", result)
+	}
+	if result := e.Rotari("retry", "-p", "p1", "--if-revision", checkRevision(t, e)); result.Code == 0 || !strings.Contains(result.Stderr, "is a project revision, which edits") {
+		t.Fatalf("retry with the project revision = %s, want refused as the other kind", result)
+	}
+	if result := e.Rotari("add", "-p", "p1", "--if-revision", revision, "--", "true"); result.Code == 0 || !strings.Contains(result.Stderr, "is a run's revision, which run and retry take") {
+		t.Fatalf("add with a run's revision = %s, want refused as the other kind", result)
 	}
 	if projectSnapshot(t, e) != before {
 		t.Fatal("a refused retry changed the project")

@@ -237,10 +237,10 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 	e.MustRotari("add", "-p", "every", "--job-name", "other", "--", "true")
 	revision := func() string {
 		var checked struct {
-			Revision string `json:"revision"`
+			Revision string `json:"queue_revision"`
 		}
 		if err := json.Unmarshal([]byte(e.MustRotari("check", "--json", "every").Stdout), &checked); err != nil || checked.Revision == "" {
-			t.Fatalf("check revision: %v", err)
+			t.Fatalf("check queue revision: %v", err)
 		}
 		return checked.Revision
 	}
@@ -295,7 +295,7 @@ func TestMCPCLIToolsAcceptEveryInput(t *testing.T) {
 	startedRunID := ""
 	for index, test := range calls {
 		if index == 2 {
-			// A run at the project's revision starts.
+			// A run at the queue's revision starts.
 			code, stdout, stderr := mcpCLICall(t, e, workdir, "run", map[string]any{"project": "every", "if_revision": revision()}, "--json")
 			var started struct {
 				RunID string `json:"run_id"`

@@ -25,9 +25,11 @@ type Check struct {
 	Queued      int
 	QueuedKnown bool
 	Lock        string
-	// Revision is the project's revision, for --if-revision.
+	// Revision is the project's revision, for an edit's --if-revision.
 	Revision string
-	Warnings []string
+	// QueueRevision is the queue's revision, for a run's --if-revision.
+	QueueRevision string
+	Warnings      []string
 }
 
 // Check reports whether the project's queued run can start, without changing
@@ -48,8 +50,12 @@ func (runner Runner) Check(paths state.ProjectPaths, deep func(model.Queue) erro
 	if err != nil {
 		return Check{}, err
 	}
+	queueRevision, err := project.QueueRevision(paths)
+	if err != nil {
+		return Check{}, err
+	}
 	result := Check{
-		Lock: string(inspection.Lock), RunID: inspection.RunID, Revision: revision,
+		Lock: string(inspection.Lock), RunID: inspection.RunID, Revision: revision, QueueRevision: queueRevision,
 		ActiveRuns: []string{}, InterruptedRuns: []string{},
 	}
 	for _, current := range inspection.OpenRuns() {

@@ -89,10 +89,11 @@ func writeProjectCheck(writer io.Writer, projectName string, result projectCheck
 			Lock            string   `json:"lock"`
 			RunID           string   `json:"run_id,omitempty"`
 			Revision        string   `json:"revision"`
+			QueueRevision   string   `json:"queue_revision"`
 			ActiveRuns      []string `json:"active_runs"`
 			InterruptedRuns []string `json:"interrupted_runs"`
 			Warnings        []string `json:"warnings,omitempty"`
-		}{projectName, result.State, result.Runnable, queued, result.Lock, result.RunID, result.Revision, result.ActiveRuns, result.InterruptedRuns, result.Warnings})
+		}{projectName, result.State, result.Runnable, queued, result.Lock, result.RunID, result.Revision, result.QueueRevision, result.ActiveRuns, result.InterruptedRuns, result.Warnings})
 	}
 
 	fmt.Fprintf(writer, "project=%s state=%s runnable=%t queued=", projectName, result.State, result.Runnable)
@@ -111,7 +112,7 @@ func writeProjectCheck(writer io.Writer, projectName string, result projectCheck
 	if len(result.InterruptedRuns) > 0 {
 		fmt.Fprintf(writer, " interrupted_runs=%s", strings.Join(result.InterruptedRuns, ","))
 	}
-	fmt.Fprintf(writer, " revision=%s", result.Revision)
+	fmt.Fprintf(writer, " revision=%s queue_revision=%s", result.Revision, result.QueueRevision)
 	_, err := fmt.Fprintln(writer)
 	return err
 }
