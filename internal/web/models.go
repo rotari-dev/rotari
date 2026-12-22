@@ -213,6 +213,12 @@ type Attempt struct {
 	// why a started attempt cannot be measured.
 	Usage      *jobstatus.Measurement `json:"usage,omitempty"`
 	UsageError string                 `json:"usage_error,omitempty"`
+	// Probes are the reports rotari probe saved in the attempt
+	// (jobstatus.ReadProbes), ProbeVerdict sums them up
+	// (jobstatus.ProbeVerdict), and ProbesError says why they cannot be read.
+	Probes       []jobstatus.AttemptProbe `json:"probes,omitempty"`
+	ProbeVerdict string                   `json:"probe_verdict,omitempty"`
+	ProbesError  string                   `json:"probes_error,omitempty"`
 }
 
 type UsageTotals = jobstatus.UsageTotals

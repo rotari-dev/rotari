@@ -38,6 +38,10 @@ type AttemptFacts struct {
 	// why its file cannot be read.
 	Source    *model.AttemptSource
 	SourceErr error
+	// Probes are the reports rotari probe saved in the attempt (ReadProbes),
+	// and ProbesErr why its probes directory cannot be read.
+	Probes    []AttemptProbe
+	ProbesErr error
 }
 
 // ListAttempts reads every attempt of job in runDir, oldest first.
@@ -62,6 +66,7 @@ func ListAttempts(store state.Store, runDir string, job model.JobSpec) []Attempt
 		} else if ok {
 			fact.Source = &source
 		}
+		fact.Probes, fact.ProbesErr = ReadProbes(jobDir)
 		if outcome.HasWrapper {
 			fact.Hosts = outcome.Wrapper.Hosts
 			fact.GPUs, fact.GPUsSource = outcome.Wrapper.GPUs, outcome.Wrapper.GPUsSource

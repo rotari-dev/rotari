@@ -89,6 +89,7 @@
         el.dataset.logMode,
       ),
     showNotes: (el) => showNotes(el),
+    showProbes: (el) => showProbes(el),
     showNotificationConfig: () => showNotificationConfig(),
     showOriginalOutput: (el) =>
       showOriginalOutput(el.dataset.run, el.dataset.job, el),

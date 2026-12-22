@@ -255,6 +255,127 @@ function showNotes(trigger) {
   openOutputModal(true);
 }
 
+// showProbes shows what rotari probe found in an attempt, each report with
+// the requirements it did not meet first.
+function showProbes(trigger) {
+  if (followTimer) clearInterval(followTimer);
+  followTimer = null;
+  selectedLog = null;
+  const data = JSON.parse(trigger.dataset.probes || "{}");
+  const sections = (data.probes || []).map((probe) =>
+    probe.report
+      ? probeReportText(probe.report)
+      : probe.name + ": unreadable (" + probe.error + ")",
+  );
+  if (data.error) sections.push("Probe reports unreadable: " + data.error);
+  selectedOutput = sections.join("\n\n");
+  const output = ensureModalOutput();
+  output.textContent = selectedOutput;
+  const modal = document.getElementById("output-modal");
+  modal.dataset.view = "probes";
+  modal.querySelector("strong").textContent = "What the job saw";
+  openOutputModal(true);
+}
+// probeReportText gives one probe report as rotari probe prints it.
+function probeReportText(report) {
+  const lines = [
+    "Probed " + (report.probed_at || "") + " on " + (report.host || "unknown"),
+  ];
+  const requirements = [...(report.requirements || [])].sort(
+    (a, b) => Number(a.met) - Number(b.met),
+  );
+  if (requirements.length) {
+    lines.push("Requirements:");
+    for (const verdict of requirements)
+      lines.push(
+        "  " +
+          (verdict.met ? "ok   " : "FAIL ") +
+          probeRequirementText(verdict) +
+          ": " +
+          verdict.have,
+      );
+  }
+  const cpus = report.cpus || {};
+  lines.push(
+    "CPUs: " +
+      cpus.usable +
+      " usable" +
+      (cpus.quota_status === "set" ? ", cgroup quota " + cpus.quota : "") +
+      (cpus.quota_status === "unknown" ? ", cgroup quota unknown" : ""),
+  );
+  const memory = report.memory || {};
+  lines.push(
+    "Memory: " +
+      (memory.effective_bytes != null
+        ? formatBytes(memory.effective_bytes) + " usable"
+        : "unknown") +
+      (memory.cgroup_limit_status === "set"
+        ? " (cgroup limit " + formatBytes(memory.cgroup_limit_bytes) + ")"
+        : ""),
+  );
+  const gpus = report.gpus || {};
+  lines.push(
+    "GPUs: " +
+      (gpus.usable != null ? gpus.usable + " usable" : "unknown") +
+      (gpus.driver_cuda_version
+        ? ", driver supports CUDA " + gpus.driver_cuda_version
+        : "") +
+      (gpus.cuda_visible_devices != null
+        ? ", CUDA_VISIBLE_DEVICES=" + gpus.cuda_visible_devices
+        : ""),
+  );
+  for (const source of gpus.sources || [])
+    if (source.status !== "ok")
+      lines.push(
+        "  " +
+          source.name +
+          " " +
+          source.status.replace(/_/g, " ") +
+          (source.detail ? ": " + source.detail : ""),
+      );
+  for (const device of gpus.devices || [])
+    lines.push(
+      "  " +
+        device.index +
+        "  " +
+        device.name +
+        "  " +
+        device.memory_total_mib +
+        " MiB  driver " +
+        device.driver_version,
+    );
+  if ((report.disks || []).length) lines.push("Disks:");
+  for (const disk of report.disks || []) {
+    let text = "  " + disk.path + "  ";
+    if (disk.status !== "ok") {
+      text += disk.status.replace(/_/g, " ") + ": " + (disk.detail || "");
+    } else {
+      text +=
+        disk.fs_type +
+        ", " +
+        formatBytes(disk.free_bytes) +
+        " free" +
+        (disk.read_only ? ", read-only" : "");
+      if (disk.write)
+        text +=
+          disk.write.status === "ok"
+            ? ", writable"
+            : ", write " +
+              disk.write.status.replace(/_/g, " ") +
+              ": " +
+              (disk.write.detail || "");
+    }
+    lines.push(text);
+  }
+  return lines.join("\n");
+}
+function probeRequirementText(verdict) {
+  if (verdict.kind === "free")
+    return "free " + verdict.path + " >= " + verdict.want;
+  if (verdict.kind === "writable") return "writable " + verdict.path;
+  return verdict.kind + " >= " + verdict.want;
+}
+
 function showDiagnosis(trigger) {
   if (followTimer) clearInterval(followTimer);
   followTimer = null;

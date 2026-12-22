@@ -2809,6 +2809,7 @@ const runJobColumns = [
   { key: "stage", label: "Stage", show: "auto" },
   { key: "tags", label: "Tags", show: "auto" },
   { key: "gpus", label: "GPUs", show: "auto" },
+  { key: "probe", label: "Probe", show: "shown" },
   { key: "cpus", label: "CPUs", show: "auto" },
   { key: "cpu_hours", label: "CPU core-hours", show: "hidden" },
   { key: "gpu_hours", label: "GPU hours", show: "hidden" },
@@ -2944,9 +2945,19 @@ function setTableColumn(input) {
 // runJobsHTML draws a run's jobs table under its Jobs heading, selection
 // buttons, Columns menu, and toolbar.
 function runJobsHTML(q, run, runID) {
+  // The Probe column is there when any attempt of the run saved a probe
+  // report: not "auto", which would hide it when every job failed the same
+  // way, as when all of them landed on one bad node.
+  const probed = run.jobs.some((job) =>
+    (job.attempts || []).some(
+      (attempt) => (attempt.probes || []).length || attempt.probes_error,
+    ),
+  );
   const { menu, table } = columnTable(
     "run",
-    runJobColumns,
+    probed
+      ? runJobColumns
+      : runJobColumns.filter((column) => column.key !== "probe"),
     run.jobs.map((job) => ({
       attributes: ' data-job-id="' + esc(job.id) + '"',
       lead:
@@ -2954,7 +2965,7 @@ function runJobsHTML(q, run, runID) {
         esc(job.id) +
         '"></td>',
       cells: runJobCells(q, run, runID, job),
-      trail: runJobActions(q, run, runID, job),
+      trail: runJobActions(q, run, runID, job, probed),
     })),
     {
       lead: '<th class="selection"></th>',
@@ -3338,7 +3349,8 @@ function runJobCells(q, run, runID, j) {
     ),
     stage: plain(j.stage, "stage name"),
     tags: plain(formatTags(j.tags), "tags"),
-    gpus: plain(attemptGPUs(j)),
+    gpus: attemptGPUsCell(j),
+    probe: attemptProbeCell(j),
     cpus: plain(attemptCPUs(j)),
     cpu_hours: runUsageHoursCell(j, "cpu_hours"),
     gpu_hours: runUsageHoursCell(j, "gpu_hours"),
@@ -3385,11 +3397,68 @@ function attemptGPUs(j) {
     );
   return j.gpus != null ? j.gpus + " (assumed)" : "";
 }
+// shownAttempt is the attempt a job row shows, if it ran in this run.
+function shownAttempt(j) {
+  return (j.attempts || []).find((a) => a.id === j.attempt_id);
+}
+// attemptGPUsCell is the GPUs cell: the shown attempt's recorded count,
+// marked when rotari probe, run in that attempt, saw fewer usable GPUs than
+// it was allocated.
+function attemptGPUsCell(j) {
+  const text = attemptGPUs(j);
+  const attempt = shownAttempt(j);
+  const seen =
+    attempt && attempt.gpus != null
+      ? (attempt.probes || [])
+          .map((probe) => probe.report?.gpus?.usable)
+          .filter((usable) => usable != null && usable < attempt.gpus)
+      : [];
+  if (!seen.length) return { html: esc(text || "-") };
+  const fewest = Math.min(...seen);
+  return {
+    sort: text,
+    html:
+      '<span class="written-overlap probe-gpus" title="' +
+      esc(
+        "allocated " + attempt.gpus + ", seen " + fewest + " by rotari probe",
+      ) +
+      '">' +
+      esc(text) +
+      ' <span class="written-warning">⚠</span> seen ' +
+      fewest +
+      "</span>",
+  };
+}
+// attemptProbeCell sums up what rotari probe found in the shown attempt
+// (jobstatus.ProbeVerdict): "ok", or the requirements it did not meet.
+function attemptProbeCell(j) {
+  const attempt = shownAttempt(j);
+  if (!attempt) return { html: "-" };
+  if (attempt.probes_error)
+    return {
+      sort: "unreadable",
+      html: '<span class="error">unreadable</span>',
+    };
+  const verdict = attempt.probe_verdict || "";
+  if (!verdict) return { html: "-" };
+  if (verdict === "ok") return { sort: verdict, html: "ok" };
+  const text = verdict.replace(/^FAIL /, "✗ ");
+  return {
+    sort: verdict,
+    html:
+      '<span class="error probe-verdict" title="' +
+      esc(verdict) +
+      '">' +
+      esc(text) +
+      "</span>",
+  };
+}
 // runJobActions is a job row's actions cell, last in the row: the log, the
 // artifacts of a finished job and, where launching is available, a launch
-// on its working directory, the diagnosis of a failed job, the job's notes,
+// on its working directory, the diagnosis of a failed job, in a run where
+// some job saved a probe report the shown attempt's probes, the job's notes,
 // its report, and its path.
-function runJobActions(q, run, runID, j) {
+function runJobActions(q, run, runID, j, probed) {
   const result = j.result;
   // A carried job's log and artifacts are asked for in this run without an
   // attempt; the server follows every carry to the attempt that produced
@@ -3456,6 +3525,20 @@ function runJobActions(q, run, runID, j) {
       noteLabels.length +
       ")</button>"
     : '<button class="view-notes" disabled title="No notes on this job; add one with rotari note ATTEMPT_ID TEXT">Notes</button>';
+  const probeAttempt = shownAttempt(j);
+  const probesControl = !probed
+    ? ""
+    : probeAttempt &&
+        ((probeAttempt.probes || []).length || probeAttempt.probes_error)
+      ? '<button class="view-probes" data-probes="' +
+        esc(
+          JSON.stringify({
+            probes: probeAttempt.probes || [],
+            error: probeAttempt.probes_error || "",
+          }),
+        ) +
+        '" data-action="showProbes">Probe</button>'
+      : '<button class="view-probes" disabled title="No probe in this attempt; put rotari probe in front of the job\'s command, such as rotari probe --require-gpus 1 &amp;&amp; python train.py">Probe</button>';
   // An unfinished job's artifacts are its current attempt's, as its log is;
   // its record exists once the attempt has started.
   const artifactAttemptID = result ? logAttemptID : j.attempt_id || "";
@@ -3476,6 +3559,7 @@ function runJobActions(q, run, runID, j) {
     viewLog,
     artifacts,
     diagnosisControl,
+    probesControl,
     notesControl,
     '<button class="job-ai" title="Prepare job report"' +
       jobData +

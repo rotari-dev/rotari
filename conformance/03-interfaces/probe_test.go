@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -212,5 +213,97 @@ func TestProbeInFrontOfAJobStopsItWithADiagnosis(t *testing.T) {
 	}
 	if len(lineage.Failures) != 1 || lineage.Failures[0].Kind != "diagnosis" || lineage.Failures[0].Cause != "Probe requirement not met on the node" || len(lineage.Failures[0].Hosts) != 1 {
 		t.Errorf("lineage failures = %+v, want one group under the probe diagnosis with its host", lineage.Failures)
+	}
+}
+
+// probeAttempt is the part of a job's attempt, in show --json and /api/run,
+// that holds what rotari probe saved in it.
+type probeAttempt struct {
+	Probes []struct {
+		Name   string       `json:"name"`
+		Report *probeReport `json:"report"`
+		Error  string       `json:"error"`
+	} `json:"probes"`
+	ProbeVerdict string `json:"probe_verdict"`
+	ProbesError  string `json:"probes_error"`
+}
+
+func checkProbeAttempt(t *testing.T, where string, attempts []probeAttempt) {
+	t.Helper()
+	if len(attempts) != 1 {
+		t.Fatalf("%s attempts = %+v, want one", where, attempts)
+	}
+	attempt := attempts[0]
+	if attempt.ProbeVerdict != "FAIL gpus >= 3: 2 usable" || attempt.ProbesError != "" || len(attempt.Probes) != 2 {
+		t.Fatalf("%s attempt = %+v, want two probes and the failed one's verdict", where, attempt)
+	}
+	for i, wantMet := range []bool{true, false} {
+		probe := attempt.Probes[i]
+		if probe.Error != "" || probe.Report == nil || probe.Report.Met != wantMet || probe.Report.GPUs.Usable == nil || *probe.Report.GPUs.Usable != 2 {
+			t.Errorf("%s probe %d = %+v, want a report with 2 usable GPUs and met %v", where, i, probe, wantMet)
+		}
+	}
+}
+
+func TestProbeInAJobIsSavedInTheAttempt(t *testing.T) {
+	covers(t, "CLI-61")
+	e := support.NewEnv(t)
+	gpus := fakeNVIDIASMI(t, e, "gpus", twoGPUs)
+	in := e.WithVar("PATH", gpus+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "probed"
+	job := support.AddedJobID(t, in.MustRotari("add", "-p", project, "--", "sh", "-c", `"$0" probe --require-gpus 1 && "$0" probe --require-gpus 3`, e.Binary()))
+	if run := in.RotariRun("run", "-p", project, "--quiet"); run.Code != 1 {
+		t.Fatalf("run of a job whose second probe fails: %s", run)
+	}
+
+	text := e.MustRotari("show", "-p", project, "-j", job).Stdout
+	if !strings.Contains(text, "Probe: FAIL gpus >= 3: 2 usable") || strings.Count(text, "2 GPUs usable (driver CUDA 12.4)") != 2 {
+		t.Errorf("show -j lacks the probe verdict and both reports:\n%s", text)
+	}
+
+	var shown struct {
+		RunID string `json:"run_id"`
+		Jobs  []struct {
+			Attempts []probeAttempt `json:"attempts"`
+		} `json:"jobs"`
+	}
+	output := e.MustRotari("show", "-p", project, "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &shown); err != nil || len(shown.Jobs) != 1 {
+		t.Fatalf("show --json: %v\n%s", err, output)
+	}
+	checkProbeAttempt(t, "show --json", shown.Jobs[0].Attempts)
+
+	response := e.HTTPGet(e.StartWeb() + "/api/run?project_name=" + project + "&run_id=" + url.QueryEscape(shown.RunID))
+	var run struct {
+		Jobs []struct {
+			Attempts []probeAttempt `json:"attempts"`
+		} `json:"jobs"`
+	}
+	if response.Status != 200 || json.Unmarshal([]byte(response.Body), &run) != nil || len(run.Jobs) != 1 {
+		t.Fatalf("/api/run: status %d: %s", response.Status, response.Body)
+	}
+	checkProbeAttempt(t, "/api/run", run.Jobs[0].Attempts)
+}
+
+func TestProbeOutsideAnAttemptSavesNothing(t *testing.T) {
+	covers(t, "CLI-61")
+	e := support.NewEnv(t)
+	// Outside a job, nothing is saved and nothing is said about it.
+	r := e.Rotari("probe")
+	if r.Code != 0 || strings.Contains(r.Stderr, "not saved") {
+		t.Errorf("probe outside a job = %s, want exit 0 without a warning", r)
+	}
+	// A job directory that is not an attempt's is refused with a warning,
+	// and the probe's own exit code stands.
+	notAnAttempt := filepath.Join(e.Root, "not-an-attempt")
+	if err := os.MkdirAll(notAnAttempt, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r = e.WithVar("ROTARI_JOB_DIR", notAnAttempt).Rotari("probe")
+	if r.Code != 0 || !strings.Contains(r.Stderr, "WARNING: rotari probe: the report is not saved in the attempt:") {
+		t.Errorf("probe with a job directory that is not an attempt's = %s, want exit 0 and a warning", r)
+	}
+	if entries, err := os.ReadDir(notAnAttempt); err != nil || len(entries) != 0 {
+		t.Errorf("the directory holds %v (%v), want nothing", entries, err)
 	}
 }

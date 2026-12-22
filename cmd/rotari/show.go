@@ -1905,6 +1905,9 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	if cpus, source := attemptCPUs(resolved.Attempt, jobSpec); cpus != nil {
 		fmt.Fprintf(writer, "%s %s\n", cyan("CPUs:"), gpusCell(cpus, source))
 	}
+	if !neverRan {
+		writeAttemptProbes(writer, jobDir)
+	}
 	if status, ok := jobAttemptStatusText(outcome); ok {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Status:"), status)
 	}
@@ -2787,4 +2790,25 @@ func waitReasonText(wait runview.Wait) string {
 		return wait.Reason
 	}
 	return fmt.Sprintf("%s, observed %s", wait.Reason, model.FormatDisplayTimestamp(wait.ObservedAt))
+}
+
+// writeAttemptProbes prints what rotari probe, run in the attempt, found:
+// its verdict, then one line for each saved report.
+func writeAttemptProbes(writer io.Writer, jobDir string) {
+	probes, err := jobstatus.ReadProbes(jobDir)
+	if err != nil {
+		fmt.Fprintf(writer, "%s unreadable (%v)\n", cyan("Probe:"), err)
+		return
+	}
+	if len(probes) == 0 {
+		return
+	}
+	fmt.Fprintf(writer, "%s %s\n", cyan("Probe:"), jobstatus.ProbeVerdict(probes))
+	for _, probe := range probes {
+		if probe.Report == nil {
+			fmt.Fprintf(writer, "  %s: unreadable (%s)\n", probe.Name, probe.Error)
+			continue
+		}
+		fmt.Fprintf(writer, "  %s\n", probeSummaryLine(*probe.Report))
+	}
 }

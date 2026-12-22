@@ -74,6 +74,11 @@ type showJSONAttempt struct {
 	// SourceError why its record cannot be read.
 	Source      *model.AttemptSource `json:"source,omitempty"`
 	SourceError string               `json:"source_error,omitempty"`
+	// Probes are the reports rotari probe saved in the attempt, ProbeVerdict
+	// sums them up, and ProbesError says why they cannot be read.
+	Probes       []jobstatus.AttemptProbe `json:"probes,omitempty"`
+	ProbeVerdict string                   `json:"probe_verdict,omitempty"`
+	ProbesError  string                   `json:"probes_error,omitempty"`
 }
 
 // showJSONAttempts lists the job's attempts in runDir, each measured by
@@ -111,6 +116,10 @@ func showJSONAttempts(runDir string, measure *jobstatus.RunUsage, spec model.Job
 		attempt.Source = fact.Source
 		if fact.SourceErr != nil {
 			attempt.SourceError = fact.SourceErr.Error()
+		}
+		attempt.Probes, attempt.ProbeVerdict = fact.Probes, jobstatus.ProbeVerdict(fact.Probes)
+		if fact.ProbesErr != nil {
+			attempt.ProbesError = fact.ProbesErr.Error()
 		}
 		attempts = append(attempts, attempt)
 	}

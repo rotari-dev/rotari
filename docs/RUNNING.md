@@ -858,6 +858,24 @@ so the job's log ends with it, and the local diagnosis
 such failures under that cause with the hosts they happened on. `rotari probe` reads no configuration, basedir, or
 project, so it works inside any job on any node where its binary can run.
 
+### Saved probe reports
+
+Inside a job, `rotari probe` also saves its report, the same document as
+`--json`, in the attempt's job directory (`ROTARI_JOB_DIR`), under
+`probes/`, one file per probe, so a job that probes more than once keeps
+every report in order. `rotari show JOB` gives the shown attempt's verdict
+and reports ([Inspecting runs](INSPECT.md#details-show)), `show --json` and
+`/api/run` carry them in each attempt, the Web run page shows them in its
+Probe column ([Web UI](WEB.md#what-you-can-do)), and `rotari bugreport`
+includes them. An attempt keeps at most 20 reports of at most 256 KiB each.
+
+Saving is secondary to the check: when the job directory cannot be written
+or is not an attempt's (an [SSH](EXECUTORS.md#ssh-executor) job's job
+directory is on the coordinator's host, not the remote one), `rotari probe`
+prints a `WARNING: rotari probe: the report is not saved in the attempt:`
+line on stderr and its exit code still follows the requirements alone.
+Outside a job, where `ROTARI_JOB_DIR` is not set, nothing is saved.
+
 It has limits:
 
 * It does not prove that CUDA initializes: rotari does not load CUDA, so

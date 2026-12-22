@@ -382,6 +382,9 @@ SSH does not record per-attempt written-file listings. Jobs with
 `expect_written` or `require_written` output declarations are therefore
 refused before a run starts; see
 [Declaring outputs on a job](RUNNING.md#declaring-outputs-on-a-job).
+Nor does it save [probe reports](RUNNING.md#saved-probe-reports): the job
+directory is on the coordinator's host, so `rotari probe` in an SSH job
+warns that its report is not saved, and the report is only in the job's log.
 
 The remote script checks the job's working directory and its
 `--require-readable` paths before the command starts, as other executors'

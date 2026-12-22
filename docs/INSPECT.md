@@ -874,6 +874,20 @@ shown attempt's count. `show --json` gives the same rows as `attempts` (with
 `finished_at`, and the attempt's [`source`](#which-code-a-run-executed)),
 and `/api/run` gives them newest first.
 
+When the shown attempt ran [`rotari probe`](RUNNING.md#saved-probe-reports),
+`show JOB` adds a `Probe:` line with its verdict and a line for each report:
+
+```text
+Probe: FAIL gpus >= 1: 0 usable
+  2026-12-22 14:00:03 on gpu12, 0 GPUs usable (driver CUDA 12.5), FAIL gpus >= 1: 0 usable
+```
+
+The verdict is `ok` when every report met its requirements, or `FAIL` with
+the unmet requirements of the latest report that had any. Each attempt row
+of `show --json` and `/api/run` carries `probes` (each with `name` and
+either the `report`, as `rotari probe --json` prints it, or an `error`),
+`probe_verdict`, and `probes_error` when the reports cannot be listed.
+
 ### JSON and reports
 
 Use `--json` for structured data, or `--report` for a Markdown report:

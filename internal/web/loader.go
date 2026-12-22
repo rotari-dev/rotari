@@ -380,6 +380,10 @@ func loadAttempts(store state.Store, runDir string, jobSpec model.JobSpec, measu
 		if fact.SourceErr != nil {
 			attempt.SourceError = fact.SourceErr.Error()
 		}
+		attempt.Probes, attempt.ProbeVerdict = fact.Probes, jobstatus.ProbeVerdict(fact.Probes)
+		if fact.ProbesErr != nil {
+			attempt.ProbesError = fact.ProbesErr.Error()
+		}
 		if dir, err := state.SpecificAttemptJobDir(runDir, jobSpec.ID, fact.ID); err != nil {
 			attempt.UsageError = err.Error()
 			usages = append(usages, jobstatus.AttemptUsage{Started: true, Unmeasured: attempt.UsageError})

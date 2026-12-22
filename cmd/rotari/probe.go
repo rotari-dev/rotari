@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/hostprobe"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 // maxProbeCount bounds --require-gpus and --require-cpus.
@@ -46,6 +47,7 @@ func cmdProbe(args []string) int {
 		return 1
 	}
 	report := hostprobe.Probe(context.Background(), hostprobe.SystemEnv(), options)
+	recordProbe(report)
 	if *jsonOutput {
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
@@ -65,6 +67,24 @@ func cmdProbe(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// recordProbe saves the report in the attempt the probe runs in, so show and
+// the Web UI give it. Saving is auxiliary to the check: when it fails, as in
+// an SSH job whose job directory is on the coordinator's host, a warning says
+// why and the exit code still follows the requirements alone.
+func recordProbe(report hostprobe.Report) {
+	jobDir := os.Getenv(envJobDir)
+	if jobDir == "" {
+		return
+	}
+	data, err := json.Marshal(report)
+	if err == nil {
+		_, err = state.WriteAttemptProbe(jobDir, report.ProbedAt, os.Getpid(), data)
+	}
+	if err != nil {
+		printWarningf("WARNING: rotari probe: the report is not saved in the attempt: %v", err)
+	}
 }
 
 func probeOptions(gpus, cuda, cpus, memory string, free, writable, paths []string, timeout time.Duration) (hostprobe.Options, error) {
@@ -258,4 +278,34 @@ func probeDiskText(disk hostprobe.Disk) string {
 		}
 	}
 	return text
+}
+
+// probeSummaryLine gives one saved report in a line, as show -j lists it:
+// when and where it ran, the GPUs it saw, and each requirement.
+func probeSummaryLine(report hostprobe.Report) string {
+	parts := []string{report.ProbedAt.Local().Format("2006-01-02 15:04:05"), "on " + valueOrUnknown(report.Host)}
+	if report.GPUs.Usable != nil {
+		gpus := fmt.Sprintf("%d GPUs usable", *report.GPUs.Usable)
+		if report.GPUs.DriverCUDAVersion != nil {
+			gpus += " (driver CUDA " + *report.GPUs.DriverCUDAVersion + ")"
+		}
+		parts = append(parts, gpus)
+	} else {
+		parts = append(parts, "GPUs unknown")
+	}
+	for _, verdict := range report.Requirements {
+		mark := "ok"
+		if !verdict.Met {
+			mark = "FAIL"
+		}
+		parts = append(parts, mark+" "+verdict.String())
+	}
+	return strings.Join(parts, ", ")
+}
+
+func valueOrUnknown(value string) string {
+	if value == "" {
+		return "unknown host"
+	}
+	return value
 }

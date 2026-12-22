@@ -343,11 +343,34 @@ does not promise to detect a lost remote client.
   diagnosis "Probe requirement not met on the node" matches, so a job
   guarded by it fails with that diagnosis and `lineage` groups the failures
   with their hosts. It writes only in directories named by `--path`,
-  `--require-free`, and `--require-writable`, removing its test file, and
-  reads no configuration, basedir, or project; invalid values exit 1 without
-  a report. Facts and verdicts are in
+  `--require-free`, and `--require-writable`, removing its test file, and in
+  the attempt's own probe reports (CLI-61), and reads no configuration,
+  basedir, or project; invalid values exit 1 without a report. Facts and verdicts are in
   [`internal/hostprobe`](../internal/hostprobe/), the command in
   [`cmd/rotari/probe.go`](../cmd/rotari/probe.go); covered by
+  [`conformance/03-interfaces/probe_test.go`](../conformance/03-interfaces/probe_test.go).
+- **CLI-61** Inside a job (`ROTARI_JOB_DIR` naming an attempt's job
+  directory, one holding its `command.json`), `rotari probe` saves its
+  report, the `--json` document, as one file per probe under the attempt's
+  `probes/`, at most 20 of at most 256 KiB, written whole by rename with the
+  job directory's permissions. When it cannot save (the directory is not an
+  attempt's, as an SSH job's is not on the remote host, or the write
+  fails), it prints a `WARNING: rotari probe: the report is not saved in the
+  attempt:` stderr line and its exit code still follows the requirements;
+  outside a job it saves nothing and says nothing. The shown attempt's
+  reports, in the order they were made, are in `show JOB` (a `Probe:`
+  verdict line and one line per report), in each attempt row of
+  `show --json` and `/api/run` (`probes`, `probe_verdict`, and
+  `probes_error`), on the Web run page (WEB.md), and in `bugreport`; an
+  unreadable report is an entry with its error, never skipped. The verdict
+  is `ok` when every report met its requirements, else `FAIL` with the
+  unmet requirements of the latest report that had any. Saved by
+  `state.WriteAttemptProbe` in
+  [`internal/state/attempt_probes.go`](../internal/state/attempt_probes.go),
+  read by `jobstatus.ReadProbes` and `jobstatus.ProbeVerdict` in
+  [`internal/jobstatus/attempt_probes.go`](../internal/jobstatus/attempt_probes.go);
+  covered by `TestProbeInAJobIsSavedInTheAttempt` and
+  `TestProbeOutsideAnAttemptSavesNothing` in
   [`conformance/03-interfaces/probe_test.go`](../conformance/03-interfaces/probe_test.go).
 - **CLI-3** For every CLI option that can be supplied by the command line, its
   matching environment variable, and configuration, precedence is explicit

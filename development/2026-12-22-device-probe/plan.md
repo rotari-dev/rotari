@@ -1,7 +1,7 @@
 # Plan: `rotari probe`, a report of what a job's process can use
 
 Created: 2026-12-22
-Status: Phase 1 implemented on 2026-12-22 (see [work-log.md](work-log.md)); phases 2 and 3 not started. Decisions A–D and phase 3's scope taken with the user on 2026-12-22.
+Status: Phases 1 and 2 implemented on 2026-12-22 (see [work-log.md](work-log.md)); phase 3 not started. Decisions A–D and phase 3's scope taken with the user on 2026-12-22.
 
 ## Purpose
 
@@ -253,6 +253,35 @@ COMPUTE`, read only when a device is listed), and `--require-cuda VERSION`
   (attempt details), the RUNNING.md section from phase 1, release-note
   fragment.
 
+As built (2026-12-22):
+
+- `probe` saves only into a directory holding `command.json`, so a job
+  directory that is not an attempt's (an SSH job's path on the remote host,
+  even if something created it) is refused with the warning rather than
+  filled. At most 20 reports of at most 256 KiB per attempt; the file keeps
+  the job directory's permissions (0700/0600 or 0755/0644).
+- Writer `state.WriteAttemptProbe` / reader `state.ReadAttemptProbes`;
+  `jobstatus.ReadProbes` decodes them (`hostprobe.Decode` refuses another
+  schema version) and `jobstatus.ProbeVerdict` sums them up. A failed
+  requirement wins over an unreadable report in the verdict, so an
+  unreadable later file never hides a failure. Contract CLI-61.
+- `show JOB` gives a `Probe:` line for the shown attempt with one line per
+  report; `show --json` and `/api/run` give `probes`, `probe_verdict`, and
+  `probes_error` on every attempt row.
+- Web: the Probe column and the Probe button both appear only in a run
+  where some attempt saved a report, so runs that never probe keep their
+  row actions as before; inside such a run a job without a report has the
+  button disabled.
+- Diagnosis link: not built. The diagnosis "Probe requirement not met on
+  the node" already cites the log line naming the requirement, and the
+  Probe column shows the verdict without opening the log, so the extra
+  evidence link would repeat both.
+- Python client and MCP `show` pass `show --json` through untyped, so they
+  carry the new fields without change.
+- The "unwritable job directory" conformance case is tested as a directory
+  that is not an attempt's; a write failure on a real attempt is covered by
+  the state unit tests (limits) rather than by chmod in conformance.
+
 ### Phase 3: job options checked by the wrapper
 
 Decided with the user on 2026-12-22. Follows the pattern of
@@ -326,4 +355,4 @@ Decided with the user on 2026-12-22. Follows the pattern of
 
 ## Remaining
 
-Phase 2, then phase 3.
+Phase 3; the manual Slurm check on a GPU and a CPU-only node.

@@ -229,7 +229,11 @@ CLI_SCHEMA: dict[str, Any] = {
             "1. Sizes are whole numbers with an optional K, M, G, T, or P "
             "suffix for powers of 1024. Only directories named by --path, "
             "--require-free, and --require-writable are write-checked; the "
-            "working directory and TMPDIR are only read.",
+            "working directory and TMPDIR are only read. Inside a job "
+            "(ROTARI_JOB_DIR set), the report is also saved in the "
+            "attempt, where show, the Web run page, and bugreport give it; "
+            "when it cannot be saved, a warning says so and the exit code "
+            "is unchanged.",
         },
         {
             "description": "discard the current, not-yet-run queue",

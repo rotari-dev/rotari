@@ -9,6 +9,8 @@ package hostprobe
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -240,4 +242,17 @@ func withTimeout[T any](timeout time.Duration, fn func() (T, error)) (value T, t
 	case <-timer.C:
 		return value, true, nil
 	}
+}
+
+// Decode reads a report saved by rotari probe. A report from a newer schema
+// is refused rather than half read.
+func Decode(data []byte) (Report, error) {
+	var report Report
+	if err := json.Unmarshal(data, &report); err != nil {
+		return Report{}, fmt.Errorf("invalid probe report: %w", err)
+	}
+	if report.SchemaVersion != SchemaVersion {
+		return Report{}, fmt.Errorf("probe report has schema version %d; this rotari reads %d", report.SchemaVersion, SchemaVersion)
+	}
+	return report, nil
 }

@@ -284,6 +284,15 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   measured, whose job rows give the reason; it links to Usage for that run.
   Hours marked `~` are measured up to the run's end because the attempt
   recorded no end of its own.
+- **Probe reports:** when a job ran
+  [`rotari probe`](RUNNING.md#saved-probe-reports), the run page's job table
+  gains a **Probe** column with the shown attempt's verdict: `ok`, or `✗`
+  and the requirements its latest failing probe did not meet, and each row a
+  **Probe** button opening "What the job saw", every report of the attempt
+  in order with its failed requirements first, disabled for a job without a
+  report. A run where no job probed has neither. When a
+  probe saw fewer usable GPUs than the attempt was allocated, the GPUs cell
+  is marked, such as `1 (slurm) ⚠ seen 0`.
 - **Duration estimates:** a project's queue gives each job its estimated
   duration from the last 90 days of successful history of its state
   directory, with the

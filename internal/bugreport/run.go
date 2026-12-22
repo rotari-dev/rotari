@@ -214,6 +214,7 @@ func (collector *collector) job(store state.Store, runDir, prefix string, job we
 				files[name] = data
 			}
 		}
+		collector.attemptProbes(dirPrefix, dir)
 		outputs := collector.jobOutputs(dirPrefix, dir)
 		if !latest {
 			continue
@@ -339,6 +340,22 @@ func (collector *collector) addStateFile(name, path string) ([]byte, bool) {
 	}
 	collector.addFile(name, data)
 	return data, true
+}
+
+// attemptProbes adds the reports rotari probe saved in the attempt in dir.
+func (collector *collector) attemptProbes(dirPrefix, dir string) {
+	files, err := state.ReadAttemptProbes(dir)
+	if err != nil {
+		collector.note("%sprobes not read: %v", dirPrefix, err)
+		return
+	}
+	for _, file := range files {
+		if file.Err != nil {
+			collector.note("%sprobes/%s not read: %v", dirPrefix, file.Name, file.Err)
+			continue
+		}
+		collector.addStateFile(dirPrefix+state.AttemptProbesDirName+"/"+file.Name, filepath.Join(dir, state.AttemptProbesDirName, file.Name))
+	}
 }
 
 func tableCell(value string) string {
