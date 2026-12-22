@@ -373,6 +373,13 @@ func loadAttempts(store state.Store, runDir string, jobSpec model.JobSpec, measu
 		if fact.LabelErr != nil {
 			attempt.LabelError = fact.LabelErr.Error()
 		}
+		attempt.Source = fact.Source
+		if fact.Source != nil {
+			attempt.SourceLabel = fact.Source.Label()
+		}
+		if fact.SourceErr != nil {
+			attempt.SourceError = fact.SourceErr.Error()
+		}
 		if dir, err := state.SpecificAttemptJobDir(runDir, jobSpec.ID, fact.ID); err != nil {
 			attempt.UsageError = err.Error()
 			usages = append(usages, jobstatus.AttemptUsage{Started: true, Unmeasured: attempt.UsageError})

@@ -30,6 +30,10 @@ func Read(dir string) (model.SourceRevision, bool) {
 	if !ok {
 		return model.SourceRevision{}, false
 	}
+	return readRoot(root, vcs), true
+}
+
+func readRoot(root, vcs string) model.SourceRevision {
 	revision := model.SourceRevision{Root: root, VCS: vcs}
 	var err error
 	switch vcs {
@@ -41,7 +45,7 @@ func Read(dir string) (model.SourceRevision, bool) {
 	if err != nil {
 		revision = model.SourceRevision{Root: root, VCS: vcs, Error: err.Error()}
 	}
-	return revision, true
+	return revision
 }
 
 // findRoot walks up from dir to the nearest directory holding .jj or .git.
@@ -151,6 +155,10 @@ func command(dir, name string, args ...string) (string, error) {
 // ReadAll reads the repositories containing dirs, once per repository, in
 // the order their first directory appears.
 func ReadAll(dirs []string) model.RunSources {
+	return readAll(dirs, Read)
+}
+
+func readAll(dirs []string, read func(string) (model.SourceRevision, bool)) model.RunSources {
 	sources := model.RunSources{Sources: []model.SourceRevision{}}
 	seen := make(map[string]bool)
 	for _, dir := range dirs {
@@ -161,7 +169,7 @@ func ReadAll(dirs []string) model.RunSources {
 			continue
 		}
 		seen[dir] = true
-		if revision, ok := Read(dir); ok {
+		if revision, ok := read(dir); ok {
 			sources.Sources = append(sources.Sources, revision)
 		}
 	}

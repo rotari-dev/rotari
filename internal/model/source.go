@@ -106,3 +106,97 @@ func FormatSourceRevision(revision SourceRevision) string {
 func SourceLabel(revision SourceRevision) string {
 	return FormatSourceRevision(revision) + " in " + revision.Root
 }
+
+// Source comparison outcomes (CompareSourceRevisions).
+const (
+	SourceUnchanged = "unchanged"
+	SourceChanged   = "changed"
+	// SourceUnknown means the records cannot tell: a side did not record
+	// the repository, a read failed, or a git working tree had uncommitted
+	// changes, so the same commit may hold different code.
+	SourceUnknown = "unknown"
+)
+
+// CompareSourceRevisions says whether the code of one repository changed
+// from one record to the other: SourceChanged when the commits differ,
+// SourceUnchanged when they are the same clean commit, and SourceUnknown
+// otherwise. Untracked paths alone change nothing, as they are mostly
+// outputs and data.
+func CompareSourceRevisions(from, to *SourceRevision) string {
+	if from == nil || to == nil || from.Error != "" || to.Error != "" || from.VCS != to.VCS {
+		return SourceUnknown
+	}
+	if from.CommitID != to.CommitID {
+		return SourceChanged
+	}
+	if from.Dirty || to.Dirty {
+		return SourceUnknown
+	}
+	return SourceUnchanged
+}
+
+// AttemptSource is the revision of the repository an attempt's working
+// directory belongs to, read as the attempt was submitted, beside the one
+// its run recorded before its first job (RunSources). The run reads each
+// repository once and reuses that read for attempts submitted within a
+// short window (sourcerev.Recent).
+type AttemptSource struct {
+	// Revision is the attempt's revision; nil when its working directory
+	// was in no repository then.
+	Revision *SourceRevision `json:"revision"`
+	// RunRevision is the run's record of the same repository; nil when the
+	// run recorded none.
+	RunRevision *SourceRevision `json:"run_revision,omitempty"`
+	// Change compares RunRevision with Revision (CompareSourceRevisions).
+	// It and ReadAt are empty when the attempt has no record of its own,
+	// as before rotari recorded one, and Revision is then the run's.
+	Change string `json:"change,omitempty"`
+	// Differs says that the attempt did not start from the code the run
+	// recorded, as far as the records tell: Change is not unchanged and the
+	// two revisions are described differently. Uncommitted changes in git
+	// on the same commit both times cannot be told apart and do not differ.
+	Differs bool `json:"differs,omitempty"`
+	// ReadAt is when the revision was read, RFC 3339 with nanoseconds.
+	ReadAt string `json:"read_at,omitempty"`
+}
+
+// NewAttemptSource compares an attempt's revision with its run's record,
+// either of which may be nil.
+func NewAttemptSource(revision, runRevision *SourceRevision, readAt string) AttemptSource {
+	source := AttemptSource{Revision: revision, RunRevision: runRevision, ReadAt: readAt}
+	source.Change = CompareSourceRevisions(runRevision, revision)
+	source.Differs = source.Change != SourceUnchanged && DescribeSource(revision) != DescribeSource(runRevision)
+	return source
+}
+
+// DescribeSource is FormatSourceRevision for a revision that may be
+// missing, which is "no repository".
+func DescribeSource(revision *SourceRevision) string {
+	if revision == nil {
+		return "no repository"
+	}
+	return FormatSourceRevision(*revision)
+}
+
+// Root is the repository the record is about.
+func (source AttemptSource) Root() string {
+	if source.Revision != nil {
+		return source.Revision.Root
+	}
+	if source.RunRevision != nil {
+		return source.RunRevision.Root
+	}
+	return ""
+}
+
+// Label describes the attempt's source as show -j prints it: the
+// revision with its repository, and the run's when it Differs, as in
+// "git 89281f8c3a1b (clean) in /home/me/project; the run recorded git
+// 1a2b3c4d5e6f (clean)".
+func (source AttemptSource) Label() string {
+	label := DescribeSource(source.Revision) + " in " + source.Root()
+	if source.Differs {
+		label += "; the run recorded " + DescribeSource(source.RunRevision)
+	}
+	return label
+}

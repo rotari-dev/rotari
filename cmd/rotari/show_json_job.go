@@ -37,6 +37,11 @@ type showJSONJob struct {
 	// read.
 	Label      string `json:"label,omitempty"`
 	LabelError string `json:"label_error,omitempty"`
+	// Source is the revision of the attempt the job shows
+	// (state.AttemptSource), absent for a carried job, and SourceError why
+	// it cannot be read.
+	Source      *model.AttemptSource `json:"source,omitempty"`
+	SourceError string               `json:"source_error,omitempty"`
 }
 
 // showJSONAttempt is one attempt of a job, as jobstatus.ListAttempts reads
@@ -65,6 +70,10 @@ type showJSONAttempt struct {
 	Result       *model.JobResult `json:"result,omitempty"`
 	Label        string           `json:"label,omitempty"`
 	LabelError   string           `json:"label_error,omitempty"`
+	// Source is the revision the attempt recorded as it was submitted, and
+	// SourceError why its record cannot be read.
+	Source      *model.AttemptSource `json:"source,omitempty"`
+	SourceError string               `json:"source_error,omitempty"`
 }
 
 // showJSONAttempts lists the job's attempts in runDir, each measured by
@@ -98,6 +107,10 @@ func showJSONAttempts(runDir string, measure *jobstatus.RunUsage, spec model.Job
 		attempt.Label = fact.Label
 		if fact.LabelErr != nil {
 			attempt.LabelError = fact.LabelErr.Error()
+		}
+		attempt.Source = fact.Source
+		if fact.SourceErr != nil {
+			attempt.SourceError = fact.SourceErr.Error()
 		}
 		attempts = append(attempts, attempt)
 	}
@@ -288,6 +301,13 @@ func resolveRunJSONJobs(runDir string, selected []model.JobSpec, origins map[str
 		item.Label, labelErr = jobstatus.ShownLabel(filepath.Dir(runDir), jobDir, origins[spec.ID], carried)
 		if labelErr != nil {
 			item.LabelError = labelErr.Error()
+		}
+		if !carried {
+			if source, ok, err := state.AttemptSource(runDir, jobDir); err != nil {
+				item.SourceError = err.Error()
+			} else if ok {
+				item.Source = &source
+			}
 		}
 		entries = append(entries, item)
 	}

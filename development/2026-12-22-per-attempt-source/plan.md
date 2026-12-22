@@ -1,8 +1,12 @@
 # Plan: Record the source revision each attempt started from
 
 Created: 2026-12-22
-Status: Planned; decided with the user on 2026-12-22 (option 1c of the
+Status: Implemented on 2026-12-22 (see the [work log](work-log.md));
+decided with the user on 2026-12-22 (option 1c of the
 [experiment feedback plan](../2026-12-11-experiment-feedback/plan.md)).
+Reads are shared through `sourcerev.Recent` (one second, never across an
+attempt's end), and the run warns once per revision, at most ten per
+repository.
 
 ## Purpose
 

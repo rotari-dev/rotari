@@ -2,14 +2,11 @@ package runlineage
 
 import "github.com/rotari-dev/rotari/internal/model"
 
-// Source comparison outcomes.
+// Source comparison outcomes (model.CompareSourceRevisions).
 const (
-	SourceUnchanged = "unchanged"
-	SourceChanged   = "changed"
-	// SourceUnknown means the record cannot tell: a side did not record the
-	// repository, a read failed, or a git working tree had uncommitted
-	// changes, so the same commit may hold different code.
-	SourceUnknown = "unknown"
+	SourceUnchanged = model.SourceUnchanged
+	SourceChanged   = model.SourceChanged
+	SourceUnknown   = model.SourceUnknown
 )
 
 // SourceChange compares one repository's revision in two runs.
@@ -54,22 +51,9 @@ func CompareSources(from, to *model.RunSources) []SourceChange {
 		}
 	}
 	for position := range changes {
-		changes[position].Change = sourceChange(changes[position].From, changes[position].To)
+		changes[position].Change = model.CompareSourceRevisions(changes[position].From, changes[position].To)
 	}
 	return changes
-}
-
-func sourceChange(from, to *model.SourceRevision) string {
-	if from == nil || to == nil || from.Error != "" || to.Error != "" || from.VCS != to.VCS {
-		return SourceUnknown
-	}
-	if from.CommitID != to.CommitID {
-		return SourceChanged
-	}
-	if from.Dirty || to.Dirty {
-		return SourceUnknown
-	}
-	return SourceUnchanged
 }
 
 // CombineSourceChanges sums up a comparison over repositories: changed when

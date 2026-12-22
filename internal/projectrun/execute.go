@@ -340,19 +340,23 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		return 1, fmt.Errorf("failed to save carried results: %w", err)
 	}
 	// Recorded before any job starts, so the commit IDs name the code the
-	// executed jobs start with; carried jobs ran in their origin run.
+	// executed jobs start with; carried jobs ran in their origin run. Each
+	// attempt reads its own as it is submitted, reusing these reads at
+	// first, and the run warns when it differs.
 	executedDirs := make([]string, 0, len(jobs))
 	for _, job := range jobs {
 		if plan.Execute[job.ID] {
 			executedDirs = append(executedDirs, job.WorkingDirectory)
 		}
 	}
-	sources := sourcerev.ReadAll(executedDirs)
+	recentSources := sourcerev.NewRecent(sourcerev.RecentWindow)
+	sources := recentSources.ReadAll(executedDirs)
 	if err := runner.withOwnership(paths, runID, func() error {
 		return state.SaveRunSources(runDir, sources)
 	}); err != nil {
 		return 1, fmt.Errorf("failed to save run sources: %w", err)
 	}
+	attemptSources := newAttemptSources(recentSources, sources)
 
 	finalResults := make(map[string]model.JobResult, len(jobs))
 	for id, result := range plan.CarriedResults {
@@ -417,7 +421,9 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			Panicked:        runner.Panicked,
 			ValidatedJobDir: state.SafeJoin,
 			RecordSubmissionIntent: func(job model.JobSpec) error {
-				return runner.withOwnership(paths, runID, func() error {
+				source, hasSource := attemptSources.read(job)
+				var sourceErr error
+				err := runner.withOwnership(paths, runID, func() error {
 					attemptDir, err := state.AttemptJobDir(runDir, job)
 					if err != nil {
 						return err
@@ -429,8 +435,28 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 						Version: model.SubmissionIntentVersion, AttemptID: job.AttemptID,
 						Origin: job.AttemptOrigin, IntendedAt: runner.timestampNano(),
 					}
-					return runner.Store.WriteJSON(filepath.Join(attemptDir, "submission_intent.json"), intent)
+					if err := runner.Store.WriteJSON(filepath.Join(attemptDir, "submission_intent.json"), intent); err != nil {
+						return err
+					}
+					if hasSource {
+						sourceErr = runner.Store.WriteJSON(filepath.Join(attemptDir, state.AttemptSourceFileName), source)
+					}
+					return nil
 				})
+				if err != nil {
+					return err
+				}
+				// The attempt can run without the record; the run says so.
+				if sourceErr != nil {
+					runner.warnf("failed to record the source revision of job %s attempt %s: %v", job.ID, job.AttemptID, sourceErr)
+				}
+				if !hasSource {
+					return nil
+				}
+				if warning := attemptSources.warning(job, source); warning != "" {
+					runner.warnf("%s", warning)
+				}
+				return nil
 			},
 			JobCancelled: cancellationRequested,
 			RecordCancelled: func(jobDir string, job model.JobSpec) model.JobResult {
@@ -524,6 +550,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 				return jobExecutor.Wait(runDir, handle)
 			}
 			if !dispatcher.Reattach(attempt.Job, wait, func(result model.JobResult) {
+				recentSources.Invalidate()
 				result = runner.classifyOutputCheck(paths, runID, runDir, attempt.Job, result)
 				done(result)
 			}) {
@@ -536,6 +563,9 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 				jobByID[job.ID] = job
 			}
 			dispatcher.Start(jobs, func(result model.JobResult) {
+				// The attempt that ended may have changed the code later
+				// attempts start from.
+				recentSources.Invalidate()
 				if job, ok := jobByID[result.ID]; ok {
 					result = runner.classifyOutputCheck(paths, runID, runDir, job, result)
 				}

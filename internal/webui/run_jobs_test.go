@@ -13,7 +13,8 @@ import (
 // and ends each row with all its actions as buttons, without a menu, with no
 // Launch of its own, whether or not launching is available: Artifacts has
 // the launch buttons, as the toolbar's Files does for the directory holding
-// the basedir. The toolbar and the run's sections around
+// the basedir. An attempt that started from code other than its run
+// recorded is flagged under its name. The toolbar and the run's sections around
 // it keep the viewer's choices, and the load section names the host it
 // charts.
 func TestWebRunJobsTable(t *testing.T) {
@@ -43,14 +44,16 @@ const run = {
     job('a', {
       attempt_id: 'att_20261010-205222-3185eff0-a-1',
       attempts: [
-        { id: 'att_20261010-205222-3185eff0-a-1', number: 2, cpus: 4, cpus_source: 'assumed', usage: { cpu_hours: 2, gpu_hours: 0.5, running: false } },
+        { id: 'att_20261010-205222-3185eff0-a-1', number: 2, cpus: 4, cpus_source: 'assumed', usage: { cpu_hours: 2, gpu_hours: 0.5, running: false },
+          source: { change: 'changed', differs: true }, source_label: 'git 222222222222 (clean) in /work; the run recorded git 111111111111 (clean)' },
         { id: 'att_20261010-205222-3185eff0-a-0', number: 1, cpus: 4, cpus_source: 'assumed', usage: { cpu_hours: 1, gpu_hours: 0.5, running: false } },
       ],
       usage: { attempts: 2, cpu_hours: 3, gpu_hours: 1 },
       result: { exit_code: 0, hosts: ['node1'] },
     }),
     job('b', {
-      attempts: [{ id: 'att_20261010-205222-3185eff0-b-0', number: 1, usage: { cpu_hours: null, gpu_hours: null, running: false } }],
+      attempts: [{ id: 'att_20261010-205222-3185eff0-b-0', number: 1, usage: { cpu_hours: null, gpu_hours: null, running: false },
+        source: { change: 'unchanged' }, source_label: 'git 111111111111 (clean) in /work' }],
       usage: { attempts: 1, cpu_hours: null, gpu_hours: null },
       result: { exit_code: 2, hosts: ['node2'], diagnosis_status: 'matched', diagnoses: [{ name: 'oom', evidence: 'CUDA out of memory', suggestion: 'Reduce batch size' }] },
       elapsed: '5s',
@@ -106,6 +109,11 @@ setTimeout(async () => {
     // The command is under the job name.
     assert.equal(cell('a', 'name').querySelector('.job-command').textContent, 'sh -c decode a');
     assert(cell('a', 'name').querySelector('.job-command [title="Copy command"]'), 'the command has no copy button');
+
+    // An attempt that started from code other than the run recorded says
+    // so under its name; one that started from the run's code does not.
+    assert.equal(cell('a', 'name').querySelector('.attempt-source').textContent, '⚠ source: git 222222222222 (clean) in /work; the run recorded git 111111111111 (clean)');
+    assert.equal(cell('b', 'name').querySelector('.attempt-source'), null, 'an unchanged source is flagged');
 
     // Hosts and the working directory can be copied; a job without hosts
     // has nothing to copy.

@@ -227,21 +227,54 @@ func LoadRunSources(runDir string) (model.RunSources, bool, error) {
 	return sources, true, nil
 }
 
-// AttemptSource returns the recorded revision of the repository the attempt
-// in attemptDir ran from: its working directory, from its command.json,
-// matched against its run's sources. It returns false when either is not
-// recorded.
-func AttemptSource(runDir, attemptDir string) (model.SourceRevision, bool) {
+// AttemptSourceFileName is the attempt file in which a run records, as it
+// submits the attempt, the revision of the repository the attempt's working
+// directory belongs to (model.AttemptSource). An attempt whose directory
+// was in no repository, which its run did not record either, has none, as
+// does one from before rotari recorded it.
+const AttemptSourceFileName = "source.json"
+
+// LoadAttemptSource reads the source the attempt in attemptDir recorded,
+// and false when it recorded none.
+func LoadAttemptSource(attemptDir string) (model.AttemptSource, bool, error) {
+	var source model.AttemptSource
+	path := filepath.Join(attemptDir, AttemptSourceFileName)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return model.AttemptSource{}, false, nil
+	}
+	if err != nil {
+		return model.AttemptSource{}, false, err
+	}
+	if err := json.Unmarshal(data, &source); err != nil {
+		return model.AttemptSource{}, false, fmt.Errorf("failed to read %s: %w", path, err)
+	}
+	return source, true, nil
+}
+
+// AttemptSource returns the source of the attempt in attemptDir: the one it
+// recorded, or else, for an attempt from before rotari recorded one, its
+// run's record of the repository its working directory, from its
+// command.json, belongs to, with no Change. It returns false when neither
+// is recorded, and an error when the attempt's record cannot be read.
+func AttemptSource(runDir, attemptDir string) (model.AttemptSource, bool, error) {
+	if source, ok, err := LoadAttemptSource(attemptDir); err != nil || ok {
+		return source, ok, err
+	}
 	var spec model.JobSpec
 	data, err := os.ReadFile(filepath.Join(attemptDir, "command.json"))
 	if err != nil || json.Unmarshal(data, &spec) != nil || spec.WorkingDirectory == "" {
-		return model.SourceRevision{}, false
+		return model.AttemptSource{}, false, nil
 	}
 	sources, ok, err := LoadRunSources(runDir)
 	if err != nil || !ok {
-		return model.SourceRevision{}, false
+		return model.AttemptSource{}, false, nil
 	}
-	return sources.SourceFor(spec.WorkingDirectory)
+	revision, ok := sources.SourceFor(spec.WorkingDirectory)
+	if !ok {
+		return model.AttemptSource{}, false, nil
+	}
+	return model.AttemptSource{Revision: &revision}, true, nil
 }
 
 // RunNotesFileName is the run file holding a run's notes, one JSON

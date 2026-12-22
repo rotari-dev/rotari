@@ -33,6 +33,11 @@ type AttemptFacts struct {
 	// label file cannot be read.
 	Label    string
 	LabelErr error
+	// Source is the revision the attempt recorded as it was submitted
+	// (state.LoadAttemptSource), nil when it recorded none, and SourceErr
+	// why its file cannot be read.
+	Source    *model.AttemptSource
+	SourceErr error
 }
 
 // ListAttempts reads every attempt of job in runDir, oldest first.
@@ -52,6 +57,11 @@ func ListAttempts(store state.Store, runDir string, job model.JobSpec) []Attempt
 			Status:      ResolveJob(outcome, model.JobResult{}, false).DisplayStatus(job),
 		}
 		fact.Label, fact.LabelErr = ReadLabel(jobDir)
+		if source, ok, err := state.LoadAttemptSource(jobDir); err != nil {
+			fact.SourceErr = err
+		} else if ok {
+			fact.Source = &source
+		}
 		if outcome.HasWrapper {
 			fact.Hosts = outcome.Wrapper.Hosts
 			fact.GPUs, fact.GPUsSource = outcome.Wrapper.GPUs, outcome.Wrapper.GPUsSource

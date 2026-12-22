@@ -311,3 +311,174 @@ func TestRunPreviewWarnsAboutUncommittedCode(t *testing.T) {
 		t.Fatalf("retry --dry-run stderr lacks %q alone:\n%s", want, retried.Stderr)
 	}
 }
+
+type attemptSourceJSON struct {
+	Revision    *recordedSource `json:"revision"`
+	RunRevision *recordedSource `json:"run_revision"`
+	Change      string          `json:"change"`
+	Differs     bool            `json:"differs"`
+	ReadAt      string          `json:"read_at"`
+}
+
+// shownAttemptSources returns, for job in runID, the source show -j --json
+// gives the job and each of its attempts.
+func shownAttemptSources(t *testing.T, e *support.Env, runID, job string) (*attemptSourceJSON, []*attemptSourceJSON) {
+	t.Helper()
+	var shown struct {
+		Jobs []struct {
+			Source   *attemptSourceJSON `json:"source"`
+			Attempts []struct {
+				Source *attemptSourceJSON `json:"source"`
+			} `json:"attempts"`
+		} `json:"jobs"`
+	}
+	output := e.MustRotari("show", "-r", runID, "-j", job, "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &shown); err != nil || len(shown.Jobs) != 1 {
+		t.Fatalf("show -j %s --json: %v\n%s", job, err, output)
+	}
+	var attempts []*attemptSourceJSON
+	for _, attempt := range shown.Jobs[0].Attempts {
+		attempts = append(attempts, attempt.Source)
+	}
+	return shown.Jobs[0].Source, attempts
+}
+
+// TestAttemptRecordsTheRevisionItStartedFrom runs a job that commits a
+// change to its repository and a job that depends on it. The run recorded
+// the first commit before either started; the second job's attempt records
+// the commit it started from, show -j and its JSON and the Web API give it
+// beside the run's, and the run warns about the change. A run in which no
+// job changes the repository records the same revision for every attempt
+// and warns about nothing.
+func TestAttemptRecordsTheRevisionItStartedFrom(t *testing.T) {
+	covers(t, "RUN-15")
+	e := support.NewEnv(t)
+	repo := filepath.Join(e.Root, "repo")
+	first := gitRepo(t, repo, "exit 0\n")
+	committing := support.AddedJobID(t, e.In(repo).MustRotari("add", "-p", "edit", "--job-name", "commit", "--",
+		"sh", "-c", "echo 'exit 0 # second' > job.sh && git -c user.name=t -c user.email=t@example.invalid commit -qam second"))
+	after := support.AddedJobID(t, e.In(repo).MustRotari("add", "-p", "edit", "--job-name", "after", "--depends-on", "commit", "--", "sh", "job.sh"))
+	started := e.In(repo).MustRotari("run", "-p", "edit", "--quiet")
+	runID := latestRun(t, e, "edit")
+	second := git(t, repo, "rev-parse", "HEAD")
+	if second == first {
+		t.Fatal("the first job did not commit")
+	}
+	short := func(id string) string { return id[:12] }
+
+	if sources := runSources(t, e, runID); len(sources) != 1 || sources[0].CommitID != first {
+		t.Fatalf("run sources = %+v, want %s", sources, first)
+	}
+	jobView := e.MustRotari("show", "-r", runID, "-j", after, "--no-pager").Stdout
+	if want := "Source: git " + short(second) + " (clean) in " + repo + "; the run recorded git " + short(first) + " (clean)"; !strings.Contains(jobView, want) {
+		t.Fatalf("show -j lacks %q:\n%s", want, jobView)
+	}
+	commitView := e.MustRotari("show", "-r", runID, "-j", committing, "--no-pager").Stdout
+	if want := "Source: git " + short(first) + " (clean) in " + repo + "\n"; !strings.Contains(commitView, want) {
+		t.Fatalf("show -j for the committing job lacks %q:\n%s", want, commitView)
+	}
+	shown, attempts := shownAttemptSources(t, e, runID, after)
+	if shown == nil || shown.Revision == nil || shown.Revision.CommitID != second || shown.RunRevision == nil || shown.RunRevision.CommitID != first || shown.Change != "changed" || !shown.Differs || shown.ReadAt == "" {
+		t.Fatalf("show -j --json source = %+v, want %s against the run's %s", shown, second, first)
+	}
+	if len(attempts) != 1 || attempts[0] == nil || attempts[0].Revision == nil || attempts[0].Revision.CommitID != second {
+		t.Fatalf("show -j --json attempt sources = %+v", attempts)
+	}
+
+	var warnings struct {
+		RunWarnings struct {
+			Recent []string `json:"recent"`
+		} `json:"run_warnings"`
+	}
+	output := e.MustRotari("wait", "-p", "edit", "--run-id", runID, "--json").Stdout
+	if err := json.Unmarshal([]byte(output), &warnings); err != nil {
+		t.Fatalf("wait --json: %v\n%s", err, output)
+	}
+	warning := "job " + after + " attempt "
+	tail := " started from git " + short(second) + " (clean), the run recorded git " + short(first) + " (clean) in " + repo
+	if len(warnings.RunWarnings.Recent) != 1 || !strings.HasPrefix(warnings.RunWarnings.Recent[0], warning) || !strings.HasSuffix(warnings.RunWarnings.Recent[0], tail) {
+		t.Fatalf("run warnings = %q, want one %q…%q", warnings.RunWarnings.Recent, warning, tail)
+	}
+	if !strings.Contains(started.Stdout, "WARNING: "+warning) {
+		t.Fatalf("run does not print the warning: %s", started)
+	}
+
+	response := e.HTTPGet(e.StartWeb() + "/api/run?project_name=edit&run_id=" + url.QueryEscape(runID))
+	if response.Status != 200 {
+		t.Fatalf("GET run: status %d: %s", response.Status, response.Body)
+	}
+	var detail struct {
+		Jobs []struct {
+			ID       string `json:"id"`
+			Attempts []struct {
+				Source *attemptSourceJSON `json:"source"`
+			} `json:"attempts"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(response.Body), &detail); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, job := range detail.Jobs {
+		if job.ID != after {
+			continue
+		}
+		found = len(job.Attempts) == 1 && job.Attempts[0].Source != nil && job.Attempts[0].Source.Revision != nil &&
+			job.Attempts[0].Source.Revision.CommitID == second && job.Attempts[0].Source.Differs
+	}
+	if !found {
+		t.Fatalf("Web run does not give the attempt's source:\n%s", response.Body)
+	}
+
+	steady := filepath.Join(e.Root, "steady")
+	commit := gitRepo(t, steady, "exit 0\n")
+	e.In(steady).MustRotari("add", "-p", "steady", "--job-name", "one", "--", "sh", "job.sh")
+	two := support.AddedJobID(t, e.In(steady).MustRotari("add", "-p", "steady", "--job-name", "two", "--depends-on", "one", "--", "sh", "job.sh"))
+	quiet := e.In(steady).MustRotari("run", "-p", "steady", "--quiet")
+	steadyRun := latestRun(t, e, "steady")
+	if strings.Contains(quiet.Stdout+quiet.Stderr, "WARNING") {
+		t.Fatalf("a run without edits warns: %s", quiet)
+	}
+	shown, _ = shownAttemptSources(t, e, steadyRun, two)
+	if shown == nil || shown.Revision == nil || shown.Revision.CommitID != commit || shown.Change != "unchanged" || shown.Differs {
+		t.Fatalf("show -j --json source without edits = %+v, want %s unchanged", shown, commit)
+	}
+	if view := e.MustRotari("show", "-r", steadyRun, "-j", two, "--no-pager").Stdout; strings.Contains(view, "the run recorded") {
+		t.Fatalf("show -j compares an unchanged source:\n%s", view)
+	}
+}
+
+// TestAttemptRecordsAJJWorkingCopyEdit edits a jj working copy from a job;
+// the job that depends on it records the snapshot that holds the edit.
+func TestAttemptRecordsAJJWorkingCopyEdit(t *testing.T) {
+	covers(t, "RUN-15")
+	if _, err := exec.LookPath("jj"); err != nil {
+		if os.Getenv("ROTARI_REQUIRE_JJ_TESTS") != "" {
+			t.Fatal("jj is not installed, and ROTARI_REQUIRE_JJ_TESTS is set")
+		}
+		t.Skip("jj is not installed")
+	}
+	e := support.NewEnv(t).WithVar("JJ_USER", "t").WithVar("JJ_EMAIL", "t@example.invalid")
+	repo := support.MemoryTempDir(t)
+	cmd := exec.Command("jj", "git", "init")
+	cmd.Dir = repo
+	cmd.Env = append(os.Environ(), "HOME="+filepath.Join(e.Root, "home"), "JJ_USER=t", "JJ_EMAIL=t@example.invalid")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("jj git init: %v\n%s", err, output)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "job.sh"), []byte("exit 0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.In(repo).MustRotari("add", "-p", "jj", "--job-name", "edit", "--", "sh", "-c", "echo 'exit 0 # edited' > job.sh")
+	after := support.AddedJobID(t, e.In(repo).MustRotari("add", "-p", "jj", "--job-name", "after", "--depends-on", "edit", "--", "sh", "job.sh"))
+	e.In(repo).MustRotari("run", "-p", "jj", "--quiet")
+	runID := latestRun(t, e, "jj")
+	sources := runSources(t, e, runID)
+	shown, _ := shownAttemptSources(t, e, runID, after)
+	if len(sources) != 1 || shown == nil || shown.Revision == nil || shown.Revision.VCS != "jj" || shown.Revision.CommitID == sources[0].CommitID || shown.Change != "changed" {
+		t.Fatalf("run sources %+v, attempt source %+v; want a later jj commit", sources, shown)
+	}
+	if view := e.MustRotari("show", "-r", runID, "--no-pager").Stdout; !strings.Contains(view, "job "+after+" attempt ") || !strings.Contains(view, "started from jj ") {
+		t.Fatalf("show does not list the warning:\n%s", view)
+	}
+}

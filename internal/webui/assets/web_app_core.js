@@ -3254,6 +3254,7 @@ function runJobCells(q, run, runID, j) {
         (carried
           ? '<div class="meta">carried from ' + esc(j.origin.run_id) + "</div>"
           : "") +
+        attemptSourceHTML(j) +
         '<div class="job-command" data-clamp="command">' +
         esc(commandText) +
         copyButtonHTML(commandText, "command") +
@@ -3351,6 +3352,26 @@ function runJobCells(q, run, runID, j) {
       html: esc(j.elapsed || "-"),
     },
   };
+}
+// attemptSourceHTML warns when the shown attempt started from code other
+// than its run recorded, such as after an earlier job committed (RUN-15),
+// or when its record cannot be read; the run's Source lists the rest.
+function attemptSourceHTML(j) {
+  const attempt = (j.attempts || []).find((a) => a.id === j.attempt_id);
+  if (!attempt) return "";
+  if (attempt.source_error)
+    return (
+      '<div class="error attempt-source">source unreadable: ' +
+      esc(attempt.source_error) +
+      "</div>"
+    );
+  if (!attempt.source || !attempt.source.differs) return "";
+  return (
+    '<div class="written-overlap attempt-source" title="This attempt did not start from the code its run recorded">' +
+    '<span class="written-warning">⚠</span> source: ' +
+    esc(attempt.source_label || "") +
+    "</div>"
+  );
 }
 // attemptGPUs is the GPU count the shown attempt recorded, with its source,
 // such as "2 (slurm)"; before the attempt records one, a job given

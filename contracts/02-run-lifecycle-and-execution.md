@@ -303,8 +303,43 @@
   repository by its last path element, as it names a basedir. Reading is
   [`internal/sourcerev`](../internal/sourcerev/sourcerev.go), recording is
   `projectrun.Runner.Execute`, and the comparison is
-  `runlineage.CompareSources`. Covered by
-  [`conformance/02-lifecycle/sources_test.go`](../conformance/02-lifecycle/sources_test.go).
+  `runlineage.CompareSources` on `model.CompareSourceRevisions`.
+  Each attempt of an executed job also records, as the run submits it, the
+  revision of its working directory's repository in the attempt's
+  `source.json` (`model.AttemptSource`: `revision`, null when it was in no
+  repository; the run's `run_revision`; `change`, the comparison above from
+  the run's to the attempt's; `differs`; `read_at`), so code committed or
+  edited during the run, by hand or by an earlier job, is recorded with the
+  attempts that started from it. `differs` is set when `change` is not
+  `unchanged` and the two are described differently: another commit, a git
+  tree that became dirty, a failed read (recorded with its error, never as
+  unchanged), or a lost repository; untracked paths alone, or uncommitted
+  git changes on the same commit both times, do not differ. A read is
+  shared through `sourcerev.Recent`: each repository is read by one caller
+  at a time, and a read is reused by attempts submitted less than
+  `sourcerev.RecentWindow` (one second) after it started and after the last
+  attempt of the run ended, so an attempt never takes a read from before a
+  job it depends on ended; the run's own reads seed it. An attempt that
+  differs adds a run warning (RUN-36), `job J attempt A started from R2,
+  the run recorded R1 in ROOT`, once per revision of a repository, and
+  after ten revisions one last warning that later ones are not warned
+  about; a record that cannot be written is a run warning too, and the
+  attempt still runs. `show -j` prints the attempt's record as `Source:`,
+  adding `; the run recorded R1` when it differs, and an attempt without one
+  (from an older rotari) the run's; `show -j --json` gives `source` for the
+  job's shown attempt (also the run's fallback) and for each of its
+  `attempts`, the Web API's attempts give `source` and `source_label`, the
+  Web job row flags an attempt that differs, and `bug-report` collects the
+  file. A scheduler job reads when it is submitted, not when it starts.
+  Implemented by `attemptSources` in
+  [internal/projectrun/attempt_source.go](../internal/projectrun/attempt_source.go)
+  and [internal/sourcerev/recent.go](../internal/sourcerev/recent.go);
+  covered by `TestAttemptSourceComparisonAndWarning` and
+  `TestRecentReusesAReadWithinItsWindowUntilInvalidated`. The whole
+  rule is covered through the binary by
+  [`conformance/02-lifecycle/sources_test.go`](../conformance/02-lifecycle/sources_test.go),
+  the attempts by `TestAttemptRecordsTheRevisionItStartedFrom` and
+  `TestAttemptRecordsAJJWorkingCopyEdit`.
 - **RUN-24** A preview of a run or retry (`--dry-run`, text or `--json`, and
   MCP `rotari_preview_run`) reports each file the executed jobs run as code
   whose content the commit RUN-15 would record does not hold. The files
@@ -328,7 +363,8 @@
   run that is not a preview does not check. Python imports, modules run with
   `-m`, programs without those extensions, and paths built at run time are
   not found; a committed file can still be stale, and edits made after the
-  run starts are not recorded. Implemented by
+  run starts are not checked (each attempt records its revision, RUN-15).
+  Implemented by
   [`projectrun.UncommittedCode`](../internal/projectrun/uncommitted.go) on
   [`sourcerev.CheckFiles`](../internal/sourcerev/sourcerev.go); covered by
   `TestRunPreviewWarnsAboutUncommittedCode` in
@@ -772,7 +808,8 @@
   would reach this point.
 - **RUN-36** A run's own warnings, such as a final result, output verdict,
   or resubmit request its supervisor failed to record, a job it failed to
-  cancel, a notification it could not deliver, or its executors' warnings
+  cancel, a notification it could not deliver, an attempt that started
+  from code other than the run recorded (RUN-15), or its executors' warnings
   (a scheduler submission retried after a transient failure, a local job
   whose identity could not be recorded; `executor.WarningConfigurer`, given
   each run's warning function in place of the process's log), are journaled in the run's

@@ -1956,8 +1956,14 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 		}
 	}
 	fmt.Fprintf(writer, "%s %s\n", cyan("Command:"), command)
-	if source, ok := state.AttemptSource(runDir, jobDir); ok && !neverRan {
-		fmt.Fprintf(writer, "%s %s\n", cyan("Source:"), model.SourceLabel(source))
+	if !neverRan {
+		if source, ok, err := state.AttemptSource(runDir, jobDir); err != nil {
+			fmt.Fprintf(writer, "%s unreadable (%v)\n", yellow("Source:"), err)
+		} else if ok && source.Differs {
+			fmt.Fprintf(writer, "%s %s\n", yellow("Source:"), source.Label())
+		} else if ok {
+			fmt.Fprintf(writer, "%s %s\n", cyan("Source:"), source.Label())
+		}
 	}
 	if notes, err := state.LoadRunNotes(runDir); err != nil {
 		fmt.Fprintf(writer, "%s unreadable (%v)\n", cyan("Note:"), err)

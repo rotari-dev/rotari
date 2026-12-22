@@ -870,8 +870,9 @@ attempt recorded before rotari kept the start in a finished attempt's
 status file. Once an attempt has recorded its [GPU count](RUNNING.md#gpu-counts),
 the table gains a GPUS column, such as `2 (slurm)`, and `GPUs:` gives the
 shown attempt's count. `show --json` gives the same rows as `attempts` (with
-`attempt_number`, `hosts`, `gpus`, `gpus_source`, `started_at`, and
-`finished_at`), and `/api/run` gives them newest first.
+`attempt_number`, `hosts`, `gpus`, `gpus_source`, `started_at`,
+`finished_at`, and the attempt's [`source`](#which-code-a-run-executed)),
+and `/api/run` gives them newest first.
 
 ### JSON and reports
 
@@ -1094,7 +1095,31 @@ repository, such as `Source: git 89281f8c3a1b (uncommitted changes) in
 present, or `(clean)` when there were neither. A job may have run an
 untracked file, such as a new script never added to git, so the commit alone
 does not show the code.
-`show -j` prints the job's. `lineage RUN_A RUN_B` says
+Each attempt also records the revision it started from, read again as
+the attempt is submitted, in its `source.json`. `show -j` prints the
+attempt's `Source:`, and when it differs from the run's record (another
+commit, a git tree that became dirty, or a read that failed) adds the
+run's, as in `Source: git 2222aaaa2222 (clean) in /home/me/project; the
+run recorded git 1111bbbb1111 (clean)`. The run then also warns, naming the
+job, its attempt, and both revisions; it warns once per revision of a
+repository, and after ten revisions of one repository stops warning
+about it. `show -j --json` gives the attempt's record as `source`
+(`revision`, `run_revision`, `change`, `differs`, `read_at`) for the job
+and for each of its `attempts`; the Web run page gives it on each attempt
+and flags the job row when the attempt shown started from other code.
+Untracked paths alone, or uncommitted git changes on the same commit both
+times, do not count as different, because the record cannot tell them
+apart. Attempts submitted together share one read: a repository read less
+than a second before, and after the last attempt of the run ended, is
+reused, so an attempt that depends on another always reads after it, while
+an edit made by hand less than a second before an attempt is submitted
+may be recorded with a later one. A scheduler job reads when it is
+submitted, not when it leaves the queue. In jj, an attempt's read
+snapshots the working copy too, so files jobs write into it that jj does
+not ignore change its commit; ignore output and state directories, such
+as `.rotari-state`, to keep them out of the record. An attempt from before
+rotari recorded this shows the run's revision.
+`lineage RUN_A RUN_B` says
 whether each repository's code `changed`, is `unchanged`, or is `unknown`:
 one run did not record it (its jobs there were carried, or the run predates
 source recording), its revision could not be read, or a git working tree had
@@ -1102,9 +1127,9 @@ uncommitted changes, so the same commit may hold different code. Untracked
 paths alone do not make it `unknown`, because they are mostly outputs and
 data; an `unchanged` repository whose sides differ in them prints both. Commit
 before running, or use jj, to make the comparison exact. The commit ID does
-not cover installed packages or files outside the repository, and the record
-is read once, before the first job starts: edits made while the run is going
-reach jobs that start later without being recorded. `run --dry-run` and
+not cover installed packages or files outside the repository, and jobs run
+the working directory's code, not a checkout of the recorded revision: the
+attempts' records above say when that code changed during the run. `run --dry-run` and
 `retry --dry-run` warn about scripts the executed jobs run that the record
 would not hold (see
 [Previewing and guarding changes](RECOVERING.md#previewing-and-guarding-changes)).

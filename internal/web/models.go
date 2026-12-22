@@ -203,6 +203,12 @@ type Attempt struct {
 	// cannot be read.
 	Label      string `json:"label,omitempty"`
 	LabelError string `json:"label_error,omitempty"`
+	// Source is the revision the attempt recorded as it was submitted, and
+	// SourceError why its record cannot be read (jobstatus.AttemptFacts);
+	// SourceLabel describes it as show -j does (model.AttemptSource.Label).
+	Source      *model.AttemptSource `json:"source,omitempty"`
+	SourceLabel string               `json:"source_label,omitempty"`
+	SourceError string               `json:"source_error,omitempty"`
 	// Usage measures the attempt (jobstatus.RunUsage), and UsageError says
 	// why a started attempt cannot be measured.
 	Usage      *jobstatus.Measurement `json:"usage,omitempty"`

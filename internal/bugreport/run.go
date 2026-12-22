@@ -24,7 +24,7 @@ var runStateFiles = []string{
 var attemptStateFiles = []string{
 	"command.json", "job.json", "status.json", "status", "scheduler_status.json",
 	state.SchedulerEventsFileName, "submitted_at", "finished_at", "pid", "cancelled",
-	"name", state.FinalResultFileName, state.ArtifactsFileName,
+	"name", state.FinalResultFileName, state.ArtifactsFileName, state.AttemptSourceFileName,
 }
 
 var outputFiles = []string{state.StdoutFileName, state.StderrFileName, "output"}
