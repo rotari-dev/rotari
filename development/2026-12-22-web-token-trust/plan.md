@@ -1,7 +1,7 @@
 # Plan: Read Web tokens and exposure only from configs no one else can write
 
 Created: 2026-12-22
-Status: Planned; decided with the user on 2026-12-22.
+Status: Implemented on 2026-12-22 (pnmzqqlu, rrmwpqsm, xknmutyz); see work-log.md.
 
 ## Purpose
 
