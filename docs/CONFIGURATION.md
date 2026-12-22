@@ -210,7 +210,7 @@ executor options of their own; see
 
 The `[smoke]` section is not a command's defaults: it says what
 `rotari run --smoke` changes in each job it tries, such as a shorter `env`,
-test-partition executor options, and a timeout. Its keys are `env`,
+executor options for trial jobs, and a timeout. Its keys are `env`,
 `executor_options`, `slurm_options` and the other `<executor>_options`,
 `timeout`, `expect_written`, and `per_matrix`; a smoke run refuses any
 other. See [Smoke runs](RUNNING.md#smoke-runs).

@@ -3721,8 +3721,8 @@ CLI_SCHEMA: dict[str, Any] = {
                     "command_line_only": True,
                     "description": "instead, try each job the run would execute "
                     "once, changed as the [smoke] config section "
-                    "says (such as a shorter size and a test "
-                    "partition) and with ROTARI_SMOKE=1, in the "
+                    "says (such as a shorter size and a time "
+                    "limit) and with ROTARI_SMOKE=1, in the "
                     "project PROJECT.smoke, leaving this "
                     "project's queue and history unchanged; "
                     "reports whether each job passed: exited 0 "
@@ -4355,8 +4355,8 @@ CLI_SCHEMA: dict[str, Any] = {
                     "command_line_only": True,
                     "description": "instead, try each job the run would execute "
                     "once, changed as the [smoke] config section "
-                    "says (such as a shorter size and a test "
-                    "partition) and with ROTARI_SMOKE=1, in the "
+                    "says (such as a shorter size and a time "
+                    "limit) and with ROTARI_SMOKE=1, in the "
                     "project PROJECT.smoke, leaving this "
                     "project's queue and history unchanged; "
                     "reports whether each job passed: exited 0 "

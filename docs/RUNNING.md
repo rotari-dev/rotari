@@ -785,7 +785,7 @@ The check has limits:
 
 A long run that fails after hours on a typo, a missing file, or a wrong
 partition wastes the queue time. `run --smoke` first tries each job the run
-would execute once, shortened and on a test target, and reports whether each
+would execute once, shortened as you configure, and reports whether each
 passed:
 
 ```sh
@@ -803,7 +803,7 @@ example in the workspace's `.rotari.toml`:
 ```toml
 [smoke]
 env = { STEPS = "20" }                 # over each job's own value
-slurm_options = ["--partition=test", "--time=00:05:00"]
+slurm_options = ["--partition=test", "--time=00:05:00"]  # if the site has one
 timeout = "5m"
 expect_written = ["results/**/summary*.json"]  # needs --watch-dir results
 per_matrix = "first"                   # one member of each matrix or array
@@ -815,7 +815,10 @@ per_matrix = "first"                   # one member of each matrix or array
 - `slurm_options` (or `pbs_options`, `lsf_options`, `sge_options`,
   `ssh_options`) replaces the executor options of that executor's jobs, even
   options a job was added with; `executor_options` covers executors without
-  their own key.
+  their own key. Without them, a trial keeps each job's own executor
+  options and runs where the real run would. Rotari knows no test
+  partition: `test` above stands for a partition for short or debug jobs
+  that some clusters have, under a name of the site's choosing.
 - `timeout` replaces each job's timeout.
 - `expect_written` needs `--watch-dir` (see
   [Files two jobs both wrote](#files-two-jobs-both-wrote)): a job passes

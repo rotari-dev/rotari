@@ -341,7 +341,10 @@ job's `PATH` is `/usr/local/bin:/usr/bin:/bin`. Without
 ### Smoke runs on Slurm
 
 Before a sweep queues for hours on the GPU partition, try each job for a few
-steps on a test partition, and start the real run only if every job passed:
+steps, and start the real run only if every job passed. If the cluster has a
+partition for short or debug jobs, the trials can be sent there; `test`
+below stands for that partition, whose name depends on the site. Without
+`slurm_options` in `[smoke]`, trials keep each job's own options:
 
 ```toml
 # .rotari.toml
