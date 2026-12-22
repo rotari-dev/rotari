@@ -1,7 +1,7 @@
 # Plan: Wait for the wrapper before settling a job from a terminal queue state
 
 Created: 2026-12-22
-Status: Planned; decided with the user on 2026-12-22.
+Status: Implemented 2026-12-22; decided with the user the same day.
 
 ## Purpose
 

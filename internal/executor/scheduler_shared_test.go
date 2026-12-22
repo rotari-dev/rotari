@@ -960,3 +960,45 @@ func TestArrayWrapperRefusesATaskItCannotPlace(t *testing.T) {
 func arrayTaskEnvironment(runDir, id string) []string {
 	return []string{model.EnvJobDir + "=" + filepath.Join(runDir, id)}
 }
+
+// TestWaitForSchedulerResultWaitsForTheWrapperAfterATerminalQueueState
+// checks that a terminal queue state does not settle the job while the
+// wrapper's status or accounting may still appear (an NFS attribute cache,
+// slurmdbd lag): the job settles from the wrapper when it appears within
+// the accounting wait, and from the queue state only once the wait is over.
+func TestWaitForSchedulerResultWaitsForTheWrapperAfterATerminalQueueState(t *testing.T) {
+	for _, wrapperAppears := range []bool{true, false} {
+		t.Run(fmt.Sprintf("wrapper appears=%t", wrapperAppears), func(t *testing.T) {
+			jobDir := t.TempDir()
+			statusPath := filepath.Join(jobDir, "status.json")
+			now := time.Date(2026, time.December, 22, 12, 0, 0, 0, time.UTC)
+			var waited time.Duration
+			result := waitForSchedulerResult(testStore(), jobDir, "job-1", []string{"train"}, schedulerPollingPolicy{
+				AccountingWait: 60 * time.Second, PollInterval: 10 * time.Second,
+				UnavailableError: "scheduler status is unavailable",
+				JobState:         func() schedulerQuery { return schedulerQuery{State: "failed", Terminal: true} },
+				Accounting:       func() schedulerAccounting { return schedulerAccounting{} },
+				Timing: schedulerTiming{
+					Now: func() time.Time { return now },
+					Sleep: func(delay time.Duration) {
+						now = now.Add(delay)
+						waited += delay
+						if wrapperAppears && waited >= 20*time.Second {
+							_ = state.WriteJSON(statusPath, WrapperStatus{Phase: "finished", ExitCode: 7, Hosts: []string{"node-3"}})
+						}
+					},
+					Jitter: func(delay time.Duration) time.Duration { return delay },
+				},
+			})
+			if wrapperAppears {
+				if result.ExitCode != 7 || len(result.Hosts) != 1 || result.Hosts[0] != "node-3" {
+					t.Fatalf("result = %+v, want the wrapper's exit code 7 and host", result)
+				}
+				return
+			}
+			if result.Error != "failed" || waited < 60*time.Second {
+				t.Fatalf("result = %+v after %v, want the queue's failed state once the 60s wait is over", result, waited)
+			}
+		})
+	}
+}

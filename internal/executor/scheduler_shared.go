@@ -788,7 +788,11 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 		*accountingDeadline = time.Time{}
 		return model.JobResult{}, false, false
 	}
-	if queueAnswered && lastQuery.Terminal {
+	// A terminal queue state settles the job only once the accounting wait
+	// is over: the wrapper's status or the accounting, which keep the real
+	// exit code and hosts, may still be delayed by an NFS attribute cache
+	// or the accounting daemon.
+	if queueAnswered && lastQuery.Terminal && timing.Now().After(*accountingDeadline) {
 		exitCode, _ := SchedulerStateExitCode(lastQuery.State)
 		return tracker.finish("queue", model.JobResult{ID: jobID, Command: command, ExitCode: exitCode, Error: lastQuery.State}), true, accountingFailed
 	}

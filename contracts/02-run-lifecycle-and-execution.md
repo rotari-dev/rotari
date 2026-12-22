@@ -2150,7 +2150,12 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   queue or accounting shows the job, so it never carries over from an earlier
   query failure, and it starts and ends only on polls where the queue
   answers that it no longer holds the job (DUR-11): a failed queue query
-  neither starts nor ends it. Covered by
+  neither starts nor ends it. A job squeue still shows in an ended state,
+  such as `FAILED`, waits the same way: the wrapper's status or accounting,
+  which keep the real exit code and hosts and which an NFS attribute cache
+  or slurmdbd can delay, settles it when either appears within the wait,
+  and the squeue state only once the wait is over
+  (`TestWaitForSchedulerResultWaitsForTheWrapperAfterATerminalQueueState`). Covered by
   `TestWaitSlurmJobKeepsWaitingWhileAccountingReportsActive`,
   `TestWaitSlurmJobKeepsWaitingWhileSlurmCommandsFail`, and
   `TestSlurmJobStateReadsInvalidJobIDAsLeftQueue` in
