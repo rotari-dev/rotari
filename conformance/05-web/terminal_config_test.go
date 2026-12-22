@@ -214,8 +214,14 @@ func TestWebTrustsOnlyConfigsNoOtherUserCanChange(t *testing.T) {
 			if err := os.Chmod(filepath.Dir(path), 0o775); err != nil {
 				t.Fatal(err)
 			}
+			// The check names the directory it found writable with its
+			// symlinks resolved, as macOS's /var -> /private/var is.
+			dir, err := filepath.EvalSymlinks(filepath.Dir(path))
+			if err != nil {
+				t.Fatal(err)
+			}
 			base, stderr := startWebWithStderr(t, e, args...)
-			for _, want := range []string{"ignoring auth-token in", "ignoring allow-terminal = true in", "another user could change", "is writable by group or others", "chmod go-w " + filepath.Dir(path)} {
+			for _, want := range []string{"ignoring auth-token in", "ignoring allow-terminal = true in", "another user could change", "is writable by group or others", "chmod go-w " + dir} {
 				if !strings.Contains(stderr, want) {
 					t.Errorf("stderr does not say %q:\n%s", want, stderr)
 				}
