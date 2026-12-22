@@ -99,8 +99,10 @@ Representative implementation and tests:
   event is written. A run's own warnings go to its progress journal, not to
   `server.log`, which gets one line with their count when the run ends, or
   the warnings themselves when the run has no journal; a panic while a run
-  executes is written there with the run ID and its stack before it ends
-  the supervisor (RUN-36).
+  executes, in the run's goroutine or in one of its dispatcher goroutines (a
+  lane's submission, a native array's submission, or the wait for a
+  submitted job), is written there with the run ID and its stack before it
+  ends the supervisor (RUN-36; `TestDispatcherGoroutinePanicsReachTheRun`).
 - The optional Python interface invokes the installed CLI with `subprocess` and
   must not implement queue or execution semantics itself.
 - `wait --json` emits one versioned run result per selected run, using NDJSON

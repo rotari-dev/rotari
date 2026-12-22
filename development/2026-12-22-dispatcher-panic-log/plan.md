@@ -1,7 +1,7 @@
 # Plan: Log a dispatcher goroutine's panic with its run
 
 Created: 2026-12-22
-Status: Planned; decided with the user on 2026-12-22.
+Status: Implemented 2026-12-22; decided with the user the same day.
 
 ## Purpose
 

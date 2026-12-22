@@ -389,6 +389,11 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 	jobs := model.QueueToJobs(prepared.queue.Commands)
 	ops.captureOutput(prepared.paths, runID, jobs)
 	runner := ops.Runner
+	// A panic in a dispatcher goroutine ends the supervisor like one in the
+	// run's own goroutine (runWithAttachmentMonitor): log it with the run.
+	runner.Panicked = func(recovered any, stack []byte) {
+		ops.logf("run %s: supervisor panic in a dispatcher goroutine: %v\n%s", runID, recovered, stack)
+	}
 	if prepared.smoke != nil {
 		// The run is recorded; a record it cannot write leaves it a plain
 		// run whose jobs still run, as the log says.

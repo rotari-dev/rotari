@@ -414,6 +414,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		RequestedExecutor: options.Executor, ExecutorOptions: options.ExecutorOptions,
 		Settings: options.Settings, ResolveExecutor: runner.Executors.Lookup,
 		Callbacks: run.BatchLaneCallbacks{
+			Panicked:        runner.Panicked,
 			ValidatedJobDir: state.SafeJoin,
 			RecordSubmissionIntent: func(job model.JobSpec) error {
 				return runner.withOwnership(paths, runID, func() error {

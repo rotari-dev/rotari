@@ -3,6 +3,7 @@ package run
 import (
 	"fmt"
 	"math/rand/v2"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -59,6 +60,11 @@ type BatchLaneCallbacks struct {
 	// one by one. Without it, every unfinished native task counts.
 	TaskStarted func(job model.JobSpec) bool
 	Logf        func(string, ...any)
+	// Panicked, when set, receives a panic in one of the dispatcher's
+	// goroutines (a lane's submission, a native array's submission, or the
+	// wait for a submitted job) with its stack, before the panic goes on and
+	// ends the process: the run logs it with its ID. Optional.
+	Panicked func(recovered any, stack []byte)
 	// Warnf, when set, takes the executors' warnings; see
 	// executor.WarningConfigurer.
 	Warnf func(string, ...any)
@@ -105,6 +111,8 @@ type lane struct {
 	name      string
 	executor  executor.JobExecutor
 	local     bool
+	// panicked receives a panic in the lane's goroutines (see guarded).
+	panicked func(any, []byte)
 	// limits are the run's limits other than its lanes' own (see
 	// Dispatcher.limits); with them, wake starts what other lanes can start
 	// once a slot of the limits is free. cancelled reports whether a cancel
@@ -411,7 +419,7 @@ func (selected *lane) start(task laneTask, gate *arrayGate) {
 	previous := selected.lastSubmitted
 	submitted := make(chan struct{})
 	selected.lastSubmitted = submitted
-	go func() {
+	go guarded(selected.panicked, func() {
 		var once sync.Once
 		var submittedToExecutor atomic.Bool
 		markSubmitted := func() {
@@ -466,7 +474,22 @@ func (selected *lane) start(task laneTask, gate *arrayGate) {
 		// while the result is being handled.
 		finish()
 		task.done(result)
-	}()
+	})
+}
+
+// guarded runs f, handing a panic in it and its stack to panicked, when set,
+// before raising the panic again: a dispatcher goroutine's panic still ends
+// the process, but the run logs it first.
+func guarded(panicked func(any, []byte), f func()) {
+	if panicked != nil {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				panicked(recovered, debug.Stack())
+				panic(recovered)
+			}
+		}()
+	}
+	f()
 }
 
 // NewDispatcher returns a Dispatcher for a run. onStart, when set, is called
@@ -492,7 +515,7 @@ func (dispatcher *Dispatcher) lane(name string) (*lane, bool) {
 	if !ok {
 		return nil, false
 	}
-	created := &lane{name: name, executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name], dispatcher.options.Callbacks.Warnf), local: name == "local", taskStarted: dispatcher.options.Callbacks.TaskStarted, interrupt: dispatcher.options.Interrupt}
+	created := &lane{name: name, executor: configuredExecutor(jobExecutor, dispatcher.options.Settings[name], dispatcher.options.Callbacks.Warnf), local: name == "local", taskStarted: dispatcher.options.Callbacks.TaskStarted, interrupt: dispatcher.options.Interrupt, panicked: dispatcher.options.Callbacks.Panicked}
 	created.cancelled, created.recordCancelled = dispatcher.cancelRequested, dispatcher.cancelledBeforeStart
 	if dispatcher.limits != nil {
 		created.limits, created.wake = dispatcher.limits, dispatcher.wake
@@ -686,7 +709,8 @@ func (dispatcher *Dispatcher) startBatch(selected *lane, jobs []model.JobSpec, d
 				// submitting, so tasks of the array that start meanwhile
 				// see them.
 				selected.addNative(jobs[start:end])
-				go dispatcher.runArray(selected, jobs[start:end], done)
+				arrayTasks := jobs[start:end]
+				go guarded(selected.panicked, func() { dispatcher.runArray(selected, arrayTasks, done) })
 				start = end
 				continue
 			}
@@ -858,14 +882,14 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 	var waiters sync.WaitGroup
 	for _, handle := range handles {
 		waiters.Add(1)
-		go func(handle executor.JobHandle) {
+		go guarded(selected.panicked, func() {
 			defer waiters.Done()
 			result := selected.executor.Wait(dispatcher.runDir, handle)
 			result.AttemptID = handle.Job.AttemptID
 			dispatcher.logFailure(result)
 			selected.removeNative(handle.Job)
 			done(result)
-		}(handle)
+		})
 	}
 	waiters.Wait()
 }

@@ -37,6 +37,10 @@ type Runner struct {
 	// Errorf reports a run that failed to prepare or record its jobs; the run
 	// still finishes with a failing exit code. Optional.
 	Errorf func(string, ...any)
+	// Panicked receives a panic in one of the run's dispatcher goroutines
+	// with its stack, before the panic goes on and ends the process; the
+	// supervisor logs it with the run's ID. Optional.
+	Panicked func(recovered any, stack []byte)
 
 	// Environment names the variables exported to every job.
 	Environment run.EnvironmentNames
