@@ -4878,8 +4878,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "when none is set); cannot be combined with "
                     "--static-dir; read only from the command "
                     "line, the environment, the global config, or "
-                    "--config FILE, not from a workspace, "
-                    "basedir, or project config",
+                    "--config FILE when no other user can change "
+                    "it, not from a workspace, basedir, or "
+                    "project config",
                     "environment": "ROTARI_WEB_ALLOW_EXEC",
                     "name": "allow-exec",
                 },
@@ -4895,8 +4896,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "connection or HTTPS; cannot be combined with "
                     "--static-dir; read only from the command "
                     "line, the environment, the global config, or "
-                    "--config FILE, not from a workspace, "
-                    "basedir, or project config",
+                    "--config FILE when no other user can change "
+                    "it, not from a workspace, basedir, or "
+                    "project config",
                     "environment": "ROTARI_WEB_ALLOW_TERMINAL",
                     "name": "allow-terminal",
                 },
@@ -4961,8 +4963,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "or --allow-terminal, otherwise for requests "
                     "that change state (may be repeated); read "
                     "only from the command line, the environment, "
-                    "the global config, or --config FILE, not "
-                    "from a workspace, basedir, or project config",
+                    "the global config, or --config FILE when no "
+                    "other user can change it, not from a "
+                    "workspace, basedir, or project config",
                     "environment": "ROTARI_WEB_ALLOWED_HOST",
                     "name": "allowed-host",
                     "repeated": True,

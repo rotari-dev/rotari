@@ -88,7 +88,9 @@ A few `rotari web` options are read only from the global config and a file named
 with `--config`, besides the command line and the environment:
 `allow-terminal`, `allow-exec`, and `allowed-host`, and `host` and `auth-token`
 on a server with job control, the default. A workspace, basedir, or project
-config's value for them is ignored with a warning; see
+config's value for them is ignored with a warning, and so is that of a global
+or `--config` file another user could change (one in a group-writable
+directory, for example); see
 [Setting them in a config or the environment](WEB.md#setting-them-in-a-config-or-the-environment).
 
 ### Workspace defaults and initialization

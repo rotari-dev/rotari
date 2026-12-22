@@ -108,3 +108,59 @@ func TestLayerScopesAndRestrictions(t *testing.T) {
 		t.Fatal("duplicate formats accepted")
 	}
 }
+
+// TestLoadScopeRecordsWhetherAFileIsPrivate checks that LoadScope says
+// whether another user could change the file it read, and why, and reads
+// the file either way.
+func TestLoadScopeRecordsWhetherAFileIsPrivate(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckPrivate(root); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Skipf("the test directory's ancestors are not private: %v", err)
+	}
+	for _, test := range []struct {
+		name          string
+		dirMode, mode os.FileMode
+		want          string
+	}{
+		{name: "private", dirMode: 0o700, mode: 0o600},
+		{name: "readable", dirMode: 0o755, mode: 0o644},
+		{name: "group-writable-dir", dirMode: 0o775, mode: 0o600, want: "group-writable-dir is writable by group or others"},
+		{name: "group-writable-file", dirMode: 0o700, mode: 0o620, want: "config.toml is writable by group or others"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := filepath.Join(root, test.name)
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "config.toml")
+			if err := os.WriteFile(path, []byte("host = '127.0.0.2'\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, test.mode); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(dir, test.dirMode); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := LoadScope("global", dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if loaded.Values["host"] != "127.0.0.2" {
+				t.Errorf("values %v, want the file's host", loaded.Values)
+			}
+			if test.want == "" {
+				if !loaded.Private || loaded.NotPrivate != nil {
+					t.Errorf("Private %v, NotPrivate %v; want private", loaded.Private, loaded.NotPrivate)
+				}
+				return
+			}
+			if loaded.Private || loaded.NotPrivate == nil || !strings.Contains(loaded.NotPrivate.Error(), test.want) {
+				t.Errorf("Private %v, NotPrivate %v; want %q", loaded.Private, loaded.NotPrivate, test.want)
+			}
+		})
+	}
+}

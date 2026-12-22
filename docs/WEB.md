@@ -124,6 +124,17 @@ the default, since whoever chooses the token chooses who can control jobs
 config). A workspace (`.rotari.toml`), basedir, or project config may have been
 written by someone else, so its values for them are ignored with a warning.
 
+The global config and a `--config` file count only when no other user can
+change them: the file and every directory leading to it must be owned by you
+or root and not writable by group or others (sticky directories such as
+`/tmp` excepted), the check `launchers.toml` also passes. A global or
+`--config` file that fails it is read like a project config for these
+options, with a warning that names the reason and the fix (for example
+`chmod go-w ~/.config/rotari`); its other options still apply. Workspace,
+basedir, and project configs stay untrusted whatever their permissions, since
+their content can come from someone else; for a token per project, use
+`--config FILE` or `ROTARI_WEB_AUTH_TOKEN`.
+
 With `allow-terminal = true` or `allow-exec = true` in the global config or the
 environment, `--static-dir` is rejected, as it is for `host` there; use
 `--config FILE` with a file without them for the export. Set to `false`, they

@@ -92,16 +92,20 @@ func loadCLIConfig(args []string) error {
 		"project-name": projectName != "" || !cliIgnoreImplicitLocationDefaults["project-name"] && os.Getenv(envProjectName) != "",
 	}
 	if path, specified := configFileArg(args); specified {
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			return err
+		}
+		// Checked before reading, as config.LoadScope does.
+		notPrivate := config.CheckPrivate(absolute)
 		values, err := config.LoadPath(path)
 		if err != nil {
 			return err
 		}
 		cliConfig = values
-		cliConfigPath, err = filepath.Abs(path)
-		if err != nil {
-			return err
-		}
-		cliFileConfig = config.Loaded{Values: config.Merge(nil, values), Sources: []config.Source{{Scope: "explicit", Path: cliConfigPath}}}
+		cliConfigPath = absolute
+		cliFileConfig = config.Loaded{Values: config.Merge(nil, values), Sources: []config.Source{{Scope: "explicit", Path: cliConfigPath}},
+			Private: notPrivate == nil, NotPrivate: notPrivate}
 		cliConfigLayers = []config.Loaded{cliFileConfig}
 		if err := rememberConfigLocations(); err != nil {
 			return err

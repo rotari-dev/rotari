@@ -2741,7 +2741,11 @@ environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, a
 options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`
 are read only from the command line, the environment, the global config, and a file named with `--config`; and so are
 `--host` and `--auth-token` on a live server with job control (the default, and required by the terminal and
-launchers), since whoever chooses the token controls jobs (WEB-84). A workspace, basedir, or project config's value
+launchers), since whoever chooses the token controls jobs (WEB-84). The global config and a `--config` file are trusted
+only when no other user can change them: the file and every directory leading to it owned by the user or root and not
+writable by group or others, sticky directories excepted, the check `launchers.toml` passes (WEB-15). One that fails is
+read like a project config for these options, its warning naming the file and the reason with its `chmod go-w` fix; its
+other options apply as usual. Workspace, basedir, and project configs stay untrusted whatever their permissions. A workspace, basedir, or project config's value
 for them is ignored, except a `false` for `--allow-terminal` or `--allow-exec`, which only narrows the server and
 applies, over a trusted config's value too; the next place in the order (a trusted config, then the built-in default) supplying the value, and
 unless the command line or the environment replaces it anyway, `rotari web` says on stderr, before serving, which key,
@@ -2756,7 +2760,10 @@ cannot choose. Implemented in [cmd/rotari/web_config.go](../cmd/rotari/web_confi
 [internal/webui/webui.go](../internal/webui/webui.go); tested by `TestWebTrustedOptionsComeOnlyFromTrustedConfigs` and
 `TestWebConfiguredBadValuesAreErrors` in [cmd/rotari/web_config_test.go](../cmd/rotari/web_config_test.go),
 `TestWebSaveConfigCannotChangeAuthToken` in [internal/webui/webui_test.go](../internal/webui/webui_test.go), and through
-the binary in [conformance/05-web/terminal_config_test.go](../conformance/05-web/terminal_config_test.go).
+the binary in [conformance/05-web/terminal_config_test.go](../conformance/05-web/terminal_config_test.go), including
+`TestWebTrustsOnlyConfigsNoOtherUserCanChange`; whether a config file is private is recorded by `config.LoadScope`
+([internal/config/layers.go](../internal/config/layers.go)) and checked by
+[internal/trustedfile](../internal/trustedfile/trustedfile.go).
 
 **WEB-33** `rotari web --allow-terminal` adds a Terminal button to the top bar of the
 application and Recent jobs pages, which shows how many shells there are in all projects, as `Terminal (3)`,

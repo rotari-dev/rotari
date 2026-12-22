@@ -190,6 +190,68 @@ func TestTerminalOptionsFromTrustedConfigs(t *testing.T) {
 	})
 }
 
+// TestWebTrustsOnlyConfigsNoOtherUserCanChange checks that the global config
+// and a --config FILE set the options WEB-36 reads only from trusted configs
+// only when no other user can change them: in a group-writable directory
+// they are read like a project config, with a warning naming the directory,
+// while their other options still apply.
+func TestWebTrustsOnlyConfigsNoOtherUserCanChange(t *testing.T) {
+	covers(t, "WEB-36")
+	for _, explicit := range []bool{false, true} {
+		name := "the global config"
+		if explicit {
+			name = "--config FILE"
+		}
+		t.Run(name+" in a group-writable directory", func(t *testing.T) {
+			e := support.NewEnv(t)
+			path := globalConfig(e)
+			var args []string
+			if explicit {
+				path = filepath.Join(e.Root, "shared", "web.toml")
+				args = []string{"--config", path}
+			}
+			writeConfig(t, path, "[web]\nauth-token = \"shared-secret\"\nallow-terminal = true\nallow-exec = false\n")
+			if err := os.Chmod(filepath.Dir(path), 0o775); err != nil {
+				t.Fatal(err)
+			}
+			base, stderr := startWebWithStderr(t, e, args...)
+			for _, want := range []string{"ignoring auth-token in", "ignoring allow-terminal = true in", "another user could change", "is writable by group or others", "chmod go-w " + filepath.Dir(path)} {
+				if !strings.Contains(stderr, want) {
+					t.Errorf("stderr does not say %q:\n%s", want, stderr)
+				}
+			}
+			if strings.Contains(stderr, "shared-secret") {
+				t.Errorf("stderr shows the ignored token:\n%s", stderr)
+			}
+			shared := map[string]string{"X-Rotari-Token": "shared-secret"}
+			if got := e.HTTPDo(http.MethodGet, base+"/api/projects", shared, ""); got.Status != http.StatusUnauthorized {
+				t.Errorf("GET /api/projects with the shared token: status %d, want 401", got.Status)
+			}
+			// allow-exec = false only narrows the server, so it still applies,
+			// and the terminal stays on by default.
+			if strings.Contains(stderr, "command launching (--allow-exec)") || !strings.Contains(stderr, "the Web terminal (--allow-terminal)") {
+				t.Errorf("stderr does not say only the terminal is on by default:\n%s", stderr)
+			}
+		})
+	}
+
+	t.Run("a private global config sets the token", func(t *testing.T) {
+		e := support.NewEnv(t)
+		writeConfig(t, globalConfig(e), "[web]\nauth-token = \"private-secret\"\n")
+		if err := os.Chmod(globalConfig(e), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		base, stderr := startWebWithStderr(t, e)
+		if strings.Contains(stderr, "ignoring") {
+			t.Errorf("stderr warns of a trusted value:\n%s", stderr)
+		}
+		private := map[string]string{"X-Rotari-Token": "private-secret"}
+		if got := e.HTTPDo(http.MethodGet, base+"/api/projects", private, ""); got.Status != http.StatusOK {
+			t.Errorf("GET /api/projects with the global token: status %d, want 200", got.Status)
+		}
+	})
+}
+
 // TestTerminalOptionsRejectBadConfiguredValues checks that a bad value from
 // the environment or a config stops rotari web before it serves, saying where
 // the value came from, and that --static-dir rejects the terminal turned on

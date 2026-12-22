@@ -10,6 +10,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/trustedfile"
 )
 
 const WorkspaceFile = ".rotari.toml"
@@ -21,6 +22,24 @@ type Source = model.ConfigSource
 type Loaded struct {
 	Values  map[string]any
 	Sources []Source
+	// Private reports that no other user can change the one file of a
+	// layer, as CheckPrivate decides; NotPrivate says why not. LoadScope
+	// sets them; a merged Loaded leaves them unset. Which options a private
+	// file may set is decided by its caller, by scope too.
+	Private    bool
+	NotPrivate error
+}
+
+// CheckPrivate reports why another OS user could change the file at path,
+// or nil when none can: the file and every directory leading to it must be
+// owned by the current user or root and not writable by group or others,
+// sticky directories excepted (internal/trustedfile).
+func CheckPrivate(path string) error {
+	file, err := trustedfile.Open(path)
+	if err != nil {
+		return err
+	}
+	return file.Close()
 }
 
 // LoadScope loads at most one file, failing on invalid discovered files.
@@ -54,6 +73,10 @@ func LoadScope(scope, directory string) (Loaded, error) {
 	if err != nil {
 		return loaded, err
 	}
+	// Checked before reading: once it passes, no one else can change what
+	// is read.
+	loaded.NotPrivate = CheckPrivate(path)
+	loaded.Private = loaded.NotPrivate == nil
 	values, err := LoadPath(path)
 	if err != nil {
 		return loaded, fmt.Errorf("%s config %s: %w", scope, path, err)

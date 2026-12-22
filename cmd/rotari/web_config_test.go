@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -8,9 +9,17 @@ import (
 	"github.com/rotari-dev/rotari/internal/config"
 )
 
-// configLayer is a config file of scope with values, for tests.
+// configLayer is a config file of scope with values that no other user can
+// change, for tests.
 func configLayer(scope string, values map[string]any) config.Loaded {
-	return config.Loaded{Values: values, Sources: []config.Source{{Scope: scope, Path: "/" + scope + "/config.toml"}}}
+	return config.Loaded{Values: values, Sources: []config.Source{{Scope: scope, Path: "/" + scope + "/config.toml"}}, Private: true}
+}
+
+// sharedConfigLayer is configLayer for a file another user could change.
+func sharedConfigLayer(scope string, values map[string]any) config.Loaded {
+	layer := configLayer(scope, values)
+	layer.Private, layer.NotPrivate = false, errors.New("/"+scope+" is writable by group or others (mode -rwxrwxr-x); run: chmod go-w /"+scope)
+	return layer
 }
 
 // useConfigLayers makes layers, lowest scope first, the config files of the
@@ -176,6 +185,31 @@ func TestWebTrustedOptionsComeOnlyFromTrustedConfigs(t *testing.T) {
 			check: func(flags webCommandFlags) bool { return flags.host == "127.0.0.3" && flags.authToken == "" },
 			warns: []string{`ignoring host = "0.0.0.0" in project config`, "ignoring auth-token in project config", "with job control on"},
 			quiet: []string{"project-secret"},
+		},
+		{
+			name: "a global config another user could change is read like a project config",
+			layers: []config.Loaded{sharedConfigLayer("global", web(map[string]any{
+				"host": "0.0.0.0", "auth-token": "shared-secret", "allow-terminal": true, "allow-exec": false,
+				"allowed-host": "gpu01", "terminal-max-shells": 3,
+			}))},
+			args: []string{"--allow-terminal=false"},
+			check: func(flags webCommandFlags) bool {
+				return flags.host == "127.0.0.1" && flags.authToken == "" && !flags.allowExec && len(flags.allowedHosts) == 0
+			},
+			warns: []string{
+				`ignoring host = "0.0.0.0" in global config /global/config.toml, which another user could change (/global is writable by group or others`,
+				"ignoring auth-token in global config", `ignoring allowed-host = "gpu01" in global config`, "chmod go-w /global",
+			},
+			quiet: []string{"shared-secret", "ignoring allow-exec"},
+		},
+		{
+			name:   "a --config FILE another user could change cannot turn on the terminal; its limits apply",
+			layers: []config.Loaded{sharedConfigLayer("explicit", web(map[string]any{"allow-terminal": true, "terminal-max-shells": 3}))},
+			args:   []string{"--allow-exec=false"},
+			check: func(flags webCommandFlags) bool {
+				return flags.allowTerminal && slices.Equal(flags.defaultedOn, []string{"allow-terminal"}) && flags.terminal.shellLimit == 3
+			},
+			warns: []string{"ignoring allow-terminal = true in explicit config /explicit/config.toml, which another user could change"},
 		},
 		{
 			name:   "with launchers on and no trusted value, the host is the default",

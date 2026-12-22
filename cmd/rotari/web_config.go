@@ -13,10 +13,11 @@ import (
 
 // webTrustedOptions let other people reach this host, so rotari web reads
 // them only from the command line, the environment, and trusted configs: the
-// global config and a file named with --config. A config in the working
-// directory, the basedir, or a project can be written by someone else, or
-// arrive with a cloned repository; its values for them are ignored, with a
-// warning.
+// global config and a file named with --config, when no other user can
+// change them. A config in the working directory, the basedir, or a project
+// can be written by someone else, or arrive with a cloned repository; its
+// values for them are ignored, with a warning, as are those of a global or
+// --config file another user could change.
 var webTrustedOptions = []string{"allow-exec", "allow-terminal", "allowed-host"}
 
 // webExposedOptions are read like webTrustedOptions by a live server that
@@ -33,9 +34,15 @@ func webAcceptsControl(allowControl bool, staticDir string, allowExec, allowTerm
 }
 
 // trustedConfigScope reports whether a config file of scope may set
-// webTrustedOptions.
+// webTrustedOptions, if no other user can change it.
 func trustedConfigScope(scope string) bool {
 	return scope == "global" || scope == "explicit"
+}
+
+// trustedConfigLayer reports whether layer may set webTrustedOptions: a
+// file of a trusted scope that no other user can change.
+func trustedConfigLayer(layer config.Loaded) bool {
+	return len(layer.Sources) > 0 && trustedConfigScope(layer.Sources[0].Scope) && layer.Private
 }
 
 // configSetting is a value found in one config file.
@@ -43,6 +50,15 @@ type configSetting struct {
 	value  any
 	source config.Source
 	found  bool
+	// trusted says that the file may set webTrustedOptions; notPrivate is
+	// why another user could change it.
+	trusted    bool
+	notPrivate error
+}
+
+// configSettingFrom is value as found in layer.
+func configSettingFrom(layer config.Loaded, value any) configSetting {
+	return configSetting{value: value, source: layer.Sources[0], found: true, trusted: trustedConfigLayer(layer), notPrivate: layer.NotPrivate}
 }
 
 func (setting configSetting) where() string {
@@ -61,7 +77,7 @@ func configSettingIn(layers []config.Loaded, command, name string) configSetting
 			values := layers[index].Values
 			if inSection && alias && len(layers[index].Sources) > 0 {
 				if value, ok := runLimitIn(values, key); ok {
-					return configSetting{value: value, source: layers[index].Sources[0], found: true}
+					return configSettingFrom(layers[index], value)
 				}
 			}
 			if inSection {
@@ -72,7 +88,7 @@ func configSettingIn(layers []config.Loaded, command, name string) configSetting
 				values = section
 			}
 			if value, ok := values[name]; ok && value != nil && len(layers[index].Sources) > 0 && (inSection || !isConfigCommandSection(name, value)) {
-				return configSetting{value: value, source: layers[index].Sources[0], found: true}
+				return configSettingFrom(layers[index], value)
 			}
 		}
 	}
@@ -84,12 +100,12 @@ func configSettingIn(layers []config.Loaded, command, name string) configSetting
 // config's value it left out, if that value would otherwise have applied.
 func webConfigSetting(name string, trustedOnly bool) (setting, ignored configSetting) {
 	all := configSettingIn(cliConfigLayers, "web", name)
-	if !trustedOnly || !all.found || trustedConfigScope(all.source.Scope) {
+	if !trustedOnly || !all.found || all.trusted {
 		return all, configSetting{}
 	}
 	var trusted []config.Loaded
 	for _, layer := range cliConfigLayers {
-		if len(layer.Sources) > 0 && trustedConfigScope(layer.Sources[0].Scope) {
+		if trustedConfigLayer(layer) {
 			trusted = append(trusted, layer)
 		}
 	}
@@ -258,8 +274,12 @@ func warnIgnoredWebConfig(fs *flag.FlagSet, name string, ignored configSetting, 
 	if exposed {
 		when = "with job control on, "
 	}
-	printWarningf("WARNING: ignoring %s in %s; %srotari web reads it only from the command line, %s, the global config, or --config FILE",
-		setting, ignored.where(), when, cliCommandEnvironmentVariable("web", name))
+	where := ignored.where()
+	if ignored.notPrivate != nil && trustedConfigScope(ignored.source.Scope) {
+		where += fmt.Sprintf(", which another user could change (%v)", ignored.notPrivate)
+	}
+	printWarningf("WARNING: ignoring %s in %s; %srotari web reads it only from the command line, %s, the global config, or --config FILE, when no other user can change them",
+		setting, where, when, cliCommandEnvironmentVariable("web", name))
 }
 
 // trustedWebExposedValue returns host or auth-token for a server that

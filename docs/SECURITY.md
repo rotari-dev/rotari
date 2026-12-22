@@ -248,7 +248,10 @@ the command line, the environment, the global config, and a file named with `--c
 workspace `.rotari.toml`, a basedir config, or a project config, which other people or a cloned
 repository may have written; such a config may only turn `allow-terminal` or `allow-exec` off. With job control on, the default, the same goes for `host` and
 `auth-token`, so such a file cannot expose the server on another address or behind a token someone
-else knows. `rotari web` warns of each value it ignores. Keep the global config writable only by you.
+else knows. `rotari web` warns of each value it ignores. The global config and a `--config` file count only when
+no other user can change them, by the check `launchers.toml` passes (owned by you or root, and neither it nor a
+directory leading to it writable by group or others, sticky directories excepted); one that fails is read like a
+project config for these options, with a warning naming the reason.
 The Web UI's Settings can save the global config, but never its `auth-token`, so whoever can reach
 that page cannot choose the token that the terminal and launchers require.
 
