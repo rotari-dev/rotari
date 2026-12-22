@@ -24,6 +24,7 @@ func cmdProbe(args []string) int {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	requireGPUs := cliString(fs, "require-gpus", "")
+	requireCUDA := cliString(fs, "require-cuda", "")
 	requireCPUs := cliString(fs, "require-cpus", "")
 	requireMemory := cliString(fs, "require-memory", "")
 	var requireFree, requireWritable, paths stringSliceFlag
@@ -39,7 +40,7 @@ func cmdProbe(args []string) int {
 		printError("usage: " + cliUsage("probe"))
 		return 1
 	}
-	options, err := probeOptions(*requireGPUs, *requireCPUs, *requireMemory, requireFree, requireWritable, paths, *timeout)
+	options, err := probeOptions(*requireGPUs, *requireCUDA, *requireCPUs, *requireMemory, requireFree, requireWritable, paths, *timeout)
 	if err != nil {
 		printErrorf("%v", err)
 		return 1
@@ -66,7 +67,7 @@ func cmdProbe(args []string) int {
 	return 0
 }
 
-func probeOptions(gpus, cpus, memory string, free, writable, paths []string, timeout time.Duration) (hostprobe.Options, error) {
+func probeOptions(gpus, cuda, cpus, memory string, free, writable, paths []string, timeout time.Duration) (hostprobe.Options, error) {
 	var options hostprobe.Options
 	workingDirectory, err := os.Getwd()
 	if err != nil {
@@ -79,6 +80,13 @@ func probeOptions(gpus, cpus, memory string, free, writable, paths []string, tim
 	options.Timeout = timeout
 	if options.Requirements.GPUs, err = probeCount("require-gpus", gpus); err != nil {
 		return options, err
+	}
+	if cuda != "" {
+		version, err := hostprobe.ParseCUDAVersion(cuda)
+		if err != nil {
+			return options, fmt.Errorf("invalid --require-cuda: %w", err)
+		}
+		options.Requirements.CUDA = &version
 	}
 	if options.Requirements.CPUs, err = probeCount("require-cpus", cpus); err != nil {
 		return options, err
@@ -191,6 +199,9 @@ func probeGPUText(gpus hostprobe.GPUs) string {
 		text = "unknown (" + probeSourceProblems(gpus.Sources) + ")"
 	} else {
 		text = fmt.Sprintf("%d usable of %d listed by nvidia-smi", *gpus.Usable, len(gpus.Devices))
+	}
+	if gpus.DriverCUDAVersion != nil {
+		text += ", driver supports CUDA " + *gpus.DriverCUDAVersion
 	}
 	if gpus.CUDAVisibleDevices != nil {
 		text += fmt.Sprintf(", CUDA_VISIBLE_DEVICES=%q", *gpus.CUDAVisibleDevices)

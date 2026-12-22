@@ -156,6 +156,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "require an NVIDIA driver that supports at "
+                    "least this CUDA version, such as 12.1, as "
+                    "nvidia-smi reports it",
+                    "name": "require-cuda",
+                    "value_name": "VERSION",
+                },
+                {
+                    "command_line_only": True,
                     "description": "require at least N usable CPUs, after the "
                     "cgroup CPU quota",
                     "name": "require-cpus",

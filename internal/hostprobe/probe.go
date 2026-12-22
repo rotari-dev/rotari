@@ -94,10 +94,14 @@ type GPUs struct {
 	// CUDA_VISIBLE_DEVICES when set; null when unknown.
 	Usable *int `json:"usable"`
 	// CUDAVisibleDevices is the variable's value, null when unset.
-	CUDAVisibleDevices *string  `json:"cuda_visible_devices"`
-	DeviceFiles        []string `json:"device_files"`
-	Devices            []GPU    `json:"devices"`
-	Sources            []Source `json:"sources"`
+	CUDAVisibleDevices *string `json:"cuda_visible_devices"`
+	// DriverCUDAVersion is the newest CUDA version the driver supports, as
+	// nvidia-smi reports it, such as "12.5"; null when unknown or when no
+	// device is listed.
+	DriverCUDAVersion *string  `json:"driver_cuda_version"`
+	DeviceFiles       []string `json:"device_files"`
+	Devices           []GPU    `json:"devices"`
+	Sources           []Source `json:"sources"`
 }
 
 // WriteCheck is the outcome of creating, writing, syncing, and removing a

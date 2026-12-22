@@ -487,3 +487,79 @@ func TestReportWithoutRequirementsIsMet(t *testing.T) {
 		t.Errorf("usable GPUs without nvidia-smi = %d, want unknown", *report.GPUs.Usable)
 	}
 }
+
+// smiWithCUDA answers the device query with devices and nvidia-smi -q with
+// compute, the report whose header names the driver's CUDA version.
+func smiWithCUDA(compute string, devices ...string) func(context.Context, string, ...string) ([]byte, []byte, error) {
+	return func(_ context.Context, _ string, args ...string) ([]byte, []byte, error) {
+		if len(args) > 0 && args[0] == "-q" {
+			return []byte(compute), nil, nil
+		}
+		return []byte(strings.Join(devices, "\n") + "\n"), nil, nil
+	}
+}
+
+const computeReport = `
+==============NVSMI LOG==============
+
+Timestamp                                 : Tue Dec 22 14:07:53 2026
+Driver Version                            : 555.42.02
+CUDA Version                              : 12.5
+
+Attached GPUs                             : 1
+`
+
+func TestDriverCUDAVersionAndItsRequirement(t *testing.T) {
+	device := "0, GPU-aaaa, Test GPU, 16384, 555.42.02"
+	for _, test := range []struct {
+		name     string
+		run      func(context.Context, string, ...string) ([]byte, []byte, error)
+		want     string
+		wantHave string
+		wantMet  bool
+	}{
+		{"newer than required", smiWithCUDA(computeReport, device), "12.1", "driver supports 12.5", true},
+		{"equal", smiWithCUDA(computeReport, device), "12.5", "driver supports 12.5", true},
+		{"major only", smiWithCUDA(computeReport, device), "12", "driver supports 12.5", true},
+		{"older than required", smiWithCUDA(computeReport, device), "12.6", "driver supports 12.5", false},
+		{"no CUDA line", smiWithCUDA("Driver Version : 555.42.02\n", device), "11", "unknown: nvidia-smi -q failed (no CUDA Version line)", false},
+		{"odd CUDA line", smiWithCUDA("CUDA Version : N/A\n", device), "11", `unknown: nvidia-smi -q failed (unexpected CUDA Version "N/A")`, false},
+		{"no devices", smiWithCUDA(computeReport), "11", "unknown: no GPU listed", false},
+		{"no nvidia-smi", nil, "11", "unknown: nvidia-smi missing (nvidia-smi is not on PATH)", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t)
+			if test.run != nil {
+				f.env.RunCommand = test.run
+			}
+			want, err := ParseCUDAVersion(test.want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			report := f.probe(Options{Requirements: Requirements{CUDA: &want}})
+			verdict := report.Requirements[0]
+			if verdict.Have != test.wantHave || verdict.Met != test.wantMet || verdict.Kind != RequireCUDA {
+				t.Errorf("verdict = %+v, want have %q met %v", verdict, test.wantHave, test.wantMet)
+			}
+			if test.wantMet && (report.GPUs.DriverCUDAVersion == nil || *report.GPUs.DriverCUDAVersion != "12.5") {
+				t.Errorf("driver CUDA version = %v, want 12.5", report.GPUs.DriverCUDAVersion)
+			}
+		})
+	}
+}
+
+func TestParseCUDAVersion(t *testing.T) {
+	for text, want := range map[string]CUDAVersion{"12.1": {12, 1}, "12": {12, 0}, " 11.8 ": {11, 8}, "12.10": {12, 10}} {
+		if got, err := ParseCUDAVersion(text); err != nil || got != want {
+			t.Errorf("ParseCUDAVersion(%q) = %v, %v, want %v", text, got, err, want)
+		}
+	}
+	for _, text := range []string{"", "12.", ".1", "12.1.1", "v12", "-1", "+12", "12.+1", "N/A"} {
+		if _, err := ParseCUDAVersion(text); err == nil {
+			t.Errorf("ParseCUDAVersion(%q) succeeded, want an error", text)
+		}
+	}
+	if !(CUDAVersion{12, 1}).Less(CUDAVersion{12, 10}) || (CUDAVersion{12, 1}).Less(CUDAVersion{11, 9}) {
+		t.Error("Less does not compare minor versions numerically")
+	}
+}

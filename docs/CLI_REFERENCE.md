@@ -86,6 +86,7 @@ Run it in front of a job's command, as in rotari probe --require-gpus 1 && pytho
 | Option | Value | Environment | Description |
 | --- | --- | --- | --- |
 | `--require-gpus` | `N` | `CLI only` | require at least N GPUs listed by nvidia-smi and left visible by CUDA_VISIBLE_DEVICES |
+| `--require-cuda` | `VERSION` | `CLI only` | require an NVIDIA driver that supports at least this CUDA version, such as 12.1, as nvidia-smi reports it |
 | `--require-cpus` | `N` | `CLI only` | require at least N usable CPUs, after the cgroup CPU quota |
 | `--require-memory` | `SIZE` | `CLI only` | require a memory limit of at least SIZE: the host's memory, or the cgroup limit when smaller |
 | `--require-free` | `DIR=SIZE (repeatable)` | `CLI only` | require DIR to be writable with at least SIZE free; DIR is literal, without ~ or variable expansion, and absolute or relative to the working directory; may be repeated |

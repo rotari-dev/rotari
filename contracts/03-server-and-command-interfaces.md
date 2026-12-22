@@ -332,9 +332,10 @@ does not promise to detect a lost remote client.
   [`conformance/03-interfaces/table_width_test.go`](../conformance/03-interfaces/table_width_test.go).
 - **CLI-60** `rotari probe` reports what the calling process can use (CPUs
   and cgroup quota, host memory and cgroup limit, the NVIDIA GPUs
-  `nvidia-smi` lists narrowed by `CUDA_VISIBLE_DEVICES`, and the file system
+  `nvidia-smi` lists narrowed by `CUDA_VISIBLE_DEVICES` and the CUDA version
+  their driver supports, and the file system
   of the working directory, `TMPDIR`, and each named directory) and exits 1
-  when a requirement (`--require-gpus`, `--require-cpus`,
+  when a requirement (`--require-gpus`, `--require-cuda`, `--require-cpus`,
   `--require-memory`, `--require-free DIR=SIZE`, `--require-writable DIR`)
   is not met. A fact it cannot determine is unknown, never zero, and a
   requirement on it is not met. Each unmet requirement prints a stderr line

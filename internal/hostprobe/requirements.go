@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -13,6 +14,7 @@ import (
 // required.
 type Requirements struct {
 	GPUs     *int
+	CUDA     *CUDAVersion
 	CPUs     *int
 	Memory   *uint64
 	Free     []FreeRequirement
@@ -28,6 +30,7 @@ type FreeRequirement struct {
 // Requirement kinds.
 const (
 	RequireGPUs     = "gpus"
+	RequireCUDA     = "cuda"
 	RequireCPUs     = "cpus"
 	RequireMemory   = "memory"
 	RequireFree     = "free"
@@ -73,9 +76,23 @@ func (r Requirements) check(report Report, workingDirectory string) []Verdict {
 	if r.GPUs != nil {
 		verdict := Verdict{Kind: RequireGPUs, Want: strconv.Itoa(*r.GPUs)}
 		if usable := report.GPUs.Usable; usable == nil {
-			verdict.Have = "unknown: " + unknownReason(report.GPUs.Sources)
+			verdict.Have = "unknown: " + unknownReason(report.GPUs.Sources, sourceNVIDIASMICUDA)
 		} else {
 			verdict.Have, verdict.Met = fmt.Sprintf("%d usable", *usable), *usable >= *r.GPUs
+		}
+		verdicts = append(verdicts, verdict)
+	}
+	if r.CUDA != nil {
+		verdict := Verdict{Kind: RequireCUDA, Want: r.CUDA.String()}
+		if text := report.GPUs.DriverCUDAVersion; text == nil {
+			reason := unknownReason(report.GPUs.Sources, "/dev/nvidia*", "CUDA_VISIBLE_DEVICES")
+			if len(report.GPUs.Devices) == 0 && reason == "no source answered" {
+				reason = "no GPU listed"
+			}
+			verdict.Have = "unknown: " + reason
+		} else {
+			have, _ := ParseCUDAVersion(*text)
+			verdict.Have, verdict.Met = "driver supports "+*text, !have.Less(*r.CUDA)
 		}
 		verdicts = append(verdicts, verdict)
 	}
@@ -156,11 +173,12 @@ func writeProblem(disk Disk) string {
 	return "not writable: " + disk.Write.Detail
 }
 
-// unknownReason names the sources that did not answer.
-func unknownReason(sources []Source) string {
+// unknownReason names the sources that did not answer, but those named in
+// skip.
+func unknownReason(sources []Source, skip ...string) string {
 	var reasons []string
 	for _, source := range sources {
-		if source.Status != StatusOK {
+		if source.Status != StatusOK && !slices.Contains(skip, source.Name) {
 			reason := source.Name + " " + strings.ReplaceAll(source.Status, "_", " ")
 			if source.Detail != "" {
 				reason += " (" + source.Detail + ")"
@@ -180,6 +198,39 @@ func formatCPUs(cpus CPUs) string {
 		text += ", quota " + strconv.FormatFloat(*cpus.Quota, 'f', -1, 64)
 	}
 	return text
+}
+
+// CUDAVersion is a CUDA version such as 12.1.
+type CUDAVersion struct {
+	Major, Minor int
+}
+
+// ParseCUDAVersion reads MAJOR or MAJOR.MINOR, such as 12 or 12.1.
+func ParseCUDAVersion(text string) (CUDAVersion, error) {
+	invalid := fmt.Errorf("invalid CUDA version %q: want MAJOR.MINOR, such as 12.1", text)
+	majorText, minorText, hasMinor := strings.Cut(strings.TrimSpace(text), ".")
+	major, err := strconv.Atoi(majorText)
+	if err != nil || major < 0 || major > 1000 || strings.HasPrefix(majorText, "+") {
+		return CUDAVersion{}, invalid
+	}
+	version := CUDAVersion{Major: major}
+	if hasMinor {
+		minor, err := strconv.Atoi(minorText)
+		if err != nil || minor < 0 || minor > 1000 || strings.HasPrefix(minorText, "+") {
+			return CUDAVersion{}, invalid
+		}
+		version.Minor = minor
+	}
+	return version, nil
+}
+
+// Less reports whether v is older than other.
+func (v CUDAVersion) Less(other CUDAVersion) bool {
+	return v.Major < other.Major || (v.Major == other.Major && v.Minor < other.Minor)
+}
+
+func (v CUDAVersion) String() string {
+	return fmt.Sprintf("%d.%d", v.Major, v.Minor)
 }
 
 // ParseSize reads a size such as 50G: a whole number of bytes, or with K, M,

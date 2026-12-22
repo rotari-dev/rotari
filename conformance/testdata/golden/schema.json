@@ -101,6 +101,10 @@
           "value_name": "N"
         },
         {
+          "name": "require-cuda",
+          "value_name": "VERSION"
+        },
+        {
           "name": "require-cpus",
           "value_name": "N"
         },

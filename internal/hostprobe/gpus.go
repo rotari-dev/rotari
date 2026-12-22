@@ -16,6 +16,16 @@ import (
 // nvidiaSMIQuery asks nvidia-smi for one line per device it can see.
 var nvidiaSMIQuery = []string{"--query-gpu=index,uuid,name,memory.total,driver_version", "--format=csv,noheader,nounits"}
 
+// nvidiaSMICompute asks nvidia-smi for its short report, whose header names
+// the CUDA version the driver supports; no --query-gpu field gives it.
+var nvidiaSMICompute = []string{"-q", "-d", "COMPUTE"}
+
+// Source names of the two nvidia-smi calls.
+const (
+	sourceNVIDIASMI     = "nvidia-smi"
+	sourceNVIDIASMICUDA = "nvidia-smi -q"
+)
+
 // maxGPUs bounds how many devices a report lists.
 const maxGPUs = 64
 
@@ -27,7 +37,7 @@ func probeGPUs(ctx context.Context, env Env, timeout time.Duration) GPUs {
 		gpus.CUDAVisibleDevices = &value
 	}
 	gpus.Sources = append(gpus.Sources, deviceFiles(env, &gpus))
-	smi := Source{Name: "nvidia-smi", Status: StatusOK}
+	smi := Source{Name: sourceNVIDIASMI, Status: StatusOK}
 	queryCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	stdout, stderr, err := env.RunCommand(queryCtx, "nvidia-smi", nvidiaSMIQuery...)
@@ -52,6 +62,11 @@ func probeGPUs(ctx context.Context, env Env, timeout time.Duration) GPUs {
 	gpus.Sources = append(gpus.Sources, smi)
 	if smi.Status != StatusOK {
 		return gpus
+	}
+	if len(gpus.Devices) > 0 {
+		version, source := driverCUDAVersion(ctx, env, timeout)
+		gpus.DriverCUDAVersion = version
+		gpus.Sources = append(gpus.Sources, source)
 	}
 	if !set {
 		usable := len(gpus.Devices)
@@ -173,6 +188,37 @@ func cudaVisibleCount(value string, devices []GPU) (*int, string) {
 	}
 	count := len(seen)
 	return &count, fmt.Sprintf("%d of %d devices visible", count, len(devices))
+}
+
+// driverCUDAVersion reads the "CUDA Version : 12.5" line of nvidia-smi -q:
+// the newest CUDA version the installed driver supports.
+func driverCUDAVersion(ctx context.Context, env Env, timeout time.Duration) (*string, Source) {
+	source := Source{Name: sourceNVIDIASMICUDA, Status: StatusOK}
+	queryCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	stdout, stderr, err := env.RunCommand(queryCtx, "nvidia-smi", nvidiaSMICompute...)
+	switch {
+	case queryCtx.Err() != nil:
+		source.Status, source.Detail = StatusTimedOut, fmt.Sprintf("no answer within %s", timeout)
+		return nil, source
+	case err != nil:
+		source.Status, source.Detail = StatusFailed, Sanitize(commandError(err, stderr, stdout))
+		return nil, source
+	}
+	for _, line := range strings.Split(string(stdout), "\n") {
+		name, value, found := strings.Cut(line, ":")
+		if !found || strings.TrimSpace(name) != "CUDA Version" {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if _, err := ParseCUDAVersion(value); err != nil {
+			source.Status, source.Detail = StatusFailed, fmt.Sprintf("unexpected CUDA Version %q", Sanitize(value))
+			return nil, source
+		}
+		return &value, source
+	}
+	source.Status, source.Detail = StatusFailed, "no CUDA Version line"
+	return nil, source
 }
 
 // runCommand runs name with args under ctx.

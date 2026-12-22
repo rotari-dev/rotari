@@ -16,8 +16,9 @@ type probeReport struct {
 	SchemaVersion int `json:"schema_version"`
 	Host          string
 	GPUs          struct {
-		Usable  *int `json:"usable"`
-		Devices []struct {
+		Usable            *int    `json:"usable"`
+		DriverCUDAVersion *string `json:"driver_cuda_version"`
+		Devices           []struct {
 			UUID string `json:"uuid"`
 		} `json:"devices"`
 		Sources []struct {
@@ -63,7 +64,11 @@ func fakeNVIDIASMI(t *testing.T, e *support.Env, name, script string) string {
 	return dir
 }
 
-const twoGPUs = `printf '%s\n' '0, GPU-aaaa, Test GPU, 16384, 550.1' '1, GPU-bbbb, Test GPU, 16384, 550.1'
+const twoGPUs = `if [ "$1" = -q ]; then
+  printf '%s\n' 'Driver Version : 550.1' 'CUDA Version : 12.4'
+  exit 0
+fi
+printf '%s\n' '0, GPU-aaaa, Test GPU, 16384, 550.1' '1, GPU-bbbb, Test GPU, 16384, 550.1'
 `
 
 func TestProbeReportsGPUsAndChecksRequirements(t *testing.T) {
@@ -77,10 +82,15 @@ func TestProbeReportsGPUsAndChecksRequirements(t *testing.T) {
 
 	t.Run("usable GPUs follow CUDA_VISIBLE_DEVICES", func(t *testing.T) {
 		in := e.WithVar("PATH", gpuPath).WithVar("CUDA_VISIBLE_DEVICES", "1")
-		r := in.Rotari("probe", "--json", "--require-gpus", "1")
+		r := in.Rotari("probe", "--json", "--require-gpus", "1", "--require-cuda", "12.4")
 		report := parseProbe(t, r)
-		if r.Code != 0 || !report.Met || report.GPUs.Usable == nil || *report.GPUs.Usable != 1 || len(report.GPUs.Devices) != 2 || report.SchemaVersion != 1 {
-			t.Errorf("probe with one of two GPUs visible = %s, want exit 0, met, usable 1 of 2 devices", r)
+		if r.Code != 0 || !report.Met || report.GPUs.Usable == nil || *report.GPUs.Usable != 1 || len(report.GPUs.Devices) != 2 || report.SchemaVersion != 1 ||
+			report.GPUs.DriverCUDAVersion == nil || *report.GPUs.DriverCUDAVersion != "12.4" {
+			t.Errorf("probe with one of two GPUs visible = %s, want exit 0, met, usable 1 of 2 devices, driver CUDA 12.4", r)
+		}
+		r = in.Rotari("probe", "--require-cuda", "12.6")
+		if r.Code != 1 || !strings.Contains(r.Stderr, "rotari probe: requirement not met: cuda >= 12.6: driver supports 12.4") {
+			t.Errorf("probe --require-cuda 12.6 = %s, want exit 1 naming the driver's version", r)
 		}
 		r = in.Rotari("probe", "--require-gpus", "2")
 		if r.Code != 1 || !strings.Contains(r.Stderr, "rotari probe: requirement not met: gpus >= 2: 1 usable") || !strings.Contains(r.Stdout, "FAIL  gpus >= 2: 1 usable") {
@@ -105,6 +115,7 @@ func TestProbeReportsGPUsAndChecksRequirements(t *testing.T) {
 		for _, args := range [][]string{
 			{"--require-gpus", "-1"},
 			{"--require-memory", "lots"},
+			{"--require-cuda", "twelve"},
 			{"--require-free", "/scratch"},
 			{"--require-free", "=1G"},
 			{"--timeout", "0s"},

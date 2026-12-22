@@ -812,8 +812,9 @@ It reports:
 - **memory**: the host's total, the cgroup memory limit when one is set, and
   the smaller of the two as usable.
 - **gpus**: the NVIDIA devices `nvidia-smi` lists, narrowed by
-  `CUDA_VISIBLE_DEVICES` when it is set, as the CUDA runtime reads it, and
-  the `/dev/nvidia*` device files.
+  `CUDA_VISIBLE_DEVICES` when it is set, as the CUDA runtime reads it, each
+  with its driver version; the newest CUDA version the driver supports
+  (`CUDA Version` in `nvidia-smi -q`); and the `/dev/nvidia*` device files.
 - **disks**: for the working directory, `TMPDIR` (or `/tmp`), and each
   directory named by `--path`, `--require-free`, or `--require-writable`:
   the file system type, free space and inodes, and whether it is mounted
@@ -826,6 +827,7 @@ The requirements are:
 | Option | Met when |
 | --- | --- |
 | `--require-gpus N` | at least N GPUs are usable |
+| `--require-cuda VERSION` | the driver supports CUDA VERSION or newer, such as `12.1` |
 | `--require-cpus N` | at least N CPUs are usable, after the cgroup quota |
 | `--require-memory SIZE` | the usable memory is at least SIZE |
 | `--require-free DIR=SIZE` | DIR is writable and has at least SIZE free |
@@ -860,7 +862,9 @@ It has limits:
 
 * It does not prove that CUDA initializes: rotari does not load CUDA, so
   a framework's own check, such as `torch.cuda.is_available()`, stays with
-  the job.
+  the job. `--require-cuda` compares the driver's supported version with
+  the one you give, such as the CUDA version your PyTorch build names; it
+  cannot see which CUDA runtime the job's environment holds.
 * Only NVIDIA GPUs are counted, and a MIG instance in
   `CUDA_VISIBLE_DEVICES` leaves the count unknown.
 * Free space is what the file system reports; a user quota that is

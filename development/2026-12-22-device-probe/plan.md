@@ -160,6 +160,11 @@ G, T, P as powers of 1024; `nvidia-smi` exit status 6 with "No devices were
 found" counts as zero GPUs, not as a failure; a MIG entry in
 `CUDA_VISIBLE_DEVICES` leaves the count unknown.
 
+Added at the user's request on 2026-12-22: the report gives the newest CUDA
+version the driver supports (`CUDA Version` from `nvidia-smi -q -d
+COMPUTE`, read only when a device is listed), and `--require-cuda VERSION`
+(MAJOR or MAJOR.MINOR) requires at least that version.
+
 - `internal/hostprobe`: sources, parsing, requirements, unit tests with
   fixture trees for cgroup v1, v2, no limit, and `nvidia-smi` outputs
   (normal, empty, error, timeout, missing); disk checks with an injectable
