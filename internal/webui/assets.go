@@ -418,11 +418,15 @@ func jobsPage(page livePage, view jobsView) string {
 		builder.WriteString(`</div>`)
 	}
 	// The live server's root is Home, so its basedirs' All projects pages
-	// are below their mounts; a static export keeps them at its root.
+	// are below their mounts; a static export keeps them at its root, and a
+	// static demo's root is Home too, with All projects at projects/.
 	overview, brandPath, homeLink := "", homePath, ""
 	if view.live {
 		overview, brandPath = strings.TrimPrefix(overviewRoute, "/"), "/"
 		homeLink = `<a class="sidebar-link sidebar-home-link basedir-switch" href="/">Home</a>`
+	} else if view.demo {
+		overview = strings.TrimPrefix(overviewRoute, "/")
+		homeLink = `<a class="sidebar-link sidebar-home-link basedir-switch" href="` + html.EscapeString(homePath) + `">Home</a>`
 	}
 	iconBasedir := ""
 	if len(view.rows) > 0 {
@@ -432,7 +436,7 @@ func jobsPage(page livePage, view jobsView) string {
 	if len(view.basedirs) > 0 {
 		writeJobsBasedirSidebar(&sidebar, view, overview)
 	} else {
-		writeJobsSidebarProjects(&sidebar, homePath, iconBasedir, view.projects)
+		writeJobsSidebarProjects(&sidebar, homePath, overview, iconBasedir, view.projects)
 	}
 	scrollKey := currentBasedirScrollID(view.basedirs)
 	notificationControl := `<button id="notify-toggle" type="button" data-action="toggleJobsNotifications">Notification off</button>`
@@ -475,6 +479,7 @@ func jobsPage(page livePage, view jobsView) string {
 		"__ROTARI_STICKIES_MENU__", stickiesMenu,
 		"__ROTARI_JOBS_CONTROLS_SCRIPT__", controlsScript,
 		"__ROTARI_JOBS_LIVE__", strconv.FormatBool(view.live),
+		"__ROTARI_JOBS_USAGE__", strconv.FormatBool(view.live || view.demo),
 		"__ROTARI_NOTIFICATION_DEFAULT__", strconv.FormatBool(view.notifications),
 		"__ROTARI_NOTIFICATION_SESSION__", view.notificationSession,
 		"__ROTARI_NOTIFICATION_ICON__", faviconDataURL(webFaviconDarkSVG),
@@ -593,9 +598,9 @@ func writeJobsBasedirProject(builder *strings.Builder, basePath, iconBasedir, pr
 	builder.WriteString(`</a></div>`)
 }
 
-func writeJobsSidebarProjects(builder *strings.Builder, homePath, iconBasedir string, projects []string) {
+func writeJobsSidebarProjects(builder *strings.Builder, homePath, overview, iconBasedir string, projects []string) {
 	builder.WriteString(`<div class="sidebar-project expanded" id="sidebar-root"><div class="sidebar-project-row"><button type="button" class="sidebar-toggle" aria-expanded="true" aria-label="Toggle all projects" data-action="toggleJobsSidebar"></button><a class="sidebar-project-link" href="`)
-	builder.WriteString(html.EscapeString(homePath))
+	builder.WriteString(html.EscapeString(homePath + overview))
 	builder.WriteString(`">All projects</a></div><div class="sidebar-projects" id="sidebar-projects">`)
 	for _, project := range projects {
 		builder.WriteString(`<div class="sidebar-project-row"><span class="sidebar-toggle-placeholder" aria-hidden="true"></span><a class="sidebar-project-link" href="`)

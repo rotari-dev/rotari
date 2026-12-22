@@ -2277,7 +2277,9 @@ func (s site) generateStaticWeb(outputDir string) error {
 		return err
 	}
 	joblist.Sort(jobs)
-	if err := writeStaticWebPage(filepath.Join(outputDir, "jobs", "index.html"), jobsHTMLWithSession("../", projects, jobs, selection, false, s.Notifications, s.notificationSession, staticBaseDirs)); err != nil {
+	jobsView := newJobsView("../", projects, jobs, selection, false, s.Notifications, s.notificationSession, staticBaseDirs)
+	jobsView.demo = recordings != nil
+	if err := writeStaticWebPage(filepath.Join(outputDir, "jobs", "index.html"), jobsPage(livePage{}, jobsView)); err != nil {
 		return err
 	}
 	if err := writeStaticStylesheet(outputDir, filepath.Join(outputDir, "jobs")); err != nil {

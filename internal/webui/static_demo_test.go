@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -84,12 +85,14 @@ func TestStaticDemoRecordsLivePages(t *testing.T) {
 		if recorded.Status != http.StatusOK || !strings.HasPrefix(recorded.ContentType, "application/json") {
 			t.Errorf("%s recorded with status %d and type %q", target, recorded.Status, recorded.ContentType)
 		}
-		if target == "/api/server" || target == "/api/usage?attempts=true&by=project" {
-			continue // they carry the time they were answered
+		if target == "/api/server" {
+			continue // it carries the time it was answered
 		}
 		response := httptest.NewRecorder()
 		live.baseHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
-		if response.Body.String() != recorded.Body {
+		// Usage names the second it was computed, which the recording and
+		// this answer may fall either side of.
+		if withoutComputedAt(response.Body.String()) != withoutComputedAt(recorded.Body) {
 			t.Errorf("%s recorded\n%s\nbut the live server answers\n%s", target, recorded.Body, response.Body.String())
 		}
 	}
@@ -127,6 +130,11 @@ func TestStaticDemoRecordsLivePages(t *testing.T) {
 	}
 	if data, err := os.ReadFile(filepath.Join(plainDir, "index.html")); err != nil || strings.Contains(string(data), `<script src="static-recorded.js">`) {
 		t.Errorf("a plain export's page loads recordings (read error %v)", err)
+	}
+	// A plain export's Recent jobs page has no Home, and its All projects is
+	// the export's root.
+	if data, err := os.ReadFile(filepath.Join(plainDir, "jobs", "index.html")); err != nil || strings.Contains(string(data), `class="sidebar-link sidebar-home-link`) || strings.Contains(string(data), `href="../projects/"`) {
+		t.Errorf("a plain export's Recent jobs page links Home or projects/ (read error %v)", err)
 	}
 }
 
@@ -249,6 +257,13 @@ async function open(page, query) {
   assert.match(usage.document.querySelector('#app').textContent, /Wall time by project/);
   assert.deepEqual(usage.failed, []);
 
+  // Recent jobs, which the server writes whole, has the same Views.
+  const jobs = await open('jobs/index.html');
+  assert.equal(jobs.document.querySelector('.sidebar-home-link').getAttribute('href'), '../');
+  assert.equal(jobs.document.querySelector('.sidebar-usage-link').hidden, false);
+  assert.equal(jobs.document.querySelector('.sidebar-search-link').hidden, true);
+  assert.equal(jobs.document.querySelector('.sidebar-project-link').getAttribute('href'), '../projects/');
+
   const project = await open('project/train/index.html');
   const notes = [...project.document.querySelectorAll('.sticky-note textarea')].map((note) => note.value);
   assert.deepEqual(notes, ['check the loss']);
@@ -266,4 +281,10 @@ async function open(page, query) {
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("demo pages in a browser: %v\n%s", err, output)
 	}
+}
+
+var computedAtPattern = regexp.MustCompile(`"computed_at":"[^"]*"`)
+
+func withoutComputedAt(body string) string {
+	return computedAtPattern.ReplaceAllString(body, `"computed_at":""`)
 }

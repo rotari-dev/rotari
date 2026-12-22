@@ -77,11 +77,14 @@ func parseJobsFilter(query url.Values, basedirs []webBaseDir, defaultID string) 
 type jobsView struct {
 	// homePath is where the page's Views links start: the server's root,
 	// or a static export's.
-	homePath            string
-	rows                []joblist.Row
-	selection           jobsSelection
-	filter              jobsFilter
-	live                bool
+	homePath  string
+	rows      []joblist.Row
+	selection jobsSelection
+	filter    jobsFilter
+	live      bool
+	// demo is a static demo's page (--static-demo), whose root is Home with
+	// All projects at projects/, as the live server's, and which has Usage.
+	demo                bool
 	notifications       bool
 	notificationSession string
 	// basedirs are the registered state directories; a static export
