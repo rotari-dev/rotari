@@ -342,7 +342,16 @@ does not promise to detect a lost remote client.
   starting with `rotari probe: requirement not met:`, which the local
   diagnosis "Probe requirement not met on the node" matches, so a job
   guarded by it fails with that diagnosis and `lineage` groups the failures
-  with their hosts. It writes only in directories named by `--path`,
+  with their hosts. An unmet requirement that every node shares has a
+  `scope` in the report and ends its line with a note: `--require-gpus`
+  beyond `--allocated-gpus N` (the GPUs allocated to the job; refused
+  without `--require-gpus`) is `allocation`, ending `(the job's allocation
+  has N GPUs, the same on every node)`, and `--require-free` short on a
+  network file system (nfs, cifs, smb2, lustre, gpfs, beegfs, ceph, panfs)
+  is `shared`, ending `(a shared TYPE file system, the same on every
+  node)`; the diagnosis "Probe requirement not met on any node" matches
+  such a line instead, and suggests no node exclusion. A shortfall within
+  the allocation, or on another file system, has none. It writes only in directories named by `--path`,
   `--require-free`, and `--require-writable`, removing its test file, and in
   the attempt's own probe reports (CLI-61), and reads no configuration,
   basedir, or project; invalid values exit 1 without a report. Facts and verdicts are in

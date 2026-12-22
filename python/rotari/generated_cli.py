@@ -156,6 +156,17 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "the number of GPUs the scheduler allocated "
+                    "to the job; a --require-gpus beyond it is "
+                    "reported as the allocation's, the same on "
+                    "every node, rather than the node's (a job's "
+                    "wrapper passes the count it detected); "
+                    "requires --require-gpus",
+                    "name": "allocated-gpus",
+                    "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
                     "description": "require an NVIDIA driver that supports at "
                     "least this CUDA version, such as 12.1, as "
                     "nvidia-smi reports it",

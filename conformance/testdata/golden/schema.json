@@ -101,6 +101,10 @@
           "value_name": "N"
         },
         {
+          "name": "allocated-gpus",
+          "value_name": "N"
+        },
+        {
           "name": "require-cuda",
           "value_name": "VERSION"
         },

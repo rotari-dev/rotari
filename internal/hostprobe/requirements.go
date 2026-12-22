@@ -13,7 +13,11 @@ import (
 // Requirements are the conditions a probe checks. A nil count is not
 // required.
 type Requirements struct {
-	GPUs     *int
+	GPUs *int
+	// AllocatedGPUs is the number of GPUs the scheduler allocated to the
+	// job, as its wrapper detected them, nil when not given. A GPUs
+	// requirement beyond it gets the scope model.UnmetScopeAllocation.
+	AllocatedGPUs *int
 	CUDA     *CUDAVersion
 	CPUs     *int
 	Memory   *uint64
@@ -42,9 +46,14 @@ type Verdict struct {
 	Path string `json:"path,omitempty"`
 	// Want is the required amount, such as "1" or "50 GiB".
 	Want string `json:"want,omitempty"`
-	// Have says what was found, such as "0 usable" or "unknown: ...".
+	// Have says what was found, such as "0 usable" or "unknown: ...". An
+	// unmet requirement with a Scope ends with the model.Unmet*Note saying
+	// why no other node meets it either.
 	Have string `json:"have"`
 	Met  bool   `json:"met"`
+	// Scope is model.UnmetScopeAllocation or model.UnmetScopeShared for an
+	// unmet requirement that other nodes share, and empty otherwise.
+	Scope string `json:"scope,omitempty"`
 }
 
 // String gives the requirement and what was found, such as
@@ -73,6 +82,12 @@ func (r Requirements) check(report Report, workingDirectory string) []Verdict {
 			verdict.Have = "unknown: " + unknownReason(report.GPUs.Sources, sourceNVIDIASMICUDA)
 		} else {
 			verdict.Have, verdict.Met = fmt.Sprintf("%d usable", *usable), *usable >= *r.GPUs
+		}
+		// Short of the allocation, every node gives the job as few; within
+		// it, the node may be at fault, as when it lost a GPU.
+		if allocated := r.AllocatedGPUs; !verdict.Met && allocated != nil && *allocated < *r.GPUs {
+			verdict.Have += model.UnmetAllocationNote(*allocated)
+			verdict.Scope = model.UnmetScopeAllocation
 		}
 		verdicts = append(verdicts, verdict)
 	}
@@ -118,6 +133,10 @@ func (r Requirements) check(report Report, workingDirectory string) []Verdict {
 			verdict.Have = writeProblem(disk)
 		default:
 			verdict.Have, verdict.Met = FormatBytes(*disk.FreeBytes)+" free", *disk.FreeBytes >= free.Bytes
+			if !verdict.Met && sharedFSTypes[disk.FSType] {
+				verdict.Have += model.UnmetSharedNote(disk.FSType)
+				verdict.Scope = model.UnmetScopeShared
+			}
 		}
 		verdicts = append(verdicts, verdict)
 	}
@@ -135,6 +154,14 @@ func (r Requirements) check(report Report, workingDirectory string) []Verdict {
 		verdicts = append(verdicts, verdict)
 	}
 	return verdicts
+}
+
+// sharedFSTypes are the network file systems, as statfs names them, that
+// every node mounting them sees the same, so that their free space is not a
+// node's. FUSE is left out: it may be local.
+var sharedFSTypes = map[string]bool{
+	"nfs": true, "cifs": true, "smb2": true, "lustre": true, "gpfs": true,
+	"beegfs": true, "ceph": true, "panfs": true,
 }
 
 func findDisk(disks []Disk, path string) Disk {

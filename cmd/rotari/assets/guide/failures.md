@@ -73,7 +73,10 @@ node first and stops there at once; such failures have kind
 `unmet_requirement` and are grouped by host like the ones above (`rotari
 probe` in front of the command does the same check in the job's own
 script). `rotari probe` alone, submitted as a job, reports what a node
-gives.
+gives. An error ending `, the same on every node)` is a shortfall no node
+fixes: the job's allocation has fewer GPUs than `--require-gpus` (request
+more in the executor options) or a shared file system lacks the space; do
+not exclude nodes for it.
 
 ## Rerunning
 

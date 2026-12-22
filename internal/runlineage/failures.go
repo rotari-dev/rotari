@@ -112,9 +112,9 @@ func FailureGroups(run Run) []FailureGroup {
 	startups := make(map[string]int)
 	startupOwnOptions := make(map[string]bool)
 	firstGroup := make(map[string]int)
-	// excludes holds, per group, the names Slurm's --exclude takes for its
-	// jobs' hosts; see excludeNames.
-	excludes := make(map[int][]string)
+	// placements holds, per group, where its jobs failed for a host
+	// suggestion; see placement.
+	placements := make(map[int]*hostPlacement)
 	for _, job := range run.Jobs {
 		if !failed(job) {
 			continue
@@ -146,15 +146,14 @@ func FailureGroups(run Run) []FailureGroup {
 		}
 		group.Jobs = append(group.Jobs, FailureMember{ID: job.Spec.ID, Name: job.Spec.Name, ArrayTaskID: job.Spec.ArrayTaskID, Carried: job.Carried, Label: job.Label, LabelError: job.LabelError})
 		group.Hosts = addHosts(group.Hosts, job.Result.Hosts)
-		excludes[position] = append(excludes[position], excludeNames(job.Result)...)
+		if placements[position] == nil {
+			placements[position] = &hostPlacement{scopes: map[string]bool{}}
+		}
+		placements[position].add(cause.kind, job.Result)
 	}
 	for index := range groups {
 		if group := &groups[index]; prestartHostSuggestion[group.Kind] != "" && len(group.Hosts) > 0 {
-			hosts := make([]string, 0, len(group.Hosts))
-			for _, host := range group.Hosts {
-				hosts = append(hosts, host.Host)
-			}
-			group.Suggestion = hostFailureSuggestion(group.Kind, hosts, excludes[index])
+			group.Suggestion = placements[index].suggestion(group.Kind)
 		}
 	}
 	// Count across causes without changing a job's cause or retry selection.
@@ -199,7 +198,9 @@ func Failure(job Job) (JobFailure, bool) {
 	}
 	cause, suggestion, evidence := classifyFailure(job)
 	if prestartHostSuggestion[cause.kind] != "" && len(job.Result.Hosts) > 0 {
-		suggestion = hostFailureSuggestion(cause.kind, job.Result.Hosts, excludeNames(job.Result))
+		placement := hostPlacement{scopes: map[string]bool{}}
+		placement.add(cause.kind, job.Result)
+		suggestion = placement.suggestion(cause.kind)
 	}
 	return JobFailure{Kind: cause.kind, Cause: cause.name, Suggestion: suggestion, Evidence: evidence}, true
 }
@@ -209,6 +210,47 @@ func Failure(job Job) (JobFailure, bool) {
 var prestartHostSuggestion = map[string]string{
 	model.FailureKindUnreadablePath:   "A required path or the working directory was not accessible on %s, as on a node that does not mount a file system. Fix the node or the path",
 	model.FailureKindUnmetRequirement: "rotari probe found a --require-gpus or --require-free requirement not met, or could not check it, on %s, as on a node whose GPU the job cannot see or whose scratch directory is full or missing. Fix the node or the requirement",
+}
+
+// hostPlacement is where the failures of a kind of prestartHostSuggestion
+// happened: the hosts that may be at fault, with their names for Slurm, and
+// the scopes of unmet requirements that every node shares
+// (model.UnmetRequirementScope), whose hosts excluding would not help.
+type hostPlacement struct {
+	hosts, excludes []string
+	scopes          map[string]bool
+}
+
+// add counts a failed result of kind.
+func (p *hostPlacement) add(kind string, result model.JobResult) {
+	if kind == model.FailureKindUnmetRequirement {
+		if scope := model.UnmetRequirementScope(result.Error); scope != "" {
+			p.scopes[scope] = true
+			return
+		}
+	}
+	p.hosts = append(p.hosts, result.Hosts...)
+	p.excludes = append(p.excludes, excludeNames(result)...)
+}
+
+// sharedScopeSuggestions say, per scope of an unmet requirement, why no
+// node helps and what does.
+var sharedScopeSuggestions = map[string]string{
+	model.UnmetScopeAllocation: "The job was allocated fewer GPUs than --require-gpus asks, which its request decides on every node, so excluding nodes does not help: request more GPUs in its executor options, such as --gres=gpu:N on Slurm, or lower --require-gpus with rotari change.",
+	model.UnmetScopeShared:     "A --require-free directory is on a shared file system with less free space than asked, the same from every node, so excluding nodes does not help: free space there, or lower --require-free with rotari change.",
+}
+
+// suggestion is the fix for the failures of kind: excluding the hosts that
+// may be at fault, then what to do about each shared scope.
+func (p *hostPlacement) suggestion(kind string) string {
+	var parts []string
+	if len(p.hosts) > 0 {
+		parts = append(parts, hostFailureSuggestion(kind, p.hosts, p.excludes))
+	}
+	for _, scope := range slices.Sorted(maps.Keys(p.scopes)) {
+		parts = append(parts, sharedScopeSuggestions[scope])
+	}
+	return strings.Join(parts, " ")
 }
 
 // hostFailureSuggestion is the fix for a kind of prestartHostSuggestion on

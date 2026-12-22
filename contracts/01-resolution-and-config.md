@@ -376,7 +376,14 @@ since the command never ran. `--filter-failure-kind unmet_requirement`,
 `kind:unmet_requirement` select it. `lineage RUN`, `show` failure groups,
 and the Web run summary group these failures under the cause with their
 hosts, and the group's suggestion names the hosts and how to avoid them on
-retry, by their Slurm node names as for `unreadable_path` (RES-40). The probe's own `rotari probe: requirement
+retry, by their Slurm node names as for `unreadable_path` (RES-40). A
+failure whose error ends with a note that every node shares the shortfall
+(CLI-60: GPUs beyond the job's allocation, or a shared file system), as
+`model.UnmetRequirementScope` reads it, names no host to exclude; the
+suggestion says instead to request more GPUs or lower `--require-gpus`, or
+to free space or lower `--require-free`, and a group with both kinds
+excludes only the hosts of the others. The kind and cause stay
+`unmet_requirement`. The probe's own `rotari probe: requirement
 not met:` line in the log also gets the diagnosis of CLI-60. Implementation:
 [failure_kind.go](../internal/model/failure_kind.go),
 [failure_cause.go](../internal/model/failure_cause.go), and

@@ -860,6 +860,26 @@ so the job's log ends with it, and the local diagnosis
 such failures under that cause with the hosts they happened on. `rotari probe` reads no configuration, basedir, or
 project, so it works inside any job on any node where its binary can run.
 
+Some shortfalls are the same on every node, so moving the job to another
+node does not help. The probe notes them at the end of the line, and gives
+them a `scope` in the JSON report:
+
+- `--require-gpus` beyond the GPUs allocated to the job, when
+  `--allocated-gpus N` gives that count (scope `allocation`):
+  `gpus >= 2: 1 usable (the job's allocation has 1 GPU, the same on every node)`.
+  The job asked the scheduler for too few GPUs; a job wrapper passes the
+  count itself (see below).
+- `--require-free` on a network file system (nfs, cifs, smb2, lustre, gpfs,
+  beegfs, ceph, or panfs), which every node sees with the same free space
+  (scope `shared`):
+  `free /data >= 1 TiB: 300 GiB free (a shared nfs file system, the same on every node)`.
+
+Such a line gets the diagnosis "Probe requirement not met on any node",
+which suggests requesting more GPUs, freeing space, or lowering the
+requirement instead of avoiding the node. A shortfall within the
+allocation, a missing or unwritable directory, or a local file system may
+be the node's own and has no note.
+
 ### Checking requirements before a job starts
 
 Instead of writing `rotari probe` into the command, give the requirements to
@@ -898,6 +918,20 @@ its host. The failure kind and cause are `unmet_requirement`, so
 groups these failures with their hosts and suggests excluding those nodes
 on retry, as for `unreadable_path`.
 
+For `--require-gpus`, the wrapper also passes the probe the number of GPUs
+it detected as allocated to the job (the count `show` lists under GPUs,
+from Slurm, `PBS_GPUFILE`, or `CUDA_VISIBLE_DEVICES`; not one from
+`--assume-gpus`) as `--allocated-gpus`, also under `--env-mode NONE`, which
+hides those variables from the probe. A job that asked for fewer GPUs than
+it requires then fails with the allocation's note, as in
+`gpus >= 2: 1 usable (the job's allocation has 1 GPU, the same on every node)`,
+and a job given none says `has 0 GPUs`. For those failures, and for
+`--require-free` short on a shared file system, `rotari lineage` names no
+node to exclude and suggests requesting more GPUs in the executor options,
+such as `--gres=gpu:2` on Slurm, freeing space, or lowering the requirement
+with `change`; in a group with other failures, only those failures' nodes
+are named for `--exclude`.
+
 `change --require-gpus N` and `change --require-free DIR=SIZE` replace a
 queued job's count and list, and `--clear-require-gpus` and
 `--clear-require-free` clear them. They are also `require_gpus` and
@@ -906,7 +940,8 @@ change API (with `clear_require_gpus` and `clear_require_free`), and keys
 of [executor profiles](CONFIGURATION.md#executor-profiles). They are not
 part of the job's fingerprint. A [smoke trial](#smoke-runs) checks them
 unchanged, so a trial sent to a partition without GPUs fails
-`--require-gpus`, which says correctly that the job cannot run there. For
+`--require-gpus` with the allocation's note, which says correctly that the
+job cannot run there. For
 SSH jobs, rotari reads the error from the last line of the attempt's
 stderr, as for `--require-readable`.
 

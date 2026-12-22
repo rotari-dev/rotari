@@ -374,6 +374,41 @@ As built (2026-12-22):
   not. `change --profile` applies a profile's requirements as `add` does.
 - Contracts RUN-54, RES-41, WEB-94 (CLI-60 and CLI-61 unchanged).
 
+### Addendum to phase 3: failures no other node changes
+
+The Slurm trial showed `lineage` suggesting `--exclude` for a job that
+asked `--require-gpus 2` with `--gres=gpu:1`: every node gives that job one
+GPU, so excluding nodes only wastes retries. Whether no node at all could
+meet a requirement needs a probe on every node; what one probe can tell is
+whether its shortfall comes from something other nodes share. Decided with
+the user on 2026-12-22:
+
+- The probe marks an unmet verdict with a `scope`:
+  - `allocation`: `--require-gpus` exceeds the GPUs allocated to the job.
+    Under `--env-mode NONE` the probe cannot see `CUDA_VISIBLE_DEVICES` or
+    Slurm's variables, so the wrapper passes the count it already detects
+    in the full environment (status.json's `gpus`, from Slurm,
+    `PBS_GPUFILE`, or `CUDA_VISIBLE_DEVICES`, not `--assume-gpus`) as
+    `rotari probe --allocated-gpus N`. A job given 0 GPUs is the same case
+    (no GPU requested).
+  - `shared`: `--require-free` on a directory whose file system is a
+    network one (nfs, cifs/smb, lustre, gpfs, beegfs, ceph, panfs), seen
+    the same from every node. FUSE is not assumed shared.
+  - none otherwise: the usable GPUs fall short of the allocation, the
+    driver, a missing or unwritable directory, a local file system, or an
+    unknown fact may be the node's.
+- The unmet line and the recorded error end with a note saying so, such as
+  `gpus >= 2: 1 usable (the job's allocation has 1 GPU, the same on every
+  node)`. `model` reads the scope back from the error, so `lineage`,
+  `show` failure groups, and the Web need no new files.
+- Suggestions: `--exclude` names only the hosts of failures without a
+  scope; a failure with one says to request more GPUs (such as
+  `--gres=gpu:N`) or lower `--require-gpus`, or to free space on the shared
+  file system or lower `--require-free`. A mixed group says both. A
+  diagnosis rule for the marked line comes before CLI-60's generic one.
+- The failure kind stays `unmet_requirement`, so filters and retry
+  conditions do not change.
+
 ## Validation
 
 - `go test ./internal/hostprobe ./internal/diagnose ./cmd/rotari`.

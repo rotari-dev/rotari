@@ -86,6 +86,7 @@ Run it in front of a job's command, as in rotari probe --require-gpus 1 && pytho
 | Option | Value | Environment | Description |
 | --- | --- | --- | --- |
 | `--require-gpus` | `N` | `CLI only` | require at least N GPUs listed by nvidia-smi and left visible by CUDA_VISIBLE_DEVICES |
+| `--allocated-gpus` | `N` | `CLI only` | the number of GPUs the scheduler allocated to the job; a --require-gpus beyond it is reported as the allocation's, the same on every node, rather than the node's (a job's wrapper passes the count it detected); requires --require-gpus |
 | `--require-cuda` | `VERSION` | `CLI only` | require an NVIDIA driver that supports at least this CUDA version, such as 12.1, as nvidia-smi reports it |
 | `--require-cpus` | `N` | `CLI only` | require at least N usable CPUs, after the cgroup CPU quota |
 | `--require-memory` | `SIZE` | `CLI only` | require a memory limit of at least SIZE: the host's memory, or the cgroup limit when smaller |

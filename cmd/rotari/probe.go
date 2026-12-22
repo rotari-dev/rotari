@@ -23,6 +23,7 @@ func cmdProbe(args []string) int {
 	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	requireGPUs := cliString(fs, "require-gpus", "")
+	allocatedGPUs := cliString(fs, "allocated-gpus", "")
 	requireCUDA := cliString(fs, "require-cuda", "")
 	requireCPUs := cliString(fs, "require-cpus", "")
 	requireMemory := cliString(fs, "require-memory", "")
@@ -39,7 +40,7 @@ func cmdProbe(args []string) int {
 		printError("usage: " + cliUsage("probe"))
 		return 1
 	}
-	options, err := probeOptions(*requireGPUs, *requireCUDA, *requireCPUs, *requireMemory, requireFree, requireWritable, paths, *timeout)
+	options, err := probeOptions(*requireGPUs, *allocatedGPUs, *requireCUDA, *requireCPUs, *requireMemory, requireFree, requireWritable, paths, *timeout)
 	if err != nil {
 		printErrorf("%v", err)
 		return 1
@@ -85,7 +86,7 @@ func recordProbe(report hostprobe.Report) {
 	}
 }
 
-func probeOptions(gpus, cuda, cpus, memory string, free, writable, paths []string, timeout time.Duration) (hostprobe.Options, error) {
+func probeOptions(gpus, allocatedGPUs, cuda, cpus, memory string, free, writable, paths []string, timeout time.Duration) (hostprobe.Options, error) {
 	var options hostprobe.Options
 	workingDirectory, err := os.Getwd()
 	if err != nil {
@@ -98,6 +99,12 @@ func probeOptions(gpus, cuda, cpus, memory string, free, writable, paths []strin
 	options.Timeout = timeout
 	if options.Requirements.GPUs, err = probeCount("require-gpus", gpus); err != nil {
 		return options, err
+	}
+	if options.Requirements.AllocatedGPUs, err = probeCount("allocated-gpus", allocatedGPUs); err != nil {
+		return options, err
+	}
+	if options.Requirements.AllocatedGPUs != nil && options.Requirements.GPUs == nil {
+		return options, fmt.Errorf("--allocated-gpus requires --require-gpus")
 	}
 	if cuda != "" {
 		version, err := hostprobe.ParseCUDAVersion(cuda)

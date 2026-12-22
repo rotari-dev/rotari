@@ -46,6 +46,8 @@ func TestDiagnoseDefaultNormalizesAndMatchesKnownErrors(t *testing.T) {
 		{name: "rotari inaccessible workdir after the shell's message", job: Job{Log: "sh: 1: cd: can't cd to /shared/work\nrotari: working directory is not accessible on node07: /shared/work"}, want: "Required path not readable on the node"},
 		{name: "rotari inaccessible workdir error", job: Job{Error: "working directory not accessible on node07: /shared/work"}, want: "Required path not readable on the node"},
 		{name: "rotari probe requirement", job: Job{Log: "host: node07\nrotari probe: requirement not met: gpus >= 1: 0 usable"}, want: "Probe requirement not met on the node"},
+		{name: "rotari probe requirement beyond the allocation", job: Job{Log: "rotari probe: requirement not met: gpus >= 2: 1 usable (the job's allocation has 1 GPU, the same on every node)"}, want: "Probe requirement not met on any node"},
+		{name: "rotari probe requirement on a shared file system", job: Job{Log: "rotari probe: requirement not met: free /data >= 1 PiB: 9 TiB free (a shared nfs file system, the same on every node)"}, want: "Probe requirement not met on any node"},
 		{name: "rotari probe disk requirement", job: Job{Log: "rotari probe: requirement not met: free /scratch >= 50 GiB: timed out: no answer within 10s"}, want: "Probe requirement not met on the node"},
 		{name: "Slurm time limit", job: Job{Log: "slurmstepd: error: CANCELLED AT 2026-09-21 DUE TO TIME LIMIT"}, want: "Slurm time limit exceeded"},
 		{name: "PBS walltime", job: Job{Log: "PBS: job exceeded walltime limit"}, want: "PBS resource or walltime limit exceeded"},

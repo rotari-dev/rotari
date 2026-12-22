@@ -50,3 +50,22 @@ func TestValidateProbeRequirements(t *testing.T) {
 		}
 	}
 }
+
+func TestUnmetRequirementScopeReadsTheNote(t *testing.T) {
+	for _, test := range []struct{ text, want string }{
+		{"requirement not met on n1: gpus >= 2: 1 usable" + UnmetAllocationNote(1), UnmetScopeAllocation},
+		{"gpus >= 2: 0 usable" + UnmetAllocationNote(0) + "\n", UnmetScopeAllocation},
+		{"free /data >= 1 PiB: 9 TiB free" + UnmetSharedNote("nfs"), UnmetScopeShared},
+		{"gpus >= 2: 1 usable", ""},
+		{"free /odd (a shared x file system, the same on every node) >= 1 GiB: missing: no such file", ""},
+		{"gpus >= 2: 1 usable (something else, the same on every node)", ""},
+		{"", ""},
+	} {
+		if got := UnmetRequirementScope(test.text); got != test.want {
+			t.Errorf("UnmetRequirementScope(%q) = %q, want %q", test.text, got, test.want)
+		}
+	}
+	if note := UnmetAllocationNote(1); note != " (the job's allocation has 1 GPU, the same on every node)" {
+		t.Errorf("UnmetAllocationNote(1) = %q", note)
+	}
+}

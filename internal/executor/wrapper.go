@@ -363,6 +363,9 @@ type Prestart struct {
 	Probe           string
 	// ProbeRotari is the rotari binary Probe runs, named when it cannot.
 	ProbeRotari string
+	// ProbeAllocatedGPUs says to pass Probe the GPUs the wrapper detected as
+	// allocated (--allocated-gpus), for a job requiring GPUs.
+	ProbeAllocatedGPUs bool
 }
 
 // probeExecutable locates the rotari binary a job's wrapper runs rotari
@@ -392,6 +395,7 @@ func JobPrestart(job model.JobSpec, envMode string) (Prestart, error) {
 	}
 	checks.Probe = wrapEnvironment(jobEnvironment(job), envMode, shellCommandLine(words))
 	checks.ProbeRotari = rotari
+	checks.ProbeAllocatedGPUs = job.RequireGPUs != nil
 	return checks, nil
 }
 
@@ -422,8 +426,23 @@ func prestartShell(workingDirectory string, checks Prestart) string {
 		script.WriteString("[ -r " + quoted + " ] && { [ ! -d " + quoted + " ] || [ -x " + quoted + " ]; } || " + failed(model.UnreadablePathLogPrefix, model.UnreadablePathErrorPrefix, path))
 	}
 	if checks.Probe != "" {
+		probe := checks.Probe
+		if checks.ProbeAllocatedGPUs {
+			// The GPUs the scheduler allocated, as detectGPUsShell found them
+			// in the wrapper's full environment, which --env-mode NONE hides
+			// from the probe; not a count --assume-gpus supplied. A count for
+			// all of a job's nodes is at least this node's, so it can only
+			// miss a shortfall of the allocation, never invent one.
+			script.WriteString(`probe_allocated=
+case ${gpus_source:-} in
+` + GPUsFromSlurm + "|" + GPUsFromPBSGPUFile + "|" + GPUsFromCUDAVisibleDevices + `)
+    case ${gpus:-} in "" | *[!0-9]*) ;; *) probe_allocated=--allocated-gpus=$gpus ;; esac ;;
+esac
+`)
+			probe += " $probe_allocated"
+		}
 		script.WriteString(`probe_status=0
-probe_errors=$( { ` + checks.Probe + ` >/dev/null; } 2>&1 ) || probe_status=$?
+probe_errors=$( { ` + probe + ` >/dev/null; } 2>&1 ) || probe_status=$?
 [ -z "$probe_errors" ] || printf '%s\n' "$probe_errors" >&2
 if [ "$probe_status" -ne 0 ]; then
     case $probe_status in

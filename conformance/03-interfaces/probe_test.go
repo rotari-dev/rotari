@@ -35,9 +35,10 @@ type probeReport struct {
 		} `json:"write"`
 	} `json:"disks"`
 	Requirements []struct {
-		Kind string `json:"kind"`
-		Have string `json:"have"`
-		Met  bool   `json:"met"`
+		Kind  string `json:"kind"`
+		Have  string `json:"have"`
+		Met   bool   `json:"met"`
+		Scope string `json:"scope"`
 	} `json:"requirements"`
 	Met bool `json:"met"`
 }
@@ -97,6 +98,16 @@ func TestProbeReportsGPUsAndChecksRequirements(t *testing.T) {
 		if r.Code != 1 || !strings.Contains(r.Stderr, "rotari probe: requirement not met: gpus >= 2: 1 usable") || !strings.Contains(r.Stdout, "FAIL  gpus >= 2: 1 usable") {
 			t.Errorf("probe --require-gpus 2 = %s, want exit 1 naming the requirement on stderr and in the report", r)
 		}
+		// Beyond the GPUs allocated to the job, every node falls as short.
+		const beyond = "rotari probe: requirement not met: gpus >= 2: 1 usable (the job's allocation has 1 GPU, the same on every node)"
+		r = in.Rotari("probe", "--json", "--require-gpus", "2", "--allocated-gpus", "1")
+		if report := parseProbe(t, r); r.Code != 1 || !strings.Contains(r.Stderr, beyond) || len(report.Requirements) != 1 || report.Requirements[0].Scope != "allocation" {
+			t.Errorf("probe --require-gpus 2 --allocated-gpus 1 = %s, want exit 1 with the allocation's note and scope", r)
+		}
+		r = in.Rotari("probe", "--json", "--require-gpus", "2", "--allocated-gpus", "2")
+		if report := parseProbe(t, r); r.Code != 1 || strings.Contains(r.Stderr, "the same on every node") || len(report.Requirements) != 1 || report.Requirements[0].Scope != "" {
+			t.Errorf("probe --require-gpus 2 --allocated-gpus 2 = %s, want exit 1 without a note or scope", r)
+		}
 	})
 
 	t.Run("without nvidia-smi the count is unknown, and a requirement on it fails", func(t *testing.T) {
@@ -115,6 +126,8 @@ func TestProbeReportsGPUsAndChecksRequirements(t *testing.T) {
 	t.Run("invalid values are refused", func(t *testing.T) {
 		for _, args := range [][]string{
 			{"--require-gpus", "-1"},
+			{"--allocated-gpus", "1"},
+			{"--require-gpus", "1", "--allocated-gpus", "x"},
 			{"--require-memory", "lots"},
 			{"--require-cuda", "twelve"},
 			{"--require-free", "/scratch"},

@@ -537,3 +537,57 @@ func TestParseCUDAVersion(t *testing.T) {
 		t.Error("Less does not compare minor versions numerically")
 	}
 }
+
+// A GPU requirement beyond the job's allocation, and a free-space one on a
+// network file system, are noted as the same on every node with a scope; a
+// shortfall within the allocation, or on a local or FUSE file system, is
+// not.
+func TestUnmetRequirementsSharedByEveryNodeHaveAScope(t *testing.T) {
+	devices := []string{"0, GPU-aaaa, Test GPU, 16384, 550.1", "1, GPU-bbbb, Test GPU, 16384, 550.1"}
+	for _, test := range []struct {
+		name               string
+		required, allocate *int
+		wantHave, wantKind string
+	}{
+		{"beyond the allocation", intPointer(3), intPointer(2), "2 usable (the job's allocation has 2 GPUs, the same on every node)", model.UnmetScopeAllocation},
+		{"no GPU allocated", intPointer(1), intPointer(0), "0 usable (the job's allocation has 0 GPUs, the same on every node)", model.UnmetScopeAllocation},
+		{"within the allocation", intPointer(3), intPointer(3), "2 usable", ""},
+		{"no allocation given", intPointer(3), nil, "2 usable", ""},
+		{"met", intPointer(2), intPointer(1), "2 usable", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.env.RunCommand = smiOutput(devices...)
+			if test.wantKind == model.UnmetScopeAllocation && *test.allocate == 0 {
+				f.vars["CUDA_VISIBLE_DEVICES"] = ""
+			}
+			report := f.probe(Options{Requirements: Requirements{GPUs: test.required, AllocatedGPUs: test.allocate}})
+			verdict := report.Requirements[0]
+			if verdict.Have != test.wantHave || verdict.Scope != test.wantKind {
+				t.Errorf("verdict = %+v, want have %q scope %q", verdict, test.wantHave, test.wantKind)
+			}
+			if got := model.UnmetRequirementScope(verdict.String()); !verdict.Met && got != test.wantKind {
+				t.Errorf("scope read back from %q = %q, want %q", verdict.String(), got, test.wantKind)
+			}
+		})
+	}
+	for _, test := range []struct {
+		fsType, wantHave, wantKind string
+	}{
+		{"nfs", "100 GiB free (a shared nfs file system, the same on every node)", model.UnmetScopeShared},
+		{"lustre", "100 GiB free (a shared lustre file system, the same on every node)", model.UnmetScopeShared},
+		{"ext4", "100 GiB free", ""},
+		{"fuse", "100 GiB free", ""},
+	} {
+		t.Run("free on "+test.fsType, func(t *testing.T) {
+			f := newFixture(t)
+			f.env.Statfs = func(string) (FSStat, error) {
+				return FSStat{Type: test.fsType, FreeBytes: 100 << 30, TotalBytes: 1 << 40}, nil
+			}
+			report := f.probe(Options{Requirements: Requirements{Free: []model.FreeRequirement{{Dir: "/scratch", Bytes: 200 << 30}}}})
+			if verdict := report.Requirements[0]; verdict.Met || verdict.Have != test.wantHave || verdict.Scope != test.wantKind {
+				t.Errorf("verdict = %+v, want unmet with have %q scope %q", verdict, test.wantHave, test.wantKind)
+			}
+		})
+	}
+}

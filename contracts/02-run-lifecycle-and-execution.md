@@ -800,7 +800,10 @@
   them after the checks of RUN-42 and RUN-43, in the job's environment
   (as `--env-mode` gives it to the command), by the absolute path of the
   coordinator's own binary, never one found on `PATH`; a job without them
-  needs no rotari binary on the node. The probe saves its report in the
+  needs no rotari binary on the node. For `--require-gpus`, the wrapper also
+  passes `--allocated-gpus N`, the GPU count it detected in its own full
+  environment (RES-36: Slurm, `PBS_GPUFILE`, or `CUDA_VISIBLE_DEVICES`,
+  never `--assume-gpus`), which `--env-mode NONE` hides from the probe. The probe saves its report in the
   attempt (CLI-61) and its stderr goes to the job's. Any exit other than 0
   ends the attempt with exit code 1 without running the command: its
   stderr log ends with `rotari: requirement not met on HOST: DETAIL`, and

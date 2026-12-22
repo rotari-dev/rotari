@@ -441,3 +441,40 @@ func TestHostSuggestionsExcludeNodesBySlurmName(t *testing.T) {
 		t.Fatalf("excludeNames(listed) = %q, want the hostname", got)
 	}
 }
+
+// An unmet requirement every node shares, noted by the probe, names no host
+// to exclude and says what helps instead; in a group with failures that may
+// be the node's, only those failures' hosts are excluded.
+func TestUnmetRequirementsSharedByEveryNodeAreNotExcluded(t *testing.T) {
+	unmet := func(host, node, detail string) model.JobResult {
+		return model.JobResult{ExitCode: 1, Error: model.UnmetRequirementErrorPrefix + host + ": " + detail, Hosts: []string{host}, SlurmNode: node}
+	}
+	allocation := "gpus >= 2: 1 usable" + model.UnmetAllocationNote(1)
+	shared := "free /data >= 1 PiB: 9 TiB free" + model.UnmetSharedNote("nfs")
+	run := Run{Jobs: []Job{
+		failedTask(1, StatusFailed, unmet("ks000.example", "ks000", allocation)),
+		failedTask(2, StatusFailed, unmet("ks001.example", "ks001", shared)),
+	}}
+	groups := FailureGroups(run)
+	if len(groups) != 1 || len(groups[0].Hosts) != 2 {
+		t.Fatalf("FailureGroups = %+v, want one group listing both hosts", groups)
+	}
+	suggestion := groups[0].Suggestion
+	if strings.Contains(suggestion, "--exclude") || !strings.Contains(suggestion, "request more GPUs") || !strings.Contains(suggestion, "free space there") {
+		t.Fatalf("suggestion = %q, want both shared fixes and no --exclude", suggestion)
+	}
+	run.Jobs = append(run.Jobs, failedTask(3, StatusFailed, unmet("ks002.example", "ks002", "gpus >= 2: 1 usable")))
+	suggestion = FailureGroups(run)[0].Suggestion
+	if !strings.Contains(suggestion, "on ks002.example,") || !strings.Contains(suggestion, "--executor-option=--exclude=ks002,") || strings.Contains(suggestion, "ks000") || !strings.Contains(suggestion, "request more GPUs") {
+		t.Fatalf("mixed suggestion = %q, want only ks002 excluded and the allocation fix", suggestion)
+	}
+	failure, ok := Failure(run.Jobs[0])
+	if !ok || strings.Contains(failure.Suggestion, "--exclude") || !strings.Contains(failure.Suggestion, "request more GPUs") {
+		t.Fatalf("Failure = %+v, want the allocation fix alone", failure)
+	}
+	// The note counts only for unmet_requirement: a path cannot fake it.
+	path := model.JobResult{ExitCode: 1, Error: model.UnreadablePathErrorPrefix + "ks003: /p" + model.UnmetSharedNote("nfs"), Hosts: []string{"ks003"}}
+	if failure, _ := Failure(failedTask(4, StatusFailed, path)); !strings.Contains(failure.Suggestion, "--exclude=ks003") {
+		t.Fatalf("unreadable_path Failure = %+v, want its host excluded", failure)
+	}
+}

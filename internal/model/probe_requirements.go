@@ -15,6 +15,59 @@ import (
 // line as the error of an unmet_requirement failure.
 const ProbeRequirementNotMetPrefix = "rotari probe: requirement not met:"
 
+// Scopes of an unmet probe requirement: what other nodes share, so that no
+// other node meets it either. An unmet requirement without a scope may be
+// the node's own.
+const (
+	// UnmetScopeAllocation is a GPU requirement beyond the GPUs allocated to
+	// the job, which the job's request decides on every node.
+	UnmetScopeAllocation = "allocation"
+	// UnmetScopeShared is a free-space requirement on a network file system,
+	// which every node sees the same.
+	UnmetScopeShared = "shared"
+)
+
+// unmetScopeNoteEnd ends the note rotari probe appends to an unmet
+// requirement with a scope, which the wrapper's error then ends with too.
+const unmetScopeNoteEnd = ", the same on every node)"
+
+// UnmetAllocationNote is the note on a GPU requirement beyond the job's
+// allocation of allocated GPUs.
+func UnmetAllocationNote(allocated int) string {
+	unit := "GPUs"
+	if allocated == 1 {
+		unit = "GPU"
+	}
+	return fmt.Sprintf(" (the job's allocation has %d %s%s", allocated, unit, unmetScopeNoteEnd)
+}
+
+// UnmetSharedNote is the note on a free-space requirement on a network file
+// system of type fsType.
+func UnmetSharedNote(fsType string) string {
+	return " (a shared " + fsType + " file system" + unmetScopeNoteEnd
+}
+
+// UnmetRequirementScope reads the scope back from an unmet requirement's
+// line or error, as ended by UnmetAllocationNote or UnmetSharedNote, and is
+// "" for one without a note, as from a rotari that wrote none.
+func UnmetRequirementScope(text string) string {
+	text = strings.TrimSpace(text)
+	if !strings.HasSuffix(text, unmetScopeNoteEnd) {
+		return ""
+	}
+	open := strings.LastIndex(text, " (")
+	if open < 0 {
+		return ""
+	}
+	switch note := text[open:]; {
+	case strings.HasPrefix(note, " (the job's allocation has "):
+		return UnmetScopeAllocation
+	case strings.HasPrefix(note, " (a shared "):
+		return UnmetScopeShared
+	}
+	return ""
+}
+
 // MaxRequireCount bounds a required count of GPUs or CPUs, as rotari probe
 // and add --require-gpus take it.
 const MaxRequireCount = 100000

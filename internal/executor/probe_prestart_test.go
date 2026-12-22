@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -145,5 +146,62 @@ func TestPrestartErrorFromSSHLog(t *testing.T) {
 	}
 	if _, ok := model.PrestartErrorFromLog("rotari probe: requirement not met: gpus >= 1: 0 usable"); ok {
 		t.Error("the probe's own line was taken for the wrapper's")
+	}
+}
+
+// The wrapper passes the probe the GPUs it detected as allocated in its own
+// full environment, also when --env-mode NONE hides that environment from
+// the probe, and nothing for a count --assume-gpus supplied or a job that
+// requires no GPUs.
+func TestWrapperPassesTheProbeTheAllocatedGPUs(t *testing.T) {
+	gpus := 2
+	for _, test := range []struct {
+		name    string
+		job     model.JobSpec
+		env     []string
+		wantArg string
+	}{
+		{"Slurm allocation", model.JobSpec{RequireGPUs: &gpus}, []string{"SLURM_JOB_ID=7", "SLURM_GPUS_ON_NODE=1"}, "--allocated-gpus=1"},
+		{"Slurm allocation under NONE", model.JobSpec{RequireGPUs: &gpus, EnvMode: model.EnvModeNone}, []string{"SLURM_JOB_ID=7", "SLURM_GPUS_ON_NODE=1"}, "--allocated-gpus=1"},
+		{"Slurm job without GPUs", model.JobSpec{RequireGPUs: &gpus}, []string{"SLURM_JOB_ID=7"}, "--allocated-gpus=0"},
+		{"CUDA_VISIBLE_DEVICES", model.JobSpec{RequireGPUs: &gpus}, []string{"CUDA_VISIBLE_DEVICES=0,1,2"}, "--allocated-gpus=3"},
+		{"assumed count", model.JobSpec{RequireGPUs: &gpus}, []string{AssumedGPUsVariable + "=4"}, ""},
+		{"no GPU requirement", model.JobSpec{RequireFree: []string{"/tmp=1K"}}, []string{"SLURM_JOB_ID=7", "SLURM_GPUS_ON_NODE=1"}, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			argsFile := fakeProbeRotari(t, "exit 0\n")
+			jobDir := filepath.Join(t.TempDir(), "job")
+			if err := os.MkdirAll(jobDir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			checks, err := JobPrestart(test.job, test.job.EnvMode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wrapperPath := filepath.Join(jobDir, "wrapper.sh")
+			if err := os.WriteFile(wrapperPath, []byte(StatusWrapperScript([]string{"true"}, jobDir, nil, t.TempDir(), checks, "", test.job.EnvMode)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("/bin/sh", wrapperPath)
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, test.env...)
+			if output, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("wrapper: %v\n%s", err, output)
+			}
+			data, err := os.ReadFile(argsFile)
+			if err != nil {
+				t.Fatalf("the probe did not run: %v", err)
+			}
+			args := strings.Split(strings.TrimSpace(string(data)), "\n")
+			var allocated []string
+			for _, arg := range args {
+				if strings.HasPrefix(arg, "--allocated-gpus") {
+					allocated = append(allocated, arg)
+				}
+			}
+			if want := []string{test.wantArg}; test.wantArg == "" && len(allocated) != 0 || test.wantArg != "" && !slices.Equal(allocated, want) {
+				t.Fatalf("probe arguments = %q, want allocation argument %q", args, test.wantArg)
+			}
+		})
 	}
 }

@@ -73,7 +73,11 @@ func showProbe(t *testing.T, e *support.Env, args ...string) probeShown {
 // probe's report; an unmet one fails with exit 1, its command never run, the
 // error `requirement not met on HOST: ...`, kind and cause
 // unmet_requirement, the probe's and the wrapper's lines in its log, and a
-// lineage group naming its host. A smoke trial checks the same.
+// lineage group naming its host. A smoke trial checks the same. A shortfall
+// of the GPUs allocated to the job, which the wrapper detects and passes to
+// the probe, is noted as the same on every node, and lineage then suggests
+// requesting more GPUs rather than excluding the host; a shortfall within
+// the allocation is the node's, and lineage suggests excluding it.
 func TestJobRequirementsAreCheckedByProbeBeforeTheCommand(t *testing.T) {
 	covers(t, "RUN-54", "RES-41")
 	e := support.NewEnv(t)
@@ -108,7 +112,8 @@ func TestJobRequirementsAreCheckedByProbeBeforeTheCommand(t *testing.T) {
 		t.Errorf("scratch holds %v (%v) after the write check, want nothing", entries, err)
 	}
 
-	wantError := "requirement not met on " + host + ": gpus >= 3: 2 usable"
+	const unmet = "gpus >= 3: 2 usable (the job's allocation has 2 GPUs, the same on every node)"
+	wantError := "requirement not met on " + host + ": " + unmet
 	shown := showProbe(t, e, "-p", project)
 	for _, job := range shown.Jobs {
 		if len(job.Attempts) != 1 {
@@ -122,7 +127,7 @@ func TestJobRequirementsAreCheckedByProbeBeforeTheCommand(t *testing.T) {
 			}
 		case "big":
 			if job.Job.RequireGPUs == nil || *job.Job.RequireGPUs != 3 || !slices.Equal(attempt.Hosts, []string{host}) || attempt.Message != wantError ||
-				!slices.Equal(attempt.FailureKinds, []string{"unmet_requirement"}) || attempt.ProbeVerdict != "FAIL gpus >= 3: 2 usable" {
+				!slices.Equal(attempt.FailureKinds, []string{"unmet_requirement"}) || attempt.ProbeVerdict != "FAIL "+unmet {
 				t.Errorf("unmet job = %+v %+v, want require_gpus 3, host %s, error %q, kind unmet_requirement, and the probe's verdict", job.Job, attempt, host, wantError)
 			}
 		}
@@ -132,32 +137,21 @@ func TestJobRequirementsAreCheckedByProbeBeforeTheCommand(t *testing.T) {
 	for _, want := range []string{
 		"Require GPUs: 3",
 		"failed (exit 1, unmet_requirement)",
-		"rotari probe: requirement not met: gpus >= 3: 2 usable",
-		"rotari: requirement not met on " + host + ": gpus >= 3: 2 usable",
-		"Probe: FAIL gpus >= 3: 2 usable",
+		"rotari probe: requirement not met: " + unmet,
+		"rotari: requirement not met on " + host + ": " + unmet,
+		"Probe: FAIL " + unmet,
+		"Probe requirement not met on any node",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("show -j lacks %q:\n%s", want, text)
 		}
 	}
 
-	var lineage struct {
-		Failures []struct {
-			Kind       string `json:"kind"`
-			Suggestion string `json:"suggestion"`
-			Hosts      []struct {
-				Host string `json:"host"`
-			} `json:"hosts"`
-		} `json:"failures"`
-	}
-	output := e.MustRotari("lineage", "-p", project, "--json", shown.RunID).Stdout
-	if err := json.Unmarshal([]byte(output), &lineage); err != nil {
-		t.Fatalf("lineage --json: %v\n%s", err, output)
-	}
 	exclude := "--executor-option=--exclude=" + host
-	if len(lineage.Failures) != 1 || lineage.Failures[0].Kind != "unmet_requirement" || len(lineage.Failures[0].Hosts) != 1 ||
-		lineage.Failures[0].Hosts[0].Host != host || !strings.Contains(lineage.Failures[0].Suggestion, exclude) {
-		t.Errorf("lineage failures = %+v, want one unmet_requirement group on %s suggesting %s", lineage.Failures, host, exclude)
+	allocation := "request more GPUs in its executor options"
+	if failures := probeLineage(t, e, project, shown.RunID); len(failures) != 1 || failures[0].Kind != "unmet_requirement" || len(failures[0].Hosts) != 1 ||
+		failures[0].Hosts[0].Host != host || !strings.Contains(failures[0].Suggestion, allocation) || strings.Contains(failures[0].Suggestion, "--exclude") {
+		t.Errorf("lineage failures = %+v, want one unmet_requirement group on %s suggesting more GPUs and no --exclude", failures, host)
 	}
 	for _, selector := range []string{"--filter-failure-kind", "--filter-failure-cause"} {
 		listed := e.MustRotari("retry", "-p", project, selector, "unmet_requirement", "--dry-run").Stdout
@@ -165,6 +159,43 @@ func TestJobRequirementsAreCheckedByProbeBeforeTheCommand(t *testing.T) {
 			t.Errorf("retry %s unmet_requirement --dry-run:\n%s", selector, listed)
 		}
 	}
+
+	// Three GPUs allocated and two usable: the node, not the request, falls
+	// short, so the error has no note and lineage names the host to exclude.
+	const lostProject = "lost"
+	lost := support.AddedJobID(t, in.WithVar("CUDA_VISIBLE_DEVICES", "0,1,2").MustRotari("add", "-p", lostProject, "--job-name", "lost", "--require-gpus", "3", "--", "touch", ran+"-lost"))
+	if run := in.WithVar("CUDA_VISIBLE_DEVICES", "0,1,2").RotariRun("run", "-p", lostProject, "--quiet"); run.Code != 1 {
+		t.Fatalf("run short of usable GPUs: %s", run)
+	}
+	assertNotCreated(t, ran+"-lost", "GPUs short within the allocation")
+	lostShown := showProbe(t, e, "-p", lostProject)
+	if len(lostShown.Jobs) != 1 || len(lostShown.Jobs[0].Attempts) != 1 || lostShown.Jobs[0].Attempts[0].Message != "requirement not met on "+host+": gpus >= 3: 2 usable" {
+		t.Errorf("job %s = %+v, want the error without a note", lost, lostShown.Jobs)
+	}
+	if failures := probeLineage(t, e, lostProject, lostShown.RunID); len(failures) != 1 || !strings.Contains(failures[0].Suggestion, exclude) || strings.Contains(failures[0].Suggestion, allocation) {
+		t.Errorf("lineage failures = %+v, want the host excluded with %s", failures, exclude)
+	}
+}
+
+type probeFailureGroup struct {
+	Kind       string `json:"kind"`
+	Suggestion string `json:"suggestion"`
+	Hosts      []struct {
+		Host string `json:"host"`
+	} `json:"hosts"`
+}
+
+// probeLineage returns the failure groups lineage --json gives for a run.
+func probeLineage(t *testing.T, e *support.Env, project, runID string) []probeFailureGroup {
+	t.Helper()
+	var lineage struct {
+		Failures []probeFailureGroup `json:"failures"`
+	}
+	output := e.MustRotari("lineage", "-p", project, "--json", runID).Stdout
+	if err := json.Unmarshal([]byte(output), &lineage); err != nil {
+		t.Fatalf("lineage --json: %v\n%s", err, output)
+	}
+	return lineage.Failures
 }
 
 // TestJobRequirementsAreEditedKeptAndTakenFromProfiles: change replaces or
