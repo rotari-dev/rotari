@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/model"
 )
 
@@ -43,6 +44,9 @@ var defaultRules = []Rule{
 	// rotari's own check before the command starts. It comes first so that a
 	// rule matching words in the path never ranks above it on the same line.
 	{Name: "Required path not readable on the node", Kinds: []string{model.FailureKindUnreadablePath}, Patterns: unreadablePathPatterns, Suggestion: "rotari checked the job's working directory and --require-readable paths on the node before starting the command, and one was missing or not readable there, so the command never ran. Check that the node mounts the file system and that the path and its permissions are right; on Slurm, retry with --executor-option=--exclude=HOST to avoid the node."},
+	// rotari probe in front of a job's command: a requirement it was given
+	// was not met on the node, or could not be checked there.
+	{Name: "Probe requirement not met on the node", Patterns: []*regexp.Regexp{regexp.MustCompile(`^` + regexp.QuoteMeta(strings.ToLower(hostprobe.RequirementNotMetPrefix)))}, Suggestion: "rotari probe checked the node before the command and a requirement was not met, or its fact could not be determined; the line names which and what was found. Check the node (its GPUs, driver, or file systems); on Slurm, retry with --executor-option=--exclude=HOST to avoid it."},
 	{Name: "CUDA/GPU memory exhausted", Kinds: oomKind, Patterns: []*regexp.Regexp{regexp.MustCompile(`cuda.*out of memory`), regexp.MustCompile(`\btorch\.cuda\.outofmemoryerror\b`), regexp.MustCompile(`cublas_status_alloc_failed`), regexp.MustCompile(`cudnn_status_alloc_failed`), regexp.MustCompile(`\bcudaerror(outofmemory|memoryallocation)\b`), regexp.MustCompile(`\bcuda_error_(?:out_of_memory|memory_allocation)\b`), regexp.MustCompile(`\boom when allocating tensor\b`), regexp.MustCompile(`\bresource_exhausted: out of memory\b`), regexp.MustCompile(`\b(?:mps backend|hip) out of memory\b`)}, Suggestion: "Reduce batch size or model memory use, select a GPU with more free memory, and check for other processes using the GPU."},
 	{Name: "CUDA/GPU unavailable", Patterns: []*regexp.Regexp{regexp.MustCompile(`no cuda-capable device`), regexp.MustCompile(`cuda driver version is insufficient`), regexp.MustCompile(`nvidia-smi has failed`), regexp.MustCompile(`found no nvidia driver on your system`), regexp.MustCompile(`the nvidia driver on your system is too old`), regexp.MustCompile(`failed to initialize nvml`), regexp.MustCompile(`\bcuda_error_(?:insufficient_driver|system_driver_mismatch)\b`)}, Suggestion: "Confirm that the assigned host has a usable GPU and that the NVIDIA driver and CUDA runtime are compatible."},
 	{Name: "CUDA illegal memory access", Patterns: []*regexp.Regexp{regexp.MustCompile(`cuda(?: error)?: .*illegal memory access`), regexp.MustCompile(`\bcudaerrorillegaladdress\b`), regexp.MustCompile(`\bcuda_error_illegal_address\b`)}, Suggestion: "Check kernel indexing, tensor bounds, and memory lifetime; use CUDA memory-checking tools and rerun with synchronous CUDA error reporting to locate the failing operation."},

@@ -437,6 +437,11 @@ a GPUS column once an attempt has recorded a count. `show --json` and
 `/api/run` give the job's fallback as `gpus` and each attempt's resolved
 `gpus` and `gpus_source`, and the Web UI's run page has a GPUs column.
 
+The count is what the job was allocated, read from its environment, not
+whether its process can use the GPUs. To stop a job that cannot, put
+[`rotari probe`](#checking-what-a-job-can-use-with-rotari-probe) in front
+of its command.
+
 ## CPU allocation and core-hours
 
 CPU core-hours measure allocated CPU capacity over elapsed time, not CPU
@@ -780,6 +785,86 @@ The check has limits:
   the kernel may not end until the mount answers.
 * The check uses the permissions of the job's user. A job running as root
   passes `test -r` for any existing path.
+
+## Checking what a job can use with `rotari probe`
+
+A job can start on a node where it cannot use what it needs and still not
+fail: a training script that finds no usable CUDA device may fall back to the
+CPU and run for hours. `rotari probe` reports what the calling process can
+use on its host and, given requirements, exits 1 when one is not met. Put it
+in front of the job's command:
+
+```sh
+rotari add -e slurm --executor-option=--gres=gpu:1 -- \
+  'rotari probe --require-gpus 1 --require-free /scratch=50G && python train.py'
+```
+
+or submit it alone to look at a node:
+
+```sh
+rotari add -e slurm --executor-option=--gres=gpu:1 -- rotari probe
+```
+
+It reports:
+
+- **cpus**: the CPUs the process may run on (its affinity on Linux), and the
+  cgroup CPU quota when one is set.
+- **memory**: the host's total, the cgroup memory limit when one is set, and
+  the smaller of the two as usable.
+- **gpus**: the NVIDIA devices `nvidia-smi` lists, narrowed by
+  `CUDA_VISIBLE_DEVICES` when it is set, as the CUDA runtime reads it, and
+  the `/dev/nvidia*` device files.
+- **disks**: for the working directory, `TMPDIR` (or `/tmp`), and each
+  directory named by `--path`, `--require-free`, or `--require-writable`:
+  the file system type, free space and inodes, and whether it is mounted
+  read-only. The named directories are also write-checked: a small file
+  whose name starts with `.rotari-probe-` is created, written, synced, and
+  removed. The working directory and `TMPDIR` are only read.
+
+The requirements are:
+
+| Option | Met when |
+| --- | --- |
+| `--require-gpus N` | at least N GPUs are usable |
+| `--require-cpus N` | at least N CPUs are usable, after the cgroup quota |
+| `--require-memory SIZE` | the usable memory is at least SIZE |
+| `--require-free DIR=SIZE` | DIR is writable and has at least SIZE free |
+| `--require-writable DIR` | DIR is writable |
+
+Sizes are whole numbers with an optional `K`, `M`, `G`, `T`, or `P` suffix
+for powers of 1024, such as `50G`. `DIR` is used as given: `~` and `$VAR`
+are not expanded, and a relative path is relative to the working directory.
+The `--require-free` and `--require-writable` options and `--path` may be
+repeated.
+
+A fact that cannot be determined is reported as unknown, never as zero, and
+a requirement on it is not met: without `nvidia-smi` on `PATH`,
+`--require-gpus` fails, naming the missing source. `nvidia-smi` and each
+directory get `--timeout` (default 10s) to answer, so a hung network file
+system is reported as `timed out` instead of holding the job; a process stuck
+in the kernel may still not end until the mount answers.
+
+The report goes to stdout, or with `--json` as a JSON document. Each
+requirement that is not met adds a line to stderr:
+
+```text
+rotari probe: requirement not met: gpus >= 1: 0 usable
+```
+
+so the job's log ends with it, and the local diagnosis
+"Probe requirement not met on the node" names it; `rotari lineage` groups
+such failures under that cause with the hosts they happened on. `rotari probe` reads no configuration, basedir, or
+project, so it works inside any job on any node where its binary can run.
+
+It has limits:
+
+* It does not prove that CUDA initializes: rotari does not load CUDA, so
+  a framework's own check, such as `torch.cuda.is_available()`, stays with
+  the job.
+* Only NVIDIA GPUs are counted, and a MIG instance in
+  `CUDA_VISIBLE_DEVICES` leaves the count unknown.
+* Free space is what the file system reports; a user quota that is
+  stricter is not seen.
 
 ## Smoke runs
 

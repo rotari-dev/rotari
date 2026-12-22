@@ -1,7 +1,7 @@
 # Plan: `rotari probe`, a report of what a job's process can use
 
 Created: 2026-12-22
-Status: Proposed; decisions A–D and phase 3's scope taken with the user on 2026-12-22. Not started.
+Status: Phase 1 implemented on 2026-12-22 (see [work-log.md](work-log.md)); phases 2 and 3 not started. Decisions A–D and phase 3's scope taken with the user on 2026-12-22.
 
 ## Purpose
 
@@ -153,6 +153,12 @@ All with the user on 2026-12-22.
 ## Phases
 
 ### Phase 1: the command
+
+Implemented on 2026-12-22. As built: the diagnosis rule has no failure kind
+(phase 3 adds `unmet_requirement`); the contract is CLI-60; sizes take K, M,
+G, T, P as powers of 1024; `nvidia-smi` exit status 6 with "No devices were
+found" counts as zero GPUs, not as a failure; a MIG entry in
+`CUDA_VISIBLE_DEVICES` leaves the count unknown.
 
 - `internal/hostprobe`: sources, parsing, requirements, unit tests with
   fixture trees for cgroup v1, v2, no limit, and `nvidia-smi` outputs
@@ -315,4 +321,4 @@ Decided with the user on 2026-12-22. Follows the pattern of
 
 ## Remaining
 
-Phase 1, then phase 2, then phase 3.
+Phase 2, then phase 3.

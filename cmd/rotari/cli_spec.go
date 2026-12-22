@@ -151,6 +151,21 @@ var cliCommandSpecs = []cliCommandSpec{
 		Positional: "[PROJECT]",
 	},
 	{
+		Name:        "probe",
+		Description: "report the CPUs, memory, GPUs, and disks this process can use, and fail when a requirement is not met",
+		Notes:       "Run it in front of a job's command, as in rotari probe --require-gpus 1 && python train.py, to stop at once on a node that cannot run the job. It reads no configuration or project. Each requirement that is not met, or whose fact cannot be determined, prints a line starting with \"rotari probe: requirement not met:\" on stderr, and the command exits 1. Sizes are whole numbers with an optional K, M, G, T, or P suffix for powers of 1024. Only directories named by --path, --require-free, and --require-writable are write-checked; the working directory and TMPDIR are only read.",
+		Flags: []cliFlagSpec{
+			{Name: "require-gpus", Description: "require at least N GPUs listed by nvidia-smi and left visible by CUDA_VISIBLE_DEVICES", ValueName: "N", CommandLineOnly: true},
+			{Name: "require-cpus", Description: "require at least N usable CPUs, after the cgroup CPU quota", ValueName: "N", CommandLineOnly: true},
+			{Name: "require-memory", Description: "require a memory limit of at least SIZE: the host's memory, or the cgroup limit when smaller", ValueName: "SIZE", CommandLineOnly: true},
+			{Name: "require-free", Description: "require DIR to be writable with at least SIZE free; DIR is literal, without ~ or variable expansion, and absolute or relative to the working directory; may be repeated", ValueName: "DIR=SIZE", Repeated: true, CommandLineOnly: true},
+			{Name: "require-writable", Description: "require that a file can be created, written, synced, and removed in DIR; may be repeated", ValueName: "DIR", Repeated: true, CommandLineOnly: true},
+			{Name: "path", Description: "also report DIR's file system and whether it is writable, without requiring anything; may be repeated", ValueName: "DIR", Repeated: true, CommandLineOnly: true},
+			{Name: "timeout", Description: "give up on nvidia-smi or on one directory that does not answer within this long, such as a hung network file system (default 10s, at most 10m)", ValueName: "DURATION", CommandLineOnly: true},
+			{Name: "json", Description: "print the report as JSON", CommandLineOnly: true},
+		},
+	},
+	{
 		Name:        "reset",
 		Description: "discard the current, not-yet-run queue",
 		Flags: append(commonCLIFlags(),

@@ -63,6 +63,14 @@ them, such as Slurm's `--executor-option=--exclude=HOST`, or, for jobs
 that have executor options of their own, which a retry's `--executor-option`
 does not reach, `change --set-executor-option=--exclude=HOST`.
 
+A job that ran far longer than expected, or slower on one node, may have
+started where it could not use its GPUs or scratch space. Put
+`rotari probe` in front of its command, such as
+`rotari probe --require-gpus 1 --require-free /scratch=50G && python train.py`,
+so it stops at once there; its failures get the diagnosis "Probe
+requirement not met on the node" and are grouped by host like the ones
+above. `rotari probe` alone, submitted as a job, reports what a node gives.
+
 ## Rerunning
 
 Fix the cause, then preview the rerun of failed and unfinished jobs and

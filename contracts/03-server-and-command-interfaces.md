@@ -330,6 +330,24 @@ does not promise to detect a lost remote client.
   [`cmd/rotari/terminal.go`](../cmd/rotari/terminal.go); covered by
   `TestListTablesFitTheTerminal` in
   [`conformance/03-interfaces/table_width_test.go`](../conformance/03-interfaces/table_width_test.go).
+- **CLI-60** `rotari probe` reports what the calling process can use (CPUs
+  and cgroup quota, host memory and cgroup limit, the NVIDIA GPUs
+  `nvidia-smi` lists narrowed by `CUDA_VISIBLE_DEVICES`, and the file system
+  of the working directory, `TMPDIR`, and each named directory) and exits 1
+  when a requirement (`--require-gpus`, `--require-cpus`,
+  `--require-memory`, `--require-free DIR=SIZE`, `--require-writable DIR`)
+  is not met. A fact it cannot determine is unknown, never zero, and a
+  requirement on it is not met. Each unmet requirement prints a stderr line
+  starting with `rotari probe: requirement not met:`, which the local
+  diagnosis "Probe requirement not met on the node" matches, so a job
+  guarded by it fails with that diagnosis and `lineage` groups the failures
+  with their hosts. It writes only in directories named by `--path`,
+  `--require-free`, and `--require-writable`, removing its test file, and
+  reads no configuration, basedir, or project; invalid values exit 1 without
+  a report. Facts and verdicts are in
+  [`internal/hostprobe`](../internal/hostprobe/), the command in
+  [`cmd/rotari/probe.go`](../cmd/rotari/probe.go); covered by
+  [`conformance/03-interfaces/probe_test.go`](../conformance/03-interfaces/probe_test.go).
 - **CLI-3** For every CLI option that can be supplied by the command line, its
   matching environment variable, and configuration, precedence is explicit
   command-line value, then environment, then configuration, then the built-in

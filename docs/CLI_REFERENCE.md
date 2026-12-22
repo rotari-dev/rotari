@@ -77,6 +77,23 @@ Usage: `rotari check [PROJECT]`
 | `--deep` | `` | `ROTARI_CHECK_DEEP` | check local executables and working directories |
 | `--quiet` | `` | `ROTARI_CHECK_QUIET` | suppress success output |
 
+### `rotari probe`
+
+report the CPUs, memory, GPUs, and disks this process can use, and fail when a requirement is not met
+
+Run it in front of a job's command, as in rotari probe --require-gpus 1 && python train.py, to stop at once on a node that cannot run the job. It reads no configuration or project. Each requirement that is not met, or whose fact cannot be determined, prints a line starting with "rotari probe: requirement not met:" on stderr, and the command exits 1. Sizes are whole numbers with an optional K, M, G, T, or P suffix for powers of 1024. Only directories named by --path, --require-free, and --require-writable are write-checked; the working directory and TMPDIR are only read.
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--require-gpus` | `N` | `CLI only` | require at least N GPUs listed by nvidia-smi and left visible by CUDA_VISIBLE_DEVICES |
+| `--require-cpus` | `N` | `CLI only` | require at least N usable CPUs, after the cgroup CPU quota |
+| `--require-memory` | `SIZE` | `CLI only` | require a memory limit of at least SIZE: the host's memory, or the cgroup limit when smaller |
+| `--require-free` | `DIR=SIZE (repeatable)` | `CLI only` | require DIR to be writable with at least SIZE free; DIR is literal, without ~ or variable expansion, and absolute or relative to the working directory; may be repeated |
+| `--require-writable` | `DIR (repeatable)` | `CLI only` | require that a file can be created, written, synced, and removed in DIR; may be repeated |
+| `--path` | `DIR (repeatable)` | `CLI only` | also report DIR's file system and whether it is writable, without requiring anything; may be repeated |
+| `--timeout` | `DURATION` | `CLI only` | give up on nvidia-smi or on one directory that does not answer within this long, such as a hung network file system (default 10s, at most 10m) |
+| `--json` | `` | `CLI only` | print the report as JSON |
+
 ### `rotari reset`
 
 discard the current, not-yet-run queue

@@ -224,6 +224,7 @@ Every pair is inventoried. Of the 13,549 pairs, 13,179 have adapters and
 | `bug-report` | 36 | An adapter that normalizes the collection time, the basedir clock probe, and the host's scheduler commands before comparing the two orders |
 | `tableview` | 6 | An adapter that starts the server on a temporary file in each order of `--host`, `--port`, and `--auth-token` and compares the pages it serves, and checks that each of them paired with `--static-dir` is refused the same way in both orders |
 | `stickies` | 28 | A command adapter for sticky messages |
+| `probe` | 28 | An adapter that runs it with a fake `nvidia-smi` and compares the two orders' JSON reports without `probed_at` and the live free space and inode counts of each disk |
 | `resubmit` | 300 | An adapter on the job-control fixture's live run that resets each selected job to a final failure (or keeps it running for `--cancel`) before every invocation, and compares the jobs each order resubmitted and the options their next attempts received |
 | `schema`, `completion`, `guide`, `version`, `env`, `init` | 0 | Fewer than two advertised flags; subcommand/positional coverage is separate |
 

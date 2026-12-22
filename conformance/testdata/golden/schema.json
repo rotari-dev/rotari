@@ -97,6 +97,42 @@
     {
       "flags": [
         {
+          "name": "require-gpus",
+          "value_name": "N"
+        },
+        {
+          "name": "require-cpus",
+          "value_name": "N"
+        },
+        {
+          "name": "require-memory",
+          "value_name": "SIZE"
+        },
+        {
+          "name": "require-free",
+          "value_name": "DIR=SIZE"
+        },
+        {
+          "name": "require-writable",
+          "value_name": "DIR"
+        },
+        {
+          "name": "path",
+          "value_name": "DIR"
+        },
+        {
+          "name": "timeout",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "json"
+        }
+      ],
+      "name": "probe"
+    },
+    {
+      "flags": [
+        {
           "name": "config",
           "value_name": "FILE"
         },
