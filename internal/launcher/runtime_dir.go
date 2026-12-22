@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/trustedfile"
 )
 
 // runtimeDirPattern names a manager's private runtime directory in the
@@ -27,7 +29,7 @@ const staleRuntimeAge = time.Minute
 // tempDir where another user could replace the runtime directory, whose
 // Jupyter config runs as this user.
 func createRuntimeDir(tempDir string) (string, *os.File, error) {
-	tempDir, err := trustedDirectory(tempDir)
+	tempDir, err := trustedfile.Directory(tempDir)
 	if err != nil {
 		return "", nil, fmt.Errorf("launcher runtime directory: %w", err)
 	}

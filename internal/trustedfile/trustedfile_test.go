@@ -1,4 +1,4 @@
-package launcher
+package trustedfile
 
 import (
 	"errors"
@@ -22,7 +22,7 @@ func trustedDir(t *testing.T) string {
 	}
 	probe := filepath.Join(dir, "probe")
 	writeFile(t, probe, 0o600)
-	file, err := OpenTrustedFile(probe)
+	file, err := Open(probe)
 	if err != nil {
 		t.Skipf("the test directory's ancestors are not trusted: %v", err)
 	}
@@ -50,7 +50,7 @@ func mkdir(t *testing.T, path string, mode os.FileMode) {
 	}
 }
 
-func TestOpenTrustedFileAcceptsPrivateFiles(t *testing.T) {
+func TestOpenAcceptsPrivateFiles(t *testing.T) {
 	t.Parallel()
 	dir := trustedDir(t)
 	mkdir(t, filepath.Join(dir, "config"), 0o755)
@@ -62,16 +62,16 @@ func TestOpenTrustedFileAcceptsPrivateFiles(t *testing.T) {
 	mkdir(t, filepath.Join(dir, "sticky"), 0o777|fs.ModeSticky)
 	writeFile(t, filepath.Join(dir, "sticky", "launchers.toml"), 0o600)
 	for _, path := range []string{path, filepath.Join(dir, "link.toml"), filepath.Join(dir, "sticky", "launchers.toml")} {
-		file, err := OpenTrustedFile(path)
+		file, err := Open(path)
 		if err != nil {
-			t.Errorf("OpenTrustedFile(%s) = %v", path, err)
+			t.Errorf("Open(%s) = %v", path, err)
 			continue
 		}
 		file.Close()
 	}
 }
 
-func TestOpenTrustedFileRejectsWritableElements(t *testing.T) {
+func TestOpenRejectsWritableElements(t *testing.T) {
 	t.Parallel()
 	dir := trustedDir(t)
 	mkdir(t, filepath.Join(dir, "open"), 0o775)
@@ -94,28 +94,28 @@ func TestOpenTrustedFileRejectsWritableElements(t *testing.T) {
 		"to-open.toml":        "open is writable by group or others",
 		"open/link.toml":      "open is writable by group or others",
 	} {
-		file, err := OpenTrustedFile(filepath.Join(dir, name))
+		file, err := Open(filepath.Join(dir, name))
 		if err == nil {
 			file.Close()
-			t.Errorf("OpenTrustedFile(%s) succeeded", name)
+			t.Errorf("Open(%s) succeeded", name)
 			continue
 		}
 		if !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "chmod go-w") {
-			t.Errorf("OpenTrustedFile(%s) = %v; want %q with a fix", name, err, want)
+			t.Errorf("Open(%s) = %v; want %q with a fix", name, err, want)
 		}
 	}
 }
 
-func TestOpenTrustedFileReportsMissingFile(t *testing.T) {
+func TestOpenReportsMissingFile(t *testing.T) {
 	t.Parallel()
 	dir := trustedDir(t)
-	_, err := OpenTrustedFile(filepath.Join(dir, "launchers.toml"))
+	_, err := Open(filepath.Join(dir, "launchers.toml"))
 	if !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("OpenTrustedFile() = %v, want fs.ErrNotExist", err)
+		t.Fatalf("Open() = %v, want fs.ErrNotExist", err)
 	}
 }
 
-func TestOpenTrustedFileRejectsOtherFiles(t *testing.T) {
+func TestOpenRejectsOtherFiles(t *testing.T) {
 	t.Parallel()
 	dir := trustedDir(t)
 	mkdir(t, filepath.Join(dir, "directory"), 0o700)
@@ -123,9 +123,9 @@ func TestOpenTrustedFileRejectsOtherFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"relative.toml", filepath.Join(dir, "directory"), filepath.Join(dir, "loop")} {
-		if file, err := OpenTrustedFile(path); err == nil {
+		if file, err := Open(path); err == nil {
 			file.Close()
-			t.Errorf("OpenTrustedFile(%s) succeeded", path)
+			t.Errorf("Open(%s) succeeded", path)
 		}
 	}
 }

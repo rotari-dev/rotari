@@ -91,6 +91,12 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:       "internal/launcher",
 		reason:    "launcher runs registered commands and owns their processes, knowing nothing of jobs, runs, or HTTP",
+		allowed:   []string{"internal/trustedfile"},
+		forbidden: []string{"net/http"},
+	},
+	{
+		pkg:       "internal/trustedfile",
+		reason:    "trustedfile checks that no other user can change a file, knowing nothing of what it holds",
 		allowed:   []string{},
 		forbidden: []string{"net/http"},
 	},

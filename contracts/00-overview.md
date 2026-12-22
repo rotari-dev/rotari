@@ -157,8 +157,10 @@ The package map, process roles, and per-command walkthroughs are in
   holds no run rules; `internal/projectrun` decides which directories a run
   records.
   `internal/launcher` runs commands a user registered for artifacts and owns
-  their processes; it imports no rotari package and no HTTP code, so callers
-  supply the command, target, and environment.
+  their processes; it imports no rotari package other than
+  `internal/trustedfile` and no HTTP code, so callers supply the command,
+  target, and environment. `internal/trustedfile` checks that no other user
+  can change a file, imports no rotari package, and no HTTP code.
   `internal/tableview` reads what the Table viewer shows, delimited and JSON
   Lines files or a directory and the previewable files its cells name, under roots its callers supply; it imports
   no rotari package other than `internal/pathglob` and no HTTP code.
@@ -174,7 +176,7 @@ The package map, process roles, and per-command walkthroughs are in
 The import-level parts of these rules (what `internal/model`, `internal/state`,
 `internal/executor`, `internal/run`, `internal/runlineage`,
 `internal/jobfilter`, `internal/artifact`, `internal/sourcerev`,
-`internal/launcher`, `internal/tableview`, and `internal/pathglob` may import, no `internal` package importing `cmd/`, and
+`internal/launcher`, `internal/trustedfile`, `internal/tableview`, and `internal/pathglob` may import, no `internal` package importing `cmd/`, and
 `conformance` importing only the standard library and its harness
 `conformance/support`) are enforced by
 [`internal/archtest/boundaries_test.go`](../internal/archtest/boundaries_test.go).

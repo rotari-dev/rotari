@@ -1,4 +1,8 @@
-package launcher
+// Package trustedfile checks, in the manner of OpenSSH StrictModes, that no
+// other OS user can write or replace a file or directory. Launcher files and
+// the configs that may set rotari web's exposure options rely on it. It knows
+// nothing of what the files hold.
+package trustedfile
 
 import (
 	"fmt"
@@ -12,7 +16,7 @@ import (
 // maxSymlinks bounds symlink resolution, like the kernel's ELOOP limit.
 const maxSymlinks = 40
 
-// OpenTrustedFile opens the file at the absolute path for reading after
+// Open opens the file at the absolute path for reading after
 // checking, in the manner of OpenSSH StrictModes, that no other OS user can
 // write or replace it: the file and every directory from the root down to it
 // must be owned by the current user or root and must not be writable by
@@ -22,7 +26,7 @@ const maxSymlinks = 40
 // link are checked as well as the target's.
 //
 // A missing file returns an error satisfying errors.Is(err, fs.ErrNotExist).
-func OpenTrustedFile(path string) (*os.File, error) {
+func Open(path string) (*os.File, error) {
 	if !filepath.IsAbs(path) {
 		return nil, fmt.Errorf("%s: path is not absolute", path)
 	}
@@ -51,9 +55,9 @@ func OpenTrustedFile(path string) (*os.File, error) {
 	return file, nil
 }
 
-// trustedDirectory returns path without symlinks after making the checks of
-// OpenTrustedFile on it as a directory.
-func trustedDirectory(path string) (string, error) {
+// Directory returns path without symlinks after making the checks of Open on
+// it as a directory.
+func Directory(path string) (string, error) {
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return "", err
@@ -74,6 +78,16 @@ func trustedDirectory(path string) (string, error) {
 		return "", err
 	}
 	return resolved, nil
+}
+
+// Resolve returns the absolute path without symlinks after checking, as
+// Open does, every directory leading to it, but not path itself: a caller
+// about to replace the file in its directory uses it.
+func Resolve(path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("%s: path is not absolute", path)
+	}
+	return resolveTrusted(path, os.Getuid())
 }
 
 // resolveTrusted walks path from the root, checking each directory and

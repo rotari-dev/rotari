@@ -14,6 +14,8 @@ import (
 	"unicode"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/rotari-dev/rotari/internal/trustedfile"
 )
 
 // FileName is the launcher file. Only the global config directory is read;
@@ -256,12 +258,12 @@ func (registry Registry) Lookup(name string) (Command, bool) {
 }
 
 // LoadRegistry reads the launcher file at the absolute path after
-// OpenTrustedFile's checks, and adds the built-in commands it does not
+// trustedfile.Open's checks, and adds the built-in commands it does not
 // replace. A missing file is not an error and registers only the
 // built-ins; an untrusted, unreadable, or invalid one is an error.
 func LoadRegistry(path string) (Registry, error) {
 	registry := Registry{Path: path}
-	file, err := OpenTrustedFile(path)
+	file, err := trustedfile.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		registry.Missing = true
 		registry.Commands = withBuiltins(nil)
@@ -349,11 +351,11 @@ func SaveConfig(path string, expected, contents []byte) error {
 	if _, err := ParseCommands(contents); err != nil {
 		return fmt.Errorf("invalid launcher config: %w", err)
 	}
-	resolved, err := resolveTrusted(path, os.Getuid())
+	resolved, err := trustedfile.Resolve(path)
 	if err != nil {
 		return fmt.Errorf("launcher file %s: %w", path, err)
 	}
-	file, err := OpenTrustedFile(path)
+	file, err := trustedfile.Open(path)
 	if err != nil {
 		return fmt.Errorf("launcher file %s: %w", path, err)
 	}
@@ -603,7 +605,7 @@ func Template() []byte {
 var ErrTemplateExists = errors.New("launcher file already exists")
 
 // WriteTemplate creates the launcher file at path with Template's contents,
-// private (0600, in a directory created 0700) so it passes OpenTrustedFile.
+// private (0600, in a directory created 0700) so it passes trustedfile.Open.
 // It never replaces an existing file.
 func WriteTemplate(path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

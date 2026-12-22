@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/rotari-dev/rotari/internal/launcher"
+	"github.com/rotari-dev/rotari/internal/trustedfile"
 )
 
 // maxLauncherConfigView bounds the launcher file text /api/launcher-config
@@ -60,7 +61,7 @@ func (s site) launcherConfig() (webLauncherConfig, error) {
 	}
 	view.Editable = s.AllowControl && view.Exists && !tooLarge
 	if view.Editable && view.Exists {
-		trusted, trustErr := launcher.OpenTrustedFile(s.LauncherFile)
+		trusted, trustErr := trustedfile.Open(s.LauncherFile)
 		if trustErr != nil {
 			view.Editable = false
 		} else if closeErr := trusted.Close(); closeErr != nil {
