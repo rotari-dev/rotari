@@ -761,8 +761,10 @@ diagnosis quotes the error; `show --json` gives the error as the attempt's
 and the log diagnosis rule "Required path not readable on the node" select
 it. `rotari lineage RUN` groups these failures, lists the hosts they happened
 on, and suggests avoiding those nodes; on Slurm, retry with
-`--executor-option=--exclude=HOST`. Ordinary retries apply and may land on the
-same node again.
+`--executor-option=--exclude=NODE`, where the suggestion gives NODE as Slurm
+names the node (recorded from `SLURMD_NODENAME`), which can differ from a
+fully qualified hostname that sbatch rejects. Ordinary retries apply and may
+land on the same node again.
 
 `change --require-readable PATH` replaces a queued job's list and
 `change --clear-require-readable` clears it. The list is also available as

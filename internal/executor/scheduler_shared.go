@@ -765,6 +765,9 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 			if len(accounting.Status.Hosts) == 0 {
 				accounting.Status.Hosts = recorded.Hosts
 			}
+			if accounting.Status.SlurmNode == "" {
+				accounting.Status.SlurmNode = recorded.SlurmNode
+			}
 			if accounting.Status.StartedAt == "" {
 				accounting.Status.StartedAt = recorded.StartedAt
 			}
@@ -777,8 +780,13 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 		}
 		if evidence := tracker.snapshot.Slurm; evidence != nil {
 			evidence.SlurmAllocation = accounting.Slurm
-			if node := evidence.SingleNode(); node != "" && len(accounting.Status.Hosts) == 0 {
-				accounting.Status.Hosts = []string{node}
+			if node := evidence.SingleNode(); node != "" {
+				if len(accounting.Status.Hosts) == 0 {
+					accounting.Status.Hosts = []string{node}
+				}
+				if accounting.Status.SlurmNode == "" {
+					accounting.Status.SlurmNode = node
+				}
 			}
 		}
 		_ = state.WriteJSON(statusPath, accounting.Status)

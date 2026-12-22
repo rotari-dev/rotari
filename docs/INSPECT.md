@@ -666,9 +666,13 @@ a `--timeout` that rotari enforced comes first, then the job's
 latest saved rule diagnosis, and otherwise its failure kind (`oom`, `signal`, or
 `error`; see `--filter-failure-kind`). The `unreadable_path` group lists its
 hosts and suggests avoiding them on Slurm with
-`--executor-option=--exclude=HOST` on retry, or with `--exclude=HOST` in the
+`--executor-option=--exclude=NODE` on retry, or with `--exclude=NODE` in the
 executor options of jobs that have their own, which a retry's
-`--executor-option` does not reach; see
+`--executor-option` does not reach. NODE is the node's name as Slurm knows
+it, which the job recorded from `SLURMD_NODENAME`, since `sbatch --exclude`
+rejects a fully qualified hostname such as `gpu12.cluster.example`; the
+group still lists the hostnames, which `--filter-host` matches. Results
+recorded before rotari kept the node's name use the hostname. See
 [Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
 A scheduler's time limit or a job's own
 exit 124, as from GNU `timeout`, is not rotari's timeout, so it appears under its
@@ -756,8 +760,9 @@ time when the wrapper never started; carried results and cancelled jobs do
 not count. A host gets the suggestion when at least two jobs failed there
 within 60 seconds and none succeeded or ran longer, while jobs on other
 hosts did; a run whose jobs all ran on one host has nothing to compare. For
-Slurm jobs the suggestion names `--exclude`, and for other executors it
-asks you to check the host.
+Slurm jobs the suggestion names `--exclude` with the node's Slurm name, as
+for the `unreadable_path` group above, and for other executors it asks you
+to check the host.
 
 While the run is still going, the suggestion is followed by a `resubmit:`
 command that submits the host's failed jobs again away from it (it asks for

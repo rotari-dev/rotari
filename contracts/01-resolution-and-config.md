@@ -344,8 +344,13 @@ the check's stderr line or recorded error ahead of other rules matching
 words of the path on the same line. `lineage RUN` (text and `--json`), `show`
 failure groups, and the Web run summary group these failures under the
 cause with their hosts, and only this group's suggestion names the hosts
-and how to avoid them on retry (`--executor-option=--exclude=HOST,...` on
-Slurm). Each attempt, latest and older, of the local and scheduler
+and how to avoid them on retry (`--executor-option=--exclude=NODE,...` on
+Slurm). Each NODE is the node's name for Slurm, which `--exclude` takes and
+a fully qualified hostname may not be: the `slurm_node` the wrapper records
+in `status.json` from `SLURMD_NODENAME`, else the single node of the
+terminal accounting row, else the recorded host, as for results recorded
+before `slurm_node` was. The hosts listed, and those `--filter-host`
+matches, stay the recorded hostnames. Each attempt, latest and older, of the local and scheduler
 executors gives the error, its hosts, and its start time in `show JOB` and
 `show --json`: the shared `jobstatus` chain takes a finished wrapper's error
 when the exit code the executor recorded agrees with it. An SSH job's result
@@ -353,10 +358,11 @@ carries the error RUN-42 reads from its stderr. Implementation:
 [failure_kind.go](../internal/model/failure_kind.go),
 [failure_cause.go](../internal/model/failure_cause.go),
 [default_rules.go](../internal/diagnose/default_rules.go),
-[failures.go](../internal/runlineage/failures.go) (`unreadablePathSuggestion`),
+[failures.go](../internal/runlineage/failures.go) (`hostFailureSuggestion`, `excludeNames`),
 and [attempt.go](../internal/jobstatus/attempt.go); tests:
 [unit](../internal/model/failure_kind_test.go),
-[lineage](../internal/runlineage/failures_test.go), and
+[lineage](../internal/runlineage/failures_test.go),
+[wrapper](../internal/executor/slurm_node_test.go), and
 [built-binary conformance](../conformance/02-lifecycle/require_readable_test.go)
 (`TestRequiredReadablePathsAreCheckedOnTheNodeBeforeTheCommand`).
 
@@ -370,7 +376,7 @@ since the command never ran. `--filter-failure-kind unmet_requirement`,
 `kind:unmet_requirement` select it. `lineage RUN`, `show` failure groups,
 and the Web run summary group these failures under the cause with their
 hosts, and the group's suggestion names the hosts and how to avoid them on
-retry, as for `unreadable_path`. The probe's own `rotari probe: requirement
+retry, by their Slurm node names as for `unreadable_path` (RES-40). The probe's own `rotari probe: requirement
 not met:` line in the log also gets the diagnosis of CLI-60. Implementation:
 [failure_kind.go](../internal/model/failure_kind.go),
 [failure_cause.go](../internal/model/failure_cause.go), and

@@ -769,18 +769,23 @@ type JobResult struct {
 	// outcome. ExitCode stays nonzero for it and for a submission failure so
 	// callers do not treat either as success; KnownExitCode distinguishes
 	// them from a job exit.
-	OutcomeUnknown    bool            `json:"outcome_unknown,omitempty"`
-	SubmissionFailure string          `json:"submission_failure,omitempty"`
-	Slurm             *SlurmEvidence  `json:"slurm,omitempty"`
-	Accepted          bool            `json:"accepted,omitempty"`
-	Error             string          `json:"error,omitempty"`
-	Command           []string        `json:"command,omitempty"`
-	Hosts             []string        `json:"hosts,omitempty"`
-	Diagnoses         []RuleDiagnosis `json:"diagnoses,omitempty"`
-	DiagnosisStatus   string          `json:"diagnosis_status,omitempty"`
-	DiagnosisNote     string          `json:"diagnosis_note,omitempty"`
-	DiagnosisRules    string          `json:"diagnosis_rules,omitempty"`
-	LastOutputLine    string          `json:"last_output_line,omitempty"`
+	OutcomeUnknown    bool           `json:"outcome_unknown,omitempty"`
+	SubmissionFailure string         `json:"submission_failure,omitempty"`
+	Slurm             *SlurmEvidence `json:"slurm,omitempty"`
+	Accepted          bool           `json:"accepted,omitempty"`
+	Error             string         `json:"error,omitempty"`
+	Command           []string       `json:"command,omitempty"`
+	Hosts             []string       `json:"hosts,omitempty"`
+	// SlurmNode is Slurm's name for the node the job's wrapper ran on
+	// (SLURMD_NODENAME), which --exclude takes and which can differ from
+	// the hostname in Hosts, such as a short name for a fully qualified
+	// hostname; empty outside Slurm and in results recorded before it was.
+	SlurmNode       string          `json:"slurm_node,omitempty"`
+	Diagnoses       []RuleDiagnosis `json:"diagnoses,omitempty"`
+	DiagnosisStatus string          `json:"diagnosis_status,omitempty"`
+	DiagnosisNote   string          `json:"diagnosis_note,omitempty"`
+	DiagnosisRules  string          `json:"diagnosis_rules,omitempty"`
+	LastOutputLine  string          `json:"last_output_line,omitempty"`
 	// NoLog records empty or absent logs at diagnosis of a Slurm accounting
 	// result. A read error is not evidence of empty logs.
 	NoLog bool `json:"no_log,omitempty"`

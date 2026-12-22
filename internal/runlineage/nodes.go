@@ -56,6 +56,9 @@ func NodeFailures(run Run) []NodeFailure {
 		// ownOptions reports that a job that failed quickly on the host has
 		// its own executor options, and other that one was not a Slurm job.
 		ownOptions, other bool
+		// slurmNode is Slurm's name for the host, from the first of its
+		// jobs that recorded one; see excludeName.
+		slurmNode string
 	}
 	tallies := make(map[string]*tally)
 	order := make([]string, 0)
@@ -77,6 +80,9 @@ func NodeFailures(run Run) []NodeFailure {
 			current = &tally{NodeFailure: NodeFailure{Host: host}}
 			tallies[host] = current
 			order = append(order, host)
+		}
+		if current.slurmNode == "" {
+			current.slurmNode = job.Result.SlurmNodeName()
 		}
 		quick := job.Ran.Elapsed <= QuickFailure
 		switch job.Status {
@@ -113,9 +119,10 @@ func NodeFailures(run Run) []NodeFailure {
 			continue
 		}
 		if current.QuickFailed >= minQuickFailures && !current.ran && ranHosts > 0 {
-			current.Suggestion = nodeExcludeHint(host, current.QuickFailed, current.ownOptions, !current.other)
+			exclude := excludeName(host, current.slurmNode)
+			current.Suggestion = nodeExcludeHint(host, exclude, current.QuickFailed, current.ownOptions, !current.other)
 			if !current.other {
-				current.ExcludeOption = "--exclude=" + host
+				current.ExcludeOption = "--exclude=" + exclude
 				current.OwnExecutorOptions = current.ownOptions
 			}
 		}
@@ -138,15 +145,27 @@ func NodeFailures(run Run) []NodeFailure {
 // suggests.
 const slurmExecutor = "slurm"
 
-// nodeExcludeHint suggests excluding host, where count jobs failed quickly.
+// excludeName is the name Slurm's --exclude takes for host: slurmNode, the
+// node's name as Slurm recorded it, when known, since a recorded hostname
+// can be a fully qualified name that sbatch rejects; else host itself, as
+// for results recorded before the node's name was.
+func excludeName(host, slurmNode string) string {
+	if slurmNode != "" {
+		return slurmNode
+	}
+	return host
+}
+
+// nodeExcludeHint suggests excluding host, where count jobs failed quickly,
+// by exclude, its name for Slurm (excludeName).
 // Only Slurm's option is named, for Slurm jobs, as slurmExcludeAdvice words
 // it.
-func nodeExcludeHint(host string, count int, ownOptions, slurm bool) string {
+func nodeExcludeHint(host, exclude string, count int, ownOptions, slurm bool) string {
 	hint := fmt.Sprintf("Possible node issue: %d jobs failed within %ds on %s, where no job succeeded or ran longer, while jobs on other hosts did. ", count, int(QuickFailure.Seconds()), host)
 	if !slurm {
 		return hint + "Check the host before running jobs there again."
 	}
-	return hint + "Consider excluding it" + slurmExcludeAdvice(host, ownOptions)
+	return hint + "Consider excluding it" + slurmExcludeAdvice(exclude, ownOptions)
 }
 
 // slurmExcludeAdvice says how to exclude host from Slurm jobs, finishing

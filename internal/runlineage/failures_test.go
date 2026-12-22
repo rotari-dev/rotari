@@ -404,3 +404,40 @@ func TestFailureGroupsNameTheNodesOfUnreadablePathFailures(t *testing.T) {
 		t.Fatalf("Failure = %+v, want the job's own node to exclude", failure)
 	}
 }
+
+// A wrapper under Slurm records the node's Slurm name beside its hostname,
+// which can be a fully qualified name that sbatch --exclude rejects: the
+// suggestions name the hosts as recorded and exclude them by Slurm's names,
+// and a result without one, as recorded before, keeps its hostname.
+func TestHostSuggestionsExcludeNodesBySlurmName(t *testing.T) {
+	unmet := func(host, node string) model.JobResult {
+		return model.JobResult{ExitCode: 1, Error: model.UnmetRequirementErrorPrefix + host + ": gpus >= 1: 0 usable", Hosts: []string{host}, SlurmNode: node}
+	}
+	run := Run{Jobs: []Job{
+		failedTask(1, StatusFailed, unmet("ks000.cluster.example", "ks000")),
+		failedTask(2, StatusFailed, unmet("ks001.cluster.example", "ks001")),
+		failedTask(3, StatusFailed, unmet("gpu12", "")),
+	}}
+	groups := FailureGroups(run)
+	if len(groups) != 1 || groups[0].Kind != model.FailureKindUnmetRequirement {
+		t.Fatalf("FailureGroups = %+v, want one unmet_requirement group", groups)
+	}
+	suggestion := groups[0].Suggestion
+	if !strings.Contains(suggestion, "on gpu12, ks000.cluster.example, ks001.cluster.example,") || !strings.Contains(suggestion, "--executor-option=--exclude=gpu12,ks000,ks001, or by adding --exclude=gpu12,ks000,ks001 to") {
+		t.Fatalf("suggestion = %q, want the recorded hosts excluded by their Slurm names", suggestion)
+	}
+	failure, ok := Failure(run.Jobs[0])
+	if !ok || !strings.Contains(failure.Suggestion, "on ks000.cluster.example,") || !strings.Contains(failure.Suggestion, "--executor-option=--exclude=ks000,") {
+		t.Fatalf("Failure = %+v, want ks000.cluster.example excluded as ks000", failure)
+	}
+	// The terminal accounting row's node serves a result the wrapper did
+	// not name, and a host list there is no single node.
+	accounted := model.JobResult{Hosts: []string{"ks002.cluster.example"}, Slurm: &model.SlurmEvidence{SlurmAllocation: model.SlurmAllocation{NodeList: "ks002"}}}
+	listed := model.JobResult{Hosts: []string{"ks003.cluster.example"}, Slurm: &model.SlurmEvidence{SlurmAllocation: model.SlurmAllocation{NodeList: "ks[003-004]"}}}
+	if got := excludeNames(accounted); !reflect.DeepEqual(got, []string{"ks002"}) {
+		t.Fatalf("excludeNames(accounted) = %q, want ks002", got)
+	}
+	if got := excludeNames(listed); !reflect.DeepEqual(got, []string{"ks003.cluster.example"}) {
+		t.Fatalf("excludeNames(listed) = %q, want the hostname", got)
+	}
+}

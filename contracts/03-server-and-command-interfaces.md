@@ -675,8 +675,9 @@ does not promise to detect a lost remote client.
   out, and a run whose counted jobs all ran on one host lists none. A host
   where two or more jobs failed within 60 seconds and none succeeded or ran
   longer, while a job on another host did, gets a `suggestion`: for Slurm
-  jobs to exclude it, with `exclude_option` `--exclude=HOST`, and for other
-  executors to check it. For jobs with their own executor options it says
+  jobs to exclude it, with `exclude_option` `--exclude=NODE`, where NODE is
+  the host's Slurm node name as RES-40 decides it from its failed jobs, and
+  for other executors to check it. For jobs with their own executor options it says
   to add the option to them, since a run's `--executor-option` does not
   reach those jobs (`own_executor_options`). In text, while the run is
   active a suggested Slurm host prints a `resubmit:` command for the host's

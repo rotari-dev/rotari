@@ -169,3 +169,24 @@ func TestNodeFailuresListTheMostQuickFailuresFirst(t *testing.T) {
 		t.Fatalf("hosts = %v, want %v", hosts, want)
 	}
 }
+
+// A host whose jobs recorded the node's Slurm name is excluded by that name,
+// since sbatch --exclude rejects a fully qualified hostname; the suggestion
+// still names the host as recorded.
+func TestNodeFailuresExcludeAHostBySlurmName(t *testing.T) {
+	quick, slow := 5*time.Second, 2*time.Minute
+	jobs := []Job{
+		ranOn(1, "ks000.cluster.example", quick, StatusFailed), ranOn(2, "ks000.cluster.example", quick, StatusFailed),
+		ranOn(3, "ks001.cluster.example", slow, StatusSuccess),
+	}
+	for index := range jobs[:2] {
+		jobs[index].Result.SlurmNode = "ks000"
+	}
+	nodes := NodeFailures(Run{Jobs: jobs})
+	if len(nodes) != 1 || nodes[0].Host != "ks000.cluster.example" || nodes[0].ExcludeOption != "--exclude=ks000" {
+		t.Fatalf("NodeFailures = %+v, want ks000.cluster.example excluded as ks000", nodes)
+	}
+	if !strings.Contains(nodes[0].Suggestion, "on ks000.cluster.example,") || !strings.Contains(nodes[0].Suggestion, "--executor-option=--exclude=ks000.") {
+		t.Fatalf("suggestion = %q, want the host named and excluded by its Slurm name", nodes[0].Suggestion)
+	}
+}

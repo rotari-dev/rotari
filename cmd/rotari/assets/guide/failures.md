@@ -59,9 +59,11 @@ an attempt ID from `failures[].example.attempt_id` in
 Failures of kind `unreadable_path` come from a node that could not read the
 job's working directory or a `--require-readable` path; the command never
 ran. Their group lists the hosts; rerun with the scheduler told to avoid
-them, such as Slurm's `--executor-option=--exclude=HOST`, or, for jobs
+them, such as Slurm's `--executor-option=--exclude=NODE`, or, for jobs
 that have executor options of their own, which a retry's `--executor-option`
-does not reach, `change --set-executor-option=--exclude=HOST`.
+does not reach, `change --set-executor-option=--exclude=NODE`. Take NODE
+from the group's suggestion, which gives Slurm's name for the node; a
+fully qualified hostname from the host list is rejected by sbatch.
 
 A job that ran far longer than expected, or slower on one node, may have
 started where it could not use its GPUs or scratch space. Add it with

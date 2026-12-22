@@ -11,12 +11,15 @@ import (
 // as a job runs and read back by both the local and scheduler executors (and
 // by cmd/rotari's show/web/run-summary code, which polls it directly).
 type WrapperStatus struct {
-	Phase      string   `json:"phase"`
-	ExitCode   int      `json:"exit_code,omitempty"`
-	Error      string   `json:"error,omitempty"`
-	Hosts      []string `json:"hosts,omitempty"`
-	StartedAt  string   `json:"started_at,omitempty"`
-	FinishedAt string   `json:"finished_at,omitempty"`
+	Phase    string   `json:"phase"`
+	ExitCode int      `json:"exit_code,omitempty"`
+	Error    string   `json:"error,omitempty"`
+	Hosts    []string `json:"hosts,omitempty"`
+	// SlurmNode is SLURMD_NODENAME where the wrapper ran under Slurm: the
+	// node's name that --exclude takes, which Hosts' hostname may not be.
+	SlurmNode  string `json:"slurm_node,omitempty"`
+	StartedAt  string `json:"started_at,omitempty"`
+	FinishedAt string `json:"finished_at,omitempty"`
 	// GPUs is the attempt's GPU count as the wrapper found it, and
 	// GPUsSource where from (GPU detection or assumption); nil when
 	// unknown.
@@ -37,7 +40,7 @@ func LoadWrapperStatus(store state.Store, path string) (WrapperStatus, bool) {
 
 func jobResultFromStatus(jobID string, command []string, status WrapperStatus) model.JobResult {
 	return model.JobResult{
-		ID: jobID, Command: command, ExitCode: status.ExitCode, Error: status.Error, Hosts: status.Hosts,
+		ID: jobID, Command: command, ExitCode: status.ExitCode, Error: status.Error, Hosts: status.Hosts, SlurmNode: status.SlurmNode,
 		OutcomeUnknown: strings.EqualFold(strings.TrimSpace(status.Phase), "unknown"),
 	}
 }

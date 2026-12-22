@@ -37,6 +37,19 @@ func (a SlurmAllocation) SingleNode() string {
 	return a.NodeList
 }
 
+// SlurmNodeName is Slurm's name for the single node the result's attempt
+// ran on, the name --exclude takes: the wrapper's SlurmNode, else the node
+// of the terminal accounting row; "" when neither names one node.
+func (result JobResult) SlurmNodeName() string {
+	if singleSlurmNode.MatchString(result.SlurmNode) {
+		return result.SlurmNode
+	}
+	if result.Slurm != nil {
+		return result.Slurm.SingleNode()
+	}
+	return ""
+}
+
 // allocationFailed excludes a cancellation, timeout or failure inferred
 // only from losing track of a job.
 func (e *SlurmEvidence) allocationFailed() bool {

@@ -351,3 +351,51 @@ func TestRequiredReadablePathsAreCheckedOnSlurmNodes(t *testing.T) {
 		t.Fatalf("checked %d Slurm jobs, want the plain job, two tasks, and the job in a removed directory", checked)
 	}
 }
+
+// TestSlurmHostSuggestionsExcludeNodesBySlurmName: under Slurm the wrapper
+// records SLURMD_NODENAME beside the hostname, and lineage excludes the
+// node by that name, which sbatch --exclude takes where the hostname is a
+// fully qualified name it rejects, while it still names and filters the
+// host as recorded.
+func TestSlurmHostSuggestionsExcludeNodesBySlurmName(t *testing.T) {
+	covers(t, "RES-40")
+	e := support.NewEnv(t)
+	const node = "conformance-node7"
+	cluster := e.WithVar("PATH", fakeRunningSlurm(t)+string(os.PathListSeparator)+os.Getenv("PATH")).WithVar("SLURMD_NODENAME", node)
+	const project = "named"
+	host := mustHostname(t)
+	if host == node {
+		t.Fatalf("hostname %q equals the test's node name", host)
+	}
+	missing := filepath.Join(e.Root, "shared", "data")
+	cluster.MustRotari("add", "-p", project, "-e", "slurm", "--job-name", "plain", "--require-readable", missing, "--", "true")
+	cluster.MustRotari("add", "-p", project, "-e", "slurm", "--job-name", "tasks", "--array", "1-2", "--require-readable", missing, "--", "true")
+	if run := cluster.RotariRun("run", "-p", project, "--quiet"); run.Code != 1 {
+		t.Fatalf("Slurm run with unreadable paths: %s", run)
+	}
+	runID := showReadable(t, e, "-p", project).RunID
+	var lineage struct {
+		Failures []struct {
+			Kind       string `json:"kind"`
+			Suggestion string `json:"suggestion"`
+			Hosts      []struct {
+				Host string `json:"host"`
+			} `json:"hosts"`
+		} `json:"failures"`
+	}
+	output := e.MustRotari("lineage", "-p", project, "--json", runID).Stdout
+	if err := json.Unmarshal([]byte(output), &lineage); err != nil {
+		t.Fatalf("lineage --json: %v\n%s", err, output)
+	}
+	exclude := "--executor-option=--exclude=" + node + ","
+	if len(lineage.Failures) != 1 || lineage.Failures[0].Kind != "unreadable_path" || len(lineage.Failures[0].Hosts) != 1 || lineage.Failures[0].Hosts[0].Host != host ||
+		!strings.Contains(lineage.Failures[0].Suggestion, "on "+host+",") || !strings.Contains(lineage.Failures[0].Suggestion, exclude) || strings.Contains(lineage.Failures[0].Suggestion, "--exclude="+host) {
+		t.Errorf("lineage failures = %+v, want host %s named and excluded as %s", lineage.Failures, host, node)
+	}
+	if text := e.MustRotari("lineage", "-p", project, runID).Stdout; !strings.Contains(text, exclude) {
+		t.Errorf("lineage text lacks %q:\n%s", exclude, text)
+	}
+	if listed := e.MustRotari("retry", "-p", project, "--filter-host", host, "--dry-run").Stdout; !strings.Contains(listed, "plain") || !strings.Contains(listed, "tasks") {
+		t.Errorf("retry --filter-host %s --dry-run does not select the jobs:\n%s", host, listed)
+	}
+}

@@ -549,6 +549,12 @@ hostname=$(hostname 2>/dev/null || true)
 # The hostname as JSON string content: control characters dropped, and
 # backslashes and quotes escaped.
 hostname_json=$(printf '%s' "$hostname" | tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+# Under Slurm, the node's name as Slurm knows it, which --exclude takes and
+# the hostname may not be (a fully qualified name), escaped the same way.
+slurm_node_json=
+if [ -n "${SLURMD_NODENAME:-}" ]; then
+    slurm_node_json=',"slurm_node":"'$(printf '%s' "$SLURMD_NODENAME" | tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')'"'
+fi
 finish_logs() { :; }
 write_status() {
     phase=$1
@@ -560,11 +566,11 @@ write_status() {
     # outlives its running record.
     if [ "$phase" = "running" ]; then
 	started_at=$now
-	printf '{"phase":"running","hosts":["%s"],"started_at":"%s"%s%s}\n' "$hostname_json" "$now" "$gpus_json" "$cpus_json" > "$tmp"
+	printf '{"phase":"running","hosts":["%s"]%s,"started_at":"%s"%s%s}\n' "$hostname_json" "$slurm_node_json" "$now" "$gpus_json" "$cpus_json" > "$tmp"
     elif [ -n "$error" ]; then
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname_json" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"]%s,"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname_json" "$slurm_node_json" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
     else
-	printf '{"phase":"%s","hosts":["%s"],"exit_code":%s,"started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname_json" "$code" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
+	printf '{"phase":"%s","hosts":["%s"]%s,"exit_code":%s,"started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname_json" "$slurm_node_json" "$code" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
     fi
     mv -f "$tmp" "$status_path"
 }

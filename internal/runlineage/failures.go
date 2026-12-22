@@ -112,6 +112,9 @@ func FailureGroups(run Run) []FailureGroup {
 	startups := make(map[string]int)
 	startupOwnOptions := make(map[string]bool)
 	firstGroup := make(map[string]int)
+	// excludes holds, per group, the names Slurm's --exclude takes for its
+	// jobs' hosts; see excludeNames.
+	excludes := make(map[int][]string)
 	for _, job := range run.Jobs {
 		if !failed(job) {
 			continue
@@ -143,6 +146,7 @@ func FailureGroups(run Run) []FailureGroup {
 		}
 		group.Jobs = append(group.Jobs, FailureMember{ID: job.Spec.ID, Name: job.Spec.Name, ArrayTaskID: job.Spec.ArrayTaskID, Carried: job.Carried, Label: job.Label, LabelError: job.LabelError})
 		group.Hosts = addHosts(group.Hosts, job.Result.Hosts)
+		excludes[position] = append(excludes[position], excludeNames(job.Result)...)
 	}
 	for index := range groups {
 		if group := &groups[index]; prestartHostSuggestion[group.Kind] != "" && len(group.Hosts) > 0 {
@@ -150,7 +154,7 @@ func FailureGroups(run Run) []FailureGroup {
 			for _, host := range group.Hosts {
 				hosts = append(hosts, host.Host)
 			}
-			group.Suggestion = hostFailureSuggestion(group.Kind, hosts)
+			group.Suggestion = hostFailureSuggestion(group.Kind, hosts, excludes[index])
 		}
 	}
 	// Count across causes without changing a job's cause or retry selection.
@@ -195,7 +199,7 @@ func Failure(job Job) (JobFailure, bool) {
 	}
 	cause, suggestion, evidence := classifyFailure(job)
 	if prestartHostSuggestion[cause.kind] != "" && len(job.Result.Hosts) > 0 {
-		suggestion = hostFailureSuggestion(cause.kind, job.Result.Hosts)
+		suggestion = hostFailureSuggestion(cause.kind, job.Result.Hosts, excludeNames(job.Result))
 	}
 	return JobFailure{Kind: cause.kind, Cause: cause.name, Suggestion: suggestion, Evidence: evidence}, true
 }
@@ -208,12 +212,30 @@ var prestartHostSuggestion = map[string]string{
 }
 
 // hostFailureSuggestion is the fix for a kind of prestartHostSuggestion on
-// hosts, which names the nodes to exclude. A run's --executor-option reaches
-// only jobs without their own executor options, as nodeExcludeHint says.
-func hostFailureSuggestion(kind string, hosts []string) string {
+// hosts, which names the nodes to exclude by their names for Slurm, excludes
+// (excludeNames). A run's --executor-option reaches only jobs without their
+// own executor options, as nodeExcludeHint says.
+func hostFailureSuggestion(kind string, hosts, excludes []string) string {
 	hosts = slices.Compact(slices.Sorted(slices.Values(hosts)))
-	exclude := "--exclude=" + strings.Join(hosts, ",")
+	excludes = slices.Compact(slices.Sorted(slices.Values(excludes)))
+	exclude := "--exclude=" + strings.Join(excludes, ",")
 	return fmt.Sprintf(prestartHostSuggestion[kind]+"; on Slurm, consider excluding it on retry with --executor-option=%s, or by adding %s to the executor options of jobs that have their own, which a retry's --executor-option does not reach.", strings.Join(hosts, ", "), exclude, exclude)
+}
+
+// excludeNames is the names Slurm's --exclude takes for the hosts a result
+// ran on: its Slurm node, else each recorded host, as excludeName decides
+// for one host.
+func excludeNames(result model.JobResult) []string {
+	if node := result.SlurmNodeName(); node != "" && len(result.Hosts) <= 1 {
+		return []string{node}
+	}
+	names := make([]string, 0, len(result.Hosts))
+	for _, host := range result.Hosts {
+		if host != "" {
+			names = append(names, host)
+		}
+	}
+	return names
 }
 
 // failed reports whether job counts as a failure for grouping.
