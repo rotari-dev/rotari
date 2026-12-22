@@ -128,3 +128,33 @@
   `python/tests/test_object_api.py` reports an import-order finding that
   main has too.
 - **Remaining:** The manual Slurm check on a GPU and a CPU-only node.
+
+## Slurm trial and the node name in `--exclude` — `641c65cd` (2026-12-22 19:17:16 +09:00)
+
+- **Trial:** On the cluster's `test` partition (ks000/ks001, GTX 1080 Ti),
+  `rotari probe` alone and eight `add` jobs in an isolated state
+  directory: `--require-gpus 1` with `--gres=gpu:1` ran; `--require-gpus
+  2`, `--require-free DIR=1P`, and `--require-gpus 1` without gres
+  (0 usable) failed as `unmet_requirement` without running the command; a
+  profile's requirements and a command-line override, under `run --smoke`;
+  a coordinator binary the node cannot see gave `cannot run PATH`.
+- **Found:** Every `--exclude` suggestion named the recorded hostname, a
+  fully qualified name here, and `sbatch --exclude=ks000.<domain>` fails
+  with "Invalid node name specified" (`--exclude=ks000` works). It
+  predates the probe (`unreadable_path`, failures by node).
+- **Change:** The wrapper records `SLURMD_NODENAME` as `slurm_node` in
+  `status.json` and the job result; lineage's group and per-host exclude
+  suggestions use it, else the accounting row's single node, else the
+  hostname. Host lists and `--filter-host` keep the hostname. Contracts
+  RES-40, RES-41, CLI-48; docs INSPECT, RUNNING, guide; release note
+  `slurm-exclude-node-name.md`.
+- **Reason:** The user asked to fix it after the trial.
+- **Validation:** New conformance
+  `TestSlurmHostSuggestionsExcludeNodesBySlurmName` failed on the unfixed
+  main for this reason and passes; unit tests for the wrapper, failure
+  groups, and node failures; `scripts/check.sh` (taskset 0-11) passed. On
+  the cluster, three unmet jobs now suggest `--exclude=ks000,ks001`,
+  which `sbatch --test-only` accepts.
+- **Remaining:** A CPU-only node was not tried; the suggestion to exclude
+  nodes for a requirement no node can meet (more GPUs than requested) is
+  unchanged.
