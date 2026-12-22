@@ -193,3 +193,29 @@
   `lineage` suggested no `--exclude`; a met job ran.
 - **Remaining:** A CPU-only node; the help-test pipe deadlock above is
   unrelated to the probe.
+
+## Agent reachability — `2170d61f` (2026-12-23 02:40:47 +09:00)
+
+- **Change:** The agent guide (`rotari guide`) gains a rule naming
+  `--require-gpus` and `--require-free`; the "CUDA/GPU unavailable"
+  diagnosis suggests them; the job report (`show --report`, agent MCP
+  `rotari_get_job_info`) lists the attempt's probe verdict and reports
+  through the new shared `jobstatus.ProbeLines`, which `show -j` now uses
+  too; MCP `change` takes `require_gpus`, `require_free`, and their
+  clear forms. A probe line says `1 GPU usable`. Contracts MCP-11, RUN-54,
+  CLI-61; docs MCP, INSPECT, RUNNING, LOCAL_DIAGNOSIS; the v0.1.41
+  changelog section, collected but not yet published, edited in place.
+- **Reason:** Asked whether an agent can reach the probe features: only
+  `rotari guide failures` and the failure groups led there, and agent MCP
+  could neither see probe reports nor (cli profile) change requirements.
+  The v0.1.41 release run was cancelled and its tag deleted before
+  anything was published, to include this.
+- **Validation:** New unit tests and conformance tests
+  (`TestMCPChangeReplacesAndClearsProbeRequirements`, report and
+  `rotari_get_job_info` in `TestProbeInAJobIsSavedInTheAttempt`) failed on
+  the unfixed code and pass; `internal/...`, webui (with NODE_PATH),
+  goldens, `conformance/02-lifecycle` and `03-interfaces` pass.
+  `cmd/rotari` did not finish here: with 8,192-byte pipes, the guide test
+  hung in `captureShowStdout` (fixed in `9206b4c2`), then
+  `TestCmdEnvironmentListsCurrentValues` hung the same way (ISSUES.md).
+  `scripts/check.sh` was not run for that reason.
