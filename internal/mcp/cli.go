@@ -214,6 +214,9 @@ type usageToolInput struct {
 type cliCall struct {
 	command  string
 	warnings []string
+	// notices, when set, gives the default-environment warning once per
+	// session for each project (MCP-20).
+	notices  *sessionNotices
 	args     *cliArguments
 	mutating bool
 	log      bool
@@ -234,11 +237,13 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Value("project-name", input.Project)
 		return args
 	}
+	notices := newSessionNotices()
 	run := func(ctx context.Context, input cliCommonInput, call cliCall) cliCallOutput {
 		input = normalizedCLIInput(input)
 		if call.command == "run" || call.command == "retry" || call.command == "continue" {
 			call.warnings = options.RunWarnings
 		}
+		call.notices = notices
 		return invokeCLITool(ctx, options.RunCLI, input, call)
 	}
 	addCLITool(server, "add", "Add one job to a project's queue. command is argv, never a shell string. Returns queued IDs, CLI warnings and the new revision.", addToolInput{}, func(ctx context.Context, input addToolInput) cliCallOutput {
@@ -580,7 +585,7 @@ type cliCallOutput map[string]any
 func addCLITool[In any](server *mcpsdk.Server, name, description string, _ In, handle func(context.Context, In) cliCallOutput) {
 	mcpsdk.AddTool(server, &mcpsdk.Tool{Name: name, Description: description}, func(ctx context.Context, request *mcpsdk.CallToolRequest, input In) (*mcpsdk.CallToolResult, cliCallOutput, error) {
 		started := time.Now()
-		output := handle(ctx, input)
+		output := handle(withSession(ctx, request.Session), input)
 		client := ""
 		if request.Session != nil {
 			if initialize := request.Session.InitializeParams(); initialize != nil && initialize.ClientInfo != nil {
@@ -748,6 +753,9 @@ func invokeCLITool(ctx context.Context, invoke func(context.Context, CLIInvocati
 				}
 			}
 		}
+	}
+	if call.notices != nil {
+		sessionWarnings(ctx, call.notices, input, output)
 	}
 	truncatedJSONError := func() string {
 		return fmt.Sprintf("rotari %s's JSON output (%d bytes) exceeded the %d-byte response limit and was truncated, so it is not returned; narrow %s with %s",
@@ -1129,4 +1137,39 @@ func renderCLIJSON(command string, result any) string {
 
 func cliInputError(message string) cliCallOutput {
 	return cliCallOutput{"format": "text", "exit_code": 1, "is_error": true, "error": message, "warnings": []string{}}
+}
+
+// sessionWarnings gives output's default-environment warning only the first
+// time ctx's session meets it for input's project, in the response's
+// warnings and in the CLI's own JSON (result.warnings) alike. The project
+// is keyed by the call's cwd, basedir and project as given, so two
+// spellings of one project each hear it once.
+func sessionWarnings(ctx context.Context, notices *sessionNotices, input cliCommonInput, output cliCallOutput) {
+	warnings, _ := output["warnings"].([]string)
+	result, _ := output["result"].(map[string]any)
+	var resultWarnings []string
+	if listed, ok := result["warnings"].([]any); ok {
+		for _, warning := range listed {
+			if text, ok := warning.(string); ok {
+				resultWarnings = append(resultWarnings, text)
+			}
+		}
+	}
+	if !hasDefaultEnvironmentWarning(warnings) && !hasDefaultEnvironmentWarning(resultWarnings) {
+		return
+	}
+	keep := notices.first(ctx, input.CWD+"\x00"+input.BaseDir+"\x00"+input.Project)
+	if warnings != nil {
+		output["warnings"] = withDefaultEnvironmentWarning(warnings, keep, onceNote)
+	}
+	if hasDefaultEnvironmentWarning(resultWarnings) {
+		kept := []any{}
+		for _, warning := range result["warnings"].([]any) {
+			if text, ok := warning.(string); ok && isDefaultEnvironmentWarning(text) && !keep {
+				continue
+			}
+			kept = append(kept, warning)
+		}
+		result["warnings"] = kept
+	}
 }

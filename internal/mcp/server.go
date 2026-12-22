@@ -31,6 +31,7 @@ type GetJobInfoOutput struct {
 // masterDir. options supplies what its tools that change state need.
 func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	writes := writeTools{masterDir: masterDir, options: options}
+	notices := newSessionNotices()
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{
 		Name:    "rotari",
 		Version: "0.1.0",
@@ -152,16 +153,22 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 		Name:        "rotari_preview_run",
 		Description: "Preview a run of a project, as rotari run --dry-run (or with retry, rotari retry --dry-run) does: the jobs it would execute with historical duration estimates and an estimated total duration, each carried result's resolved status and source and producing attempt when recorded, the saved source run, any failed or unfinished jobs in that run omitted by a non-empty queue, the project revision, and the scripts and Python files the executed jobs run that the commit the run records would not hold (uncommitted_files; commit them first). A saved-run source is built into the run snapshot without changing the next queue. With smoke, it also returns the trial that would run first. Changes nothing in rotari; checking a jj repository snapshots its working copy, as any jj command does.",
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
-	}, func(_ context.Context, input RunInput) (RunPreviewOutput, error) {
+	}, func(ctx context.Context, input RunInput) (RunPreviewOutput, error) {
 		output, err := writes.previewRun(input)
+		if err == nil {
+			output.Warnings = notices.filter(ctx, agentNoticeKey(input), output.Warnings)
+		}
 		return output, err
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_start_run",
 		Description: "Start a run of a project in the background, as rotari run --async (or with retry, rotari retry --async) does, only if the project is still at the revision rotari_preview_run returned. Repeating the same accepted request with the same if_revision returns its run ID; different inputs at that revision are refused. A fresh preview is a distinct request. A saved-run source leaves the next queue untouched. With smoke, it starts the trial instead, as rotari run --smoke --async does, in project PROJECT.smoke; with then_run, the trial starts the real run once every job passed. Returns the run ID and the source jobs omitted by a non-empty queue; follow the run with rotari_wait_run, whose smoke field holds a smoke run's verdicts and the real run it started.",
 		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
-	}, func(_ context.Context, input StartRunInput) (StartRunOutput, error) {
+	}, func(ctx context.Context, input StartRunInput) (StartRunOutput, error) {
 		output, err := writes.startRun(input)
+		if err == nil {
+			output.Warnings = notices.filter(ctx, agentNoticeKey(input.RunInput), output.Warnings)
+		}
 		return output, err
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
@@ -236,8 +243,8 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 // addTool adds a tool whose errors name no state directory; see
 // hideStateDirs. Every tool is added through it.
 func addTool[In, Out any](server *mcpsdk.Server, masterDir string, tool *mcpsdk.Tool, handle func(context.Context, In) (Out, error)) {
-	mcpsdk.AddTool(server, tool, func(ctx context.Context, _ *mcpsdk.CallToolRequest, input In) (*mcpsdk.CallToolResult, Out, error) {
-		output, err := handle(ctx, input)
+	mcpsdk.AddTool(server, tool, func(ctx context.Context, request *mcpsdk.CallToolRequest, input In) (*mcpsdk.CallToolResult, Out, error) {
+		output, err := handle(withSession(ctx, request.Session), input)
 		var refusal *project.UnlockRefusedError
 		if errors.As(err, &refusal) {
 			return &mcpsdk.CallToolResult{
@@ -301,4 +308,9 @@ func getJobInfo(masterDir string, input GetJobInfoInput) (GetJobInfoOutput, erro
 		JobID:   input.JobID,
 		Report:  jobReport,
 	}, nil
+}
+
+// agentNoticeKey names the project of a run request for sessionNotices.
+func agentNoticeKey(input RunInput) string {
+	return input.BaseDirRef + "\x00" + input.Project
 }

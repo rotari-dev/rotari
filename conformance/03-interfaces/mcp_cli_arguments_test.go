@@ -736,11 +736,21 @@ set = { DATA = "literal-value", OVERRIDE = "configured" }
 						Revision string
 						RunID    string `json:"run_id"`
 					}
+					expected := warning
+					if launcher == "agent" && test.name == "default" && !preview {
+						expected = ""
+					}
 					if message != "" || json.Unmarshal([]byte(data), &result) != nil || result.Environment.Mode != mode ||
 						result.Environment.Declared != (test.declaration != "") || result.Summary == "" ||
-						!strings.Contains(strings.Join(result.Warnings, "\n"), warning) || strings.Contains(data, "server-value") ||
+						!strings.Contains(strings.Join(result.Warnings, "\n"), expected) || strings.Contains(data, "server-value") ||
 						strings.Contains(data, "literal-value") || strings.Contains(data, "~/$FROM_START") {
 						t.Fatalf("preview=%t: %s %s", preview, message, data)
+					}
+					// The agent's start shares its preview's session, which has
+					// already heard the default warning; the environment still
+					// says NONE.
+					if launcher == "agent" && test.name == "default" && !preview && strings.Contains(strings.Join(result.Warnings, "\n"), "MCP defaults to NONE") {
+						t.Fatalf("the start repeated the preview's default warning: %s", data)
 					}
 					if test.declaration != "" && (result.Environment.Source != "config" ||
 						len(result.Environment.Pass) == 0 || len(result.Environment.Set) < 2) {

@@ -1551,13 +1551,23 @@ as the CLI and hold no rules of their own.
   `TestMCPCLIStickiesToolsShareNotesWithTheCLI`.
 - **MCP-20** Both tool profiles use the merged `[environment]` of RUN-3.
   Without it, preview and start default to `NONE`, warn about standard
-  `PATH` and absent `HOME`, and explain how to opt into `ALL`. Inheritance
+  `PATH` and absent `HOME`, and explain how to opt into `ALL`. An MCP
+  session gets that warning once for each project, the first time, with a
+  note that it is not repeated: the response's `warnings` (and, in the CLI
+  profile, its text and `result.warnings`) leave it out afterwards, while
+  every response still reports `environment` and `environment_summary`. A
+  new session, or another project, gets it again. In the CLI profile, a
+  project is named by the call's `cwd`, `basedir` and `project` as given.
+  Other environment warnings (unset `pass` names, `pass` in `ALL`) are
+  given every time. Inheritance
   and `pass` refer to the server, not the connecting shell. There is no
   per-call mode override. Agent approval covers the declaration including
   literal assignments, but results show names only. Implemented by
   [environment resolution](../internal/config/environment.go) and the
-  [agent](../internal/mcp/write.go) and [CLI](../internal/mcp/cli.go) tools;
-  covered by `TestRunEnvironmentAcrossLaunchers`.
+  [agent](../internal/mcp/write.go) and [CLI](../internal/mcp/cli.go) tools,
+  once per session by [session notices](../internal/mcp/session_notices.go);
+  covered by `TestRunEnvironmentAcrossLaunchers` and
+  `TestDefaultEnvironmentWarningOncePerSessionAndProject`.
 - **MCP-21** Agent `rotari_preview_run` returns `carried_jobs` in snapshot
   order, identifying each carried job's source, resolved status and
   producing attempt and run when recorded. A missing attempt is represented

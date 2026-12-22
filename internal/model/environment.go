@@ -22,9 +22,14 @@ func (env RunEnvironment) WithoutPath() RunEnvironment {
 	return env
 }
 
+// DefaultEnvironmentWarning is the warning of a run from MCP in a project
+// that declares no [environment]. An MCP server gives it once per session
+// for each project (MCP-20).
+const DefaultEnvironmentWarning = `MCP defaults to NONE: jobs receive PATH=/usr/local/bin:/usr/bin:/bin, job variables and rotari metadata, but no inherited HOME. Declare [environment] with mode = "ALL" to inherit the server environment or mode = "NONE" to select variables with pass and set.`
+
 func (env RunEnvironment) Warnings() []string {
 	if env.Source == "default" && env.Mode == EnvModeNone {
-		return []string{`MCP defaults to NONE: jobs receive PATH=/usr/local/bin:/usr/bin:/bin, job variables and rotari metadata, but no inherited HOME. Declare [environment] with mode = "ALL" to inherit the server environment or mode = "NONE" to select variables with pass and set.`}
+		return []string{DefaultEnvironmentWarning}
 	}
 	if env.Mode == EnvModeAll && len(env.Pass) > 0 {
 		return []string{"environment.pass is unnecessary in ALL mode"}

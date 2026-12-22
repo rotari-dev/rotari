@@ -255,8 +255,11 @@ Read `environment`, `environment_summary` and `warnings` at preview and
 start (CLI profile: use `dry_run` to preview). They give the mode, source
 and names, not values. Both profiles **default to `NONE`**: jobs get
 `PATH=/usr/local/bin:/usr/bin:/bin`, their own variables and rotari
-metadata, but no inherited `HOME` or virtual environment. To restore
-inheritance, put this in the workspace `.rotari.toml`:
+metadata, but no inherited `HOME` or virtual environment. The warning
+saying so comes once per MCP session for each project; after that, read
+`environment` (`"mode": "NONE", "source": "default"`), which every preview
+and start still reports. To restore inheritance, put this in the workspace
+`.rotari.toml`:
 
 ```toml
 [environment]
