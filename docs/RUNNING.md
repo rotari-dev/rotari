@@ -935,7 +935,7 @@ are named for `--exclude`.
 `change --require-gpus N` and `change --require-free DIR=SIZE` replace a
 queued job's count and list, and `--clear-require-gpus` and
 `--clear-require-free` clear them. They are also `require_gpus` and
-`require_free` in workflow manifests, Python `add()`, MCP `add`, and the Web
+`require_free` in workflow manifests, Python `add()`, MCP `add` and `change`, and the Web
 change API (with `clear_require_gpus` and `clear_require_free`), and keys
 of [executor profiles](CONFIGURATION.md#executor-profiles). They are not
 part of the job's fingerprint. A [smoke trial](#smoke-runs) checks them

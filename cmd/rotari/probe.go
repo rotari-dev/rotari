@@ -284,33 +284,3 @@ func probeDiskText(disk hostprobe.Disk) string {
 	}
 	return text
 }
-
-// probeSummaryLine gives one saved report in a line, as show -j lists it:
-// when and where it ran, the GPUs it saw, and each requirement.
-func probeSummaryLine(report hostprobe.Report) string {
-	parts := []string{report.ProbedAt.Local().Format("2006-01-02 15:04:05"), "on " + valueOrUnknown(report.Host)}
-	if report.GPUs.Usable != nil {
-		gpus := fmt.Sprintf("%d GPUs usable", *report.GPUs.Usable)
-		if report.GPUs.DriverCUDAVersion != nil {
-			gpus += " (driver CUDA " + *report.GPUs.DriverCUDAVersion + ")"
-		}
-		parts = append(parts, gpus)
-	} else {
-		parts = append(parts, "GPUs unknown")
-	}
-	for _, verdict := range report.Requirements {
-		mark := "ok"
-		if !verdict.Met {
-			mark = "FAIL"
-		}
-		parts = append(parts, mark+" "+verdict.String())
-	}
-	return strings.Join(parts, ", ")
-}
-
-func valueOrUnknown(value string) string {
-	if value == "" {
-		return "unknown host"
-	}
-	return value
-}

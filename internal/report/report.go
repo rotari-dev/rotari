@@ -256,6 +256,7 @@ func writeJobAIReport(builder *strings.Builder, paths state.ProjectPaths, run we
 	if result != nil && result.Error != "" {
 		fmt.Fprintf(builder, "- Error: %s\n", result.Error)
 	}
+	writeReportProbes(builder, job.AttemptDir)
 	writeReportNotes(builder, "###", model.RunNotesFor(run.Notes, job.ID), job.AttemptID)
 	command, _ := json.Marshal(job.Command)
 	fmt.Fprintf(builder, "\n### Command\n```json\n%s\n```\n", command)
@@ -272,6 +273,26 @@ func writeJobAIReport(builder *strings.Builder, paths state.ProjectPaths, run we
 		if output, description := reportLogExcerpt(readReportLog(paths, run.RunID, job), evidence); output != "" {
 			fmt.Fprintf(builder, "\n### Log (%s)\n```text\n%s\n```\n", description, output)
 		}
+	}
+}
+
+// writeReportProbes lists what rotari probe, run in the attempt, found, as
+// show -j does: its verdict, then each saved report.
+func writeReportProbes(builder *strings.Builder, attemptDir string) {
+	if attemptDir == "" {
+		return
+	}
+	probes, err := jobstatus.ReadProbes(attemptDir)
+	if err != nil {
+		fmt.Fprintf(builder, "- Probe: unreadable (%v)\n", err)
+		return
+	}
+	if len(probes) == 0 {
+		return
+	}
+	fmt.Fprintf(builder, "- Probe: %s\n", jobstatus.ProbeVerdict(probes))
+	for _, line := range jobstatus.ProbeLines(probes) {
+		fmt.Fprintf(builder, "  - %s\n", line)
 	}
 }
 

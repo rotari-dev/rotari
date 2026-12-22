@@ -782,7 +782,7 @@
 - **RUN-54** A job may require, through `add --require-gpus N` and
   repeatable `add --require-free DIR=SIZE`, workflow manifests'
   `require_gpus` and `require_free`, executor profiles' `require-gpus` and
-  `require-free`, Python `add()`, MCP `add`, and the Web change API
+  `require-free`, Python `add()`, MCP `add` and `change`, and the Web change API
   (WEB-94), that `rotari probe` (CLI-60) find at least N usable GPUs and
   each DIR writable with SIZE free on the node before its command starts.
   N is 0 to 100000; each entry names its DIR once and is otherwise refused

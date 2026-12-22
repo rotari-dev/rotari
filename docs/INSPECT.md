@@ -892,6 +892,9 @@ the unmet requirements of the latest report that had any. Each attempt row
 of `show --json` and `/api/run` carries `probes` (each with `name` and
 either the `report`, as `rotari probe --json` prints it, or an `error`),
 `probe_verdict`, and `probes_error` when the reports cannot be listed.
+The job report of `show --report`, which the agent MCP's
+`rotari_get_job_info` returns, lists them as a `- Probe:` line followed by
+one line per report.
 
 ### JSON and reports
 

@@ -296,6 +296,22 @@ func TestProbeInAJobIsSavedInTheAttempt(t *testing.T) {
 		t.Fatalf("/api/run: status %d: %s", response.Status, response.Body)
 	}
 	checkProbeAttempt(t, "/api/run", run.Jobs[0].Attempts)
+
+	// The job report, which show --report prints and MCP's
+	// rotari_get_job_info returns, lists them too.
+	report := e.MustRotari("show", "-p", project, "--run-id", shown.RunID, "-j", job, "--report").Stdout
+	session := startMCP(t, e)
+	var info struct {
+		Report string `json:"report"`
+	}
+	if message := session.call("rotari_get_job_info", map[string]any{"run_id": shown.RunID, "job_id": job}, &info); message != "" {
+		t.Fatalf("rotari_get_job_info: %s", message)
+	}
+	for where, text := range map[string]string{"show --report": report, "rotari_get_job_info": info.Report} {
+		if !strings.Contains(text, "- Probe: FAIL gpus >= 3: 2 usable") || strings.Count(text, "2 GPUs usable (driver CUDA 12.4)") != 2 {
+			t.Errorf("%s lacks the probe verdict and both reports:\n%s", where, text)
+		}
+	}
 }
 
 func TestProbeOutsideAnAttemptSavesNothing(t *testing.T) {

@@ -2816,11 +2816,7 @@ func writeAttemptProbes(writer io.Writer, jobDir string) {
 		return
 	}
 	fmt.Fprintf(writer, "%s %s\n", cyan("Probe:"), jobstatus.ProbeVerdict(probes))
-	for _, probe := range probes {
-		if probe.Report == nil {
-			fmt.Fprintf(writer, "  %s: unreadable (%s)\n", probe.Name, probe.Error)
-			continue
-		}
-		fmt.Fprintf(writer, "  %s\n", probeSummaryLine(*probe.Report))
+	for _, line := range jobstatus.ProbeLines(probes) {
+		fmt.Fprintf(writer, "  %s\n", line)
 	}
 }

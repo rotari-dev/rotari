@@ -953,3 +953,61 @@ func TestMCPAddDependsOnAReturnedJobID(t *testing.T) {
 	}
 	t.Fatalf("results = %+v, want %s blocked by %s", shown.Summary.Results, second, first)
 }
+
+// MCP change edits what rotari probe checks before a queued job's command,
+// as change --require-gpus, --require-free, and their --clear-* forms do.
+func TestMCPChangeReplacesAndClearsProbeRequirements(t *testing.T) {
+	covers(t, "MCP-11")
+	e := support.NewEnv(t)
+	e.UseShortMaster()
+	workdir := mcpWorkdir(t, e)
+	id := support.AddedJobID(t, e.MustRotari("add", "-p", "probe-change", "--require-gpus", "1", "--", "true"))
+	listener, _ := startMCPListener(t, e)
+	defer stopMCPListener(listener)
+	change := func(edit map[string]any) {
+		t.Helper()
+		preview := map[string]any{"project": "probe-change", "job_id": id, "dry_run": true}
+		for key, value := range edit {
+			preview[key] = value
+		}
+		code, stdout, stderr := mcpCLICall(t, e, workdir, "change", preview, "--json")
+		var reply struct {
+			Text string `json:"text"`
+		}
+		revision := ""
+		if err := json.Unmarshal([]byte(stdout), &reply); err == nil {
+			for _, line := range strings.Split(reply.Text, "\n") {
+				revision = strings.TrimPrefix(line, "revision=")
+				if revision != line {
+					break
+				}
+				revision = ""
+			}
+		}
+		if code != 0 || revision == "" || cliOptionError(stdout+stderr) {
+			t.Fatalf("change preview %v: exit %d stdout=%q stderr=%q", edit, code, stdout, stderr)
+		}
+		delete(preview, "dry_run")
+		preview["if_revision"] = revision
+		if code, stdout, stderr := mcpCLICall(t, e, workdir, "change", preview, "--json"); code != 0 {
+			t.Fatalf("change %v: exit %d stdout=%q stderr=%q", edit, code, stdout, stderr)
+		}
+	}
+	show := func() string {
+		return e.MustRotari("show", "-p", "probe-change", "-j", id).Stdout
+	}
+
+	change(map[string]any{"require_gpus": 2, "require_free": []string{"/fast=1T", "/tmp=1G"}})
+	if text := show(); !strings.Contains(text, "Require GPUs: 2") || !strings.Contains(text, "Require free: /fast=1T, /tmp=1G") {
+		t.Errorf("after replacing the requirements, show -j says:\n%s", text)
+	}
+	change(map[string]any{"clear_require_gpus": true, "clear_require_free": true})
+	if text := show(); strings.Contains(text, "Require GPUs") || strings.Contains(text, "Require free") {
+		t.Errorf("after clearing the requirements, show -j says:\n%s", text)
+	}
+	if code, stdout, stderr := mcpCLICall(t, e, workdir, "change", map[string]any{
+		"project": "probe-change", "job_id": id, "dry_run": true, "require_gpus": 1, "clear_require_gpus": true,
+	}, "--json"); code == 0 || cliOptionError(stdout+stderr) {
+		t.Errorf("change with require_gpus and clear_require_gpus: exit %d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}

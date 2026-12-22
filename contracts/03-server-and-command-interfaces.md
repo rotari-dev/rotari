@@ -370,7 +370,9 @@ does not promise to detect a lost remote client.
   reports, in the order they were made, are in `show JOB` (a `Probe:`
   verdict line and one line per report), in each attempt row of
   `show --json` and `/api/run` (`probes`, `probe_verdict`, and
-  `probes_error`), on the Web run page (WEB.md), and in `bugreport`; an
+  `probes_error`), on the Web run page (WEB.md), in the job report of
+  `show --report` and the agent MCP's `rotari_get_job_info` (a `- Probe:`
+  line and one line per report), and in `bugreport`; an
   unreadable report is an entry with its error, never skipped. The verdict
   is `ok` when every report met its requirements, else `FAIL` with the
   unmet requirements of the latest report that had any. Saved by
@@ -1422,7 +1424,9 @@ as the CLI and hold no rules of their own.
   `change` edits one exact queued job, only after an explicit
   preview or with the preview's required revision; it may set environment
   keys, request clearing required-written outputs, set single executor
-  options as CLI-49 does (`set_executor_options`), or replace the timeout,
+  options as CLI-49 does (`set_executor_options`), replace or clear the
+  probe requirements as `change --require-gpus`, `--require-free`, and
+  their `--clear-*` forms do (RUN-54), or replace the timeout,
   and may restore a run's queue only when explicitly named. Its output
   hides environment values and repeats the requested executor options and
   timeout.
@@ -1433,6 +1437,7 @@ as the CLI and hold no rules of their own.
   `TestEveryCLIToolSupportsJSONOutput`,
   `TestCLIChangeRequiresPreviewRevisionAndHidesEnvironmentValues`,
   `TestMCPChangePreviewsGuardsAndRetriesEditedQueue`,
+  `TestMCPChangeReplacesAndClearsProbeRequirements`,
   `TestMCPIgnoredDefaults`, `TestMCPCLIEnvironmentIgnoresCommandDefaults`,
   `TestMCPAgentRunsHonorConcurrencyLimits`,
   `TestMCPCLIContinuesInterruptedRun`,

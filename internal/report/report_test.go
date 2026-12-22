@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/diagnose"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -252,6 +253,29 @@ func TestRedactPatternsReplacesOnlyPaths(t *testing.T) {
 	} {
 		if got := RedactPatterns(test.in); got != test.want {
 			t.Errorf("RedactPatterns(%q) = %q, want %q", test.in, got, test.want)
+		}
+	}
+}
+
+// The job report, which MCP's rotari_get_job_info returns, lists what
+// rotari probe found in the attempt, as show -j does.
+func TestBuildJobReportIncludesProbes(t *testing.T) {
+	_, paths, runID, jobID := createFixture(t)
+	jobDir := filepath.Join(paths.RunsDir, runID, jobID)
+	if err := os.WriteFile(filepath.Join(jobDir, "command.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	data := `{"schema_version":1,"host":"gpu12","probed_at":"2026-12-22T05:00:00Z","gpus":{"usable":0},"requirements":[{"kind":"gpus","want":"1","have":"0 usable","met":false}]}`
+	if _, err := state.WriteAttemptProbe(jobDir, time.Date(2026, 12, 22, 5, 0, 0, 0, time.UTC), 100, []byte(data)); err != nil {
+		t.Fatal(err)
+	}
+	report, err := Build(testStore(), paths, runID, jobID, false, "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"- Probe: FAIL gpus >= 1: 0 usable\n", "on gpu12, 0 GPUs usable, FAIL gpus >= 1: 0 usable\n"} {
+		if !strings.Contains(report, want) {
+			t.Errorf("report does not contain %q:\n%s", want, report)
 		}
 	}
 }

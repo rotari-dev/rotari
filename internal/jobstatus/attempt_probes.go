@@ -1,6 +1,7 @@
 package jobstatus
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/hostprobe"
@@ -69,4 +70,48 @@ func ProbeVerdict(probes []AttemptProbe) string {
 	default:
 		return "ok"
 	}
+}
+
+// ProbeLines gives each probe in a line, as show -j and the job report list
+// them: when and where it ran, the GPUs it saw, and each requirement, or why
+// its report cannot be read.
+func ProbeLines(probes []AttemptProbe) []string {
+	lines := make([]string, 0, len(probes))
+	for _, probe := range probes {
+		if probe.Report == nil {
+			lines = append(lines, probe.Name+": unreadable ("+probe.Error+")")
+			continue
+		}
+		lines = append(lines, probeSummaryLine(*probe.Report))
+	}
+	return lines
+}
+
+func probeSummaryLine(report hostprobe.Report) string {
+	host := report.Host
+	if host == "" {
+		host = "unknown host"
+	}
+	parts := []string{report.ProbedAt.Local().Format("2006-01-02 15:04:05"), "on " + host}
+	if report.GPUs.Usable != nil {
+		noun := "GPUs"
+		if *report.GPUs.Usable == 1 {
+			noun = "GPU"
+		}
+		gpus := fmt.Sprintf("%d %s usable", *report.GPUs.Usable, noun)
+		if report.GPUs.DriverCUDAVersion != nil {
+			gpus += " (driver CUDA " + *report.GPUs.DriverCUDAVersion + ")"
+		}
+		parts = append(parts, gpus)
+	} else {
+		parts = append(parts, "GPUs unknown")
+	}
+	for _, verdict := range report.Requirements {
+		mark := "ok"
+		if !verdict.Met {
+			mark = "FAIL"
+		}
+		parts = append(parts, mark+" "+verdict.String())
+	}
+	return strings.Join(parts, ", ")
 }

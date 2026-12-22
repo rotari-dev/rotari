@@ -72,7 +72,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_get_job_info",
-		Description: "Return a redacted AI-oriented report for one rotari job, including its status, result, diagnosis, and the log lines around the diagnosis evidence.",
+		Description: "Return a redacted AI-oriented report for one rotari job, including its status, result, what rotari probe found on its node, diagnosis, and the log lines around the diagnosis evidence.",
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
 	}, func(_ context.Context, input GetJobInfoInput) (GetJobInfoOutput, error) {
 		output, err := getJobInfo(masterDir, input)

@@ -126,6 +126,10 @@ type changeToolInput struct {
 	SetEnv              []string `json:"set_env,omitempty" jsonschema:"environment keys to add or replace as KEY=VALUE; other keys are kept, values are not returned"`
 	ClearRequireWritten bool     `json:"clear_require_written,omitempty" jsonschema:"request clearing this job's required-written outputs"`
 	SetExecutorOptions  []string `json:"set_executor_options,omitempty" jsonschema:"executor options to set, each one --NAME=VALUE word such as --mem=56G: each of the job's own options giving --NAME a value is replaced, others are kept, and the option is appended when none does; refused for a job without executor options of its own"`
+	RequireGPUs         *int     `json:"require_gpus,omitempty" jsonschema:"replace the GPU count rotari probe checks on the node before the job's command starts; maps to --require-gpus"`
+	ClearRequireGPUs    bool     `json:"clear_require_gpus,omitempty" jsonschema:"remove the GPU count checked before the job's command starts"`
+	RequireFree         []string `json:"require_free,omitempty" jsonschema:"replace the directories and free space checked on the node before the job's command starts, in DIR=SIZE form such as /scratch=50G; each maps to one --require-free"`
+	ClearRequireFree    bool     `json:"clear_require_free,omitempty" jsonschema:"remove the free space checked before the job's command starts"`
 	Timeout             string   `json:"timeout,omitempty" jsonschema:"replace the job timeout, such as 90m or 2h"`
 	RestoreRunID        string   `json:"restore_run_id,omitempty" jsonschema:"explicitly restore this run's queue before editing; this replaces the next queue, not just this job"`
 	DryRun              bool     `json:"dry_run,omitempty" jsonschema:"preview without changing the queue"`
@@ -283,7 +287,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Positional(input.Command...)
 		return run(ctx, input.cliCommonInput, cliCall{command: "add", args: args, mutating: !input.DryRun})
 	})
-	addCLITool(server, "change", "Edit one queued job, given by job_id, or the queued jobs named job_name. Preview with dry_run, then apply the same request with if_revision from that preview. set_env adds or replaces keys without returning values; clear_require_written requests clearing required outputs; set_executor_options sets single executor options such as --mem=56G, keeping the job's others; timeout replaces the job timeout. restore_run_id is explicit and replaces the next queue before editing; the response reports the replacement count. Retry the edited queue without run_id.", changeToolInput{}, func(ctx context.Context, input changeToolInput) cliCallOutput {
+	addCLITool(server, "change", "Edit one queued job, given by job_id, or the queued jobs named job_name. Preview with dry_run, then apply the same request with if_revision from that preview. set_env adds or replaces keys without returning values; clear_require_written requests clearing required outputs; set_executor_options sets single executor options such as --mem=56G, keeping the job's others; require_gpus and require_free replace what rotari probe checks on the node before the command, and clear_require_gpus and clear_require_free remove it; timeout replaces the job timeout. restore_run_id is explicit and replaces the next queue before editing; the response reports the replacement count. Retry the edited queue without run_id.", changeToolInput{}, func(ctx context.Context, input changeToolInput) cliCallOutput {
 		common := cliCommonInput{CWD: input.CWD, Project: input.Project, BaseDir: input.BaseDir, MaxLines: input.MaxLines}
 		if err := validateCLIInput(common); err != nil {
 			return cliInputError(err.Error())
@@ -293,8 +297,8 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 			return cliInputError("project is required")
 		case (input.JobID == "") == (input.JobName == ""):
 			return cliInputError("give exactly one of job_id or job_name")
-		case len(input.SetEnv) == 0 && !input.ClearRequireWritten && len(input.SetExecutorOptions) == 0 && input.Timeout == "":
-			return cliInputError("at least one of set_env, clear_require_written, set_executor_options, or timeout is required")
+		case len(input.SetEnv) == 0 && !input.ClearRequireWritten && len(input.SetExecutorOptions) == 0 && input.RequireGPUs == nil && !input.ClearRequireGPUs && len(input.RequireFree) == 0 && !input.ClearRequireFree && input.Timeout == "":
+			return cliInputError("at least one of set_env, clear_require_written, set_executor_options, require_gpus, clear_require_gpus, require_free, clear_require_free, or timeout is required")
 		case input.DryRun == (input.IfRevision != ""):
 			return cliInputError("give exactly one of dry_run or if_revision")
 		}
@@ -305,6 +309,12 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Values("set-env", input.SetEnv)
 		args.Flag("clear-require-written", input.ClearRequireWritten)
 		args.Values("set-executor-option", input.SetExecutorOptions)
+		if input.RequireGPUs != nil {
+			args.Value("require-gpus", strconv.Itoa(*input.RequireGPUs))
+		}
+		args.Flag("clear-require-gpus", input.ClearRequireGPUs)
+		args.Values("require-free", input.RequireFree)
+		args.Flag("clear-require-free", input.ClearRequireFree)
 		args.Value("timeout", input.Timeout)
 		args.Flag("dry-run", input.DryRun)
 		args.Value("if-revision", input.IfRevision)

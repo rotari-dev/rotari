@@ -107,6 +107,13 @@ apply when you have not read it.
   preparing a dataset, its own job named in their `--depends-on`: jobs that
   write the same file at once corrupt it, and a later experiment overwrites
   an earlier one's results. `rotari guide experiment-design` has the rest.
+- When a job needs GPUs or scratch space on a node, add it with
+  `--require-gpus N` or `--require-free DIR=SIZE` (`change` takes them for a
+  queued job): its wrapper runs `rotari probe` on the node before the
+  command, so a node where the job cannot use them fails it at once instead
+  of letting it crash or run slowly. `rotari probe` alone, run as a job,
+  reports what a node gives; `rotari guide failures` says what to do with
+  the failures it reports.
 - Start each run or retry with `--note "why this run"`. When you have read
   the results, record what they showed, as `rotari guide reporting`
   describes.

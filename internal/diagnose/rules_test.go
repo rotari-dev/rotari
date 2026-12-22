@@ -485,3 +485,20 @@ func TestRuleKindsAreFailureKindsAndOOMIsMemory(t *testing.T) {
 		}
 	}
 }
+
+// A job that cannot use its GPU is where rotari probe helps most, so the
+// diagnosis names the requirement that has the probe check the node first.
+func TestGPUUnavailableSuggestsRequiringGPUs(t *testing.T) {
+	for _, rule := range DefaultRules() {
+		if rule.Name != "CUDA/GPU unavailable" {
+			continue
+		}
+		for _, want := range []string{"--require-gpus", "rotari probe"} {
+			if !strings.Contains(rule.Suggestion, want) {
+				t.Errorf("suggestion %q does not name %s", rule.Suggestion, want)
+			}
+		}
+		return
+	}
+	t.Fatal("no CUDA/GPU unavailable rule")
+}

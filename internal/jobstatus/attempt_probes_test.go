@@ -3,6 +3,7 @@ package jobstatus
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,6 +59,18 @@ func TestReadProbesKeepsUnreadableReportsAsErrors(t *testing.T) {
 	for _, probe := range probes[1:] {
 		if probe.Report != nil || probe.Error == "" {
 			t.Errorf("probe %s = %+v, want an error entry", probe.Name, probe)
+		}
+	}
+}
+
+func TestProbeLinesCountGPUsAndKeepErrors(t *testing.T) {
+	usable := func(n int) AttemptProbe {
+		return AttemptProbe{Name: "p.json", Report: &hostprobe.Report{SchemaVersion: hostprobe.SchemaVersion, Host: "gpu12", GPUs: hostprobe.GPUs{Usable: &n}}}
+	}
+	lines := ProbeLines([]AttemptProbe{usable(1), usable(2), {Name: "bad.json", Error: "invalid probe report"}})
+	for i, want := range []string{"on gpu12, 1 GPU usable", "on gpu12, 2 GPUs usable", "bad.json: unreadable (invalid probe report)"} {
+		if i >= len(lines) || !strings.HasSuffix(lines[i], want) {
+			t.Errorf("ProbeLines = %q, want line %d ending %q", lines, i, want)
 		}
 	}
 }
