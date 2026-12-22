@@ -91,3 +91,40 @@
   `TestProbeOutsideAnAttemptSavesNothing`. Not run: a real SSH or Slurm
   job saving a report.
 - **Remaining:** Phase 3; the Slurm node check.
+
+## Phase 3: `add --require-gpus` and `--require-free` — `4eb48343` (2026-12-22 16:25:10 +09:00)
+
+- **Change:** Jobs keep `require_gpus` and `require_free`; `add`, `change`
+  (with `--clear-require-gpus` / `--clear-require-free`), manifests,
+  executor profiles (`require-gpus`, `require-free`), Python, MCP `add`,
+  and `POST /api/change` set them, validated by
+  `model.ValidateProbeRequirements` (size and DIR=SIZE parsing moved from
+  `hostprobe` to `model`). `executor.JobPrestart` gives every wrapper
+  (local, scheduler plain and array, SSH) a probe step running the
+  coordinator's `os.Executable` by path in the job's environment after the
+  readable-path checks; any non-zero exit ends the attempt with exit 1 and
+  `requirement not met on HOST: DETAIL`. New failure kind and cause
+  `unmet_requirement`; `lineage` names the hosts to exclude. Contracts
+  RUN-54, RES-41, WEB-94; docs RUNNING, CONFIGURATION, WORKFLOW_MANIFESTS,
+  PYTHON_CLIENT, MCP, EXECUTORS, ARCHITECTURE, guide; release note
+  `add-require-gpus-free.md`; flag-pair inventory (add 42, change 69).
+- **Reason:** Phase 3 of the plan as decided with the user.
+- **Plan impact:** Done, with deviations recorded in the plan: options are
+  command-line only (profiles are the configured way, as
+  `--require-readable` has no `[add]` default); MCP `change` not extended;
+  DIR not expanded per matrix member; `change --profile` applies a
+  profile's requirements.
+- **Validation:** `scripts/check.sh` (taskset 0-11) passed in full; Python
+  tests (85 passed, 5 skipped). New tests: executor
+  `probe_prestart_test.go` (met, unmet with JSON-escaped detail, other
+  exit, missing binary under both env modes, no binary needed without
+  requirements), model parsing/validation, conformance
+  `TestJobRequirementsAreCheckedByProbeBeforeTheCommand` (local job met and
+  unmet, smoke trial, show, lineage, retry filters),
+  `TestJobRequirementsAreEditedKeptAndTakenFromProfiles`, and
+  `TestWebChangeSetsAndClearsProbeRequirements`. Not run: a real Slurm or
+  SSH job with requirements; the SSH path is covered only by the shared
+  prestart and log-line parsing tests. `ruff check` on
+  `python/tests/test_object_api.py` reports an import-order finding that
+  main has too.
+- **Remaining:** The manual Slurm check on a GPU and a CPU-only node.
