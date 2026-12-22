@@ -8,6 +8,8 @@ When an item is a bug, fix it, then as the last step check that `rotari bug-repo
 
 ## Open
 
+- **`conformance/05-web` nears the race job's 15-minute package timeout in Linux CI** ([.github/workflows/ci.yml](../.github/workflows/ci.yml), job `race`, `-race -timeout 15m`): the [Go CI run for `6ad14aa3`](https://github.com/rotari-dev/rotari/actions/runs/51100254062) on 2026-12-22 failed only the `race` job, with `panic: test timed out after 15m0s` in `conformance/05-web` after 902.5 s. The running test was `TestWebUpdateCheck`, 1 s in, building a release binary (`support.BuildReleaseRotari`, `update_check_test.go:72`); no test failed an assertion. In the five Go CI runs on `main` before it, the same package passed the race job in 13m10s, 12m44s, 12m15s, 13m54s, and 14m0s. The pushed commits changed probe requirements, runlineage, and diagnosis rules, not the Web server or its tests. Find which tests take the time under `-race` before splitting the package or raising the timeout (the macOS race job already uses 30 minutes).
+
 The next items were found on 2026-12-22 while checking an agent's feedback against `main` at `1028e0e7`. Each states only what was confirmed in the code or reproduced.
 
 
