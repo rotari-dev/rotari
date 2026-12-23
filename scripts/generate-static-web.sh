@@ -242,13 +242,34 @@ shards_run_id=$(find "${state_dir}/projects/shards/runs" -mindepth 1 -maxdepth 1
 "${binary}" stickies add -p shards --page "project/shards/run/${shards_run_id}" \
     "Shard 5 was killed (exit 137); retry it with more memory."
 
+# Example History searches, each recorded with its results. The History
+# search page offers them as buttons that fill its form and search; the
+# export fails if one finds nothing. Fields and words are the form's own
+# (web_app_search.js).
+searches="${work_dir}/searches.json"
+cat >"${searches}" <<'JSON'
+[
+  {"label": "Failed jobs", "target": "job",
+   "filters": [{"target": "job", "field": "status", "word": "failed"}]},
+  {"label": "Jobs killed with exit code 137", "target": "job",
+   "filters": [{"target": "job", "field": "exit_code", "word": "137"}]},
+  {"label": "Failed large-model sweep members", "project": "sweep",
+   "target": "job",
+   "filters": [{"target": "job", "field": "status", "word": "failed"},
+               {"target": "job", "field": "job_name", "word": "MODELlarge", "join": "and"}]},
+  {"label": "Runs named like \"evaluaton\" (fuzzy)", "target": "run",
+   "fuzzy": true,
+   "filters": [{"target": "run", "field": "run_name", "word": "evaluaton"}]}
+]
+JSON
+
 echo "generating static pages in ${output_dir}..."
 # Export every project, not only the one ROTARI_PROJECT_NAME selects.
 # --static-demo, which only this demo uses, also records the read-only live
-# server's answers for Home, Usage, duration estimates, stickies, and the
-# inbox, so those pages show in the export.
+# server's answers for Home, Usage, duration estimates, stickies, the inbox,
+# and the example searches, so those pages show in the export.
 env -u ROTARI_PROJECT_NAME "${binary}" web --static-dir "${output_dir}" \
-    --static-artifact-contents --static-demo
+    --static-artifact-contents --static-demo --static-demo-searches "${searches}"
 
 # A Table viewer snapshot of an evaluation table whose cells name WAV files,
 # published at tableview/. It comes after the export, which replaces

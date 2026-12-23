@@ -173,7 +173,11 @@ window.fetch = async function (input, init) {
       headers: { "Content-Type": "text/markdown" },
     });
   }
-  if (staticDemo() && (init?.method || "GET").toUpperCase() === "GET") {
+  if (
+    staticDemo() &&
+    ((init?.method || "GET").toUpperCase() === "GET" ||
+      staticIsDemoSearch(request, init))
+  ) {
     return new Response(
       "Not recorded in this demo; the rotari web server answers this.\n",
       { status: 404, headers: { "Content-Type": "text/plain" } },
@@ -195,6 +199,49 @@ function staticDemo() {
   );
 }
 
+// staticDemoSearches are the example History searches a demo recorded, each
+// a label and the request the History search form sends for it; none in an
+// export that is not a demo.
+function staticDemoSearches() {
+  return staticDemo() && Array.isArray(window.__ROTARI_STATIC_SEARCH_EXAMPLES__)
+    ? window.__ROTARI_STATIC_SEARCH_EXAMPLES__
+    : [];
+}
+
+// staticIsDemoSearch says whether a request is a History search, the one POST
+// a demo records (staticDemoSearchPath in internal/webui/static_demo.go).
+function staticIsDemoSearch(request, init) {
+  return (
+    (init?.method || "GET").toUpperCase() === "POST" &&
+    request.pathname.endsWith("/api/history-search")
+  );
+}
+
+// staticCanonicalJSON writes a JSON value with object keys sorted, as
+// staticRecordingBodyKey in internal/webui/static_demo.go does.
+function staticCanonicalJSON(value) {
+  if (Array.isArray(value))
+    return "[" + value.map(staticCanonicalJSON).join(",") + "]";
+  if (value !== null && typeof value === "object")
+    return (
+      "{" +
+      Object.keys(value)
+        .sort()
+        .map((key) => JSON.stringify(key) + ":" + staticCanonicalJSON(value[key]))
+        .join(",") +
+      "}"
+    );
+  return JSON.stringify(value);
+}
+
+// staticRecordingBodyKey names a POST as staticRecordingBodyKey in
+// internal/webui/static_demo.go does: its /api/ path and its JSON body with
+// sorted keys.
+function staticRecordingBodyKey(request, body) {
+  const path = request.pathname.slice(request.pathname.indexOf("/api/"));
+  return "POST " + path + " " + staticCanonicalJSON(JSON.parse(body));
+}
+
 // staticRecordingKey names a request as staticRecordingKey in
 // internal/webui/static_demo.go does: its /api/ path, then its parameters
 // sorted by name, each name's values in order, without the ones computed
@@ -214,13 +261,12 @@ function staticRecordingKey(request) {
   return path + "?" + pairs.join("&");
 }
 
-// staticRecordedResponse answers a read request of a demo with the live
-// server's recorded answer, or returns null. A page's stickies come from the
+// staticRecordedResponse answers a read request of a demo, or a History
+// search, with the live server's recorded answer, or returns null. A page's stickies come from the
 // recorded list of every page's notes, so a page without notes gets the
 // empty list the server would give.
 function staticRecordedResponse(request, init) {
   if (!staticDemo()) return null;
-  if ((init?.method || "GET").toUpperCase() !== "GET") return null;
   if (!request.pathname.includes("/api/")) return null;
   const recordings = window.__ROTARI_STATIC_RECORDED__;
   const answer = (recording) =>
@@ -228,6 +274,12 @@ function staticRecordedResponse(request, init) {
       status: recording.status,
       headers: { "Content-Type": recording.content_type || "text/plain" },
     });
+  if (staticIsDemoSearch(request, init)) {
+    const recording =
+      recordings[staticRecordingBodyKey(request, String(init.body))];
+    return recording ? answer(recording) : null;
+  }
+  if ((init?.method || "GET").toUpperCase() !== "GET") return null;
   const recording = recordings[staticRecordingKey(request)];
   if (recording) return answer(recording);
   const page = request.searchParams.get("page");

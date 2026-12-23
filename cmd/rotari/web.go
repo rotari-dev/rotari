@@ -31,11 +31,16 @@ import (
 )
 
 // staticDemoFlag makes a static export a demo: it also records the read-only
-// live server's answers for Home, Usage, duration estimates, stickies, and
-// the inbox (internal/webui/static_demo.go). scripts/generate-static-web.sh
+// live server's answers for Home, Usage, duration estimates, stickies, the
+// inbox, and the example searches of staticDemoSearchesFlag
+// (internal/webui/static_demo.go). scripts/generate-static-web.sh
 // uses it for the published demo; it is not a user option and is left out of
 // help and the CLI reference.
 const staticDemoFlag = "static-demo"
+
+// staticDemoSearchesFlag names a JSON file of example History searches a demo
+// records and offers on its History search page; hidden as staticDemoFlag is.
+const staticDemoSearchesFlag = "static-demo-searches"
 
 // cmdWeb serves the embedded Web UI or writes a static export of project state.
 func cmdWeb(args []string) int {
@@ -63,6 +68,7 @@ func cmdWeb(args []string) int {
 	if flags.staticDir != "" {
 		options.StaticArtifactContents = flags.staticArtifactContents
 		options.StaticDemo = flags.staticDemo
+		options.StaticDemoSearches = flags.staticDemoSearches
 		if flags.staticDemo {
 			// The demo's inbox shows the master directory's notification
 			// history for the exported state directory, as the live
@@ -154,6 +160,9 @@ type webCommandFlags struct {
 	// staticDemo also records the live server's answers for the pages it
 	// computes; see staticDemoFlag.
 	staticDemo bool
+	// staticDemoSearches is the file of example searches a demo records; see
+	// staticDemoSearchesFlag.
+	staticDemoSearches string
 	// detach starts the server in the background; detached is set in that
 	// background process.
 	detach   bool
@@ -183,6 +192,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 	// Defined on the flag set only, without CLI metadata, so help, the
 	// schema, completion, config, and the environment leave it out.
 	staticDemo := fs.Bool(staticDemoFlag, false, "")
+	staticDemoSearches := fs.String(staticDemoSearchesFlag, "", "")
 	detach := cliBool(fs, "detach", false)
 	disconnectAction := fs.String("disconnect-action", webDisconnectActionDefault(fs), webFlagUsage("disconnect-action"))
 	shutdown := cliBool(fs, "shutdown", false)
@@ -227,6 +237,10 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 	}
 	if *staticDemo && *staticDir == "" {
 		printError("--" + staticDemoFlag + " requires --static-dir")
+		return webCommandFlags{}, 1
+	}
+	if *staticDemoSearches != "" && !*staticDemo {
+		printError("--" + staticDemoSearchesFlag + " requires --" + staticDemoFlag)
 		return webCommandFlags{}, 1
 	}
 	if *staticArtifactContents && *staticDir == "" {
@@ -276,7 +290,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 		printError("--disconnect-action only applies without --detach, which detaches at once")
 		return webCommandFlags{}, 1
 	}
-	flags := webCommandFlags{basedir: *basedir, host: *host, port: *port, staticDir: *staticDir, authToken: *authToken, allowControl: *allowControl, notifications: *notifications, staticArtifactContents: *staticArtifactContents, staticDemo: *staticDemo, detach: *detach, disconnectAction: *disconnectAction,
+	flags := webCommandFlags{basedir: *basedir, host: *host, port: *port, staticDir: *staticDir, authToken: *authToken, allowControl: *allowControl, notifications: *notifications, staticArtifactContents: *staticArtifactContents, staticDemo: *staticDemo, staticDemoSearches: *staticDemoSearches, detach: *detach, disconnectAction: *disconnectAction,
 		allowExec: *allowExec, allowedHosts: allowedHosts, allowTerminal: *allowTerminal, terminal: terminalSettings, defaultedOn: defaultedOn}
 	for _, root := range artifactRoots {
 		absolute, err := filepath.Abs(root)

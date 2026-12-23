@@ -1504,6 +1504,24 @@ pre,
   margin-right: 0.35em;
 }
 
+/* A static demo's recorded example searches (historySearchExamplesHTML). */
+.history-search-examples {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+.history-search-examples-help {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.history-search-examples-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .history-search-scope-help {
   margin: 0 0 12px;
   color: var(--muted);

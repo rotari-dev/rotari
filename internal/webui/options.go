@@ -46,9 +46,13 @@ type Options struct {
 	// whose recorded artifact candidates the live server may serve.
 	ArtifactRoots []string
 	// StaticDemo makes a static export also record the read-only live
-	// server's answers for Home, Usage, duration estimates, stickies, and
-	// the inbox (static_demo.go). Only the published demo sets it.
+	// server's answers for Home, Usage, duration estimates, stickies, the
+	// inbox, and StaticDemoSearches (static_demo.go). Only the published
+	// demo sets it.
 	StaticDemo bool
+	// StaticDemoSearches is a JSON file of example History searches a demo
+	// records and offers (staticDemoSearch); empty records none.
+	StaticDemoSearches string
 	// StaticArtifactContents makes a static export copy the contents of
 	// previewable artifact candidates, so previews work without a server.
 	StaticArtifactContents bool

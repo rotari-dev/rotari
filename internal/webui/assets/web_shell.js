@@ -38,6 +38,7 @@
     historySearchAddCondition: () => historySearchAddCondition(),
     historySearchAddScope: () => historySearchAddScope(),
     historySearchBasedirChanged: (el) => historySearchBasedirChanged(el),
+    historySearchExample: (_, args) => historySearchExample(...args),
     historySearchPage: (_, args) => historySearchPage(...args),
     historySearchProjectChanged: (el) => historySearchProjectChanged(el),
     historySearchRemoveCondition: (el) => historySearchRemoveCondition(el),

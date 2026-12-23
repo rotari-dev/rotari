@@ -1197,8 +1197,10 @@ function renderSidebar(queues) {
   const searchLink = sidebar.querySelector(".sidebar-search-link");
   if (searchLink) {
     searchLink.classList.toggle("active", parts[0] === "search");
-    // History search runs on the server; a static export has none.
-    searchLink.hidden = typeof rewriteStaticLinks === "function";
+    // History search runs on the server; a static export has none, unless
+    // it is a demo with example searches (staticWithoutSearch, in
+    // web_app_search.js).
+    searchLink.hidden = staticWithoutSearch();
   }
   const usageLink = sidebar.querySelector(".sidebar-usage-link");
   if (usageLink) {

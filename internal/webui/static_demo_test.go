@@ -2,8 +2,10 @@ package webui
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,23 +30,29 @@ func staticDemoSite(t *testing.T, baseDir string) site {
 	return s
 }
 
-// readStaticRecordings reads static-recorded.js of an export.
-func readStaticRecordings(t *testing.T, outputDir string) map[string]staticRecording {
+// readStaticRecordings reads static-recorded.js of an export: the answers by
+// key and the History search examples.
+func readStaticRecordings(t *testing.T, outputDir string) (map[string]staticRecording, []staticDemoSearchExample) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(outputDir, staticRecordingsFile))
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := strings.TrimSpace(string(data))
-	const prefix = "window.__ROTARI_STATIC_RECORDED__ = "
-	if !strings.HasPrefix(text, prefix) || !strings.HasSuffix(text, ";") {
-		t.Fatalf("%s does not set window.__ROTARI_STATIC_RECORDED__: %.80s", staticRecordingsFile, text)
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	read := func(line int, name string, value any) {
+		prefix := "window." + name + " = "
+		if line >= len(lines) || !strings.HasPrefix(lines[line], prefix) || !strings.HasSuffix(lines[line], ";") {
+			t.Fatalf("line %d of %s does not set window.%s", line+1, staticRecordingsFile, name)
+		}
+		if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(lines[line], prefix), ";")), value); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var recordings map[string]staticRecording
-	if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(text, prefix), ";")), &recordings); err != nil {
-		t.Fatal(err)
-	}
-	return recordings
+	var examples []staticDemoSearchExample
+	read(0, "__ROTARI_STATIC_RECORDED__", &recordings)
+	read(1, "__ROTARI_STATIC_SEARCH_EXAMPLES__", &examples)
+	return recordings, examples
 }
 
 // A demo export records the read-only live server's answers for the pages it
@@ -63,7 +71,10 @@ func TestStaticDemoRecordsLivePages(t *testing.T) {
 	if err := demo.generateStaticWeb(outputDir); err != nil {
 		t.Fatal(err)
 	}
-	recordings := readStaticRecordings(t, outputDir)
+	recordings, examples := readStaticRecordings(t, outputDir)
+	if len(examples) != 0 {
+		t.Errorf("a demo without --static-demo-searches offers searches: %+v", examples)
+	}
 	live := newSite(Options{BaseDir: baseDir, RootBaseDir: baseDir, Store: demo.Store, About: demo.About, NotificationLog: demo.NotificationLog})
 	for _, target := range []string{
 		"/api/server",
@@ -187,7 +198,118 @@ func TestStaticRecordingKey(t *testing.T) {
 	}
 }
 
-// In a browser, a demo opens on Home, shows Usage and the stickies, and
+// writeStaticDemoSearches writes an example searches file and returns its
+// path.
+func writeStaticDemoSearches(t *testing.T, searches string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "searches.json")
+	if err := os.WriteFile(path, []byte(searches), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A POST's key is its path and its body with sorted keys, numbers as they
+// are, and < > & unescaped, as the page's script writes them.
+func TestStaticRecordingBodyKey(t *testing.T) {
+	got, err := staticRecordingBodyKey("/api/history-search", []byte(`{"offset":0,"filters":[{"word":"<a&b>","field":"run_name"}],"limit":50}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `POST /api/history-search {"filters":[{"field":"run_name","word":"<a&b>"}],"limit":50,"offset":0}`; got != want {
+		t.Errorf("staticRecordingBodyKey = %s, want %s", got, want)
+	}
+	if _, err := staticRecordingBodyKey("/api/history-search", []byte(`{`)); err == nil {
+		t.Error("staticRecordingBodyKey accepted a body that is not JSON")
+	}
+}
+
+// A demo records every page of each example search's answer under the key of
+// the request the page's form sends, the form's range choices, and the
+// examples the page offers.
+func TestStaticDemoRecordsExampleSearches(t *testing.T) {
+	baseDir := t.TempDir()
+	started := time.Now().Add(-2 * time.Hour)
+	for index := range 51 {
+		writeActivityRun(t, baseDir, "train", fmt.Sprintf("run-%02d", index), "", started, started.Add(time.Minute))
+	}
+	demo := staticDemoSite(t, baseDir)
+	demo.StaticDemoSearches = writeStaticDemoSearches(t, `[
+		{"label": "Every run", "project": "train", "target": "run",
+		 "filters": [{"target": "run", "field": "run_id", "word": "run-"}]}
+	]`)
+	outputDir := filepath.Join(t.TempDir(), "site")
+	if err := demo.generateStaticWeb(outputDir); err != nil {
+		t.Fatal(err)
+	}
+	recordings, examples := readStaticRecordings(t, outputDir)
+	if len(examples) != 1 || examples[0].Label != "Every run" {
+		t.Fatalf("examples = %+v, want Every run", examples)
+	}
+	request := examples[0].Request
+	if len(request.Scopes) != 1 || request.Scopes[0].BaseDirID == "" || request.Scopes[0].ProjectName != "train" || request.Limit != 50 || request.Offset != 0 {
+		t.Errorf("the example's request = %+v, want the state directory's train project, 50 rows from 0", request)
+	}
+	for _, offset := range []int{0, 50} {
+		request.Offset = offset
+		body, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key, err := staticRecordingBodyKey(staticDemoSearchPath, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recording, ok := recordings[key]
+		if !ok {
+			t.Errorf("the demo did not record the rows from %d", offset)
+			continue
+		}
+		if !strings.Contains(recording.Body, `"total":51`) {
+			t.Errorf("the rows from %d were recorded as %.200s", offset, recording.Body)
+		}
+	}
+	basedirID := request.Scopes[0].BaseDirID
+	for _, target := range []string{
+		"/api/history-search-diagnoses",
+		"/api/history-search-options?basedir_id=" + url.QueryEscape(basedirID),
+		"/api/history-search-options?basedir_id=" + url.QueryEscape(basedirID) + "&project_name=train",
+	} {
+		key, err := staticRecordingKey(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := recordings[key]; !ok {
+			t.Errorf("the demo did not record %s", target)
+		}
+	}
+}
+
+// An example search the form cannot express, or one that finds nothing,
+// fails the demo rather than offer a button that shows nothing.
+func TestStaticDemoRejectsExampleSearches(t *testing.T) {
+	baseDir := t.TempDir()
+	writeActivityRun(t, baseDir, "train", "run-1", "", time.Now().Add(-time.Hour), time.Now())
+	for searches, want := range map[string]string{
+		`[{"label": "Nothing", "target": "project", "filters": [{"target": "project", "field": "project_name", "word": "absent"}]}]`:                                                            `"Nothing" finds nothing`,
+		`[{"label": "Joined", "target": "project", "filters": [{"target": "project", "field": "project_name", "word": "train", "join": "and"}]}]`:                                               "condition 1 has a join",
+		`[{"label": "Spaced", "target": "project", "filters": [{"target": "project", "field": "project_name", "word": " train"}]}]`:                                                             "surrounding space",
+		`[{"label": "Unknown", "target": "project", "filters": [{"target": "project", "field": "project_name", "word": "train"}], "limit": 5}]`:                                                 "unknown field",
+		`[{"label": "", "target": "project", "filters": [{"target": "project", "field": "project_name", "word": "train"}]}]`:                                                                    "label is empty",
+		`[{"label": "Target", "target": "attempt", "filters": [{"target": "project", "field": "project_name", "word": "train"}]}]`:                                                              "target",
+		`[{"label": "Second", "target": "project", "filters": [{"target": "project", "field": "project_name", "word": "train"}, {"target": "project", "field": "project_name", "word": "x"}]}]`: "condition 2: join",
+	} {
+		demo := staticDemoSite(t, baseDir)
+		demo.StaticDemoSearches = writeStaticDemoSearches(t, searches)
+		err := demo.generateStaticWeb(filepath.Join(t.TempDir(), "site"))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("searches %s: generateStaticWeb = %v, want an error with %q", searches, err, want)
+		}
+	}
+}
+
+// In a browser, a demo opens on Home, shows Usage, the stickies, and its
+// example History searches, and
 // answers every request its pages make on load from the recordings; a read
 // it did not record fails with the reason, and a write is refused.
 func TestStaticDemoPagesInBrowser(t *testing.T) {
@@ -196,12 +318,19 @@ func TestStaticDemoPagesInBrowser(t *testing.T) {
 	}
 	baseDir := t.TempDir()
 	day := time.Now().Add(-2 * time.Hour)
-	writeActivityRun(t, baseDir, "train", "run-1", "", day, day.Add(time.Hour))
+	writeActivityRun(t, baseDir, "train", "run-1", "sweep <a&b>", day, day.Add(time.Hour))
 	if _, err := stickies.Save(baseDir, "project/train", []stickies.Note{{ID: "n1", Text: "check the loss", Color: "yellow"}}); err != nil {
 		t.Fatal(err)
 	}
 	outputDir := filepath.Join(t.TempDir(), "site")
-	if err := staticDemoSite(t, baseDir).generateStaticWeb(outputDir); err != nil {
+	demo := staticDemoSite(t, baseDir)
+	// The word holds < & >, which the page and the export must key alike.
+	demo.StaticDemoSearches = writeStaticDemoSearches(t, `[
+		{"label": "Named run", "project": "train", "target": "run",
+		 "filters": [{"target": "run", "field": "run_name", "word": "<a&b>"},
+		             {"target": "run", "field": "status", "word": "finished", "join": "and"}]}
+	]`)
+	if err := demo.generateStaticWeb(outputDir); err != nil {
 		t.Fatal(err)
 	}
 	script := `
@@ -261,13 +390,32 @@ async function open(page, query) {
   const jobs = await open('jobs/index.html');
   assert.equal(jobs.document.querySelector('.sidebar-home-link').getAttribute('href'), '../');
   assert.equal(jobs.document.querySelector('.sidebar-usage-link').hidden, false);
-  assert.equal(jobs.document.querySelector('.sidebar-search-link').hidden, true);
+  assert.equal(jobs.document.querySelector('.sidebar-search-link').hidden, false);
   assert.equal(jobs.document.querySelector('.sidebar-project-link').getAttribute('href'), '../projects/');
 
   const project = await open('project/train/index.html');
   const notes = [...project.document.querySelectorAll('.sticky-note textarea')].map((note) => note.value);
   assert.deepEqual(notes, ['check the loss']);
   assert.deepEqual(project.failed, []);
+
+  // An example fills the form, searches through it, and shows the recorded
+  // rows; another search says it was not recorded.
+  const search = await open('search/index.html');
+  assert.equal(search.document.querySelector('.sidebar-search-link').hidden, false);
+  const example = search.document.querySelector('.history-search-examples button');
+  assert.equal(example.textContent, 'Named run');
+  example.click();
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const message = () => search.document.getElementById('history-search-message').textContent;
+  assert.equal(message(), '1 result');
+  assert.match(search.document.getElementById('history-search-results').textContent, /sweep <a&b>/);
+  assert.equal(search.document.querySelector('.history-search-scope-project').value, 'train');
+  assert.equal(search.document.getElementById('history-search-time-range').value, 'all');
+  assert.deepEqual(search.failed, []);
+  search.document.querySelector('.history-search-word').value = 'other';
+  search.document.getElementById('history-search-form').dispatchEvent(new search.window.Event('submit', { cancelable: true }));
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.match(message(), /Not recorded in this demo/);
 
   const other = await open('usage/index.html', '?by=stage');
   assert.match(other.document.querySelector('#app').textContent, /Not recorded in this demo/);

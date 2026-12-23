@@ -35,6 +35,7 @@ interface Window {
     string,
     { status: number; content_type?: string; body: string }
   >;
+  __ROTARI_STATIC_SEARCH_EXAMPLES__?: { label: string; request: unknown }[];
   __ROTARI_STATIC_WORD_CLOUDS__?: Record<string, unknown>;
 }
 

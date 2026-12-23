@@ -6,7 +6,8 @@ import (
 )
 
 // --static-demo, which only the published demo's generator uses, needs
-// --static-dir and is left out of help, the schema, completion, config, and
+// --static-dir, and --static-demo-searches needs --static-demo; both are left
+// out of help, the schema, completion, config, and
 // the environment, which all come from cliCommandSpecs.
 func TestWebStaticDemoFlag(t *testing.T) {
 	code, stderr := captureStderr(t, func() int {
@@ -23,10 +24,21 @@ func TestWebStaticDemoFlag(t *testing.T) {
 	if flags, _ := parseWebFlags([]string{"--static-dir", t.TempDir()}); flags.staticDemo {
 		t.Error("a plain static export is a demo")
 	}
+	code, stderr = captureStderr(t, func() int {
+		_, code := parseWebFlags([]string{"--static-dir", t.TempDir(), "--" + staticDemoSearchesFlag, "searches.json"})
+		return code
+	})
+	if code == 0 || !strings.Contains(stderr, "--static-demo-searches requires --static-demo") {
+		t.Errorf("web --static-demo-searches without --static-demo = %d %q", code, stderr)
+	}
+	flags, code = parseWebFlags([]string{"--static-dir", t.TempDir(), "--" + staticDemoFlag, "--" + staticDemoSearchesFlag, "searches.json"})
+	if code != 0 || flags.staticDemoSearches != "searches.json" {
+		t.Errorf("web --static-demo --static-demo-searches FILE = %d, staticDemoSearches %q", code, flags.staticDemoSearches)
+	}
 	for _, command := range cliCommandSpecs {
 		for _, flag := range command.Flags {
-			if flag.Name == staticDemoFlag {
-				t.Errorf("rotari %s lists --%s in its CLI metadata", command.Name, staticDemoFlag)
+			if flag.Name == staticDemoFlag || flag.Name == staticDemoSearchesFlag {
+				t.Errorf("rotari %s lists --%s in its CLI metadata", command.Name, flag.Name)
 			}
 		}
 	}

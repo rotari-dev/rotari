@@ -480,6 +480,7 @@ func jobsPage(page livePage, view jobsView) string {
 		"__ROTARI_JOBS_CONTROLS_SCRIPT__", controlsScript,
 		"__ROTARI_JOBS_LIVE__", strconv.FormatBool(view.live),
 		"__ROTARI_JOBS_USAGE__", strconv.FormatBool(view.live || view.demo),
+		"__ROTARI_JOBS_SEARCH__", strconv.FormatBool(view.live || view.demoSearch),
 		"__ROTARI_NOTIFICATION_DEFAULT__", strconv.FormatBool(view.notifications),
 		"__ROTARI_NOTIFICATION_SESSION__", view.notificationSession,
 		"__ROTARI_NOTIFICATION_ICON__", faviconDataURL(webFaviconDarkSVG),

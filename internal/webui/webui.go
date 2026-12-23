@@ -2228,7 +2228,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 	if bootstrap != "" && bootstrapAt < 0 {
 		return errors.New("web HTML static bootstrap marker not found")
 	}
-	var recordings map[string]staticRecording
+	var recordings *staticDemoRecordings
 	if s.StaticDemo {
 		// Recorded before the old export is removed, so a failure leaves it.
 		if recordings, err = s.recordStaticDemo(state); err != nil {
@@ -2287,6 +2287,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 	joblist.Sort(jobs)
 	jobsView := newJobsView("../", projects, jobs, selection, false, s.Notifications, s.notificationSession, staticBaseDirs)
 	jobsView.demo = recordings != nil
+	jobsView.demoSearch = recordings != nil && len(recordings.searches) > 0
 	if err := writeStaticWebPage(filepath.Join(outputDir, "jobs", "index.html"), jobsPage(livePage{}, jobsView)); err != nil {
 		return err
 	}

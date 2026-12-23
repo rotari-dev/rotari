@@ -273,19 +273,118 @@ function historySearchPageHTML() {
   </div>`;
 }
 
+// staticWithoutSearch says whether History search cannot search: a static
+// export, unless it is a demo with recorded example searches
+// (staticDemoSearches in web_static_bootstrap.js). The sidebar of
+// web_app_core.js asks it too.
+function staticWithoutSearch() {
+  return (
+    typeof rewriteStaticLinks === "function" &&
+    !(
+      typeof staticDemoSearches === "function" &&
+      staticDemoSearches().length > 0
+    )
+  );
+}
+
+// historySearchExamplesHTML offers a demo's recorded example searches, which
+// fill the form and search through it; nothing elsewhere.
+function historySearchExamplesHTML() {
+  if (typeof staticDemoSearches !== "function") return "";
+  const examples = staticDemoSearches();
+  if (!examples.length) return "";
+  return `<div class="history-search-examples">
+    <p class="history-search-examples-help">This demo recorded these searches; any other search needs the rotari web server.</p>
+    <div class="history-search-examples-buttons">${examples
+      .map(
+        (example, index) =>
+          `<button type="button" ${actionAttributes("historySearchExample", index)}>${esc(example.label)}</button>`,
+      )
+      .join("")}</div>
+  </div>`;
+}
+
+// historySearchExample fills the form with a demo's example search and
+// searches, as a visitor who chose the same would.
+async function historySearchExample(index) {
+  const example = staticDemoSearches()[index];
+  try {
+    await historySearchFillForm(example.request);
+  } catch (error) {
+    document.getElementById("history-search-message").textContent =
+      `This example cannot be shown: ${error.message}`;
+    return;
+  }
+  await historySearchSubmit();
+}
+
+// historySearchFillForm puts a request, as historySearchRequestFromForm
+// builds it, into the form with all history as its time range, and fails
+// when the form has no choice the request names.
+async function historySearchFillForm(request) {
+  const choose = (select, value) => {
+    select.value = value;
+    if (select.value !== value)
+      throw new Error(
+        `${select.getAttribute("aria-label") || select.id} has no choice ${value}`,
+      );
+  };
+  if (request.scopes.length !== 1)
+    throw new Error("an example searches one range");
+  const [scope] = request.scopes;
+  // The first range's projects load when the page opens; wait for them so
+  // they do not replace the example's.
+  await historySearchInitializeScopes();
+  const scopes = document.getElementById("history-search-scopes");
+  [...scopes.children].slice(1).forEach((row) => row.remove());
+  const row = scopes.firstElementChild;
+  const basedir = row.querySelector(".history-search-scope-basedir");
+  choose(basedir, scope.all_basedirs ? historySearchAllBasedirs : scope.basedir_id);
+  await historySearchBasedirChanged(basedir);
+  const project = row.querySelector(".history-search-scope-project");
+  choose(project, scope.project_name || "");
+  await historySearchProjectChanged(project);
+  choose(row.querySelector(".history-search-scope-run"), scope.run_id || "");
+  syncIdIconSelects(row);
+  choose(document.getElementById("history-search-target"), request.target);
+  document.getElementById("history-search-ignore-case").checked =
+    !request.case_sensitive;
+  document.getElementById("history-search-fuzzy").checked = request.fuzzy;
+  const conditions = document.getElementById("history-search-conditions");
+  conditions.innerHTML = request.filters
+    .map((_, index) =>
+      historySearchConditionHTML(index === 0 ? "first" : "and", request.target),
+    )
+    .join("");
+  const rows = [...conditions.children];
+  for (const [index, filter] of request.filters.entries()) {
+    const field = rows[index].querySelector(".history-search-field");
+    choose(field, `${filter.target}:${filter.field}`);
+    await historySearchUpdateValueControl(field);
+    const word = rows[index].querySelector(".history-search-word");
+    if (word.tagName === "SELECT") choose(word, filter.word);
+    else word.value = filter.word;
+    if (index > 0)
+      choose(rows[index].querySelector(".history-search-join"), filter.join);
+  }
+  const range = document.getElementById("history-search-time-range");
+  choose(range, "all");
+  historySearchToggleCustomRange(range);
+}
+
 function renderHistorySearchPage() {
   const app = document.getElementById("app");
   setCrumbs([["History search"]], "");
   document.getElementById("page-title").textContent = "History search";
   document.getElementById("summary").textContent =
     "Search project, run, and job history in the ranges you choose.";
-  if (typeof rewriteStaticLinks === "function") {
+  if (staticWithoutSearch()) {
     app.innerHTML =
       '<div class="empty">History search runs on the rotari web server, so this static export cannot search. Run <code>rotari web</code> to search this state directory.</div>';
     return;
   }
   if (document.getElementById("history-search-form")) return;
-  app.innerHTML = historySearchPageHTML();
+  app.innerHTML = historySearchExamplesHTML() + historySearchPageHTML();
   syncIdIconSelects(app);
   document
     .getElementById("history-search-form")
@@ -538,7 +637,7 @@ function historySearchRequestFromForm() {
 }
 
 async function historySearchSubmit(event) {
-  event.preventDefault();
+  event?.preventDefault();
   historySearchLastRequest = historySearchRequestFromForm();
   historySearchOffset = 0;
   await historySearchExecute();

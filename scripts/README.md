@@ -15,7 +15,8 @@ are not part of the `rotari` command-line interface. Runnable samples are in
   runs, missing expected writes, failures, a sweep, artifacts) and stickies,
   in a master directory of its own, exported with the hidden
   `rotari web --static-demo`, which also records the live server's answers
-  for Home, Usage, duration estimates, stickies, and the inbox.
+  for Home, Usage, duration estimates, stickies, and the inbox, and, with
+  `--static-demo-searches`, the script's example History searches.
 - `screenshot-web.sh`: screenshot every page of the static web demo at desktop
   and phone widths in light and dark, for reviewing Web UI changes; needs
   Chrome or Chromium and Node 22 (`screenshot-web.mjs` drives the browser).

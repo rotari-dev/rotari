@@ -101,9 +101,24 @@ hand-written.
 - Run `scripts/generate-static-web.sh` and render the new pages.
 - `scripts/check.sh` (Go, JS typecheck).
 
-- **D4.** History search is not recorded: it is a free-form query builder,
-  and answering only fixed example searches needs example-search UI of its
-  own. Its sidebar link stays hidden in the demo. Possible follow-up.
+- **D4.** History search is a free-form query builder sent as a POST with a
+  JSON body, so the demo records example searches rather than searches in
+  general (decided by the user, 2026-12-23; first deferred on 2026-12-22).
+  The generator, which makes the demo's data, writes the examples (a label,
+  an optional project, the target, the match options, and the conditions)
+  to a JSON file that the hidden `--static-demo-searches FILE` passes. The
+  export builds each example's request as the page's form would (the
+  exported state directory, the project if given, all history, 50 rows),
+  records every page of its answer, and fails when one finds nothing. It
+  also records the range choices (`/api/history-search-options` for the
+  state directory and each project) and `/api/history-search-diagnoses`.
+  A POST's key is its path and its body as JSON with sorted keys, built the
+  same way by Go and by the shim; the time range is part of the body, so a
+  search over the last 24 hours is not answered with all history. The
+  History search page of a demo with examples shows the form with a button
+  per example, which fills the form and searches through it; any other
+  search answers "Not recorded in this demo". Searching in the browser was
+  rejected: it would be a second implementation of the server's matching.
 - **D5.** The recordings are written once, to `static-recorded.js` at the
   export root, which each page loads by a relative `<script src>`: the rest
   of the bootstrap is inlined into every page (1.8 MB each in the demo), and
@@ -114,5 +129,5 @@ hand-written.
 ## Status
 
 Implemented: `--static-demo`, `internal/webui/static_demo.go`, the shim and
-page gates, the generator's stickies and own master directory. Remaining:
-History search (D4).
+page gates, the generator's stickies and own master directory, and example
+History searches (D4, `--static-demo-searches`).

@@ -679,8 +679,8 @@
 
       const jobsPageIsLive = __ROTARI_JOBS_LIVE__;
       // History search and Usage run on the server; a static export has
-      // neither, except a static demo's recorded Usage.
-      if (!jobsPageIsLive)
+      // neither, except a static demo's recorded Usage and example searches.
+      if (!__ROTARI_JOBS_SEARCH__)
         document
           .querySelector(".sidebar-search-link")
           ?.setAttribute("hidden", "");

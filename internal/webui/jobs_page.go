@@ -84,7 +84,10 @@ type jobsView struct {
 	live      bool
 	// demo is a static demo's page (--static-demo), whose root is Home with
 	// All projects at projects/, as the live server's, and which has Usage.
-	demo                bool
+	demo bool
+	// demoSearch is a static demo's page whose History search has recorded
+	// example searches.
+	demoSearch          bool
 	notifications       bool
 	notificationSession string
 	// basedirs are the registered state directories; a static export
