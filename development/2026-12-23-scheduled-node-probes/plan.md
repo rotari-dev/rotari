@@ -100,6 +100,13 @@ same day.
   schedule's `pending_limit` in `probe-hosts.toml`, editable in the Web UI is cancelled and recorded
   as not probed because it was pending, so a round never leaves work in the
   queue.
+- **Interval** (the user, 2026-12-23): a schedule's `interval` defaults
+  to 6 hours and is changeable per schedule in `probe-hosts.toml` and the
+  Web UI. It counts from the start of the schedule's last round, kept in the
+  state directory, so a `rotari web` restart does not start a round early.
+  When a round falls due while the previous round of that schedule is still
+  running, it is skipped and the Web UI says so; an interval shorter than
+  the pending limit (F) is refused when the file is validated.
 - **G. One submitter per state directory:** `rotari web` servers reading
   the same state directory take a lease before a round, as the run
   coordinator does, so two servers never both submit it. The time of each
