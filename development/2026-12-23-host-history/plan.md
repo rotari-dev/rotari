@@ -1,7 +1,7 @@
 # Plan: Host history across runs
 
 Created: 2026-12-23 (before implementation)
-Status: Draft; decisions D1–D7 below are open.
+Status: Draft; D1, D2, D3, and D5 accepted by the user on 2026-12-23, D4, D6, and D7 open.
 
 ## Purpose
 
@@ -30,7 +30,7 @@ from agents, which do not use the Web UI) as well as from the Web UI.
 
 ## Scope
 
-- A command (working name `rotari hosts`, D1) that lists, per host seen in
+- A command, `rotari host-report` (D1), that lists, per host seen in
   the window: attempts counted, failed, failed quickly, succeeded, still
   running; failures by cause; when the host was last seen, last failed,
   and last succeeded; the runs where `NodeFailures` flagged it; and, when an
@@ -72,16 +72,20 @@ from agents, which do not use the Web UI) as well as from the Web UI.
 
 ## Open decisions
 
-- **D1. Name.** `rotari hosts` (proposed; matches `--filter-host` and the
-  `HOSTS` column) or `rotari nodes` (matches Slurm and `lineage`'s "Failures
-  by node").
-- **D2. What is counted.** Proposed: every executed attempt in the window,
+- **D1. Name.** Accepted 2026-12-23: `rotari host-report`. Not `hosts` or
+  `nodes`: the user found them too general, reading as a list of hosts
+  registered with rotari, a concept rotari does not have. The name says that
+  it gathers what jobs observed. `host-history` was weaker on gathering,
+  `host-failures` narrower than what it shows, and a name with `health`
+  would read as a judgment of the node's current state.
+- **D2. What is counted.** Accepted 2026-12-23: every executed attempt in the window,
   on its single host, not only each job's latest attempt, since a job that
   failed on one host and succeeded on another after a retry is evidence
   about both hosts. Carried results, cancelled attempts, and attempts on
   several hosts or with no recorded host are left out, as in
-  `NodeFailures`. Alternative: the latest attempt per job, as `jobs` shows.
-- **D3. Which hosts are flagged.** Proposed: a host is flagged only through
+  `NodeFailures`. (Rejected alternative: the latest attempt per job, as
+  `jobs` shows.)
+- **D3. Which hosts are flagged.** Accepted 2026-12-23: a host is flagged only through
   the existing per-run rule. The command runs `NodeFailures` on each run in
   the window and reports, per host, the runs that flagged it and the newest
   such time. A cross-run threshold of its own (for example "quick failures
@@ -92,13 +96,24 @@ from agents, which do not use the Web UI) as well as from the Web UI.
   state directories by default, `--basedir DIR` for one, and an optional
   `PROJECT`, as `rotari jobs`. A state directory or run that cannot be read
   is reported as a problem, not skipped silently.
-- **D5. Probe facts shown per host.** Proposed: only facts of the node, from
-  the newest report in the window: driver version, the driver's CUDA version,
-  host memory total, and local (not shared) disks' free space. Facts of the
-  job's allocation (usable GPUs, `CUDA_VISIBLE_DEVICES`, cgroup limits) and
-  shared file systems are not facts of the node and are not shown per host.
-  Each fact carries its report's time. Unmet probe requirements already count
-  as failures by cause.
+- **D5. Probe facts shown per host.** Accepted 2026-12-23. A probe report
+  mixes facts of the node, the same whichever job measures them, with facts
+  of the job's allocation, which depend on what the job asked for.
+  - Node facts are shown with their value, from the newest report in the
+    window, each with its report's time: driver version, the driver's CUDA
+    version, host memory total, and local (not shared) disks' free space.
+  - Allocation facts (usable GPUs narrowed by `CUDA_VISIBLE_DEVICES`, cgroup
+    memory limit, CPU affinity and quota) are not shown as values: listing
+    "GPUs 1" for an eight-GPU node probed by a one-GPU job would compare
+    requests, not nodes. Only one is counted per host: reports where fewer
+    GPUs were usable than the attempt was allocated (the same comparison
+    as the run page's marked GPUs cell), since that points at the node.
+    A job stopped by `--require-gpus` for this also counts as an
+    `unmet_requirement` failure; whether to count it in both is decided when
+    implementing, and the output says which.
+  - Shared file systems (probe scope `shared`) are left out: every node
+    sees the same free space, so a per-host value would suggest a
+    difference that is not there.
 - **D6. Order and length.** Proposed: flagged hosts first, then by quick
   failures, then failures; text shows at most 20 hosts unless `--all`; JSON
   lists every host.
@@ -116,14 +131,15 @@ from agents, which do not use the Web UI) as well as from the Web UI.
 
 - Package from D7 with unit tests: counting rules (carried, cancelled,
   multi-host, no host), cross-run flags from `NodeFailures`, last success
-  after a flag, probe facts filtered to node facts, unreadable runs as
+  after a flag, probe facts filtered to node facts, fewer-GPUs-than-allocated counts, unreadable runs as
   problems.
 - `cmd/rotari` command, `cli_spec.go` entry, help, completion, generated CLI
   reference and Python CLI schema.
 - Contract row (next free `CLI-` ID) and a conformance test through the
   binary: runs whose jobs fail quickly on one recorded host and succeed on
   another, across two projects, give the flagged host in text and JSON; a
-  probe report in one attempt shows its node facts and not its allocation's.
+  probe report in one attempt shows its node facts and not its allocation's,
+  and one that saw fewer GPUs than allocated is counted.
 - Docs: a section in [docs/INSPECT.md](../../docs/INSPECT.md) next to
   "Failures by node", stating that the data is observed by the user's own
   jobs and is not the node's current state; agent guide mention; release
