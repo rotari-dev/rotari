@@ -106,3 +106,24 @@
   request. A first generator run failed on an example that found nothing,
   as intended; its job-ID word was replaced by a job-name word.
 - **Remaining:** none.
+
+## 2026-12-23 17:37 +0900 — 7a690a7a2: Static demo banner (D7)
+
+- **Change:** `staticDemoBanner` in `internal/webui/assets.go` fills the new
+  `__ROTARI_DEMO_BANNER__` slot at the top of the body of `web_template.html`
+  (from `livePage.demo`, set by the export when `--static-demo` is given)
+  and `jobs_template.html` (from `jobsView.demo`). `web_shell.css` keeps
+  the strip sticky at the top and moves the sticky sidebar (wider than
+  760px) and topbar below it. `webHTMLWithStaticBootstrap` was removed; the
+  export calls `webPage` directly.
+- **Reason:** the user asked that the demo say plainly that it is one, and
+  chose a strip across the top over a sidebar badge (2026-12-23).
+- **Plan impact:** D7 added; Status updated.
+- **Validation:** `scripts/check.sh` passed before the rebases onto
+  f6f6a78d7 and f131b159d (a plan-only change); `TestStaticDemo|TestWebStatic`
+  passed after the first.
+  `TestStaticDemoRecordsLivePages` now checks that each demo page, Recent
+  jobs included, opens its body with the banner and that no plain-export
+  page has it; dropping the slot from `jobs_template.html` fails it. The
+  layout was not checked in a browser: no Chrome here.
+- **Remaining:** look at the banner on the deployed demo.
