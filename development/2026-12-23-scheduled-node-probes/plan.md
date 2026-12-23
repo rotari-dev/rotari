@@ -1,8 +1,7 @@
 # Plan: Scheduled node probes from `rotari web`
 
 Created: 2026-12-23 (before implementation)
-Status: Draft; direction agreed with the user on 2026-12-23, decisions
-A–H below open.
+Status: Accepted 2026-12-23 with decisions A–I below; not started.
 
 ## Purpose
 
@@ -34,7 +33,7 @@ with no new storage.
 
 ## Scope
 
-1. **One-shot command** (working name `rotari probe-nodes`, decision A):
+1. **One-shot command** `rotari probe-hosts` (decision A):
    resolves the targets, submits one probe job per host, and returns the run
    ID. Checks: `--require-gpus`, `--require-cuda`, `--require-free`,
    `--require-writable`, `--path`, as `rotari probe` takes them. Executor
@@ -42,8 +41,7 @@ with no new storage.
 2. **Schedule in `rotari web`**: an option enables the scheduler; the Web UI
    lists the probe schedules, shows each one's last round, and turns each on
    or off.
-3. **Configuration**: the schedules live in one TOML file (working name
-   `node-probes.toml`, decision I). `rotari config --node-probes` writes a
+3. **Configuration**: the schedules live in one TOML file (`probe-hosts.toml`, decision I). `rotari config --probe-hosts` writes a
    commented template, and the Web UI creates, edits, and validates the same
    file, so either path gives the same result; the scheduler reads only that
    file.
@@ -57,52 +55,68 @@ with no new storage.
 - Taking whole nodes: the default request stays small (decision E).
 - Changing `rotari probe` itself.
 
-## Open decisions
+## Decisions
 
-- **A. Name** of the one-shot command: `probe-nodes`, `probe-hosts`, or a
-  `rotari probe --submit` mode.
-- **B. Where rounds are recorded**: a project of its own per state directory
-  (such as `node-probes`), visible like any project, or a hidden one.
-- **C. Target resolution**: a partition becomes its nodes through
-  `sinfo -N -h -p PART -o %N` at submit time; nodes that are down or
-  drained are skipped and listed as skipped, not probed. PBS: `pbsnodes` for
-  a queue's hosts, or named hosts only in the first version.
-- **D. One job per host**: each gets `--nodelist=HOST` (Slurm) or
+Taken with the user on 2026-12-23 (A, B, C, E, F, H, I, and the CLI
+toggle); D and G are the only workable choice and were not asked; the
+comment handling in I is Claude's proposal, to be confirmed when phase 3
+starts.
+
+- **A. Name: `rotari probe-hosts`** (the user's choice over `probe-nodes`
+  and a `rotari probe --submit` mode), matching `host-report` and
+  `--filter-host`. The config file and flags below follow it.
+- **B. Records: a visible project of its own** in each state directory,
+  `probe-hosts`, whose rounds are ordinary runs that `show`, `jobs`, the
+  Web UI, and `host-report` read with no special case.
+- **C. Targets, from the first version:** Slurm takes `--hosts` or
+  `--partition` (a partition becomes its nodes through
+  `sinfo -N -h -p PART -o %N` at submit time); PBS takes `--hosts` or
+  `--queue` (the queue's hosts from `pbsnodes`). Nodes the scheduler
+  reports down, drained, or offline are skipped and listed as skipped, not
+  probed. PBS's queue listing has no real cluster to check against here;
+  it is tested with fake commands and its limits documented.
+- **D. One job per host**, pinned with `--nodelist=HOST` (Slurm) or
   `select=1:host=HOST` (PBS); an array cannot pin each task to a node.
-  Concurrency through the existing `slurm_concurrency` / `batch_concurrency`.
-- **E. What a probe job requests**: by default one CPU, little memory, a
-  short `--time`, and `--gres=gpu:1` only when a GPU check is asked for. A
-  probe then sees only its own allocation, so it checks that the driver,
-  CUDA, and a device work, not every GPU of the node; checking all of them
-  needs the whole node, which is an explicit option or a non-goal.
-- **F. Pending probes**: a busy node may not start a probe for hours. A
-  probe still pending after a limit is cancelled and recorded as "not
-  probed: pending", so a round never leaves stale work in the queue.
-- **G. Schedule state**: the on/off of each schedule is in its config file
-  (I), so a `rotari web` restart resumes it; the time of each schedule's
-  last round lives in the state directory. How and how two `rotari web` servers on one
-  state directory avoid both submitting (a lease, as the run coordinator
-  uses).
-- **I. The config file**: its name; which scope holds it (the global config
-  directory, as `launchers.toml`, or the state directory, so each state
-  directory probes its own cluster); one `[[schedule]]` table per schedule
-  with `name`, `executor`, `partition` or `hosts`, executor options, the
-  checks, `interval`, `pending_limit`, and `enabled`; how the Web UI writes
-  it without losing the comments of a file a person edited (rewrite only the
-  changed values, or refuse and show the TOML to edit); and the CLI's
-  `rotari config --node-probes` template and, for symmetry with the toggle,
-  whether the CLI also gets an `enable`/`disable` subcommand.
-- **H. The `rotari web` option and access**: a flag such as
-  `--allow-node-probes` (off by default, since it submits jobs as the user)
-  that enables the scheduler, and that switching schedules needs job
-  control and its token, as other actions that start work do.
+  Concurrency through the existing `slurm_concurrency` /
+  `batch_concurrency`.
+- **E. Minimal requests:** one CPU, little memory, a short time limit, and
+  one GPU only when a GPU check is asked for. A probe then checks that the
+  driver, CUDA, and a device work, not every GPU of the node; a user who
+  wants more adds executor options.
+- **F. Pending limit:** a probe not started after a limit (default 30
+  minutes, per schedule and as a command option) is cancelled and recorded
+  as not probed because it was pending, so a round never leaves work in the
+  queue.
+- **G. One submitter per state directory:** `rotari web` servers reading
+  the same state directory take a lease before a round, as the run
+  coordinator does, so two servers never both submit it. The time of each
+  schedule's last round lives in the state directory.
+- **H. Off by default:** `rotari web --allow-probe-hosts` enables the
+  scheduler; without it no schedule runs, whatever its `enabled` says, and
+  the Web UI says so. Creating, editing, and switching schedules from the
+  Web UI needs job control and its token, as other actions that start work.
+- **I. Config file in the state directory:** `probe-hosts.toml` in each
+  state directory, beside the `probe-hosts` project it records into. One
+  `[[schedule]]` table per schedule: `name`, `executor`, `hosts` or
+  `partition` / `queue`, `executor_options`, the checks (`require_gpus`,
+  `require_cuda`, `require_free`, `require_writable`, `paths`), `interval`,
+  `pending_limit`, and `enabled`. `rotari config --probe-hosts` writes a
+  commented template there; the Web UI creates, validates, and edits the
+  same file, so either path gives the same result. The scheduler reads only
+  that file, again before every round. Proposal for comments: the Web UI
+  saves the file in the template's layout and refuses to save over a file
+  changed on disk since it was read; when the file holds comments of its
+  own, it says they will be dropped and saves only after confirmation.
+- **No CLI toggle** (the user's choice): the CLI generates the template and
+  the one-shot command; schedules are switched in the Web UI or by editing
+  `enabled` in the file.
 
 ## Phases (tentative)
 
 1. The one-shot command with Slurm targets, its contract and conformance
    tests with fake `sinfo` / `sbatch` / `sacct`.
-2. PBS targets.
-3. The config file and `rotari config --node-probes`; the scheduler in
+2. PBS targets (hosts and queues).
+3. The config file and `rotari config --probe-hosts`; the scheduler in
    `rotari web`; its Web UI page to create, edit, and turn schedules on or
    off.
 4. `host-report` marks facts that came from scheduled probes.
