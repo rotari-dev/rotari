@@ -83,8 +83,9 @@ same day.
   one GPU only when a GPU check is asked for. A probe then checks that the
   driver, CUDA, and a device work, not every GPU of the node; a user who
   wants more adds executor options.
-- **F. Pending limit:** a probe not started after a limit (default 30
-  minutes, per schedule and as a command option) is cancelled and recorded
+- **F. Pending limit:** a probe not started after a limit (default 10
+  minutes, the user's choice over 30; per schedule and as a command
+  option) is cancelled and recorded
   as not probed because it was pending, so a round never leaves work in the
   queue.
 - **G. One submitter per state directory:** `rotari web` servers reading
