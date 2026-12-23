@@ -2215,7 +2215,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 	json.HTMLEscape(&escapedArtifactData, artifactDataJSON)
 	json.HTMLEscape(&escapedActivity, activityJSON)
 	bootstrap := "<script>\n" + composeStaticBootstrap(escapedState.String(), escapedLogs.String(), escapedReports.String(), escapedConfigTargets.String(), escapedConfigs.String(), escapedWordClouds.String(), escapedArtifacts.String(), escapedArtifactData.String(), escapedActivity.String()) + "\n</script>"
-	baseTemplate := s.webHTMLWithStaticBootstrap(bootstrap)
+	baseTemplate := s.webPage(livePage{demo: s.StaticDemo}, bootstrap)
 	template := strings.Replace(baseTemplate, `href="/web_fonts.css"`, `href="web_fonts.css"`, 1)
 	template = strings.Replace(template, `href="/web_tokens.css"`, `href="web_tokens.css"`, 1)
 	template = strings.Replace(template, `href="/web_styles.css"`, `href="web_styles.css"`, 1)
@@ -2505,11 +2505,7 @@ func writeWebError(writer http.ResponseWriter, err error) {
 }
 
 func (s site) webHTML() string {
-	return s.webHTMLWithStaticBootstrap("")
-}
-
-func (s site) webHTMLWithStaticBootstrap(bootstrap string) string {
-	return s.webPage(livePage{}, bootstrap)
+	return s.webPage(livePage{}, "")
 }
 
 func (s site) webPage(page livePage, bootstrap string) string {

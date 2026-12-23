@@ -2935,3 +2935,52 @@ td :has(> .id-icon) > .id-icon {
     animation: none;
   }
 }
+
+/* A static demo export (rotari web --static-demo) says so in a strip that
+   stays across the top of every page; the sticky sidebar and topbar sit
+   below it. */
+.static-demo-banner {
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--static-demo-banner-height);
+  padding: 0 16px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line-soft);
+  background: var(--s-warn-bg);
+  color: var(--s-warn);
+  font-size: 12.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.static-demo-banner strong {
+  flex: none;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.static-demo-banner span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body:has(> .static-demo-banner) {
+  --static-demo-banner-height: 28px;
+}
+body:has(> .static-demo-banner) .content > .topbar {
+  top: calc(env(safe-area-inset-top, 0px) + var(--static-demo-banner-height));
+}
+@media (min-width: 761px) {
+  body:has(> .static-demo-banner) .sidebar {
+    top: var(--static-demo-banner-height);
+    height: calc(
+      100vh - var(--static-demo-banner-height) - var(--terminal-height, 0px)
+    );
+  }
+}
+body:has(> .static-demo-banner) main {
+  min-height: calc(100vh - var(--static-demo-banner-height));
+}

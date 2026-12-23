@@ -125,9 +125,16 @@ hand-written.
   the recordings (about 1.3 MB) would double that.
 - **D6.** The demo's root is Home and All projects is `projects/`, as on the
   live server; a plain export keeps All projects at its root.
+- **D7.** Every page of a demo, the server-rendered Recent jobs page
+  included, opens with a strip that stays across the top: "Static demo —
+  Sample data recorded when this page was built. Nothing here runs or
+  changes jobs." (chosen by the user on 2026-12-23 over a sidebar badge,
+  which a phone's folded sidebar hides). The export writes it into the
+  page's HTML, so it shows before any script runs; a plain export has
+  none.
 
 ## Status
 
 Implemented: `--static-demo`, `internal/webui/static_demo.go`, the shim and
-page gates, the generator's stickies and own master directory, and example
-History searches (D4, `--static-demo-searches`).
+page gates, the generator's stickies and own master directory, example
+History searches (D4, `--static-demo-searches`), and the demo banner (D7).

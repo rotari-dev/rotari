@@ -192,6 +192,19 @@ type livePage struct {
 	logout bool
 	// createBaseDir offers the sidebar's + to create a basedir.
 	createBaseDir bool
+	// demo marks a static demo export (rotari web --static-demo) with the
+	// banner at the top of the page.
+	demo bool
+}
+
+// staticDemoBanner is the strip across the top of every page of a static
+// demo export, which says the page shows recorded sample data and cannot
+// change jobs; "" on any other page.
+func staticDemoBanner(demo bool) string {
+	if !demo {
+		return ""
+	}
+	return `<div class="static-demo-banner" role="note"><strong>Static demo</strong><span>Sample data recorded when this page was built. Nothing here runs or changes jobs.</span></div>`
 }
 
 // createBaseDirControl is the sidebar's +, by the Registered basedirs
@@ -315,6 +328,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 		"__ROTARI_NOTIFICATION_SESSION__", notificationSession,
 		"__ROTARI_STATIC_BOOTSTRAP__", bootstrap,
 		"__ROTARI_STICKIES_MENU__", stickiesMenuHTML,
+		"__ROTARI_DEMO_BANNER__", staticDemoBanner(page.demo),
 	).Replace(template)
 }
 
@@ -481,6 +495,7 @@ func jobsPage(page livePage, view jobsView) string {
 		"__ROTARI_JOBS_LIVE__", strconv.FormatBool(view.live),
 		"__ROTARI_JOBS_USAGE__", strconv.FormatBool(view.live || view.demo),
 		"__ROTARI_JOBS_SEARCH__", strconv.FormatBool(view.live || view.demoSearch),
+		"__ROTARI_DEMO_BANNER__", staticDemoBanner(view.demo),
 		"__ROTARI_NOTIFICATION_DEFAULT__", strconv.FormatBool(view.notifications),
 		"__ROTARI_NOTIFICATION_SESSION__", view.notificationSession,
 		"__ROTARI_NOTIFICATION_ICON__", faviconDataURL(webFaviconDarkSVG),

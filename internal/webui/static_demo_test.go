@@ -147,6 +147,28 @@ func TestStaticDemoRecordsLivePages(t *testing.T) {
 	if data, err := os.ReadFile(filepath.Join(plainDir, "jobs", "index.html")); err != nil || strings.Contains(string(data), `class="sidebar-link sidebar-home-link`) || strings.Contains(string(data), `href="../projects/"`) {
 		t.Errorf("a plain export's Recent jobs page links Home or projects/ (read error %v)", err)
 	}
+	// Every page of a demo says it is one, at the top of its body; a plain
+	// export's pages do not.
+	const banner = `<div class="static-demo-banner" role="note">`
+	for _, page := range []string{"index.html", "projects/index.html", "usage/index.html", "search/index.html", "activity/index.html", "project/train/run/run-1/index.html", "jobs/index.html"} {
+		for dir, want := range map[string]bool{outputDir: true, plainDir: false} {
+			data, err := os.ReadFile(filepath.Join(dir, page))
+			if os.IsNotExist(err) && !want {
+				continue
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := strings.Index(string(data), "<body>")
+			at := strings.Index(string(data), banner)
+			if want && (body < 0 || at < body || strings.TrimSpace(string(data)[body+len("<body>"):at]) != "") {
+				t.Errorf("demo page %s lacks the banner at the top of its body (body at %d, banner at %d)", page, body, at)
+			}
+			if !want && at >= 0 {
+				t.Errorf("plain export page %s has the demo banner", page)
+			}
+		}
+	}
 }
 
 // A demo whose live server cannot answer a request it records fails rather
