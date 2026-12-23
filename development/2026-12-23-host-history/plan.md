@@ -1,7 +1,7 @@
 # Plan: Host history across runs
 
 Created: 2026-12-23 (before implementation)
-Status: Draft; D1–D6 accepted by the user on 2026-12-23, D7 open.
+Status: Accepted 2026-12-23 (D1–D7 with the user); phase 1 in progress.
 
 ## Purpose
 
@@ -70,7 +70,7 @@ from agents, which do not use the Web UI) as well as from the Web UI.
 - The wrapper runs a probe only for `--require-gpus` or `--require-free`
   (`executor.JobPrestart`).
 
-## Open decisions
+## Decisions
 
 - **D1. Name.** Accepted 2026-12-23: `rotari host-report`. Not `hosts` or
   `nodes`: the user found them too general, reading as a list of hosts
@@ -120,8 +120,8 @@ from agents, which do not use the Web UI) as well as from the Web UI.
   failures, then failures; text shows at most 20 hosts unless `--all`; JSON
   lists every host. The limit is above `lineage`'s ten because a
   window spans many runs and so more hosts.
-- **D7. Where the aggregation lives.** Proposed: a new package (working name
-  `internal/hosthistory`) that takes loaded runs and returns per-host
+- **D7. Where the aggregation lives.** Accepted 2026-12-23: a new package,
+  `internal/hostreport`, that takes loaded runs and returns per-host
   records, calling `runlineage.NodeFailures` rather than restating its rule.
   The CLI, MCP, Python client, and Web UI render its result. Whether the run
   collection reuses `joblist` or walks runs through `runview.LoadRun`
@@ -132,7 +132,7 @@ from agents, which do not use the Web UI) as well as from the Web UI.
 
 ### Phase 1: shared aggregation, CLI text and JSON
 
-- Package from D7 with unit tests: counting rules (carried, cancelled,
+- `internal/hostreport` (D7) with unit tests: counting rules (carried, cancelled,
   multi-host, no host), cross-run flags from `NodeFailures`, last success
   after a flag, probe facts filtered to node facts, fewer-GPUs-than-allocated counts, unreadable runs as
   problems.
