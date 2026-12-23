@@ -44,7 +44,7 @@ RUN ldconfig \
     && mkdir -p /var/spool/slurmctld /var/spool/slurmd /var/log/slurm /run/munge \
     && chown slurm: /var/spool/slurmctld /var/log/slurm \
     && chown munge: /run/munge
-COPY slurm.conf slurmdbd.conf /etc/slurm/
+COPY slurm.conf slurmdbd.conf cgroup.conf /etc/slurm/
 RUN chown slurm: /etc/slurm/slurmdbd.conf && chmod 600 /etc/slurm/slurmdbd.conf
 COPY start-slurm.sh /usr/local/bin/start-slurm.sh
 ENTRYPOINT ["/usr/local/bin/start-slurm.sh"]

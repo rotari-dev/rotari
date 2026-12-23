@@ -83,6 +83,7 @@ slurmctld || fail "slurmctld failed to start"
 # scontrol ping prints DOWN for a controller it cannot reach.
 wait_for 60 slurmctld 'scontrol ping | grep -q UP'
 slurmd || fail "slurmd failed to start"
+wait_for 60 slurmd 'sinfo --noheader --format=%T | grep -qx idle'
 
 echo "Slurm $(sinfo --version | awk '{print $2}') started" >&2
 exec sleep infinity
