@@ -176,7 +176,7 @@ for attempt in {1..150}; do
         exit 1
     fi
     if [[ "$executor" != pbs || "$(docker container inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]] &&
-        docker exec --user "$scheduler_user" "$container" sh -lc "${scheduler_setup:+$scheduler_setup; }$ready" >/dev/null 2>&1; then
+        timeout 30 docker exec --user "$scheduler_user" "$container" sh -lc "${scheduler_setup:+$scheduler_setup; }$ready" >/dev/null 2>&1; then
         break
     fi
     if [[ "$attempt" == 150 ]]; then
