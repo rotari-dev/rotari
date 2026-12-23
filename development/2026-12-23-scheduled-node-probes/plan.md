@@ -59,8 +59,8 @@ with no new storage.
 
 Taken with the user on 2026-12-23 (A, B, C, E, F, H, I, and the CLI
 toggle); D and G are the only workable choice and were not asked; the
-comment handling in I is Claude's proposal, to be confirmed when phase 3
-starts.
+comment handling in I was Claude's proposal, which the user accepted the
+same day.
 
 - **A. Name: `rotari probe-hosts`** (the user's choice over `probe-nodes`
   and a `rotari probe --submit` mode), matching `host-report` and
@@ -103,7 +103,7 @@ starts.
   `pending_limit`, and `enabled`. `rotari config --probe-hosts` writes a
   commented template there; the Web UI creates, validates, and edits the
   same file, so either path gives the same result. The scheduler reads only
-  that file, again before every round. Proposal for comments: the Web UI
+  that file, again before every round. Comments: the Web UI
   saves the file in the template's layout and refuses to save over a file
   changed on disk since it was read; when the file holds comments of its
   own, it says they will be dropped and saves only after confirmation.
