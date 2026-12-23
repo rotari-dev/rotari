@@ -1,7 +1,7 @@
 # Plan: Slurm test images built from source
 
 Created: 2026-12-23 (before implementation)
-Status: Proposed.
+Status: Proposed; D3 decided 2026-12-23. Phase 1 written, not yet run (D5).
 
 ## Purpose
 
@@ -65,10 +65,14 @@ and `examples.yml`:
 - **D2 Base OS.** `rockylinux:8` for 19.05 (its gcc 8 still defaults to
   `-fcommon`, which 19.05 needs); `rockylinux:9` for current Slurm. `BASE` is
   a build argument, set per matrix entry.
-- **D3 Build caching.** Proposed: build in the test job with
-  `docker/build-push-action` and the GitHub Actions cache
-  (`type=gha`, one scope per version), so no registry permission is needed.
-  Publishing to GHCR is deferred until build time is a problem.
+- **D3 Build caching.** Decided 2026-12-23 (user): start by building in
+  the test job with `docker/build-push-action` and the GitHub Actions cache
+  (`type=gha,mode=max`, one scope per version), so no registry permission is
+  needed. The cache is evicted after 7 days unused or past the repository's
+  10 GB, and a rebuild then installs the base packages current at that
+  time, so the image can change under an unchanged Dockerfile. Building once
+  into GHCR and pinning the test to the digest removes that; revisit after
+  phase 2.
 - **D4 Stating versions.** Proposed: `docs/EXECUTORS.md` lists the Slurm
   versions CI tests; versions outside the list are untested, not refused.
   No contract change.

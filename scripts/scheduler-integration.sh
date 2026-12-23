@@ -14,6 +14,7 @@ usage: $0 slurm|pbs|sge [GO_TEST_ARGS...]
        $0 lsf --accept-license LSF_PACKAGE [GO_TEST_ARGS...]
   --accept-license  accept the LSF license for the silent install
   LSF_DISTRIBUTION  file name of the LSF distribution archive, when the package has several
+  SLURM_IMAGE  image built from scripts/slurm to use instead of building one
   SCHEDULER_TEST_RUNNER  go (default) or gotestsum, which reads GOTESTSUM_FORMAT
 EOF
 }
@@ -94,6 +95,9 @@ cleanup() {
             if [[ "$executor" == sge ]]; then
                 sge_diagnostics >&2 || true
             fi
+            if [[ "$executor" == slurm ]]; then
+                docker exec "$container" sh -c 'for log in /var/log/slurm/*.log; do echo "== tail of $log"; tail -n 100 "$log"; done' >&2 || true
+            fi
         fi
         # Container users own files in /state that the host user cannot remove.
         docker exec --user root "$container" find /state -mindepth 1 -delete >/dev/null 2>&1 || true
@@ -105,14 +109,22 @@ cleanup() {
 trap cleanup EXIT
 
 scheduler_setup=
+version=
 case "$executor" in
 slurm)
+    # SLURM_IMAGE names an image already built from scripts/slurm, as CI
+    # builds it with its layer cache; without it, build the Dockerfile's
+    # default Slurm version here.
+    image=${SLURM_IMAGE:-}
+    if [[ -z "$image" ]]; then
+        image=rotari-slurm-test
+        docker build --tag "$image" "$workspace/scripts/slurm"
+    fi
     docker run --detach --name "$container" --hostname slurmctl \
-        --interactive --tty --cap-add SYS_ADMIN \
-        --volume "$state_dir:/state" \
-        giovtorres/docker-centos7-slurm:latest >/dev/null
+        --volume "$state_dir:/state" "$image" >/dev/null
     scheduler_user=root
-    ready='sinfo'
+    ready='sinfo --noheader --format=%T | grep -qx idle && sacctmgr --noheader --parsable2 list cluster format=cluster | grep -qx rotari'
+    version='sinfo --version'
     ;;
 pbs)
     docker run --detach --name "$container" --cap-add SYS_RESOURCE \
@@ -173,6 +185,11 @@ for attempt in {1..150}; do
     fi
     sleep 2
 done
+
+# Say which scheduler version the tests ran against.
+if [[ -n "$version" ]]; then
+    docker exec --user "$scheduler_user" "$container" sh -lc "${scheduler_setup:+$scheduler_setup; }$version" >&2
+fi
 
 cd "$workspace"
 export ROTARI_SCHEDULER_CONTAINER_TEST=1 \

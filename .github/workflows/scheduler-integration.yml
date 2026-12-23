@@ -51,9 +51,26 @@ jobs:
       - name: Run unit tests
         run: gotestsum --format pkgname-and-test-fails -- -timeout 15m ./...
 
+      # The Slurm image compiles Slurm from source; the layer cache keeps that
+      # to the first build of each Dockerfile and Slurm version.
+      - name: Set up Docker Buildx
+        if: matrix.executor == 'slurm'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Slurm image
+        if: matrix.executor == 'slurm'
+        uses: docker/build-push-action@v6
+        with:
+          context: scripts/slurm
+          load: true
+          tags: rotari-slurm-test
+          cache-from: type=gha,scope=slurm
+          cache-to: type=gha,mode=max,scope=slurm
+
       - name: Run scheduler container integration tests
         env:
           EXECUTOR: ${{ matrix.executor }}
+          SLURM_IMAGE: ${{ matrix.executor == 'slurm' && 'rotari-slurm-test' || '' }}
           SCHEDULER_TEST_RUNNER: gotestsum
           GOTESTSUM_FORMAT: pkgname-and-test-fails
         run: scripts/scheduler-integration.sh "$EXECUTOR"
