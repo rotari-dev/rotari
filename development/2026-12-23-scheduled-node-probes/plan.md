@@ -77,8 +77,18 @@ same day.
   it is tested with fake commands and its limits documented.
 - **D. One job per host**, pinned with `--nodelist=HOST` (Slurm) or
   `select=1:host=HOST` (PBS); an array cannot pin each task to a node.
-  Concurrency through the existing `slurm_concurrency` /
-  `batch_concurrency`.
+- **D2. Not all at once** (the user, 2026-12-23: many hosts submitted
+  together get in the way). A round never has more than a few probe jobs
+  submitted at a time: default 2, changeable with
+  `probe-hosts --concurrency N` (also from the environment or config, as any
+  CLI option) and per schedule as `concurrency` in `probe-hosts.toml`. It
+  is the existing concurrency limit, set at the project level of the
+  `probe-hosts` project (the shared limits of RUN-38), so rounds of
+  different schedules, and a one-shot round started while a scheduled one
+  runs, share the same budget instead of adding up. Jobs past the limit
+  wait in rotari, not in the scheduler's queue, so the pending limit (F)
+  counts only from submission. Rounds of different schedules that fall due
+  together start one after the other.
 - **E. Minimal requests:** one CPU, little memory, a short time limit, and
   one GPU only when a GPU check is asked for. A probe then checks that the
   driver, CUDA, and a device work, not every GPU of the node; a user who
