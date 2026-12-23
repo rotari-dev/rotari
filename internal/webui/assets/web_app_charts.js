@@ -840,7 +840,8 @@ function failureCausesSection(run, runID, latest) {
     .forEach((node) => {
       const fix = document.createElement("p");
       fix.className = "failure-cause-fix failure-node meta";
-      fix.textContent = "Node " + node.host + ": " + node.suggestion;
+      fix.innerHTML =
+        "Node " + hostLinkHTML(node.host) + ": " + esc(node.suggestion);
       list.append(fix);
     });
   section.append(list);

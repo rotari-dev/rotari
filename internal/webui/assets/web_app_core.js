@@ -545,6 +545,10 @@ function render() {
     renderUsagePage();
     return;
   }
+  if (parts[0] === "hosts") {
+    renderHostsPage();
+    return;
+  }
   if (isHomePage()) {
     renderHomePage();
     return;
@@ -1223,6 +1227,11 @@ function renderSidebar(queues) {
     usageLink.classList.toggle("active", parts[0] === "usage");
     // Usage is computed by the server; only a demo export recorded it.
     usageLink.hidden = staticWithoutServer();
+  }
+  const hostsLink = sidebar.querySelector(".sidebar-hosts-link");
+  if (hostsLink) {
+    hostsLink.classList.toggle("active", parts[0] === "hosts");
+    hostsLink.hidden = hostsIsStatic();
   }
   const activeProject =
     parts[0] === "project" ? decodeURIComponent(parts[1]) : "";
@@ -3353,7 +3362,12 @@ function runJobCells(q, run, runID, j) {
         "</span>" +
         copyButtonHTML(j.id, "job ID"),
     },
-    hosts: plain(hosts.join(","), "hosts"),
+    hosts: {
+      html: hosts.length
+        ? hosts.map(hostLinkHTML).join(",") +
+          copyButtonHTML(hosts.join(","), "hosts")
+        : "-",
+    },
     executor: plain(j.executor || "default"),
     // Options a resubmit added follow the job's own, marked as such.
     options: plain(

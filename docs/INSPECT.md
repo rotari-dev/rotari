@@ -836,6 +836,10 @@ host's line says nothing of its state now. `--json` gives every host with
 the same fields (`hosts`, each with `causes`, `flags`, `exclude_option`, and
 `probe`) and the `problems`: a state directory, project, or run that cannot
 be read is a warning and is left out, and the rest is still counted.
+Agents get the same from the MCP tool `rotari_host_report`, scripts from
+the Python client's `host_report()`, and the Web UI's
+[Hosts page](WEB.md#what-you-can-do) shows it as a table, linked from a
+run page's node lines and a job's hosts.
 
 ### Logs
 

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -95,21 +96,20 @@ func hostReport(masterDir string, input HostReportInput, now time.Time) (HostRep
 			return HostReportOutput{}, fmt.Errorf("project %q does not exist in the registered state directories; rotari_list_projects lists them", input.Project)
 		}
 	}
-	start := now.Add(-window)
-	runs, problems := hostreport.Collect(state.NewStore(state.DirectoryMode(), state.FileMode()), baseDirs, input.Project, start, now)
-	if len(baseDirs) > 0 && unreadableStateDirs(problems) == len(baseDirs) {
-		return HostReportOutput{}, fmt.Errorf("no state directory could be read: %w", problems[0])
-	}
-	built := hostreport.Build(runs, start, now)
+	gathered, err := hostreport.Gather(state.NewStore(state.DirectoryMode(), state.FileMode()), baseDirs, input.Project, window, now)
 	hide := func(text string) string {
 		for _, baseDir := range baseDirs {
 			text = hideBaseDir(text, baseDir)
 		}
 		return text
 	}
-	output := HostReportOutput{Since: built.Since, Until: built.Until, Runs: built.Runs, Hosts: make([]HostReportHost, 0, len(built.Hosts)), Problems: make([]string, 0, len(problems))}
-	for _, problem := range problems {
-		output.Problems = append(output.Problems, hide(problem.Error()))
+	if err != nil {
+		return HostReportOutput{}, errors.New(hide(err.Error()))
+	}
+	built := gathered.Report
+	output := HostReportOutput{Since: built.Since, Until: built.Until, Runs: built.Runs, Hosts: make([]HostReportHost, 0, len(built.Hosts)), Problems: make([]string, 0, len(gathered.Problems))}
+	for _, problem := range gathered.Problems {
+		output.Problems = append(output.Problems, hide(problem))
 	}
 	for _, host := range built.Hosts {
 		shown := HostReportHost{
@@ -140,15 +140,4 @@ func hostReport(masterDir string, input HostReportInput, now time.Time) (HostRep
 		output.Hosts = append(output.Hosts, shown)
 	}
 	return output, nil
-}
-
-// unreadableStateDirs counts the problems that are whole state directories.
-func unreadableStateDirs(problems []joblist.Problem) int {
-	count := 0
-	for _, problem := range problems {
-		if problem.Project == "" && problem.RunID == "" {
-			count++
-		}
-	}
-	return count
 }

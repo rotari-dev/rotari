@@ -48,6 +48,9 @@
         <a class="sidebar-link sidebar-usage-link" href="__ROTARI_USAGE_PATH__"
           >Usage</a
         >
+        <a class="sidebar-link sidebar-hosts-link" href="__ROTARI_HOSTS_PATH__"
+          >Hosts</a
+        >
         <div class="sidebar-section-heading basedir-heading">
           <span>Registered basedirs</span>__ROTARI_ALL_BASEDIRS_BELL__
         </div>
@@ -688,6 +691,11 @@
       if (!__ROTARI_JOBS_USAGE__)
         document
           .querySelector(".sidebar-usage-link")
+          ?.setAttribute("hidden", "");
+      // Hosts is computed by the server, and a static demo records none.
+      if (!jobsPageIsLive)
+        document
+          .querySelector(".sidebar-hosts-link")
           ?.setAttribute("hidden", "");
       const jobsNotificationsDefaultOn = __ROTARI_NOTIFICATION_DEFAULT__;
       const jobsNotificationIcon = "__ROTARI_NOTIFICATION_ICON__";

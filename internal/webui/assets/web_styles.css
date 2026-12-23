@@ -3513,12 +3513,14 @@ tr.artifact-row > td:first-child {
 
 /* The Usage page (web_app_usage.js): GPU hours and wall time by group, as
    bars and as the rotari usage table, across registered basedirs. */
-.usage-page {
+.usage-page,
+.hosts-page {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-.usage-page > section {
+.usage-page > section,
+.hosts-page > section {
   margin: 0;
 }
 .usage-problems {
@@ -3585,7 +3587,8 @@ tr.artifact-row > td:first-child {
   color: var(--muted);
   font-size: 12.5px;
 }
-.usage-page button {
+.usage-page button,
+.hosts-page button {
   min-height: 0;
   padding: 4px 11px;
   font-size: 12.5px;
@@ -3687,7 +3690,22 @@ tr.artifact-row > td:first-child {
 .usage-table-scroll {
   overflow-x: auto;
 }
-.usage-page .usage-number {
+.hosts-page .hosts-name {
+  white-space: nowrap;
+}
+.hosts-flagged > td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.hosts-flag-mark,
+.hosts-fewer-gpus {
+  color: var(--accent-text);
+  font-size: 12px;
+}
+.hosts-flag-mark {
+  white-space: nowrap;
+}
+.usage-page .usage-number,
+.hosts-page .usage-number {
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;

@@ -194,6 +194,25 @@ attempt's wall time is measured up to it. Implemented by `handleUsage` and
 `TestUsageAPIMatchesTheCLI` in
 [conformance/05-web/usage_test.go](../conformance/05-web/usage_test.go).
 
+**WEB-95** `GET /api/hosts` answers exactly what `rotari host-report --json`
+(CLI-62) prints for the same options, apart from `since` and `until`, the
+window's ends: `since` (default `7d`) is `--since`, `project` is
+`--project-name`, and `basedir` names one registered basedir by its ID
+instead of `--basedir PATH`. Without `basedir` it reads every registered
+basedir that exists, as the CLI does. Both build it with
+`hostreport.Gather`. An unknown or repeated parameter, an invalid window or
+project name, a project that no selected basedir has, and an unknown or gone
+basedir are refused with 400; when no basedir could be read, the answer is
+500, not an empty report. Nothing is kept between requests. The application's
+`/hosts/` page lays the answer out in its order, keeps the rows of the hosts
+its `host` parameter names, and links each run page's node lines and each
+job's hosts to it; it and its sidebar link are on live pages only.
+Implemented by `handleHosts` in [hosts.go](../internal/webui/hosts.go) and
+[web_app_hosts.js](../internal/webui/assets/web_app_hosts.js); covered by
+`TestHostsPage` in [hosts_page_test.go](../internal/webui/hosts_page_test.go)
+and `TestHostsAPIMatchesTheCLI` in
+[conformance/05-web/hosts_test.go](../conformance/05-web/hosts_test.go).
+
 **WEB-77** `/api/usage` refuses, with 400 and the reason, what `rotari usage`
 refuses (no `by`, an invalid or repeated key, an invalid `since`, `estimate`
 without exactly `by=script`, a project in none of the basedirs), and also an

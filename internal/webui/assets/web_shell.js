@@ -1337,7 +1337,7 @@ function shellWord(value) {
   const pagePath = () =>
     inWindow ? location.pathname.slice(windowPath.length) : location.pathname;
   // pageOfPath is whose shells a page shows, as the application script routes it: a
-  // project's page or a run's belongs to the project; Activity, History search, and Usage,
+  // project's page or a run's belongs to the project; Activity, History search, Usage, and Hosts,
   // which cover every basedir, to no project (global); and any other page, such as All projects
   // or Recent jobs, to its basedir. mounted is the basedir's ID, empty for the server's own.
   const pageOfPath = (path) => {
@@ -1350,7 +1350,7 @@ function shellWord(value) {
         project: parts[1],
         run: parts[2] === "run" ? parts[3] || "" : "",
       };
-    if (["activity", "search", "usage"].includes(parts[0]))
+    if (["activity", "search", "usage", "hosts"].includes(parts[0]))
       return { global: parts[0] };
     return { mounted };
   };

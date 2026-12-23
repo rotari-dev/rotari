@@ -235,13 +235,16 @@ renderSidebar = function (...args) {
 };
 const originalRender = render;
 render = function () {
-  if (!["search", "activity", "usage"].includes(pageParts()[0]))
+  if (!["search", "activity", "usage", "hosts"].includes(pageParts()[0]))
     document.getElementById("page-title").closest(".page-head").hidden = false;
   const runtimeDetails = document.querySelector(".project-runtime details");
   if (runtimeDetails) projectRuntimeDetailsOpen = runtimeDetails.open;
   originalRender();
   const parts = pageParts();
-  if (["search", "activity", "usage"].includes(parts[0]) || isHomePage()) {
+  if (
+    ["search", "activity", "usage", "hosts"].includes(parts[0]) ||
+    isHomePage()
+  ) {
     if (mountedMasterID) applyBasedirLinks();
     return;
   }

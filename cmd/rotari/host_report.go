@@ -16,13 +16,6 @@ import (
 // hostReportTextLimit is how many hosts the text lists without --all.
 const hostReportTextLimit = 20
 
-// hostReportJSON is `host-report --json`: the report, and what could not be
-// read for it.
-type hostReportJSON struct {
-	hostreport.Report
-	Problems []string `json:"problems"`
-}
-
 // cmdHostReport gathers, per host, how the attempts of jobs in the known
 // state directories ended there within a window.
 func cmdHostReport(args []string) int {
@@ -67,23 +60,17 @@ func cmdHostReport(args []string) int {
 		printError(err)
 		return 1
 	}
-	now := time.Now()
-	start := now.Add(-window)
-	runs, problems := hostreport.Collect(jsonStore(), baseDirs, projectFilter, start, now)
-	for _, problem := range problems {
-		printWarningf("WARNING: host report left out %s", problem.Error())
+	output, err := hostreport.Gather(jsonStore(), baseDirs, projectFilter, window, time.Now())
+	for _, problem := range output.Problems {
+		printWarningf("WARNING: host report left out %s", problem)
 	}
-	if len(baseDirs) > 0 && unreadableBaseDirs(problems) == len(baseDirs) {
+	if err != nil {
 		// No state directory could be read: an error, not an empty report.
 		return 1
 	}
-	report := hostreport.Build(runs, start, now)
+	report := output.Report
 	if *jsonOutput {
-		messages := make([]string, 0, len(problems))
-		for _, problem := range problems {
-			messages = append(messages, problem.Error())
-		}
-		return printMachineJSON(hostReportJSON{Report: report, Problems: messages})
+		return printMachineJSON(output)
 	}
 	scope := fmt.Sprintf("%d state directories", len(baseDirs))
 	if len(baseDirs) == 1 {

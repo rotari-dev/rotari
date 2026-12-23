@@ -1,0 +1,422 @@
+// The Hosts page: per host, how job attempts across the registered state
+// directories ended there, as `rotari host-report` reports it. It reads
+// /api/hosts, which answers what `rotari host-report --json` prints for the
+// same options (WEB-95); the page lays the report out in its order and
+// works out no figure of its own. Its choices are its URL's query
+// parameters: the API's, and host, which keeps the rows of the hosts named.
+const hostsView = {
+  data: null,
+  error: "",
+  loading: false,
+  sequence: 0,
+};
+const hostsWindows = [
+  ["1d", "1 day"],
+  ["7d", "7 days"],
+  ["30d", "30 days"],
+];
+const hostsDefaultSince = "7d";
+
+// hostsIsStatic reports a static export, demo included: the report is
+// computed by the server, and a demo records none.
+function hostsIsStatic() {
+  return typeof rewriteStaticLinks === "function";
+}
+// hostsPageHref is the Hosts page for one host, or "" where there is none.
+function hostsPageHref(host) {
+  if (hostsIsStatic() || !host) return "";
+  return (
+    (mountedMasterID ? appURL("/hosts/") : "/hosts/") +
+    "?host=" +
+    encodeURIComponent(host)
+  );
+}
+// hostLinkHTML is a host's name, linked to its row on the Hosts page.
+function hostLinkHTML(host) {
+  const href = hostsPageHref(host);
+  if (!href) return esc(host);
+  return (
+    '<a class="link host-link basedir-switch" href="' +
+    esc(href) +
+    '" title="How jobs ended on ' +
+    esc(host) +
+    ' across runs">' +
+    esc(host) +
+    "</a>"
+  );
+}
+// hostsChoices are the page's choices, read from its URL.
+function hostsChoices() {
+  const params = new URLSearchParams(location.search);
+  return {
+    since: params.get("since") || hostsDefaultSince,
+    basedir: params.get("basedir") || "",
+    project: params.get("project") || "",
+    hosts: (params.get("host") || "").split(/[\s,]+/).filter(Boolean),
+  };
+}
+function hostsQuery(choices) {
+  const params = new URLSearchParams();
+  if (choices.since !== hostsDefaultSince) params.set("since", choices.since);
+  if (choices.basedir) params.set("basedir", choices.basedir);
+  if (choices.project) params.set("project", choices.project);
+  return params;
+}
+function hostsWriteURL(choices) {
+  const params = hostsQuery(choices);
+  if (choices.hosts.length) params.set("host", choices.hosts.join(","));
+  const query = params.toString();
+  history.replaceState(
+    null,
+    "",
+    location.pathname + (query ? "?" + query : "") + location.hash,
+  );
+}
+function renderHostsPage() {
+  setCrumbs([["Hosts"]], "");
+  document.getElementById("page-title").textContent = "Hosts";
+  document.getElementById("summary").textContent =
+    "How job attempts ended on each host across runs, projects, and state directories.";
+  const app = document.getElementById("app");
+  if (app.querySelector(".hosts-page")) return;
+  if (hostsIsStatic()) {
+    app.innerHTML =
+      '<div class="hosts-page"><div class="empty">Hosts needs the rotari web server; a static export has no Hosts page. Run <code>rotari host-report</code> instead.</div></div>';
+    return;
+  }
+  app.innerHTML =
+    '<div class="hosts-page"><div class="hosts-problems usage-problems"></div>' +
+    '<form class="hosts-controls usage-controls" aria-label="Hosts options">' +
+    '<label>Window <select class="hosts-since"></select></label>' +
+    "<label>State directory " +
+    idIconSelectHTML("basedir", '<select class="hosts-basedir"></select>') +
+    "</label>" +
+    '<label>Project <input class="hosts-project" type="search" placeholder="all projects" autocomplete="off"></label>' +
+    '<label>Hosts <input class="hosts-filter" type="search" placeholder="all hosts" autocomplete="off"></label>' +
+    "</form>" +
+    '<div class="usage-status"><span class="hosts-computed" role="status"></span>' +
+    '<button type="button" class="hosts-refresh">Refresh</button></div>' +
+    '<p class="meta hosts-caveat">What jobs saw on each host when they ran there, not the host\'s current state.</p>' +
+    '<div class="hosts-error usage-error"></div>' +
+    '<section class="hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +
+    '<div class="hosts-command"></div></div>';
+  const page = app.querySelector(".hosts-page");
+  hostsView.data = null;
+  hostsView.error = "";
+  hostsBindControls(page);
+  hostsDrawControls(page);
+  hostsLoad();
+}
+function hostsBindControls(page) {
+  const update = (change, reload = true) => {
+    const choices = hostsChoices();
+    change(choices);
+    hostsWriteURL(choices);
+    if (reload) hostsLoad();
+    else hostsDraw();
+  };
+  page.querySelector(".hosts-controls").onsubmit = (event) =>
+    event.preventDefault();
+  page.querySelector(".hosts-since").onchange = (event) =>
+    update((choices) => (choices.since = event.target.value));
+  page.querySelector(".hosts-basedir").onchange = (event) =>
+    update((choices) => (choices.basedir = event.target.value));
+  page.querySelector(".hosts-project").onchange = (event) =>
+    update((choices) => (choices.project = event.target.value.trim()));
+  page.querySelector(".hosts-filter").onchange = (event) =>
+    update(
+      (choices) =>
+        (choices.hosts = event.target.value.split(/[\s,]+/).filter(Boolean)),
+      false,
+    );
+  page.querySelector(".hosts-refresh").onclick = () => hostsLoad();
+}
+async function hostsLoad() {
+  const page = document.querySelector(".hosts-page");
+  if (!page) return;
+  const sequence = ++hostsView.sequence;
+  hostsView.loading = true;
+  hostsDrawStatus(page);
+  let data = null;
+  let error = "";
+  try {
+    const query = hostsQuery(hostsChoices()).toString();
+    const response = await fetch("/api/hosts" + (query ? "?" + query : ""));
+    if (!response.ok)
+      throw new Error((await response.text()).trim() || response.statusText);
+    data = await response.json();
+  } catch (failure) {
+    error = failure.message;
+  }
+  if (sequence !== hostsView.sequence) return;
+  hostsView.loading = false;
+  hostsView.data = data;
+  hostsView.error = error;
+  hostsDraw();
+}
+function hostsDraw() {
+  const page = document.querySelector(".hosts-page");
+  if (!page) return;
+  hostsDrawControls(page);
+  hostsDrawProblems(page);
+  hostsDrawStatus(page);
+  hostsDrawTable(page);
+  hostsDrawCommand(page);
+}
+function hostsDrawControls(page) {
+  const choices = hostsChoices();
+  const windows = hostsWindows.some(([value]) => value === choices.since)
+    ? hostsWindows
+    : [...hostsWindows, [choices.since, choices.since]];
+  page.querySelector(".hosts-since").innerHTML = usageOptions(
+    windows,
+    choices.since,
+  );
+  const basedirs = registeredBasedirs.filter(
+    (entry) => !entry.missing || entry.id === choices.basedir,
+  );
+  page.querySelector(".hosts-basedir").innerHTML = usageOptions(
+    [
+      ["", "all"],
+      ...basedirs.map((entry) => [
+        entry.id,
+        basedirLabelText(entry),
+        [basedirIconKey(entry)],
+      ]),
+    ],
+    choices.basedir,
+  );
+  const project = page.querySelector(".hosts-project");
+  if (document.activeElement !== project) project.value = choices.project;
+  const filter = page.querySelector(".hosts-filter");
+  if (document.activeElement !== filter)
+    filter.value = choices.hosts.join(", ");
+  syncIdIconSelects(page);
+}
+// hostsDrawProblems names the registered basedirs that are gone and what
+// the report could not read.
+function hostsDrawProblems(page) {
+  const problems = registeredBasedirs
+    .filter((entry) => entry.missing)
+    .map(
+      (entry) =>
+        '<div class="usage-notice">' +
+        basedirLabelHTML(entry) +
+        " is registered but no longer exists (" +
+        esc(entry.path) +
+        "); its attempts are not counted.</div>",
+    );
+  (hostsView.data?.problems || []).forEach((problem) =>
+    problems.push(
+      '<div class="usage-notice">Left out ' + esc(problem) + "</div>",
+    ),
+  );
+  page.querySelector(".hosts-problems").innerHTML = problems.join("");
+}
+function hostsDrawStatus(page) {
+  const status = page.querySelector(".hosts-computed");
+  const data = hostsView.data;
+  if (hostsView.loading) status.textContent = "Reading runs…";
+  else if (data)
+    status.textContent =
+      usageCount(data.hosts.length, "host") +
+      " in " +
+      usageCount(data.runs, "run") +
+      ", attempts from " +
+      formatDateTime(data.since) +
+      " to " +
+      formatDateTime(data.until) +
+      ".";
+  else status.textContent = "";
+  page.querySelector(".hosts-refresh").disabled = hostsView.loading;
+  page.querySelector(".hosts-error").innerHTML = hostsView.error
+    ? '<div class="empty error">' + esc(hostsView.error) + "</div>"
+    : "";
+}
+function hostsTime(value) {
+  return value ? esc(formatDateTime(value)) : "-";
+}
+// hostsFlagHTML is a host's possible node issue: the runs whose Failures by
+// node flagged it, the newest linked, and either the option that keeps
+// Slurm jobs off it or when a job last succeeded there since.
+function hostsFlagHTML(host) {
+  const flags = host.flags || [];
+  if (!flags.length) return "-";
+  const newest = flags[0];
+  const entry = usageBasedir(newest.base_dir);
+  const runText = esc(newest.project_name) + " " + idTailHTML(newest.run_id);
+  const run = entry
+    ? '<a class="link" href="' +
+      esc(
+        basedirURL(
+          entry.id,
+          "/project/" +
+            encodeURIComponent(newest.project_name) +
+            "/run/" +
+            encodeURIComponent(newest.run_id),
+        ),
+      ) +
+      '">' +
+      runText +
+      "</a>"
+    : runText;
+  let html =
+    usageCount(flags.length, "run") +
+    ', newest <span class="hosts-flag-run">' +
+    run +
+    "</span>";
+  if (host.succeeded_after_flag)
+    html +=
+      '<div class="meta">a job succeeded here since, last ' +
+      hostsTime(host.last_succeeded) +
+      "</div>";
+  else if (host.exclude_option)
+    html +=
+      '<div class="hosts-exclude"><code>' +
+      esc(host.exclude_option) +
+      "</code>" +
+      copyButtonHTML(host.exclude_option, "Slurm option") +
+      "</div>";
+  else html += '<div class="meta">no job succeeded here since</div>';
+  return html;
+}
+// hostsProbeHTML is the newest probe report's facts of the node, and how
+// many attempts saw fewer usable GPUs than they were allocated.
+function hostsProbeHTML(probe) {
+  if (!probe) return "-";
+  const latest = probe.latest;
+  const facts = [];
+  if (latest?.driver_version)
+    facts.push(
+      "driver " +
+        esc(latest.driver_version) +
+        (latest.driver_cuda_version
+          ? " (CUDA " + esc(latest.driver_cuda_version) + ")"
+          : ""),
+    );
+  if (latest?.memory_total_bytes != null)
+    facts.push("memory " + esc(formatBytes(latest.memory_total_bytes)));
+  (latest?.local_disks || []).forEach((disk) => {
+    if (disk.free_bytes != null)
+      facts.push(
+        "<code>" +
+          esc(disk.path) +
+          "</code> " +
+          esc(formatBytes(disk.free_bytes)) +
+          " free",
+      );
+  });
+  let html =
+    usageCount(probe.attempts, "attempt") +
+    (latest ? ", newest " + hostsTime(latest.probed_at) : "") +
+    (facts.length ? '<div class="meta">' + facts.join(", ") + "</div>" : "");
+  if (probe.fewer_gpus_than_allocated)
+    html +=
+      '<div class="hosts-fewer-gpus">fewer GPUs usable than allocated in ' +
+      usageCount(probe.fewer_gpus_than_allocated, "attempt") +
+      "</div>";
+  return html;
+}
+function hostsDrawTable(page) {
+  const data = hostsView.data;
+  const container = page.querySelector(".hosts-table");
+  if (!data) {
+    container.innerHTML = "";
+    return;
+  }
+  const choices = hostsChoices();
+  const hosts = choices.hosts.length
+    ? data.hosts.filter((host) => choices.hosts.includes(host.host))
+    : data.hosts;
+  const missing = choices.hosts.filter(
+    (name) => !data.hosts.some((host) => host.host === name),
+  );
+  const missingNote = missing.length
+    ? '<p class="meta hosts-missing">No counted attempt ran on ' +
+      missing.map(esc).join(", ") +
+      " within " +
+      esc(choices.since) +
+      ".</p>"
+    : "";
+  if (!hosts.length) {
+    container.innerHTML =
+      missingNote ||
+      '<div class="empty">No job attempt on a recorded host was seen within ' +
+        esc(choices.since) +
+        ".</div>";
+    return;
+  }
+  const rows = hosts
+    .map((host) => {
+      const flagged = (host.flags || []).length && !host.succeeded_after_flag;
+      return (
+        '<tr class="hosts-row' +
+        (flagged ? " hosts-flagged" : "") +
+        '" data-host="' +
+        esc(host.host) +
+        '"><td class="hosts-name"><strong>' +
+        esc(host.host) +
+        "</strong>" +
+        (flagged
+          ? ' <span class="hosts-flag-mark" title="A run\'s Failures by node flagged this host, and no job succeeded here since">possible node issue</span>'
+          : "") +
+        '</td><td class="usage-number">' +
+        host.attempts +
+        '</td><td class="usage-number">' +
+        host.failed +
+        (host.quick_failed
+          ? '<div class="meta">' + host.quick_failed + " within 60s</div>"
+          : "") +
+        '</td><td class="usage-number">' +
+        host.succeeded +
+        '</td><td class="usage-number">' +
+        host.running +
+        "</td><td>" +
+        ((host.causes || [])
+          .map((cause) => esc(cause.cause) + " ×" + cause.count)
+          .join(", ") || "-") +
+        "</td><td>" +
+        hostsFlagHTML(host) +
+        "</td><td>" +
+        hostsProbeHTML(host.probe) +
+        "</td><td>" +
+        hostsTime(host.last_seen) +
+        "</td></tr>"
+      );
+    })
+    .join("");
+  container.innerHTML =
+    '<div class="table-bar"><h2>Hosts</h2><span class="meta">' +
+    usageCount(hosts.length, "host") +
+    (hosts.length < data.hosts.length ? " of " + data.hosts.length : "") +
+    "</span></div>" +
+    missingNote +
+    '<div class="usage-table-scroll"><table class="runs hosts-hosts"><thead><tr>' +
+    '<th>Host</th><th class="usage-number">Attempts</th><th class="usage-number">Failed</th><th class="usage-number">Succeeded</th><th class="usage-number">Running</th><th>Causes</th><th>Possible node issue</th><th>Probe</th><th>Last seen</th>' +
+    "</tr></thead><tbody>" +
+    rows +
+    "</tbody></table></div>";
+}
+// hostsCommand is the rotari host-report command that prints the page's
+// report.
+function hostsCommand() {
+  const choices = hostsChoices();
+  const words = ["rotari host-report"];
+  if (choices.since !== hostsDefaultSince)
+    words.push("--since " + shellQuote(choices.since));
+  const entry = registeredBasedirs.find((item) => item.id === choices.basedir);
+  if (entry) words.push("-b " + shellQuote(entry.path));
+  if (choices.project)
+    words.push("--project-name " + shellQuote(choices.project));
+  return words.join(" ");
+}
+function hostsDrawCommand(page) {
+  if (!hostsView.data) {
+    page.querySelector(".hosts-command").innerHTML = "";
+    return;
+  }
+  const command = hostsCommand();
+  page.querySelector(".hosts-command").innerHTML =
+    '<p class="meta">The same report in a terminal (<code>--json</code> for scripts):</p>' +
+    commandGuideHTML(command, [command]);
+}

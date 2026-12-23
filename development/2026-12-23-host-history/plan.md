@@ -1,7 +1,7 @@
 # Plan: Host history across runs
 
 Created: 2026-12-23 (before implementation)
-Status: Accepted 2026-12-23 (D1–D7 with the user); phases 1 (CLI-62) and 2 (MCP-24) implemented, phase 3 not started.
+Status: Accepted 2026-12-23 (D1–D7 with the user); phases 1 (CLI-62), 2 (MCP-24), and 3 (WEB-95) implemented.
 
 ## Purpose
 
@@ -251,6 +251,16 @@ Layout (planned 2026-12-23 after phase 2):
 - Contract: a WEB-n row that `/api/hosts` answers what `host-report --json`
   prints, with a conformance test in `conformance/05-web/`, and a node test
   of the page under `internal/webui`.
+
+As built: as laid out, under WEB-95. The CLI, the MCP agent tool, and
+`/api/hosts` now share `hostreport.Gather` and its `Output` (the report and
+problem texts, and the error when no state directory could be read), so
+the rule that none readable is a failure lives in one place; the MCP tool's
+error for it now hides the state directory path as its other text does.
+`/api/hosts` answers 400 for a request the CLI would refuse and 500 when no
+state directory could be read. The Project control is a text box, not
+Usage's picker, since the report is not scoped to a run. The host filter
+takes names separated by commas or spaces.
 
 ## Tests and validation for completion
 

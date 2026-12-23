@@ -654,7 +654,8 @@ setTimeout(() => {
 	const activityLink = jobsLink.nextElementSibling;
 	const historySearchLink = activityLink?.nextElementSibling;
 	const usageLink = historySearchLink?.nextElementSibling;
-	if (!activityLink || !activityLink.classList.contains('sidebar-activity-link') || activityLink.textContent.trim() !== 'Activity' || !historySearchLink || !historySearchLink.classList.contains('sidebar-search-link') || historySearchLink.textContent.trim() !== 'History search' || !usageLink || !usageLink.classList.contains('sidebar-usage-link') || usageLink.textContent.trim() !== 'Usage' || usageLink.hidden || usageLink.nextElementSibling.textContent.trim() !== 'Registered basedirs') process.exit(36);
+	const hostsLink = usageLink?.nextElementSibling;
+	if (!activityLink || !activityLink.classList.contains('sidebar-activity-link') || activityLink.textContent.trim() !== 'Activity' || !historySearchLink || !historySearchLink.classList.contains('sidebar-search-link') || historySearchLink.textContent.trim() !== 'History search' || !usageLink || !usageLink.classList.contains('sidebar-usage-link') || usageLink.textContent.trim() !== 'Usage' || usageLink.hidden || !hostsLink || !hostsLink.classList.contains('sidebar-hosts-link') || hostsLink.textContent.trim() !== 'Hosts' || hostsLink.getAttribute('href') !== '/hosts/' || hostsLink.hidden || hostsLink.nextElementSibling.textContent.trim() !== 'Registered basedirs') process.exit(36);
 	const settingsActions = dom.window.document.getElementById('settings-actions');
 	if (notificationConfigButtons[0].parentElement !== settingsActions || generateNotificationConfigButton.parentElement !== settingsActions) process.exit(37);
 	const toolbar = dom.window.document.querySelector('.topbar .toolbar');

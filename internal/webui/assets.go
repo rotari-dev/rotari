@@ -72,6 +72,9 @@ var webAppActivityJS string
 //go:embed assets/web_app_usage.js
 var webAppUsageJS string
 
+//go:embed assets/web_app_hosts.js
+var webAppHostsJS string
+
 //go:embed assets/web_app_home.js
 var webAppHomeJS string
 
@@ -304,7 +307,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 	basedirJSON, _ := json.Marshal(basedirs)
 	webAppJS := strings.Join([]string{
 		"const diagnosisGuidance = " + string(diagnosisGuidanceJSON) + ";",
-		webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHomeJS, webAppStickiesJS, webAppBootstrapJS,
+		webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppHomeJS, webAppStickiesJS, webAppBootstrapJS,
 	}, "\n")
 	// The scripts go in first, since they hold placeholders of their own. A
 	// Replacer does not search what it inserts, so a value that contains the
@@ -355,6 +358,7 @@ func composeInfoHTML(template, homePath, content string, values ...string) strin
 	searchPath := strings.TrimRight(homePath, "/") + "/search/"
 	activityPath := strings.TrimRight(homePath, "/") + "/activity/"
 	usagePath := strings.TrimRight(homePath, "/") + "/usage/"
+	hostsPath := strings.TrimRight(homePath, "/") + "/hosts/"
 	return strings.NewReplacer(append([]string{
 		"__ROTARI_FAVICON_LINKS__", faviconLinks(),
 		"__ROTARI_SHELL_SCRIPT__", pageFrameJS(),
@@ -363,6 +367,7 @@ func composeInfoHTML(template, homePath, content string, values ...string) strin
 		"__ROTARI_SEARCH_PATH__", html.EscapeString(searchPath),
 		"__ROTARI_ACTIVITY_PATH__", html.EscapeString(activityPath),
 		"__ROTARI_USAGE_PATH__", html.EscapeString(usagePath),
+		"__ROTARI_HOSTS_PATH__", html.EscapeString(hostsPath),
 		"__ROTARI_CONTENT__", content,
 	}, values...)...).Replace(template)
 }
