@@ -20,8 +20,9 @@
 
 ## Built for AI coding agents
 
-Rotari is designed to be used by AI coding agents as well as by people. You
-don't need to explain it to your agent: tell it to read `rotari guide`, which
+Rotari lets an AI coding agent run your experiments on an HPC cluster and
+keeps a history of what it did, so you can check its work later. You don't
+need to explain rotari to your agent: tell it to read `rotari guide`, which
 covers running jobs, finding failures, and rerunning only what needs work.
 Agents without shell access can use the [MCP server](MCP.md).
 
@@ -32,16 +33,17 @@ For example, after an overnight run:
 > 36 hit the same error. I'd start with the log excerpt rotari picked out
 > for that group.
 
-From diagnosis to retry, you can check the agent's work:
+What the agent leaves for you to check:
 
-- **Investigate one example.** For each group, rotari suggests a fix and
-  points the agent to a job it can inspect in detail.
-- **Preview, then run exactly that.** A start tied to a preview is refused if
-  the project or the set of jobs changed since.
-- **Every run explains itself.** Runs record who started them and why, so you
-  can review the agent's work in the Web UI.
-- **Did everything pass?** If the agent retries just those 36 jobs, it can
-  still check the latest results for all 40.
+- **Every run is kept.** Each job's command, result, and logs stay with the
+  run, and earlier runs stay alongside the latest one.
+- **Each run says who started it and why.** The agent gives a reason when it
+  starts a run and can add what it concluded afterwards with `rotari note`;
+  `rotari show` and `rotari lineage` print them, and the Web UI shows them.
+- **Only the failed jobs are rerun.** If the agent retries just those 36
+  jobs, it can still check the latest results for all 40.
+- **It runs what it previewed.** The agent previews a run before starting
+  it, and rotari refuses the start if the jobs changed in between.
 
 ## Installation
 
