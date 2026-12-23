@@ -78,3 +78,31 @@
   and `go vet`, `tsc`, and `go test` of `conformance/05-web` and
   `cmd/rotari` (`Web|Jobs|Static`) passed.
 - **Remaining:** History search (D4).
+
+## 2026-12-23 14:10 +0900 — e63b71bbc: example History searches (D4)
+
+- **Change:** `staticDemoSearch`, `readStaticDemoSearches`,
+  `recordStaticDemoSearch`, and `staticRecordingBodyKey` in
+  `internal/webui/static_demo.go`; `Options.StaticDemoSearches` and the
+  hidden `rotari web --static-demo-searches`; the recordings file also sets
+  `window.__ROTARI_STATIC_SEARCH_EXAMPLES__`. The shim answers a History
+  search POST from the recordings by `staticRecordingBodyKey`, and an
+  unrecorded one with "Not recorded in this demo". `web_app_search.js` has
+  `staticWithoutSearch`, the example buttons, and `historySearchFillForm`;
+  the app's and Recent jobs' sidebars show History search in a demo with
+  examples. The generator writes four examples: failed jobs, exit code 137,
+  failed large-model sweep members, and a fuzzy run-name search.
+- **Reason:** the user asked for History search in the demo and chose
+  recorded example searches (2026-12-23).
+- **Plan impact:** D4 decided and rewritten; Status updated.
+- **Validation:** `scripts/check.sh` passed. New tests:
+  `TestStaticRecordingBodyKey`, `TestStaticDemoRecordsExampleSearches`
+  (two recorded pages of 51 runs), `TestStaticDemoRejectsExampleSearches`,
+  the History search part of `TestStaticDemoPagesInBrowser` (a word with
+  `<&>`, so the Go and JS keys must agree; leaving the JS key unsorted fails
+  it), and the `--static-demo-searches` cases of `TestWebStaticDemoFlag`.
+  The generator ran to exit 0 with the user's basedir registry unchanged;
+  in jsdom each example gave 13, 1, 6, and 3 results with no failed
+  request. A first generator run failed on an example that found nothing,
+  as intended; its job-ID word was replaced by a job-name word.
+- **Remaining:** none.
