@@ -1,7 +1,8 @@
 # Plan: Slurm test images built from source
 
 Created: 2026-12-23 (before implementation)
-Status: Proposed; D3 decided 2026-12-23. Phase 1 written, not yet run (D5).
+Status: D3 decided 2026-12-23; D1, D2, D4, D5 proposed. Phase 1 done
+(see [work-log.md](work-log.md)); phase 2 next.
 
 ## Purpose
 
@@ -85,7 +86,7 @@ and `examples.yml`:
 
 1. Image for current Slurm only; `scheduler-integration.sh` builds it and
    prints the version. All `TestSchedulerContainer*` tests pass in CI as
-   they do with the old image.
+   they do with the old image. Done 2026-12-23 with Slurm 26.11.1.
 2. Add 19.05.5 to the matrix. Fix build or configuration differences in the
    image only; a difference in rotari's parsing becomes an `ISSUES.md` item
    or a bug fix of its own.
