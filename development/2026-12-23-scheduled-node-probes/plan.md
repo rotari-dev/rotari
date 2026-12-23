@@ -84,8 +84,10 @@ same day.
   driver, CUDA, and a device work, not every GPU of the node; a user who
   wants more adds executor options.
 - **F. Pending limit:** a probe not started after a limit (default 10
-  minutes, the user's choice over 30; per schedule and as a command
-  option) is cancelled and recorded
+  minutes, the user's choice over 30). The user asked that the default be
+  changeable: `probe-hosts --pending-limit DURATION`, which like other CLI
+  options can also come from the environment or config (CLI-3), and a
+  schedule's `pending_limit` in `probe-hosts.toml`, editable in the Web UI is cancelled and recorded
   as not probed because it was pending, so a round never leaves work in the
   queue.
 - **G. One submitter per state directory:** `rotari web` servers reading
