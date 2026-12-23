@@ -1,7 +1,7 @@
 # Plan: Host history across runs
 
 Created: 2026-12-23 (before implementation)
-Status: Draft; D1, D2, D3, and D5 accepted by the user on 2026-12-23, D4, D6, and D7 open.
+Status: Draft; D1–D5 accepted by the user on 2026-12-23, D6 and D7 open.
 
 ## Purpose
 
@@ -92,10 +92,12 @@ from agents, which do not use the Web UI) as well as from the Web UI.
   in three projects") is left for later, once real data shows a need.
   The wording stays "Possible node issue", with counts, window, and the last
   success on the host, so a node that has since recovered is visible.
-- **D4. Window and scope.** Proposed: `--since` with default 7d, all known
+- **D4. Window and scope.** Accepted 2026-12-23: `--since` with default 7d, all known
   state directories by default, `--basedir DIR` for one, and an optional
   `PROJECT`, as `rotari jobs`. A state directory or run that cannot be read
-  is reported as a problem, not skipped silently.
+  is reported as a problem, not skipped silently. The default window is
+  shorter than `usage`'s 30d so that failures from before a node was fixed
+  weigh less; a longer `--since` looks further back.
 - **D5. Probe facts shown per host.** Accepted 2026-12-23. A probe report
   mixes facts of the node, the same whichever job measures them, with facts
   of the job's allocation, which depend on what the job asked for.
