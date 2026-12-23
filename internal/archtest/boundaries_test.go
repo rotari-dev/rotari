@@ -125,6 +125,12 @@ var boundaryRules = []boundaryRule{
 		forbidden: []string{"net/http"},
 	},
 	{
+		pkg:       "internal/hostreport",
+		reason:    "hostreport reads runs' attempts through the shared status chain and counts them per host, reusing lineage's node rule, knowing nothing of the CLI or HTTP",
+		allowed:   []string{"internal/model", "internal/state", "internal/jobfilter", "internal/joblist", "internal/jobstatus", "internal/runlineage", "internal/runview", "internal/hostprobe"},
+		forbidden: []string{"net/http"},
+	},
+	{
 		pkg:     "internal/updatecheck",
 		reason:  "updatecheck asks for the latest release and compares versions, knowing nothing of jobs, runs, or the Web UI",
 		allowed: []string{},

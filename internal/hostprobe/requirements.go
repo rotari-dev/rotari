@@ -164,6 +164,13 @@ var sharedFSTypes = map[string]bool{
 	"beegfs": true, "ceph": true, "panfs": true,
 }
 
+// SharedFileSystem reports whether fsType, as statfs names it, is one of the
+// network file systems every node sees the same (sharedFSTypes), so that a
+// disk of that type tells nothing about the node it was probed on.
+func SharedFileSystem(fsType string) bool {
+	return sharedFSTypes[fsType]
+}
+
 func findDisk(disks []Disk, path string) Disk {
 	for _, disk := range disks {
 		if disk.Path == Sanitize(path) {

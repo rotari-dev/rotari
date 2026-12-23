@@ -64,6 +64,7 @@ var pairInventory = map[string]struct {
 	"env":           {0, "e3b0c44298fc1c14"},
 	"bug-report":    {9, "e512e70acb7a9604"},
 	"probe":         {10, "74b40a9ee5be44d1"},
+	"host-report":   {7, "b32d42c8f402b76b"},
 }
 
 func TestCLIFlagPairInventory(t *testing.T) {

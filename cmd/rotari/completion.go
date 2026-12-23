@@ -72,7 +72,7 @@ func completionConfigInvocation(args []string) (string, []string, error) {
 	if command == "" {
 		return "", args, nil
 	}
-	if projectRunListing(command) || command == "projects" || command == "jobs" || command == "usage" {
+	if projectRunListing(command) || command == "projects" || jobHistoryListing(command) {
 		// The completion kind is not a positional project selector.
 		if len(filtered) == 0 {
 			return "", nil, fmt.Errorf("missing completion kind")
@@ -119,7 +119,7 @@ func cmdComplete(args []string) int {
 	if args[0] != "job-id" {
 		runID = ""
 	}
-	if projectRunListing(command) || command == "projects" || command == "jobs" || command == "usage" {
+	if projectRunListing(command) || command == "projects" || jobHistoryListing(command) {
 		return completeListing(args[0], command, basedir, projectName)
 	}
 	if basedir == "" {

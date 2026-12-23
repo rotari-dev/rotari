@@ -1,0 +1,164 @@
+package hostreport
+
+import (
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/hostprobe"
+	"github.com/rotari-dev/rotari/internal/runlineage"
+)
+
+func ptr[T any](value T) *T { return &value }
+
+var base = time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
+
+func failedAttempt(host string, elapsed time.Duration, at time.Time, cause string) Attempt {
+	return Attempt{Host: host, Status: runlineage.StatusFailed, Elapsed: elapsed, At: at, Failure: runlineage.JobFailure{Kind: "diagnosis", Cause: cause}}
+}
+
+func succeededAttempt(host string, at time.Time) Attempt {
+	return Attempt{Host: host, Status: runlineage.StatusSuccess, Elapsed: time.Hour, At: at}
+}
+
+// Build counts each attempt on its host, by outcome and cause, and keeps the
+// newest time of each outcome.
+func TestBuildCountsAttemptsPerHost(t *testing.T) {
+	runs := []RunRecord{{
+		BaseDir: "/b", Project: "p", RunID: "r1", StartedAt: base,
+		Attempts: []Attempt{
+			failedAttempt("gpu12", 10*time.Second, base.Add(time.Minute), "Required path not readable on the node"),
+			failedAttempt("gpu12", 2*time.Hour, base.Add(3*time.Hour), "CUDA/GPU unavailable"),
+			failedAttempt("gpu12", 20*time.Second, base.Add(2*time.Minute), "Required path not readable on the node"),
+			succeededAttempt("gpu12", base.Add(time.Hour)),
+			{Host: "gpu07", Status: runlineage.StatusUnfinished, Elapsed: time.Hour, At: base.Add(4 * time.Hour)},
+		},
+	}}
+	report := Build(runs, base.Add(-time.Hour), base.Add(5*time.Hour))
+	if report.Runs != 1 || len(report.Hosts) != 2 {
+		t.Fatalf("report = %+v, want one run and two hosts", report)
+	}
+	gpu12 := report.Hosts[0]
+	if gpu12.Host != "gpu12" || gpu12.Attempts != 4 || gpu12.Failed != 3 || gpu12.QuickFailed != 2 || gpu12.Succeeded != 1 || gpu12.Running != 0 {
+		t.Errorf("gpu12 counts = %+v", gpu12)
+	}
+	if len(gpu12.Causes) != 2 || gpu12.Causes[0].Cause != "Required path not readable on the node" || gpu12.Causes[0].Count != 2 || gpu12.Causes[1].Count != 1 {
+		t.Errorf("gpu12 causes = %+v, want the most frequent first", gpu12.Causes)
+	}
+	if gpu12.LastFailed != base.Add(3*time.Hour).Format(time.RFC3339) || gpu12.LastSucceeded != base.Add(time.Hour).Format(time.RFC3339) || gpu12.LastSeen != gpu12.LastFailed {
+		t.Errorf("gpu12 times = seen %s, failed %s, succeeded %s", gpu12.LastSeen, gpu12.LastFailed, gpu12.LastSucceeded)
+	}
+	if gpu07 := report.Hosts[1]; gpu07.Running != 1 || gpu07.Failed != 0 || gpu07.LastFailed != "" {
+		t.Errorf("gpu07 = %+v, want one running attempt and no failure", gpu07)
+	}
+}
+
+// A host is flagged only through runlineage.NodeFailures' suggestion on a
+// run, newest run first, and flagged hosts come first even with fewer
+// failures than others.
+func TestBuildFlagsHostsThroughNodeFailures(t *testing.T) {
+	runs := []RunRecord{
+		{
+			BaseDir: "/b", Project: "p", RunID: "r1", StartedAt: base,
+			Attempts: []Attempt{failedAttempt("gpu03", 5*time.Second, base, "x"), failedAttempt("gpu03", 5*time.Second, base, "x")},
+			Nodes:    []runlineage.NodeFailure{{Host: "gpu03", QuickFailed: 2, Suggestion: "old", ExcludeOption: "--exclude=gpu03-old"}},
+		},
+		{
+			BaseDir: "/b", Project: "q", RunID: "r2", StartedAt: base.Add(time.Hour),
+			Attempts: []Attempt{
+				failedAttempt("gpu03", 5*time.Second, base.Add(time.Hour), "x"),
+				failedAttempt("gpu09", 5*time.Second, base.Add(time.Hour), "y"),
+				failedAttempt("gpu09", 5*time.Second, base.Add(time.Hour), "y"),
+				failedAttempt("gpu09", 5*time.Second, base.Add(time.Hour), "y"),
+			},
+			// A host without a suggestion is not flagged.
+			Nodes: []runlineage.NodeFailure{{Host: "gpu03", QuickFailed: 1, Suggestion: "new", ExcludeOption: "--exclude=gpu03"}, {Host: "gpu09", QuickFailed: 3}},
+		},
+		// A run with no attempt in the window flags nothing.
+		{BaseDir: "/b", Project: "p", RunID: "r0", Nodes: []runlineage.NodeFailure{{Host: "gpu09", Suggestion: "outside"}}},
+	}
+	report := Build(runs, base, base.Add(2*time.Hour))
+	if report.Runs != 2 {
+		t.Errorf("runs = %d, want 2", report.Runs)
+	}
+	if len(report.Hosts) != 2 || report.Hosts[0].Host != "gpu03" || report.Hosts[1].Host != "gpu09" {
+		t.Fatalf("hosts = %+v, want the flagged gpu03 first", report.Hosts)
+	}
+	flags := report.Hosts[0].Flags
+	if len(flags) != 2 || flags[0].RunID != "r2" || flags[1].RunID != "r1" || flags[0].Project != "q" || flags[0].Suggestion != "new" {
+		t.Errorf("gpu03 flags = %+v, want r2 then r1", flags)
+	}
+	if report.Hosts[0].ExcludeOption != "--exclude=gpu03" {
+		t.Errorf("exclude option = %q, want the newest flag's", report.Hosts[0].ExcludeOption)
+	}
+	if len(report.Hosts[1].Flags) != 0 {
+		t.Errorf("gpu09 flags = %+v, want none", report.Hosts[1].Flags)
+	}
+}
+
+// The probe keeps the newest report's facts of the node only, leaving out
+// shared file systems, and counts attempts that saw fewer GPUs than they
+// were allocated.
+func TestBuildKeepsTheNodeFactsOfProbeReports(t *testing.T) {
+	report := func(at time.Time, driver string) hostprobe.Report {
+		return hostprobe.Report{
+			ProbedAt: at,
+			Memory:   hostprobe.Memory{HostTotalBytes: ptr(uint64(512)), CgroupLimitBytes: ptr(uint64(64))},
+			GPUs:     hostprobe.GPUs{Usable: ptr(1), DriverCUDAVersion: ptr("12.4"), Devices: []hostprobe.GPU{{DriverVersion: driver}}},
+			Disks: []hostprobe.Disk{
+				{Path: "/tmp", Status: hostprobe.StatusOK, FSType: "ext4", FreeBytes: ptr(uint64(10))},
+				{Path: "/data", Status: hostprobe.StatusOK, FSType: "nfs", FreeBytes: ptr(uint64(99))},
+				{Path: "/gone", Status: hostprobe.StatusFailed},
+			},
+		}
+	}
+	older := succeededAttempt("gpu12", base)
+	older.AttemptID, older.Probes, older.FewerGPUs = "a1", []hostprobe.Report{report(base, "535")}, true
+	newer := succeededAttempt("gpu12", base.Add(time.Hour))
+	newer.AttemptID, newer.Probes = "a2", []hostprobe.Report{report(base.Add(time.Hour), "550")}
+	plain := succeededAttempt("gpu12", base.Add(2*time.Hour))
+	result := Build([]RunRecord{{RunID: "r", Attempts: []Attempt{newer, older, plain}}}, base, base.Add(3*time.Hour))
+	probe := result.Hosts[0].Probe
+	if probe == nil || probe.Attempts != 2 || probe.FewerGPUs != 1 {
+		t.Fatalf("probe = %+v, want two probed attempts, one with fewer GPUs", probe)
+	}
+	latest := probe.Latest
+	if latest == nil || latest.AttemptID != "a2" || latest.DriverVersion != "550" || latest.DriverCUDAVersion != "12.4" || latest.MemoryTotalBytes == nil || *latest.MemoryTotalBytes != 512 {
+		t.Fatalf("latest = %+v, want the newer report's node facts", latest)
+	}
+	if len(latest.LocalDisks) != 1 || latest.LocalDisks[0].Path != "/tmp" {
+		t.Errorf("local disks = %+v, want /tmp only", latest.LocalDisks)
+	}
+}
+
+// A flagged host where an attempt succeeded after the last failure in a run
+// that flagged it is ordered by its failures, not first.
+func TestBuildOrdersARecoveredFlaggedHostByItsFailures(t *testing.T) {
+	runs := []RunRecord{
+		{
+			RunID: "flagging", StartedAt: base,
+			Attempts: []Attempt{failedAttempt("pscl7", 5*time.Second, base.Add(time.Minute), "x"), failedAttempt("pscl7", 5*time.Second, base.Add(2*time.Minute), "x")},
+			Nodes:    []runlineage.NodeFailure{{Host: "pscl7", QuickFailed: 2, Suggestion: "s", ExcludeOption: "--exclude=pscl7"}},
+		},
+		{RunID: "later", StartedAt: base.Add(time.Hour), Attempts: []Attempt{succeededAttempt("pscl7", base.Add(2*time.Hour))}},
+		{
+			RunID: "other", StartedAt: base,
+			Attempts: []Attempt{
+				failedAttempt("kg2103", 5*time.Second, base, "y"), failedAttempt("kg2103", 5*time.Second, base, "y"),
+				failedAttempt("kg2103", 5*time.Second, base, "y"),
+			},
+		},
+	}
+	report := Build(runs, base, base.Add(3*time.Hour))
+	if len(report.Hosts) != 2 || report.Hosts[0].Host != "kg2103" {
+		t.Fatalf("hosts = %+v, want kg2103's three quick failures before the recovered pscl7", report.Hosts)
+	}
+	pscl7 := report.Hosts[1]
+	if !pscl7.SucceededAfterFlag || len(pscl7.Flags) != 1 || pscl7.Flags[0].LastFailed != base.Add(2*time.Minute).Format(time.RFC3339) {
+		t.Errorf("pscl7 = %+v, want one flag and a success after it", pscl7)
+	}
+	// A success before the flagged failure does not count as recovery.
+	runs[1].Attempts[0].At = base
+	if report := Build(runs, base, base.Add(3*time.Hour)); report.Hosts[0].Host != "pscl7" || report.Hosts[0].SucceededAfterFlag {
+		t.Errorf("hosts = %+v, want pscl7 first without recovery", report.Hosts)
+	}
+}

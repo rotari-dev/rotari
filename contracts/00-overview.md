@@ -169,6 +169,9 @@ The package map, process roles, and per-command walkthroughs are in
   no rotari package other than `internal/pathglob` and no HTTP code.
   `internal/pathglob` matches slash-separated path strings against glob
   patterns without file access, for the Table viewer and smoke runs.
+  `internal/hostreport` counts runs' attempts per host for `host-report`,
+  reading them through `internal/jobstatus` and flagging hosts only through
+  `runlineage.NodeFailures`; it imports no CLI or HTTP code.
   Executors implement job execution only.
 - Renderers do not read status files themselves: `show`, `jobs`, `report`,
   and the Web UI resolve outcomes through `internal/jobstatus` so they cannot
@@ -179,7 +182,7 @@ The package map, process roles, and per-command walkthroughs are in
 The import-level parts of these rules (what `internal/model`, `internal/state`,
 `internal/executor`, `internal/run`, `internal/runlineage`,
 `internal/jobfilter`, `internal/artifact`, `internal/sourcerev`,
-`internal/launcher`, `internal/trustedfile`, `internal/tableview`, and `internal/pathglob` may import, no `internal` package importing `cmd/`, and
+`internal/launcher`, `internal/trustedfile`, `internal/tableview`, `internal/pathglob`, and `internal/hostreport` may import, no `internal` package importing `cmd/`, and
 `conformance` importing only the standard library and its harness
 `conformance/support`) are enforced by
 [`internal/archtest/boundaries_test.go`](../internal/archtest/boundaries_test.go).

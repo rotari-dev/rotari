@@ -84,7 +84,7 @@ func loadCLIConfig(args []string) error {
 	if help {
 		cliIgnoreImplicitLocationDefaults = nil
 	}
-	if len(positional) > 0 && (cliConfigCommand == "check" || cliConfigCommand == "reset" || cliConfigCommand == "unlock" || cliConfigCommand == "jobs" || cliConfigCommand == "usage" || cliConfigCommand == "status" || projectRunListing(cliConfigCommand)) && projectName == "" {
+	if len(positional) > 0 && (cliConfigCommand == "check" || cliConfigCommand == "reset" || cliConfigCommand == "unlock" || jobHistoryListing(cliConfigCommand) || cliConfigCommand == "status" || projectRunListing(cliConfigCommand)) && projectName == "" {
 		projectName = positional[0]
 	}
 	cliLocationExplicit = map[string]bool{
@@ -215,7 +215,7 @@ func loadCLIConfig(args []string) error {
 			resolvedBaseDir, cliLocatedBaseDir = found, found
 		}
 	}
-	skipAggregateBaseLayer := aggregate && cliConfigCommand == "show" && len(invocationOptions["basedir"]) == 0 || (cliConfigCommand == "jobs" || cliConfigCommand == "usage") && !cliLocationExplicit["basedir"]
+	skipAggregateBaseLayer := aggregate && cliConfigCommand == "show" && len(invocationOptions["basedir"]) == 0 || jobHistoryListing(cliConfigCommand) && !cliLocationExplicit["basedir"]
 	if !skipAggregateBaseLayer {
 		layer, err := config.LoadScope("basedir", resolvedBaseDir)
 		if err != nil {
@@ -242,9 +242,9 @@ func loadCLIConfig(args []string) error {
 			return err
 		}
 	}
-	skipProjectConfig := cliConfigCommand == "projects" || (projectRunListing(cliConfigCommand) || cliConfigCommand == "jobs" || cliConfigCommand == "usage") && !cliLocationExplicit["basedir"]
+	skipProjectConfig := cliConfigCommand == "projects" || (projectRunListing(cliConfigCommand) || jobHistoryListing(cliConfigCommand)) && !cliLocationExplicit["basedir"]
 	if projectName != "" && !skipProjectConfig {
-		if aggregate && (cliConfigCommand == "jobs" || cliConfigCommand == "usage") && len(positional) == 0 && len(invocationOptions["project-name"]) == 0 {
+		if aggregate && jobHistoryListing(cliConfigCommand) && len(positional) == 0 && len(invocationOptions["project-name"]) == 0 {
 			projectName = ""
 		} else {
 			projectDir, err := state.SafeJoin(filepath.Join(resolvedBaseDir, "projects"), projectName)
@@ -288,6 +288,13 @@ func projectRunListing(command string) bool {
 	return command == "runs" || command == "notifications"
 }
 
+// jobHistoryListing reports whether command reads job attempts across the
+// registered state directories, optionally narrowed to one project given as
+// PROJECT or --project-name: jobs, usage, and host-report.
+func jobHistoryListing(command string) bool {
+	return command == "jobs" || command == "usage" || command == "host-report"
+}
+
 func aggregateCommandInvocation(command string, options map[string][]string, positional []string) bool {
 	for arg := range options {
 		if arg == "help" || arg == "h" {
@@ -297,7 +304,7 @@ func aggregateCommandInvocation(command string, options map[string][]string, pos
 	switch command {
 	case "basedirs", "projects", "runs", "notifications":
 		return true
-	case "jobs", "usage":
+	case "jobs", "usage", "host-report":
 		return true
 	case "lineage", "status":
 		return len(positional) == 0 && len(options["run-id"]) == 0 && len(options["project-name"]) == 0
@@ -323,7 +330,7 @@ func ignoredImplicitLocationDefaults(command string, aggregate bool) map[string]
 		return ignored
 	}
 	switch command {
-	case "jobs", "usage":
+	case "jobs", "usage", "host-report":
 		ignored["basedir"] = true
 		ignored["project-name"] = true
 	case "lineage", "status", "config", "wait":
@@ -384,7 +391,7 @@ func warnMissingGivenBaseDir(command string, args []string) {
 // them does not exist. wait is left out: without a selector it is silent,
 // like a shell's wait (RES-16).
 var readOnlyCommands = map[string]bool{
-	"check": true, "show": true, "export": true, "jobs": true, "runs": true, "notifications": true,
+	"check": true, "show": true, "export": true, "jobs": true, "host-report": true, "runs": true, "notifications": true,
 	"projects": true, "lineage": true, "status": true,
 }
 

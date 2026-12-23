@@ -1685,6 +1685,39 @@
           "value_name": "DIR"
         },
         {
+          "name": "since",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "all"
+        },
+        {
+          "name": "json"
+        }
+      ],
+      "name": "host-report"
+    },
+    {
+      "flags": [
+        {
+          "name": "config",
+          "value_name": "FILE"
+        },
+        {
+          "name": "basedir",
+          "short": "b",
+          "value_name": "DIR"
+        },
+        {
+          "name": "project-name",
+          "short": "p",
+          "value_name": "NAME"
+        },
+        {
+          "name": "masterdir",
+          "value_name": "DIR"
+        },
+        {
           "name": "by",
           "value_name": "KEY"
         },

@@ -74,3 +74,28 @@ func TestProbeLinesCountGPUsAndKeepErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestFewestGPUsSeen(t *testing.T) {
+	usable := func(count int) AttemptProbe {
+		return AttemptProbe{Report: &hostprobe.Report{GPUs: hostprobe.GPUs{Usable: &count}}}
+	}
+	two := 2
+	unknown := AttemptProbe{Report: &hostprobe.Report{}}
+	unreadable := AttemptProbe{Error: "bad"}
+	for _, test := range []struct {
+		name      string
+		allocated *int
+		probes    []AttemptProbe
+		want      int
+		ok        bool
+	}{
+		{"fewer", &two, []AttemptProbe{usable(2), usable(1), usable(0)}, 0, true},
+		{"as allocated", &two, []AttemptProbe{usable(2), usable(3)}, 0, false},
+		{"allocation unknown", nil, []AttemptProbe{usable(0)}, 0, false},
+		{"usable unknown or unreadable", &two, []AttemptProbe{unknown, unreadable}, 0, false},
+	} {
+		if got, ok := FewestGPUsSeen(test.allocated, test.probes); got != test.want || ok != test.ok {
+			t.Errorf("%s: FewestGPUsSeen = %d, %v, want %d, %v", test.name, got, ok, test.want, test.ok)
+		}
+	}
+}

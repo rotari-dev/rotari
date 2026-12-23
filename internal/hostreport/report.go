@@ -1,0 +1,321 @@
+// Package hostreport gathers, per host, how the attempts of the user's jobs
+// ended there across runs, projects, and state directories, for
+// `rotari host-report`. It reports what those jobs observed on the hosts
+// they ran on, when they ran, never a host's current state. Which hosts are
+// flagged as a possible node issue is runlineage.NodeFailures' rule, applied
+// to each run; this package does not restate it.
+package hostreport
+
+import (
+	"sort"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/hostprobe"
+	"github.com/rotari-dev/rotari/internal/runlineage"
+)
+
+// DefaultSinceText is the default window as users write it: a week, short
+// enough that failures from before a node was fixed weigh less.
+const DefaultSinceText = "7d"
+
+// Attempt is one executed attempt counted on its host.
+type Attempt struct {
+	AttemptID string
+	JobID     string
+	Host      string
+	// Status is runlineage.StatusSuccess, StatusFailed, or StatusUnfinished.
+	Status string
+	// Elapsed is how long the attempt ran (runlineage.Execution).
+	Elapsed time.Duration
+	// At is when the attempt was last seen: its finish, or now while it
+	// runs.
+	At time.Time
+	// Failure is why a failed attempt failed (runlineage.Failure).
+	Failure runlineage.JobFailure
+	// Probes are the readable reports rotari probe saved in the attempt,
+	// oldest first, and FewerGPUs reports that one saw fewer usable GPUs
+	// than the attempt was allocated (jobstatus.FewestGPUsSeen).
+	Probes    []hostprobe.Report
+	FewerGPUs bool
+}
+
+// RunRecord is one run whose attempts are counted.
+type RunRecord struct {
+	BaseDir string
+	Project string
+	RunID   string
+	// StartedAt is the run's recorded start, zero when unknown.
+	StartedAt time.Time
+	Attempts  []Attempt
+	// Nodes is runlineage.NodeFailures for the run.
+	Nodes []runlineage.NodeFailure
+}
+
+// Report is the per-host record of the attempts in a window.
+type Report struct {
+	Since string `json:"since"`
+	Until string `json:"until"`
+	// Runs counts the runs read that had an attempt in the window.
+	Runs  int    `json:"runs"`
+	Hosts []Host `json:"hosts"`
+}
+
+// Host is how the counted attempts ended on one host.
+type Host struct {
+	Host        string `json:"host"`
+	Attempts    int    `json:"attempts"`
+	Failed      int    `json:"failed"`
+	QuickFailed int    `json:"quick_failed"`
+	Succeeded   int    `json:"succeeded"`
+	Running     int    `json:"running"`
+	// Causes counts the failures by cause, the most first.
+	Causes        []Cause `json:"causes,omitempty"`
+	LastSeen      string  `json:"last_seen,omitempty"`
+	LastFailed    string  `json:"last_failed,omitempty"`
+	LastSucceeded string  `json:"last_succeeded,omitempty"`
+	// Flags are the runs where runlineage.NodeFailures suggested the host as
+	// a possible node issue, the newest first.
+	Flags []Flag `json:"flags,omitempty"`
+	// ExcludeOption is the newest flag's Slurm option that keeps jobs off
+	// the host, when its jobs were Slurm jobs.
+	ExcludeOption string `json:"exclude_option,omitempty"`
+	// SucceededAfterFlag reports that an attempt succeeded on the host after
+	// the last failure there in any run that flagged it, as on a node that
+	// has recovered.
+	SucceededAfterFlag bool   `json:"succeeded_after_flag,omitempty"`
+	Probe              *Probe `json:"probe,omitempty"`
+}
+
+// Cause is a count of failures with one cause (runlineage.Failure).
+type Cause struct {
+	Kind  string `json:"kind"`
+	Cause string `json:"cause"`
+	Count int    `json:"count"`
+}
+
+// Flag is one run that flagged the host.
+type Flag struct {
+	BaseDir      string `json:"base_dir"`
+	Project      string `json:"project_name"`
+	RunID        string `json:"run_id"`
+	RunStartedAt string `json:"run_started_at,omitempty"`
+	QuickFailed  int    `json:"quick_failed"`
+	// LastFailed is the run's newest counted failure on the host.
+	LastFailed string `json:"last_failed,omitempty"`
+	Suggestion string `json:"suggestion"`
+}
+
+// Probe is what the attempts' rotari probe reports say about the host.
+type Probe struct {
+	// Attempts counts the counted attempts with a readable report, and
+	// FewerGPUs those where a report saw fewer usable GPUs than the attempt
+	// was allocated, whether or not the attempt then failed.
+	Attempts  int `json:"attempts"`
+	FewerGPUs int `json:"fewer_gpus_than_allocated"`
+	// Latest is the newest report's facts of the node.
+	Latest *NodeFacts `json:"latest,omitempty"`
+}
+
+// NodeFacts are the facts of a probe report that belong to the node, the
+// same whichever job measures them. Facts of the job's allocation (usable
+// GPUs, CUDA_VISIBLE_DEVICES, cgroup limits, CPU affinity) and shared file
+// systems are left out: they would compare what jobs asked for, or show a
+// difference between nodes that is not there.
+type NodeFacts struct {
+	ProbedAt  string `json:"probed_at"`
+	AttemptID string `json:"attempt_id"`
+	// DriverVersion is the NVIDIA driver of the report's first GPU, and
+	// DriverCUDAVersion the newest CUDA version that driver supports.
+	DriverVersion     string  `json:"driver_version,omitempty"`
+	DriverCUDAVersion string  `json:"driver_cuda_version,omitempty"`
+	MemoryTotalBytes  *uint64 `json:"memory_total_bytes,omitempty"`
+	// LocalDisks are the report's disks on file systems other than shared
+	// ones, as the job's paths reached them.
+	LocalDisks []Disk `json:"local_disks,omitempty"`
+}
+
+// Disk is a probed directory on a local file system.
+type Disk struct {
+	Path       string  `json:"path"`
+	FSType     string  `json:"fs_type,omitempty"`
+	FreeBytes  *uint64 `json:"free_bytes,omitempty"`
+	TotalBytes *uint64 `json:"total_bytes,omitempty"`
+}
+
+// Build counts runs' attempts per host for the window from since to until.
+// Each attempt counts once, on its host; the caller passes only attempts in
+// the window, executed in their run on a single host, and leaves out
+// cancelled ones, as runlineage.NodeFailures does. Hosts that a run flagged
+// and where nothing succeeded after the last flagged failure come first,
+// then the most quick failures, then the most failures.
+func Build(runs []RunRecord, since, until time.Time) Report {
+	type tally struct {
+		Host
+		lastSeen, lastFailed, lastSucceeded time.Time
+		causes                              map[[2]string]int
+		probe                               Probe
+		latest                              time.Time
+		flagAt                              []time.Time
+		// flaggedFailure is the newest failure on the host in a run that
+		// flagged it.
+		flaggedFailure time.Time
+	}
+	tallies := make(map[string]*tally)
+	counted := 0
+	for _, run := range runs {
+		if len(run.Attempts) == 0 {
+			continue
+		}
+		counted++
+		for _, attempt := range run.Attempts {
+			current := tallies[attempt.Host]
+			if current == nil {
+				current = &tally{Host: Host{Host: attempt.Host}, causes: map[[2]string]int{}}
+				tallies[attempt.Host] = current
+			}
+			current.Attempts++
+			if attempt.At.After(current.lastSeen) {
+				current.lastSeen = attempt.At
+			}
+			switch attempt.Status {
+			case runlineage.StatusSuccess:
+				current.Succeeded++
+				if attempt.At.After(current.lastSucceeded) {
+					current.lastSucceeded = attempt.At
+				}
+			case runlineage.StatusUnfinished:
+				current.Running++
+			case runlineage.StatusFailed:
+				current.Failed++
+				if attempt.Elapsed <= runlineage.QuickFailure {
+					current.QuickFailed++
+				}
+				current.causes[[2]string{attempt.Failure.Kind, attempt.Failure.Cause}]++
+				if attempt.At.After(current.lastFailed) {
+					current.lastFailed = attempt.At
+				}
+			}
+			if len(attempt.Probes) > 0 {
+				current.probe.Attempts++
+				if attempt.FewerGPUs {
+					current.probe.FewerGPUs++
+				}
+				for _, report := range attempt.Probes {
+					if current.probe.Latest == nil || report.ProbedAt.After(current.latest) {
+						current.latest = report.ProbedAt
+						current.probe.Latest = nodeFacts(report, attempt.AttemptID)
+					}
+				}
+			}
+		}
+	}
+	for _, run := range runs {
+		if len(run.Attempts) == 0 {
+			continue
+		}
+		for _, node := range run.Nodes {
+			current := tallies[node.Host]
+			if node.Suggestion == "" || current == nil {
+				continue
+			}
+			flag := Flag{BaseDir: run.BaseDir, Project: run.Project, RunID: run.RunID, QuickFailed: node.QuickFailed, Suggestion: node.Suggestion}
+			var lastFailed time.Time
+			for _, attempt := range run.Attempts {
+				if attempt.Host == node.Host && attempt.Status == runlineage.StatusFailed && attempt.At.After(lastFailed) {
+					lastFailed = attempt.At
+				}
+			}
+			flag.LastFailed = formatTime(lastFailed)
+			if lastFailed.After(current.flaggedFailure) {
+				current.flaggedFailure = lastFailed
+			}
+			if !run.StartedAt.IsZero() {
+				flag.RunStartedAt = formatTime(run.StartedAt)
+			}
+			// Insert newest first by the run's start, then by run ID.
+			index := sort.Search(len(current.Flags), func(i int) bool {
+				if !current.flagAt[i].Equal(run.StartedAt) {
+					return current.flagAt[i].Before(run.StartedAt)
+				}
+				return current.Flags[i].RunID < run.RunID
+			})
+			current.Flags = append(current.Flags[:index], append([]Flag{flag}, current.Flags[index:]...)...)
+			current.flagAt = append(current.flagAt[:index], append([]time.Time{run.StartedAt}, current.flagAt[index:]...)...)
+			if index == 0 {
+				current.ExcludeOption = node.ExcludeOption
+			}
+		}
+	}
+	hosts := make([]Host, 0, len(tallies))
+	for _, current := range tallies {
+		host := current.Host
+		host.LastSeen = formatTime(current.lastSeen)
+		host.LastFailed = formatTime(current.lastFailed)
+		host.LastSucceeded = formatTime(current.lastSucceeded)
+		host.SucceededAfterFlag = len(host.Flags) > 0 && current.lastSucceeded.After(current.flaggedFailure)
+		for key, count := range current.causes {
+			host.Causes = append(host.Causes, Cause{Kind: key[0], Cause: key[1], Count: count})
+		}
+		sort.Slice(host.Causes, func(i, j int) bool {
+			if host.Causes[i].Count != host.Causes[j].Count {
+				return host.Causes[i].Count > host.Causes[j].Count
+			}
+			return host.Causes[i].Cause < host.Causes[j].Cause
+		})
+		if current.probe.Attempts > 0 {
+			probe := current.probe
+			host.Probe = &probe
+		}
+		hosts = append(hosts, host)
+	}
+	sort.Slice(hosts, func(i, j int) bool {
+		left, right := hosts[i], hosts[j]
+		if left.flaggedNow() != right.flaggedNow() {
+			return left.flaggedNow()
+		}
+		if left.QuickFailed != right.QuickFailed {
+			return left.QuickFailed > right.QuickFailed
+		}
+		if left.Failed != right.Failed {
+			return left.Failed > right.Failed
+		}
+		return left.Host < right.Host
+	})
+	return Report{Since: formatTime(since), Until: formatTime(until), Runs: counted, Hosts: hosts}
+}
+
+// flaggedNow reports that a run flagged the host and no attempt succeeded
+// there after its last flagged failure: the hosts Build lists first. A host
+// that has succeeded since is ordered by its failures like any other.
+func (host Host) flaggedNow() bool {
+	return len(host.Flags) > 0 && !host.SucceededAfterFlag
+}
+
+// nodeFacts keeps the facts of report that belong to its node.
+func nodeFacts(report hostprobe.Report, attemptID string) *NodeFacts {
+	facts := &NodeFacts{ProbedAt: formatTime(report.ProbedAt), AttemptID: attemptID, MemoryTotalBytes: report.Memory.HostTotalBytes}
+	for _, gpu := range report.GPUs.Devices {
+		if gpu.DriverVersion != "" {
+			facts.DriverVersion = gpu.DriverVersion
+			break
+		}
+	}
+	if report.GPUs.DriverCUDAVersion != nil {
+		facts.DriverCUDAVersion = *report.GPUs.DriverCUDAVersion
+	}
+	for _, disk := range report.Disks {
+		if disk.Status != hostprobe.StatusOK || disk.FSType == "" || hostprobe.SharedFileSystem(disk.FSType) {
+			continue
+		}
+		facts.LocalDisks = append(facts.LocalDisks, Disk{Path: disk.Path, FSType: disk.FSType, FreeBytes: disk.FreeBytes, TotalBytes: disk.TotalBytes})
+	}
+	return facts
+}
+
+// formatTime is a report time in RFC 3339, "" for a zero time.
+func formatTime(value time.Time) string {
+	if value.IsZero() {
+		return ""
+	}
+	return value.Format(time.RFC3339)
+}

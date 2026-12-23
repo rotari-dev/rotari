@@ -1,7 +1,7 @@
 # Plan: Host history across runs
 
 Created: 2026-12-23 (before implementation)
-Status: Accepted 2026-12-23 (D1–D7 with the user); phase 1 in progress.
+Status: Accepted 2026-12-23 (D1–D7 with the user); phase 1 implemented (CLI-62), phases 2 and 3 not started.
 
 ## Purpose
 
@@ -111,12 +111,14 @@ from agents, which do not use the Web UI) as well as from the Web UI.
     GPUs were usable than the attempt was allocated (the same comparison
     as the run page's marked GPUs cell), since that points at the node.
     A job stopped by `--require-gpus` for this also counts as an
-    `unmet_requirement` failure; whether to count it in both is decided when
-    implementing, and the output says which.
+    `unmet_requirement` failure. As implemented, the two counts are
+    independent: an attempt that saw fewer GPUs counts there whether or not
+    it then failed, and the docs say so.
   - Shared file systems (probe scope `shared`) are left out: every node
     sees the same free space, so a per-host value would suggest a
     difference that is not there.
-- **D6. Order and length.** Accepted 2026-12-23: flagged hosts first, then by quick
+- **D6. Order and length.** Accepted 2026-12-23, revised the same day
+  (see phase 1): flagged hosts with no success since first, then by quick
   failures, then failures; text shows at most 20 hosts unless `--all`; JSON
   lists every host. The limit is above `lineage`'s ten because a
   window spans many runs and so more hosts.
@@ -131,6 +133,43 @@ from agents, which do not use the Web UI) as well as from the Web UI.
 ## Phases
 
 ### Phase 1: shared aggregation, CLI text and JSON
+
+Implemented on 2026-12-23 as CLI-62. As built:
+
+- Runs are read with `runview.LoadRun` (for `NodeFailures` and the latest
+  attempt's resolved outcome) and `jobstatus.ListAttempts` (for every
+  attempt's own hosts, result, probe reports, and allocated GPUs), not from
+  `joblist` rows, which hold one row per job. A run that finished before the
+  window is skipped from its summary's head, as `joblist` does.
+- An attempt is in the window when its finish (or, for a running one, now)
+  is at or after `--since`'s start.
+- `host-report` is an aggregate listing like `jobs` and `usage` in
+  configuration (`jobHistoryListing` in `cmd/rotari/config.go`): implicit
+  basedir and project defaults are ignored, and `PROJECT` narrows it. The
+  check that a given project exists in some state directory moved from
+  `jobs` into `requireProjectInBaseDirs`, which both use.
+- The rule that a probe saw fewer GPUs than allocated is
+  `jobstatus.FewestGPUsSeen`; the Web run page's GPUs cell still applies the
+  same comparison in its own script.
+- An attempt whose run time is unknown (an older wrapper recorded no start
+  and Slurm gave no elapsed time) is left out even when its host is known,
+  as `NodeFailures` leaves it out. Three such failures on kg2103 on
+  2026-12-01 are therefore not counted; the user chose on 2026-12-23 to keep
+  this rule rather than count them as failures of unknown length.
+- Measured on the user's state on 2026-12-23: `--since 30d` read 52 state
+  directories, 606 runs, and 55 hosts in 17 s wall time, with no unreadable
+  run. No index or cache for now.
+
+D6 revised with the user on 2026-12-23 after phase 1 ran on that real
+state: there the original order put hosts flagged once and succeeding many
+times since (such as 112 successes after the flag) above a host whose 16
+attempts all failed quickly and that no run flagged (why its runs did not
+flag it was not examined). Now a flagged host where an attempt succeeded
+after its last failure in a flagging run is marked `succeeded_after_flag`,
+gets no `--exclude` line in the text, and is ordered by its failures like
+any other host; only flagged hosts without such a success come first.
+Attempt times are recorded to the second, so a success in the same second
+as the failure is not after it.
 
 - `internal/hostreport` (D7) with unit tests: counting rules (carried, cancelled,
   multi-host, no host), cross-run flags from `NodeFailures`, last success

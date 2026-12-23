@@ -383,6 +383,35 @@ does not promise to detect a lost remote client.
   covered by `TestProbeInAJobIsSavedInTheAttempt` and
   `TestProbeOutsideAnAttemptSavesNothing` in
   [`conformance/03-interfaces/probe_test.go`](../conformance/03-interfaces/probe_test.go).
+- **CLI-62** `rotari host-report [PROJECT]` reads the runs of the known state
+  directories (or `--basedir`'s, or one project's) and counts, per host, every
+  attempt a run executed whose finish, or for a running attempt now, falls
+  within `--since` (default 7d): failed, failed within 60 seconds, succeeded,
+  and running, with the failures by cause as `lineage` names them, and the
+  newest time of each. An attempt counts once, on its single recorded host
+  (Slurm's single node when its wrapper recorded none); carried results,
+  cancelled and resubmitted attempts, attempts whose outcome is unknown, and
+  attempts on several hosts or with no host are left out. Older attempts
+  count with their own results, the latest with the job's result as the run
+  resolved it. A host is flagged only where a run's Failures by node
+  (CLI-48) suggested it; the flags list those runs, newest first, with the
+  newest flag's Slurm `--exclude` option; a host where an attempt succeeded
+  after its last failure in a flagging run is marked `succeeded_after_flag`
+  and its text suggests no `--exclude`. From the attempts' `rotari probe`
+  reports it gives the newest report's facts of the node (driver, its CUDA
+  version, host memory, and disks on file systems other than shared ones)
+  and counts attempts that saw fewer usable GPUs than allocated; facts of the
+  job's allocation are never shown as the host's. Flagged hosts without
+  such a success come first, then the most quick failures, then the most
+  failures; the text lists 20 unless `--all`, and says the report is what
+  jobs saw, not the hosts' current state; `--json` lists every host and the problems. A state
+  directory, project, or run that cannot be read is a `WARNING:` and a JSON
+  problem, the rest still counted; none readable, or a `PROJECT` no state
+  directory has, exits 1. Gathered by `hostreport.Collect` and
+  `hostreport.Build` in [`internal/hostreport`](../internal/hostreport/);
+  covered by `TestHostReportGathersAttemptsPerHostAcrossRuns` and
+  `TestHostReportShowsTheNodeFactsOfProbeReports` in
+  [`conformance/03-interfaces/host_report_test.go`](../conformance/03-interfaces/host_report_test.go).
 - **CLI-3** For every CLI option that can be supplied by the command line, its
   matching environment variable, and configuration, precedence is explicit
   command-line value, then environment, then configuration, then the built-in

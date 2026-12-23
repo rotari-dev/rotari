@@ -2781,6 +2781,61 @@ CLI_SCHEMA: dict[str, Any] = {
             "positional": "[PROJECT]",
         },
         {
+            "description": "summarize per host how job attempts across known state "
+            "directories ended there, with possible node issues and "
+            "probe facts; what jobs saw, not the hosts' current "
+            "state",
+            "flags": [
+                {
+                    "command_line_only": True,
+                    "description": "config file to use",
+                    "name": "config",
+                    "value_name": "FILE",
+                },
+                {
+                    "description": "state directory",
+                    "environment": "ROTARI_BASEDIR",
+                    "name": "basedir",
+                    "short": "b",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "project name",
+                    "environment": "ROTARI_PROJECT_NAME",
+                    "name": "project-name",
+                    "short": "p",
+                    "value_name": "NAME",
+                },
+                {
+                    "description": "master registry directory",
+                    "environment": "ROTARI_MASTERDIR",
+                    "name": "masterdir",
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "include attempts last seen within this "
+                    "duration (default 7d), such as 24h or 30d; "
+                    "running attempts are always included",
+                    "environment": "ROTARI_HOST_REPORT_SINCE",
+                    "name": "since",
+                    "value_name": "DURATION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "list every host in the text report, not only "
+                    "the first 20; --json always lists every host",
+                    "name": "all",
+                },
+                {
+                    "description": "print machine-readable JSON",
+                    "environment": "ROTARI_HOST_REPORT_JSON",
+                    "name": "json",
+                },
+            ],
+            "name": "host-report",
+            "positional": "[PROJECT]",
+        },
+        {
             "description": "summarize wall time and allocated CPU/GPU "
             "resource-hours across job attempts, with optional "
             "duration estimates by script",
@@ -6355,6 +6410,20 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari jobs --wide.",
             "job": False,
             "name": "ROTARI_JOBS_WIDE",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari host-report --since.",
+            "job": False,
+            "name": "ROTARI_HOST_REPORT_SINCE",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari host-report --json.",
+            "job": False,
+            "name": "ROTARI_HOST_REPORT_JSON",
         },
         {
             "array": False,

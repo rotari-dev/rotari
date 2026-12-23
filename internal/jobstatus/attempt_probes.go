@@ -115,3 +115,24 @@ func probeSummaryLine(report hostprobe.Report) string {
 	}
 	return strings.Join(parts, ", ")
 }
+
+// FewestGPUsSeen returns the fewest usable GPUs a report in probes saw when
+// that is fewer than allocated, the GPUs the attempt's wrapper recorded as
+// allocated, and false when no report saw fewer or either count is unknown.
+// A job allocated GPUs that its process cannot see points at the node, not at
+// what the job asked for.
+func FewestGPUsSeen(allocated *int, probes []AttemptProbe) (int, bool) {
+	if allocated == nil {
+		return 0, false
+	}
+	fewest, found := 0, false
+	for _, probe := range probes {
+		if probe.Report == nil || probe.Report.GPUs.Usable == nil {
+			continue
+		}
+		if usable := *probe.Report.GPUs.Usable; usable < *allocated && (!found || usable < fewest) {
+			fewest, found = usable, true
+		}
+	}
+	return fewest, found
+}

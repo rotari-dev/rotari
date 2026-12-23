@@ -160,6 +160,8 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_JOBS_SINCE` | yes | no | no | Default for rotari jobs --since. |
 | `ROTARI_JOBS_JSON` | yes | no | no | Default for rotari jobs --json. |
 | `ROTARI_JOBS_WIDE` | yes | no | no | Default for rotari jobs --wide. |
+| `ROTARI_HOST_REPORT_SINCE` | yes | no | no | Default for rotari host-report --since. |
+| `ROTARI_HOST_REPORT_JSON` | yes | no | no | Default for rotari host-report --json. |
 | `ROTARI_USAGE_BY` | yes | no | no | Default for rotari usage --by. |
 | `ROTARI_USAGE_SINCE` | yes | no | no | Default for rotari usage --since. |
 | `ROTARI_USAGE_JSON` | yes | no | no | Default for rotari usage --json. |

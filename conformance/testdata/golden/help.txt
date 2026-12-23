@@ -33,6 +33,7 @@ Commands:
   status         list every recorded run in this state directory, without modifying state
   lineage        list runs, summarize one run, or compare two runs
   jobs           list running and recently finished jobs across known state directories
+  host-report    summarize per host how job attempts across known state directories ended there, with possible node issues and probe facts; what jobs saw, not the hosts' current state
   usage          summarize wall time and allocated CPU/GPU resource-hours across job attempts, with optional duration estimates by script
   wait           wait for selected runs; a project snapshots its currently active runs
   add            add a command to a queue

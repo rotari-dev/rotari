@@ -166,6 +166,8 @@ func dispatch(args []string) int {
 		return cmdJobs(args[1:])
 	case "usage":
 		return cmdUsage(args[1:])
+	case "host-report":
+		return cmdHostReport(args[1:])
 	case "wait":
 		return cmdWait(args[1:])
 	case "run":

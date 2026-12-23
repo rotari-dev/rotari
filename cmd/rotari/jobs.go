@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -94,23 +95,9 @@ func cmdJobs(args []string) int {
 		return 1
 	}
 	warnMissingBaseDirs(missingBaseDirs)
-	if projectFilter != "" {
-		found := false
-		for _, baseDir := range baseDirs {
-			found = found || resolve.ProjectExists(baseDir, projectFilter)
-		}
-		if !found {
-			message := fmt.Sprintf("project %q does not exist in the listed state directories", projectFilter)
-			if elsewhere := resolve.RegisteredProjectBaseDirs(projectFilter, ""); len(elsewhere) > 0 {
-				verb := "have"
-				if len(elsewhere) == 1 {
-					verb = "has"
-				}
-				message += fmt.Sprintf("; %d registered state director%s %s it (select one with --basedir, or inspect the registry with rotari basedirs)", len(elsewhere), pluralSuffix(len(elsewhere)), verb)
-			}
-			printError(message)
-			return 1
-		}
+	if err := requireProjectInBaseDirs(baseDirs, projectFilter); err != nil {
+		printError(err)
+		return 1
 	}
 	now := time.Now()
 	rows, problems := joblist.CollectAcross(jsonStore(), baseDirs, projectFilter, now, []joblist.Interval{{Start: now.Add(-window)}})
@@ -418,6 +405,28 @@ func colorJobsState(value string) string {
 		}
 		return value
 	}
+}
+
+// requireProjectInBaseDirs returns an error when project is set and none of
+// baseDirs has it, naming the registered state directories that do.
+func requireProjectInBaseDirs(baseDirs []string, project string) error {
+	if project == "" {
+		return nil
+	}
+	for _, baseDir := range baseDirs {
+		if resolve.ProjectExists(baseDir, project) {
+			return nil
+		}
+	}
+	message := fmt.Sprintf("project %q does not exist in the listed state directories", project)
+	if elsewhere := resolve.RegisteredProjectBaseDirs(project, ""); len(elsewhere) > 0 {
+		verb := "have"
+		if len(elsewhere) == 1 {
+			verb = "has"
+		}
+		message += fmt.Sprintf("; %d registered state director%s %s it (select one with --basedir, or inspect the registry with rotari basedirs)", len(elsewhere), pluralSuffix(len(elsewhere)), verb)
+	}
+	return errors.New(message)
 }
 
 // jobsBaseDirs returns the basedirs an aggregate command reads: requested,

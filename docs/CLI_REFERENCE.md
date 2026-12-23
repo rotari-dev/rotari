@@ -660,6 +660,22 @@ Usage: `rotari jobs [PROJECT]`
 | `--filter-unknown` | `` | `CLI only` | select jobs in the unknown state |
 | `--unknown` | `` | `CLI only` | short form of --filter-unknown |
 
+### `rotari host-report`
+
+summarize per host how job attempts across known state directories ended there, with possible node issues and probe facts; what jobs saw, not the hosts' current state
+
+Usage: `rotari host-report [PROJECT]`
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--config` | `FILE` | `CLI only` | config file to use |
+| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory |
+| `-p` / `--project-name` | `NAME` | `ROTARI_PROJECT_NAME` | project name |
+| `--masterdir` | `DIR` | `ROTARI_MASTERDIR` | master registry directory |
+| `--since` | `DURATION` | `ROTARI_HOST_REPORT_SINCE` | include attempts last seen within this duration (default 7d), such as 24h or 30d; running attempts are always included |
+| `--all` | `` | `CLI only` | list every host in the text report, not only the first 20; --json always lists every host |
+| `--json` | `` | `ROTARI_HOST_REPORT_JSON` | print machine-readable JSON |
+
 ### `rotari usage`
 
 summarize wall time and allocated CPU/GPU resource-hours across job attempts, with optional duration estimates by script

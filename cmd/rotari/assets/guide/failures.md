@@ -78,6 +78,13 @@ fixes: the job's allocation has fewer GPUs than `--require-gpus` (request
 more in the executor options) or a shared file system lacks the space; do
 not exclude nodes for it.
 
+To see whether a node has failed jobs in other runs and projects too, run
+`rotari host-report --json` (`--since 7d` by default). Each host lists its
+failures by cause, the runs whose Failures by node flagged it with the
+Slurm `exclude_option`, `last_succeeded`, and the node facts of its newest
+probe report. It is what your jobs saw when they ran there, not the node's
+state now: a success after the newest flag suggests the node has recovered.
+
 ## Rerunning
 
 Fix the cause, then preview the rerun of failed and unfinished jobs and

@@ -484,6 +484,17 @@ var cliCommandSpecs = []cliCommandSpec{
 		Positional:  "[PROJECT]",
 	},
 	{
+		Name:        "host-report",
+		Description: "summarize per host how job attempts across known state directories ended there, with possible node issues and probe facts; what jobs saw, not the hosts' current state",
+		Flags: append(commonCLIFlags(),
+			cliFlagSpec{Name: "masterdir", Description: "master registry directory", ValueName: "DIR"},
+			cliFlagSpec{Name: "since", Description: "include attempts last seen within this duration (default 7d), such as 24h or 30d; running attempts are always included", ValueName: "DURATION"},
+			cliFlagSpec{Name: "all", Description: "list every host in the text report, not only the first 20; --json always lists every host", CommandLineOnly: true},
+			cliFlagSpec{Name: "json", Description: "print machine-readable JSON"},
+		),
+		Positional: "[PROJECT]",
+	},
+	{
 		Name:        "usage",
 		Description: "summarize wall time and allocated CPU/GPU resource-hours across job attempts, with optional duration estimates by script",
 		Flags: append(commonCLIFlags(),

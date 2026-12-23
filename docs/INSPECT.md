@@ -777,6 +777,66 @@ options along with it.
 `lineage RUN_ID --json` carries the same counts as `nodes`, and the Web run
 page shows each suggestion under `Failure causes`.
 
+### Hosts across runs: `host-report`
+
+`lineage` looks at one run. `rotari host-report` gathers the same evidence
+across every run in a window, in every known state directory (or one with
+`--basedir`, or one project given as `PROJECT`), so a node that fails jobs
+in several projects stands out even where no monitoring service is open to
+users:
+
+```text
+$ rotari host-report --since 7d
+Hosts where jobs ran within 7d (42 runs in 3 state directories).
+This is what the jobs saw on each host when they ran there, not the host's current state.
+
+gpu12: 9 failed (8 within 60s), 0 succeeded; last seen 2026-12-23 09:50
+  causes: Required path not readable on the node ×6, CUDA/GPU unavailable ×3
+  possible node issue in 2 runs, newest asr run 20261223-093012-1a2b3c4d; no job succeeded here since
+  exclude on Slurm: --exclude=gpu12
+  probe in 2 attempts, newest 2026-12-22 08:00: driver 550.54.15, CUDA 12.4, memory 503 GiB, /tmp 12 GiB free
+
+gpu07: 1 failed (0 within 60s), 30 succeeded; last seen 2026-12-23 10:02
+  causes: Python exception ×1
+```
+
+Every attempt a run executed counts once, on its single host, when it
+finished within `--since` (default 7d) or is still running; an older
+attempt counts with its own result, so a job that failed on one host and
+then succeeded on another counts on both. Carried results, cancelled or
+resubmitted attempts, attempts whose outcome is unknown, and attempts on
+several hosts or with no recorded host do not count, as in Failures by node.
+Causes are named as `lineage` names them.
+
+A host is flagged as a possible node issue only where a run's Failures by
+node suggested it; the report lists those runs, newest first, and the
+newest one's Slurm `--exclude` option. When a job succeeded on the host
+after its last failure in those runs, the node may have recovered: the line
+says `a job succeeded here since` and suggests no `--exclude`
+(`succeeded_after_flag` in JSON). Flagged hosts with no success since come
+first, then every other host by the most quick failures, then the most
+failures; the text lists 20 hosts, `--all` lists every one.
+
+When an attempt on the host saved a [`rotari probe`](RUNNING.md#saved-probe-reports)
+report, the newest one gives the host's driver, the CUDA version it
+supports, its memory, and free space on its local file systems, with the
+report's time. What a probe saw of the job's own allocation (the usable
+GPUs, the cgroup memory limit, the CPUs) depends on what the job asked for,
+so it is never shown as the host's; the report counts only the attempts
+that saw fewer usable GPUs than they were allocated, which points at the
+node, whether or not they then failed (one stopped by `--require-gpus` is
+also among the host's failures). Shared file systems such as NFS look the same from every node and are
+left out. Jobs run a probe only when asked (`--require-gpus`,
+`--require-free`, or `rotari probe` in the command), so many hosts have no
+probe line.
+
+Everything here was observed by your own jobs, on the hosts they ran on, at
+the times they ran; a host your jobs never reached does not appear, and a
+host's line says nothing of its state now. `--json` gives every host with
+the same fields (`hosts`, each with `causes`, `flags`, `exclude_option`, and
+`probe`) and the `problems`: a state directory, project, or run that cannot
+be read is a warning and is left out, and the rest is still counted.
+
 ### Logs
 
 Showing one job or attempt includes its logs. To view logs for several jobs,
