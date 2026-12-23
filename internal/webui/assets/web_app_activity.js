@@ -163,7 +163,7 @@ function renderActivityPage() {
   if (app.querySelector(".activity-page")) return;
   app.innerHTML =
     '<div class="activity-page activity-pending" aria-busy="true"><div class="activity-problems"></div>' +
-    activityLoadingHTML() +
+    pageLoadingHTML("Loading activity…", "activity-loading") +
     '<div class="activity-toolbar"><button type="button" class="activity-prev-month" aria-label="Previous month">◀</button>' +
     '<h2 class="activity-month-title"></h2>' +
     '<button type="button" class="activity-next-month" aria-label="Next month">▶</button>' +
@@ -200,18 +200,6 @@ function renderActivityPage() {
   }
   activityView.fallback = false;
   activityStart().catch(activityShowError);
-}
-// activityLoadingHTML is the turning rotari mark the page shows before its
-// first state, here shown until the first month is drawn.
-function activityLoadingHTML() {
-  const mark =
-    document.querySelector(".sidebar-brand .brand-mark")?.innerHTML || "";
-  return (
-    '<div class="page-loading activity-loading" role="status">' +
-    '<span class="page-loading-mark" aria-hidden="true">' +
-    mark +
-    '</span><span class="page-loading-text">Loading activity…</span></div>'
-  );
 }
 // activityShowBusy marks the page busy while a month request waits; once a
 // month is drawn, it says so in the toolbar and dims the panels it will

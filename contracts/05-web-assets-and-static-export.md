@@ -456,7 +456,11 @@ content shows a loading indicator, so no page is titled as another (such as
 `All projects`) while loading; a first answer that is an error titles the page
 `Could not load rotari state` above the server's message
 (`TestWebPageShowsLoadingUntilFirstState` in
-[page_loading_test.go](../internal/webui/page_loading_test.go)). The sidebar
+[page_loading_test.go](../internal/webui/page_loading_test.go)). Home keeps
+the same indicator, as `Loading Home…`, until this server's facts and its
+basedirs first load, and shows its panels only then
+(`TestHomeShowsLoadingMarkUntilFirstLoad` in
+[home_loading_test.go](../internal/webui/home_loading_test.go)). The sidebar
 starts with Views (Home on a live server, then History search), then the basedir list. Below 760px wide the
 sidebar is a drawer opened from the top bar, and no page scrolls sideways.
 

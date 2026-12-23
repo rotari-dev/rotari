@@ -247,6 +247,22 @@ function actionAttributes(name, ...args) {
     'data-action="' + name + '" data-args="' + esc(JSON.stringify(args)) + '"'
   );
 }
+// pageLoadingHTML is the turning rotari mark a page shows until its first
+// data arrives, as web_template.html shows it before the first state, with
+// text naming what loads and the page's own class.
+function pageLoadingHTML(text, className) {
+  const mark =
+    document.querySelector(".sidebar-brand .brand-mark")?.innerHTML || "";
+  return (
+    '<div class="page-loading ' +
+    className +
+    '" role="status"><span class="page-loading-mark" aria-hidden="true">' +
+    mark +
+    '</span><span class="page-loading-text">' +
+    esc(text) +
+    "</span></div>"
+  );
+}
 // staticWithoutServer says whether the page is a static export without the
 // live server's answers for Home, Usage, duration estimates, stickies, and
 // the inbox. A demo export (staticDemo in web_static_bootstrap.js) recorded

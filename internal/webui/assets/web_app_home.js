@@ -15,19 +15,34 @@ function renderHomePage() {
   document.getElementById("page-title").textContent = "Home";
   const app = document.getElementById("app");
   if (!app.querySelector(".home-page")) {
+    // Until the server and the basedirs first load, the page shows the
+    // turning mark the other pages show, and any problem.
     app.innerHTML =
-      '<div class="home-page"><div class="home-problems"></div>' +
-      '<section class="home-server-panel" aria-label="This server"><div class="table-bar"><h2>This server</h2></div><div class="facts home-server"><span class="empty">Loading…</span></div></section>' +
+      '<div class="home-page home-pending" aria-busy="true"><div class="home-problems"></div>' +
+      pageLoadingHTML("Loading Home…", "home-loading") +
+      '<section class="home-server-panel" aria-label="This server"><div class="table-bar"><h2>This server</h2></div><div class="facts home-server"></div></section>' +
       '<section class="home-running-panel" aria-label="Running now"><div class="table-bar"><h2>Running now</h2></div><div class="home-running"></div></section>' +
-      '<section class="home-basedirs-panel" aria-label="Registered basedirs"><div class="table-bar"><h2>Registered basedirs</h2></div><div class="home-basedirs"><div class="empty">Loading…</div></div></section></div>';
-    homeLoadServer();
-    homeLoad();
+      '<section class="home-basedirs-panel" aria-label="Registered basedirs"><div class="table-bar"><h2>Registered basedirs</h2></div><div class="home-basedirs"></div></section></div>';
+    const page = app.querySelector(".home-page");
+    void Promise.all([homeLoadServer(), homeLoad()]).then(() =>
+      homeEndFirstLoad(page),
+    );
   }
   homeDrawSummary();
   if (!homeReloadTimer)
     homeReloadTimer = setInterval(() => {
       if (document.querySelector(".home-page")) homeLoad();
     }, homeReloadMs);
+}
+
+// homeEndFirstLoad takes away the first load's mark to show the panels, drawn
+// from the last data: a load already under way when the page was built
+// draws only once it ends.
+function homeEndFirstLoad(page) {
+  page.classList.remove("home-pending");
+  page.setAttribute("aria-busy", "false");
+  page.querySelector(".home-loading")?.remove();
+  homeDraw();
 }
 
 // homeLoadServer reads which rotari serves the page once a Home is built:

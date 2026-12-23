@@ -2898,6 +2898,10 @@ tr.artifact-row > td:first-child {
   flex-direction: column;
   gap: 16px;
 }
+/* Until the first load, only the loading mark and any problem show. */
+.home-pending > :not(.home-problems):not(.home-loading) {
+  display: none;
+}
 .home-page > section {
   margin: 0;
 }
