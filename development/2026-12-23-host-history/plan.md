@@ -1,7 +1,7 @@
 # Plan: Host history across runs
 
 Created: 2026-12-23 (before implementation)
-Status: Draft; D1–D5 accepted by the user on 2026-12-23, D6 and D7 open.
+Status: Draft; D1–D6 accepted by the user on 2026-12-23, D7 open.
 
 ## Purpose
 
@@ -116,9 +116,10 @@ from agents, which do not use the Web UI) as well as from the Web UI.
   - Shared file systems (probe scope `shared`) are left out: every node
     sees the same free space, so a per-host value would suggest a
     difference that is not there.
-- **D6. Order and length.** Proposed: flagged hosts first, then by quick
+- **D6. Order and length.** Accepted 2026-12-23: flagged hosts first, then by quick
   failures, then failures; text shows at most 20 hosts unless `--all`; JSON
-  lists every host.
+  lists every host. The limit is above `lineage`'s ten because a
+  window spans many runs and so more hosts.
 - **D7. Where the aggregation lives.** Proposed: a new package (working name
   `internal/hosthistory`) that takes loaded runs and returns per-host
   records, calling `runlineage.NodeFailures` rather than restating its rule.
