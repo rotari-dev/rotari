@@ -2,7 +2,7 @@
 
 ## Phase 1: current Slurm built from source in the scheduler integration test
 
-Commits: `d82c8e5a` (2026-12-23 16:59:58 +0900), `57738265` (2026-12-23 18:29:21 +0900), `9d158a4c` (2026-12-23 18:57:26 +0900).
+Commits: `6c163b14`, `a224890d`, `aa3e9090` (written 2026-12-23 16:59:58, 18:29:21, and 18:57:26 +0900; rebased onto `main` at 19:44:28 +0900). CI ran on the pre-rebase commits `d82c8e5a`, `57738265`, and `9d158a4c` of the `slurm-test-image` branch, which make the same changes.
 
 - **Change:** `scripts/slurm/` holds a two-stage `Dockerfile` (`SLURM_TAG`, default `slurm-26-11-1-1`; `BASE`, default `rockylinux/rockylinux:9`), `slurm.conf`, `slurmdbd.conf`, `cgroup.conf`, and `start-slurm.sh`, which starts munged, MariaDB, slurmdbd, slurmctld, and slurmd in order and waits, with a time limit per check, until each answers and the node is idle. `scripts/scheduler-integration.sh` builds that image for `slurm` unless `SLURM_IMAGE` names one, waits for an idle node and a registered cluster, bounds each readiness check to 30 s, prints `sinfo --version` before the tests, and prints the Slurm logs on failure. The Scheduler integration workflow builds the image with `docker/build-push-action` and the `type=gha` layer cache (D3) and passes it as `SLURM_IMAGE`.
 - **Reason:** phase 1 of the plan; replaces `giovtorres/docker-centos7-slurm:latest` in the scheduler integration test.
