@@ -393,6 +393,7 @@ def test_json_output_options_are_managed_by_python_api():
         Rotari.runs,
         Rotari.lineage,
         Rotari.usage,
+        Rotari.host_report,
         Rotari.notifications,
     ],
 )
@@ -517,6 +518,9 @@ def test_real_cli_scoped_listing_commands_when_binary_is_available(tmp_path):
     report = client.usage(by=["project", "script"], attempts=True, run_id=runs[0].id)
     assert report["groups"][0]["attempt_list"][0]["run_id"] == runs[0].id
     assert client.lineage()[0]["run"]["run_id"] == runs[0].id
+    hosts = client.host_report(since="1d")
+    assert hosts["runs"] >= 1
+    assert isinstance(hosts["hosts"], list)
     assert client.lineage(runs[0])["counts"]["succeeded"] == 1
 
     basedirs = client.basedirs().stdout

@@ -407,7 +407,10 @@ does not promise to detect a lost remote client.
   jobs saw, not the hosts' current state; `--json` lists every host and the problems. A state
   directory, project, or run that cannot be read is a `WARNING:` and a JSON
   problem, the rest still counted; none readable, or a `PROJECT` no state
-  directory has, exits 1. Gathered by `hostreport.Collect` and
+  directory has, exits 1. The MCP agent tool `rotari_host_report`, the cli
+  tool `host_report`, and the Python client's `host_report()` return the
+  same report; the agent tool names state directories by `basedir_ref` and
+  hides their paths. Gathered by `hostreport.Collect` and
   `hostreport.Build` in [`internal/hostreport`](../internal/hostreport/);
   covered by `TestHostReportGathersAttemptsPerHostAcrossRuns` and
   `TestHostReportShowsTheNodeFactsOfProbeReports` in
@@ -1434,7 +1437,7 @@ as the CLI and hold no rules of their own.
   `TestMCPRejectsOptionsTheModeWouldIgnore`, and
   `TestMCPListenerCLIProfileSurvivesClientAndListenerExit`.
 - **MCP-11** The `cli` profile exposes `add`, `change`, `run`, `retry`, `continue`, `status`,
-  `show`, `cancel`, `unlock`, and `usage` as typed MCP inputs mapped to the
+  `show`, `cancel`, `unlock`, `usage`, and `host_report` as typed MCP inputs mapped to the
   corresponding CLI argv. It runs the CLI in required absolute `cwd`, whose
   workspace config the command reads, sets the listener's master directory,
   and preserves CLI validation, warnings, and exit status rather than
@@ -1698,3 +1701,11 @@ as the CLI and hold no rules of their own.
   Implemented in [`internal/mcp/stickies.go`](../internal/mcp/stickies.go);
   covered by `TestAgentStickyToolsLeaveAndReadNotes` and
   `TestMCPAgentStickiesLeaveAndReadNotes`.
+- **MCP-24** The agent profile's `rotari_host_report` returns the report of
+  `rotari host-report` (CLI-62) for every registered state directory, the
+  one named by `basedir_ref`, or one `project` in it, within `since`. It
+  names each flag's state directory by `basedir_ref` and its name, and
+  returns no state directory path, in flags, problems, or probe facts'
+  disk paths. It changes nothing. Implemented in
+  [`internal/mcp/host_report.go`](../internal/mcp/host_report.go); covered
+  by `TestHostReportGathersAttemptsPerHostAcrossRuns`.

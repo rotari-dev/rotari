@@ -1,7 +1,7 @@
 # Plan: Host history across runs
 
 Created: 2026-12-23 (before implementation)
-Status: Accepted 2026-12-23 (D1–D7 with the user); phase 1 implemented (CLI-62), phases 2 and 3 not started.
+Status: Accepted 2026-12-23 (D1–D7 with the user); phases 1 (CLI-62) and 2 (MCP-24) implemented, phase 3 not started.
 
 ## Purpose
 
@@ -195,11 +195,62 @@ as the failure is not after it.
 - `lineage`'s node suggestion may point to the command for the host's
   history (text only; decided then).
 
+As built: the agent tool `rotari_host_report` (input `basedir_ref`,
+`project`, `since`) returns the report with each flag's state directory as
+`basedir_ref` and its name, and hides state directory paths in problems and
+in probe facts' disk paths (MCP-24). The listener's cli tool `host_report`
+runs the command (`since`, and `all` for text only), and the Python
+client's `host_report()` returns the JSON and refuses `all`. The agent
+server's instructions point to `rotari_host_report` after a run summary.
+`lineage`'s text does not point to `host-report`: each suggestion line
+already names the node and its option, and a second pointer per node would
+lengthen every flagged run's text; the agent instructions and
+docs/INSPECT.md carry the pointer instead. Revisit if people miss it.
+
 ### Phase 3: Web UI
 
 - A Hosts page listing the same records, linked from the run page's Failure
   causes and the job table's host cells. Its layout is planned separately
   when phase 2 is done.
+
+Layout (planned 2026-12-23 after phase 2):
+
+- It follows the Usage page, the existing cross-state-directory report:
+  `GET /api/hosts` answers what `rotari host-report --json` prints for
+  `since` (default `7d`), `basedir` (a registered state directory's ID, or
+  every one), and `project`, and the application's `/hosts/` view lays it
+  out without working out any figure of its own. Live server only, read-only
+  included; a static export (demo included) has no Hosts page and hides the
+  sidebar link, because the report is computed by the server and a demo
+  records none.
+- Sidebar: **Hosts** after **Usage**, on the application pages and on
+  Recent jobs.
+- Controls: Window (1, 7, or 30 days), State directory, Project, and a host
+  filter (`host=`, exact names, applied on the page to the rows the API
+  returned). The choices are the URL's query parameters, as on Usage.
+- Above the table: "What jobs saw on each host when they ran there, not the
+  host's current state.", the run and host counts and window, and any
+  problems the API returned (a state directory, project, or run that could
+  not be read) or registered state directories that are gone.
+- One row per host, in the report's order (still-flagged hosts first, then
+  quick failures, then failures), all hosts: Host; Attempts; Failed (with
+  "N within 60s"); Succeeded; Running; Causes (cause × count); Possible
+  node issue (number of flagging runs, the newest as a link to its run page,
+  and either the Slurm `--exclude` option with a copy button or "a job
+  succeeded here since TIME"); Probe (driver, CUDA, memory, local disks'
+  free space, and "fewer GPUs usable than allocated in N"); Last seen.
+  A still-flagged row is marked. The table keeps the report's order, as
+  Usage's table keeps its own.
+- The page shows the CLI command for the same choices, as Usage does.
+- Links in: each node line under a run page's Failure causes, and each host
+  in the job table's Hosts cell, open `/hosts/?host=NAME`.
+- No cache: one request reads the runs again. The real-data measurement
+  (17 s for 30 days over 52 state directories) is below what Usage's
+  one-minute cache was made for, and the page shows a loading mark; add one
+  if people find it slow.
+- Contract: a WEB-n row that `/api/hosts` answers what `host-report --json`
+  prints, with a conformance test in `conformance/05-web/`, and a node test
+  of the page under `internal/webui`.
 
 ## Tests and validation for completion
 

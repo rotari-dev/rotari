@@ -5314,10 +5314,10 @@ CLI_SCHEMA: dict[str, Any] = {
                     "tools with previews; default on "
                     "stdin/stdout) or cli (add, change, run, "
                     "retry, continue, status, show, cancel, "
-                    "unlock, usage, note, stickies_list, "
-                    "stickies_add, stickies_append; default with "
-                    "--listen); not with --connect, --call, or "
-                    "--list-tools",
+                    "unlock, usage, host_report, note, "
+                    "stickies_list, stickies_add, "
+                    "stickies_append; default with --listen); not "
+                    "with --connect, --call, or --list-tools",
                     "name": "tools",
                     "value_name": "PROFILE",
                     "values": ["agent", "cli"],
@@ -5346,10 +5346,10 @@ CLI_SCHEMA: dict[str, Any] = {
             "runs, add notes to them, and preview each change to a project "
             "before making it. cli (the default with --listen) offers add, "
             "change, run, retry, continue, status, show, cancel, unlock, "
-            "usage, note, stickies_list, stickies_add and stickies_append, "
-            "shaped like the CLI commands. Run and retry return a new run "
-            "ID at once; continue returns the interrupted run's existing "
-            "ID. A client uses the listener's tool set.\n"
+            "usage, host_report, note, stickies_list, stickies_add and "
+            "stickies_append, shaped like the CLI commands. Run and retry "
+            "return a new run ID at once; continue returns the interrupted "
+            "run's existing ID. A client uses the listener's tool set.\n"
             "\n"
             "Addresses: --listen with no value uses "
             "MASTERDIR/mcp/HOST.sock; --listen unix:/absolute/path chooses "

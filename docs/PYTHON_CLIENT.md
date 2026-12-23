@@ -248,6 +248,7 @@ history = project.lineage()
 summary = project.lineage(run)
 comparison = project.lineage([run1, run2])
 usage = project.usage(by=["project", "script"], attempts=True)
+hosts = project.host_report(since="30d")
 inbox = project.notifications(unread=True)
 ```
 
@@ -255,8 +256,9 @@ inbox = project.notifications(unread=True)
 two include active work by default; use `status()` for the full recorded
 history in one basedir. `lineage()` returns a list without a target, a
 summary dict for one run, or a comparison dict for multiple runs in the
-given order. `info()`, `status()` and `usage()` return dicts. Supply at
-least one grouping key for `usage()`. These methods manage `--json`;
+given order. `info()`, `status()`, `usage()` and `host_report()` return
+dicts; `host_report()` lists every host, as `rotari host-report --json`
+does. Supply at least one grouping key for `usage()`. These methods manage `--json`;
 use `command("jobs", "--wide")` for formatted text instead.
 
 `basedirs()` lists registered directories, and `projects()` lists projects

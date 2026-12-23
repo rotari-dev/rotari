@@ -206,6 +206,12 @@ type stickiesAppendToolInput struct {
 	Text    string `json:"text" jsonschema:"text to add on a new line; the note may hold at most 4000 characters"`
 }
 
+type hostReportToolInput struct {
+	cliCommonInput
+	Since string `json:"since,omitempty" jsonschema:"count attempts last seen within this window, such as 24h or 30d (default 7d)"`
+	All   bool   `json:"all,omitempty" jsonschema:"list every host in text output, not only the first 20; json always lists every host"`
+}
+
 type usageToolInput struct {
 	cliCommonInput
 	RunID    string   `json:"run_id,omitempty" jsonschema:"count only this run of project, which is then required; without since, the whole run"`
@@ -504,6 +510,13 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 			args.Value("page", input.Page)
 			args.Positional(input.ID, input.Text)
 		}, true)
+	})
+	addCLITool(server, "host_report", "Gather, per host, how job attempts across the known state directories (or basedir's, or project's) ended there within since (default 7d), as rotari host-report does: failures by cause, runs whose failures by node flagged the host, and node facts from rotari probe reports; what jobs saw, not the hosts' current state.", hostReportToolInput{}, func(ctx context.Context, input hostReportToolInput) cliCallOutput {
+		args := arguments("host-report", input.cliCommonInput)
+		args.Value("since", input.Since)
+		args.Flag("all", input.All && input.Format != "json")
+		args.Flag("json", input.Format == "json")
+		return run(ctx, input.cliCommonInput, cliCall{command: "host-report", args: args})
 	})
 	addCLITool(server, "usage", "Summarize resource use grouped by the by keys, such as [\"run-id\"]; run_id filters one project's whole run when since is omitted.", usageToolInput{}, func(ctx context.Context, input usageToolInput) cliCallOutput {
 		if input.RunID != "" && input.Project == "" {
@@ -1012,6 +1025,8 @@ func cliNarrowHint(command string) string {
 		return "project or run_id"
 	case "usage":
 		return "project, run_id, by or since"
+	case "host-report":
+		return "project, basedir or since, or format json"
 	case "stickies":
 		return "page or search"
 	default:

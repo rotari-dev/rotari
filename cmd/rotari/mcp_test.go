@@ -134,6 +134,7 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 		{"cancel", map[string]any{"run_id": "-r", "job_names": []string{"-n1", "n2"}, "stage": "-s"}},
 		{"unlock", map[string]any{"run_id": "-r", "assume_stopped": true, "dry_run": true, "format": "json"}},
 		{"usage", map[string]any{"run_id": "-r", "by": []string{"project", "script"}, "since": "1d", "estimate": true, "attempts": true, "success": true, "format": "json"}},
+		{"host_report", map[string]any{"since": "1d", "all": true}},
 		{"note", map[string]any{"run_id": "-r", "text": "-t\nmore"}},
 		{"note", map[string]any{"attempt_id": "att_-a", "text": "--help", "format": "json"}},
 		{"stickies_list", map[string]any{"basedir": "-b", "page": "-p", "search": "-s"}},

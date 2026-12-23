@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sort"
 	"strings"
+	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
@@ -38,7 +39,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	}, &mcpsdk.ServerOptions{
 		Instructions: "Inspect and run rotari projects. Start with rotari_list_projects to find recent runs and their results, " +
 			"then rotari_run_summary for a run's failures grouped by cause (rotari_wait_run waits for a running one), rotari_get_job_info for one job's evidence, " +
-			"and rotari_compare_runs to see what a later run fixed; leave what you concluded with rotari_note on the run or one attempt. " +
+			"and rotari_compare_runs to see what a later run fixed; rotari_host_report shows whether a host has failed jobs in other runs and projects too; leave what you concluded with rotari_note on the run or one attempt. " +
 			"For a word to whoever opens a Web UI page next, use rotari_stickies_add, and check rotari_stickies_list for notes left for you. Runs are named by run ID; the server finds their state directory " +
 			"and project itself and returns no absolute paths. Paths and hostnames in logs and evidence are redacted where detected. " +
 			"To change a project, preview first (rotari_preview_import, rotari_preview_run), show the user what will happen, " +
@@ -84,6 +85,13 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 		Annotations: &mcpsdk.ToolAnnotations{DestructiveHint: boolPointer(false)},
 	}, func(_ context.Context, input NoteInput) (NoteOutput, error) {
 		return addNote(masterDir, input)
+	})
+	addTool(server, masterDir, &mcpsdk.Tool{
+		Name:        "rotari_host_report",
+		Description: "Gather, per host, how job attempts in the registered state directories (or basedir_ref's, or one project's) ended there within since (default 7d), as rotari host-report does: each executed attempt counted once on its host, failures by cause, the runs whose failures by node flagged the host with the Slurm exclude_option (succeeded_after_flag when a job succeeded there since), and the node facts of its newest rotari probe report. Flagged hosts with no success since come first. It is what the jobs saw on each host when they ran there, not the host's current state. Changes nothing.",
+		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
+	}, func(_ context.Context, input HostReportInput) (HostReportOutput, error) {
+		return hostReport(masterDir, input, time.Now())
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_stickies_list",

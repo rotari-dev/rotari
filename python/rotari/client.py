@@ -572,6 +572,13 @@ class Rotari:
 
         return self._json_object("usage", options)
 
+    def host_report(self, **options: object) -> dict[str, object]:
+        """Summarize per host how job attempts ended there across runs."""
+
+        if "all" in options:
+            raise TypeError("host_report() lists every host; all applies to text output only")
+        return self._json_object("host-report", options)
+
     def runs(self, **options: object) -> list[dict[str, object]]:
         """List active, interrupted and recently finished runs."""
 

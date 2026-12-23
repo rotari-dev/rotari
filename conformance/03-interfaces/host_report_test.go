@@ -57,7 +57,7 @@ func hostReport(t *testing.T, e *support.Env, args ...string) (report struct {
 // flags a host only where a run's Failures by node suggested it, and lists
 // flagged hosts first.
 func TestHostReportGathersAttemptsPerHostAcrossRuns(t *testing.T) {
-	covers(t, "CLI-62")
+	covers(t, "CLI-62", "MCP-24")
 	bin := t.TempDir()
 	// In every array, tasks 1-3 fail within seconds on gpu12, task 4
 	// succeeds on gpu07, and task 5 fails there after 400 seconds. Once the
@@ -111,6 +111,36 @@ esac`,
 	}
 	if gpu07.Host != "gpu07" || gpu07.Failed != 2 || gpu07.QuickFailed != 0 || gpu07.Succeeded != 2 || len(gpu07.Flags) != 0 {
 		t.Errorf("gpu07 = %+v, want two slow failures, two successes, no flag", gpu07)
+	}
+
+	// The agent MCP's rotari_host_report returns the same counts and flags,
+	// naming each flag's state directory by basedir_ref, never by its path.
+	var agent struct {
+		Runs  int `json:"runs"`
+		Hosts []struct {
+			Host        string `json:"host"`
+			QuickFailed int    `json:"quick_failed"`
+			Flags       []struct {
+				BaseDirRef string `json:"basedir_ref"`
+				Project    string `json:"project"`
+				RunID      string `json:"run_id"`
+			} `json:"flags"`
+		} `json:"hosts"`
+	}
+	session := startMCP(t, e)
+	if message := session.call("rotari_host_report", map[string]any{}, &agent); message != "" {
+		t.Fatalf("rotari_host_report: %s", message)
+	}
+	if agent.Runs != 2 || len(agent.Hosts) != 2 || agent.Hosts[0].Host != "gpu12" || agent.Hosts[0].QuickFailed != 6 || len(agent.Hosts[0].Flags) != 2 {
+		t.Errorf("rotari_host_report = %+v, want what host-report --json gives", agent)
+	}
+	for _, flag := range agent.Hosts[0].Flags {
+		if flag.BaseDirRef == "" || runs[flag.Project] != flag.RunID {
+			t.Errorf("rotari_host_report flag %+v lacks its basedir_ref or run", flag)
+		}
+	}
+	if raw := string(session.request("tools/call", map[string]any{"name": "rotari_host_report", "arguments": map[string]any{}})); strings.Contains(raw, e.Base) {
+		t.Errorf("rotari_host_report names the state directory %s:\n%s", e.Base, raw)
 	}
 
 	// One project alone, and its text.

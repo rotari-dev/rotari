@@ -46,7 +46,7 @@ func TestMCPListenerCLIProfileSurvivesClientAndListenerExit(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	sort.Strings(names)
-	if !reflect.DeepEqual(names, []string{"add", "cancel", "change", "continue", "note", "retry", "run", "show", "status", "stickies_add", "stickies_append", "stickies_list", "unlock", "usage"}) {
+	if !reflect.DeepEqual(names, []string{"add", "cancel", "change", "continue", "host_report", "note", "retry", "run", "show", "status", "stickies_add", "stickies_append", "stickies_list", "unlock", "usage"}) {
 		t.Fatalf("CLI profile tools = %q", names)
 	}
 	properties := make(map[string]bool)
@@ -274,8 +274,8 @@ func TestMCPCallMakesOneToolCallFromAShell(t *testing.T) {
 	var tools []struct {
 		Name string `json:"name"`
 	}
-	if err := json.Unmarshal([]byte(stdout), &tools); code != 0 || err != nil || len(tools) != 14 {
-		t.Fatalf("--list-tools --json exit %d (%v) stdout=%q stderr=%q; want the listener's 14 tools", code, err, stdout, stderr)
+	if err := json.Unmarshal([]byte(stdout), &tools); code != 0 || err != nil || len(tools) != 15 {
+		t.Fatalf("--list-tools --json exit %d (%v) stdout=%q stderr=%q; want the listener's 15 tools", code, err, stdout, stderr)
 	}
 
 	// cwd defaults to the caller's directory, where the job then runs.
@@ -328,7 +328,7 @@ func TestMCPCallMakesOneToolCallFromAShell(t *testing.T) {
 		t.Fatalf("--call status of a missing run exit %d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	code, stdout, stderr = call("", "--call", "nosuch")
-	if code != 1 || stdout != "" || !strings.Contains(stderr, `has no tool "nosuch"; it offers: add, cancel, change, continue, note, retry, run, show, status, stickies_add, stickies_append, stickies_list, unlock, usage`) {
+	if code != 1 || stdout != "" || !strings.Contains(stderr, `has no tool "nosuch"; it offers: add, cancel, change, continue, host_report, note, retry, run, show, status, stickies_add, stickies_append, stickies_list, unlock, usage`) {
 		t.Fatalf("--call of an unknown tool exit %d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 	if !strings.Contains(listenerStderr.String(), `client="rotari mcp --call" tool="run" run_id="`+started.RunID+`"`) {
