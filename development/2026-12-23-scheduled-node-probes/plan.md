@@ -27,6 +27,10 @@ with no new storage.
   inside `rotari web`, started by an option of `rotari web`, and is switched
   on and off from the Web UI. (Cron alone was not wanted; the one-shot
   command stays for agents and scripts, which do not use the Web UI.)
+- The schedules' configuration (targets, checks, interval, on/off) is one
+  config file that the Web UI can create and edit, and that the CLI can
+  generate the same way, as `rotari config --notifications` and
+  `--launchers` generate theirs.
 
 ## Scope
 
@@ -38,7 +42,12 @@ with no new storage.
 2. **Schedule in `rotari web`**: an option enables the scheduler; the Web UI
    lists the probe schedules, shows each one's last round, and turns each on
    or off.
-3. **Reading the results**: nothing new beyond marking which runs are probe
+3. **Configuration**: the schedules live in one TOML file (working name
+   `node-probes.toml`, decision I). `rotari config --node-probes` writes a
+   commented template, and the Web UI creates, edits, and validates the same
+   file, so either path gives the same result; the scheduler reads only that
+   file.
+4. **Reading the results**: nothing new beyond marking which runs are probe
    rounds, so `host-report` can say a fact came from a scheduled probe.
 
 ## Non-goals
@@ -69,11 +78,20 @@ with no new storage.
 - **F. Pending probes**: a busy node may not start a probe for hours. A
   probe still pending after a limit is cancelled and recorded as "not
   probed: pending", so a round never leaves stale work in the queue.
-- **G. Schedule state**: where schedules and their on/off live (the state
-  directory, so every `rotari web` reading it sees the same), how a
-  `rotari web` restart resumes them, and how two `rotari web` servers on one
+- **G. Schedule state**: the on/off of each schedule is in its config file
+  (I), so a `rotari web` restart resumes it; the time of each schedule's
+  last round lives in the state directory. How and how two `rotari web` servers on one
   state directory avoid both submitting (a lease, as the run coordinator
   uses).
+- **I. The config file**: its name; which scope holds it (the global config
+  directory, as `launchers.toml`, or the state directory, so each state
+  directory probes its own cluster); one `[[schedule]]` table per schedule
+  with `name`, `executor`, `partition` or `hosts`, executor options, the
+  checks, `interval`, `pending_limit`, and `enabled`; how the Web UI writes
+  it without losing the comments of a file a person edited (rewrite only the
+  changed values, or refuse and show the TOML to edit); and the CLI's
+  `rotari config --node-probes` template and, for symmetry with the toggle,
+  whether the CLI also gets an `enable`/`disable` subcommand.
 - **H. The `rotari web` option and access**: a flag such as
   `--allow-node-probes` (off by default, since it submits jobs as the user)
   that enables the scheduler, and that switching schedules needs job
@@ -84,7 +102,9 @@ with no new storage.
 1. The one-shot command with Slurm targets, its contract and conformance
    tests with fake `sinfo` / `sbatch` / `sacct`.
 2. PBS targets.
-3. The scheduler in `rotari web` and its Web UI page with on/off.
+3. The config file and `rotari config --node-probes`; the scheduler in
+   `rotari web`; its Web UI page to create, edit, and turn schedules on or
+   off.
 4. `host-report` marks facts that came from scheduled probes.
 
 ## Tests and validation for completion
