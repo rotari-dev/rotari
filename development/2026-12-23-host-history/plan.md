@@ -1,0 +1,152 @@
+# Plan: Host history across runs
+
+Created: 2026-12-23 (before implementation)
+Status: Draft; decisions D1–D7 below are open.
+
+## Purpose
+
+On a cluster without a monitoring service that users can read (no
+Prometheus, or only a Grafana behind SSO), a user or an agent has no record
+of which nodes have been failing their jobs. Rotari already records much of
+that record, but only one run at a time:
+
+- every executed attempt records its hosts, start and finish, and its result,
+  and `model.FailureCause` / the local diagnosis rules name why it failed,
+  including node-side causes (`Slurm node failure`, `Required path not
+  readable on the node`, `Probe requirement not met on the node`,
+  `CUDA/GPU unavailable`);
+- `rotari lineage RUN` prints "Failures by node"
+  (`runlineage.NodeFailures`, [failures-by-node](../2026-12-17-failures-by-node/plan.md)),
+  which flags a host where jobs failed within 60 s while the run's jobs ran
+  on other hosts;
+- attempts that ran `rotari probe` keep its reports under `probes/`
+  (`jobstatus.ReadProbes`, [device-probe](../2026-12-22-device-probe/plan.md)),
+  with the driver, CUDA version, host memory, and disks the job saw.
+
+This plan gathers those facts per host, across runs, projects, and state
+directories, over a time window, so that "which nodes should my next
+submission avoid, and on what evidence?" has an answer from the CLI (and so
+from agents, which do not use the Web UI) as well as from the Web UI.
+
+## Scope
+
+- A command (working name `rotari hosts`, D1) that lists, per host seen in
+  the window: attempts counted, failed, failed quickly, succeeded, still
+  running; failures by cause; when the host was last seen, last failed,
+  and last succeeded; the runs where `NodeFailures` flagged it; and, when an
+  attempt on it saved a probe report, the node-level facts of the newest
+  report with its time.
+- `--json` with the same data, and the same data through MCP and the Python
+  client. A Web page in a later phase.
+
+## Non-goals
+
+- Running `rotari probe` on jobs that did not ask for it. Probing costs
+  seconds per job and needs the rotari binary on the node; it stays
+  opt-in (`--require-*` or an explicit `rotari probe`). Probe facts are
+  shown only where they exist.
+- Saying what state a node is in now. Everything is observed by the user's
+  own jobs, on the nodes they ran on, at the times they ran.
+- Excluding nodes automatically, or changing retry, scheduling, or `lineage`.
+- External monitoring (Prometheus, Grafana, ClusterCockpit). A later plan may
+  link a host to such a service; this one reads only rotari's own records.
+- New node-versus-job classification rules. The first version reuses the
+  per-run comparison of `NodeFailures` and the existing failure causes.
+
+## Findings (verified 2026-12-23 on `main` at `1c871ae2`)
+
+- `joblist.CollectAcross` already reads every known state directory (as
+  `rotari jobs` does), and its rows carry `Hosts`, `jobstatus.RunTime`, and,
+  through `joblist.AnnotateFailures`, the failure cause from
+  `runlineage.Failure`. It lists one row per job (the shown attempt), not
+  every attempt.
+- `runview.LoadRun` loads a run as `runlineage.Run`, the input of
+  `runlineage.NodeFailures`. `NodeFailures` counts each job's latest attempt
+  on its single host, skips carried and cancelled results, and returns
+  nothing for a run whose jobs all ran on one host.
+- `usage` scans attempts across state directories with `--since`, but
+  records no hosts.
+- No command named `hosts` or `nodes` exists.
+- The wrapper runs a probe only for `--require-gpus` or `--require-free`
+  (`executor.JobPrestart`).
+
+## Open decisions
+
+- **D1. Name.** `rotari hosts` (proposed; matches `--filter-host` and the
+  `HOSTS` column) or `rotari nodes` (matches Slurm and `lineage`'s "Failures
+  by node").
+- **D2. What is counted.** Proposed: every executed attempt in the window,
+  on its single host, not only each job's latest attempt, since a job that
+  failed on one host and succeeded on another after a retry is evidence
+  about both hosts. Carried results, cancelled attempts, and attempts on
+  several hosts or with no recorded host are left out, as in
+  `NodeFailures`. Alternative: the latest attempt per job, as `jobs` shows.
+- **D3. Which hosts are flagged.** Proposed: a host is flagged only through
+  the existing per-run rule. The command runs `NodeFailures` on each run in
+  the window and reports, per host, the runs that flagged it and the newest
+  such time. A cross-run threshold of its own (for example "quick failures
+  in three projects") is left for later, once real data shows a need.
+  The wording stays "Possible node issue", with counts, window, and the last
+  success on the host, so a node that has since recovered is visible.
+- **D4. Window and scope.** Proposed: `--since` with default 7d, all known
+  state directories by default, `--basedir DIR` for one, and an optional
+  `PROJECT`, as `rotari jobs`. A state directory or run that cannot be read
+  is reported as a problem, not skipped silently.
+- **D5. Probe facts shown per host.** Proposed: only facts of the node, from
+  the newest report in the window: driver version, the driver's CUDA version,
+  host memory total, and local (not shared) disks' free space. Facts of the
+  job's allocation (usable GPUs, `CUDA_VISIBLE_DEVICES`, cgroup limits) and
+  shared file systems are not facts of the node and are not shown per host.
+  Each fact carries its report's time. Unmet probe requirements already count
+  as failures by cause.
+- **D6. Order and length.** Proposed: flagged hosts first, then by quick
+  failures, then failures; text shows at most 20 hosts unless `--all`; JSON
+  lists every host.
+- **D7. Where the aggregation lives.** Proposed: a new package (working name
+  `internal/hosthistory`) that takes loaded runs and returns per-host
+  records, calling `runlineage.NodeFailures` rather than restating its rule.
+  The CLI, MCP, Python client, and Web UI render its result. Whether the run
+  collection reuses `joblist` or walks runs through `runview.LoadRun`
+  directly is decided when implementing, after measuring on a real state
+  directory.
+
+## Phases
+
+### Phase 1: shared aggregation, CLI text and JSON
+
+- Package from D7 with unit tests: counting rules (carried, cancelled,
+  multi-host, no host), cross-run flags from `NodeFailures`, last success
+  after a flag, probe facts filtered to node facts, unreadable runs as
+  problems.
+- `cmd/rotari` command, `cli_spec.go` entry, help, completion, generated CLI
+  reference and Python CLI schema.
+- Contract row (next free `CLI-` ID) and a conformance test through the
+  binary: runs whose jobs fail quickly on one recorded host and succeed on
+  another, across two projects, give the flagged host in text and JSON; a
+  probe report in one attempt shows its node facts and not its allocation's.
+- Docs: a section in [docs/INSPECT.md](../../docs/INSPECT.md) next to
+  "Failures by node", stating that the data is observed by the user's own
+  jobs and is not the node's current state; agent guide mention; release
+  note fragment.
+- Measure the run time on a real state directory with months of runs before
+  deciding whether an index or cache is needed.
+
+### Phase 2: agents
+
+- MCP tool and Python client method returning the JSON of phase 1.
+- `lineage`'s node suggestion may point to the command for the host's
+  history (text only; decided then).
+
+### Phase 3: Web UI
+
+- A Hosts page listing the same records, linked from the run page's Failure
+  causes and the job table's host cells. Its layout is planned separately
+  when phase 2 is done.
+
+## Tests and validation for completion
+
+- Unit tests of the package for each rule in D2, D3, and D5.
+- Conformance test(s) under the new contract ID, kept in sync with the
+  status table in [contracts/README.md](../../contracts/README.md).
+- A run on a real state directory, recording the host count, run count, and
+  wall time in the work log.
