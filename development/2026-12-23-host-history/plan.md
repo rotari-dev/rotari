@@ -1,7 +1,7 @@
 # Plan: Host history across runs
 
 Created: 2026-12-23 (before implementation)
-Status: Accepted 2026-12-23 (D1–D7 with the user); phases 1 (CLI-62), 2 (MCP-24), and 3 (WEB-95) implemented.
+Status: Accepted 2026-12-23 (D1–D7 with the user); phases 1 (CLI-62), 2 (MCP-24), and 3 (WEB-95) implemented; done.
 
 ## Purpose
 

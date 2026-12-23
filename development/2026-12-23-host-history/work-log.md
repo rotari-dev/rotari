@@ -69,3 +69,41 @@ then rebased onto `main` (`61945c72`) with it.
   `internal/mcp`, `internal/archtest`, `internal/webui`, `conformance`, and
   the host-report, MCP, and flag-pair tests of `conformance/03-interfaces`.
 - **Remaining:** phase 3, the Web UI's Hosts page.
+
+## 2026-12-23 18:37:02 +09:00 — `2b6fa2f2` Show host-report on a Hosts page of the Web UI
+
+Committed in the `rotari-host-report-3` workspace on `main` (`d99fb9f3`).
+
+- **Change:** `GET /api/hosts` (`internal/webui/hosts.go`) answers what
+  `rotari host-report --json` prints for `since`, `basedir` (a registered
+  state directory's ID), and `project`; it refuses an unknown or repeated
+  parameter, an invalid window or project name, a project no selected
+  state directory has, and an unknown or gone state directory with 400, and
+  answers 500 when none could be read. The application's `/hosts/` view
+  (`assets/web_app_hosts.js`) lays the report out in its order: counts,
+  causes, the flagging runs with the newest linked and the Slurm option to
+  copy (or when a job succeeded there since), and the newest probe facts;
+  the Window, State directory, Project, and host filter are the URL's
+  parameters, and the page gives the `rotari host-report` command. A
+  **Hosts** sidebar link sits after Usage on application pages and Recent
+  jobs, live server only. A run page's node lines under Failure causes and
+  a job's Hosts cell link to `/hosts/?host=NAME`. A shell opened from Hosts
+  belongs to no project, as from Usage. The CLI, the MCP agent tool, and
+  the API now share `hostreport.Gather` and `Output`, which also makes the
+  MCP tool hide the state directory path in its "no state directory could
+  be read" error. Contract WEB-95 and its README row; `TestHostsPage`
+  (`internal/webui`) and `TestHostsAPIMatchesTheCLI` (`conformance/05-web`);
+  `TestWebHTMLRendersState` now expects the Hosts link after Usage.
+  `docs/WEB.md`, `docs/INSPECT.md`, `docs/ARCHITECTURE.md`, and the release
+  note (now also `web`).
+- **Reason:** the plan's phase 3, laid out in the plan after phase 2.
+- **Plan impact:** as laid out, except that the table keeps the report's
+  order instead of sorting (as Usage's table does), and Project is a text
+  box. No cache: on real data `/api/hosts` answered in 4.7 s for 7 days
+  (52 hosts) and 5.3 s for 30 days (55 hosts).
+- **Validation:** `scripts/check.sh` with 40-minute package timeouts: vet,
+  typecheck, release notes, and `go test` passed except
+  `TestWebHTMLRendersState`, whose sidebar check stopped at Usage; after
+  extending it, `internal/webui` and `go test -race ./...` passed. Prettier
+  reformatted the new script and the bootstrap edit.
+- **Remaining:** none for this plan.
