@@ -177,9 +177,15 @@ same day.
 - **Interfaces:** CLI only (CLI-63). MCP and the Python client are not in
   phase 1; whether agents should start probe rounds is left to decide with
   phase 3, when the scheduler exists.
-- **Not yet checked on real Slurm:** only `sinfo` (read-only) and
-  `sbatch --test-only` with the same options on this machine's Slurm 19.05.
-  A real round needs the rotari binary at a path the nodes can run.
+- **Checked on real Slurm 19.05 (2026-12-24),** with the user's approval,
+  on partition `test` (ks000, ks001), the binary and a separate state
+  directory on NFS: both probes succeeded, Slurm recorded the 5-minute
+  limit and a deadline 15 minutes after submission, `host-report` showed
+  each node's memory and `/tmp` from the probes, and with
+  `--probe-concurrency 1` the second job was submitted only after the
+  first ended. Not seen on the real cluster: a probe removed by its
+  deadline. The probes record the nodes' full host names
+  (`ks000.cslab.kecl.ntt.co.jp`), while Slurm and `--hosts` use `ks000`.
 
 ## Tests and validation for completion
 
