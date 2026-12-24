@@ -21,11 +21,27 @@ permissions:
 
 jobs:
   integration:
-    name: ${{ matrix.executor }}
+    name: ${{ matrix.executor }}${{ matrix.executor == 'slurm' && format(' {0}', matrix.slurm) || '' }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
         executor: ${{ fromJSON(inputs.executor && format('["{0}"]', inputs.executor) || '["slurm", "pbs", "sge"]') }}
+        # Slurm versions tested: 19.05 is the cluster this project is used on;
+        # the other is the newest release of the newest series. The other
+        # executors run once, under the first entry.
+        slurm: ["26.11", "19.05"]
+        exclude:
+          - executor: pbs
+            slurm: "19.05"
+          - executor: sge
+            slurm: "19.05"
+        include:
+          - slurm: "26.11"
+            slurm_tag: slurm-26-11-1-1
+            slurm_base: rockylinux/rockylinux:9
+          - slurm: "19.05"
+            slurm_tag: slurm-19-05-5-1
+            slurm_base: rockylinux/rockylinux:8
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -51,8 +67,9 @@ jobs:
       - name: Run unit tests
         run: gotestsum --format pkgname-and-test-fails -- -timeout 15m ./...
 
-      # The Slurm image compiles Slurm from source; the layer cache keeps that
-      # to the first build of each Dockerfile and Slurm version.
+      # The Slurm image compiles Slurm from source; the layer cache, one scope
+      # per version, keeps that to the first build of each Dockerfile and
+      # Slurm version.
       - name: Set up Docker Buildx
         if: matrix.executor == 'slurm'
         uses: docker/setup-buildx-action@v3
@@ -64,8 +81,11 @@ jobs:
           context: scripts/slurm
           load: true
           tags: rotari-slurm-test
-          cache-from: type=gha,scope=slurm
-          cache-to: type=gha,mode=max,scope=slurm
+          build-args: |
+            SLURM_TAG=${{ matrix.slurm_tag }}
+            BASE=${{ matrix.slurm_base }}
+          cache-from: type=gha,scope=slurm-${{ matrix.slurm }}
+          cache-to: type=gha,mode=max,scope=slurm-${{ matrix.slurm }}
 
       - name: Run scheduler container integration tests
         env:

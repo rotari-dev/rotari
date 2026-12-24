@@ -15,6 +15,7 @@ usage: $0 slurm|pbs|sge [GO_TEST_ARGS...]
   --accept-license  accept the LSF license for the silent install
   LSF_DISTRIBUTION  file name of the LSF distribution archive, when the package has several
   SLURM_IMAGE  image built from scripts/slurm to use instead of building one
+  SLURM_TAG, SLURM_BASE  SchedMD tag and base image to build, instead of the Dockerfile's defaults
   SCHEDULER_TEST_RUNNER  go (default) or gotestsum, which reads GOTESTSUM_FORMAT
 EOF
 }
@@ -113,12 +114,19 @@ version=
 case "$executor" in
 slurm)
     # SLURM_IMAGE names an image already built from scripts/slurm, as CI
-    # builds it with its layer cache; without it, build the Dockerfile's
-    # default Slurm version here.
+    # builds it with its layer cache; without it, build one here, of
+    # SLURM_TAG on SLURM_BASE when given, else of the Dockerfile's defaults.
     image=${SLURM_IMAGE:-}
     if [[ -z "$image" ]]; then
         image=rotari-slurm-test
-        docker build --tag "$image" "$workspace/scripts/slurm"
+        build_args=()
+        if [[ -n "${SLURM_TAG:-}" ]]; then
+            build_args+=(--build-arg "SLURM_TAG=$SLURM_TAG")
+        fi
+        if [[ -n "${SLURM_BASE:-}" ]]; then
+            build_args+=(--build-arg "BASE=$SLURM_BASE")
+        fi
+        docker build --tag "$image" "${build_args[@]}" "$workspace/scripts/slurm"
     fi
     docker run --detach --name "$container" --hostname slurmctl \
         --volume "$state_dir:/state" "$image" >/dev/null

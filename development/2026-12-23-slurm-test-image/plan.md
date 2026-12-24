@@ -1,8 +1,8 @@
 # Plan: Slurm test images built from source
 
 Created: 2026-12-23 (before implementation)
-Status: D3 decided 2026-12-23; D1, D2, D4, D5 proposed. Phase 1 done
-(see [work-log.md](work-log.md)); phase 2 next.
+Status: D1–D3 decided; D4, D5 proposed. Phase 1 done (see
+[work-log.md](work-log.md)); phase 2 in progress.
 
 ## Purpose
 
@@ -59,12 +59,12 @@ and `examples.yml`:
 
 ## Decisions
 
-- **D1 Versions.** Proposed: `slurm-19-05-5-1` (the cluster this project is
+- **D1 Versions.** Decided 2026-12-24 (user): `slurm-19-05-5-1` (the cluster this project is
   used on) and the newest release of the newest series, currently
   `slurm-26-11`'s latest tag, chosen when implementing. More series can be
   added to the matrix later.
-- **D2 Base OS.** `rockylinux:8` for 19.05 (its gcc 8 still defaults to
-  `-fcommon`, which 19.05 needs); `rockylinux:9` for current Slurm. `BASE` is
+- **D2 Base OS.** Decided 2026-12-24 (user): `rockylinux/rockylinux:8` for 19.05 (its gcc 8 still defaults to
+  `-fcommon`, which 19.05 needs); `rockylinux/rockylinux:9` for current Slurm. `BASE` is
   a build argument, set per matrix entry.
 - **D3 Build caching.** Decided 2026-12-23 (user): start by building in
   the test job with `docker/build-push-action` and the GitHub Actions cache
