@@ -3,4 +3,4 @@
 # image, and the published image pinned by digest, or - until it is published.
 # .github/workflows/scheduler-images.yml publishes them; scripts/scheduler-image.sh
 # pulls or builds them.
-23.06 v23.06.06 rockylinux/rockylinux:8 -
+23.06 v23.06.06 rockylinux/rockylinux:8 ghcr.io/rotari-dev/rotari-pbs-test@sha256:f89cec0c421e24d2ea0192056b183697e66279352235c2d89e9dec029e5d6c86
