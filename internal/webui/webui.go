@@ -19,6 +19,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/rotari-dev/rotari/internal/budget"
 	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/joblist"
@@ -1402,6 +1403,9 @@ func (s site) saveSelectedConfig(baseDir string, request webSaveConfigRequest) (
 		return "", err
 	}
 	if _, err := limits.CheckFile(selected.Scope, selected.Path, values); err != nil {
+		return "", err
+	}
+	if _, err := budget.CheckFile(selected.Scope, selected.Path, values); err != nil {
 		return "", err
 	}
 	if err := keepsWebAuthToken(*selected, values); err != nil {

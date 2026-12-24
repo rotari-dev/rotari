@@ -9,11 +9,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/config"
+	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -677,9 +679,30 @@ func limitsTemplateComment(format string, scopes []string) []string {
 	return lines
 }
 
+// budgetTemplateComment is the commented [budget.LEVEL] example of a config
+// template for scopes: the level of that scope, or the run's.
+func budgetTemplateComment(format string, scopes []string) []string {
+	level := "global"
+	if len(scopes) > 0 {
+		level = scopes[0]
+	}
+	if !slices.Contains(limits.Levels, level) {
+		level = "run"
+	}
+	lines := []string{
+		"Usage budgets, one table per level as above: gpu_hours, cpu_hours,",
+		"wall_hours, attempts; in all, per window, or per value of a tag. Jobs",
+		"past one fail without starting. See docs/CONFIGURATION.md.",
+	}
+	if format == "yaml" {
+		return append(lines, "budget:", "  "+level+":", "    gpu_hours: 500", "    per:", "      7d: {gpu_hours: 50}", "    tag:", "      idea: {gpu_hours: 200}")
+	}
+	return append(lines, "[budget."+level+"]", "gpu_hours = 500", "[budget."+level+`.per."7d"]`, "gpu_hours = 50", "[budget."+level+".tag.idea]", "gpu_hours = 200")
+}
+
 func configTemplateWithDefaults(format string, defaults map[string]any, scopes ...string) ([]byte, error) {
 	sections, common := configSections()
-	limitsComment := limitsTemplateComment(format, scopes)
+	limitsComment := append(append(limitsTemplateComment(format, scopes), ""), budgetTemplateComment(format, scopes)...)
 	if len(scopes) > 0 {
 		filtered := common[:0]
 		for _, key := range common {

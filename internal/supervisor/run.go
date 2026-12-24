@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/attachment"
+	"github.com/rotari-dev/rotari/internal/budget"
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
@@ -382,7 +383,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 		start.Snapshot = &prepared.queue
 	}
 	// Execute runs what was planned here, under this lock.
-	start.Plan = &projectrun.PlannedRun{Queue: prepared.queue, Plan: prepared.plan, SharedLimits: prepared.sharedLimits}
+	start.Plan = &projectrun.PlannedRun{Queue: prepared.queue, Plan: prepared.plan, SharedLimits: prepared.sharedLimits, RunBudget: prepared.runBudget}
 	if err := ops.Runner.Begin(prepared.paths, start); err != nil {
 		return startedRun{}, err
 	}
@@ -446,6 +447,9 @@ type preparedRun struct {
 	// sharedLimits are the limits the run shares with other runs; see
 	// projectrun.PlannedRun.SharedLimits.
 	sharedLimits []model.SharedLimits
+	// runBudget is the run's own usage budget; see
+	// projectrun.PlannedRun.RunBudget.
+	runBudget *budget.Table
 	// smoke is the trial a smoke run tries, nil for any other run.
 	smoke   *smokeTrial
 	release func()
@@ -606,7 +610,7 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 		requestFingerprint: requestFingerprint,
 		queueBypass:        bypass,
 		snapshotFromSource: planned.SnapshotFromSource, usedQueueWithSource: planned.UsedQueueWithSource,
-		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, sharedLimits: planned.SharedLimits, release: release,
+		omittedSourceJobs: planned.OmittedSourceJobs, sourceRunID: sourceRunID, planned: planned.Request, sharedLimits: planned.SharedLimits, runBudget: planned.RunBudget, release: release,
 		interruptedRunIDs: interrupted, warnings: planned.Warnings, smoke: trial,
 	}, nil
 }

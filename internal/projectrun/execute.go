@@ -409,6 +409,8 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			}
 		}()
 	}
+	budgets := newBudgetWatch(runner, paths, runID, runDir, accepted.RunBudget)
+	defer budgets.close()
 	progress.results, progress.dispatched = finalResults, true
 	dispatchOptions := run.DispatchOptions{
 		Interrupt:            runner.Interrupt,
@@ -417,6 +419,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 		TotalLimit: options.TotalLimit, TagLimits: options.TagLimits,
 		RequestedExecutor: options.Executor, ExecutorOptions: options.ExecutorOptions,
 		Settings: options.Settings, ResolveExecutor: runner.Executors.Lookup,
+		Admit: budgets.admit,
 		Callbacks: run.BatchLaneCallbacks{
 			Panicked:        runner.Panicked,
 			ValidatedJobDir: state.SafeJoin,
@@ -549,8 +552,10 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			wait := func() model.JobResult {
 				return jobExecutor.Wait(runDir, handle)
 			}
+			budgets.track(attempt.Job)
 			if !dispatcher.Reattach(attempt.Job, wait, func(result model.JobResult) {
 				recentSources.Invalidate()
+				budgets.ended(attempt.Job)
 				result = runner.classifyOutputCheck(paths, runID, runDir, attempt.Job, result)
 				done(result)
 			}) {
@@ -567,6 +572,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 				// attempts start from.
 				recentSources.Invalidate()
 				if job, ok := jobByID[result.ID]; ok {
+					budgets.ended(job)
 					result = runner.classifyOutputCheck(paths, runID, runDir, job, result)
 				}
 				done(result)
@@ -579,7 +585,7 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 			artifacts.prepare(*job)
 		},
 		ShouldRetry: func(job model.JobSpec, result model.JobResult) (model.JobResult, bool) {
-			if runner.WasExplicitlyCancelled(runDir, job.ID, result) {
+			if model.IsBudgetError(result.Error) || runner.WasExplicitlyCancelled(runDir, job.ID, result) {
 				return result, false
 			}
 			return runner.decideRetry(runDir, job, result, jobfilter.RetryRuleFor(job, options.RetryOn, options.NoRetryOn))

@@ -331,6 +331,19 @@ tests: [unit](../internal/limits/limits_test.go) and built-binary
 conformance ([run](../conformance/01-resolution/concurrency_levels_test.go),
 [Web save](../conformance/05-web/config_save_limits_test.go)).
 
+**RES-43** `[budget.LEVEL]` tables set usage budgets (RUN-56) at the levels of
+RES-39, each only in the files its concurrency level may be set in, read from
+those files directly so a `--config` file does not bypass them; the nearest
+file wins for each quantity, tag, and window. The `run` level comes from the
+run's merged config, as it was at the start, and takes no `since`. A level in
+a file it may not be set in, an unknown key, an amount that is not positive
+(or, for `attempts`, whole), a window under 1h, an unquoted or invalid
+`since`, and any `on_limit` but `stop` make `run`, `run --dry-run`, and
+`retry` fail with an error naming the file, and a Web UI config save is
+refused with it. Implemented by [internal/budget/config.go](../internal/budget/config.go);
+covered by `TestBudgetConfigIsCheckedWhereItIsSet` and `TestBudgetScopes` in
+[conformance/02-lifecycle/budget_test.go](../conformance/02-lifecycle/budget_test.go).
+
 **RES-40** A result whose error starts with
 `model.UnreadablePathErrorPrefix` or `model.InaccessibleWorkdirErrorPrefix`
 (RUN-42, RUN-43) has the failure kind `unreadable_path`, whatever words the

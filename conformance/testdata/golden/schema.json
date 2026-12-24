@@ -1462,6 +1462,7 @@
             "missing_written",
             "unreadable_path",
             "unmet_requirement",
+            "budget",
             "error"
           ]
         },
@@ -2165,6 +2166,7 @@
             "missing_written",
             "unreadable_path",
             "unmet_requirement",
+            "budget",
             "error"
           ]
         },
@@ -2513,6 +2515,7 @@
             "missing_written",
             "unreadable_path",
             "unmet_requirement",
+            "budget",
             "error"
           ]
         },
@@ -2867,6 +2870,7 @@
             "missing_written",
             "unreadable_path",
             "unmet_requirement",
+            "budget",
             "error"
           ]
         },

@@ -43,6 +43,10 @@ func ValidateStatePath(path string) error {
 	return nil
 }
 
+// UnstartedStopFileName, in an attempt's directory, asks the wait for its
+// scheduler job to cancel it if it has not started, and says why.
+const UnstartedStopFileName = "unstarted_stop.json"
+
 func SafeJoin(basePath, element string) (string, error) {
 	if !IsValidPathElement(element) {
 		return "", fmt.Errorf("invalid path element %q", element)
@@ -61,7 +65,7 @@ func ValidatedStateFile(basePath, fileName string) (string, error) {
 	switch fileName {
 	case "commands.json", "summary.json", "context.json", "coordinator_owner.json", "run_options.json", "environment.json", "environment.key", "submission_intent.json", RunClientStatusFileName, "output", StdoutFileName, StderrFileName, "scheduler_status.json", SchedulerEventsFileName,
 		"status.json", "status", "submitted_at", "finished_at", "command.json", "job.json", FinalResultFileName,
-		"pid", "cancelled", "name", "label", SmokeFileName, "output_check.json":
+		"pid", "cancelled", "name", "label", SmokeFileName, UnstartedStopFileName, "output_check.json":
 		return SafeJoin(basePath, fileName)
 	default:
 		return "", fmt.Errorf("invalid state file name %q", fileName)

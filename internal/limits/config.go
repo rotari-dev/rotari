@@ -131,8 +131,10 @@ func CheckFile(scope, path string, values map[string]any) (map[string]model.Shar
 		return nil, fmt.Errorf("%s: %w", describeFile(scope, path), err)
 	}
 	for _, level := range Levels {
-		if _, ok := tables[level]; ok && !slices.Contains(placement[level], scope) {
-			return nil, fmt.Errorf("%s: [%s.%s] belongs in %s, which every run it counts reads; move it there", describeFile(scope, path), Section, level, placementText(level))
+		if _, ok := tables[level]; ok {
+			if err := CheckPlacement(Section, level, scope, path); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if run, ok := tables[model.LimitLevelRun]; ok {
@@ -141,6 +143,53 @@ func CheckFile(scope, path string, values map[string]any) (map[string]model.Shar
 		}
 	}
 	return tables, nil
+}
+
+// CheckPlacement checks that the config file of scope at path may set the
+// table of level in section: a level above the run belongs only in the files
+// every run it counts reads.
+func CheckPlacement(section, level, scope, path string) error {
+	allowed, shared := placement[level]
+	if !shared || slices.Contains(allowed, scope) {
+		return nil
+	}
+	return fmt.Errorf("%s: [%s.%s] belongs in %s, which every run it counts reads; move it there", describeFile(scope, path), section, level, placementText(level))
+}
+
+// DescribeFile names a config file and its scope in an error.
+func DescribeFile(scope, path string) string { return describeFile(scope, path) }
+
+// ScopeConfig is one config file that may set levels above the run, as read.
+type ScopeConfig struct {
+	Scope, Path string
+	Values      map[string]any
+}
+
+// ReadScopes reads the config files that may set the levels of a run of
+// project in baseDir, widest first, and gives each level's state directory.
+// It reads them itself, as Load does, so --config cannot skip them.
+func ReadScopes(baseDir, project string) ([]ScopeConfig, map[string]string, error) {
+	files, levels, err := locate(baseDir, project)
+	if err != nil {
+		return nil, nil, err
+	}
+	var read []ScopeConfig
+	for _, file := range files {
+		loaded, err := config.LoadScope(file.scope, file.dir)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(loaded.Sources) > 0 {
+			read = append(read, ScopeConfig{Scope: file.scope, Path: loaded.Sources[0].Path, Values: loaded.Values})
+		}
+	}
+	dirs := make(map[string]string, len(levels))
+	for _, item := range levels {
+		if dirs[item.name], err = item.scopeDir(); err != nil {
+			return nil, nil, fmt.Errorf("locate the %s level: %w", item.name, err)
+		}
+	}
+	return read, dirs, nil
 }
 
 // runOptionSections are where run and retry options of the run level's
@@ -306,22 +355,26 @@ func Load(baseDir, project string, fileConfig *model.FileConfigSnapshot) ([]mode
 		return nil, err
 	}
 	if fileConfig != nil {
-		if err := checkSources(*fileConfig, read); err != nil {
+		err := CheckOtherSources(Section, *fileConfig, read, func(scope, path string, values map[string]any) error {
+			_, err := CheckFile(scope, path, values)
+			return err
+		})
+		if err != nil {
 			return nil, err
 		}
 	}
 	return shared, nil
 }
 
-// checkSources checks the [concurrency] table of each file of fileConfig
-// other than read, the files Load read itself. Only when the config as
-// loaded has one does it read those files again.
-func checkSources(fileConfig model.FileConfigSnapshot, read []string) error {
+// CheckOtherSources calls check for each file of fileConfig other than read,
+// the files a caller read itself. Only when the config as loaded has a
+// section table does it read those files again.
+func CheckOtherSources(section string, fileConfig model.FileConfigSnapshot, read []string, check func(scope, path string, values map[string]any) error) error {
 	loaded, err := config.Parse("config.toml", []byte(fileConfig.Content))
 	if err != nil {
 		return fmt.Errorf("read the run's config: %w", err)
 	}
-	if loaded[Section] == nil {
+	if loaded[section] == nil {
 		return nil
 	}
 	for _, source := range fileConfig.Sources {
@@ -336,7 +389,7 @@ func checkSources(fileConfig model.FileConfigSnapshot, read []string) error {
 				return fmt.Errorf("%s: %w", describeFile(source.Scope, source.Path), err)
 			}
 		}
-		if _, err := CheckFile(source.Scope, source.Path, values); err != nil {
+		if err := check(source.Scope, source.Path, values); err != nil {
 			return err
 		}
 	}

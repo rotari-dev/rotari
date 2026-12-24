@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/attachment"
+	"github.com/rotari-dev/rotari/internal/budget"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/resolve"
@@ -68,6 +69,9 @@ func (editor Editor) DeleteProject(baseDir, projectName string) (string, error) 
 		if dryRun {
 			return nil
 		}
+		if err := budget.KeepDeleted(editor.Store, paths, runIDs); err != nil {
+			return fmt.Errorf("failed to delete project: %w", err)
+		}
 		var err error
 		trash, err = moveProjectToTrash(paths)
 		return err
@@ -126,6 +130,9 @@ func (editor Editor) deleteHistory(paths state.ProjectPaths, runID string, dryRu
 	if dryRun {
 		return fmt.Sprintf("cleared logs project=%s runs=%d", paths.ProjectName, len(deletedRunIDs)), nil
 	}
+	if err := budget.KeepDeleted(editor.Store, paths, deletedRunIDs); err != nil {
+		return "", fmt.Errorf("failed to clear run history: %w", err)
+	}
 	if err := os.RemoveAll(paths.RunsDir); err != nil {
 		return "", fmt.Errorf("failed to clear run history: %w", err)
 	}
@@ -183,6 +190,9 @@ func (editor Editor) deleteRun(paths state.ProjectPaths, runID string, dryRun bo
 	}
 	if dryRun {
 		return nil
+	}
+	if err := budget.KeepDeleted(editor.Store, paths, []string{runID}); err != nil {
+		return err
 	}
 	// codeql[go/path-injection]: runDir is produced by validatedRunDir.
 	if err := os.RemoveAll(runDir); err != nil { // NOSONAR: runDir is produced by validatedRunDir.

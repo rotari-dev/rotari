@@ -615,6 +615,18 @@ func eachRun(scopes []Scope, visit func(run runRef) error) error {
 	return nil
 }
 
+// EachRunAttempt calls visit for each recorded attempt of the run in runDir,
+// in each job's attempt order, as usage reads them. A run without commands
+// has none.
+func EachRunAttempt(baseDir, project, runID, runDir string, visit func(job model.JobSpec, attemptID, attemptDir string) error) error {
+	run := runRef{baseDir: baseDir, project: project, id: runID, dir: runDir}
+	queue, ok, err := loadRunQueue(run)
+	if err != nil || !ok {
+		return err
+	}
+	return eachAttempt(run, model.QueueToJobs(queue.Commands), visit)
+}
+
 // loadRunQueue reads a run's commands; a run without them reports false.
 func loadRunQueue(run runRef) (model.Queue, bool, error) {
 	snapshot, err := state.LoadRunSnapshot(run.dir)

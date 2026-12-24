@@ -1013,8 +1013,15 @@ func TestWaitForSchedulerResultCancelsAJobPastItsPendingLimit(t *testing.T) {
 		limit        string
 		startsAfter  time.Duration
 		wantCancelAt time.Duration
+		// stop asks from the start to stop the job unstarted.
+		stop string
+		// accounted makes accounting report the cancelled job.
+		accounted bool
 	}{
 		{name: "queued past the limit", limit: "10m", startsAfter: time.Hour, wantCancelAt: 10 * time.Minute},
+		{name: "queued past the limit, cancelled in accounting", limit: "10m", startsAfter: time.Hour, wantCancelAt: 10 * time.Minute, accounted: true},
+		{name: "asked to stop", stop: "used up", startsAfter: time.Hour, wantCancelAt: 0, accounted: true},
+		{name: "asked to stop once started", stop: "used up", startsAfter: 0, wantCancelAt: -1},
 		{name: "started in time", limit: "10m", startsAfter: 5 * time.Minute, wantCancelAt: -1},
 		{name: "no limit", limit: "", startsAfter: time.Hour, wantCancelAt: -1},
 	} {
@@ -1027,6 +1034,11 @@ func TestWaitForSchedulerResultCancelsAJobPastItsPendingLimit(t *testing.T) {
 			}
 			if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), record); err != nil {
 				t.Fatal(err)
+			}
+			if test.stop != "" {
+				if err := RequestUnstartedStop(store, jobDir, test.stop); err != nil {
+					t.Fatal(err)
+				}
 			}
 			now := submitted
 			cancelledAt := time.Duration(-1)
@@ -1048,6 +1060,9 @@ func TestWaitForSchedulerResultCancelsAJobPastItsPendingLimit(t *testing.T) {
 				},
 				Accounting: func() schedulerAccounting {
 					if cancels > 0 {
+						if test.accounted {
+							return schedulerAccounting{Status: WrapperStatus{Phase: "cancelled", ExitCode: 1, Error: "cancelled"}, Resolved: true}
+						}
 						return schedulerAccounting{}
 					}
 					return schedulerAccounting{Status: WrapperStatus{Phase: "finished", ExitCode: 0}, Resolved: true}
@@ -1067,8 +1082,15 @@ func TestWaitForSchedulerResultCancelsAJobPastItsPendingLimit(t *testing.T) {
 			if cancels != 1 || cancelledAt < test.wantCancelAt || cancelledAt > test.wantCancelAt+30*time.Second {
 				t.Fatalf("cancelled %d times, at %s; want once at %s", cancels, cancelledAt, test.wantCancelAt)
 			}
-			if result.ExitCode != 1 || result.Error != PendingLimitMessage("10m") || result.OutcomeUnknown {
-				t.Fatalf("result = %+v, want the pending limit failure", result)
+			want := PendingLimitMessage("10m")
+			if test.stop != "" {
+				want = test.stop
+			}
+			if result.ExitCode != 1 || result.Error != want || result.OutcomeUnknown {
+				t.Fatalf("result = %+v, want the failure %q", result, want)
+			}
+			if status, ok := LoadWrapperStatus(store, filepath.Join(jobDir, "status.json")); !ok || status.Phase != "finished" || status.Error != want {
+				t.Fatalf("status.json = %+v, want the same failure", status)
 			}
 		})
 	}

@@ -1,8 +1,8 @@
 # Plan: Usage budgets
 
 Created: 2026-12-24 (before implementation)
-Status: Proposed; the user's answers below are decided, the other decisions
-await the user's review.
+Status: Phases 1 and 2 are implemented (see "As built"); the user approved
+them on 2026-12-24. Phases 3 and 4 are not started and await the user.
 
 ## Purpose
 
@@ -159,3 +159,33 @@ carried results, dependents of an unstarted job, two concurrent runs, an
 interrupted and continued run, each level, tag budgets, windows, an unknown
 count, a deleted run, and raising a budget during a run. Before release, a
 real Slurm check that pending jobs are cancelled and running ones are not.
+
+## As built: phases 1 and 2
+
+- `on_limit` accepts only `"stop"` until phase 3; any other value is an error,
+  not a fallback.
+- `[budget.run]` is read when the run starts, from its merged config, and
+  takes no `since`. The levels above it are read again during the run.
+- The coordinator looks every 5 seconds whether submitted jobs must be
+  stopped (the plan said about a minute). It reuses what it read for the
+  longer of 2 seconds and 20 times the reading time, so a large history
+  slows the checks rather than loading the file system. Finished runs are
+  cached per process: each coordinator, `run`, and `status` reads all counted
+  history once.
+- Only `attempts` takes the level's lock, with a journal
+  (`<level>/budget/attempts.jsonl`). Hours are read without one: two runs may
+  both start a job just before the hours run out, as one run may.
+- Refused tasks are left out of a native array, which is still submitted as
+  one.
+- `delete` writes `<basedir>/budget/deleted.jsonl`, only while a budget above
+  the run level counts the project. Runs deleted before a budget is set are
+  not counted. `delete --all` and deleting the project write it too.
+- A stop request (`unstarted_stop.json` in the attempt) is carried out by the
+  scheduler wait that the pending limit uses. That wait now also rewrites the
+  attempt's `status.json`; before, accounting's `CANCELLED` hid the reason on
+  Slurm, for `--pending-limit` too.
+- `run --dry-run` does not warn beforehand of jobs whose count may be
+  unknown; the documents explain `--assume-gpus 0`.
+- Not covered by a budget test: matrix members, resubmits, and two hosts
+  coordinating at once. The real Slurm check is still to be done before
+  release.

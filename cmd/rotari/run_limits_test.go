@@ -3,9 +3,11 @@ package main
 import (
 	"flag"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/rotari-dev/rotari/internal/budget"
 	"github.com/rotari-dev/rotari/internal/config"
 	"github.com/rotari-dev/rotari/internal/limits"
 )
@@ -150,6 +152,32 @@ func TestConfigTemplateOffersTheLevelsOfItsScope(t *testing.T) {
 			}
 			if !reflect.DeepEqual(levels, want) {
 				t.Errorf("%s %s template sets %v, want %v", scope, format, levels, want)
+			}
+		}
+	}
+}
+
+// TestConfigTemplateOffersABudgetOfItsScope checks the same for the
+// commented [budget] example, which offers one level.
+func TestConfigTemplateOffersABudgetOfItsScope(t *testing.T) {
+	for scope, want := range map[string]string{"global": "global", "basedir": "basedir", "project": "project", "workspace": "run"} {
+		for _, format := range []string{"toml", "yaml"} {
+			lines := budgetTemplateComment(format, []string{scope})
+			start := slices.IndexFunc(lines, func(line string) bool { return strings.HasPrefix(line, "[budget.") || line == "budget:" })
+			if start < 0 {
+				t.Fatalf("%s %s template has no example: %q", scope, format, lines)
+			}
+			path := "/shared/config." + format
+			values, err := config.Parse(path, []byte(strings.Join(lines[start:], "\n")))
+			if err != nil {
+				t.Fatalf("%s %s template: %v", scope, format, err)
+			}
+			tables, err := budget.CheckFile(scope, path, values)
+			if err != nil {
+				t.Fatalf("%s %s template: %v", scope, format, err)
+			}
+			if len(tables) != 1 || len(tables[want].Limits) != 3 {
+				t.Errorf("%s %s template sets %+v, want three bounds of %s", scope, format, tables, want)
 			}
 		}
 	}

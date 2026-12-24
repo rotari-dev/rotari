@@ -43,11 +43,13 @@ The normal state layout is:
 <basedir>/
 ├── server.log            # events of every project's supervisor
 ├── limits/               # basedir concurrency limits: lock and one entry per counted attempt (RUN-38)
+├── budget/               # usage budgets: lock, deleted.jsonl (RUN-57), attempts.jsonl (RUN-56)
 └── projects/<project>/
     ├── queue.json
     ├── meta.json
     ├── state.lock
     ├── limits/           # project concurrency limits, as the basedir's
+    ├── budget/           # lock and attempts.jsonl of a project attempts budget
     ├── run-locks/<run-id> # ownership of each active run
     ├── supervisors/<instance-id>/
     │   ├── server.lock   # this supervisor's lease

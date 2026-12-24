@@ -463,6 +463,78 @@ room for waits without holding back jobs the limit does not apply to, and
 stops, and file systems, see
 [Concurrency and scheduler load](EXECUTORS.md#concurrency-and-scheduler-load).
 
+### Usage budgets
+
+A concurrency limit bounds how much runs at once; a budget bounds how much is
+used in all, so that a loop nobody watches, such as an agent that starts the
+next run from the last one's results, stops at an amount you chose:
+
+```toml
+# <basedir>/projects/sweep/config.toml (the project config)
+[budget.project]
+gpu_hours = 500            # this project, in all
+attempts = 2000
+since = "2026-12-24"       # leave out attempts that started before (optional)
+
+[budget.project.per."7d"]  # and in the last 7 days
+gpu_hours = 50
+
+[budget.project.tag.idea]  # and for each value of the tag idea
+gpu_hours = 200
+```
+
+| Key | Bounds |
+|---|---|
+| `gpu_hours`, `cpu_hours` | allocated GPUs or CPU cores times wall time, as [`rotari usage`](RUNNING.md#cpu-allocation-and-core-hours) measures them |
+| `wall_hours` | the sum of the jobs' wall time |
+| `attempts` | started attempts, retries included |
+
+- **Levels** are `global`, `basedir`, `project`, and `run`, each set in the
+  same files as its [concurrency level](#shared-concurrency-limits), the
+  nearest file winning bound by bound. All that apply count together. `run`
+  counts one run and is read when it starts, without `since`; the others are
+  read again while a run is active, so a change reaches it within seconds.
+- **`per."WINDOW"`** (from `1h`, such as `24h` or `7d`) counts the time that
+  falls in the last WINDOW, including that of a job that started before it.
+  `rotari usage --since` instead takes whole attempts by their start.
+- **`tag.KEY`** bounds each value of the tag, with its own `per` if wanted.
+  Jobs without the tag are not bound by it, so set a total beside it.
+- **`since`** is a quoted date (local time) or a time such as
+  `"2026-12-24T09:00:00Z"`. Moving it forward starts a new period.
+
+When a budget is used up, running jobs go on to their end. Jobs not started
+fail with `not started: budget: …`, naming the budget, what is used, and the
+file; their failure kind is `budget`, they are not retried, and jobs that
+depend on them are blocked. Jobs already submitted that the scheduler still
+holds are cancelled and fail the same way. `run`, `retry`, and their
+`--dry-run` refuse to start when no job could, and warn when some could not.
+After raising the budget, `rotari retry` runs what is left. `on_limit =
+"stop"` names this behavior, the only one so far. The use can pass a budget
+by what running jobs still use, and by jobs that start in the seconds between
+two checks; `attempts` is exact.
+
+`rotari status` shows each budget and its use under `Budgets:`, and
+`status --json` in `budgets`.
+
+A budget needs to know what was used:
+
+- An attempt that recorded no GPU count stops every new start under a
+  `gpu_hours` budget, and likewise CPUs under `cpu_hours`, since rotari cannot
+  tell what is left. This includes a local job that uses no GPU outside a
+  scheduler allocation: add such jobs with `--assume-gpus 0`, or see
+  [GPU counts](RUNNING.md#gpu-counts). To go on after such an attempt, set
+  `since` later than its start.
+- A run that cannot be read, or a budget file that is not valid, also stops
+  new starts, with the reason.
+- `rotari delete` keeps what the deleted runs used in
+  `<basedir>/budget/deleted.jsonl` while a budget counts them, so deleting
+  gives nothing back. Files removed by hand are not counted.
+
+A budget guards against accidents, not against someone who can edit the
+config: an agent that runs as you can raise it. It counts only what rotari
+ran, and allocation, not the site's own accounting. With an `attempts` budget,
+coordinators on several hosts need the same file locks as concurrency limits.
+
 ### Inspecting and recording configuration
 
 `rotari show` lists the contributing source paths and scopes. The current Web

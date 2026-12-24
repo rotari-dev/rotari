@@ -570,7 +570,7 @@ Usage: `rotari show [SELECTOR]`
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |
 | `--filter-exit-code` | `N (repeatable)` | `CLI only` | select jobs with this exit code; may be repeated |
-| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
+| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, budget, error) |
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
@@ -828,7 +828,7 @@ Usage: `rotari copy [RUN_ID]`
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |
 | `--filter-exit-code` | `N (repeatable)` | `CLI only` | select jobs with this exit code; may be repeated |
-| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
+| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, budget, error) |
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
@@ -921,7 +921,7 @@ Usage: `rotari run [RUN_ID]`
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |
 | `--filter-exit-code` | `N (repeatable)` | `CLI only` | select jobs with this exit code; may be repeated |
-| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
+| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, budget, error) |
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
@@ -1016,7 +1016,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--filter-unfinished` | `` | `CLI only` | select jobs without a finished result |
 | `--filter-success` | `` | `CLI only` | select jobs with a successful result |
 | `--filter-exit-code` | `N (repeatable)` | `CLI only` | select jobs with this exit code; may be repeated |
-| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
+| `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, budget, error) |
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rotari-dev/rotari/internal/budget"
 	"github.com/rotari-dev/rotari/internal/limits"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/resolve"
@@ -90,17 +91,20 @@ func cmdStatus(args []string) int {
 		printErrorf("reading the shared concurrency limits: %v", err)
 		return 1
 	}
+	budgets := budget.Current(jsonStore(), base, projects)
 	if *asJSON {
 		return printMachineJSON(struct {
-			SchemaVersion int          `json:"schema_version"`
-			BaseDir       string       `json:"base_dir"`
-			Runs          []statusRun  `json:"runs"`
-			Limits        statusLimits `json:"limits"`
-		}{machineSchemaVersion, base, runs, newStatusLimits(usages)})
+			SchemaVersion int            `json:"schema_version"`
+			BaseDir       string         `json:"base_dir"`
+			Runs          []statusRun    `json:"runs"`
+			Limits        statusLimits   `json:"limits"`
+			Budgets       []statusBudget `json:"budgets"`
+		}{machineSchemaVersion, base, runs, newStatusLimits(usages), newStatusBudgets(budgets)})
 	}
 	if len(runs) == 0 {
 		fmt.Fprintln(os.Stdout, "No runs found.")
 		printStatusLimits(usages)
+		printStatusBudgets(budgets)
 		return 0
 	}
 	table := textTable{columns: []tableColumn{{header: "PROJECT"}, {header: "RUN ID"}, {header: "STATE"}, {header: "CONCURRENCY"}, {header: "WAITING"}}}
@@ -115,6 +119,7 @@ func cmdStatus(args []string) int {
 		}
 	}
 	printStatusLimits(usages)
+	printStatusBudgets(budgets)
 	return 0
 }
 

@@ -78,6 +78,11 @@ fixes: the job's allocation has fewer GPUs than `--require-gpus` (request
 more in the executor options) or a shared file system lacks the space; do
 not exclude nodes for it.
 
+A failure of kind `budget` (`not started: budget: …`) never ran: a usage
+budget is used up or cannot be checked. A retry fails the same way until
+the user raises it; report it with what `rotari status` shows under
+`Budgets:` and stop, rather than retrying or editing the budget.
+
 To see whether a node has failed jobs in other runs and projects too, run
 `rotari host-report --json` (`--since 7d` by default). Each host lists its
 failures by cause, the runs whose Failures by node flagged it with the

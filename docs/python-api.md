@@ -210,7 +210,7 @@ Copy the latest run's jobs into the queue.
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |
 | `filter_exit_code` | `Sequence[str]` | select jobs with this exit code; may be repeated |
-| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
+| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, budget, error) |
 | `filter_diagnosis` | `Sequence[str]` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_host` | `Sequence[str]` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
@@ -299,7 +299,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |
 | `filter_exit_code` | `Sequence[str]` | select jobs with this exit code; may be repeated |
-| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
+| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, budget, error) |
 | `filter_diagnosis` | `Sequence[str]` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
@@ -390,7 +390,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |
 | `filter_exit_code` | `Sequence[str]` | select jobs with this exit code; may be repeated |
-| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
+| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, budget, error) |
 | `filter_diagnosis` | `Sequence[str]` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
@@ -491,7 +491,7 @@ Show details for a project, run, job, or attempt.
 | `filter_unfinished` | `bool` | select jobs without a finished result |
 | `filter_success` | `bool` | select jobs with a successful result |
 | `filter_exit_code` | `Sequence[str]` | select jobs with this exit code; may be repeated |
-| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
+| `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, budget, error) |
 | `filter_diagnosis` | `Sequence[str]` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |

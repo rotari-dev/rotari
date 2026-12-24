@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/rotari-dev/rotari/internal/budget"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/run"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -32,13 +33,15 @@ type acceptedPlan struct {
 	// SharedLimits are the limits the run shares with other runs, as they
 	// were when it started.
 	SharedLimits []model.SharedLimits `json:"shared_limits,omitempty"`
+	// RunBudget is the run's own usage budget, as it was when it started.
+	RunBudget *budget.Table `json:"run_budget,omitempty"`
 }
 
 func newAcceptedPlan(planned PlannedRun) acceptedPlan {
 	accepted := acceptedPlan{
 		Version: acceptedPlanVersion, Queue: planned.Queue, Execute: []string{},
 		CarriedResults: planned.Plan.CarriedResults, CarriedOrigins: planned.Plan.CarriedOrigins,
-		SharedLimits: planned.SharedLimits,
+		SharedLimits: planned.SharedLimits, RunBudget: planned.RunBudget,
 	}
 	for id, executes := range planned.Plan.Execute {
 		if executes {

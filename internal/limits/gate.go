@@ -87,6 +87,10 @@ func Open(shared []model.SharedLimits, run Run, store state.Store, warnf func(st
 	return gate, nil
 }
 
+// CheckLocking reports an error when dir's file system does not enforce the
+// flock locks that runs sharing a record in it rely on.
+func CheckLocking(dir string) error { return selfTest(dir) }
+
 // selfTest checks that dir enforces flock locks between two descriptors of
 // one file, as it must between the coordinators that share it.
 func selfTest(dir string) error {

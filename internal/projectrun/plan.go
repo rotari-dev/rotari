@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/budget"
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/joblist"
@@ -77,6 +78,8 @@ type PlannedRun struct {
 	// SharedLimits are the concurrency limits the run shares with other
 	// runs, widest level first; see limits.Load.
 	SharedLimits []model.SharedLimits
+	// RunBudget is the run's own usage budget; see budget.LoadRun.
+	RunBudget *budget.Table
 }
 
 type RunDurationEstimate = usage.RunDurationEstimate
@@ -178,6 +181,9 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 	planned.SnapshotFromSource = copySource
 	planned.Request = request
 	planned.SharedLimits = sharedLimits
+	if err := runner.checkBudgets(paths, &planned); err != nil {
+		return PlannedRun{}, err
+	}
 	if err := runner.planResubmitOptions(paths, &planned); err != nil {
 		return PlannedRun{}, err
 	}
@@ -192,6 +198,42 @@ func (runner Runner) PlanRun(paths state.ProjectPaths, queue model.Queue, reques
 		}
 	}
 	return planned, nil
+}
+
+// checkBudgets refuses a run none of whose jobs a usage budget lets start
+// now, and warns of those it does not.
+func (runner Runner) checkBudgets(paths state.ProjectPaths, planned *PlannedRun) error {
+	// The levels above the run are checked as config here, --config included;
+	// the gate then reads them as the run will.
+	if _, err := budget.Load(paths.BaseDir, paths.ProjectName, planned.Request.FileConfig); err != nil {
+		return err
+	}
+	var err error
+	if planned.RunBudget, err = budget.LoadRun(planned.Request.FileConfig); err != nil {
+		return err
+	}
+	var jobs []model.JobSpec
+	for _, job := range model.QueueToJobs(planned.Queue.Commands) {
+		if planned.Plan.Execute[job.ID] {
+			jobs = append(jobs, job)
+		}
+	}
+	refused := budget.NewGate(runner.Store, paths, "", planned.RunBudget).Preview(jobs)
+	if len(refused) == 0 {
+		return nil
+	}
+	first := ""
+	for _, job := range jobs {
+		if reason, ok := refused[job.ID]; ok {
+			first = strings.TrimPrefix(reason, model.BudgetErrorPrefix)
+			break
+		}
+	}
+	if len(refused) == len(jobs) {
+		return fmt.Errorf("no job can start: usage budget: %s", first)
+	}
+	planned.Warnings = append(planned.Warnings, fmt.Sprintf("%d of the %d jobs to run will fail without starting: usage budget: %s", len(refused), len(jobs), first))
+	return nil
 }
 
 // Only a snapshot copied from this project has the source run's job IDs

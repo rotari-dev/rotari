@@ -96,9 +96,9 @@ func Validate(scope, path string, values map[string]any) error {
 
 func validateLocations(scope, path string, values map[string]any, top bool) error {
 	for key, value := range values {
-		// The [concurrency] table's keys name limit levels and tags, such
-		// as [concurrency.basedir], not locations.
-		if top && key == "concurrency" {
+		// The [concurrency] and [budget] tables' keys name limit levels and
+		// tags, such as [concurrency.basedir], not locations.
+		if top && (key == "concurrency" || key == "budget") {
 			continue
 		}
 		if (scope == "basedir" || scope == "project") && key == "basedir" || scope == "project" && key == "project-name" {

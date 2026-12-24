@@ -38,6 +38,11 @@ type DispatchOptions struct {
 	// SharedLimits counts the run's jobs against the concurrency limits it
 	// shares with other runs; nil when it has none.
 	SharedLimits Limits
+	// Admit, when set, is asked for each attempt just before it is
+	// submitted. It returns why the attempt may not start, such as a usage
+	// budget that is used up, which then is the attempt's failure; "" lets
+	// it start. Optional.
+	Admit func(job model.JobSpec) string
 }
 
 // BatchLaneCallbacks lets scheduler lanes check and record cancellation of
@@ -658,6 +663,20 @@ func (dispatcher *Dispatcher) cancelledBeforeStart(job model.JobSpec) (model.Job
 	return result, true
 }
 
+// refusedStart reports the result of a job that Admit does not let start.
+// Every path that submits jobs checks it, after cancelledBeforeStart and
+// before the submission leaves a record.
+func (dispatcher *Dispatcher) refusedStart(job model.JobSpec) (model.JobResult, bool) {
+	if dispatcher.options.Admit == nil {
+		return model.JobResult{}, false
+	}
+	reason := dispatcher.options.Admit(job)
+	if reason == "" {
+		return model.JobResult{}, false
+	}
+	return model.JobResult{ID: job.ID, AttemptID: job.AttemptID, Command: job.Command, ExitCode: 1, Error: reason}, true
+}
+
 // afterSubmit acts on a cancel that reached job while it was submitted.
 func (dispatcher *Dispatcher) afterSubmit(selected *lane, job model.JobSpec) {
 	cancelSubmitted := dispatcher.options.Callbacks.CancelSubmitted
@@ -671,6 +690,9 @@ func (dispatcher *Dispatcher) afterSubmit(selected *lane, job model.JobSpec) {
 
 func (dispatcher *Dispatcher) runLocal(selected *lane, job model.JobSpec, submitted func()) model.JobResult {
 	if result, stopped := dispatcher.cancelledBeforeStart(job); stopped {
+		return result
+	}
+	if result, refused := dispatcher.refusedStart(job); refused {
 		return result
 	}
 	var result model.JobResult
@@ -854,7 +876,22 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 		selected.enqueue(single...)
 		return
 	}
-	tasks = remaining
+	// Tasks refused here are left out too. The rest still go as one array:
+	// a task left out changes no option the others share.
+	admitted := remaining[:0:0]
+	for _, task := range remaining {
+		if result, refused := dispatcher.refusedStart(task); refused {
+			selected.removeNative(task)
+			dispatcher.logFailure(result)
+			done(result)
+			continue
+		}
+		admitted = append(admitted, task)
+	}
+	if len(admitted) == 0 {
+		return
+	}
+	tasks = admitted
 	if interrupted(dispatcher.options.Interrupt) {
 		return
 	}
@@ -903,6 +940,9 @@ func (dispatcher *Dispatcher) runBatchJob(selected *lane, job model.JobSpec, sub
 
 func (dispatcher *Dispatcher) submitAndWait(selected *lane, job model.JobSpec, submitted func()) model.JobResult {
 	if result, stopped := dispatcher.cancelledBeforeStart(job); stopped {
+		return result
+	}
+	if result, refused := dispatcher.refusedStart(job); refused {
 		return result
 	}
 	options := dispatcher.claim(selected, job)

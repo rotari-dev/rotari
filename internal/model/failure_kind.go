@@ -22,8 +22,21 @@ const (
 	// --require-free requirement rotari probe found not met on the node, or
 	// could not check there, before the command started.
 	FailureKindUnmetRequirement = "unmet_requirement"
-	FailureKindError            = "error"
+	// FailureKindBudget is a job that never ran because a usage budget was
+	// used up or could not be checked.
+	FailureKindBudget = "budget"
+	FailureKindError  = "error"
 )
+
+// BudgetErrorPrefix starts the error of a job a usage budget kept from
+// starting; what follows names the budget.
+const BudgetErrorPrefix = "not started: budget: "
+
+// IsBudgetError reports whether a result's error is one a usage budget that
+// kept the job from starting records.
+func IsBudgetError(text string) bool {
+	return strings.HasPrefix(text, BudgetErrorPrefix)
+}
 
 // A job's wrapper checks on the node, before the command starts, that the
 // job's working directory is accessible and its add --require-readable paths
@@ -88,7 +101,7 @@ func UnreadablePathErrorFromLog(line string) (string, bool) {
 // OOMKilled, and not words that contain the letters, such as room or zoom.
 var oomWord = regexp.MustCompile(`\boom(?:[-_ ]?kill(?:ed|er)?)?\b`)
 
-var failureKinds = []string{FailureKindTimeout, FailureKindCancelled, FailureKindBlocked, FailureKindOOM, FailureKindSignal, FailureKindMissingWritten, FailureKindUnreadablePath, FailureKindUnmetRequirement, FailureKindError}
+var failureKinds = []string{FailureKindTimeout, FailureKindCancelled, FailureKindBlocked, FailureKindOOM, FailureKindSignal, FailureKindMissingWritten, FailureKindUnreadablePath, FailureKindUnmetRequirement, FailureKindBudget, FailureKindError}
 
 // FailureKindValues returns the failure kinds in the order the CLI lists them.
 func FailureKindValues() []string {
@@ -117,6 +130,10 @@ func FailureKinds(result JobResult) []string {
 		found[FailureKindUnmetRequirement] = true
 		// The error names a host and a requirement, such as a timed-out
 		// disk, whose words are no cause.
+		recorded = ""
+	case IsBudgetError(recorded):
+		found[FailureKindBudget] = true
+		// The error names a config file, whose path is no cause.
 		recorded = ""
 	}
 	text := strings.ToLower(strings.TrimSpace(recorded))

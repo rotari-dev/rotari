@@ -299,6 +299,7 @@ var recordedCauseSuggestions = map[string]string{
 	// FailureGroups and Failure name the hosts when the failures have them.
 	model.FailureKindUnreadablePath:   "A required path or the working directory was not accessible on the node the job started on, as on a node that does not mount a file system. Fix the node or the path; on a scheduler, consider excluding the node on retry.",
 	model.FailureKindUnmetRequirement: "rotari probe found a --require-gpus or --require-free requirement not met, or could not check it, on the node the job started on. Fix the node or the requirement; on a scheduler, consider excluding the node on retry.",
+	model.FailureKindBudget:           "The job never ran: a usage budget is used up or cannot be checked, as the error says. Retrying before that is resolved fails the same way; rotari status shows each budget. Ask whoever set the budget before raising it, then rotari retry.",
 	model.FailureKindMissingWritten:   "The command exited but a required output (--require-written) was missing or could not be checked; the evidence names it. If the command should write it, fix the command or the pattern. If this job does not need it, change the declaration with rotari change -r RUN_ID --job-name NAME and --require-written PATTERN (which replaces the list) or --clear-require-written, adding --expect-written PATTERN to keep a warning, then rotari retry: a retry alone checks the same declaration.",
 }
 

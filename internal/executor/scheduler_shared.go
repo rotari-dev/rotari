@@ -716,6 +716,39 @@ func PendingLimitMessage(limit string) string {
 	return fmt.Sprintf("the scheduler did not start the job within its pending limit of %s; rotari cancelled it", limit)
 }
 
+// unstartedStop is what UnstartedStopFileName holds.
+type unstartedStop struct {
+	Reason string `json:"reason"`
+}
+
+// RequestUnstartedStop asks the wait for the scheduler job of the attempt in
+// attemptDir to cancel it, unless the scheduler has started it; the job then
+// fails with reason as its error. The first request stands.
+func RequestUnstartedStop(store state.Store, attemptDir, reason string) error {
+	path, err := state.ValidatedStateFile(attemptDir, state.UnstartedStopFileName)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	return store.WriteJSON(path, unstartedStop{Reason: reason})
+}
+
+// unstartedStopOf is the reason RequestUnstartedStop gave for the attempt in
+// jobDir, "" without a request.
+func unstartedStopOf(store state.Store, jobDir string) string {
+	path, err := state.ValidatedStateFile(jobDir, state.UnstartedStopFileName)
+	if err != nil {
+		return ""
+	}
+	var request unstartedStop
+	if store.ReadJSON(path, &request) != nil {
+		return ""
+	}
+	return request.Reason
+}
+
 // wrapperStarted reports whether the job's wrapper has written a status,
 // which it does once the job starts on a host.
 func wrapperStarted(store state.Store, statusPath string) bool {
@@ -728,23 +761,29 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 	timing := policy.Timing.withDefaults()
 	pendingDeadline, pendingLimit, limited := pendingLimitOf(jobDir)
 	limited = limited && policy.Cancel != nil
-	// cancelled is set once the wait cancelled the job for its pending
-	// limit; a result with no host, which the job did not start on, then
-	// says so. (Accounting may have recorded a status by then, so the
-	// status file cannot tell.)
-	cancelled := false
+	// cancelled is why the wait cancelled the job before it started: its
+	// pending limit, or a request to stop it unstarted. A result with no
+	// host, which the job did not start on, then says so. (Accounting may
+	// have recorded a status by then, so the status file cannot tell.)
+	cancelled := ""
 	// queued stays true while every state the queue reported for the job
 	// is one before it starts.
 	queued := true
-	notStarted := func(result model.JobResult) model.JobResult {
-		if cancelled && len(result.Hosts) == 0 {
-			result.ExitCode, result.Error, result.OutcomeUnknown = 1, PendingLimitMessage(pendingLimit), false
-		}
-		return result
-	}
 	tracker := &schedulerTracker{schedulerEventLog: newSchedulerEventLog(store, jobDir, timing.Now), dir: jobDir}
 	if policy.SlurmJobID != "" {
 		tracker.snapshot.Slurm = &model.SlurmEvidence{JobID: policy.SlurmJobID}
+	}
+	notStarted := func(result model.JobResult) model.JobResult {
+		if cancelled != "" && len(result.Hosts) == 0 {
+			result.ExitCode, result.Error, result.OutcomeUnknown = 1, cancelled, false
+			// Readers take the attempt's status before its final result, and
+			// accounting recorded only that the job was cancelled.
+			status := WrapperStatus{Phase: "finished", ExitCode: 1, Error: cancelled, FinishedAt: timing.Now().UTC().Format(time.RFC3339)}
+			if err := store.WriteJSON(statusPath, status); err != nil {
+				tracker.observe("unstarted-stop", "record", err)
+			}
+		}
+		return result
 	}
 	var accountingDeadline time.Time
 	failures := 0
@@ -760,17 +799,27 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 		tracker.queried("queue", query.State, query.Reason, query.Err, query.State != "")
 		onlyPending = onlyPending && (query.State == "" || query.State == "pending")
 		queued = queued && (query.State == "" || queuedStates[query.State])
-		if limited && !cancelled && queued && queuedStates[query.State] {
+		if limited && cancelled == "" && queued && queuedStates[query.State] {
 			// The record is read again, so the limit counts from the
 			// submission it holds now.
 			if deadline, limit, ok := pendingLimitOf(jobDir); ok {
 				pendingDeadline, pendingLimit = deadline, limit
 			}
 		}
-		if limited && !cancelled && queued && queuedStates[query.State] && !timing.Now().Before(pendingDeadline) && !wrapperStarted(store, statusPath) {
-			err := policy.Cancel()
-			tracker.observe("pending-limit", "cancelled", err)
-			cancelled = err == nil
+		if policy.Cancel != nil && cancelled == "" && queued && queuedStates[query.State] {
+			source, reason := "", ""
+			if limited && !timing.Now().Before(pendingDeadline) {
+				source, reason = "pending-limit", PendingLimitMessage(pendingLimit)
+			} else if stop := unstartedStopOf(store, jobDir); stop != "" {
+				source, reason = "unstarted-stop", stop
+			}
+			if reason != "" && !wrapperStarted(store, statusPath) {
+				err := policy.Cancel()
+				tracker.observe(source, "cancelled", err)
+				if err == nil {
+					cancelled = reason
+				}
+			}
 		}
 		if query.State != "" && !query.Terminal {
 			failures = 0

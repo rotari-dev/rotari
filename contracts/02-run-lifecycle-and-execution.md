@@ -853,6 +853,46 @@
   `TestPendingLimitNeedsASchedulerAndCanBeChanged` in
   [`conformance/02-lifecycle/pending_limit_test.go`](../conformance/02-lifecycle/pending_limit_test.go),
   and by `TestWaitForSchedulerResultCancelsAJobPastItsPendingLimit`.
+- **RUN-56** Usage budgets (RES-43) bound the GPU-hours, CPU core-hours,
+  wall hours, and attempts of the runs their level counts, in all since
+  `since`, in a rolling window, or for each value of a tag. Attempts are
+  measured as `usage` measures them (CLI-38), running ones up to now; a
+  window takes the part of an attempt's time inside it; carried results add
+  nothing; an attempt submitted and not ended counts as an attempt. Just
+  before each attempt is submitted, on every path (local, one by one, or a
+  native array, whose refused tasks are left out), the coordinator checks
+  every budget that applies. One that is used up, or whose use cannot be told
+  (an attempt without the count it needs, one that cannot be measured, a run
+  or budget file that cannot be read), refuses it: the attempt fails with
+  exit 1 and `not started: budget: ` and the budget, its use, and its file,
+  as failure kind and cause `budget`, without a retry, and its dependents
+  are blocked. Running jobs go on. The levels above the run are read again
+  during the run, every few seconds or less often when reading takes long.
+  An attempt submitted that the scheduler still holds once an hours budget
+  refuses it is cancelled by the wait that RUN-55's pending limit uses, only
+  while the scheduler reports it queued and its wrapper has written no
+  status, and fails with the same error on no host; a budget file that
+  cannot be read does not cancel anything. An `attempts` budget is exact
+  between runs: the check and an entry in `budget/attempts.jsonl` of the
+  level's state directory are made under that directory's `flock`, widest
+  level first, after the lock self-test of RUN-38. `run`, `retry`, and their
+  previews are refused when no job to execute could start, and warn when
+  some could not. Implemented by [internal/budget](../internal/budget/),
+  [internal/projectrun/budget.go](../internal/projectrun/budget.go),
+  `Dispatcher.refusedStart` in [internal/run/dispatch.go](../internal/run/dispatch.go),
+  and `RequestUnstartedStop` in
+  [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go);
+  covered by the `TestBudget*` tests and `TestAttemptsBudgetIsSharedExactly`
+  in [conformance/02-lifecycle/budget_test.go](../conformance/02-lifecycle/budget_test.go).
+- **RUN-57** Deleting runs, one, all, or with their project, does not give
+  back what they used: while a budget above the run level counts the project,
+  `delete` first appends each submitted attempt's times, counts, and tags to
+  `<basedir>/budget/deleted.jsonl`, and fails, deleting nothing, when it
+  cannot. A run still there after a deletion that failed counts once. A run whose use cannot be read is kept as unknown as of its
+  deletion. Implemented by `KeepDeleted` in
+  [internal/budget/record.go](../internal/budget/record.go); covered by
+  `TestBudgetStopsNewStarts` and, for a failed deletion, by the unit test
+  `TestDeletedAttemptsCountOnce`.
 - **RUN-35** A run that fails after the supervisor accepted it, before it
   could run its jobs or record their results, is finished, not left looking
   unfinished: `summary.json` records exit code 1, status `failed`, the

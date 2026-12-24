@@ -61,6 +61,15 @@ only in the global config, basedir also in the basedir config, project
 also in the project config; `run` names the file of a misplaced one.
 `rotari status` shows them and their counts under `Limits:`.
 
+Usage budgets are tables `[budget.LEVEL]` in the same files, with
+`gpu_hours`, `cpu_hours`, `wall_hours`, or `attempts`, in all, per window
+(`[budget.project.per."7d"]`), or per value of a tag
+(`[budget.project.tag.idea]`). `rotari status` shows what is left under
+`Budgets:`; check it before planning a long series of runs. The user sets
+them: do not raise one, or move its `since`, without being asked. Under
+`gpu_hours`, add jobs that use no GPU with `--assume-gpus 0` when they run
+locally; an attempt with an unknown count stops every new start.
+
 ## Projects
 
 In a workspace, commands use its `.rotari.toml` project, so omit

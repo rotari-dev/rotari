@@ -556,6 +556,14 @@ does not promise to detect a lost remote client.
   `TestVersionNamesTheInstallSource` in
   [`conformance/03-interfaces/version_test.go`](../conformance/03-interfaces/version_test.go)
   and, for `go install`, by the unit test `TestGoInstallVersion`.
+- **CLI-67** `status` shows each usage budget (RUN-56) the config files set
+  now for the global and basedir levels and each listed project: `Budgets:`
+  in text, `budgets` in `--json`, each with its `level`, `project`, `since`,
+  and `bounds` (`quantity`, `window_seconds`, `tag` and `value`, `used`,
+  `allowed`, `remaining`, `exceeded`, `unknown`, `source`). `unknown` is why
+  the use cannot be told; `error` why a level cannot be read. It writes
+  nothing. Implemented by [`status_budgets.go`](../cmd/rotari/status_budgets.go);
+  covered by `TestBudgetStopsNewStarts`.
 - **CLI-3** For every CLI option that can be supplied by the command line, its
   matching environment variable, and configuration, precedence is explicit
   command-line value, then environment, then configuration, then the built-in
