@@ -49,3 +49,15 @@
   the plain job, recorded in `development/ISSUES.md`.
 - **Remaining:** as before, without the Slurm check. PBS, LSF, and SGE were
   tried only through the shared wait's tests, not on real clusters.
+
+## 2026-12-25 01:06:50 +09:00 — `4333ce39` Start both runs before the attempts budget test spends it
+
+- **Change:** `TestAttemptsBudgetIsSharedExactly` holds one job of each run
+  until both runs have started, so both ask for the last attempt. Its item in
+  `development/ISSUES.md` is removed.
+- **Reason:** another thread saw it fail 4 of 36 times: the first run could
+  spend all three attempts before the second started, which was then rightly
+  refused. rotari itself was not at fault.
+- **Plan impact:** none.
+- **Validation:** 42 runs of the test, six at a time, passed.
+- **Remaining:** as above.
