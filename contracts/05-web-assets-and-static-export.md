@@ -209,8 +209,9 @@ request while one is gathered waits for it; `refresh=true` reads the runs
 again, and a `refresh` other than true or false is refused with 400. The
 application's `/hosts/` page, titled Host report, lays the answer out in
 its order with each host's and each cause's newest failure time, a
-timeline of each listed host's failure marks over the window, red where the
-failure's run flagged the host and amber otherwise, lists a
+timeline, Jobs over time, of each listed host's failure marks over the
+window, red where the failure's run flagged the host and amber otherwise,
+with its success marks low and green beneath them, lists a
 host's newest failures, each linked to its job, when the host is expanded,
 keeps the rows of the hosts its `host` parameter names, asks with
 `refresh=true` on Refresh, and links each run page's node lines and each
@@ -265,7 +266,7 @@ or an unknown basedir, and with 403 without job control. A save is passed
 over at once when the server submits schedules. Without
 `--allow-probe-hosts` the schedules are listed and saved but none is
 submitted, and the page says so. The Host report page's Scheduled probes
-section, above Failures over time, starts folded to the count of
+section, above Jobs over time, starts folded to the count of
 schedules and opens with its + button; it lists them per state directory,
 leaving out a state directory with no schedule and no problem to report,
 follows the page's state directory choice, and turns a schedule on or

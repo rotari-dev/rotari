@@ -3777,6 +3777,10 @@ tr.artifact-row > td:first-child {
   height: 50%;
   background: var(--s-warn);
 }
+.hosts-mark-ok {
+  height: 25%;
+  background: var(--s-ok);
+}
 .hosts-timeline-legend {
   display: inline-flex;
   align-items: center;
@@ -3791,6 +3795,9 @@ tr.artifact-row > td:first-child {
 }
 .hosts-mark-key.hosts-mark-other {
   height: 5px;
+}
+.hosts-mark-key.hosts-mark-ok {
+  height: 3px;
 }
 .hosts-failure-node > td:first-child {
   box-shadow: inset 3px 0 0 var(--s-bad);

@@ -281,10 +281,12 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   keep only their rows. A Slurm node is named by its Slurm name, with the
   hostname its jobs recorded after it when that differs; either name keeps
   its row. A host still flagged comes first and is marked.
-  **Failures over time** above the table puts each listed host's failures
-  on the window, one lane per host: red, full height, where the failure's
-  run flagged the host as a possible node issue, and amber, half height,
-  for any other failure; hover a mark for how many and when. A host's name
+  **Jobs over time** above the table puts each listed host's failures
+  on the window, one lane per host with failures: red, full height, where
+  the failure's run flagged the host as a possible node issue, and amber,
+  half height, for any other failure; its successes, such as a probe that
+  passed, are green and low beneath them, so a host that recovered shows
+  green after its red. Hover a mark for how many and when. A host's name
   there, or the ▸ before it in the table, lists its newest failures (up to
   20): when, the project, run, and job, linked, the cause, and how long it
   ran, those of a possible node issue marked red. It
@@ -293,7 +295,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   link to the host's row. The server keeps what it read for a minute;
   **Refresh** reads it again. The page gives the `rotari host-report`
   command for the same choices.
-  Above Failures over time, **Scheduled probes**, folded to its count of
+  Above Jobs over time, **Scheduled probes**, folded to its count of
   schedules until you open it with **+**, lists the
   [scheduled probes](RUNNING.md#scheduled-probes) with their last round,
   linked, next round, and why one was skipped or failed; with job control,

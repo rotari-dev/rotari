@@ -41,8 +41,9 @@ echo 4242
 }
 
 // A Slurm node goes by its Slurm name in a run's Failures by node and in
-// host-report, which also give the hostname its jobs recorded; the retry
-// hint's --filter-host takes that name, and so does the hostname.
+// host-report, which also give the hostname its jobs recorded, also for an
+// attempt whose older wrapper recorded only its hostname; the retry hint's
+// --filter-host takes that name, and so does the hostname.
 func TestSlurmNodesGoByTheirSlurmNames(t *testing.T) {
 	covers(t, "CLI-65")
 	e := support.NewEnv(t)
@@ -104,6 +105,51 @@ func TestSlurmNodesGoByTheirSlurmNames(t *testing.T) {
 	}
 	if shown := e.MustRotari("host-report", "-b", e.Base).Stdout; !strings.Contains(shown, "node3 ("+host+"):") {
 		t.Errorf("host-report text does not name node3 with its hostname:\n%s", shown)
+	}
+
+	// A wrapper older than its record of SLURMD_NODENAME wrote only its
+	// hostname; Slurm's accounting of the attempt names the node, and the
+	// attempt counts there, not on a host of its hostname.
+	statuses, err := filepath.Glob(filepath.Join(e.Base, "projects", project, "runs", runID, "*", "attempts", "*", "status.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := ""
+	for _, path := range statuses {
+		var status map[string]any
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(data, &status); err != nil {
+			t.Fatal(err)
+		}
+		if status["slurm_node"] != "node3" {
+			continue
+		}
+		delete(status, "slurm_node")
+		if data, err = json.Marshal(status); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		accounting := `{"slurm":{"job_id":"4242","sacct":{"state":"failed"},"source":"sacct","node_list":"node3"}}`
+		if err := os.WriteFile(filepath.Join(filepath.Dir(path), "scheduler_status.json"), []byte(accounting), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		older = path
+		break
+	}
+	if older == "" {
+		t.Fatalf("no attempt recorded node3 among %v", statuses)
+	}
+	report.Hosts = nil
+	if err := json.Unmarshal([]byte(e.MustRotari("host-report", "-b", e.Base, "--json").Stdout), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Hosts) != 2 || report.Hosts[0].Host != "node3" || report.Hosts[0].Failed != 2 || !slices.Equal(report.Hosts[0].Hostnames, []string{host}) {
+		t.Errorf("host-report after an older wrapper's record = %+v, want node3 with both failures and hostname %s", report.Hosts, host)
 	}
 
 	// --filter-host takes the Slurm name and the hostname alike.

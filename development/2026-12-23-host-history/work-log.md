@@ -165,3 +165,25 @@ Committed in the `rotari-host-report-3` workspace on `main` (`d99fb9f3`).
   `go test -race ./...` included, passed. Not seen in a browser: none is
   installed here.
 - **Remaining:** the user's own look at the page.
+
+## 2026-12-24 — Count older Slurm records on the node's name; successes on the timeline
+
+- **Change:** `jobstatus.slurmNode` falls back to the single node of
+  Slurm's accounting (`scheduler_status.json` `node_list`) when the
+  wrapper recorded only its hostname and no `SLURMD_NODENAME`, so
+  `Execution`, `Hostname`, and every per-host view count such an attempt
+  on the Slurm name (CLI-65 wording, `TestSlurmNodesGoByTheirSlurmNames`
+  extended). `hostreport.Host.SuccessMarks` (`success_marks`, the newest
+  1000) feed the Web timeline, renamed Jobs over time, which draws
+  successes low and green under the failures; MCP leaves them out as it
+  does `failure_marks`. CLI-62, WEB-95 text, `docs/WEB.md`,
+  `docs/INSPECT.md`, `changes/unreleased/host-success-marks.md`, and the
+  unreleased `slurm-node-names.md` fragment.
+- **Reason:** on the real cluster ks201 stayed a possible node issue after
+  a probe passed there: the flagged failures of 2026-12-19/20 were from a
+  wrapper older than the `SLURMD_NODENAME` record and counted on
+  `ks201.cslab.kecl.ntt.co.jp`, the probe on `ks201`, so the success never
+  followed the flag. The user approved counting them by the accounting
+  node and asked that recovery be visible on the timeline, choosing (of
+  the offered options) green marks for every success.
+- **Plan impact:** none.

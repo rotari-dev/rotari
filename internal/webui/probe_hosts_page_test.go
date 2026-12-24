@@ -79,9 +79,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   window.HTMLElement.prototype.scrollIntoView = function () { scrolls.push(this.className); };
   const panel = document.querySelector('.hosts-page .probe-hosts');
   assert(panel, 'no Scheduled probes section');
-  // The section sits above Failures over time, folded to a count until its
+  // The section sits above Jobs over time, folded to a count until its
   // + button opens it.
-  assert(panel.compareDocumentPosition(document.querySelector('.hosts-timeline-panel')) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'Scheduled probes is not above Failures over time');
+  assert(panel.compareDocumentPosition(document.querySelector('.hosts-timeline-panel')) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'Scheduled probes is not above Jobs over time');
   const opener = panel.querySelector('.probe-hosts-open');
   assert.equal(opener.getAttribute('aria-expanded'), 'false');
   assert.equal(opener.textContent, '+');

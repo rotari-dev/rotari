@@ -30,6 +30,7 @@ type hostReportHost struct {
 		At        string `json:"at"`
 		NodeIssue bool   `json:"node_issue"`
 	} `json:"failure_marks"`
+	SuccessMarks []string `json:"success_marks"`
 	Flags []struct {
 		Project string `json:"project_name"`
 		RunID   string `json:"run_id"`
@@ -200,8 +201,8 @@ esac`,
 		t.Errorf("rotari_host_report names the state directory %s:\n%s", e.Base, raw)
 	}
 	// The timeline's marks are for the Web UI; agents get recent_failures.
-	if strings.Contains(raw, "failure_marks") || !strings.Contains(raw, "node_issue") {
-		t.Errorf("rotari_host_report gives failure_marks or no node_issue:\n%s", raw)
+	if strings.Contains(raw, "failure_marks") || strings.Contains(raw, "success_marks") || !strings.Contains(raw, "node_issue") {
+		t.Errorf("rotari_host_report gives failure_marks, success_marks, or no node_issue:\n%s", raw)
 	}
 
 	// One project alone, and its text.
@@ -242,6 +243,9 @@ esac`,
 	after := hostReport(t, e)
 	if gpu12 := after.Hosts[0]; gpu12.Host != "gpu12" || gpu12.Succeeded != 1 || !gpu12.SucceededAfterFlag || len(gpu12.Flags) != 2 {
 		t.Errorf("gpu12 after a success = %+v, want it marked as succeeded after its flags", gpu12)
+	} else if len(gpu12.SuccessMarks) != 1 || gpu12.SuccessMarks[0] <= gpu12.FailureMarks[0].At {
+		// The timeline shows the success after the flagged failures.
+		t.Errorf("gpu12 success marks %v, failure marks %+v: want one success after them", gpu12.SuccessMarks, gpu12.FailureMarks)
 	}
 	text = e.MustRotari("host-report").Stdout
 	if !strings.Contains(text, fmt.Sprintf("newest second run %s; a job succeeded here since, last ", runs["second"])) || strings.Contains(text, "exclude on Slurm") {

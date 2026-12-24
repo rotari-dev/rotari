@@ -140,12 +140,20 @@ func Execution(attempt Attempt, finishedAt string, now time.Time) (hosts []strin
 }
 
 // slurmNode is the Slurm name of the single node attempt's wrapper ran on,
-// "" when it ran elsewhere or on several hosts.
+// "" when it ran elsewhere or on several hosts: SLURMD_NODENAME as the
+// wrapper recorded it, else, for a wrapper that recorded none (one older
+// than that record), the single node of Slurm's accounting of the attempt.
 func slurmNode(attempt Attempt) string {
 	if !attempt.HasWrapper || len(attempt.Wrapper.Hosts) != 1 {
 		return ""
 	}
-	return model.SlurmAllocation{NodeList: attempt.Wrapper.SlurmNode}.SingleNode()
+	if node := (model.SlurmAllocation{NodeList: attempt.Wrapper.SlurmNode}).SingleNode(); node != "" {
+		return node
+	}
+	if attempt.Slurm != nil {
+		return attempt.Slurm.SingleNode()
+	}
+	return ""
 }
 
 // Hostname is the host's own name for the single host attempt's wrapper ran

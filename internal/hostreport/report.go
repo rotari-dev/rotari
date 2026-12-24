@@ -27,6 +27,10 @@ const RecentFailures = 20
 // places on its timeline.
 const FailureMarks = 1000
 
+// SuccessMarks is how many of a host's successes, the newest, a report
+// places on its timeline.
+const SuccessMarks = 1000
+
 // Attempt is one executed attempt counted on its host.
 type Attempt struct {
 	AttemptID string
@@ -93,10 +97,14 @@ type Host struct {
 	RecentFailures []Failure `json:"recent_failures,omitempty"`
 	// FailureMarks are when the newest failures on the host were, at most
 	// FailureMarks, the newest first, for a timeline.
-	FailureMarks  []FailureMark `json:"failure_marks,omitempty"`
-	LastSeen      string        `json:"last_seen,omitempty"`
-	LastFailed    string        `json:"last_failed,omitempty"`
-	LastSucceeded string        `json:"last_succeeded,omitempty"`
+	FailureMarks []FailureMark `json:"failure_marks,omitempty"`
+	// SuccessMarks are when the newest successes on the host were, at most
+	// SuccessMarks, the newest first, for the same timeline, so a host that
+	// recovered after a possible node issue shows it.
+	SuccessMarks  []string `json:"success_marks,omitempty"`
+	LastSeen      string   `json:"last_seen,omitempty"`
+	LastFailed    string   `json:"last_failed,omitempty"`
+	LastSucceeded string   `json:"last_succeeded,omitempty"`
 	// Flags are the runs where runlineage.NodeFailures suggested the host as
 	// a possible node issue, the newest first.
 	Flags []Flag `json:"flags,omitempty"`
@@ -205,6 +213,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 		lastSeen, lastFailed, lastSucceeded time.Time
 		causes                              map[[2]string]*causeTally
 		failures                            []failureAt
+		successes                           []time.Time
 		probe                               Probe
 		latest                              time.Time
 		flagAt                              []time.Time
@@ -242,6 +251,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 			switch attempt.Status {
 			case runlineage.StatusSuccess:
 				current.Succeeded++
+				current.successes = append(current.successes, attempt.At)
 				if attempt.At.After(current.lastSucceeded) {
 					current.lastSucceeded = attempt.At
 				}
@@ -341,6 +351,10 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 		for index := 0; index < len(current.failures) && index < FailureMarks; index++ {
 			failure := current.failures[index]
 			host.FailureMarks = append(host.FailureMarks, FailureMark{At: failure.At, NodeIssue: failure.NodeIssue})
+		}
+		slices.SortFunc(current.successes, func(left, right time.Time) int { return right.Compare(left) })
+		for index := 0; index < len(current.successes) && index < SuccessMarks; index++ {
+			host.SuccessMarks = append(host.SuccessMarks, formatTime(current.successes[index]))
 		}
 		sort.Slice(host.Causes, func(i, j int) bool {
 			if host.Causes[i].Count != host.Causes[j].Count {

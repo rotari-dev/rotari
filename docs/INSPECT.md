@@ -763,7 +763,9 @@ not count. A Slurm node is named by its Slurm name (`SLURMD_NODENAME`),
 which `--exclude`, `--nodelist`, and `sinfo` use, rather than its hostname,
 which may be a fully qualified name such as `gpu12.cluster.example`; so a
 job whose wrapper never started, known only from Slurm's accounting, counts
-on the same node as the rest. A host gets the suggestion when at least two jobs failed there
+on the same node as the rest, and so does one whose wrapper predates that
+record of the node's name and wrote only its hostname, named by the node
+Slurm's accounting gives it. A host gets the suggestion when at least two jobs failed there
 within 60 seconds and none succeeded or ran longer, while jobs on other
 hosts did; a run whose jobs all ran on one host has nothing to compare. For
 Slurm jobs the suggestion names `--exclude` with the node's Slurm name, as
@@ -855,7 +857,8 @@ the times they ran; a host your jobs never reached does not appear, and a
 host's line says nothing of its state now. `--json` gives every host with
 the same fields (`hosts`, each with `causes` and their `last` failure,
 `recent_failures`, the 20 newest, each with `node_issue`,
-`failure_marks`, the times of the newest 1000, `flags`, `exclude_option`, and `probe`)
+`failure_marks`, the times of the newest 1000, `success_marks`, the times
+of the newest 1000 successes, `flags`, `exclude_option`, and `probe`)
 and the `problems`: a state directory, project, or run that cannot
 be read is a warning and is left out, and the rest is still counted.
 Agents get the same from the MCP tool `rotari_host_report`, scripts from

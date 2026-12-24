@@ -392,11 +392,12 @@ does not promise to detect a lost remote client.
   lists its newest failures (at most 20, newest first), each with its time,
   state directory, project, run, job, attempt, cause, how long it ran, and
   whether its run flagged the host (`node_issue`); `failure_marks` give the
-  time and `node_issue` of the newest 1000 for a timeline. The text shows
+  time and `node_issue` of the newest 1000 for a timeline, and
+  `success_marks` the times of the newest 1000 successes. The text shows
   each cause's newest time and the three newest failures, those whose run
   flagged the host marked as a possible node issue and red on a terminal. An attempt counts once, on its single recorded host,
   named as CLI-65 names it (Slurm's single node when its wrapper recorded
-  none), with the hostnames that differ in `hostnames`; carried results,
+  no host or no Slurm node name), with the hostnames that differ in `hostnames`; carried results,
   cancelled and resubmitted attempts, attempts whose outcome is unknown, and
   attempts on several hosts or with no host are left out. Older attempts
   count with their own results, the latest with the job's result as the run
@@ -477,8 +478,10 @@ does not promise to detect a lost remote client.
 - **CLI-65** A host is named as the scheduler knows it wherever rotari
   counts jobs per host: an attempt whose wrapper ran on one Slurm node and
   recorded its `SLURMD_NODENAME` counts on that Slurm name, not its
-  hostname, which may be a fully qualified name; an attempt whose wrapper
-  never started counts on Slurm's single allocated node; other attempts on
+  hostname, which may be a fully qualified name; so does one on one host
+  whose wrapper recorded no `SLURMD_NODENAME` (an older wrapper) where
+  Slurm's accounting names a single node, on that node; an attempt whose
+  wrapper never started counts on Slurm's single allocated node; other attempts on
   their recorded hostname. This holds for a run's Failures by node
   (`lineage`, `lineage --json` `nodes`, `rotari_run_summary`, the Web run
   summary) and their `retry:` and `resubmit:` hints, and for `host-report`
@@ -1802,6 +1805,6 @@ as the CLI and hold no rules of their own.
   names the state directory of each flag, each cause's newest failure, and
   each listed failure by `basedir_ref` and its name, and returns no state
   directory path, in those, problems, or probe facts' disk paths. It leaves
-  out `failure_marks`, which are for the Web UI's timeline. It changes nothing. Implemented in
+  out `failure_marks` and `success_marks`, which are for the Web UI's timeline. It changes nothing. Implemented in
   [`internal/mcp/host_report.go`](../internal/mcp/host_report.go); covered
   by `TestHostReportGathersAttemptsPerHostAcrossRuns`.

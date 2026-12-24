@@ -108,7 +108,7 @@ function renderHostsPage() {
     (hostsHasServer()
       ? '<section class="probe-hosts" aria-label="Scheduled probes"></section>'
       : "") +
-    '<section class="hosts-timeline-panel" aria-label="Failures over time"><div class="hosts-timeline"></div></section>' +
+    '<section class="hosts-timeline-panel" aria-label="Jobs over time"><div class="hosts-timeline"></div></section>' +
     '<section class="hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +
     '<div class="hosts-command"></div>' +
     "</div>";
@@ -500,7 +500,9 @@ function hostsAddDays(time, days) {
 // hostsDrawTimeline places each listed host's failures on the report's
 // window, one lane per host with failures, in the table's order: red where
 // the failure's run flagged the host as a possible node issue, amber for
-// any other failure. Failures that fall on the same spot share one mark.
+// any other failure, and its successes low and green beneath them, so a
+// host that recovered shows green after its red. Marks of one kind that
+// fall on the same spot share one mark.
 function hostsDrawTimeline(page) {
   const container = page.querySelector(".hosts-timeline");
   const data = hostsView.data;
@@ -543,14 +545,15 @@ function hostsDrawTimeline(page) {
   const lanes = hosts
     .map((host) => {
       const slots = new Map();
-      host.failure_marks.forEach((mark) => {
-        const time = Date.parse(mark.at);
+      // kind 0 is a success, 1 another failure, 2 a possible node issue.
+      const place = (at_, kind) => {
+        const time = Date.parse(at_);
         if (Number.isNaN(time)) return;
         const slot = Math.round(at(time) * 4) / 4;
-        const key = slot + (mark.node_issue ? "n" : "o");
+        const key = slot + ":" + kind;
         const entry = slots.get(key) || {
           slot,
-          node: !!mark.node_issue,
+          kind,
           count: 0,
           first: time,
           last: time,
@@ -559,20 +562,33 @@ function hostsDrawTimeline(page) {
         entry.first = Math.min(entry.first, time);
         entry.last = Math.max(entry.last, time);
         slots.set(key, entry);
-      });
+      };
+      (host.success_marks || []).forEach((time) => place(time, 0));
+      host.failure_marks.forEach((mark) =>
+        place(mark.at, mark.node_issue ? 2 : 1),
+      );
+      const kinds = [
+        { class: "hosts-mark-ok", noun: "success", extra: "" },
+        { class: "hosts-mark-other", noun: "failure", extra: "" },
+        {
+          class: "hosts-mark-node",
+          noun: "failure",
+          extra: ", possible node issue",
+        },
+      ];
       const marks = [...slots.values()]
-        // Red is drawn last, over amber at the same spot.
-        .sort((left, right) => left.node - right.node)
+        // Green first, then amber, red last, over the others at one spot.
+        .sort((left, right) => left.kind - right.kind)
         .map(
           (entry) =>
             '<span class="hosts-mark ' +
-            (entry.node ? "hosts-mark-node" : "hosts-mark-other") +
+            kinds[entry.kind].class +
             '" style="left:' +
             entry.slot.toFixed(2) +
             '%" title="' +
             esc(
-              usageCount(entry.count, "failure") +
-                (entry.node ? ", possible node issue" : "") +
+              usageCount(entry.count, kinds[entry.kind].noun) +
+                kinds[entry.kind].extra +
                 ", " +
                 formatDateTime(new Date(entry.first).toISOString()) +
                 (entry.last !== entry.first
@@ -605,9 +621,10 @@ function hostsDrawTimeline(page) {
     })
     .join("");
   container.innerHTML =
-    '<div class="table-bar"><h2>Failures over time</h2><span class="meta hosts-timeline-legend">' +
+    '<div class="table-bar"><h2>Jobs over time</h2><span class="meta hosts-timeline-legend">' +
     '<span class="hosts-mark-key hosts-mark-node"></span>possible node issue (its run flagged the host) ' +
-    '<span class="hosts-mark-key hosts-mark-other"></span>other failure</span></div>' +
+    '<span class="hosts-mark-key hosts-mark-other"></span>other failure ' +
+    '<span class="hosts-mark-key hosts-mark-ok"></span>succeeded</span></div>' +
     '<div class="hosts-timeline-grid"><span></span><div class="hosts-timeline-axis">' +
     tickHTML +
     "</div>" +
