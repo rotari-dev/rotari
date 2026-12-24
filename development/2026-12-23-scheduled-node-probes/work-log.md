@@ -170,3 +170,18 @@
 - **Remaining:** probe-hosts on PBS, LSF, SGE, ssh, and local is planned in
   [the executors plan](../2026-12-24-probe-hosts-executors/plan.md), which
   replaces this plan's phase 2.
+
+## 2026-12-24 23:18 +0900 — `a4150356` Scheduling other jobs deferred
+
+- **Change:** `docs/TOOL_COMPARISON.md` and `docs/FAQ.md` said rotari has no
+  scheduler; they now say that only its own host probes run on a schedule,
+  when turned on, and that it does not schedule users' jobs. The plan gains
+  "Scheduling other jobs: deferred". No code changed.
+- **Reason:** the user asked whether the scheduler could be generalized, has
+  no other use for it now, and chose to release probe-hosts while leaving
+  room for that.
+- **Plan impact:** `probe-hosts.toml` and `--allow-probe-hosts` keep their
+  names; a general scheduler would get its own file and permission.
+- **Validation:** the diff was read and the linked heading in
+  `docs/RUNNING.md` checked; no tests were run, as only documents changed.
+- **Remaining:** unchanged: phase 4, and MCP or Python access to schedules.
