@@ -184,10 +184,12 @@ What separates rotari from all of them:
   batch. Rotari supports job dependencies, arrays, matrices, retries, and
   reconciliation, but it does not provide file-based dependency discovery,
   conditional workflow logic, or general output passing between jobs.
-- **No workflow triggers** (the difference from the orchestrators). There is
-  no built-in scheduler, cron, or sensor; every run is started by a person or
-  an agent through the CLI, Python client, or API. The Web UI can inspect and
-  control runs, but does not turn rotari into an event-driven workflow engine.
+- **No workflow triggers** (the difference from the orchestrators). Rotari
+  does not start your jobs on a cron schedule or an event; a person or an
+  agent starts them through the CLI, Python client, or API. The one thing it
+  runs on a schedule is its own check of hosts
+  ([scheduled probes](RUNNING.md#scheduled-probes)), from inside `rotari web`
+  and only when you turn it on.
 - **No adaptive search.** Grid and random sweeps are a fixed set of jobs,
   which rotari's matrix and array jobs run. Searches such as Bayesian
   optimization, Hyperband, or early stopping decide the next trials from

@@ -250,6 +250,28 @@ as not supported yet.
   `--filter-host` matches either, so probe rows and failure rows land on
   the same `ks000`.
 
+## Scheduling other jobs: deferred (2026-12-24)
+
+The scheduler's timing, skipping, retry, and locking do not depend on probes,
+so it could start any job definition. The user has no other use for it now,
+and chose to release probe-hosts as it is while leaving room for that.
+Nothing is renamed: a general scheduler can be added beside it.
+
+If a concrete use appears:
+
+- Give it its own configuration file and its own permission option.
+  `--allow-probe-hosts` must not come to allow scheduled runs of arbitrary
+  commands for someone who turned it on for probes.
+- Take the shared parts out of `internal/probehosts` then, not before.
+- Settle what probes avoid: the environment and working directory (a
+  scheduled run would otherwise inherit `rotari web`'s), a project of its
+  own (`import` replaces a project's queue), who may write the job
+  definition, how many past runs to keep, and whether a one-shot command
+  submits due rounds without `rotari web`.
+- Comparing a round with the previous one, and notifying only on a change,
+  is what would add most over cron. Event triggers, chains of runs, and
+  backfill stay out of scope.
+
 ## Tests and validation for completion
 
 Decided per phase; at least conformance through the binary with fake
