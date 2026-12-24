@@ -31,3 +31,21 @@
 - **Remaining:** a check on a real Slurm cluster before release; tests with
   matrix members, resubmits, and two coordinating hosts; phases 3 and 4,
   which the user has not approved.
+
+## 2026-12-25 00:26:50 +09:00 — Check budgets on a real Slurm cluster
+
+- **Change:** no code; this entry, the plan, and an item in
+  `development/ISSUES.md`.
+- **Reason:** the check left over from `128b6d5c`; the user approved it on
+  2026-12-25.
+- **Plan impact:** the plan's real Slurm check is done.
+- **Validation:** with `128b6d5c`'s code on Slurm 19.05.5 and a project
+  budget of 0.008 wall hours (29 s), a run submitted a 70-second job, a job,
+  and a native array of two, the last two held pending by `--begin`. About
+  30 seconds in, both were cancelled (`CANCELLED`, no node, 0 s in `sacct`)
+  and their three jobs failed with the budget's error and kind `budget`; the
+  running job finished `COMPLETED`. `status` showed the budget used up and
+  `retry --dry-run` was refused. The array tasks ended 60 seconds later than
+  the plain job, recorded in `development/ISSUES.md`.
+- **Remaining:** as before, without the Slurm check. PBS, LSF, and SGE were
+  tried only through the shared wait's tests, not on real clusters.

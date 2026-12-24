@@ -187,5 +187,6 @@ real Slurm check that pending jobs are cancelled and running ones are not.
 - `run --dry-run` does not warn beforehand of jobs whose count may be
   unknown; the documents explain `--assume-gpus 0`.
 - Not covered by a budget test: matrix members, resubmits, and two hosts
-  coordinating at once. The real Slurm check is still to be done before
-  release.
+  coordinating at once.
+- Checked on a real Slurm (19.05.5) on 2026-12-25: a pending job and a pending
+  native array were cancelled, and the running job finished.
