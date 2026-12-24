@@ -1122,13 +1122,16 @@ require_free = ["/tmp=10G"]
 interval = "6h"
 ```
 
-A schedule takes the same targets and checks as `rotari probe-hosts`
-(`partition`, such as `"gpu,cpu"`, or `hosts`, `exclude_hosts`,
+A schedule takes the same executor, targets, and checks as `rotari
+probe-hosts` (`executor`, `slurm` when not given, or `pbs`, `lsf`, `sge`,
+`ssh`, or `local`; `partition`, such as `"gpu,cpu"`, on Slurm, `queue` on
+PBS, LSF, and Grid Engine, or `hosts`; `exclude_hosts`,
 `executor_options`, `require_gpus`,
 `require_cuda`, `require_free`, `require_writable`, `paths`), and
 `interval` (default `6h`, such as `30m` or `1d`; at least 10 minutes, and
 no less than `pending_limit` plus the probes' 5-minute time limit),
-`pending_limit` (default `10m`), `concurrency` (default 2), and `enabled`
+`pending_limit` (default `10m`; not for ssh or local), `concurrency`
+(default 2), and `enabled`
 (default true). Then start the server with the option:
 
 ```sh

@@ -1,7 +1,7 @@
 # Plan: `rotari probe-hosts` on every executor
 
 Created: 2026-12-24 (before implementation)
-Status: Accepted 2026-12-24 with decisions E1–E5 below.
+Status: Implemented 2026-12-24 (phases 1–4; see the work log). Accepted with decisions E1–E5 below.
 
 ## Purpose
 

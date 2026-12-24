@@ -22,6 +22,7 @@ const probeHostsSpecKeys = [
   "executor",
   "hosts",
   "partition",
+  "queue",
   "exclude_hosts",
   "executor_options",
   "require_gpus",
@@ -55,10 +56,16 @@ async function probeHostsLoad() {
   probeHostsDraw();
 }
 function probeHostsTargets(schedule) {
-  const targets = schedule.partition
-    ? (schedule.partition.includes(",") ? "partitions " : "partition ") +
-      schedule.partition
-    : (schedule.hosts || []).join(", ");
+  const group = schedule.partition
+    ? ["partition", schedule.partition]
+    : schedule.queue
+      ? ["queue", schedule.queue]
+      : null;
+  const targets = group
+    ? group[0] + (group[1].includes(",") ? "s " : " ") + group[1]
+    : schedule.executor === "local"
+      ? "this host"
+      : (schedule.hosts || []).join(", ");
   const excluded = schedule.exclude_hosts || [];
   return excluded.length ? targets + " except " + excluded.join(", ") : targets;
 }
@@ -177,6 +184,8 @@ function probeHostsDraw() {
   }
   panel.innerHTML = html;
   syncIdIconSelects(panel);
+  const form = panel.querySelector(".probe-hosts-form");
+  if (form) probeHostsShowExecutorFields(form);
 }
 // probeHostsScrollBack brings the section's top back into view once its
 // form closes, which leaves the page scrolled to what was below the form.
@@ -252,7 +261,7 @@ function probeHostsFormHTML(editable, basedir, schedule) {
   };
   // field is one labelled row; size is "short" for a single value, "wide"
   // for a longer one, "lines" for one value per line.
-  const field = (key, label, hint, size = "short") =>
+  const field = (key, label, hint, size = "short", executors) =>
     probeHostsRowHTML(
       key,
       label,
@@ -274,6 +283,7 @@ function probeHostsFormHTML(editable, basedir, schedule) {
             esc(value(key)) +
             '">',
       hint,
+      executors,
     );
   const basedirOptions = usageOptions(
     editable.map((listed) => [
@@ -316,23 +326,40 @@ function probeHostsFormHTML(editable, basedir, schedule) {
     ) +
     probeHostsExecutorHTML(schedule?.executor || "slurm") +
     '<h4 class="probe-hosts-form-group">Which hosts</h4>' +
+    probeHostsRowHTML(
+      "local_host",
+      "Host",
+      '<span class="meta">this host, where rotari web runs</span>',
+      "a local schedule probes only the host the server runs on",
+      ["local"],
+    ) +
     field(
       "partition",
       "Partition",
       "probe every usable node of this Slurm partition; several comma-separated, e.g. gpu,cpu: a node in both is probed once, in the first; leave empty to list hosts instead",
       "wide",
+      ["slurm"],
+    ) +
+    field(
+      "queue",
+      "Queue",
+      "probe every usable host of this queue, as the scheduler lists it; several comma-separated, e.g. gpu,cpu: a host in both is probed once, in the first; leave empty to list hosts instead",
+      "wide",
+      ["pbs", "lsf", "sge"],
     ) +
     field(
       "hosts",
       "Hosts",
-      "or probe these hosts, by Slurm node name, one per line, e.g. gpu01; not with a partition",
+      "probe these hosts, by the name the scheduler or ssh uses, one per line, e.g. gpu01; with a scheduler, instead of a partition or queue",
       "lines",
+      ["slurm", "pbs", "lsf", "sge", "ssh"],
     ) +
     field(
       "exclude_hosts",
       "Exclude hosts",
-      "leave these out of the partition's or the list's hosts, one per line, e.g. gpu03; each must be among them",
+      "leave these out of the hosts listed above, one per line, e.g. gpu03; each must be among them",
       "lines",
+      ["slurm", "pbs", "lsf", "sge", "ssh"],
     ) +
     '<h4 class="probe-hosts-form-group">When and how</h4>' +
     field(
@@ -343,7 +370,9 @@ function probeHostsFormHTML(editable, basedir, schedule) {
     field(
       "pending_limit",
       "Pending limit",
-      "Slurm removes a probe job that has not started within this, so a busy host does not hold up the round, e.g. 30m; default 10m",
+      "a probe job the scheduler has not started within this is removed (by Slurm, or by rotari on PBS, LSF, and Grid Engine), so a busy host does not hold up the round, e.g. 30m; default 10m",
+      "short",
+      ["slurm", "pbs", "lsf", "sge"],
     ) +
     field(
       "concurrency",
@@ -353,14 +382,15 @@ function probeHostsFormHTML(editable, basedir, schedule) {
     field(
       "executor_options",
       "Executor options",
-      "more sbatch options for each probe job, one per line, e.g. --account=lab; each job already asks for 1 CPU, 1G of memory, and 5 minutes on its host",
+      "more options for each probe job, one per line, e.g. --account=lab on Slurm, -A lab on PBS, -l gpu=1 on Grid Engine, -oConnectTimeout=10 for ssh; each job already asks for 1 CPU, 1G of memory, and 5 minutes on its host",
       "lines",
+      ["slurm", "pbs", "lsf", "sge", "ssh"],
     ) +
     '<h4 class="probe-hosts-form-group">What to check on each host</h4>' +
     field(
       "require_gpus",
       "Require GPUs",
-      "the host must have this many usable GPUs, e.g. 1; the probe job asks Slurm for them",
+      "the host must have this many usable GPUs, e.g. 1; the probe job asks Slurm, PBS, or LSF for them; elsewhere it counts every GPU the host has",
     ) +
     field(
       "require_cuda",
@@ -391,9 +421,13 @@ function probeHostsFormHTML(editable, basedir, schedule) {
 }
 // probeHostsRowHTML is one row of the schedule form: its label, the
 // control, and below it what the field means.
-function probeHostsRowHTML(key, label, control, hint) {
+// executors, when given, are the executors the row is for; the form hides
+// it for the others and leaves it out of what it saves.
+function probeHostsRowHTML(key, label, control, hint, executors) {
   return (
-    '<div class="probe-hosts-row"><label class="probe-hosts-label" for="probe-hosts-' +
+    '<div class="probe-hosts-row"' +
+    (executors ? ' data-executors="' + esc(executors.join(" ")) + '"' : "") +
+    '><label class="probe-hosts-label" for="probe-hosts-' +
     key +
     '">' +
     esc(label) +
@@ -404,7 +438,14 @@ function probeHostsRowHTML(key, label, control, hint) {
   );
 }
 // probeHostsExecutors are the executors a schedule can submit with.
-const probeHostsExecutors = [["slurm", "Slurm"]];
+const probeHostsExecutors = [
+  ["slurm", "Slurm"],
+  ["pbs", "PBS"],
+  ["lsf", "LSF"],
+  ["sge", "Grid Engine"],
+  ["ssh", "ssh"],
+  ["local", "local (this host)"],
+];
 // probeHostsExecutorHTML is the form's executor choice, keeping one the
 // file names that the page does not offer.
 function probeHostsExecutorHTML(executor) {
@@ -428,17 +469,30 @@ function probeHostsExecutorHTML(executor) {
         )
         .join("") +
       "</select>",
-    "the scheduler the probe jobs are submitted to; only Slurm for now",
+    "how the probe jobs are submitted: to a scheduler, over ssh to each listed host, or on this host; the fields below follow it",
   );
+}
+// probeHostsShowExecutorFields shows the form's rows that the chosen
+// executor takes and hides the others.
+function probeHostsShowExecutorFields(form) {
+  const executor = form.elements.executor.value;
+  form.querySelectorAll(".probe-hosts-row[data-executors]").forEach((row) => {
+    row.hidden = !row.dataset.executors.split(" ").includes(executor);
+  });
 }
 // probeHostsFormSpec reads the form into a schedule as written.
 function probeHostsFormSpec(form) {
-  const text = (key) => form.elements[key].value.trim();
+  // A field hidden for the chosen executor is not saved.
+  const shown = (key) =>
+    !form.elements[key].closest(".probe-hosts-row")?.hidden;
+  const text = (key) => (shown(key) ? form.elements[key].value.trim() : "");
   const lines = (key) =>
-    form.elements[key].value
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean);
+    shown(key)
+      ? form.elements[key].value
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+      : [];
   const number = (key) => {
     const item = text(key);
     if (!item) return undefined;
@@ -452,6 +506,7 @@ function probeHostsFormSpec(form) {
     executor: text("executor"),
     hosts: lines("hosts"),
     partition: text("partition"),
+    queue: text("queue"),
     exclude_hosts: lines("exclude_hosts"),
     executor_options: lines("executor_options"),
     require_gpus: number("require_gpus"),
@@ -571,6 +626,10 @@ function probeHostsBind(page) {
       if (!confirm("Delete schedule " + removed.name + "?")) return;
       probeHostsSave(listed, specs, "Schedule " + removed.name + " deleted.");
     }
+  });
+  panel.addEventListener("change", (event) => {
+    if (event.target.id === "probe-hosts-executor")
+      probeHostsShowExecutorFields(event.target.form);
   });
   panel.addEventListener("submit", (event) => {
     event.preventDefault();

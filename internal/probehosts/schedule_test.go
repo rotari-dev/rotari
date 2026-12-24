@@ -73,17 +73,19 @@ partition = "p"
 // key, a repeated name, PBS for now, and an interval a round cannot fit in.
 func TestParseRefusesInvalidSchedules(t *testing.T) {
 	for want, text := range map[string]string{
-		"unknown key schedule.partitions":        "[[schedule]]\nname = \"a\"\npartitions = \"gpu\"\n",
-		`invalid name ""`:                        "[[schedule]]\npartition = \"gpu\"\n",
-		`invalid name "a b"`:                     "[[schedule]]\nname = \"a b\"\npartition = \"gpu\"\n",
-		`schedule "a" is defined twice`:          "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\n[[schedule]]\nname = \"a\"\npartition = \"cpu\"\n",
-		`executor "pbs" is not supported yet`:    "[[schedule]]\nname = \"a\"\nexecutor = \"pbs\"\npartition = \"gpu\"\n",
-		"give --hosts HOST,... or --partition":   "[[schedule]]\nname = \"a\"\n",
-		"is set by probe-hosts itself":           "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\nexecutor_options = [\"--time=60\"]\n",
-		"invalid --require-gpus":                 "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\nrequire_gpus = 0\n",
-		"invalid interval 5m: want at least 10m": "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\ninterval = \"5m\"\n",
-		"interval 20m is shorter than a round":   "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\ninterval = \"20m\"\npending_limit = \"30m\"\n",
-		`invalid interval "soon"`:                "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\ninterval = \"soon\"\n",
+		"unknown key schedule.partitions":                "[[schedule]]\nname = \"a\"\npartitions = \"gpu\"\n",
+		`invalid name ""`:                                "[[schedule]]\npartition = \"gpu\"\n",
+		`invalid name "a b"`:                             "[[schedule]]\nname = \"a b\"\npartition = \"gpu\"\n",
+		`schedule "a" is defined twice`:                  "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\n[[schedule]]\nname = \"a\"\npartition = \"cpu\"\n",
+		`invalid executor "nosuch"`:                      "[[schedule]]\nname = \"a\"\nexecutor = \"nosuch\"\nhosts = [\"n1\"]\n",
+		"--partition is for slurm, not the pbs executor": "[[schedule]]\nname = \"a\"\nexecutor = \"pbs\"\npartition = \"gpu\"\n",
+		"--pending-limit is not for the ssh executor":    "[[schedule]]\nname = \"a\"\nexecutor = \"ssh\"\nhosts = [\"n1\"]\npending_limit = \"5m\"\n",
+		"give --hosts HOST,... or --partition":           "[[schedule]]\nname = \"a\"\n",
+		"is set by probe-hosts itself":                   "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\nexecutor_options = [\"--time=60\"]\n",
+		"invalid --require-gpus":                         "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\nrequire_gpus = 0\n",
+		"invalid interval 5m: want at least 10m":         "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\ninterval = \"5m\"\n",
+		"interval 20m is shorter than a round":           "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\ninterval = \"20m\"\npending_limit = \"30m\"\n",
+		`invalid interval "soon"`:                        "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\ninterval = \"soon\"\n",
 	} {
 		if _, err := Parse([]byte(text)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("Parse(%q) = %v, want an error naming %q", text, err, want)
@@ -141,5 +143,27 @@ func TestScheduleFileIsReadOnlyWhenOnlyTheUserCanWriteIt(t *testing.T) {
 	}
 	if _, err := ReadFile(linked); err == nil || !strings.Contains(err.Error(), "symbolic link") {
 		t.Errorf("a symbolic link = %v, want refused", err)
+	}
+}
+
+// A schedule takes any probe-hosts executor: a queue for PBS, LSF, and Grid
+// Engine, and no pending limit for ssh and local, which it writes back
+// without one.
+func TestSchedulesTakeEveryExecutor(t *testing.T) {
+	schedules, err := Parse([]byte("[[schedule]]\nname = \"pbs\"\nexecutor = \"pbs\"\nqueue = \"gpu\"\n\n[[schedule]]\nname = \"ws\"\nexecutor = \"ssh\"\nhosts = [\"ws01\"]\n\n[[schedule]]\nname = \"here\"\nexecutor = \"local\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(schedules) != 3 || schedules[0].Queue != "gpu" || schedules[0].PendingLimit != DefaultPendingLimit || schedules[1].PendingLimit != 0 || schedules[2].PendingLimit != 0 {
+		t.Fatalf("schedules = %+v", schedules)
+	}
+	if request := schedules[0].Request("/state"); request.Executor != "pbs" || request.Queue != "gpu" {
+		t.Errorf("pbs request = %+v", request)
+	}
+	if spec := schedules[1].Spec(); spec.PendingLimit != "" || spec.Executor != "ssh" {
+		t.Errorf("ssh spec = %+v, want no pending limit", spec)
+	}
+	if _, err := FromSpecs([]Spec{schedules[1].Spec(), schedules[2].Spec()}); err != nil {
+		t.Errorf("ssh and local specs do not read back: %v", err)
 	}
 }

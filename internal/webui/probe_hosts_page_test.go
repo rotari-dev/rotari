@@ -131,7 +131,21 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(form.elements.basedir.disabled, false);
   assert(form.elements.basedir.closest('.id-icon-select').classList.contains('has-id-icon'), 'the state directory choice shows no icon');
   assert.deepEqual([...form.elements.basedir.options].map(option => Boolean(option.dataset.idIcon)), [true, true]);
-  assert.deepEqual([...form.elements.executor.options].map(option => option.value), ['slurm']);
+  assert.deepEqual([...form.elements.executor.options].map(option => option.value), ['slurm', 'pbs', 'lsf', 'sge', 'ssh', 'local']);
+  // The fields follow the executor: a partition for Slurm, a queue for the
+  // other schedulers, hosts but no pending limit for ssh, neither for local.
+  const shownRows = () => [...form.querySelectorAll('.probe-hosts-row[data-executors]')].filter(row => !row.hidden).map(row => row.querySelector('[id^="probe-hosts-"]')?.id || row.querySelector('label').htmlFor);
+  assert.deepEqual(shownRows(), ['probe-hosts-partition', 'probe-hosts-hosts', 'probe-hosts-exclude_hosts', 'probe-hosts-pending_limit', 'probe-hosts-executor_options']);
+  for (const [executor, rows] of [
+    ['pbs', ['probe-hosts-queue', 'probe-hosts-hosts', 'probe-hosts-exclude_hosts', 'probe-hosts-pending_limit', 'probe-hosts-executor_options']],
+    ['ssh', ['probe-hosts-hosts', 'probe-hosts-exclude_hosts', 'probe-hosts-executor_options']],
+    ['local', ['probe-hosts-local_host']],
+    ['slurm', ['probe-hosts-partition', 'probe-hosts-hosts', 'probe-hosts-exclude_hosts', 'probe-hosts-pending_limit', 'probe-hosts-executor_options']],
+  ]) {
+    form.elements.executor.value = executor;
+    form.elements.executor.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.deepEqual(shownRows(), rows, executor);
+  }
   const hint = name => form.elements[name].closest('.probe-hosts-control').querySelector('.probe-hosts-hint').textContent;
   assert(hint('name').includes('any name you choose'), hint('name'));
   assert(hint('require_gpus').includes('e.g. 1'), hint('require_gpus'));
@@ -178,6 +192,20 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   panel.querySelectorAll('.probe-hosts-delete')[0].click();
   await settle();
   assert.deepEqual(posts[4].schedules.map(spec => spec.name), ['weekly', 'quick']);
+
+  // A queue schedule saves its queue, not a hidden partition.
+  panel.querySelector('.probe-hosts-add').click();
+  form = panel.querySelector('.probe-hosts-form');
+  form.elements.name.value = 'pbs-gpu';
+  form.elements.partition.value = 'left-over';
+  form.elements.executor.value = 'pbs';
+  form.elements.executor.dispatchEvent(new window.Event('change', { bubbles: true }));
+  form.elements.queue.value = 'gpu';
+  form.elements.pending_limit.value = '20m';
+  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  assert.deepEqual(posts[5].schedules[2], { name: 'pbs-gpu', enabled: true, executor: 'pbs', queue: 'gpu', pending_limit: '20m' });
+  assert.equal(panel.querySelectorAll('[data-basedir="' + currentID + '"] tbody tr')[2].cells[1].textContent, 'queue gpu');
 
   // Cancel closes the form and scrolls back too.
   const scrolled = scrolls.length;

@@ -3852,6 +3852,9 @@ tr.artifact-row > td:first-child {
 .probe-hosts-row {
   display: contents;
 }
+.probe-hosts-row[hidden] {
+  display: none;
+}
 .probe-hosts-label {
   padding-top: 4px;
   font-weight: 600;

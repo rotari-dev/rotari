@@ -46,6 +46,7 @@ type Schedule struct {
 	Executor        string        `json:"executor"`
 	Hosts           []string      `json:"hosts,omitempty"`
 	Partition       string        `json:"partition,omitempty"`
+	Queue           string        `json:"queue,omitempty"`
 	ExcludeHosts    []string      `json:"exclude_hosts,omitempty"`
 	ExecutorOptions []string      `json:"executor_options,omitempty"`
 	Checks          Checks        `json:"checks"`
@@ -65,6 +66,7 @@ type Spec struct {
 	Executor        string   `toml:"executor" json:"executor,omitempty"`
 	Hosts           []string `toml:"hosts" json:"hosts,omitempty"`
 	Partition       string   `toml:"partition" json:"partition,omitempty"`
+	Queue           string   `toml:"queue" json:"queue,omitempty"`
 	ExcludeHosts    []string `toml:"exclude_hosts" json:"exclude_hosts,omitempty"`
 	ExecutorOptions []string `toml:"executor_options" json:"executor_options,omitempty"`
 	RequireGPUs     *int     `toml:"require_gpus" json:"require_gpus,omitempty"`
@@ -82,10 +84,13 @@ func (schedule Schedule) Spec() Spec {
 	enabled := schedule.Enabled
 	concurrency := schedule.Concurrency
 	spec := Spec{
-		Name: schedule.Name, Enabled: &enabled, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition,
+		Name: schedule.Name, Enabled: &enabled, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition, Queue: schedule.Queue,
 		ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions, RequireCUDA: schedule.Checks.RequireCUDA, RequireFree: schedule.Checks.RequireFree,
 		RequireWritable: schedule.Checks.RequireWritable, Paths: schedule.Checks.Paths,
-		Interval: formatDuration(schedule.Interval), PendingLimit: formatDuration(schedule.PendingLimit), Concurrency: &concurrency,
+		Interval: formatDuration(schedule.Interval), Concurrency: &concurrency,
+	}
+	if schedule.PendingLimit > 0 {
+		spec.PendingLimit = formatDuration(schedule.PendingLimit)
 	}
 	if schedule.Checks.RequireGPUs != "" {
 		count, _ := strconv.Atoi(schedule.Checks.RequireGPUs)
@@ -110,7 +115,7 @@ func FromSpecs(specs []Spec) (Schedules, error) {
 // Request is the round the schedule submits into baseDir.
 func (schedule Schedule) Request(baseDir string) Request {
 	return Request{
-		BaseDir: baseDir, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition, ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions,
+		BaseDir: baseDir, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition, Queue: schedule.Queue, ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions,
 		Checks: schedule.Checks, Concurrency: schedule.Concurrency, PendingLimit: schedule.PendingLimit,
 	}
 }
@@ -121,12 +126,8 @@ func (schedule Schedule) Validate() error {
 	if !scheduleName.MatchString(schedule.Name) {
 		return fmt.Errorf("invalid name %q: want up to 64 letters, digits, '.', '_', or '-', starting with a letter or digit", schedule.Name)
 	}
-	switch schedule.Executor {
-	case "slurm":
-	case "pbs":
-		return errors.New(`executor "pbs" is not supported yet; use "slurm"`)
-	default:
-		return fmt.Errorf("invalid executor %q: want \"slurm\"", schedule.Executor)
+	if _, err := targetOf(schedule.Executor); err != nil {
+		return err
 	}
 	if err := schedule.Request("-").Validate(); err != nil {
 		return err
@@ -184,7 +185,7 @@ func Parse(data []byte) (Schedules, error) {
 func (entry Spec) schedule(index int) (Schedule, error) {
 	schedule := Schedule{
 		Name: entry.Name, Enabled: entry.Enabled == nil || *entry.Enabled, Executor: entry.Executor,
-		Hosts: entry.Hosts, Partition: entry.Partition, ExcludeHosts: entry.ExcludeHosts, ExecutorOptions: entry.ExecutorOptions,
+		Hosts: entry.Hosts, Partition: entry.Partition, Queue: entry.Queue, ExcludeHosts: entry.ExcludeHosts, ExecutorOptions: entry.ExecutorOptions,
 		Checks: Checks{
 			RequireCUDA: entry.RequireCUDA, RequireFree: entry.RequireFree,
 			RequireWritable: entry.RequireWritable, Paths: entry.Paths,
@@ -196,7 +197,12 @@ func (entry Spec) schedule(index int) (Schedule, error) {
 		label = fmt.Sprintf("schedule %q", entry.Name)
 	}
 	if schedule.Executor == "" {
+		// Files written before other executors meant Slurm.
 		schedule.Executor = "slurm"
+	}
+	if !TakesPendingLimit(schedule.Executor) {
+		// ssh and local start a job at once; a pending_limit is refused.
+		schedule.PendingLimit = 0
 	}
 	if entry.RequireGPUs != nil {
 		schedule.Checks.RequireGPUs = strconv.Itoa(*entry.RequireGPUs)
@@ -262,23 +268,27 @@ const header = `# Scheduled host probes of this state directory, which rotari we
 # Keys of a [[schedule]]:
 #   name              unique; letters, digits, '.', '_', '-'
 #   enabled           false keeps it from running (default true)
-#   executor          "slurm" (default)
-#   partition         probe the nodes of this partition, or of several,
-#                     "gpu,cpu": a node in several goes to the first; or
-#   hosts             these hosts, such as ["gpu01", "gpu02"]
+#   executor          "slurm" (default), "pbs", "lsf", "sge", "ssh", "local"
+#   partition         slurm: probe the nodes of this partition, or of
+#                     several, "gpu,cpu": a node in several goes to the
+#                     first; or
+#   queue             pbs, lsf, sge: the hosts of this queue, or several; or
+#   hosts             these hosts, such as ["gpu01", "gpu02"] (ssh: needed)
 #   exclude_hosts     leave these hosts out, such as ["gpu03"]
-#   executor_options  more sbatch options, such as ["--account=lab"]
+#   executor_options  more scheduler or ssh options, such as ["--account=lab"]
 #   require_gpus      check this many GPUs are usable (asks for them)
 #   require_cuda      check the driver supports this CUDA version, "12.4"
 #   require_free      check free space, such as ["/tmp=10G"]
 #   require_writable  check these directories are writable
 #   paths             report these directories' file systems
 #   interval          from one round's start to the next (default "6h")
-#   pending_limit     Slurm removes a probe not started by then ("10m")
+#   pending_limit     a probe not started by then is removed ("10m");
+#                     not for ssh or local
 #   concurrency       probe jobs of the project at once (default 2)
 #
 # Down, drained, and other unusable nodes are skipped. Each probe asks for
-# 1 CPU, 1G of memory, a GPU only for GPU checks, and 5 minutes.
+# 1 CPU, 1G of memory, a GPU only for GPU checks, and 5 minutes; local
+# probes this host.
 `
 
 // Template is the file `rotari config --probe-hosts` writes: the header and

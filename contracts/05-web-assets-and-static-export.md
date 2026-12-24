@@ -232,11 +232,15 @@ the command line, the environment, the global config, or `--config`, never
 from a state directory's config) submits scheduled host probes. Each state
 directory the server lists, its startup one included, may hold
 `probe-hosts.toml` (CLI-64), a list of `[[schedule]]`s, each a round of
-`rotari probe-hosts` (CLI-63) with a `name`, `partition` (one or several,
-comma-separated) or `hosts`, `exclude_hosts`, its checks, `interval` (default 6h; at least 10m and at least the pending limit
-plus the probes' 5-minute time limit), `pending_limit` (default 10m),
-`concurrency` (default 2), and `enabled` (default true); only the `slurm`
-executor is accepted. rotari reads the file only when it is a regular file,
+`rotari probe-hosts` (CLI-63) with a `name`, an `executor` (`slurm`,
+the default for a schedule without one, `pbs`, `lsf`, `sge`, `ssh`, or
+`local`), `partition` for Slurm or `queue` for PBS, LSF, and Grid Engine
+(one or several, comma-separated) or `hosts`, `exclude_hosts`,
+`executor_options`, its checks, `interval` (default 6h; at least 10m and
+at least the pending limit plus the probes' 5-minute time limit),
+`pending_limit` (default 10m on a scheduler; refused for ssh and local,
+which have none), `concurrency` (default 2), and `enabled` (default true),
+each refused where `probe-hosts` refuses it for that executor. rotari reads the file only when it is a regular file,
 not a link, owned by the server's user and writable by no one else; an
 unknown key, an invalid value, or a repeated name makes the whole file
 unread, which the API reports. When the server starts and every minute,
@@ -275,7 +279,10 @@ file's own comments. One Add schedule button opens a form whose state
 directory is picked, each with its icon, from those listed that could be
 read, the page's
 choice when it made one; an edited schedule stays in its state directory.
-The form picks the executor from those supported and describes each
+The form picks the executor (Slurm, PBS, LSF, Grid Engine, ssh, or
+local) and shows only the fields it takes, a partition for Slurm, a queue
+for the other schedulers, hosts and options for all but local, and a
+pending limit for the schedulers, saving none it hides, and describes each
 field; saving or cancelling it scrolls back to the section's top. `rotari
 web --static-dir` refuses `--allow-probe-hosts`. Implemented in
 [`internal/probehosts`](../internal/probehosts/) (`schedule.go`,

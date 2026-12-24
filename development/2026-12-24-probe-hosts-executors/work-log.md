@@ -44,3 +44,20 @@ See the [pending limit work log](../2026-12-24-pending-limit/work-log.md).
   name, and every word is checked against the owned options and
   resources. SGE named hosts use `-l hostname=HOST` from a `qstat -f`
   listing of every queue.
+
+## 2026-12-24 — Phase 4: schedules and the Web form for every executor
+
+- **Change:** a schedule's `executor` takes every probe-hosts executor and
+  its `queue`; `slurm` stays the default (E4). ssh and local schedules
+  have no pending limit (an explicit one is refused) and write none back.
+  The template's key comments name the executors. The Web form offers all
+  six executors and shows only the rows the chosen one takes
+  (`data-executors`), leaving hidden fields out of the saved schedule; the
+  table names a queue's or this host's target. WEB-96, `docs/RUNNING.md`,
+  `docs/WEB.md`, `changes/unreleased/probe-hosts-schedule-executors.md`;
+  `TestSchedulesTakeEveryExecutor`, `TestScheduledProbesSection`.
+- **Reason:** phase 4 of the [plan](plan.md).
+- **Plan impact:** none; the plan is complete.
+- **Remaining:** E5's run in the PBS container of
+  `scripts/scheduler-integration.sh` was not done; PBS, LSF, and Grid
+  Engine are covered by fakes only.

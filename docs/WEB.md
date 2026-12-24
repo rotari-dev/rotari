@@ -300,8 +300,9 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   [scheduled probes](RUNNING.md#scheduled-probes) with their last round,
   linked, next round, and why one was skipped or failed; with job control,
   turn one on or off, edit, add, or delete it. **Add schedule** opens a
-  form that picks the state directory to keep the schedule in, with a
-  description under each field. They run only on a server started with
+  form that picks the state directory to keep the schedule in and the
+  executor, Slurm, PBS, LSF, Grid Engine, ssh, or local, and shows only
+  the fields that executor takes, with a description under each. They run only on a server started with
   `--allow-probe-hosts`, which the section says otherwise.
 - **Why jobs wait:** On an active run's page, a `Waiting` card counts the
   jobs that have not started by kind (rotari limit, dependency, busy cluster,
