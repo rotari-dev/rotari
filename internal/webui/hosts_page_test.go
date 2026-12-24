@@ -36,7 +36,7 @@ const newest = { at: '2026-12-22T10:00:00Z', base_dir: otherPath, project_name: 
 const report = params => ({
   since: '2026-12-16T09:00:00Z', until: '2026-12-23T09:00:00Z', runs: 3,
   hosts: [
-    { host: 'gpu12', attempts: 5, failed: 4, quick_failed: 3, succeeded: 1, running: 0,
+    { host: 'gpu12', hostnames: ['gpu12.cluster.example'], attempts: 5, failed: 4, quick_failed: 3, succeeded: 1, running: 0,
       causes: [{ kind: 'executor', cause: 'Slurm job failed', count: 4, last: newest }],
       recent_failures: [newest, { at: '2026-12-21T10:00:00Z', base_dir: currentPath, project_name: 'tts', run_id: 'r1',
         job_id: 'j2', attempt_id: 'a2', kind: 'executor', cause: 'Slurm job failed', elapsed_seconds: 30 }],
@@ -118,7 +118,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.deepEqual(rows.map(row => row.classList.contains('hosts-flagged')), [true, false, false]);
   const cells = row => [...row.cells].map(cell => cell.textContent);
   const lastFailed = window.formatDateTime('2026-12-22T10:00:00Z');
-  assert.deepEqual(cells(rows[0]).slice(0, 6), ['gpu12 possible node issue', '5', '43 within 60slast ' + lastFailed, '1', '0', 'Slurm job failed ×4 last ' + lastFailed]);
+  assert.deepEqual(cells(rows[0]).slice(0, 6), ['gpu12 gpu12.cluster.example possible node issue', '5', '43 within 60slast ' + lastFailed, '1', '0', 'Slurm job failed ×4 last ' + lastFailed]);
   // A cause's newest failure links to its job in its state directory.
   assert.equal(rows[0].querySelector('.hosts-cause a').getAttribute('href'), '/_basedir/' + otherID + '/project/asr/run/r%202?job_id=j%201');
   // A host's failures are a click away, newest first, each linked to its
@@ -167,6 +167,14 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(cells(rows[2])[7], '-');
   assert.equal(page.querySelector('.hosts-command').textContent.includes('rotari host-report'), true);
 
+  // A host's own name, such as a Slurm node's fully qualified name, keeps
+  // its row too.
+  const filterOwn = page.querySelector('.hosts-filter');
+  filterOwn.value = 'gpu12.cluster.example';
+  filterOwn.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.deepEqual([...page.querySelectorAll('.hosts-hosts tbody tr.hosts-row')].map(row => row.dataset.host), ['gpu12']);
+  assert.equal(page.querySelector('.hosts-missing'), null);
   // The host filter keeps the rows named, in the URL, without asking again.
   const filter = page.querySelector('.hosts-filter');
   filter.value = 'gpu07, nosuch';

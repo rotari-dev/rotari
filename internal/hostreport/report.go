@@ -7,6 +7,7 @@
 package hostreport
 
 import (
+	"slices"
 	"sort"
 	"time"
 
@@ -31,7 +32,10 @@ type Attempt struct {
 	AttemptID string
 	JobID     string
 	JobName   string
-	Host      string
+	// Host is the host as the scheduler names it, and Hostname its own name
+	// when that differs (runlineage.Execution).
+	Host     string
+	Hostname string
 	// Status is runlineage.StatusSuccess, StatusFailed, or StatusUnfinished.
 	Status string
 	// Elapsed is how long the attempt ran (runlineage.Execution).
@@ -71,12 +75,17 @@ type Report struct {
 
 // Host is how the counted attempts ended on one host.
 type Host struct {
-	Host        string `json:"host"`
-	Attempts    int    `json:"attempts"`
-	Failed      int    `json:"failed"`
-	QuickFailed int    `json:"quick_failed"`
-	Succeeded   int    `json:"succeeded"`
-	Running     int    `json:"running"`
+	// Host is the host as the scheduler names it: a Slurm node's Slurm
+	// name, which --exclude, --nodelist, and sinfo use.
+	Host string `json:"host"`
+	// Hostnames are the host's own names its attempts recorded where they
+	// differ from Host, such as a Slurm node's fully qualified name, sorted.
+	Hostnames   []string `json:"hostnames,omitempty"`
+	Attempts    int      `json:"attempts"`
+	Failed      int      `json:"failed"`
+	QuickFailed int      `json:"quick_failed"`
+	Succeeded   int      `json:"succeeded"`
+	Running     int      `json:"running"`
 	// Causes counts the failures by cause, the most first.
 	Causes []Cause `json:"causes,omitempty"`
 	// RecentFailures are the newest failures on the host, at most
@@ -223,6 +232,10 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 				tallies[attempt.Host] = current
 			}
 			current.Attempts++
+			if attempt.Hostname != "" && !slices.Contains(current.Hostnames, attempt.Hostname) {
+				current.Hostnames = append(current.Hostnames, attempt.Hostname)
+				slices.Sort(current.Hostnames)
+			}
 			if attempt.At.After(current.lastSeen) {
 				current.lastSeen = attempt.At
 			}

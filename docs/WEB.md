@@ -278,7 +278,9 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   the Slurm `--exclude` option to copy (or when a job succeeded there since),
   and the newest `rotari probe` report's facts of the node. Choose the last
   1, 7, or 30 days, one state directory, or one project; type host names to
-  keep only their rows. A host still flagged comes first and is marked.
+  keep only their rows. A Slurm node is named by its Slurm name, with the
+  hostname its jobs recorded after it when that differs; either name keeps
+  its row. A host still flagged comes first and is marked.
   **Failures over time** above the table puts each listed host's failures
   on the window, one lane per host: red, full height, where the failure's
   run flagged the host as a possible node issue, and amber, half height,

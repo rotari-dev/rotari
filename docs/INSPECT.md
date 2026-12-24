@@ -671,8 +671,10 @@ executor options of jobs that have their own, which a retry's
 `--executor-option` does not reach. NODE is the node's name as Slurm knows
 it, which the job recorded from `SLURMD_NODENAME`, since `sbatch --exclude`
 rejects a fully qualified hostname such as `gpu12.cluster.example`; the
-group still lists the hostnames, which `--filter-host` matches. Results
-recorded before rotari kept the node's name use the hostname. See
+group still lists the hostnames. `--filter-host` matches either name: the
+hostname a job recorded or, for a job on one Slurm node, the node's Slurm
+name. Results recorded before rotari kept the node's name use the
+hostname. See
 [Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
 A scheduler's time limit or a job's own
 exit 124, as from GNU `timeout`, is not rotari's timeout, so it appears under its
@@ -757,7 +759,11 @@ Failures by node:
 Each executed job counts once, on the single host of the attempt that
 produced its result, timed from its wrapper's start, or by Slurm's elapsed
 time when the wrapper never started; carried results and cancelled jobs do
-not count. A host gets the suggestion when at least two jobs failed there
+not count. A Slurm node is named by its Slurm name (`SLURMD_NODENAME`),
+which `--exclude`, `--nodelist`, and `sinfo` use, rather than its hostname,
+which may be a fully qualified name such as `gpu12.cluster.example`; so a
+job whose wrapper never started, known only from Slurm's accounting, counts
+on the same node as the rest. A host gets the suggestion when at least two jobs failed there
 within 60 seconds and none succeeded or ran longer, while jobs on other
 hosts did; a run whose jobs all ran on one host has nothing to compare. For
 Slurm jobs the suggestion names `--exclude` with the node's Slurm name, as
@@ -812,6 +818,9 @@ attempt counts with its own result, so a job that failed on one host and
 then succeeded on another counts on both. Carried results, cancelled or
 resubmitted attempts, attempts whose outcome is unknown, and attempts on
 several hosts or with no recorded host do not count, as in Failures by node.
+Hosts are named as in Failures by node: a Slurm node by its Slurm name,
+followed by the hostname its jobs recorded when that differs, as in
+`gpu12 (gpu12.cluster.example):` (`hostnames` in JSON).
 Causes are named as `lineage` names them, each with when its newest
 failure was; the three newest failures follow, each with its project, run,
 and job, so you can tell an old problem from today's. A failure in a run

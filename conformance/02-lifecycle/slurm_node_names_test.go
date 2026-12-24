@@ -1,0 +1,116 @@
+package lifecycle
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+// fakeNamedSlurm is a fake Slurm that runs each job's wrapper at once, as
+// fakeRunningSlurm does, on a node whose Slurm name (SLURMD_NODENAME)
+// depends on the job's name: node3 for jobs named bad, node1 for the rest.
+// The wrapper's hostname is this machine's, as a fully qualified hostname
+// differs from a node's Slurm name.
+func fakeNamedSlurm(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	scripts := map[string]string{
+		"sbatch": `#!/bin/sh
+node=node1
+for arg; do
+  case $arg in --output=*) out=${arg#--output=} ;; --error=*) err=${arg#--error=} ;; --job-name=bad*) node=node3 ;; esac
+  last=$arg
+done
+SLURMD_NODENAME=$node sh "$last" >>"$out" 2>>"$err" </dev/null
+echo 4242
+`,
+		"squeue": "#!/bin/sh\n",
+		"sacct":  "#!/bin/sh\n",
+	}
+	for name, script := range scripts {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return bin
+}
+
+// A Slurm node goes by its Slurm name in a run's Failures by node and in
+// host-report, which also give the hostname its jobs recorded; the retry
+// hint's --filter-host takes that name, and so does the hostname.
+func TestSlurmNodesGoByTheirSlurmNames(t *testing.T) {
+	covers(t, "CLI-65")
+	e := support.NewEnv(t)
+	cluster := e.WithVar("PATH", fakeNamedSlurm(t)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	host := mustHostname(t)
+	if host == "node1" || host == "node3" {
+		t.Fatalf("hostname %q equals a node name of the test", host)
+	}
+	const project = "named"
+	cluster.MustRotari("add", "-p", project, "-e", "slurm", "--job-name", "bad-a", "--", "false")
+	cluster.MustRotari("add", "-p", project, "-e", "slurm", "--job-name", "bad-b", "--", "false")
+	cluster.MustRotari("add", "-p", project, "-e", "slurm", "--job-name", "good", "--", "true")
+	if run := cluster.RotariRun("run", "-p", project, "--quiet"); run.Code != 1 {
+		t.Fatalf("run with two failing jobs: %s", run)
+	}
+	runID := e.LastRunID(project)
+
+	var lineage struct {
+		Nodes []struct {
+			Host          string `json:"host"`
+			QuickFailed   int    `json:"quick_failed"`
+			ExcludeOption string `json:"exclude_option"`
+		} `json:"nodes"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("lineage", "-p", project, "--json", runID).Stdout), &lineage); err != nil {
+		t.Fatal(err)
+	}
+	if len(lineage.Nodes) != 1 || lineage.Nodes[0].Host != "node3" || lineage.Nodes[0].QuickFailed != 2 || lineage.Nodes[0].ExcludeOption != "--exclude=node3" {
+		t.Fatalf("lineage nodes = %+v, want node3 with two quick failures and --exclude=node3", lineage.Nodes)
+	}
+	text := e.MustRotari("lineage", "-p", project, runID).Stdout
+	if !strings.Contains(text, "--filter-host 'node3' --executor-option='--exclude=node3'") {
+		t.Errorf("lineage lacks the retry hint for node3:\n%s", text)
+	}
+
+	var report struct {
+		Hosts []struct {
+			Host          string   `json:"host"`
+			Hostnames     []string `json:"hostnames"`
+			Failed        int      `json:"failed"`
+			Succeeded     int      `json:"succeeded"`
+			ExcludeOption string   `json:"exclude_option"`
+		} `json:"hosts"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("host-report", "-b", e.Base, "--json").Stdout), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Hosts) != 2 {
+		t.Fatalf("host-report hosts = %+v, want node3 and node1", report.Hosts)
+	}
+	for index, want := range []string{"node3", "node1"} {
+		got := report.Hosts[index]
+		if got.Host != want || !slices.Equal(got.Hostnames, []string{host}) {
+			t.Errorf("host-report host %d = %+v, want %s with hostname %s", index, got, want, host)
+		}
+	}
+	if report.Hosts[0].Failed != 2 || report.Hosts[0].ExcludeOption != "--exclude=node3" || report.Hosts[1].Succeeded != 1 {
+		t.Errorf("host-report = %+v", report.Hosts)
+	}
+	if shown := e.MustRotari("host-report", "-b", e.Base).Stdout; !strings.Contains(shown, "node3 ("+host+"):") {
+		t.Errorf("host-report text does not name node3 with its hostname:\n%s", shown)
+	}
+
+	// --filter-host takes the Slurm name and the hostname alike.
+	for _, name := range []string{"node3", host} {
+		listed := e.MustRotari("retry", "-p", project, "--filter-host", name, "--dry-run").Stdout
+		if !strings.Contains(listed, "bad-a") || !strings.Contains(listed, "bad-b") {
+			t.Errorf("retry --filter-host %s --dry-run does not select the failed jobs:\n%s", name, listed)
+		}
+	}
+}

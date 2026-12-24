@@ -458,11 +458,17 @@ function hostsFailuresTable(host) {
     more
   );
 }
+// hostsNamed reports whether host goes by name: its name as the scheduler
+// knows it, such as a Slurm node's, or one of its own (hostnames), such as
+// the fully qualified name a job's Hosts cell links with.
+function hostsNamed(host, name) {
+  return host.host === name || (host.hostnames || []).includes(name);
+}
 // hostsShown are the report's hosts the host filter keeps, in its order.
 function hostsShown(data) {
   const names = hostsChoices().hosts;
   return names.length
-    ? data.hosts.filter((host) => names.includes(host.host))
+    ? data.hosts.filter((host) => names.some((name) => hostsNamed(host, name)))
     : data.hosts;
 }
 // hostsTimelineTicks are the times to label on a timeline from from to to:
@@ -618,7 +624,7 @@ function hostsDrawTable(page) {
   const choices = hostsChoices();
   const hosts = hostsShown(data);
   const missing = choices.hosts.filter(
-    (name) => !data.hosts.some((host) => host.host === name),
+    (name) => !data.hosts.some((host) => hostsNamed(host, name)),
   );
   const missingNote = missing.length
     ? '<p class="meta hosts-missing">No counted attempt ran on ' +
@@ -661,6 +667,11 @@ function hostsDrawTable(page) {
         "<strong>" +
         esc(host.host) +
         "</strong>" +
+        ((host.hostnames || []).length
+          ? ' <span class="meta hosts-hostnames" title="The host\'s own name, which its jobs recorded">' +
+            esc(host.hostnames.join(", ")) +
+            "</span>"
+          : "") +
         (flagged
           ? ' <span class="hosts-flag-mark" title="A run\'s Failures by node flagged this host, and no job succeeded here since">possible node issue</span>'
           : "") +

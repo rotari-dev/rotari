@@ -108,6 +108,13 @@ func Elapsed(start, finished time.Time, done bool, now time.Time) time.Duration 
 // Slurm's single allocated node and elapsed time, which also leave out time
 // waiting in the queue. ok is false when the hosts or the run time are
 // unknown.
+//
+// A host is named as the scheduler knows it: an attempt whose wrapper ran
+// on one Slurm node is on that node's Slurm name (SLURMD_NODENAME), not the
+// hostname, which can be a fully qualified name, so that an attempt with
+// a wrapper record and one with only Slurm's accounting count on the same
+// host, under the name --exclude, --nodelist, and sinfo use. Hostname gives
+// the host's own name.
 func Execution(attempt Attempt, finishedAt string, now time.Time) (hosts []string, elapsed time.Duration, ok bool) {
 	if attempt.HasWrapper && len(attempt.Wrapper.Hosts) > 0 && attempt.Wrapper.StartedAt != "" {
 		if finishedAt == "" {
@@ -117,6 +124,9 @@ func Execution(attempt Attempt, finishedAt string, now time.Time) (hosts []strin
 		finished, finishedErr := parseRecordedTime(finishedAt)
 		if startErr == nil && finishedErr == nil {
 			if elapsed := Elapsed(start, finished, attempt.Finished(), now); elapsed >= 0 {
+				if node := slurmNode(attempt); node != "" {
+					return []string{node}, elapsed, true
+				}
 				return slices.Clone(attempt.Wrapper.Hosts), elapsed, true
 			}
 		}
@@ -127,6 +137,26 @@ func Execution(attempt Attempt, finishedAt string, now time.Time) (hosts []strin
 		}
 	}
 	return nil, -1, false
+}
+
+// slurmNode is the Slurm name of the single node attempt's wrapper ran on,
+// "" when it ran elsewhere or on several hosts.
+func slurmNode(attempt Attempt) string {
+	if !attempt.HasWrapper || len(attempt.Wrapper.Hosts) != 1 {
+		return ""
+	}
+	return model.SlurmAllocation{NodeList: attempt.Wrapper.SlurmNode}.SingleNode()
+}
+
+// Hostname is the host's own name for the single host attempt's wrapper ran
+// on, when Execution names that host otherwise (its Slurm name); "" when
+// the two are the same or there is no such host.
+func Hostname(attempt Attempt) string {
+	node := slurmNode(attempt)
+	if node == "" || attempt.Wrapper.Hosts[0] == node {
+		return ""
+	}
+	return attempt.Wrapper.Hosts[0]
 }
 
 // LastOutputAt returns when the attempt in jobDir last wrote to its output

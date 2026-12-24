@@ -394,8 +394,9 @@ does not promise to detect a lost remote client.
   whether its run flagged the host (`node_issue`); `failure_marks` give the
   time and `node_issue` of the newest 1000 for a timeline. The text shows
   each cause's newest time and the three newest failures, those whose run
-  flagged the host marked as a possible node issue and red on a terminal. An attempt counts once, on its single recorded host
-  (Slurm's single node when its wrapper recorded none); carried results,
+  flagged the host marked as a possible node issue and red on a terminal. An attempt counts once, on its single recorded host,
+  named as CLI-65 names it (Slurm's single node when its wrapper recorded
+  none), with the hostnames that differ in `hostnames`; carried results,
   cancelled and resubmitted attempts, attempts whose outcome is unknown, and
   attempts on several hosts or with no host are left out. Older attempts
   count with their own results, the latest with the job's result as the run
@@ -464,6 +465,24 @@ does not promise to detect a lost remote client.
   `probehosts.WriteTemplate`; covered by
   `TestConfigWritesTheProbeHostsTemplate` in
   [`conformance/03-interfaces/probe_hosts_test.go`](../conformance/03-interfaces/probe_hosts_test.go).
+- **CLI-65** A host is named as the scheduler knows it wherever rotari
+  counts jobs per host: an attempt whose wrapper ran on one Slurm node and
+  recorded its `SLURMD_NODENAME` counts on that Slurm name, not its
+  hostname, which may be a fully qualified name; an attempt whose wrapper
+  never started counts on Slurm's single allocated node; other attempts on
+  their recorded hostname. This holds for a run's Failures by node
+  (`lineage`, `lineage --json` `nodes`, `rotari_run_summary`, the Web run
+  summary) and their `retry:` and `resubmit:` hints, and for `host-report`
+  (CLI-62, WEB-95), whose hosts give the differing hostnames as
+  `hostnames`, after the name in its text and on the Web page, where either
+  name keeps a host's row. `--filter-host` matches a job's recorded
+  hostname and, for a job on one Slurm node, the node's Slurm name, so the
+  hints select the jobs they name. Failure groups keep listing the recorded
+  hostnames (RES-40). Implemented by `jobstatus.Execution`,
+  `jobstatus.Hostname`, and `AttemptAttributes` in
+  [`internal/jobstatus`](../internal/jobstatus/); covered by
+  `TestSlurmNodesGoByTheirSlurmNames` in
+  [`conformance/02-lifecycle/slurm_node_names_test.go`](../conformance/02-lifecycle/slurm_node_names_test.go).
 - **CLI-3** For every CLI option that can be supplied by the command line, its
   matching environment variable, and configuration, precedence is explicit
   command-line value, then environment, then configuration, then the built-in

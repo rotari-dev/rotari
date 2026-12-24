@@ -62,7 +62,11 @@ type Job struct {
 
 // Execution is where a job's attempt ran and for how long.
 type Execution struct {
+	// Hosts are the hosts as the scheduler names them (jobstatus.Execution).
 	Hosts []string
+	// Hostname is the single host's own name when it differs from Hosts[0],
+	// such as a fully qualified name for a Slurm node.
+	Hostname string
 	// Elapsed runs from the attempt's start to its finish or, while it
 	// runs, to now.
 	Elapsed time.Duration

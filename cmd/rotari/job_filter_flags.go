@@ -180,7 +180,7 @@ func jobFilterFlagSpecs(set jobFilterSet) []cliFlagSpec {
 	}
 	if set.execution() {
 		specs = append(specs,
-			cliFlagSpec{Name: "filter-host", Description: "select jobs run on a matching host; may be repeated", ValueName: "PATTERN", Repeated: true, CommandLineOnly: true},
+			cliFlagSpec{Name: "filter-host", Description: "select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated", ValueName: "PATTERN", Repeated: true, CommandLineOnly: true},
 			cliFlagSpec{Name: "filter-label", Description: "select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp", ValueName: "RE", CommandLineOnly: true},
 			cliFlagSpec{Name: "filter-started-after", Description: "select jobs started at or after this time", ValueName: "TIME", CommandLineOnly: true},
 			cliFlagSpec{Name: "filter-started-before", Description: "select jobs started before this time", ValueName: "TIME", CommandLineOnly: true},

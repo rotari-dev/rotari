@@ -154,7 +154,7 @@ Usage: `rotari cancel [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--yes` | `` | `CLI only` | cancel the jobs that filters select without asking |
 | `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running, pending) |
-| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
@@ -188,7 +188,7 @@ Usage: `rotari resubmit [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--yes` | `` | `CLI only` | resubmit the jobs that filters select without asking |
 | `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running, pending, finished) |
-| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
@@ -219,7 +219,7 @@ Usage: `rotari suspend [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--yes` | `` | `CLI only` | suspend the jobs that filters select without asking |
 | `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running) |
-| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
@@ -250,7 +250,7 @@ Usage: `rotari resume [JOB_ID|ATTEMPT_ID|RUN_ID ...]`
 | `--yes` | `` | `CLI only` | resume the jobs that filters select without asking |
 | `-r` / `--run-id` | `ID` | `CLI only` | target this exact active run, optionally with a job selection |
 | `--filter-state` | `STATE (repeatable)` | `CLI only` | select jobs in this state; may be repeated (choices: running) |
-| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
@@ -570,7 +570,7 @@ Usage: `rotari show [SELECTOR]`
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
 | `--filter-new` | `` | `CLI only` | select queued jobs with no matching job in the reference run |
-| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
@@ -825,7 +825,7 @@ Usage: `rotari copy [RUN_ID]`
 | `--filter-failure-kind` | `KIND (repeatable)` | `CLI only` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
 | `--filter-diagnosis` | `VALUE (repeatable)` | `CLI only` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
-| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
@@ -920,7 +920,7 @@ Usage: `rotari run [RUN_ID]`
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
 | `--filter-new` | `` | `CLI only` | select queued jobs with no matching job in the reference run |
-| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |
@@ -1015,7 +1015,7 @@ Usage: `rotari retry [RUN_ID]`
 | `--filter-failure-cause` | `CAUSE (repeatable)` | `CLI only` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `--filter-changed` | `` | `CLI only` | select queued jobs whose definition changed from the reference run |
 | `--filter-new` | `` | `CLI only` | select queued jobs with no matching job in the reference run |
-| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host; may be repeated |
+| `--filter-host` | `PATTERN (repeatable)` | `CLI only` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `--filter-label` | `RE` | `CLI only` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `--filter-started-after` | `TIME` | `CLI only` | select jobs started at or after this time |
 | `--filter-started-before` | `TIME` | `CLI only` | select jobs started before this time |

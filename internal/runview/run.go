@@ -126,7 +126,7 @@ func Execution(attempt jobstatus.Attempt, finishedAt string) *runlineage.Executi
 	if !ok {
 		return nil
 	}
-	return &runlineage.Execution{Hosts: hosts, Elapsed: elapsed}
+	return &runlineage.Execution{Hosts: hosts, Hostname: jobstatus.Hostname(attempt), Elapsed: elapsed}
 }
 
 // LineageStatus classifies a resolved job for run lineage summaries, which

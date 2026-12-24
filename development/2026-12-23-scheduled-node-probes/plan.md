@@ -240,9 +240,13 @@ as not supported yet.
 - **Interfaces:** CLI (`config --probe-hosts`, `web --allow-probe-hosts`)
   and Web. MCP and the Python client get nothing yet; whether agents
   should start or edit schedules is still open.
-- **Open:** the probes record the nodes' full host names while schedules
-  and Slurm use short ones (phase 1 note); phase 4 must decide how to match
-  them.
+- **Resolved (2026-12-24):** the probes record the nodes' full host names
+  while schedules and Slurm use short ones (phase 1 note). The user chose
+  to name a Slurm job's host by its Slurm node name wherever jobs are
+  counted per host (contract CLI-65): `host-report` and Failures by node
+  now use `SLURMD_NODENAME`, show the differing hostname beside it, and
+  `--filter-host` matches either, so probe rows and failure rows land on
+  the same `ks000`.
 
 ## Tests and validation for completion
 

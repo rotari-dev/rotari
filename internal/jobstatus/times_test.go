@@ -181,14 +181,24 @@ func TestExecutionMeasuresTheAttemptOnItsHosts(t *testing.T) {
 		attempt.Slurm = evidence
 		return attempt
 	}
+	onNode := func(node string, hosts ...string) Attempt {
+		attempt := wrapper(SourceWrapper, hosts...)
+		attempt.Wrapper.SlurmNode = node
+		return attempt
+	}
 	for _, test := range []struct {
 		name       string
 		attempt    Attempt
 		finishedAt string
 		hosts      []string
+		hostname   string
 		elapsed    time.Duration
 		ok         bool
 	}{
+		{name: "a slurm node by its slurm name", attempt: onNode("gpu01", "gpu01.cluster.example"), hosts: []string{"gpu01"}, hostname: "gpu01.cluster.example", elapsed: time.Minute, ok: true},
+		{name: "a slurm node named as its host", attempt: onNode("gpu01", "gpu01"), hosts: []string{"gpu01"}, elapsed: time.Minute, ok: true},
+		{name: "an unusable slurm name", attempt: onNode("gpu[01-02]", "gpu01.cluster.example"), hosts: []string{"gpu01.cluster.example"}, elapsed: time.Minute, ok: true},
+		{name: "several hosts keep their hostnames", attempt: onNode("gpu01", "gpu01.cluster.example", "gpu02.cluster.example"), hosts: []string{"gpu01.cluster.example", "gpu02.cluster.example"}, elapsed: time.Minute, ok: true},
 		{name: "finished at the recorded time", attempt: wrapper(SourceWrapper, "gpu01"), finishedAt: recordedFinish, hosts: []string{"gpu01"}, elapsed: 2 * time.Minute, ok: true},
 		{name: "finished at the wrapper's time", attempt: wrapper(SourceWrapper, "gpu01", "gpu02"), hosts: []string{"gpu01", "gpu02"}, elapsed: time.Minute, ok: true},
 		{name: "running until now", attempt: wrapper(SourceNone, "gpu01"), hosts: []string{"gpu01"}, elapsed: 10 * time.Minute, ok: true},
@@ -201,6 +211,9 @@ func TestExecutionMeasuresTheAttemptOnItsHosts(t *testing.T) {
 			hosts, elapsed, ok := Execution(test.attempt, test.finishedAt, now)
 			if !slices.Equal(hosts, test.hosts) || elapsed != test.elapsed || ok != test.ok {
 				t.Fatalf("Execution() = %v, %v, %v, want %v, %v, %v", hosts, elapsed, ok, test.hosts, test.elapsed, test.ok)
+			}
+			if hostname := Hostname(test.attempt); hostname != test.hostname {
+				t.Fatalf("Hostname() = %q, want %q", hostname, test.hostname)
 			}
 		})
 	}

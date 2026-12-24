@@ -37,6 +37,7 @@ type HostReportOutput struct {
 // every failure on the Web UI's timeline; recent_failures lists the newest.
 type HostReportHost struct {
 	Host               string              `json:"host"`
+	Hostnames          []string            `json:"hostnames,omitempty"`
 	Attempts           int                 `json:"attempts"`
 	Failed             int                 `json:"failed"`
 	QuickFailed        int                 `json:"quick_failed"`
@@ -150,7 +151,7 @@ func hostReport(masterDir string, input HostReportInput, now time.Time) (HostRep
 	}
 	for _, host := range built.Hosts {
 		shown := HostReportHost{
-			Host: host.Host, Attempts: host.Attempts, Failed: host.Failed, QuickFailed: host.QuickFailed,
+			Host: host.Host, Hostnames: host.Hostnames, Attempts: host.Attempts, Failed: host.Failed, QuickFailed: host.QuickFailed,
 			Succeeded: host.Succeeded, Running: host.Running,
 			LastSeen: host.LastSeen, LastFailed: host.LastFailed, LastSucceeded: host.LastSucceeded,
 			ExcludeOption: host.ExcludeOption, SucceededAfterFlag: host.SucceededAfterFlag, Probe: host.Probe,

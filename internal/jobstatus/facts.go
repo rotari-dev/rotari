@@ -57,7 +57,7 @@ func FilterJob(store state.Store, runsDir string, origin model.JobOrigin, id str
 				return jobfilter.Attributes{}, fail(err)
 			}
 			if len(result.Hosts) > 0 {
-				attributes.Hosts = result.Hosts
+				attributes.Hosts = withSlurmNode(result.Hosts, result.SlurmNodeName())
 			}
 			for _, carry := range append([]model.JobOrigin{origin}, carries...) {
 				if attributes.StartedAt.IsZero() {
@@ -113,7 +113,7 @@ func AttemptAttributes(store state.Store, attemptDir string, now time.Time) (job
 	case err != nil:
 		return attributes, err
 	default:
-		attributes.Hosts = status.Hosts
+		attributes.Hosts = withSlurmNode(status.Hosts, model.SlurmAllocation{NodeList: status.SlurmNode}.SingleNode())
 		if attributes.StartedAt, err = parseRecordedTime(status.StartedAt); err != nil {
 			return attributes, fmt.Errorf("%s: started_at: %w", path, err)
 		}
@@ -130,6 +130,17 @@ func AttemptAttributes(store state.Store, attemptDir string, now time.Time) (job
 		return attributes, err
 	}
 	return attributes, nil
+}
+
+// withSlurmNode is the names --filter-host matches for an attempt on hosts:
+// the hostnames it recorded and, for one Slurm node, the node's Slurm name
+// (node, "" when unknown), which Execution names the host by and lineage's
+// retry and resubmit hints filter with.
+func withSlurmNode(hosts []string, node string) []string {
+	if len(hosts) != 1 || node == "" || hosts[0] == node {
+		return hosts
+	}
+	return []string{hosts[0], node}
 }
 
 // loadAttemptTime reads one of an attempt's recorded times; zero when none

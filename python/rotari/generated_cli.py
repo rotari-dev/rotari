@@ -514,8 +514,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "select jobs run on a matching host; may be "
-                    "repeated",
+                    "description": "select jobs run on a matching host: the "
+                    "hostname the job recorded or, for a job on "
+                    "one Slurm node, the node's Slurm name; may "
+                    "be repeated",
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",
@@ -704,8 +706,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "select jobs run on a matching host; may be "
-                    "repeated",
+                    "description": "select jobs run on a matching host: the "
+                    "hostname the job recorded or, for a job on "
+                    "one Slurm node, the node's Slurm name; may "
+                    "be repeated",
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",
@@ -862,8 +866,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "select jobs run on a matching host; may be "
-                    "repeated",
+                    "description": "select jobs run on a matching host: the "
+                    "hostname the job recorded or, for a job on "
+                    "one Slurm node, the node's Slurm name; may "
+                    "be repeated",
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",
@@ -1019,8 +1025,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "select jobs run on a matching host; may be "
-                    "repeated",
+                    "description": "select jobs run on a matching host: the "
+                    "hostname the job recorded or, for a job on "
+                    "one Slurm node, the node's Slurm name; may "
+                    "be repeated",
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",
@@ -2459,8 +2467,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "select jobs run on a matching host; may be "
-                    "repeated",
+                    "description": "select jobs run on a matching host: the "
+                    "hostname the job recorded or, for a job on "
+                    "one Slurm node, the node's Slurm name; may "
+                    "be repeated",
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",
@@ -3679,8 +3689,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "select jobs run on a matching host; may be "
-                    "repeated",
+                    "description": "select jobs run on a matching host: the "
+                    "hostname the job recorded or, for a job on "
+                    "one Slurm node, the node's Slurm name; may "
+                    "be repeated",
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",
@@ -4309,8 +4321,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "select jobs run on a matching host; may be "
-                    "repeated",
+                    "description": "select jobs run on a matching host: the "
+                    "hostname the job recorded or, for a job on "
+                    "one Slurm node, the node's Slurm name; may "
+                    "be repeated",
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",
@@ -4944,8 +4958,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "select jobs run on a matching host; may be "
-                    "repeated",
+                    "description": "select jobs run on a matching host: the "
+                    "hostname the job recorded or, for a job on "
+                    "one Slurm node, the node's Slurm name; may "
+                    "be repeated",
                     "name": "filter-host",
                     "repeated": True,
                     "value_name": "PATTERN",

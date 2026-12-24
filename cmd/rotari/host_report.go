@@ -116,9 +116,18 @@ func writeHostReportHost(host hostreport.Host) {
 	}
 	// A host flagged as a possible node issue where nothing succeeded since
 	// is red on a terminal, as the Web UI marks it.
-	name := host.Host
+	// A Slurm node goes by its Slurm name, which --exclude takes; its own
+	// name follows when it differs.
+	name := jobstatus.SanitizeText(host.Host, 255)
 	if host.FlaggedNow() {
 		name = red(name)
+	}
+	if len(host.Hostnames) > 0 {
+		own := make([]string, 0, len(host.Hostnames))
+		for _, hostname := range host.Hostnames {
+			own = append(own, jobstatus.SanitizeText(hostname, 255))
+		}
+		name += " (" + strings.Join(own, ", ") + ")"
 	}
 	fmt.Printf("%s: %s; %s\n", name, strings.Join(counts, ", "), seen)
 	if len(host.Causes) > 0 {
