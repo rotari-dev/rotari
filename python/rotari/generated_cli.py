@@ -396,8 +396,9 @@ CLI_SCHEMA: dict[str, Any] = {
             "host. --probe-concurrency is the probe-hosts project's shared "
             "limit ([concurrency.project] total in its config.toml, which "
             "each round rewrites), so rounds started together share it; "
-            "jobs past it wait in rotari, not in Slurm's queue. The run is "
-            "named probe-hosts and its note lists the skipped hosts.",
+            "jobs past it wait in rotari, not in Slurm's queue. Each job "
+            "is named probe-HOST; the run is named probe-hosts and its "
+            "note lists the skipped hosts.",
         },
         {
             "description": "discard the current, not-yet-run queue",

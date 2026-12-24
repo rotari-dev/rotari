@@ -31,6 +31,10 @@ import (
 // Project is the project of each state directory that records the rounds.
 const Project = "probe-hosts"
 
+// JobNamePrefix begins each probe job's name, before its host, so the job
+// reads as a probe wherever its name is shown, such as in squeue.
+const JobNamePrefix = "probe-"
+
 const (
 	// DefaultConcurrency is how many probe jobs of the project are
 	// submitted or running at once, across its rounds.
@@ -466,7 +470,7 @@ func submit(plan Plan, rotariPath string, paths state.ProjectPaths) (Round, erro
 		return stdout.Bytes(), nil
 	}
 	for _, job := range plan.Jobs {
-		args := []string{"add", "--basedir", plan.BaseDir, "--project-name", Project, "--executor", "slurm", "--job-name", job.Host, "--tag", "host=" + job.Host, "--working-directory", plan.BaseDir, "--quiet"}
+		args := []string{"add", "--basedir", plan.BaseDir, "--project-name", Project, "--executor", "slurm", "--job-name", JobNamePrefix + job.Host, "--tag", "host=" + job.Host, "--working-directory", plan.BaseDir, "--quiet"}
 		if plan.Schedule != "" {
 			args = append(args, "--tag", "schedule="+plan.Schedule)
 		}

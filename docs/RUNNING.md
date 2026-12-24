@@ -1007,6 +1007,8 @@ Started run 20261224-093012-1a2b3c4d of project probe-hosts in /home/me/.local/s
   `--require-writable`, and `--path`, as `rotari probe` takes them. Without
   any, a probe still reports the node's CPUs, memory, GPUs, and the working
   directory's disk.
+- **Job names:** each job is named `probe-HOST`, so squeue shows it as
+  `probe-gpu01 (rotari show ATTEMPT_ID)`.
 - **What each job asks for:** one task, one CPU, 1G of memory, a 5-minute
   time limit, and the GPUs `--require-gpus` requires (one for
   `--require-cuda` alone). `--executor-option` adds Slurm options, such as

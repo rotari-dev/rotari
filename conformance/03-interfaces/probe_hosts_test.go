@@ -96,14 +96,14 @@ func TestProbeHostsSubmitsOneProbePerUsableHost(t *testing.T) {
 		t.Fatalf("sbatch ran %d times, want 2:\n%s", len(lines), data)
 	}
 	for index, host := range []string{"gpu01", "gpu02"} {
-		for _, want := range []string{"--nodelist=" + host, "--nodes=1", "--time=5", "--deadline=now+1200", "--partition=gpu", "--cpus-per-task=1", "--mem=1G", "--gres=gpu:1"} {
+		for _, want := range []string{"--job-name=probe-" + host, "--nodelist=" + host, "--nodes=1", "--time=5", "--deadline=now+1200", "--partition=gpu", "--cpus-per-task=1", "--mem=1G", "--gres=gpu:1"} {
 			if !strings.Contains(" "+lines[index]+" ", " "+want+" ") {
 				t.Errorf("sbatch for %s lacks %s: %s", host, want, lines[index])
 			}
 		}
 	}
 	shown := e.MustRotari("show", "-p", "probe-hosts", round.RunID).Stdout
-	for _, want := range []string{"Run name: probe-hosts", "rotari probe-hosts: 2 hosts of partition gpu; skipped gpu03 (drain), gpu04 (idle*)", "success: 2"} {
+	for _, want := range []string{"Run name: probe-hosts", "probe-gpu01", "probe-gpu02", "rotari probe-hosts: 2 hosts of partition gpu; skipped gpu03 (drain), gpu04 (idle*)", "success: 2"} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("show lacks %q:\n%s", want, shown)
 		}

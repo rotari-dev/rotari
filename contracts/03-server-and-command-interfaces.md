@@ -450,7 +450,9 @@ does not promise to detect a lost remote client.
   project config file it did not write, and writes
   `[concurrency.project] total` of `--probe-concurrency` (default 2) in the
   project's `config.toml` (RUN-38). It then adds the jobs with `rotari add`
-  and starts the run, named `probe-hosts`, with `rotari run --async`, and
+  (each named `probe-HOST`, which begins its Slurm job name as squeue
+  shows it, and tagged `host=HOST`) and starts the run,
+  named `probe-hosts`, with `rotari run --async`, and
   prints the run ID; `--dry-run` lists the hosts, the skipped hosts, the
   command, and each job's options without submitting. A request it cannot
   honor, or with no host left to probe, exits 1 before submitting.
