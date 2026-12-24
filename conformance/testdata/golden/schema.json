@@ -51,6 +51,9 @@
           "name": "launchers"
         },
         {
+          "name": "probe-hosts"
+        },
+        {
           "name": "format",
           "value_name": "FORMAT",
           "values": [
@@ -3010,6 +3013,9 @@
         },
         {
           "name": "allow-terminal"
+        },
+        {
+          "name": "allow-probe-hosts"
         },
         {
           "name": "terminal-idle-timeout",

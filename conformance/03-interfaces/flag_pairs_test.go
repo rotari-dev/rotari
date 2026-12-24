@@ -21,7 +21,7 @@ var pairInventory = map[string]struct {
 	fingerprint string
 }{
 	"init":          {0, "e3b0c44298fc1c14"},
-	"config":        {7, "b970e74a9afa4d65"},
+	"config":        {8, "eda7e2429192d1cf"},
 	"check":         {6, "bc250836712a03be"},
 	"info":          {5, "0c5bb2ced81140c9"},
 	"reset":         {6, "0f2241eed8e6f8d4"},
@@ -54,7 +54,7 @@ var pairInventory = map[string]struct {
 	"retry":         {82, "da32d7cd2c6b4c5b"},
 	"continue":      {9, "a93b95d1d2e0b17f"},
 	"server":        {3, "1bc5f18bd9dd276d"},
-	"web":           {24, "afeb6d829abd753a"},
+	"web":           {25, "3a9e4f4b1f735861"},
 	"tableview":     {4, "b9b47c755d34b032"},
 	"mcp":           {10, "d3be1e56a9f7cba8"},
 	"completion":    {0, "e3b0c44298fc1c14"},

@@ -75,6 +75,9 @@ var webAppUsageJS string
 //go:embed assets/web_app_hosts.js
 var webAppHostsJS string
 
+//go:embed assets/web_app_probe_hosts.js
+var webAppProbeHostsJS string
+
 //go:embed assets/web_app_home.js
 var webAppHomeJS string
 
@@ -307,7 +310,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 	basedirJSON, _ := json.Marshal(basedirs)
 	webAppJS := strings.Join([]string{
 		"const diagnosisGuidance = " + string(diagnosisGuidanceJSON) + ";",
-		webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppHomeJS, webAppStickiesJS, webAppBootstrapJS,
+		webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppHomeJS, webAppStickiesJS, webAppBootstrapJS,
 	}, "\n")
 	// The scripts go in first, since they hold placeholders of their own. A
 	// Replacer does not search what it inserts, so a value that contains the

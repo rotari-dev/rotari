@@ -3809,6 +3809,43 @@ tr.artifact-row > td:first-child {
 .hosts-flag-mark {
   white-space: nowrap;
 }
+.probe-hosts h2 {
+  margin: 8px 0 4px;
+  font-size: 16px;
+}
+.probe-hosts h3 {
+  margin: 12px 0 6px;
+  font-size: 14px;
+}
+.probe-hosts-disabled > td {
+  color: var(--muted);
+}
+.probe-hosts-actions {
+  white-space: nowrap;
+}
+.probe-hosts-message {
+  margin: 6px 0;
+  color: var(--text-2);
+}
+.probe-hosts-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px 16px;
+  margin-top: 8px;
+}
+.probe-hosts-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.probe-hosts-form label:has(input[type="checkbox"]) {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.probe-hosts-form-buttons {
+  grid-column: 1 / -1;
+}
 .usage-page .usage-number,
 .hosts-page .usage-number {
   font-variant-numeric: tabular-nums;

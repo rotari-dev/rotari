@@ -198,6 +198,7 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_WEB_DISCONNECT_ACTION` | yes | no | no | Default for rotari web --disconnect-action. |
 | `ROTARI_WEB_ALLOW_EXEC` | yes | no | no | Default for rotari web --allow-exec. |
 | `ROTARI_WEB_ALLOW_TERMINAL` | yes | no | no | Default for rotari web --allow-terminal. |
+| `ROTARI_WEB_ALLOW_PROBE_HOSTS` | yes | no | no | Default for rotari web --allow-probe-hosts. |
 | `ROTARI_WEB_TERMINAL_IDLE_TIMEOUT` | yes | no | no | Default for rotari web --terminal-idle-timeout. |
 | `ROTARI_WEB_TERMINAL_MAX_SHELLS` | yes | no | no | Default for rotari web --terminal-max-shells. |
 | `ROTARI_WEB_TERMINAL_MAX_SHELLS_PER_PROJECT` | yes | no | no | Default for rotari web --terminal-max-shells-per-project. |

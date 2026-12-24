@@ -89,6 +89,9 @@ type Plan struct {
 	Concurrency  int       `json:"concurrency"`
 	PendingLimit string    `json:"pending_limit"`
 	Checks       Checks    `json:"checks"`
+	// Schedule names the schedule that submits the round, "" for a round
+	// started by hand.
+	Schedule string `json:"schedule,omitempty"`
 }
 
 // Round is a submitted round: its plan and the run that executes it.
@@ -301,6 +304,9 @@ func (plan Plan) note() string {
 		noun = "host"
 	}
 	text := fmt.Sprintf("rotari probe-hosts: %d %s", len(plan.Jobs), noun)
+	if plan.Schedule != "" {
+		text = fmt.Sprintf("rotari probe-hosts schedule %s: %d %s", plan.Schedule, len(plan.Jobs), noun)
+	}
 	if plan.Partition != "" {
 		text += " of partition " + plan.Partition
 	}
@@ -324,11 +330,22 @@ func Start(plan Plan, rotariPath string) (Round, error) {
 	if err := os.MkdirAll(paths.ProjectDir, state.DirectoryMode()); err != nil {
 		return Round{}, err
 	}
-	lock, err := lease.Hold(filepath.Join(paths.ProjectDir, "probe-hosts.lock"), state.FileMode(), time.Minute)
+	lock, err := holdSubmitLock(paths, time.Minute)
 	if err != nil {
 		return Round{}, fmt.Errorf("another probe-hosts round is being submitted in %s: %w", plan.BaseDir, err)
 	}
 	defer lock.Close()
+	return submit(plan, rotariPath, paths)
+}
+
+// holdSubmitLock takes the project's submit lock, which every round's
+// submission and the scheduler's decisions hold.
+func holdSubmitLock(paths state.ProjectPaths, wait time.Duration) (*os.File, error) {
+	return lease.Hold(filepath.Join(paths.ProjectDir, "probe-hosts.lock"), state.FileMode(), wait)
+}
+
+// submit is Start with the submit lock held.
+func submit(plan Plan, rotariPath string, paths state.ProjectPaths) (Round, error) {
 	queue, err := state.LoadQueue(paths.QueueFile)
 	if err != nil {
 		return Round{}, err
@@ -361,6 +378,9 @@ func Start(plan Plan, rotariPath string) (Round, error) {
 	}
 	for _, job := range plan.Jobs {
 		args := []string{"add", "--basedir", plan.BaseDir, "--project-name", Project, "--executor", "slurm", "--job-name", job.Host, "--tag", "host=" + job.Host, "--working-directory", plan.BaseDir, "--quiet"}
+		if plan.Schedule != "" {
+			args = append(args, "--tag", "schedule="+plan.Schedule)
+		}
 		for _, option := range job.ExecutorOptions {
 			args = append(args, "--executor-option", option)
 		}

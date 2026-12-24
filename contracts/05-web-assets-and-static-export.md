@@ -221,6 +221,61 @@ Implemented by `handleHosts` in [hosts.go](../internal/webui/hosts.go) and
 and `TestHostsAPIMatchesTheCLI` in
 [conformance/05-web/hosts_test.go](../conformance/05-web/hosts_test.go).
 
+**WEB-96** `rotari web --allow-probe-hosts` (off by default; read only from
+the command line, the environment, the global config, or `--config`, never
+from a state directory's config) submits scheduled host probes. Each state
+directory the server lists, its startup one included, may hold
+`probe-hosts.toml` (CLI-64), a list of `[[schedule]]`s, each a round of
+`rotari probe-hosts` (CLI-63) with a `name`, `partition` or `hosts`, its
+checks, `interval` (default 6h; at least 10m and at least the pending limit
+plus the probes' 5-minute time limit), `pending_limit` (default 10m),
+`concurrency` (default 2), and `enabled` (default true); only the `slurm`
+executor is accepted. rotari reads the file only when it is a regular file,
+not a link, owned by the server's user and writable by no one else; an
+unknown key, an invalid value, or a repeated name makes the whole file
+unread, which the API reports. When the server starts and every minute,
+under the `probe-hosts` project's submit lock, so that one server or a
+`probe-hosts` round started by hand submits at a time, it submits each
+enabled schedule whose interval has passed since its last round, as a run
+tagged `schedule=NAME` whose note names the schedule, and records it in the
+project's `schedules.json`. A round falling due while the schedule's
+previous round is still running or was interrupted is skipped, recorded
+with the reason, and counts as its last round; a round that could not be
+submitted is recorded with its error and tried again 10 minutes later.
+`GET /api/probe-hosts` answers whether the server submits them
+(`enabled`), whether the page may save them (`can_edit`), and for every
+registered state directory that exists its file's path, whether it exists,
+its content `revision`, whether it holds comments of its own, why it could
+not be read, why the scheduler's last pass over it failed, and each
+schedule with every value given and its last round, run, skip, error, next
+round, and whether its round is still running. `POST /api/probe-hosts`
+(with job control) replaces one state directory's whole schedule list,
+named by its `basedir` ID, saving the file in the template's layout with
+defaults left out and mode 0600, creating the state directory if needed;
+it is refused with 409 when the file changed since `revision` (`""` for a
+file not made yet), with 409 and `X-Rotari-Probe-Hosts: own-comments`
+when the file holds comments of its own and `drop_comments` is not set,
+with 400 for an invalid schedule, an unknown field, a missing `schedules`,
+or an unknown basedir, and with 403 without job control. A save is passed
+over at once when the server submits schedules. Without
+`--allow-probe-hosts` the schedules are listed and saved but none is
+submitted, and the page says so. The Host report page's Scheduled probes
+section lists them per state directory, follows the page's state
+directory choice, and turns a schedule on or off, edits, adds, and
+deletes schedules, asking before it drops the file's own comments. `rotari
+web --static-dir` refuses `--allow-probe-hosts`. Implemented in
+[`internal/probehosts`](../internal/probehosts/) (`schedule.go`,
+`scheduler.go`), `handleProbeHosts` in
+[probe_hosts.go](../internal/webui/probe_hosts.go),
+[web_app_probe_hosts.js](../internal/webui/assets/web_app_probe_hosts.js),
+and `startProbeHostsScheduler` in
+[cmd/rotari/probe_hosts.go](../cmd/rotari/probe_hosts.go); covered by
+`TestProbeHostsAPI` in [probe_hosts_test.go](../internal/webui/probe_hosts_test.go),
+`TestScheduledProbesSection` in
+[probe_hosts_page_test.go](../internal/webui/probe_hosts_page_test.go), and
+`TestWebSubmitsScheduledProbes` in
+[conformance/05-web/probe_hosts_test.go](../conformance/05-web/probe_hosts_test.go).
+
 **WEB-77** `/api/usage` refuses, with 400 and the reason, what `rotari usage`
 refuses (no `by`, an invalid or repeated key, an invalid `since`, `estimate`
 without exactly `by=script`, a project in none of the basedirs), and also an

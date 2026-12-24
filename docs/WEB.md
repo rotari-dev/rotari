@@ -291,6 +291,11 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   link to the host's row. The server keeps what it read for a minute;
   **Refresh** reads it again. The page gives the `rotari host-report`
   command for the same choices.
+  Below it, **Scheduled probes** lists each state directory's
+  [scheduled probes](RUNNING.md#scheduled-probes) with their last round,
+  linked, next round, and why one was skipped or failed; with job control,
+  turn one on or off, edit, add, or delete it. They run only on a server
+  started with `--allow-probe-hosts`, which the section says otherwise.
 - **Why jobs wait:** On an active run's page, a `Waiting` card counts the
   jobs that have not started by kind (rotari limit, dependency, busy cluster,
   account limit, blocked in scheduler, ...) and shows each executor's

@@ -1,15 +1,19 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/probehosts"
 	"github.com/rotari-dev/rotari/internal/state"
+	"github.com/rotari-dev/rotari/internal/webui"
 )
 
 // cmdProbeHosts submits one round of `rotari probe` jobs, one pinned to each
@@ -60,12 +64,7 @@ func cmdProbeHosts(args []string) int {
 		},
 		Concurrency: *concurrency, PendingLimit: *pendingLimit,
 	}
-	// The probe jobs run this binary, by its absolute path, as a job's
-	// --require-gpus check does: rotari must be at that path on the hosts.
-	rotariPath, err := os.Executable()
-	if err == nil {
-		rotariPath, err = filepath.EvalSymlinks(rotariPath)
-	}
+	rotariPath, err := probeHostsBinary()
 	if err != nil {
 		printErrorf("cannot find the rotari binary the probe jobs run: %v", err)
 		return 1
@@ -123,4 +122,95 @@ func writeProbeHostsPlan(plan probehosts.Plan, dryRun bool) {
 			fmt.Printf("  %s: %s\n", job.Host, strings.Join(job.ExecutorOptions, " "))
 		}
 	}
+}
+
+// writeProbeHostsTemplate is `rotari config --probe-hosts`: it writes the
+// commented schedules template to the state directory's probe-hosts.toml,
+// private to the user, or prints it with --output -. It never replaces a
+// file.
+func writeProbeHostsTemplate(fs *flag.FlagSet, list, notifications, launchers bool, format, output, basedir string) int {
+	for _, conflict := range []struct {
+		set  bool
+		name string
+	}{{list, "--list"}, {notifications, "--notifications"}, {launchers, "--launchers"}, {cliOptionSet(fs, "project-name"), "--project-name"}} {
+		if conflict.set {
+			printErrorf("--probe-hosts cannot be combined with %s; rotari reads %s only from the state directory", conflict.name, probehosts.FileName)
+			return 1
+		}
+	}
+	if format != "" && format != "toml" {
+		printError("probe-hosts configuration only supports TOML")
+		return 1
+	}
+	if output == "-" {
+		_, _ = os.Stdout.Write(probehosts.Template())
+		return 0
+	}
+	if output != "" {
+		printErrorf("--probe-hosts writes %s in the state directory, which is the only place rotari reads it; choose the state directory with --basedir, or print the template with --output -", probehosts.FileName)
+		return 1
+	}
+	baseDir, _, err := state.ResolveBaseDir(basedir)
+	if err != nil {
+		printErrorf("failed to resolve basedir: %v", err)
+		return 1
+	}
+	if err := probehosts.WriteTemplate(baseDir); errors.Is(err, probehosts.ErrFileExists) {
+		printErrorf("refusing to overwrite existing %s", probehosts.Path(baseDir))
+		return 1
+	} else if err != nil {
+		printErrorf("failed to write %s: %v", probehosts.Path(baseDir), err)
+		return 1
+	}
+	fmt.Fprintf(os.Stderr, "Wrote %s. Add a [[schedule]], or edit them on the Web UI's Host report page, and start rotari web --allow-probe-hosts.\n", probehosts.Path(baseDir))
+	return 0
+}
+
+// probeHostsBinary is the rotari that probe jobs run, by its absolute path,
+// as a job's --require-gpus check does: rotari must be at that path on the
+// hosts.
+func probeHostsBinary() (string, error) {
+	path, err := os.Executable()
+	if err == nil {
+		path, err = filepath.EvalSymlinks(path)
+	}
+	return path, err
+}
+
+// startProbeHostsScheduler runs the scheduled host probes of every state
+// directory the registries list, and of their startup state directories,
+// until the returned stop is called; each registry's Web UI shows it.
+func startProbeHostsScheduler(registries []webui.Options) (func(), error) {
+	rotariPath, err := probeHostsBinary()
+	if err != nil {
+		return nil, fmt.Errorf("cannot find the rotari binary the probe jobs run: %w", err)
+	}
+	baseDirs := func() []string {
+		var all []string
+		for _, scope := range registries {
+			listed, err := scope.ReloadBaseDirs()
+			if err != nil {
+				listed = scope.BaseDirs
+			}
+			if scope.BaseDir != "" {
+				if current, err := filepath.Abs(scope.BaseDir); err == nil {
+					listed = append(listed, current)
+				}
+			}
+			for _, baseDir := range listed {
+				if !slices.Contains(all, baseDir) {
+					all = append(all, baseDir)
+				}
+			}
+		}
+		return all
+	}
+	scheduler := probehosts.NewScheduler(baseDirs, rotariPath, executor.SlurmNodes)
+	scheduler.Logf = func(format string, args ...any) { fmt.Printf("probe-hosts: "+format+"\n", args...) }
+	for index := range registries {
+		registries[index].ProbeHosts = scheduler
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go scheduler.Run(ctx)
+	return cancel, nil
 }

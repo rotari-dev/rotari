@@ -1,0 +1,167 @@
+package web
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+// probeHostsWebCluster is a fake Slurm whose partition gpu has gpu01 and
+// gpu02, whose sbatch records its arguments, and whose jobs keep running
+// while the returned hold file exists.
+func probeHostsWebCluster(t *testing.T, e *support.Env) (*support.Env, string, string) {
+	t.Helper()
+	bin := t.TempDir()
+	submitted := filepath.Join(bin, "sbatch.log")
+	hold := filepath.Join(bin, "hold")
+	for name, script := range map[string]string{
+		"sinfo": `printf 'gpu01|idle\ngpu02|mix\n'`,
+		"sbatch": `echo "$*" >> '` + submitted + `'
+echo $$`,
+		"squeue": "exit 0",
+		"sacct": `state=COMPLETED
+[ -e '` + hold + `' ] && state=RUNNING
+case "$*" in
+*NodeList,ElapsedRaw*) echo "$state|0:0|gpu01|3" ;;
+*) echo "$state|0:0" ;;
+esac`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH")), submitted, hold
+}
+
+type probeHostsListing struct {
+	Enabled  bool `json:"enabled"`
+	BaseDirs []struct {
+		Path      string `json:"path"`
+		Revision  string `json:"revision"`
+		Schedules []struct {
+			Name        string `json:"name"`
+			RunID       string `json:"run_id"`
+			LastRoundAt string `json:"last_round_at"`
+			Skipped     string `json:"skipped"`
+			Running     string `json:"running"`
+			Error       string `json:"error"`
+		} `json:"schedules"`
+	} `json:"basedirs"`
+}
+
+func probeHostsListingOf(t *testing.T, e *support.Env, base string) probeHostsListing {
+	t.Helper()
+	response := e.HTTPGet(base + "/api/probe-hosts")
+	var listing probeHostsListing
+	if response.Status != 200 || json.Unmarshal([]byte(response.Body), &listing) != nil || len(listing.BaseDirs) != 1 {
+		t.Fatalf("GET /api/probe-hosts = %d %s", response.Status, response.Body)
+	}
+	return listing
+}
+
+// rotari web --allow-probe-hosts submits each enabled schedule's round when
+// it falls due, as a run of the probe-hosts project tagged and noted with
+// the schedule, records it, and skips a round while the previous one has
+// not ended. Without the option the schedules are saved but none is
+// submitted, and a static export refuses the option.
+func TestWebSubmitsScheduledProbes(t *testing.T) {
+	covers(t, "WEB-96")
+	e := support.NewEnv(t)
+	cluster, submitted, hold := probeHostsWebCluster(t, e)
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	schedule := []map[string]any{{"name": "gpu-nodes", "partition": "gpu", "interval": "10m", "pending_limit": "5m"}}
+
+	// Without --allow-probe-hosts a saved schedule submits nothing.
+	off := cluster.StartWeb()
+	if listing := probeHostsListingOf(t, e, off); listing.Enabled || len(listing.BaseDirs[0].Schedules) != 0 {
+		t.Fatalf("listing before any schedule = %+v", listing)
+	}
+	if response := e.HTTPPostJSON(off+"/api/probe-hosts", map[string]any{"basedir": basedirIDOf(t, e.Base), "revision": "", "schedules": schedule}); response.Status != 200 {
+		t.Fatalf("save = %d %s", response.Status, response.Body)
+	}
+	time.Sleep(2 * time.Second)
+	if _, err := os.Stat(submitted); !os.IsNotExist(err) {
+		t.Fatalf("a server without --allow-probe-hosts submitted: %v", err)
+	}
+	if data, err := os.ReadFile(filepath.Join(e.Base, "probe-hosts.toml")); err != nil || !strings.Contains(string(data), `name = "gpu-nodes"`) {
+		t.Fatalf("probe-hosts.toml = %q, %v", data, err)
+	}
+
+	// With it, the due schedule is submitted when the server starts.
+	base := cluster.StartWeb("--allow-probe-hosts")
+	var listing probeHostsListing
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		listing = probeHostsListingOf(t, e, base)
+		if !listing.Enabled {
+			t.Fatalf("listing with --allow-probe-hosts = %+v", listing)
+		}
+		if listing.BaseDirs[0].Schedules[0].RunID != "" || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	first := listing.BaseDirs[0].Schedules[0]
+	if first.RunID == "" || first.Error != "" {
+		t.Fatalf("schedule after the server started = %+v", first)
+	}
+	shown := e.MustRotari("show", "-p", "probe-hosts", first.RunID).Stdout
+	if !strings.Contains(shown, "rotari probe-hosts schedule gpu-nodes: 2 hosts of partition gpu") {
+		t.Errorf("show lacks the schedule's note:\n%s", shown)
+	}
+	tagged := e.MustRotari("show", "-p", "probe-hosts", first.RunID, "--filter-tag", "schedule=gpu-nodes").Stdout
+	other := e.MustRotari("show", "-p", "probe-hosts", first.RunID, "--filter-tag", "schedule=other").Stdout
+	if !strings.Contains(tagged, "gpu01") || !strings.Contains(tagged, "gpu02") || strings.Contains(other, "gpu01") {
+		t.Errorf("the round's jobs are not tagged schedule=gpu-nodes:\n%s\nschedule=other:\n%s", tagged, other)
+	}
+
+	// A round falling due while the previous one runs is skipped, and
+	// counts as the last round for the interval.
+	records := filepath.Join(e.Base, "projects", "probe-hosts", "schedules.json")
+	data, err := os.ReadFile(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backdated := strings.Replace(string(data), first.LastRoundAt, time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano), 1)
+	if backdated == string(data) {
+		t.Fatalf("schedules.json does not hold the round's time %s:\n%s", first.LastRoundAt, data)
+	}
+	if err := os.WriteFile(records, []byte(backdated), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A save passes over the schedules at once.
+	if response := e.HTTPPostJSON(base+"/api/probe-hosts", map[string]any{"basedir": basedirIDOf(t, e.Base), "revision": listing.BaseDirs[0].Revision, "schedules": schedule}); response.Status != 200 {
+		t.Fatalf("save = %d %s", response.Status, response.Body)
+	}
+	deadline = time.Now().Add(30 * time.Second)
+	for {
+		listing = probeHostsListingOf(t, e, base)
+		if listing.BaseDirs[0].Schedules[0].Skipped != "" || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	skipped := listing.BaseDirs[0].Schedules[0]
+	if !strings.Contains(skipped.Skipped, first.RunID) || skipped.RunID != first.RunID || skipped.Running == "" {
+		t.Fatalf("schedule while its round runs = %+v", skipped)
+	}
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("wait", "-p", "probe-hosts", first.RunID)
+	if data, _ := os.ReadFile(submitted); strings.Count(string(data), "\n") != 2 {
+		t.Errorf("sbatch ran for other than one round of 2 hosts:\n%s", data)
+	}
+
+	// A static export has no server to submit from.
+	if result := e.Rotari("web", "--static-dir", filepath.Join(e.Root, "static"), "--allow-probe-hosts"); result.Code == 0 || !strings.Contains(result.Stderr, "--allow-probe-hosts") {
+		t.Errorf("web --static-dir --allow-probe-hosts = %d %s", result.Code, result.Stderr)
+	}
+}

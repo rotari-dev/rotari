@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 14,113 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 14,144 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -48,15 +48,17 @@ implementation imports. The staged rollout is tracked in the
   and representative repeated result/exit-code values. Only diagnosed mode
   incompatibilities are accepted as nonzero outcomes; parser/sample errors,
   missing state, panic/internal errors, and timeouts fail.
-- `TestCLIFlagPairFiles` executes the 21 `config` and 21 `export` pairs in both
-  orders (84 invocations). Each invocation starts without its isolated output
+- `TestCLIFlagPairFiles` executes the 28 `config` and 21 `export` pairs in both
+  orders (98 invocations). Each invocation starts without its isolated output
   directory. Observations include stdout/stderr, file presence, content, and
   permissions; queue/history contents and file modes must not change. Config
   uses a fallback output outside the basedir to avoid a prompt, except in list
   mode or when output itself is under test. Output samples use a TOML extension
   so notification output is valid; format samples explicitly select JSON.
-  Only the exact notification-format rejection and export template/source
-  usage rejection supplement the existing incompatibility classifier.
+  Only the exact notification-format rejection, the `--probe-hosts` refusals
+  of an output file and of a format other than TOML, and the export
+  template/source usage rejection supplement the existing incompatibility
+  classifier.
 - `TestCLIFlagPairFileSamples` checks each advertised file-adapter flag alone.
   `TestCLIFlagPairFileObservability` compares stdout and file content for each
   of YAML, TOML, and JSON, using a neutral output suffix to prove explicit
@@ -143,7 +145,7 @@ implementation imports. The staged rollout is tracked in the
   signal. An alternate-registry witness proves config selection and explicit
   masterdir precedence in both orders. Shutdown and live lease behavior are
   still outside this adapter.
-- `TestCLIFlagPairWeb` executes all 276 `web` pairs in static-export mode, with
+- `TestCLIFlagPairWeb` executes all 300 `web` pairs in static-export mode, with
   generated output compared by relative asset paths and permissions in both
   orders. Server-only options such as `--add-masterdir`, `--allow-control`,
   and `--artifact-root` are explicitly rejected rather than silently ignored.
@@ -216,7 +218,7 @@ only robustness/order coverage; they do not claim a semantic ignore oracle.
 
 ## Deferred command adapters
 
-Every pair is inventoried. Of the 14,113 pairs, 13,550 have adapters and
+Every pair is inventoried. Of the 14,144 pairs, 13,581 have adapters and
 563 are deferred.
 
 | Commands | Pairs | Required next work |

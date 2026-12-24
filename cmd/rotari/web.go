@@ -148,6 +148,8 @@ type webCommandFlags struct {
 	allowedHosts []string
 	// allowTerminal enables the Web UI's shells, as terminal says.
 	allowTerminal bool
+	// allowProbeHosts runs the state directories' scheduled host probes.
+	allowProbeHosts bool
 	// defaultedOn names allow-exec and allow-terminal when they are on only
 	// by default, given by no command line, environment, or config.
 	defaultedOn []string
@@ -201,6 +203,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 	// strictly, and webTrustedOptions only trusted configs.
 	configured := readWebConfigured(fs)
 	allowExec := fs.Bool("allow-exec", configured.onUnlessSet("allow-exec", configured.allowExec), webFlagUsage("allow-exec"))
+	allowProbeHosts := fs.Bool("allow-probe-hosts", configured.allowProbeHosts, webFlagUsage("allow-probe-hosts"))
 	allowTerminal := fs.Bool("allow-terminal", configured.onUnlessSet("allow-terminal", configured.allowTerminal), webFlagUsage("allow-terminal"))
 	terminalIdleTimeout := fs.Duration("terminal-idle-timeout", configured.idleLimit, webFlagUsage("terminal-idle-timeout"))
 	terminalMaxShells := fs.Int("terminal-max-shells", configured.shellLimit, webFlagUsage("terminal-max-shells"))
@@ -291,7 +294,8 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 		return webCommandFlags{}, 1
 	}
 	flags := webCommandFlags{basedir: *basedir, host: *host, port: *port, staticDir: *staticDir, authToken: *authToken, allowControl: *allowControl, notifications: *notifications, staticArtifactContents: *staticArtifactContents, staticDemo: *staticDemo, staticDemoSearches: *staticDemoSearches, detach: *detach, disconnectAction: *disconnectAction,
-		allowExec: *allowExec, allowedHosts: allowedHosts, allowTerminal: *allowTerminal, terminal: terminalSettings, defaultedOn: defaultedOn}
+		allowExec: *allowExec, allowedHosts: allowedHosts, allowTerminal: *allowTerminal, terminal: terminalSettings, defaultedOn: defaultedOn,
+		allowProbeHosts: *allowProbeHosts}
 	for _, root := range artifactRoots {
 		absolute, err := filepath.Abs(root)
 		if info, statErr := os.Stat(absolute); err != nil || statErr != nil || !info.IsDir() {
@@ -447,6 +451,14 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 	for _, scope := range registries {
 		go watchInterruptedRuns(scope.MasterDir, *scope.NotificationLog, scope.BaseDir, scope.ReloadBaseDirs)
 	}
+	if flags.allowProbeHosts {
+		stop, err := startProbeHostsScheduler(registries)
+		if err != nil {
+			printErrorf("cannot schedule host probes: %v", err)
+			return 1
+		}
+		defer stop()
+	}
 	handler := webui.Handler(registries[0], registries[1:]...)
 	if flags.authToken != "" {
 		var onSignOut []func()
@@ -587,7 +599,7 @@ func warnUnauthenticatedHost(flags webCommandFlags, token string) {
 }
 
 func webStaticServerOptions(fs *flag.FlagSet) []string {
-	return staticServerOptions(fs, "web", append([]string{"add-masterdir", "allow-control", "allow-exec", "allow-terminal", "allowed-host", "artifact-root", "auth-token", "detach", "disconnect-action", "host", "port", "shutdown", "yes"}, webTerminalOptions...))
+	return staticServerOptions(fs, "web", append([]string{"add-masterdir", "allow-control", "allow-exec", "allow-probe-hosts", "allow-terminal", "allowed-host", "artifact-root", "auth-token", "detach", "disconnect-action", "host", "port", "shutdown", "yes"}, webTerminalOptions...))
 }
 
 // staticServerOptions lists the names, options of command that only a live

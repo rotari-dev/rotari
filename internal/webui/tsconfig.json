@@ -23,6 +23,7 @@
     "assets/web_app_activity.js",
     "assets/web_app_usage.js",
     "assets/web_app_hosts.js",
+    "assets/web_app_probe_hosts.js",
     "assets/web_app_home.js",
     "assets/web_app_stickies.js",
     "assets/web_app_bootstrap.js"

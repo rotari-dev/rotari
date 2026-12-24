@@ -81,6 +81,11 @@ func assertPairFileOutcome(t *testing.T, command string, flags []pairFlag, r pai
 	if r.process.Code == 1 && command == "config" && pairHasFlag(flags, "launchers") && pairHasFlag(flags, "format") && strings.TrimSpace(r.process.Stderr) == "launcher configuration only supports TOML" {
 		return
 	}
+	// The file adapter always names an --output file; --probe-hosts writes
+	// only into the state directory, and only TOML.
+	if r.process.Code == 1 && command == "config" && pairHasFlag(flags, "probe-hosts") && (strings.HasPrefix(r.process.Stderr, "--probe-hosts writes probe-hosts.toml in the state directory") || strings.TrimSpace(r.process.Stderr) == "probe-hosts configuration only supports TOML") {
+		return
+	}
 	if r.process.Code == 1 && command == "export" && pairHasFlag(flags, "template") && pairHasExportSource(flags) && strings.HasPrefix(r.process.Stderr, "usage: rotari export ") {
 		return
 	}

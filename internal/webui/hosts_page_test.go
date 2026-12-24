@@ -68,6 +68,7 @@ const load = (url, beforeParse) => {
       window.setInterval = () => 1;
       window.fetch = async (url) => {
         if (url === '/api/state') return { ok: true, json: async () => state };
+        if (url === '/api/probe-hosts') return { ok: true, json: async () => ({ enabled: false, can_edit: false, basedirs: [] }) };
         if (String(url).startsWith('/api/hosts')) {
           requests.push(String(url));
           const params = new URLSearchParams(String(url).split('?')[1] || '');

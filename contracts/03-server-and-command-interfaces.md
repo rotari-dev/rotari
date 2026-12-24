@@ -452,6 +452,18 @@ does not promise to detect a lost remote client.
   `TestProbeHostsSubmitsOneProbePerUsableHost` and
   `TestProbeHostsRefusesWhatItCannotHonor` in
   [`conformance/03-interfaces/probe_hosts_test.go`](../conformance/03-interfaces/probe_hosts_test.go).
+- **CLI-64** `rotari config --probe-hosts` writes the commented template of
+  `probe-hosts.toml`, the schedules of scheduled host probes (WEB-96), into
+  the state directory, the only place rotari reads it, with mode 0600; it
+  never replaces an existing file. `--output -` prints the template instead;
+  any other `--output`, a `--format` other than TOML, and `--list`,
+  `--notifications`, `--launchers`, or `--project-name` with it are refused
+  with exit 1, writing nothing. The template holds no schedule. Implemented
+  by `writeProbeHostsTemplate` in
+  [`cmd/rotari/probe_hosts.go`](../cmd/rotari/probe_hosts.go) and
+  `probehosts.WriteTemplate`; covered by
+  `TestConfigWritesTheProbeHostsTemplate` in
+  [`conformance/03-interfaces/probe_hosts_test.go`](../conformance/03-interfaces/probe_hosts_test.go).
 - **CLI-3** For every CLI option that can be supplied by the command line, its
   matching environment variable, and configuration, precedence is explicit
   command-line value, then environment, then configuration, then the built-in

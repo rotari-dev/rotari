@@ -131,6 +131,11 @@ func TestDifferences(t *testing.T) {
 	if names := terminal.Differences(plain, false); !reflect.DeepEqual(names, []string{"terminal-shell-integration"}) {
 		t.Fatalf("Differences of shell integration = %v", names)
 	}
+	probes := running
+	probes.AllowProbeHosts = true
+	if names := running.Differences(probes, false); !reflect.DeepEqual(names, []string{"allow-probe-hosts"}) {
+		t.Fatalf("Differences of scheduled probes = %v", names)
+	}
 	other := running
 	other.AdditionalMasterDirs = []string{"/more"}
 	if names := running.Differences(other, false); !reflect.DeepEqual(names, []string{"add-masterdir"}) {

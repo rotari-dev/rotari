@@ -85,6 +85,13 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "launchers",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "generate probe-hosts.toml, the host probes "
+                    "rotari web --allow-probe-hosts runs on a "
+                    "schedule, in the state directory",
+                    "name": "probe-hosts",
+                },
+                {
                     "description": "config format: yaml, toml, or json",
                     "environment": "ROTARI_CONFIG_FORMAT",
                     "name": "format",
@@ -5258,6 +5265,20 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "allow-terminal",
                 },
                 {
+                    "description": "run the scheduled host probes of each "
+                    "registered state directory's "
+                    "probe-hosts.toml (rotari config "
+                    "--probe-hosts), submitting their rotari "
+                    "probe jobs as you; off by default; cannot be "
+                    "combined with --static-dir; read only from "
+                    "the command line, the environment, the "
+                    "global config, or --config FILE when no "
+                    "other user can change it, not from a "
+                    "workspace, basedir, or project config",
+                    "environment": "ROTARI_WEB_ALLOW_PROBE_HOSTS",
+                    "name": "allow-probe-hosts",
+                },
+                {
                     "description": "with --allow-terminal, end the shells this "
                     "long after the last Web page closes: 0, the "
                     "default, for no limit (shells then last as "
@@ -6811,6 +6832,13 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari web --allow-terminal.",
             "job": False,
             "name": "ROTARI_WEB_ALLOW_TERMINAL",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari web --allow-probe-hosts.",
+            "job": False,
+            "name": "ROTARI_WEB_ALLOW_PROBE_HOSTS",
         },
         {
             "array": False,

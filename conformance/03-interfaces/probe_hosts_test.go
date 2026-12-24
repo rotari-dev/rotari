@@ -167,3 +167,54 @@ func TestProbeHostsRefusesWhatItCannotHonor(t *testing.T) {
 		t.Errorf("a refused round submitted: %v", err)
 	}
 }
+
+// config --probe-hosts writes the commented probe-hosts.toml template into
+// the state directory, readable and writable only by the user, never over
+// an existing file; --output - prints it, and options that name another
+// place or format are refused.
+func TestConfigWritesTheProbeHostsTemplate(t *testing.T) {
+	covers(t, "CLI-64")
+	e := support.NewEnv(t)
+	printed := e.MustRotari("config", "--probe-hosts", "--output", "-").Stdout
+	for _, want := range []string{"[[schedule]]", "--allow-probe-hosts", "interval"} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("the template lacks %q:\n%s", want, printed)
+		}
+	}
+	path := filepath.Join(e.Base, "probe-hosts.toml")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("--output - wrote the file: %v", err)
+	}
+	written := e.MustRotari("config", "--probe-hosts")
+	if !strings.Contains(written.Stderr, "Wrote "+path) {
+		t.Errorf("config --probe-hosts said %q", written.Stderr)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("probe-hosts.toml = %v, %v; want mode 0600", info, err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != printed {
+		t.Errorf("the written template differs from the printed one:\n%s", data)
+	}
+	for _, test := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "refusing to overwrite existing " + path},
+		{[]string{"--output", filepath.Join(e.Root, "x.toml")}, "only place rotari reads it"},
+		{[]string{"--format", "json", "--output", "-"}, "only supports TOML"},
+		{[]string{"--project-name", "p", "--output", "-"}, "cannot be combined with --project-name"},
+		{[]string{"--list"}, "cannot be combined with --list"},
+	} {
+		result := e.Rotari(append([]string{"config", "--probe-hosts"}, test.args...)...)
+		if result.Code != 1 || !strings.Contains(result.Stderr, test.want) {
+			t.Errorf("config --probe-hosts %q = %d %q, want %q", test.args, result.Code, result.Stderr, test.want)
+		}
+	}
+	// The template has no schedule, and the Web UI can read it.
+	base := e.StartWeb()
+	response := e.HTTPGet(base + "/api/probe-hosts")
+	if response.Status != 200 || !strings.Contains(response.Body, `"exists":true`) || !strings.Contains(response.Body, `"schedules":[]`) || strings.Contains(response.Body, `"problem"`) {
+		t.Errorf("GET /api/probe-hosts after config --probe-hosts = %d %s", response.Status, response.Body)
+	}
+}

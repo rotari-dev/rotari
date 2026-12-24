@@ -133,7 +133,7 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:       "internal/probehosts",
 		reason:    "probehosts plans a round of probe jobs and submits it through the rotari binary's own add and run, so every rule of those commands applies, knowing nothing of HTTP",
-		allowed:   []string{"internal/model", "internal/state", "internal/executor", "internal/fileops", "internal/hostprobe", "internal/lease", "internal/queueops"},
+		allowed:   []string{"internal/model", "internal/state", "internal/executor", "internal/fileops", "internal/hostprobe", "internal/lease", "internal/project", "internal/queueops"},
 		forbidden: []string{"net/http"},
 	},
 	{

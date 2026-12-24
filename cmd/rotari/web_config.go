@@ -18,7 +18,7 @@ import (
 // can be written by someone else, or arrive with a cloned repository; its
 // values for them are ignored, with a warning, as are those of a global or
 // --config file another user could change.
-var webTrustedOptions = []string{"allow-exec", "allow-terminal", "allowed-host"}
+var webTrustedOptions = []string{"allow-exec", "allow-terminal", "allowed-host", "allow-probe-hosts"}
 
 // webExposedOptions are read like webTrustedOptions by a live server that
 // accepts job control, the terminal, or launchers, and from every config
@@ -161,11 +161,14 @@ func webEnvironmentOrConfig(name string, trustedOnly bool) (ignored configSettin
 // environment and config, before the command line.
 type webConfigured struct {
 	allowExec, allowTerminal bool
-	allowedHosts             []string
-	idleLimit                time.Duration
-	shellLimit, groupLimit   int
-	replaySize, shell        string
-	integration              bool
+	// allowProbeHosts submits jobs as the user on a schedule, so it is read
+	// like the options that let other people reach this host.
+	allowProbeHosts        bool
+	allowedHosts           []string
+	idleLimit              time.Duration
+	shellLimit, groupLimit int
+	replaySize, shell      string
+	integration            bool
 	// from says where each option not left at its built-in default came from.
 	from map[string]string
 	// ignored are local config values left out of webTrustedOptions.
@@ -213,6 +216,10 @@ func readWebConfigured(fs *flag.FlagSet) webConfigured {
 	})
 	read("allow-terminal", func(value configuredValue) (err error) {
 		configured.allowTerminal, err = value.boolean("allow-terminal")
+		return err
+	})
+	read("allow-probe-hosts", func(value configuredValue) (err error) {
+		configured.allowProbeHosts, err = value.boolean("allow-probe-hosts")
 		return err
 	})
 	read("allowed-host", func(value configuredValue) error {

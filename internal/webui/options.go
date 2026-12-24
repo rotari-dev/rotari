@@ -8,6 +8,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
+	"github.com/rotari-dev/rotari/internal/probehosts"
 	"github.com/rotari-dev/rotari/internal/queueops"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -66,6 +67,9 @@ type Options struct {
 	Launches *LaunchOptions
 	// Terminal is set when rotari web runs with --allow-terminal.
 	Terminal *terminal.Keeper
+	// ProbeHosts is set when rotari web runs with --allow-probe-hosts: it
+	// submits the scheduled host probes of the listed state directories.
+	ProbeHosts *probehosts.Scheduler
 	// Shutdown stops the live server as SIGTERM does; POST /_server/shutdown and the
 	// Settings menu's Stop server call it when job control is on. Nil for a static
 	// export, which has neither.

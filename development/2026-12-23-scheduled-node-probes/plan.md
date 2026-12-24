@@ -187,6 +187,63 @@ same day.
   deadline. The probes record the nodes' full host names
   (`ks000.cslab.kecl.ntt.co.jp`), while Slurm and `--hosts` use `ks000`.
 
+## As built: phase 3 (2026-12-24)
+
+Done before phase 2 (PBS), as proposed: the scheduler and its page do not
+depend on the executor, and `Schedule.Validate` refuses `executor = "pbs"`
+as not supported yet.
+
+- **The file** is `probe-hosts.toml` in the state directory, one
+  `[[schedule]]` per schedule (CLI-64, WEB-96). rotari reads it only when it
+  is a regular file, not a link, owned by the server's user and writable by
+  no one else, at most 1 MiB. The full `internal/trustedfile` check (every
+  parent directory too) is not used: on this machine `/data/store5` is
+  group-writable and `/data/store5/2026` world-writable without the sticky
+  bit, so it would refuse every state directory here. An unknown key, an
+  invalid value, or a repeated name leaves the whole file unread rather
+  than running part of it.
+- **Names** are up to 64 letters, digits, `.`, `_`, `-`, starting with a
+  letter or digit: they go into the run's note and the `schedule=NAME` tag.
+- **Interval** is at least 10 minutes and at least the pending limit plus
+  the 5-minute time limit, so a round can end before the next falls due.
+  Durations take Go's form or `Nd`.
+- **The scheduler** is one goroutine per server (`probehosts.Scheduler`),
+  passing at startup and every minute over the state directories the
+  server lists. Its records are `projects/probe-hosts/schedules.json`. A
+  pass decides under the project's submit lock without waiting
+  (`holdSubmitLock(paths, 0)`): when it is held, by another server or a
+  round started by hand, the pass leaves the decision to the next one, and
+  it re-reads the records under the lock, so two servers never submit the
+  same round. `rotari probe-hosts` now waits up to a minute for the same
+  lock.
+- **Skipping:** a round falling due while the schedule's previous run is
+  running or interrupted is skipped, recorded with the reason, and counts
+  as the last round, so the next is an interval later rather than every
+  minute. An interrupted run blocks until it is continued or unlocked,
+  since its queue would otherwise refuse the next round anyway.
+- **Errors:** a round that could not be submitted (such as `sinfo`
+  failing) is recorded with its error and retried 10 minutes later, not
+  every minute. The server also prints a line per round started or failed.
+- **Saving from the page** sends the whole list with the revision (content
+  hash) it read. The server refuses a changed file (409) and, when the file
+  holds comments of its own, answers 409 with
+  `X-Rotari-Probe-Hosts: own-comments` until the page sends
+  `drop_comments` after the user agreed. It saves in the template's layout
+  with defaults left out, mode 0600, and creates the state directory when
+  nothing has written to it yet (found by the conformance test). A save
+  triggers a pass at once when the scheduler runs.
+- **Off by default:** `--allow-probe-hosts` is in `webTrustedOptions`, read
+  only from the command line, the environment, the global config, or
+  `--config`; `--detach` compares it with a running server; `--static-dir`
+  refuses it. Without it the page still lists and saves schedules and says
+  none runs.
+- **Interfaces:** CLI (`config --probe-hosts`, `web --allow-probe-hosts`)
+  and Web. MCP and the Python client get nothing yet; whether agents
+  should start or edit schedules is still open.
+- **Open:** the probes record the nodes' full host names while schedules
+  and Slurm use short ones (phase 1 note); phase 4 must decide how to match
+  them.
+
 ## Tests and validation for completion
 
 Decided per phase; at least conformance through the binary with fake

@@ -851,6 +851,7 @@ func cmdConfig(args []string) int {
 	list := cliBool(fs, "list", false)
 	notifications := cliBool(fs, "notifications", false)
 	launchers := cliBool(fs, "launchers", false)
+	probeHosts := cliBool(fs, "probe-hosts", false)
 	format := cliString(fs, "format", "")
 	output := cliString(fs, "output", "")
 	if err := cliParse(fs, args); err != nil || len(fs.Args()) != 0 {
@@ -862,6 +863,9 @@ func cmdConfig(args []string) int {
 	selectedFormat := *format
 	if selectedFormat == "" {
 		selectedFormat = configFormatFromOutput(*output)
+	}
+	if *probeHosts {
+		return writeProbeHostsTemplate(fs, *list, *notifications, *launchers, *format, *output, *basedir)
 	}
 	if *launchers {
 		return writeLauncherTemplate(fs, *list, *notifications, *format, *output)

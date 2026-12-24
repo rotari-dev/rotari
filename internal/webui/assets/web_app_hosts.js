@@ -102,14 +102,21 @@ function renderHostsPage() {
     '<div class="hosts-error usage-error"></div>' +
     '<section class="hosts-timeline-panel" aria-label="Failures over time"><div class="hosts-timeline"></div></section>' +
     '<section class="hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +
-    '<div class="hosts-command"></div></div>';
+    '<div class="hosts-command"></div>' +
+    '<section class="probe-hosts" aria-label="Scheduled probes"></section></div>';
   const page = app.querySelector(".hosts-page");
   hostsView.data = null;
   hostsView.error = "";
   hostsView.expanded = new Set();
+  probeHostsView.data = null;
+  probeHostsView.error = "";
+  probeHostsView.editing = null;
+  probeHostsView.message = "";
   hostsBindControls(page);
+  probeHostsBind(page);
   hostsDrawControls(page);
   hostsLoad();
+  probeHostsLoad();
 }
 function hostsBindControls(page) {
   const update = (change, reload = true) => {
@@ -133,7 +140,10 @@ function hostsBindControls(page) {
         (choices.hosts = event.target.value.split(/[\s,]+/).filter(Boolean)),
       false,
     );
-  page.querySelector(".hosts-refresh").onclick = () => hostsLoad(true);
+  page.querySelector(".hosts-refresh").onclick = () => {
+    hostsLoad(true);
+    if (!probeHostsView.editing) probeHostsLoad();
+  };
   page.querySelector(".hosts-timeline").addEventListener("click", (event) => {
     const button = event.target.closest(".hosts-timeline-host");
     if (!button) return;
@@ -190,6 +200,8 @@ function hostsDraw() {
   hostsDrawTimeline(page);
   hostsDrawTable(page);
   hostsDrawCommand(page);
+  // An open schedule form keeps what is typed in it.
+  if (!probeHostsView.editing) probeHostsDraw();
 }
 function hostsDrawControls(page) {
   const choices = hostsChoices();
