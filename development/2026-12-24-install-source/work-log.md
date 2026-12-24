@@ -16,3 +16,16 @@
   The release workflow and the image build were not run.
 - **Remaining:** None. The Homebrew formula was changed as planned in
   rotari-dev/homebrew-tap `1eeb694`; it was not built with `brew`.
+
+## Install source in bug reports — `6dfeb57c` (2026-12-24 17:51:58 +09:00)
+
+- **Change:** `rotari bug-report` gives `Installed from:` after the version
+  (`internal/bugreport`, `cmd/rotari/bug_report.go`), as `rotari version` does.
+  Contracts CLI-26 and CLI-66, the CLI-66 conformance test, FAQ, and the unreleased
+  fragment.
+- **Reason:** The user asked for it: builds of one version differ by distribution.
+- **Plan impact:** Moves bug reports out of the plan's non-goals.
+- **Validation:** `go vet`, the Web UI type check, `go test`, and `go test -race`
+  over all packages passed before the rebase onto `4e18fbfc`, which changed none of
+  the same files; `go vet` and the related tests passed again after it.
+- **Remaining:** None.
