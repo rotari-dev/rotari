@@ -14,4 +14,5 @@
   `go install` at a made-up v0.1.99 through a local module proxy printed that version
   and `go install`; builds with the workflow's release and pip flags printed theirs.
   The release workflow and the image build were not run.
-- **Remaining:** The Homebrew formula in rotari-dev/homebrew-tap (see the plan).
+- **Remaining:** None. The Homebrew formula was changed as planned in
+  rotari-dev/homebrew-tap `1eeb694`; it was not built with `brew`.

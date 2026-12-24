@@ -1,8 +1,8 @@
 # Plan: say how rotari was installed
 
 Created: 2026-12-24 (before implementation)
-Status: Accepted 2026-12-24. The Homebrew formula is in another repository and is
-changed separately.
+Status: Done 2026-12-24, the Homebrew formula included
+(rotari-dev/homebrew-tap `1eeb694`).
 
 ## Purpose
 
@@ -24,9 +24,8 @@ its version, not `rotari dev`.
 
 ## Homebrew formula (rotari-dev/homebrew-tap)
 
-Stamp `-X main.version=v#{version} -X main.installSource=homebrew`. The formula stamps
-the version without `v` today, so its builds have no release notes link. Until it
-changes, a Homebrew build says `unknown`.
+Stamp `-X main.version=v#{version} -X main.installSource=homebrew`. The formula
+stamped the version without `v`, so its builds had no release notes link.
 
 ## Non-goals
 
