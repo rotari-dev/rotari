@@ -48,6 +48,22 @@ and only then, and says whether it is newer than the running `rotari`, with a li
 without a route to GitHub says why the check failed. You can also watch releases on the
 [GitHub Releases](https://github.com/rotari-dev/rotari/releases) page.
 
+### How do I update rotari?
+
+Update it the way it was installed, which the `Installed from:` line of `rotari version` names:
+
+| Installed from | Update with |
+| --- | --- |
+| `release binary` | the [install script](GETTING_STARTED.md#installation) again, with the same `ROTARI_INSTALL_DIR` if you set one |
+| `Python package (pip)` | `python3 -m pip install --upgrade --index-url https://rotari-dev.github.io/rotari/simple/ rotari`, in the same Python environment |
+| `Homebrew` | `brew update && brew upgrade rotari` |
+| `container image` | pull a newer image; see the [Docker guide](DOCKER.md) |
+| `go install` | `go install github.com/rotari-dev/rotari/cmd/rotari@latest` |
+
+The line says what the binary was built for; a binary copied elsewhere keeps it. `unknown` means the build does not
+say, and a version from before this line existed prints none; `command -v rotari` shows where the binary is.
+A build of a local checkout prints no such line, but its commit after `rotari dev`.
+
 ### Can rotari manage jobs for multiple users like Slurm?
 
 No. Rotari has no accounts, permissions, quotas, or fair-share scheduling. Use a separate `--basedir` per user and do not share writable state or Web UI tokens between untrusted users. Slurm, PBS, LSF, or SGE remains responsible for scheduler-side identity and resource policy.

@@ -75,7 +75,8 @@ python3 -m pip install --index-url https://rotari-dev.github.io/rotari/simple/ r
 go install github.com/rotari-dev/rotari/cmd/rotari@latest
 ```
 
-Run `rotari version` to check the installed version. Use
+Run `rotari version` to check the installed version and which of these ways
+it was installed. Use
 `rotari completion install` for Bash, Zsh, or Fish; see
 [Shell completion](CONFIGURATION.md#shell-completion).
 

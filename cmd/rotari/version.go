@@ -7,22 +7,87 @@ import (
 	"github.com/rotari-dev/rotari/internal/updatecheck"
 )
 
-var version = "dev"
+// develVersion is version when no build stamped one.
+const develVersion = "dev"
+
+var version = develVersion
+
+// installSource names the distribution this binary was built for, one of the keys of
+// installSourceLabels, stamped with -X main.installSource; empty when none was. It says
+// what the build was meant for, not where the file is now: a copied binary keeps it.
+var installSource string
+
+const goInstallSource = "go-install"
+
+// installSourceLabels is how rotari version names each installSource.
+var installSourceLabels = map[string]string{
+	"release":       "release binary",
+	"pip":           "Python package (pip)",
+	"homebrew":      "Homebrew",
+	"docker":        "container image",
+	goInstallSource: "go install",
+}
+
+// init takes the version of a go install MODULE@VERSION build, which no linker flag
+// stamps, from its module version.
+func init() {
+	if version != develVersion || installSource != "" {
+		return
+	}
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return
+	}
+	if moduleVersion := goInstallVersion(info); moduleVersion != "" {
+		version, installSource = moduleVersion, goInstallSource
+	}
+}
+
+// goInstallVersion is the module version of a binary go install MODULE@VERSION built,
+// or "" for any other build. A build in a checkout records the commit (vcs.revision),
+// and, since Go 1.24, a version derived from it; without the commit its version is
+// "(devel)".
+func goInstallVersion(info *debug.BuildInfo) string {
+	if info.Main.Version == "" || info.Main.Version == "(devel)" {
+		return ""
+	}
+	for _, setting := range info.Settings {
+		if setting.Key == "vcs.revision" {
+			return ""
+		}
+	}
+	return info.Main.Version
+}
 
 // printVersion prints versionString, then for a release build the page of its release
-// notes; the first line is the same either way.
+// notes, then what the binary was installed from; the first line is the same either way.
 func printVersion() {
 	fmt.Println(versionString())
 	if url, ok := updatecheck.ReleaseNotesURL(version); ok {
 		fmt.Println("Release notes: " + url)
 	}
+	if label := installSourceLabel(); label != "" {
+		fmt.Println("Installed from: " + label)
+	}
+}
+
+// installSourceLabel names installSource, "unknown" for a versioned build that has none
+// or one this rotari does not know, and "" for a local dev build.
+func installSourceLabel() string {
+	if label, ok := installSourceLabels[installSource]; ok {
+		return label
+	}
+	if version == develVersion && installSource == "" {
+		return ""
+	}
+	return "unknown"
 }
 
 // versionString reports the release version, or for local "dev" builds
 // (no ldflags override), appends the embedded VCS commit so dev builds
 // remain clearly distinguishable from tagged releases.
 func versionString() string {
-	if version != "dev" {
+	if version != develVersion {
 		return "rotari " + version
 	}
 	if suffix := devBuildSuffix(); suffix != "" {

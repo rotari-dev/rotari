@@ -492,6 +492,20 @@ does not promise to detect a lost remote client.
   [`internal/jobstatus`](../internal/jobstatus/); covered by
   `TestSlurmNodesGoByTheirSlurmNames` in
   [`conformance/02-lifecycle/slurm_node_names_test.go`](../conformance/02-lifecycle/slurm_node_names_test.go).
+- **CLI-66** `rotari version` (and `--version`) prints, after its version line
+  and a release's notes link (WEB-37), `Installed from:` and the distribution
+  the binary was built for: `release binary`, `Python package (pip)`,
+  `Homebrew`, `container image`, or `go install`. Each distribution's build
+  stamps its own name; a versioned build with none, or one this rotari does
+  not know, says `unknown` rather than a guess. A build of a local checkout,
+  which names its commit on the version line, has no such line. The name says
+  what the binary was built for, not where the file is: a copy keeps it. A
+  `go install MODULE@VERSION` build, which nothing stamps, is recognized by a
+  module version without a commit, and reports that version, not `dev`.
+  Implemented by [`version.go`](../cmd/rotari/version.go); covered by
+  `TestVersionNamesTheInstallSource` in
+  [`conformance/03-interfaces/version_test.go`](../conformance/03-interfaces/version_test.go)
+  and, for `go install`, by the unit test `TestGoInstallVersion`.
 - **CLI-3** For every CLI option that can be supplied by the command line, its
   matching environment variable, and configuration, precedence is explicit
   command-line value, then environment, then configuration, then the built-in

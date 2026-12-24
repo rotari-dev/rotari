@@ -1166,7 +1166,7 @@ Usage: `rotari guide [TOPIC]`
 
 print version
 
-A release build also prints the address of its release notes on a second line.
+A release build also prints the address of its release notes on a second line, and every build but a local one what it was installed from: release binary, Python package (pip), Homebrew, container image, or go install (unknown when the build does not say).
 
 ### `rotari env`
 

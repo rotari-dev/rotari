@@ -78,7 +78,7 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: go build -trimpath -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" -o "rotari-${{ matrix.goos }}-${{ matrix.goarch }}" ./cmd/rotari
+        run: go build -trimpath -ldflags="-s -w -X main.version=${GITHUB_REF_NAME} -X main.installSource=release" -o "rotari-${{ matrix.goos }}-${{ matrix.goarch }}" ./cmd/rotari
 
       - name: Upload binary
         uses: actions/upload-artifact@v4
@@ -92,9 +92,13 @@ jobs:
           python-version: "3.x"
 
       - name: Bundle rotari executable into Python package
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        # Built again rather than copied, so that rotari version names pip.
         run: |
           mkdir -p python/rotari/_bin
-          cp "rotari-${{ matrix.goos }}-${{ matrix.goarch }}" python/rotari/_bin/rotari
+          go build -trimpath -ldflags="-s -w -X main.version=${GITHUB_REF_NAME} -X main.installSource=pip" -o python/rotari/_bin/rotari ./cmd/rotari
           chmod +x python/rotari/_bin/rotari
 
       - name: Build platform-specific wheel

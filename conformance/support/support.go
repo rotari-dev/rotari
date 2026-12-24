@@ -149,6 +149,12 @@ func BuildReleaseRotari(path, version string) error {
 	return buildRotari(path, "-ldflags=-X main.version="+version)
 }
 
+// BuildDistributedRotari is BuildReleaseRotari with the install source a distribution's
+// build stamps with -X main.installSource.
+func BuildDistributedRotari(path, version, source string) error {
+	return buildRotari(path, "-ldflags=-X main.version="+version+" -X main.installSource="+source)
+}
+
 // BuildFaultInjectionRotari builds cmd/rotari at path with the
 // rotari_fault_injection tag: with ROTARI_FAULT_EXECUTE set in the
 // supervisor's environment, each accepted run fails with that message

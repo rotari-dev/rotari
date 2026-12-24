@@ -10,7 +10,7 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN mkdir -p /out \
     && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" \
+    go build -trimpath -ldflags="-s -w -X main.version=${VERSION} -X main.installSource=docker" \
     -o /out/rotari ./cmd/rotari
 
 FROM alpine:3.22
