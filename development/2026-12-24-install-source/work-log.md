@@ -29,3 +29,18 @@
   over all packages passed before the rebase onto `4e18fbfc`, which changed none of
   the same files; `go vet` and the related tests passed again after it.
 - **Remaining:** None.
+
+## Install source in the Web UI — `f8c3e105` (2026-12-24 23:07:35 +09:00)
+
+- **Change:** The Settings menu, Home's This server, and `GET /api/server`
+  (`install_source`) say what the serving rotari was installed from
+  (`webui.About.InstallSource`). Contracts WEB-37 and WEB-90 with their conformance
+  tests, WEB.md, FAQ, and the unreleased fragment.
+- **Reason:** The user asked for it beside the version in Settings; Home and the API
+  show the same facts.
+- **Plan impact:** Moves the Web UI out of the plan's non-goals.
+- **Validation:** `go vet`, the Web UI type check, generated file checks, `go test`,
+  and `go test -race` over all packages pass. The conformance test serves a build
+  stamped for pip and reads both Settings menus, the API, and Home in JSDOM. Not seen
+  in a real browser.
+- **Remaining:** None.
