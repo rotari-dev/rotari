@@ -1,8 +1,8 @@
 # Plan: Slurm test images built from source
 
 Created: 2026-12-23 (before implementation)
-Status: D1–D3 decided; D4, D5 proposed. Phase 1 done (see
-[work-log.md](work-log.md)); phase 2 in progress.
+Status: D1–D3 decided; D4, D5 proposed. Phases 1 and 2 done (see
+[work-log.md](work-log.md)); phase 3 next.
 
 ## Purpose
 
@@ -89,7 +89,7 @@ and `examples.yml`:
    they do with the old image. Done 2026-12-23 with Slurm 26.11.1.
 2. Add 19.05.5 to the matrix. Fix build or configuration differences in the
    image only; a difference in rotari's parsing becomes an `ISSUES.md` item
-   or a bug fix of its own.
+   or a bug fix of its own. Done 2026-12-24; rotari needed no change.
 3. Switch the Slurm example in `examples.yml` to the same image; remove the
    last use of `giovtorres/...`.
 4. State tested versions in the documentation (D4) and resolve the
