@@ -59,3 +59,18 @@
   a missing path, and one that hangs; `TestProbeClearsAFlagOnlyForWhatItChecked`
   with fake Slurm.
 - **Remaining:** the real probe of `ks201`, with the user's approval.
+
+## 2026-12-25 — Real probe of `ks201`
+
+- **Change:** none in the code. With the user's approval, one Slurm job ran the
+  suggested checks on `ks201`: one GPU, `--require-cuda-init`, and
+  `--require-writable` on the jobs' directory.
+- **Result:** all met. CUDA started with one device, GPU 00000000:04:00.0
+  (driver 550.54.14). The job started without a wait, and its run finished
+  within the 90 seconds waited for.
+- **Validation:** `host-report` over 90 days then lists `CUDA starts` among the
+  met checks, and still shows the possible node issue, the GPU-fault log line,
+  and `not checked: Command or executable not found`.
+- **Limit:** one of the host's 8 GPUs was checked, and which GPU the failed job
+  had was not looked up, so this does not show that the fault is gone.
+- **Remaining:** none.

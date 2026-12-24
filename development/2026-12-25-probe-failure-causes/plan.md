@@ -2,7 +2,7 @@
 
 Created: 2026-12-25 (before implementation)
 Status: Decisions A–D accepted by the user on 2026-12-25 as proposed. All phases
-done 2026-12-25. A real probe of `ks201` waits for the user's approval.
+done 2026-12-25, and `ks201` was probed for real (it passed).
 
 ## Purpose
 
