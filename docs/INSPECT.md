@@ -828,7 +828,9 @@ resubmitted attempts, attempts whose outcome is unknown, and attempts on
 several hosts or with no recorded host do not count, as in Failures by node.
 Hosts are named as in Failures by node: a Slurm node by its Slurm name,
 followed by the hostname its jobs recorded when that differs, as in
-`gpu12 (gpu12.cluster.example):` (`hostnames` in JSON).
+`gpu12 (gpu12.cluster.example):` (`hostnames` in JSON). An older attempt that
+recorded only the hostname counts on the node other attempts in the window
+recorded with it.
 Causes are named as `lineage` names them, each with when its newest
 failure was; the three newest failures follow, each with its project, run,
 and job, so you can tell an old problem from today's. A failure in a run

@@ -204,9 +204,10 @@ type Disk struct {
 // Build counts runs' attempts per host for the window from since to until.
 // Each attempt counts once, on its host; the caller passes only attempts in
 // the window, executed in their run on a single host, and leaves out
-// cancelled ones, as runlineage.NodeFailures does. Hosts that a run flagged
-// and where nothing succeeded after the last flagged failure come first,
-// then the most quick failures, then the most failures.
+// cancelled ones, as runlineage.NodeFailures does. A Slurm node that some
+// attempts recorded only by its hostname is one host (onSlurmNodes). Hosts
+// that a run flagged and where nothing succeeded after the last flagged
+// failure come first, then the most quick failures, then the most failures.
 func Build(runs []RunRecord, since, until time.Time) Report {
 	type tally struct {
 		Host
@@ -221,6 +222,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 		// flagged it.
 		flaggedFailure time.Time
 	}
+	runs = onSlurmNodes(runs)
 	tallies := make(map[string]*tally)
 	counted := 0
 	for _, run := range runs {
@@ -382,6 +384,44 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 		return left.Host < right.Host
 	})
 	return Report{Since: formatTime(since), Until: formatTime(until), Runs: counted, Hosts: hosts}
+}
+
+// onSlurmNodes is runs with each host that is another attempt's recorded
+// hostname of a Slurm node counted on that node, so that attempts from before
+// the node's name was recorded share its row and its --exclude name. A
+// hostname recorded for more than one node is left as it is.
+func onSlurmNodes(runs []RunRecord) []RunRecord {
+	nodes := make(map[string]string)
+	for _, run := range runs {
+		for _, attempt := range run.Attempts {
+			if attempt.Hostname == "" || attempt.Hostname == attempt.Host {
+				continue
+			}
+			if node, seen := nodes[attempt.Hostname]; seen && node != attempt.Host {
+				nodes[attempt.Hostname] = ""
+			} else {
+				nodes[attempt.Hostname] = attempt.Host
+			}
+		}
+	}
+	renamed := slices.Clone(runs)
+	for index := range renamed {
+		run := &renamed[index]
+		run.Attempts = slices.Clone(run.Attempts)
+		for position := range run.Attempts {
+			attempt := &run.Attempts[position]
+			if node := nodes[attempt.Host]; node != "" {
+				attempt.Host, attempt.Hostname = node, attempt.Host
+			}
+		}
+		run.Nodes = slices.Clone(run.Nodes)
+		for position, failure := range run.Nodes {
+			if node := nodes[failure.Host]; node != "" {
+				run.Nodes[position] = failure.OnNode(node)
+			}
+		}
+	}
+	return renamed
 }
 
 // causeTally counts one cause's failures on a host and keeps the newest.

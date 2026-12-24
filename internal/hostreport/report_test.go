@@ -1,6 +1,8 @@
 package hostreport
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -224,5 +226,42 @@ func TestBuildKeepsWhenAndWhereFailuresHappened(t *testing.T) {
 	// newest.
 	if gpu := causes["CUDA/GPU unavailable"]; gpu.Count != 1 || gpu.Last.RunID != "r1" || gpu.Last.JobID != "j2" || gpu.Last.BaseDir != "/b1" || gpu.Last.At != base.Add(2*time.Hour).Format(time.RFC3339) {
 		t.Errorf("CUDA/GPU unavailable = %+v, want r1 j2", gpu)
+	}
+}
+
+// Attempts that recorded only a node's hostname count on the Slurm node other
+// attempts recorded it for, and their run's flag names that node; a hostname
+// recorded for two nodes stays a host of its own.
+func TestBuildCountsAHostnameOnItsSlurmNode(t *testing.T) {
+	const full = "gpu12.cluster.example"
+	runs := []RunRecord{
+		{
+			BaseDir: "/b", Project: "p", RunID: "old", StartedAt: base,
+			Attempts: []Attempt{failedAttempt(full, 5*time.Second, base, "x"), failedAttempt(full, 5*time.Second, base, "x"), succeededAttempt("shared", base)},
+			Nodes:    []runlineage.NodeFailure{{Host: full, Failed: 2, QuickFailed: 2, Suggestion: "exclude " + full, ExcludeOption: "--exclude=" + full}},
+		},
+		{BaseDir: "/b", Project: "p", RunID: "new", StartedAt: base.Add(-time.Hour), Attempts: []Attempt{
+			{Host: "gpu12", Hostname: full, Status: runlineage.StatusSuccess, At: base.Add(-time.Hour)},
+			{Host: "node1", Hostname: "shared", Status: runlineage.StatusSuccess, At: base},
+			{Host: "node2", Hostname: "shared", Status: runlineage.StatusSuccess, At: base},
+		}},
+	}
+	report := Build(runs, base.Add(-2*time.Hour), base.Add(time.Hour))
+	names := make([]string, 0, len(report.Hosts))
+	for _, host := range report.Hosts {
+		names = append(names, host.Host)
+	}
+	if want := []string{"gpu12", "node1", "node2", "shared"}; !slices.Equal(names, want) {
+		t.Fatalf("hosts = %v, want %v", names, want)
+	}
+	gpu12 := report.Hosts[0]
+	if gpu12.Failed != 2 || gpu12.Succeeded != 1 || !slices.Equal(gpu12.Hostnames, []string{full}) || gpu12.ExcludeOption != "--exclude=gpu12" {
+		t.Errorf("gpu12 = %+v, want both names' attempts and its Slurm name excluded", gpu12)
+	}
+	if len(gpu12.Flags) != 1 || !strings.Contains(gpu12.Flags[0].Suggestion, "--exclude=gpu12") || strings.Contains(gpu12.Flags[0].Suggestion, full) || !gpu12.RecentFailures[0].NodeIssue {
+		t.Errorf("gpu12 flags = %+v, failures %+v", gpu12.Flags, gpu12.RecentFailures)
+	}
+	if runs[0].Attempts[0].Host != full || runs[0].Nodes[0].Host != full {
+		t.Errorf("Build changed its argument: %+v", runs[0])
 	}
 }

@@ -511,7 +511,10 @@ does not promise to detect a lost remote client.
   whose wrapper recorded no `SLURMD_NODENAME` (an older wrapper) where
   Slurm's accounting names a single node, on that node; an attempt whose
   wrapper never started counts on Slurm's single allocated node; other attempts on
-  their recorded hostname. This holds for a run's Failures by node
+  their recorded hostname. `host-report` also counts an attempt known only by
+  a hostname on the Slurm node that other attempts it read recorded with that
+  hostname, unless they name several nodes, and its flags then name that
+  node. The rest holds for a run's Failures by node
   (`lineage`, `lineage --json` `nodes`, `rotari_run_summary`, the Web run
   summary) and their `retry:` and `resubmit:` hints, and for `host-report`
   (CLI-62, WEB-95), whose hosts give the differing hostnames as
@@ -522,7 +525,8 @@ does not promise to detect a lost remote client.
   hostnames (RES-40). Implemented by `jobstatus.Execution`,
   `jobstatus.Hostname`, and `AttemptAttributes` in
   [`internal/jobstatus`](../internal/jobstatus/); covered by
-  `TestSlurmNodesGoByTheirSlurmNames` in
+  `TestSlurmNodesGoByTheirSlurmNames` and
+  `TestHostReportCountsAHostnameOnItsSlurmNode` in
   [`conformance/02-lifecycle/slurm_node_names_test.go`](../conformance/02-lifecycle/slurm_node_names_test.go).
 - **CLI-66** `rotari version` (and `--version`) prints, after its version line
   and a release's notes link (WEB-37), `Installed from:` and the distribution

@@ -160,3 +160,46 @@ func TestSlurmNodesGoByTheirSlurmNames(t *testing.T) {
 		}
 	}
 }
+
+// An attempt that recorded only a hostname, with nothing from Slurm naming
+// its node, counts in host-report on the node another attempt recorded with
+// that hostname.
+func TestHostReportCountsAHostnameOnItsSlurmNode(t *testing.T) {
+	covers(t, "CLI-65")
+	e := support.NewEnv(t)
+	cluster := e.WithVar("PATH", fakeNamedSlurm(t)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "older"
+	cluster.MustRotari("add", "-p", project, "-e", "slurm", "--job-name", "bad-a", "--", "false")
+	cluster.MustRotari("add", "-p", project, "-e", "slurm", "--job-name", "bad-b", "--", "false")
+	if run := cluster.RotariRun("run", "-p", project, "--quiet"); run.Code != 1 {
+		t.Fatalf("run with two failing jobs: %s", run)
+	}
+	statuses, err := filepath.Glob(filepath.Join(e.Base, "projects", project, "runs", "*", "*", "attempts", "*", "status.json"))
+	if err != nil || len(statuses) != 2 {
+		t.Fatalf("attempt statuses = %v (%v), want two", statuses, err)
+	}
+	data, err := os.ReadFile(statuses[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := strings.Replace(string(data), `,"slurm_node":"node3"`, "", 1)
+	if older == string(data) {
+		t.Fatalf("status %s records no slurm_node", data)
+	}
+	if err := os.WriteFile(statuses[0], []byte(older), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Hosts []struct {
+			Host      string   `json:"host"`
+			Hostnames []string `json:"hostnames"`
+			Failed    int      `json:"failed"`
+		} `json:"hosts"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("host-report", "-b", e.Base, "--json").Stdout), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Hosts) != 1 || report.Hosts[0].Host != "node3" || report.Hosts[0].Failed != 2 || !slices.Equal(report.Hosts[0].Hostnames, []string{mustHostname(t)}) {
+		t.Errorf("host-report hosts = %+v, want node3 alone with both failures", report.Hosts)
+	}
+}

@@ -183,6 +183,21 @@ func jobsOwnFailure(job Job, workingCauses map[nodeFailureCause]bool) bool {
 	return job.Result.StartupFailureNode() == "" && workingCauses[causeOnNode(job)]
 }
 
+// OnNode is node with its host known by name instead, the Slurm node name
+// that --exclude takes, as for a host whose attempts recorded only its
+// hostname; its suggestion then names that node.
+func (node NodeFailure) OnNode(name string) NodeFailure {
+	node.Host = name
+	if node.Suggestion != "" {
+		slurm := node.ExcludeOption != ""
+		node.Suggestion = nodeExcludeHint(name, name, node.QuickFailed, node.OwnExecutorOptions, slurm)
+		if slurm {
+			node.ExcludeOption = "--exclude=" + name
+		}
+	}
+	return node
+}
+
 // slurmExecutor names the executor whose --exclude option nodeExcludeHint
 // suggests.
 const slurmExecutor = "slurm"
