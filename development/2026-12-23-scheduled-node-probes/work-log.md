@@ -101,3 +101,32 @@
   the real cluster.
 - **Remaining:** phases 2 (PBS) and 4; whether MCP or the Python client
   start or edit schedules; matching full and short host names.
+
+## 2026-12-24 — `13a65525` Name Slurm nodes by their Slurm name in per-host views
+
+- **Change:** `jobstatus.Execution` names the host of an attempt whose
+  wrapper ran on one Slurm node by its `SLURMD_NODENAME` rather than its
+  hostname, and `jobstatus.Hostname` gives the hostname when it differs.
+  `runlineage.Execution` carries it; `host-report` collects it into each
+  host's `hostnames` (CLI text `name (hostname):`, MCP
+  `rotari_host_report`, the Web Host report page, whose filter matches
+  either name). `--filter-host` (`AttemptAttributes` and result hosts)
+  also matches the Slurm name, so lineage's `retry:` and `resubmit:`
+  hints select the jobs they name. Contract CLI-65 with its README row,
+  CLI-62 wording, `TestSlurmNodesGoByTheirSlurmNames`, unit and Web page
+  tests, `docs/INSPECT.md`, `docs/WEB.md`, the regenerated CLI reference
+  and Python CLI metadata (the `--filter-host` description), and
+  `changes/unreleased/slurm-node-names.md`. Failure groups (RES-40) and
+  the jobs' HOSTS column keep the recorded hostnames.
+- **Reason:** the real-cluster trial showed probes and wrappers recording
+  `ks000.cslab.kecl.ntt.co.jp` while Slurm, `--exclude`, and schedules use
+  `ks000`, so one node appeared under two names. Of the options offered,
+  the user chose on 2026-12-24 to name Slurm jobs' hosts by the Slurm node
+  name, show the hostname beside it, and match either in the filter.
+- **Plan impact:** the phase 3 "Open" item on full and short host names is
+  marked resolved in the [plan](plan.md).
+- **Validation:** `scripts/check.sh` with 40-minute package timeouts (vet,
+  typecheck, release notes, `go test ./...`, `go test -race ./...`)
+  passed; prettier on the changed asset passed. Not rerun on the real
+  cluster.
+- **Remaining:** phases 2 (PBS) and 4; MCP or Python access to schedules.
