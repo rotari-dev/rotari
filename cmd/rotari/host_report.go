@@ -173,6 +173,9 @@ func writeHostReportHost(host hostreport.Host) {
 		if host.ExcludeOption != "" && !host.SucceededAfterFlag {
 			fmt.Printf("  exclude on Slurm: %s\n", host.ExcludeOption)
 		}
+		if host.ProbeTarget != nil && !host.SucceededAfterFlag {
+			fmt.Printf("  probe: %s\n", probeTargetHint(host.ProbeTarget.BaseDir, host.ProbeTarget.ProbeTarget))
+		}
 	}
 	if probe := host.Probe; probe != nil {
 		parts := make([]string, 0, 4)

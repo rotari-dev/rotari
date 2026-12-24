@@ -165,3 +165,7 @@ func ValidateProbeRequirements(gpus *int, free []string) error {
 	}
 	return nil
 }
+
+// ProbeHostsProject is the project of each state directory that records the
+// rounds of rotari probe-hosts.
+const ProbeHostsProject = "probe-hosts"

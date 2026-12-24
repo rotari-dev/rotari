@@ -35,6 +35,9 @@ type NodeFailure struct {
 	Suggestion         string `json:"suggestion,omitempty"`
 	ExcludeOption      string `json:"exclude_option,omitempty"`
 	OwnExecutorOptions bool   `json:"own_executor_options,omitempty"`
+	// ProbeTarget is, for a host with a suggestion whose Slurm name is
+	// known, the probe that looks at it now for what its failed jobs needed.
+	ProbeTarget *ProbeTarget `json:"probe_target,omitempty"`
 }
 
 // NodeFailures counts, per host, how the run's own jobs ended there, for
@@ -133,7 +136,9 @@ func NodeFailures(run Run) []NodeFailure {
 			continue
 		}
 		suspect := 0
+		needs := make([]ProbeNeed, 0, len(current.quick))
 		for _, job := range current.quick {
+			needs = append(needs, run.Need(job, *job.Ran))
 			if !jobsOwnFailure(job, workingCauses) {
 				suspect++
 			}
@@ -145,6 +150,7 @@ func NodeFailures(run Run) []NodeFailure {
 				current.ExcludeOption = "--exclude=" + exclude
 				current.OwnExecutorOptions = current.ownOptions
 			}
+			current.ProbeTarget = NewProbeTarget(current.slurmNode, needs)
 		}
 		nodes = append(nodes, current.NodeFailure)
 	}
@@ -188,6 +194,11 @@ func jobsOwnFailure(job Job, workingCauses map[nodeFailureCause]bool) bool {
 // hostname; its suggestion then names that node.
 func (node NodeFailure) OnNode(name string) NodeFailure {
 	node.Host = name
+	if node.ProbeTarget != nil {
+		target := *node.ProbeTarget
+		target.Host = name
+		node.ProbeTarget = &target
+	}
 	if node.Suggestion != "" {
 		slurm := node.ExcludeOption != ""
 		node.Suggestion = nodeExcludeHint(name, name, node.QuickFailed, node.OwnExecutorOptions, slurm)

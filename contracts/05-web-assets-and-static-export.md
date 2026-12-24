@@ -297,6 +297,28 @@ and `startProbeHostsScheduler` in
 `TestWebSubmitsScheduledProbes` in
 [conformance/05-web/probe_hosts_test.go](../conformance/05-web/probe_hosts_test.go).
 
+**WEB-97** `POST /api/probe-hosts/round` with `basedir` (a registered
+basedir's ID), `executor`, `host`, and optionally `require_gpus` and
+`require_writable`, the fields of a `probe_target` (CLI-48, CLI-62), submits
+one probe of that host as `rotari probe-hosts` (CLI-63) does with its
+defaults, recorded in that basedir, and answers the round with its `run_id`.
+With `dry_run` it answers only the plan. It needs job control, a read-only
+server answering 403, but not `--allow-probe-hosts`, which is for rounds
+nobody confirms. An unknown field, a missing or invalid one, an unknown
+basedir, and a host the scheduler reports unusable, named with its state, are
+refused with 400 and submit nothing. The Host report page shows Probe now for
+each host with a `probe_target`, flagged or not, and a run page beside each
+suggested host with one. A click reads the plan, shows the host, checks,
+scheduler options, and the state directory that records it, and submits only
+once confirmed, a click meanwhile doing nothing; it then links the run, or
+shows why the server refused. A static export has no button. Implemented by
+`handleProbeRound` in [probe_round.go](../internal/webui/probe_round.go) and
+[web_app_probe_hosts.js](../internal/webui/assets/web_app_probe_hosts.js);
+covered by `TestWebProbesOneHost` in
+[conformance/05-web/probe_round_test.go](../conformance/05-web/probe_round_test.go)
+and `TestProbeNowButton` in
+[probe_round_page_test.go](../internal/webui/probe_round_page_test.go).
+
 **WEB-77** `/api/usage` refuses, with 400 and the reason, what `rotari usage`
 refuses (no `by`, an invalid or repeated key, an invalid `since`, `estimate`
 without exactly `by=script`, a project in none of the basedirs), and also an
@@ -496,7 +518,8 @@ come: it does not regroup jobs. A cause's Select button checks exactly that
 cause's jobs, and only the project's latest run, once finished, shows each
 cause's retry preview, selected as the CLI's `retry:` hint selects it
 (`TestWebRunPageShowsFailureCauses`). Below the causes it shows each host's
-suggestion from `lineage_summary.nodes` (CLI-48). The load average section's
+suggestion from `lineage_summary.nodes` (CLI-48), with Probe now (WEB-97)
+where it has a `probe_target`. The load average section's
 heading names the host its samples come from, the run's supervisor host
 (`context.hostname`), as `Load average (HOST)`, and is `Load average` for a
 run that recorded no host (`TestWebRunJobsTable`). Layout lives in the

@@ -1094,7 +1094,7 @@ func TestWebRunPageShowsFailureCauses(t *testing.T) {
 	}
 	htmlPath := filepath.Join(t.TempDir(), "index.html")
 	statePath := filepath.Join(t.TempDir(), "state.json")
-	if err := os.WriteFile(htmlPath, []byte(testSite().webHTML()), 0o600); err != nil {
+	if err := os.WriteFile(htmlPath, []byte(siteFor(baseDir).webHTML()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(statePath, data, 0o600); err != nil {
@@ -1124,7 +1124,7 @@ function open(id) {
 }
 const nodeHint = 'Possible node issue: 2 jobs failed within 60s on gpu12.';
 state.projects.flatMap(project => project.runs).find(run => run.run_id === runID).lineage_summary.nodes = [
-  {host: 'gpu12', failed: 2, quick_failed: 2, succeeded: 0, suggestion: nodeHint},
+  {host: 'gpu12', failed: 2, quick_failed: 2, succeeded: 0, suggestion: nodeHint, probe_target: {executor: 'slurm', host: 'gpu12'}},
   {host: 'gpu07', failed: 1, quick_failed: 0, succeeded: 1},
 ];
 (async () => {
@@ -1153,7 +1153,7 @@ state.projects.flatMap(project => project.runs).find(run => run.run_id === runID
     assert(retry(oom).endsWith("rotari retry -r '" + runID + "' --filter-failure-cause 'CUDA/GPU memory exhausted' --dry-run"), retry(oom));
     assert(retry(item('timeout')).endsWith(" --filter-failure-cause 'timeout' --dry-run"), retry(item('timeout')));
     assert(retry(item('error')).endsWith(" --filter-failure-cause 'error' --dry-run"), retry(item('error')));
-    assert.deepEqual([...section.querySelectorAll('.failure-node')].map(node => node.textContent), ['Node gpu12: ' + nodeHint]);
+    assert.deepEqual([...section.querySelectorAll('.failure-node')].map(node => node.textContent), ['Node gpu12: ' + nodeHint + 'Probe now']);
     let focused = '';
     dom.window.focusMatrixJob = id => { focused = id; };
     jobs[1].click();

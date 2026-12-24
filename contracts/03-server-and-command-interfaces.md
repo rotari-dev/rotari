@@ -412,7 +412,15 @@ does not promise to detect a lost remote client.
   job's allocation are never shown as the host's. The requirements of the
   newest report that had any are given apart, as `checked` (its time,
   attempt, `met`, and each requirement with what was found), and in text on
-  a `probe checks` line, those not met first. They do not flag a host.
+  a `probe checks` line, those not met first. They do not flag a host. Every
+  host whose Slurm node name is known has a `probe_target` as in CLI-48,
+  with the state directory that records it (`base_dir`) and the ready
+  `command`. It is made for the newest run that flagged the host, else the
+  run that last had a failure there, else the run that last ran there, a run
+  of the `probe-hosts` project only when no other ran there: that run's state
+  directory, and what its attempts on the host needed, the failed ones where
+  any failed. Text prints it as `probe:` only for a flagged host without a
+  later success; the agent tool leaves it out.
   Flagged hosts without
   such a success come first, then the most quick failures, then the most
   failures; on a terminal, a flagged host without such a success is red;
@@ -866,8 +874,16 @@ does not promise to detect a lost remote client.
   jobs with the option; once the run has finished as the project's last
   run, a `retry:` preview with `--filter-host HOST` and the option, unless
   the jobs have their own options; both work as printed, the resubmit after
-  its confirmation. The Web run page shows each suggestion under Failure
-  causes. Counted by `NodeFailures` in
+  its confirmation. A suggested host whose Slurm node name is recorded also
+  has a `probe_target`, the `probe-hosts` (CLI-63) options that look at it
+  now: `executor` `slurm`, `host`, `require_gpus` `1` when a job that failed
+  quickly there had or asked for GPUs, and `require_writable`, at most three
+  of the directories those jobs ran in. Text prints it as a `probe:` command,
+  whatever became of the run since, which works as printed and records the
+  probe in the run's state directory. A host known only by its hostname, as
+  one of another executor's jobs, has none. The agent tool `rotari_run_summary`
+  leaves `probe_target` out. The Web run page shows each suggestion under
+  Failure causes, with a Probe now button (WEB-97). Counted by `NodeFailures` in
   [`internal/runlineage/nodes.go`](../internal/runlineage/nodes.go), from the
   attempt measured by `jobstatus.Execution` in
   [`internal/jobstatus/times.go`](../internal/jobstatus/times.go); the text

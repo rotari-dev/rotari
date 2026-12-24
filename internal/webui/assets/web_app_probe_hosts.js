@@ -653,3 +653,121 @@ function probeHostsBind(page) {
     probeHostsSave(listed, specs, "Schedule " + spec.name + " saved.");
   });
 }
+// probeRounds are the probes sent from Probe now buttons, by state directory
+// and host, kept here since a page draws its rows again as it refreshes.
+const probeRounds = new Map();
+// probeRoundHTML is the Probe now button for a probe_target, recorded in the
+// state directory entry, with what became of its last click. A static export
+// has no server to submit it.
+function probeRoundHTML(entry, target) {
+  if (!hostsHasServer() || !entry) return "";
+  const key = entry.id + " " + target.host;
+  const round = probeRounds.get(key) || {};
+  round.entry = entry;
+  round.target = target;
+  probeRounds.set(key, round);
+  return (
+    '<div class="probe-round" data-key="' +
+    esc(key) +
+    '">' +
+    probeRoundBodyHTML(round) +
+    "</div>"
+  );
+}
+function probeRoundBodyHTML(round) {
+  let html =
+    '<button type="button" class="probe-round-button" title="Submit rotari probe to ' +
+    esc(round.target.host) +
+    ' to see its state now"' +
+    (round.busy ? " disabled" : "") +
+    ">" +
+    (round.busy ? "Probing…" : "Probe now") +
+    "</button>";
+  if (round.runID)
+    html +=
+      ' <span class="meta" role="status">submitted <a class="link" href="' +
+      esc(
+        basedirURL(
+          round.entry.id,
+          "/project/probe-hosts/run/" + encodeURIComponent(round.runID),
+        ),
+      ) +
+      '">' +
+      esc(round.runID) +
+      "</a></span>";
+  if (round.error)
+    html += '<div class="error" role="alert">' + esc(round.error) + "</div>";
+  return html;
+}
+function probeRoundDraw(key) {
+  document.querySelectorAll(".probe-round").forEach((item) => {
+    if (item.dataset.key === key)
+      item.innerHTML = probeRoundBodyHTML(probeRounds.get(key));
+  });
+}
+async function probeRoundPost(round, dryRun) {
+  const { executor, host, require_gpus, require_writable } = round.target;
+  const response = await fetch("/api/probe-hosts/round", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      basedir: round.entry.id,
+      executor,
+      host,
+      require_gpus,
+      require_writable,
+      dry_run: dryRun,
+    }),
+  });
+  if (!response.ok)
+    throw new Error((await response.text()).trim() || response.statusText);
+  return response.json();
+}
+// probeRoundSend asks the server for the plan, shows it, and submits it once
+// confirmed.
+async function probeRoundSend(key) {
+  const round = probeRounds.get(key);
+  if (!round || round.busy) return;
+  round.busy = true;
+  round.error = "";
+  probeRoundDraw(key);
+  try {
+    const plan = await probeRoundPost(round, true);
+    const checks = [
+      ...(plan.checks.require_gpus
+        ? [plan.checks.require_gpus + " usable GPU"]
+        : []),
+      ...(plan.checks.require_writable || []).map((dir) => dir + " writable"),
+    ];
+    const job = plan.jobs[0];
+    if (
+      confirm(
+        "Probe " +
+          job.host +
+          " now?\n\nThis submits one " +
+          plan.executor +
+          " job there" +
+          (checks.length ? ", checking: " + checks.join("; ") : "") +
+          ".\nOptions: " +
+          job.executor_options.join(" ") +
+          "\nRecorded in project " +
+          plan.project +
+          " of " +
+          plan.basedir +
+          (plan.pending_limit
+            ? ".\nIt is removed if not started within " + plan.pending_limit
+            : "") +
+          ".",
+      )
+    )
+      round.runID = (await probeRoundPost(round, false)).run_id;
+  } catch (failure) {
+    round.error = failure.message;
+  }
+  round.busy = false;
+  probeRoundDraw(key);
+}
+document.addEventListener("click", (event) => {
+  const button = event.target.closest?.(".probe-round-button");
+  if (button) probeRoundSend(button.closest(".probe-round").dataset.key);
+});

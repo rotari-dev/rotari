@@ -841,7 +841,13 @@ function failureCausesSection(run, runID, latest) {
       const fix = document.createElement("p");
       fix.className = "failure-cause-fix failure-node meta";
       fix.innerHTML =
-        "Node " + hostLinkHTML(node.host) + ": " + esc(node.suggestion);
+        "Node " +
+        hostLinkHTML(node.host) +
+        ": " +
+        esc(node.suggestion) +
+        (node.probe_target
+          ? probeRoundHTML(usageBasedir(state.base_dir), node.probe_target)
+          : "");
       list.append(fix);
     });
   section.append(list);

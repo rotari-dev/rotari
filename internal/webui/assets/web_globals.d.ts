@@ -87,6 +87,13 @@ interface WebFailureGroup {
   hosts?: { host: string; count: number }[];
   jobs: { id: string; name?: string; array_task_id?: number; carried?: boolean }[];
 }
+// WebProbeTarget is runlineage.ProbeTarget.
+interface WebProbeTarget {
+  executor: string;
+  host: string;
+  require_gpus?: string;
+  require_writable?: string[];
+}
 // WebNodeFailure is runlineage.NodeFailure.
 interface WebNodeFailure {
   host: string;
@@ -97,6 +104,7 @@ interface WebNodeFailure {
   suggestion?: string;
   exclude_option?: string;
   own_executor_options?: boolean;
+  probe_target?: WebProbeTarget;
 }
 interface WebRun {
   run_id: string;

@@ -70,6 +70,8 @@ type Execution struct {
 	// Elapsed runs from the attempt's start to its finish or, while it
 	// runs, to now.
 	Elapsed time.Duration
+	// GPUs reports that the attempt was given GPUs or its job asked for them.
+	GPUs bool
 }
 
 // Run is a loaded run to compare.
@@ -86,6 +88,9 @@ type Run struct {
 	Notes []model.RunNote
 	// StartedBy is how the run was started, nil when it was not recorded.
 	StartedBy *model.StartedBy
+	// CWD is the directory the run was started in, where jobs without their
+	// own working directory run; "" when it was not recorded.
+	CWD string
 	// Error is why the run failed after it was accepted, before it could
 	// run or record its jobs; see runview.RunError.
 	Error string

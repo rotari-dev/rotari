@@ -40,6 +40,10 @@ type Attempt struct {
 	// when that differs (runlineage.Execution).
 	Host     string
 	Hostname string
+	// SlurmNode reports that Host is the host's Slurm name.
+	SlurmNode bool
+	// Need is what a probe of the host checks for the attempt's job.
+	Need runlineage.ProbeNeed
 	// Status is runlineage.StatusSuccess, StatusFailed, or StatusUnfinished.
 	Status string
 	// Elapsed is how long the attempt ran (runlineage.Execution).
@@ -116,6 +120,9 @@ type Host struct {
 	// has recovered.
 	SucceededAfterFlag bool   `json:"succeeded_after_flag,omitempty"`
 	Probe              *Probe `json:"probe,omitempty"`
+	// ProbeTarget is the probe that looks at the host now, for a host whose
+	// Slurm name is known.
+	ProbeTarget *ProbeTarget `json:"probe_target,omitempty"`
 }
 
 // Cause is a count of failures with one cause (runlineage.Failure), and
@@ -355,6 +362,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 			}
 		}
 	}
+	targets := probeTargets(runs)
 	hosts := make([]Host, 0, len(tallies))
 	for _, current := range tallies {
 		host := current.Host
@@ -383,6 +391,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 			}
 			return host.Causes[i].Cause < host.Causes[j].Cause
 		})
+		host.ProbeTarget = targets[host.Host]
 		if current.probe.Attempts > 0 {
 			probe := current.probe
 			host.Probe = &probe

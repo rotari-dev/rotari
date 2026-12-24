@@ -753,6 +753,7 @@ Failures by node:
   gpu12: 16 failed (16 within 60s), 0 succeeded
     fix: Possible node issue: 16 jobs failed within 60s on gpu12, where no job succeeded or ran longer, while jobs on other hosts did. Consider excluding it on retry with --executor-option=--exclude=gpu12.
     retry: rotari retry --project-name 'sweep' --filter-host 'gpu12' --executor-option='--exclude=gpu12' --dry-run
+    probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '/work/sweep'
   gpu07: 1 failed (0 within 60s), 30 succeeded
 ```
 
@@ -812,6 +813,7 @@ gpu12: 9 failed (8 within 60s), 0 succeeded; last seen 2026-12-23 09:50, last fa
     2026-12-22 18:12 tts run 20261222-180501-9f8e7d6c job align (0002): Required path not readable on the node
   possible node issue in 2 runs, newest asr run 20261223-093012-1a2b3c4d; no job succeeded here since
   exclude on Slurm: --exclude=gpu12
+  probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '/work/asr'
   probe in 2 attempts, newest 2026-12-22 08:00: driver 550.54.15, CUDA 12.4, memory 503 GiB, /tmp 12 GiB free
 
 gpu07: 1 failed (0 within 60s), 30 succeeded; last seen 2026-12-23 10:02, last failed 2026-12-20 11:30
@@ -865,13 +867,30 @@ left out. Jobs run a probe only when asked (`--require-gpus`,
 probe line; [`rotari probe-hosts`](RUNNING.md#probing-hosts-probe-hosts)
 probes the nodes of a partition or list on purpose.
 
+To see a host's state now, run its `probe:` line, which stands beside a
+flagged host here and beside a suggested one in `lineage`. It submits one
+[`rotari probe-hosts`](RUNNING.md#probing-hosts-probe-hosts) job to that
+node, checking what the jobs that failed there needed: one usable GPU when
+they had GPUs, and that the directories they ran in (at most three) can be
+written. Edit it to check more, or to add options your cluster needs, such
+as `--executor-option=--account=NAME`; `--dry-run` shows what it would
+submit. Afterwards the host's `probe checks` line gives what it found. A
+probe that passes says only that its checks passed: one good GPU does not
+clear the node's others, and nothing is excluded or cleared for you. In
+`--json` every host has it, flagged or not, as `probe_target`, with the
+ready `command` and the state directory that records the probe
+(`base_dir`): that of the newest run that flagged the host, else of the run
+that last failed there, else of the run that last ran there. Only Slurm
+nodes whose Slurm name your jobs recorded have one.
+
 Everything here was observed by your own jobs, on the hosts they ran on, at
 the times they ran; a host your jobs never reached does not appear, and a
 host's line says nothing of its state now. `--json` gives every host with
 the same fields (`hosts`, each with `causes` and their `last` failure,
 `recent_failures`, the 20 newest, each with `node_issue`,
 `failure_marks`, the times of the newest 1000, `success_marks`, the times
-of the newest 1000 successes, `flags`, `exclude_option`, and `probe`)
+of the newest 1000 successes, `flags`, `exclude_option`, `probe`, and
+`probe_target`)
 and the `problems`: a state directory, project, or run that cannot
 be read is a warning and is left out, and the rest is still counted.
 Agents get the same from the MCP tool `rotari_host_report`, scripts from

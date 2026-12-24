@@ -218,3 +218,29 @@ func TestNodeFailuresExcludeAHostBySlurmName(t *testing.T) {
 		t.Fatalf("suggestion = %q, want the host named and excluded by its Slurm name", nodes[0].Suggestion)
 	}
 }
+
+// A suggested host has a probe of what its failed jobs needed when Slurm's
+// name for it is known; a host without a suggestion has none.
+func TestNodeFailuresTargetAProbeAtASuggestedHost(t *testing.T) {
+	jobs := func(slurmNode string) []Job {
+		jobs := []Job{
+			ranOn(1, "gpu12", time.Second, StatusFailed), ranOn(2, "gpu12", time.Second, StatusFailed),
+			ranOn(3, "gpu07", 2*time.Minute, StatusSuccess), ranOn(4, "gpu07", time.Second, StatusFailed),
+		}
+		jobs[3].Result.ExitCode = 9
+		for index := range jobs {
+			jobs[index].Spec.WorkingDirectory = "/work"
+		}
+		jobs[0].Ran.GPUs = true
+		jobs[0].Result.SlurmNode = slurmNode
+		return jobs
+	}
+	nodes := NodeFailures(Run{Jobs: jobs("gpu12")})
+	want := &ProbeTarget{Executor: "slurm", Host: "gpu12", RequireGPUs: "1", RequireWritable: []string{"/work"}}
+	if len(nodes) != 2 || !reflect.DeepEqual(nodes[0].ProbeTarget, want) || nodes[1].ProbeTarget != nil {
+		t.Errorf("nodes = %+v, want the probe %+v for gpu12 alone", nodes, want)
+	}
+	if nodes := NodeFailures(Run{Jobs: jobs("")}); nodes[0].Suggestion == "" || nodes[0].ProbeTarget != nil {
+		t.Errorf("without a Slurm name: %+v, want a suggestion and no probe", nodes[0])
+	}
+}

@@ -29,7 +29,7 @@ import (
 )
 
 // Project is the project of each state directory that records the rounds.
-const Project = "probe-hosts"
+const Project = model.ProbeHostsProject
 
 // JobNamePrefix begins each probe job's name, before its host, so the job
 // reads as a probe wherever its name is shown, such as in squeue.

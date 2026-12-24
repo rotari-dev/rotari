@@ -1,0 +1,101 @@
+package webui
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+// Probe now on the Host report page shows the server's plan, submits it once
+// confirmed, however often it is clicked, and links its run; a refusal is
+// shown. A run page's button is the same one. A host without a probe_target
+// and a static export have none.
+func TestProbeNowButton(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	current := t.TempDir()
+	other := t.TempDir()
+	site := siteFor(current)
+	site.BaseDirs = []string{other}
+	htmlPath := filepath.Join(t.TempDir(), "index.html")
+	if err := os.WriteFile(htmlPath, []byte(site.webHTML()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const [, html, currentPath, otherPath, otherID] = process.argv;
+const target = { base_dir: otherPath, executor: 'slurm', host: 'gpu12', require_gpus: '1', require_writable: ['/work'], command: 'x' };
+const host = { attempts: 1, failed: 0, quick_failed: 0, succeeded: 1, running: 0 };
+const errors = [], posts = [], confirms = [];
+let answer = false, refusal = '';
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+const dom = new JSDOM(fs.readFileSync(html, 'utf8'), {
+  runScripts: 'dangerously', url: 'http://127.0.0.1/hosts/', virtualConsole,
+  beforeParse(window) {
+    window.setInterval = () => 1;
+    window.confirm = message => { confirms.push(message); return answer; };
+    window.fetch = async (url, init) => {
+      if (url === '/api/state') return { ok: true, json: async () => ({ base_dir: currentPath, projects: [] }) };
+      if (url === '/api/probe-hosts') return { ok: true, json: async () => ({ enabled: false, can_edit: true, basedirs: [] }) };
+      if (String(url).startsWith('/api/hosts')) return { ok: true, json: async () => ({ since: '2026-12-16T09:00:00Z', until: '2026-12-23T09:00:00Z', runs: 1, problems: [],
+        hosts: [{ ...host, host: 'gpu12', probe_target: target }, { ...host, host: 'ws01' }] }) };
+      if (url === '/api/probe-hosts/round') {
+        const body = JSON.parse(init.body);
+        posts.push(body);
+        await new Promise(resolve => setTimeout(resolve, 20));
+        if (refusal) return { ok: false, statusText: 'Bad Request', text: async () => refusal };
+        const plan = { basedir: otherPath, project: 'probe-hosts', executor: 'slurm', pending_limit: '10m0s', checks: { require_gpus: '1', require_writable: ['/work'] },
+          jobs: [{ host: 'gpu12', executor_options: ['--nodelist=gpu12'] }] };
+        return { ok: true, json: async () => (body.dry_run ? plan : { ...plan, run_id: 'r 7' }) };
+      }
+      throw new Error('unexpected fetch: ' + url);
+    };
+  },
+});
+const settle = () => new Promise(resolve => setTimeout(resolve, 150));
+(async () => {
+  await settle();
+  const window = dom.window, document = window.document;
+  const row = name => [...document.querySelectorAll('.hosts-hosts tr.hosts-row')].find(item => item.dataset.host === name);
+  const button = () => row('gpu12').querySelector('.probe-round-button');
+  assert.equal(row('ws01').querySelector('.probe-round-button'), null);
+  // Declined: planned only.
+  button().click();
+  assert(button().disabled, 'the button can be clicked again while the plan is read');
+  await settle();
+  assert.deepEqual(posts, [{ basedir: otherID, executor: 'slurm', host: 'gpu12', require_gpus: '1', require_writable: ['/work'], dry_run: true }]);
+  for (const text of ['Probe gpu12 now?', '1 usable GPU; /work writable', '--nodelist=gpu12', otherPath, '10m0s'])
+    assert(confirms[0].includes(text), confirms[0] + ' lacks ' + text);
+  // Confirmed, clicked twice: one round, its run linked in its state directory.
+  posts.length = 0;
+  answer = true;
+  button().click();
+  button().click();
+  await settle();
+  assert.deepEqual(posts.map(body => body.dry_run), [true, false]);
+  assert.equal(row('gpu12').querySelector('.probe-round a').getAttribute('href'), '/_basedir/' + otherID + '/project/probe-hosts/run/r%207');
+  assert.equal(button().disabled, false);
+  // Refused: the reason stands under the button, also after a redraw.
+  refusal = 'no host to probe: gpu12 (drain)\n';
+  button().click();
+  await settle();
+  window.hostsDraw();
+  assert.equal(row('gpu12').querySelector('.probe-round .error').textContent, 'no host to probe: gpu12 (drain)');
+  // A static export has no server to submit a probe.
+  const entry = { id: otherID, path: otherPath };
+  assert(window.probeRoundHTML(entry, target).includes('probe-round-button'));
+  window.rewriteStaticLinks = () => {};
+  assert.equal(window.probeRoundHTML(entry, target), '');
+  if (errors.length) throw new Error(errors.join('\n'));
+  process.exit(0);
+})().catch(error => { console.error(error.stack || String(error)); process.exit(1); });
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath, current, other, basedirID(other)).CombinedOutput(); err != nil {
+		t.Fatalf("probe button check failed: %v\n%s", err, output)
+	}
+}

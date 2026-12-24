@@ -141,6 +141,10 @@ func runSummary(masterDir string, input RunSummaryInput) (RunSummaryOutput, erro
 	if !input.AllJobs {
 		runlineage.LimitMembers(summary.Failures, failureMemberLimit)
 	}
+	for index := range summary.Nodes {
+		// It names the jobs' directories, and probe-hosts is not an agent tool.
+		summary.Nodes[index].ProbeTarget = nil
+	}
 	summary.Run.Sources = sourcesWithoutPaths(summary.Run.Sources)
 	summary.Run.Notes = notesWithoutPaths(summary.Run.Notes)
 	output.Summary = summary

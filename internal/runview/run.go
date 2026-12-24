@@ -55,9 +55,11 @@ func LoadRun(paths state.ProjectPaths, runID string, store state.Store) (runline
 	if run.Notes, err = state.LoadRunNotes(runDir); err != nil {
 		return runlineage.Run{}, fmt.Errorf("failed to load run %s notes: %w", runID, err)
 	}
-	if run.StartedBy, err = state.LoadRunStartedBy(store, runDir); err != nil {
+	context, err := state.LoadRecordedContext(store, runDir)
+	if err != nil {
 		return runlineage.Run{}, fmt.Errorf("failed to load run %s context: %w", runID, err)
 	}
+	run.StartedBy, run.CWD = context.StartedBy, context.CWD
 	specs := model.QueueToJobs(commands.Commands)
 	jobs := make([]runlineage.Job, len(specs))
 	errs := make([]error, len(specs))
@@ -104,7 +106,7 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 		DiagnosisStatus: result.DiagnosisStatus, Diagnoses: diagnoses, Result: result, Final: final,
 	}
 	if !carried {
-		job.Ran = Execution(resolved.Attempt, state.ResolveAttemptTimestamp(jobDir, "finished_at"))
+		job.Ran = Execution(resolved.Attempt, spec, state.ResolveAttemptTimestamp(jobDir, "finished_at"))
 	}
 	// Only failure groups list labels, so only a failed job's is read.
 	if status == runlineage.StatusFailed {
@@ -119,14 +121,18 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 
 // Execution is where a job's own attempt in its run ran and for how long,
 // as jobstatus.Execution measures it, for runlineage.NodeFailures; nil when
-// either is unknown. finishedAt is the attempt's recorded finish. lineage
-// and the Web UI both read it here.
-func Execution(attempt jobstatus.Attempt, finishedAt string) *runlineage.Execution {
+// either is unknown. spec is its job's, and finishedAt the attempt's
+// recorded finish. lineage and the Web UI both read it here.
+func Execution(attempt jobstatus.Attempt, spec model.JobSpec, finishedAt string) *runlineage.Execution {
 	hosts, elapsed, ok := jobstatus.Execution(attempt, finishedAt, time.Now())
 	if !ok {
 		return nil
 	}
-	return &runlineage.Execution{Hosts: hosts, Hostname: jobstatus.Hostname(attempt), Elapsed: elapsed}
+	some := func(count *int) bool { return count != nil && *count > 0 }
+	return &runlineage.Execution{
+		Hosts: hosts, Hostname: jobstatus.Hostname(attempt), Elapsed: elapsed,
+		GPUs: some(attempt.Wrapper.GPUs) || some(spec.GPUs) || some(spec.RequireGPUs),
+	}
 }
 
 // LineageStatus classifies a resolved job for run lineage summaries, which

@@ -131,7 +131,7 @@ func LoadQueueState(loader QueueLoader) (QueueState, error) {
 			}
 		}
 		state.Runs = append(state.Runs, Run{
-			RunSummary: summary, LineageSummary: buildLineageSummary(summary, jobs), Jobs: jobs,
+			RunSummary: summary, LineageSummary: buildLineageSummary(summary, context.CWD, jobs), Jobs: jobs,
 			Usage:     runUsageTotals(jobs),
 			Lifecycle: lifecycle, HeartbeatWarning: heartbeatWarning, ClientStatus: clientStatus,
 			Interruption: interruption, Released: released, ReleasedLabel: releasedLabel,
@@ -173,8 +173,8 @@ func UnfinishedSummary(inspection project.Inspection, runID string) model.RunSum
 	return summary
 }
 
-func buildLineageSummary(summary model.RunSummary, jobs []Job) runlineage.RunSummary {
-	run := runlineage.Run{ID: summary.RunID, Name: summary.RunName, StartedAt: summary.StartedAt, FinishedAt: summary.FinishedAt}
+func buildLineageSummary(summary model.RunSummary, cwd string, jobs []Job) runlineage.RunSummary {
+	run := runlineage.Run{ID: summary.RunID, Name: summary.RunName, StartedAt: summary.StartedAt, FinishedAt: summary.FinishedAt, CWD: cwd}
 	for _, job := range jobs {
 		status := job.lineageStatus
 		diagnoses := make([]string, 0)
@@ -305,7 +305,7 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 			job.startedAt = jobstatus.StartedAt(runDir, attempt, origin, job.Carried)
 		}
 		if !job.Carried {
-			job.ran = runview.Execution(attempt, job.FinishedAt)
+			job.ran = runview.Execution(attempt, jobSpec, job.FinishedAt)
 		}
 		job.Result = resolved.DetailResult(store, jobDir, jobSpec, latest)
 		if selected && job.Result != nil {

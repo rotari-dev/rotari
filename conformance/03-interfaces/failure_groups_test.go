@@ -420,9 +420,11 @@ type nodeFailuresView []struct {
 // gpu12 gets a suggestion to exclude it. While the run is active lineage
 // prints a resubmit, which as printed and confirmed submits the node's three
 // tasks again excluding it, and once the run has finished a retry preview,
-// which as printed selects only those tasks, failed there again.
+// which as printed selects only those tasks, failed there again. A probe
+// command stands beside the suggestion all along and, as printed, submits one
+// probe to the node, in a partition that has it, for what those tasks needed.
 func TestFailuresByNodeSuggestExcludingANodeWhereJobsFailedQuickly(t *testing.T) {
-	covers(t, "CLI-48")
+	covers(t, "CLI-48", "CLI-62")
 	bin, submissions := t.TempDir(), t.TempDir()
 	for name, script := range map[string]string{
 		"sbatch": fmt.Sprintf(`n=$(ls %[1]q | grep -c '^sbatch-' || true)
@@ -430,6 +432,7 @@ n=$((n + 1))
 printf '%%s\n' "$@" > %[1]q/sbatch-$n
 echo $((12344 + n))`, submissions),
 		"squeue": "exit 0",
+		"sinfo":  `printf 'gpu07|idle|main*|up\ngpu12|idle|big|up\n' | grep "^${*##*--nodes=}|"`,
 		"sacct": `case "$*" in
 *12345_4*) state='COMPLETED|0:0'; node='gpu07|300' ;;
 *12345_5*) state='FAILED|1:0'; node='gpu07|400' ;;
@@ -449,7 +452,7 @@ esac`,
 	e := support.NewEnv(t)
 	cluster := e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const project = "nodes"
-	array := support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--array", "1-5", "--", "train"))
+	array := support.AddedJobID(t, cluster.MustRotari("add", "-p", project, "-e", "slurm", "--assume-gpus", "2", "--array", "1-5", "--", "train"))
 	gate := filepath.Join(e.Root, "done")
 	cluster.MustRotari("add", "-p", project, "--", "sh", "-c", `while [ ! -f "$1" ]; do sleep 0.05; done`, "sh", gate)
 	cluster.MustRotari("run", "-p", project, "--async", "--quiet")
@@ -505,12 +508,76 @@ esac`,
 	}
 	section := strings.Join(lines, "\n")
 	retry := "    retry: rotari retry --project-name '" + project + "' --filter-host 'gpu12' --executor-option='--exclude=gpu12' --dry-run"
-	if want := tally + suggestion + retry + "\n  gpu07: 1 failed (0 within 60s), 1 succeeded"; section != want {
+	probe := "    probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '" + e.Root + "'"
+	if want := tally + suggestion + retry + "\n" + probe + "\n  gpu07: 1 failed (0 within 60s), 1 succeeded"; section != want {
 		t.Fatalf("lineage failures by node =\n%s\nwant\n%s\nin\n%s", section, want, out)
 	}
 	preview := e.MustRotari(shellFields(strings.TrimPrefix(retry, "    retry: rotari "))...).Stdout
 	if !strings.Contains(preview, "would execute 3 of 6 job(s)") {
 		t.Errorf("printed retry previews more or less than gpu12's three failed tasks:\n%s", preview)
+	}
+	before, err := os.ReadDir(submissions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probed := cluster.MustRotari(shellFields(strings.TrimPrefix(probe, "    probe: rotari "))...).Stdout
+	if !strings.Contains(probed, "Probing 1 host: gpu12") {
+		t.Errorf("the printed probe does not probe gpu12 alone:\n%s", probed)
+	}
+	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
+		args, err := os.ReadFile(filepath.Join(submissions, fmt.Sprintf("sbatch-%d", len(before)+1)))
+		ok := err == nil
+		for _, want := range []string{"--nodelist=gpu12", "--partition=big", "--gres=gpu:1"} {
+			ok = ok && strings.Contains(string(args), want+"\n")
+		}
+		return ok, fmt.Sprintf("probe submission arguments = %q (%v)", args, err)
+	})
+	// The agent tools return no directory of a probe's checks.
+	session := startMCP(t, e)
+	for tool, input := range map[string]map[string]any{"rotari_run_summary": {"run_id": runID}, "rotari_host_report": {}} {
+		var answer json.RawMessage
+		if message := session.call(tool, input, &answer); message != "" || !strings.Contains(string(answer), `"gpu12"`) || strings.Contains(string(answer), "probe_target") {
+			t.Errorf("%s = %q %s, want gpu12 without its probe_target", tool, message, answer)
+		}
+	}
+	var report struct {
+		Hosts []struct {
+			Host   string `json:"host"`
+			Target *struct {
+				BaseDir         string   `json:"base_dir"`
+				Host            string   `json:"host"`
+				RequireGPUs     string   `json:"require_gpus"`
+				RequireWritable []string `json:"require_writable"`
+				Command         string   `json:"command"`
+			} `json:"probe_target"`
+		} `json:"hosts"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("host-report", "--json").Stdout), &report); err != nil {
+		t.Fatal(err)
+	}
+	// The flagged node's target is its flagging run's, not the probe's own,
+	// and a node nothing flagged has one too; the host of the local job, which
+	// has no Slurm name, has none.
+	targets := 0
+	for _, host := range report.Hosts {
+		target := host.Target
+		if !strings.HasPrefix(host.Host, "gpu") {
+			if target != nil {
+				t.Errorf("host-report probe_target of the local host = %+v, want none", target)
+			}
+			continue
+		}
+		targets++
+		if target == nil || target.Host != host.Host || target.BaseDir != e.Base || target.RequireGPUs != "1" || !slices.Equal(target.RequireWritable, []string{e.Root}) ||
+			target.Command != "rotari probe-hosts --basedir '"+e.Base+"' --executor 'slurm' --hosts '"+host.Host+"' --require-gpus '1' --require-writable '"+e.Root+"'" {
+			t.Errorf("host-report probe_target of %s = %+v", host.Host, target)
+		}
+	}
+	if targets != 2 {
+		t.Errorf("host-report lists %d nodes, want gpu12 and gpu07", targets)
+	}
+	if text := e.MustRotari("host-report").Stdout; strings.Count(text, "\n  probe: rotari probe-hosts ") != 1 || !strings.Contains(text, "\n"+strings.TrimPrefix(probe, "  ")+"\n") {
+		t.Errorf("host-report does not print the probe for the flagged node alone:\n%s", text)
 	}
 
 	var lineage struct {

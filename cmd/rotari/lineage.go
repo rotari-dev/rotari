@@ -627,7 +627,7 @@ func writeRunSummary(writer io.Writer, paths state.ProjectPaths, summary runline
 		}
 	}
 	writeFailureGroups(writer, summary.Failures, failureRetryHints(paths, summary.Run.ID))
-	writeNodeFailures(writer, summary.Nodes, nodeFailureHints(paths, summary.Run.ID))
+	writeNodeFailures(writer, paths.BaseDir, summary.Nodes, nodeFailureHints(paths, summary.Run.ID))
 	if len(summary.Origins) > 0 {
 		fmt.Fprintln(writer, cyan("Origins:"))
 		for _, origin := range summary.Origins {

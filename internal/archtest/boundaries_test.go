@@ -127,7 +127,7 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:       "internal/hostreport",
 		reason:    "hostreport reads runs' attempts through the shared status chain and counts them per host, reusing lineage's node rule, knowing nothing of the CLI or HTTP",
-		allowed:   []string{"internal/model", "internal/state", "internal/jobfilter", "internal/joblist", "internal/jobstatus", "internal/runlineage", "internal/runview", "internal/hostprobe"},
+		allowed:   []string{"internal/model", "internal/state", "internal/jobfilter", "internal/joblist", "internal/jobstatus", "internal/runlineage", "internal/runview", "internal/hostprobe", "internal/executor"},
 		forbidden: []string{"net/http"},
 	},
 	{

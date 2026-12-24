@@ -1064,7 +1064,9 @@ Started run 20261224-093012-1a2b3c4d of project probe-hosts in /home/me/.local/s
 `--probe-concurrency` and `--pending-limit` can also come from the
 environment or config, as other options do. The reports are saved in the
 attempts like any probe's, so the run's page, `rotari show`, and
-[`host-report`](INSPECT.md#hosts-across-runs-host-report) read them. The
+[`host-report`](INSPECT.md#hosts-across-runs-host-report) read them. For a
+node with a possible node issue, `lineage` and `host-report` print this
+command ready to run, and the Web UI has a **Probe now** button. The
 project's queue must be empty when a round starts, since its run would
 execute queued jobs too.
 

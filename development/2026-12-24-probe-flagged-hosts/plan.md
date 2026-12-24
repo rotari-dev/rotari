@@ -1,7 +1,8 @@
 # Plan: Probe a host with a possible node issue
 
 Created: 2026-12-24 (before implementation)
-Status: Proposed; decisions A–D below are open. Nothing is implemented.
+Status: Implemented 2026-12-24 with decisions A–D as proposed (see As built).
+A real probe from the new command and button has not been run yet.
 
 ## Purpose
 
@@ -59,7 +60,9 @@ the jobs that flagged the host: `--require-gpus 1` when they had GPUs, and
 the checks, and a pass reads `passed: ...`, never `healthy`. One GPU does not
 stand for the node's others.
 
-## Decisions to take
+## Decisions
+
+The user accepted all four as proposed on 2026-12-24.
 
 - **A. CLI form:** a printed command (proposed: visible, editable, no new
   option), or `probe-hosts --flagged`, which probes every flagged host.
@@ -71,6 +74,28 @@ stand for the node's others.
   one confirmed probe is not periodic work.
 - **D. Which state directory records it?** Proposed: the one of the newest
   flagging run, named in the confirmation, since a report can span several.
+
+## As built
+
+- `runlineage.ProbeTarget` holds the host and checks. `NodeFailures` gives one
+  to each suggested host, and `hostreport` one to every host.
+  Its `Command` is what the CLI prints, and the Web submits the same probe
+  through `probehosts` (`probeRoundRequest`).
+- Slurm only, and only when an attempt recorded the node's Slurm name. A flag
+  on another executor's host still says to check the host.
+- An unflagged host's probe is recorded where its last failed run is, else its
+  last run. Runs of the `probe-hosts` project are passed over when another ran
+  there: their jobs work in the state directory, so their checks would say
+  nothing of what real jobs need.
+- `host-report` prints `probe:` only while the flag stands (no later success),
+  as it does `exclude on Slurm:`; its JSON has the target for every node.
+- The jobs' account, QOS, and partition are not copied to the probe. A cluster
+  that needs an account takes it with `--executor-option` on the command; the
+  Web button cannot add one.
+- A repeated click is stopped in the page only. Two pages that both confirm
+  make two rounds, under the project's submit lock and shared limit.
+- The agent MCP tools leave the target out: it names directories, and they
+  have no tool that submits a probe.
 
 ## Phases
 

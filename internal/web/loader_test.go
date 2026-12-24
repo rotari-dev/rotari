@@ -53,7 +53,7 @@ func TestLoadQueueStateBuildsRunsFromCallbacks(t *testing.T) {
 }
 
 func TestBuildLineageSummaryCountsBlockedJobsSeparately(t *testing.T) {
-	summary := buildLineageSummary(model.RunSummary{RunID: "run-1"}, []Job{
+	summary := buildLineageSummary(model.RunSummary{RunID: "run-1"}, "", []Job{
 		{ID: "failed", Result: &model.JobResult{ID: "failed", ExitCode: 1, Error: "command failed"}, lineageStatus: runlineage.StatusFailed},
 		{ID: "blocked", Result: &model.JobResult{ID: "blocked", ExitCode: 1, Error: "blocked by failed dependency"}, lineageStatus: runlineage.StatusBlocked},
 	})
@@ -65,7 +65,7 @@ func TestBuildLineageSummaryCountsBlockedJobsSeparately(t *testing.T) {
 func TestBuildLineageSummaryGroupsFailuresByCause(t *testing.T) {
 	task := func(number int) *int { return &number }
 	oom := []model.RuleDiagnosis{{Name: "CUDA/GPU memory exhausted", Evidence: "CUDA out of memory"}}
-	summary := buildLineageSummary(model.RunSummary{RunID: "run-2"}, []Job{
+	summary := buildLineageSummary(model.RunSummary{RunID: "run-2"}, "", []Job{
 		{ID: "tr-1", Name: "train[1]", ArrayTaskID: task(1), Result: &model.JobResult{ID: "tr-1", ExitCode: 1, Diagnoses: oom}, lineageStatus: runlineage.StatusFailed},
 		{ID: "tr-2", Name: "train[2]", ArrayTaskID: task(2), Result: &model.JobResult{ID: "tr-2", ExitCode: 0}, lineageStatus: runlineage.StatusSuccess},
 		{ID: "tr-3", Name: "train[3]", ArrayTaskID: task(3), Carried: true, Result: &model.JobResult{ID: "tr-3", ExitCode: 2, Diagnoses: oom}, lineageStatus: runlineage.StatusFailed},
@@ -470,11 +470,11 @@ func TestLoadJobsResolvesSummaryOnlyResultsThroughJobstatus(t *testing.T) {
 // A run's summary carries its wall time, which the run page shows in its
 // Wall time card; the rule is runlineage.Info's, as for the CLI.
 func TestLineageSummaryCarriesElapsed(t *testing.T) {
-	summary := buildLineageSummary(model.RunSummary{RunID: "run-1", StartedAt: "2026-10-11T05:52:22.500+09:00", FinishedAt: "2026-10-11T05:53:24+09:00"}, nil)
+	summary := buildLineageSummary(model.RunSummary{RunID: "run-1", StartedAt: "2026-10-11T05:52:22.500+09:00", FinishedAt: "2026-10-11T05:53:24+09:00"}, "", nil)
 	if summary.Run.Elapsed != "1m1.5s" {
 		t.Fatalf("Elapsed = %q, want 1m1.5s", summary.Run.Elapsed)
 	}
-	if unfinished := buildLineageSummary(model.RunSummary{RunID: "run-2", StartedAt: "2026-10-11T05:52:22+09:00"}, nil); unfinished.Run.Elapsed != "" {
+	if unfinished := buildLineageSummary(model.RunSummary{RunID: "run-2", StartedAt: "2026-10-11T05:52:22+09:00"}, "", nil); unfinished.Run.Elapsed != "" {
 		t.Fatalf("an unfinished run has Elapsed %q", unfinished.Run.Elapsed)
 	}
 }

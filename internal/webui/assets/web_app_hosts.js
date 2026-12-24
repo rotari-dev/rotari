@@ -368,6 +368,15 @@ function hostsProbeHTML(probe) {
       "</div>";
   return html;
 }
+// hostsProbeCellHTML is what probes found on a host and, where a probe can
+// be pinned to it, the button that sends one now.
+function hostsProbeCellHTML(host) {
+  const target = host.probe_target;
+  const button = target
+    ? probeRoundHTML(usageBasedir(target.base_dir), target)
+    : "";
+  return host.probe || !button ? hostsProbeHTML(host.probe) + button : button;
+}
 // hostsProbeChecksHTML is what the newest probe with requirements found of
 // them, those not met first, as the CLI words them.
 function hostsProbeChecksHTML(checked) {
@@ -743,7 +752,7 @@ function hostsDrawTable(page) {
         "</td><td>" +
         hostsFlagHTML(host) +
         "</td><td>" +
-        hostsProbeHTML(host.probe) +
+        hostsProbeCellHTML(host) +
         "</td><td>" +
         hostsTime(host.last_seen) +
         "</td></tr>" +

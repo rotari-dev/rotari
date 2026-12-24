@@ -84,6 +84,10 @@ failures by cause, the runs whose Failures by node flagged it with the
 Slurm `exclude_option`, `last_succeeded`, and the node facts of its newest
 probe report. It is what your jobs saw when they ran there, not the node's
 state now: a success after the newest flag suggests the node has recovered.
+To learn its state now, run the host's `probe_target.command` (`lineage`
+prints the same as `probe:`): it submits one short job to that node, which
+checks what the failed jobs needed. Then `rotari wait` for the run it names
+and read the host's `probe.checked`. A pass covers only those checks.
 
 ## Rerunning
 

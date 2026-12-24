@@ -3814,6 +3814,12 @@ tr.artifact-row > td:first-child {
   color: var(--accent-text);
   font-size: 12px;
 }
+.probe-round {
+  margin-top: 4px;
+}
+.probe-round .error {
+  font-size: 12px;
+}
 .hosts-flag-mark {
   white-space: nowrap;
 }

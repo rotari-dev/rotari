@@ -70,6 +70,9 @@ type Options struct {
 	// ProbeHosts is set when rotari web runs with --allow-probe-hosts: it
 	// submits the scheduled host probes of the listed state directories.
 	ProbeHosts *probehosts.Scheduler
+	// RotariPath finds the rotari binary that probe jobs run, for POST
+	// /api/probe-hosts/round.
+	RotariPath func() (string, error)
 	// Shutdown stops the live server as SIGTERM does; POST /_server/shutdown and the
 	// Settings menu's Stop server call it when job control is on. Nil for a static
 	// export, which has neither.

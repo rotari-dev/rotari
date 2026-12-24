@@ -667,6 +667,7 @@ func webOptions(baseDir string, allowControl, notifications bool) webui.Options 
 		BaseDir: baseDir, RootBaseDir: baseDir, AllowControl: allowControl, Notifications: notifications,
 		Store: jsonStore(), Editor: queueEditor(), Controller: jobController(),
 		ContinueRun:            startContinueRunForWeb,
+		RotariPath:             probeHostsBinary,
 		Executors:              executorRegistry.Names(),
 		Environments:           environmentDefinitions(),
 		ConfigTemplate:         func() ([]byte, error) { return configTemplate("toml") },

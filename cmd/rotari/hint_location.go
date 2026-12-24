@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -29,6 +30,15 @@ func runHintLocation(paths state.ProjectPaths) string {
 		return ""
 	}
 	return hintLocation(paths) + " "
+}
+
+// probeTargetHint returns the command that probes target now, recorded in
+// baseDir.
+func probeTargetHint(baseDir string, target runlineage.ProbeTarget) string {
+	if isImplicitBaseDir(baseDir) {
+		baseDir = ""
+	}
+	return target.Command(baseDir, executor.ShellQuote)
 }
 
 // isImplicitBaseDir reports whether baseDir is the state directory a command

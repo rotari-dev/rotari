@@ -119,7 +119,7 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, since
 				// came from, counts in that run.
 				continue
 			}
-			attempt, ok := countedAttempt(job, fact, fact.ID == latestID, now)
+			attempt, ok := countedAttempt(run, job, fact, fact.ID == latestID, now)
 			if ok && !attempt.At.Before(since) {
 				record.Attempts = append(record.Attempts, attempt)
 			}
@@ -135,8 +135,8 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, since
 // it ran on several hosts or recorded no host or start, it was cancelled, or
 // its outcome is unknown. The latest attempt's outcome is job's, as the run
 // resolved it (runview.LoadRun); an older attempt's is its own result.
-func countedAttempt(job runlineage.Job, fact jobstatus.AttemptFacts, latest bool, now time.Time) (Attempt, bool) {
-	ran := runview.Execution(fact.Outcome, fact.FinishedAt)
+func countedAttempt(run runlineage.Run, job runlineage.Job, fact jobstatus.AttemptFacts, latest bool, now time.Time) (Attempt, bool) {
+	ran := runview.Execution(fact.Outcome, job.Spec, fact.FinishedAt)
 	if ran == nil || len(ran.Hosts) != 1 {
 		return Attempt{}, false
 	}
@@ -156,6 +156,9 @@ func countedAttempt(job runlineage.Job, fact jobstatus.AttemptFacts, latest bool
 	} else if job.Carried {
 		return Attempt{}, false
 	}
+	// A hostname that differs is recorded beside the node's Slurm name.
+	attempt.SlurmNode = attempt.Hostname != "" || outcome.Result.SlurmNodeName() == attempt.Host
+	attempt.Need = run.Need(job, *ran)
 	attempt.Status = outcome.Status
 	switch outcome.Status {
 	case runlineage.StatusSuccess:
