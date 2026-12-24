@@ -214,13 +214,18 @@ When `add --output` or `add --error` is used with SSH, Slurm, PBS, LSF, or SGE,
 can stream logs live to those destinations. Jobs without external destinations
 do not invoke this helper.
 
-### Slurm versions tested
+### Scheduler versions tested
 
 Every change is tested against Slurm 19.05.5 and 26.11.1, each built from
 SchedMD's source into a one-node cluster with accounting (`slurmdbd`), so
 `sbatch`, `squeue`, `sacct`, `scancel`, and `scontrol` answer as on a real
 cluster. Other versions are not refused, but they are untested: rotari reads
 the text of `squeue` and `sacct`, whose form a Slurm release can change.
+
+PBS is tested against OpenPBS 23.06.06, built from source into a one-node
+cluster. PBS Professional is not tested, since no copy of it is available
+to the tests; rotari uses only `qsub`, `qstat`, `qdel`, and `qsig`, which
+both share, but their output can differ.
 
 ### Concurrency and scheduler load
 
