@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 14,339 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 14,354 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -218,8 +218,8 @@ only robustness/order coverage; they do not claim a semantic ignore oracle.
 
 ## Deferred command adapters
 
-Every pair is inventoried. Of the 14,339 pairs, 13,762 have adapters and
-577 are deferred.
+Every pair is inventoried. Of the 14,354 pairs, 13,762 have adapters and
+592 are deferred.
 
 | Commands | Pairs | Required next work |
 | --- | ---: | --- |
@@ -228,7 +228,7 @@ Every pair is inventoried. Of the 14,339 pairs, 13,762 have adapters and
 | `stickies` | 28 | A command adapter for sticky messages |
 | `probe` | 45 | An adapter that runs it with a fake `nvidia-smi` and compares the two orders' JSON reports without `probed_at` and the live free space and inode counts of each disk |
 | `host-report` | 21 | A read adapter on the read-only fixture that drops the JSON report's `since` and `until`, which are the time of each call, as Usage JSON drops `computed_at`, and expects `--all` with `--json` to be refused the same way in both orders |
-| `probe-hosts` | 105 | An adapter with a fake `sinfo` and `sbatch` that compares the two orders' `--dry-run --json` plans, and the refusals of `--hosts` with `--partition` |
+| `probe-hosts` | 120 | An adapter with a fake `sinfo` and `sbatch` that compares the two orders' `--dry-run --json` plans, and the refusals of `--hosts` with `--partition` |
 | `resubmit` | 300 | An adapter on the job-control fixture's live run that resets each selected job to a final failure (or keeps it running for `--cancel`) before every invocation, and compares the jobs each order resubmitted and the options their next attempts received |
 | `schema`, `completion`, `guide`, `version`, `env`, `init` | 0 | Fewer than two advertised flags; subcommand/positional coverage is separate |
 

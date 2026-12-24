@@ -10,7 +10,7 @@ Commands:
   config         generate a config file template
   check          check next-queue readiness and report active and interrupted runs
   probe          report the CPUs, memory, GPUs, and disks this process can use, and fail when a requirement is not met
-  probe-hosts    submit rotari probe to each usable host of Slurm partitions or a list, one job pinned to each host, as a run of the state directory's probe-hosts project, and print the run ID
+  probe-hosts    submit rotari probe to each usable host of Slurm partitions or a list, one job pinned to each host, or with ssh to each listed host, or locally to this host, as a run of the state directory's probe-hosts project, and print the run ID
   reset          discard the current, not-yet-run queue
   cancel         cancel a selected active run or its running jobs
   resubmit       run selected cancelled or failed jobs of an active run again in that run, give jobs not submitted yet new executor options, and with --cancel stop running ones and run them again

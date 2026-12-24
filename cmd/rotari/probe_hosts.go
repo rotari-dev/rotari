@@ -23,6 +23,7 @@ func cmdProbeHosts(args []string) int {
 	fs := flag.NewFlagSet("probe-hosts", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	basedir := cliString(fs, "basedir", "")
+	executorName := cliString(fs, "executor", "")
 	var hosts, excludeHosts, executorOptions, requireFree, requireWritable, paths stringSliceFlag
 	cliValue(fs, &hosts, "hosts")
 	partition := cliString(fs, "partition", "")
@@ -49,20 +50,28 @@ func cmdProbeHosts(args []string) int {
 		printErrorf("failed to resolve state directory: %v", err)
 		return 1
 	}
+	// The configured executor, as for add; local without one.
+	if *executorName == "" {
+		*executorName = "local"
+	}
+	limit := *pendingLimit
+	if !probehosts.TakesPendingLimit(*executorName) && !cliOptionSet(fs, "pending-limit") {
+		limit = 0
+	}
 	request := probehosts.Request{
-		BaseDir: baseDir, Hosts: splitHostList(hosts), Partition: *partition, ExcludeHosts: splitHostList(excludeHosts), ExecutorOptions: executorOptions,
+		BaseDir: baseDir, Executor: *executorName, Hosts: splitHostList(hosts), Partition: *partition, ExcludeHosts: splitHostList(excludeHosts), ExecutorOptions: executorOptions,
 		Checks: probehosts.Checks{
 			RequireGPUs: *requireGPUs, RequireCUDA: *requireCUDA,
 			RequireFree: requireFree, RequireWritable: requireWritable, Paths: paths,
 		},
-		Concurrency: *concurrency, PendingLimit: *pendingLimit,
+		Concurrency: *concurrency, PendingLimit: limit,
 	}
 	rotariPath, err := probeHostsBinary()
 	if err != nil {
 		printErrorf("cannot find the rotari binary the probe jobs run: %v", err)
 		return 1
 	}
-	plan, err := probehosts.Prepare(request, rotariPath, executor.SlurmNodes)
+	plan, err := probehosts.Prepare(request, rotariPath, executor.ListNodes)
 	if err != nil {
 		printError(err)
 		return 1
@@ -121,7 +130,14 @@ func writeProbeHostsPlan(plan probehosts.Plan, dryRun bool) {
 		}
 		fmt.Printf("Skipped %d: %s\n", len(skipped), strings.Join(skipped, ", "))
 	}
-	fmt.Printf("At most %d at once, each removed by Slurm if not started within %s.\n", plan.Concurrency, plan.PendingLimit)
+	switch {
+	case plan.Executor == "slurm":
+		fmt.Printf("At most %d at once, each removed by Slurm if not started within %s.\n", plan.Concurrency, plan.PendingLimit)
+	case plan.PendingLimit != "":
+		fmt.Printf("At most %d at once, each cancelled by rotari if the scheduler has not started it within %s.\n", plan.Concurrency, plan.PendingLimit)
+	default:
+		fmt.Printf("At most %d at once on %s, each stopped after %s.\n", plan.Concurrency, plan.Executor, plan.Timeout)
+	}
 	if dryRun {
 		fmt.Printf("Command: %s\n", strings.Join(plan.Command, " "))
 		for _, job := range plan.Jobs {
@@ -211,7 +227,7 @@ func startProbeHostsScheduler(registries []webui.Options) (func(), error) {
 		}
 		return all
 	}
-	scheduler := probehosts.NewScheduler(baseDirs, rotariPath, executor.SlurmNodes)
+	scheduler := probehosts.NewScheduler(baseDirs, rotariPath, executor.ListNodes)
 	scheduler.Logf = func(format string, args ...any) { fmt.Printf("probe-hosts: "+format+"\n", args...) }
 	for index := range registries {
 		registries[index].ProbeHosts = scheduler

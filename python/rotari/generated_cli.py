@@ -255,9 +255,10 @@ CLI_SCHEMA: dict[str, Any] = {
         },
         {
             "description": "submit rotari probe to each usable host of Slurm "
-            "partitions or a list, one job pinned to each host, as a "
-            "run of the state directory's probe-hosts project, and "
-            "print the run ID",
+            "partitions or a list, one job pinned to each host, or "
+            "with ssh to each listed host, or locally to this host, "
+            "as a run of the state directory's probe-hosts project, "
+            "and print the run ID",
             "flags": [
                 {
                     "command_line_only": True,
@@ -274,9 +275,20 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "DIR",
                 },
                 {
+                    "description": "submit the probe jobs with this executor: "
+                    "slurm, ssh, or local (default: the "
+                    "configured executor, else local)",
+                    "environment": "ROTARI_EXECUTOR",
+                    "name": "executor",
+                    "short": "e",
+                    "value_name": "EXECUTOR",
+                    "values": ["local", "lsf", "pbs", "sge", "slurm", "ssh"],
+                },
+                {
                     "command_line_only": True,
                     "description": "probe these hosts; comma-separated, may be "
-                    "repeated; not with --partition",
+                    "repeated; not with --partition; needed with "
+                    "ssh",
                     "name": "hosts",
                     "repeated": True,
                     "value_name": "HOST,...",
@@ -304,7 +316,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "command_line_only": True,
                     "description": "add a Slurm option to every probe job, such "
                     "as --account=NAME, or replace a default such "
-                    "as --mem=4G; may be repeated",
+                    "as --mem=4G, or an ssh option such as "
+                    "-oConnectTimeout=10; one word each; may be "
+                    "repeated",
                     "name": "executor-option",
                     "repeated": True,
                     "value_name": "OPTION",
@@ -360,7 +374,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "description": "remove a probe job that Slurm has not "
                     "started this long after its submission "
-                    "(default 10m, from 1m to 24h)",
+                    "(default 10m, from 1m to 24h); not with ssh "
+                    "or local",
                     "environment": "ROTARI_PROBE_HOSTS_PENDING_LIMIT",
                     "name": "pending-limit",
                     "value_name": "DURATION",
@@ -368,7 +383,7 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "list the hosts to probe and skip, and each "
-                    "job's command and Slurm options, without "
+                    "job's command and executor options, without "
                     "submitting",
                     "name": "dry-run",
                 },
@@ -384,20 +399,28 @@ CLI_SCHEMA: dict[str, Any] = {
             "path, so rotari must be at the same path on the hosts, as for "
             "a job's --require-gpus check. Its report is saved in the "
             "attempt, where show, the Web run page, and host-report read "
-            "it. Hosts sinfo reports down, drained, draining, failing, "
-            "powered down, not responding, or unknown are skipped and "
-            "listed. Each job asks for one task, one CPU, 1G of memory, "
-            "and the GPUs --require-gpus requires (one for --require-cuda "
-            "alone), with a 5-minute time limit; --executor-option adds "
-            "Slurm options or replaces these defaults, but not where the "
-            "job runs or how long it may wait or run. A job not started "
-            "within --pending-limit of its submission is removed by Slurm "
-            "(--deadline) and fails with no host, so it counts against no "
-            "host. --probe-concurrency is the probe-hosts project's shared "
-            "limit ([concurrency.project] total in its config.toml, which "
-            "each round rewrites), so rounds started together share it; "
-            "jobs past it wait in rotari, not in Slurm's queue. Each job "
-            "is named probe-HOST; the run is named probe-hosts and its "
+            "it. The executor is --executor, else the configured one, else "
+            "local. On Slurm, hosts sinfo reports down, drained, draining, "
+            "failing, powered down, not responding, or unknown are skipped "
+            "and listed. Each Slurm job asks for one task, one CPU, 1G of "
+            "memory, and the GPUs --require-gpus requires (one for "
+            "--require-cuda alone), with a 5-minute time limit; "
+            "--executor-option adds Slurm options or replaces these "
+            "defaults, but not where the job runs or how long it may wait "
+            "or run. A Slurm job not started within --pending-limit of its "
+            "submission is removed by Slurm (--deadline) and fails with no "
+            "host, so it counts against no host. With ssh, each --hosts "
+            "host gets a job whose ssh target it is; no state is checked "
+            "first, so an unreachable host fails its probe; "
+            "--executor-option adds ssh options, and --require-gpus checks "
+            "every GPU the host has. local probes this host alone and "
+            "takes no hosts or options. An ssh or local job is stopped "
+            "after 5 minutes (add --timeout), and --pending-limit is not "
+            "for them. --probe-concurrency is the probe-hosts project's "
+            "shared limit ([concurrency.project] total in its config.toml, "
+            "which each round rewrites), so rounds started together share "
+            "it; jobs past it wait in rotari, not in Slurm's queue. Each "
+            "job is named probe-HOST; the run is named probe-hosts and its "
             "note lists the skipped hosts.",
         },
         {

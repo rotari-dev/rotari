@@ -999,15 +999,20 @@ It has limits:
 ### Probing hosts: `probe-hosts`
 
 A job probes only the node it lands on, so many nodes have no report.
-`rotari probe-hosts` sends `rotari probe` to the nodes you name, one Slurm
-job pinned to each, as a run of the state directory's `probe-hosts`
-project:
+`rotari probe-hosts` sends `rotari probe` to the nodes you name, one job
+pinned to each, as a run of the state directory's `probe-hosts` project.
+It submits with `--executor`, else the [configured executor](CONFIGURATION.md),
+else `local`:
 
 ```sh
-rotari probe-hosts --partition gpu --require-gpus 1 --path /tmp --dry-run
-rotari probe-hosts --partition gpu --require-gpus 1 --path /tmp
-rotari probe-hosts --hosts gpu01,gpu07 --require-free /scratch=50G
+rotari probe-hosts -e slurm --partition gpu --require-gpus 1 --path /tmp --dry-run
+rotari probe-hosts -e slurm --partition gpu --require-gpus 1 --path /tmp
+rotari probe-hosts -e slurm --hosts gpu01,gpu07 --require-free /scratch=50G
+rotari probe-hosts -e ssh --hosts ws01,ws02 --executor-option=-oConnectTimeout=10
+rotari probe-hosts -e local
 ```
+
+The rest of this section is about Slurm until [ssh and local](#probing-over-ssh-or-locally).
 
 ```text
 Probing 2 hosts: gpu01, gpu02
@@ -1056,7 +1061,19 @@ environment or config, as other options do. The reports are saved in the
 attempts like any probe's, so the run's page, `rotari show`, and
 [`host-report`](INSPECT.md#hosts-across-runs-host-report) read them. The
 project's queue must be empty when a round starts, since its run would
-execute queued jobs too. Only Slurm is supported for now.
+execute queued jobs too.
+
+##### Probing over ssh or locally
+
+With `-e ssh`, each `--hosts` host (less `--exclude-hosts`) gets one job
+whose ssh target it is; `--executor-option` adds ssh options, one word
+each, such as `-oConnectTimeout=10`. Nothing reports these hosts' states
+first, so an unreachable host fails its probe, which `host-report` shows
+on that host. With `-e local`, one job probes the host rotari runs on, and
+`--hosts`, `--exclude-hosts`, and `--executor-option` are refused. ssh and
+local jobs start at once, so `--pending-limit` is refused; each is stopped
+after 5 minutes (`add --timeout`). They are given no GPUs, so
+`--require-gpus` checks every GPU the host has.
 
 #### Scheduled probes
 

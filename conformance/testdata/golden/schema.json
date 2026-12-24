@@ -153,6 +153,19 @@
           "value_name": "DIR"
         },
         {
+          "name": "executor",
+          "short": "e",
+          "value_name": "EXECUTOR",
+          "values": [
+            "local",
+            "lsf",
+            "pbs",
+            "sge",
+            "slurm",
+            "ssh"
+          ]
+        },
+        {
           "name": "hosts",
           "value_name": "HOST,..."
         },

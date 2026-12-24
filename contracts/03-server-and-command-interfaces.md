@@ -424,7 +424,8 @@ does not promise to detect a lost remote client.
   covered by `TestHostReportGathersAttemptsPerHostAcrossRuns` and
   `TestHostReportShowsTheNodeFactsOfProbeReports` in
   [`conformance/03-interfaces/host_report_test.go`](../conformance/03-interfaces/host_report_test.go).
-- **CLI-63** `rotari probe-hosts` submits one round of probes on Slurm: it
+- **CLI-63** `rotari probe-hosts` submits one round of probes with
+  `--executor`, else the configured executor, else `local`. On Slurm it
   lists the nodes of `--partition`, or the `--hosts` named, with `sinfo`,
   less the `--exclude-hosts`, and for each node in a state that takes jobs (idle, mixed, allocated,
   completing, planned, with no state suffix) adds one job to the state
@@ -457,11 +458,21 @@ does not promise to detect a lost remote client.
   prints the run ID; `--dry-run` lists the hosts, the skipped hosts, the
   command, and each job's options without submitting. A request it cannot
   honor, or with no host left to probe, exits 1 before submitting.
+  With `ssh`, each `--hosts` host, less the `--exclude-hosts`, gets a job
+  whose first executor option, the ssh target, is the host, followed by
+  the `--executor-option`s, each one word starting with `-`; no state is
+  checked, so an unreachable host fails its probe, and `--require-gpus`
+  passes no `--allocated-gpus`. With `local`, one job probes the host
+  rotari runs on, named by its hostname. ssh and local jobs are added with
+  a 5-minute `--timeout` (the plan's `timeout`) and no pending limit; a
+  `--pending-limit`, and with local `--hosts`, `--exclude-hosts`, or an
+  `--executor-option`, is refused, as is `--partition` off Slurm.
   Implemented in [`internal/probehosts`](../internal/probehosts/) and
-  `executor.SlurmNodes`; covered by
+  `executor.ListNodes`; covered by
   `TestProbeHostsSubmitsOneProbePerUsableHost`,
-  `TestProbeHostsTakesSeveralPartitionsAndExclusions`, and
-  `TestProbeHostsRefusesWhatItCannotHonor` in
+  `TestProbeHostsTakesSeveralPartitionsAndExclusions`,
+  `TestProbeHostsRefusesWhatItCannotHonor`, and
+  `TestProbeHostsRunsLocallyAndOverSSH` in
   [`conformance/03-interfaces/probe_hosts_test.go`](../conformance/03-interfaces/probe_hosts_test.go).
 - **CLI-64** `rotari config --probe-hosts` writes the commented template of
   `probe-hosts.toml`, the schedules of scheduled host probes (WEB-96), into

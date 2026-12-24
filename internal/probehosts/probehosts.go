@@ -62,7 +62,9 @@ type Checks struct {
 // and how the jobs are submitted.
 type Request struct {
 	BaseDir string
-	Hosts   []string
+	// Executor submits the jobs: one of Executors.
+	Executor string
+	Hosts    []string
 	// Partition is one Slurm partition or several, comma-separated; a node
 	// in several is probed once, in the first of them.
 	Partition string
@@ -71,7 +73,9 @@ type Request struct {
 	ExecutorOptions []string
 	Checks          Checks
 	Concurrency     int
-	PendingLimit    time.Duration
+	// PendingLimit is how long a job may wait in the scheduler's queue;
+	// zero for an executor with no queue.
+	PendingLimit time.Duration
 }
 
 // Skipped is a host that is not probed and why.
@@ -99,8 +103,11 @@ type Plan struct {
 	Jobs         []Job     `json:"jobs"`
 	Skipped      []Skipped `json:"skipped"`
 	Concurrency  int       `json:"concurrency"`
-	PendingLimit string    `json:"pending_limit"`
-	Checks       Checks    `json:"checks"`
+	PendingLimit string    `json:"pending_limit,omitempty"`
+	// Timeout is the time limit rotari gives each job (add --timeout),
+	// for an executor whose jobs have none from a scheduler.
+	Timeout string `json:"timeout,omitempty"`
+	Checks  Checks `json:"checks"`
 	// Schedule names the schedule that submits the round, "" for a round
 	// started by hand.
 	Schedule string `json:"schedule,omitempty"`
@@ -113,25 +120,17 @@ type Round struct {
 	Warnings []string `json:"warnings,omitempty"`
 }
 
-// NodeLister lists the nodes of a partition, or the named hosts, with their
-// state; executor.SlurmNodes in production.
-type NodeLister func(partition string, hosts []string) ([]executor.NodeState, error)
+// NodeLister lists the nodes of a scheduler's partition or queue (group),
+// or the named hosts, with their state, for the executor that submits the
+// jobs; executor.ListNodes in production.
+type NodeLister func(executorName, group string, hosts []string) ([]executor.NodeState, error)
+
+// localHostname names the host local jobs run on.
+var localHostname = os.Hostname
 
 // hostName is what a host name may hold: it is passed to the scheduler as a
 // node name, so nothing that a scheduler option could read as more.
 var hostName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-
-// ownedOptions are executor options a probe job sets itself: where it runs,
-// how long it may wait and run, and that it is one job.
-var ownedOptions = []string{"--nodelist", "-w", "--exclude", "-x", "--partition", "-p", "--deadline", "--begin", "--time", "-t", "--array", "-a", "--nodes", "-N"}
-
-// defaultOptions are the small request of a probe job, each kept unless the
-// request's executor options set the same option.
-var defaultOptions = [][]string{
-	{"--ntasks=1", "--ntasks", "-n"},
-	{"--cpus-per-task=1", "--cpus-per-task", "-c"},
-	{"--mem=1G", "--mem", "--mem-per-cpu", "--mem-per-gpu"},
-}
 
 // optionName is an option's name: "--mem" of "--mem=4G", "-c" of "-c2".
 func optionName(option string) string {
@@ -150,11 +149,23 @@ func (request Request) Validate() error {
 	if request.BaseDir == "" {
 		return errors.New("no state directory")
 	}
+	spec, err := targetOf(request.Executor)
+	if err != nil {
+		return err
+	}
 	switch {
+	case request.Partition != "" && spec.group != "partition":
+		return fmt.Errorf("--partition is for slurm, not the %s executor: %s", request.Executor, spec.need())
+	case len(request.Hosts) > 0 && !spec.hosts:
+		return fmt.Errorf("--hosts is not for the %s executor, which probes the host rotari runs on", request.Executor)
+	case len(request.ExcludeHosts) > 0 && !spec.hosts:
+		return fmt.Errorf("--exclude-hosts is not for the %s executor, which probes the host rotari runs on", request.Executor)
+	case len(request.ExecutorOptions) > 0 && spec.options == "":
+		return fmt.Errorf("--executor-option is not for the %s executor, which takes no options", request.Executor)
 	case request.Partition != "" && len(request.Hosts) > 0:
 		return errors.New("give --hosts or --partition, not both")
-	case request.Partition == "" && len(request.Hosts) == 0:
-		return errors.New("give --hosts HOST,... or --partition PARTITION")
+	case spec.hosts && request.Partition == "" && len(request.Hosts) == 0:
+		return fmt.Errorf("%s for the %s executor", spec.need(), request.Executor)
 	}
 	seen := map[string]bool{}
 	for _, partition := range splitPartitions(request.Partition) {
@@ -177,20 +188,25 @@ func (request Request) Validate() error {
 		}
 	}
 	for _, option := range request.ExecutorOptions {
-		if !strings.HasPrefix(option, "-") {
-			return fmt.Errorf("invalid --executor-option %q: want an option such as --account=NAME", option)
+		// Each option is one word, so none can take the place of another's
+		// value, such as a host.
+		if !strings.HasPrefix(option, "-") || strings.ContainsAny(option, " \t\n") {
+			return fmt.Errorf("invalid --executor-option %q: want an option such as %s, one word each (a %s)", option, spec.example(), spec.options)
 		}
-		if slices.Contains(ownedOptions, optionName(option)) {
+		if slices.Contains(spec.owned, optionName(option)) {
 			return fmt.Errorf("--executor-option %s is set by probe-hosts itself: each probe job is pinned to its host, with a %s time limit and the --pending-limit", optionName(option), TimeLimit)
 		}
 	}
 	if request.Concurrency < 1 || request.Concurrency > model.MaxRequireCount {
 		return fmt.Errorf("invalid --probe-concurrency %d: want a whole number from 1 to %d", request.Concurrency, model.MaxRequireCount)
 	}
-	if request.PendingLimit < time.Minute || request.PendingLimit > MaxPendingLimit {
+	switch {
+	case !spec.pendingLimit && request.PendingLimit != 0:
+		return fmt.Errorf("--pending-limit is not for the %s executor, which starts a job at once, with no queue to wait in", request.Executor)
+	case spec.pendingLimit && (request.PendingLimit < time.Minute || request.PendingLimit > MaxPendingLimit):
 		return fmt.Errorf("invalid --pending-limit %s: want at least 1m and at most %s", request.PendingLimit, MaxPendingLimit)
 	}
-	_, err := request.Checks.args()
+	_, err = request.Checks.args(spec.allocates)
 	return err
 }
 
@@ -208,16 +224,21 @@ func (checks Checks) gpus() int {
 	return 0
 }
 
-// args are the checks as `rotari probe` options, validated as it would.
-func (checks Checks) args() ([]string, error) {
+// args are the checks as `rotari probe` options, validated as it would;
+// allocated says that each job is given the GPUs it asks for, so the probe
+// checks those rather than every GPU the host has.
+func (checks Checks) args(allocated bool) ([]string, error) {
 	var args []string
 	if checks.RequireGPUs != "" {
 		count, err := strconv.Atoi(checks.RequireGPUs)
 		if err != nil || count < 1 || count > model.MaxRequireCount {
 			return nil, fmt.Errorf("invalid --require-gpus %q: want a whole number from 1 to %d", checks.RequireGPUs, model.MaxRequireCount)
 		}
-		// The job asks for exactly these GPUs, so a shortfall is the node's.
-		args = append(args, "--require-gpus", checks.RequireGPUs, "--allocated-gpus", checks.RequireGPUs)
+		args = append(args, "--require-gpus", checks.RequireGPUs)
+		if allocated {
+			// The job asks for exactly these GPUs, so a shortfall is the node's.
+			args = append(args, "--allocated-gpus", checks.RequireGPUs)
+		}
 	}
 	if checks.RequireCUDA != "" {
 		if _, err := hostprobe.ParseCUDAVersion(checks.RequireCUDA); err != nil {
@@ -246,32 +267,6 @@ func (checks Checks) args() ([]string, error) {
 	return args, nil
 }
 
-// jobOptions are a host's probe job options: pinned to the host, removed by
-// Slurm if it cannot start within the pending limit (a deadline of the
-// pending limit plus the time limit from submission: Slurm removes a job
-// that cannot end before its deadline), a small request unless the
-// request's options say otherwise, and the request's options.
-func (request Request) jobOptions(host, partition string) []string {
-	options := []string{"--nodelist=" + host, "--nodes=1", "--time=" + strconv.Itoa(int(TimeLimit.Minutes()))}
-	options = append(options, "--deadline=now+"+strconv.Itoa(int((request.PendingLimit+TimeLimit).Seconds())))
-	if partition != "" {
-		options = append(options, "--partition="+partition)
-	}
-	given := map[string]bool{}
-	for _, option := range request.ExecutorOptions {
-		given[optionName(option)] = true
-	}
-	for _, defaults := range defaultOptions {
-		if !slices.ContainsFunc(defaults[1:], func(name string) bool { return given[name] }) {
-			options = append(options, defaults[0])
-		}
-	}
-	if gpus := request.Checks.gpus(); gpus > 0 && !given["--gres"] && !given["--gpus"] && !given["-G"] {
-		options = append(options, "--gres=gpu:"+strconv.Itoa(gpus))
-	}
-	return append(options, request.ExecutorOptions...)
-}
-
 // Prepare resolves the request's targets through list and plans one probe
 // job per usable host, running rotariPath's `rotari probe`. Each partition
 // is listed in turn and a node listed by an earlier one is submitted to
@@ -282,11 +277,15 @@ func Prepare(request Request, rotariPath string, list NodeLister) (Plan, error) 
 	if err := request.Validate(); err != nil {
 		return Plan{}, err
 	}
-	args, err := request.Checks.args()
+	spec, err := targetOf(request.Executor)
 	if err != nil {
 		return Plan{}, err
 	}
-	nodes, err := listNodes(request, list)
+	args, err := request.Checks.args(spec.allocates)
+	if err != nil {
+		return Plan{}, err
+	}
+	nodes, err := listNodes(request, spec, list)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -302,9 +301,16 @@ func Prepare(request Request, rotariPath string, list NodeLister) (Plan, error) 
 		return Plan{}, fmt.Errorf("excluded %s not among the hosts listed: %s", pluralHosts(len(missing)), strings.Join(missing, ", "))
 	}
 	plan := Plan{
-		BaseDir: request.BaseDir, Project: Project, Executor: "slurm", Partition: request.Partition,
+		BaseDir: request.BaseDir, Project: Project, Executor: request.Executor, Partition: request.Partition,
 		Command: append([]string{rotariPath, "probe"}, args...), Jobs: []Job{}, Skipped: []Skipped{},
-		Concurrency: request.Concurrency, PendingLimit: request.PendingLimit.String(), Checks: request.Checks,
+		Concurrency: request.Concurrency, Checks: request.Checks,
+	}
+	if spec.pendingLimit {
+		plan.PendingLimit = request.PendingLimit.String()
+	}
+	if !spec.listed {
+		// No scheduler limits how long the job runs.
+		plan.Timeout = TimeLimit.String()
 	}
 	for _, node := range nodes {
 		switch {
@@ -315,7 +321,7 @@ func Prepare(request Request, rotariPath string, list NodeLister) (Plan, error) 
 		case !node.Usable:
 			plan.Skipped = append(plan.Skipped, Skipped{Host: node.Name, State: node.State})
 		default:
-			plan.Jobs = append(plan.Jobs, Job{Host: node.Name, Partition: node.partition, ExecutorOptions: request.jobOptions(node.Name, node.partition)})
+			plan.Jobs = append(plan.Jobs, Job{Host: node.Name, Partition: node.partition, ExecutorOptions: spec.jobOptions(request, node.Name, node.partition)})
 		}
 	}
 	if len(plan.Jobs) == 0 {
@@ -331,10 +337,30 @@ type listedNode struct {
 }
 
 // listNodes lists the request's hosts, or each of its partitions in turn,
-// a node of several partitions once, in the first, in the order listed.
-func listNodes(request Request, list NodeLister) ([]listedNode, error) {
+// a node of several partitions once, in the first, in the order listed. An
+// executor whose hosts no scheduler reports takes every host given as
+// usable, and local the host rotari runs on.
+func listNodes(request Request, spec target, list NodeLister) ([]listedNode, error) {
+	if !spec.hosts {
+		host, err := localHostname()
+		if err != nil {
+			return nil, fmt.Errorf("cannot name the host the local probe runs on: %w", err)
+		}
+		return []listedNode{{NodeState: executor.NodeState{Name: host, State: "local", Usable: true}}}, nil
+	}
+	if !spec.listed {
+		listed := make([]listedNode, 0, len(request.Hosts))
+		seen := map[string]bool{}
+		for _, host := range request.Hosts {
+			if !seen[host] {
+				seen[host] = true
+				listed = append(listed, listedNode{NodeState: executor.NodeState{Name: host, State: "not checked", Usable: true}})
+			}
+		}
+		return listed, nil
+	}
 	if request.Partition == "" {
-		nodes, err := list("", request.Hosts)
+		nodes, err := list(request.Executor, "", request.Hosts)
 		listed := make([]listedNode, 0, len(nodes))
 		for _, node := range nodes {
 			listed = append(listed, listedNode{NodeState: node})
@@ -344,7 +370,7 @@ func listNodes(request Request, list NodeLister) ([]listedNode, error) {
 	var listed []listedNode
 	seen := map[string]bool{}
 	for _, partition := range splitPartitions(request.Partition) {
-		nodes, err := list(partition, nil)
+		nodes, err := list(request.Executor, partition, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -470,7 +496,10 @@ func submit(plan Plan, rotariPath string, paths state.ProjectPaths) (Round, erro
 		return stdout.Bytes(), nil
 	}
 	for _, job := range plan.Jobs {
-		args := []string{"add", "--basedir", plan.BaseDir, "--project-name", Project, "--executor", "slurm", "--job-name", JobNamePrefix + job.Host, "--tag", "host=" + job.Host, "--working-directory", plan.BaseDir, "--quiet"}
+		args := []string{"add", "--basedir", plan.BaseDir, "--project-name", Project, "--executor", plan.Executor, "--job-name", JobNamePrefix + job.Host, "--tag", "host=" + job.Host, "--working-directory", plan.BaseDir, "--quiet"}
+		if plan.Timeout != "" {
+			args = append(args, "--timeout", plan.Timeout)
+		}
 		if plan.Schedule != "" {
 			args = append(args, "--tag", "schedule="+plan.Schedule)
 		}

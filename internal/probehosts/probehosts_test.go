@@ -14,7 +14,7 @@ import (
 )
 
 func request(edit func(*Request)) Request {
-	value := Request{BaseDir: "/state", Partition: "gpu", Concurrency: DefaultConcurrency, PendingLimit: DefaultPendingLimit}
+	value := Request{BaseDir: "/state", Executor: "slurm", Partition: "gpu", Concurrency: DefaultConcurrency, PendingLimit: DefaultPendingLimit}
 	if edit != nil {
 		edit(&value)
 	}
@@ -22,7 +22,7 @@ func request(edit func(*Request)) Request {
 }
 
 func listing(nodes ...executor.NodeState) NodeLister {
-	return func(string, []string) ([]executor.NodeState, error) { return nodes, nil }
+	return func(string, string, []string) ([]executor.NodeState, error) { return nodes, nil }
 }
 
 // A round probes the usable nodes, skips the others with their state, and
@@ -89,7 +89,7 @@ func TestPrepareAsksForAGPUOnlyForGPUChecks(t *testing.T) {
 // What a probe-hosts round cannot honor is refused before anything is read.
 func TestPrepareRefusesInvalidRequests(t *testing.T) {
 	listed := false
-	list := func(string, []string) ([]executor.NodeState, error) { listed = true; return nil, nil }
+	list := func(string, string, []string) ([]executor.NodeState, error) { listed = true; return nil, nil }
 	for want, edit := range map[string]func(*Request){
 		"not both":                 func(r *Request) { r.Hosts = []string{"a"} },
 		"give --hosts":             func(r *Request) { r.Partition = "" },
@@ -124,7 +124,7 @@ func TestPrepareProbesEachNodeOfSeveralPartitionsOnce(t *testing.T) {
 		"cpu": {{Name: "n1", State: "idle", Usable: true}, {Name: "n2", State: "idle", Usable: true}, {Name: "n4", State: "idle", Usable: true}},
 	}
 	var asked []string
-	list := func(partition string, hosts []string) ([]executor.NodeState, error) {
+	list := func(_, partition string, hosts []string) ([]executor.NodeState, error) {
 		if hosts != nil {
 			t.Errorf("listed hosts %q with partition %q", hosts, partition)
 		}
@@ -164,7 +164,7 @@ func TestPrepareProbesEachNodeOfSeveralPartitionsOnce(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	failed := errors.New("sinfo lists no node in partition \"gpux\"")
-	_, err = Prepare(request(func(r *Request) { r.Partition = "gpu,gpux" }), "rotari", func(partition string, _ []string) ([]executor.NodeState, error) {
+	_, err = Prepare(request(func(r *Request) { r.Partition = "gpu,gpux" }), "rotari", func(_, partition string, _ []string) ([]executor.NodeState, error) {
 		if partition == "gpux" {
 			return nil, failed
 		}
@@ -193,7 +193,7 @@ func TestPrepareNeedsAUsableHost(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	failed := errors.New("sinfo failed")
-	if _, err := Prepare(request(nil), "rotari", func(string, []string) ([]executor.NodeState, error) { return nil, failed }); !errors.Is(err, failed) {
+	if _, err := Prepare(request(nil), "rotari", func(string, string, []string) ([]executor.NodeState, error) { return nil, failed }); !errors.Is(err, failed) {
 		t.Errorf("err = %v, want the listing error", err)
 	}
 }

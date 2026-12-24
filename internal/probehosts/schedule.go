@@ -110,7 +110,7 @@ func FromSpecs(specs []Spec) (Schedules, error) {
 // Request is the round the schedule submits into baseDir.
 func (schedule Schedule) Request(baseDir string) Request {
 	return Request{
-		BaseDir: baseDir, Hosts: schedule.Hosts, Partition: schedule.Partition, ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions,
+		BaseDir: baseDir, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition, ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions,
 		Checks: schedule.Checks, Concurrency: schedule.Concurrency, PendingLimit: schedule.PendingLimit,
 	}
 }

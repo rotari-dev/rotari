@@ -13,7 +13,8 @@ import (
 // probeHostsCluster is a fake Slurm whose partition gpu has gpu01 (idle),
 // gpu02 (mixed), gpu03 (drained), and gpu04 (not responding), whose
 // partition cpu has cpu01 (idle) and gpu02 again, whose sbatch
-// records its arguments, and whose jobs complete on their node.
+// records its arguments, and whose jobs complete on their node; its
+// environment configures the slurm executor, which probe-hosts takes.
 func probeHostsCluster(t *testing.T) (*support.Env, *support.Env, string) {
 	t.Helper()
 	bin := t.TempDir()
@@ -38,7 +39,7 @@ esac`,
 		}
 	}
 	e := support.NewEnv(t)
-	return e, e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH")), submitted
+	return e, e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH")).WithVar("ROTARI_EXECUTOR", "slurm"), submitted
 }
 
 // probe-hosts submits one rotari probe job pinned to each usable node of a
@@ -190,6 +191,14 @@ func TestProbeHostsRefusesWhatItCannotHonor(t *testing.T) {
 		{[]string{"--partition", "nosuch"}, "sinfo: unexpected"},
 		{[]string{"--partition", "gpu,cpu,gpu"}, "gpu is given twice"},
 		{[]string{"--partition", "gpu", "--exclude-hosts", "cpu01"}, "excluded host is not among the hosts listed: cpu01"},
+		// What another executor takes, and what it does not.
+		{[]string{"--executor", "ssh"}, "give --hosts HOST,... for the ssh executor"},
+		{[]string{"--executor", "ssh", "--partition", "gpu"}, "--partition is for slurm, not the ssh executor"},
+		{[]string{"--executor", "ssh", "--hosts", "gpu01", "--pending-limit", "5m"}, "--pending-limit is not for the ssh executor"},
+		{[]string{"--executor", "ssh", "--hosts", "gpu01", "--executor-option", "-p 22"}, `invalid --executor-option "-p 22"`},
+		{[]string{"--executor", "local", "--hosts", "gpu01"}, "--hosts is not for the local executor"},
+		{[]string{"--executor", "local", "--executor-option", "-x"}, "--executor-option is not for the local executor"},
+		{[]string{"--executor", "nosuch"}, "nosuch"},
 	} {
 		result := cluster.Rotari(append([]string{"probe-hosts"}, test.args...)...)
 		if result.Code != 1 || !strings.Contains(result.Stderr, test.want) {
@@ -269,5 +278,65 @@ func TestConfigWritesTheProbeHostsTemplate(t *testing.T) {
 	response := e.HTTPGet(base + "/api/probe-hosts")
 	if response.Status != 200 || !strings.Contains(response.Body, `"exists":true`) || !strings.Contains(response.Body, `"schedules":[]`) || strings.Contains(response.Body, `"problem"`) {
 		t.Errorf("GET /api/probe-hosts after config --probe-hosts = %d %s", response.Status, response.Body)
+	}
+}
+
+// Without a configured executor probe-hosts probes this host with local;
+// with ssh it probes each listed host, its ssh target, with no state check
+// and no allocated GPUs; local and ssh jobs are stopped after the time limit
+// rotari gives them.
+func TestProbeHostsRunsLocallyAndOverSSH(t *testing.T) {
+	covers(t, "CLI-63")
+	e := support.NewEnv(t)
+	hostname, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := e.MustRotari("probe-hosts", "--json")
+	var round struct {
+		RunID    string   `json:"run_id"`
+		Executor string   `json:"executor"`
+		Timeout  string   `json:"timeout"`
+		Pending  string   `json:"pending_limit"`
+		Command  []string `json:"command"`
+		Jobs     []struct {
+			Host            string   `json:"host"`
+			ExecutorOptions []string `json:"executor_options"`
+		} `json:"jobs"`
+	}
+	if err := json.Unmarshal([]byte(local.Stdout), &round); err != nil {
+		t.Fatalf("probe-hosts --json: %v\n%s", err, local.Stdout)
+	}
+	if round.Executor != "local" || round.Timeout != "5m0s" || round.Pending != "" || len(round.Jobs) != 1 || round.Jobs[0].Host != hostname {
+		t.Fatalf("local round = %+v, want one job on %s with a 5m timeout", round, hostname)
+	}
+	e.MustRotari("wait", "-p", "probe-hosts", round.RunID)
+	shown := e.MustRotari("show", "-p", "probe-hosts", round.RunID).Stdout
+	if !strings.Contains(shown, "probe-"+hostname) || !strings.Contains(shown, "success: 1") {
+		t.Errorf("show of the local round:\n%s", shown)
+	}
+	if report := e.MustRotari("host-report", "-b", e.Base).Stdout; !strings.Contains(report, hostname) {
+		t.Errorf("host-report lacks the probed host %s:\n%s", hostname, report)
+	}
+
+	// Hosts under .invalid never resolve, so ssh reaches none of them.
+	remote := e
+	preview := remote.MustRotari("probe-hosts", "--executor", "ssh", "--hosts", "node-a.invalid,node-b.invalid", "--exclude-hosts", "node-b.invalid", "--require-gpus", "1", "--executor-option", "-oConnectTimeout=3", "--dry-run", "--json")
+	if err := json.Unmarshal([]byte(preview.Stdout), &round); err != nil {
+		t.Fatalf("probe-hosts --dry-run --json: %v\n%s", err, preview.Stdout)
+	}
+	if strings.Contains(strings.Join(round.Command, " "), "--allocated-gpus") || len(round.Jobs) != 1 ||
+		strings.Join(round.Jobs[0].ExecutorOptions, " ") != "node-a.invalid -oConnectTimeout=3" || round.Timeout != "5m0s" {
+		t.Fatalf("ssh plan = %+v, want node-a.invalid as the ssh target with its option, and no allocated GPUs", round)
+	}
+	started := remote.MustRotari("probe-hosts", "--executor", "ssh", "--hosts", "node-a.invalid", "--executor-option", "-oConnectTimeout=3", "--json")
+	if err := json.Unmarshal([]byte(started.Stdout), &round); err != nil {
+		t.Fatalf("probe-hosts --json: %v\n%s", err, started.Stdout)
+	}
+	remote.Rotari("wait", "-p", "probe-hosts", round.RunID)
+	// The unreachable host fails its probe, on that host.
+	if shown := e.MustRotari("show", "-p", "probe-hosts", round.RunID).Stdout; !strings.Contains(shown, "probe-node-a.invalid") ||
+		!strings.Contains(shown, "ssh (node-a.invalid -oConnectTimeout=3)") || !strings.Contains(shown, "failed: 1") {
+		t.Errorf("show of the ssh round:\n%s", shown)
 	}
 }
