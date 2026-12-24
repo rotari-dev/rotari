@@ -25,6 +25,7 @@ func cmdProbe(args []string) int {
 	requireGPUs := cliString(fs, "require-gpus", "")
 	allocatedGPUs := cliString(fs, "allocated-gpus", "")
 	requireCUDA := cliString(fs, "require-cuda", "")
+	requireCUDAInit := cliBool(fs, "require-cuda-init", false)
 	requireCPUs := cliString(fs, "require-cpus", "")
 	requireMemory := cliString(fs, "require-memory", "")
 	var requireFree, requireWritable, paths stringSliceFlag
@@ -45,6 +46,7 @@ func cmdProbe(args []string) int {
 		printErrorf("%v", err)
 		return 1
 	}
+	options.Requirements.CUDAInit = *requireCUDAInit
 	report := hostprobe.Probe(context.Background(), hostprobe.SystemEnv(), options)
 	recordProbe(report)
 	if *jsonOutput {
@@ -170,7 +172,7 @@ func writeProbeReport(w io.Writer, report hostprobe.Report) {
 	}
 	fmt.Fprintf(w, "gpus: %s\n", probeGPUText(report.GPUs))
 	for _, gpu := range report.GPUs.Devices {
-		fmt.Fprintf(w, "  %s  %s  %s MiB  driver %s  %s\n", gpu.Index, gpu.Name, gpu.MemoryTotalMiB, gpu.DriverVersion, gpu.UUID)
+		fmt.Fprintf(w, "  %s  %s  %s MiB  driver %s  %s  %s\n", gpu.Index, gpu.Name, gpu.MemoryTotalMiB, gpu.DriverVersion, gpu.UUID, gpu.PCIBusID)
 	}
 	fmt.Fprintln(w, "disks:")
 	for _, disk := range report.Disks {

@@ -18,7 +18,9 @@ type Requirements struct {
 	// job, as its wrapper detected them, nil when not given. A GPUs
 	// requirement beyond it gets the scope model.UnmetScopeAllocation.
 	AllocatedGPUs *int
-	CUDA     *CUDAVersion
+	CUDA          *CUDAVersion
+	// CUDAInit requires that CUDA starts with a device (GPUs.CUDAInit).
+	CUDAInit bool
 	CPUs     *int
 	Memory   *uint64
 	Free     []model.FreeRequirement
@@ -29,6 +31,7 @@ type Requirements struct {
 const (
 	RequireGPUs     = "gpus"
 	RequireCUDA     = "cuda"
+	RequireCUDAInit = "cuda_init"
 	RequireCPUs     = "cpus"
 	RequireMemory   = "memory"
 	RequireFree     = "free"
@@ -69,6 +72,8 @@ func (v Verdict) Requirement() string {
 		return "free " + v.Path + " >= " + v.Want
 	case RequireWritable:
 		return "writable " + v.Path
+	case RequireCUDAInit:
+		return "CUDA starts"
 	default:
 		return v.Kind + " >= " + v.Want
 	}
@@ -104,6 +109,9 @@ func (r Requirements) check(report Report, workingDirectory string) []Verdict {
 			verdict.Have, verdict.Met = "driver supports "+*text, !have.Less(*r.CUDA)
 		}
 		verdicts = append(verdicts, verdict)
+	}
+	if r.CUDAInit {
+		verdicts = append(verdicts, report.GPUs.CUDAInit.verdict())
 	}
 	if r.CPUs != nil {
 		verdict := Verdict{Kind: RequireCPUs, Want: strconv.Itoa(*r.CPUs)}

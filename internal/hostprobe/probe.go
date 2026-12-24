@@ -23,8 +23,8 @@ import (
 // --json prints it.
 const SchemaVersion = 1
 
-// DefaultTimeout bounds each check that may block: running nvidia-smi, and
-// reading or writing each directory.
+// DefaultTimeout bounds each check that may block: running nvidia-smi, starting
+// CUDA, and reading or writing each directory.
 const DefaultTimeout = 10 * time.Second
 
 // MaxTimeout is the longest timeout Options accepts.
@@ -90,6 +90,9 @@ type GPU struct {
 	Name           string `json:"name"`
 	MemoryTotalMiB string `json:"memory_total_mib"`
 	DriverVersion  string `json:"driver_version"`
+	// PCIBusID names the device as the driver's errors do, whatever index the
+	// job sees it under; empty in reports saved before it was read.
+	PCIBusID string `json:"pci_bus_id,omitempty"`
 }
 
 // GPUs are the NVIDIA GPUs the process can see.
@@ -102,10 +105,12 @@ type GPUs struct {
 	// DriverCUDAVersion is the newest CUDA version the driver supports, as
 	// nvidia-smi reports it, such as "12.5"; null when unknown or when no
 	// device is listed.
-	DriverCUDAVersion *string  `json:"driver_cuda_version"`
-	DeviceFiles       []string `json:"device_files"`
-	Devices           []GPU    `json:"devices"`
-	Sources           []Source `json:"sources"`
+	DriverCUDAVersion *string `json:"driver_cuda_version"`
+	// CUDAInit is nil unless Requirements.CUDAInit asked for it.
+	CUDAInit    *CUDAInit `json:"cuda_init,omitempty"`
+	DeviceFiles []string  `json:"device_files"`
+	Devices     []GPU     `json:"devices"`
+	Sources     []Source  `json:"sources"`
 }
 
 // WriteCheck is the outcome of creating, writing, syncing, and removing a
@@ -216,6 +221,9 @@ func Probe(ctx context.Context, env Env, options Options) Report {
 	report.Memory = probeMemory(env, memoryLimit)
 	report.Node = probeNodeLoad(env)
 	report.GPUs = probeGPUs(ctx, env, timeout)
+	if options.Requirements.CUDAInit {
+		report.GPUs.CUDAInit = probeCUDAInit(ctx, env, timeout)
+	}
 	report.Disks = probeDisks(env, options, timeout)
 	report.Requirements = options.Requirements.check(report, options.WorkingDirectory)
 	report.Met = true

@@ -24,7 +24,7 @@ type Check struct {
 	// Dir is the absolute directory of a free or writable requirement.
 	Dir string
 	// Amount is what was required: a count, bytes, or a CUDA version in
-	// order; 0 for writable.
+	// order; 0 for writable and cuda_init.
 	Amount uint64
 	Met    bool
 	// Ask is the amount a new probe of the node has to require to look at an
@@ -55,7 +55,7 @@ func (probed Probed) Checks() []Check {
 		case RequireGPUs, RequireCPUs:
 			count, err := strconv.ParseUint(verdict.Want, 10, 32)
 			check.Amount, check.known = count, err == nil
-		case RequireWritable:
+		case RequireWritable, RequireCUDAInit:
 		default:
 			check.known = false
 		}
@@ -67,6 +67,9 @@ func (probed Probed) Checks() []Check {
 			switch check.Kind {
 			case RequireGPUs:
 				check.Ask, check.AskAgain = probed.gpusToAsk(check.Amount)
+			case RequireCUDAInit:
+				// Without an allocated GPU it fails on every node.
+				check.AskAgain = probed.AllocatedGPUs == nil || *probed.AllocatedGPUs > 0
 			case RequireCUDA, RequireFree, RequireWritable:
 				check.Ask, check.AskAgain = check.Amount, true
 			}
@@ -178,7 +181,7 @@ func (probed Probed) Settled(stillUnmet []Check) bool {
 }
 
 // Option is the check as the value rotari probe-hosts takes for its kind:
-// N, MAJOR.MINOR, DIR=SIZE, or DIR.
+// N, MAJOR.MINOR, DIR=SIZE, or DIR; "" for cuda_init, which takes none.
 func (check Check) Option() string {
 	switch check.Kind {
 	case RequireCUDA:
@@ -192,6 +195,8 @@ func (check Check) Option() string {
 		return check.Dir + "=" + strconv.FormatUint(size, 10) + suffixes[index]
 	case RequireWritable:
 		return check.Dir
+	case RequireCUDAInit:
+		return ""
 	default:
 		return strconv.FormatUint(check.Ask, 10)
 	}

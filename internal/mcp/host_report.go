@@ -10,7 +10,9 @@ import (
 	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/hostreport"
 	"github.com/rotari-dev/rotari/internal/joblist"
+	"github.com/rotari-dev/rotari/internal/report"
 	"github.com/rotari-dev/rotari/internal/resolve"
+	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -101,6 +103,16 @@ type HostReportFlag struct {
 	QuickFailed  int    `json:"quick_failed"`
 	LastFailed   string `json:"last_failed,omitempty"`
 	Suggestion   string `json:"suggestion"`
+	// GPUFault is a job's log line that shows a fault of the host's GPU.
+	GPUFault *runlineage.GPUFault `json:"gpu_fault,omitempty"`
+}
+
+// redactedGPUFault is fault with the secrets its log line may hold hidden.
+func redactedGPUFault(fault *runlineage.GPUFault) *runlineage.GPUFault {
+	if fault == nil {
+		return nil
+	}
+	return &runlineage.GPUFault{JobID: fault.JobID, Evidence: report.RedactPatterns(fault.Evidence)}
 }
 
 // hostReport gathers, as rotari host-report does, how attempts ended on each
@@ -168,7 +180,7 @@ func hostReport(masterDir string, input HostReportInput, now time.Time) (HostRep
 			shown.Flags = append(shown.Flags, HostReportFlag{
 				BaseDirRef: basedirregistry.Ref(flag.BaseDir), BaseDirName: filepath.Base(flag.BaseDir),
 				Project: flag.Project, RunID: flag.RunID, RunStartedAt: flag.RunStartedAt,
-				QuickFailed: flag.QuickFailed, LastFailed: flag.LastFailed, Suggestion: flag.Suggestion,
+				QuickFailed: flag.QuickFailed, LastFailed: flag.LastFailed, Suggestion: flag.Suggestion, GPUFault: redactedGPUFault(flag.GPUFault),
 			})
 		}
 		if host.Probe != nil && host.Probe.Latest != nil {

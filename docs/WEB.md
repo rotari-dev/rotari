@@ -301,7 +301,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   see its state now, checking again what an earlier probe there found not met.
   A probe that passes clears a possible node issue only when it met what the
   jobs failed on. **not checked** under it names the causes of the failures
-  that the probe does not look at. It first shows what it would check and submit and which
+  that the probe does not look at, and **GPU fault in the log** a line of a
+  failed job's log that shows a fault of the GPU or its driver. It first shows what it would check and submit and which
   state directory records it, submits once you confirm, and links the run;
   when that has finished, **Refresh** shows what it found. It needs job
   control, but not `--allow-probe-hosts`.

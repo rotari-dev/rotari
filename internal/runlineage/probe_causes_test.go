@@ -2,7 +2,9 @@ package runlineage
 
 import (
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -45,5 +47,79 @@ func TestProbeTargetNamesTheCausesItDoesNotCheck(t *testing.T) {
 				t.Errorf("not checked = %q, want %q", got, test.want)
 			}
 		})
+	}
+}
+
+// A fault of the GPU or its driver asks for a probe that starts CUDA and
+// counts as checked by it, unless the job had no GPU or its driver was only
+// too old; a fault its log alone shows leaves the recorded cause unchecked.
+func TestProbeTargetStartsCUDAForAGPUFault(t *testing.T) {
+	gpu := func(cause, evidence string) ProbeNeed {
+		need := failedFor("diagnosis", cause)
+		need.GPUs, need.Failure.Evidence = true, evidence
+		return need
+	}
+	noGPU := gpu(model.GPUUnavailableRule, "no CUDA-capable device is detected")
+	noGPU.GPUs = false
+	inLog := ProbeNeed{GPUs: true, GPUFault: true}
+	for _, test := range []struct {
+		name  string
+		needs []ProbeNeed
+		init  bool
+		want  []string
+	}{
+		{"device error", []ProbeNeed{gpu(model.GPUDeviceErrorRule, "GPU has fallen off the bus")}, true, nil},
+		{"unavailable", []ProbeNeed{gpu(model.GPUUnavailableRule, "Failed to initialize NVML")}, true, nil},
+		{"driver too old", []ProbeNeed{gpu(model.GPUUnavailableRule, "The NVIDIA driver on your system is too old")}, false, []string{model.GPUUnavailableRule}},
+		{"no GPU asked for", []ProbeNeed{noGPU}, false, []string{model.GPUUnavailableRule}},
+		{"only in the log", []ProbeNeed{gpu("Command or executable not found", "uv: command not found"), inLog}, true, []string{"Command or executable not found"}},
+		{"another cause", []ProbeNeed{gpu("Python exception", "")}, false, []string{"Python exception"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			target := NewProbeTarget("gpu12", test.needs, nil)
+			if target.RequireCUDAInit != test.init || !reflect.DeepEqual(target.NotChecked, test.want) {
+				t.Errorf("target = %+v, want CUDA started %v and not checked %q", target, test.init, test.want)
+			}
+			if got := strings.Contains(target.Command("", func(text string) string { return text }), " --require-cuda-init"); got != test.init {
+				t.Errorf("command has --require-cuda-init: %v, want %v", got, test.init)
+			}
+		})
+	}
+}
+
+// Logs are read only for a suggested host's quick failures with a GPU, a
+// bounded number of them, until one shows a fault.
+func TestNodeFailuresReadLogsForAGPUFault(t *testing.T) {
+	run := func(faultAt, quick int, others string) (Run, *int) {
+		read := new(int)
+		var jobs []Job
+		for id := 1; id <= quick; id++ {
+			job := ranOn(id, "gpu12", time.Second, StatusFailed)
+			job.Result.SlurmNode = "gpu12"
+			// The first job had no GPU.
+			job.Ran.GPUs = id > 1
+			job.Ran.GPUFault = func() string {
+				*read++
+				if id >= faultAt {
+					return "GPU is lost"
+				}
+				return ""
+			}
+			jobs = append(jobs, job)
+		}
+		return Run{Jobs: append(jobs, ranOn(99, "gpu07", 2*time.Minute, others))}, read
+	}
+	loaded, read := run(3, 5, StatusSuccess)
+	nodes := NodeFailures(loaded)
+	if fault := nodes[0].GPUFault; fault == nil || fault.JobID != loaded.Jobs[2].Spec.ID || fault.Evidence != "GPU is lost" || *read != 2 || !nodes[0].ProbeTarget.RequireCUDAInit {
+		t.Errorf("node = %+v after %d logs, want the fault of the third job after 2", nodes[0], *read)
+	}
+	loaded, read = run(100, 30, StatusSuccess)
+	if nodes := NodeFailures(loaded); nodes[0].GPUFault != nil || *read != maxGPUFaultLogs || nodes[0].ProbeTarget.RequireCUDAInit {
+		t.Errorf("node = %+v after %d logs, want no fault after %d", nodes[0], *read, maxGPUFaultLogs)
+	}
+	loaded, read = run(1, 1, StatusSuccess)
+	if nodes := NodeFailures(loaded); nodes[0].Suggestion != "" || nodes[0].GPUFault != nil || *read != 0 {
+		t.Errorf("node = %+v after %d logs, want none read without a suggestion", nodes[0], *read)
 	}
 }

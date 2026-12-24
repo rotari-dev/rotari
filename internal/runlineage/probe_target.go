@@ -31,8 +31,11 @@ type ProbeTarget struct {
 	// earlier probe missed.
 	RequireGPUs string `json:"require_gpus,omitempty"`
 	// RequireCUDA and RequireFree are only what earlier probes missed.
-	RequireCUDA string   `json:"require_cuda,omitempty"`
-	RequireFree []string `json:"require_free,omitempty"`
+	RequireCUDA string `json:"require_cuda,omitempty"`
+	// RequireCUDAInit is set when a job with a GPU failed for a fault of the
+	// GPU or its driver, or its log shows one, or an earlier probe missed it.
+	RequireCUDAInit bool     `json:"require_cuda_init,omitempty"`
+	RequireFree     []string `json:"require_free,omitempty"`
 	// RequireWritable are the directories earlier probes could not write,
 	// then the jobs' working directories, at most maxProbeDirectories.
 	RequireWritable []string `json:"require_writable,omitempty"`
@@ -48,6 +51,9 @@ type ProbeNeed struct {
 	WorkingDirectory string
 	// Failure is empty for a job that did not fail.
 	Failure JobFailure
+	// GPUFault reports that the log of a job with GPUs shows a fault of the
+	// GPU or its driver, whatever Failure says (Execution.GPUFault).
+	GPUFault bool
 	// Probes are the attempt's own probe reports.
 	Probes []hostprobe.Probed
 }
@@ -71,7 +77,7 @@ func NewProbeTarget(slurmNode string, needs []ProbeNeed, probes []hostprobe.Prob
 	if slurmNode == "" {
 		return nil
 	}
-	target := &ProbeTarget{Executor: slurmExecutor, Host: slurmNode, NotChecked: uncheckedCauses(needs)}
+	target := &ProbeTarget{Executor: slurmExecutor, Host: slurmNode}
 	asked := 0
 	for _, check := range hostprobe.StillUnmet(probes) {
 		if !check.AskAgain || asked == maxProbeUnmet {
@@ -83,6 +89,8 @@ func NewProbeTarget(slurmNode string, needs []ProbeNeed, probes []hostprobe.Prob
 			target.RequireGPUs = check.Option()
 		case hostprobe.RequireCUDA:
 			target.RequireCUDA = check.Option()
+		case hostprobe.RequireCUDAInit:
+			target.RequireCUDAInit = true
 		case hostprobe.RequireFree:
 			target.RequireFree = append(target.RequireFree, check.Option())
 		case hostprobe.RequireWritable:
@@ -94,12 +102,14 @@ func NewProbeTarget(slurmNode string, needs []ProbeNeed, probes []hostprobe.Prob
 		if need.GPUs && target.RequireGPUs == "" {
 			target.RequireGPUs = "1"
 		}
+		target.RequireCUDAInit = target.RequireCUDAInit || need.GPUFault || gpuFaultCause(need)
 		dir := need.WorkingDirectory
 		if len(target.RequireWritable) < directories && path.IsAbs(dir) &&
 			model.CheckRequirementDir(dir) == nil && !slices.Contains(target.RequireWritable, dir) {
 			target.RequireWritable = append(target.RequireWritable, dir)
 		}
 	}
+	target.NotChecked = uncheckedCauses(needs)
 	return target
 }
 
@@ -118,6 +128,9 @@ func (target ProbeTarget) Command(baseDir string, quote func(string) string) str
 	option("--hosts", target.Host)
 	option("--require-gpus", target.RequireGPUs)
 	option("--require-cuda", target.RequireCUDA)
+	if target.RequireCUDAInit {
+		words = append(words, "--require-cuda-init")
+	}
 	for _, free := range target.RequireFree {
 		option("--require-free", free)
 	}

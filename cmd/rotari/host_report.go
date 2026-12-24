@@ -176,6 +176,7 @@ func writeHostReportHost(host hostreport.Host) {
 			line = red(line)
 		}
 		fmt.Println(line)
+		writeGPUFault(os.Stdout, "  ", newest.GPUFault)
 		if host.ExcludeOption != "" && !host.SucceededAfterFlag {
 			fmt.Printf("  exclude on Slurm: %s\n", host.ExcludeOption)
 		}

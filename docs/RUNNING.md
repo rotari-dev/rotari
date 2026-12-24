@@ -836,7 +836,8 @@ It reports:
   the smaller of the two as usable.
 - **gpus**: the NVIDIA devices `nvidia-smi` lists, narrowed by
   `CUDA_VISIBLE_DEVICES` when it is set, as the CUDA runtime reads it, each
-  with its driver version; the newest CUDA version the driver supports
+  with its driver version and PCI bus address, which the driver's error
+  messages name; the newest CUDA version the driver supports
   (`CUDA Version` in `nvidia-smi -q`); and the `/dev/nvidia*` device files.
 - **disks**: for the working directory, `TMPDIR` (or `/tmp`), and each
   directory named by `--path`, `--require-free`, or `--require-writable`:
@@ -851,6 +852,7 @@ The requirements are:
 | --- | --- |
 | `--require-gpus N` | at least N GPUs are usable |
 | `--require-cuda VERSION` | the driver supports CUDA VERSION or newer, such as `12.1` |
+| `--require-cuda-init` | CUDA starts and finds a device |
 | `--require-cpus N` | at least N CPUs are usable, after the cgroup quota |
 | `--require-memory SIZE` | the usable memory is at least SIZE |
 | `--require-free DIR=SIZE` | DIR is writable and has at least SIZE free |
@@ -864,10 +866,18 @@ repeated.
 
 A fact that cannot be determined is reported as unknown, never as zero, and
 a requirement on it is not met: without `nvidia-smi` on `PATH`,
-`--require-gpus` fails, naming the missing source. `nvidia-smi` and each
-directory get `--timeout` (default 10s) to answer, so a hung network file
+`--require-gpus` fails, naming the missing source. `nvidia-smi`, the start of
+CUDA, and each directory get `--timeout` (default 10s) to answer, so a hung network file
 system is reported as `timed out` instead of holding the job; a process stuck
 in the kernel may still not end until the mount answers.
+
+`--require-cuda-init` shows what the other GPU options do not: `nvidia-smi`
+can list a good GPU while CUDA does not start with it, as when another GPU
+of the node or its driver is at fault. The probe loads the driver's
+`libcuda.so.1` in a process of its own and calls `cuInit`, which usually
+takes about a tenth of a second. It needs `python3` on `PATH`; without it
+the requirement is unknown and so not met. It does not test your job's own
+CUDA libraries, nor run anything on the GPU.
 
 The report goes to stdout, or with `--json` as a JSON document. Each
 requirement that is not met adds a line to stderr:
@@ -1034,7 +1044,7 @@ Started run 20261224-093012-1a2b3c4d of project probe-hosts in /home/me/.local/s
   a node that is down, drained or draining, failing, powered down, not
   responding (`*`), excluded, or that `sinfo` does not list (`unknown`) is
   skipped and named, here and in the run's note.
-- **Checks:** `--require-gpus`, `--require-cuda`, `--require-free`,
+- **Checks:** `--require-gpus`, `--require-cuda`, `--require-cuda-init`, `--require-free`,
   `--require-writable`, and `--path`, as `rotari probe` takes them. Without
   any, a probe still reports the node's CPUs, memory, GPUs, and the working
   directory's disk.
@@ -1042,7 +1052,7 @@ Started run 20261224-093012-1a2b3c4d of project probe-hosts in /home/me/.local/s
   `probe-gpu01 (rotari show ATTEMPT_ID)`.
 - **What each job asks for:** one task, one CPU, 1G of memory, a 5-minute
   time limit, and the GPUs `--require-gpus` requires (one for
-  `--require-cuda` alone). `--executor-option` adds Slurm options, such as
+  `--require-cuda` or `--require-cuda-init` alone). `--executor-option` adds Slurm options, such as
   `--account=NAME`, or replaces one of these, such as `--mem=4G`; options
   that set where the job runs, or how long it may wait or run, are refused.
 - **Not all at once:** `--probe-concurrency` (default 2) is the
@@ -1131,7 +1141,8 @@ probe-hosts` (`executor`, `slurm` when not given, or `pbs`, `lsf`, `sge`,
 `ssh`, or `local`; `partition`, such as `"gpu,cpu"`, on Slurm, `queue` on
 PBS, LSF, and Grid Engine, or `hosts`; `exclude_hosts`,
 `executor_options`, `require_gpus`,
-`require_cuda`, `require_free`, `require_writable`, `paths`), and
+`require_cuda`, `require_cuda_init` (`true` or `false`), `require_free`,
+`require_writable`, `paths`), and
 `interval` (default `6h`, such as `30m` or `1d`; at least 10 minutes, and
 no less than `pending_limit` plus the probes' 5-minute time limit),
 `pending_limit` (default `10m`; not for ssh or local), `concurrency`

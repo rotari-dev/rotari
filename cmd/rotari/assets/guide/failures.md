@@ -94,7 +94,10 @@ prints the same as `probe:`): it submits one short job to that node, which
 checks what the failed jobs needed. Then `rotari wait` for the run it names
 and read the host's `probe.checked`. A pass covers only those checks:
 `probe_target.not_checked` (`not checked:` in text) names the causes of the
-failures that it does not look at, which may still be there.
+failures that it does not look at, which may still be there. `gpu_fault`
+(`GPU fault in the log of job` in text) quotes a flagged host's job whose log
+shows a GPU or driver fault, even where its recorded cause is another, such
+as a missing command; report it to the user with the node's name.
 
 ## Rerunning
 

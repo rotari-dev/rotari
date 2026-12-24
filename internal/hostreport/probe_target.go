@@ -42,9 +42,11 @@ func probeTargets(runs []RunRecord, reports map[string][]hostprobe.Probed) map[s
 	slurmNodes := make(map[string]bool)
 	chosen := make(map[string]choice)
 	for _, run := range runs {
-		flagged := make(map[string]bool)
+		flagged := make(map[string]runlineage.NodeFailure)
 		for _, node := range run.Nodes {
-			flagged[node.Host] = node.Suggestion != ""
+			if node.Suggestion != "" {
+				flagged[node.Host] = node
+			}
 		}
 		// Each host's attempts in the run, all and the failed ones.
 		here := make(map[string]*[2]choice)
@@ -74,7 +76,10 @@ func probeTargets(runs []RunRecord, reports map[string][]hostprobe.Probed) map[s
 			if run.Project == model.ProbeHostsProject {
 				candidate.rank = probeRound
 			}
-			if flagged[host] {
+			if node, ok := flagged[host]; ok {
+				if node.GPUFault != nil {
+					candidate.needs = append(candidate.needs, runlineage.ProbeNeed{GPUs: true, GPUFault: true})
+				}
 				// Flags are ordered by their runs' starts.
 				candidate.rank, candidate.at = flaggedHost, run.StartedAt
 			}

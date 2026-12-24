@@ -181,6 +181,8 @@ type Flag struct {
 	// LastFailed is the run's newest counted failure on the host.
 	LastFailed string `json:"last_failed,omitempty"`
 	Suggestion string `json:"suggestion"`
+	// GPUFault is runlineage.NodeFailure.GPUFault.
+	GPUFault *runlineage.GPUFault `json:"gpu_fault,omitempty"`
 }
 
 // Probe is what the attempts' rotari probe reports say about the host.
@@ -363,7 +365,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 			if node.Suggestion == "" || current == nil {
 				continue
 			}
-			flag := Flag{BaseDir: run.BaseDir, Project: run.Project, RunID: run.RunID, QuickFailed: node.QuickFailed, Suggestion: node.Suggestion}
+			flag := Flag{BaseDir: run.BaseDir, Project: run.Project, RunID: run.RunID, QuickFailed: node.QuickFailed, Suggestion: node.Suggestion, GPUFault: node.GPUFault}
 			var lastFailed time.Time
 			for _, attempt := range run.Attempts {
 				if attempt.Host == node.Host && attempt.Status == runlineage.StatusFailed && attempt.At.After(lastFailed) {

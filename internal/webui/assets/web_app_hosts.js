@@ -286,6 +286,16 @@ function hostsDrawStatus(page) {
 function hostsTime(value) {
   return value ? esc(formatDateTime(value)) : "-";
 }
+// gpuFaultHTML is the log line that shows a fault of a flagged host's GPU.
+function gpuFaultHTML(fault) {
+  return fault
+    ? '<div class="meta gpu-fault">GPU fault in the log of job ' +
+        esc(fault.job_id) +
+        ": " +
+        esc(fault.evidence) +
+        "</div>"
+    : "";
+}
 // hostsFlagHTML is a host's possible node issue: the runs whose Failures by
 // node flagged it, the newest linked, and either the option that keeps
 // Slurm jobs off it or when a job last succeeded there since.
@@ -331,6 +341,7 @@ function hostsFlagHTML(host) {
       '<div class="meta">a job succeeded here since, last ' +
       hostsTime(host.last_succeeded) +
       "</div>";
+  html += gpuFaultHTML(newest.gpu_fault);
   if (host.succeeded_after_flag) return html;
   if (host.exclude_option)
     html +=
@@ -394,12 +405,7 @@ function hostsProbeCellHTML(host) {
 // them, those not met first, as the CLI words them.
 function hostsProbeChecksHTML(checked) {
   if (!checked) return "";
-  const name = (item) =>
-    item.kind === "free"
-      ? "free " + item.path + " >= " + item.want
-      : item.kind === "writable"
-        ? "writable " + item.path
-        : item.kind + " >= " + item.want;
+  const name = probeRequirementText;
   const unmet = checked.requirements.filter((item) => !item.met);
   const met = checked.requirements.filter((item) => item.met);
   return (

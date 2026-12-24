@@ -14,7 +14,7 @@ import (
 )
 
 // nvidiaSMIQuery asks nvidia-smi for one line per device it can see.
-var nvidiaSMIQuery = []string{"--query-gpu=index,uuid,name,memory.total,driver_version", "--format=csv,noheader,nounits"}
+var nvidiaSMIQuery = []string{"--query-gpu=index,uuid,name,memory.total,driver_version,pci.bus_id", "--format=csv,noheader,nounits"}
 
 // nvidiaSMICompute asks nvidia-smi for its short report, whose header names
 // the CUDA version the driver supports; no --query-gpu field gives it.
@@ -136,7 +136,7 @@ func parseNVIDIASMI(output []byte) ([]GPU, error) {
 			continue
 		}
 		fields := strings.Split(line, ",")
-		if len(fields) != 5 {
+		if len(fields) != 6 {
 			return nil, fmt.Errorf("unexpected nvidia-smi line %q", Sanitize(line))
 		}
 		for index := range fields {
@@ -145,7 +145,7 @@ func parseNVIDIASMI(output []byte) ([]GPU, error) {
 		if len(devices) == maxGPUs {
 			return nil, fmt.Errorf("nvidia-smi listed more than %d devices", maxGPUs)
 		}
-		devices = append(devices, GPU{Index: fields[0], UUID: fields[1], Name: fields[2], MemoryTotalMiB: fields[3], DriverVersion: fields[4]})
+		devices = append(devices, GPU{Index: fields[0], UUID: fields[1], Name: fields[2], MemoryTotalMiB: fields[3], DriverVersion: fields[4], PCIBusID: fields[5]})
 	}
 	return devices, nil
 }

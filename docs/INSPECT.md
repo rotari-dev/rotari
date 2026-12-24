@@ -879,22 +879,32 @@ flagged host here and beside a suggested one in `lineage`. It submits one
 [`rotari probe-hosts`](RUNNING.md#probing-hosts-probe-hosts) job to that
 node, checking what the jobs that failed there needed: one usable GPU when
 they had GPUs, and that the directories they ran in (at most three) can be
-written. It also checks again what an earlier probe there found not met,
-such as a Lustre directory whose write timed out, until a probe meets it.
-What other nodes share, such as too little space on a shared file system, is
-left out. The `not checked:` line under it names why the jobs failed where
-the probe does not look at that, such as `Command or executable not found`:
-when the probe passes, that may still be wrong there. Edit it to check more,
-or to add options your cluster needs, such as
-`--executor-option=--account=NAME`; `--dry-run` shows what it would submit.
-Afterwards the host's `probe checks` line gives what it found. A probe that
-passes says only that its checks passed: one good GPU does not clear the
-node's others, and nothing is excluded or cleared for you. In `--json` every
-host has it, flagged or not, as `probe_target`, with the ready `command`,
-the causes it does not check (`not_checked`), and the state directory that
-records the probe (`base_dir`): that of the newest run that flagged the
-host, else of the run that last failed there, else of the run that last ran
-there. Only Slurm nodes whose Slurm name your jobs recorded have one.
+written. When a job with a GPU failed for a fault of the GPU or its driver,
+it also checks that CUDA starts there (`--require-cuda-init`). It also
+checks again what an earlier probe there found not met, such as a Lustre
+directory whose write timed out, until a probe meets it. What other nodes
+share, such as too little space on a shared file system, is left out. The
+`not checked:` line under it names why the jobs failed where the probe does
+not look at that, such as `Command or executable not found`: when the probe
+passes, that may still be wrong there. Edit it to check more, or to add
+options your cluster needs, such as `--executor-option=--account=NAME`;
+`--dry-run` shows what it would submit. Afterwards the host's `probe checks`
+line gives what it found. A probe that passes says only that its checks
+passed: one good GPU does not clear the node's others, and nothing is
+excluded or cleared for you. In `--json` every host has it, flagged or not,
+as `probe_target`, with the ready `command`, the causes it does not check
+(`not_checked`), and the state directory that records the probe
+(`base_dir`): that of the newest run that flagged the host, else of the run
+that last failed there, else of the run that last ran there. Only Slurm
+nodes whose Slurm name your jobs recorded have one.
+
+What ended a job can hide such a fault: a script that finds no GPU may go on
+and fail for want of a command. So for a flagged host, rotari also reads the
+end of the logs of up to ten of the quick failures that had a GPU, and gives
+the first line that shows a fault, as `GPU fault in the log of job`, here
+and in `lineage` (`gpu_fault` in `--json`). The cause recorded for the job,
+and what flags a host, stay as they are. A probe that then finds CUDA
+starting does not clear the flag, since it was given one GPU of the node.
 
 Everything here was observed by your own jobs, on the hosts they ran on, at
 the times they ran; a host your jobs never reached does not appear, and a

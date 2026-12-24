@@ -112,6 +112,9 @@
           "value_name": "VERSION"
         },
         {
+          "name": "require-cuda-init"
+        },
+        {
           "name": "require-cpus",
           "value_name": "N"
         },
@@ -192,6 +195,9 @@
         {
           "name": "require-cuda",
           "value_name": "VERSION"
+        },
+        {
+          "name": "require-cuda-init"
         },
         {
           "name": "require-free",

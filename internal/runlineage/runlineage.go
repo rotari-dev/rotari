@@ -79,6 +79,11 @@ type Execution struct {
 	// Probes are the readable probe reports of a failed attempt, for what a
 	// probe of its host checks again.
 	Probes []hostprobe.Probed
+	// GPUFault reads the end of a failed attempt's log for a line that shows a
+	// fault of the GPU or its driver, "" without one; nil when the log is not
+	// at hand. NodeFailures calls it only for a host it suggests, since
+	// reading every job's log is slow.
+	GPUFault func() string
 }
 
 // Run is a loaded run to compare.

@@ -223,6 +223,7 @@ func writeNodeFailures(writer io.Writer, baseDir string, nodes []runlineage.Node
 		if node.HighestLoad != nil {
 			fmt.Fprintf(writer, "    at its busiest failure: %s\n", node.HighestLoad)
 		}
+		writeGPUFault(writer, "    ", node.GPUFault)
 		if hints != nil {
 			for _, hint := range hints(node) {
 				fmt.Fprintf(writer, "    %s\n", hint)
@@ -232,6 +233,13 @@ func writeNodeFailures(writer io.Writer, baseDir string, nodes []runlineage.Node
 			fmt.Fprintf(writer, "    probe: %s\n", probeTargetHint(baseDir, *node.ProbeTarget))
 			writeProbeNotChecked(writer, "    ", *node.ProbeTarget)
 		}
+	}
+}
+
+// writeGPUFault prints the log line that shows a fault of the host's GPU.
+func writeGPUFault(writer io.Writer, indent string, fault *runlineage.GPUFault) {
+	if fault != nil {
+		fmt.Fprintf(writer, "%sGPU fault in the log of job %s: %s\n", indent, fault.JobID, jobstatus.SanitizeText(fault.Evidence, 200))
 	}
 }
 

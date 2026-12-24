@@ -19,6 +19,13 @@ const ProbeRequirementNotMetPrefix = "rotari probe: requirement not met:"
 // such a line, for a reason of the node's own.
 const ProbeRequirementNotMetRule = "Probe requirement not met on the node"
 
+// GPUUnavailableRule and GPUDeviceErrorRule name the diagnoses of a job that
+// could not use its GPU for a reason of the GPU or its driver.
+const (
+	GPUUnavailableRule = "CUDA/GPU unavailable"
+	GPUDeviceErrorRule = "NVIDIA GPU driver/device error"
+)
+
 // Scopes of an unmet probe requirement: what other nodes share, so that no
 // other node meets it either. An unmet requirement without a scope may be
 // the node's own.

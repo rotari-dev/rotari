@@ -5,10 +5,12 @@ package runview
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/diagnose"
 	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
@@ -115,6 +117,7 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 		job.Label = label
 		if job.Ran != nil {
 			job.Ran.Probes = Probes(jobDir, resolved.Attempt)
+			job.Ran.GPUFault = GPUFault(jobDir)
 		}
 		if err != nil {
 			job.LabelError = err.Error()
@@ -135,6 +138,41 @@ func Probes(jobDir string, attempt jobstatus.Attempt) []hostprobe.Probed {
 		}
 	}
 	return probes
+}
+
+// gpuFaultLogLimit is how much of the end of each log GPUFault reads.
+const gpuFaultLogLimit = 64 << 10
+
+// GPUFault gives the runlineage.Execution.GPUFault of the failed attempt in
+// jobDir, which reads the end of each of its logs when called. A log that
+// cannot be read shows nothing, as one that is missing; show JOB reports it.
+func GPUFault(jobDir string) func() string {
+	return func() string {
+		for _, name := range []string{"output", state.StderrFileName, state.StdoutFileName} {
+			tail, err := readTail(filepath.Join(jobDir, name), gpuFaultLogLimit)
+			if err != nil {
+				continue
+			}
+			if line := diagnose.GPUFault(string(tail)); line != "" {
+				return line
+			}
+		}
+		return ""
+	}
+}
+
+// readTail reads at most the last limit bytes of the file at path.
+func readTail(path string, limit int64) ([]byte, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return io.ReadAll(io.NewSectionReader(file, max(info.Size()-limit, 0), limit))
 }
 
 // Execution is where a job's own attempt in its run ran and for how long,

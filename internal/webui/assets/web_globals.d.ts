@@ -100,9 +100,15 @@ interface WebProbeTarget {
   host: string;
   require_gpus?: string;
   require_cuda?: string;
+  require_cuda_init?: boolean;
   require_free?: string[];
   require_writable?: string[];
   not_checked?: string[];
+}
+// WebGPUFault is runlineage.GPUFault.
+interface WebGPUFault {
+  job_id: string;
+  evidence: string;
 }
 // WebNodeFailure is runlineage.NodeFailure.
 interface WebNodeFailure {
@@ -116,6 +122,7 @@ interface WebNodeFailure {
   own_executor_options?: boolean;
   probe_target?: WebProbeTarget;
   highest_load?: WebNodeLoad;
+  gpu_fault?: WebGPUFault;
 }
 interface WebRun {
   run_id: string;

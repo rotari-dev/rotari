@@ -27,6 +27,7 @@ const probeHostsSpecKeys = [
   "executor_options",
   "require_gpus",
   "require_cuda",
+  "require_cuda_init",
   "require_free",
   "require_writable",
   "paths",
@@ -397,6 +398,14 @@ function probeHostsFormHTML(editable, basedir, schedule) {
       "Require CUDA",
       "the host's GPU driver must support this CUDA version, e.g. 12.4",
     ) +
+    probeHostsRowHTML(
+      "require_cuda_init",
+      "Require CUDA to start",
+      '<label class="probe-hosts-check"><input type="checkbox" id="probe-hosts-require_cuda_init" name="require_cuda_init"' +
+        (schedule?.require_cuda_init ? " checked" : "") +
+        "> start CUDA on the host</label>",
+      "a faulty GPU or driver can keep CUDA from starting though the GPUs are listed; the probe job asks for a GPU and needs python3 there",
+    ) +
     field(
       "require_free",
       "Require free space",
@@ -511,6 +520,7 @@ function probeHostsFormSpec(form) {
     executor_options: lines("executor_options"),
     require_gpus: number("require_gpus"),
     require_cuda: text("require_cuda"),
+    require_cuda_init: form.elements.require_cuda_init.checked || undefined,
     require_free: lines("require_free"),
     require_writable: lines("require_writable"),
     paths: lines("paths"),
@@ -715,6 +725,7 @@ async function probeRoundPost(round, dryRun) {
     host,
     require_gpus,
     require_cuda,
+    require_cuda_init,
     require_free,
     require_writable,
   } = round.target;
@@ -727,6 +738,7 @@ async function probeRoundPost(round, dryRun) {
       host,
       require_gpus,
       require_cuda,
+      require_cuda_init,
       require_free,
       require_writable,
       dry_run: dryRun,
@@ -757,6 +769,7 @@ async function probeRoundSend(key) {
       ...(plan.checks.require_cuda
         ? ["CUDA " + plan.checks.require_cuda + " or later"]
         : []),
+      ...(plan.checks.require_cuda_init ? ["CUDA starts"] : []),
       ...(plan.checks.require_free || []).map((free) => {
         const split = free.lastIndexOf("=");
         return (

@@ -68,6 +68,8 @@ func TestPrepareAsksForAGPUOnlyForGPUChecks(t *testing.T) {
 	}{
 		{Checks{}, nil, ""},
 		{Checks{RequireCUDA: "12.1"}, nil, "--gres=gpu:1"},
+		{Checks{RequireCUDAInit: true}, nil, "--gres=gpu:1"},
+		{Checks{RequireCUDAInit: true, RequireGPUs: "2"}, nil, "--gres=gpu:2"},
 		{Checks{RequireCUDA: "12.1"}, []string{"--gres=gpu:a100:1"}, ""},
 	} {
 		plan, err := Prepare(request(func(r *Request) { r.Checks, r.ExecutorOptions = test.checks, test.options }), "rotari", node)

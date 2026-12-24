@@ -44,7 +44,7 @@ const report = params => ({
         { at: '2026-12-21T10:00:00Z' }, { at: '2026-12-17T09:00:00Z' }],
       success_marks: ['2026-12-22T12:00:00Z'],
       last_seen: '2026-12-22T10:00:00Z', last_failed: '2026-12-22T10:00:00Z', last_succeeded: '2026-12-20T10:00:00Z',
-      flags: [{ base_dir: otherPath, project_name: 'asr', run_id: 'r 2', quick_failed: 3, suggestion: 'resubmit with --exclude=gpu12' }],
+      flags: [{ base_dir: otherPath, project_name: 'asr', run_id: 'r 2', quick_failed: 3, suggestion: 'resubmit with --exclude=gpu12', gpu_fault: { job_id: 'j1', evidence: '<b>GPU is lost' } }],
       exclude_option: '--exclude=gpu12',
       probe: { attempts: 2, fewer_gpus_than_allocated: 1, latest: { probed_at: '2026-12-22T09:59:00Z', attempt_id: 'a1',
         driver_version: '550.1', driver_cuda_version: '12.4', memory_total_bytes: 1073741824,
@@ -163,6 +163,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   // copied; a host where a job succeeded since gets no option.
   const run = rows[0].querySelector('.hosts-flag-run a');
   assert.equal(run.getAttribute('href'), '/_basedir/' + otherID + '/project/asr/run/r%202');
+  assert.equal(rows[0].querySelector('.gpu-fault').textContent, 'GPU fault in the log of job j1: <b>GPU is lost');
   assert.equal(rows[0].querySelector('.hosts-exclude code').textContent, '--exclude=gpu12');
   assert(rows[0].querySelector('.hosts-exclude .copy-button, .hosts-exclude button'), 'no copy button for the option');
   assert.equal(rows[1].querySelector('.hosts-exclude'), null);

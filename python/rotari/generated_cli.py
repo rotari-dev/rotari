@@ -182,6 +182,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "require that CUDA starts with at least one "
+                    "device, tried in a separate process through "
+                    "the driver's libcuda.so.1; needs python3 on "
+                    "PATH",
+                    "name": "require-cuda-init",
+                },
+                {
+                    "command_line_only": True,
                     "description": "require at least N usable CPUs, after the "
                     "cgroup CPU quota",
                     "name": "require-cpus",
@@ -224,10 +232,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "give up on nvidia-smi or on one directory "
-                    "that does not answer within this long, such "
-                    "as a hung network file system (default 10s, "
-                    "at most 10m)",
+                    "description": "give up on nvidia-smi, on starting CUDA, or "
+                    "on one directory that does not answer within "
+                    "this long, such as a hung network file "
+                    "system (default 10s, at most 10m)",
                     "name": "timeout",
                     "value_name": "DURATION",
                 },
@@ -353,6 +361,14 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "require that CUDA starts on each host with "
+                    "at least one device, which a GPU listed by "
+                    "nvidia-smi does not show; the job asks for a "
+                    "GPU",
+                    "name": "require-cuda-init",
+                },
+                {
+                    "command_line_only": True,
                     "description": "require DIR to be writable with at least "
                     "SIZE free on each host; may be repeated",
                     "name": "require-free",
@@ -417,15 +433,15 @@ CLI_SCHEMA: dict[str, Any] = {
             "failing, powered down, not responding, or unknown are skipped "
             "and listed. Each Slurm job asks for one task, one CPU, 1G of "
             "memory, and the GPUs --require-gpus requires (one for "
-            "--require-cuda alone), with a 5-minute time limit; "
-            "--executor-option adds Slurm options or replaces these "
-            "defaults, but not where the job runs or how long it may wait "
-            "or run. A Slurm job not started within --pending-limit of its "
-            "submission is removed by Slurm (--deadline) and fails with no "
-            "host, so it counts against no host. On PBS, LSF, and Grid "
-            "Engine, --queue lists a queue's hosts (pbsnodes, bqueues -l "
-            "with bhosts and bmgroup, qstat -f) and skips those not taking "
-            "jobs; each job is pinned to its host (PBS -l "
+            "--require-cuda or --require-cuda-init alone), with a 5-minute "
+            "time limit; --executor-option adds Slurm options or replaces "
+            "these defaults, but not where the job runs or how long it may "
+            "wait or run. A Slurm job not started within --pending-limit "
+            "of its submission is removed by Slurm (--deadline) and fails "
+            "with no host, so it counts against no host. On PBS, LSF, and "
+            "Grid Engine, --queue lists a queue's hosts (pbsnodes, bqueues "
+            "-l with bhosts and bmgroup, qstat -f) and skips those not "
+            "taking jobs; each job is pinned to its host (PBS -l "
             "select=1:host=HOST:ncpus=1:mem=1gb, LSF -m HOST -n 1, Grid "
             "Engine -q QUEUE@HOST or -l hostname=HOST) with a 5-minute "
             "limit (walltime, -W, h_rt), asks PBS (ngpus) or LSF (-gpu) "

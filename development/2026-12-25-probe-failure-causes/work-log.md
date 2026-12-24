@@ -28,3 +28,20 @@
   conformance tests of CLI-48, CLI-62, and WEB-97.
 - **Remaining:** phases 4 and 3, and a real probe of `ks201`, which needs the
   user's approval.
+
+## 2026-12-25 — Phase 4: GPUs
+
+- **Change:** `--require-cuda-init` in `rotari probe`, `probe-hosts`, scheduled
+  probes, and Probe now; each GPU's PCI bus address in reports; `gpu_fault`, a
+  log line of a flagged host's job, in `lineage`, `host-report`, the Web UI, and
+  the agent tools (redacted there). The probe target asks for the CUDA check for
+  a GPU cause or such a line.
+- **Reason:** on `ks201` the recorded cause hid a GPU fault, and a listed GPU
+  did not show that CUDA started.
+- **Plan impact:** a driver too old for the job is left as not checked.
+- **Validation:** unit tests, among them the Python script against a stub
+  `libcuda.so.1`; `TestProbeStartsCUDAForAGPUFaultInALog` with fake Slurm; the
+  check run on `ks001` (2 GPUs, met). The real 90-day report took 3.9 s and gives
+  `ks201` its log line, `--require-cuda-init`, and
+  `not checked: Command or executable not found`.
+- **Remaining:** phase 3, and the real probe of `ks201`.

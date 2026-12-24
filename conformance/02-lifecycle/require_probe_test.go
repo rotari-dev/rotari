@@ -24,7 +24,7 @@ if [ "$1" = -q ]; then
   printf '%s\n' 'CUDA Version : 12.4'
   exit 0
 fi
-printf '%s\n' '0, GPU-aaaa, Test GPU, 16384, 550.1' '1, GPU-bbbb, Test GPU, 16384, 550.1'
+printf '%s\n' '0, GPU-aaaa, Test GPU, 16384, 550.1, 00000000:0C:00.0' '1, GPU-bbbb, Test GPU, 16384, 550.1, 00000000:0C:00.0'
 `
 	if err := os.WriteFile(filepath.Join(dir, "nvidia-smi"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)

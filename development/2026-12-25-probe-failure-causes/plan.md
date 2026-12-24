@@ -1,8 +1,9 @@
 # Plan: Probe a host for why its jobs failed
 
 Created: 2026-12-25 (before implementation)
-Status: Decisions A–D accepted by the user on 2026-12-25 as proposed. Phases 1
-and 2 done 2026-12-25; phases 4 and 3 follow, in that order.
+Status: Decisions A–D accepted by the user on 2026-12-25 as proposed. Phases 1,
+2, and 4 done 2026-12-25; phase 3 follows. A real probe of `ks201` waits for
+the user's approval.
 
 ## Purpose
 
@@ -154,6 +155,12 @@ All four were accepted as proposed on 2026-12-25.
 3. **Readable paths**, in `rotari probe`, `probe-hosts`, and the target.
 4. **GPUs:** the CUDA check, the bus address, and the log lines. On the
    evidence this comes before phase 3: no flagged host had an unreadable path.
+   Done 2026-12-25. As built: `--require-cuda-init` starts CUDA through
+   `python3` and `ctypes`, and is unknown without `python3`. Logs are read only
+   for a host already flagged, at most ten of its quick failures with a GPU and
+   the last 64 KiB of each; the line found is `gpu_fault`. A driver too old for
+   the job is not taken for a fault, since CUDA starts with it, so that cause
+   stays not checked. As decided in C, a pass clears no flag for a GPU fault.
 
 ## Tests and validation for completion
 

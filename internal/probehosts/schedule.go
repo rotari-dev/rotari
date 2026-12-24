@@ -71,6 +71,7 @@ type Spec struct {
 	ExecutorOptions []string `toml:"executor_options" json:"executor_options,omitempty"`
 	RequireGPUs     *int     `toml:"require_gpus" json:"require_gpus,omitempty"`
 	RequireCUDA     string   `toml:"require_cuda" json:"require_cuda,omitempty"`
+	RequireCUDAInit bool     `toml:"require_cuda_init" json:"require_cuda_init,omitempty"`
 	RequireFree     []string `toml:"require_free" json:"require_free,omitempty"`
 	RequireWritable []string `toml:"require_writable" json:"require_writable,omitempty"`
 	Paths           []string `toml:"paths" json:"paths,omitempty"`
@@ -85,7 +86,7 @@ func (schedule Schedule) Spec() Spec {
 	concurrency := schedule.Concurrency
 	spec := Spec{
 		Name: schedule.Name, Enabled: &enabled, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition, Queue: schedule.Queue,
-		ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions, RequireCUDA: schedule.Checks.RequireCUDA, RequireFree: schedule.Checks.RequireFree,
+		ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions, RequireCUDA: schedule.Checks.RequireCUDA, RequireCUDAInit: schedule.Checks.RequireCUDAInit, RequireFree: schedule.Checks.RequireFree,
 		RequireWritable: schedule.Checks.RequireWritable, Paths: schedule.Checks.Paths,
 		Interval: formatDuration(schedule.Interval), Concurrency: &concurrency,
 	}
@@ -187,7 +188,7 @@ func (entry Spec) schedule(index int) (Schedule, error) {
 		Name: entry.Name, Enabled: entry.Enabled == nil || *entry.Enabled, Executor: entry.Executor,
 		Hosts: entry.Hosts, Partition: entry.Partition, Queue: entry.Queue, ExcludeHosts: entry.ExcludeHosts, ExecutorOptions: entry.ExecutorOptions,
 		Checks: Checks{
-			RequireCUDA: entry.RequireCUDA, RequireFree: entry.RequireFree,
+			RequireCUDA: entry.RequireCUDA, RequireCUDAInit: entry.RequireCUDAInit, RequireFree: entry.RequireFree,
 			RequireWritable: entry.RequireWritable, Paths: entry.Paths,
 		},
 		Interval: DefaultInterval, PendingLimit: DefaultPendingLimit, Concurrency: DefaultConcurrency,
@@ -278,6 +279,7 @@ const header = `# Scheduled host probes of this state directory, which rotari we
 #   executor_options  more scheduler or ssh options, such as ["--account=lab"]
 #   require_gpus      check this many GPUs are usable (asks for them)
 #   require_cuda      check the driver supports this CUDA version, "12.4"
+#   require_cuda_init check CUDA starts there (asks for a GPU), true or false
 #   require_free      check free space, such as ["/tmp=10G"]
 #   require_writable  check these directories are writable
 #   paths             report these directories' file systems
@@ -344,6 +346,9 @@ func Marshal(schedules Schedules) []byte {
 		}
 		if schedule.Checks.RequireCUDA != "" {
 			fmt.Fprintf(&out, "require_cuda = %s\n", quote(schedule.Checks.RequireCUDA))
+		}
+		if schedule.Checks.RequireCUDAInit {
+			out.WriteString("require_cuda_init = true\n")
 		}
 		for _, key := range []struct {
 			name   string

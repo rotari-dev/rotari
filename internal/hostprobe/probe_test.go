@@ -188,8 +188,8 @@ func smiOutput(lines ...string) func(context.Context, string, ...string) ([]byte
 
 func TestUsableGPUsFollowCUDAVisibleDevices(t *testing.T) {
 	devices := []string{
-		"0, GPU-aaaa1111-0000, NVIDIA A100-SXM4-40GB, 40960, 535.104.05",
-		"1, GPU-bbbb2222-0000, NVIDIA A100-SXM4-40GB, 40960, 535.104.05",
+		"0, GPU-aaaa1111-0000, NVIDIA A100-SXM4-40GB, 40960, 535.104.05, 00000000:0C:00.0",
+		"1, GPU-bbbb2222-0000, NVIDIA A100-SXM4-40GB, 40960, 535.104.05, 00000000:0C:00.0",
 	}
 	for _, test := range []struct {
 		name    string
@@ -308,7 +308,7 @@ func TestNVIDIASMIOutcomes(t *testing.T) {
 
 func TestGPUTextFromTheHostIsSanitized(t *testing.T) {
 	f := newFixture(t)
-	f.env.RunCommand = smiOutput("0, GPU-1, Evil\x1b[31mName, 1, 2")
+	f.env.RunCommand = smiOutput("0, GPU-1, Evil\x1b[31mName, 1, 2, 3")
 	report := f.probe(Options{})
 	if name := report.GPUs.Devices[0].Name; name != "Evil [31mName" {
 		t.Errorf("name = %q, want control characters replaced", name)
@@ -484,7 +484,7 @@ Attached GPUs                             : 1
 `
 
 func TestDriverCUDAVersionAndItsRequirement(t *testing.T) {
-	device := "0, GPU-aaaa, Test GPU, 16384, 555.42.02"
+	device := "0, GPU-aaaa, Test GPU, 16384, 555.42.02, 00000000:0C:00.0"
 	for _, test := range []struct {
 		name     string
 		run      func(context.Context, string, ...string) ([]byte, []byte, error)
@@ -543,7 +543,7 @@ func TestParseCUDAVersion(t *testing.T) {
 // shortfall within the allocation, or on a local or FUSE file system, is
 // not.
 func TestUnmetRequirementsSharedByEveryNodeHaveAScope(t *testing.T) {
-	devices := []string{"0, GPU-aaaa, Test GPU, 16384, 550.1", "1, GPU-bbbb, Test GPU, 16384, 550.1"}
+	devices := []string{"0, GPU-aaaa, Test GPU, 16384, 550.1, 00000000:0C:00.0", "1, GPU-bbbb, Test GPU, 16384, 550.1, 00000000:0C:00.0"}
 	for _, test := range []struct {
 		name               string
 		required, allocate *int

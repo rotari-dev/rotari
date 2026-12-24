@@ -2,8 +2,10 @@ package lifecycle
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -262,4 +264,73 @@ func TestProbeClearsAFlagOnlyForWhatItChecked(t *testing.T) {
 	check(other, "; no job succeeded here since, and the probe that passed ", true)
 	run(other, "bad-d", 0, "true")
 	check(other, "; a job succeeded here since, last ", false)
+}
+
+// A GPU fault that only the log of a flagged node's job shows is given beside
+// the flag, and the node's probe then starts CUDA there; the cause recorded
+// for the job is still named as not checked, and a probe that passes does not
+// clear the flag.
+func TestProbeStartsCUDAForAGPUFaultInALog(t *testing.T) {
+	covers(t, "CLI-48", "CLI-62")
+	e := support.NewEnv(t)
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "python3"), []byte("#!/bin/sh\necho ok 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cluster := e.WithVar("PATH", strings.Join([]string{bin, fakeNamedSlurm(t), os.Getenv("PATH")}, string(os.PathListSeparator)))
+	const project = "gpu"
+	const fault = "Unable to determine the device handle for gpu 0000:0C:00.0: Unknown Error"
+	add := func(name string, command ...string) {
+		cluster.MustRotari(append([]string{"add", "-p", project, "-e", "slurm", "--assume-gpus", "1", "--job-name", name, "--"}, command...)...)
+	}
+	add("bad-a", "sh", "-c", "no-such-command-here")
+	add("bad-b", "sh", "-c", "echo '"+fault+"'; no-such-command-here")
+	add("good", "true")
+	if result := cluster.RotariRun("run", "-p", project, "--quiet"); result.Code != 1 {
+		t.Fatalf("run: %s", result)
+	}
+	runID := e.LastRunID(project)
+	const (
+		probe      = "probe: rotari probe-hosts --executor 'slurm' --hosts 'node3' --require-gpus '1' --require-cuda-init --require-writable "
+		notChecked = "not checked: Command or executable not found\n"
+	)
+	inLog := regexp.MustCompile(`\n +GPU fault in the log of job \S+: ` + regexp.QuoteMeta(fault) + `\n`)
+	for name, text := range map[string]string{
+		"lineage":     e.MustRotari("lineage", "-p", project, runID).Stdout,
+		"host-report": e.MustRotari("host-report", project).Stdout,
+	} {
+		if !strings.Contains(text, probe) || !strings.Contains(text, notChecked) || !inLog.MatchString(text) {
+			t.Errorf("%s lacks the GPU fault, a probe that starts CUDA, or what it does not check:\n%s", name, text)
+		}
+	}
+	var web struct {
+		Summary struct {
+			Nodes []struct {
+				Fault *struct {
+					JobID    string `json:"job_id"`
+					Evidence string `json:"evidence"`
+				} `json:"gpu_fault"`
+				Target struct {
+					RequireCUDAInit bool `json:"require_cuda_init"`
+				} `json:"probe_target"`
+			} `json:"nodes"`
+		} `json:"lineage_summary"`
+	}
+	body := e.HTTPGet(e.StartWeb() + "/api/run?project_name=" + project + "&run_id=" + url.QueryEscape(runID)).Body
+	if err := json.Unmarshal([]byte(body), &web); err != nil {
+		t.Fatal(err)
+	}
+	if nodes := web.Summary.Nodes; len(nodes) != 1 || nodes[0].Fault == nil || nodes[0].Fault.Evidence != fault || !nodes[0].Target.RequireCUDAInit {
+		t.Errorf("Web nodes = %+v, want the GPU fault and a probe that starts CUDA", nodes)
+	}
+	// Times are recorded in seconds, and a probe in the second of the failure
+	// is not after it.
+	time.Sleep(1100 * time.Millisecond)
+	add("bad-c", e.Binary(), "probe", "--require-cuda-init")
+	if result := cluster.RotariRun("run", "-p", project, "--quiet"); result.Code != 0 {
+		t.Fatalf("the probe did not pass: %s", result)
+	}
+	if text := e.MustRotari("host-report", project).Stdout; !strings.Contains(text, "; no job succeeded here since, and the probe that passed ") || !strings.Contains(text, "CUDA starts") {
+		t.Errorf("host-report after a passing probe, want the flag kept and the check named:\n%s", text)
+	}
 }

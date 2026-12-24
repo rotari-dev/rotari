@@ -53,6 +53,7 @@ const (
 type Checks struct {
 	RequireGPUs     string   `json:"require_gpus,omitempty"`
 	RequireCUDA     string   `json:"require_cuda,omitempty"`
+	RequireCUDAInit bool     `json:"require_cuda_init,omitempty"`
 	RequireFree     []string `json:"require_free,omitempty"`
 	RequireWritable []string `json:"require_writable,omitempty"`
 	Paths           []string `json:"paths,omitempty"`
@@ -227,13 +228,14 @@ func (request Request) Validate() error {
 
 // gpus is how many GPUs each probe job asks for: as many as --require-gpus
 // requires, or one for --require-cuda, which reads the driver through a
-// device; none otherwise.
+// device, and for --require-cuda-init, which starts CUDA with one; none
+// otherwise.
 func (checks Checks) gpus() int {
 	if checks.RequireGPUs != "" {
 		count, _ := strconv.Atoi(checks.RequireGPUs)
 		return count
 	}
-	if checks.RequireCUDA != "" {
+	if checks.RequireCUDA != "" || checks.RequireCUDAInit {
 		return 1
 	}
 	return 0
@@ -260,6 +262,9 @@ func (checks Checks) args(allocated bool) ([]string, error) {
 			return nil, fmt.Errorf("invalid --require-cuda: %w", err)
 		}
 		args = append(args, "--require-cuda", checks.RequireCUDA)
+	}
+	if checks.RequireCUDAInit {
+		args = append(args, "--require-cuda-init")
 	}
 	for _, value := range checks.RequireFree {
 		if _, err := model.ParseFreeRequirement(value); err != nil {

@@ -850,6 +850,7 @@ function failureCausesSection(run, runID, latest) {
             esc(nodeLoadText(node.highest_load)) +
             "</div>"
           : "") +
+        gpuFaultHTML(node.gpu_fault) +
         (node.probe_target
           ? probeRoundHTML(usageBasedir(state.base_dir), node.probe_target)
           : "");

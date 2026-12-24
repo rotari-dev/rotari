@@ -70,7 +70,7 @@ const twoGPUs = `if [ "$1" = -q ]; then
   printf '%s\n' 'Driver Version : 550.1' 'CUDA Version : 12.4'
   exit 0
 fi
-printf '%s\n' '0, GPU-aaaa, Test GPU, 16384, 550.1' '1, GPU-bbbb, Test GPU, 16384, 550.1'
+printf '%s\n' '0, GPU-aaaa, Test GPU, 16384, 550.1, 00000000:0C:00.0' '1, GPU-bbbb, Test GPU, 16384, 550.1, 00000000:0C:00.0'
 `
 
 func TestProbeReportsGPUsAndChecksRequirements(t *testing.T) {
@@ -93,6 +93,24 @@ func TestProbeReportsGPUsAndChecksRequirements(t *testing.T) {
 		r = in.Rotari("probe", "--require-cuda", "12.6")
 		if r.Code != 1 || !strings.Contains(r.Stderr, "rotari probe: requirement not met: cuda >= 12.6: driver supports 12.4") {
 			t.Errorf("probe --require-cuda 12.6 = %s, want exit 1 naming the driver's version", r)
+		}
+		// Listing GPUs does not show that CUDA starts with them.
+		python := filepath.Join(gpuPath, "python3")
+		for _, test := range []struct{ answer, says string }{
+			{"echo error cuInit 3 CUDA_ERROR_NOT_INITIALIZED", "cuInit failed: CUDA_ERROR_NOT_INITIALIZED (3)"},
+			{"echo ok 1", ""},
+			{"", "unknown: python3, which starts CUDA for the check, is not on PATH"},
+		} {
+			_ = os.Remove(python)
+			if test.answer != "" {
+				if err := os.WriteFile(python, []byte("#!/bin/sh\n"+test.answer+"\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r = in.Rotari("probe", "--require-cuda-init")
+			if met := test.says == ""; met != (r.Code == 0) || !met && !strings.Contains(r.Stderr, "rotari probe: requirement not met: CUDA starts: "+test.says) {
+				t.Errorf("probe --require-cuda-init with python3 %q = %s, want %q", test.answer, r, test.says)
+			}
 		}
 		r = in.Rotari("probe", "--require-gpus", "2")
 		if r.Code != 1 || !strings.Contains(r.Stderr, "rotari probe: requirement not met: gpus >= 2: 1 usable") || !strings.Contains(r.Stdout, "FAIL  gpus >= 2: 1 usable") {

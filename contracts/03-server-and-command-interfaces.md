@@ -335,10 +335,13 @@ does not promise to detect a lost remote client.
   `nvidia-smi` lists narrowed by `CUDA_VISIBLE_DEVICES` and the CUDA version
   their driver supports, and the file system
   of the working directory, `TMPDIR`, and each named directory) and exits 1
-  when a requirement (`--require-gpus`, `--require-cuda`, `--require-cpus`,
-  `--require-memory`, `--require-free DIR=SIZE`, `--require-writable DIR`)
+  when a requirement (`--require-gpus`, `--require-cuda`, `--require-cuda-init`,
+  `--require-cpus`, `--require-memory`, `--require-free DIR=SIZE`, `--require-writable DIR`)
   is not met. A fact it cannot determine is unknown, never zero, and a
-  requirement on it is not met. Each unmet requirement prints a stderr line
+  requirement on it is not met. `--require-cuda-init` is met when, in a
+  process of its own under the timeout, the driver's `libcuda.so.1` loads,
+  `cuInit` succeeds, and it counts a device; it is tried with `python3`, and
+  unknown without it. Each unmet requirement prints a stderr line
   starting with `rotari probe: requirement not met:`, which the local
   diagnosis "Probe requirement not met on the node" matches, so a job
   guarded by it fails with that diagnosis and `lineage` groups the failures
@@ -455,7 +458,7 @@ does not promise to detect a lost remote client.
   completing, planned, with no state suffix) adds one job to the state
   directory's `probe-hosts` project that runs this rotari binary's `probe`,
   by its absolute path, with the checks given (`--require-gpus`, which also
-  passes `--allocated-gpus` of the same count, `--require-cuda`,
+  passes `--allocated-gpus` of the same count, `--require-cuda`, `--require-cuda-init`,
   `--require-free`, `--require-writable`, `--path`). `--partition` takes several partitions,
   comma-separated, listed one `sinfo` at a time in the order given; a node
   in more than one is probed once, in the first that lists it, and each
@@ -471,7 +474,7 @@ does not promise to detect a lost remote client.
   `--pending-limit` (default 10m, 1m to 24h) plus that time from its
   submission, so Slurm removes a job it cannot start in time, and asks for
   one task, one CPU, 1G of memory, and the GPUs `--require-gpus` requires
-  (one for `--require-cuda` alone) unless an `--executor-option` sets that
+  (one for `--require-cuda` or `--require-cuda-init` alone) unless an `--executor-option` sets that
   option; options that set where the job runs or how long it may wait or
   run are refused. Before adding anything, under the project's
   `probe-hosts.lock`, it refuses a project queue that holds jobs and a
@@ -900,7 +903,7 @@ does not promise to detect a lost remote client.
   of the directories those jobs ran in. It also asks again, the newest ten,
   what the probes of the jobs that failed there found not met and no later
   one met, requiring at least as much: `require_gpus` (no more than the
-  job was allocated, one when that is unknown), `require_cuda`,
+  job was allocated, one when that is unknown), `require_cuda`, `require_cuda_init`,
   `require_free` (`DIR=SIZE`, from the size the report shows, a fraction
   rounded up to a MiB), and `require_writable`, before the jobs' directories.
   Left out is what is not the node's: a shortage with a `scope`, CPUs and
@@ -910,7 +913,13 @@ does not promise to detect a lost remote client.
   line under the command, names the causes of those failures that the probe
   does not look at, as `lineage` groups them, the most frequent first: every
   cause but an unmet requirement of a job's own probe whose missed checks are
-  all asked again. A host known only by its hostname, as
+  all asked again, and "CUDA/GPU unavailable" (unless the driver is too old)
+  and "NVIDIA GPU driver/device error" of a job with a GPU, for which
+  `require_cuda_init` is asked. It is asked too when the log of one of the quick
+  failures with a GPU, at most ten of them and the last 64 KiB of each, has a
+  line that shows a fault of the GPU or its driver; that line is the host's
+  `gpu_fault` (`job_id`, `evidence`), in text `GPU fault in the log of job`,
+  and changes neither the cause recorded for the job nor the suggestion. A host known only by its hostname, as
   one of another executor's jobs, has none. The agent tool `rotari_run_summary`
   leaves `probe_target` out. A suggested host also gives `highest_load`, its
   node's load (RES-42) at the quick failure with the highest one-minute load

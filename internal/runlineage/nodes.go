@@ -43,6 +43,36 @@ type NodeFailure struct {
 	// one of its quick failures with the highest load. It plays no part in
 	// the suggestion.
 	HighestLoad *model.NodeLoad `json:"highest_load,omitempty"`
+	// GPUFault is, for a host with a suggestion, the first of its quick
+	// failures with a GPU whose log shows a GPU fault, whatever the cause
+	// recorded for it. It plays no part in the suggestion.
+	GPUFault *GPUFault `json:"gpu_fault,omitempty"`
+}
+
+// GPUFault is a log line that shows a fault of a GPU or its driver.
+type GPUFault struct {
+	JobID    string `json:"job_id"`
+	Evidence string `json:"evidence"`
+}
+
+// maxGPUFaultLogs is how many logs findGPUFault reads for one host.
+const maxGPUFaultLogs = 10
+
+func findGPUFault(jobs []Job) *GPUFault {
+	read := 0
+	for _, job := range jobs {
+		if !job.Ran.GPUs || job.Ran.GPUFault == nil {
+			continue
+		}
+		if read == maxGPUFaultLogs {
+			break
+		}
+		read++
+		if evidence := job.Ran.GPUFault(); evidence != "" {
+			return &GPUFault{JobID: job.Spec.ID, Evidence: evidence}
+		}
+	}
+	return nil
 }
 
 // NodeFailures counts, per host, how the run's own jobs ended there, for
@@ -164,6 +194,9 @@ func NodeFailures(run Run) []NodeFailure {
 				if node != nil && node.Load != nil && (current.HighestLoad == nil || node.Load.One > current.HighestLoad.Load.One) {
 					current.HighestLoad = node
 				}
+			}
+			if current.GPUFault = findGPUFault(current.quick); current.GPUFault != nil {
+				needs = append(needs, ProbeNeed{GPUs: true, GPUFault: true})
 			}
 			current.ProbeTarget = NewProbeTarget(current.slurmNode, needs, probes)
 		}
