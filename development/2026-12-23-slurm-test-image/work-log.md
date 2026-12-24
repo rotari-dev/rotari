@@ -29,3 +29,13 @@ Commits: `07c5f387`, `488402f6` (written 2026-12-24 13:08:44 and 13:33:12 +0900;
 - **Plan impact:** phase 3 done, except the promo video pipeline: it unpacks the image with singularity on a machine without Docker, and the `scripts/slurm` image is published nowhere it could pull from, so it switches only if D3's revisit publishes the image. The first version of the step checked `docker container inspect` and wrapped `docker exec` in `timeout`; `TestSlurmExampleStateDirectories`, which runs the step's shell with `docker` replaced by a function, failed on both (the function answered nothing to `inspect`, and `timeout` ran the real `docker`), failing the unit test step of every Scheduler integration job (run 51506483825). The step now waits with `docker exec` alone, as before.
 - **Validation:** before the second push, `go test -count=1 ./scripts/...` passed locally (including `TestSlurmExampleStateDirectories` and `TestLocalExampleWorkflow`). For `c2b34bc8`: Example integration run 51510029107 passed, its Slurm example printing `slurm 26.11.1` and `Job status: success: 2, failed: 0, …`, with the Slurm image layers from cache; Scheduler integration run 51510029046 passed for `slurm 26.11`, `slurm 19.05`, `pbs`, and `sge`. Go CI was still running when this entry was written.
 - **Remaining:** phase 4 (stated versions); D3's GHCR revisit, which the promo video pipeline now also depends on.
+
+## Phase 4: stated versions
+
+Commit: `71c7da8b` (2026-12-24 14:14:06 +0900).
+
+- **Change:** `docs/EXECUTORS.md` has a "Slurm versions tested" subsection naming Slurm 19.05.5 and 26.11.1, built from SchedMD's source with accounting, and saying other versions are untested rather than refused, because rotari reads `squeue` and `sacct` text. The `ISSUES.md` item on untested Slurm versions moves to Resolved, noting that the promo video pipeline keeps the old image. The plan records D4 and D5 as decided and is done.
+- **Reason:** phase 4 of the plan (D4, decided by the user on 2026-12-24).
+- **Plan impact:** the plan is done; D3's revisit (publishing the image to GHCR and pinning it by digest, which would also let the promo video pipeline switch) stays open.
+- **Validation:** documentation only; no build or test was run for it. The versions it names are the ones Scheduler integration run 51510029046 passed for `c2b34bc8` (phase 3). No release note fragment: rotari's behavior is unchanged.
+- **Remaining:** D3's revisit.
