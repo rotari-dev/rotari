@@ -279,8 +279,13 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   and the newest `rotari probe` report's facts of the node. Choose the last
   1, 7, or 30 days, one state directory, or one project; type host names to
   keep only their rows. A host still flagged comes first and is marked.
-  The ▸ before a host lists its newest failures (up to 20): when, the
-  project, run, and job, linked, the cause, and how long it ran. It
+  **Failures over time** above the table puts each listed host's failures
+  on the window, one lane per host: red, full height, where the failure's
+  run flagged the host as a possible node issue, and amber, half height,
+  for any other failure; hover a mark for how many and when. A host's name
+  there, or the ▸ before it in the table, lists its newest failures (up to
+  20): when, the project, run, and job, linked, the cause, and how long it
+  ran, those of a possible node issue marked red. It
   is what jobs saw on each host when they ran there, not the host's current
   state. A run page's node lines under Failure causes and a job's Hosts cell
   link to the host's row. The server keeps what it read for a minute;

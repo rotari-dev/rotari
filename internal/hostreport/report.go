@@ -22,6 +22,10 @@ const DefaultSinceText = "7d"
 // lists one by one.
 const RecentFailures = 20
 
+// FailureMarks is how many of a host's failures, the newest, a report
+// places on its timeline.
+const FailureMarks = 1000
+
 // Attempt is one executed attempt counted on its host.
 type Attempt struct {
 	AttemptID string
@@ -78,9 +82,12 @@ type Host struct {
 	// RecentFailures are the newest failures on the host, at most
 	// RecentFailures, the newest first.
 	RecentFailures []Failure `json:"recent_failures,omitempty"`
-	LastSeen       string    `json:"last_seen,omitempty"`
-	LastFailed     string    `json:"last_failed,omitempty"`
-	LastSucceeded  string    `json:"last_succeeded,omitempty"`
+	// FailureMarks are when the newest failures on the host were, at most
+	// FailureMarks, the newest first, for a timeline.
+	FailureMarks  []FailureMark `json:"failure_marks,omitempty"`
+	LastSeen      string        `json:"last_seen,omitempty"`
+	LastFailed    string        `json:"last_failed,omitempty"`
+	LastSucceeded string        `json:"last_succeeded,omitempty"`
 	// Flags are the runs where runlineage.NodeFailures suggested the host as
 	// a possible node issue, the newest first.
 	Flags []Flag `json:"flags,omitempty"`
@@ -116,6 +123,16 @@ type Failure struct {
 	Kind           string  `json:"kind"`
 	Cause          string  `json:"cause"`
 	ElapsedSeconds float64 `json:"elapsed_seconds"`
+	// NodeIssue reports that the failure's run flagged the host as a
+	// possible node issue (runlineage.NodeFailures).
+	NodeIssue bool `json:"node_issue,omitempty"`
+}
+
+// FailureMark is when one failure on a host was, and whether its run
+// flagged the host as a possible node issue.
+type FailureMark struct {
+	At        string `json:"at"`
+	NodeIssue bool   `json:"node_issue,omitempty"`
 }
 
 // Flag is one run that flagged the host.
@@ -193,6 +210,12 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 			continue
 		}
 		counted++
+		flagged := make(map[string]bool)
+		for _, node := range run.Nodes {
+			if node.Suggestion != "" {
+				flagged[node.Host] = true
+			}
+		}
 		for _, attempt := range run.Attempts {
 			current := tallies[attempt.Host]
 			if current == nil {
@@ -220,6 +243,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 					At: formatTime(attempt.At), BaseDir: run.BaseDir, Project: run.Project, RunID: run.RunID,
 					JobID: attempt.JobID, JobName: attempt.JobName, AttemptID: attempt.AttemptID,
 					Kind: attempt.Failure.Kind, Cause: attempt.Failure.Cause, ElapsedSeconds: attempt.Elapsed.Seconds(),
+					NodeIssue: flagged[attempt.Host],
 				}}
 				key := [2]string{attempt.Failure.Kind, attempt.Failure.Cause}
 				cause := current.causes[key]
@@ -300,6 +324,10 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 		sort.Slice(current.failures, func(i, j int) bool { return current.failures[i].newer(current.failures[j]) })
 		for index := 0; index < len(current.failures) && index < RecentFailures; index++ {
 			host.RecentFailures = append(host.RecentFailures, current.failures[index].Failure)
+		}
+		for index := 0; index < len(current.failures) && index < FailureMarks; index++ {
+			failure := current.failures[index]
+			host.FailureMarks = append(host.FailureMarks, FailureMark{At: failure.At, NodeIssue: failure.NodeIssue})
 		}
 		sort.Slice(host.Causes, func(i, j int) bool {
 			if host.Causes[i].Count != host.Causes[j].Count {

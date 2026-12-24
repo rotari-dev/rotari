@@ -390,8 +390,11 @@ does not promise to detect a lost remote client.
   and running, with the failures by cause as `lineage` names them, and the
   newest time of each. Each cause names its newest failure, and each host
   lists its newest failures (at most 20, newest first), each with its time,
-  state directory, project, run, job, attempt, cause, and how long it ran;
-  the text shows each cause's newest time and the three newest failures. An attempt counts once, on its single recorded host
+  state directory, project, run, job, attempt, cause, how long it ran, and
+  whether its run flagged the host (`node_issue`); `failure_marks` give the
+  time and `node_issue` of the newest 1000 for a timeline. The text shows
+  each cause's newest time and the three newest failures, those whose run
+  flagged the host marked as a possible node issue and red on a terminal. An attempt counts once, on its single recorded host
   (Slurm's single node when its wrapper recorded none); carried results,
   cancelled and resubmitted attempts, attempts whose outcome is unknown, and
   attempts on several hosts or with no host are left out. Older attempts
@@ -1740,6 +1743,7 @@ as the CLI and hold no rules of their own.
   one named by `basedir_ref`, or one `project` in it, within `since`. It
   names the state directory of each flag, each cause's newest failure, and
   each listed failure by `basedir_ref` and its name, and returns no state
-  directory path, in those, problems, or probe facts' disk paths. It changes nothing. Implemented in
+  directory path, in those, problems, or probe facts' disk paths. It leaves
+  out `failure_marks`, which are for the Web UI's timeline. It changes nothing. Implemented in
   [`internal/mcp/host_report.go`](../internal/mcp/host_report.go); covered
   by `TestHostReportGathersAttemptsPerHostAcrossRuns`.

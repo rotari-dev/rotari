@@ -208,7 +208,9 @@ minute is answered again, its `until` telling when it was gathered, and a
 request while one is gathered waits for it; `refresh=true` reads the runs
 again, and a `refresh` other than true or false is refused with 400. The
 application's `/hosts/` page, titled Host report, lays the answer out in
-its order with each host's and each cause's newest failure time, lists a
+its order with each host's and each cause's newest failure time, a
+timeline of each listed host's failure marks over the window, red where the
+failure's run flagged the host and amber otherwise, lists a
 host's newest failures, each linked to its job, when the host is expanded,
 keeps the rows of the hosts its `host` parameter names, asks with
 `refresh=true` on Refresh, and links each run page's node lines and each

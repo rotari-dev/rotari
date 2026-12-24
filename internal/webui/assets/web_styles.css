@@ -3699,6 +3699,92 @@ tr.artifact-row > td:first-child {
 .hosts-cause {
   white-space: nowrap;
 }
+/* The failures timeline: one lane per host over the report's window. Red
+   marks a failure whose run flagged the host as a possible node issue and
+   is drawn full height; amber marks any other failure, half height, so the
+   two differ without color too. */
+.hosts-timeline-grid {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 10px;
+}
+.hosts-timeline-axis,
+.hosts-timeline-lane {
+  position: relative;
+  overflow: hidden;
+}
+.hosts-timeline-axis {
+  height: 16px;
+}
+.hosts-timeline-lane {
+  height: 18px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  background: var(--surface);
+}
+.hosts-timeline-tick {
+  position: absolute;
+  bottom: 0;
+  padding-left: 3px;
+  border-left: 1px solid var(--line-soft);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hosts-timeline-gridline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--line-soft);
+}
+.hosts-page .hosts-timeline-host {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: left;
+}
+.hosts-page .hosts-timeline-host:hover {
+  color: var(--link);
+  text-decoration: underline;
+}
+.hosts-mark {
+  position: absolute;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 1px;
+}
+.hosts-mark-node {
+  top: 0;
+  background: var(--s-bad);
+}
+.hosts-mark-other {
+  height: 50%;
+  background: var(--s-warn);
+}
+.hosts-timeline-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.hosts-mark-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-left: 8px;
+  border-radius: 2px;
+}
+.hosts-mark-key.hosts-mark-other {
+  height: 5px;
+}
+.hosts-failure-node > td:first-child {
+  box-shadow: inset 3px 0 0 var(--s-bad);
+}
 .hosts-failures-row .meta {
   margin: 6px 0 0;
 }

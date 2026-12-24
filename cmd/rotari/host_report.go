@@ -141,7 +141,12 @@ func writeHostReportHost(host hostreport.Host) {
 		if name := jobstatus.SanitizeText(failure.JobName, 120); name != "" && name != failure.JobID {
 			job = name + " (" + failure.JobID + ")"
 		}
-		fmt.Printf("    %s %s run %s job %s: %s\n", hostReportTime(failure.At), failure.Project, failure.RunID, job, jobstatus.SanitizeText(failure.Cause, 200))
+		line := fmt.Sprintf("    %s %s run %s job %s: %s", hostReportTime(failure.At), failure.Project, failure.RunID, job, jobstatus.SanitizeText(failure.Cause, 200))
+		if failure.NodeIssue {
+			// Its run flagged this host, as the possible node issue line says.
+			line = red(line + "; possible node issue")
+		}
+		fmt.Println(line)
 	}
 	if len(host.Flags) > 0 {
 		newest := host.Flags[0]

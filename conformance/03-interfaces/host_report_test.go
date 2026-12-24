@@ -26,7 +26,11 @@ type hostReportHost struct {
 	} `json:"causes"`
 	LastFailed     string              `json:"last_failed"`
 	RecentFailures []hostReportFailure `json:"recent_failures"`
-	Flags          []struct {
+	FailureMarks   []struct {
+		At        string `json:"at"`
+		NodeIssue bool   `json:"node_issue"`
+	} `json:"failure_marks"`
+	Flags []struct {
 		Project string `json:"project_name"`
 		RunID   string `json:"run_id"`
 	} `json:"flags"`
@@ -45,12 +49,13 @@ type hostReportHost struct {
 
 // hostReportFailure is one failed attempt that host-report lists.
 type hostReportFailure struct {
-	At      string `json:"at"`
-	BaseDir string `json:"base_dir"`
-	Project string `json:"project_name"`
-	RunID   string `json:"run_id"`
-	JobID   string `json:"job_id"`
-	Cause   string `json:"cause"`
+	At        string `json:"at"`
+	BaseDir   string `json:"base_dir"`
+	Project   string `json:"project_name"`
+	RunID     string `json:"run_id"`
+	JobID     string `json:"job_id"`
+	Cause     string `json:"cause"`
+	NodeIssue bool   `json:"node_issue"`
 }
 
 func hostReport(t *testing.T, e *support.Env, args ...string) (report struct {
@@ -135,6 +140,16 @@ esac`,
 			t.Errorf("gpu12 failures are not newest first: %+v", gpu12.RecentFailures)
 		}
 	}
+	// Both runs flagged gpu12, so each failure there is a possible node
+	// issue, in the list and on the timeline; neither flagged gpu07.
+	for index, failure := range gpu12.RecentFailures {
+		if !failure.NodeIssue || len(gpu12.FailureMarks) != 6 || !gpu12.FailureMarks[index].NodeIssue || gpu12.FailureMarks[index].At != failure.At {
+			t.Errorf("gpu12 failure %+v, marks %+v: want each a possible node issue", failure, gpu12.FailureMarks)
+		}
+	}
+	if len(gpu07.FailureMarks) != 2 || gpu07.FailureMarks[0].NodeIssue || gpu07.RecentFailures[0].NodeIssue {
+		t.Errorf("gpu07 marks %+v, failures %+v: want two, not node issues", gpu07.FailureMarks, gpu07.RecentFailures)
+	}
 	if len(gpu12.Causes) == 0 || gpu12.Causes[0].Last != gpu12.RecentFailures[0] {
 		t.Errorf("gpu12 causes = %+v, want the cause's newest failure %+v", gpu12.Causes, gpu12.RecentFailures[0])
 	}
@@ -180,8 +195,13 @@ esac`,
 	if failures := agent.Hosts[0].RecentFailures; len(failures) != 6 || failures[0].BaseDirRef == "" || failures[0].RunID == "" || len(agent.Hosts[0].Causes) == 0 || agent.Hosts[0].Causes[0].Last.BaseDirRef == "" {
 		t.Errorf("rotari_host_report gpu12 = %+v, want its failures and causes by basedir_ref", agent.Hosts[0])
 	}
-	if raw := string(session.request("tools/call", map[string]any{"name": "rotari_host_report", "arguments": map[string]any{}})); strings.Contains(raw, e.Base) {
+	raw := string(session.request("tools/call", map[string]any{"name": "rotari_host_report", "arguments": map[string]any{}}))
+	if strings.Contains(raw, e.Base) {
 		t.Errorf("rotari_host_report names the state directory %s:\n%s", e.Base, raw)
+	}
+	// The timeline's marks are for the Web UI; agents get recent_failures.
+	if strings.Contains(raw, "failure_marks") || !strings.Contains(raw, "node_issue") {
+		t.Errorf("rotari_host_report gives failure_marks or no node_issue:\n%s", raw)
 	}
 
 	// One project alone, and its text.

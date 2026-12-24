@@ -100,6 +100,7 @@ function renderHostsPage() {
     '<button type="button" class="hosts-refresh">Refresh</button></div>' +
     '<p class="meta hosts-caveat">What jobs saw on each host when they ran there, not the host\'s current state.</p>' +
     '<div class="hosts-error usage-error"></div>' +
+    '<section class="hosts-timeline-panel" aria-label="Failures over time"><div class="hosts-timeline"></div></section>' +
     '<section class="hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +
     '<div class="hosts-command"></div></div>';
   const page = app.querySelector(".hosts-page");
@@ -133,6 +134,17 @@ function hostsBindControls(page) {
       false,
     );
   page.querySelector(".hosts-refresh").onclick = () => hostsLoad(true);
+  page.querySelector(".hosts-timeline").addEventListener("click", (event) => {
+    const button = event.target.closest(".hosts-timeline-host");
+    if (!button) return;
+    // A host's name on the timeline lists its failures in the table.
+    hostsView.expanded.add(button.dataset.host);
+    hostsDrawTable(page);
+    const row = [...page.querySelectorAll(".hosts-hosts tr.hosts-row")].find(
+      (item) => item.dataset.host === button.dataset.host,
+    );
+    row?.scrollIntoView?.({ block: "nearest" });
+  });
   page.querySelector(".hosts-table").addEventListener("click", (event) => {
     const button = event.target.closest(".usage-expand");
     if (!button) return;
@@ -175,6 +187,7 @@ function hostsDraw() {
   hostsDrawControls(page);
   hostsDrawProblems(page);
   hostsDrawStatus(page);
+  hostsDrawTimeline(page);
   hostsDrawTable(page);
   hostsDrawCommand(page);
 }
@@ -385,7 +398,11 @@ function hostsFailuresTable(host) {
       const job = failure.job_name || failure.job_id;
       const entry = usageBasedir(failure.base_dir);
       return (
-        '<tr><td class="time-cell">' +
+        "<tr" +
+        (failure.node_issue
+          ? ' class="hosts-failure-node" title="Its run flagged this host as a possible node issue"'
+          : "") +
+        '><td class="time-cell">' +
         hostsTime(failure.at) +
         "</td><td>" +
         (entry && registeredBasedirs.length > 1
@@ -421,6 +438,156 @@ function hostsFailuresTable(host) {
     more
   );
 }
+// hostsShown are the report's hosts the host filter keeps, in its order.
+function hostsShown(data) {
+  const names = hostsChoices().hosts;
+  return names.length
+    ? data.hosts.filter((host) => names.includes(host.host))
+    : data.hosts;
+}
+// hostsTimelineTicks are the times to label on a timeline from from to to:
+// every 3 hours over up to 2 days, every day over up to 10, else every
+// week, at local hour or day boundaries.
+function hostsTimelineTicks(from, to) {
+  const hour = 3600e3;
+  const span = to - from;
+  const step = span <= 48 * hour ? 3 : span <= 240 * hour ? 24 : 168;
+  const start = new Date(from);
+  start.setMinutes(0, 0, 0);
+  if (step === 3) start.setHours(Math.ceil(start.getHours() / 3) * 3);
+  else start.setHours(24, 0, 0, 0);
+  const ticks = [];
+  for (
+    let time = start.getTime();
+    time < to && ticks.length < 60;
+    time = step === 3 ? time + 3 * hour : hostsAddDays(time, step / 24)
+  ) {
+    if (time > from) ticks.push(time);
+  }
+  return { ticks, hourly: step === 3 };
+}
+function hostsAddDays(time, days) {
+  const date = new Date(time);
+  date.setDate(date.getDate() + days);
+  return date.getTime();
+}
+// hostsDrawTimeline places each listed host's failures on the report's
+// window, one lane per host with failures, in the table's order: red where
+// the failure's run flagged the host as a possible node issue, amber for
+// any other failure. Failures that fall on the same spot share one mark.
+function hostsDrawTimeline(page) {
+  const container = page.querySelector(".hosts-timeline");
+  const data = hostsView.data;
+  const hosts = data
+    ? hostsShown(data).filter((host) => (host.failure_marks || []).length)
+    : [];
+  if (!hosts.length) {
+    container.innerHTML = "";
+    return;
+  }
+  const from = Date.parse(data.since);
+  const to = Date.parse(data.until);
+  const span = Math.max(to - from, 1);
+  const at = (time) => Math.min(100, Math.max(0, ((time - from) / span) * 100));
+  const { ticks, hourly } = hostsTimelineTicks(from, to);
+  const two = (number) => String(number).padStart(2, "0");
+  const tickHTML = ticks
+    .map((time) => {
+      const date = new Date(time);
+      const label = hourly
+        ? two(date.getHours()) + ":00"
+        : two(date.getMonth() + 1) + "-" + two(date.getDate());
+      return (
+        '<span class="hosts-timeline-tick" style="left:' +
+        at(time).toFixed(3) +
+        '%">' +
+        esc(label) +
+        "</span>"
+      );
+    })
+    .join("");
+  const gridHTML = ticks
+    .map(
+      (time) =>
+        '<span class="hosts-timeline-gridline" style="left:' +
+        at(time).toFixed(3) +
+        '%"></span>',
+    )
+    .join("");
+  const lanes = hosts
+    .map((host) => {
+      const slots = new Map();
+      host.failure_marks.forEach((mark) => {
+        const time = Date.parse(mark.at);
+        if (Number.isNaN(time)) return;
+        const slot = Math.round(at(time) * 4) / 4;
+        const key = slot + (mark.node_issue ? "n" : "o");
+        const entry = slots.get(key) || {
+          slot,
+          node: !!mark.node_issue,
+          count: 0,
+          first: time,
+          last: time,
+        };
+        entry.count++;
+        entry.first = Math.min(entry.first, time);
+        entry.last = Math.max(entry.last, time);
+        slots.set(key, entry);
+      });
+      const marks = [...slots.values()]
+        // Red is drawn last, over amber at the same spot.
+        .sort((left, right) => left.node - right.node)
+        .map(
+          (entry) =>
+            '<span class="hosts-mark ' +
+            (entry.node ? "hosts-mark-node" : "hosts-mark-other") +
+            '" style="left:' +
+            entry.slot.toFixed(2) +
+            '%" title="' +
+            esc(
+              usageCount(entry.count, "failure") +
+                (entry.node ? ", possible node issue" : "") +
+                ", " +
+                formatDateTime(new Date(entry.first).toISOString()) +
+                (entry.last !== entry.first
+                  ? " – " + formatDateTime(new Date(entry.last).toISOString())
+                  : ""),
+            ) +
+            '"></span>',
+        )
+        .join("");
+      const shown = host.failure_marks.length;
+      return (
+        '<button type="button" class="hosts-timeline-host" data-host="' +
+        esc(host.host) +
+        '" title="List the failures on ' +
+        esc(host.host) +
+        (host.failed > shown
+          ? " (the newest " +
+            shown +
+            " of " +
+            host.failed +
+            " are on the timeline)"
+          : "") +
+        '">' +
+        esc(host.host) +
+        '</button><div class="hosts-timeline-lane">' +
+        gridHTML +
+        marks +
+        "</div>"
+      );
+    })
+    .join("");
+  container.innerHTML =
+    '<div class="table-bar"><h2>Failures over time</h2><span class="meta hosts-timeline-legend">' +
+    '<span class="hosts-mark-key hosts-mark-node"></span>possible node issue (its run flagged the host) ' +
+    '<span class="hosts-mark-key hosts-mark-other"></span>other failure</span></div>' +
+    '<div class="hosts-timeline-grid"><span></span><div class="hosts-timeline-axis">' +
+    tickHTML +
+    "</div>" +
+    lanes +
+    "</div>";
+}
 function hostsDrawTable(page) {
   const data = hostsView.data;
   const container = page.querySelector(".hosts-table");
@@ -429,9 +596,7 @@ function hostsDrawTable(page) {
     return;
   }
   const choices = hostsChoices();
-  const hosts = choices.hosts.length
-    ? data.hosts.filter((host) => choices.hosts.includes(host.host))
-    : data.hosts;
+  const hosts = hostsShown(data);
   const missing = choices.hosts.filter(
     (name) => !data.hosts.some((host) => host.host === name),
   );

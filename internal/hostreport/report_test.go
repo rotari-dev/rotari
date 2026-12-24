@@ -93,6 +93,19 @@ func TestBuildFlagsHostsThroughNodeFailures(t *testing.T) {
 	if len(report.Hosts[1].Flags) != 0 {
 		t.Errorf("gpu09 flags = %+v, want none", report.Hosts[1].Flags)
 	}
+	// A failure is a possible node issue where its own run flagged its
+	// host; the timeline marks carry the same.
+	for _, host := range report.Hosts {
+		if len(host.FailureMarks) != host.Failed || len(host.RecentFailures) != host.Failed {
+			t.Fatalf("%s: %d marks and %d failures listed, want %d", host.Host, len(host.FailureMarks), len(host.RecentFailures), host.Failed)
+		}
+		for index, failure := range host.RecentFailures {
+			want := host.Host == "gpu03"
+			if failure.NodeIssue != want || host.FailureMarks[index].NodeIssue != want || host.FailureMarks[index].At != failure.At {
+				t.Errorf("%s failure %+v, mark %+v: want node_issue %v", host.Host, failure, host.FailureMarks[index], want)
+			}
+		}
+	}
 }
 
 // The probe keeps the newest report's facts of the node only, leaving out
@@ -184,6 +197,10 @@ func TestBuildKeepsWhenAndWhereFailuresHappened(t *testing.T) {
 	host := report.Hosts[0]
 	if host.Failed != RecentFailures+2 || len(host.RecentFailures) != RecentFailures {
 		t.Fatalf("failed %d, %d listed; want %d and %d", host.Failed, len(host.RecentFailures), RecentFailures+2, RecentFailures)
+	}
+	// The timeline places every failure, not only the listed ones.
+	if len(host.FailureMarks) != host.Failed || host.FailureMarks[len(host.FailureMarks)-1].At != base.Add(time.Hour).Format(time.RFC3339) {
+		t.Errorf("failure marks = %+v, want all %d, the oldest last", host.FailureMarks, host.Failed)
 	}
 	newest := host.RecentFailures[0]
 	want := Failure{At: base.Add(4*time.Hour + time.Duration(RecentFailures-1)*time.Minute).Format(time.RFC3339), BaseDir: "/b2", Project: "p2", RunID: "r2",

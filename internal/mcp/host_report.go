@@ -33,7 +33,8 @@ type HostReportOutput struct {
 }
 
 // HostReportHost is one host of the report, its flags naming their state
-// directory by basedir_ref.
+// directory by basedir_ref. It leaves out the failure marks that place
+// every failure on the Web UI's timeline; recent_failures lists the newest.
 type HostReportHost struct {
 	Host               string              `json:"host"`
 	Attempts           int                 `json:"attempts"`
@@ -75,6 +76,7 @@ type HostReportFailure struct {
 	Kind           string  `json:"kind"`
 	Cause          string  `json:"cause"`
 	ElapsedSeconds float64 `json:"elapsed_seconds"`
+	NodeIssue      bool    `json:"node_issue,omitempty"`
 }
 
 func hostReportFailure(failure hostreport.Failure) HostReportFailure {
@@ -82,6 +84,7 @@ func hostReportFailure(failure hostreport.Failure) HostReportFailure {
 		At: failure.At, BaseDirRef: basedirregistry.Ref(failure.BaseDir), BaseDirName: filepath.Base(failure.BaseDir),
 		Project: failure.Project, RunID: failure.RunID, JobID: failure.JobID, JobName: failure.JobName,
 		AttemptID: failure.AttemptID, Kind: failure.Kind, Cause: failure.Cause, ElapsedSeconds: failure.ElapsedSeconds,
+		NodeIssue: failure.NodeIssue,
 	}
 }
 

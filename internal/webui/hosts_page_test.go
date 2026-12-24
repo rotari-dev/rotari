@@ -31,7 +31,7 @@ const assert = require('node:assert/strict');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const [, html, currentPath, currentID, otherPath, otherID] = process.argv;
 const newest = { at: '2026-12-22T10:00:00Z', base_dir: otherPath, project_name: 'asr', run_id: 'r 2',
-  job_id: 'j 1', job_name: 'train <x>', attempt_id: 'a9', kind: 'executor', cause: 'Slurm job failed', elapsed_seconds: 12 };
+  job_id: 'j 1', job_name: 'train <x>', attempt_id: 'a9', kind: 'executor', cause: 'Slurm job failed', elapsed_seconds: 12, node_issue: true };
 const report = params => ({
   since: '2026-12-16T09:00:00Z', until: '2026-12-23T09:00:00Z', runs: 3,
   hosts: [
@@ -39,6 +39,8 @@ const report = params => ({
       causes: [{ kind: 'executor', cause: 'Slurm job failed', count: 4, last: newest }],
       recent_failures: [newest, { at: '2026-12-21T10:00:00Z', base_dir: currentPath, project_name: 'tts', run_id: 'r1',
         job_id: 'j2', attempt_id: 'a2', kind: 'executor', cause: 'Slurm job failed', elapsed_seconds: 30 }],
+      failure_marks: [{ at: '2026-12-22T10:00:00Z', node_issue: true }, { at: '2026-12-22T10:00:30Z', node_issue: true },
+        { at: '2026-12-21T10:00:00Z' }, { at: '2026-12-17T09:00:00Z' }],
       last_seen: '2026-12-22T10:00:00Z', last_failed: '2026-12-22T10:00:00Z', last_succeeded: '2026-12-20T10:00:00Z',
       flags: [{ base_dir: otherPath, project_name: 'asr', run_id: 'r 2', quick_failed: 3, suggestion: 'resubmit with --exclude=gpu12' }],
       exclude_option: '--exclude=gpu12',
@@ -92,6 +94,20 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert(page.textContent.includes("What jobs saw on each host when they ran there, not the host's current state."));
   assert.equal(page.querySelector('.hosts-computed').textContent,
     '3 hosts in 3 runs, attempts from ' + window.formatDateTime('2026-12-16T09:00:00Z') + ' to ' + window.formatDateTime('2026-12-23T09:00:00Z') + ', read at ' + window.formatClock('2026-12-23T09:00:00Z') + '.');
+  // The timeline has a lane for each host with failure marks: red where
+  // the run flagged the host, amber otherwise, failures at the same spot
+  // sharing one mark, placed on the window from since to until.
+  const lanes = [...page.querySelectorAll('.hosts-timeline-host')];
+  assert.deepEqual(lanes.map(lane => lane.dataset.host), ['gpu12']);
+  const marks = [...page.querySelectorAll('.hosts-timeline-lane .hosts-mark')];
+  assert.deepEqual(marks.map(mark => mark.className), ['hosts-mark hosts-mark-other', 'hosts-mark hosts-mark-other', 'hosts-mark hosts-mark-node']);
+  const node = marks[2];
+  assert(node.title.startsWith('2 failures, possible node issue, '), node.title);
+  const position = time => (Date.parse(time) - Date.parse('2026-12-16T09:00:00Z')) / (7 * 24 * 3600e3) * 100;
+  assert(Math.abs(parseFloat(node.style.left) - position('2026-12-22T10:00:00Z')) < 0.2, node.style.left);
+  assert(Math.abs(parseFloat(marks[0].style.left) - position('2026-12-21T10:00:00Z')) < 0.2 || Math.abs(parseFloat(marks[1].style.left) - position('2026-12-21T10:00:00Z')) < 0.2);
+  assert(page.querySelectorAll('.hosts-timeline-axis .hosts-timeline-tick').length >= 6, 'a 7-day window is labeled by day');
+  assert(page.querySelector('.hosts-timeline-legend').textContent.includes('possible node issue'));
   // One row per host, in the report's order; only a host still flagged is
   // marked.
   const rows = [...page.querySelectorAll('.hosts-hosts tbody tr')];
@@ -116,10 +132,16 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert(first[1].endsWith(' / asr') && first[1] !== ' / asr', first[1]);
   assert.equal(failureRows[0].querySelector('a').getAttribute('href'), '/_basedir/' + otherID + '/project/asr/run/r%202?job_id=j%201');
   assert.equal(failureRows[1].querySelector('a').getAttribute('href'), '/project/tts/run/r1?job_id=j2');
+  // A failure whose run flagged the host is marked as one.
+  assert.deepEqual(failureRows.map(row => row.classList.contains('hosts-failure-node')), [true, false]);
   assert(page.querySelector('.hosts-failures-row').textContent.includes('The newest 2 of 4 failures.'));
   assert.equal(page.querySelector('.hosts-hosts .usage-expand').getAttribute('aria-expanded'), 'true');
   page.querySelector('.hosts-hosts .usage-expand').click();
   assert.equal(page.querySelector('.hosts-failures'), null);
+  // A host's name on the timeline lists its failures in the table.
+  lanes[0].click();
+  assert.equal(page.querySelectorAll('.hosts-failures tbody tr').length, 2);
+  page.querySelector('.hosts-hosts .usage-expand').click();
   // Refresh asks the server to read the runs again.
   page.querySelector('.hosts-refresh').click();
   await settle();

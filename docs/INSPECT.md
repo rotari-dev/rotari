@@ -793,8 +793,8 @@ This is what the jobs saw on each host when they ran there, not the host's curre
 gpu12: 9 failed (8 within 60s), 0 succeeded; last seen 2026-12-23 09:50, last failed 2026-12-23 09:50
   causes: Required path not readable on the node ×6 (last 2026-12-23 09:50), CUDA/GPU unavailable ×3 (last 2026-12-21 14:05)
   newest failures:
-    2026-12-23 09:50 asr run 20261223-093012-1a2b3c4d job train (0007): Required path not readable on the node
-    2026-12-23 09:49 asr run 20261223-093012-1a2b3c4d job train (0006): Required path not readable on the node
+    2026-12-23 09:50 asr run 20261223-093012-1a2b3c4d job train (0007): Required path not readable on the node; possible node issue
+    2026-12-23 09:49 asr run 20261223-093012-1a2b3c4d job train (0006): Required path not readable on the node; possible node issue
     2026-12-22 18:12 tts run 20261222-180501-9f8e7d6c job align (0002): Required path not readable on the node
   possible node issue in 2 runs, newest asr run 20261223-093012-1a2b3c4d; no job succeeded here since
   exclude on Slurm: --exclude=gpu12
@@ -814,7 +814,8 @@ resubmitted attempts, attempts whose outcome is unknown, and attempts on
 several hosts or with no recorded host do not count, as in Failures by node.
 Causes are named as `lineage` names them, each with when its newest
 failure was; the three newest failures follow, each with its project, run,
-and job, so you can tell an old problem from today's.
+and job, so you can tell an old problem from today's. A failure in a run
+that flagged the host (below) is marked `possible node issue`.
 
 A host is flagged as a possible node issue only where a run's Failures by
 node suggested it; the report lists those runs, newest first, and the
@@ -844,7 +845,8 @@ Everything here was observed by your own jobs, on the hosts they ran on, at
 the times they ran; a host your jobs never reached does not appear, and a
 host's line says nothing of its state now. `--json` gives every host with
 the same fields (`hosts`, each with `causes` and their `last` failure,
-`recent_failures`, the 20 newest, `flags`, `exclude_option`, and `probe`)
+`recent_failures`, the 20 newest, each with `node_issue`,
+`failure_marks`, the times of the newest 1000, `flags`, `exclude_option`, and `probe`)
 and the `problems`: a state directory, project, or run that cannot
 be read is a warning and is left out, and the rest is still counted.
 Agents get the same from the MCP tool `rotari_host_report`, scripts from
