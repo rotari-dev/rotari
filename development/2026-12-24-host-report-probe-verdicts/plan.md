@@ -1,7 +1,8 @@
 # Plan: Probe verdicts in the host report
 
 Created: 2026-12-24 (before implementation)
-Status: Proposed; decisions A–C below are open. Nothing is implemented.
+Status: Phase 1 implemented 2026-12-24 with decision C as proposed (see As
+built); A and B are open and phase 2 not started.
 
 ## Purpose
 
@@ -69,6 +70,14 @@ as `local_disks` do (MCP-24).
 1. Show the verdicts in every interface; no change to flags.
 2. Flagging and clearing, after A and B, and after phase 1 of
    host-issue-flags so that both change the flag's contract in one order.
+
+## As built: phase 1 (2026-12-24)
+
+- `hostreport.Probe.Checked` holds the requirements of the newest report that
+  had any (decision C), apart from `Latest`, whose facts can be newer. The
+  text prints a `probe checks` line rather than changing the facts line.
+- MCP hides state directory paths in each requirement's path and finding.
+- No flag changes, so a passing probe still clears one as any success does.
 
 ## Tests and validation for completion
 

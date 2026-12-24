@@ -291,3 +291,55 @@ func TestHostReportShowsTheNodeFactsOfProbeReports(t *testing.T) {
 		t.Errorf("host-report text lacks the probe facts:\n%s", text)
 	}
 }
+
+// A probe's requirement that was not met is on its host's row, with what the
+// probe found, and stays there after a later probe that checked nothing.
+func TestHostReportShowsWhatAProbeChecked(t *testing.T) {
+	covers(t, "CLI-62", "WEB-95")
+	e := support.NewEnv(t)
+	const project = "checked"
+	missing := filepath.Join(e.Root, "missing")
+	e.MustRotari("add", "-p", project, "--job-name", "checks", "--", e.Binary(), "probe", "--require-writable", missing, "--require-writable", e.Root)
+	if run := e.RotariRun("run", "-p", project, "--quiet"); run.Code != 1 {
+		t.Fatalf("a probe with an unmet requirement: %s", run)
+	}
+	e.MustRotari("add", "-p", project, "--job-name", "plain", "--", e.Binary(), "probe")
+	e.MustRotari("run", "-p", project, "--quiet")
+
+	type checkedReport struct {
+		Hosts []struct {
+			Probe struct {
+				Attempts int `json:"attempts"`
+				Checked  struct {
+					Met          bool `json:"met"`
+					Requirements []struct {
+						Kind string `json:"kind"`
+						Path string `json:"path"`
+						Met  bool   `json:"met"`
+						Have string `json:"have"`
+					} `json:"requirements"`
+				} `json:"checked"`
+			} `json:"probe"`
+		} `json:"hosts"`
+	}
+	for source, out := range map[string]string{
+		"host-report --json": e.MustRotari("host-report", "--json", project).Stdout,
+		"/api/hosts":         e.HTTPGet(e.StartWeb() + "/api/hosts?project=" + project).Body,
+	} {
+		var report checkedReport
+		if err := json.Unmarshal([]byte(out), &report); err != nil {
+			t.Fatalf("%s: %v\n%s", source, err, out)
+		}
+		if len(report.Hosts) != 1 || report.Hosts[0].Probe.Attempts != 2 {
+			t.Fatalf("%s = %s, want one host with two probes", source, out)
+		}
+		checked := report.Hosts[0].Probe.Checked
+		if checked.Met || len(checked.Requirements) != 2 || checked.Requirements[0].Path != missing || checked.Requirements[0].Met || checked.Requirements[0].Have == "" || !checked.Requirements[1].Met {
+			t.Errorf("%s checked = %+v, want %s not met and %s met", source, checked, missing, e.Root)
+		}
+	}
+	text := e.MustRotari("host-report", project).Stdout
+	if !strings.Contains(text, ": NOT MET writable "+missing+": ") || !strings.Contains(text, "; met writable "+e.Root+"\n") {
+		t.Errorf("host-report text lacks the probe's checks:\n%s", text)
+	}
+}

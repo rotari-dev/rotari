@@ -48,7 +48,10 @@ const report = params => ({
       exclude_option: '--exclude=gpu12',
       probe: { attempts: 2, fewer_gpus_than_allocated: 1, latest: { probed_at: '2026-12-22T09:59:00Z', attempt_id: 'a1',
         driver_version: '550.1', driver_cuda_version: '12.4', memory_total_bytes: 1073741824,
-        local_disks: [{ path: '/tmp', fs_type: 'ext4', free_bytes: 2147483648 }] } } },
+        local_disks: [{ path: '/tmp', fs_type: 'ext4', free_bytes: 2147483648 }] },
+        checked: { probed_at: '2026-12-22T09:59:00Z', attempt_id: 'a1', met: false, requirements: [
+          { kind: 'gpus', want: '1', have: '1 usable', met: true },
+          { kind: 'writable', path: '/data/<x>', have: 'write timed out', met: false }] } } },
     { host: 'gpu07', attempts: 2, failed: 1, quick_failed: 1, succeeded: 1, running: 0,
       causes: [{ kind: 'executor', cause: 'Slurm job failed', count: 1 }],
       last_seen: '2026-12-22T11:00:00Z', last_succeeded: '2026-12-22T11:00:00Z',
@@ -167,6 +170,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(rows[1].querySelector('.hosts-flag-run a').getAttribute('href'), '/project/tts/run/r1');
   // Probe facts of the node.
   const probe = cells(rows[0])[7];
+  assert.equal(rows[0].querySelector('.hosts-unmet').textContent, 'not met ' + window.formatDateTime('2026-12-22T09:59:00Z') + ': writable /data/<x>: write timed out');
+  assert(probe.includes('met ' + window.formatDateTime('2026-12-22T09:59:00Z') + ': gpus >= 1'), probe);
   assert(probe.startsWith('2 attempts, newest ' + window.formatDateTime('2026-12-22T09:59:00Z')), probe);
   for (const fact of ['driver 550.1 (CUDA 12.4)', 'memory 1.0 GiB', '/tmp 2.0 GiB free', 'fewer GPUs usable than allocated in 1 attempt'])
     assert(probe.includes(fact), probe + ' lacks ' + fact);

@@ -145,6 +145,31 @@ func TestBuildKeepsTheNodeFactsOfProbeReports(t *testing.T) {
 	}
 }
 
+// The checks shown are of the newest probe that checked something, so a later
+// one without requirements leaves an unmet requirement in sight.
+func TestBuildKeepsTheNewestProbeChecks(t *testing.T) {
+	probed := func(id string, at time.Time, met bool, verdicts ...hostprobe.Verdict) Attempt {
+		attempt := succeededAttempt("gpu12", at)
+		attempt.AttemptID, attempt.Probes = id, []hostprobe.Report{{ProbedAt: at, Met: met, Requirements: verdicts}}
+		return attempt
+	}
+	writable := hostprobe.Verdict{Kind: hostprobe.RequireWritable, Path: "/data"}
+	met, unmet := writable, writable
+	met.Met, met.Have = true, "writable"
+	unmet.Have = "write timed out"
+	first, second, plain := probed("a1", base, true, met), probed("a2", base.Add(time.Hour), false, unmet), probed("a3", base.Add(2*time.Hour), true)
+	build := func(attempts ...Attempt) *Probe {
+		return Build([]RunRecord{{RunID: "r", Attempts: attempts}}, base, base.Add(3*time.Hour)).Hosts[0].Probe
+	}
+	probe := build(second, plain, first)
+	if probe.Latest.AttemptID != "a3" || probe.Checked == nil || probe.Checked.AttemptID != "a2" || probe.Checked.Met || len(probe.Checked.Requirements) != 1 || probe.Checked.Requirements[0] != unmet {
+		t.Errorf("probe = %+v, checked %+v, want a3's facts and a2's checks", probe, probe.Checked)
+	}
+	if probe := build(plain); probe.Checked != nil {
+		t.Errorf("checked = %+v for a probe without requirements, want none", probe.Checked)
+	}
+}
+
 // A flagged host where an attempt succeeded after the last failure in a run
 // that flagged it is ordered by its failures, not first.
 func TestBuildOrdersARecoveredFlaggedHostByItsFailures(t *testing.T) {

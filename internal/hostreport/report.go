@@ -173,6 +173,19 @@ type Probe struct {
 	FewerGPUs int `json:"fewer_gpus_than_allocated"`
 	// Latest is the newest report's facts of the node.
 	Latest *NodeFacts `json:"latest,omitempty"`
+	// Checked is what the newest report with requirements found of them, so
+	// that a later probe that checked nothing does not hide one not met.
+	Checked *ProbeChecks `json:"checked,omitempty"`
+}
+
+// ProbeChecks are the requirements one probe checked and what it found. They
+// are about that probe's own request, such as the GPUs it was allocated, and
+// say nothing of what it did not check.
+type ProbeChecks struct {
+	ProbedAt     string              `json:"probed_at"`
+	AttemptID    string              `json:"attempt_id"`
+	Met          bool                `json:"met"`
+	Requirements []hostprobe.Verdict `json:"requirements"`
 }
 
 // NodeFacts are the facts of a probe report that belong to the node, the
@@ -216,7 +229,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 		failures                            []failureAt
 		successes                           []time.Time
 		probe                               Probe
-		latest                              time.Time
+		latest, checked                     time.Time
 		flagAt                              []time.Time
 		// flaggedFailure is the newest failure on the host in a run that
 		// flagged it.
@@ -294,6 +307,12 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 					if current.probe.Latest == nil || report.ProbedAt.After(current.latest) {
 						current.latest = report.ProbedAt
 						current.probe.Latest = nodeFacts(report, attempt.AttemptID)
+					}
+					if len(report.Requirements) > 0 && (current.probe.Checked == nil || report.ProbedAt.After(current.checked)) {
+						current.checked = report.ProbedAt
+						current.probe.Checked = &ProbeChecks{
+							ProbedAt: formatTime(report.ProbedAt), AttemptID: attempt.AttemptID, Met: report.Met, Requirements: report.Requirements,
+						}
 					}
 				}
 			}

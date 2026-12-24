@@ -35,6 +35,10 @@ said so.
 
 ## Depends on
 
+All three were done on 2026-12-24: the partition of a named host (CLI-63), one
+row per Slurm node (CLI-65), and phase 1 of the probe verdicts (CLI-62). A
+host with no recorded Slurm name is still in ISSUES.md.
+
 - **`probe-hosts --hosts` and partitions** ([ISSUES.md](../ISSUES.md)): on
   Slurm a named host outside the default partition is refused by `sbatch`.
   The printed command must not fail so; fix this first.

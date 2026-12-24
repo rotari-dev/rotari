@@ -409,7 +409,11 @@ does not promise to detect a lost remote client.
   reports it gives the newest report's facts of the node (driver, its CUDA
   version, host memory, and disks on file systems other than shared ones)
   and counts attempts that saw fewer usable GPUs than allocated; facts of the
-  job's allocation are never shown as the host's. Flagged hosts without
+  job's allocation are never shown as the host's. The requirements of the
+  newest report that had any are given apart, as `checked` (its time,
+  attempt, `met`, and each requirement with what was found), and in text on
+  a `probe checks` line, those not met first. They do not flag a host.
+  Flagged hosts without
   such a success come first, then the most quick failures, then the most
   failures; on a terminal, a flagged host without such a success is red;
   the text lists 20 unless `--all`, and says the report is what
@@ -421,7 +425,8 @@ does not promise to detect a lost remote client.
   same report; the agent tool names state directories by `basedir_ref` and
   hides their paths. Gathered by `hostreport.Collect` and
   `hostreport.Build` in [`internal/hostreport`](../internal/hostreport/);
-  covered by `TestHostReportGathersAttemptsPerHostAcrossRuns` and
+  covered by `TestHostReportGathersAttemptsPerHostAcrossRuns`,
+  `TestHostReportShowsWhatAProbeChecked`, and
   `TestHostReportShowsTheNodeFactsOfProbeReports` in
   [`conformance/03-interfaces/host_report_test.go`](../conformance/03-interfaces/host_report_test.go).
 - **CLI-63** `rotari probe-hosts` submits one round of probes with

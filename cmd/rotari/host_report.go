@@ -203,7 +203,31 @@ func writeHostReportHost(host hostreport.Host) {
 			line += fmt.Sprintf("; fewer GPUs usable than allocated in %d", probe.FewerGPUs)
 		}
 		fmt.Println(line)
+		if probe.Checked != nil {
+			fmt.Println("  " + probeChecksText(*probe.Checked))
+		}
 	}
+}
+
+// probeChecksText says which requirements a probe found not met, with what it
+// found, and then which were met.
+func probeChecksText(checks hostreport.ProbeChecks) string {
+	var unmet, met []string
+	for _, verdict := range checks.Requirements {
+		if verdict.Met {
+			met = append(met, verdict.Requirement())
+		} else {
+			unmet = append(unmet, verdict.String())
+		}
+	}
+	var parts []string
+	if len(unmet) > 0 {
+		parts = append(parts, "NOT MET "+strings.Join(unmet, ", "))
+	}
+	if len(met) > 0 {
+		parts = append(parts, "met "+strings.Join(met, ", "))
+	}
+	return "probe checks " + hostReportTime(checks.ProbedAt) + ": " + strings.Join(parts, "; ")
 }
 
 // hostReportTime is a report time in local time to the minute.

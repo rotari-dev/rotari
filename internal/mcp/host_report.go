@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
+	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/hostreport"
 	"github.com/rotari-dev/rotari/internal/joblist"
 	"github.com/rotari-dev/rotari/internal/resolve"
@@ -179,6 +180,15 @@ func hostReport(masterDir string, input HostReportInput, now time.Time) (HostRep
 				latest.LocalDisks[index].Path = hide(latest.LocalDisks[index].Path)
 			}
 			probe.Latest = &latest
+			if probe.Checked != nil {
+				checked := *probe.Checked
+				checked.Requirements = append([]hostprobe.Verdict(nil), checked.Requirements...)
+				for index := range checked.Requirements {
+					verdict := &checked.Requirements[index]
+					verdict.Path, verdict.Have = hide(verdict.Path), hide(verdict.Have)
+				}
+				probe.Checked = &checked
+			}
 			shown.Probe = &probe
 		}
 		output.Hosts = append(output.Hosts, shown)

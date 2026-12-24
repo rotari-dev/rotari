@@ -359,13 +359,43 @@ function hostsProbeHTML(probe) {
   let html =
     usageCount(probe.attempts, "attempt") +
     (latest ? ", newest " + hostsTime(latest.probed_at) : "") +
-    (facts.length ? '<div class="meta">' + facts.join(", ") + "</div>" : "");
+    (facts.length ? '<div class="meta">' + facts.join(", ") + "</div>" : "") +
+    hostsProbeChecksHTML(probe.checked);
   if (probe.fewer_gpus_than_allocated)
     html +=
       '<div class="hosts-fewer-gpus">fewer GPUs usable than allocated in ' +
       usageCount(probe.fewer_gpus_than_allocated, "attempt") +
       "</div>";
   return html;
+}
+// hostsProbeChecksHTML is what the newest probe with requirements found of
+// them, those not met first, as the CLI words them.
+function hostsProbeChecksHTML(checked) {
+  if (!checked) return "";
+  const name = (item) =>
+    item.kind === "free"
+      ? "free " + item.path + " >= " + item.want
+      : item.kind === "writable"
+        ? "writable " + item.path
+        : item.kind + " >= " + item.want;
+  const unmet = checked.requirements.filter((item) => !item.met);
+  const met = checked.requirements.filter((item) => item.met);
+  return (
+    (unmet.length
+      ? '<div class="hosts-unmet">not met ' +
+        hostsTime(checked.probed_at) +
+        ": " +
+        unmet.map((item) => esc(name(item) + ": " + item.have)).join(", ") +
+        "</div>"
+      : "") +
+    (met.length
+      ? '<div class="meta">met ' +
+        hostsTime(checked.probed_at) +
+        ": " +
+        met.map((item) => esc(name(item))).join(", ") +
+        "</div>"
+      : "")
+  );
 }
 // hostsFailureURL is the run page of a failure's job, "" when its state
 // directory is not registered.

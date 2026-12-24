@@ -854,7 +854,12 @@ GPUs, the cgroup memory limit, the CPUs) depends on what the job asked for,
 so it is never shown as the host's; the report counts only the attempts
 that saw fewer usable GPUs than they were allocated, which points at the
 node, whether or not they then failed (one stopped by `--require-gpus` is
-also among the host's failures). Shared file systems such as NFS look the same from every node and are
+also among the host's failures). When a probe had requirements, a
+`probe checks` line gives those of the newest such probe, the ones not met
+first with what it found, such as `NOT MET writable /data: write timed out`
+(`probe.checked` in JSON). They are what that probe asked for: one that
+passed with `--require-gpus 1` says nothing of the node's other GPUs. Shared
+file systems such as NFS look the same from every node and are
 left out. Jobs run a probe only when asked (`--require-gpus`,
 `--require-free`, or `rotari probe` in the command), so many hosts have no
 probe line; [`rotari probe-hosts`](RUNNING.md#probing-hosts-probe-hosts)

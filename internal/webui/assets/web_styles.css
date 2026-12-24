@@ -3809,7 +3809,8 @@ tr.artifact-row > td:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 .hosts-flag-mark,
-.hosts-fewer-gpus {
+.hosts-fewer-gpus,
+.hosts-unmet {
   color: var(--accent-text);
   font-size: 12px;
 }
