@@ -1,8 +1,8 @@
 # Plan: Slurm test images built from source
 
 Created: 2026-12-23 (before implementation)
-Status: D1–D3 decided; D4, D5 proposed. Phases 1–3 done (see
-[work-log.md](work-log.md)); phase 4 next.
+Status: Done 2026-12-24 (phases 1–4; see [work-log.md](work-log.md)). D1–D5
+decided; D3's GHCR revisit stays open.
 
 ## Purpose
 
@@ -74,13 +74,14 @@ and `examples.yml`:
   time, so the image can change under an unchanged Dockerfile. Building once
   into GHCR and pinning the test to the digest removes that; revisit after
   phase 2.
-- **D4 Stating versions.** Proposed: `docs/EXECUTORS.md` lists the Slurm
+- **D4 Stating versions.** Decided 2026-12-24 (user): `docs/EXECUTORS.md` lists the Slurm
   versions CI tests; versions outside the list are untested, not refused.
   No contract change.
-- **D5 Validation route.** Docker cannot be used on the development machine
-  (the user is not in the `docker` group and has no subordinate IDs for
-  rootless containers). Proposed: push a branch and let the push-triggered
-  Scheduler integration workflow build and test the images.
+- **D5 Validation route.** Docker cannot be used on the development
+  machine (the user is not in the `docker` group and has no subordinate IDs
+  for rootless containers), so a branch is pushed and the push-triggered
+  workflows build and test the images. Used from 2026-12-23, with the
+  user's approval of each push.
 
 ## Phases
 
@@ -96,7 +97,7 @@ and `examples.yml`:
    the `scripts/slurm` image is not published anywhere it could pull from.
    Publishing it (D3's GHCR revisit) would let it switch. Done 2026-12-24.
 4. State tested versions in the documentation (D4) and resolve the
-   `ISSUES.md` item.
+   `ISSUES.md` item. Done 2026-12-24.
 
 ## Validation
 

@@ -214,6 +214,14 @@ When `add --output` or `add --error` is used with SSH, Slurm, PBS, LSF, or SGE,
 can stream logs live to those destinations. Jobs without external destinations
 do not invoke this helper.
 
+### Slurm versions tested
+
+Every change is tested against Slurm 19.05.5 and 26.11.1, each built from
+SchedMD's source into a one-node cluster with accounting (`slurmdbd`), so
+`sbatch`, `squeue`, `sacct`, `scancel`, and `scontrol` answer as on a real
+cluster. Other versions are not refused, but they are untested: rotari reads
+the text of `squeue` and `sacct`, whose form a Slurm release can change.
+
 ### Concurrency and scheduler load
 
 `--batch-concurrency` (or `--<executor>-concurrency`) limits how many jobs
