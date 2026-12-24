@@ -124,6 +124,42 @@ func TestProbeHostsSubmitsOneProbePerUsableHost(t *testing.T) {
 	}
 }
 
+// A host named with --hosts is submitted to a partition that has it: none is
+// named for a host of the default partition, and otherwise the first that is
+// up, since sbatch refuses a node outside the job's partition.
+func TestProbeHostsNamesThePartitionOfANamedHost(t *testing.T) {
+	covers(t, "CLI-63")
+	bin := t.TempDir()
+	script := `#!/bin/sh
+printf 'gpu01|idle|big|up\ngpu01|idle|main*|up\ngpu02|idle|old|down\ngpu02|idle|big|up\ngpu02|idle|cpu|up\n'
+`
+	if err := os.WriteFile(filepath.Join(bin, "sinfo"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e := support.NewEnv(t).WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	var plan struct {
+		Jobs []struct {
+			Host      string   `json:"host"`
+			Partition string   `json:"partition"`
+			Options   []string `json:"executor_options"`
+		} `json:"jobs"`
+	}
+	out := e.MustRotari("probe-hosts", "-e", "slurm", "--hosts", "gpu01,gpu02", "--dry-run", "--json").Stdout
+	if err := json.Unmarshal([]byte(out), &plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Jobs) != 2 {
+		t.Fatalf("plan = %s, want two jobs", out)
+	}
+	for index, want := range []string{"", "big"} {
+		job := plan.Jobs[index]
+		options := strings.Join(job.Options, " ")
+		if job.Partition != want || strings.Contains(options, "--partition") != (want != "") || want != "" && !strings.Contains(options, "--partition="+want) {
+			t.Errorf("%s: partition %q, options %q, want partition %q", job.Host, job.Partition, options, want)
+		}
+	}
+}
+
 // Several partitions are listed in the order given: a node in more than one
 // is probed once, submitted to the first, and excluded hosts are skipped and
 // named with the others.

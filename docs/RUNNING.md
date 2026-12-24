@@ -1025,7 +1025,9 @@ Started run 20261224-093012-1a2b3c4d of project probe-hosts in /home/me/.local/s
 ```
 
 - **Targets:** `--partition` probes every node of the partition, and
-  `--hosts` the nodes named. `--partition gpu,cpu` takes several
+  `--hosts` the nodes named, each submitted to the default partition when
+  that has it and otherwise to the first partition that does and is up.
+  `--partition gpu,cpu` takes several
   partitions in that order: a node in both is probed once, submitted to
   `gpu`, the first that lists it. `--exclude-hosts gpu03,gpu07` leaves
   hosts out (each must be among those listed). `sinfo` gives their states:

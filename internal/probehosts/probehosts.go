@@ -384,7 +384,7 @@ func listNodes(request Request, spec target, list NodeLister) ([]listedNode, err
 		nodes, err := list(request.Executor, "", request.Hosts)
 		listed := make([]listedNode, 0, len(nodes))
 		for _, node := range nodes {
-			listed = append(listed, listedNode{NodeState: node})
+			listed = append(listed, listedNode{NodeState: node, partition: node.Partition})
 		}
 		return listed, err
 	}

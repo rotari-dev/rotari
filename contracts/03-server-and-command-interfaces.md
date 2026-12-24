@@ -436,7 +436,9 @@ does not promise to detect a lost remote client.
   comma-separated, listed one `sinfo` at a time in the order given; a node
   in more than one is probed once, in the first that lists it, and each
   job is submitted with `--partition` of the partition its node was taken
-  from (none for `--hosts`), given in the plan's jobs as `partition`. A
+  from, given in the plan's jobs as `partition`. A host of `--hosts` that is
+  in the default partition gets no `--partition`; any other gets the first
+  partition `sinfo` lists it in that is up. A
   repeated partition is refused. Every other node, an excluded host
   (`excluded`), and a named host `sinfo` does not list (`unknown`), is
   skipped and named in the output and in the run's note; an excluded host
@@ -486,6 +488,7 @@ does not promise to detect a lost remote client.
   `executor.ListNodes`; covered by
   `TestProbeHostsSubmitsOneProbePerUsableHost`,
   `TestProbeHostsTakesSeveralPartitionsAndExclusions`,
+  `TestProbeHostsNamesThePartitionOfANamedHost`,
   `TestProbeHostsRefusesWhatItCannotHonor`,
   `TestProbeHostsRunsLocallyAndOverSSH`, and `TestProbeHostsOnPBSLSFAndSGE` in
   [`conformance/03-interfaces/probe_hosts_test.go`](../conformance/03-interfaces/probe_hosts_test.go).
