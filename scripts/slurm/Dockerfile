@@ -10,6 +10,8 @@ FROM ${BASE} AS build
 ARG SLURM_TAG=slurm-26-11-1-1
 # munge-devel is in CRB on EL9 and PowerTools on EL8. EL9 has no
 # mariadb-devel, only the connector, which provides mysql_config.
+# Slurm 19.05 builds its HTML documentation with a script run as `python`,
+# which EL8 does not provide; the script also runs under Python 3.
 RUN . /etc/os-release \
     && dnf install -y dnf-plugins-core epel-release \
     && case "${VERSION_ID%%.*}" in \
@@ -18,8 +20,10 @@ RUN . /etc/os-release \
         *) echo "unsupported base: $PRETTY_NAME" >&2; exit 1 ;; \
        esac \
     && dnf install -y --setopt=install_weak_deps=False \
-        bzip2 gcc git make munge-devel "$mysql_devel" pam-devel perl python3 readline-devel \
-    && dnf clean all
+        bzip2 diffutils gcc git make munge-devel "$mysql_devel" pam-devel perl python3 \
+        readline-devel \
+    && dnf clean all \
+    && if ! command -v python >/dev/null; then ln -s /usr/bin/python3 /usr/local/bin/python; fi
 RUN git -c advice.detachedHead=false clone --depth 1 --branch "$SLURM_TAG" \
         https://github.com/SchedMD/slurm /src
 WORKDIR /src
