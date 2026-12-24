@@ -43,3 +43,61 @@
   at a path the nodes run); phases 2 (PBS), 3 (config file, scheduler in
   `rotari web`, Web UI), and 4 (`host-report` marks scheduled probes);
   whether agents get a tool to start rounds.
+
+## 2026-12-24 13:09:33 +09:00 — `2c8e92e5` Record the first real probe-hosts round in its plan
+
+- **Change:** the plan's "As built: phase 1" records the first round on a
+  real Slurm 19.05 cluster.
+- **Reason:** the user approved submitting two probe jobs to partition
+  `test` (ks000, ks001) on 2026-12-24.
+- **Plan impact:** none to the design. Two open points recorded: a probe
+  removed by its deadline has not been seen on the real cluster, and the
+  probes record full host names (`ks000.cslab.kecl.ntt.co.jp`) while Slurm
+  and `--hosts` use short ones.
+- **Validation:** run `20261224-040709-cf0f7585` probed both nodes
+  successfully; `scontrol` showed the 5-minute limit and a deadline 15
+  minutes after submission; `host-report` showed memory and `/tmp` from
+  the probes. With `--probe-concurrency 1` (run
+  `20261224-040826-aa46e9a4`) `squeue` showed one job at a time and both
+  succeeded. The binary and state directory used are in
+  `/data/store5/2026/kamo/rotari-probe-trial`, outside the repository.
+- **Remaining:** phases 2–4.
+
+## 2026-12-24 13:58:23 +09:00 — `c4db172b` Run scheduled host probes inside rotari web
+
+- **Change:** phase 3. `internal/probehosts` gains `schedule.go`
+  (`probe-hosts.toml`: `Parse`, `Load`, `Save`, `Template`, `Marshal`,
+  `OwnComments`, the owner and mode check) and `scheduler.go`
+  (`Scheduler`, `schedules.json` records, `Inspect`, `SaveSpecs`); `Start`
+  and the scheduler share `holdSubmitLock` and `submit`, and scheduled
+  rounds are tagged `schedule=NAME` and noted. `rotari web
+  --allow-probe-hosts` (a `webTrustedOptions` entry, compared by
+  `--detach`, refused with `--static-dir`) runs one scheduler per server
+  (`startProbeHostsScheduler`). `rotari config --probe-hosts` writes the
+  template. `/api/probe-hosts` (`internal/webui/probe_hosts.go`) lists and
+  saves schedules, and `web_app_probe_hosts.js` draws the Host report
+  page's Scheduled probes section. Contracts CLI-64 and WEB-96 with
+  README rows, `TestConfigWritesTheProbeHostsTemplate`,
+  `TestWebSubmitsScheduledProbes` (fake Slurm, a submitted round, a
+  skipped round while it runs, nothing without the option), webui API and
+  page tests, the webdetach test, flag-pair inventory, samples, and doc,
+  regenerated CLI reference, environment variables, goldens, and Python
+  CLI metadata, `docs/RUNNING.md`, `docs/WEB.md`, `docs/ARCHITECTURE.md`,
+  the overview, and `changes/unreleased/scheduled-probes.md`.
+- **Reason:** the [plan](plan.md)'s phase 3; the user approved continuing
+  with it on 2026-12-24, before phase 2.
+- **Plan impact:** recorded under "As built: phase 3": the file-only trust
+  check (the full `trustedfile` check would refuse every state directory
+  on this machine), name rules, the interval floor, skipped rounds counting
+  as the last, interrupted runs blocking, errors retried after 10 minutes,
+  saves over a revision with a comment-drop confirmation. The conformance
+  test found that saving into a state directory nothing had written yet
+  failed; `Save` now creates it.
+- **Validation:** `scripts/check.sh` with 40-minute package timeouts (vet,
+  typecheck, release notes, `go test ./...`, `go test -race ./...`)
+  passed after adding the `pairweb` sample for the new flag, which the
+  first full run caught; Python client tests (91) passed;
+  `TestWebSubmitsScheduledProbes` passed three times in a row. Not run on
+  the real cluster.
+- **Remaining:** phases 2 (PBS) and 4; whether MCP or the Python client
+  start or edit schedules; matching full and short host names.
