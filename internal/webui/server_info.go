@@ -11,6 +11,7 @@ import (
 type serverInfo struct {
 	Version         string    `json:"version,omitempty"`
 	ReleaseNotesURL string    `json:"release_notes_url,omitempty"`
+	InstallSource   string    `json:"install_source,omitempty"`
 	Executable      string    `json:"executable,omitempty"`
 	ExecutableError string    `json:"executable_error,omitempty"`
 	MasterDir       string    `json:"masterdir"`
@@ -28,6 +29,7 @@ func (s site) handleServerInfo(writer http.ResponseWriter, request *http.Request
 	info := serverInfo{
 		Version:         s.About.Version,
 		ReleaseNotesURL: s.About.ReleaseNotesURL,
+		InstallSource:   s.About.InstallSource,
 		Executable:      s.About.Executable,
 		ExecutableError: s.About.ExecutableError,
 		MasterDir:       s.MasterDir,

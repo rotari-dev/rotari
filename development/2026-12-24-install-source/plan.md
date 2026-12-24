@@ -30,8 +30,9 @@ stamped the version without `v`, so its builds had no release notes link.
 ## Non-goals
 
 - `rotari update --check` and replacing the binary: separate plans.
-- Showing the source in the Web UI. (Bug reports were added on 2026-12-24 at the
-  user's request.)
+
+Bug reports and the Web UI (Settings, Home, `/api/server`) were non-goals at first and
+were added on 2026-12-24 at the user's request.
 
 ## Validation
 

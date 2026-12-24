@@ -64,7 +64,8 @@ projects, and it shows no Home link. Covered by
 
 **WEB-90** `GET /api/server` ([server_info.go](../internal/webui/server_info.go))
 says which rotari answers the URL's mount: `version` (the first line of
-`rotari version`), `executable` (or `executable_error`), `masterdir`, `host` (or
+`rotari version`), `install_source` (what `rotari version` says it was
+installed from, CLI-66; absent for a local build), `executable` (or `executable_error`), `masterdir`, `host` (or
 `host_error`), the server's `pid`, and `started_at`; other methods answer 405.
 Home shows them, with the release notes link of a release build, in a **This
 server** panel above the running runs. Covered by
@@ -2733,14 +2734,16 @@ Implemented by [web.go](../cmd/rotari/web.go) and
 which rotari serves it: the version on the first line `rotari version` prints;
 for a release build (version `vX.Y.Z`), a **Release notes** link to that
 release's GitHub page, opened in a new tab, which `rotari version` prints as its
-second line; and the path of the running binary with buttons to copy it and,
+second line; what it was **Installed from**, as `rotari version` says (CLI-66;
+nothing for a local build); and the path of the running binary with buttons to copy it and,
 with the terminal, to send it to the terminal as one word, or why that path is
 not known. A dev build has no link and no second line; the link is built from
 the version, without asking the network. A static export says none of these.
 Implemented by `webAbout` in `cmd/rotari/web.go`, `aboutSection` in
 `internal/webui/assets.go`, and `updatecheck.ReleaseNotesURL`; covered by
 [`TestSettingsSayWhichRotariServes`](../conformance/05-web/about_test.go) (a dev
-build), and by the unit test of that name, `TestPrintVersionLinksAReleaseBuildsNotes`,
+build) and [`TestWebHomeListsRegisteredBasedirs`](../conformance/05-web/home_test.go)
+(a build with an install source), and by the unit test of that name, `TestPrintVersionLinksAReleaseBuildsNotes`,
 `TestReleaseNotesURLIsTheReleasePageOfAReleaseTag`, and `TestTerminalPanel`.
 
 **WEB-67** The About section of a live page's Settings menu offers **Check for

@@ -687,7 +687,7 @@ func startContinueRunForWeb(paths stateinternal.ProjectPaths, request serverinte
 
 // webAbout says which rotari serves the Web pages, for their Settings menu.
 func webAbout() webui.About {
-	about := webui.About{Version: versionString()}
+	about := webui.About{Version: versionString(), InstallSource: installSourceLabel()}
 	about.ReleaseNotesURL, _ = updatecheck.ReleaseNotesURL(version)
 	executable, err := os.Executable()
 	if err != nil {

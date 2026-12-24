@@ -1,5 +1,5 @@
 ---
 kind: added
-interfaces: [cli]
+interfaces: [cli, web]
 ---
-`rotari version` says what the binary was installed from: release binary, Python package (pip), Homebrew, container image, or `go install`. `rotari bug-report` includes it. The FAQ lists how to update each.
+`rotari version` says what the binary was installed from: release binary, Python package (pip), Homebrew, container image, or `go install`. `rotari bug-report`, the Web UI's **Settings** menu, and its Home page say it too. The FAQ lists how to update each.

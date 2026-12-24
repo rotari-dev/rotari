@@ -61,7 +61,8 @@ const until = async (check, what) => {
       if (d.title !== 'Home · rotari' || !home.classList.contains('active'))
         throw Error('Home title or link: ' + d.title + ' ' + home.className);
       const server = () => d.querySelector('.home-server-panel .home-server')?.textContent || '';
-      await until(() => server().includes(process.argv[8]) && /PID:\s*[1-9]/.test(server()),
+      await until(() => server().includes(process.argv[8]) && /PID:\s*[1-9]/.test(server()) &&
+        /Installed from:\s*Python package \(pip\)/.test(server()),
         () => 'This server: ' + server());
     } else {
       await until(() => d.getElementById('app').textContent.includes(want),
@@ -81,13 +82,19 @@ const until = async (check, what) => {
 
 // The live server's root is Home, listing every registered basedir with its
 // projects and recent runs; a basedir's All projects is at /projects/, and
-// /_basedir/ID/ still opens it.
+// /_basedir/ID/ still opens it. The server is a build stamped for pip, which Home,
+// /api/server, and the Settings menus name.
 func TestWebHomeListsRegisteredBasedirs(t *testing.T) {
-	covers(t, "WEB-89", "WEB-90")
+	covers(t, "WEB-37", "WEB-89", "WEB-90")
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
 	}
+	stamped := filepath.Join(t.TempDir(), "rotari")
+	if err := support.BuildDistributedRotari(stamped, "v0.1.33", "pip"); err != nil {
+		t.Fatal(err)
+	}
 	e := support.NewEnv(t)
+	e.UseBinary(stamped)
 	other := filepath.Join(e.Root, "other-state")
 	e.MustRotari("add", "-p", "alpha", "--", "true")
 	e.MustRotari("run", "-p", "alpha", "--quiet")
@@ -99,6 +106,15 @@ func TestWebHomeListsRegisteredBasedirs(t *testing.T) {
 	e.MustRotari("run", "-b", other, "-p", "beta", "--quiet")
 	// JSDOM has no ResizeObserver, which the terminal panel needs.
 	base := e.StartWeb("--allow-terminal=false")
+	for path, want := range map[string]string{
+		"/":           `<div class="settings-about-source">Installed from: Python package (pip)</div>`,
+		"/jobs/":      `<div class="settings-about-source">Installed from: Python package (pip)</div>`,
+		"/api/server": `"install_source":"Python package (pip)"`,
+	} {
+		if got := e.HTTPGet(base + path); got.Status != 200 || !strings.Contains(strings.ReplaceAll(got.Body, `": "`, `":"`), want) {
+			t.Errorf("%s: status %d, want an install source %s", path, got.Status, want)
+		}
+	}
 	var listed struct {
 		Basedirs []struct {
 			ID      string `json:"id"`

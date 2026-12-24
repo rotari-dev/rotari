@@ -4876,6 +4876,12 @@ func TestSettingsSayWhichRotariServes(t *testing.T) {
 		if strings.Contains(got, "settings-about-notes") {
 			t.Errorf("%s: a build without release notes links to them", name)
 		}
+		if strings.Contains(got, "settings-about-source") {
+			t.Errorf("%s: a build without an install source names one", name)
+		}
+		if got, want := page(About{Version: "rotari v0.1.37", InstallSource: "pip <b>"}), `<div class="settings-about-source">Installed from: pip &lt;b&gt;</div>`; !strings.Contains(got, want) {
+			t.Errorf("%s: no install source %s", name, want)
+		}
 		release := page(About{Version: "rotari v0.1.37", ReleaseNotesURL: "https://example.test/tag/v0.1.37?a=1&b=<2>", Executable: "/r"})
 		if want := `<div class="settings-about-version">rotari v0.1.37</div><div class="settings-about-notes"><a href="https://example.test/tag/v0.1.37?a=1&amp;b=&lt;2&gt;" target="_blank" rel="noopener noreferrer">Release notes</a></div>`; !strings.Contains(release, want) {
 			t.Errorf("%s: no release notes link %s", name, want)

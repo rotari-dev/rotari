@@ -50,7 +50,8 @@ without a route to GitHub says why the check failed. You can also watch releases
 
 ### How do I update rotari?
 
-Update it the way it was installed, which the `Installed from:` line of `rotari version` names:
+Update it the way it was installed, which the `Installed from:` line of `rotari version` and the Web UI's **Settings**
+name:
 
 | Installed from | Update with |
 | --- | --- |

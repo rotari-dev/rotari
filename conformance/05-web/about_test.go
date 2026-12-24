@@ -10,7 +10,8 @@ import (
 
 // TestSettingsSayWhichRotariServes checks that the Settings menu of both page kinds
 // names the version on rotari version's first line and the binary serving the page.
-// The binary is a dev build, so neither links release notes.
+// The binary is a dev build, so neither links release notes nor names an
+// install source; TestWebHomeListsRegisteredBasedirs checks a build that has one.
 func TestSettingsSayWhichRotariServes(t *testing.T) {
 	covers(t, "WEB-37")
 	e := support.NewEnv(t)
@@ -36,6 +37,9 @@ func TestSettingsSayWhichRotariServes(t *testing.T) {
 		}
 		if strings.Contains(got.Body, "settings-about-notes") {
 			t.Errorf("%s: a dev build links release notes", path)
+		}
+		if strings.Contains(got.Body, "settings-about-source") {
+			t.Errorf("%s: a dev build names an install source", path)
 		}
 	}
 }

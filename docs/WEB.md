@@ -185,7 +185,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
 ## What you can do
 
 - **Home:** the server's address opens **Home**, which says which server
-  answers (rotari version, binary, masterdir, host, process ID, and start
+  answers (rotari version, what it was installed from, binary, masterdir, host, process ID, and start
   time) and lists every registered state directory with its path, its number
   of projects, and its runs of the last 7 days (running, all, failed, and the
   latest), below the runs running now in any of them. Click a state directory
@@ -415,7 +415,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
 - **Settings:** [Masterdir](#switching-masterdirs), theme, editor, **Stop server** (with job control), and the
   version and path of the running `rotari`, with **Check for updates**. A release build also links its own
   **Release notes** on GitHub, as the second line of `rotari version` does; the link asks nothing of the
-  network until you follow it.
+  network until you follow it. **Installed from** says how that `rotari` was installed, which
+  [decides how to update it](FAQ.md#how-do-i-update-rotari).
   The check asks GitHub for the latest release only when you click it, and
   says whether a newer one exists, with a link to its release notes. It does
   not download or install anything. The server makes the request, so it needs

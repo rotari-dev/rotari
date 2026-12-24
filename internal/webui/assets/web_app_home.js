@@ -74,6 +74,9 @@ function homeServerHTML(info) {
             '" target="_blank" rel="noopener noreferrer">Release notes</a>'
           : ""),
     ),
+    ...(info.install_source
+      ? [fact("Installed from", esc(info.install_source))]
+      : []),
     fact(
       "Binary",
       info.executable
