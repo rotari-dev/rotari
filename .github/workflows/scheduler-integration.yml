@@ -24,6 +24,9 @@ jobs:
     name: ${{ matrix.executor }}${{ matrix.executor == 'slurm' && format(' {0}', matrix.slurm) || '' }}
     runs-on: ubuntu-latest
     strategy:
+      # Each scheduler and Slurm version reports its own result; one failing
+      # does not cancel the others.
+      fail-fast: false
       matrix:
         executor: ${{ fromJSON(inputs.executor && format('["{0}"]', inputs.executor) || '["slurm", "pbs", "sge"]') }}
         # Slurm versions tested: 19.05 is the cluster this project is used on;
