@@ -30,6 +30,14 @@ WORKDIR /src
 RUN ./configure --prefix=/usr --libdir=/usr/lib64 --sysconfdir=/etc/slurm \
     && make -j"$(nproc)" \
     && make install DESTDIR=/out
+# cgroup.conf turns cgroups off, which slurmd needs in the container where
+# it would otherwise try them (26.11 does). Only releases whose cgroup.conf
+# accepts CgroupPlugin=disabled get it: older ones reject the key or value,
+# and 19.05, which has no such key, fails to parse the file at all.
+COPY cgroup.conf /tmp/cgroup.conf
+RUN if grep -F 'fBCgroupPlugin' doc/man/man5/cgroup.conf.5 | grep -q disabled; then \
+        install -D -m 644 /tmp/cgroup.conf /out/etc/slurm/cgroup.conf; \
+    fi
 # Without the MySQL plugin slurmdbd cannot store accounting, and sacct, which
 # rotari reads results from, would have nothing to report.
 RUN test -e /out/usr/lib64/slurm/accounting_storage_mysql.so \
@@ -48,7 +56,7 @@ RUN ldconfig \
     && mkdir -p /var/spool/slurmctld /var/spool/slurmd /var/log/slurm /run/munge \
     && chown slurm: /var/spool/slurmctld /var/log/slurm \
     && chown munge: /run/munge
-COPY slurm.conf slurmdbd.conf cgroup.conf /etc/slurm/
+COPY slurm.conf slurmdbd.conf /etc/slurm/
 RUN chown slurm: /etc/slurm/slurmdbd.conf && chmod 600 /etc/slurm/slurmdbd.conf
 COPY start-slurm.sh /usr/local/bin/start-slurm.sh
 ENTRYPOINT ["/usr/local/bin/start-slurm.sh"]
