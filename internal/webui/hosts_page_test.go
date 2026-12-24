@@ -168,6 +168,12 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(rows[1].querySelector('.hosts-exclude'), null);
   assert(cells(rows[1])[6].includes('a job succeeded here since, last ' + window.formatDateTime('2026-12-22T11:00:00Z')), cells(rows[1])[6]);
   assert.equal(rows[1].querySelector('.hosts-flag-run a').getAttribute('href'), '/project/tts/run/r1');
+  // A probe that passed without checking what failed leaves the option there;
+  // one that met it does not.
+  const probedFlag = succeeded_after_flag => window.hostsFlagHTML({ flags: [{ base_dir: currentPath, project_name: 'tts', run_id: 'r1' }],
+    exclude_option: '--exclude=gpu07', probe_passed_after_flag: '2026-12-22T11:00:00Z', succeeded_after_flag });
+  assert(probedFlag(false).includes('did not check all they failed on') && probedFlag(false).includes('--exclude=gpu07'), probedFlag(false));
+  assert(probedFlag(true).includes('a probe has since met what the jobs failed on') && !probedFlag(true).includes('--exclude'), probedFlag(true));
   // Probe facts of the node.
   const probe = cells(rows[0])[7];
   assert.equal(rows[0].querySelector('.hosts-unmet').textContent, 'not met ' + window.formatDateTime('2026-12-22T09:59:00Z') + ': writable /data/<x>: write timed out');

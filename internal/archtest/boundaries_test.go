@@ -84,8 +84,8 @@ var boundaryRules = []boundaryRule{
 	},
 	{
 		pkg:       "internal/runlineage",
-		reason:    "runlineage compares loaded runs and never reads state files",
-		allowed:   []string{"internal/model"},
+		reason:    "runlineage compares loaded runs, with the probe reports they hold, and never reads state files",
+		allowed:   []string{"internal/model", "internal/hostprobe"},
 		forbidden: fileAccess,
 	},
 	{

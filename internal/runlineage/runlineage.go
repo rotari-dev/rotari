@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/model"
 )
 
@@ -75,6 +76,9 @@ type Execution struct {
 	// NodeAtFinish is how busy the host was as the attempt finished, nil when
 	// not recorded.
 	NodeAtFinish *model.NodeLoad
+	// Probes are the readable probe reports of a failed attempt, for what a
+	// probe of its host checks again.
+	Probes []hostprobe.Probed
 }
 
 // Run is a loaded run to compare.

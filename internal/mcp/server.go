@@ -88,7 +88,7 @@ func NewServer(masterDir string, options Options) *mcpsdk.Server {
 	})
 	addTool(server, masterDir, &mcpsdk.Tool{
 		Name:        "rotari_host_report",
-		Description: "Gather, per host, how job attempts in the registered state directories (or basedir_ref's, or one project's) ended there within since (default 7d), as rotari host-report does: each executed attempt counted once on its host, failures by cause, the runs whose failures by node flagged the host with the Slurm exclude_option (succeeded_after_flag when a job succeeded there since), and the node facts of its newest rotari probe report. Flagged hosts with no success since come first. It is what the jobs saw on each host when they ran there, not the host's current state. Changes nothing.",
+		Description: "Gather, per host, how job attempts in the registered state directories (or basedir_ref's, or one project's) ended there within since (default 7d), as rotari host-report does: each executed attempt counted once on its host, failures by cause, the runs whose failures by node flagged the host with the Slurm exclude_option (succeeded_after_flag when a job succeeded there since, or a probe since met every requirement the jobs failed on; probe_passed_after_flag alone means that a probe passed without checking why they failed), and the node facts of its newest rotari probe report. Flagged hosts with no success since come first. It is what the jobs saw on each host when they ran there, not the host's current state. Changes nothing.",
 		Annotations: &mcpsdk.ToolAnnotations{ReadOnlyHint: true},
 	}, func(_ context.Context, input HostReportInput) (HostReportOutput, error) {
 		return hostReport(masterDir, input, time.Now())

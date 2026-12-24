@@ -403,9 +403,18 @@ does not promise to detect a lost remote client.
   count with their own results, the latest with the job's result as the run
   resolved it. A host is flagged only where a run's Failures by node
   (CLI-48) suggested it; the flags list those runs, newest first, with the
-  newest flag's Slurm `--exclude` option; a host where an attempt succeeded
+  newest flag's Slurm `--exclude` option; a host where a job succeeded
   after its last failure in a flagging run is marked `succeeded_after_flag`
-  and its text suggests no `--exclude`. From the attempts' `rotari probe`
+  and its text suggests no `--exclude`. An attempt that only probed (a run of
+  the `probe-hosts` project, or a job whose command is `rotari probe`) is no
+  such success: it clears the flag only when every failure on the host in
+  the flagging runs was of a job its own probe stopped, and each requirement
+  those probes found not met was later met by a probe that required at least
+  as much. A failure for any other cause, which no probe is known to check,
+  keeps the flag. `probe_passed_after_flag` is the time of the newest probe
+  that passed since, when no other job succeeded: with
+  `succeeded_after_flag` it cleared the flag, and alone the flag stands, as
+  the text says. From the attempts' `rotari probe`
   reports it gives the newest report's facts of the node (driver, its CUDA
   version, host memory, and disks on file systems other than shared ones)
   and counts attempts that saw fewer usable GPUs than allocated; facts of the
@@ -419,7 +428,8 @@ does not promise to detect a lost remote client.
   run that last had a failure there, else the run that last ran there, a run
   of the `probe-hosts` project only when no other ran there: that run's state
   directory, and what its attempts on the host needed, the failed ones where
-  any failed. Text prints it as `probe:` only for a flagged host without a
+  any failed. To these it adds, as CLI-48 does, what any probe report of the
+  host in the report found not met and no later one met. Text prints it as `probe:` only for a flagged host without a
   later success; the agent tool leaves it out.
   Flagged hosts without
   such a success come first, then the most quick failures, then the most
@@ -886,7 +896,14 @@ does not promise to detect a lost remote client.
   has a `probe_target`, the `probe-hosts` (CLI-63) options that look at it
   now: `executor` `slurm`, `host`, `require_gpus` `1` when a job that failed
   quickly there had or asked for GPUs, and `require_writable`, at most three
-  of the directories those jobs ran in. Text prints it as a `probe:` command,
+  of the directories those jobs ran in. It also asks again, the newest ten,
+  what the probes of the jobs that failed there found not met and no later
+  one met, requiring at least as much: `require_gpus` (no more than the
+  job was allocated, one when that is unknown), `require_cuda`,
+  `require_free` (`DIR=SIZE`, from the size the report shows, a fraction
+  rounded up to a MiB), and `require_writable`, before the jobs' directories.
+  Left out is what is not the node's: a shortage with a `scope`, CPUs and
+  memory, and GPUs the job was not allocated. Text prints it as a `probe:` command,
   whatever became of the run since, which works as printed and records the
   probe in the run's state directory. A host known only by its hostname, as
   one of another executor's jobs, has none. The agent tool `rotari_run_summary`

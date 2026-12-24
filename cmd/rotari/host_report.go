@@ -160,10 +160,16 @@ func writeHostReportHost(host hostreport.Host) {
 	if len(host.Flags) > 0 {
 		newest := host.Flags[0]
 		line := fmt.Sprintf("  possible node issue in %d %s, newest %s run %s", len(host.Flags), pluralWord(len(host.Flags), "run", "runs"), newest.Project, newest.RunID)
-		if host.SucceededAfterFlag {
-			// The node may have recovered: no exclusion is suggested.
+		passed := host.ProbePassedAfterFlag
+		switch {
+		// The node may have recovered: no exclusion is suggested.
+		case host.SucceededAfterFlag && passed != "":
+			line += "; a probe has since met what the jobs failed on, last " + hostReportTime(passed)
+		case host.SucceededAfterFlag:
 			line += "; a job succeeded here since, last " + hostReportTime(host.LastSucceeded)
-		} else {
+		case passed != "":
+			line += "; no job succeeded here since, and the probe that passed " + hostReportTime(passed) + " did not check all they failed on"
+		default:
 			line += "; no job succeeded here since"
 		}
 		if host.FlaggedNow() {

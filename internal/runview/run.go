@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
@@ -112,11 +113,28 @@ func loadRunJob(store state.Store, runDir string, spec model.JobSpec, results ma
 	if status == runlineage.StatusFailed {
 		label, err := jobstatus.ShownLabel(filepath.Dir(runDir), jobDir, origin, carried)
 		job.Label = label
+		if job.Ran != nil {
+			job.Ran.Probes = Probes(jobDir, resolved.Attempt)
+		}
 		if err != nil {
 			job.LabelError = err.Error()
 		}
 	}
 	return job, nil
+}
+
+// Probes are the readable probe reports of the attempt in jobDir, for a
+// failed job's runlineage.Execution. One that cannot be read adds nothing to
+// what a new probe of its host checks; show JOB and the Web UI report it.
+func Probes(jobDir string, attempt jobstatus.Attempt) []hostprobe.Probed {
+	reports, _ := jobstatus.ReadProbes(jobDir)
+	var probes []hostprobe.Probed
+	for _, probe := range reports {
+		if probe.Report != nil {
+			probes = append(probes, hostprobe.Probed{Report: *probe.Report, AllocatedGPUs: attempt.Wrapper.GPUs})
+		}
+	}
+	return probes
 }
 
 // Execution is where a job's own attempt in its run ran and for how long,

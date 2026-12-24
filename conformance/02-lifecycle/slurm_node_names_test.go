@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
 )
@@ -202,4 +203,63 @@ func TestHostReportCountsAHostnameOnItsSlurmNode(t *testing.T) {
 	if len(report.Hosts) != 1 || report.Hosts[0].Host != "node3" || report.Hosts[0].Failed != 2 || !slices.Equal(report.Hosts[0].Hostnames, []string{mustHostname(t)}) {
 		t.Errorf("host-report hosts = %+v, want node3 alone with both failures", report.Hosts)
 	}
+}
+
+// What a probe found not met on a flagged node is in the probe commands of
+// lineage and host-report until a probe meets it, and a probe that passes
+// clears the flag only when it met what the flagged jobs failed on: not when
+// it checked something else, nor when they failed for another reason.
+func TestProbeClearsAFlagOnlyForWhatItChecked(t *testing.T) {
+	covers(t, "CLI-48", "CLI-62")
+	e := support.NewEnv(t)
+	cluster := e.WithVar("PATH", fakeNamedSlurm(t)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	missing := filepath.Join(e.Root, "missing")
+	run := func(project, name string, code int, command ...string) {
+		t.Helper()
+		cluster.MustRotari(append([]string{"add", "-p", project, "-e", "slurm", "--job-name", name, "--"}, command...)...)
+		if result := cluster.RotariRun("run", "-p", project, "--quiet"); result.Code != code {
+			t.Fatalf("run of %s in %s: %s", name, project, result)
+		}
+	}
+	probe := []string{e.Binary(), "probe", "--require-writable"}
+	flagged := func(project string, command ...string) {
+		t.Helper()
+		for _, name := range []string{"bad-a", "bad-b"} {
+			cluster.MustRotari(append([]string{"add", "-p", project, "-e", "slurm", "--job-name", name, "--"}, command...)...)
+		}
+		run(project, "good", 1, "true")
+		// Times are recorded in seconds, and a success in the second of the
+		// failure is not after it.
+		time.Sleep(1100 * time.Millisecond)
+	}
+	check := func(project, want string, commandHas bool) {
+		t.Helper()
+		text := e.MustRotari("host-report", project).Stdout
+		if !strings.Contains(text, want) || strings.Contains(text, "  probe: rotari probe-hosts ") != commandHas || strings.Contains(text, "--exclude=node3") != commandHas {
+			t.Errorf("host-report %s lacks %q, or its commands are there against %v:\n%s", project, want, commandHas, text)
+		}
+	}
+	const checked = "checked"
+	flagged(checked, append(slices.Clone(probe), missing)...)
+	again := " --require-writable '" + missing + "'"
+	if text := e.MustRotari("lineage", "-p", checked, e.LastRunID(checked)).Stdout; !strings.Contains(text, "    probe: rotari probe-hosts --executor 'slurm' --hosts 'node3'"+again) {
+		t.Errorf("lineage's probe does not check %s again:\n%s", missing, text)
+	}
+	check(checked, again, true)
+	check(checked, "; no job succeeded here since\n", true)
+	run(checked, "bad-c", 0, append(slices.Clone(probe), e.Root)...)
+	check(checked, "; no job succeeded here since, and the probe that passed ", true)
+	check(checked, again, true)
+	if err := os.Mkdir(missing, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run(checked, "bad-d", 0, append(slices.Clone(probe), missing)...)
+	check(checked, "; a probe has since met what the jobs failed on, last ", false)
+
+	const other = "other"
+	flagged(other, "false")
+	run(other, "bad-c", 0, append(slices.Clone(probe), e.Root)...)
+	check(other, "; no job succeeded here since, and the probe that passed ", true)
+	run(other, "bad-d", 0, "true")
+	check(other, "; a job succeeded here since, last ", false)
 }

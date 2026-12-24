@@ -87,6 +87,13 @@ The user accepted all four as proposed on 2026-12-24.
   last run. Runs of the `probe-hosts` project are passed over when another ran
   there: their jobs work in the state directory, so their checks would say
   nothing of what real jobs need.
+- A probe also checks what earlier probe reports of the host found not met and
+  no later one met (`hostprobe.StillUnmet`), asked for by the user after the
+  probe suggested for `kg2103` left out the Lustre directory that had failed.
+- A probe that passes clears a flag only when it met what the flagged jobs'
+  own probes had missed (user, 2026-12-24). No diagnosis is mapped to a check:
+  "CUDA/GPU unavailable" also covers a driver too old, which a visible GPU
+  does not rule out.
 - `host-report` prints `probe:` only while the flag stands (no later success),
   as it does `exclude on Slurm:`; its JSON has the target for every node.
 - The jobs' account, QOS, and partition are not copied to the probe. A cluster

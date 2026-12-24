@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/hostprobe"
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 )
 
@@ -58,6 +59,12 @@ type Attempt struct {
 	// than the attempt was allocated (jobstatus.FewestGPUsSeen).
 	Probes    []hostprobe.Report
 	FewerGPUs bool
+	// AllocatedGPUs is the GPU count the attempt's wrapper recorded, nil
+	// when unknown.
+	AllocatedGPUs *int
+	// ProbeOnly reports that the attempt's whole command was rotari probe,
+	// so its success says only that what it checked was met.
+	ProbeOnly bool
 }
 
 // RunRecord is one run whose attempts are counted.
@@ -115,11 +122,16 @@ type Host struct {
 	// ExcludeOption is the newest flag's Slurm option that keeps jobs off
 	// the host, when its jobs were Slurm jobs.
 	ExcludeOption string `json:"exclude_option,omitempty"`
-	// SucceededAfterFlag reports that an attempt succeeded on the host after
-	// the last failure there in any run that flagged it, as on a node that
-	// has recovered.
-	SucceededAfterFlag bool   `json:"succeeded_after_flag,omitempty"`
-	Probe              *Probe `json:"probe,omitempty"`
+	// SucceededAfterFlag reports that the flags no longer stand, as on a node
+	// that has recovered: after the last failure on the host in any run that
+	// flagged it, a job other than a probe succeeded there, or probes met
+	// every requirement those failures were for (flagSettledByProbe).
+	SucceededAfterFlag bool `json:"succeeded_after_flag,omitempty"`
+	// ProbePassedAfterFlag is when a probe last passed there after that
+	// failure while no other job succeeded: what cleared the flags or, where
+	// they stand, a probe that did not check why the jobs failed.
+	ProbePassedAfterFlag string `json:"probe_passed_after_flag,omitempty"`
+	Probe                *Probe `json:"probe,omitempty"`
 	// ProbeTarget is the probe that looks at the host now, for a host whose
 	// Slurm name is known.
 	ProbeTarget *ProbeTarget `json:"probe_target,omitempty"`
@@ -241,6 +253,12 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 		// flaggedFailure is the newest failure on the host in a run that
 		// flagged it.
 		flaggedFailure time.Time
+		// flagged are the failures on the host in runs that flagged it.
+		flagged []Attempt
+		// jobSucceeded and probePassed are the newest success of a job and of
+		// an attempt that only probed.
+		jobSucceeded, probePassed time.Time
+		reports                   []hostprobe.Probed
 	}
 	runs = onSlurmNodes(runs)
 	tallies := make(map[string]*tally)
@@ -277,6 +295,13 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 				if attempt.At.After(current.lastSucceeded) {
 					current.lastSucceeded = attempt.At
 				}
+				newest := &current.jobSucceeded
+				if attempt.ProbeOnly || run.Project == model.ProbeHostsProject {
+					newest = &current.probePassed
+				}
+				if attempt.At.After(*newest) {
+					*newest = attempt.At
+				}
 			case runlineage.StatusUnfinished:
 				current.Running++
 			case runlineage.StatusFailed:
@@ -301,10 +326,14 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 					cause.last = failure
 				}
 				current.failures = append(current.failures, failure)
+				if flagged[attempt.Host] {
+					current.flagged = append(current.flagged, attempt)
+				}
 				if attempt.At.After(current.lastFailed) {
 					current.lastFailed = attempt.At
 				}
 			}
+			current.reports = append(current.reports, attempt.probed()...)
 			if len(attempt.Probes) > 0 {
 				current.probe.Attempts++
 				if attempt.FewerGPUs {
@@ -362,14 +391,24 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 			}
 		}
 	}
-	targets := probeTargets(runs)
+	reports := make(map[string][]hostprobe.Probed, len(tallies))
+	for host, current := range tallies {
+		reports[host] = current.reports
+	}
+	targets := probeTargets(runs, reports)
 	hosts := make([]Host, 0, len(tallies))
 	for _, current := range tallies {
 		host := current.Host
 		host.LastSeen = formatTime(current.lastSeen)
 		host.LastFailed = formatTime(current.lastFailed)
 		host.LastSucceeded = formatTime(current.lastSucceeded)
-		host.SucceededAfterFlag = len(host.Flags) > 0 && current.lastSucceeded.After(current.flaggedFailure)
+		if len(host.Flags) > 0 {
+			host.SucceededAfterFlag = current.jobSucceeded.After(current.flaggedFailure)
+			if !host.SucceededAfterFlag && current.probePassed.After(current.flaggedFailure) {
+				host.ProbePassedAfterFlag = formatTime(current.probePassed)
+				host.SucceededAfterFlag = flagSettledByProbe(current.flagged, current.reports)
+			}
+		}
 		for key, cause := range current.causes {
 			host.Causes = append(host.Causes, Cause{Kind: key[0], Cause: key[1], Count: cause.count, Last: cause.last.Failure})
 		}
@@ -477,6 +516,43 @@ func (failure failureAt) newer(other failureAt) bool {
 		return failure.AttemptID > other.AttemptID
 	}
 	return failure.BaseDir+"\x00"+failure.Project < other.BaseDir+"\x00"+other.Project
+}
+
+// probed are the attempt's reports with its allocation.
+func (attempt Attempt) probed() []hostprobe.Probed {
+	probed := make([]hostprobe.Probed, 0, len(attempt.Probes))
+	for _, report := range attempt.Probes {
+		probed = append(probed, hostprobe.Probed{Report: report, AllocatedGPUs: attempt.AllocatedGPUs})
+	}
+	return probed
+}
+
+// flagSettledByProbe reports that probes since found met what made each of
+// failures, those behind a host's flags, fail. That is known only for a job
+// that its own probe stopped, whose report names what was not met. Any other
+// cause keeps the flags whatever a probe passed: a visible GPU, say, does not
+// show that a job's CUDA error is gone. reports are all of the host's.
+func flagSettledByProbe(failures []Attempt, reports []hostprobe.Probed) bool {
+	unmet := hostprobe.StillUnmet(reports)
+	for _, attempt := range failures {
+		if attempt.Failure.Kind != model.FailureKindUnmetRequirement && attempt.Failure.Cause != model.ProbeRequirementNotMetRule {
+			return false
+		}
+		settled := false
+		for _, probed := range attempt.probed() {
+			if len(probed.Report.Requirements) == 0 || probed.Report.Met {
+				continue
+			}
+			if !probed.Settled(unmet) {
+				return false
+			}
+			settled = true
+		}
+		if !settled {
+			return false
+		}
+	}
+	return len(failures) > 0
 }
 
 // FlaggedNow reports that a run flagged the host and no attempt succeeded

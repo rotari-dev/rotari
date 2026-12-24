@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/model"
 )
 
@@ -12,18 +13,28 @@ import (
 // so that a run whose jobs each have their own does not make a probe of all.
 const maxProbeDirectories = 3
 
+// maxProbeUnmet is how many requirements that earlier probes found not met a
+// ProbeTarget checks again, the newest, so that jobs that each required their
+// own directory do not make a command too long to read.
+const maxProbeUnmet = 10
+
 // ProbeTarget is one probe that looks at a host now, checking what the jobs
-// that ran there needed: `rotari probe-hosts` options, by name. A probe that
-// meets them says only that; one GPU does not stand for the node's others.
+// that ran there needed and what earlier probes there found not met:
+// `rotari probe-hosts` options, by name. A probe that meets them says only
+// that; one GPU does not stand for the node's others.
 type ProbeTarget struct {
 	// Executor is slurm: a probe is pinned only to a node whose Slurm name
 	// is known.
 	Executor string `json:"executor"`
 	Host     string `json:"host"`
-	// RequireGPUs is "1" when one of the jobs had GPUs.
+	// RequireGPUs is "1" when one of the jobs had GPUs, or the GPUs an
+	// earlier probe missed.
 	RequireGPUs string `json:"require_gpus,omitempty"`
-	// RequireWritable are the jobs' working directories, at most
-	// maxProbeDirectories.
+	// RequireCUDA and RequireFree are only what earlier probes missed.
+	RequireCUDA string   `json:"require_cuda,omitempty"`
+	RequireFree []string `json:"require_free,omitempty"`
+	// RequireWritable are the directories earlier probes could not write,
+	// then the jobs' working directories, at most maxProbeDirectories.
 	RequireWritable []string `json:"require_writable,omitempty"`
 }
 
@@ -44,19 +55,38 @@ func (run Run) Need(job Job, ran Execution) ProbeNeed {
 }
 
 // NewProbeTarget is the probe of slurmNode, a host by its Slurm name, for
-// what needs name; nil when the name is unknown, since a hostname may be one
-// that sbatch rejects.
-func NewProbeTarget(slurmNode string, needs []ProbeNeed) *ProbeTarget {
+// what needs name and what probes, reports from that node, found not met and
+// did not since find met (hostprobe.StillUnmet); nil when the name is
+// unknown, since a hostname may be one that sbatch rejects.
+func NewProbeTarget(slurmNode string, needs []ProbeNeed, probes []hostprobe.Probed) *ProbeTarget {
 	if slurmNode == "" {
 		return nil
 	}
 	target := &ProbeTarget{Executor: slurmExecutor, Host: slurmNode}
+	asked := 0
+	for _, check := range hostprobe.StillUnmet(probes) {
+		if !check.AskAgain || asked == maxProbeUnmet {
+			continue
+		}
+		asked++
+		switch check.Kind {
+		case hostprobe.RequireGPUs:
+			target.RequireGPUs = check.Option()
+		case hostprobe.RequireCUDA:
+			target.RequireCUDA = check.Option()
+		case hostprobe.RequireFree:
+			target.RequireFree = append(target.RequireFree, check.Option())
+		case hostprobe.RequireWritable:
+			target.RequireWritable = append(target.RequireWritable, check.Option())
+		}
+	}
+	directories := len(target.RequireWritable) + maxProbeDirectories
 	for _, need := range needs {
-		if need.GPUs {
+		if need.GPUs && target.RequireGPUs == "" {
 			target.RequireGPUs = "1"
 		}
 		dir := need.WorkingDirectory
-		if len(target.RequireWritable) < maxProbeDirectories && path.IsAbs(dir) &&
+		if len(target.RequireWritable) < directories && path.IsAbs(dir) &&
 			model.CheckRequirementDir(dir) == nil && !slices.Contains(target.RequireWritable, dir) {
 			target.RequireWritable = append(target.RequireWritable, dir)
 		}
@@ -78,6 +108,10 @@ func (target ProbeTarget) Command(baseDir string, quote func(string) string) str
 	option("--executor", target.Executor)
 	option("--hosts", target.Host)
 	option("--require-gpus", target.RequireGPUs)
+	option("--require-cuda", target.RequireCUDA)
+	for _, free := range target.RequireFree {
+		option("--require-free", free)
+	}
 	for _, dir := range target.RequireWritable {
 		option("--require-writable", dir)
 	}

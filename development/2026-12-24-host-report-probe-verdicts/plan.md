@@ -51,7 +51,9 @@ probe in 1 attempt, newest 2026-12-24 20:01: FAILED writable /nfs/lustre/...: wr
 Requirement paths go through the same hiding of state directory paths in MCP
 as `local_disks` do (MCP-24).
 
-## Decisions to take
+## Decisions
+
+B is settled; A is still to take.
 
 - **A. Does an unmet requirement flag the host?** Proposed: yes for
   `writable`, which a healthy node meets; no for `free` and `gpus`, which can
@@ -61,6 +63,10 @@ as `local_disks` do (MCP-24).
 - **B. What does a passing probe clear?** Proposed: only a flag made by an
   earlier probe, when it checked the same requirement. Flags from jobs stay
   until a job other than a probe succeeds there.
+  **Settled 2026-12-24** by the user: a cause the probe did not check keeps
+  the flag. As built in
+  [probe-flagged-hosts](../2026-12-24-probe-flagged-hosts/plan.md), it also
+  clears one from jobs that their own probe had stopped.
 - **C. Which probe counts?** Proposed: the newest report that checked
   something, so a later `rotari probe` without requirements does not hide a
   failure.

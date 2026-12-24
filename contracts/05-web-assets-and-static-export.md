@@ -299,8 +299,8 @@ and `startProbeHostsScheduler` in
 [conformance/05-web/probe_hosts_test.go](../conformance/05-web/probe_hosts_test.go).
 
 **WEB-97** `POST /api/probe-hosts/round` with `basedir` (a registered
-basedir's ID), `executor`, `host`, and optionally `require_gpus` and
-`require_writable`, the fields of a `probe_target` (CLI-48, CLI-62), submits
+basedir's ID), `executor`, `host`, and optionally `require_gpus`,
+`require_cuda`, `require_free`, and `require_writable`, the fields of a `probe_target` (CLI-48, CLI-62), submits
 one probe of that host as `rotari probe-hosts` (CLI-63) does with its
 defaults, recorded in that basedir, and answers the round with its `run_id`.
 With `dry_run` it answers only the plan. It needs job control, a read-only

@@ -313,6 +313,9 @@ func LoadJobs(store state.Store, runDir string, files state.RunSnapshot, selecte
 		}
 		job.ExecutionStatus = jobstatus.DisplayLabel(resolved.DisplayStatus(jobSpec), resolved.Accepted(), job.Carried)
 		job.lineageStatus = runview.LineageStatus(resolved, jobSpec)
+		if job.ran != nil && job.lineageStatus == runlineage.StatusFailed {
+			job.ran.Probes = runview.Probes(jobDir, attempt)
+		}
 		if job.Result != nil {
 			job.DiagnosisOutdated = diagnose.Outdated(*job.Result)
 		}

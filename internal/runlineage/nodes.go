@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/model"
 )
 
@@ -141,6 +142,10 @@ func NodeFailures(run Run) []NodeFailure {
 		}
 		suspect := 0
 		needs := make([]ProbeNeed, 0, len(current.quick))
+		var probes []hostprobe.Probed
+		for _, job := range current.failures {
+			probes = append(probes, job.Ran.Probes...)
+		}
 		for _, job := range current.quick {
 			needs = append(needs, run.Need(job, *job.Ran))
 			if !jobsOwnFailure(job, workingCauses) {
@@ -160,7 +165,7 @@ func NodeFailures(run Run) []NodeFailure {
 					current.HighestLoad = node
 				}
 			}
-			current.ProbeTarget = NewProbeTarget(current.slurmNode, needs)
+			current.ProbeTarget = NewProbeTarget(current.slurmNode, needs, probes)
 		}
 		nodes = append(nodes, current.NodeFailure)
 	}

@@ -15,6 +15,10 @@ import (
 // line as the error of an unmet_requirement failure.
 const ProbeRequirementNotMetPrefix = "rotari probe: requirement not met:"
 
+// ProbeRequirementNotMetRule names the diagnosis of a job that stopped at
+// such a line, for a reason of the node's own.
+const ProbeRequirementNotMetRule = "Probe requirement not met on the node"
+
 // Scopes of an unmet probe requirement: what other nodes share, so that no
 // other node meets it either. An unmet requirement without a scope may be
 // the node's own.

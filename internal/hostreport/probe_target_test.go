@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 )
@@ -66,6 +67,66 @@ func TestBuildChoosesTheRunAHostsProbeIsFor(t *testing.T) {
 			}
 			if target == nil || target.Host != "n1" || target.BaseDir != test.base || target.RequireGPUs != test.gpus || !reflect.DeepEqual(target.RequireWritable, test.dirs) {
 				t.Errorf("target = %+v, want base %s, gpus %q, dirs %v", target, test.base, test.gpus, test.dirs)
+			}
+		})
+	}
+}
+
+// A host's probe also checks what any earlier probe there missed, also one
+// whose run it is not made for, and a flag stands until a job succeeds there
+// or probes met all that the flagged jobs failed on.
+func TestBuildKeepsAFlagUntilAProbeMetWhatFailed(t *testing.T) {
+	at := func(hour int) time.Time { return base.Add(time.Duration(hour) * time.Hour) }
+	verdict := func(dir string, met bool) hostprobe.Verdict {
+		return hostprobe.Verdict{Kind: hostprobe.RequireWritable, Path: dir, Met: met}
+	}
+	probed := func(attempt Attempt, hour int, verdicts ...hostprobe.Verdict) Attempt {
+		met := true
+		for _, verdict := range verdicts {
+			met = met && verdict.Met
+		}
+		attempt.SlurmNode = true
+		attempt.Need.WorkingDirectory = "/work"
+		attempt.Probes = []hostprobe.Report{{ProbedAt: at(hour), Met: met, Requirements: verdicts}}
+		return attempt
+	}
+	stopped := func(verdicts ...hostprobe.Verdict) Attempt {
+		return probed(failedAttempt("n1", time.Second, at(1), model.ProbeRequirementNotMetRule), 1, verdicts...)
+	}
+	other := probed(failedAttempt("n1", time.Second, at(1), "CUDA/GPU unavailable"), 1)
+	flagged := func(attempts ...Attempt) RunRecord {
+		return RunRecord{BaseDir: "/b", Project: "p", RunID: "r1", StartedAt: at(1), Attempts: attempts, Nodes: []runlineage.NodeFailure{{Host: "n1", Suggestion: "exclude"}}}
+	}
+	probe := func(hour int, verdicts ...hostprobe.Verdict) RunRecord {
+		return RunRecord{BaseDir: "/probes", Project: model.ProbeHostsProject, RunID: "r2", StartedAt: at(hour), Attempts: []Attempt{probed(succeededAttempt("n1", at(hour)), hour, verdicts...)}}
+	}
+	job := RunRecord{BaseDir: "/b", Project: "p", RunID: "r3", StartedAt: at(3), Attempts: []Attempt{succeededAttempt("n1", at(3))}}
+	missed := verdict("/data", false)
+	for _, test := range []struct {
+		name    string
+		runs    []RunRecord
+		cleared bool
+		passed  bool
+		dirs    []string
+	}{
+		{"no probe since", []RunRecord{flagged(stopped(missed))}, false, false, []string{"/data", "/work"}},
+		{"another check passed", []RunRecord{flagged(stopped(missed)), probe(2, verdict("/work", true))}, false, true, []string{"/data", "/work"}},
+		{"the check passed", []RunRecord{flagged(stopped(missed)), probe(2, verdict("/data", true))}, true, true, []string{"/work"}},
+		{"one of two passed", []RunRecord{flagged(stopped(missed), stopped(verdict("/more", false))), probe(2, verdict("/data", true))}, false, true, []string{"/more", "/work"}},
+		{"another cause", []RunRecord{flagged(other), probe(2, verdict("/work", true))}, false, true, []string{"/work"}},
+		{"another cause beside", []RunRecord{flagged(stopped(missed), other), probe(2, verdict("/data", true))}, false, true, []string{"/work"}},
+		{"a job succeeded", []RunRecord{flagged(other), job}, true, false, []string{"/work"}},
+		{"another run's probe missed one", []RunRecord{{BaseDir: "/b", Project: "p", RunID: "r1", Attempts: []Attempt{other}}, {
+			BaseDir: "/probes", Project: model.ProbeHostsProject, RunID: "r2", Attempts: []Attempt{stopped(missed)},
+		}}, false, false, []string{"/data", "/work"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			host := Build(test.runs, at(0), at(10)).Hosts[0]
+			if host.SucceededAfterFlag != test.cleared || (host.ProbePassedAfterFlag != "") != test.passed {
+				t.Errorf("succeeded after flag = %v, probe passed %q; want %v, %v", host.SucceededAfterFlag, host.ProbePassedAfterFlag, test.cleared, test.passed)
+			}
+			if !reflect.DeepEqual(host.ProbeTarget.RequireWritable, test.dirs) {
+				t.Errorf("probe checks %v, want %v", host.ProbeTarget.RequireWritable, test.dirs)
 			}
 		})
 	}

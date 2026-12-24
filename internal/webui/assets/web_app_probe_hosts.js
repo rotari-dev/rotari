@@ -706,7 +706,14 @@ function probeRoundDraw(key) {
   });
 }
 async function probeRoundPost(round, dryRun) {
-  const { executor, host, require_gpus, require_writable } = round.target;
+  const {
+    executor,
+    host,
+    require_gpus,
+    require_cuda,
+    require_free,
+    require_writable,
+  } = round.target;
   const response = await fetch("/api/probe-hosts/round", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -715,6 +722,8 @@ async function probeRoundPost(round, dryRun) {
       executor,
       host,
       require_gpus,
+      require_cuda,
+      require_free,
       require_writable,
       dry_run: dryRun,
     }),
@@ -735,8 +744,21 @@ async function probeRoundSend(key) {
     const plan = await probeRoundPost(round, true);
     const checks = [
       ...(plan.checks.require_gpus
-        ? [plan.checks.require_gpus + " usable GPU"]
+        ? [
+            plan.checks.require_gpus +
+              " usable GPU" +
+              (plan.checks.require_gpus === "1" ? "" : "s"),
+          ]
         : []),
+      ...(plan.checks.require_cuda
+        ? ["CUDA " + plan.checks.require_cuda + " or later"]
+        : []),
+      ...(plan.checks.require_free || []).map((free) => {
+        const split = free.lastIndexOf("=");
+        return (
+          free.slice(0, split) + " with " + free.slice(split + 1) + " free"
+        );
+      }),
       ...(plan.checks.require_writable || []).map((dir) => dir + " writable"),
     ];
     const job = plan.jobs[0];

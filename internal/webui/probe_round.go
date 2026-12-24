@@ -25,7 +25,7 @@ type webProbeRound struct {
 func probeRoundRequest(baseDir string, target runlineage.ProbeTarget) probehosts.Request {
 	request := probehosts.Request{
 		BaseDir: baseDir, Executor: target.Executor, Hosts: []string{target.Host},
-		Checks:      probehosts.Checks{RequireGPUs: target.RequireGPUs, RequireWritable: target.RequireWritable},
+		Checks:      probehosts.Checks{RequireGPUs: target.RequireGPUs, RequireCUDA: target.RequireCUDA, RequireFree: target.RequireFree, RequireWritable: target.RequireWritable},
 		Concurrency: probehosts.DefaultConcurrency,
 	}
 	if probehosts.TakesPendingLimit(target.Executor) {

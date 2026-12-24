@@ -99,6 +99,8 @@ interface WebProbeTarget {
   executor: string;
   host: string;
   require_gpus?: string;
+  require_cuda?: string;
+  require_free?: string[];
   require_writable?: string[];
 }
 // WebNodeFailure is runlineage.NodeFailure.

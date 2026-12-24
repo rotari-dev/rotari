@@ -843,7 +843,12 @@ node suggested it; the report lists those runs, newest first, and the
 newest one's Slurm `--exclude` option. When a job succeeded on the host
 after its last failure in those runs, the node may have recovered: the line
 says `a job succeeded here since` and suggests no `--exclude`
-(`succeeded_after_flag` in JSON). Flagged hosts with no success since come
+(`succeeded_after_flag` in JSON). A `rotari probe` that passes is not such a
+job: it clears the flag only when the flagged jobs were stopped by their own
+probe and probes have since met everything those found not met. When the jobs
+failed for any other reason, or the probe did not check all of it, the flag
+stays and the line says so, with the probe's time
+(`probe_passed_after_flag`). Flagged hosts with no success since come
 first, then every other host by the most quick failures, then the most
 failures; on a terminal, a flagged host with no success since is red. The
 text lists 20 hosts, `--all` lists every one.
@@ -872,7 +877,10 @@ flagged host here and beside a suggested one in `lineage`. It submits one
 [`rotari probe-hosts`](RUNNING.md#probing-hosts-probe-hosts) job to that
 node, checking what the jobs that failed there needed: one usable GPU when
 they had GPUs, and that the directories they ran in (at most three) can be
-written. Edit it to check more, or to add options your cluster needs, such
+written. It also checks again what an earlier probe there found not met, such
+as a Lustre directory whose write timed out, until a probe meets it. What
+other nodes share, such as too little space on a shared file system, is left
+out. Edit it to check more, or to add options your cluster needs, such
 as `--executor-option=--account=NAME`; `--dry-run` shows what it would
 submit. Afterwards the host's `probe checks` line gives what it found. A
 probe that passes says only that its checks passed: one good GPU does not

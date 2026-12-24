@@ -44,3 +44,21 @@
   page's link opened the run. `ks000` was not flagged, since one failed job
   does not flag a host, so the `probe:` text line was not seen on Slurm.
 - **Remaining:** nothing.
+
+## 2026-12-24 — Failed checks asked again, and flags kept
+
+- **Change:** `probe_target` adds what probes of the host found not met until
+  one meets it (`require_cuda` and `require_free` are new in it), in
+  `host-report`, `lineage`, their JSON, and Probe now. A passing probe no
+  longer clears a flag by itself; `probe_passed_after_flag` tells it apart.
+  CLI-48, CLI-62, WEB-97.
+- **Reason:** the user asked for both: a probe of `kg2103` would have passed
+  with its Lustre still broken, and a cause no probe checked must keep the flag.
+- **Plan impact:** this settles for flags what
+  `../2026-12-24-host-report-probe-verdicts/plan.md` says of a probe's success
+  clearing one.
+- **Validation:** `TestStillUnmet`,
+  `TestBuildKeepsAFlagUntilAProbeMetWhatFailed`,
+  `TestProbeClearsAFlagOnlyForWhatItChecked`, `TestProbeNowButton`, and
+  `TestWebProbesOneHost`; the full suite, plain and `-race`.
+- **Remaining:** nothing.

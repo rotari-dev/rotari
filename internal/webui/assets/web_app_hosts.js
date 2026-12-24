@@ -315,19 +315,32 @@ function hostsFlagHTML(host) {
     ', newest <span class="hosts-flag-run">' +
     run +
     "</span>";
-  if (host.succeeded_after_flag)
+  const passed = host.probe_passed_after_flag;
+  if (passed)
+    html +=
+      '<div class="meta">' +
+      (host.succeeded_after_flag
+        ? "a probe has since met what the jobs failed on, last " +
+          hostsTime(passed)
+        : "no job succeeded here since, and the probe that passed " +
+          hostsTime(passed) +
+          " did not check all they failed on") +
+      "</div>";
+  else if (host.succeeded_after_flag)
     html +=
       '<div class="meta">a job succeeded here since, last ' +
       hostsTime(host.last_succeeded) +
       "</div>";
-  else if (host.exclude_option)
+  if (host.succeeded_after_flag) return html;
+  if (host.exclude_option)
     html +=
       '<div class="hosts-exclude"><code>' +
       esc(host.exclude_option) +
       "</code>" +
       copyButtonHTML(host.exclude_option, "Slurm option") +
       "</div>";
-  else html += '<div class="meta">no job succeeded here since</div>';
+  else if (!passed)
+    html += '<div class="meta">no job succeeded here since</div>';
   return html;
 }
 // hostsProbeHTML is the newest probe report's facts of the node, and how

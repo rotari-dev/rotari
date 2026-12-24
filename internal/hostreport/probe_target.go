@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 )
@@ -29,8 +30,9 @@ const (
 // probeTargets gives each host with a known Slurm name its probe: for the
 // newest run that flagged it, else the run that last failed there, else the
 // run that last ran there. That run's state directory records it, and its
-// attempts on the host, the failed ones where any failed, say what to check.
-func probeTargets(runs []RunRecord) map[string]*ProbeTarget {
+// attempts on the host, the failed ones where any failed, say what to check,
+// and so do reports, every probe report of each host, whichever run saved it.
+func probeTargets(runs []RunRecord, reports map[string][]hostprobe.Probed) map[string]*ProbeTarget {
 	type choice struct {
 		run   RunRecord
 		rank  int
@@ -88,7 +90,7 @@ func probeTargets(runs []RunRecord) map[string]*ProbeTarget {
 		if !slurmNodes[host] {
 			continue
 		}
-		target := *runlineage.NewProbeTarget(host, choice.needs)
+		target := *runlineage.NewProbeTarget(host, choice.needs, reports[host])
 		targets[host] = &ProbeTarget{BaseDir: choice.run.BaseDir, ProbeTarget: target, Command: target.Command(choice.run.BaseDir, executor.ShellQuote)}
 	}
 	return targets
