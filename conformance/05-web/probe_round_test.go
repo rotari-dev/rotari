@@ -20,7 +20,7 @@ func TestWebProbesOneHost(t *testing.T) {
 	cluster, submitted, _ := probeHostsWebCluster(t, e)
 	// gpu02 is drained.
 	sinfo := filepath.Join(filepath.Dir(submitted), "sinfo")
-	if err := os.WriteFile(sinfo, []byte("#!/bin/sh\nprintf 'gpu01|idle|big|up\\ngpu02|drain|big|up\\n' | grep \"^${*##*--nodes=}|\"\n"), 0o755); err != nil {
+	if err := os.WriteFile(sinfo, []byte("#!/bin/sh\nargs=\"$*\"\nprintf 'gpu01|idle|big|up\\ngpu02|drain|big|up\\n' | grep \"^${args##*--nodes=}|\"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	body := func(change map[string]any) map[string]any {

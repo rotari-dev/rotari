@@ -519,7 +519,7 @@ await withPage(cdp, base + '/_auth/login?next=/', { width: 1280, height: 900, se
     'window.closeOutputModal();' +
     'return { panel: [panel.left, panel.top, panel.right, panel.bottom], content: [content.left, content.right], topbar: [topbar.left, topbar.right], sidebar: [sidebar.left, sidebar.right], dialog: [dialog.left, dialog.right], screen: screen.width, pane: pane.width, innerWidth, innerHeight };' +
     '})())';
-  const checkSide = async (where) => {
+  const checkSide = async (where, deadline = Date.now() + 10000) => {
     const facts = JSON.parse(await page.evaluate(sideFacts));
     const { panel, content, topbar, sidebar, dialog, screen, pane } = facts;
     const fail = (what) => { throw new Error('at the ' + where + ', ' + what + ': ' + JSON.stringify(facts)); };
@@ -532,7 +532,11 @@ await withPage(cdp, base + '/_auth/login?next=/', { width: 1280, height: 900, se
       if (panel[0] !== 0) fail('the panel is not at the edge');
       if (sidebar[0] < panel[2] - 1 || content[0] < panel[2] - 1 || topbar[0] < panel[2] - 1 || dialog[0] < panel[2] - 1) fail('the page is under the panel');
     }
-    if (screen > pane || screen < pane - 60) fail('the terminal does not fit its pane');
+    // A slow page draws the terminal's new width some frames after the panel's.
+    if (screen <= pane && screen >= pane - 60) return;
+    if (Date.now() > deadline) fail('the terminal does not fit its pane');
+    await sleep(100);
+    await checkSide(where, deadline);
   };
   for (const [label, where] of [['Right', 'right'], ['Left', 'left']]) {
     await choosePlace(label);

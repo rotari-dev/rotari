@@ -432,7 +432,8 @@ n=$((n + 1))
 printf '%%s\n' "$@" > %[1]q/sbatch-$n
 echo $((12344 + n))`, submissions),
 		"squeue": "exit 0",
-		"sinfo":  `printf 'gpu07|idle|main*|up\ngpu12|idle|big|up\n' | grep "^${*##*--nodes=}|"`,
+		"sinfo": `args="$*"
+printf 'gpu07|idle|main*|up\ngpu12|idle|big|up\n' | grep "^${args##*--nodes=}|"`,
 		"sacct": `case "$*" in
 *12345_4*) state='COMPLETED|0:0'; node='gpu07|300' ;;
 *12345_5*) state='FAILED|1:0'; node='gpu07|400' ;;

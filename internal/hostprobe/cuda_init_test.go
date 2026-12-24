@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +67,9 @@ func TestRequireCUDAInit(t *testing.T) {
 
 // The script itself, against a libcuda.so.1 built here.
 func TestCUDAInitScript(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the library is found through LD_LIBRARY_PATH, which only Linux's loader reads")
+	}
 	for _, tool := range []string{"python3", "cc"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is not on PATH", tool)
