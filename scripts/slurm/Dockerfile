@@ -3,14 +3,14 @@
 # sbatch, squeue, sacct, scancel, and scontrol all answer as on a cluster.
 #
 # SLURM_TAG is a tag of https://github.com/SchedMD/slurm. BASE is the
-# Enterprise Linux image to build on: Rocky Linux 8 or 9.
-ARG BASE=rockylinux/rockylinux:9
+# Enterprise Linux image to build on: Rocky Linux 8 or 9. Both are required;
+# ./versions holds them for each tested Slurm, and image.sh and
+# .github/workflows/slurm-image.yml pass them.
+ARG BASE
 
 FROM ${BASE} AS build
-# The defaults are the newest Slurm tested; the Slurm example job of
-# .github/workflows/examples.yml builds them, and the scheduler integration
-# matrix names the same tag and base for its newest entry.
-ARG SLURM_TAG=slurm-26-11-1-1
+ARG SLURM_TAG
+RUN test -n "$SLURM_TAG" || { echo "set the build argument SLURM_TAG" >&2; exit 1; }
 # munge-devel is in CRB on EL9 and PowerTools on EL8. EL9 has no
 # mariadb-devel, only the connector, which provides mysql_config.
 # Slurm 19.05 builds its HTML documentation with a script run as `python`,

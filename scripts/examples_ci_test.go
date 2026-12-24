@@ -111,7 +111,9 @@ docker() {
 	cmd := exec.Command("bash", "-c", mockDocker+script)
 	cmd.Env = append(os.Environ(),
 		"GITHUB_RUN_ID=test", "GITHUB_RUN_ATTEMPT=1",
-		"GITHUB_WORKSPACE=/workspace", "RUNNER_TEMP=/runner-temp")
+		"GITHUB_WORKSPACE=/workspace", "RUNNER_TEMP=/runner-temp",
+		// The workflow passes the image from its "Get Slurm image" step.
+		"SLURM_IMAGE=ghcr.io/rotari-dev/rotari-slurm-test@sha256:test")
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("Slurm example workflow: %v\n%s", err, output)
 	}

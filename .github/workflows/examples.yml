@@ -68,22 +68,15 @@ jobs:
           run_example workflow-reconcile.sh "Inspect this project later with:" exported.yaml reconciled.yaml
           run_example diagnose-rules.sh "Python import or module missing"
 
-      # The same image the Slurm scheduler integration job builds for the
-      # newest Slurm (the Dockerfile's defaults), so its layer cache applies.
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Slurm image
-        uses: docker/build-push-action@v6
-        with:
-          context: scripts/slurm
-          load: true
-          tags: rotari-slurm-test
-          cache-from: type=gha,scope=slurm-26.11
-          cache-to: type=gha,mode=max,scope=slurm-26.11
+      # The newest Slurm of scripts/slurm/versions, pulled by digest.
+      - name: Get Slurm image
+        id: slurm-image
+        run: echo "image=$(scripts/slurm/image.sh)" >> "$GITHUB_OUTPUT"
 
       - name: Run Slurm example in a container
         shell: bash
+        env:
+          SLURM_IMAGE: ${{ steps.slurm-image.outputs.image }}
         run: |
           set -euo pipefail
           container="rotari-slurm-example-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
@@ -100,7 +93,7 @@ jobs:
             --volume "$GITHUB_WORKSPACE/examples:/workspace/examples:ro" \
             --volume "$RUNNER_TEMP/rotari:/usr/local/bin/rotari:ro" \
             --volume "$volume:/state" \
-            rotari-slurm-test
+            "$SLURM_IMAGE"
 
           # The node is idle once every daemon, slurmdbd included, is up.
           ready=0

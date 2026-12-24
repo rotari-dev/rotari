@@ -1,0 +1,6 @@
+# Slurm versions the tests run against, newest first; the first entry is the
+# default. Columns: label, SchedMD tag (github.com/SchedMD/slurm), base image,
+# and the published image pinned by digest, or - until it is published.
+# .github/workflows/slurm-image.yml publishes them; image.sh pulls or builds.
+26.11 slurm-26-11-1-1 rockylinux/rockylinux:9 -
+19.05 slurm-19-05-5-1 rockylinux/rockylinux:8 -

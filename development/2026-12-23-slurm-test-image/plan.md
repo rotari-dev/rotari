@@ -1,8 +1,8 @@
 # Plan: Slurm test images built from source
 
 Created: 2026-12-23 (before implementation)
-Status: Done 2026-12-24 (phases 1–4; see [work-log.md](work-log.md)). D1–D5
-decided; D3's GHCR revisit stays open.
+Status: Phases 1–4 done 2026-12-24 (see [work-log.md](work-log.md)). Phase 5
+(D3's revisit: publish to GHCR) started 2026-12-24 at the user's request.
 
 ## Purpose
 
@@ -83,6 +83,30 @@ and `examples.yml`:
   workflows build and test the images. Used from 2026-12-23, with the
   user's approval of each push.
 
+- **D6 Source of versions.** `scripts/slurm/versions` lists, per tested
+  version, its label (`26.11`), SchedMD tag, base image, and published
+  image pinned by digest (`-` until published). The test workflows name
+  only labels; a test checks the Scheduler integration matrix lists the
+  same labels as the file. The Dockerfile's defaults go: the file passes
+  both build arguments.
+- **D7 Getting an image.** `scripts/slurm/image.sh [LABEL]` prints the image
+  for a label (the first entry by default): it pulls the pinned image, or,
+  for an entry not yet published, builds it locally. The scheduler
+  integration script and the Slurm example job use it; the test jobs no
+  longer build.
+- **D8 Publishing.** `.github/workflows/slurm-image.yml` builds every entry
+  and pushes `ghcr.io/rotari-dev/rotari-slurm-test:LABEL-COMMIT` (no
+  moving tag), with the GitHub Actions layer cache. It runs on pushes that
+  change the Dockerfile, the configuration, `start-slurm.sh`, or itself,
+  and by hand (`workflow_dispatch`, for a new version); a change to
+  `versions` alone does not run it, so pinning a digest does not publish
+  again. Each job uploads its `versions` line with the digest as an
+  artifact, from which the pin is updated in a separate commit.
+- **D9 Visibility.** The package must be public, as `ghcr.io/rotari-dev/rotari`
+  is, so tests, forks, and local runs pull without signing in. A new
+  package may start private; then the user makes it public once in its
+  settings, since that cannot be done through the API.
+
 ## Phases
 
 1. Image for current Slurm only; `scheduler-integration.sh` builds it and
@@ -98,6 +122,10 @@ and `examples.yml`:
    Publishing it (D3's GHCR revisit) would let it switch. Done 2026-12-24.
 4. State tested versions in the documentation (D4) and resolve the
    `ISSUES.md` item. Done 2026-12-24.
+5. Publish the images to GHCR and pin the tests to digests (D3's revisit,
+   D6–D9). The promo video pipeline stays on `giovtorres/...`: its
+   `slurm-up.sh` and setgroups shim are built around that CentOS 7 image run
+   unprivileged under singularity, so switching it is a plan of its own.
 
 ## Validation
 

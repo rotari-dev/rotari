@@ -1,0 +1,102 @@
+name: Slurm test images
+
+# Builds every Slurm version of scripts/slurm/versions and pushes it to
+# ghcr.io/rotari-dev/rotari-slurm-test as LABEL-COMMIT. Each job uploads its
+# versions line with the pushed digest, which a later commit copies into
+# scripts/slurm/versions; a change to that file alone does not run this.
+"on":
+  push:
+    paths:
+      - "scripts/slurm/Dockerfile"
+      - "scripts/slurm/*.conf"
+      - "scripts/slurm/start-slurm.sh"
+      - ".github/workflows/slurm-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.read.outputs.matrix }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Read scripts/slurm/versions
+        id: read
+        shell: python
+        run: |
+          import json, os
+          entries = []
+          with open("scripts/slurm/versions") as f:
+              for line in f:
+                  fields = line.split()
+                  if not fields or fields[0].startswith("#"):
+                      continue
+                  if len(fields) != 4:
+                      raise SystemExit(f"want four columns in scripts/slurm/versions, got: {line.strip()}")
+                  label, tag, base, _ = fields
+                  entries.append({"label": label, "tag": tag, "base": base})
+          if not entries:
+              raise SystemExit("scripts/slurm/versions lists no Slurm version")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("matrix=" + json.dumps({"include": entries}) + "\n")
+
+  publish:
+    name: publish ${{ matrix.label }}
+    needs: versions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: scripts/slurm
+          push: true
+          tags: ghcr.io/rotari-dev/rotari-slurm-test:${{ matrix.label }}-${{ github.sha }}
+          build-args: |
+            SLURM_TAG=${{ matrix.tag }}
+            BASE=${{ matrix.base }}
+          cache-from: type=gha,scope=slurm-${{ matrix.label }}
+          cache-to: type=gha,mode=max,scope=slurm-${{ matrix.label }}
+
+      - name: Write the versions line
+        env:
+          LABEL: ${{ matrix.label }}
+          TAG: ${{ matrix.tag }}
+          BASE: ${{ matrix.base }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$DIGEST" == sha256:* ]] || { echo "no digest from the push: $DIGEST" >&2; exit 1; }
+          line="$LABEL $TAG $BASE ghcr.io/rotari-dev/rotari-slurm-test@$DIGEST"
+          printf '%s\n' "$line" > "versions-$LABEL"
+          printf '`%s`\n' "$line" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the versions line
+        uses: actions/upload-artifact@v4
+        with:
+          name: slurm-image-${{ matrix.label }}
+          path: versions-${{ matrix.label }}
