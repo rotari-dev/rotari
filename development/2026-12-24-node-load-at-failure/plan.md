@@ -2,7 +2,7 @@
 
 Created: 2026-12-24 (before implementation)
 Status: Implemented 2026-12-24 with decisions A–C as proposed, which the user
-has not confirmed yet; not in `main`.
+confirmed, and checked with a real Slurm job (see the work log).
 
 ## Purpose
 

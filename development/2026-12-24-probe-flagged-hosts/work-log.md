@@ -33,3 +33,14 @@
   90-day report 84 of 100 hosts got a command; the other 16 have no recorded
   Slurm name.
 - **Remaining:** one real probe from each interface, with the user's approval.
+
+## 2026-12-24 — One real probe from each interface
+
+- **Change:** none to the code.
+- **Validation:** the `command` that `host-report --json` gave for `ks000`,
+  run as printed, and Probe now on the Host report page, clicked in headless
+  Chrome with `confirm` replaced by one that accepts, each submitted one Slurm
+  job. Both ran on `ks000` and passed their GPU and directory checks, and the
+  page's link opened the run. `ks000` was not flagged, since one failed job
+  does not flag a host, so the `probe:` text line was not seen on Slurm.
+- **Remaining:** nothing.

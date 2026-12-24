@@ -2,7 +2,7 @@
 
 Created: 2026-12-24 (before implementation)
 Status: Implemented 2026-12-24 with decisions A–D as proposed (see As built).
-A real probe from the new command and button has not been run yet.
+One real Slurm probe was run from each interface (see the work log).
 
 ## Purpose
 
