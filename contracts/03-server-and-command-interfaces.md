@@ -388,7 +388,10 @@ does not promise to detect a lost remote client.
   attempt a run executed whose finish, or for a running attempt now, falls
   within `--since` (default 7d): failed, failed within 60 seconds, succeeded,
   and running, with the failures by cause as `lineage` names them, and the
-  newest time of each. An attempt counts once, on its single recorded host
+  newest time of each. Each cause names its newest failure, and each host
+  lists its newest failures (at most 20, newest first), each with its time,
+  state directory, project, run, job, attempt, cause, and how long it ran;
+  the text shows each cause's newest time and the three newest failures. An attempt counts once, on its single recorded host
   (Slurm's single node when its wrapper recorded none); carried results,
   cancelled and resubmitted attempts, attempts whose outcome is unknown, and
   attempts on several hosts or with no host are left out. Older attempts
@@ -403,7 +406,8 @@ does not promise to detect a lost remote client.
   and counts attempts that saw fewer usable GPUs than allocated; facts of the
   job's allocation are never shown as the host's. Flagged hosts without
   such a success come first, then the most quick failures, then the most
-  failures; the text lists 20 unless `--all`, and says the report is what
+  failures; on a terminal, a flagged host without such a success is red;
+  the text lists 20 unless `--all`, and says the report is what
   jobs saw, not the hosts' current state; `--json` lists every host and the problems. A state
   directory, project, or run that cannot be read is a `WARNING:` and a JSON
   problem, the rest still counted; none readable, or a `PROJECT` no state
@@ -1734,8 +1738,8 @@ as the CLI and hold no rules of their own.
 - **MCP-24** The agent profile's `rotari_host_report` returns the report of
   `rotari host-report` (CLI-62) for every registered state directory, the
   one named by `basedir_ref`, or one `project` in it, within `since`. It
-  names each flag's state directory by `basedir_ref` and its name, and
-  returns no state directory path, in flags, problems, or probe facts'
-  disk paths. It changes nothing. Implemented in
+  names the state directory of each flag, each cause's newest failure, and
+  each listed failure by `basedir_ref` and its name, and returns no state
+  directory path, in those, problems, or probe facts' disk paths. It changes nothing. Implemented in
   [`internal/mcp/host_report.go`](../internal/mcp/host_report.go); covered
   by `TestHostReportGathersAttemptsPerHostAcrossRuns`.

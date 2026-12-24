@@ -203,9 +203,15 @@ basedir that exists, as the CLI does. Both build it with
 `hostreport.Gather`. An unknown or repeated parameter, an invalid window or
 project name, a project that no selected basedir has, and an unknown or gone
 basedir are refused with 400; when no basedir could be read, the answer is
-500, not an empty report. Nothing is kept between requests. The application's
-`/hosts/` page lays the answer out in its order, keeps the rows of the hosts
-its `host` parameter names, and links each run page's node lines and each
+500, not an empty report. A report gathered for the same options within a
+minute is answered again, its `until` telling when it was gathered, and a
+request while one is gathered waits for it; `refresh=true` reads the runs
+again, and a `refresh` other than true or false is refused with 400. The
+application's `/hosts/` page, titled Host report, lays the answer out in
+its order with each host's and each cause's newest failure time, lists a
+host's newest failures, each linked to its job, when the host is expanded,
+keeps the rows of the hosts its `host` parameter names, asks with
+`refresh=true` on Refresh, and links each run page's node lines and each
 job's hosts to it; it and its sidebar link are on live pages only.
 Implemented by `handleHosts` in [hosts.go](../internal/webui/hosts.go) and
 [web_app_hosts.js](../internal/webui/assets/web_app_hosts.js); covered by

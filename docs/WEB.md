@@ -267,20 +267,25 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   a link shows the same table, and the page gives the `rotari usage` command
   for it. A project's page links to its usage. The server keeps what it read
   for a minute; **Refresh** reads it again.
-- **Hosts:** **Hosts** in the sidebar shows, per host, how job attempts
+- **Host report:** **Host report** in the sidebar shows, per host, how job attempts
   ended there across runs, projects, and state directories, as
   [`rotari host-report`](INSPECT.md#hosts-across-runs-host-report) does
   (live server only, read-only included): attempts, failures (and those
-  within 60 seconds), successes, running attempts, failures by cause, the
+  within 60 seconds) with when the newest was, successes, running attempts,
+  failures by cause, each with its newest failure's time linked to that
+  job, the
   runs whose failures by node flagged the host, with the newest linked and
   the Slurm `--exclude` option to copy (or when a job succeeded there since),
   and the newest `rotari probe` report's facts of the node. Choose the last
   1, 7, or 30 days, one state directory, or one project; type host names to
-  keep only their rows. A host still flagged comes first and is marked. It
+  keep only their rows. A host still flagged comes first and is marked.
+  The ▸ before a host lists its newest failures (up to 20): when, the
+  project, run, and job, linked, the cause, and how long it ran. It
   is what jobs saw on each host when they ran there, not the host's current
   state. A run page's node lines under Failure causes and a job's Hosts cell
-  link to the host's row. The page reads the runs again each time; it gives
-  the `rotari host-report` command for the same choices.
+  link to the host's row. The server keeps what it read for a minute;
+  **Refresh** reads it again. The page gives the `rotari host-report`
+  command for the same choices.
 - **Why jobs wait:** On an active run's page, a `Waiting` card counts the
   jobs that have not started by kind (rotari limit, dependency, busy cluster,
   account limit, blocked in scheduler, ...) and shows each executor's
@@ -448,7 +453,7 @@ the window and the page.
 | A project's page | Where its latest run started |
 | A run's page | Where that run started |
 | Home (the startup state directory), Recent jobs, or a state directory's All projects | The workspace it belongs to, otherwise your home directory |
-| Activity, History search, Usage, or Hosts | Your home directory |
+| Activity, History search, Usage, or Host report | Your home directory |
 
 A state directory belongs to a workspace when it is named `.rotari-state` or
 when the `.rotari.toml` beside it names it as `basedir`.
@@ -456,7 +461,7 @@ when the `.rotari.toml` beside it names it as `basedir`.
 `ROTARI_BASEDIR` and `ROTARI_PROJECT_NAME` are set in a project's shells, so
 `rotari show` needs no `-p`, wherever you `cd`. A state directory's own shells
 have only `ROTARI_BASEDIR`. A shell opened from Activity, History search,
-Usage, or Hosts has neither, even if `rotari web` was started with them, so `rotari`
+Usage, or Host report has neither, even if `rotari web` was started with them, so `rotari`
 there uses the state directory and project of where you `cd`, or the options
 you give. Every other variable of the environment `rotari web` started in,
 other `ROTARI_*` defaults included, passes on to the shells, except the Web
@@ -791,7 +796,7 @@ them. Its filters are fixed and it has no export. `DIR` is replaced.
 offline. It contains the raw config sources and saved config snapshots of the
 runs, so share it only with readers you trust. It holds artifact paths only,
 unless `--static-artifact-contents` copies the previewable files in. Home, History
-search, Usage, Hosts, duration estimates, launching, and control are not available
+search, Usage, Host report, duration estimates, launching, and control are not available
 in it; it opens on its state directory's All projects page. See the
 [Security model](SECURITY.md).
 

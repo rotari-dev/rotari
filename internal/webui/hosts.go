@@ -1,10 +1,12 @@
 package webui
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/hostreport"
@@ -14,14 +16,17 @@ import (
 )
 
 // hostsParameters are the query parameters /api/hosts accepts: the options
-// of `rotari host-report`.
-var hostsParameters = map[string]bool{"since": true, "basedir": true, "project": true}
+// of `rotari host-report`, and refresh.
+var hostsParameters = map[string]bool{"since": true, "basedir": true, "project": true, "refresh": true}
 
 // hostsRequest is a parsed /api/hosts query.
 type hostsRequest struct {
 	window  time.Duration
 	basedir string
 	project string
+	// refresh reads the runs again instead of answering a report gathered
+	// within usageCacheTTL.
+	refresh bool
 }
 
 // parseHostsRequest reads an /api/hosts query. An unknown or repeated
@@ -49,6 +54,11 @@ func parseHostsRequest(query url.Values) (hostsRequest, error) {
 		return hostsRequest{}, fmt.Errorf("invalid since duration %q", since)
 	}
 	parsed := hostsRequest{window: window, basedir: query.Get("basedir"), project: query.Get("project")}
+	if query.Has("refresh") {
+		if parsed.refresh, err = strconv.ParseBool(query.Get("refresh")); err != nil {
+			return hostsRequest{}, fmt.Errorf("refresh must be true or false, not %q", query.Get("refresh"))
+		}
+	}
 	if query.Has("basedir") && parsed.basedir == "" {
 		return hostsRequest{}, fmt.Errorf("basedir must not be empty")
 	}
@@ -65,6 +75,9 @@ func parseHostsRequest(query url.Values) (hostsRequest, error) {
 // for the same options over every registered basedir, or the one basedir
 // names. A project no basedir has is refused, as the CLI refuses it; when
 // no basedir could be read, the answer is an error, not an empty report.
+// A report for the same options gathered within usageCacheTTL is answered
+// again, its until telling when it was gathered, unless refresh is set;
+// requests while one is gathered wait for it.
 func (s site) handleHosts(writer http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodGet {
 		methodNotAllowed(writer)
@@ -90,10 +103,17 @@ func (s site) handleHosts(writer http.ResponseWriter, request *http.Request) {
 			return
 		}
 	}
-	output, err := hostreport.Gather(s.Store, baseDirs, parsed.project, parsed.window, time.Now())
+	key, err := json.Marshal([]any{"hosts", parsed.window.String(), parsed.project, baseDirs})
 	if err != nil {
 		http.Error(writer, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeWebJSON(writer, output)
+	value, _, err := s.usageCache.load(string(key), parsed.refresh, func(now time.Time) (any, error) {
+		return hostreport.Gather(s.Store, baseDirs, parsed.project, parsed.window, now)
+	})
+	if err != nil {
+		http.Error(writer, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeWebJSON(writer, value.(hostreport.Output))
 }

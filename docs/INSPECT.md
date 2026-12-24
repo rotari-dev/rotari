@@ -790,14 +790,20 @@ $ rotari host-report --since 7d
 Hosts where jobs ran within 7d (42 runs in 3 state directories).
 This is what the jobs saw on each host when they ran there, not the host's current state.
 
-gpu12: 9 failed (8 within 60s), 0 succeeded; last seen 2026-12-23 09:50
-  causes: Required path not readable on the node ×6, CUDA/GPU unavailable ×3
+gpu12: 9 failed (8 within 60s), 0 succeeded; last seen 2026-12-23 09:50, last failed 2026-12-23 09:50
+  causes: Required path not readable on the node ×6 (last 2026-12-23 09:50), CUDA/GPU unavailable ×3 (last 2026-12-21 14:05)
+  newest failures:
+    2026-12-23 09:50 asr run 20261223-093012-1a2b3c4d job train (0007): Required path not readable on the node
+    2026-12-23 09:49 asr run 20261223-093012-1a2b3c4d job train (0006): Required path not readable on the node
+    2026-12-22 18:12 tts run 20261222-180501-9f8e7d6c job align (0002): Required path not readable on the node
   possible node issue in 2 runs, newest asr run 20261223-093012-1a2b3c4d; no job succeeded here since
   exclude on Slurm: --exclude=gpu12
   probe in 2 attempts, newest 2026-12-22 08:00: driver 550.54.15, CUDA 12.4, memory 503 GiB, /tmp 12 GiB free
 
-gpu07: 1 failed (0 within 60s), 30 succeeded; last seen 2026-12-23 10:02
-  causes: Python exception ×1
+gpu07: 1 failed (0 within 60s), 30 succeeded; last seen 2026-12-23 10:02, last failed 2026-12-20 11:30
+  causes: Python exception ×1 (last 2026-12-20 11:30)
+  newest failures:
+    2026-12-20 11:30 tts run 20261220-110000-5a6b7c8d job decode (0001): Python exception
 ```
 
 Every attempt a run executed counts once, on its single host, when it
@@ -806,7 +812,9 @@ attempt counts with its own result, so a job that failed on one host and
 then succeeded on another counts on both. Carried results, cancelled or
 resubmitted attempts, attempts whose outcome is unknown, and attempts on
 several hosts or with no recorded host do not count, as in Failures by node.
-Causes are named as `lineage` names them.
+Causes are named as `lineage` names them, each with when its newest
+failure was; the three newest failures follow, each with its project, run,
+and job, so you can tell an old problem from today's.
 
 A host is flagged as a possible node issue only where a run's Failures by
 node suggested it; the report lists those runs, newest first, and the
@@ -815,7 +823,8 @@ after its last failure in those runs, the node may have recovered: the line
 says `a job succeeded here since` and suggests no `--exclude`
 (`succeeded_after_flag` in JSON). Flagged hosts with no success since come
 first, then every other host by the most quick failures, then the most
-failures; the text lists 20 hosts, `--all` lists every one.
+failures; on a terminal, a flagged host with no success since is red. The
+text lists 20 hosts, `--all` lists every one.
 
 When an attempt on the host saved a [`rotari probe`](RUNNING.md#saved-probe-reports)
 report, the newest one gives the host's driver, the CUDA version it
@@ -834,12 +843,13 @@ probes the nodes of a partition or list on purpose.
 Everything here was observed by your own jobs, on the hosts they ran on, at
 the times they ran; a host your jobs never reached does not appear, and a
 host's line says nothing of its state now. `--json` gives every host with
-the same fields (`hosts`, each with `causes`, `flags`, `exclude_option`, and
-`probe`) and the `problems`: a state directory, project, or run that cannot
+the same fields (`hosts`, each with `causes` and their `last` failure,
+`recent_failures`, the 20 newest, `flags`, `exclude_option`, and `probe`)
+and the `problems`: a state directory, project, or run that cannot
 be read is a warning and is left out, and the rest is still counted.
 Agents get the same from the MCP tool `rotari_host_report`, scripts from
 the Python client's `host_report()`, and the Web UI's
-[Hosts page](WEB.md#what-you-can-do) shows it as a table, linked from a
+[Host report page](WEB.md#what-you-can-do) shows it as a table, linked from a
 run page's node lines and a job's hosts.
 
 ### Logs

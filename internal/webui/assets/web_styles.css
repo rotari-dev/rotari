@@ -3518,6 +3518,9 @@ tr.artifact-row > td:first-child {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  /* #app clips its overflow (overflow-x: auto); room for the focus outline
+     (2px, offset 2px) of the controls at the top of the page. */
+  padding-top: 4px;
 }
 .usage-page > section,
 .hosts-page > section {
@@ -3693,6 +3696,12 @@ tr.artifact-row > td:first-child {
 .hosts-page .hosts-name {
   white-space: nowrap;
 }
+.hosts-cause {
+  white-space: nowrap;
+}
+.hosts-failures-row .meta {
+  margin: 6px 0 0;
+}
 .hosts-flagged > td:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -3710,7 +3719,8 @@ tr.artifact-row > td:first-child {
   text-align: right;
   white-space: nowrap;
 }
-.usage-page .usage-expand {
+.usage-page .usage-expand,
+.hosts-page .usage-expand {
   width: 22px;
   margin-right: 6px;
   padding: 0;

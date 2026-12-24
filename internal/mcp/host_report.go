@@ -35,20 +35,54 @@ type HostReportOutput struct {
 // HostReportHost is one host of the report, its flags naming their state
 // directory by basedir_ref.
 type HostReportHost struct {
-	Host               string             `json:"host"`
-	Attempts           int                `json:"attempts"`
-	Failed             int                `json:"failed"`
-	QuickFailed        int                `json:"quick_failed"`
-	Succeeded          int                `json:"succeeded"`
-	Running            int                `json:"running"`
-	Causes             []hostreport.Cause `json:"causes,omitempty"`
-	LastSeen           string             `json:"last_seen,omitempty"`
-	LastFailed         string             `json:"last_failed,omitempty"`
-	LastSucceeded      string             `json:"last_succeeded,omitempty"`
-	Flags              []HostReportFlag   `json:"flags,omitempty"`
-	ExcludeOption      string             `json:"exclude_option,omitempty"`
-	SucceededAfterFlag bool               `json:"succeeded_after_flag,omitempty"`
-	Probe              *hostreport.Probe  `json:"probe,omitempty"`
+	Host               string              `json:"host"`
+	Attempts           int                 `json:"attempts"`
+	Failed             int                 `json:"failed"`
+	QuickFailed        int                 `json:"quick_failed"`
+	Succeeded          int                 `json:"succeeded"`
+	Running            int                 `json:"running"`
+	Causes             []HostReportCause   `json:"causes,omitempty"`
+	RecentFailures     []HostReportFailure `json:"recent_failures,omitempty"`
+	LastSeen           string              `json:"last_seen,omitempty"`
+	LastFailed         string              `json:"last_failed,omitempty"`
+	LastSucceeded      string              `json:"last_succeeded,omitempty"`
+	Flags              []HostReportFlag    `json:"flags,omitempty"`
+	ExcludeOption      string              `json:"exclude_option,omitempty"`
+	SucceededAfterFlag bool                `json:"succeeded_after_flag,omitempty"`
+	Probe              *hostreport.Probe   `json:"probe,omitempty"`
+}
+
+// HostReportCause is a count of failures with one cause and the newest of
+// them.
+type HostReportCause struct {
+	Kind  string            `json:"kind"`
+	Cause string            `json:"cause"`
+	Count int               `json:"count"`
+	Last  HostReportFailure `json:"last"`
+}
+
+// HostReportFailure is one failed attempt on the host, its state directory
+// named by basedir_ref.
+type HostReportFailure struct {
+	At             string  `json:"at"`
+	BaseDirRef     string  `json:"basedir_ref"`
+	BaseDirName    string  `json:"basedir_name"`
+	Project        string  `json:"project"`
+	RunID          string  `json:"run_id"`
+	JobID          string  `json:"job_id"`
+	JobName        string  `json:"job_name,omitempty"`
+	AttemptID      string  `json:"attempt_id"`
+	Kind           string  `json:"kind"`
+	Cause          string  `json:"cause"`
+	ElapsedSeconds float64 `json:"elapsed_seconds"`
+}
+
+func hostReportFailure(failure hostreport.Failure) HostReportFailure {
+	return HostReportFailure{
+		At: failure.At, BaseDirRef: basedirregistry.Ref(failure.BaseDir), BaseDirName: filepath.Base(failure.BaseDir),
+		Project: failure.Project, RunID: failure.RunID, JobID: failure.JobID, JobName: failure.JobName,
+		AttemptID: failure.AttemptID, Kind: failure.Kind, Cause: failure.Cause, ElapsedSeconds: failure.ElapsedSeconds,
+	}
 }
 
 // HostReportFlag is a run that flagged the host as a possible node issue.
@@ -114,9 +148,15 @@ func hostReport(masterDir string, input HostReportInput, now time.Time) (HostRep
 	for _, host := range built.Hosts {
 		shown := HostReportHost{
 			Host: host.Host, Attempts: host.Attempts, Failed: host.Failed, QuickFailed: host.QuickFailed,
-			Succeeded: host.Succeeded, Running: host.Running, Causes: host.Causes,
+			Succeeded: host.Succeeded, Running: host.Running,
 			LastSeen: host.LastSeen, LastFailed: host.LastFailed, LastSucceeded: host.LastSucceeded,
 			ExcludeOption: host.ExcludeOption, SucceededAfterFlag: host.SucceededAfterFlag, Probe: host.Probe,
+		}
+		for _, cause := range host.Causes {
+			shown.Causes = append(shown.Causes, HostReportCause{Kind: cause.Kind, Cause: cause.Cause, Count: cause.Count, Last: hostReportFailure(cause.Last)})
+		}
+		for _, failure := range host.RecentFailures {
+			shown.RecentFailures = append(shown.RecentFailures, hostReportFailure(failure))
 		}
 		for _, flag := range host.Flags {
 			shown.Flags = append(shown.Flags, HostReportFlag{

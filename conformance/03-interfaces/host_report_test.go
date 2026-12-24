@@ -20,10 +20,13 @@ type hostReportHost struct {
 	QuickFailed int    `json:"quick_failed"`
 	Succeeded   int    `json:"succeeded"`
 	Causes      []struct {
-		Cause string `json:"cause"`
-		Count int    `json:"count"`
+		Cause string            `json:"cause"`
+		Count int               `json:"count"`
+		Last  hostReportFailure `json:"last"`
 	} `json:"causes"`
-	Flags []struct {
+	LastFailed     string              `json:"last_failed"`
+	RecentFailures []hostReportFailure `json:"recent_failures"`
+	Flags          []struct {
 		Project string `json:"project_name"`
 		RunID   string `json:"run_id"`
 	} `json:"flags"`
@@ -38,6 +41,16 @@ type hostReportHost struct {
 			LocalDisks        json.RawMessage `json:"local_disks"`
 		} `json:"latest"`
 	} `json:"probe"`
+}
+
+// hostReportFailure is one failed attempt that host-report lists.
+type hostReportFailure struct {
+	At      string `json:"at"`
+	BaseDir string `json:"base_dir"`
+	Project string `json:"project_name"`
+	RunID   string `json:"run_id"`
+	JobID   string `json:"job_id"`
+	Cause   string `json:"cause"`
 }
 
 func hostReport(t *testing.T, e *support.Env, args ...string) (report struct {
@@ -109,6 +122,22 @@ esac`,
 			t.Errorf("gpu12 flag %+v does not name its project's run %s", flag, runs[flag.Project])
 		}
 	}
+	// Each failure says when and where it happened: the newest first, each
+	// cause with its newest failure.
+	if len(gpu12.RecentFailures) != 6 || gpu12.RecentFailures[0].At != gpu12.LastFailed {
+		t.Errorf("gpu12 recent failures = %+v, want all six, the newest at last_failed %s", gpu12.RecentFailures, gpu12.LastFailed)
+	}
+	for index, failure := range gpu12.RecentFailures {
+		if failure.BaseDir != e.Base || runs[failure.Project] != failure.RunID || failure.JobID == "" || failure.Cause == "" {
+			t.Errorf("gpu12 failure %+v does not name its state directory, run, job, and cause", failure)
+		}
+		if index > 0 && failure.At > gpu12.RecentFailures[index-1].At {
+			t.Errorf("gpu12 failures are not newest first: %+v", gpu12.RecentFailures)
+		}
+	}
+	if len(gpu12.Causes) == 0 || gpu12.Causes[0].Last != gpu12.RecentFailures[0] {
+		t.Errorf("gpu12 causes = %+v, want the cause's newest failure %+v", gpu12.Causes, gpu12.RecentFailures[0])
+	}
 	if gpu07.Host != "gpu07" || gpu07.Failed != 2 || gpu07.QuickFailed != 0 || gpu07.Succeeded != 2 || len(gpu07.Flags) != 0 {
 		t.Errorf("gpu07 = %+v, want two slow failures, two successes, no flag", gpu07)
 	}
@@ -118,9 +147,18 @@ esac`,
 	var agent struct {
 		Runs  int `json:"runs"`
 		Hosts []struct {
-			Host        string `json:"host"`
-			QuickFailed int    `json:"quick_failed"`
-			Flags       []struct {
+			Host           string `json:"host"`
+			QuickFailed    int    `json:"quick_failed"`
+			RecentFailures []struct {
+				BaseDirRef string `json:"basedir_ref"`
+				RunID      string `json:"run_id"`
+			} `json:"recent_failures"`
+			Causes []struct {
+				Last struct {
+					BaseDirRef string `json:"basedir_ref"`
+				} `json:"last"`
+			} `json:"causes"`
+			Flags []struct {
 				BaseDirRef string `json:"basedir_ref"`
 				Project    string `json:"project"`
 				RunID      string `json:"run_id"`
@@ -139,6 +177,9 @@ esac`,
 			t.Errorf("rotari_host_report flag %+v lacks its basedir_ref or run", flag)
 		}
 	}
+	if failures := agent.Hosts[0].RecentFailures; len(failures) != 6 || failures[0].BaseDirRef == "" || failures[0].RunID == "" || len(agent.Hosts[0].Causes) == 0 || agent.Hosts[0].Causes[0].Last.BaseDirRef == "" {
+		t.Errorf("rotari_host_report gpu12 = %+v, want its failures and causes by basedir_ref", agent.Hosts[0])
+	}
 	if raw := string(session.request("tools/call", map[string]any{"name": "rotari_host_report", "arguments": map[string]any{}})); strings.Contains(raw, e.Base) {
 		t.Errorf("rotari_host_report names the state directory %s:\n%s", e.Base, raw)
 	}
@@ -152,6 +193,9 @@ esac`,
 		"Hosts where jobs ran within 7d (2 runs in ",
 		"not the host's current state",
 		"\ngpu12: 6 failed (6 within 60s), 0 succeeded; last seen ",
+		", last failed ",
+		" ×6 (last ",
+		fmt.Sprintf("  newest failures:\n    %s second run %s job ", hostReportClock(t, gpu12.RecentFailures[0].At), runs["second"]),
 		fmt.Sprintf("  possible node issue in 2 runs, newest second run %s; no job succeeded here since\n  exclude on Slurm: --exclude=gpu12\n", runs["second"]),
 		"\ngpu07: 2 failed (0 within 60s), 2 succeeded; last seen ",
 	} {
@@ -187,6 +231,16 @@ esac`,
 	if r := e.Rotari("host-report", "missing"); r.Code != 1 || !strings.Contains(r.Stderr, `project "missing" does not exist`) {
 		t.Errorf("host-report of a missing project: %s", r)
 	}
+}
+
+// hostReportClock is a report time as the text prints it.
+func hostReportClock(t *testing.T, value string) string {
+	t.Helper()
+	parsed, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		t.Fatalf("report time %q: %v", value, err)
+	}
+	return parsed.In(time.Local).Format("2006-01-02 15:04")
 }
 
 // host-report shows the node facts of the newest rotari probe report on a

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -73,6 +74,28 @@ func TestHostsAPIMatchesTheCLI(t *testing.T) {
 	if report := hostsJSON(t, e.HTTPGet(base+"/api/hosts").Body); report["runs"] != float64(2) || len(report["hosts"].([]any)) == 0 {
 		t.Errorf("GET /api/hosts = %v, want 2 runs on a host", report)
 	}
+	// A report gathered within a minute for the same options is answered
+	// again, until telling when it was gathered; refresh=true reads the runs
+	// again.
+	until := func(body string) string {
+		var report struct {
+			Until string `json:"until"`
+			Runs  int    `json:"runs"`
+		}
+		if err := json.Unmarshal([]byte(body), &report); err != nil {
+			t.Fatalf("host report is not JSON: %v\n%s", err, body)
+		}
+		return report.Until + " " + strconv.Itoa(report.Runs)
+	}
+	cached := until(e.HTTPGet(base + "/api/hosts").Body)
+	e.MustRotari("add", "-p", "alpha", "--job-name", "again", "--", "true")
+	e.MustRotari("run", "-p", "alpha", "--quiet")
+	if again := until(e.HTTPGet(base + "/api/hosts").Body); again != cached {
+		t.Errorf("GET /api/hosts within a minute = %s, want the report gathered before, %s", again, cached)
+	}
+	if fresh := until(e.HTTPGet(base + "/api/hosts?refresh=true").Body); !strings.HasSuffix(fresh, " 3") {
+		t.Errorf("GET /api/hosts?refresh=true = %s, want the third run counted", fresh)
+	}
 	for query, want := range map[string]string{
 		"since=soon":                      `invalid since duration "soon"`,
 		"since=":                          `invalid since duration ""`,
@@ -83,6 +106,7 @@ func TestHostsAPIMatchesTheCLI(t *testing.T) {
 		"basedir=unknown":                 `unknown basedir "unknown"`,
 		"basedir=" + basedirIDOf(t, gone): "no longer exists",
 		"all=true":                        `unknown parameter "all"`,
+		"refresh=maybe":                   `refresh must be true or false, not "maybe"`,
 	} {
 		response := e.HTTPGet(base + "/api/hosts?" + query)
 		if response.Status != 400 || !strings.Contains(response.Body, want) {

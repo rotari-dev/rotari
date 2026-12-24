@@ -162,3 +162,50 @@ func TestBuildOrdersARecoveredFlaggedHostByItsFailures(t *testing.T) {
 		t.Errorf("hosts = %+v, want pscl7 first without recovery", report.Hosts)
 	}
 }
+
+// Each cause keeps its newest failure, and a host lists its newest failures
+// across runs, newest first and at most RecentFailures, each naming the run
+// and job it came from.
+func TestBuildKeepsWhenAndWhereFailuresHappened(t *testing.T) {
+	failure := func(run, job string, at time.Time, cause string) Attempt {
+		attempt := failedAttempt("gpu12", time.Minute, at, cause)
+		attempt.JobID, attempt.JobName, attempt.AttemptID = job, "name-"+job, run+"-"+job
+		return attempt
+	}
+	older := RunRecord{BaseDir: "/b1", Project: "p1", RunID: "r1", StartedAt: base, Attempts: []Attempt{
+		failure("r1", "j1", base.Add(time.Hour), "out of memory"),
+		failure("r1", "j2", base.Add(2*time.Hour), "CUDA/GPU unavailable"),
+	}}
+	newer := RunRecord{BaseDir: "/b2", Project: "p2", RunID: "r2", StartedAt: base.Add(3 * time.Hour)}
+	for index := 0; index < RecentFailures; index++ {
+		newer.Attempts = append(newer.Attempts, failure("r2", "k"+string(rune('a'+index)), base.Add(4*time.Hour+time.Duration(index)*time.Minute), "out of memory"))
+	}
+	report := Build([]RunRecord{older, newer}, base, base.Add(24*time.Hour))
+	host := report.Hosts[0]
+	if host.Failed != RecentFailures+2 || len(host.RecentFailures) != RecentFailures {
+		t.Fatalf("failed %d, %d listed; want %d and %d", host.Failed, len(host.RecentFailures), RecentFailures+2, RecentFailures)
+	}
+	newest := host.RecentFailures[0]
+	want := Failure{At: base.Add(4*time.Hour + time.Duration(RecentFailures-1)*time.Minute).Format(time.RFC3339), BaseDir: "/b2", Project: "p2", RunID: "r2",
+		JobID: "kt", JobName: "name-kt", AttemptID: "r2-kt", Kind: "diagnosis", Cause: "out of memory", ElapsedSeconds: 60}
+	if newest != want {
+		t.Errorf("newest failure = %+v, want %+v", newest, want)
+	}
+	for index := 1; index < len(host.RecentFailures); index++ {
+		if host.RecentFailures[index].At > host.RecentFailures[index-1].At {
+			t.Errorf("failures not newest first at %d: %+v", index, host.RecentFailures)
+		}
+	}
+	causes := map[string]Cause{}
+	for _, cause := range host.Causes {
+		causes[cause.Cause] = cause
+	}
+	if memory := causes["out of memory"]; memory.Count != RecentFailures+1 || memory.Last != newest {
+		t.Errorf("out of memory = %+v, want its newest failure %+v", memory, newest)
+	}
+	// The GPU failure is older than every listed one, and still its cause's
+	// newest.
+	if gpu := causes["CUDA/GPU unavailable"]; gpu.Count != 1 || gpu.Last.RunID != "r1" || gpu.Last.JobID != "j2" || gpu.Last.BaseDir != "/b1" || gpu.Last.At != base.Add(2*time.Hour).Format(time.RFC3339) {
+		t.Errorf("CUDA/GPU unavailable = %+v, want r1 j2", gpu)
+	}
+}

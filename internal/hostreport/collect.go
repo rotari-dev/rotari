@@ -140,7 +140,7 @@ func countedAttempt(job runlineage.Job, fact jobstatus.AttemptFacts, latest bool
 	if ran == nil || len(ran.Hosts) != 1 {
 		return Attempt{}, false
 	}
-	attempt := Attempt{AttemptID: fact.ID, JobID: job.Spec.ID, Host: ran.Hosts[0], Elapsed: ran.Elapsed}
+	attempt := Attempt{AttemptID: fact.ID, JobID: job.Spec.ID, JobName: job.Spec.Name, Host: ran.Hosts[0], Elapsed: ran.Elapsed}
 	outcome := job
 	if !latest {
 		if fact.Result == nil || fact.Outcome.Resubmitted {

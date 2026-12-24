@@ -30,11 +30,15 @@ const fs = require('fs');
 const assert = require('node:assert/strict');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const [, html, currentPath, currentID, otherPath, otherID] = process.argv;
+const newest = { at: '2026-12-22T10:00:00Z', base_dir: otherPath, project_name: 'asr', run_id: 'r 2',
+  job_id: 'j 1', job_name: 'train <x>', attempt_id: 'a9', kind: 'executor', cause: 'Slurm job failed', elapsed_seconds: 12 };
 const report = params => ({
   since: '2026-12-16T09:00:00Z', until: '2026-12-23T09:00:00Z', runs: 3,
   hosts: [
     { host: 'gpu12', attempts: 5, failed: 4, quick_failed: 3, succeeded: 1, running: 0,
-      causes: [{ kind: 'executor', cause: 'Slurm job failed', count: 4 }],
+      causes: [{ kind: 'executor', cause: 'Slurm job failed', count: 4, last: newest }],
+      recent_failures: [newest, { at: '2026-12-21T10:00:00Z', base_dir: currentPath, project_name: 'tts', run_id: 'r1',
+        job_id: 'j2', attempt_id: 'a2', kind: 'executor', cause: 'Slurm job failed', elapsed_seconds: 30 }],
       last_seen: '2026-12-22T10:00:00Z', last_failed: '2026-12-22T10:00:00Z', last_succeeded: '2026-12-20T10:00:00Z',
       flags: [{ base_dir: otherPath, project_name: 'asr', run_id: 'r 2', quick_failed: 3, suggestion: 'resubmit with --exclude=gpu12' }],
       exclude_option: '--exclude=gpu12',
@@ -81,18 +85,46 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   const window = dom.window, document = window.document;
   const page = document.querySelector('#app .hosts-page');
   assert(page, 'the Hosts page is not drawn');
+  assert.equal(document.getElementById('page-title').textContent, 'Host report');
+  assert.equal(document.querySelector('.sidebar-hosts-link').textContent.trim(), 'Host report');
   assert(document.querySelector('.sidebar-hosts-link').classList.contains('active'));
   assert.deepEqual(requests, ['/api/hosts']);
   assert(page.textContent.includes("What jobs saw on each host when they ran there, not the host's current state."));
   assert.equal(page.querySelector('.hosts-computed').textContent,
-    '3 hosts in 3 runs, attempts from ' + window.formatDateTime('2026-12-16T09:00:00Z') + ' to ' + window.formatDateTime('2026-12-23T09:00:00Z') + '.');
+    '3 hosts in 3 runs, attempts from ' + window.formatDateTime('2026-12-16T09:00:00Z') + ' to ' + window.formatDateTime('2026-12-23T09:00:00Z') + ', read at ' + window.formatClock('2026-12-23T09:00:00Z') + '.');
   // One row per host, in the report's order; only a host still flagged is
   // marked.
   const rows = [...page.querySelectorAll('.hosts-hosts tbody tr')];
   assert.deepEqual(rows.map(row => row.dataset.host), ['gpu12', 'gpu07', 'cpu01']);
   assert.deepEqual(rows.map(row => row.classList.contains('hosts-flagged')), [true, false, false]);
   const cells = row => [...row.cells].map(cell => cell.textContent);
-  assert.deepEqual(cells(rows[0]).slice(0, 6), ['gpu12 possible node issue', '5', '43 within 60s', '1', '0', 'Slurm job failed ×4']);
+  const lastFailed = window.formatDateTime('2026-12-22T10:00:00Z');
+  assert.deepEqual(cells(rows[0]).slice(0, 6), ['gpu12 possible node issue', '5', '43 within 60slast ' + lastFailed, '1', '0', 'Slurm job failed ×4 last ' + lastFailed]);
+  // A cause's newest failure links to its job in its state directory.
+  assert.equal(rows[0].querySelector('.hosts-cause a').getAttribute('href'), '/_basedir/' + otherID + '/project/asr/run/r%202?job_id=j%201');
+  // A host's failures are a click away, newest first, each linked to its
+  // job; a host without failures has no toggle.
+  assert.equal(rows[2].querySelector('.usage-expand'), null);
+  const toggle = rows[0].querySelector('.usage-expand');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  toggle.click();
+  const failureRows = [...page.querySelectorAll('.hosts-failures tbody tr')];
+  assert.equal(failureRows.length, 2);
+  // With several state directories, each failure names its own.
+  const first = cells(failureRows[0]);
+  assert.deepEqual([first[0], ...first.slice(2)], [lastFailed, 'r 2', 'train <x>', 'Slurm job failed', '12s']);
+  assert(first[1].endsWith(' / asr') && first[1] !== ' / asr', first[1]);
+  assert.equal(failureRows[0].querySelector('a').getAttribute('href'), '/_basedir/' + otherID + '/project/asr/run/r%202?job_id=j%201');
+  assert.equal(failureRows[1].querySelector('a').getAttribute('href'), '/project/tts/run/r1?job_id=j2');
+  assert(page.querySelector('.hosts-failures-row').textContent.includes('The newest 2 of 4 failures.'));
+  assert.equal(page.querySelector('.hosts-hosts .usage-expand').getAttribute('aria-expanded'), 'true');
+  page.querySelector('.hosts-hosts .usage-expand').click();
+  assert.equal(page.querySelector('.hosts-failures'), null);
+  // Refresh asks the server to read the runs again.
+  page.querySelector('.hosts-refresh').click();
+  await settle();
+  assert.deepEqual(requests, ['/api/hosts', '/api/hosts?refresh=true']);
+  requests.length = 1;
   // The flagging run is linked in its state directory; the option can be
   // copied; a host where a job succeeded since gets no option.
   const run = rows[0].querySelector('.hosts-flag-run a');
@@ -149,7 +181,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   const before = requests.length;
   const exported = load('http://127.0.0.1/hosts/', window => { window.rewriteStaticLinks = () => {}; });
   await settle();
-  assert(exported.window.document.querySelector('#app .hosts-page').textContent.includes('Hosts needs the rotari web server'));
+  assert(exported.window.document.querySelector('#app .hosts-page').textContent.includes('Host report needs the rotari web server'));
   assert(exported.window.document.querySelector('.sidebar-hosts-link').hidden);
   assert.equal(exported.window.hostLinkHTML('gpu12'), 'gpu12');
   assert.equal(requests.length, before, 'a static export asked for hosts');

@@ -10,11 +10,16 @@ import (
 	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/hostreport"
 	"github.com/rotari-dev/rotari/internal/joblist"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 )
 
 // hostReportTextLimit is how many hosts the text lists without --all.
 const hostReportTextLimit = 20
+
+// hostReportTextFailures is how many of a host's newest failures the text
+// lists; --json lists hostreport.RecentFailures.
+const hostReportTextFailures = 3
 
 // cmdHostReport gathers, per host, how the attempts of jobs in the known
 // state directories ended there within a window.
@@ -105,13 +110,38 @@ func writeHostReportHost(host hostreport.Host) {
 	if host.Running > 0 {
 		counts = append(counts, fmt.Sprintf("%d running", host.Running))
 	}
-	fmt.Printf("%s: %s; last seen %s\n", host.Host, strings.Join(counts, ", "), hostReportTime(host.LastSeen))
+	seen := "last seen " + hostReportTime(host.LastSeen)
+	if host.LastFailed != "" {
+		seen += ", last failed " + hostReportTime(host.LastFailed)
+	}
+	// A host flagged as a possible node issue where nothing succeeded since
+	// is red on a terminal, as the Web UI marks it.
+	name := host.Host
+	if host.FlaggedNow() {
+		name = red(name)
+	}
+	fmt.Printf("%s: %s; %s\n", name, strings.Join(counts, ", "), seen)
 	if len(host.Causes) > 0 {
 		causes := make([]string, 0, len(host.Causes))
 		for _, cause := range host.Causes {
-			causes = append(causes, fmt.Sprintf("%s ×%d", cause.Cause, cause.Count))
+			causes = append(causes, fmt.Sprintf("%s ×%d (last %s)", cause.Cause, cause.Count, hostReportTime(cause.Last.At)))
 		}
 		fmt.Printf("  causes: %s\n", strings.Join(causes, ", "))
+	}
+	for index, failure := range host.RecentFailures {
+		if index == hostReportTextFailures {
+			break
+		}
+		if index == 0 {
+			fmt.Println("  newest failures:")
+		}
+		// A job name and a cause can quote text from outside rotari: one line
+		// each, without control characters.
+		job := failure.JobID
+		if name := jobstatus.SanitizeText(failure.JobName, 120); name != "" && name != failure.JobID {
+			job = name + " (" + failure.JobID + ")"
+		}
+		fmt.Printf("    %s %s run %s job %s: %s\n", hostReportTime(failure.At), failure.Project, failure.RunID, job, jobstatus.SanitizeText(failure.Cause, 200))
 	}
 	if len(host.Flags) > 0 {
 		newest := host.Flags[0]
@@ -121,6 +151,9 @@ func writeHostReportHost(host hostreport.Host) {
 			line += "; a job succeeded here since, last " + hostReportTime(host.LastSucceeded)
 		} else {
 			line += "; no job succeeded here since"
+		}
+		if host.FlaggedNow() {
+			line = red(line)
 		}
 		fmt.Println(line)
 		if host.ExcludeOption != "" && !host.SucceededAfterFlag {

@@ -9,6 +9,8 @@ const hostsView = {
   error: "",
   loading: false,
   sequence: 0,
+  // expanded are the hosts whose failures are listed.
+  expanded: new Set(),
 };
 const hostsWindows = [
   ["1d", "1 day"],
@@ -73,15 +75,15 @@ function hostsWriteURL(choices) {
   );
 }
 function renderHostsPage() {
-  setCrumbs([["Hosts"]], "");
-  document.getElementById("page-title").textContent = "Hosts";
+  setCrumbs([["Host report"]], "");
+  document.getElementById("page-title").textContent = "Host report";
   document.getElementById("summary").textContent =
     "How job attempts ended on each host across runs, projects, and state directories.";
   const app = document.getElementById("app");
   if (app.querySelector(".hosts-page")) return;
   if (hostsIsStatic()) {
     app.innerHTML =
-      '<div class="hosts-page"><div class="empty">Hosts needs the rotari web server; a static export has no Hosts page. Run <code>rotari host-report</code> instead.</div></div>';
+      '<div class="hosts-page"><div class="empty">Host report needs the rotari web server; a static export has no Host report page. Run <code>rotari host-report</code> instead.</div></div>';
     return;
   }
   app.innerHTML =
@@ -103,6 +105,7 @@ function renderHostsPage() {
   const page = app.querySelector(".hosts-page");
   hostsView.data = null;
   hostsView.error = "";
+  hostsView.expanded = new Set();
   hostsBindControls(page);
   hostsDrawControls(page);
   hostsLoad();
@@ -129,9 +132,19 @@ function hostsBindControls(page) {
         (choices.hosts = event.target.value.split(/[\s,]+/).filter(Boolean)),
       false,
     );
-  page.querySelector(".hosts-refresh").onclick = () => hostsLoad();
+  page.querySelector(".hosts-refresh").onclick = () => hostsLoad(true);
+  page.querySelector(".hosts-table").addEventListener("click", (event) => {
+    const button = event.target.closest(".usage-expand");
+    if (!button) return;
+    const host = button.dataset.host;
+    if (hostsView.expanded.has(host)) hostsView.expanded.delete(host);
+    else hostsView.expanded.add(host);
+    hostsDrawTable(page);
+  });
 }
-async function hostsLoad() {
+// hostsLoad reads the report; the server answers one it gathered within a
+// minute for the same choices unless refresh asks it to read the runs again.
+async function hostsLoad(refresh = false) {
   const page = document.querySelector(".hosts-page");
   if (!page) return;
   const sequence = ++hostsView.sequence;
@@ -140,7 +153,9 @@ async function hostsLoad() {
   let data = null;
   let error = "";
   try {
-    const query = hostsQuery(hostsChoices()).toString();
+    const params = hostsQuery(hostsChoices());
+    if (refresh) params.set("refresh", "true");
+    const query = params.toString();
     const response = await fetch("/api/hosts" + (query ? "?" + query : ""));
     if (!response.ok)
       throw new Error((await response.text()).trim() || response.statusText);
@@ -226,6 +241,8 @@ function hostsDrawStatus(page) {
       formatDateTime(data.since) +
       " to " +
       formatDateTime(data.until) +
+      ", read at " +
+      formatClock(data.until) +
       ".";
   else status.textContent = "";
   page.querySelector(".hosts-refresh").disabled = hostsView.loading;
@@ -317,6 +334,93 @@ function hostsProbeHTML(probe) {
       "</div>";
   return html;
 }
+// hostsFailureURL is the run page of a failure's job, "" when its state
+// directory is not registered.
+function hostsFailureURL(failure) {
+  const entry = usageBasedir(failure.base_dir);
+  if (!entry) return "";
+  return basedirURL(
+    entry.id,
+    "/project/" +
+      encodeURIComponent(failure.project_name) +
+      "/run/" +
+      encodeURIComponent(failure.run_id) +
+      "?job_id=" +
+      encodeURIComponent(failure.job_id),
+  );
+}
+// hostsCausesHTML is a host's failures by cause, each with when its newest
+// failure was, linked to that job.
+function hostsCausesHTML(host) {
+  const causes = host.causes || [];
+  if (!causes.length) return "-";
+  return causes
+    .map((cause) => {
+      const when = hostsTime(cause.last?.at);
+      const href = cause.last ? hostsFailureURL(cause.last) : "";
+      return (
+        '<div class="hosts-cause">' +
+        esc(cause.cause) +
+        " ×" +
+        cause.count +
+        ' <span class="meta">last ' +
+        (href
+          ? '<a class="link" href="' +
+            esc(href) +
+            '" title="The newest failure with this cause">' +
+            when +
+            "</a>"
+          : when) +
+        "</span></div>"
+      );
+    })
+    .join("");
+}
+// hostsFailuresTable lists a host's newest failures, each linked to its job.
+function hostsFailuresTable(host) {
+  const failures = host.recent_failures || [];
+  const rows = failures
+    .map((failure) => {
+      const href = hostsFailureURL(failure);
+      const job = failure.job_name || failure.job_id;
+      const entry = usageBasedir(failure.base_dir);
+      return (
+        '<tr><td class="time-cell">' +
+        hostsTime(failure.at) +
+        "</td><td>" +
+        (entry && registeredBasedirs.length > 1
+          ? esc(basedirLabelText(entry)) + " / "
+          : "") +
+        esc(failure.project_name) +
+        "</td><td>" +
+        idTailHTML(failure.run_id) +
+        "</td><td>" +
+        (href
+          ? '<a class="link" href="' + esc(href) + '">' + esc(job) + "</a>"
+          : esc(job)) +
+        "</td><td>" +
+        esc(failure.cause) +
+        '</td><td class="usage-number">' +
+        usageWall(failure.elapsed_seconds, false) +
+        "</td></tr>"
+      );
+    })
+    .join("");
+  const more =
+    host.failed > failures.length
+      ? '<p class="meta">The newest ' +
+        failures.length +
+        " of " +
+        host.failed +
+        " failures.</p>"
+      : "";
+  return (
+    '<div class="usage-attempts-scroll"><table class="runs usage-attempts hosts-failures"><thead><tr><th>Failed</th><th>Project</th><th>Run</th><th>Job</th><th>Cause</th><th>Ran for</th></tr></thead><tbody>' +
+    rows +
+    "</tbody></table></div>" +
+    more
+  );
+}
 function hostsDrawTable(page) {
   const data = hostsView.data;
   const container = page.querySelector(".hosts-table");
@@ -349,12 +453,27 @@ function hostsDrawTable(page) {
   const rows = hosts
     .map((host) => {
       const flagged = (host.flags || []).length && !host.succeeded_after_flag;
+      const failures = host.recent_failures || [];
+      const expanded = failures.length > 0 && hostsView.expanded.has(host.host);
+      const toggle = failures.length
+        ? '<button type="button" class="usage-expand" data-host="' +
+          esc(host.host) +
+          '" aria-expanded="' +
+          expanded +
+          '" aria-label="' +
+          (expanded ? "Hide" : "Show") +
+          " failures on " +
+          esc(host.host) +
+          '"></button>'
+        : "";
       return (
         '<tr class="hosts-row' +
         (flagged ? " hosts-flagged" : "") +
         '" data-host="' +
         esc(host.host) +
-        '"><td class="hosts-name"><strong>' +
+        '"><td class="hosts-name">' +
+        toggle +
+        "<strong>" +
         esc(host.host) +
         "</strong>" +
         (flagged
@@ -367,21 +486,29 @@ function hostsDrawTable(page) {
         (host.quick_failed
           ? '<div class="meta">' + host.quick_failed + " within 60s</div>"
           : "") +
+        (host.last_failed
+          ? '<div class="meta hosts-last-failed">last ' +
+            hostsTime(host.last_failed) +
+            "</div>"
+          : "") +
         '</td><td class="usage-number">' +
         host.succeeded +
         '</td><td class="usage-number">' +
         host.running +
         "</td><td>" +
-        ((host.causes || [])
-          .map((cause) => esc(cause.cause) + " ×" + cause.count)
-          .join(", ") || "-") +
+        hostsCausesHTML(host) +
         "</td><td>" +
         hostsFlagHTML(host) +
         "</td><td>" +
         hostsProbeHTML(host.probe) +
         "</td><td>" +
         hostsTime(host.last_seen) +
-        "</td></tr>"
+        "</td></tr>" +
+        (expanded
+          ? '<tr class="usage-attempts-row hosts-failures-row"><td colspan="9">' +
+            hostsFailuresTable(host) +
+            "</td></tr>"
+          : "")
       );
     })
     .join("");

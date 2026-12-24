@@ -18,10 +18,15 @@ import (
 // enough that failures from before a node was fixed weigh less.
 const DefaultSinceText = "7d"
 
+// RecentFailures is how many of a host's failures, the newest, a report
+// lists one by one.
+const RecentFailures = 20
+
 // Attempt is one executed attempt counted on its host.
 type Attempt struct {
 	AttemptID string
 	JobID     string
+	JobName   string
 	Host      string
 	// Status is runlineage.StatusSuccess, StatusFailed, or StatusUnfinished.
 	Status string
@@ -69,10 +74,13 @@ type Host struct {
 	Succeeded   int    `json:"succeeded"`
 	Running     int    `json:"running"`
 	// Causes counts the failures by cause, the most first.
-	Causes        []Cause `json:"causes,omitempty"`
-	LastSeen      string  `json:"last_seen,omitempty"`
-	LastFailed    string  `json:"last_failed,omitempty"`
-	LastSucceeded string  `json:"last_succeeded,omitempty"`
+	Causes []Cause `json:"causes,omitempty"`
+	// RecentFailures are the newest failures on the host, at most
+	// RecentFailures, the newest first.
+	RecentFailures []Failure `json:"recent_failures,omitempty"`
+	LastSeen       string    `json:"last_seen,omitempty"`
+	LastFailed     string    `json:"last_failed,omitempty"`
+	LastSucceeded  string    `json:"last_succeeded,omitempty"`
 	// Flags are the runs where runlineage.NodeFailures suggested the host as
 	// a possible node issue, the newest first.
 	Flags []Flag `json:"flags,omitempty"`
@@ -86,11 +94,28 @@ type Host struct {
 	Probe              *Probe `json:"probe,omitempty"`
 }
 
-// Cause is a count of failures with one cause (runlineage.Failure).
+// Cause is a count of failures with one cause (runlineage.Failure), and
+// the newest of them.
 type Cause struct {
-	Kind  string `json:"kind"`
-	Cause string `json:"cause"`
-	Count int    `json:"count"`
+	Kind  string  `json:"kind"`
+	Cause string  `json:"cause"`
+	Count int     `json:"count"`
+	Last  Failure `json:"last"`
+}
+
+// Failure is one failed attempt on a host: when it was last seen, where it
+// ran from, and why it failed.
+type Failure struct {
+	At             string  `json:"at"`
+	BaseDir        string  `json:"base_dir"`
+	Project        string  `json:"project_name"`
+	RunID          string  `json:"run_id"`
+	JobID          string  `json:"job_id"`
+	JobName        string  `json:"job_name,omitempty"`
+	AttemptID      string  `json:"attempt_id"`
+	Kind           string  `json:"kind"`
+	Cause          string  `json:"cause"`
+	ElapsedSeconds float64 `json:"elapsed_seconds"`
 }
 
 // Flag is one run that flagged the host.
@@ -152,7 +177,8 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 	type tally struct {
 		Host
 		lastSeen, lastFailed, lastSucceeded time.Time
-		causes                              map[[2]string]int
+		causes                              map[[2]string]*causeTally
+		failures                            []failureAt
 		probe                               Probe
 		latest                              time.Time
 		flagAt                              []time.Time
@@ -170,7 +196,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 		for _, attempt := range run.Attempts {
 			current := tallies[attempt.Host]
 			if current == nil {
-				current = &tally{Host: Host{Host: attempt.Host}, causes: map[[2]string]int{}}
+				current = &tally{Host: Host{Host: attempt.Host}, causes: map[[2]string]*causeTally{}}
 				tallies[attempt.Host] = current
 			}
 			current.Attempts++
@@ -190,7 +216,22 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 				if attempt.Elapsed <= runlineage.QuickFailure {
 					current.QuickFailed++
 				}
-				current.causes[[2]string{attempt.Failure.Kind, attempt.Failure.Cause}]++
+				failure := failureAt{at: attempt.At, Failure: Failure{
+					At: formatTime(attempt.At), BaseDir: run.BaseDir, Project: run.Project, RunID: run.RunID,
+					JobID: attempt.JobID, JobName: attempt.JobName, AttemptID: attempt.AttemptID,
+					Kind: attempt.Failure.Kind, Cause: attempt.Failure.Cause, ElapsedSeconds: attempt.Elapsed.Seconds(),
+				}}
+				key := [2]string{attempt.Failure.Kind, attempt.Failure.Cause}
+				cause := current.causes[key]
+				if cause == nil {
+					cause = &causeTally{last: failure}
+					current.causes[key] = cause
+				}
+				cause.count++
+				if failure.newer(cause.last) {
+					cause.last = failure
+				}
+				current.failures = append(current.failures, failure)
 				if attempt.At.After(current.lastFailed) {
 					current.lastFailed = attempt.At
 				}
@@ -253,8 +294,12 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 		host.LastFailed = formatTime(current.lastFailed)
 		host.LastSucceeded = formatTime(current.lastSucceeded)
 		host.SucceededAfterFlag = len(host.Flags) > 0 && current.lastSucceeded.After(current.flaggedFailure)
-		for key, count := range current.causes {
-			host.Causes = append(host.Causes, Cause{Kind: key[0], Cause: key[1], Count: count})
+		for key, cause := range current.causes {
+			host.Causes = append(host.Causes, Cause{Kind: key[0], Cause: key[1], Count: cause.count, Last: cause.last.Failure})
+		}
+		sort.Slice(current.failures, func(i, j int) bool { return current.failures[i].newer(current.failures[j]) })
+		for index := 0; index < len(current.failures) && index < RecentFailures; index++ {
+			host.RecentFailures = append(host.RecentFailures, current.failures[index].Failure)
 		}
 		sort.Slice(host.Causes, func(i, j int) bool {
 			if host.Causes[i].Count != host.Causes[j].Count {
@@ -270,8 +315,8 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 	}
 	sort.Slice(hosts, func(i, j int) bool {
 		left, right := hosts[i], hosts[j]
-		if left.flaggedNow() != right.flaggedNow() {
-			return left.flaggedNow()
+		if left.FlaggedNow() != right.FlaggedNow() {
+			return left.FlaggedNow()
 		}
 		if left.QuickFailed != right.QuickFailed {
 			return left.QuickFailed > right.QuickFailed
@@ -284,10 +329,37 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 	return Report{Since: formatTime(since), Until: formatTime(until), Runs: counted, Hosts: hosts}
 }
 
-// flaggedNow reports that a run flagged the host and no attempt succeeded
+// causeTally counts one cause's failures on a host and keeps the newest.
+type causeTally struct {
+	count int
+	last  failureAt
+}
+
+// failureAt is a Failure with its time, for ordering.
+type failureAt struct {
+	Failure
+	at time.Time
+}
+
+// newer orders failures newest first, then by run, attempt, and state
+// directory, so that equal times are listed the same way every time.
+func (failure failureAt) newer(other failureAt) bool {
+	if !failure.at.Equal(other.at) {
+		return failure.at.After(other.at)
+	}
+	if failure.RunID != other.RunID {
+		return failure.RunID > other.RunID
+	}
+	if failure.AttemptID != other.AttemptID {
+		return failure.AttemptID > other.AttemptID
+	}
+	return failure.BaseDir+"\x00"+failure.Project < other.BaseDir+"\x00"+other.Project
+}
+
+// FlaggedNow reports that a run flagged the host and no attempt succeeded
 // there after its last flagged failure: the hosts Build lists first. A host
 // that has succeeded since is ordered by its failures like any other.
-func (host Host) flaggedNow() bool {
+func (host Host) FlaggedNow() bool {
 	return len(host.Flags) > 0 && !host.SucceededAfterFlag
 }
 

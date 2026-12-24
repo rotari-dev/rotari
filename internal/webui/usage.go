@@ -23,7 +23,7 @@ import (
 const usageCacheTTL = time.Minute
 
 // usageCache holds the scans and histories behind /api/usage and
-// /api/queue-estimates for one server, shared by its basedir mounts. A
+// /api/queue-estimates, and the reports behind /api/hosts, for one server, shared by its basedir mounts. A
 // request for a key being computed waits for that computation instead of
 // starting another. A failed computation is not kept.
 type usageCache struct {
