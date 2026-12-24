@@ -77,6 +77,9 @@ type Mutation struct {
 	// Timeout replaces Timeout when non-empty.
 	Timeout      string
 	ClearTimeout bool
+	// PendingLimit replaces PendingLimit when non-empty.
+	PendingLimit      string
+	ClearPendingLimit bool
 	// Retry replaces Retry when set; ClearRetry also clears the delay
 	// settings.
 	Retry      *int
@@ -445,6 +448,9 @@ func applyMutation(queue model.Queue, jobIndex int, mutation Mutation) error {
 	}
 	if mutation.CPUs != nil || mutation.ClearCPUs {
 		changed.CPUs = model.CloneCPUs(mutation.CPUs)
+	}
+	if mutation.PendingLimit != "" || mutation.ClearPendingLimit {
+		changed.PendingLimit = mutation.PendingLimit
 	}
 	if mutation.Timeout != "" || mutation.ClearTimeout {
 		changed.Timeout = mutation.Timeout

@@ -1,7 +1,8 @@
 # Plan: `rotari add --pending-limit`
 
 Created: 2026-12-24 (before implementation)
-Status: Accepted 2026-12-24 (the user chose a public option, D1).
+Status: Accepted 2026-12-24 (the user chose a public option, D1); implemented
+2026-12-24 (see As built).
 
 ## Purpose
 
@@ -33,8 +34,8 @@ of the job that `add` records and the runner enforces.
 - `rotari change --pending-limit` edits it, as `--timeout`.
 - Interfaces: CLI (`add`, `change`, `show` of a job), job files and
   `export`, MCP `add` / `change` (generated from the CLI schema), the
-  Python client (generated), Web (the job page shows it as it shows
-  timeout).
+  Python client (generated). The Web UI shows and edits neither timeout
+  nor this, so it gets nothing.
 
 ## Non-goals
 
@@ -60,5 +61,23 @@ of the job that `add` records and the runner enforces.
 - Conformance (new RUN contract): a fake PBS whose job stays queued is
   cancelled after `--pending-limit 1m` (fake clock or a short limit
   allowed only in tests), fails with the message, and `--failed` selects
-  it; `add --pending-limit` with local or ssh is refused; `change` edits it.
+  it; `add --pending-limit` without the job's own scheduler executor is
+  refused; `change` edits it.
 - `scripts/check.sh`.
+
+## As built (2026-12-24)
+
+- The limit is recorded in the attempt's `job.json` beside `submitted_at`
+  and read again at each poll while the job is queued, so it counts from
+  the recorded submission (which also lets the conformance test move it
+  back instead of waiting minutes).
+- Queued means pending, held, or waiting, as the executors normalize them.
+- The result is replaced only when it has no host: by then accounting may
+  have written a status (PBS's deleted job), so the status file cannot say
+  whether the job started.
+- Contract RUN-55; MCP `add` / `change` take `pending_limit`.
+- The executor check moved from `run` to queue validation: a job must have
+  its own scheduler executor (from `-e`, a profile, or the configured
+  executor). A job with none of its own was accepted by `add` and then made
+  `rotari check` fail on a local default, so `add` refuses it, and `change`
+  refuses to move a limited job to `local` or `ssh`.

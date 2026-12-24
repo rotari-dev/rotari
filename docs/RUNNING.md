@@ -556,6 +556,27 @@ log. A timeout is an ordinary failure for `run --retry`, `retry`, and
 `--depends-on`; it works across executors and is independent of scheduler
 walltime options such as Slurm `--time`.
 
+## Pending limits
+
+A job that should not wait long for a busy cluster can be given up on:
+
+```sh
+rotari add -e slurm --pending-limit 30m python check.py
+rotari change -p sweep --job-name check --pending-limit 1h
+rotari change -p sweep --job-name check --clear-pending-limit
+```
+
+If the scheduler has not started the job 30 minutes after rotari submitted
+it, rotari cancels it (`scancel`, `qdel`, or `bkill`) and the job fails with
+`the scheduler did not start the job within its pending limit of 30m;
+rotari cancelled it`, on no host. Time the job waits in rotari before it is
+submitted, such as for a concurrency limit or a dependency, does not count.
+A job that starts in time runs normally. The limit is 1m to 720h, and only
+a job with its own Slurm, PBS, LSF, or Grid Engine executor takes it, from
+`-e`, a profile, or the configured executor: `add` refuses it otherwise,
+since a job with no executor of its own could run on `local`, and `change`
+refuses to move such a job to `local` or `ssh`.
+
 ## Files two jobs both wrote
 
 A script that builds its output name itself, such as

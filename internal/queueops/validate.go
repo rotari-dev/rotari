@@ -88,6 +88,14 @@ func ValidateJobs(queue model.Queue) error {
 				return fmt.Errorf("job %q: %w", command.ID, err)
 			}
 		}
+		if command.PendingLimit != "" {
+			if _, err := model.ParsePendingLimit(command.PendingLimit); err != nil {
+				return fmt.Errorf("job %q: %w", command.ID, err)
+			}
+			if !model.PendingLimitExecutor(command.Executor) {
+				return fmt.Errorf("job %q: %s", command.ID, model.PendingLimitExecutorError(command.Executor))
+			}
+		}
 		if command.Retry != nil && *command.Retry < 0 {
 			return fmt.Errorf("job %q has a negative retry limit", command.ID)
 		}

@@ -27,6 +27,8 @@ type lsfJobMetadata struct {
 	Command     []string `json:"command"`
 	LSFJobID    string   `json:"lsf_job_id"`
 	SubmittedAt string   `json:"submitted_at"`
+	// PendingLimit is the job's pending limit, which the wait enforces.
+	PendingLimit string `json:"pending_limit,omitempty"`
 }
 
 // LSF submits jobs to IBM LSF via bsub and tracks them with bjobs/bhist.
@@ -211,7 +213,7 @@ func submitLSFJobWithPolicies(store state.Store, logf func(string, ...any), runD
 	}
 	metadata := lsfJobMetadata{
 		Executor: "lsf", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command,
-		LSFJobID: jobID, SubmittedAt: nowRFC3339(),
+		LSFJobID: jobID, SubmittedAt: nowRFC3339(), PendingLimit: job.PendingLimit,
 	}
 	if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), metadata); err != nil {
 		return lsfJobMetadata{}, err
@@ -279,7 +281,7 @@ func submitLSFArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 	for _, job := range jobs {
 		taskID := *job.ArrayTaskID
 		nativeID := fmt.Sprintf("%s[%d]", masterID, taskID)
-		metadata := lsfJobMetadata{Executor: "lsf", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command, LSFJobID: nativeID, SubmittedAt: nowRFC3339()}
+		metadata := lsfJobMetadata{Executor: "lsf", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command, LSFJobID: nativeID, SubmittedAt: nowRFC3339(), PendingLimit: job.PendingLimit}
 		jobDir, err := state.AttemptJobDir(runDir, job)
 		if err != nil {
 			return nil, err
@@ -326,6 +328,7 @@ func waitLSFJob(store state.Store, runDir string, job lsfJobMetadata) model.JobR
 			}
 			return accounting
 		},
+		Cancel: func() error { return cancelNativeJob(runLSFCommand, "bkill", job.LSFJobID) },
 	})
 }
 

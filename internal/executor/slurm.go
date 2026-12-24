@@ -24,6 +24,8 @@ type slurmJobMetadata struct {
 	Command     []string `json:"command"`
 	SlurmJobID  string   `json:"slurm_job_id"`
 	SubmittedAt string   `json:"submitted_at"`
+	// PendingLimit is the job's pending limit, which the wait enforces.
+	PendingLimit string `json:"pending_limit,omitempty"`
 }
 
 const slurmCommandTimeout = 30 * time.Second
@@ -204,7 +206,7 @@ func submitSlurmJobWithPolicies(store state.Store, logf func(string, ...any), ru
 	}
 	metadata := slurmJobMetadata{
 		Executor: "slurm", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command,
-		SlurmJobID: slurmJobID, SubmittedAt: nowRFC3339(),
+		SlurmJobID: slurmJobID, SubmittedAt: nowRFC3339(), PendingLimit: job.PendingLimit,
 	}
 	if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), metadata); err != nil {
 		return slurmJobMetadata{}, &slurmSubmissionError{cause: err, kind: model.SubmissionAmbiguous, jobID: slurmJobID}
@@ -284,7 +286,7 @@ func submitSlurmArrayWithPolicies(store state.Store, logf func(string, ...any), 
 	for _, job := range jobs {
 		task := *job.ArrayTaskID
 		nativeID := fmt.Sprintf("%s_%d", masterID, task)
-		metadata := slurmJobMetadata{Executor: "slurm", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command, SlurmJobID: nativeID, SubmittedAt: nowRFC3339()}
+		metadata := slurmJobMetadata{Executor: "slurm", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command, SlurmJobID: nativeID, SubmittedAt: nowRFC3339(), PendingLimit: job.PendingLimit}
 		jobDir, err := state.AttemptJobDir(runDir, job)
 		if err != nil {
 			return nil, err
@@ -364,6 +366,7 @@ func waitSlurmJob(store state.Store, runDir string, job slurmJobMetadata) model.
 		MemoryAccounting: func() (model.SlurmMemoryEvidence, bool, error) {
 			return slurmMemoryAccounting(job.SlurmJobID)
 		},
+		Cancel: func() error { return cancelNativeJob(runSlurmCommand, "scancel", job.SlurmJobID) },
 	})
 }
 

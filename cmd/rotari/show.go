@@ -1528,6 +1528,9 @@ func showQueueJob(paths state.ProjectPaths, queue model.Queue, jobID string) int
 		if job.Timeout != "" {
 			fmt.Printf("%s %s\n", cyan("Timeout:"), job.Timeout)
 		}
+		if job.PendingLimit != "" {
+			fmt.Printf("%s %s\n", cyan("Pending limit:"), job.PendingLimit)
+		}
 		if retry := model.FormatRetryPolicy(job); retry != "" {
 			fmt.Printf("%s %s\n", cyan("Retry:"), retry)
 		}
@@ -1872,6 +1875,9 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 	}
 	if timeout := jobSpec.Timeout; timeout != "" {
 		fmt.Fprintf(writer, "%s %s\n", cyan("Timeout:"), timeout)
+	}
+	if limit := jobSpec.PendingLimit; limit != "" {
+		fmt.Fprintf(writer, "%s %s\n", cyan("Pending limit:"), limit)
 	}
 	if jobSpec.ArrayConcurrency > 0 {
 		fmt.Fprintf(writer, "%s %d tasks at once\n", cyan("Array concurrency:"), jobSpec.ArrayConcurrency)

@@ -43,3 +43,12 @@ func CancelJob(jobDir string, canceller Canceller) error {
 	}
 	return canceller.Cancel(jobDir)
 }
+
+// cancelNativeJob removes the scheduler job nativeID with command (scancel,
+// qdel, or bkill) run through run.
+func cancelNativeJob(run func(string, ...string) ([]byte, error), command, nativeID string) error {
+	if output, err := run(command, nativeID); err != nil {
+		return fmt.Errorf("%s %s: %w", command, nativeID, SchedulerCommandHint(command, output, err))
+	}
+	return nil
+}

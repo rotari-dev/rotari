@@ -234,7 +234,7 @@ func equalMatrixCommandBase(left, right QueuedCommand) bool {
 		left.LogMode == right.LogMode && left.OpenMode == right.OpenMode &&
 		left.Stage == right.Stage && equalStrings(left.DependsOn, right.DependsOn) &&
 		equalStrings(left.DependsOnFinished, right.DependsOnFinished) &&
-		equalStrings(left.DependsOnTask, right.DependsOnTask) && equalStrings(left.DependsOnTaskFinished, right.DependsOnTaskFinished) && left.Timeout == right.Timeout && equalRetry(left.Retry, right.Retry) &&
+		equalStrings(left.DependsOnTask, right.DependsOnTask) && equalStrings(left.DependsOnTaskFinished, right.DependsOnTaskFinished) && left.Timeout == right.Timeout && left.PendingLimit == right.PendingLimit && equalRetry(left.Retry, right.Retry) &&
 		left.RetryDelay == right.RetryDelay && left.RetryBackoff == right.RetryBackoff && left.RetryMaxDelay == right.RetryMaxDelay &&
 		equalStrings(left.RetryOn, right.RetryOn) && equalStrings(left.NoRetryOn, right.NoRetryOn) && equalArraySpec(left.Array, right.Array) && left.ArrayConcurrency == right.ArrayConcurrency
 }

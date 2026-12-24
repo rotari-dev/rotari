@@ -60,6 +60,7 @@ Add a command to a queue.
 | `depends_on_task` | `Sequence[str]` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
 | `depends_on_task_finished` | `Sequence[str]` | like --depends-on-task, but the counterparts only need to finish, whatever their result; may be repeated |
 | `timeout` | `str` | stop the job this long after it starts, such as 90m or 2h; it then fails with exit code 124 |
+| `pending_limit` | `str` | cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m (1m to 720h); it then fails as not started, on no host; needs the job's own slurm, pbs, lsf, or sge executor (-e, a profile, or the configured one); time waiting in rotari, such as for a concurrency limit, does not count |
 | `retry` | `str` | retry the job up to N times when it fails, instead of the run's --retry; 0 disables retries |
 | `retry_delay` | `str` | wait this long before the job's first retry, such as 30s; retries are immediate by default |
 | `retry_backoff` | `str` | multiply the retry delay by this factor for each further retry, such as 2 |
@@ -131,6 +132,8 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `clear_assume_cpus` | `bool` | remove the fallback CPU count |
 | `timeout` | `str` | replace the job timeout, such as 90m or 2h |
 | `clear_timeout` | `bool` | remove the job timeout |
+| `pending_limit` | `str` | replace the job's pending limit, such as 30m (see add --pending-limit) |
+| `clear_pending_limit` | `bool` | remove the job's pending limit |
 | `retry` | `str` | replace the job's retry limit; 0 disables retries |
 | `clear_retry` | `bool` | use the run's --retry limit for the job again and remove its retry delay settings |
 | `retry_delay` | `str` | replace the wait before the job's first retry, such as 30s |
@@ -210,7 +213,7 @@ Copy the latest run's jobs into the queue.
 | `filter_failure_kind` | `Sequence[str]` | select jobs of this failure kind; may be repeated (choices: timeout, cancelled, blocked, oom, signal, missing_written, unreadable_path, unmet_requirement, error) |
 | `filter_diagnosis` | `Sequence[str]` | select failed jobs matching a current diagnosis rule; may be repeated |
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
-| `filter_host` | `Sequence[str]` | select jobs run on a matching host; may be repeated |
+| `filter_host` | `Sequence[str]` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `filter_label` | `str` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `filter_started_after` | `str` | select jobs started at or after this time |
 | `filter_started_before` | `str` | select jobs started before this time |
@@ -301,7 +304,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
 | `filter_new` | `bool` | select queued jobs with no matching job in the reference run |
-| `filter_host` | `Sequence[str]` | select jobs run on a matching host; may be repeated |
+| `filter_host` | `Sequence[str]` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `filter_label` | `str` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `filter_started_after` | `str` | select jobs started at or after this time |
 | `filter_started_before` | `str` | select jobs started before this time |
@@ -392,7 +395,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
 | `filter_new` | `bool` | select queued jobs with no matching job in the reference run |
-| `filter_host` | `Sequence[str]` | select jobs run on a matching host; may be repeated |
+| `filter_host` | `Sequence[str]` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `filter_label` | `str` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `filter_started_after` | `str` | select jobs started at or after this time |
 | `filter_started_before` | `str` | select jobs started before this time |
@@ -493,7 +496,7 @@ Show details for a project, run, job, or attempt.
 | `filter_failure_cause` | `Sequence[str]` | select failed jobs that failure summaries group under this cause; may be repeated |
 | `filter_changed` | `bool` | select queued jobs whose definition changed from the reference run |
 | `filter_new` | `bool` | select queued jobs with no matching job in the reference run |
-| `filter_host` | `Sequence[str]` | select jobs run on a matching host; may be repeated |
+| `filter_host` | `Sequence[str]` | select jobs run on a matching host: the hostname the job recorded or, for a job on one Slurm node, the node's Slurm name; may be repeated |
 | `filter_label` | `str` | select jobs whose attempt label, written to $ROTARI_LABEL_FILE, matches this Go regexp |
 | `filter_started_after` | `str` | select jobs started at or after this time |
 | `filter_started_before` | `str` | select jobs started before this time |

@@ -130,3 +130,43 @@
   passed; prettier on the changed asset passed. Not rerun on the real
   cluster.
 - **Remaining:** phases 2 (PBS) and 4; MCP or Python access to schedules.
+
+## 2026-12-24 — `348194b2` Several partitions, excluded hosts, and the schedule form
+
+- **Change:** `probe-hosts --partition` takes a comma-separated list; a
+  node in more than one partition is probed in the first one listed, with
+  that partition's `--partition`. `--exclude-hosts` (and a schedule's
+  `exclude_hosts`) skips hosts, and an excluded host the round does not
+  list is an error. The Web node-health page shows Scheduled probes above
+  Failures over time, folded behind a +/− button with a count, with one
+  Add schedule form: a state-directory pulldown, an Executor select
+  (Slurm only for now), "Schedule name", "Also report" (was Paths), and a
+  description with an example under each field.
+- **Reason:** the user asked for several partitions with the first winning,
+  host exclusion, and a form that explains itself and looks tidier.
+- **Validation:** `scripts/check.sh` passed after `ee820a19`.
+
+## 2026-12-24 — `e4650b38`, `ee820a19` Only state directories with schedules
+
+- **Change:** the Scheduled probes section lists only state directories
+  that have schedules or a problem, else "No schedules yet."; `ee820a19`
+  adds the new test to the CLI-63 row of `contracts/README.md`, which
+  `TestContractStatus` required.
+- **Reason:** the user asked not to list directories without schedules.
+
+## 2026-12-24 — `a166d856` Name probe jobs after their host
+
+- **Change:** probe-hosts adds each job as `probe-HOST`, so Slurm shows
+  `probe-gpu01 (rotari show …)`.
+- **Reason:** the user wanted Slurm's job list to say which jobs are probes.
+
+## 2026-12-24 — `2015f057` Icons in the pulldown, scroll back on close
+
+- **Change:** the form's state-directory pulldown shows each directory's
+  identicon, and Save or Cancel scrolls back to Scheduled probes.
+- **Reason:** user request; closing the form left the page scrolled below
+  the section.
+- **Validation:** `scripts/check.sh` passed on main `2015f057`.
+- **Remaining:** probe-hosts on PBS, LSF, SGE, ssh, and local is planned in
+  [the executors plan](../2026-12-24-probe-hosts-executors/plan.md), which
+  replaces this plan's phase 2.

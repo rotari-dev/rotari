@@ -133,6 +133,10 @@ type QueuedCommand struct {
 	// Timeout limits how long the job may run once it starts, as a Go
 	// duration such as "2h"; empty means no limit.
 	Timeout string `json:"timeout,omitempty"`
+	// PendingLimit limits how long the job may wait in a scheduler's queue
+	// after rotari submits it, as a Go duration such as "30m"; rotari
+	// cancels it then. Empty means no limit.
+	PendingLimit string `json:"pending_limit,omitempty"`
 	// Retry overrides the run's --retry limit for this job when set; 0
 	// disables retries.
 	Retry *int `json:"retry,omitempty"`
@@ -667,6 +671,9 @@ type JobSpec struct {
 	FinishedPrerequisites []string `json:"-"`
 	// Timeout limits how long the job may run once it starts.
 	Timeout string `json:"timeout,omitempty"`
+	// PendingLimit limits how long the job may wait in a scheduler's queue
+	// after rotari submits it.
+	PendingLimit string `json:"pending_limit,omitempty"`
 	// Retry overrides the run's --retry limit for this job when set.
 	Retry *int `json:"retry,omitempty"`
 	// RetryDelay, RetryBackoff, and RetryMaxDelay space out the job's retries.
@@ -1174,7 +1181,7 @@ func queueCommandJob(queued QueuedCommand, id, name string, taskID *int) JobSpec
 		Executor: queued.Executor, ExecutorOptions: queued.ExecutorOptions, Environment: queued.Environment, Stage: queued.Stage, DependsOn: queued.DependsOn,
 		Tags: queued.Tags, GPUs: queued.GPUs, CPUs: queued.CPUs,
 		DependsOnFinished: queued.DependsOnFinished, DependsOnTask: queued.DependsOnTask, DependsOnTaskFinished: queued.DependsOnTaskFinished,
-		Timeout: queued.Timeout, Retry: queued.Retry,
+		Timeout: queued.Timeout, PendingLimit: queued.PendingLimit, Retry: queued.Retry,
 		RetryDelay: queued.RetryDelay, RetryBackoff: queued.RetryBackoff, RetryMaxDelay: queued.RetryMaxDelay,
 		RetryOn: queued.RetryOn, NoRetryOn: queued.NoRetryOn,
 		Output: queued.Output, Error: queued.Error, Artifacts: queued.Artifacts,
@@ -1225,6 +1232,44 @@ func ParseTimeout(value string) (time.Duration, error) {
 		return 0, fmt.Errorf("invalid timeout %q: must be at least 1s", value)
 	}
 	return duration, nil
+}
+
+// MinPendingLimit and MaxPendingLimit bound a job's pending limit.
+const (
+	MinPendingLimit = time.Minute
+	MaxPendingLimit = 30 * 24 * time.Hour
+)
+
+// ParsePendingLimit parses a job's pending limit, a Go duration such as
+// "30m", from 1m to 30 days.
+func ParsePendingLimit(value string) (time.Duration, error) {
+	duration, err := time.ParseDuration(value)
+	if err != nil {
+		return 0, fmt.Errorf("invalid pending limit %q: want a duration such as 30m or 2h", value)
+	}
+	if duration < MinPendingLimit || duration > MaxPendingLimit {
+		return 0, fmt.Errorf("invalid pending limit %q: want at least 1m and at most 720h (30 days)", value)
+	}
+	return duration, nil
+}
+
+// PendingLimitExecutor reports whether executor queues a job before it
+// starts, so a pending limit applies; local and ssh start it at once.
+func PendingLimitExecutor(executor string) bool {
+	switch executor {
+	case "slurm", "pbs", "lsf", "sge":
+		return true
+	}
+	return false
+}
+
+// PendingLimitExecutorError says why a job whose own executor is executor
+// cannot have a pending limit.
+func PendingLimitExecutorError(executor string) string {
+	if executor == "" {
+		return "a pending limit needs the job's own scheduler executor (slurm, pbs, lsf, or sge), such as add -e slurm; a job that takes the run's executor could run where there is no queue"
+	}
+	return fmt.Sprintf("a pending limit needs a scheduler executor (slurm, pbs, lsf, or sge): the %s executor starts a job at once, with no queue to wait in", executor)
 }
 
 // TimeoutSeconds returns a job's timeout rounded up to whole seconds, or 0

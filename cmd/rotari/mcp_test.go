@@ -103,7 +103,7 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 			"job_name": "-n", "tags": []string{"k=-v", "l=w"}, "require_written": []string{"-a/x", "b/y"}, "expect_written": []string{"-c/x", "d/y"}, "require_readable": []string{"-r/x", "s y"},
 			"require_gpus": 1, "require_free": []string{"-z=1G", "t y=2M"},
 			"depends_on": []string{"-d", "e"}, "depends_on_finished": []string{"-f", "g"}, "stage": "-s", "working_directory": "-w",
-			"timeout": "1m", "retry": 2, "array": "1-3", "dry_run": true, "if_revision": "rev",
+			"timeout": "1m", "pending_limit": "-l", "retry": 2, "array": "1-3", "dry_run": true, "if_revision": "rev",
 		}},
 		{"add", map[string]any{"command": []string{"-c"}, "profile": "-p", "executor_options": []string{"-x"}}},
 		{"change", map[string]any{
@@ -114,7 +114,7 @@ func TestMCPCLIToolsPassOnlyOptionsTheCLIDefines(t *testing.T) {
 			"job_id": "-j", "set_env": []string{"A=-1"}, "clear_require_written": true,
 			"set_executor_options": []string{"--mem=-1", "--exclude=-n"}, "timeout": "-t", "if_revision": "rev",
 		}},
-		{"change", map[string]any{"job_name": "-n", "timeout": "-t", "dry_run": true}},
+		{"change", map[string]any{"job_name": "-n", "timeout": "-t", "pending_limit": "-l", "dry_run": true}},
 		{"change", map[string]any{"job_id": "-j", "require_gpus": 2, "require_free": []string{"-z=1G", "t y=2M"}, "dry_run": true}},
 		{"change", map[string]any{"job_id": "-j", "clear_require_gpus": true, "clear_require_free": true, "dry_run": true}},
 		{"run", run},

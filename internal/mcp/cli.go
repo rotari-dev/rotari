@@ -73,6 +73,7 @@ type addToolInput struct {
 	Stage             string   `json:"stage,omitempty"`
 	WorkingDirectory  string   `json:"working_directory,omitempty"`
 	Timeout           string   `json:"timeout,omitempty"`
+	PendingLimit      string   `json:"pending_limit,omitempty" jsonschema:"cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m; slurm, pbs, lsf, and sge only; maps to --pending-limit"`
 	Retry             int      `json:"retry,omitempty"`
 	Array             string   `json:"array,omitempty"`
 	DryRun            bool     `json:"dry_run,omitempty"`
@@ -131,6 +132,7 @@ type changeToolInput struct {
 	RequireFree         []string `json:"require_free,omitempty" jsonschema:"replace the directories and free space checked on the node before the job's command starts, in DIR=SIZE form such as /scratch=50G; each maps to one --require-free"`
 	ClearRequireFree    bool     `json:"clear_require_free,omitempty" jsonschema:"remove the free space checked before the job's command starts"`
 	Timeout             string   `json:"timeout,omitempty" jsonschema:"replace the job timeout, such as 90m or 2h"`
+	PendingLimit        string   `json:"pending_limit,omitempty" jsonschema:"replace the job's pending limit, such as 30m; maps to --pending-limit"`
 	RestoreRunID        string   `json:"restore_run_id,omitempty" jsonschema:"explicitly restore this run's queue before editing; this replaces the next queue, not just this job"`
 	DryRun              bool     `json:"dry_run,omitempty" jsonschema:"preview without changing the queue"`
 	IfRevision          string   `json:"if_revision,omitempty" jsonschema:"apply only at the revision returned by the preview"`
@@ -286,6 +288,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Value("stage", input.Stage)
 		args.Value("working-directory", input.WorkingDirectory)
 		args.Value("timeout", input.Timeout)
+		args.Value("pending-limit", input.PendingLimit)
 		args.Number("retry", input.Retry)
 		args.Value("array", input.Array)
 		args.Flag("dry-run", input.DryRun)
@@ -293,7 +296,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Positional(input.Command...)
 		return run(ctx, input.cliCommonInput, cliCall{command: "add", args: args, mutating: !input.DryRun})
 	})
-	addCLITool(server, "change", "Edit one queued job, given by job_id, or the queued jobs named job_name. Preview with dry_run, then apply the same request with if_revision from that preview. set_env adds or replaces keys without returning values; clear_require_written requests clearing required outputs; set_executor_options sets single executor options such as --mem=56G, keeping the job's others; require_gpus and require_free replace what rotari probe checks on the node before the command, and clear_require_gpus and clear_require_free remove it; timeout replaces the job timeout. restore_run_id is explicit and replaces the next queue before editing; the response reports the replacement count. Retry the edited queue without run_id.", changeToolInput{}, func(ctx context.Context, input changeToolInput) cliCallOutput {
+	addCLITool(server, "change", "Edit one queued job, given by job_id, or the queued jobs named job_name. Preview with dry_run, then apply the same request with if_revision from that preview. set_env adds or replaces keys without returning values; clear_require_written requests clearing required outputs; set_executor_options sets single executor options such as --mem=56G, keeping the job's others; require_gpus and require_free replace what rotari probe checks on the node before the command, and clear_require_gpus and clear_require_free remove it; timeout replaces the job timeout, and pending_limit its pending limit. restore_run_id is explicit and replaces the next queue before editing; the response reports the replacement count. Retry the edited queue without run_id.", changeToolInput{}, func(ctx context.Context, input changeToolInput) cliCallOutput {
 		common := cliCommonInput{CWD: input.CWD, Project: input.Project, BaseDir: input.BaseDir, MaxLines: input.MaxLines}
 		if err := validateCLIInput(common); err != nil {
 			return cliInputError(err.Error())
@@ -303,8 +306,8 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 			return cliInputError("project is required")
 		case (input.JobID == "") == (input.JobName == ""):
 			return cliInputError("give exactly one of job_id or job_name")
-		case len(input.SetEnv) == 0 && !input.ClearRequireWritten && len(input.SetExecutorOptions) == 0 && input.RequireGPUs == nil && !input.ClearRequireGPUs && len(input.RequireFree) == 0 && !input.ClearRequireFree && input.Timeout == "":
-			return cliInputError("at least one of set_env, clear_require_written, set_executor_options, require_gpus, clear_require_gpus, require_free, clear_require_free, or timeout is required")
+		case len(input.SetEnv) == 0 && !input.ClearRequireWritten && len(input.SetExecutorOptions) == 0 && input.RequireGPUs == nil && !input.ClearRequireGPUs && len(input.RequireFree) == 0 && !input.ClearRequireFree && input.Timeout == "" && input.PendingLimit == "":
+			return cliInputError("at least one of set_env, clear_require_written, set_executor_options, require_gpus, clear_require_gpus, require_free, clear_require_free, timeout, or pending_limit is required")
 		case input.DryRun == (input.IfRevision != ""):
 			return cliInputError("give exactly one of dry_run or if_revision")
 		}
@@ -322,6 +325,7 @@ func NewCLIServer(masterDir string, options Options) *mcpsdk.Server {
 		args.Values("require-free", input.RequireFree)
 		args.Flag("clear-require-free", input.ClearRequireFree)
 		args.Value("timeout", input.Timeout)
+		args.Value("pending-limit", input.PendingLimit)
 		args.Flag("dry-run", input.DryRun)
 		args.Value("if-revision", input.IfRevision)
 		invoker := func(ctx context.Context, invocation CLIInvocation) (CLIResult, error) {
@@ -589,6 +593,9 @@ func safeChangeCLIResult(result CLIResult, input changeToolInput) CLIResult {
 	}
 	if input.Timeout != "" {
 		requested = append(requested, "timeout: "+input.Timeout)
+	}
+	if input.PendingLimit != "" {
+		requested = append(requested, "pending limit: "+input.PendingLimit)
 	}
 	prefix := "Previewed requested changes"
 	if !input.DryRun {

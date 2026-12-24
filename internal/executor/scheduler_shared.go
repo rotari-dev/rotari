@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -622,7 +623,10 @@ type schedulerPollingPolicy struct {
 	JobState         func() schedulerQuery
 	Accounting       func() schedulerAccounting
 	MemoryAccounting func() (model.SlurmMemoryEvidence, bool, error)
-	Timing           schedulerTiming
+	// Cancel removes the job from the scheduler; the wait calls it for a
+	// job still pending past its pending limit (see pendingLimitOf).
+	Cancel func() error
+	Timing schedulerTiming
 }
 
 const schedulerPollingBackoffMax = 30 * time.Second
@@ -676,9 +680,68 @@ func signalExitCode(signal int) int {
 	return 128 + signal
 }
 
+// pendingLimitOf is when a job recorded in jobDir's job.json with a pending
+// limit must have started, and the limit as written; ok is false for a job
+// without one, or whose record cannot say.
+func pendingLimitOf(jobDir string) (deadline time.Time, limit string, ok bool) {
+	data, err := os.ReadFile(filepath.Join(jobDir, "job.json"))
+	if err != nil {
+		return time.Time{}, "", false
+	}
+	var recorded struct {
+		SubmittedAt  string `json:"submitted_at"`
+		PendingLimit string `json:"pending_limit"`
+	}
+	if json.Unmarshal(data, &recorded) != nil || recorded.PendingLimit == "" {
+		return time.Time{}, "", false
+	}
+	duration, err := model.ParsePendingLimit(recorded.PendingLimit)
+	if err != nil {
+		return time.Time{}, "", false
+	}
+	submitted, err := time.Parse(time.RFC3339, recorded.SubmittedAt)
+	if err != nil {
+		return time.Time{}, "", false
+	}
+	return submitted.Add(duration), recorded.PendingLimit, true
+}
+
+// queuedStates are the normalized queue states of a job that has not
+// started: pending, held, or waiting for a start time.
+var queuedStates = map[string]bool{"pending": true, "held": true, "waiting": true}
+
+// PendingLimitMessage is the error of a job rotari cancelled because the
+// scheduler had not started it within its pending limit.
+func PendingLimitMessage(limit string) string {
+	return fmt.Sprintf("the scheduler did not start the job within its pending limit of %s; rotari cancelled it", limit)
+}
+
+// wrapperStarted reports whether the job's wrapper has written a status,
+// which it does once the job starts on a host.
+func wrapperStarted(store state.Store, statusPath string) bool {
+	_, ok := LoadWrapperStatus(store, statusPath)
+	return ok
+}
+
 func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []string, policy schedulerPollingPolicy) model.JobResult {
 	statusPath := filepath.Join(jobDir, "status.json")
 	timing := policy.Timing.withDefaults()
+	pendingDeadline, pendingLimit, limited := pendingLimitOf(jobDir)
+	limited = limited && policy.Cancel != nil
+	// cancelled is set once the wait cancelled the job for its pending
+	// limit; a result with no host, which the job did not start on, then
+	// says so. (Accounting may have recorded a status by then, so the
+	// status file cannot tell.)
+	cancelled := false
+	// queued stays true while every state the queue reported for the job
+	// is one before it starts.
+	queued := true
+	notStarted := func(result model.JobResult) model.JobResult {
+		if cancelled && len(result.Hosts) == 0 {
+			result.ExitCode, result.Error, result.OutcomeUnknown = 1, PendingLimitMessage(pendingLimit), false
+		}
+		return result
+	}
 	tracker := &schedulerTracker{schedulerEventLog: newSchedulerEventLog(store, jobDir, timing.Now), dir: jobDir}
 	if policy.SlurmJobID != "" {
 		tracker.snapshot.Slurm = &model.SlurmEvidence{JobID: policy.SlurmJobID}
@@ -696,13 +759,26 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 		query := policy.JobState()
 		tracker.queried("queue", query.State, query.Reason, query.Err, query.State != "")
 		onlyPending = onlyPending && (query.State == "" || query.State == "pending")
+		queued = queued && (query.State == "" || queuedStates[query.State])
+		if limited && !cancelled && queued && queuedStates[query.State] {
+			// The record is read again, so the limit counts from the
+			// submission it holds now.
+			if deadline, limit, ok := pendingLimitOf(jobDir); ok {
+				pendingDeadline, pendingLimit = deadline, limit
+			}
+		}
+		if limited && !cancelled && queued && queuedStates[query.State] && !timing.Now().Before(pendingDeadline) && !wrapperStarted(store, statusPath) {
+			err := policy.Cancel()
+			tracker.observe("pending-limit", "cancelled", err)
+			cancelled = err == nil
+		}
 		if query.State != "" && !query.Terminal {
 			failures = 0
 			accountingDeadline = time.Time{}
 		} else {
 			result, resolved, accountingFailed := policy.resolveMissingSchedulerState(store, jobDir, statusPath, jobID, command, timing, &accountingDeadline, &onlyPending, tracker, query)
 			if resolved {
-				return result
+				return notStarted(result)
 			}
 			failures = nextSchedulerPollingFailures(failures, query.Err != nil || accountingFailed)
 		}

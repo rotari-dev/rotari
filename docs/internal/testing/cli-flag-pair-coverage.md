@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 14,158 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 14,339 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -103,8 +103,8 @@ implementation imports. The staged rollout is tracked in the
   distinct current queue with file output, and template/notification modes
   produce their own distinct content. These are not blanket equal-output
   exceptions.
-- `TestCLIFlagPairEdits` executes all 861 `add`, 2,346 `change`, 703 `copy`,
-  and 21 `import` pairs (3,931 pairs; 7,862 invocations). Each flag order starts
+- `TestCLIFlagPairEdits` executes all 903 `add`, 2,485 `change`, 703 `copy`,
+  and 21 `import` pairs (4,112 pairs; 8,224 invocations). Each flag order starts
   from the restored root, and rejected edits/previews must leave it
   byte-identical. Import plan revisions are checked against `check` before
   normalization. Newly allocated command/matrix IDs use a one-to-one mapping
@@ -218,7 +218,7 @@ only robustness/order coverage; they do not claim a semantic ignore oracle.
 
 ## Deferred command adapters
 
-Every pair is inventoried. Of the 14,158 pairs, 13,581 have adapters and
+Every pair is inventoried. Of the 14,339 pairs, 13,762 have adapters and
 577 are deferred.
 
 | Commands | Pairs | Required next work |

@@ -60,6 +60,7 @@ func cmdAdd(args []string) int {
 	cliValue(fs, &dependsOnTask, "depends-on-task")
 	cliValue(fs, &dependsOnTaskFinished, "depends-on-task-finished")
 	timeout := cliString(fs, "timeout", "")
+	pendingLimit := cliString(fs, "pending-limit", "")
 	retry := cliInt(fs, "retry", 0)
 	retryDelay := cliString(fs, "retry-delay", "")
 	retryBackoffText := cliString(fs, "retry-backoff", "")
@@ -198,6 +199,16 @@ func cmdAdd(args []string) int {
 			return usageCode(*jsonOutput)
 		}
 	}
+	if *pendingLimit != "" {
+		if _, err := model.ParsePendingLimit(*pendingLimit); err != nil {
+			printErrorf("invalid --pending-limit: %v", err)
+			return usageCode(*jsonOutput)
+		}
+		if !model.PendingLimitExecutor(jobExecutor) {
+			printErrorf("--pending-limit: %s", model.PendingLimitExecutorError(jobExecutor))
+			return usageCode(*jsonOutput)
+		}
+	}
 	var jobRetry *int
 	if cliOptionSet(fs, "retry") {
 		if *retry < 0 {
@@ -241,6 +252,7 @@ func cmdAdd(args []string) int {
 		commands[index].DependsOnTask = append([]string(nil), dependsOnTask...)
 		commands[index].DependsOnTaskFinished = append([]string(nil), dependsOnTaskFinished...)
 		commands[index].Timeout = *timeout
+		commands[index].PendingLimit = *pendingLimit
 		commands[index].Retry = jobRetry
 		commands[index].RetryDelay = *retryDelay
 		commands[index].RetryBackoff = retryBackoff

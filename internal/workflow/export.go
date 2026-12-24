@@ -31,7 +31,7 @@ func EquivalentCommand(left, right model.QueuedCommand) bool {
 		model.EqualCPUs(left.CPUs, right.CPUs) &&
 		reflect.DeepEqual(left.DependsOn, right.DependsOn) &&
 		sameNames(left.DependsOnFinished, right.DependsOnFinished) &&
-		sameNames(left.DependsOnTask, right.DependsOnTask) && sameNames(left.DependsOnTaskFinished, right.DependsOnTaskFinished) && left.Timeout == right.Timeout && reflect.DeepEqual(left.Retry, right.Retry) &&
+		sameNames(left.DependsOnTask, right.DependsOnTask) && sameNames(left.DependsOnTaskFinished, right.DependsOnTaskFinished) && left.Timeout == right.Timeout && left.PendingLimit == right.PendingLimit && reflect.DeepEqual(left.Retry, right.Retry) &&
 		left.RetryDelay == right.RetryDelay && left.RetryBackoff == right.RetryBackoff && left.RetryMaxDelay == right.RetryMaxDelay &&
 		sameNames(left.RetryOn, right.RetryOn) && sameNames(left.NoRetryOn, right.NoRetryOn) &&
 		reflect.DeepEqual(left.Array, right.Array) && left.ArrayConcurrency == right.ArrayConcurrency && equivalentMatrix(left.Matrix, right.Matrix)
@@ -251,7 +251,7 @@ func exportJob(command model.QueuedCommand, matrixBase bool) Job {
 		Name: name, Command: append([]string(nil), command.Command...), Stage: command.Stage, Tags: model.CloneTags(command.Tags), GPUs: model.CloneGPUs(command.GPUs), CPUs: model.CloneCPUs(command.CPUs),
 		DependsOn: append([]string(nil), command.DependsOn...), DependsOnFinished: append([]string(nil), command.DependsOnFinished...),
 		DependsOnTask: append([]string(nil), command.DependsOnTask...), DependsOnTaskFinished: append([]string(nil), command.DependsOnTaskFinished...),
-		Timeout: command.Timeout, Retry: cloneRetry(command.Retry),
+		Timeout: command.Timeout, PendingLimit: command.PendingLimit, Retry: cloneRetry(command.Retry),
 		RetryDelay: command.RetryDelay, RetryBackoff: command.RetryBackoff, RetryMaxDelay: command.RetryMaxDelay,
 		RetryOn: append([]string(nil), command.RetryOn...), NoRetryOn: append([]string(nil), command.NoRetryOn...),
 		Executor:        command.Executor,

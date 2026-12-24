@@ -63,6 +63,8 @@ type pbsJobMetadata struct {
 	Command     []string `json:"command"`
 	PBSJobID    string   `json:"pbs_job_id"`
 	SubmittedAt string   `json:"submitted_at"`
+	// PendingLimit is the job's pending limit, which the wait enforces.
+	PendingLimit string `json:"pending_limit,omitempty"`
 }
 
 // PBS submits jobs to a PBS/Torque scheduler via qsub and tracks them
@@ -230,7 +232,7 @@ func submitPBSJobWithPolicies(store state.Store, logf func(string, ...any), runD
 	}
 	metadata := pbsJobMetadata{
 		Executor: "pbs", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command,
-		PBSJobID: pbsJobID, SubmittedAt: nowRFC3339(),
+		PBSJobID: pbsJobID, SubmittedAt: nowRFC3339(), PendingLimit: job.PendingLimit,
 	}
 	if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), metadata); err != nil {
 		return pbsJobMetadata{}, err
@@ -303,7 +305,7 @@ func submitPBSArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 	for _, job := range jobs {
 		taskID := *job.ArrayTaskID
 		nativeID := fmt.Sprintf("%s[%d]", masterID, taskID)
-		metadata := pbsJobMetadata{Executor: "pbs", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command, PBSJobID: nativeID, SubmittedAt: nowRFC3339()}
+		metadata := pbsJobMetadata{Executor: "pbs", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command, PBSJobID: nativeID, SubmittedAt: nowRFC3339(), PendingLimit: job.PendingLimit}
 		jobDir, err := state.AttemptJobDir(runDir, job)
 		if err != nil {
 			return nil, err
@@ -332,6 +334,7 @@ func waitPBSJob(store state.Store, runDir string, job pbsJobMetadata) model.JobR
 			exitCode, errorText, ok, err := pbsAccounting(job.PBSJobID)
 			return schedulerAccounting{Status: WrapperStatus{Phase: "finished", ExitCode: exitCode, Error: errorText, FinishedAt: nowRFC3339()}, Resolved: ok, Err: err}
 		},
+		Cancel: func() error { return cancelNativeJob(runPBSCommand, "qdel", job.PBSJobID) },
 	})
 }
 

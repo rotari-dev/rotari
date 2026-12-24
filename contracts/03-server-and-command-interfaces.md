@@ -1551,10 +1551,12 @@ as the CLI and hold no rules of their own.
   keys, request clearing required-written outputs, set single executor
   options as CLI-49 does (`set_executor_options`), replace or clear the
   probe requirements as `change --require-gpus`, `--require-free`, and
-  their `--clear-*` forms do (RUN-54), or replace the timeout,
+  their `--clear-*` forms do (RUN-54), or replace the timeout or the
+  pending limit (RUN-55),
   and may restore a run's queue only when explicitly named. Its output
-  hides environment values and repeats the requested executor options and
-  timeout.
+  hides environment values and repeats the requested executor options,
+  timeout, and pending limit. `add` takes `pending_limit` as
+  `--pending-limit`.
   Implemented in
   [`internal/mcp/cli.go`](../internal/mcp/cli.go) and
   [`cmd/rotari/mcp.go`](../cmd/rotari/mcp.go); covered by

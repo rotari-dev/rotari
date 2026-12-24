@@ -50,6 +50,8 @@ type Job struct {
 	DependsOnTaskFinished []string `json:"depends_on_task_finished,omitempty" yaml:"depends_on_task_finished,omitempty" toml:"depends_on_task_finished,omitempty"`
 	// Timeout matches add --timeout, such as "2h".
 	Timeout string `json:"timeout,omitempty" yaml:"timeout,omitempty" toml:"timeout,omitempty"`
+	// PendingLimit matches add --pending-limit, such as "30m".
+	PendingLimit string `json:"pending_limit,omitempty" yaml:"pending_limit,omitempty" toml:"pending_limit,omitempty"`
 	// Retry matches add --retry.
 	Retry *int `json:"retry,omitempty" yaml:"retry,omitempty" toml:"retry,omitempty"`
 	// RetryDelay, RetryBackoff, and RetryMaxDelay match add --retry-delay,
@@ -614,7 +616,7 @@ func Compile(manifest Manifest, nextID func() string) (model.Queue, error) {
 				Stage: job.Stage, Tags: model.CloneTags(tags), GPUs: model.CloneGPUs(gpus), CPUs: model.CloneCPUs(cpus), DependsOn: append([]string(nil), job.DependsOn...),
 				DependsOnFinished: append([]string(nil), job.DependsOnFinished...),
 				DependsOnTask:     append([]string(nil), job.DependsOnTask...), DependsOnTaskFinished: append([]string(nil), job.DependsOnTaskFinished...),
-				Timeout: job.Timeout, Retry: cloneRetry(job.Retry),
+				Timeout: job.Timeout, PendingLimit: job.PendingLimit, Retry: cloneRetry(job.Retry),
 				RetryDelay: job.RetryDelay, RetryBackoff: job.RetryBackoff, RetryMaxDelay: job.RetryMaxDelay,
 				RetryOn: canonicalRetryConditions(job.RetryOn), NoRetryOn: canonicalRetryConditions(job.NoRetryOn),
 				Executor: job.Executor, ExecutorOptions: append([]string(nil), job.ExecutorOptions...),

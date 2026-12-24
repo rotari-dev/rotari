@@ -48,6 +48,11 @@ func (f pairMutationFixture) editArgs(t *testing.T, command string, flags []pair
 	for _, flag := range flags {
 		args = append(args, pairEditSample(t, f, command, flag)...)
 	}
+	// A pending limit needs the job's own scheduler executor (RUN-55); with
+	// --executor or --profile under test their local executor refuses it.
+	if pairHasFlag(flags, "pending-limit") && !pairHasFlag(flags, "executor") && !pairHasFlag(flags, "profile") {
+		args = append(args, "--executor", "slurm")
+	}
 	selector := pairMutationHasSelector(flags)
 	modified := false
 	for _, flag := range flags {
@@ -130,7 +135,7 @@ func pairEditSample(t *testing.T, f pairMutationFixture, command string, flag pa
 		"require-written":  "results/pair-required.csv",
 		"require-readable": "results/pair-readable.csv",
 		"require-gpus":     "1", "require-free": "results=1K",
-		"depends-on": "ok", "depends-on-finished": "ok", "timeout": "17m", "retry": "2",
+		"depends-on": "ok", "depends-on-finished": "ok", "timeout": "17m", "pending-limit": "23m", "retry": "2",
 		"depends-on-task": "array", "depends-on-task-finished": "array",
 		"retry-delay": "5s", "retry-backoff": "2", "retry-max-delay": "1m",
 		"retry-on": "kind:signal", "no-retry-on": "exit:3",
@@ -255,6 +260,8 @@ func assertPairEditOutcome(t *testing.T, command string, flags []pairFlag, r sup
 		"invalid dependencies: duplicate job name:", "invalid dependencies: duplicate matrix name:",
 		// A task dependency on jobs it does not match (RUN-22).
 		"to wait for all of it", "depends on its own tasks",
+		// A pending limit needs the job's own scheduler executor (RUN-55).
+		"a pending limit needs",
 	} {
 		if strings.Contains(message, expected) {
 			return

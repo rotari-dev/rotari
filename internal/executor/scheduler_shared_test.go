@@ -1002,3 +1002,74 @@ func TestWaitForSchedulerResultWaitsForTheWrapperAfterATerminalQueueState(t *tes
 		})
 	}
 }
+
+// A job still queued past its pending limit, counted from its recorded
+// submission, is cancelled once and fails as not started; one that started
+// before the limit, or has no limit, is never cancelled.
+func TestWaitForSchedulerResultCancelsAJobPastItsPendingLimit(t *testing.T) {
+	submitted := time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
+	for _, test := range []struct {
+		name         string
+		limit        string
+		startsAfter  time.Duration
+		wantCancelAt time.Duration
+	}{
+		{name: "queued past the limit", limit: "10m", startsAfter: time.Hour, wantCancelAt: 10 * time.Minute},
+		{name: "started in time", limit: "10m", startsAfter: 5 * time.Minute, wantCancelAt: -1},
+		{name: "no limit", limit: "", startsAfter: time.Hour, wantCancelAt: -1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			store := testStore()
+			jobDir := t.TempDir()
+			record := map[string]string{"submitted_at": submitted.Format(time.RFC3339)}
+			if test.limit != "" {
+				record["pending_limit"] = test.limit
+			}
+			if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), record); err != nil {
+				t.Fatal(err)
+			}
+			now := submitted
+			cancelledAt := time.Duration(-1)
+			cancels := 0
+			result := waitForSchedulerResult(store, jobDir, "job-1", []string{"probe"}, schedulerPollingPolicy{
+				AccountingWait: time.Minute, PollInterval: 30 * time.Second, UnavailableError: "unavailable",
+				Timing: schedulerTiming{Now: func() time.Time { return now }, Sleep: func(delay time.Duration) { now = now.Add(delay) }},
+				JobState: func() schedulerQuery {
+					elapsed := now.Sub(submitted)
+					switch {
+					case cancels > 0:
+						return schedulerQuery{}
+					case elapsed >= test.startsAfter+time.Minute:
+						return schedulerQuery{}
+					case elapsed >= test.startsAfter:
+						return schedulerQuery{State: "running"}
+					}
+					return schedulerQuery{State: "pending", Reason: "Resources"}
+				},
+				Accounting: func() schedulerAccounting {
+					if cancels > 0 {
+						return schedulerAccounting{}
+					}
+					return schedulerAccounting{Status: WrapperStatus{Phase: "finished", ExitCode: 0}, Resolved: true}
+				},
+				Cancel: func() error {
+					cancels++
+					cancelledAt = now.Sub(submitted)
+					return nil
+				},
+			})
+			if test.wantCancelAt < 0 {
+				if cancels != 0 || result.ExitCode != 0 {
+					t.Fatalf("cancels = %d, result = %+v; want the job to run", cancels, result)
+				}
+				return
+			}
+			if cancels != 1 || cancelledAt < test.wantCancelAt || cancelledAt > test.wantCancelAt+30*time.Second {
+				t.Fatalf("cancelled %d times, at %s; want once at %s", cancels, cancelledAt, test.wantCancelAt)
+			}
+			if result.ExitCode != 1 || result.Error != PendingLimitMessage("10m") || result.OutcomeUnknown {
+				t.Fatalf("result = %+v, want the pending limit failure", result)
+			}
+		})
+	}
+}

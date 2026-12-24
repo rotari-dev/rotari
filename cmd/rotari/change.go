@@ -75,6 +75,8 @@ func cmdChange(args []string) int {
 	clearCPUs := cliBool(fs, "clear-assume-cpus", false)
 	timeout := cliString(fs, "timeout", "")
 	clearTimeout := cliBool(fs, "clear-timeout", false)
+	pendingLimit := cliString(fs, "pending-limit", "")
+	clearPendingLimit := cliBool(fs, "clear-pending-limit", false)
 	retry := cliInt(fs, "retry", 0)
 	clearRetry := cliBool(fs, "clear-retry", false)
 	retryDelay := cliString(fs, "retry-delay", "")
@@ -115,7 +117,7 @@ func cmdChange(args []string) int {
 	if selector.Kinds() != 1 ||
 		(len(fs.Args()) == 0 && *executor == "" && len(executorOptions) == 0 && len(setExecutorOptions) == 0 && !*clearExecutorOptions && !cliOptionSet(fs, "profile") && *workingDirectory == "" && !*clearWorkingDirectory && len(environment) == 0 && len(setEnvironment) == 0 && !*clearEnvironment &&
 			*setJobName == "" && len(dependsOn) == 0 && !*clearDependsOn && len(dependsOnFinished) == 0 && !*clearDependsOnFinished &&
-			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(expectWritten) == 0 && !*clearExpectWritten && len(requireWritten) == 0 && !*clearRequireWritten && len(requireReadable) == 0 && !*clearRequireReadable && !cliOptionSet(fs, "require-gpus") && !*clearRequireGPUs && len(requireFree) == 0 && !*clearRequireFree && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && !cliOptionSet(fs, "retry") && !*clearRetry &&
+			len(dependsOnTask) == 0 && !*clearDependsOnTask && len(dependsOnTaskFinished) == 0 && !*clearDependsOnTaskFinished && len(artifacts) == 0 && !*clearArtifacts && len(expectWritten) == 0 && !*clearExpectWritten && len(requireWritten) == 0 && !*clearRequireWritten && len(requireReadable) == 0 && !*clearRequireReadable && !cliOptionSet(fs, "require-gpus") && !*clearRequireGPUs && len(requireFree) == 0 && !*clearRequireFree && len(tagValues) == 0 && len(clearTags) == 0 && !cliOptionSet(fs, "assume-gpus") && !*clearGPUs && !cliOptionSet(fs, "assume-cpus") && !*clearCPUs && *timeout == "" && !*clearTimeout && *pendingLimit == "" && !*clearPendingLimit && !cliOptionSet(fs, "retry") && !*clearRetry &&
 			*retryDelay == "" && *retryBackoffText == "" && *retryMaxDelay == "" && len(retryOn) == 0 && len(noRetryOn) == 0 && !*clearRetryOn && !cliOptionSet(fs, "array-concurrency") && !*clearArrayConcurrency && *status == "" && !*clearStatus) ||
 		(*executor != "" && !executorRegistry.Known(*executor)) {
 		printError("usage: " + cliUsage("change"))
@@ -278,7 +280,7 @@ func cmdChange(args []string) int {
 		Tags: tags, ClearTags: clearTags,
 		GPUs: jobGPUs, ClearGPUs: *clearGPUs,
 		CPUs: jobCPUs, ClearCPUs: *clearCPUs,
-		Timeout: *timeout, ClearTimeout: *clearTimeout, Retry: optionalRetry(fs, *retry), ClearRetry: *clearRetry,
+		Timeout: *timeout, ClearTimeout: *clearTimeout, PendingLimit: *pendingLimit, ClearPendingLimit: *clearPendingLimit, Retry: optionalRetry(fs, *retry), ClearRetry: *clearRetry,
 		RetryDelay: *retryDelay, RetryBackoff: retryBackoff, RetryMaxDelay: *retryMaxDelay,
 		RetryOn: retryOn, NoRetryOn: noRetryOn, ClearRetryOn: *clearRetryOn,
 		ArrayConcurrency: *arrayConcurrency, ClearArrayConcurrency: *clearArrayConcurrency,

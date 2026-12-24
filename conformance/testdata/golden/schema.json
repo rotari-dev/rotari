@@ -962,6 +962,13 @@
           "name": "clear-timeout"
         },
         {
+          "name": "pending-limit",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "clear-pending-limit"
+        },
+        {
           "name": "retry",
           "value_name": "N"
         },
@@ -1994,6 +2001,10 @@
         },
         {
           "name": "timeout",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "pending-limit",
           "value_name": "DURATION"
         },
         {

@@ -1681,6 +1681,18 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "replace the job's pending limit, such as 30m "
+                    "(see add --pending-limit)",
+                    "name": "pending-limit",
+                    "value_name": "DURATION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "remove the job's pending limit",
+                    "name": "clear-pending-limit",
+                },
+                {
+                    "command_line_only": True,
                     "description": "replace the job's retry limit; 0 disables retries",
                     "name": "retry",
                     "value_name": "N",
@@ -3430,6 +3442,19 @@ CLI_SCHEMA: dict[str, Any] = {
                     "as 90m or 2h; it then fails with exit code "
                     "124",
                     "name": "timeout",
+                    "value_name": "DURATION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "cancel the job if the scheduler has not "
+                    "started it this long after rotari submitted "
+                    "it, such as 30m (1m to 720h); it then fails "
+                    "as not started, on no host; needs the job's "
+                    "own slurm, pbs, lsf, or sge executor (-e, a "
+                    "profile, or the configured one); time "
+                    "waiting in rotari, such as for a concurrency "
+                    "limit, does not count",
+                    "name": "pending-limit",
                     "value_name": "DURATION",
                 },
                 {

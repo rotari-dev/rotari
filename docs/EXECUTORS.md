@@ -326,6 +326,11 @@ time. On schedulers it does not set or replace walltime options such as Slurm
 `--time`, PBS `-l walltime`, or LSF `-W`; keep those when the scheduler needs
 them. See [Job timeouts](RUNNING.md#job-timeouts).
 
+`add --pending-limit` is enforced by rotari's runner, which cancels a Slurm,
+PBS, LSF, or SGE job still queued that long after submission; it does not
+use Slurm `--deadline` or LSF `-ptl`. See
+[Pending limits](RUNNING.md#pending-limits).
+
 ### GPU training on Slurm
 
 This job asks Slurm for one GPU on the `gpu` partition and runs a Python

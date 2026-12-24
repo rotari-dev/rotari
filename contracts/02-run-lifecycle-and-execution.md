@@ -824,6 +824,35 @@
   [`conformance/02-lifecycle/require_probe_test.go`](../conformance/02-lifecycle/require_probe_test.go),
   and by the unit tests in
   [internal/executor/probe_prestart_test.go](../internal/executor/probe_prestart_test.go).
+- **RUN-55** `add --pending-limit DURATION` (1m to 720h) gives a job a
+  pending limit, recorded in the queue and the job spec as `pending_limit`
+  and part of the job's definition as `timeout` is; `change
+  --pending-limit` replaces it and `--clear-pending-limit` removes it, and
+  `show` of the job prints it. Only a job whose own executor (from `-e`,
+  a profile, or the configured executor) is slurm, pbs, lsf, or sge takes
+  it: queue validation refuses it otherwise, so `add` refuses it for a job
+  with `local`, `ssh`, or no executor of its own, and `change` refuses to
+  give such a job another executor.
+  The submission records it beside `submitted_at` in the attempt's
+  `job.json`. While the runner waits for the job, once the scheduler has
+  reported it only as queued (pending, held, or waiting), its wrapper has
+  written no status, and `submitted_at` plus the limit has passed, the
+  runner cancels it with `scancel`, `qdel`, or `bkill` and records a
+  `pending-limit` event; a cancel that fails is tried again at the next
+  poll. The job's result, unless it started on a host, fails with exit 1
+  and "the scheduler did not start the job within its pending limit of
+  D; rotari cancelled it", so `--failed` selects it and no host is
+  charged. A runner that reattaches counts from the recorded
+  `submitted_at`; time waiting in rotari does not count. Implemented by
+  `waitForSchedulerResult` and `pendingLimitOf` in
+  [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go),
+  `ValidateQueue` in
+  [internal/projectrun/validate.go](../internal/projectrun/validate.go),
+  and `model.ParsePendingLimit`. Covered by
+  `TestPendingLimitCancelsAJobStillQueued` and
+  `TestPendingLimitNeedsASchedulerAndCanBeChanged` in
+  [`conformance/02-lifecycle/pending_limit_test.go`](../conformance/02-lifecycle/pending_limit_test.go),
+  and by `TestWaitForSchedulerResultCancelsAJobPastItsPendingLimit`.
 - **RUN-35** A run that fails after the supervisor accepted it, before it
   could run its jobs or record their results, is finished, not left looking
   unfinished: `summary.json` records exit code 1, status `failed`, the

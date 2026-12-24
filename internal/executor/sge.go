@@ -26,6 +26,8 @@ type sgeJobMetadata struct {
 	Command     []string `json:"command"`
 	SGEJobID    string   `json:"sge_job_id"`
 	SubmittedAt string   `json:"submitted_at"`
+	// PendingLimit is the job's pending limit, which the wait enforces.
+	PendingLimit string `json:"pending_limit,omitempty"`
 }
 
 type sgeSubmissionPolicy struct {
@@ -181,7 +183,7 @@ func submitSGEJobWithPolicies(store state.Store, logf func(string, ...any), runD
 	if err != nil {
 		return sgeJobMetadata{}, err
 	}
-	metadata := sgeJobMetadata{Executor: "sge", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command, SGEJobID: jobID, SubmittedAt: nowRFC3339()}
+	metadata := sgeJobMetadata{Executor: "sge", JobID: job.ID, AttemptID: job.AttemptID, Command: job.Command, SGEJobID: jobID, SubmittedAt: nowRFC3339(), PendingLimit: job.PendingLimit}
 	if err := state.WriteJSON(filepath.Join(jobDir, "job.json"), metadata); err != nil {
 		return sgeJobMetadata{}, err
 	}
@@ -252,6 +254,7 @@ func waitSGEJob(store state.Store, runDir string, job sgeJobMetadata) model.JobR
 			exitCode, ok, err := sgeAccounting(job.SGEJobID)
 			return schedulerAccounting{Status: WrapperStatus{Phase: "finished", ExitCode: exitCode, FinishedAt: nowRFC3339()}, Resolved: ok, Err: err}
 		},
+		Cancel: func() error { return cancelNativeJob(runSGECommand, "qdel", job.SGEJobID) },
 	})
 }
 

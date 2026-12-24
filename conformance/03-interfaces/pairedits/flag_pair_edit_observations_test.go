@@ -141,7 +141,7 @@ func TestCLIFlagPairAddObservability(t *testing.T) {
 		"job-name": "name", "stage": "stage", "array": "array", "matrix": "matrix",
 		"env": "environment", "output": "output", "error": "error", "artifact": "artifacts", "log-mode": "log_mode", "open-mode": "open_mode",
 		"working-directory": "working_directory", "executor": "executor", "executor-option": "executor_options", "profile": "executor_options",
-		"depends-on": "depends_on", "depends-on-finished": "depends_on_finished", "timeout": "timeout", "retry": "retry",
+		"depends-on": "depends_on", "depends-on-finished": "depends_on_finished", "timeout": "timeout", "pending-limit": "pending_limit", "retry": "retry",
 		"depends-on-task": "depends_on_task", "depends-on-task-finished": "depends_on_task_finished",
 		"retry-delay": "retry_delay", "retry-backoff": "retry_backoff", "retry-max-delay": "retry_max_delay",
 		"retry-on": "retry_on", "no-retry-on": "no_retry_on", "tag": "tags", "assume-gpus": "gpus", "assume-cpus": "cpus",
@@ -267,11 +267,14 @@ func pairChangeDefinition(t *testing.T, f pairMutationFixture, options ...string
 
 func TestCLIFlagPairChangeObservability(t *testing.T) {
 	f := newPairMutationFixture(t)
-	fields := map[string]string{"timeout": "timeout", "retry": "retry", "env": "environment", "executor-option": "executor_options", "working-directory": "working_directory", "depends-on": "depends_on", "depends-on-finished": "depends_on_finished", "artifact": "artifacts", "status": "marked_status", "set-job-name": "name", "executor": "executor", "profile": "executor_options", "tag": "tags", "assume-gpus": "gpus", "assume-cpus": "cpus"}
+	fields := map[string]string{"timeout": "timeout", "pending-limit": "pending_limit", "retry": "retry", "env": "environment", "executor-option": "executor_options", "working-directory": "working_directory", "depends-on": "depends_on", "depends-on-finished": "depends_on_finished", "artifact": "artifacts", "status": "marked_status", "set-job-name": "name", "executor": "executor", "profile": "executor_options", "tag": "tags", "assume-gpus": "gpus", "assume-cpus": "cpus"}
 	base := pairChangeDefinition(t, f, "--quiet", "--timeout", "1m")
 	for flag, field := range fields {
 		t.Run(flag+"+quiet", func(t *testing.T) {
 			sample := pairEditSample(t, f, "change", pairFlag{Name: flag, ValueName: "VALUE"})
+			if flag == "pending-limit" {
+				sample = append(sample, "--executor", "slurm") // RUN-55
+			}
 			alone := pairChangeDefinition(t, f, sample...)
 			combined := pairChangeDefinition(t, f, append(sample, "--quiet")...)
 			if len(alone[field]) == 0 || !reflect.DeepEqual(alone[field], combined[field]) {
