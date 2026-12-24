@@ -166,5 +166,14 @@ jobs:
       - name: Install gotestsum
         run: go install gotest.tools/gotestsum@v1.13.0
 
+      # conformance/05-web alone takes 12 to 15 minutes here; see
+      # development/ISSUES.md. The macOS race step also allows 30 minutes.
       - name: Run race detector
-        run: gotestsum --format pkgname-and-test-fails -- -race -timeout 15m ./...
+        run: gotestsum --format pkgname-and-test-fails --jsonfile race.json -- -race -timeout 30m ./...
+
+      - name: Show the slowest tests under the race detector
+        if: always()
+        run: |
+          jq -r 'select(.Test != null and (.Action == "pass" or .Action == "fail") and (.Test | contains("/") | not))
+            | "\(.Elapsed)s\t\(.Package | sub("^github.com/rotari-dev/rotari/"; ""))\t\(.Test)"' race.json |
+            sort -rn | head -n 40
