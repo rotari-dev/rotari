@@ -107,3 +107,61 @@ Committed in the `rotari-host-report-3` workspace on `main` (`d99fb9f3`).
   extending it, `internal/webui` and `go test -race ./...` passed. Prettier
   reformatted the new script and the bootstrap edit.
 - **Remaining:** none for this plan.
+
+## 2026-12-24 11:46:43 +09:00 — `644ae2cf` Show when and where host-report's failures happened
+
+- **Change:** each `Cause` names its newest failure (`last`), and each host
+  lists its 20 newest failures (`recent_failures`: time, state directory,
+  project, run, job, attempt, cause, elapsed); `Attempt` carries the job
+  name. The text adds `last failed`, each cause's newest time, and the
+  three newest failures, and colors a host still flagged red on a terminal
+  (`Host.FlaggedNow`, now exported). MCP maps the new entries to
+  `basedir_ref`. The Web page is titled **Host report** (sidebar too),
+  shows the newest failure times, links each cause's newest failure to its
+  job, and lists a host's failures behind ▸. `/api/hosts` uses the Usage
+  page's one-minute cache (`usageCache.load`) with `refresh=true`, and the
+  page's Refresh sends it. The Usage and Host report pages get 4px of top
+  padding: `#app`'s `overflow-x: auto` clipped the top of the focus outline
+  of their first controls. Contracts CLI-62, MCP-24, WEB-95; docs; the
+  host-report fragment and `usage-controls-focus-outline.md`.
+- **Reason:** the user found it hard to tell when the errors happened, and
+  asked for all three options (times, per-cause times and runs, a failure
+  list), a cache, the heading "Host report", red flagged hosts in the CLI,
+  and the clipped outline fixed, on 2026-12-24.
+- **Plan impact:** reverses phase 3's "No cache".
+- **Validation:** see `0a3816bc`.
+- **Remaining:** none.
+
+## 2026-12-24 11:55:48 +09:00 — `0a3816bc` Check host-report's newest failures without assuming the test's time zone
+
+- **Change:** the conformance test checks the newest-failure line without
+  formatting its time in the test process's zone.
+- **Reason:** `TestHostReportGathersAttemptsPerHostAcrossRuns` failed after
+  `644ae2cf` was integrated at the user's request: the rotari under test
+  printed UTC while the test formatted JST.
+- **Plan impact:** none.
+- **Validation:** `scripts/check.sh` with 40-minute package timeouts,
+  `go test -race ./...` included, passed.
+- **Remaining:** none.
+
+## 2026-12-24 12:02:49 +09:00 — `7f3d3bac` Draw host-report's failures on a timeline in the Web UI
+
+- **Change:** `Failure.NodeIssue` is set where the failure's own run
+  flagged its host (`runlineage.NodeFailures` suggestion); each host gives
+  `failure_marks`, the time and `node_issue` of its 1000 newest failures.
+  The Host report page draws **Failures over time**: one lane per listed
+  host with failures over the report's window, red full-height marks for a
+  possible node issue and amber half-height marks for other failures
+  (`--s-bad`, `--s-warn`), marks on the same spot merged with a count; a
+  host's name expands its failures in the table, where possible node issues
+  get a red edge. The text suffixes them `; possible node issue`, red on a
+  terminal. MCP leaves `failure_marks` out.
+- **Reason:** the user asked for a timeline of errors like Recent jobs'
+  bar, with possible node issues told apart; red for those and amber for
+  the rest was chosen because yellow is hard to read on white and amber is
+  the UI's warning color, with height as a second cue.
+- **Plan impact:** none.
+- **Validation:** `scripts/check.sh` with 40-minute package timeouts,
+  `go test -race ./...` included, passed. Not seen in a browser: none is
+  installed here.
+- **Remaining:** the user's own look at the page.
