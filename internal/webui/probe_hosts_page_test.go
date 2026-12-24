@@ -90,7 +90,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(panel.querySelector('.probe-hosts-open').getAttribute('aria-expanded'), 'true');
   assert(panel.querySelector('.probe-hosts-off').textContent.includes('rotari web --allow-probe-hosts'));
   const blocks = [...panel.querySelectorAll('.probe-hosts-basedir')];
-  assert.deepEqual(blocks.map(block => block.dataset.basedir), [currentID, otherID]);
+  // A state directory with no schedule is not listed.
+  assert.deepEqual(blocks.map(block => block.dataset.basedir), [currentID]);
+  assert(!panel.textContent.includes('No schedules'), panel.textContent);
   const rows = [...blocks[0].querySelectorAll('tbody tr')];
   const cells = row => [...row.cells].map(cell => cell.textContent);
   assert.deepEqual(cells(rows[0]).slice(0, 3), ['nightly', 'partition gpu', '6h']);
@@ -100,7 +102,6 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert(cells(rows[0])[5].includes('sinfo: not found'), cells(rows[0])[5]);
   assert.deepEqual(cells(rows[1]).slice(0, 6), ['weekly', 'n1, n2', '7d', '-', '-', 'off']);
   assert(rows[1].classList.contains('probe-hosts-disabled'));
-  assert(blocks[1].textContent.includes('No schedules (no ' + otherPath + '/probe-hosts.toml).'));
 
   // Turning a schedule off saves the whole list with it off; the file's own
   // comments are dropped only after the user agrees.
@@ -172,12 +173,14 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   await settle();
   assert.deepEqual(posts[4].schedules.map(spec => spec.name), ['weekly', 'quick']);
 
-  // The state directory chosen above keeps only its schedules.
+  // The state directory chosen above keeps only its schedules; with none,
+  // the section says so once.
   const basedir = document.querySelector('.hosts-basedir');
   basedir.value = otherID;
   basedir.dispatchEvent(new window.Event('change'));
   await settle();
-  assert.deepEqual([...panel.querySelectorAll('.probe-hosts-basedir')].map(block => block.dataset.basedir), [otherID]);
+  assert.equal(panel.querySelectorAll('.probe-hosts-basedir').length, 0);
+  assert(panel.textContent.includes('No schedules yet.'), panel.textContent);
   if (errors.length) throw new Error(errors.join('\n'));
   process.exit(0);
 })().catch(error => { console.error(error.stack || String(error)); process.exit(1); });

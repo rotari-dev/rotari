@@ -294,7 +294,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   **Refresh** reads it again. The page gives the `rotari host-report`
   command for the same choices.
   Above Failures over time, **Scheduled probes**, folded to its count of
-  schedules until you open it with **+**, lists each state directory's
+  schedules until you open it with **+**, lists the
   [scheduled probes](RUNNING.md#scheduled-probes) with their last round,
   linked, next round, and why one was skipped or failed; with job control,
   turn one on or off, edit, add, or delete it. **Add schedule** opens a

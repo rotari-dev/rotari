@@ -267,6 +267,7 @@ over at once when the server submits schedules. Without
 submitted, and the page says so. The Host report page's Scheduled probes
 section, above Failures over time, starts folded to the count of
 schedules and opens with its + button; it lists them per state directory,
+leaving out a state directory with no schedule and no problem to report,
 follows the page's state directory choice, and turns a schedule on or
 off, edits, adds, and deletes schedules, asking before it drops the
 file's own comments. One Add schedule button opens a form whose state

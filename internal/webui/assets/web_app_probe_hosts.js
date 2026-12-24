@@ -149,12 +149,16 @@ function probeHostsDraw() {
       '<div class="probe-hosts-message" role="status">' +
       esc(probeHostsView.message) +
       "</div>";
+  // Only state directories with schedules, or with a problem to tell,
+  // are listed.
   const choices = hostsChoices();
-  data.basedirs
-    .filter(
-      (listed) => !choices.basedir || listed.basedir.id === choices.basedir,
-    )
-    .forEach((listed) => (html += probeHostsBaseDirHTML(data, listed)));
+  const shown = data.basedirs.filter(
+    (listed) =>
+      (!choices.basedir || listed.basedir.id === choices.basedir) &&
+      (listed.schedules.length || listed.problem || listed.scheduler_problem),
+  );
+  shown.forEach((listed) => (html += probeHostsBaseDirHTML(data, listed)));
+  if (!shown.length) html += '<p class="meta">No schedules yet.</p>';
   const editable = probeHostsEditable(data);
   if (data.can_edit && editable.length) {
     const editing = probeHostsView.editing;
@@ -226,11 +230,6 @@ function probeHostsBaseDirHTML(data, listed) {
         "</tr>";
     });
     html += "</tbody></table></div>";
-  } else if (!listed.problem) {
-    html +=
-      '<p class="meta">No schedules' +
-      (listed.exists ? "" : " (no " + esc(listed.path) + ")") +
-      ".</p>";
   }
   return html + "</div>";
 }
