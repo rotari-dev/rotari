@@ -48,7 +48,8 @@ PBS_CORE_LIMIT=unlimited
 CONF
 
 /etc/init.d/pbs start || fail "pbs start failed"
-. /etc/profile.d/pbs.sh
+# Not /etc/profile.d/pbs.sh: it reads MANPATH unset, which set -u refuses.
+export PATH=/opt/pbs/bin:/opt/pbs/sbin:$PATH
 wait_for 120 "the PBS server and node $host" \
     "qstat -Bf >/dev/null && pbsnodes -a | grep -q 'state = free'"
 
