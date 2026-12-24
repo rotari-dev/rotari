@@ -1,7 +1,8 @@
 # Plan: Scheduled node probes from `rotari web`
 
 Created: 2026-12-23 (before implementation)
-Status: Accepted 2026-12-23 with decisions A–I below; not started.
+Status: Accepted 2026-12-23 with decisions A–I below; phase 1 implemented
+2026-12-24 (see As built); phases 2–4 not started.
 
 ## Purpose
 
@@ -80,7 +81,7 @@ same day.
 - **D2. Not all at once** (the user, 2026-12-23: many hosts submitted
   together get in the way). A round never has more than a few probe jobs
   submitted at a time: default 2, changeable with
-  `probe-hosts --concurrency N` (also from the environment or config, as any
+  `probe-hosts --probe-concurrency N` (renamed in phase 1; see As built) (also from the environment or config, as any
   CLI option) and per schedule as `concurrency` in `probe-hosts.toml`. It
   is the existing concurrency limit, set at the project level of the
   `probe-hosts` project (the shared limits of RUN-38), so rounds of
@@ -97,9 +98,9 @@ same day.
   minutes, the user's choice over 30). The user asked that the default be
   changeable: `probe-hosts --pending-limit DURATION`, which like other CLI
   options can also come from the environment or config (CLI-3), and a
-  schedule's `pending_limit` in `probe-hosts.toml`, editable in the Web UI is cancelled and recorded
-  as not probed because it was pending, so a round never leaves work in the
-  queue.
+  schedule's `pending_limit` in `probe-hosts.toml`, editable in the Web UI.
+  A probe not started within it is removed, so a round never leaves work
+  in the queue.
 - **Interval** (the user, 2026-12-23): a schedule's `interval` defaults
   to 6 hours and is changeable per schedule in `probe-hosts.toml` and the
   Web UI. It counts from the start of the schedule's last round, kept in the
@@ -140,6 +141,45 @@ same day.
    `rotari web`; its Web UI page to create, edit, and turn schedules on or
    off.
 4. `host-report` marks facts that came from scheduled probes.
+
+## As built: phase 1 (2026-12-24)
+
+- **`--probe-concurrency`, not `--concurrency`.** A configurable CLI option
+  named `concurrency` is read from config under the same key as the
+  existing `[concurrency]` table, so the `config.toml` that probe-hosts
+  writes made the next round fail ("invalid concurrency … want a whole
+  number"). The option and its environment/config key are therefore
+  `probe-concurrency`; the schedule field in `probe-hosts.toml` (phase 3)
+  can still be `concurrency`, since that file is not CLI config.
+- **Pending limit through Slurm.** Each job gets `--time=5` and
+  `--deadline=now+(pending limit + time limit)`; Slurm removes a job not
+  started in time, and its attempt ends failed in state `DEADLINE` with no
+  node, so `host-report` counts it against no host. `now` is taken at
+  `sbatch`, which rotari calls only when a concurrency slot is free, so the
+  limit counts from submission as D2 requires. The executor itself passes
+  no `--time` (rotari enforces job timeouts in its wrapper), so probe-hosts
+  sets both and refuses them, and the other options it owns, in
+  `--executor-option`.
+- **Submission** runs `rotari add` per host and one `rotari run --async`
+  as subprocesses of the same binary, under the lease
+  `projects/probe-hosts/probe-hosts.lock`, so add's and run's own checks
+  apply unchanged. It refuses a `probe-hosts` queue that already holds
+  jobs (an interrupted or concurrent round) and says how to clear it.
+  Each round executes every job; nothing is carried from an earlier round.
+- **The shared limit** is `[concurrency.project] total = N` in
+  `projects/probe-hosts/config.toml`, written before any job is added.
+  probe-hosts writes only a file that starts with its own header line and
+  refuses a `config.toml` without it, or a YAML/JSON project config, rather
+  than overwrite what a person wrote.
+- **Node listing** uses `sinfo --Node`; a named host that `sinfo` does not
+  list is skipped as `unknown`. Usable states are idle, mixed, allocated,
+  completing, and planned without a state suffix (`*`, `~`, `#`, …).
+- **Interfaces:** CLI only (CLI-63). MCP and the Python client are not in
+  phase 1; whether agents should start probe rounds is left to decide with
+  phase 3, when the scheduler exists.
+- **Not yet checked on real Slurm:** only `sinfo` (read-only) and
+  `sbatch --test-only` with the same options on this machine's Slurm 19.05.
+  A real round needs the rotari binary at a path the nodes can run.
 
 ## Tests and validation for completion
 

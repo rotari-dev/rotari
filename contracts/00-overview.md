@@ -172,6 +172,9 @@ The package map, process roles, and per-command walkthroughs are in
   `internal/hostreport` counts runs' attempts per host for `host-report`,
   reading them through `internal/jobstatus` and flagging hosts only through
   `runlineage.NodeFailures`; it imports no CLI or HTTP code.
+  `internal/probehosts` plans a `probe-hosts` round and submits it by
+  running the rotari binary's own `add` and `run`, so it reimplements no
+  queue or run rule; it imports no CLI or HTTP code.
   Executors implement job execution only.
 - Renderers do not read status files themselves: `show`, `jobs`, `report`,
   and the Web UI resolve outcomes through `internal/jobstatus` so they cannot
@@ -182,7 +185,7 @@ The package map, process roles, and per-command walkthroughs are in
 The import-level parts of these rules (what `internal/model`, `internal/state`,
 `internal/executor`, `internal/run`, `internal/runlineage`,
 `internal/jobfilter`, `internal/artifact`, `internal/sourcerev`,
-`internal/launcher`, `internal/trustedfile`, `internal/tableview`, `internal/pathglob`, and `internal/hostreport` may import, no `internal` package importing `cmd/`, and
+`internal/launcher`, `internal/trustedfile`, `internal/tableview`, `internal/pathglob`, `internal/hostreport`, and `internal/probehosts` may import, no `internal` package importing `cmd/`, and
 `conformance` importing only the standard library and its harness
 `conformance/support`) are enforced by
 [`internal/archtest/boundaries_test.go`](../internal/archtest/boundaries_test.go).

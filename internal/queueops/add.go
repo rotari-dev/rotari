@@ -122,6 +122,10 @@ func (editor Editor) Add(baseDir, projectName string, commands []model.QueuedCom
 	return commands, nil
 }
 
+// DuplicateCommandWarning starts the warning that add gives when a job it
+// adds has the same command as another queued job.
+const DuplicateCommandWarning = "warning: the same command is queued more than once. Did you accidentally add it twice?"
+
 // duplicateAddWarnings compares execution units using the same fingerprints
 // as run matching. Only groups touched by this add are reported, once each,
 // in added-unit order. Existing, unrelated duplicates are left alone.
@@ -151,7 +155,7 @@ func duplicateAddWarnings(queue model.Queue, commands []model.QueuedCommand) ([]
 	seen := make(map[string]bool)
 	for _, job := range added {
 		if group := groups[job.Fingerprint]; len(group) > 1 && !seen[job.Fingerprint] {
-			warnings = append(warnings, "warning: the same command is queued more than once. Did you accidentally add it twice? "+strings.Join(group, "; "))
+			warnings = append(warnings, DuplicateCommandWarning+" "+strings.Join(group, "; "))
 			seen[job.Fingerprint] = true
 		}
 	}

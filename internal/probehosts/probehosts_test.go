@@ -1,0 +1,161 @@
+package probehosts
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/internal/executor"
+)
+
+func request(edit func(*Request)) Request {
+	value := Request{BaseDir: "/state", Partition: "gpu", Concurrency: DefaultConcurrency, PendingLimit: DefaultPendingLimit}
+	if edit != nil {
+		edit(&value)
+	}
+	return value
+}
+
+func listing(nodes ...executor.NodeState) NodeLister {
+	return func(string, []string) ([]executor.NodeState, error) { return nodes, nil }
+}
+
+// A round probes the usable nodes, skips the others with their state, and
+// pins each job to its host with a small request and the pending limit.
+func TestPreparePlansOneJobPerUsableHost(t *testing.T) {
+	plan, err := Prepare(request(func(r *Request) {
+		r.Checks = Checks{RequireGPUs: "2", Paths: []string{"/scratch"}}
+		r.ExecutorOptions = []string{"--account=lab", "--mem=4G"}
+		r.PendingLimit = 15 * time.Minute
+	}), "/opt/rotari", listing(
+		executor.NodeState{Name: "gpu01", State: "idle", Usable: true},
+		executor.NodeState{Name: "gpu02", State: "drain"},
+		executor.NodeState{Name: "bad;name", State: "idle", Usable: true},
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"/opt/rotari", "probe", "--require-gpus", "2", "--allocated-gpus", "2", "--path", "/scratch"}; !reflect.DeepEqual(plan.Command, want) {
+		t.Errorf("command = %q, want %q", plan.Command, want)
+	}
+	want := []Job{{Host: "gpu01", ExecutorOptions: []string{
+		"--nodelist=gpu01", "--nodes=1", "--time=5", "--deadline=now+1200", "--partition=gpu",
+		"--ntasks=1", "--cpus-per-task=1", "--gres=gpu:2", "--account=lab", "--mem=4G",
+	}}}
+	if !reflect.DeepEqual(plan.Jobs, want) {
+		t.Errorf("jobs = %+v, want %+v", plan.Jobs, want)
+	}
+	if skipped := []Skipped{{"gpu02", "drain"}, {"bad;name", "invalid name"}}; !reflect.DeepEqual(plan.Skipped, skipped) {
+		t.Errorf("skipped = %+v, want %+v", plan.Skipped, skipped)
+	}
+	if note := plan.note(); note != "rotari probe-hosts: 1 host of partition gpu; skipped gpu02 (drain), bad;name (invalid name)" {
+		t.Errorf("note = %q", note)
+	}
+}
+
+// A CUDA check alone asks for one GPU; a --gres of the request replaces it.
+func TestPrepareAsksForAGPUOnlyForGPUChecks(t *testing.T) {
+	node := listing(executor.NodeState{Name: "n1", State: "mix", Usable: true})
+	for _, test := range []struct {
+		checks  Checks
+		options []string
+		gres    string
+	}{
+		{Checks{}, nil, ""},
+		{Checks{RequireCUDA: "12.1"}, nil, "--gres=gpu:1"},
+		{Checks{RequireCUDA: "12.1"}, []string{"--gres=gpu:a100:1"}, ""},
+	} {
+		plan, err := Prepare(request(func(r *Request) { r.Checks, r.ExecutorOptions = test.checks, test.options }), "rotari", node)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var gres []string
+		for _, option := range plan.Jobs[0].ExecutorOptions {
+			if strings.HasPrefix(option, "--gres=gpu:") && !strings.Contains(option, "a100") {
+				gres = append(gres, option)
+			}
+		}
+		if got := strings.Join(gres, ","); got != test.gres {
+			t.Errorf("checks %+v options %q: gres %q, want %q", test.checks, test.options, got, test.gres)
+		}
+	}
+}
+
+// What a probe-hosts round cannot honor is refused before anything is read.
+func TestPrepareRefusesInvalidRequests(t *testing.T) {
+	listed := false
+	list := func(string, []string) ([]executor.NodeState, error) { listed = true; return nil, nil }
+	for want, edit := range map[string]func(*Request){
+		"not both":                 func(r *Request) { r.Hosts = []string{"a"} },
+		"give --hosts":             func(r *Request) { r.Partition = "" },
+		"invalid host":             func(r *Request) { r.Partition, r.Hosts = "", []string{"a,b"} },
+		"invalid --partition":      func(r *Request) { r.Partition = "-x" },
+		"set by probe-hosts":       func(r *Request) { r.ExecutorOptions = []string{"--nodelist=x"} },
+		"-t is set by probe-hosts": func(r *Request) { r.ExecutorOptions = []string{"-t10"} },
+		"want an option":           func(r *Request) { r.ExecutorOptions = []string{"account"} },
+		"--probe-concurrency 0":    func(r *Request) { r.Concurrency = 0 },
+		"--pending-limit 30s":      func(r *Request) { r.PendingLimit = 30 * time.Second },
+		"invalid --require-gpus":   func(r *Request) { r.Checks.RequireGPUs = "0" },
+		"invalid --require-cuda":   func(r *Request) { r.Checks.RequireCUDA = "twelve" },
+		"invalid --require-free":   func(r *Request) { r.Checks.RequireFree = []string{"/tmp"} },
+	} {
+		if _, err := Prepare(request(edit), "rotari", list); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want an error naming %q, got %v", want, err)
+		}
+	}
+	if listed {
+		t.Error("an invalid request listed nodes")
+	}
+}
+
+// With no usable host there is nothing to submit; a listing error is
+// returned as it is.
+func TestPrepareNeedsAUsableHost(t *testing.T) {
+	_, err := Prepare(request(nil), "rotari", listing(executor.NodeState{Name: "n1", State: "down*"}))
+	if err == nil || !strings.Contains(err.Error(), "no host to probe: n1 (down*)") {
+		t.Errorf("err = %v", err)
+	}
+	failed := errors.New("sinfo failed")
+	if _, err := Prepare(request(nil), "rotari", func(string, []string) ([]executor.NodeState, error) { return nil, failed }); !errors.Is(err, failed) {
+		t.Errorf("err = %v, want the listing error", err)
+	}
+}
+
+// The project's limit file is written and rewritten by probe-hosts; a
+// config file it did not write is refused, not overwritten.
+func TestEnsureLimitWritesOnlyItsOwnFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	for _, n := range []int{2, 2, 5} {
+		if err := EnsureLimit(dir, n); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(string(data), limitHeader) || !strings.Contains(string(data), "[concurrency.project]\ntotal = "+string(rune('0'+n))+"\n") {
+			t.Errorf("after %d:\n%s", n, data)
+		}
+	}
+	if err := os.WriteFile(path, []byte("[concurrency.project]\ntotal = 5\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureLimit(dir, 5); err == nil || !strings.Contains(err.Error(), "does not write") {
+		t.Errorf("err = %v, want a refusal", err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "[concurrency.project]\ntotal = 5\n" {
+		t.Errorf("the file was changed: %s", data)
+	}
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, "config.yaml"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureLimit(other, 2); err == nil || !strings.Contains(err.Error(), "config.yaml") {
+		t.Errorf("err = %v, want config.yaml named", err)
+	}
+}

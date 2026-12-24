@@ -828,7 +828,8 @@ node, whether or not they then failed (one stopped by `--require-gpus` is
 also among the host's failures). Shared file systems such as NFS look the same from every node and are
 left out. Jobs run a probe only when asked (`--require-gpus`,
 `--require-free`, or `rotari probe` in the command), so many hosts have no
-probe line.
+probe line; [`rotari probe-hosts`](RUNNING.md#probing-hosts-probe-hosts)
+probes the nodes of a partition or list on purpose.
 
 Everything here was observed by your own jobs, on the hosts they ran on, at
 the times they ran; a host your jobs never reached does not appear, and a

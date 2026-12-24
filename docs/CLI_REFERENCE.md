@@ -96,6 +96,29 @@ Run it in front of a job's command, as in rotari probe --require-gpus 1 && pytho
 | `--timeout` | `DURATION` | `CLI only` | give up on nvidia-smi or on one directory that does not answer within this long, such as a hung network file system (default 10s, at most 10m) |
 | `--json` | `` | `CLI only` | print the report as JSON |
 
+### `rotari probe-hosts`
+
+submit rotari probe to each usable host of a Slurm partition or list, one job pinned to each host, as a run of the state directory's probe-hosts project, and print the run ID
+
+Each job runs this rotari binary's probe by its absolute path, so rotari must be at the same path on the hosts, as for a job's --require-gpus check. Its report is saved in the attempt, where show, the Web run page, and host-report read it. Hosts sinfo reports down, drained, draining, failing, powered down, not responding, or unknown are skipped and listed. Each job asks for one task, one CPU, 1G of memory, and the GPUs --require-gpus requires (one for --require-cuda alone), with a 5-minute time limit; --executor-option adds Slurm options or replaces these defaults, but not where the job runs or how long it may wait or run. A job not started within --pending-limit of its submission is removed by Slurm (--deadline) and fails with no host, so it counts against no host. --probe-concurrency is the probe-hosts project's shared limit ([concurrency.project] total in its config.toml, which each round rewrites), so rounds started together share it; jobs past it wait in rotari, not in Slurm's queue. The run is named probe-hosts and its note lists the skipped hosts.
+
+| Option | Value | Environment | Description |
+| --- | --- | --- | --- |
+| `--config` | `FILE` | `CLI only` | config file to use |
+| `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory whose probe-hosts project records the round |
+| `--hosts` | `HOST,... (repeatable)` | `CLI only` | probe these hosts; comma-separated, may be repeated; not with --partition |
+| `--partition` | `PARTITION` | `CLI only` | probe every usable node of this Slurm partition, as sinfo lists them; not with --hosts |
+| `--executor-option` | `OPTION (repeatable)` | `CLI only` | add a Slurm option to every probe job, such as --account=NAME, or replace a default such as --mem=4G; may be repeated |
+| `--require-gpus` | `N` | `CLI only` | require at least N usable GPUs on each host; each job asks for N GPUs |
+| `--require-cuda` | `VERSION` | `CLI only` | require a driver that supports at least this CUDA version, such as 12.1; the job asks for a GPU |
+| `--require-free` | `DIR=SIZE (repeatable)` | `CLI only` | require DIR to be writable with at least SIZE free on each host; may be repeated |
+| `--require-writable` | `DIR (repeatable)` | `CLI only` | require that a file can be created, written, synced, and removed in DIR on each host; may be repeated |
+| `--path` | `DIR (repeatable)` | `CLI only` | also report DIR's file system and free space on each host, without requiring anything; may be repeated |
+| `--probe-concurrency` | `N` | `ROTARI_PROBE_HOSTS_PROBE_CONCURRENCY` | probe jobs of the probe-hosts project submitted or running at once (default 2) |
+| `--pending-limit` | `DURATION` | `ROTARI_PROBE_HOSTS_PENDING_LIMIT` | remove a probe job that Slurm has not started this long after its submission (default 10m, from 1m to 24h) |
+| `--dry-run` | `` | `CLI only` | list the hosts to probe and skip, and each job's command and Slurm options, without submitting |
+| `--json` | `` | `CLI only` | print the round, or with --dry-run its plan, as JSON |
+
 ### `rotari reset`
 
 discard the current, not-yet-run queue

@@ -415,6 +415,36 @@ does not promise to detect a lost remote client.
   covered by `TestHostReportGathersAttemptsPerHostAcrossRuns` and
   `TestHostReportShowsTheNodeFactsOfProbeReports` in
   [`conformance/03-interfaces/host_report_test.go`](../conformance/03-interfaces/host_report_test.go).
+- **CLI-63** `rotari probe-hosts` submits one round of probes on Slurm: it
+  lists the nodes of `--partition`, or the `--hosts` named, with `sinfo`,
+  and for each node in a state that takes jobs (idle, mixed, allocated,
+  completing, planned, with no state suffix) adds one job to the state
+  directory's `probe-hosts` project that runs this rotari binary's `probe`,
+  by its absolute path, with the checks given (`--require-gpus`, which also
+  passes `--allocated-gpus` of the same count, `--require-cuda`,
+  `--require-free`, `--require-writable`, `--path`). Every other node, and a
+  named host `sinfo` does not list (`unknown`), is skipped and named in the
+  output and in the run's note. Each job is pinned with `--nodelist=HOST`
+  and `--nodes=1`, has a 5-minute `--time` and a `--deadline` of
+  `--pending-limit` (default 10m, 1m to 24h) plus that time from its
+  submission, so Slurm removes a job it cannot start in time, and asks for
+  one task, one CPU, 1G of memory, and the GPUs `--require-gpus` requires
+  (one for `--require-cuda` alone) unless an `--executor-option` sets that
+  option; options that set where the job runs or how long it may wait or
+  run are refused. Before adding anything, under the project's
+  `probe-hosts.lock`, it refuses a project queue that holds jobs and a
+  project config file it did not write, and writes
+  `[concurrency.project] total` of `--probe-concurrency` (default 2) in the
+  project's `config.toml` (RUN-38). It then adds the jobs with `rotari add`
+  and starts the run, named `probe-hosts`, with `rotari run --async`, and
+  prints the run ID; `--dry-run` lists the hosts, the skipped hosts, the
+  command, and each job's options without submitting. A request it cannot
+  honor, or with no host left to probe, exits 1 before submitting.
+  Implemented in [`internal/probehosts`](../internal/probehosts/) and
+  `executor.SlurmNodes`; covered by
+  `TestProbeHostsSubmitsOneProbePerUsableHost` and
+  `TestProbeHostsRefusesWhatItCannotHonor` in
+  [`conformance/03-interfaces/probe_hosts_test.go`](../conformance/03-interfaces/probe_hosts_test.go).
 - **CLI-3** For every CLI option that can be supplied by the command line, its
   matching environment variable, and configuration, precedence is explicit
   command-line value, then environment, then configuration, then the built-in

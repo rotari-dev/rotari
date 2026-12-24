@@ -1,0 +1,169 @@
+package interfaces
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+// probeHostsCluster is a fake Slurm whose partition gpu has gpu01 (idle),
+// gpu02 (mixed), gpu03 (drained), and gpu04 (not responding), whose sbatch
+// records its arguments, and whose jobs complete on their node.
+func probeHostsCluster(t *testing.T) (*support.Env, *support.Env, string) {
+	t.Helper()
+	bin := t.TempDir()
+	submitted := filepath.Join(bin, "sbatch.log")
+	for name, script := range map[string]string{
+		"sinfo": `case "$*" in
+*--partition=gpu*) printf 'gpu01|idle\ngpu02|mix\ngpu03|drain\ngpu04|idle*\ngpu02|mix\n' ;;
+*--nodes=*) printf 'gpu01|idle\n' ;;
+*) echo "sinfo: unexpected $*" >&2; exit 1 ;;
+esac`,
+		"sbatch": `echo "$*" >> '` + submitted + `'
+echo $$`,
+		"squeue": "exit 0",
+		"sacct": `case "$*" in
+*NodeList,ElapsedRaw*) echo 'COMPLETED|0:0|gpu01|3' ;;
+*) echo 'COMPLETED|0:0' ;;
+esac`,
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := support.NewEnv(t)
+	return e, e.WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH")), submitted
+}
+
+// probe-hosts submits one rotari probe job pinned to each usable node of a
+// partition, as a run of the probe-hosts project, skipping and naming the
+// others; each job asks for little, is removed by Slurm if it does not
+// start within the pending limit, and counts toward the project's shared
+// limit.
+func TestProbeHostsSubmitsOneProbePerUsableHost(t *testing.T) {
+	covers(t, "CLI-63")
+	e, cluster, submitted := probeHostsCluster(t)
+
+	preview := cluster.MustRotari("probe-hosts", "--partition", "gpu", "--require-gpus", "1", "--path", "/scratch", "--dry-run")
+	for _, want := range []string{"Would probe 2 hosts: gpu01, gpu02", "Skipped 2: gpu03 (drain), gpu04 (idle*)", "--nodelist=gpu01"} {
+		if !strings.Contains(preview.Stdout, want) {
+			t.Errorf("dry run lacks %q:\n%s", want, preview.Stdout)
+		}
+	}
+	if _, err := os.Stat(submitted); !os.IsNotExist(err) {
+		t.Fatalf("the dry run submitted: %v", err)
+	}
+
+	started := cluster.MustRotari("probe-hosts", "--partition", "gpu", "--require-gpus", "1", "--path", "/scratch", "--pending-limit", "15m", "--json")
+	if strings.Contains(started.Stderr, "queued more than once") {
+		t.Errorf("probe-hosts passed on add's duplicate warning: %s", started.Stderr)
+	}
+	var round struct {
+		RunID   string   `json:"run_id"`
+		Project string   `json:"project"`
+		Command []string `json:"command"`
+		Jobs    []struct {
+			Host string `json:"host"`
+		} `json:"jobs"`
+		Skipped []struct {
+			Host  string `json:"host"`
+			State string `json:"state"`
+		} `json:"skipped"`
+	}
+	if err := json.Unmarshal([]byte(started.Stdout), &round); err != nil {
+		t.Fatalf("probe-hosts --json: %v\n%s", err, started.Stdout)
+	}
+	if round.RunID == "" || round.Project != "probe-hosts" || len(round.Jobs) != 2 || len(round.Skipped) != 2 {
+		t.Fatalf("round = %+v", round)
+	}
+	if len(round.Command) < 2 || !filepath.IsAbs(round.Command[0]) || round.Command[1] != "probe" ||
+		!strings.Contains(strings.Join(round.Command, " "), "probe --require-gpus 1 --allocated-gpus 1 --path /scratch") {
+		t.Errorf("command = %q, want this rotari's probe with the checks", round.Command)
+	}
+	e.MustRotari("wait", "-p", "probe-hosts", round.RunID)
+	data, err := os.ReadFile(submitted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("sbatch ran %d times, want 2:\n%s", len(lines), data)
+	}
+	for index, host := range []string{"gpu01", "gpu02"} {
+		for _, want := range []string{"--nodelist=" + host, "--nodes=1", "--time=5", "--deadline=now+1200", "--partition=gpu", "--cpus-per-task=1", "--mem=1G", "--gres=gpu:1"} {
+			if !strings.Contains(" "+lines[index]+" ", " "+want+" ") {
+				t.Errorf("sbatch for %s lacks %s: %s", host, want, lines[index])
+			}
+		}
+	}
+	shown := e.MustRotari("show", "-p", "probe-hosts", round.RunID).Stdout
+	for _, want := range []string{"Run name: probe-hosts", "rotari probe-hosts: 2 hosts of partition gpu; skipped gpu03 (drain), gpu04 (idle*)", "success: 2"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("show lacks %q:\n%s", want, shown)
+		}
+	}
+	limit, err := os.ReadFile(filepath.Join(e.Base, "projects", "probe-hosts", "config.toml"))
+	if err != nil || !strings.Contains(string(limit), "[concurrency.project]\ntotal = 2\n") {
+		t.Errorf("project limit = %q, %v", limit, err)
+	}
+
+	// Named hosts: one sinfo does not know is skipped as unknown.
+	named := cluster.MustRotari("probe-hosts", "--hosts", "gpu01,nosuch", "--probe-concurrency", "3")
+	if !strings.Contains(named.Stdout, "Probing 1 host: gpu01") || !strings.Contains(named.Stdout, "Skipped 1: nosuch (unknown)") {
+		t.Errorf("probe-hosts --hosts:\n%s", named.Stdout)
+	}
+	if limit, _ := os.ReadFile(filepath.Join(e.Base, "projects", "probe-hosts", "config.toml")); !strings.Contains(string(limit), "total = 3\n") {
+		t.Errorf("--probe-concurrency 3 left the limit %q", limit)
+	}
+}
+
+// probe-hosts refuses what it cannot honor, and never overwrites a config
+// file or runs queued jobs it did not add.
+func TestProbeHostsRefusesWhatItCannotHonor(t *testing.T) {
+	covers(t, "CLI-63")
+	e, cluster, submitted := probeHostsCluster(t)
+	for _, test := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "give --hosts HOST,... or --partition PARTITION"},
+		{[]string{"--partition", "gpu", "--hosts", "gpu01"}, "not both"},
+		{[]string{"--partition", "gpu", "--executor-option", "--nodelist=gpu09"}, "--executor-option --nodelist is set by probe-hosts itself"},
+		{[]string{"--partition", "gpu", "--pending-limit", "10s"}, "invalid --pending-limit"},
+		{[]string{"--partition", "gpu", "--require-free", "/tmp"}, "invalid --require-free"},
+		{[]string{"--hosts", "gpu01;reboot"}, `invalid host "gpu01;reboot"`},
+		{[]string{"--partition", "cpu"}, "sinfo: unexpected"},
+	} {
+		result := cluster.Rotari(append([]string{"probe-hosts"}, test.args...)...)
+		if result.Code != 1 || !strings.Contains(result.Stderr, test.want) {
+			t.Errorf("probe-hosts %q = %d %q, want exit 1 naming %q", test.args, result.Code, result.Stderr, test.want)
+		}
+	}
+	if _, err := os.Stat(submitted); !os.IsNotExist(err) {
+		t.Fatalf("a refused round submitted: %v", err)
+	}
+	// A job already queued in the project would run with the round.
+	e.MustRotari("add", "-p", "probe-hosts", "--", "true")
+	if result := cluster.Rotari("probe-hosts", "--hosts", "gpu01"); result.Code != 1 || !strings.Contains(result.Stderr, "already holds 1 jobs") {
+		t.Errorf("probe-hosts with a queued job = %d %q", result.Code, result.Stderr)
+	}
+	e.MustRotari("reset", "-p", "probe-hosts")
+	// A config file someone else wrote is left alone, and nothing runs.
+	config := filepath.Join(e.Base, "projects", "probe-hosts", "config.toml")
+	if err := os.WriteFile(config, []byte("[concurrency.project]\ntotal = 9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if result := cluster.Rotari("probe-hosts", "--hosts", "gpu01"); result.Code != 1 || !strings.Contains(result.Stderr, "probe-hosts does not write") {
+		t.Errorf("probe-hosts with a foreign config = %d %q", result.Code, result.Stderr)
+	}
+	if data, _ := os.ReadFile(config); string(data) != "[concurrency.project]\ntotal = 9\n" {
+		t.Errorf("the foreign config was changed: %s", data)
+	}
+	if _, err := os.Stat(submitted); !os.IsNotExist(err) {
+		t.Errorf("a refused round submitted: %v", err)
+	}
+}

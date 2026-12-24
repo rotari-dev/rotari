@@ -975,6 +975,63 @@ It has limits:
 * Free space is what the file system reports; a user quota that is
   stricter is not seen.
 
+### Probing hosts: `probe-hosts`
+
+A job probes only the node it lands on, so many nodes have no report.
+`rotari probe-hosts` sends `rotari probe` to the nodes you name, one Slurm
+job pinned to each, as a run of the state directory's `probe-hosts`
+project:
+
+```sh
+rotari probe-hosts --partition gpu --require-gpus 1 --path /tmp --dry-run
+rotari probe-hosts --partition gpu --require-gpus 1 --path /tmp
+rotari probe-hosts --hosts gpu01,gpu07 --require-free /scratch=50G
+```
+
+```text
+Probing 2 hosts: gpu01, gpu02
+Skipped 2: gpu03 (drain), gpu04 (down*)
+At most 2 at once, each removed by Slurm if not started within 10m0s.
+Started run 20261224-093012-1a2b3c4d of project probe-hosts in /home/me/.local/state/rotari; follow it with rotari wait 20261224-093012-1a2b3c4d, and read the facts with rotari host-report.
+```
+
+- **Targets:** `--partition` probes every node of the partition, and
+  `--hosts` the nodes named. `sinfo` gives their states: a node that is
+  down, drained or draining, failing, powered down, not responding (`*`),
+  or that `sinfo` does not list (`unknown`) is skipped and named, here and
+  in the run's note.
+- **Checks:** `--require-gpus`, `--require-cuda`, `--require-free`,
+  `--require-writable`, and `--path`, as `rotari probe` takes them. Without
+  any, a probe still reports the node's CPUs, memory, GPUs, and the working
+  directory's disk.
+- **What each job asks for:** one task, one CPU, 1G of memory, a 5-minute
+  time limit, and the GPUs `--require-gpus` requires (one for
+  `--require-cuda` alone). `--executor-option` adds Slurm options, such as
+  `--account=NAME`, or replaces one of these, such as `--mem=4G`; options
+  that set where the job runs, or how long it may wait or run, are refused.
+- **Not all at once:** `--probe-concurrency` (default 2) is the
+  `probe-hosts` project's [shared limit](CONFIGURATION.md#shared-concurrency-limits)
+  on its jobs submitted or running at once, so rounds started together share
+  it, and the jobs past it wait in rotari rather than in Slurm's queue.
+  probe-hosts keeps it as `[concurrency.project] total` in the project's
+  `config.toml`, which each round rewrites; it refuses a config file there
+  that it did not write.
+- **Never left waiting:** each job is submitted with a Slurm `--deadline`
+  of `--pending-limit` (default 10m) plus its time limit, so Slurm removes a
+  job it could not start in time. That job fails with no host, so
+  `host-report` counts it against no host.
+- **Where the binary is:** each job runs this rotari binary by its absolute
+  path, as a job's `--require-gpus` check does, so rotari must be at the
+  same path on the nodes, such as on a shared file system. The jobs work in
+  the state directory.
+
+`--probe-concurrency` and `--pending-limit` can also come from the
+environment or config, as other options do. The reports are saved in the
+attempts like any probe's, so the run's page, `rotari show`, and
+[`host-report`](INSPECT.md#hosts-across-runs-host-report) read them. The
+project's queue must be empty when a round starts, since its run would
+execute queued jobs too. Only Slurm is supported for now.
+
 ## Smoke runs
 
 A long run that fails after hours on a typo, a missing file, or a wrong

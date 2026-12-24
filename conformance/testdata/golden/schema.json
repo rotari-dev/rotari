@@ -150,6 +150,66 @@
           "value_name": "DIR"
         },
         {
+          "name": "hosts",
+          "value_name": "HOST,..."
+        },
+        {
+          "name": "partition",
+          "value_name": "PARTITION"
+        },
+        {
+          "name": "executor-option",
+          "value_name": "OPTION"
+        },
+        {
+          "name": "require-gpus",
+          "value_name": "N"
+        },
+        {
+          "name": "require-cuda",
+          "value_name": "VERSION"
+        },
+        {
+          "name": "require-free",
+          "value_name": "DIR=SIZE"
+        },
+        {
+          "name": "require-writable",
+          "value_name": "DIR"
+        },
+        {
+          "name": "path",
+          "value_name": "DIR"
+        },
+        {
+          "name": "probe-concurrency",
+          "value_name": "N"
+        },
+        {
+          "name": "pending-limit",
+          "value_name": "DURATION"
+        },
+        {
+          "name": "dry-run"
+        },
+        {
+          "name": "json"
+        }
+      ],
+      "name": "probe-hosts"
+    },
+    {
+      "flags": [
+        {
+          "name": "config",
+          "value_name": "FILE"
+        },
+        {
+          "name": "basedir",
+          "short": "b",
+          "value_name": "DIR"
+        },
+        {
           "name": "project-name",
           "short": "p",
           "value_name": "NAME"

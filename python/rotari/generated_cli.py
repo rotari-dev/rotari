@@ -247,6 +247,141 @@ CLI_SCHEMA: dict[str, Any] = {
             "is unchanged.",
         },
         {
+            "description": "submit rotari probe to each usable host of a Slurm "
+            "partition or list, one job pinned to each host, as a "
+            "run of the state directory's probe-hosts project, and "
+            "print the run ID",
+            "flags": [
+                {
+                    "command_line_only": True,
+                    "description": "config file to use",
+                    "name": "config",
+                    "value_name": "FILE",
+                },
+                {
+                    "description": "state directory whose probe-hosts project "
+                    "records the round",
+                    "environment": "ROTARI_BASEDIR",
+                    "name": "basedir",
+                    "short": "b",
+                    "value_name": "DIR",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "probe these hosts; comma-separated, may be "
+                    "repeated; not with --partition",
+                    "name": "hosts",
+                    "repeated": True,
+                    "value_name": "HOST,...",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "probe every usable node of this Slurm "
+                    "partition, as sinfo lists them; not with "
+                    "--hosts",
+                    "name": "partition",
+                    "value_name": "PARTITION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "add a Slurm option to every probe job, such "
+                    "as --account=NAME, or replace a default such "
+                    "as --mem=4G; may be repeated",
+                    "name": "executor-option",
+                    "repeated": True,
+                    "value_name": "OPTION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "require at least N usable GPUs on each host; "
+                    "each job asks for N GPUs",
+                    "name": "require-gpus",
+                    "value_name": "N",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "require a driver that supports at least this "
+                    "CUDA version, such as 12.1; the job asks for "
+                    "a GPU",
+                    "name": "require-cuda",
+                    "value_name": "VERSION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "require DIR to be writable with at least "
+                    "SIZE free on each host; may be repeated",
+                    "name": "require-free",
+                    "repeated": True,
+                    "value_name": "DIR=SIZE",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "require that a file can be created, written, "
+                    "synced, and removed in DIR on each host; may "
+                    "be repeated",
+                    "name": "require-writable",
+                    "repeated": True,
+                    "value_name": "DIR",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "also report DIR's file system and free space "
+                    "on each host, without requiring anything; "
+                    "may be repeated",
+                    "name": "path",
+                    "repeated": True,
+                    "value_name": "DIR",
+                },
+                {
+                    "description": "probe jobs of the probe-hosts project "
+                    "submitted or running at once (default 2)",
+                    "environment": "ROTARI_PROBE_HOSTS_PROBE_CONCURRENCY",
+                    "name": "probe-concurrency",
+                    "value_name": "N",
+                },
+                {
+                    "description": "remove a probe job that Slurm has not "
+                    "started this long after its submission "
+                    "(default 10m, from 1m to 24h)",
+                    "environment": "ROTARI_PROBE_HOSTS_PENDING_LIMIT",
+                    "name": "pending-limit",
+                    "value_name": "DURATION",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "list the hosts to probe and skip, and each "
+                    "job's command and Slurm options, without "
+                    "submitting",
+                    "name": "dry-run",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "print the round, or with --dry-run its plan, "
+                    "as JSON",
+                    "name": "json",
+                },
+            ],
+            "name": "probe-hosts",
+            "notes": "Each job runs this rotari binary's probe by its absolute "
+            "path, so rotari must be at the same path on the hosts, as for "
+            "a job's --require-gpus check. Its report is saved in the "
+            "attempt, where show, the Web run page, and host-report read "
+            "it. Hosts sinfo reports down, drained, draining, failing, "
+            "powered down, not responding, or unknown are skipped and "
+            "listed. Each job asks for one task, one CPU, 1G of memory, "
+            "and the GPUs --require-gpus requires (one for --require-cuda "
+            "alone), with a 5-minute time limit; --executor-option adds "
+            "Slurm options or replaces these defaults, but not where the "
+            "job runs or how long it may wait or run. A job not started "
+            "within --pending-limit of its submission is removed by Slurm "
+            "(--deadline) and fails with no host, so it counts against no "
+            "host. --probe-concurrency is the probe-hosts project's shared "
+            "limit ([concurrency.project] total in its config.toml, which "
+            "each round rewrites), so rounds started together share it; "
+            "jobs past it wait in rotari, not in Slurm's queue. The run is "
+            "named probe-hosts and its note lists the skipped hosts.",
+        },
+        {
             "description": "discard the current, not-yet-run queue",
             "flags": [
                 {
@@ -6095,6 +6230,20 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari check --deep.",
             "job": False,
             "name": "ROTARI_CHECK_DEEP",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari probe-hosts --probe-concurrency.",
+            "job": False,
+            "name": "ROTARI_PROBE_HOSTS_PROBE_CONCURRENCY",
+        },
+        {
+            "array": False,
+            "cli_default": True,
+            "description": "Default for rotari probe-hosts --pending-limit.",
+            "job": False,
+            "name": "ROTARI_PROBE_HOSTS_PENDING_LIMIT",
         },
         {
             "array": False,

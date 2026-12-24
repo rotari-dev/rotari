@@ -115,6 +115,8 @@ choices unset; a plain string option takes the empty string.
 | `ROTARI_CONFIG_OUTPUT` | yes | no | no | Default for rotari config --output. |
 | `ROTARI_CHECK_JSON` | yes | no | no | Default for rotari check --json. |
 | `ROTARI_CHECK_DEEP` | yes | no | no | Default for rotari check --deep. |
+| `ROTARI_PROBE_HOSTS_PROBE_CONCURRENCY` | yes | no | no | Default for rotari probe-hosts --probe-concurrency. |
+| `ROTARI_PROBE_HOSTS_PENDING_LIMIT` | yes | no | no | Default for rotari probe-hosts --pending-limit. |
 | `ROTARI_CANCEL_STAGE` | yes | no | no | Default for rotari cancel --stage. |
 | `ROTARI_CANCEL_MATRIX` | yes | no | no | Default for rotari cancel --matrix. |
 | `ROTARI_CANCEL_WAIT` | yes | no | no | Default for rotari cancel --wait. |
