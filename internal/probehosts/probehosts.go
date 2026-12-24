@@ -483,7 +483,8 @@ func (plan Plan) note() string {
 // shared concurrency limit, and starts the run with rotariPath's `rotari
 // add` and `rotari run --async`, so every rule of those commands applies.
 // It refuses when the project's queue already holds jobs, which a run of
-// the round would also execute.
+// the round would also execute, and leaves none of its own queued when the
+// round cannot start.
 func Start(plan Plan, rotariPath string) (Round, error) {
 	paths, err := state.ResolveProjectPaths(plan.BaseDir, Project)
 	if err != nil {
@@ -538,8 +539,32 @@ func submit(plan Plan, rotariPath string, paths state.ProjectPaths) (Round, erro
 		}
 		return stdout.Bytes(), nil
 	}
+	var added []string
+	// withdraw takes the round's jobs back out of the queue after err, so
+	// that they do not keep every later round from being submitted.
+	withdraw := func(err error) error {
+		queued, loadErr := state.LoadQueue(paths.QueueFile)
+		args := []string{"remove", "--basedir", plan.BaseDir, "--project-name", Project, "--quiet"}
+		none := len(args)
+		for _, command := range queued.Commands {
+			if slices.Contains(added, command.ID) {
+				args = append(args, "--job-id", command.ID)
+			}
+		}
+		removeErr := loadErr
+		if loadErr == nil && len(args) > none {
+			_, removeErr = run(args...)
+		}
+		if removeErr != nil {
+			return fmt.Errorf("%w; the round's jobs may still be queued (%w): rotari reset -b %s -p %s removes them", err, removeErr, plan.BaseDir, Project)
+		}
+		return err
+	}
 	for _, job := range plan.Jobs {
-		args := []string{"add", "--basedir", plan.BaseDir, "--project-name", Project, "--executor", plan.Executor, "--job-name", JobNamePrefix + job.Host, "--tag", "host=" + job.Host, "--working-directory", plan.BaseDir, "--quiet"}
+		args := []string{"add", "--basedir", plan.BaseDir, "--project-name", Project, "--executor", plan.Executor, "--job-name", JobNamePrefix + job.Host, "--tag", "host=" + job.Host, "--working-directory", plan.BaseDir, "--json"}
+		// Where no scheduler gives the counts, these are what the probe
+		// takes; without them a usage budget could not be checked after it.
+		args = append(args, "--assume-gpus", strconv.Itoa(plan.Checks.gpus()), "--assume-cpus", "1")
 		if plan.Timeout != "" {
 			args = append(args, "--timeout", plan.Timeout)
 		}
@@ -554,13 +579,21 @@ func submit(plan Plan, rotariPath string, paths state.ProjectPaths) (Round, erro
 			args = append(args, "--executor-option", option)
 		}
 		args = append(append(args, "--"), plan.Command...)
-		if _, err := run(args...); err != nil {
-			return round, fmt.Errorf("%w; the jobs added so far stay queued: rotari reset -b %s -p %s removes them", err, plan.BaseDir, Project)
+		output, err := run(args...)
+		if err != nil {
+			return round, withdraw(err)
 		}
+		var reply struct {
+			JobID string `json:"job_id"`
+		}
+		if err := json.Unmarshal(output, &reply); err != nil || reply.JobID == "" {
+			return round, withdraw(fmt.Errorf("rotari add did not report its job ID: %s", strings.TrimSpace(string(output))))
+		}
+		added = append(added, reply.JobID)
 	}
 	output, err := run("run", "--basedir", plan.BaseDir, "--project-name", Project, "--async", "--json", "--quiet", "--run-name", Project, "--note", plan.note())
 	if err != nil {
-		return round, err
+		return round, withdraw(err)
 	}
 	var started struct {
 		RunID string `json:"run_id"`

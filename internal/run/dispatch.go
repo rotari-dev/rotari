@@ -849,12 +849,19 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 	if interrupted(dispatcher.options.Interrupt) {
 		return
 	}
-	// Cancelled tasks are left out of the native array. The rest are
-	// submitted one by one if the array they leave cannot be submitted, or
-	// if a resubmit has since given some of them options of their own.
+	// Cancelled and refused tasks are left out of the native array. The rest
+	// are submitted one by one if the array they leave cannot be submitted,
+	// or if a resubmit has since given some of them options of their own;
+	// each is then checked again just before its own submission.
 	remaining := tasks[:0:0]
 	for _, task := range tasks {
 		if result, stopped := dispatcher.cancelledBeforeStart(task); stopped {
+			selected.removeNative(task)
+			dispatcher.logFailure(result)
+			done(result)
+			continue
+		}
+		if result, refused := dispatcher.refusedStart(task); refused {
 			selected.removeNative(task)
 			dispatcher.logFailure(result)
 			done(result)
@@ -876,22 +883,7 @@ func (dispatcher *Dispatcher) runArray(selected *lane, tasks []model.JobSpec, do
 		selected.enqueue(single...)
 		return
 	}
-	// Tasks refused here are left out too. The rest still go as one array:
-	// a task left out changes no option the others share.
-	admitted := remaining[:0:0]
-	for _, task := range remaining {
-		if result, refused := dispatcher.refusedStart(task); refused {
-			selected.removeNative(task)
-			dispatcher.logFailure(result)
-			done(result)
-			continue
-		}
-		admitted = append(admitted, task)
-	}
-	if len(admitted) == 0 {
-		return
-	}
-	tasks = admitted
+	tasks = remaining
 	if interrupted(dispatcher.options.Interrupt) {
 		return
 	}

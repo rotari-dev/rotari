@@ -484,11 +484,15 @@ does not promise to detect a lost remote client.
   `[concurrency.project] total` of `--probe-concurrency` (default 2) in the
   project's `config.toml` (RUN-38). It then adds the jobs with `rotari add`
   (each named `probe-HOST`, which begins its Slurm job name as squeue
-  shows it, and tagged `host=HOST`) and starts the run,
+  shows it, tagged `host=HOST`, and with `--assume-gpus` of the GPUs its
+  checks need and `--assume-cpus 1`, which count only where no scheduler
+  gives a count, so that a usage budget (RUN-56) can be checked after it) and starts the run,
   named `probe-hosts`, with `rotari run --async`, and
   prints the run ID; `--dry-run` lists the hosts, the skipped hosts, the
   command, and each job's options without submitting. A request it cannot
-  honor, or with no host left to probe, exits 1 before submitting.
+  honor, or with no host left to probe, exits 1 before submitting; when an
+  `add` or the `run` fails, such as for a usage budget, it removes the jobs it
+  added from the queue, so that the next round can start.
   With `pbs`, `lsf`, or `sge`, `--queue` (several, comma-separated, as
   `--partition`) or `--hosts` names the hosts: PBS lists `pbsnodes -a`
   nodes whose `queue` or `resources_available.Qlist` names the queue
@@ -517,6 +521,7 @@ does not promise to detect a lost remote client.
   `executor.ListNodes`; covered by
   `TestProbeHostsSubmitsOneProbePerUsableHost`,
   `TestProbeHostsTakesSeveralPartitionsAndExclusions`,
+  `TestProbeHostsUnderAUsageBudget`,
   `TestProbeHostsNamesThePartitionOfANamedHost`,
   `TestProbeHostsRefusesWhatItCannotHonor`,
   `TestProbeHostsRunsLocallyAndOverSSH`, and `TestProbeHostsOnPBSLSFAndSGE` in

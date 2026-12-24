@@ -496,6 +496,49 @@ func TestDispatcherNeverSubmitsACancelledJob(t *testing.T) {
 	}
 }
 
+// A native array some of whose tasks Admit refuses goes to the scheduler
+// without them only where it takes sparse arrays; elsewhere the scheduler
+// would run the whole range, so the others are submitted one by one.
+func TestDispatcherLeavesRefusedTasksOutOfAnArray(t *testing.T) {
+	for _, sparse := range []bool{true, false} {
+		t.Run(fmt.Sprintf("sparse=%v", sparse), func(t *testing.T) {
+			var jobs []model.JobSpec
+			for id := 1; id <= 4; id++ {
+				jobs = append(jobs, model.JobSpec{ID: fmt.Sprintf("array-%d", id), Executor: "slurm", AttemptID: fmt.Sprintf("att-array-%d", id), Command: []string{"run"},
+					ArrayGroup: "array", ArrayTaskID: intPointer(id), ArrayFirst: 1, ArrayLast: 4})
+			}
+			fake := &testExecutor{name: "fake", array: sparse}
+			dispatcher := NewDispatcher("/runs/run-1", model.Queue{}, DispatchOptions{
+				LocalConcurrency: 2, BatchMaxActive: 4, ResolveExecutor: func(string) (executor.JobExecutor, bool) { return fake, true },
+				Callbacks: BatchLaneCallbacks{
+					ValidatedJobDir: func(_, jobID string) (string, error) { return "/job/" + jobID, nil },
+					JobCancelled:    func(string) bool { return false },
+				},
+				Admit: func(job model.JobSpec) string {
+					if *job.ArrayTaskID > 2 {
+						return "refused"
+					}
+					return ""
+				},
+			}, nil)
+			byID := dispatchAll(t, dispatcher, jobs)
+			fake.mu.Lock()
+			submitted := append([]string(nil), fake.submitted...)
+			arrayCalls := fake.arrayCalls
+			fake.mu.Unlock()
+			sort.Strings(submitted)
+			if strings.Join(submitted, ",") != "array-1,array-2" || (arrayCalls > 0) != sparse {
+				t.Fatalf("submitted %v with %d array calls, want tasks 1 and 2, as an array only when sparse", submitted, arrayCalls)
+			}
+			for _, job := range jobs {
+				if result := byID[job.ID]; (result.Error == "refused") != (*job.ArrayTaskID > 2) || result.AttemptID != job.AttemptID {
+					t.Errorf("%s: result %+v", job.ID, result)
+				}
+			}
+		})
+	}
+}
+
 func TestDispatcherUsesSparseArraySupport(t *testing.T) {
 	arrayExecutor := &testExecutor{name: "slurm", array: true}
 	jobs := []model.JobSpec{

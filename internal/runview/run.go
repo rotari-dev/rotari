@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/diagnose"
+	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
@@ -135,7 +136,7 @@ func Probes(jobDir string, attempt jobstatus.Attempt) []hostprobe.Probed {
 	var probes []hostprobe.Probed
 	for _, probe := range reports {
 		if probe.Report != nil {
-			probes = append(probes, hostprobe.Probed{Report: *probe.Report, AllocatedGPUs: attempt.Wrapper.GPUs})
+			probes = append(probes, hostprobe.Probed{Report: *probe.Report, AllocatedGPUs: executor.AllocatedGPUs(attempt.Wrapper.GPUs, attempt.Wrapper.GPUsSource)})
 		}
 	}
 	return probes

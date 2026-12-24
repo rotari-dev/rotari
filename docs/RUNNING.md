@@ -1067,6 +1067,11 @@ Started run 20261224-093012-1a2b3c4d of project probe-hosts in /home/me/.local/s
   of `--pending-limit` (default 10m) plus its time limit, so Slurm removes a
   job it could not start in time. That job fails with no host, so
   `host-report` counts it against no host.
+- **Usage budgets:** probes count toward a
+  [usage budget](CONFIGURATION.md#usage-budgets) like any job. Where no
+  scheduler gives the counts, a probe is counted with the GPUs its checks
+  need and one CPU. When a budget refuses the round, its jobs are taken back
+  out of the queue.
 - **Where the binary is:** each job runs this rotari binary by its absolute
   path, as a job's `--require-gpus` check does, so rotari must be at the
   same path on the nodes, such as on a shared file system. The jobs work in

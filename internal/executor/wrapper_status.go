@@ -48,3 +48,13 @@ func jobResultFromStatus(jobID string, command []string, status WrapperStatus) m
 		OutcomeUnknown: strings.EqualFold(strings.TrimSpace(status.Phase), "unknown"),
 	}
 }
+
+// AllocatedGPUs is gpus, a count recorded with source (WrapperStatus), when
+// it is one the job was allocated or restricted to, and nil for one that
+// add --assume-gpus gave, which says nothing of the node.
+func AllocatedGPUs(gpus *int, source string) *int {
+	if source == GPUsFromAssumption {
+		return nil
+	}
+	return gpus
+}

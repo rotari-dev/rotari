@@ -61,3 +61,23 @@
 - **Plan impact:** none.
 - **Validation:** 42 runs of the test, six at a time, passed.
 - **Remaining:** as above.
+
+## 2026-12-25 06:20:00 +09:00 — Make budgets work with `probe-hosts` and PBS or LSF arrays
+
+- **Change:** `probe-hosts` adds its jobs with `--assume-gpus` (what the
+  checks need) and `--assume-cpus 1`, and removes them from the queue when an
+  `add` or the `run` fails. Tasks a budget refuses are left out of a native
+  array before it is decided whether the rest can go as one. An assumed GPU
+  count is no longer taken for an allocation in `host-report` and `lineage`
+  (`executor.AllocatedGPUs`).
+- **Reason:** a review of the unreleased changes found that one local probe
+  under a basedir `gpu_hours` budget stopped every later run, that a round a
+  budget refused left its jobs queued and so blocked every later round, and
+  that a partly refused PBS or LSF array was still submitted with its whole
+  range, whose refused tasks exited at once.
+- **Plan impact:** none.
+- **Validation:** `TestProbeHostsUnderAUsageBudget` and
+  `TestDispatcherLeavesRefusedTasksOutOfAnArray`, both seen to fail before the
+  fix. PBS and LSF were tried only through the unit test, not on real
+  clusters.
+- **Remaining:** as above.

@@ -164,3 +164,13 @@ func countDescription(count *int, source string) string {
 	}
 	return fmt.Sprintf("%d %s", *count, source)
 }
+
+func TestAllocatedGPUsLeavesOutAnAssumedCount(t *testing.T) {
+	count := 2
+	if got := AllocatedGPUs(&count, GPUsFromSlurm); got == nil || *got != 2 {
+		t.Errorf("Slurm's count = %v, want 2", got)
+	}
+	if got := AllocatedGPUs(&count, GPUsFromAssumption); got != nil {
+		t.Errorf("an assumed count = %d, want none", *got)
+	}
+}

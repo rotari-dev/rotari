@@ -860,7 +860,8 @@
   window takes the part of an attempt's time inside it; carried results add
   nothing; an attempt submitted and not ended counts as an attempt. Just
   before each attempt is submitted, on every path (local, one by one, or a
-  native array, whose refused tasks are left out), the coordinator checks
+  native array, whose refused tasks are left out, the others going one by one
+  where the scheduler takes no array with gaps), the coordinator checks
   every budget that applies. One that is used up, or whose use cannot be told
   (an attempt without the count it needs, one that cannot be measured, a run
   or budget file that cannot be read), refuses it: the attempt fails with
@@ -883,7 +884,9 @@
   and `RequestUnstartedStop` in
   [internal/executor/scheduler_shared.go](../internal/executor/scheduler_shared.go);
   covered by the `TestBudget*` tests and `TestAttemptsBudgetIsSharedExactly`
-  in [conformance/02-lifecycle/budget_test.go](../conformance/02-lifecycle/budget_test.go).
+  in [conformance/02-lifecycle/budget_test.go](../conformance/02-lifecycle/budget_test.go),
+  `TestProbeHostsUnderAUsageBudget`, and the unit test
+  `TestDispatcherLeavesRefusedTasksOutOfAnArray`.
 - **RUN-57** Deleting runs, one, all, or with their project, does not give
   back what they used: while a budget above the run level counts the project,
   `delete` first appends each submitted attempt's times, counts, and tags to

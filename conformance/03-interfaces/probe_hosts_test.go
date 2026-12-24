@@ -377,6 +377,46 @@ func TestProbeHostsRunsLocallyAndOverSSH(t *testing.T) {
 	}
 }
 
+// A probe records the GPUs and CPUs it takes, so a round does not keep a
+// budget of them from being checked. A round a budget refuses leaves nothing
+// queued, so the next one starts once the budget allows it.
+func TestProbeHostsUnderAUsageBudget(t *testing.T) {
+	covers(t, "CLI-63", "RUN-56")
+	e := support.NewEnv(t)
+	setBudget := func(content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(e.Base, "config.toml"), []byte("[budget.basedir]\n"+content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	round := func() {
+		t.Helper()
+		var started struct {
+			RunID string `json:"run_id"`
+		}
+		out := e.MustRotari("probe-hosts", "-e", "local", "--json").Stdout
+		if err := json.Unmarshal([]byte(out), &started); err != nil {
+			t.Fatalf("probe-hosts --json: %v\n%s", err, out)
+		}
+		e.MustRotari("wait", "-p", "probe-hosts", started.RunID)
+	}
+	if err := os.MkdirAll(e.Base, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	setBudget("gpu_hours = 100\ncpu_hours = 100\n")
+	round()
+	e.MustRotari("add", "-p", "train", "--assume-gpus", "0", "--assume-cpus", "1", "--", "true")
+	e.MustRotari("run", "-p", "train", "--quiet")
+
+	setBudget("attempts = 2\n")
+	refused := e.Rotari("probe-hosts", "-e", "local")
+	if refused.Code == 0 || !strings.Contains(refused.Stderr, "basedir attempts is used up") {
+		t.Fatalf("want a refusal naming the budget: %v", refused)
+	}
+	setBudget("attempts = 100\n")
+	round()
+}
+
 // probeHostsSchedulers are fake PBS, LSF, and Grid Engine node listings,
 // each in a directory of its own (PBS and Grid Engine both have a qstat):
 // in queue gpu, n1 takes jobs, n2 does not, and n3 is in another queue.

@@ -62,7 +62,7 @@ type Attempt struct {
 	Unreadable []hostprobe.Probed
 	FewerGPUs  bool
 	// AllocatedGPUs is the GPU count the attempt's wrapper recorded, nil
-	// when unknown.
+	// when unknown or only assumed (executor.AllocatedGPUs).
 	AllocatedGPUs *int
 	// ProbeOnly reports that the attempt's whole command was rotari probe,
 	// so its success says only that what it checked was met.
