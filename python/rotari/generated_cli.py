@@ -288,8 +288,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "probe these hosts; comma-separated, may be "
-                    "repeated; not with --partition; needed with "
-                    "ssh",
+                    "repeated; not with --partition or --queue; "
+                    "needed with ssh",
                     "name": "hosts",
                     "repeated": True,
                     "value_name": "HOST,...",
@@ -315,21 +315,23 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "leave these hosts out of those --partition "
-                    "or --hosts lists, listed as skipped; "
-                    "comma-separated, may be repeated; each must "
-                    "be listed",
+                    "description": "leave these hosts out of those --partition, "
+                    "--queue, or --hosts lists, listed as "
+                    "skipped; comma-separated, may be repeated; "
+                    "each must be listed",
                     "name": "exclude-hosts",
                     "repeated": True,
                     "value_name": "HOST,...",
                 },
                 {
                     "command_line_only": True,
-                    "description": "add a Slurm option to every probe job, such "
-                    "as --account=NAME, or replace a default such "
-                    "as --mem=4G, or an ssh option such as "
-                    "-oConnectTimeout=10; one word each; may be "
-                    "repeated",
+                    "description": "add an option to every probe job: a Slurm "
+                    "option such as --account=NAME, or one "
+                    "replacing a default such as --mem=4G, a PBS, "
+                    "LSF, or Grid Engine option such as -A NAME "
+                    "or -l gpu=1, or an ssh option such as "
+                    "-oConnectTimeout=10; not where the job runs "
+                    "or how long; may be repeated",
                     "name": "executor-option",
                     "repeated": True,
                     "value_name": "OPTION",
