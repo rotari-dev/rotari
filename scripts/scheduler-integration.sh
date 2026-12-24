@@ -15,7 +15,7 @@ usage: $0 slurm|pbs|sge [GO_TEST_ARGS...]
   --accept-license  accept the LSF license for the silent install
   LSF_DISTRIBUTION  file name of the LSF distribution archive, when the package has several
   SLURM_VERSION  label in scripts/slurm/versions to test (default: its first, newest)
-  SLURM_IMAGE  Slurm image to use instead of the one scripts/slurm/image.sh gives
+  SLURM_IMAGE  Slurm image to use instead of the one scripts/scheduler-image.sh gives
   SCHEDULER_TEST_RUNNER  go (default) or gotestsum, which reads GOTESTSUM_FORMAT
 EOF
 }
@@ -117,7 +117,7 @@ slurm)
     # while that version is not published yet.
     image=${SLURM_IMAGE:-}
     if [[ -z "$image" ]]; then
-        image=$("$workspace/scripts/slurm/image.sh" "${SLURM_VERSION:-}")
+        image=$("$workspace/scripts/scheduler-image.sh" slurm "${SLURM_VERSION:-}")
     fi
     docker run --detach --name "$container" --hostname slurmctl \
         --volume "$state_dir:/state" "$image" >/dev/null

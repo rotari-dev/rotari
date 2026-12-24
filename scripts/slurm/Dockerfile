@@ -2,15 +2,15 @@
 # MariaDB, slurmdbd, slurmctld, and slurmd on the host name slurmctl, so
 # sbatch, squeue, sacct, scancel, and scontrol all answer as on a cluster.
 #
-# SLURM_TAG is a tag of https://github.com/SchedMD/slurm. BASE is the
-# Enterprise Linux image to build on: Rocky Linux 8 or 9. Both are required;
-# ./versions holds them for each tested Slurm, and image.sh and
-# .github/workflows/slurm-image.yml pass them.
+# TAG is a tag of https://github.com/SchedMD/slurm. BASE is the Enterprise
+# Linux image to build on: Rocky Linux 8 or 9. Both are required;
+# ./versions holds them for each tested Slurm, and scripts/scheduler-image.sh
+# and .github/workflows/scheduler-images.yml pass them.
 ARG BASE
 
 FROM ${BASE} AS build
-ARG SLURM_TAG
-RUN test -n "$SLURM_TAG" || { echo "set the build argument SLURM_TAG" >&2; exit 1; }
+ARG TAG
+RUN test -n "$TAG" || { echo "set the build argument TAG" >&2; exit 1; }
 # munge-devel is in CRB on EL9 and PowerTools on EL8. EL9 has no
 # mariadb-devel, only the connector, which provides mysql_config.
 # Slurm 19.05 builds its HTML documentation with a script run as `python`,
@@ -27,7 +27,7 @@ RUN . /etc/os-release \
         readline-devel \
     && dnf clean all \
     && if ! command -v python >/dev/null; then ln -s /usr/bin/python3 /usr/local/bin/python; fi
-RUN git -c advice.detachedHead=false clone --depth 1 --branch "$SLURM_TAG" \
+RUN git -c advice.detachedHead=false clone --depth 1 --branch "$TAG" \
         https://github.com/SchedMD/slurm /src
 WORKDIR /src
 RUN ./configure --prefix=/usr --libdir=/usr/lib64 --sysconfdir=/etc/slurm \

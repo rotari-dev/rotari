@@ -71,7 +71,7 @@ jobs:
       # The newest Slurm of scripts/slurm/versions, pulled by digest.
       - name: Get Slurm image
         id: slurm-image
-        run: echo "image=$(scripts/slurm/image.sh)" >> "$GITHUB_OUTPUT"
+        run: echo "image=$(scripts/scheduler-image.sh slurm)" >> "$GITHUB_OUTPUT"
 
       - name: Run Slurm example in a container
         shell: bash

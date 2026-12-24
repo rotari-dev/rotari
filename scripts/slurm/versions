@@ -1,6 +1,7 @@
 # Slurm versions the tests run against, newest first; the first entry is the
 # default. Columns: label, SchedMD tag (github.com/SchedMD/slurm), base image,
 # and the published image pinned by digest, or - until it is published.
-# .github/workflows/slurm-image.yml publishes them; image.sh pulls or builds.
+# .github/workflows/scheduler-images.yml publishes them; scripts/scheduler-image.sh
+# pulls or builds them.
 26.11 slurm-26-11-1-1 rockylinux/rockylinux:9 ghcr.io/rotari-dev/rotari-slurm-test@sha256:504d7fcff18b2bb15a8216475617d580335ddd5a03b232a4432c4d8effee3b10
 19.05 slurm-19-05-5-1 rockylinux/rockylinux:8 ghcr.io/rotari-dev/rotari-slurm-test@sha256:f80e3b8830d36458aaae71a4353c4db0ff502c43fe5d336e72b11e9357f96eda

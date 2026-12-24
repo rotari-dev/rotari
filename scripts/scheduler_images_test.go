@@ -32,8 +32,8 @@ func slurmVersionLabels(t *testing.T, path string) []string {
 	return labels
 }
 
-// The workflow tests the labels it lists and image.sh pulls the ones the file
-// lists; a version in only one of them would be untested or unpublished.
+// The workflow tests the labels it lists and scheduler-image.sh pulls the ones
+// the file lists; a version in only one of them would be untested or unpublished.
 func TestSchedulerIntegrationTestsEverySlurmVersion(t *testing.T) {
 	data, err := os.ReadFile("../.github/workflows/scheduler-integration.yml")
 	if err != nil {
@@ -58,20 +58,19 @@ func TestSchedulerIntegrationTestsEverySlurmVersion(t *testing.T) {
 	}
 }
 
-// image.sh pulls a published version by its digest, builds one that is not
-// published, and refuses a label or line it cannot use.
-func TestSlurmImageScript(t *testing.T) {
-	script, err := filepath.Abs("slurm/image.sh")
+// scheduler-image.sh pulls a published version by its digest, builds one that
+// is not published, and refuses a scheduler, label, or line it cannot use.
+func TestSchedulerImageScript(t *testing.T) {
+	data, err := os.ReadFile("scheduler-image.sh")
 	if err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	scriptCopy := filepath.Join(dir, "image.sh")
-	data, err := os.ReadFile(script)
-	if err != nil {
+	script := filepath.Join(dir, "scheduler-image.sh")
+	if err := os.WriteFile(script, data, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(scriptCopy, data, 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "slurm"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(dir, "bin")
@@ -84,13 +83,13 @@ func TestSlurmImageScript(t *testing.T) {
 
 	writeVersions := func(content string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, "versions"), []byte(content), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "slurm", "versions"), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	run := func(args ...string) (string, string, error) {
 		t.Helper()
-		cmd := exec.Command(scriptCopy, args...)
+		cmd := exec.Command(script, args...)
 		cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 		var stdout, stderr strings.Builder
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -102,24 +101,35 @@ func TestSlurmImageScript(t *testing.T) {
 		"26.11 slurm-26-11-1-1 rockylinux/rockylinux:9 ghcr.io/example/slurm@sha256:abc\n" +
 		"19.05 slurm-19-05-5-1 rockylinux/rockylinux:8 -\n")
 
-	stdout, stderr, err := run()
+	stdout, stderr, err := run("slurm")
 	if err != nil || stdout != "ghcr.io/example/slurm@sha256:abc\n" || !strings.Contains(stderr, "docker pull ghcr.io/example/slurm@sha256:abc") {
 		t.Fatalf("default label: err %v, stdout %q, stderr %q", err, stdout, stderr)
 	}
 
-	stdout, stderr, err = run("19.05")
+	stdout, stderr, err = run("slurm", "19.05")
 	if err != nil || stdout != "rotari-slurm-test:19.05\n" ||
-		!strings.Contains(stderr, "docker build --tag rotari-slurm-test:19.05 --build-arg SLURM_TAG=slurm-19-05-5-1 --build-arg BASE=rockylinux/rockylinux:8 "+dir) {
+		!strings.Contains(stderr, "docker build --tag rotari-slurm-test:19.05 --build-arg TAG=slurm-19-05-5-1 --build-arg BASE=rockylinux/rockylinux:8 "+filepath.Join(dir, "slurm")) {
 		t.Fatalf("unpublished label: err %v, stdout %q, stderr %q", err, stdout, stderr)
 	}
 
-	stdout, stderr, err = run("9.9")
-	if err == nil || stdout != "" || !strings.Contains(stderr, "no Slurm version 9.9") {
-		t.Fatalf("unknown label: err %v, stdout %q, stderr %q", err, stdout, stderr)
+	for _, test := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"unknown label", []string{"slurm", "9.9"}, "no slurm version 9.9"},
+		{"no versions file", []string{"pbs"}, "no " + filepath.Join(dir, "pbs", "versions")},
+		{"no scheduler", nil, "usage:"},
+		{"path as scheduler", []string{"../slurm"}, "usage:"},
+	} {
+		stdout, stderr, err := run(test.args...)
+		if err == nil || stdout != "" || !strings.Contains(stderr, test.want) {
+			t.Fatalf("%s: err %v, stdout %q, stderr %q", test.name, err, stdout, stderr)
+		}
 	}
 
 	writeVersions("26.11 slurm-26-11-1-1 rockylinux/rockylinux:9\n")
-	stdout, stderr, err = run()
+	stdout, stderr, err = run("slurm")
 	if err == nil || stdout != "" || !strings.Contains(stderr, "want four columns") {
 		t.Fatalf("three columns: err %v, stdout %q, stderr %q", err, stdout, stderr)
 	}
