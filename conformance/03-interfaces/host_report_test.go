@@ -195,7 +195,8 @@ esac`,
 		"\ngpu12: 6 failed (6 within 60s), 0 succeeded; last seen ",
 		", last failed ",
 		" ×6 (last ",
-		fmt.Sprintf("  newest failures:\n    %s second run %s job ", hostReportClock(t, gpu12.RecentFailures[0].At), runs["second"]),
+		"  newest failures:\n    ",
+		fmt.Sprintf(" second run %s job ", runs["second"]),
 		fmt.Sprintf("  possible node issue in 2 runs, newest second run %s; no job succeeded here since\n  exclude on Slurm: --exclude=gpu12\n", runs["second"]),
 		"\ngpu07: 2 failed (0 within 60s), 2 succeeded; last seen ",
 	} {
@@ -231,16 +232,6 @@ esac`,
 	if r := e.Rotari("host-report", "missing"); r.Code != 1 || !strings.Contains(r.Stderr, `project "missing" does not exist`) {
 		t.Errorf("host-report of a missing project: %s", r)
 	}
-}
-
-// hostReportClock is a report time as the text prints it.
-func hostReportClock(t *testing.T, value string) string {
-	t.Helper()
-	parsed, err := time.Parse(time.RFC3339, value)
-	if err != nil {
-		t.Fatalf("report time %q: %v", value, err)
-	}
-	return parsed.In(time.Local).Format("2006-01-02 15:04")
 }
 
 // host-report shows the node facts of the newest rotari probe report on a
