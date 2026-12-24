@@ -33,4 +33,6 @@ jobs:
         run: docker build --tag rotari:ci --build-arg VERSION=ci .
 
       - name: Smoke test container image
-        run: test "$(docker run --rm rotari:ci version)" = "rotari ci"
+        run: |
+          printf '%s\n' "rotari ci" "Installed from: container image" > "$RUNNER_TEMP/expected"
+          docker run --rm rotari:ci version | diff -u "$RUNNER_TEMP/expected" -
