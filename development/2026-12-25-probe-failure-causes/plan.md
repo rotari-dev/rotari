@@ -1,7 +1,8 @@
 # Plan: Probe a host for why its jobs failed
 
 Created: 2026-12-25 (before implementation)
-Status: Not started; decisions A–D are open.
+Status: Phase 1 (measurement) done 2026-12-25; it changed proposals A–C, which
+are open. No code yet.
 
 ## Purpose
 
@@ -40,11 +41,45 @@ What each cause has today:
 | `CUDA/GPU unavailable`, `NVIDIA GPU driver/device error` | one GPU only |
 | Command not found, exceptions, signals, bare exit codes | no |
 
+## Measured (phase 1, 2026-12-25)
+
+A 90-day report (100 hosts), the last 64 KiB of the logs of the 531 failures
+it lists (at most 20 per host), and 700 successful attempts from 20 state
+directories:
+
+- **`ks201` was worse than its flag says.** From 2026-12-19 22:11Z, all 12
+  jobs whose log says so ran without CUDA: 6 failed within 20 seconds
+  (`uv: command not found`), and 6 ran the full 20 hours on the CPU
+  until Slurm's time limit, about 120 GPU-hours. Their cause is recorded as
+  `Slurm time limit exceeded`.
+- **One bad GPU probably stops CUDA for jobs on the others.** In each group of
+  6, one log has `Unable to determine the device handle for gpu
+  0000:0C:00.0`, and the other 5 `CUDA initialization: CUDA driver
+  initialization failed`. So `nvidia-smi` can show a job its one good GPU
+  while CUDA does not work, and the probe that passed on 2026-12-24 did not
+  test CUDA. This rests on one event.
+- **The lines are specific.** Two other hosts had one job each: `ks602` with
+  `CUDA unknown error` and `cuda False`, `ks000` with `cuda False` alone. None
+  of the 577 successes with a GPU had any. One success without a recorded GPU
+  had `cuda False`, so that line, which is the user's script's own, means
+  nothing without an allocated GPU and is left out of the list.
+- **`ks600` and `kg2103` have no logs** for 36 of their 37 failures: no line
+  and no cause can choose a check. They are shown as not checked.
+- **Causes on flagged hosts:** `Command or executable not found`,
+  `Python exception`, and `Python missing name or attribute`. No unreadable
+  path and no GPU diagnosis was among them.
+- **Cost:** 531 log ends took 22 s with 8 readers on Lustre and NFS, against
+  4 s for the whole report. Only the flagged failures, 10 logs here, would add
+  well under a second or two.
+- **A CUDA check is cheap:** `cuInit` from the driver's `libcuda.so.1` took
+  0.05–0.07 s on one healthy host and returned an error with no GPU visible.
+
 ## Scope
 
 1. **Checks that follow from the cause:**
    - an unreadable path: whether that path can be read there;
-   - a GPU fault: every GPU of the node, not one;
+   - a GPU fault: whether CUDA starts there, not only whether a GPU is
+     listed;
    - a GPU fault that the log shows but the recorded cause does not, as on
      `ks201`.
 2. **Say what is not checked:** beside `probe:` and Probe now, the causes of
@@ -72,11 +107,13 @@ directory) under a timeout as the write check has, since a hung mount is a
 likely fault. The paths come from the recorded job (`RequireReadable` and its
 working directory), not from parsing the error.
 
-**All GPUs.** The number comes from the node's Slurm GRES when the probe is
-planned, not from old jobs. The job asks for all of them, so on a busy node it
-waits until it is removed at the pending limit; the plan shown says so. A
-probe of fewer GPUs does not settle the cause. The report should also keep
-each GPU's bus address, so that a fault can be matched to a device.
+**CUDA starts.** Add `--require-cuda-init` (name open) to `rotari probe` and
+`probe-hosts`: a child process loads the driver's `libcuda.so.1`, calls
+`cuInit`, and reads the device count, under a timeout, since a bad driver can
+hang. It needs one GPU, so it does not wait for a whole node. How the child
+calls it is settled in phase 4: rotari is also built with `CGO_ENABLED=0`, and
+Python may be missing on a node; a probe that cannot try it says so and does
+not pass. The report should also keep each GPU's bus address.
 
 **GPU faults in the log.** A separate, short list of lines that show a fault
 of the device or driver, matched in addition to the diagnosis. It adds a
@@ -91,27 +128,27 @@ that CUDA works or that the driver is new enough (decision C).
 
 ## Decisions to take
 
-- **A. All GPUs, or one?** Proposed: all for a GPU fault, one otherwise. It
-  can wait long on a busy node; the alternative is one GPU, with the others
-  named as not checked.
-- **B. Read logs for GPU faults?** Proposed: yes, for flagged hosts' failed
-  jobs only, reading the end of each log and at most a few jobs per host.
-  `host-report` reads no logs today, so its time is measured first.
-- **C. May a pass of all GPUs clear a flag for a GPU fault?** Proposed: no;
-  only a job that succeeds there does. The check shows the devices answer, not
-  that a CUDA program runs.
+- **A. What checks a GPU fault?** Proposed after the measurement: that CUDA
+  starts, with one GPU. The first proposal, every GPU of the node through
+  `nvidia-smi`, waits for a free node and may still miss CUDA failing on
+  good GPUs.
+- **B. Read logs for GPU faults?** Proposed: yes, only the end of the logs of
+  failures that a run flagged. The 20-hour failures are not among them, but
+  the same run's quick ones choose the check.
+- **C. May that check clear a flag for a GPU fault?** Proposed: not at first.
+  It tests what failed on `ks201`, but only for the GPU it was given, and the
+  evidence is one event. Decide again after real use.
 - **D. Wording.** Proposed: `not checked: Command or executable not found`,
   on its own line under `probe:`.
 
 ## Phases
 
-1. **Measure:** from the user's real runs, list the causes of quick failures
-   on flagged hosts and on `ks600` and `kg2103`, which logs hold a GPU fault
-   line, and what reading them costs. Settle A–D on it.
+1. **Measure:** done, above.
 2. **Say what is not checked** (scope 2). It needs no new probe check and
    corrects the misleading part at once.
 3. **Readable paths**, in `rotari probe`, `probe-hosts`, and the target.
-4. **GPUs:** all of them, the bus address, and the log lines.
+4. **GPUs:** the CUDA check, the bus address, and the log lines. On the
+   evidence this comes before phase 3: no flagged host had an unreadable path.
 
 ## Tests and validation for completion
 
@@ -119,10 +156,11 @@ that CUDA works or that the driver is new enough (decision C).
 - `rotari probe --require-readable`: a file, a directory without search
   permission, a missing path, and one that hangs.
 - Conformance under CLI-48, CLI-62, CLI-63, and WEB-97 with fake Slurm
-  commands: the printed command runs as printed and asks for the node's GPUs.
+  commands: the printed command runs as printed and asks for the CUDA check.
 - A flag for a GPU fault or an unknown cause stands after a passing probe.
-- `ks201` in the real report: the suggested probe looks at every GPU, and
+- The CUDA check: works, returns an error, hangs, and has no library.
+- `ks201` in the real report: the suggested probe checks that CUDA starts, and
   `Command or executable not found` is named as not checked.
-- One real probe of all GPUs of `ks201`, with the user's approval.
+- One real CUDA probe of `ks201`, with the user's approval.
 - `docs/INSPECT.md`, `docs/RUNNING.md`, `docs/WEB.md`, the `failures.md`
   agent guide, contracts, and release note fragments.
