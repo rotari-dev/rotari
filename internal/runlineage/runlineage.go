@@ -71,6 +71,9 @@ type Execution struct {
 	// Elapsed runs from the attempt's start to its finish or, while it
 	// runs, to now.
 	Elapsed time.Duration
+	// FinishedAt is when the attempt finished, zero while it runs or when
+	// that is unknown.
+	FinishedAt time.Time
 	// GPUs reports that the attempt was given GPUs or its job asked for them.
 	GPUs bool
 	// NodeAtFinish is how busy the host was as the attempt finished, nil when

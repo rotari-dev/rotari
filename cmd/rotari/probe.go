@@ -28,9 +28,10 @@ func cmdProbe(args []string) int {
 	requireCUDAInit := cliBool(fs, "require-cuda-init", false)
 	requireCPUs := cliString(fs, "require-cpus", "")
 	requireMemory := cliString(fs, "require-memory", "")
-	var requireFree, requireWritable, paths stringSliceFlag
+	var requireFree, requireWritable, requireReadable, paths stringSliceFlag
 	cliValue(fs, &requireFree, "require-free")
 	cliValue(fs, &requireWritable, "require-writable")
+	cliValue(fs, &requireReadable, "require-readable")
 	cliValue(fs, &paths, "path")
 	timeout := cliDuration(fs, "timeout", hostprobe.DefaultTimeout)
 	jsonOutput := cliBool(fs, "json", false)
@@ -41,7 +42,7 @@ func cmdProbe(args []string) int {
 		printError("usage: " + cliUsage("probe"))
 		return 1
 	}
-	options, err := probeOptions(*requireGPUs, *allocatedGPUs, *requireCUDA, *requireCPUs, *requireMemory, requireFree, requireWritable, paths, *timeout)
+	options, err := probeOptions(*requireGPUs, *allocatedGPUs, *requireCUDA, *requireCPUs, *requireMemory, requireFree, requireWritable, requireReadable, paths, *timeout)
 	if err != nil {
 		printErrorf("%v", err)
 		return 1
@@ -88,7 +89,7 @@ func recordProbe(report hostprobe.Report) {
 	}
 }
 
-func probeOptions(gpus, allocatedGPUs, cuda, cpus, memory string, free, writable, paths []string, timeout time.Duration) (hostprobe.Options, error) {
+func probeOptions(gpus, allocatedGPUs, cuda, cpus, memory string, free, writable, readable, paths []string, timeout time.Duration) (hostprobe.Options, error) {
 	var options hostprobe.Options
 	workingDirectory, err := os.Getwd()
 	if err != nil {
@@ -138,6 +139,10 @@ func probeOptions(gpus, allocatedGPUs, cuda, cpus, memory string, free, writable
 		}
 		options.Requirements.Writable = append(options.Requirements.Writable, dir)
 	}
+	if err := model.ValidateRequireReadable(readable); err != nil {
+		return options, fmt.Errorf("invalid --require-readable: %w", err)
+	}
+	options.Requirements.Readable = readable
 	for _, dir := range paths {
 		if err := model.CheckRequirementDir(dir); err != nil {
 			return options, fmt.Errorf("invalid --path: %w", err)

@@ -39,6 +39,10 @@ type ProbeTarget struct {
 	// RequireWritable are the directories earlier probes could not write,
 	// then the jobs' working directories, at most maxProbeDirectories.
 	RequireWritable []string `json:"require_writable,omitempty"`
+	// RequireReadable are the paths that a job's check before its command
+	// found it could not read, one of them at least, and those earlier probes
+	// missed.
+	RequireReadable []string `json:"require_readable,omitempty"`
 	// NotChecked are the causes of the jobs' failures that the probe does not
 	// look at, the most frequent first: when it passes, they may still be there.
 	NotChecked []string `json:"not_checked,omitempty"`
@@ -54,7 +58,8 @@ type ProbeNeed struct {
 	// GPUFault reports that the log of a job with GPUs shows a fault of the
 	// GPU or its driver, whatever Failure says (Execution.GPUFault).
 	GPUFault bool
-	// Probes are the attempt's own probe reports.
+	// Probes are the attempt's own probe reports, and what its wrapper's
+	// check of its paths missed (Unreadable).
 	Probes []hostprobe.Probed
 }
 
@@ -63,10 +68,35 @@ type ProbeNeed struct {
 func (run Run) Need(job Job, ran Execution) ProbeNeed {
 	need := ProbeNeed{GPUs: ran.GPUs, WorkingDirectory: job.Spec.WorkingDirectory, Probes: ran.Probes}
 	need.Failure, _ = Failure(job)
+	need.Probes = append(slices.Clip(need.Probes), run.Unreadable(job, ran)...)
 	if need.WorkingDirectory == "" {
 		need.WorkingDirectory = run.CWD
 	}
 	return need
+}
+
+// Unreadable is a report of the paths an attempt that failed because one of
+// them could not be read had to read: its job's --require-readable paths and
+// its working directory; nothing for any other attempt. Its error names only
+// the first that failed.
+func (run Run) Unreadable(job Job, ran Execution) []hostprobe.Probed {
+	if failure, _ := Failure(job); failure.Kind != model.FailureKindUnreadablePath {
+		return nil
+	}
+	dir := job.Spec.WorkingDirectory
+	if dir == "" {
+		dir = run.CWD
+	}
+	paths := []string{dir}
+	for _, required := range job.Spec.RequireReadable {
+		if !path.IsAbs(required) && dir != "" {
+			required = path.Join(dir, required)
+		}
+		if !slices.Contains(paths, required) {
+			paths = append(paths, required)
+		}
+	}
+	return []hostprobe.Probed{hostprobe.Unreadable(ran.FinishedAt, paths)}
 }
 
 // NewProbeTarget is the probe of slurmNode, a host by its Slurm name, for
@@ -78,9 +108,11 @@ func NewProbeTarget(slurmNode string, needs []ProbeNeed, probes []hostprobe.Prob
 		return nil
 	}
 	target := &ProbeTarget{Executor: slurmExecutor, Host: slurmNode}
+	var leftOut []hostprobe.Check
 	asked := 0
 	for _, check := range hostprobe.StillUnmet(probes) {
 		if !check.AskAgain || asked == maxProbeUnmet {
+			leftOut = append(leftOut, check)
 			continue
 		}
 		asked++
@@ -95,6 +127,8 @@ func NewProbeTarget(slurmNode string, needs []ProbeNeed, probes []hostprobe.Prob
 			target.RequireFree = append(target.RequireFree, check.Option())
 		case hostprobe.RequireWritable:
 			target.RequireWritable = append(target.RequireWritable, check.Option())
+		case hostprobe.RequireReadable:
+			target.RequireReadable = append(target.RequireReadable, check.Option())
 		}
 	}
 	directories := len(target.RequireWritable) + maxProbeDirectories
@@ -109,7 +143,7 @@ func NewProbeTarget(slurmNode string, needs []ProbeNeed, probes []hostprobe.Prob
 			target.RequireWritable = append(target.RequireWritable, dir)
 		}
 	}
-	target.NotChecked = uncheckedCauses(needs)
+	target.NotChecked = uncheckedCauses(needs, leftOut)
 	return target
 }
 
@@ -136,6 +170,9 @@ func (target ProbeTarget) Command(baseDir string, quote func(string) string) str
 	}
 	for _, dir := range target.RequireWritable {
 		option("--require-writable", dir)
+	}
+	for _, required := range target.RequireReadable {
+		option("--require-readable", required)
 	}
 	return strings.Join(words, " ")
 }

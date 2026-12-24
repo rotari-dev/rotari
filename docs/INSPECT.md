@@ -753,8 +753,7 @@ Failures by node:
   gpu12: 16 failed (16 within 60s), 0 succeeded
     fix: Possible node issue: 16 jobs failed within 60s on gpu12, where no job succeeded or ran longer, while jobs on other hosts did. Consider excluding it on retry with --executor-option=--exclude=gpu12.
     retry: rotari retry --project-name 'sweep' --filter-host 'gpu12' --executor-option='--exclude=gpu12' --dry-run
-    probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '/work/sweep'
-    not checked: Required path not readable on the node
+    probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '/work/sweep' --require-readable '/work/sweep' --require-readable '/shared/data'
   gpu07: 1 failed (0 within 60s), 30 succeeded
 ```
 
@@ -814,8 +813,7 @@ gpu12: 9 failed (8 within 60s), 0 succeeded; last seen 2026-12-23 09:50, last fa
     2026-12-22 18:12 tts run 20261222-180501-9f8e7d6c job align (0002): Required path not readable on the node
   possible node issue in 2 runs, newest asr run 20261223-093012-1a2b3c4d; no job succeeded here since
   exclude on Slurm: --exclude=gpu12
-  probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '/work/asr'
-  not checked: Required path not readable on the node
+  probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '/work/asr' --require-readable '/work/asr' --require-readable '/shared/asr'
   probe in 2 attempts, newest 2026-12-22 08:00: driver 550.54.15, CUDA 12.4, memory 503 GiB, /tmp 12 GiB free
 
 gpu07: 1 failed (0 within 60s), 30 succeeded; last seen 2026-12-23 10:02, last failed 2026-12-20 11:30
@@ -847,7 +845,8 @@ after its last failure in those runs, the node may have recovered: the line
 says `a job succeeded here since` and suggests no `--exclude`
 (`succeeded_after_flag` in JSON). A `rotari probe` that passes is not such a
 job: it clears the flag only when the flagged jobs were stopped by their own
-probe and probes have since met everything those found not met. When the jobs
+probe, or because a path could not be read, and probes have since met
+everything so found not met. When the jobs
 failed for any other reason, or the probe did not check all of it, the flag
 stays and the line says so, with the probe's time
 (`probe_passed_after_flag`). Flagged hosts with no success since come
@@ -880,7 +879,9 @@ flagged host here and beside a suggested one in `lineage`. It submits one
 node, checking what the jobs that failed there needed: one usable GPU when
 they had GPUs, and that the directories they ran in (at most three) can be
 written. When a job with a GPU failed for a fault of the GPU or its driver,
-it also checks that CUDA starts there (`--require-cuda-init`). It also
+it also checks that CUDA starts there (`--require-cuda-init`). When a job
+was stopped because a path could not be read there (`unreadable_path`), it
+checks its working directory and its `--require-readable` paths. It also
 checks again what an earlier probe there found not met, such as a Lustre
 directory whose write timed out, until a probe meets it. What other nodes
 share, such as too little space on a shared file system, is left out. The

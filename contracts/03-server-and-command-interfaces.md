@@ -336,7 +336,8 @@ does not promise to detect a lost remote client.
   their driver supports, and the file system
   of the working directory, `TMPDIR`, and each named directory) and exits 1
   when a requirement (`--require-gpus`, `--require-cuda`, `--require-cuda-init`,
-  `--require-cpus`, `--require-memory`, `--require-free DIR=SIZE`, `--require-writable DIR`)
+  `--require-cpus`, `--require-memory`, `--require-free DIR=SIZE`, `--require-writable DIR`,
+  `--require-readable PATH`, which follows RUN-42's rule under the timeout)
   is not met. A fact it cannot determine is unknown, never zero, and a
   requirement on it is not met. `--require-cuda-init` is met when, in a
   process of its own under the timeout, the driver's `libcuda.so.1` loads,
@@ -411,8 +412,9 @@ does not promise to detect a lost remote client.
   and its text suggests no `--exclude`. An attempt that only probed (a run of
   the `probe-hosts` project, or a job whose command is `rotari probe`) is no
   such success: it clears the flag only when every failure on the host in
-  the flagging runs was of a job its own probe stopped, and each requirement
-  those probes found not met was later met by a probe that required at least
+  the flagging runs was of a job that its own probe stopped, or its wrapper
+  at a path it could not read (CLI-48), and each requirement
+  so found not met was later met by a probe that required at least
   as much. A failure for any other cause, which no probe is known to check,
   keeps the flag. `probe_passed_after_flag` is the time of the newest probe
   that passed since, when no other job succeeded: with
@@ -459,7 +461,7 @@ does not promise to detect a lost remote client.
   directory's `probe-hosts` project that runs this rotari binary's `probe`,
   by its absolute path, with the checks given (`--require-gpus`, which also
   passes `--allocated-gpus` of the same count, `--require-cuda`, `--require-cuda-init`,
-  `--require-free`, `--require-writable`, `--path`). `--partition` takes several partitions,
+  `--require-free`, `--require-writable`, `--require-readable`, `--path`). `--partition` takes several partitions,
   comma-separated, listed one `sinfo` at a time in the order given; a node
   in more than one is probed once, in the first that lists it, and each
   job is submitted with `--partition` of the partition its node was taken
@@ -905,14 +907,18 @@ does not promise to detect a lost remote client.
   one met, requiring at least as much: `require_gpus` (no more than the
   job was allocated, one when that is unknown), `require_cuda`, `require_cuda_init`,
   `require_free` (`DIR=SIZE`, from the size the report shows, a fraction
-  rounded up to a MiB), and `require_writable`, before the jobs' directories.
+  rounded up to a MiB), `require_writable`, before the jobs' directories, and
+  `require_readable`. A path that a job's wrapper could not read (RUN-42)
+  counts as such a finding: the job's working directory and all of its
+  `--require-readable` paths, since the error names only the first.
   Left out is what is not the node's: a shortage with a `scope`, CPUs and
   memory, and GPUs the job was not allocated. Text prints it as a `probe:` command,
   whatever became of the run since, which works as printed and records the
   probe in the run's state directory. `not_checked`, in text a `not checked:`
   line under the command, names the causes of those failures that the probe
   does not look at, as `lineage` groups them, the most frequent first: every
-  cause but an unmet requirement of a job's own probe whose missed checks are
+  cause but an unmet requirement of a job's own probe, or a path that its
+  wrapper could not read (RUN-42), whose missed checks are
   all asked again, and "CUDA/GPU unavailable" (unless the driver is too old)
   and "NVIDIA GPU driver/device error" of a job with a GPU, for which
   `require_cuda_init` is asked. It is asked too when the log of one of the quick

@@ -45,3 +45,17 @@
   `ks201` its log line, `--require-cuda-init`, and
   `not checked: Command or executable not found`.
 - **Remaining:** phase 3, and the real probe of `ks201`.
+
+## 2026-12-25 — Phase 3: readable paths
+
+- **Change:** `--require-readable` in `rotari probe`, `probe-hosts`, scheduled
+  probes, and Probe now; an `unreadable_path` failure puts the job's paths into
+  the probe target, and probes that read them all clear the flag.
+- **Reason:** a node that does not mount a file system fails every job, and the
+  suggested probe did not look at that.
+- **Plan impact:** a cause whose checks do not fit in the target (ten) stays
+  not checked.
+- **Validation:** unit tests with a file, a directory without search permission,
+  a missing path, and one that hangs; `TestProbeClearsAFlagOnlyForWhatItChecked`
+  with fake Slurm.
+- **Remaining:** the real probe of `ks201`, with the user's approval.

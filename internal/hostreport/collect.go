@@ -192,7 +192,9 @@ func countedAttempt(run runlineage.Run, job runlineage.Job, fact jobstatus.Attem
 		}
 	}
 	ran.Probes = attempt.probed()
+	ran.FinishedAt = attempt.At
 	attempt.Need = run.Need(outcome, *ran)
+	attempt.Unreadable = run.Unreadable(outcome, *ran)
 	_, attempt.FewerGPUs = jobstatus.FewestGPUsSeen(fact.GPUs, fact.Probes)
 	return attempt, true
 }

@@ -374,6 +374,7 @@ function probeRequirementText(verdict) {
   if (verdict.kind === "free")
     return "free " + verdict.path + " >= " + verdict.want;
   if (verdict.kind === "writable") return "writable " + verdict.path;
+  if (verdict.kind === "readable") return "readable " + verdict.path;
   if (verdict.kind === "cuda_init") return "CUDA starts";
   return verdict.kind + " >= " + verdict.want;
 }

@@ -174,7 +174,7 @@ func NodeFailures(run Run) []NodeFailure {
 		needs := make([]ProbeNeed, 0, len(current.quick))
 		var probes []hostprobe.Probed
 		for _, job := range current.failures {
-			probes = append(probes, job.Ran.Probes...)
+			probes = append(probes, run.Need(job, *job.Ran).Probes...)
 		}
 		for _, job := range current.quick {
 			needs = append(needs, run.Need(job, *job.Ran))

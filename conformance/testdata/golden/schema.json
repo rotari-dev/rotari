@@ -131,6 +131,10 @@
           "value_name": "DIR"
         },
         {
+          "name": "require-readable",
+          "value_name": "PATH"
+        },
+        {
           "name": "path",
           "value_name": "DIR"
         },
@@ -206,6 +210,10 @@
         {
           "name": "require-writable",
           "value_name": "DIR"
+        },
+        {
+          "name": "require-readable",
+          "value_name": "PATH"
         },
         {
           "name": "path",

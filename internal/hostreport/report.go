@@ -57,8 +57,10 @@ type Attempt struct {
 	// Probes are the readable reports rotari probe saved in the attempt,
 	// oldest first, and FewerGPUs reports that one saw fewer usable GPUs
 	// than the attempt was allocated (jobstatus.FewestGPUsSeen).
-	Probes    []hostprobe.Report
-	FewerGPUs bool
+	Probes []hostprobe.Report
+	// Unreadable is what runlineage.Run.Unreadable gives for the attempt.
+	Unreadable []hostprobe.Probed
+	FewerGPUs  bool
 	// AllocatedGPUs is the GPU count the attempt's wrapper recorded, nil
 	// when unknown.
 	AllocatedGPUs *int
@@ -520,24 +522,26 @@ func (failure failureAt) newer(other failureAt) bool {
 	return failure.BaseDir+"\x00"+failure.Project < other.BaseDir+"\x00"+other.Project
 }
 
-// probed are the attempt's reports with its allocation.
+// probed are the attempt's reports with its allocation, and the paths its
+// wrapper's check could not read.
 func (attempt Attempt) probed() []hostprobe.Probed {
 	probed := make([]hostprobe.Probed, 0, len(attempt.Probes))
 	for _, report := range attempt.Probes {
 		probed = append(probed, hostprobe.Probed{Report: report, AllocatedGPUs: attempt.AllocatedGPUs})
 	}
-	return probed
+	return append(probed, attempt.Unreadable...)
 }
 
 // flagSettledByProbe reports that probes since found met what made each of
 // failures, those behind a host's flags, fail. That is known only for a job
-// that its own probe stopped, whose report names what was not met. Any other
+// that its own probe stopped, whose report names what was not met, or that
+// its wrapper stopped at a path it could not read. Any other
 // cause keeps the flags whatever a probe passed: a visible GPU, say, does not
 // show that a job's CUDA error is gone. reports are all of the host's.
 func flagSettledByProbe(failures []Attempt, reports []hostprobe.Probed) bool {
 	unmet := hostprobe.StillUnmet(reports)
 	for _, attempt := range failures {
-		if attempt.Failure.Kind != model.FailureKindUnmetRequirement && attempt.Failure.Cause != model.ProbeRequirementNotMetRule {
+		if !runlineage.StoppedByACheck(attempt.Failure) {
 			return false
 		}
 		settled := false

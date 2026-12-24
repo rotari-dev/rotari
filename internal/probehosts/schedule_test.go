@@ -20,6 +20,7 @@ partition = "gpu,cpu"
 exclude_hosts = ["gpu03"]
 require_gpus = 2
 require_cuda_init = true
+require_readable = ["/shared"]
 require_free = ["/tmp=10G"]
 executor_options = ["--account=lab"]
 interval = "1d"
@@ -36,7 +37,7 @@ hosts = ["cpu01", "cpu02"] # the two old ones
 	}
 	want := Schedules{
 		{Name: "gpu-nodes", Enabled: true, Executor: "slurm", Partition: "gpu,cpu", ExcludeHosts: []string{"gpu03"}, ExecutorOptions: []string{"--account=lab"},
-			Checks: Checks{RequireGPUs: "2", RequireCUDAInit: true, RequireFree: []string{"/tmp=10G"}}, Interval: 24 * time.Hour, PendingLimit: 30 * time.Minute, Concurrency: 3},
+			Checks: Checks{RequireGPUs: "2", RequireCUDAInit: true, RequireFree: []string{"/tmp=10G"}, RequireReadable: []string{"/shared"}}, Interval: 24 * time.Hour, PendingLimit: 30 * time.Minute, Concurrency: 3},
 		{Name: "cpu", Enabled: false, Executor: "slurm", Hosts: []string{"cpu01", "cpu02"},
 			Interval: DefaultInterval, PendingLimit: DefaultPendingLimit, Concurrency: DefaultConcurrency},
 	}

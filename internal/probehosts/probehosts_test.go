@@ -93,21 +93,22 @@ func TestPrepareRefusesInvalidRequests(t *testing.T) {
 	listed := false
 	list := func(string, string, []string) ([]executor.NodeState, error) { listed = true; return nil, nil }
 	for want, edit := range map[string]func(*Request){
-		"not both":                 func(r *Request) { r.Hosts = []string{"a"} },
-		"give --hosts":             func(r *Request) { r.Partition = "" },
-		"invalid host":             func(r *Request) { r.Partition, r.Hosts = "", []string{"a,b"} },
-		"invalid --partition":      func(r *Request) { r.Partition = "-x" },
-		"gpu,,cpu":                 func(r *Request) { r.Partition = "gpu,,cpu" },
-		"gpu is given twice":       func(r *Request) { r.Partition = "gpu,cpu,gpu" },
-		"invalid excluded host":    func(r *Request) { r.ExcludeHosts = []string{"a b"} },
-		"set by probe-hosts":       func(r *Request) { r.ExecutorOptions = []string{"--nodelist=x"} },
-		"-t is set by probe-hosts": func(r *Request) { r.ExecutorOptions = []string{"-t10"} },
-		"want an option":           func(r *Request) { r.ExecutorOptions = []string{"account"} },
-		"--probe-concurrency 0":    func(r *Request) { r.Concurrency = 0 },
-		"--pending-limit 30s":      func(r *Request) { r.PendingLimit = 30 * time.Second },
-		"invalid --require-gpus":   func(r *Request) { r.Checks.RequireGPUs = "0" },
-		"invalid --require-cuda":   func(r *Request) { r.Checks.RequireCUDA = "twelve" },
-		"invalid --require-free":   func(r *Request) { r.Checks.RequireFree = []string{"/tmp"} },
+		"not both":                   func(r *Request) { r.Hosts = []string{"a"} },
+		"give --hosts":               func(r *Request) { r.Partition = "" },
+		"invalid host":               func(r *Request) { r.Partition, r.Hosts = "", []string{"a,b"} },
+		"invalid --partition":        func(r *Request) { r.Partition = "-x" },
+		"gpu,,cpu":                   func(r *Request) { r.Partition = "gpu,,cpu" },
+		"gpu is given twice":         func(r *Request) { r.Partition = "gpu,cpu,gpu" },
+		"invalid excluded host":      func(r *Request) { r.ExcludeHosts = []string{"a b"} },
+		"set by probe-hosts":         func(r *Request) { r.ExecutorOptions = []string{"--nodelist=x"} },
+		"-t is set by probe-hosts":   func(r *Request) { r.ExecutorOptions = []string{"-t10"} },
+		"want an option":             func(r *Request) { r.ExecutorOptions = []string{"account"} },
+		"--probe-concurrency 0":      func(r *Request) { r.Concurrency = 0 },
+		"--pending-limit 30s":        func(r *Request) { r.PendingLimit = 30 * time.Second },
+		"invalid --require-gpus":     func(r *Request) { r.Checks.RequireGPUs = "0" },
+		"invalid --require-cuda":     func(r *Request) { r.Checks.RequireCUDA = "twelve" },
+		"invalid --require-readable": func(r *Request) { r.Checks.RequireReadable = []string{""} },
+		"invalid --require-free":     func(r *Request) { r.Checks.RequireFree = []string{"/tmp"} },
 	} {
 		if _, err := Prepare(request(edit), "rotari", list); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("want an error naming %q, got %v", want, err)

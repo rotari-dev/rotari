@@ -258,6 +258,46 @@ func TestProbeClearsAFlagOnlyForWhatItChecked(t *testing.T) {
 	run(checked, "bad-d", 0, append(slices.Clone(probe), missing)...)
 	check(checked, "; a probe has since met what the jobs failed on, last ", false)
 
+	// A path that the wrapper's own check could not read is read by the probe,
+	// and one that reads it clears the flag.
+	const unread = "unread"
+	shared := filepath.Join(e.Root, "shared data")
+	for _, name := range []string{"bad-a", "bad-b"} {
+		cluster.MustRotari("add", "-p", unread, "-e", "slurm", "--job-name", name, "--require-readable", shared, "--", "true")
+	}
+	run(unread, "good", 1, "true")
+	time.Sleep(1100 * time.Millisecond)
+	check(unread, " --require-readable '"+shared+"'", true)
+	if text := e.MustRotari("host-report", unread).Stdout; strings.Contains(text, "not checked:") {
+		t.Errorf("host-report calls an unreadable path not checked:\n%s", text)
+	}
+	run(unread, "bad-c", 0, append(slices.Clone(probe), e.Root)...)
+	check(unread, "; no job succeeded here since, and the probe that passed ", true)
+	if err := os.Mkdir(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Hosts []struct {
+			Host   string `json:"host"`
+			Target struct {
+				RequireReadable []string `json:"require_readable"`
+			} `json:"probe_target"`
+		} `json:"hosts"`
+	}
+	if err := json.Unmarshal([]byte(e.MustRotari("host-report", "--json", unread).Stdout), &report); err != nil {
+		t.Fatal(err)
+	}
+	reads := []string{e.Binary(), "probe"}
+	for _, host := range report.Hosts {
+		if host.Host == "node3" {
+			for _, path := range host.Target.RequireReadable {
+				reads = append(reads, "--require-readable", path)
+			}
+		}
+	}
+	run(unread, "bad-d", 0, reads...)
+	check(unread, "; a probe has since met what the jobs failed on, last ", false)
+
 	const other = "other"
 	flagged(other, "false")
 	run(other, "bad-c", 0, append(slices.Clone(probe), e.Root)...)

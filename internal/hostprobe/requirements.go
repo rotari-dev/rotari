@@ -25,6 +25,8 @@ type Requirements struct {
 	Memory   *uint64
 	Free     []model.FreeRequirement
 	Writable []string
+	// Readable are files or directories, in the order of Report.Readable.
+	Readable []string
 }
 
 // Requirement kinds.
@@ -36,6 +38,7 @@ const (
 	RequireMemory   = "memory"
 	RequireFree     = "free"
 	RequireWritable = "writable"
+	RequireReadable = "readable"
 )
 
 // RequirementNotMetPrefix starts the stderr line rotari probe prints for
@@ -45,7 +48,8 @@ const RequirementNotMetPrefix = model.ProbeRequirementNotMetPrefix
 // Verdict is one requirement's outcome.
 type Verdict struct {
 	Kind string `json:"kind"`
-	// Path is the directory of a free or writable requirement, as given.
+	// Path is the directory of a free or writable requirement, or the path of
+	// a readable one, as given.
 	Path string `json:"path,omitempty"`
 	// Want is the required amount, such as "1" or "50 GiB".
 	Want string `json:"want,omitempty"`
@@ -72,6 +76,8 @@ func (v Verdict) Requirement() string {
 		return "free " + v.Path + " >= " + v.Want
 	case RequireWritable:
 		return "writable " + v.Path
+	case RequireReadable:
+		return "readable " + v.Path
 	case RequireCUDAInit:
 		return "CUDA starts"
 	default:
@@ -160,6 +166,9 @@ func (r Requirements) check(report Report, workingDirectory string) []Verdict {
 			verdict.Have, verdict.Met = "writable", true
 		}
 		verdicts = append(verdicts, verdict)
+	}
+	for index, path := range r.Readable {
+		verdicts = append(verdicts, report.Readable[index].verdict(path))
 	}
 	return verdicts
 }

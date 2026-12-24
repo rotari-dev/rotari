@@ -74,6 +74,7 @@ type Spec struct {
 	RequireCUDAInit bool     `toml:"require_cuda_init" json:"require_cuda_init,omitempty"`
 	RequireFree     []string `toml:"require_free" json:"require_free,omitempty"`
 	RequireWritable []string `toml:"require_writable" json:"require_writable,omitempty"`
+	RequireReadable []string `toml:"require_readable" json:"require_readable,omitempty"`
 	Paths           []string `toml:"paths" json:"paths,omitempty"`
 	Interval        string   `toml:"interval" json:"interval,omitempty"`
 	PendingLimit    string   `toml:"pending_limit" json:"pending_limit,omitempty"`
@@ -87,7 +88,7 @@ func (schedule Schedule) Spec() Spec {
 	spec := Spec{
 		Name: schedule.Name, Enabled: &enabled, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition, Queue: schedule.Queue,
 		ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions, RequireCUDA: schedule.Checks.RequireCUDA, RequireCUDAInit: schedule.Checks.RequireCUDAInit, RequireFree: schedule.Checks.RequireFree,
-		RequireWritable: schedule.Checks.RequireWritable, Paths: schedule.Checks.Paths,
+		RequireWritable: schedule.Checks.RequireWritable, RequireReadable: schedule.Checks.RequireReadable, Paths: schedule.Checks.Paths,
 		Interval: formatDuration(schedule.Interval), Concurrency: &concurrency,
 	}
 	if schedule.PendingLimit > 0 {
@@ -189,7 +190,7 @@ func (entry Spec) schedule(index int) (Schedule, error) {
 		Hosts: entry.Hosts, Partition: entry.Partition, Queue: entry.Queue, ExcludeHosts: entry.ExcludeHosts, ExecutorOptions: entry.ExecutorOptions,
 		Checks: Checks{
 			RequireCUDA: entry.RequireCUDA, RequireCUDAInit: entry.RequireCUDAInit, RequireFree: entry.RequireFree,
-			RequireWritable: entry.RequireWritable, Paths: entry.Paths,
+			RequireWritable: entry.RequireWritable, RequireReadable: entry.RequireReadable, Paths: entry.Paths,
 		},
 		Interval: DefaultInterval, PendingLimit: DefaultPendingLimit, Concurrency: DefaultConcurrency,
 	}
@@ -282,6 +283,7 @@ const header = `# Scheduled host probes of this state directory, which rotari we
 #   require_cuda_init check CUDA starts there (asks for a GPU), true or false
 #   require_free      check free space, such as ["/tmp=10G"]
 #   require_writable  check these directories are writable
+#   require_readable  check these files or directories can be read
 #   paths             report these directories' file systems
 #   interval          from one round's start to the next (default "6h")
 #   pending_limit     a probe not started by then is removed ("10m");
@@ -353,7 +355,7 @@ func Marshal(schedules Schedules) []byte {
 		for _, key := range []struct {
 			name   string
 			values []string
-		}{{"require_free", schedule.Checks.RequireFree}, {"require_writable", schedule.Checks.RequireWritable}, {"paths", schedule.Checks.Paths}} {
+		}{{"require_free", schedule.Checks.RequireFree}, {"require_writable", schedule.Checks.RequireWritable}, {"require_readable", schedule.Checks.RequireReadable}, {"paths", schedule.Checks.Paths}} {
 			if len(key.values) > 0 {
 				fmt.Fprintf(&out, "%s = %s\n", key.name, list(key.values))
 			}

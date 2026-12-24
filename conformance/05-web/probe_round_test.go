@@ -24,7 +24,7 @@ func TestWebProbesOneHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := func(change map[string]any) map[string]any {
-		request := map[string]any{"basedir": basedirIDOf(t, e.Base), "executor": "slurm", "host": "gpu01", "require_gpus": "1", "require_cuda": "12.1", "require_cuda_init": true, "require_free": []string{"/data=50G"}, "require_writable": []string{"/work"}}
+		request := map[string]any{"basedir": basedirIDOf(t, e.Base), "executor": "slurm", "host": "gpu01", "require_gpus": "1", "require_cuda": "12.1", "require_cuda_init": true, "require_free": []string{"/data=50G"}, "require_writable": []string{"/work"}, "require_readable": []string{"/shared/a"}}
 		for key, value := range change {
 			request[key] = value
 		}
@@ -65,7 +65,7 @@ func TestWebProbesOneHost(t *testing.T) {
 	if started.Status != 200 || json.Unmarshal([]byte(started.Body), &round) != nil || round.RunID == "" {
 		t.Fatalf("probe = %d %s", started.Status, started.Body)
 	}
-	if command := strings.Join(round.Command, " "); !strings.HasSuffix(command, " probe --require-gpus 1 --allocated-gpus 1 --require-cuda 12.1 --require-cuda-init --require-free /data=50G --require-writable /work") {
+	if command := strings.Join(round.Command, " "); !strings.HasSuffix(command, " probe --require-gpus 1 --allocated-gpus 1 --require-cuda 12.1 --require-cuda-init --require-free /data=50G --require-writable /work --require-readable /shared/a") {
 		t.Errorf("command = %s", command)
 	}
 	e.MustRotari("wait", "-p", "probe-hosts", round.RunID)

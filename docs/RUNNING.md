@@ -857,17 +857,18 @@ The requirements are:
 | `--require-memory SIZE` | the usable memory is at least SIZE |
 | `--require-free DIR=SIZE` | DIR is writable and has at least SIZE free |
 | `--require-writable DIR` | DIR is writable |
+| `--require-readable PATH` | PATH, a file or directory, can be read; a directory can also be searched |
 
 Sizes are whole numbers with an optional `K`, `M`, `G`, `T`, or `P` suffix
 for powers of 1024, such as `50G`. `DIR` is used as given: `~` and `$VAR`
 are not expanded, and a relative path is relative to the working directory.
-The `--require-free` and `--require-writable` options and `--path` may be
-repeated.
+`PATH` is used in the same way. The `--require-free`, `--require-writable`,
+and `--require-readable` options and `--path` may be repeated.
 
 A fact that cannot be determined is reported as unknown, never as zero, and
 a requirement on it is not met: without `nvidia-smi` on `PATH`,
 `--require-gpus` fails, naming the missing source. `nvidia-smi`, the start of
-CUDA, and each directory get `--timeout` (default 10s) to answer, so a hung network file
+CUDA, and each directory and path get `--timeout` (default 10s) to answer, so a hung network file
 system is reported as `timed out` instead of holding the job; a process stuck
 in the kernel may still not end until the mount answers.
 
@@ -1045,7 +1046,7 @@ Started run 20261224-093012-1a2b3c4d of project probe-hosts in /home/me/.local/s
   responding (`*`), excluded, or that `sinfo` does not list (`unknown`) is
   skipped and named, here and in the run's note.
 - **Checks:** `--require-gpus`, `--require-cuda`, `--require-cuda-init`, `--require-free`,
-  `--require-writable`, and `--path`, as `rotari probe` takes them. Without
+  `--require-writable`, `--require-readable`, and `--path`, as `rotari probe` takes them. Without
   any, a probe still reports the node's CPUs, memory, GPUs, and the working
   directory's disk.
 - **Job names:** each job is named `probe-HOST`, so squeue shows it as
@@ -1142,7 +1143,7 @@ probe-hosts` (`executor`, `slurm` when not given, or `pbs`, `lsf`, `sge`,
 PBS, LSF, and Grid Engine, or `hosts`; `exclude_hosts`,
 `executor_options`, `require_gpus`,
 `require_cuda`, `require_cuda_init` (`true` or `false`), `require_free`,
-`require_writable`, `paths`), and
+`require_writable`, `require_readable`, `paths`), and
 `interval` (default `6h`, such as `30m` or `1d`; at least 10 minutes, and
 no less than `pending_limit` plus the probes' 5-minute time limit),
 `pending_limit` (default `10m`; not for ssh or local), `concurrency`

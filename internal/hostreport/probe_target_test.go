@@ -100,6 +100,13 @@ func TestBuildKeepsAFlagUntilAProbeMetWhatFailed(t *testing.T) {
 	probe := func(hour int, verdicts ...hostprobe.Verdict) RunRecord {
 		return RunRecord{BaseDir: "/probes", Project: model.ProbeHostsProject, RunID: "r2", StartedAt: at(hour), Attempts: []Attempt{probed(succeededAttempt("n1", at(hour)), hour, verdicts...)}}
 	}
+	readable := func(path string, met bool) hostprobe.Verdict {
+		return hostprobe.Verdict{Kind: hostprobe.RequireReadable, Path: path, Met: met}
+	}
+	// Stopped by its wrapper's check, without a probe of its own.
+	unreadable := probed(failedAttempt("n1", time.Second, at(1), model.FailureKindUnreadablePath), 1)
+	unreadable.Failure.Kind = model.FailureKindUnreadablePath
+	unreadable.Probes, unreadable.Unreadable = nil, []hostprobe.Probed{hostprobe.Unreadable(at(1), []string{"/work", "/data"})}
 	job := RunRecord{BaseDir: "/b", Project: "p", RunID: "r3", StartedAt: at(3), Attempts: []Attempt{succeededAttempt("n1", at(3))}}
 	missed := verdict("/data", false)
 	for _, test := range []struct {
@@ -115,6 +122,9 @@ func TestBuildKeepsAFlagUntilAProbeMetWhatFailed(t *testing.T) {
 		{"one of two passed", []RunRecord{flagged(stopped(missed), stopped(verdict("/more", false))), probe(2, verdict("/data", true))}, false, true, []string{"/more", "/work"}},
 		{"another cause", []RunRecord{flagged(other), probe(2, verdict("/work", true))}, false, true, []string{"/work"}},
 		{"another cause beside", []RunRecord{flagged(stopped(missed), other), probe(2, verdict("/data", true))}, false, true, []string{"/work"}},
+		{"paths unreadable, one read since", []RunRecord{flagged(unreadable), probe(2, readable("/data", true))}, false, true, []string{"/work"}},
+		{"paths unreadable, all read since", []RunRecord{flagged(unreadable), probe(2, readable("/data", true), readable("/work", true))}, true, true, []string{"/work"}},
+		{"paths unreadable, only written since", []RunRecord{flagged(unreadable), probe(2, verdict("/data", true), verdict("/work", true))}, false, true, []string{"/work"}},
 		{"a job succeeded", []RunRecord{flagged(other), job}, true, false, []string{"/work"}},
 		{"another run's probe missed one", []RunRecord{{BaseDir: "/b", Project: "p", RunID: "r1", Attempts: []Attempt{other}}, {
 			BaseDir: "/probes", Project: model.ProbeHostsProject, RunID: "r2", Attempts: []Attempt{stopped(missed)},

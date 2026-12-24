@@ -24,7 +24,7 @@ func cmdProbeHosts(args []string) int {
 	fs.SetOutput(os.Stderr)
 	basedir := cliString(fs, "basedir", "")
 	executorName := cliString(fs, "executor", "")
-	var hosts, excludeHosts, executorOptions, requireFree, requireWritable, paths stringSliceFlag
+	var hosts, excludeHosts, executorOptions, requireFree, requireWritable, requireReadable, paths stringSliceFlag
 	cliValue(fs, &hosts, "hosts")
 	partition := cliString(fs, "partition", "")
 	queue := cliString(fs, "queue", "")
@@ -35,6 +35,7 @@ func cmdProbeHosts(args []string) int {
 	requireCUDAInit := cliBool(fs, "require-cuda-init", false)
 	cliValue(fs, &requireFree, "require-free")
 	cliValue(fs, &requireWritable, "require-writable")
+	cliValue(fs, &requireReadable, "require-readable")
 	cliValue(fs, &paths, "path")
 	concurrency := cliInt(fs, "probe-concurrency", probehosts.DefaultConcurrency)
 	pendingLimit := cliDuration(fs, "pending-limit", probehosts.DefaultPendingLimit)
@@ -64,7 +65,7 @@ func cmdProbeHosts(args []string) int {
 		BaseDir: baseDir, Executor: *executorName, Hosts: splitHostList(hosts), Partition: *partition, Queue: *queue, ExcludeHosts: splitHostList(excludeHosts), ExecutorOptions: executorOptions,
 		Checks: probehosts.Checks{
 			RequireGPUs: *requireGPUs, RequireCUDA: *requireCUDA, RequireCUDAInit: *requireCUDAInit,
-			RequireFree: requireFree, RequireWritable: requireWritable, Paths: paths,
+			RequireFree: requireFree, RequireWritable: requireWritable, RequireReadable: requireReadable, Paths: paths,
 		},
 		Concurrency: *concurrency, PendingLimit: limit,
 	}

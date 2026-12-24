@@ -94,6 +94,7 @@ Run it in front of a job's command, as in rotari probe --require-gpus 1 && pytho
 | `--require-memory` | `SIZE` | `CLI only` | require a memory limit of at least SIZE: the host's memory, or the cgroup limit when smaller |
 | `--require-free` | `DIR=SIZE (repeatable)` | `CLI only` | require DIR to be writable with at least SIZE free; DIR is literal, without ~ or variable expansion, and absolute or relative to the working directory; may be repeated |
 | `--require-writable` | `DIR (repeatable)` | `CLI only` | require that a file can be created, written, synced, and removed in DIR; may be repeated |
+| `--require-readable` | `PATH (repeatable)` | `CLI only` | require that the file or directory PATH can be read, a directory also searched, as a job's own --require-readable does; PATH is literal, and absolute or relative to the working directory; may be repeated |
 | `--path` | `DIR (repeatable)` | `CLI only` | also report DIR's file system and whether it is writable, without requiring anything; may be repeated |
 | `--timeout` | `DURATION` | `CLI only` | give up on nvidia-smi, on starting CUDA, or on one directory that does not answer within this long, such as a hung network file system (default 10s, at most 10m) |
 | `--json` | `` | `CLI only` | print the report as JSON |
@@ -119,6 +120,7 @@ Each job runs this rotari binary's probe by its absolute path, so rotari must be
 | `--require-cuda-init` | `` | `CLI only` | require that CUDA starts on each host with at least one device, which a GPU listed by nvidia-smi does not show; the job asks for a GPU |
 | `--require-free` | `DIR=SIZE (repeatable)` | `CLI only` | require DIR to be writable with at least SIZE free on each host; may be repeated |
 | `--require-writable` | `DIR (repeatable)` | `CLI only` | require that a file can be created, written, synced, and removed in DIR on each host; may be repeated |
+| `--require-readable` | `PATH (repeatable)` | `CLI only` | require that the file or directory PATH can be read on each host, a directory also searched; may be repeated |
 | `--path` | `DIR (repeatable)` | `CLI only` | also report DIR's file system and free space on each host, without requiring anything; may be repeated |
 | `--probe-concurrency` | `N` | `ROTARI_PROBE_HOSTS_PROBE_CONCURRENCY` | probe jobs of the probe-hosts project submitted or running at once (default 2) |
 | `--pending-limit` | `DURATION` | `ROTARI_PROBE_HOSTS_PENDING_LIMIT` | remove a probe job that the scheduler has not started this long after its submission (default 10m, from 1m to 24h); not with ssh or local |

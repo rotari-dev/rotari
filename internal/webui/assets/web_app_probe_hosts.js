@@ -30,6 +30,7 @@ const probeHostsSpecKeys = [
   "require_cuda_init",
   "require_free",
   "require_writable",
+  "require_readable",
   "paths",
   "interval",
   "pending_limit",
@@ -419,6 +420,12 @@ function probeHostsFormHTML(editable, basedir, schedule) {
       "lines",
     ) +
     field(
+      "require_readable",
+      "Require readable",
+      "the file or directory must be readable, one per line, e.g. /shared/data",
+      "lines",
+    ) +
+    field(
       "paths",
       "Also report",
       "record these directories' file system and free space without requiring anything, one per line, e.g. /data",
@@ -523,6 +530,7 @@ function probeHostsFormSpec(form) {
     require_cuda_init: form.elements.require_cuda_init.checked || undefined,
     require_free: lines("require_free"),
     require_writable: lines("require_writable"),
+    require_readable: lines("require_readable"),
     paths: lines("paths"),
     interval: text("interval"),
     pending_limit: text("pending_limit"),
@@ -728,6 +736,7 @@ async function probeRoundPost(round, dryRun) {
     require_cuda_init,
     require_free,
     require_writable,
+    require_readable,
   } = round.target;
   const response = await fetch("/api/probe-hosts/round", {
     method: "POST",
@@ -741,6 +750,7 @@ async function probeRoundPost(round, dryRun) {
       require_cuda_init,
       require_free,
       require_writable,
+      require_readable,
       dry_run: dryRun,
     }),
   });
@@ -777,6 +787,7 @@ async function probeRoundSend(key) {
         );
       }),
       ...(plan.checks.require_writable || []).map((dir) => dir + " writable"),
+      ...(plan.checks.require_readable || []).map((path) => path + " readable"),
     ];
     const job = plan.jobs[0];
     if (

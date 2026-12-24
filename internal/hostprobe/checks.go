@@ -21,10 +21,12 @@ type Probed struct {
 // reports, whose verdicts are text and whose directories may be relative.
 type Check struct {
 	Kind string
-	// Dir is the absolute directory of a free or writable requirement.
+	// Dir is the absolute directory of a free or writable requirement, or
+	// path of a readable one.
 	Dir string
 	// Amount is what was required: a count, bytes, or a CUDA version in
-	// order; 0 for writable and cuda_init.
+	// order; 0 for writable,
+	// readable, and cuda_init.
 	Amount uint64
 	Met    bool
 	// Ask is the amount a new probe of the node has to require to look at an
@@ -55,11 +57,11 @@ func (probed Probed) Checks() []Check {
 		case RequireGPUs, RequireCPUs:
 			count, err := strconv.ParseUint(verdict.Want, 10, 32)
 			check.Amount, check.known = count, err == nil
-		case RequireWritable, RequireCUDAInit:
+		case RequireWritable, RequireReadable, RequireCUDAInit:
 		default:
 			check.known = false
 		}
-		if verdict.Kind == RequireFree || verdict.Kind == RequireWritable {
+		if verdict.Kind == RequireFree || verdict.Kind == RequireWritable || verdict.Kind == RequireReadable {
 			dir, ok := probed.Report.directory(verdict.Path)
 			check.Dir, check.known = dir, check.known && ok
 		}
@@ -70,7 +72,7 @@ func (probed Probed) Checks() []Check {
 			case RequireCUDAInit:
 				// Without an allocated GPU it fails on every node.
 				check.AskAgain = probed.AllocatedGPUs == nil || *probed.AllocatedGPUs > 0
-			case RequireCUDA, RequireFree, RequireWritable:
+			case RequireCUDA, RequireFree, RequireWritable, RequireReadable:
 				check.Ask, check.AskAgain = check.Amount, true
 			}
 		}
@@ -181,7 +183,7 @@ func (probed Probed) Settled(stillUnmet []Check) bool {
 }
 
 // Option is the check as the value rotari probe-hosts takes for its kind:
-// N, MAJOR.MINOR, DIR=SIZE, or DIR; "" for cuda_init, which takes none.
+// N, MAJOR.MINOR, DIR=SIZE, DIR, or PATH; "" for cuda_init, which takes none.
 func (check Check) Option() string {
 	switch check.Kind {
 	case RequireCUDA:
@@ -193,7 +195,7 @@ func (check Check) Option() string {
 			size, index = size/1024, index+1
 		}
 		return check.Dir + "=" + strconv.FormatUint(size, 10) + suffixes[index]
-	case RequireWritable:
+	case RequireWritable, RequireReadable:
 		return check.Dir
 	case RequireCUDAInit:
 		return ""

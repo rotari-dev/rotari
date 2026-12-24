@@ -47,7 +47,8 @@ func newFixture(t *testing.T) *fixture {
 			f.writes = append(f.writes, dir)
 			return nil
 		},
-		Now: func() time.Time { return time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC) },
+		ReadCheck: func(string) error { return nil },
+		Now:       func() time.Time { return time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC) },
 	}
 	f.env.Root = f.root
 	f.write("/proc/meminfo", "MemTotal:       16384000 kB\nMemFree: 1 kB\n")

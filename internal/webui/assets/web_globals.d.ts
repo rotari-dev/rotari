@@ -103,6 +103,7 @@ interface WebProbeTarget {
   require_cuda_init?: boolean;
   require_free?: string[];
   require_writable?: string[];
+  require_readable?: string[];
   not_checked?: string[];
 }
 // WebGPUFault is runlineage.GPUFault.

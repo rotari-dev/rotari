@@ -1,7 +1,9 @@
 package runlineage
 
 import (
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -121,5 +123,45 @@ func TestNodeFailuresReadLogsForAGPUFault(t *testing.T) {
 	loaded, read = run(1, 1, StatusSuccess)
 	if nodes := NodeFailures(loaded); nodes[0].Suggestion != "" || nodes[0].GPUFault != nil || *read != 0 {
 		t.Errorf("node = %+v after %d logs, want none read without a suggestion", nodes[0], *read)
+	}
+}
+
+// A job stopped at a path it could not read asks for a probe that reads its
+// working directory and its --require-readable paths, relative ones under
+// that directory, and counts as checked while there is room for all.
+func TestProbeTargetReadsThePathsAJobCouldNot(t *testing.T) {
+	run := Run{CWD: "/run"}
+	need := func(dir string, paths ...string) ProbeNeed {
+		job := ranOn(1, "gpu12", time.Second, StatusFailed)
+		job.Result.Error = model.UnreadablePathErrorPrefix + "gpu12: x"
+		job.Spec.WorkingDirectory, job.Spec.RequireReadable = dir, paths
+		return run.Need(job, *job.Ran)
+	}
+	var many []string
+	for index := range maxProbeUnmet {
+		many = append(many, fmt.Sprintf("/data/%d", index))
+	}
+	for _, test := range []struct {
+		name string
+		need ProbeNeed
+		want []string
+		left bool
+	}{
+		{"absolute and relative", need("/work", "/data", "conf/a b.yaml", "/work"), []string{"/work", "/data", "/work/conf/a b.yaml"}, false},
+		{"the run's directory", need("", "/data"), []string{"/run", "/data"}, false},
+		{"more than fit", need("/work", many...), nil, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			target := NewProbeTarget("gpu12", []ProbeNeed{test.need}, test.need.Probes)
+			got := slices.Clone(target.RequireReadable)
+			slices.Sort(got)
+			want := slices.Sorted(slices.Values(test.want))
+			if test.want != nil && !slices.Equal(got, want) || len(got) > maxProbeUnmet || (len(target.NotChecked) > 0) != test.left {
+				t.Errorf("target = %+v, want to read %q, a cause left out %v", target, test.want, test.left)
+			}
+		})
+	}
+	if target := NewProbeTarget("gpu12", []ProbeNeed{need("/work", "/a b")}, need("/work", "/a b").Probes); !strings.Contains(target.Command("", func(text string) string { return "'" + text + "'" }), " --require-readable '/a b'") {
+		t.Errorf("command = %s", target.Command("", func(text string) string { return text }))
 	}
 }

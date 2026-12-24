@@ -12,6 +12,7 @@ import (
 
 	"github.com/rotari-dev/rotari/internal/diagnose"
 	"github.com/rotari-dev/rotari/internal/hostprobe"
+	"github.com/rotari-dev/rotari/internal/jobfilter"
 	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
@@ -185,8 +186,16 @@ func Execution(attempt jobstatus.Attempt, spec model.JobSpec, finishedAt string)
 		return nil
 	}
 	some := func(count *int) bool { return count != nil && *count > 0 }
+	if finishedAt == "" {
+		finishedAt = attempt.Wrapper.FinishedAt
+	}
+	// A time that cannot be read is unknown, as one not recorded.
+	finished, err := jobfilter.ParseTimestamp(finishedAt)
+	if err != nil {
+		finished = time.Time{}
+	}
 	return &runlineage.Execution{
-		Hosts: hosts, Hostname: jobstatus.Hostname(attempt), Elapsed: elapsed,
+		Hosts: hosts, Hostname: jobstatus.Hostname(attempt), Elapsed: elapsed, FinishedAt: finished,
 		GPUs:         some(attempt.Wrapper.GPUs) || some(spec.GPUs) || some(spec.RequireGPUs),
 		NodeAtFinish: attempt.Wrapper.NodeAtFinish,
 	}

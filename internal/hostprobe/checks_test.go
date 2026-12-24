@@ -36,6 +36,8 @@ func TestStillUnmet(t *testing.T) {
 		{"more free met later", []Probed{at(1, verdict(RequireFree, "/a", "50 GiB", false)), at(2, verdict(RequireFree, "/a", "1.5 TiB", true))}, nil},
 		{"the most asked", []Probed{at(1, verdict(RequireFree, "/a", "1.5 TiB", false)), at(2, verdict(RequireFree, "/a", "50 GiB", false))}, []string{"free /a=1536G"}},
 		{"CUDA", []Probed{at(1, verdict(RequireCUDA, "", "12.10", false)), at(2, verdict(RequireCUDA, "", "12.9", true))}, []string{"cuda 12.10"}},
+		{"unreadable without a probe", []Probed{Unreadable(time.Unix(60, 0), []string{"/a", "", "/b"}), at(2, verdict(RequireReadable, "/b", "", true))}, []string{"readable /a"}},
+		{"read before", []Probed{at(1, verdict(RequireReadable, "/a", "", true)), Unreadable(time.Unix(120, 0), []string{"/a"})}, []string{"readable /a"}},
 		{"CUDA does not start", []Probed{at(1, verdict(RequireCUDAInit, "", "", false))}, []string{"cuda_init "}},
 		{"CUDA started later", []Probed{at(1, verdict(RequireCUDAInit, "", "", false)), at(2, verdict(RequireCUDAInit, "", "", true))}, nil},
 		{"CUDA without an allocated GPU", []Probed{{AllocatedGPUs: number(0), Report: at(1, verdict(RequireCUDAInit, "", "", false)).Report}}, nil},

@@ -56,6 +56,7 @@ type Checks struct {
 	RequireCUDAInit bool     `json:"require_cuda_init,omitempty"`
 	RequireFree     []string `json:"require_free,omitempty"`
 	RequireWritable []string `json:"require_writable,omitempty"`
+	RequireReadable []string `json:"require_readable,omitempty"`
 	Paths           []string `json:"paths,omitempty"`
 }
 
@@ -277,6 +278,12 @@ func (checks Checks) args(allocated bool) ([]string, error) {
 			return nil, fmt.Errorf("invalid --require-writable: %w", err)
 		}
 		args = append(args, "--require-writable", dir)
+	}
+	if err := model.ValidateRequireReadable(checks.RequireReadable); err != nil {
+		return nil, fmt.Errorf("invalid --require-readable: %w", err)
+	}
+	for _, path := range checks.RequireReadable {
+		args = append(args, "--require-readable", path)
 	}
 	for _, dir := range checks.Paths {
 		if err := model.CheckRequirementDir(dir); err != nil {

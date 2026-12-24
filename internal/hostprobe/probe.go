@@ -143,10 +143,12 @@ type Report struct {
 	Memory        Memory    `json:"memory"`
 	// Node is how busy the node was, whoever's work that is; nil where it is
 	// not read.
-	Node         *model.NodeLoad `json:"node,omitempty"`
-	GPUs         GPUs            `json:"gpus"`
-	Disks        []Disk          `json:"disks"`
-	Requirements []Verdict       `json:"requirements"`
+	Node  *model.NodeLoad `json:"node,omitempty"`
+	GPUs  GPUs            `json:"gpus"`
+	Disks []Disk          `json:"disks"`
+	// Readable are the paths of Requirements.Readable, in their order.
+	Readable     []ReadCheck `json:"readable,omitempty"`
+	Requirements []Verdict   `json:"requirements"`
 	// Met is whether every requirement was met; true without requirements.
 	Met bool `json:"met"`
 }
@@ -180,6 +182,7 @@ type Env struct {
 	RunCommand func(ctx context.Context, name string, args ...string) (stdout, stderr []byte, err error)
 	Statfs     func(path string) (FSStat, error)
 	WriteCheck func(dir string) error
+	ReadCheck  func(path string) error
 	Now        func() time.Time
 }
 
@@ -194,6 +197,7 @@ func SystemEnv() Env {
 		RunCommand: runCommand,
 		Statfs:     statfs,
 		WriteCheck: writeCheck,
+		ReadCheck:  readCheck,
 		Now:        time.Now,
 	}
 }
@@ -225,6 +229,7 @@ func Probe(ctx context.Context, env Env, options Options) Report {
 		report.GPUs.CUDAInit = probeCUDAInit(ctx, env, timeout)
 	}
 	report.Disks = probeDisks(env, options, timeout)
+	report.Readable = probeReadable(env, options, timeout)
 	report.Requirements = options.Requirements.check(report, options.WorkingDirectory)
 	report.Met = true
 	for _, verdict := range report.Requirements {

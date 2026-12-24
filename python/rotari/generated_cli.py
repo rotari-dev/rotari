@@ -223,6 +223,17 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "require that the file or directory PATH can "
+                    "be read, a directory also searched, as a "
+                    "job's own --require-readable does; PATH is "
+                    "literal, and absolute or relative to the "
+                    "working directory; may be repeated",
+                    "name": "require-readable",
+                    "repeated": True,
+                    "value_name": "PATH",
+                },
+                {
+                    "command_line_only": True,
                     "description": "also report DIR's file system and whether it "
                     "is writable, without requiring anything; may "
                     "be repeated",
@@ -383,6 +394,15 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "require-writable",
                     "repeated": True,
                     "value_name": "DIR",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "require that the file or directory PATH can "
+                    "be read on each host, a directory also "
+                    "searched; may be repeated",
+                    "name": "require-readable",
+                    "repeated": True,
+                    "value_name": "PATH",
                 },
                 {
                     "command_line_only": True,
