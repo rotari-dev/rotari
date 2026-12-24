@@ -16,7 +16,8 @@ func TestParseAndMarshalSchedules(t *testing.T) {
 	schedules, err := Parse([]byte(`
 [[schedule]]
 name = "gpu-nodes"
-partition = "gpu"
+partition = "gpu,cpu"
+exclude_hosts = ["gpu03"]
 require_gpus = 2
 require_free = ["/tmp=10G"]
 executor_options = ["--account=lab"]
@@ -33,7 +34,7 @@ hosts = ["cpu01", "cpu02"] # the two old ones
 		t.Fatal(err)
 	}
 	want := Schedules{
-		{Name: "gpu-nodes", Enabled: true, Executor: "slurm", Partition: "gpu", ExecutorOptions: []string{"--account=lab"},
+		{Name: "gpu-nodes", Enabled: true, Executor: "slurm", Partition: "gpu,cpu", ExcludeHosts: []string{"gpu03"}, ExecutorOptions: []string{"--account=lab"},
 			Checks: Checks{RequireGPUs: "2", RequireFree: []string{"/tmp=10G"}}, Interval: 24 * time.Hour, PendingLimit: 30 * time.Minute, Concurrency: 3},
 		{Name: "cpu", Enabled: false, Executor: "slurm", Hosts: []string{"cpu01", "cpu02"},
 			Interval: DefaultInterval, PendingLimit: DefaultPendingLimit, Concurrency: DefaultConcurrency},

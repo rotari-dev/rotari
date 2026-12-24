@@ -23,9 +23,10 @@ func cmdProbeHosts(args []string) int {
 	fs := flag.NewFlagSet("probe-hosts", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	basedir := cliString(fs, "basedir", "")
-	var hosts, executorOptions, requireFree, requireWritable, paths stringSliceFlag
+	var hosts, excludeHosts, executorOptions, requireFree, requireWritable, paths stringSliceFlag
 	cliValue(fs, &hosts, "hosts")
 	partition := cliString(fs, "partition", "")
+	cliValue(fs, &excludeHosts, "exclude-hosts")
 	cliValue(fs, &executorOptions, "executor-option")
 	requireGPUs := cliString(fs, "require-gpus", "")
 	requireCUDA := cliString(fs, "require-cuda", "")
@@ -48,16 +49,8 @@ func cmdProbeHosts(args []string) int {
 		printErrorf("failed to resolve state directory: %v", err)
 		return 1
 	}
-	var hostList []string
-	for _, value := range hosts {
-		for _, host := range strings.Split(value, ",") {
-			if host = strings.TrimSpace(host); host != "" {
-				hostList = append(hostList, host)
-			}
-		}
-	}
 	request := probehosts.Request{
-		BaseDir: baseDir, Hosts: hostList, Partition: *partition, ExecutorOptions: executorOptions,
+		BaseDir: baseDir, Hosts: splitHostList(hosts), Partition: *partition, ExcludeHosts: splitHostList(excludeHosts), ExecutorOptions: executorOptions,
 		Checks: probehosts.Checks{
 			RequireGPUs: *requireGPUs, RequireCUDA: *requireCUDA,
 			RequireFree: requireFree, RequireWritable: requireWritable, Paths: paths,
@@ -95,6 +88,19 @@ func cmdProbeHosts(args []string) int {
 	writeProbeHostsPlan(round.Plan, false)
 	fmt.Printf("Started run %s of project %s in %s; follow it with rotari wait %s, and read the facts with rotari host-report.\n", round.RunID, round.Project, round.BaseDir, round.RunID)
 	return 0
+}
+
+// splitHostList is the hosts of repeated comma-separated values.
+func splitHostList(values []string) []string {
+	var hosts []string
+	for _, value := range values {
+		for _, host := range strings.Split(value, ",") {
+			if host = strings.TrimSpace(host); host != "" {
+				hosts = append(hosts, host)
+			}
+		}
+	}
+	return hosts
 }
 
 // writeProbeHostsPlan prints what a round probes and skips.

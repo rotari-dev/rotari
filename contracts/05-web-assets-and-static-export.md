@@ -231,8 +231,8 @@ the command line, the environment, the global config, or `--config`, never
 from a state directory's config) submits scheduled host probes. Each state
 directory the server lists, its startup one included, may hold
 `probe-hosts.toml` (CLI-64), a list of `[[schedule]]`s, each a round of
-`rotari probe-hosts` (CLI-63) with a `name`, `partition` or `hosts`, its
-checks, `interval` (default 6h; at least 10m and at least the pending limit
+`rotari probe-hosts` (CLI-63) with a `name`, `partition` (one or several,
+comma-separated) or `hosts`, `exclude_hosts`, its checks, `interval` (default 6h; at least 10m and at least the pending limit
 plus the probes' 5-minute time limit), `pending_limit` (default 10m),
 `concurrency` (default 2), and `enabled` (default true); only the `slurm`
 executor is accepted. rotari reads the file only when it is a regular file,
@@ -265,9 +265,15 @@ or an unknown basedir, and with 403 without job control. A save is passed
 over at once when the server submits schedules. Without
 `--allow-probe-hosts` the schedules are listed and saved but none is
 submitted, and the page says so. The Host report page's Scheduled probes
-section lists them per state directory, follows the page's state
-directory choice, and turns a schedule on or off, edits, adds, and
-deletes schedules, asking before it drops the file's own comments. `rotari
+section, above Failures over time, starts folded to the count of
+schedules and opens with its + button; it lists them per state directory,
+follows the page's state directory choice, and turns a schedule on or
+off, edits, adds, and deletes schedules, asking before it drops the
+file's own comments. One Add schedule button opens a form whose state
+directory is picked from those listed that could be read, the page's
+choice when it made one; an edited schedule stays in its state directory.
+The form picks the executor from those supported and describes each
+field. `rotari
 web --static-dir` refuses `--allow-probe-hosts`. Implemented in
 [`internal/probehosts`](../internal/probehosts/) (`schedule.go`,
 `scheduler.go`), `handleProbeHosts` in

@@ -254,8 +254,8 @@ CLI_SCHEMA: dict[str, Any] = {
             "is unchanged.",
         },
         {
-            "description": "submit rotari probe to each usable host of a Slurm "
-            "partition or list, one job pinned to each host, as a "
+            "description": "submit rotari probe to each usable host of Slurm "
+            "partitions or a list, one job pinned to each host, as a "
             "run of the state directory's probe-hosts project, and "
             "print the run ID",
             "flags": [
@@ -283,11 +283,22 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
-                    "description": "probe every usable node of this Slurm "
-                    "partition, as sinfo lists them; not with "
-                    "--hosts",
+                    "description": "probe every usable node of these Slurm "
+                    "partitions, as sinfo lists them; "
+                    "comma-separated, a node in several submitted "
+                    "to the first; not with --hosts",
                     "name": "partition",
-                    "value_name": "PARTITION",
+                    "value_name": "PARTITION,...",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "leave these hosts out of those --partition "
+                    "or --hosts lists, listed as skipped; "
+                    "comma-separated, may be repeated; each must "
+                    "be listed",
+                    "name": "exclude-hosts",
+                    "repeated": True,
+                    "value_name": "HOST,...",
                 },
                 {
                     "command_line_only": True,

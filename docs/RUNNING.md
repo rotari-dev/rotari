@@ -996,10 +996,13 @@ Started run 20261224-093012-1a2b3c4d of project probe-hosts in /home/me/.local/s
 ```
 
 - **Targets:** `--partition` probes every node of the partition, and
-  `--hosts` the nodes named. `sinfo` gives their states: a node that is
-  down, drained or draining, failing, powered down, not responding (`*`),
-  or that `sinfo` does not list (`unknown`) is skipped and named, here and
-  in the run's note.
+  `--hosts` the nodes named. `--partition gpu,cpu` takes several
+  partitions in that order: a node in both is probed once, submitted to
+  `gpu`, the first that lists it. `--exclude-hosts gpu03,gpu07` leaves
+  hosts out (each must be among those listed). `sinfo` gives their states:
+  a node that is down, drained or draining, failing, powered down, not
+  responding (`*`), excluded, or that `sinfo` does not list (`unknown`) is
+  skipped and named, here and in the run's note.
 - **Checks:** `--require-gpus`, `--require-cuda`, `--require-free`,
   `--require-writable`, and `--path`, as `rotari probe` takes them. Without
   any, a probe still reports the node's CPUs, memory, GPUs, and the working
@@ -1057,7 +1060,8 @@ interval = "6h"
 ```
 
 A schedule takes the same targets and checks as `rotari probe-hosts`
-(`partition` or `hosts`, `executor_options`, `require_gpus`,
+(`partition`, such as `"gpu,cpu"`, or `hosts`, `exclude_hosts`,
+`executor_options`, `require_gpus`,
 `require_cuda`, `require_free`, `require_writable`, `paths`), and
 `interval` (default `6h`, such as `30m` or `1d`; at least 10 minutes, and
 no less than `pending_limit` plus the probes' 5-minute time limit),

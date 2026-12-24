@@ -1,5 +1,5 @@
 // Package probehosts submits rounds of `rotari probe` jobs, one pinned to
-// each host of a partition or list, as runs of the probe-hosts project of a
+// each host of partitions or a list, as runs of the probe-hosts project of a
 // state directory, so their reports are saved in attempts as any probe's
 // are and `rotari host-report` reads them with no special case.
 package probehosts
@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,9 +57,13 @@ type Checks struct {
 // Request is one round: where to record it, which hosts, what to check,
 // and how the jobs are submitted.
 type Request struct {
-	BaseDir         string
-	Hosts           []string
-	Partition       string
+	BaseDir string
+	Hosts   []string
+	// Partition is one Slurm partition or several, comma-separated; a node
+	// in several is probed once, in the first of them.
+	Partition string
+	// ExcludeHosts are hosts left out of those listed.
+	ExcludeHosts    []string
 	ExecutorOptions []string
 	Checks          Checks
 	Concurrency     int
@@ -73,7 +78,10 @@ type Skipped struct {
 
 // Job is the probe job of one host.
 type Job struct {
-	Host            string   `json:"host"`
+	Host string `json:"host"`
+	// Partition is the partition the job is submitted to, "" for hosts
+	// named without one.
+	Partition       string   `json:"partition,omitempty"`
 	ExecutorOptions []string `json:"executor_options"`
 }
 
@@ -144,12 +152,24 @@ func (request Request) Validate() error {
 	case request.Partition == "" && len(request.Hosts) == 0:
 		return errors.New("give --hosts HOST,... or --partition PARTITION")
 	}
-	if request.Partition != "" && !hostName.MatchString(request.Partition) {
-		return fmt.Errorf("invalid --partition %q: want letters, digits, '.', '_', or '-'", request.Partition)
+	seen := map[string]bool{}
+	for _, partition := range splitPartitions(request.Partition) {
+		if !hostName.MatchString(partition) {
+			return fmt.Errorf("invalid --partition %q: want partitions of letters, digits, '.', '_', or '-', separated by commas", request.Partition)
+		}
+		if seen[partition] {
+			return fmt.Errorf("invalid --partition %q: %s is given twice", request.Partition, partition)
+		}
+		seen[partition] = true
 	}
 	for _, host := range request.Hosts {
 		if !hostName.MatchString(host) {
 			return fmt.Errorf("invalid host %q: want letters, digits, '.', '_', or '-'", host)
+		}
+	}
+	for _, host := range request.ExcludeHosts {
+		if !hostName.MatchString(host) {
+			return fmt.Errorf("invalid excluded host %q: want letters, digits, '.', '_', or '-'", host)
 		}
 	}
 	for _, option := range request.ExecutorOptions {
@@ -227,11 +247,11 @@ func (checks Checks) args() ([]string, error) {
 // pending limit plus the time limit from submission: Slurm removes a job
 // that cannot end before its deadline), a small request unless the
 // request's options say otherwise, and the request's options.
-func (request Request) jobOptions(host string) []string {
+func (request Request) jobOptions(host, partition string) []string {
 	options := []string{"--nodelist=" + host, "--nodes=1", "--time=" + strconv.Itoa(int(TimeLimit.Minutes()))}
 	options = append(options, "--deadline=now+"+strconv.Itoa(int((request.PendingLimit+TimeLimit).Seconds())))
-	if request.Partition != "" {
-		options = append(options, "--partition="+request.Partition)
+	if partition != "" {
+		options = append(options, "--partition="+partition)
 	}
 	given := map[string]bool{}
 	for _, option := range request.ExecutorOptions {
@@ -249,9 +269,11 @@ func (request Request) jobOptions(host string) []string {
 }
 
 // Prepare resolves the request's targets through list and plans one probe
-// job per usable host, running rotariPath's `rotari probe`. Hosts the
-// scheduler reports unusable are skipped; when none is left, that is an
-// error.
+// job per usable host, running rotariPath's `rotari probe`. Each partition
+// is listed in turn and a node listed by an earlier one is submitted to
+// that one only. Excluded hosts and hosts the scheduler reports unusable
+// are skipped; an excluded host that is not listed, or none left to probe,
+// is an error.
 func Prepare(request Request, rotariPath string, list NodeLister) (Plan, error) {
 	if err := request.Validate(); err != nil {
 		return Plan{}, err
@@ -260,9 +282,20 @@ func Prepare(request Request, rotariPath string, list NodeLister) (Plan, error) 
 	if err != nil {
 		return Plan{}, err
 	}
-	nodes, err := list(request.Partition, request.Hosts)
+	nodes, err := listNodes(request, list)
 	if err != nil {
 		return Plan{}, err
+	}
+	excluded := map[string]bool{}
+	for _, host := range request.ExcludeHosts {
+		excluded[host] = true
+	}
+	for _, node := range nodes {
+		delete(excluded, node.Name)
+	}
+	if len(excluded) > 0 {
+		missing := slices.Sorted(maps.Keys(excluded))
+		return Plan{}, fmt.Errorf("excluded %s not among the hosts listed: %s", pluralHosts(len(missing)), strings.Join(missing, ", "))
 	}
 	plan := Plan{
 		BaseDir: request.BaseDir, Project: Project, Executor: "slurm", Partition: request.Partition,
@@ -271,18 +304,70 @@ func Prepare(request Request, rotariPath string, list NodeLister) (Plan, error) 
 	}
 	for _, node := range nodes {
 		switch {
+		case slices.Contains(request.ExcludeHosts, node.Name):
+			plan.Skipped = append(plan.Skipped, Skipped{Host: node.Name, State: "excluded"})
 		case !hostName.MatchString(node.Name):
 			plan.Skipped = append(plan.Skipped, Skipped{Host: node.Name, State: "invalid name"})
 		case !node.Usable:
 			plan.Skipped = append(plan.Skipped, Skipped{Host: node.Name, State: node.State})
 		default:
-			plan.Jobs = append(plan.Jobs, Job{Host: node.Name, ExecutorOptions: request.jobOptions(node.Name)})
+			plan.Jobs = append(plan.Jobs, Job{Host: node.Name, Partition: node.partition, ExecutorOptions: request.jobOptions(node.Name, node.partition)})
 		}
 	}
 	if len(plan.Jobs) == 0 {
 		return plan, fmt.Errorf("no host to probe: %s", skippedText(plan.Skipped))
 	}
 	return plan, nil
+}
+
+// listedNode is a node and the partition its job is submitted to.
+type listedNode struct {
+	executor.NodeState
+	partition string
+}
+
+// listNodes lists the request's hosts, or each of its partitions in turn,
+// a node of several partitions once, in the first, in the order listed.
+func listNodes(request Request, list NodeLister) ([]listedNode, error) {
+	if request.Partition == "" {
+		nodes, err := list("", request.Hosts)
+		listed := make([]listedNode, 0, len(nodes))
+		for _, node := range nodes {
+			listed = append(listed, listedNode{NodeState: node})
+		}
+		return listed, err
+	}
+	var listed []listedNode
+	seen := map[string]bool{}
+	for _, partition := range splitPartitions(request.Partition) {
+		nodes, err := list(partition, nil)
+		if err != nil {
+			return nil, err
+		}
+		for _, node := range nodes {
+			if !seen[node.Name] {
+				seen[node.Name] = true
+				listed = append(listed, listedNode{NodeState: node, partition: partition})
+			}
+		}
+	}
+	return listed, nil
+}
+
+// splitPartitions is the partitions of a comma-separated list, none for "".
+func splitPartitions(partition string) []string {
+	if partition == "" {
+		return nil
+	}
+	return strings.Split(partition, ",")
+}
+
+// pluralHosts is "host is" or "hosts are" for count hosts.
+func pluralHosts(count int) string {
+	if count == 1 {
+		return "host is"
+	}
+	return "hosts are"
 }
 
 // skippedText lists skipped hosts with their states.
@@ -308,7 +393,11 @@ func (plan Plan) note() string {
 		text = fmt.Sprintf("rotari probe-hosts schedule %s: %d %s", plan.Schedule, len(plan.Jobs), noun)
 	}
 	if plan.Partition != "" {
-		text += " of partition " + plan.Partition
+		noun := "partition"
+		if strings.Contains(plan.Partition, ",") {
+			noun = "partitions"
+		}
+		text += " of " + noun + " " + plan.Partition
 	}
 	if len(plan.Skipped) > 0 {
 		text += "; skipped " + skippedText(plan.Skipped)

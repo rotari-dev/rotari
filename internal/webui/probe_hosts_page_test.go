@@ -77,6 +77,17 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   const window = dom.window, document = window.document;
   const panel = document.querySelector('.hosts-page .probe-hosts');
   assert(panel, 'no Scheduled probes section');
+  // The section sits above Failures over time, folded to a count until its
+  // + button opens it.
+  assert(panel.compareDocumentPosition(document.querySelector('.hosts-timeline-panel')) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'Scheduled probes is not above Failures over time');
+  const opener = panel.querySelector('.probe-hosts-open');
+  assert.equal(opener.getAttribute('aria-expanded'), 'false');
+  assert.equal(opener.textContent, '+');
+  assert(panel.querySelector('.table-bar').textContent.includes('2 schedules, not run by this server'), panel.querySelector('.table-bar').textContent);
+  assert.equal(panel.querySelector('.probe-hosts-basedir'), null);
+  assert.equal(panel.querySelector('.probe-hosts-add'), null);
+  opener.click();
+  assert.equal(panel.querySelector('.probe-hosts-open').getAttribute('aria-expanded'), 'true');
   assert(panel.querySelector('.probe-hosts-off').textContent.includes('rotari web --allow-probe-hosts'));
   const blocks = [...panel.querySelectorAll('.probe-hosts-basedir')];
   assert.deepEqual(blocks.map(block => block.dataset.basedir), [currentID, otherID]);
@@ -106,11 +117,24 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert(panel.querySelector('.probe-hosts-message').textContent.includes('Schedule nightly turned off.'));
   conflict = false;
 
-  // A new schedule takes what the form gives and leaves the rest to defaults.
-  panel.querySelector('[data-basedir="' + currentID + '"] .probe-hosts-add').click();
+  // One Add schedule button opens a form whose state directory is picked
+  // from those listed; a new schedule takes what the form gives and leaves
+  // the rest to defaults.
+  assert.equal(panel.querySelectorAll('.probe-hosts-add').length, 1);
+  panel.querySelector('.probe-hosts-add').click();
   let form = panel.querySelector('.probe-hosts-form');
+  assert.deepEqual([...form.elements.basedir.options].map(option => option.value), [currentID, otherID]);
+  assert.equal(form.elements.basedir.value, currentID);
+  assert.equal(form.elements.basedir.disabled, false);
+  assert.deepEqual([...form.elements.executor.options].map(option => option.value), ['slurm']);
+  const hint = name => form.elements[name].closest('.probe-hosts-control').querySelector('.probe-hosts-hint').textContent;
+  assert(hint('name').includes('any name you choose'), hint('name'));
+  assert(hint('require_gpus').includes('e.g. 1'), hint('require_gpus'));
+  assert(hint('require_cuda').includes('e.g. 12.4'), hint('require_cuda'));
+  assert(hint('partition').includes('e.g. gpu,cpu'), hint('partition'));
   form.elements.name.value = 'quick';
   form.elements.hosts.value = 'n3\n\n n4 ';
+  form.elements.exclude_hosts.value = 'n4';
   form.elements.concurrency.value = 'two';
   form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
   await settle();
@@ -121,12 +145,15 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   await settle();
   assert.equal(posts.length, 3);
   assert.equal(posts[2].revision, 'rev3');
-  assert.deepEqual(posts[2].schedules[2], { name: 'quick', enabled: true, hosts: ['n3', 'n4'], concurrency: 1 });
+  assert.deepEqual(posts[2].schedules[2], { name: 'quick', enabled: true, executor: 'slurm', hosts: ['n3', 'n4'], exclude_hosts: ['n4'], concurrency: 1 });
+  assert.equal(posts[2].basedir, currentID);
+  assert.equal(panel.querySelectorAll('[data-basedir="' + currentID + '"] tbody tr')[2].cells[1].textContent, 'n3, n4 except n4');
   assert.equal(panel.querySelector('.probe-hosts-form'), null);
 
   // Editing keeps the schedule's place; cancelled deletion saves nothing.
   panel.querySelectorAll('.probe-hosts-edit')[1].click();
   form = panel.querySelector('.probe-hosts-form');
+  assert.equal(form.elements.basedir.disabled, true);
   assert.equal(form.elements.name.value, 'weekly');
   assert.equal(form.elements.hosts.value, 'n1\nn2');
   assert.equal(form.elements.enabled.checked, false);

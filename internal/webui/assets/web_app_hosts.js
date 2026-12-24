@@ -105,12 +105,12 @@ function renderHostsPage() {
     '<button type="button" class="hosts-refresh">Refresh</button></div>' +
     '<p class="meta hosts-caveat">What jobs saw on each host when they ran there, not the host\'s current state.</p>' +
     '<div class="hosts-error usage-error"></div>' +
-    '<section class="hosts-timeline-panel" aria-label="Failures over time"><div class="hosts-timeline"></div></section>' +
-    '<section class="hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +
-    '<div class="hosts-command"></div>' +
     (hostsHasServer()
       ? '<section class="probe-hosts" aria-label="Scheduled probes"></section>'
       : "") +
+    '<section class="hosts-timeline-panel" aria-label="Failures over time"><div class="hosts-timeline"></div></section>' +
+    '<section class="hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +
+    '<div class="hosts-command"></div>' +
     "</div>";
   const page = app.querySelector(".hosts-page");
   hostsView.data = null;

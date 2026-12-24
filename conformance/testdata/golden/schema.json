@@ -158,7 +158,11 @@
         },
         {
           "name": "partition",
-          "value_name": "PARTITION"
+          "value_name": "PARTITION,..."
+        },
+        {
+          "name": "exclude-hosts",
+          "value_name": "HOST,..."
         },
         {
           "name": "executor-option",

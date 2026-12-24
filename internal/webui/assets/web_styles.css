@@ -3813,6 +3813,12 @@ tr.artifact-row > td:first-child {
   margin: 8px 0 4px;
   font-size: 16px;
 }
+.probe-hosts-open {
+  width: 24px;
+  margin-right: 6px;
+  padding: 0;
+  font-weight: 600;
+}
 .probe-hosts h3 {
   margin: 12px 0 6px;
   font-size: 14px;
@@ -3829,22 +3835,80 @@ tr.artifact-row > td:first-child {
 }
 .probe-hosts-form {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 8px 16px;
-  margin-top: 8px;
+  grid-template-columns: 10rem minmax(0, 40rem);
+  gap: 10px 14px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
-.probe-hosts-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.probe-hosts-row {
+  display: contents;
 }
-.probe-hosts-form label:has(input[type="checkbox"]) {
-  flex-direction: row;
+.probe-hosts-label {
+  padding-top: 4px;
+  font-weight: 600;
+  text-align: right;
+}
+.probe-hosts-control {
+  min-width: 0;
+}
+.probe-hosts-control input:not([type="checkbox"]),
+.probe-hosts-control select,
+.probe-hosts-control textarea {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 3px 6px;
+  font: inherit;
+}
+.probe-hosts-control .probe-hosts-short {
+  width: 14rem;
+}
+.probe-hosts-control .probe-hosts-wide,
+.probe-hosts-control textarea {
+  width: 24rem;
+}
+.probe-hosts-control textarea {
+  resize: vertical;
+}
+.probe-hosts-hint {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.probe-hosts-check {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding-top: 4px;
+}
+.probe-hosts-form-buttons,
+.probe-hosts-form-intro,
+.probe-hosts-form-group {
+  grid-column: 1 / -1;
+}
+.probe-hosts-form-intro {
+  margin: 0;
+}
+.probe-hosts-form-group {
+  margin: 6px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
 }
 .probe-hosts-form-buttons {
-  grid-column: 1 / -1;
+  padding-left: calc(10rem + 14px);
+}
+@media (max-width: 640px) {
+  .probe-hosts-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .probe-hosts-label {
+    text-align: left;
+  }
+  .probe-hosts-form-buttons {
+    padding-left: 0;
+  }
 }
 .usage-page .usage-number,
 .hosts-page .usage-number {

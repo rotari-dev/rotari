@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestPreparePlansOneJobPerUsableHost(t *testing.T) {
 	if want := []string{"/opt/rotari", "probe", "--require-gpus", "2", "--allocated-gpus", "2", "--path", "/scratch"}; !reflect.DeepEqual(plan.Command, want) {
 		t.Errorf("command = %q, want %q", plan.Command, want)
 	}
-	want := []Job{{Host: "gpu01", ExecutorOptions: []string{
+	want := []Job{{Host: "gpu01", Partition: "gpu", ExecutorOptions: []string{
 		"--nodelist=gpu01", "--nodes=1", "--time=5", "--deadline=now+1200", "--partition=gpu",
 		"--ntasks=1", "--cpus-per-task=1", "--gres=gpu:2", "--account=lab", "--mem=4G",
 	}}}
@@ -94,6 +95,9 @@ func TestPrepareRefusesInvalidRequests(t *testing.T) {
 		"give --hosts":             func(r *Request) { r.Partition = "" },
 		"invalid host":             func(r *Request) { r.Partition, r.Hosts = "", []string{"a,b"} },
 		"invalid --partition":      func(r *Request) { r.Partition = "-x" },
+		"gpu,,cpu":                 func(r *Request) { r.Partition = "gpu,,cpu" },
+		"gpu is given twice":       func(r *Request) { r.Partition = "gpu,cpu,gpu" },
+		"invalid excluded host":    func(r *Request) { r.ExcludeHosts = []string{"a b"} },
 		"set by probe-hosts":       func(r *Request) { r.ExecutorOptions = []string{"--nodelist=x"} },
 		"-t is set by probe-hosts": func(r *Request) { r.ExecutorOptions = []string{"-t10"} },
 		"want an option":           func(r *Request) { r.ExecutorOptions = []string{"account"} },
@@ -109,6 +113,75 @@ func TestPrepareRefusesInvalidRequests(t *testing.T) {
 	}
 	if listed {
 		t.Error("an invalid request listed nodes")
+	}
+}
+
+// Each partition is listed in turn; a node also in a later partition is
+// probed once, submitted to the first, and excluded hosts are skipped.
+func TestPrepareProbesEachNodeOfSeveralPartitionsOnce(t *testing.T) {
+	partitions := map[string][]executor.NodeState{
+		"gpu": {{Name: "n2", State: "idle", Usable: true}, {Name: "n3", State: "mix", Usable: true}},
+		"cpu": {{Name: "n1", State: "idle", Usable: true}, {Name: "n2", State: "idle", Usable: true}, {Name: "n4", State: "idle", Usable: true}},
+	}
+	var asked []string
+	list := func(partition string, hosts []string) ([]executor.NodeState, error) {
+		if hosts != nil {
+			t.Errorf("listed hosts %q with partition %q", hosts, partition)
+		}
+		asked = append(asked, partition)
+		return partitions[partition], nil
+	}
+	plan, err := Prepare(request(func(r *Request) { r.Partition, r.ExcludeHosts = "gpu,cpu", []string{"n4"} }), "rotari", list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(asked, []string{"gpu", "cpu"}) {
+		t.Errorf("listed partitions %q, want gpu then cpu", asked)
+	}
+	var got []string
+	for _, job := range plan.Jobs {
+		var partition string
+		for _, option := range job.ExecutorOptions {
+			if value, ok := strings.CutPrefix(option, "--partition="); ok {
+				partition += value
+			}
+		}
+		got = append(got, job.Host+"@"+job.Partition+"/"+partition)
+	}
+	if want := []string{"n2@gpu/gpu", "n3@gpu/gpu", "n1@cpu/cpu"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("jobs %q, want %q", got, want)
+	}
+	if want := []Skipped{{"n4", "excluded"}}; !reflect.DeepEqual(plan.Skipped, want) {
+		t.Errorf("skipped %+v, want %+v", plan.Skipped, want)
+	}
+	if note := plan.note(); note != "rotari probe-hosts: 3 hosts of partitions gpu,cpu; skipped n4 (excluded)" {
+		t.Errorf("note = %q", note)
+	}
+
+	// An excluded host that is not listed is an error, not ignored, and so is
+	// a partition sinfo lists no node of.
+	if _, err := Prepare(request(func(r *Request) { r.Partition, r.ExcludeHosts = "gpu", []string{"n1", "n9"} }), "rotari", list); err == nil || err.Error() != "excluded hosts are not among the hosts listed: n1, n9" {
+		t.Errorf("err = %v", err)
+	}
+	failed := errors.New("sinfo lists no node in partition \"gpux\"")
+	_, err = Prepare(request(func(r *Request) { r.Partition = "gpu,gpux" }), "rotari", func(partition string, _ []string) ([]executor.NodeState, error) {
+		if partition == "gpux" {
+			return nil, failed
+		}
+		return partitions[partition], nil
+	})
+	if !errors.Is(err, failed) {
+		t.Errorf("err = %v, want the second partition's listing error", err)
+	}
+
+	// Hosts named with no partition are submitted without one.
+	plan, err = Prepare(request(func(r *Request) { r.Partition, r.Hosts, r.ExcludeHosts = "", []string{"n1", "n2"}, []string{"n2"} }), "rotari",
+		listing(executor.NodeState{Name: "n1", State: "idle", Usable: true}, executor.NodeState{Name: "n2", State: "idle", Usable: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Jobs) != 1 || plan.Jobs[0].Partition != "" || slices.ContainsFunc(plan.Jobs[0].ExecutorOptions, func(o string) bool { return strings.HasPrefix(o, "--partition") }) {
+		t.Errorf("jobs %+v, want n1 alone with no partition", plan.Jobs)
 	}
 }
 

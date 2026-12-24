@@ -11,7 +11,8 @@ import (
 )
 
 // probeHostsCluster is a fake Slurm whose partition gpu has gpu01 (idle),
-// gpu02 (mixed), gpu03 (drained), and gpu04 (not responding), whose sbatch
+// gpu02 (mixed), gpu03 (drained), and gpu04 (not responding), whose
+// partition cpu has cpu01 (idle) and gpu02 again, whose sbatch
 // records its arguments, and whose jobs complete on their node.
 func probeHostsCluster(t *testing.T) (*support.Env, *support.Env, string) {
 	t.Helper()
@@ -19,7 +20,8 @@ func probeHostsCluster(t *testing.T) (*support.Env, *support.Env, string) {
 	submitted := filepath.Join(bin, "sbatch.log")
 	for name, script := range map[string]string{
 		"sinfo": `case "$*" in
-*--partition=gpu*) printf 'gpu01|idle\ngpu02|mix\ngpu03|drain\ngpu04|idle*\ngpu02|mix\n' ;;
+*--partition=gpu) printf 'gpu01|idle\ngpu02|mix\ngpu03|drain\ngpu04|idle*\ngpu02|mix\n' ;;
+*--partition=cpu) printf 'cpu01|idle\ngpu02|mix\n' ;;
 *--nodes=*) printf 'gpu01|idle\n' ;;
 *) echo "sinfo: unexpected $*" >&2; exit 1 ;;
 esac`,
@@ -121,6 +123,55 @@ func TestProbeHostsSubmitsOneProbePerUsableHost(t *testing.T) {
 	}
 }
 
+// Several partitions are listed in the order given: a node in more than one
+// is probed once, submitted to the first, and excluded hosts are skipped and
+// named with the others.
+func TestProbeHostsTakesSeveralPartitionsAndExclusions(t *testing.T) {
+	covers(t, "CLI-63")
+	e, cluster, submitted := probeHostsCluster(t)
+	started := cluster.MustRotari("probe-hosts", "--partition", "cpu,gpu", "--exclude-hosts", "gpu01", "--exclude-hosts", "gpu03", "--json")
+	var round struct {
+		RunID string `json:"run_id"`
+		Jobs  []struct {
+			Host      string `json:"host"`
+			Partition string `json:"partition"`
+		} `json:"jobs"`
+		Skipped []struct {
+			Host  string `json:"host"`
+			State string `json:"state"`
+		} `json:"skipped"`
+	}
+	if err := json.Unmarshal([]byte(started.Stdout), &round); err != nil {
+		t.Fatalf("probe-hosts --json: %v\n%s", err, started.Stdout)
+	}
+	var jobs, skipped []string
+	for _, job := range round.Jobs {
+		jobs = append(jobs, job.Host+"@"+job.Partition)
+	}
+	for _, host := range round.Skipped {
+		skipped = append(skipped, host.Host+" "+host.State)
+	}
+	if got, want := strings.Join(jobs, ","), "cpu01@cpu,gpu02@cpu"; got != want {
+		t.Errorf("jobs %s, want %s", got, want)
+	}
+	if got, want := strings.Join(skipped, ","), "gpu01 excluded,gpu03 excluded,gpu04 idle*"; got != want {
+		t.Errorf("skipped %s, want %s", got, want)
+	}
+	e.MustRotari("wait", "-p", "probe-hosts", round.RunID)
+	data, err := os.ReadFile(submitted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := strings.Split(strings.TrimSpace(string(data)), "\n"); len(lines) != 2 ||
+		!strings.Contains(lines[0], "--nodelist=cpu01 ") || !strings.Contains(lines[0], " --partition=cpu ") ||
+		!strings.Contains(lines[1], "--nodelist=gpu02 ") || !strings.Contains(lines[1], " --partition=cpu ") {
+		t.Errorf("sbatch ran with:\n%s\nwant cpu01 and gpu02 each in partition cpu", data)
+	}
+	if shown := e.MustRotari("show", "-p", "probe-hosts", round.RunID).Stdout; !strings.Contains(shown, "2 hosts of partitions cpu,gpu; skipped gpu01 (excluded), gpu03 (excluded), gpu04 (idle*)") {
+		t.Errorf("show lacks the round's note:\n%s", shown)
+	}
+}
+
 // probe-hosts refuses what it cannot honor, and never overwrites a config
 // file or runs queued jobs it did not add.
 func TestProbeHostsRefusesWhatItCannotHonor(t *testing.T) {
@@ -136,7 +187,9 @@ func TestProbeHostsRefusesWhatItCannotHonor(t *testing.T) {
 		{[]string{"--partition", "gpu", "--pending-limit", "10s"}, "invalid --pending-limit"},
 		{[]string{"--partition", "gpu", "--require-free", "/tmp"}, "invalid --require-free"},
 		{[]string{"--hosts", "gpu01;reboot"}, `invalid host "gpu01;reboot"`},
-		{[]string{"--partition", "cpu"}, "sinfo: unexpected"},
+		{[]string{"--partition", "nosuch"}, "sinfo: unexpected"},
+		{[]string{"--partition", "gpu,cpu,gpu"}, "gpu is given twice"},
+		{[]string{"--partition", "gpu", "--exclude-hosts", "cpu01"}, "excluded host is not among the hosts listed: cpu01"},
 	} {
 		result := cluster.Rotari(append([]string{"probe-hosts"}, test.args...)...)
 		if result.Code != 1 || !strings.Contains(result.Stderr, test.want) {

@@ -11,6 +11,8 @@ const probeHostsView = {
   // the schedule edited, -1 for a new one.
   editing: null,
   message: "",
+  // open is whether the section is expanded; it starts folded.
+  open: false,
 };
 // probeHostsSpecKeys are what a schedule is written as; the rest of a
 // listed schedule is what the scheduler records of it.
@@ -20,6 +22,7 @@ const probeHostsSpecKeys = [
   "executor",
   "hosts",
   "partition",
+  "exclude_hosts",
   "executor_options",
   "require_gpus",
   "require_cuda",
@@ -52,8 +55,12 @@ async function probeHostsLoad() {
   probeHostsDraw();
 }
 function probeHostsTargets(schedule) {
-  if (schedule.partition) return "partition " + schedule.partition;
-  return (schedule.hosts || []).join(", ");
+  const targets = schedule.partition
+    ? (schedule.partition.includes(",") ? "partitions " : "partition ") +
+      schedule.partition
+    : (schedule.hosts || []).join(", ");
+  const excluded = schedule.exclude_hosts || [];
+  return excluded.length ? targets + " except " + excluded.join(", ") : targets;
 }
 // probeHostsState is what became of a schedule's newest round.
 function probeHostsState(schedule) {
@@ -98,9 +105,36 @@ function probeHostsDraw() {
   const panel = page?.querySelector(".probe-hosts");
   if (!panel) return;
   const data = probeHostsView.data;
-  let html = "<h2>Scheduled probes</h2>";
+  const open = probeHostsView.open;
+  const count = (data?.basedirs || []).reduce(
+    (total, listed) => total + listed.schedules.length,
+    0,
+  );
+  let html =
+    '<div class="table-bar"><button type="button" class="probe-hosts-open" aria-expanded="' +
+    open +
+    '" aria-label="' +
+    (open ? "Fold" : "Open") +
+    ' scheduled probes">' +
+    (open ? "\u2212" : "+") +
+    "</button><h2>Scheduled probes</h2>" +
+    (data
+      ? '<span class="meta">' +
+        count +
+        (count === 1 ? " schedule" : " schedules") +
+        (data.enabled ? "" : ", not run by this server") +
+        "</span>"
+      : "") +
+    "</div>";
+  if (!open) {
+    if (probeHostsView.error)
+      html +=
+        '<div class="empty error">' + esc(probeHostsView.error) + "</div>";
+    panel.innerHTML = html;
+    return;
+  }
   html +=
-    '<p class="meta">Rounds of <code>rotari probe-hosts</code> submitted on a schedule into each state directory\'s <code>probe-hosts</code> project; their results show above as probe facts.</p>';
+    '<p class="meta">Rounds of <code>rotari probe-hosts</code> submitted on a schedule into each state directory\'s <code>probe-hosts</code> project; their results show below as probe facts.</p>';
   if (probeHostsView.error)
     html += '<div class="empty error">' + esc(probeHostsView.error) + "</div>";
   if (!data) {
@@ -121,7 +155,33 @@ function probeHostsDraw() {
       (listed) => !choices.basedir || listed.basedir.id === choices.basedir,
     )
     .forEach((listed) => (html += probeHostsBaseDirHTML(data, listed)));
+  const editable = probeHostsEditable(data);
+  if (data.can_edit && editable.length) {
+    const editing = probeHostsView.editing;
+    if (editing) {
+      const listed = data.basedirs.find(
+        (item) => item.basedir.id === editing.basedir,
+      );
+      html += probeHostsFormHTML(
+        editable,
+        editing.basedir,
+        editing.index >= 0 ? listed?.schedules[editing.index] || null : null,
+      );
+    } else
+      html +=
+        '<button type="button" class="probe-hosts-add">Add schedule</button>';
+  }
   panel.innerHTML = html;
+}
+// probeHostsEditable are the state directories a schedule can be saved
+// into: those the page shows whose file could be read.
+function probeHostsEditable(data) {
+  const choices = hostsChoices();
+  return data.basedirs.filter(
+    (listed) =>
+      !listed.problem &&
+      (!choices.basedir || listed.basedir.id === choices.basedir),
+  );
 }
 function probeHostsBaseDirHTML(data, listed) {
   const id = listed.basedir.id;
@@ -172,65 +232,201 @@ function probeHostsBaseDirHTML(data, listed) {
       (listed.exists ? "" : " (no " + esc(listed.path) + ")") +
       ".</p>";
   }
-  const editing = probeHostsView.editing;
-  if (data.can_edit && !listed.problem) {
-    if (editing && editing.basedir === id)
-      html += probeHostsFormHTML(listed.schedules[editing.index] || null);
-    else
-      html +=
-        '<button type="button" class="probe-hosts-add">Add schedule</button>';
-  }
   return html + "</div>";
 }
-// probeHostsFormHTML is the form for schedule, or for a new one; an empty
-// field takes its default.
-function probeHostsFormHTML(schedule) {
+// probeHostsFormHTML is the form for schedule of the state directory
+// basedir, or for a new one, whose state directory is picked from editable;
+// an empty field takes its default.
+function probeHostsFormHTML(editable, basedir, schedule) {
   const value = (key) => {
     const item = schedule?.[key];
     if (item === undefined || item === null) return "";
     return Array.isArray(item) ? item.join("\n") : String(item);
   };
-  const field = (key, label, hint, area = false) =>
-    "<label>" +
-    esc(label) +
-    (area
-      ? ' <textarea rows="2" name="' +
-        key +
-        '">' +
-        esc(value(key)) +
-        "</textarea>"
-      : ' <input name="' + key + '" value="' + esc(value(key)) + '">') +
-    (hint ? ' <span class="meta">' + esc(hint) + "</span>" : "") +
-    "</label>";
+  // field is one labelled row; size is "short" for a single value, "wide"
+  // for a longer one, "lines" for one value per line.
+  const field = (key, label, hint, size = "short") =>
+    probeHostsRowHTML(
+      key,
+      label,
+      size === "lines"
+        ? '<textarea rows="2" id="probe-hosts-' +
+            key +
+            '" name="' +
+            key +
+            '">' +
+            esc(value(key)) +
+            "</textarea>"
+        : '<input class="probe-hosts-' +
+            size +
+            '" id="probe-hosts-' +
+            key +
+            '" name="' +
+            key +
+            '" value="' +
+            esc(value(key)) +
+            '">',
+      hint,
+    );
+  const basedirOptions = editable
+    .map(
+      (listed) =>
+        '<option value="' +
+        esc(listed.basedir.id) +
+        '"' +
+        (listed.basedir.id === basedir ? " selected" : "") +
+        ">" +
+        esc(basedirLabelText(listed.basedir)) +
+        "</option>",
+    )
+    .join("");
   return (
     '<form class="probe-hosts-form">' +
-    field("name", "Name", "letters, digits, '.', '_', '-'") +
-    '<label><input type="checkbox" name="enabled"' +
-    (schedule && !schedule.enabled ? "" : " checked") +
-    "> On</label>" +
-    field("partition", "Partition", "every usable node of it, or") +
-    field("hosts", "Hosts", "one per line", true) +
+    '<p class="meta probe-hosts-form-intro">Each round submits one small <code>rotari probe</code> job to every host chosen here, which records the host\'s GPUs, driver, memory, and file systems and checks the requirements below; a host that fails a check is marked in the report below. Empty fields take their defaults.</p>' +
+    probeHostsRowHTML(
+      "basedir",
+      "State directory",
+      '<select id="probe-hosts-basedir" name="basedir"' +
+        (schedule ? " disabled" : "") +
+        ">" +
+        basedirOptions +
+        "</select>",
+      schedule
+        ? "the schedule stays in the state directory it was saved in"
+        : "where the schedule is kept (its probe-hosts.toml) and the rounds are recorded (its probe-hosts project)",
+    ) +
+    field(
+      "name",
+      "Schedule name",
+      "any name you choose to tell schedules apart, e.g. gpu-nodes; shown in the table and on each round's run; letters, digits, '.', '_', '-'",
+    ) +
+    probeHostsRowHTML(
+      "enabled",
+      "Enabled",
+      '<label class="probe-hosts-check"><input type="checkbox" id="probe-hosts-enabled" name="enabled"' +
+        (schedule && !schedule.enabled ? "" : " checked") +
+        "> run this schedule</label>",
+      "off keeps the schedule without running it",
+    ) +
+    probeHostsExecutorHTML(schedule?.executor || "slurm") +
+    '<h4 class="probe-hosts-form-group">Which hosts</h4>' +
+    field(
+      "partition",
+      "Partition",
+      "probe every usable node of this Slurm partition; several comma-separated, e.g. gpu,cpu: a node in both is probed once, in the first; leave empty to list hosts instead",
+      "wide",
+    ) +
+    field(
+      "hosts",
+      "Hosts",
+      "or probe these hosts, by Slurm node name, one per line, e.g. gpu01; not with a partition",
+      "lines",
+    ) +
+    field(
+      "exclude_hosts",
+      "Exclude hosts",
+      "leave these out of the partition's or the list's hosts, one per line, e.g. gpu03; each must be among them",
+      "lines",
+    ) +
+    '<h4 class="probe-hosts-form-group">When and how</h4>' +
+    field(
+      "interval",
+      "Run every",
+      "time from one round's start to the next, e.g. 6h or 1d; default 6h, at least 10m",
+    ) +
+    field(
+      "pending_limit",
+      "Pending limit",
+      "Slurm removes a probe job that has not started within this, so a busy host does not hold up the round, e.g. 30m; default 10m",
+    ) +
+    field(
+      "concurrency",
+      "Concurrency",
+      "probe jobs submitted or running at once, across all rounds; default 2",
+    ) +
     field(
       "executor_options",
       "Executor options",
-      "one per line, e.g. --account=lab",
-      true,
+      "more sbatch options for each probe job, one per line, e.g. --account=lab; each job already asks for 1 CPU, 1G of memory, and 5 minutes on its host",
+      "lines",
     ) +
-    field("interval", "Every", "default 6h, at least 10m") +
-    field("pending_limit", "Pending limit", "default 10m") +
-    field("concurrency", "Concurrency", "probe jobs at a time, default 2") +
-    field("require_gpus", "Require GPUs", "") +
-    field("require_cuda", "Require CUDA", "") +
-    field("require_free", "Require free", "PATH=SIZE, one per line", true) +
-    field("require_writable", "Require writable", "one per line", true) +
-    field("paths", "Paths", "one per line", true) +
+    '<h4 class="probe-hosts-form-group">What to check on each host</h4>' +
+    field(
+      "require_gpus",
+      "Require GPUs",
+      "the host must have this many usable GPUs, e.g. 1; the probe job asks Slurm for them",
+    ) +
+    field(
+      "require_cuda",
+      "Require CUDA",
+      "the host's GPU driver must support this CUDA version, e.g. 12.4",
+    ) +
+    field(
+      "require_free",
+      "Require free space",
+      "the directory must be writable with at least this much free, DIR=SIZE one per line, e.g. /tmp=10G",
+      "lines",
+    ) +
+    field(
+      "require_writable",
+      "Require writable",
+      "a file must be creatable and writable in the directory, one per line, e.g. /scratch",
+      "lines",
+    ) +
+    field(
+      "paths",
+      "Also report",
+      "record these directories' file system and free space without requiring anything, one per line, e.g. /data",
+      "lines",
+    ) +
     '<div class="probe-hosts-form-buttons"><button type="submit">Save</button> <button type="button" class="probe-hosts-cancel">Cancel</button></div>' +
     "</form>"
   );
 }
-// probeHostsFormSpec reads the form into a schedule as written, keeping
-// the executor of the schedule edited.
-function probeHostsFormSpec(form, previous) {
+// probeHostsRowHTML is one row of the schedule form: its label, the
+// control, and below it what the field means.
+function probeHostsRowHTML(key, label, control, hint) {
+  return (
+    '<div class="probe-hosts-row"><label class="probe-hosts-label" for="probe-hosts-' +
+    key +
+    '">' +
+    esc(label) +
+    '</label><div class="probe-hosts-control">' +
+    control +
+    (hint ? '<div class="meta probe-hosts-hint">' + esc(hint) + "</div>" : "") +
+    "</div></div>"
+  );
+}
+// probeHostsExecutors are the executors a schedule can submit with.
+const probeHostsExecutors = [["slurm", "Slurm"]];
+// probeHostsExecutorHTML is the form's executor choice, keeping one the
+// file names that the page does not offer.
+function probeHostsExecutorHTML(executor) {
+  const choices = probeHostsExecutors.some(([value]) => value === executor)
+    ? probeHostsExecutors
+    : [...probeHostsExecutors, [executor, executor]];
+  return probeHostsRowHTML(
+    "executor",
+    "Executor",
+    '<select id="probe-hosts-executor" name="executor">' +
+      choices
+        .map(
+          ([value, label]) =>
+            '<option value="' +
+            esc(value) +
+            '"' +
+            (value === executor ? " selected" : "") +
+            ">" +
+            esc(label) +
+            "</option>",
+        )
+        .join("") +
+      "</select>",
+    "the scheduler the probe jobs are submitted to; only Slurm for now",
+  );
+}
+// probeHostsFormSpec reads the form into a schedule as written.
+function probeHostsFormSpec(form) {
   const text = (key) => form.elements[key].value.trim();
   const lines = (key) =>
     form.elements[key].value
@@ -247,9 +443,10 @@ function probeHostsFormSpec(form, previous) {
   const spec = {
     name: text("name"),
     enabled: form.elements.enabled.checked,
-    executor: previous?.executor || "",
+    executor: text("executor"),
     hosts: lines("hosts"),
     partition: text("partition"),
+    exclude_hosts: lines("exclude_hosts"),
     executor_options: lines("executor_options"),
     require_gpus: number("require_gpus"),
     require_cuda: text("require_cuda"),
@@ -312,30 +509,41 @@ async function probeHostsSave(listed, specs, message) {
 function probeHostsBind(page) {
   const panel = page.querySelector(".probe-hosts");
   if (!panel) return;
-  const listedOf = (element) => {
-    const id = element.closest(".probe-hosts-basedir")?.dataset.basedir;
-    return probeHostsView.data?.basedirs.find((item) => item.basedir.id === id);
-  };
+  const listedByID = (id) =>
+    probeHostsView.data?.basedirs.find((item) => item.basedir.id === id);
+  const listedOf = (element) =>
+    listedByID(element.closest(".probe-hosts-basedir")?.dataset.basedir);
   const indexOf = (element) => Number(element.closest("tr").dataset.index);
   panel.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
+    if (button.classList.contains("probe-hosts-open")) {
+      probeHostsView.open = !probeHostsView.open;
+      probeHostsDraw();
+      return;
+    }
+    if (button.classList.contains("probe-hosts-add")) {
+      const editable = probeHostsEditable(probeHostsView.data);
+      if (!editable.length) return;
+      probeHostsView.editing = { basedir: editable[0].basedir.id, index: -1 };
+      probeHostsView.message = "";
+      probeHostsDraw();
+      return;
+    }
+    if (button.classList.contains("probe-hosts-cancel")) {
+      probeHostsView.editing = null;
+      probeHostsDraw();
+      return;
+    }
     const listed = listedOf(button);
     if (!listed) return;
     const specs = listed.schedules.map(probeHostsSpec);
-    if (button.classList.contains("probe-hosts-add")) {
-      probeHostsView.editing = { basedir: listed.basedir.id, index: -1 };
-      probeHostsView.message = "";
-      probeHostsDraw();
-    } else if (button.classList.contains("probe-hosts-edit")) {
+    if (button.classList.contains("probe-hosts-edit")) {
       probeHostsView.editing = {
         basedir: listed.basedir.id,
         index: indexOf(button),
       };
       probeHostsView.message = "";
-      probeHostsDraw();
-    } else if (button.classList.contains("probe-hosts-cancel")) {
-      probeHostsView.editing = null;
       probeHostsDraw();
     } else if (button.classList.contains("probe-hosts-toggle")) {
       const spec = specs[indexOf(button)];
@@ -358,13 +566,16 @@ function probeHostsBind(page) {
   panel.addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.target;
-    const listed = listedOf(form);
     const editing = probeHostsView.editing;
-    if (!listed || !editing) return;
+    if (!editing) return;
+    const listed = listedByID(
+      editing.index >= 0 ? editing.basedir : form.elements.basedir.value,
+    );
+    if (!listed) return;
     const specs = listed.schedules.map(probeHostsSpec);
     let spec;
     try {
-      spec = probeHostsFormSpec(form, specs[editing.index]);
+      spec = probeHostsFormSpec(form);
     } catch (failure) {
       alert(failure.message);
       return;

@@ -46,6 +46,7 @@ type Schedule struct {
 	Executor        string        `json:"executor"`
 	Hosts           []string      `json:"hosts,omitempty"`
 	Partition       string        `json:"partition,omitempty"`
+	ExcludeHosts    []string      `json:"exclude_hosts,omitempty"`
 	ExecutorOptions []string      `json:"executor_options,omitempty"`
 	Checks          Checks        `json:"checks"`
 	Interval        time.Duration `json:"-"`
@@ -64,6 +65,7 @@ type Spec struct {
 	Executor        string   `toml:"executor" json:"executor,omitempty"`
 	Hosts           []string `toml:"hosts" json:"hosts,omitempty"`
 	Partition       string   `toml:"partition" json:"partition,omitempty"`
+	ExcludeHosts    []string `toml:"exclude_hosts" json:"exclude_hosts,omitempty"`
 	ExecutorOptions []string `toml:"executor_options" json:"executor_options,omitempty"`
 	RequireGPUs     *int     `toml:"require_gpus" json:"require_gpus,omitempty"`
 	RequireCUDA     string   `toml:"require_cuda" json:"require_cuda,omitempty"`
@@ -81,7 +83,7 @@ func (schedule Schedule) Spec() Spec {
 	concurrency := schedule.Concurrency
 	spec := Spec{
 		Name: schedule.Name, Enabled: &enabled, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition,
-		ExecutorOptions: schedule.ExecutorOptions, RequireCUDA: schedule.Checks.RequireCUDA, RequireFree: schedule.Checks.RequireFree,
+		ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions, RequireCUDA: schedule.Checks.RequireCUDA, RequireFree: schedule.Checks.RequireFree,
 		RequireWritable: schedule.Checks.RequireWritable, Paths: schedule.Checks.Paths,
 		Interval: formatDuration(schedule.Interval), PendingLimit: formatDuration(schedule.PendingLimit), Concurrency: &concurrency,
 	}
@@ -108,7 +110,7 @@ func FromSpecs(specs []Spec) (Schedules, error) {
 // Request is the round the schedule submits into baseDir.
 func (schedule Schedule) Request(baseDir string) Request {
 	return Request{
-		BaseDir: baseDir, Hosts: schedule.Hosts, Partition: schedule.Partition, ExecutorOptions: schedule.ExecutorOptions,
+		BaseDir: baseDir, Hosts: schedule.Hosts, Partition: schedule.Partition, ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions,
 		Checks: schedule.Checks, Concurrency: schedule.Concurrency, PendingLimit: schedule.PendingLimit,
 	}
 }
@@ -182,7 +184,7 @@ func Parse(data []byte) (Schedules, error) {
 func (entry Spec) schedule(index int) (Schedule, error) {
 	schedule := Schedule{
 		Name: entry.Name, Enabled: entry.Enabled == nil || *entry.Enabled, Executor: entry.Executor,
-		Hosts: entry.Hosts, Partition: entry.Partition, ExecutorOptions: entry.ExecutorOptions,
+		Hosts: entry.Hosts, Partition: entry.Partition, ExcludeHosts: entry.ExcludeHosts, ExecutorOptions: entry.ExecutorOptions,
 		Checks: Checks{
 			RequireCUDA: entry.RequireCUDA, RequireFree: entry.RequireFree,
 			RequireWritable: entry.RequireWritable, Paths: entry.Paths,
@@ -261,8 +263,10 @@ const header = `# Scheduled host probes of this state directory, which rotari we
 #   name              unique; letters, digits, '.', '_', '-'
 #   enabled           false keeps it from running (default true)
 #   executor          "slurm" (default)
-#   partition         probe the nodes of this partition, or
+#   partition         probe the nodes of this partition, or of several,
+#                     "gpu,cpu": a node in several goes to the first; or
 #   hosts             these hosts, such as ["gpu01", "gpu02"]
+#   exclude_hosts     leave these hosts out, such as ["gpu03"]
 #   executor_options  more sbatch options, such as ["--account=lab"]
 #   require_gpus      check this many GPUs are usable (asks for them)
 #   require_cuda      check the driver supports this CUDA version, "12.4"
@@ -318,6 +322,9 @@ func Marshal(schedules Schedules) []byte {
 		}
 		if len(schedule.Hosts) > 0 {
 			fmt.Fprintf(&out, "hosts = %s\n", list(schedule.Hosts))
+		}
+		if len(schedule.ExcludeHosts) > 0 {
+			fmt.Fprintf(&out, "exclude_hosts = %s\n", list(schedule.ExcludeHosts))
 		}
 		if len(schedule.ExecutorOptions) > 0 {
 			fmt.Fprintf(&out, "executor_options = %s\n", list(schedule.ExecutorOptions))
