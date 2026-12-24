@@ -783,7 +783,7 @@ Usage: `rotari add <command ...>`
 | `--depends-on-task` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK` | name of an array or matrix: each task of this array, or member of this matrix, waits only for its counterparts there to succeed (the same task ID, the same values of shared matrix keys); may be repeated |
 | `--depends-on-task-finished` | `NAME (repeatable)` | `ROTARI_ADD_DEPENDS_ON_TASK_FINISHED` | like --depends-on-task, but the counterparts only need to finish, whatever their result; may be repeated |
 | `--timeout` | `DURATION` | `CLI only` | stop the job this long after it starts, such as 90m or 2h; it then fails with exit code 124 |
-| `--pending-limit` | `DURATION` | `CLI only` | cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m (1m to 720h); it then fails as not started, on no host; slurm, pbs, lsf, and sge only; time waiting in rotari, such as for a concurrency limit, does not count |
+| `--pending-limit` | `DURATION` | `CLI only` | cancel the job if the scheduler has not started it this long after rotari submitted it, such as 30m (1m to 720h); it then fails as not started, on no host; needs the job's own slurm, pbs, lsf, or sge executor (-e, a profile, or the configured one); time waiting in rotari, such as for a concurrency limit, does not count |
 | `--retry` | `N` | `CLI only` | retry the job up to N times when it fails, instead of the run's --retry; 0 disables retries |
 | `--retry-delay` | `DURATION` | `ROTARI_ADD_RETRY_DELAY` | wait this long before the job's first retry, such as 30s; retries are immediate by default |
 | `--retry-backoff` | `FACTOR` | `ROTARI_ADD_RETRY_BACKOFF` | multiply the retry delay by this factor for each further retry, such as 2 |
