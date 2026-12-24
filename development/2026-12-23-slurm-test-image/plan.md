@@ -1,7 +1,10 @@
 # Plan: Slurm test images built from source
 
 Created: 2026-12-23 (before implementation)
-Status: Done 2026-12-24 (phases 1–5; see [work-log.md](work-log.md)).
+Status: Done 2026-12-24 (phases 1–5; see [work-log.md](work-log.md)). The
+[PBS test image plan](../2026-12-24-pbs-test-image/plan.md) later made
+`image.sh` and the publishing workflow serve any scheduler
+(`scripts/scheduler-image.sh`, `scheduler-images.yml`).
 
 ## Purpose
 

@@ -1,7 +1,8 @@
 # Plan: PBS test image built from source
 
 Created: 2026-12-24 (before implementation)
-Status: Proposed.
+Status: Done 2026-12-24 (phases 1–4; see [work-log.md](work-log.md)). P1–P5
+approved by the user on 2026-12-24.
 
 ## Purpose
 
