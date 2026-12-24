@@ -60,6 +60,10 @@ func (s site) handleProbeRound(writer http.ResponseWriter, request *http.Request
 			return
 		}
 	}
+	if len(body.NotChecked) > 0 {
+		writeWebError(writer, errors.New("not_checked says what a probe leaves out and cannot be requested"))
+		return
+	}
 	baseDirs, err := s.usageBaseDirs(body.BaseDir)
 	if err != nil {
 		writeWebError(writer, err)

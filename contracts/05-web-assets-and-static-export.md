@@ -303,13 +303,15 @@ basedir's ID), `executor`, `host`, and optionally `require_gpus`,
 `require_cuda`, `require_free`, and `require_writable`, the fields of a `probe_target` (CLI-48, CLI-62), submits
 one probe of that host as `rotari probe-hosts` (CLI-63) does with its
 defaults, recorded in that basedir, and answers the round with its `run_id`.
+It refuses `not_checked`, which is no check.
 With `dry_run` it answers only the plan. It needs job control, a read-only
 server answering 403, but not `--allow-probe-hosts`, which is for rounds
 nobody confirms. An unknown field, a missing or invalid one, an unknown
 basedir, and a host the scheduler reports unusable, named with its state, are
 refused with 400 and submit nothing. The Host report page shows Probe now for
 each host with a `probe_target`, flagged or not, and a run page beside each
-suggested host with one. A click reads the plan, shows the host, checks,
+suggested host with one, and under it the causes the probe does not check,
+which the confirmation repeats. A click reads the plan, shows the host, checks,
 scheduler options, and the state directory that records it, and submits only
 once confirmed, a click meanwhile doing nothing; it then links the run, or
 shows why the server refused. A static export has no button. Implemented by

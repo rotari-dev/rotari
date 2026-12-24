@@ -102,6 +102,7 @@ interface WebProbeTarget {
   require_cuda?: string;
   require_free?: string[];
   require_writable?: string[];
+  not_checked?: string[];
 }
 // WebNodeFailure is runlineage.NodeFailure.
 interface WebNodeFailure {

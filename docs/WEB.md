@@ -300,7 +300,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   [`rotari probe`](RUNNING.md#probing-hosts-probe-hosts) job to that node to
   see its state now, checking again what an earlier probe there found not met.
   A probe that passes clears a possible node issue only when it met what the
-  jobs failed on. It first shows what it would check and submit and which
+  jobs failed on. **not checked** under it names the causes of the failures
+  that the probe does not look at. It first shows what it would check and submit and which
   state directory records it, submits once you confirm, and links the run;
   when that has finished, **Refresh** shows what it found. It needs job
   control, but not `--allow-probe-hosts`.

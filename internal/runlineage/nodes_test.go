@@ -236,7 +236,7 @@ func TestNodeFailuresTargetAProbeAtASuggestedHost(t *testing.T) {
 		return jobs
 	}
 	nodes := NodeFailures(Run{Jobs: jobs("gpu12")})
-	want := &ProbeTarget{Executor: "slurm", Host: "gpu12", RequireGPUs: "1", RequireWritable: []string{"/work"}}
+	want := &ProbeTarget{Executor: "slurm", Host: "gpu12", RequireGPUs: "1", RequireWritable: []string{"/work"}, NotChecked: []string{"error"}}
 	if len(nodes) != 2 || !reflect.DeepEqual(nodes[0].ProbeTarget, want) || nodes[1].ProbeTarget != nil {
 		t.Errorf("nodes = %+v, want the probe %+v for gpu12 alone", nodes, want)
 	}

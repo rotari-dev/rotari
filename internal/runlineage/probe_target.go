@@ -36,18 +36,27 @@ type ProbeTarget struct {
 	// RequireWritable are the directories earlier probes could not write,
 	// then the jobs' working directories, at most maxProbeDirectories.
 	RequireWritable []string `json:"require_writable,omitempty"`
+	// NotChecked are the causes of the jobs' failures that the probe does not
+	// look at, the most frequent first: when it passes, they may still be there.
+	NotChecked []string `json:"not_checked,omitempty"`
 }
 
-// ProbeNeed is what one job needed of its host.
+// ProbeNeed is what one job needed of its host and, for one that failed
+// there, why.
 type ProbeNeed struct {
 	GPUs             bool
 	WorkingDirectory string
+	// Failure is empty for a job that did not fail.
+	Failure JobFailure
+	// Probes are the attempt's own probe reports.
+	Probes []hostprobe.Probed
 }
 
-// Need is what an attempt of run's job needed of the host it ran on, ran
-// being where it did.
+// Need is what an attempt of run's job, with that attempt's outcome, needed
+// of the host it ran on, ran being where it did.
 func (run Run) Need(job Job, ran Execution) ProbeNeed {
-	need := ProbeNeed{GPUs: ran.GPUs, WorkingDirectory: job.Spec.WorkingDirectory}
+	need := ProbeNeed{GPUs: ran.GPUs, WorkingDirectory: job.Spec.WorkingDirectory, Probes: ran.Probes}
+	need.Failure, _ = Failure(job)
 	if need.WorkingDirectory == "" {
 		need.WorkingDirectory = run.CWD
 	}
@@ -62,7 +71,7 @@ func NewProbeTarget(slurmNode string, needs []ProbeNeed, probes []hostprobe.Prob
 	if slurmNode == "" {
 		return nil
 	}
-	target := &ProbeTarget{Executor: slurmExecutor, Host: slurmNode}
+	target := &ProbeTarget{Executor: slurmExecutor, Host: slurmNode, NotChecked: uncheckedCauses(needs)}
 	asked := 0
 	for _, check := range hostprobe.StillUnmet(probes) {
 		if !check.AskAgain || asked == maxProbeUnmet {

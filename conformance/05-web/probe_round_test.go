@@ -44,6 +44,7 @@ func TestWebProbesOneHost(t *testing.T) {
 		{map[string]any{"host": "--wrap=x"}, "invalid host"},
 		{map[string]any{"basedir": "nosuch"}, "unknown basedir"},
 		{map[string]any{"partition": "big"}, "unknown field"},
+		{map[string]any{"not_checked": []string{"error"}}, "not_checked"},
 	} {
 		if refused := e.HTTPPostJSON(base+path, body(test.change)); refused.Status != 400 || !strings.Contains(refused.Body, test.want) {
 			t.Errorf("%v answered %d %s, want 400 with %q", test.change, refused.Status, refused.Body, test.want)

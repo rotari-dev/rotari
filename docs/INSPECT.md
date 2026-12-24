@@ -754,6 +754,7 @@ Failures by node:
     fix: Possible node issue: 16 jobs failed within 60s on gpu12, where no job succeeded or ran longer, while jobs on other hosts did. Consider excluding it on retry with --executor-option=--exclude=gpu12.
     retry: rotari retry --project-name 'sweep' --filter-host 'gpu12' --executor-option='--exclude=gpu12' --dry-run
     probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '/work/sweep'
+    not checked: Required path not readable on the node
   gpu07: 1 failed (0 within 60s), 30 succeeded
 ```
 
@@ -814,6 +815,7 @@ gpu12: 9 failed (8 within 60s), 0 succeeded; last seen 2026-12-23 09:50, last fa
   possible node issue in 2 runs, newest asr run 20261223-093012-1a2b3c4d; no job succeeded here since
   exclude on Slurm: --exclude=gpu12
   probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '/work/asr'
+  not checked: Required path not readable on the node
   probe in 2 attempts, newest 2026-12-22 08:00: driver 550.54.15, CUDA 12.4, memory 503 GiB, /tmp 12 GiB free
 
 gpu07: 1 failed (0 within 60s), 30 succeeded; last seen 2026-12-23 10:02, last failed 2026-12-20 11:30
@@ -877,19 +879,22 @@ flagged host here and beside a suggested one in `lineage`. It submits one
 [`rotari probe-hosts`](RUNNING.md#probing-hosts-probe-hosts) job to that
 node, checking what the jobs that failed there needed: one usable GPU when
 they had GPUs, and that the directories they ran in (at most three) can be
-written. It also checks again what an earlier probe there found not met, such
-as a Lustre directory whose write timed out, until a probe meets it. What
-other nodes share, such as too little space on a shared file system, is left
-out. Edit it to check more, or to add options your cluster needs, such
-as `--executor-option=--account=NAME`; `--dry-run` shows what it would
-submit. Afterwards the host's `probe checks` line gives what it found. A
-probe that passes says only that its checks passed: one good GPU does not
-clear the node's others, and nothing is excluded or cleared for you. In
-`--json` every host has it, flagged or not, as `probe_target`, with the
-ready `command` and the state directory that records the probe
-(`base_dir`): that of the newest run that flagged the host, else of the run
-that last failed there, else of the run that last ran there. Only Slurm
-nodes whose Slurm name your jobs recorded have one.
+written. It also checks again what an earlier probe there found not met,
+such as a Lustre directory whose write timed out, until a probe meets it.
+What other nodes share, such as too little space on a shared file system, is
+left out. The `not checked:` line under it names why the jobs failed where
+the probe does not look at that, such as `Command or executable not found`:
+when the probe passes, that may still be wrong there. Edit it to check more,
+or to add options your cluster needs, such as
+`--executor-option=--account=NAME`; `--dry-run` shows what it would submit.
+Afterwards the host's `probe checks` line gives what it found. A probe that
+passes says only that its checks passed: one good GPU does not clear the
+node's others, and nothing is excluded or cleared for you. In `--json` every
+host has it, flagged or not, as `probe_target`, with the ready `command`,
+the causes it does not check (`not_checked`), and the state directory that
+records the probe (`base_dir`): that of the newest run that flagged the
+host, else of the run that last failed there, else of the run that last ran
+there. Only Slurm nodes whose Slurm name your jobs recorded have one.
 
 Everything here was observed by your own jobs, on the hosts they ran on, at
 the times they ran; a host your jobs never reached does not appear, and a

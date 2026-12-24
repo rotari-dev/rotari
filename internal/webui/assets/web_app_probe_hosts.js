@@ -683,6 +683,10 @@ function probeRoundBodyHTML(round) {
     ">" +
     (round.busy ? "Probing…" : "Probe now") +
     "</button>";
+  const notChecked = round.target.not_checked || [];
+  if (notChecked.length)
+    html +=
+      '<div class="meta">not checked: ' + esc(notChecked.join(", ")) + "</div>";
   if (round.runID)
     html +=
       ' <span class="meta" role="status">submitted <a class="link" href="' +
@@ -770,6 +774,10 @@ async function probeRoundSend(key) {
           plan.executor +
           " job there" +
           (checks.length ? ", checking: " + checks.join("; ") : "") +
+          ((round.target.not_checked || []).length
+            ? ".\nNot checked, though jobs failed for it: " +
+              round.target.not_checked.join(", ")
+            : "") +
           ".\nOptions: " +
           job.executor_options.join(" ") +
           "\nRecorded in project " +

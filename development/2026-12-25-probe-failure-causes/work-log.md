@@ -16,3 +16,15 @@
   not by listing all GPUs, and that phase now comes before readable paths.
 - **Validation:** read-only; no Slurm job was submitted.
 - **Remaining:** decisions A–D, phases 2–4.
+
+## 2026-12-25 — Phase 2: say what is not checked
+
+- **Change:** `probe_target.not_checked`, and a `not checked:` line under
+  `probe:` in `lineage` and `host-report` and under Probe now, repeated in its
+  confirmation. `POST /api/probe-hosts/round` refuses the field.
+- **Reason:** the user accepted decisions A–D as proposed.
+- **Plan impact:** none. The cause names are the ones `lineage` groups by.
+- **Validation:** `TestProbeTargetNamesTheCausesItDoesNotCheck`, and the
+  conformance tests of CLI-48, CLI-62, and WEB-97.
+- **Remaining:** phases 4 and 3, and a real probe of `ks201`, which needs the
+  user's approval.

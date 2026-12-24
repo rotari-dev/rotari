@@ -509,7 +509,7 @@ esac`,
 	section := strings.Join(lines, "\n")
 	retry := "    retry: rotari retry --project-name '" + project + "' --filter-host 'gpu12' --executor-option='--exclude=gpu12' --dry-run"
 	probe := "    probe: rotari probe-hosts --executor 'slurm' --hosts 'gpu12' --require-gpus '1' --require-writable '" + e.Root + "'"
-	if want := tally + suggestion + retry + "\n" + probe + "\n  gpu07: 1 failed (0 within 60s), 1 succeeded"; section != want {
+	if want := tally + suggestion + retry + "\n" + probe + "\n    not checked: error\n  gpu07: 1 failed (0 within 60s), 1 succeeded"; section != want {
 		t.Fatalf("lineage failures by node =\n%s\nwant\n%s\nin\n%s", section, want, out)
 	}
 	preview := e.MustRotari(shellFields(strings.TrimPrefix(retry, "    retry: rotari "))...).Stdout
@@ -548,6 +548,7 @@ esac`,
 				Host            string   `json:"host"`
 				RequireGPUs     string   `json:"require_gpus"`
 				RequireWritable []string `json:"require_writable"`
+				NotChecked      []string `json:"not_checked"`
 				Command         string   `json:"command"`
 			} `json:"probe_target"`
 		} `json:"hosts"`
@@ -568,7 +569,7 @@ esac`,
 			continue
 		}
 		targets++
-		if target == nil || target.Host != host.Host || target.BaseDir != e.Base || target.RequireGPUs != "1" || !slices.Equal(target.RequireWritable, []string{e.Root}) ||
+		if target == nil || target.Host != host.Host || target.BaseDir != e.Base || target.RequireGPUs != "1" || !slices.Equal(target.RequireWritable, []string{e.Root}) || !slices.Equal(target.NotChecked, []string{"error"}) ||
 			target.Command != "rotari probe-hosts --basedir '"+e.Base+"' --executor 'slurm' --hosts '"+host.Host+"' --require-gpus '1' --require-writable '"+e.Root+"'" {
 			t.Errorf("host-report probe_target of %s = %+v", host.Host, target)
 		}
@@ -576,7 +577,7 @@ esac`,
 	if targets != 2 {
 		t.Errorf("host-report lists %d nodes, want gpu12 and gpu07", targets)
 	}
-	if text := e.MustRotari("host-report").Stdout; strings.Count(text, "\n  probe: rotari probe-hosts ") != 1 || !strings.Contains(text, "\n"+strings.TrimPrefix(probe, "  ")+"\n") {
+	if text := e.MustRotari("host-report").Stdout; strings.Count(text, "\n  probe: rotari probe-hosts ") != 1 || !strings.Contains(text, "\n"+strings.TrimPrefix(probe, "  ")+"\n  not checked: error\n") {
 		t.Errorf("host-report does not print the probe for the flagged node alone:\n%s", text)
 	}
 

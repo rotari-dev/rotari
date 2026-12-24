@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 	"github.com/rotari-dev/rotari/internal/runview"
@@ -229,8 +230,22 @@ func writeNodeFailures(writer io.Writer, baseDir string, nodes []runlineage.Node
 		}
 		if node.ProbeTarget != nil {
 			fmt.Fprintf(writer, "    probe: %s\n", probeTargetHint(baseDir, *node.ProbeTarget))
+			writeProbeNotChecked(writer, "    ", *node.ProbeTarget)
 		}
 	}
+}
+
+// writeProbeNotChecked names, under a probe command, why jobs failed that the
+// probe does not look at.
+func writeProbeNotChecked(writer io.Writer, indent string, target runlineage.ProbeTarget) {
+	if len(target.NotChecked) == 0 {
+		return
+	}
+	causes := make([]string, 0, len(target.NotChecked))
+	for _, cause := range target.NotChecked {
+		causes = append(causes, jobstatus.SanitizeText(cause, 200))
+	}
+	fmt.Fprintf(writer, "%snot checked: %s\n", indent, strings.Join(causes, ", "))
 }
 
 // nodeFailureHints returns, for runID, a function that gives the commands

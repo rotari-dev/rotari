@@ -1,8 +1,8 @@
 # Plan: Probe a host for why its jobs failed
 
 Created: 2026-12-25 (before implementation)
-Status: Phase 1 (measurement) done 2026-12-25; it changed proposals A–C, which
-are open. No code yet.
+Status: Decisions A–D accepted by the user on 2026-12-25 as proposed. Phases 1
+and 2 done 2026-12-25; phases 4 and 3 follow, in that order.
 
 ## Purpose
 
@@ -126,7 +126,9 @@ jobs' own probes missed. A cause may join that rule only where its check
 proves it gone: a readable path does; GPUs seen by `nvidia-smi` do not prove
 that CUDA works or that the driver is new enough (decision C).
 
-## Decisions to take
+## Decisions
+
+All four were accepted as proposed on 2026-12-25.
 
 - **A. What checks a GPU fault?** Proposed after the measurement: that CUDA
   starts, with one GPU. The first proposal, every GPU of the node through
@@ -145,7 +147,10 @@ that CUDA works or that the driver is new enough (decision C).
 
 1. **Measure:** done, above.
 2. **Say what is not checked** (scope 2). It needs no new probe check and
-   corrects the misleading part at once.
+   corrects the misleading part at once. Done 2026-12-25: `not_checked` of a
+   `probe_target`, a `not checked:` line in text and in the Web UI. Only a job
+   its own probe stopped, whose missed checks can all be asked again, counts
+   as checked so far.
 3. **Readable paths**, in `rotari probe`, `probe-hosts`, and the target.
 4. **GPUs:** the CUDA check, the bus address, and the log lines. On the
    evidence this comes before phase 3: no flagged host had an unreadable path.

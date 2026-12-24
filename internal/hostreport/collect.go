@@ -158,7 +158,6 @@ func countedAttempt(run runlineage.Run, job runlineage.Job, fact jobstatus.Attem
 	}
 	// A hostname that differs is recorded beside the node's Slurm name.
 	attempt.SlurmNode = attempt.Hostname != "" || outcome.Result.SlurmNodeName() == attempt.Host
-	attempt.Need = run.Need(job, *ran)
 	attempt.AllocatedGPUs = fact.GPUs
 	command := job.Spec.Command
 	attempt.ProbeOnly = len(command) > 1 && filepath.Base(command[0]) == "rotari" && command[1] == "probe"
@@ -192,6 +191,8 @@ func countedAttempt(run runlineage.Run, job runlineage.Job, fact jobstatus.Attem
 			attempt.Probes = append(attempt.Probes, *probe.Report)
 		}
 	}
+	ran.Probes = attempt.probed()
+	attempt.Need = run.Need(outcome, *ran)
 	_, attempt.FewerGPUs = jobstatus.FewestGPUsSeen(fact.GPUs, fact.Probes)
 	return attempt, true
 }

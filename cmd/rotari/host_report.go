@@ -181,6 +181,7 @@ func writeHostReportHost(host hostreport.Host) {
 		}
 		if host.ProbeTarget != nil && !host.SucceededAfterFlag {
 			fmt.Printf("  probe: %s\n", probeTargetHint(host.ProbeTarget.BaseDir, host.ProbeTarget.ProbeTarget))
+			writeProbeNotChecked(os.Stdout, "  ", host.ProbeTarget.ProbeTarget)
 		}
 	}
 	if probe := host.Probe; probe != nil {

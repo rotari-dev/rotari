@@ -429,7 +429,8 @@ does not promise to detect a lost remote client.
   of the `probe-hosts` project only when no other ran there: that run's state
   directory, and what its attempts on the host needed, the failed ones where
   any failed. To these it adds, as CLI-48 does, what any probe report of the
-  host in the report found not met and no later one met. Text prints it as `probe:` only for a flagged host without a
+  host in the report found not met and no later one met. Text prints it as `probe:`,
+  with its `not checked:` line, only for a flagged host without a
   later success; the agent tool leaves it out.
   Flagged hosts without
   such a success come first, then the most quick failures, then the most
@@ -905,7 +906,11 @@ does not promise to detect a lost remote client.
   Left out is what is not the node's: a shortage with a `scope`, CPUs and
   memory, and GPUs the job was not allocated. Text prints it as a `probe:` command,
   whatever became of the run since, which works as printed and records the
-  probe in the run's state directory. A host known only by its hostname, as
+  probe in the run's state directory. `not_checked`, in text a `not checked:`
+  line under the command, names the causes of those failures that the probe
+  does not look at, as `lineage` groups them, the most frequent first: every
+  cause but an unmet requirement of a job's own probe whose missed checks are
+  all asked again. A host known only by its hostname, as
   one of another executor's jobs, has none. The agent tool `rotari_run_summary`
   leaves `probe_target` out. A suggested host also gives `highest_load`, its
   node's load (RES-42) at the quick failure with the highest one-minute load

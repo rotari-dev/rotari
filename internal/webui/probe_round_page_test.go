@@ -28,7 +28,7 @@ const fs = require('fs');
 const assert = require('node:assert/strict');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const [, html, currentPath, otherPath, otherID] = process.argv;
-const target = { base_dir: otherPath, executor: 'slurm', host: 'gpu12', require_gpus: '2', require_cuda: '12.1', require_free: ['/a=b=50G'], require_writable: ['/work'], command: 'x' };
+const target = { base_dir: otherPath, executor: 'slurm', host: 'gpu12', require_gpus: '2', require_cuda: '12.1', require_free: ['/a=b=50G'], require_writable: ['/work'], not_checked: ['Python exception', '<b>x'], command: 'x' };
 const host = { attempts: 1, failed: 0, quick_failed: 0, succeeded: 1, running: 0 };
 const errors = [], posts = [], confirms = [];
 let answer = false, refusal = '';
@@ -64,12 +64,13 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 150));
   const row = name => [...document.querySelectorAll('.hosts-hosts tr.hosts-row')].find(item => item.dataset.host === name);
   const button = () => row('gpu12').querySelector('.probe-round-button');
   assert.equal(row('ws01').querySelector('.probe-round-button'), null);
+  assert.equal(row('gpu12').querySelector('.probe-round .meta').textContent, 'not checked: Python exception, <b>x');
   // Declined: planned only.
   button().click();
   assert(button().disabled, 'the button can be clicked again while the plan is read');
   await settle();
   assert.deepEqual(posts, [{ basedir: otherID, executor: 'slurm', host: 'gpu12', require_gpus: '2', require_cuda: '12.1', require_free: ['/a=b=50G'], require_writable: ['/work'], dry_run: true }]);
-  for (const text of ['Probe gpu12 now?', '2 usable GPUs; CUDA 12.1 or later; /a=b with 50G free; /work writable', '--nodelist=gpu12', otherPath, '10m0s'])
+  for (const text of ['Probe gpu12 now?', '2 usable GPUs; CUDA 12.1 or later; /a=b with 50G free; /work writable', '--nodelist=gpu12', otherPath, '10m0s', 'Not checked, though jobs failed for it: Python exception, <b>x'])
     assert(confirms[0].includes(text), confirms[0] + ' lacks ' + text);
   // Confirmed, clicked twice: one round, its run linked in its state directory.
   posts.length = 0;
