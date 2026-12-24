@@ -3596,6 +3596,16 @@ tr.artifact-row > td:first-child {
   padding: 4px 11px;
   font-size: 12.5px;
 }
+/* Copy and send buttons keep their own padding: the padding above would
+   leave a 24px button no room for its icon and shrink a command's. */
+.usage-page .identity-copy,
+.hosts-page .identity-copy {
+  padding: 4px;
+}
+.usage-page .command-guide-copy,
+.hosts-page .command-guide-copy {
+  padding: 6px;
+}
 .usage-chart {
   display: grid;
   grid-template-columns: minmax(6em, max-content) minmax(120px, 1fr) minmax(
