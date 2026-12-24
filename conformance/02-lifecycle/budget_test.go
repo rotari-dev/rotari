@@ -133,20 +133,27 @@ func TestBudgetStopsNewStarts(t *testing.T) {
 	}
 }
 
-// An attempts budget is exact between concurrent runs: of six jobs of two
-// runs, three run.
+// An attempts budget is exact between concurrent runs. Each run holds one job
+// until both have started, so both then ask for the one attempt left.
 func TestAttemptsBudgetIsSharedExactly(t *testing.T) {
 	covers(t, "RUN-56")
 	e, marks := support.NewEnv(t), t.TempDir()
+	gate := filepath.Join(e.Root, "gate")
 	setBudget(t, e, "[budget.project]\nattempts = 3\n")
 	var runs []string
-	for _, run := range []string{"a", "b"} {
+	for index, run := range []string{"a", "b"} {
 		for _, job := range []string{"1", "2", "3"} {
-			addSpendJob(e, marks, run+job, 1)
+			e.MustRotari("add", "-p", budgetProject, "--job-name", run+job, "--", "sh", "-c",
+				`touch "$1"; while [ ! -e "$2" ]; do sleep 0.1; done`, "sh", filepath.Join(marks, run+job), gate)
 		}
-		e.MustRotari("run", "-p", budgetProject, "--async")
+		e.MustRotari("run", "-p", budgetProject, "--async", "--local-concurrency", "1")
 		runs = append(runs, lastRunIn(t, e.Base, budgetProject))
+		support.WaitUntil(t, 20*time.Second, func() (bool, string) {
+			ran := markedJobs(t, marks)
+			return len(strings.Fields(ran)) == index+1, "jobs that started: " + ran
+		})
 	}
+	writeConfigFile(t, gate, "")
 	for _, run := range runs {
 		e.Rotari("wait", "-p", budgetProject, "-r", run, "--timeout", "60s", "--quiet")
 	}
