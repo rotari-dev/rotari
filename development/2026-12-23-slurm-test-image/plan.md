@@ -1,8 +1,8 @@
 # Plan: Slurm test images built from source
 
 Created: 2026-12-23 (before implementation)
-Status: D1–D3 decided; D4, D5 proposed. Phases 1 and 2 done (see
-[work-log.md](work-log.md)); phase 3 in progress.
+Status: D1–D3 decided; D4, D5 proposed. Phases 1–3 done (see
+[work-log.md](work-log.md)); phase 4 next.
 
 ## Purpose
 
@@ -94,7 +94,7 @@ and `examples.yml`:
    video pipeline (`scripts/promo-video/setup.sh`) keeps `giovtorres/...`:
    it unpacks the image with singularity on a machine without Docker, and
    the `scripts/slurm` image is not published anywhere it could pull from.
-   Publishing it (D3's GHCR revisit) would let it switch.
+   Publishing it (D3's GHCR revisit) would let it switch. Done 2026-12-24.
 4. State tested versions in the documentation (D4) and resolve the
    `ISSUES.md` item.
 
