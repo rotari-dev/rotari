@@ -48,7 +48,10 @@ type Bundle struct {
 
 // Options select what Collect gathers.
 type Options struct {
-	Version            string
+	Version string
+	// InstallSource names what the binary was installed from; empty when that is not
+	// said, as for a local build.
+	InstallSource      string
 	ExecutableSHA256   string
 	ExecutableModified time.Time
 	BaseDir            string

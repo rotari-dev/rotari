@@ -30,6 +30,9 @@ func (collector *collector) environment() {
 	builder := &collector.summary
 	builder.WriteString("## rotari and host\n\n")
 	fmt.Fprintf(builder, "- Version: %s\n", options.Version)
+	if options.InstallSource != "" {
+		fmt.Fprintf(builder, "- Installed from: %s\n", options.InstallSource)
+	}
 	if options.ExecutableSHA256 != "" {
 		fmt.Fprintf(builder, "- Executable SHA-256: %s\n", options.ExecutableSHA256)
 	}

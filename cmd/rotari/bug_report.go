@@ -51,7 +51,7 @@ func cmdBugReport(args []string) int {
 		}
 	}
 
-	options := bugreport.Options{Version: versionString(), Environ: os.Environ(), Redact: !*noRedact, JobIDs: jobIDs}
+	options := bugreport.Options{Version: versionString(), InstallSource: installSourceLabel(), Environ: os.Environ(), Redact: !*noRedact, JobIDs: jobIDs}
 	if identity, err := currentExecutableIdentity(); err == nil {
 		options.ExecutableSHA256 = identity.SHA256
 		options.ExecutableModified = identity.Modified

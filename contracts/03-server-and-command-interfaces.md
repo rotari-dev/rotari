@@ -498,7 +498,8 @@ does not promise to detect a lost remote client.
   `Homebrew`, `container image`, or `go install`. Each distribution's build
   stamps its own name; a versioned build with none, or one this rotari does
   not know, says `unknown` rather than a guess. A build of a local checkout,
-  which names its commit on the version line, has no such line. The name says
+  which names its commit on the version line, has no such line. `bug-report`
+  gives the same line after the version (CLI-26). The name says
   what the binary was built for, not where the file is: a copy keeps it. A
   `go install MODULE@VERSION` build, which nothing stamps, is recognized by a
   module version without a commit, and reports that version, not `dev`.
@@ -1272,7 +1273,8 @@ does not promise to detect a lost remote client.
   `TestDeclaredOutputCollisionsWarnAtAddAndRunPreview` in
   [`conformance/02-lifecycle/declared_outputs_test.go`](../conformance/02-lifecycle/declared_outputs_test.go).
 - **CLI-26** `bug-report` collects evidence for a rotari bug report: the
-  build and executable SHA-256 and modification time, the host, the basedir's
+  build, what it was installed from (CLI-66), and its executable's SHA-256
+  and modification time, the host, the basedir's
   filesystem type and clock offset from the host, registered basedirs and
   whether they exist, the bounded Web event history from the master directory,
   configuration files, `ROTARI_*` variables, `info` and `check --deep`,

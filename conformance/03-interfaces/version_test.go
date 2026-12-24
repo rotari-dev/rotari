@@ -2,13 +2,14 @@ package interfaces
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rotari-dev/rotari/conformance/support"
 )
 
-// TestVersionNamesTheInstallSource checks the last line rotari version prints for a
-// build stamped with the distribution it is for, and for a release build without one.
+// TestVersionNamesTheInstallSource checks the last line rotari version prints, and the
+// line bug-report gives after the version, for a build stamped with the distribution it is for, and for a release build without one.
 // TestSettingsSayWhichRotariServes checks that a dev build prints one line.
 func TestVersionNamesTheInstallSource(t *testing.T) {
 	covers(t, "CLI-66")
@@ -32,5 +33,13 @@ func TestVersionNamesTheInstallSource(t *testing.T) {
 				t.Errorf("rotari %s printed %q, want %q", command, got, tc.want)
 			}
 		}
+		_, installed, _ := strings.Cut(tc.want, "Installed from: ")
+		want := "- Version: rotari v0.1.33\n- Installed from: " + installed
+		if got := e.MustRotari("bug-report").Stdout; !strings.Contains(got, want) {
+			t.Errorf("rotari bug-report lacks %q:\n%s", want, got)
+		}
+	}
+	if got := support.NewEnv(t).MustRotari("bug-report").Stdout; !strings.Contains(got, "- Version: rotari dev") || strings.Contains(got, "Installed from:") {
+		t.Errorf("rotari bug-report of a dev build, want its version and no install source:\n%s", got)
 	}
 }
