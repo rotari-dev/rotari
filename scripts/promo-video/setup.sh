@@ -8,9 +8,11 @@
 #   TOOLS/pw        Chrome Headless Shell for that Playwright version
 #   TOOLS/kokoro    Kokoro-82M TTS model and voices (ONNX, about 350 MB)
 #   TOOLS/fonts     Lato Regular, Slack's typeface, for video 02's run ID
-#   TOOLS/slurm-sb  with --with-slurm: the Slurm image used by
-#                   scheduler-integration.sh, unpacked by singularity, with a
-#                   setgroups shim preloaded (for make-video.sh --with-slurm)
+#   TOOLS/slurm-sb  with --with-slurm: giovtorres/docker-centos7-slurm, the
+#                   Slurm image CI used before scripts/slurm, unpacked by
+#                   singularity, with a setgroups shim preloaded (for
+#                   make-video.sh --with-slurm); the scripts/slurm image is
+#                   not published, so singularity cannot pull it
 #
 # Needs uv (or pip in the virtual environment), curl, unzip, and, for Slurm,
 # singularity (or apptainer) and unprivileged user namespaces. Docker is not

@@ -7,6 +7,9 @@
 ARG BASE=rockylinux/rockylinux:9
 
 FROM ${BASE} AS build
+# The defaults are the newest Slurm tested; the Slurm example job of
+# .github/workflows/examples.yml builds them, and the scheduler integration
+# matrix names the same tag and base for its newest entry.
 ARG SLURM_TAG=slurm-26-11-1-1
 # munge-devel is in CRB on EL9 and PowerTools on EL8. EL9 has no
 # mariadb-devel, only the connector, which provides mysql_config.

@@ -2,7 +2,7 @@
 
 Created: 2026-12-23 (before implementation)
 Status: D1–D3 decided; D4, D5 proposed. Phases 1 and 2 done (see
-[work-log.md](work-log.md)); phase 3 next.
+[work-log.md](work-log.md)); phase 3 in progress.
 
 ## Purpose
 
@@ -90,8 +90,11 @@ and `examples.yml`:
 2. Add 19.05.5 to the matrix. Fix build or configuration differences in the
    image only; a difference in rotari's parsing becomes an `ISSUES.md` item
    or a bug fix of its own. Done 2026-12-24; rotari needed no change.
-3. Switch the Slurm example in `examples.yml` to the same image; remove the
-   last use of `giovtorres/...`.
+3. Switch the Slurm example in `examples.yml` to the same image. The promo
+   video pipeline (`scripts/promo-video/setup.sh`) keeps `giovtorres/...`:
+   it unpacks the image with singularity on a machine without Docker, and
+   the `scripts/slurm` image is not published anywhere it could pull from.
+   Publishing it (D3's GHCR revisit) would let it switch.
 4. State tested versions in the documentation (D4) and resolve the
    `ISSUES.md` item.
 
