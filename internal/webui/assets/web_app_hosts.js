@@ -150,7 +150,7 @@ function hostsBindControls(page) {
     );
   page.querySelector(".hosts-refresh").onclick = () => {
     hostsLoad(true);
-    if (!probeHostsView.editing) probeHostsLoad();
+    probeHostsLoad();
   };
   page.querySelector(".hosts-timeline").addEventListener("click", (event) => {
     const button = event.target.closest(".hosts-timeline-host");
@@ -208,7 +208,7 @@ function hostsDraw() {
   hostsDrawTimeline(page);
   hostsDrawTable(page);
   hostsDrawCommand(page);
-  // An open schedule form keeps what is typed in it.
+  // Drawing again would take the focus from an open schedule form.
   if (!probeHostsView.editing) probeHostsDraw();
 }
 function hostsDrawControls(page) {

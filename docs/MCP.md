@@ -163,7 +163,7 @@ host. Every call needs `cwd`, an absolute directory on that host.
 | Tool | Main inputs |
 | --- | --- |
 | `add` | `project`, `command` (argv array, not a shell string), `env` and `tags` (`KEY=VALUE` arrays), `executor`, `executor_options`, `profile` ([Executor profiles](CONFIGURATION.md#executor-profiles)), `require_written`, `expect_written`, `require_readable`, `require_gpus` (a count), `require_free` (`DIR=SIZE` array), `depends_on`, `depends_on_finished`, `job_name`, `stage`, `working_directory`, `timeout`, `retry`, `array`, `dry_run`, `if_revision` |
-| `change` | one `job_id`, or a `job_name`, which edits every queued job of that name and lists them; at least one of `set_env` (`KEY=VALUE` array), `clear_require_written`, `set_executor_options` (`--NAME=VALUE` array), `require_gpus`, `clear_require_gpus`, `require_free` (`DIR=SIZE` array), `clear_require_free`, and `timeout`; `restore_run_id` (explicitly restore and replace the next queue); exactly one of `dry_run` or `if_revision` |
+| `change` | one `job_id`, or a `job_name`, which edits every queued job of that name and lists them; at least one of `set_env` (`KEY=VALUE` array), `clear_require_written`, `set_executor_options` (`--NAME=VALUE` array), `require_gpus`, `clear_require_gpus`, `require_free` (`DIR=SIZE` array), `clear_require_free`, `timeout`, and `pending_limit`; `restore_run_id` (explicitly restore and replace the next queue); exactly one of `dry_run` or `if_revision` |
 | `run` | `project`, `run_name`, `note`, `executor`, `executor_options`, `slurm_options`, `slurm_concurrency`, `batch_concurrency`, `local_concurrency`, `total_concurrency`, `tag_concurrency` (`KEY=N` array), `stage`, `job_ids`, `job_name`, `watch_dirs` ([Watched directories](#watched-directories)) |
 | `retry` | as `run`, plus `run_id`, `failed`, `unfinished`, `use_resubmit_options` |
 | `continue` | `run_id` or a `project` with one interrupted run, `dry_run`, `assume_stopped`, `accept_environment_change` |
@@ -229,7 +229,8 @@ host. Every call needs `cwd`, an absolute directory on that host.
   the job's `--mem=...` and keeps its other options, and a job without
   options of its own is refused, since it takes the run's (`retry`'s
   `executor_options`). `timeout` replaces the job's timeout, such as `2h`.
-  The response repeats the requested options and timeout; `show` with the
+  The response repeats what was requested, such as the options, GPUs, free
+  space, timeout, and pending limit; `show` with the
   `job_id` gives the job's resulting options. Use
   `restore_run_id` only when restoring a saved run's queue is intended: it
   replaces the next queue with all of that run's jobs, successful ones

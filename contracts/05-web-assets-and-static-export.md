@@ -284,7 +284,11 @@ The form picks the executor (Slurm, PBS, LSF, Grid Engine, ssh, or
 local) and shows only the fields it takes, a partition for Slurm, a queue
 for the other schedulers, hosts and options for all but local, and a
 pending limit for the schedulers, saving none it hides, and describes each
-field; saving or cancelling it scrolls back to the section's top. `rotari
+field; saving or cancelling it scrolls back to the section's top. An open
+form keeps what is typed while the section is folded, another schedule is
+saved, the page is refreshed, or a save fails, which the page says; a save
+refused because the file changed reads it again, and a schedule changed or
+removed since its form opened is saved over only once confirmed. `rotari
 web --static-dir` refuses `--allow-probe-hosts`. Implemented in
 [`internal/probehosts`](../internal/probehosts/) (`schedule.go`,
 `scheduler.go`), `handleProbeHosts` in
@@ -293,7 +297,7 @@ web --static-dir` refuses `--allow-probe-hosts`. Implemented in
 and `startProbeHostsScheduler` in
 [cmd/rotari/probe_hosts.go](../cmd/rotari/probe_hosts.go); covered by
 `TestProbeHostsAPI` in [probe_hosts_test.go](../internal/webui/probe_hosts_test.go),
-`TestScheduledProbesSection` in
+`TestScheduledProbesSection` and `TestScheduledProbesFormKeepsWhatIsTyped` in
 [probe_hosts_page_test.go](../internal/webui/probe_hosts_page_test.go), and
 `TestWebSubmitsScheduledProbes` in
 [conformance/05-web/probe_hosts_test.go](../conformance/05-web/probe_hosts_test.go).
@@ -314,7 +318,8 @@ each host with a `probe_target`, flagged or not, and a run page beside each
 suggested host with one, and under it the causes the probe does not check,
 which the confirmation repeats. A click reads the plan, shows the host, checks,
 scheduler options, and the state directory that records it, and submits only
-once confirmed, a click meanwhile doing nothing; it then links the run, or
+once confirmed, exactly what was shown though the page refreshed meanwhile, a
+click meanwhile doing nothing; it then links the run, or
 shows why the server refused. A static export has no button. Implemented by
 `handleProbeRound` in [probe_round.go](../internal/webui/probe_round.go) and
 [web_app_probe_hosts.js](../internal/webui/assets/web_app_probe_hosts.js);

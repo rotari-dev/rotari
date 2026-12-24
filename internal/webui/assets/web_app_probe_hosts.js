@@ -7,8 +7,9 @@
 const probeHostsView = {
   data: null,
   error: "",
-  // editing is the form open: the state directory's ID and the index of
-  // the schedule edited, -1 for a new one.
+  // editing is the form open: the state directory's ID, the schedule edited
+  // as it was read (null for a new one), the form drawn for it, and the draft
+  // typed into that form, kept while the section is drawn again.
   editing: null,
   message: "",
   // open is whether the section is expanded; it starts folded.
@@ -109,10 +110,32 @@ function probeHostsRunLink(listed, schedule) {
     "</a>"
   );
 }
+// probeHostsKeepDraft reads what is typed in the open form before the section
+// is drawn again, and probeHostsRestoreDraft puts it back.
+function probeHostsKeepDraft() {
+  const editing = probeHostsView.editing;
+  if (!editing?.form) return;
+  editing.draft = [...editing.form.elements]
+    .filter((control) => control.name)
+    .map((control) => [control.name, control.value, control.checked]);
+}
+function probeHostsRestoreDraft(form, editing) {
+  (editing.draft || []).forEach(([name, value, checked]) => {
+    const control = form.elements[name];
+    if (control.type === "checkbox") control.checked = checked;
+    else if (
+      control.tagName !== "SELECT" ||
+      [...control.options].some((option) => option.value === value)
+    )
+      control.value = value;
+  });
+  editing.form = form;
+}
 function probeHostsDraw() {
   const page = document.querySelector(".hosts-page");
   const panel = page?.querySelector(".probe-hosts");
   if (!panel) return;
+  probeHostsKeepDraft();
   const data = probeHostsView.data;
   const open = probeHostsView.open;
   const count = (data?.basedirs || []).reduce(
@@ -140,6 +163,7 @@ function probeHostsDraw() {
       html +=
         '<div class="empty error">' + esc(probeHostsView.error) + "</div>";
     panel.innerHTML = html;
+    if (probeHostsView.editing) probeHostsView.editing.form = null;
     return;
   }
   html +=
@@ -169,24 +193,25 @@ function probeHostsDraw() {
   shown.forEach((listed) => (html += probeHostsBaseDirHTML(data, listed)));
   if (!shown.length) html += '<p class="meta">No schedules yet.</p>';
   const editable = probeHostsEditable(data);
-  if (data.can_edit && editable.length) {
-    const editing = probeHostsView.editing;
-    if (editing) {
-      const listed = data.basedirs.find(
-        (item) => item.basedir.id === editing.basedir,
-      );
-      html += probeHostsFormHTML(
-        editable,
-        editing.basedir,
-        editing.index >= 0 ? listed?.schedules[editing.index] || null : null,
-      );
-    } else
-      html +=
-        '<button type="button" class="probe-hosts-add">Add schedule</button>';
-  }
+  const editing = probeHostsView.editing;
+  if (editing)
+    // The state directory being edited stays a choice though the page's
+    // choice or a problem would leave it out.
+    html += probeHostsFormHTML(
+      data.basedirs.filter(
+        (listed) =>
+          editable.includes(listed) || listed.basedir.id === editing.basedir,
+      ),
+      editing.basedir,
+      editing.schedule,
+    );
+  else if (data.can_edit && editable.length)
+    html +=
+      '<button type="button" class="probe-hosts-add">Add schedule</button>';
   panel.innerHTML = html;
-  syncIdIconSelects(panel);
   const form = panel.querySelector(".probe-hosts-form");
+  if (form) probeHostsRestoreDraft(form, editing);
+  syncIdIconSelects(panel);
   if (form) probeHostsShowExecutorFields(form);
 }
 // probeHostsScrollBack brings the section's top back into view once its
@@ -548,10 +573,12 @@ function probeHostsFormSpec(form) {
   return spec;
 }
 // probeHostsSave writes one state directory's whole schedule list; a file
-// with comments of its own is saved over them only once the user agrees.
-async function probeHostsSave(listed, specs, message) {
-  const send = (dropComments) =>
-    fetch("/api/probe-hosts", {
+// with comments of its own is saved over them only once the user agrees. A
+// save that fails says so and keeps an open form; closesForm is whether one
+// that succeeds closes it.
+async function probeHostsSave(listed, specs, message, closesForm) {
+  const send = async (dropComments) => {
+    const response = await fetch("/api/probe-hosts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -561,31 +588,88 @@ async function probeHostsSave(listed, specs, message) {
         drop_comments: dropComments,
       }),
     });
-  let response = await send(false);
-  if (
-    response.status === 409 &&
-    response.headers.get("X-Rotari-Probe-Hosts") === "own-comments"
-  ) {
-    if (
-      !confirm(
+    if (response.ok) return { data: await response.json() };
+    return {
+      conflict: response.status === 409,
+      ownComments:
+        response.status === 409 &&
+        response.headers.get("X-Rotari-Probe-Hosts") === "own-comments",
+      error: (await response.text()).trim() || response.statusText,
+    };
+  };
+  // What an earlier save did is not what became of this one.
+  probeHostsView.message = "";
+  let answer;
+  try {
+    answer = await send(false);
+    if (answer.ownComments) {
+      if (
+        !confirm(
+          listed.path +
+            " holds comments of its own, which saving from here drops. Save anyway?",
+        )
+      ) {
+        probeHostsDraw();
+        return;
+      }
+      answer = await send(true);
+    }
+  } catch (failure) {
+    // The server may have saved it before the connection was lost.
+    answer = {
+      error:
+        "Could not tell whether the schedules were saved: " +
+        failure.message +
+        ". Refresh to see them as they are.",
+    };
+  }
+  if (!answer.data) {
+    if (answer.conflict && !answer.ownComments) {
+      await probeHostsLoad();
+      alert(
         listed.path +
-          " holds comments of its own, which saving from here drops. Save anyway?",
-      )
-    )
-      return false;
-    response = await send(true);
+          " changed since this page read it, so nothing was saved. " +
+          (probeHostsView.error
+            ? "Reading it again failed: " + probeHostsView.error
+            : "The page has read it again: check the schedules and try again."),
+      );
+      return;
+    }
+    probeHostsDraw();
+    alert(answer.error);
+    return;
   }
-  if (!response.ok) {
-    alert((await response.text()).trim() || response.statusText);
-    return false;
-  }
-  probeHostsView.data = await response.json();
-  const closedForm = probeHostsView.editing !== null;
-  probeHostsView.editing = null;
+  probeHostsView.data = answer.data;
+  if (closesForm) probeHostsView.editing = null;
   probeHostsView.message = message;
   probeHostsDraw();
-  if (closedForm) probeHostsScrollBack();
-  return true;
+  if (closesForm) probeHostsScrollBack();
+}
+// probeHostsPlace is where the schedule a form edits stands in the list as it
+// is now, the list's end for a new one. It asks before a save goes over a
+// change made since the form opened, and is -1 when the user declines.
+function probeHostsPlace(specs, editing) {
+  const opened = editing.schedule && probeHostsSpec(editing.schedule);
+  if (!opened) return specs.length;
+  const place = specs.findIndex((spec) => spec.name === opened.name);
+  if (place < 0)
+    return confirm(
+      "Schedule " +
+        opened.name +
+        " is no longer in the file. Add it again as this form has it?",
+    )
+      ? specs.length
+      : -1;
+  if (
+    JSON.stringify(specs[place]) !== JSON.stringify(opened) &&
+    !confirm(
+      "Schedule " +
+        opened.name +
+        " changed since this form was opened. Save the form over it?",
+    )
+  )
+    return -1;
+  return place;
 }
 function probeHostsBind(page) {
   const panel = page.querySelector(".probe-hosts");
@@ -606,7 +690,10 @@ function probeHostsBind(page) {
     if (button.classList.contains("probe-hosts-add")) {
       const editable = probeHostsEditable(probeHostsView.data);
       if (!editable.length) return;
-      probeHostsView.editing = { basedir: editable[0].basedir.id, index: -1 };
+      probeHostsView.editing = {
+        basedir: editable[0].basedir.id,
+        schedule: null,
+      };
       probeHostsView.message = "";
       probeHostsDraw();
       return;
@@ -623,7 +710,7 @@ function probeHostsBind(page) {
     if (button.classList.contains("probe-hosts-edit")) {
       probeHostsView.editing = {
         basedir: listed.basedir.id,
-        index: indexOf(button),
+        schedule: listed.schedules[indexOf(button)],
       };
       probeHostsView.message = "";
       probeHostsDraw();
@@ -638,11 +725,19 @@ function probeHostsBind(page) {
           " turned " +
           (spec.enabled ? "on" : "off") +
           ".",
+        false,
       );
     } else if (button.classList.contains("probe-hosts-delete")) {
       const [removed] = specs.splice(indexOf(button), 1);
       if (!confirm("Delete schedule " + removed.name + "?")) return;
-      probeHostsSave(listed, specs, "Schedule " + removed.name + " deleted.");
+      const editing = probeHostsView.editing;
+      probeHostsSave(
+        listed,
+        specs,
+        "Schedule " + removed.name + " deleted.",
+        editing?.basedir === listed.basedir.id &&
+          editing.schedule?.name === removed.name,
+      );
     }
   });
   panel.addEventListener("change", (event) => {
@@ -655,9 +750,12 @@ function probeHostsBind(page) {
     const editing = probeHostsView.editing;
     if (!editing) return;
     const listed = listedByID(
-      editing.index >= 0 ? editing.basedir : form.elements.basedir.value,
+      editing.schedule ? editing.basedir : form.elements.basedir.value,
     );
-    if (!listed) return;
+    if (!listed || listed.problem) {
+      alert(listed?.problem || "The state directory is no longer listed.");
+      return;
+    }
     const specs = listed.schedules.map(probeHostsSpec);
     let spec;
     try {
@@ -666,9 +764,10 @@ function probeHostsBind(page) {
       alert(failure.message);
       return;
     }
-    if (editing.index >= 0) specs[editing.index] = spec;
-    else specs.push(spec);
-    probeHostsSave(listed, specs, "Schedule " + spec.name + " saved.");
+    const place = probeHostsPlace(specs, editing);
+    if (place < 0) return;
+    specs[place] = spec;
+    probeHostsSave(listed, specs, "Schedule " + spec.name + " saved.", true);
   });
 }
 // probeRounds are the probes sent from Probe now buttons, by state directory
@@ -727,7 +826,7 @@ function probeRoundDraw(key) {
       item.innerHTML = probeRoundBodyHTML(probeRounds.get(key));
   });
 }
-async function probeRoundPost(round, dryRun) {
+async function probeRoundPost(entry, target, dryRun) {
   const {
     executor,
     host,
@@ -737,12 +836,12 @@ async function probeRoundPost(round, dryRun) {
     require_free,
     require_writable,
     require_readable,
-  } = round.target;
+  } = target;
   const response = await fetch("/api/probe-hosts/round", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      basedir: round.entry.id,
+      basedir: entry.id,
       executor,
       host,
       require_gpus,
@@ -763,11 +862,14 @@ async function probeRoundPost(round, dryRun) {
 async function probeRoundSend(key) {
   const round = probeRounds.get(key);
   if (!round || round.busy) return;
+  // A page refreshed meanwhile may give the button another target: what is
+  // submitted is what was planned and confirmed.
+  const { entry, target } = round;
   round.busy = true;
   round.error = "";
   probeRoundDraw(key);
   try {
-    const plan = await probeRoundPost(round, true);
+    const plan = await probeRoundPost(entry, target, true);
     const checks = [
       ...(plan.checks.require_gpus
         ? [
@@ -798,9 +900,9 @@ async function probeRoundSend(key) {
           plan.executor +
           " job there" +
           (checks.length ? ", checking: " + checks.join("; ") : "") +
-          ((round.target.not_checked || []).length
+          ((target.not_checked || []).length
             ? ".\nNot checked, though jobs failed for it: " +
-              round.target.not_checked.join(", ")
+              target.not_checked.join(", ")
             : "") +
           ".\nOptions: " +
           job.executor_options.join(" ") +
@@ -814,7 +916,7 @@ async function probeRoundSend(key) {
           ".",
       )
     )
-      round.runID = (await probeRoundPost(round, false)).run_id;
+      round.runID = (await probeRoundPost(entry, target, false)).run_id;
   } catch (failure) {
     round.error = failure.message;
   }

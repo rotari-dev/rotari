@@ -8,7 +8,8 @@ import (
 )
 
 // Probe now on the Host report page shows the server's plan, submits it once
-// confirmed, however often it is clicked, and links its run; a refusal is
+// confirmed, however often it is clicked and
+// though the page is refreshed meanwhile, and links its run; a refusal is
 // shown. A run page's button is the same one. A host without a probe_target
 // and a static export have none.
 func TestProbeNowButton(t *testing.T) {
@@ -81,6 +82,12 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 150));
   assert.deepEqual(posts.map(body => body.dry_run), [true, false]);
   assert.equal(row('gpu12').querySelector('.probe-round a').getAttribute('href'), '/_basedir/' + otherID + '/project/probe-hosts/run/r%207');
   assert.equal(button().disabled, false);
+  // A page refreshed while the plan is read does not change what is submitted.
+  posts.length = 0;
+  button().click();
+  window.probeRoundHTML({ id: otherID, path: otherPath }, { ...target, require_free: ['/other=900G'] });
+  await settle();
+  assert.deepEqual(posts.map(body => [body.dry_run, body.require_free]), [[true, ['/a=b=50G']], [false, ['/a=b=50G']]]);
   // Refused: the reason stands under the button, also after a redraw.
   refusal = 'no host to probe: gpu12 (drain)\n';
   button().click();

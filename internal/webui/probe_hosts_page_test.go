@@ -232,3 +232,193 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
 		t.Fatalf("scheduled probes check failed: %v\n%s", err, output)
 	}
 }
+
+// An open schedule form keeps what is typed while the section is folded,
+// another schedule is saved, the page is refreshed, or a save fails, which the
+// page says; it is saved over a change made meanwhile only once confirmed.
+func TestScheduledProbesFormKeepsWhatIsTyped(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	current := t.TempDir()
+	other := t.TempDir()
+	site := siteFor(current)
+	site.BaseDirs = []string{other}
+	htmlPath := filepath.Join(t.TempDir(), "index.html")
+	if err := os.WriteFile(htmlPath, []byte(site.webHTML()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const [, html, currentPath, currentID, otherPath, otherID] = process.argv;
+const nightly = { name: 'nightly', enabled: true, executor: 'slurm', partition: 'gpu', interval: '6h', pending_limit: '10m', concurrency: 2,
+  last_round_at: '2026-12-23T03:00:00Z', run_id: 'r 1', next_round_at: '2026-12-23T09:00:00Z',
+  last_tried_at: '2026-12-23T03:10:00Z', error: 'sinfo: not found' };
+const weekly = { name: 'weekly', enabled: false, executor: 'slurm', hosts: ['n1', 'n2'], interval: '7d', pending_limit: '10m', concurrency: 2 };
+let listing = { enabled: false, can_edit: true, basedirs: [
+  { basedir: { id: currentID, path: currentPath, current: true, parent: '', name: 'state' }, path: currentPath + '/probe-hosts.toml',
+    exists: true, revision: 'rev1', own_comments: true, schedules: [nightly, weekly] },
+  { basedir: { id: otherID, path: otherPath, current: false, parent: '', name: 'other' }, path: otherPath + '/probe-hosts.toml',
+    exists: false, schedules: [] },
+] };
+const posts = [];
+let conflict = true;
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', error => errors.push(error.stack || String(error)));
+const confirms = [];
+let confirmAnswer = true;
+const alerts = [];
+const dom = new JSDOM(fs.readFileSync(html, 'utf8'), {
+  runScripts: 'dangerously', url: 'http://127.0.0.1/hosts/', virtualConsole,
+  beforeParse(window) {
+    window.setInterval = () => 1;
+    window.confirm = message => { confirms.push(message); return confirmAnswer; };
+    window.alert = message => alerts.push(message);
+    window.fetch = async (url, init) => {
+      if (url === '/api/state') return { ok: true, json: async () => ({ base_dir: currentPath, projects: [] }) };
+      if (String(url).startsWith('/api/hosts')) return { ok: true, json: async () => ({ since: '2026-12-16T09:00:00Z', until: '2026-12-23T09:00:00Z', runs: 0, hosts: [], problems: [] }) };
+      if (url === '/api/probe-hosts' && !init) return { ok: true, json: async () => listing };
+      if (url === '/api/probe-hosts' && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        posts.push(body);
+        if (conflict && !body.drop_comments)
+          return { ok: false, status: 409, headers: { get: name => name === 'X-Rotari-Probe-Hosts' ? 'own-comments' : null }, text: async () => 'comments' };
+        listing = JSON.parse(JSON.stringify(listing));
+        listing.basedirs[0].schedules = body.schedules.map(spec => ({ enabled: true, ...spec }));
+        listing.basedirs[0].own_comments = false;
+        listing.basedirs[0].revision = 'rev' + (posts.length + 1);
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => listing };
+      }
+      throw new Error('unexpected fetch: ' + url);
+    };
+  },
+});
+const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+(async () => {
+  await settle();
+  const window = dom.window, document = window.document;
+  const scrolls = [];
+  window.HTMLElement.prototype.scrollIntoView = function () { scrolls.push(this.className); };
+  const panel = document.querySelector('.hosts-page .probe-hosts');
+  assert(panel, 'no Scheduled probes section');
+  panel.querySelector('.probe-hosts-open').click();
+  conflict = false;
+  const serve = window.fetch;
+  const form = () => panel.querySelector('.probe-hosts-form');
+  const add = name => { panel.querySelector('.probe-hosts-add').click(); form().elements.name.value = name; };
+  const edit = index => panel.querySelectorAll('.probe-hosts-edit')[index].click();
+  const cancel = () => panel.querySelector('.probe-hosts-cancel').click();
+  const submit = async () => { form().dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await settle(); };
+  const toggle = async index => { panel.querySelectorAll('.probe-hosts-toggle')[index].click(); await settle(); };
+
+  // Folding the section, saving another schedule, and Refresh keep what is
+  // typed, down to the fields the executor shows; cancelling drops it.
+  add('typed');
+  form().elements.executor.value = 'pbs';
+  form().elements.basedir.value = otherID;
+  form().elements.enabled.checked = false;
+  const kept = step => {
+    assert(form(), step + ' closed the form');
+    assert.deepEqual([form().elements.name.value, form().elements.executor.value, form().elements.basedir.value, form().elements.enabled.checked, form().elements.queue.closest('.probe-hosts-row').hidden],
+      ['typed', 'pbs', otherID, false, false], step);
+  };
+  panel.querySelector('.probe-hosts-open').click();
+  assert.equal(form(), null);
+  panel.querySelector('.probe-hosts-open').click();
+  kept('folding');
+  await toggle(1);
+  assert.equal(posts.length, 1);
+  assert.equal(panel.querySelector('.probe-hosts-message').textContent, 'Schedule weekly turned on.');
+  kept('saving another schedule');
+  document.querySelector('.hosts-refresh').click();
+  await settle();
+  kept('Refresh');
+  cancel();
+  panel.querySelector('.probe-hosts-add').click();
+  assert.equal(form().elements.name.value, '');
+  cancel();
+
+  // A save that cannot reach the server says so, takes away the last save's
+  // message, and keeps the form.
+  add('typed');
+  window.fetch = async (url, init) => { if (init?.method === 'POST') throw new TypeError('Failed to fetch'); return serve(url, init); };
+  await submit();
+  assert.equal(alerts.length, 1);
+  assert(alerts[0].includes('Failed to fetch'), alerts[0]);
+  assert.equal(panel.querySelector('.probe-hosts-message'), null);
+  assert.equal(form().elements.name.value, 'typed');
+
+  // A file changed since is read again, so the kept form can be saved.
+  // When reading it again fails too, the page says that instead.
+  window.fetch = async (url, init) => {
+    if (init?.method === 'POST') return { ok: false, status: 409, headers: { get: () => null }, text: async () => 'changed' };
+    if (url === '/api/probe-hosts') throw new TypeError('Failed to fetch');
+    return serve(url, init);
+  };
+  await submit();
+  assert(alerts[1].includes('nothing was saved. Reading it again failed: Failed to fetch'), alerts[1]);
+  assert.equal(form().elements.name.value, 'typed');
+  alerts.pop();
+  let changed = true;
+  window.fetch = async (url, init) => {
+    if (init?.method !== 'POST' || !changed) return serve(url, init);
+    changed = false;
+    listing = JSON.parse(JSON.stringify(listing));
+    listing.basedirs[0].revision = 'theirs';
+    listing.basedirs[0].schedules[0].interval = '3h';
+    return { ok: false, status: 409, headers: { get: () => null }, text: async () => 'changed' };
+  };
+  await submit();
+  assert.equal(alerts.length, 2);
+  assert(alerts[1].includes('nothing was saved'), alerts[1]);
+  assert.equal(panel.querySelectorAll('tbody tr')[0].cells[2].textContent, '3h');
+  await submit();
+  assert.equal(posts.length, 2);
+  assert.equal(posts[1].revision, 'theirs');
+  assert.deepEqual(posts[1].schedules.map(spec => [spec.name, spec.interval]), [['nightly', '3h'], ['weekly', '7d'], ['typed', undefined]]);
+  assert.equal(form(), null);
+
+  // An edited schedule that changed, moved, or went meanwhile is saved in
+  // its own place, and only once the user agrees.
+  const asks = async (answer, text) => {
+    confirms.length = 0;
+    confirmAnswer = answer;
+    await submit();
+    assert.equal(confirms.length, 1);
+    assert(confirms[0].includes(text), confirms[0]);
+    confirmAnswer = true;
+  };
+  edit(1);
+  form().elements.interval.value = '2d';
+  panel.querySelectorAll('.probe-hosts-delete')[0].click();
+  await settle();
+  await toggle(0);
+  posts.length = 0;
+  await asks(false, 'Schedule weekly changed');
+  assert.equal(posts.length, 0);
+  await asks(true, 'Schedule weekly changed');
+  assert.deepEqual(posts[0].schedules.map(spec => [spec.name, spec.interval]), [['weekly', '2d'], ['typed', undefined]]);
+  edit(1);
+  listing = JSON.parse(JSON.stringify(listing));
+  listing.basedirs[0].schedules.splice(1, 1);
+  document.querySelector('.hosts-refresh').click();
+  await settle();
+  await asks(true, 'Schedule typed is no longer in the file');
+  assert.deepEqual(posts[1].schedules.map(spec => spec.name), ['weekly', 'typed']);
+
+  // Deleting the schedule being edited closes its form.
+  edit(0);
+  panel.querySelectorAll('.probe-hosts-delete')[0].click();
+  await settle();
+  assert.equal(form(), null);
+  if (errors.length) throw new Error(errors.join('\n'));
+  process.exit(0);
+})().catch(error => { console.error(error.stack || String(error)); process.exit(1); });
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath, current, basedirID(current), other, basedirID(other)).CombinedOutput(); err != nil {
+		t.Fatalf("scheduled probes form check failed: %v\n%s", err, output)
+	}
+}

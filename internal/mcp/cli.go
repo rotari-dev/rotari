@@ -591,6 +591,18 @@ func safeChangeCLIResult(result CLIResult, input changeToolInput) CLIResult {
 	if len(input.SetExecutorOptions) > 0 {
 		requested = append(requested, "executor options set: "+strings.Join(input.SetExecutorOptions, " "))
 	}
+	if input.RequireGPUs != nil {
+		requested = append(requested, "required GPUs: "+strconv.Itoa(*input.RequireGPUs))
+	}
+	if input.ClearRequireGPUs {
+		requested = append(requested, "clear required GPUs requested")
+	}
+	if len(input.RequireFree) > 0 {
+		requested = append(requested, "required free space: "+strings.Join(input.RequireFree, ", "))
+	}
+	if input.ClearRequireFree {
+		requested = append(requested, "clear required free space requested")
+	}
 	if input.Timeout != "" {
 		requested = append(requested, "timeout: "+input.Timeout)
 	}

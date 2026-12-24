@@ -850,3 +850,29 @@ func TestCLIArgumentsPlaceOnlyADefinedSubcommandFirst(t *testing.T) {
 		t.Fatalf("Build() without a subcommand: %v", err)
 	}
 }
+
+// The response to change names every requested change, as the preview is what
+// is checked before it is applied.
+func TestCLIChangeResponseNamesEveryRequestedChange(t *testing.T) {
+	gpus := 0
+	for _, test := range []struct {
+		input changeToolInput
+		want  string
+	}{
+		{changeToolInput{SetEnv: []string{"A=secret"}}, "environment keys: A"},
+		{changeToolInput{ClearRequireWritten: true}, "clear required-written outputs requested"},
+		{changeToolInput{SetExecutorOptions: []string{"--mem=56G"}}, "executor options set: --mem=56G"},
+		{changeToolInput{RequireGPUs: &gpus}, "required GPUs: 0"},
+		{changeToolInput{ClearRequireGPUs: true}, "clear required GPUs requested"},
+		{changeToolInput{RequireFree: []string{"/a=1G", "/b=2G"}}, "required free space: /a=1G, /b=2G"},
+		{changeToolInput{ClearRequireFree: true}, "clear required free space requested"},
+		{changeToolInput{Timeout: "2h"}, "timeout: 2h"},
+		{changeToolInput{PendingLimit: "30m"}, "pending limit: 30m"},
+	} {
+		test.input.DryRun = true
+		got := safeChangeCLIResult(CLIResult{Stdout: "dry run: changed queue=p job=j1 x\n"}, test.input).Stdout
+		if want := "Previewed requested changes for queued job j1 (" + test.want + ")."; got != want {
+			t.Errorf("response = %q, want %q", got, want)
+		}
+	}
+}
