@@ -1577,31 +1577,39 @@ function scrollCurrentRow() {
   const measured = row.getBoundingClientRect();
   const rowHeight = measured.bottom - measured.top;
   const short = rowHeight - (view.bottom - view.top);
+  // The following measurements must see the final offsets, even if the
+  // browser would otherwise animate a programmatic scroll.
   if (rowHeight > 0 && short > 0) {
-    // The following measurements must see the final offsets, even if the
-    // browser would otherwise animate a programmatic scroll.
-    main.scrollBy({ top: short, behavior: "instant" });
+    scrollInstantly(main, "scrollTop", short);
     view = inView();
   }
   const box = row.getBoundingClientRect();
   if (box.top < view.top)
-    scroller.scrollBy({ top: box.top - view.top, behavior: "instant" });
+    scrollInstantly(scroller, "scrollTop", box.top - view.top);
   else if (box.bottom > view.bottom)
-    scroller.scrollBy({ top: box.bottom - view.bottom, behavior: "instant" });
+    scrollInstantly(scroller, "scrollTop", box.bottom - view.bottom);
   const settled = row.getBoundingClientRect();
   const pageBox = main.getBoundingClientRect();
   if (settled.bottom > pageBox.bottom)
-    main.scrollBy({
-      top: settled.bottom - pageBox.bottom,
-      behavior: "instant",
-    });
+    scrollInstantly(main, "scrollTop", settled.bottom - pageBox.bottom);
   const cell = row.querySelector("td.tv-cell-current");
   if (!cell) return;
   const edges = cell.getBoundingClientRect();
   if (edges.left < view.area.left)
-    scroller.scrollLeft -= view.area.left - edges.left;
+    scrollInstantly(scroller, "scrollLeft", edges.left - view.area.left);
   else if (edges.right > view.area.right)
-    scroller.scrollLeft += edges.right - view.area.right;
+    scrollInstantly(scroller, "scrollLeft", edges.right - view.area.right);
+}
+
+// scrollInstantly moves an element's scroll offset by delta at once. It turns
+// off smooth scrolling for the move rather than passing behavior "instant":
+// with that option, macOS CI repeatedly found the page unscrolled after a move
+// under scroll-behavior: smooth, though Linux scrolled it.
+function scrollInstantly(element, offset, delta) {
+  const behavior = element.style.scrollBehavior;
+  element.style.scrollBehavior = "auto";
+  element[offset] += delta;
+  element.style.scrollBehavior = behavior;
 }
 
 function setCurrentRow(row) {

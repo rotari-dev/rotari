@@ -197,7 +197,8 @@ func (list List) Claim(runID, name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	file, err := os.OpenFile(filepath.Join(side, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	path := filepath.Join(side, name)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		return false, nil
 	}
@@ -205,6 +206,30 @@ func (list List) Claim(runID, name string) (bool, error) {
 		return false, ErrNotListed
 	}
 	if err != nil {
+		// A directory being removed can refuse the file in other ways, such
+		// as EINVAL on macOS once it is unlinked.
+		if _, statErr := os.Stat(side); errors.Is(statErr, fs.ErrNotExist) {
+			return false, ErrNotListed
+		}
+		return false, fmt.Errorf("claim %s of run %s: %w", name, runID, err)
+	}
+	// The directory may have been resolved before Remove moved it away and
+	// deleted the earlier claim, letting this file be made in the directory
+	// being removed. A claim counts only if its file is still where the list
+	// keeps it; once it is, the directory was still listed when the file was
+	// made, so no earlier claim of the same name existed.
+	made, err := file.Stat()
+	if err != nil {
+		_ = file.Close()
+		return false, fmt.Errorf("claim %s of run %s: %w", name, runID, err)
+	}
+	listed, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && !os.SameFile(made, listed)) {
+		_ = file.Close()
+		return false, ErrNotListed
+	}
+	if err != nil {
+		_ = file.Close()
 		return false, fmt.Errorf("claim %s of run %s: %w", name, runID, err)
 	}
 	host, _ := os.Hostname()
