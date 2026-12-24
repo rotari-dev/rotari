@@ -136,7 +136,9 @@ same day.
 
 1. The one-shot command with Slurm targets, its contract and conformance
    tests with fake `sinfo` / `sbatch` / `sacct`.
-2. PBS targets (hosts and queues).
+2. PBS targets (hosts and queues). Replaced on 2026-12-24 by the
+   [probe-hosts executors plan](../2026-12-24-probe-hosts-executors/plan.md),
+   which covers PBS, LSF, SGE, ssh, and local.
 3. The config file and `rotari config --probe-hosts`; the scheduler in
    `rotari web`; its Web UI page to create, edit, and turn schedules on or
    off.
