@@ -176,6 +176,14 @@ function probeHostsDraw() {
         '<button type="button" class="probe-hosts-add">Add schedule</button>';
   }
   panel.innerHTML = html;
+  syncIdIconSelects(panel);
+}
+// probeHostsScrollBack brings the section's top back into view once its
+// form closes, which leaves the page scrolled to what was below the form.
+function probeHostsScrollBack() {
+  document
+    .querySelector(".hosts-page .probe-hosts")
+    ?.scrollIntoView?.({ block: "start" });
 }
 // probeHostsEditable are the state directories a schedule can be saved
 // into: those the page shows whose file could be read.
@@ -267,29 +275,28 @@ function probeHostsFormHTML(editable, basedir, schedule) {
             '">',
       hint,
     );
-  const basedirOptions = editable
-    .map(
-      (listed) =>
-        '<option value="' +
-        esc(listed.basedir.id) +
-        '"' +
-        (listed.basedir.id === basedir ? " selected" : "") +
-        ">" +
-        esc(basedirLabelText(listed.basedir)) +
-        "</option>",
-    )
-    .join("");
+  const basedirOptions = usageOptions(
+    editable.map((listed) => [
+      listed.basedir.id,
+      basedirLabelText(listed.basedir),
+      [basedirIconKey(listed.basedir)],
+    ]),
+    basedir,
+  );
   return (
     '<form class="probe-hosts-form">' +
     '<p class="meta probe-hosts-form-intro">Each round submits one small <code>rotari probe</code> job to every host chosen here, which records the host\'s GPUs, driver, memory, and file systems and checks the requirements below; a host that fails a check is marked in the report below. Empty fields take their defaults.</p>' +
     probeHostsRowHTML(
       "basedir",
       "State directory",
-      '<select id="probe-hosts-basedir" name="basedir"' +
-        (schedule ? " disabled" : "") +
-        ">" +
-        basedirOptions +
-        "</select>",
+      idIconSelectHTML(
+        "basedir",
+        '<select id="probe-hosts-basedir" name="basedir"' +
+          (schedule ? " disabled" : "") +
+          ">" +
+          basedirOptions +
+          "</select>",
+      ),
       schedule
         ? "the schedule stays in the state directory it was saved in"
         : "where the schedule is kept (its probe-hosts.toml) and the rounds are recorded (its probe-hosts project)",
@@ -500,9 +507,11 @@ async function probeHostsSave(listed, specs, message) {
     return false;
   }
   probeHostsView.data = await response.json();
+  const closedForm = probeHostsView.editing !== null;
   probeHostsView.editing = null;
   probeHostsView.message = message;
   probeHostsDraw();
+  if (closedForm) probeHostsScrollBack();
   return true;
 }
 function probeHostsBind(page) {
@@ -532,6 +541,7 @@ function probeHostsBind(page) {
     if (button.classList.contains("probe-hosts-cancel")) {
       probeHostsView.editing = null;
       probeHostsDraw();
+      probeHostsScrollBack();
       return;
     }
     const listed = listedOf(button);

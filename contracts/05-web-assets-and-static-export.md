@@ -271,10 +271,11 @@ leaving out a state directory with no schedule and no problem to report,
 follows the page's state directory choice, and turns a schedule on or
 off, edits, adds, and deletes schedules, asking before it drops the
 file's own comments. One Add schedule button opens a form whose state
-directory is picked from those listed that could be read, the page's
+directory is picked, each with its icon, from those listed that could be
+read, the page's
 choice when it made one; an edited schedule stays in its state directory.
 The form picks the executor from those supported and describes each
-field. `rotari
+field; saving or cancelling it scrolls back to the section's top. `rotari
 web --static-dir` refuses `--allow-probe-hosts`. Implemented in
 [`internal/probehosts`](../internal/probehosts/) (`schedule.go`,
 `scheduler.go`), `handleProbeHosts` in

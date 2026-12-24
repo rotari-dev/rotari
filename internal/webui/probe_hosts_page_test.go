@@ -75,6 +75,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
 (async () => {
   await settle();
   const window = dom.window, document = window.document;
+  const scrolls = [];
+  window.HTMLElement.prototype.scrollIntoView = function () { scrolls.push(this.className); };
   const panel = document.querySelector('.hosts-page .probe-hosts');
   assert(panel, 'no Scheduled probes section');
   // The section sits above Failures over time, folded to a count until its
@@ -127,6 +129,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.deepEqual([...form.elements.basedir.options].map(option => option.value), [currentID, otherID]);
   assert.equal(form.elements.basedir.value, currentID);
   assert.equal(form.elements.basedir.disabled, false);
+  assert(form.elements.basedir.closest('.id-icon-select').classList.contains('has-id-icon'), 'the state directory choice shows no icon');
+  assert.deepEqual([...form.elements.basedir.options].map(option => Boolean(option.dataset.idIcon)), [true, true]);
   assert.deepEqual([...form.elements.executor.options].map(option => option.value), ['slurm']);
   const hint = name => form.elements[name].closest('.probe-hosts-control').querySelector('.probe-hosts-hint').textContent;
   assert(hint('name').includes('any name you choose'), hint('name'));
@@ -150,6 +154,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(posts[2].basedir, currentID);
   assert.equal(panel.querySelectorAll('[data-basedir="' + currentID + '"] tbody tr')[2].cells[1].textContent, 'n3, n4 except n4');
   assert.equal(panel.querySelector('.probe-hosts-form'), null);
+  // Closing the form scrolls back to the section's top.
+  assert.deepEqual(scrolls, ['probe-hosts']);
 
   // Editing keeps the schedule's place; cancelled deletion saves nothing.
   panel.querySelectorAll('.probe-hosts-edit')[1].click();
@@ -172,6 +178,13 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   panel.querySelectorAll('.probe-hosts-delete')[0].click();
   await settle();
   assert.deepEqual(posts[4].schedules.map(spec => spec.name), ['weekly', 'quick']);
+
+  // Cancel closes the form and scrolls back too.
+  const scrolled = scrolls.length;
+  panel.querySelector('.probe-hosts-add').click();
+  panel.querySelector('.probe-hosts-cancel').click();
+  assert.equal(panel.querySelector('.probe-hosts-form'), null);
+  assert.equal(scrolls.length, scrolled + 1);
 
   // The state directory chosen above keeps only its schedules; with none,
   // the section says so once.
