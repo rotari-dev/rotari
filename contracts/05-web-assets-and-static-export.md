@@ -214,11 +214,16 @@ failure's run flagged the host and amber otherwise, lists a
 host's newest failures, each linked to its job, when the host is expanded,
 keeps the rows of the hosts its `host` parameter names, asks with
 `refresh=true` on Refresh, and links each run page's node lines and each
-job's hosts to it; it and its sidebar link are on live pages only.
+job's hosts to it; it and its sidebar link are on live pages and in the
+published demo export, which records the report for each window, state
+directory choice, and project and has no Scheduled probes section, but not
+in a plain static export.
 Implemented by `handleHosts` in [hosts.go](../internal/webui/hosts.go) and
 [web_app_hosts.js](../internal/webui/assets/web_app_hosts.js); covered by
-`TestHostsPage` in [hosts_page_test.go](../internal/webui/hosts_page_test.go)
-and `TestHostsAPIMatchesTheCLI` in
+`TestHostsPage` in [hosts_page_test.go](../internal/webui/hosts_page_test.go),
+`TestStaticDemoRecordsLivePages` and `TestStaticDemoPagesInBrowser` in
+[static_demo_test.go](../internal/webui/static_demo_test.go), and
+`TestHostsAPIMatchesTheCLI` in
 [conformance/05-web/hosts_test.go](../conformance/05-web/hosts_test.go).
 
 **WEB-96** `rotari web --allow-probe-hosts` (off by default; read only from

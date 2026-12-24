@@ -39,7 +39,7 @@ function probeHostsSpec(schedule) {
 }
 async function probeHostsLoad() {
   const page = document.querySelector(".hosts-page");
-  if (!page || hostsIsStatic()) return;
+  if (!page || !hostsHasServer()) return;
   try {
     const response = await fetch("/api/probe-hosts");
     if (!response.ok)
@@ -311,6 +311,7 @@ async function probeHostsSave(listed, specs, message) {
 }
 function probeHostsBind(page) {
   const panel = page.querySelector(".probe-hosts");
+  if (!panel) return;
   const listedOf = (element) => {
     const id = element.closest(".probe-hosts-basedir")?.dataset.basedir;
     return probeHostsView.data?.basedirs.find((item) => item.basedir.id === id);

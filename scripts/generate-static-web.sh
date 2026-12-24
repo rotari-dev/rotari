@@ -120,6 +120,46 @@ fi
 		esac'
 "${binary}" run -p shards --run-name "Decode shards" || true
 
+# Sharded training on a Slurm cluster, for Host report: a fake sbatch,
+# squeue, and sacct stand in for one, so the jobs do not run, and sacct
+# answers how each ended on which node. Shards 1-3 fail within seconds on
+# gpu03, which the run's Failures by node flags as a possible node issue;
+# shard 6 runs out of memory on gpu04 after 16 minutes; the rest succeed on
+# gpu01 and gpu02. The retry excludes gpu03, and its shards succeed on
+# gpu05, while shard 6 runs out of memory again.
+slurm_bin="${work_dir}/fake-slurm"
+mkdir -p "${slurm_bin}"
+printf '#!/bin/sh\necho $$\n' >"${slurm_bin}/sbatch"
+printf '#!/bin/sh\nexit 0\n' >"${slurm_bin}/squeue"
+printf '#!/bin/sh\nexit 0\n' >"${slurm_bin}/scancel"
+cat >"${slurm_bin}/sacct" <<SACCT
+#!/bin/sh
+case "\$*" in
+*_[123] | *_[123][!0-9]*)
+    if [ -e '${slurm_bin}/gpu03-excluded' ]; then
+        state='COMPLETED|0:0' node='gpu05|1820'
+    else
+        state='FAILED|1:0' node='gpu03|3'
+    fi
+    ;;
+*_6 | *_6[!0-9]*) state='OUT_OF_MEMORY|0:125' node='gpu04|960' ;;
+*_[47] | *_[47][!0-9]*) state='COMPLETED|0:0' node='gpu01|1790' ;;
+*) state='COMPLETED|0:0' node='gpu02|1760' ;;
+esac
+case "\$*" in
+*NodeList,ElapsedRaw*) echo "\$state|\$node" ;;
+*) echo "\$state" ;;
+esac
+SACCT
+chmod +x "${slurm_bin}"/*
+PATH="${slurm_bin}:${PATH}" "${binary}" add -p cluster -e slurm --job-name train --array 1-8 \
+    sh -c 'python train.py --shard "$ROTARI_ARRAY_TASK_ID"'
+PATH="${slurm_bin}:${PATH}" "${binary}" run -p cluster --run-name "Sharded training" \
+    --executor-option=--partition=gpu || true
+touch "${slurm_bin}/gpu03-excluded"
+PATH="${slurm_bin}:${PATH}" "${binary}" retry -p cluster --run-name "Retry without gpu03" \
+    --executor-option=--partition=gpu --executor-option=--exclude=gpu03 || true
+
 # A training job whose files cover every artifact view: images, audio,
 # video, tables, logs, text, JSON, NumPy arrays, an opaque checkpoint, a
 # directory, and a missing file. Its candidates come from every kind of

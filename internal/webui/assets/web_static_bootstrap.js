@@ -227,7 +227,9 @@ function staticCanonicalJSON(value) {
       "{" +
       Object.keys(value)
         .sort()
-        .map((key) => JSON.stringify(key) + ":" + staticCanonicalJSON(value[key]))
+        .map(
+          (key) => JSON.stringify(key) + ":" + staticCanonicalJSON(value[key]),
+        )
         .join(",") +
       "}"
     );
@@ -348,13 +350,13 @@ function staticRootPath() {
   const pathname = window.location.pathname;
   const parts = pathname.split("/").filter(Boolean);
   // The export's top-level pages besides its root: /search/ and
-  // /activity/, and in a demo /projects/ and /usage/, each a directory of
-  // its own.
+  // /activity/, and in a demo /projects/, /usage/, and /hosts/, each a
+  // directory of its own.
   const page =
     parts.at(-1) === "index.html" ? parts.length - 2 : parts.length - 1;
   if (
     page >= 0 &&
-    ["search", "activity", "projects", "usage"].includes(parts[page])
+    ["search", "activity", "projects", "usage", "hosts"].includes(parts[page])
   )
     return "/" + parts.slice(0, page).join("/");
   const projectIndex = parts.indexOf("project");

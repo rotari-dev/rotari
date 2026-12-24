@@ -19,10 +19,15 @@ const hostsWindows = [
 ];
 const hostsDefaultSince = "7d";
 
-// hostsIsStatic reports a static export, demo included: the report is
-// computed by the server, and a demo records none.
+// hostsIsStatic reports a static export without the server's answers: the
+// report is computed by the server, which only a demo export recorded.
 function hostsIsStatic() {
-  return typeof rewriteStaticLinks === "function";
+  return staticWithoutServer();
+}
+// hostsHasServer reports a live server, which alone runs and saves
+// scheduled probes; a demo export shows its recorded report without them.
+function hostsHasServer() {
+  return typeof rewriteStaticLinks !== "function";
 }
 // hostsPageHref is the Hosts page for one host, or "" where there is none.
 function hostsPageHref(host) {
@@ -103,7 +108,10 @@ function renderHostsPage() {
     '<section class="hosts-timeline-panel" aria-label="Failures over time"><div class="hosts-timeline"></div></section>' +
     '<section class="hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +
     '<div class="hosts-command"></div>' +
-    '<section class="probe-hosts" aria-label="Scheduled probes"></section></div>';
+    (hostsHasServer()
+      ? '<section class="probe-hosts" aria-label="Scheduled probes"></section>'
+      : "") +
+    "</div>";
   const page = app.querySelector(".hosts-page");
   hostsView.data = null;
   hostsView.error = "";

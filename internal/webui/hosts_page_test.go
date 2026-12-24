@@ -12,7 +12,8 @@ import (
 // when a job succeeded there since), and the probe facts. Its choices are
 // its URL's, the host filter keeps the rows named, and the page shows the
 // CLI command. A run page's node lines and a job's hosts link to it. A
-// static export has no Hosts page.
+// plain static export has no Hosts page; a demo export shows the report it
+// recorded, without scheduled probes.
 func TestHostsPage(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
@@ -68,6 +69,7 @@ const load = (url, beforeParse) => {
       window.setInterval = () => 1;
       window.fetch = async (url) => {
         if (url === '/api/state') return { ok: true, json: async () => state };
+        if (url === '/api/probe-hosts' && window.rewriteStaticLinks) throw new Error('a static page asked for scheduled probes');
         if (url === '/api/probe-hosts') return { ok: true, json: async () => ({ enabled: false, can_edit: false, basedirs: [] }) };
         if (String(url).startsWith('/api/hosts')) {
           requests.push(String(url));
@@ -208,6 +210,16 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert(exported.window.document.querySelector('.sidebar-hosts-link').hidden);
   assert.equal(exported.window.hostLinkHTML('gpu12'), 'gpu12');
   assert.equal(requests.length, before, 'a static export asked for hosts');
+  // A demo export shows the report it recorded, with the sidebar link, but
+  // no scheduled probes, which only a live server runs.
+  const demoRequests = requests.length;
+  const demo = load('http://127.0.0.1/hosts/', window => { window.rewriteStaticLinks = () => {}; window.staticDemo = () => true; });
+  await settle();
+  const demoPage = demo.window.document.querySelector('#app .hosts-page');
+  assert.deepEqual([...demoPage.querySelectorAll('.hosts-hosts tbody tr')].map(row => row.dataset.host), ['gpu12', 'gpu07', 'cpu01']);
+  assert(!demo.window.document.querySelector('.sidebar-hosts-link').hidden);
+  assert.equal(demoPage.querySelector('.probe-hosts'), null);
+  assert.equal(requests.length, demoRequests + 1);
   if (errors.length) throw new Error(errors.join('\n'));
   process.exit(0);
 })().catch(error => { console.error(error.stack || String(error)); process.exit(1); });

@@ -692,8 +692,8 @@
         document
           .querySelector(".sidebar-usage-link")
           ?.setAttribute("hidden", "");
-      // Hosts is computed by the server, and a static demo records none.
-      if (!jobsPageIsLive)
+      // Host report is computed by the server; only a demo export recorded it.
+      if (!__ROTARI_JOBS_USAGE__)
         document
           .querySelector(".sidebar-hosts-link")
           ?.setAttribute("hidden", "");

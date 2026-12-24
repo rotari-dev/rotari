@@ -17,7 +17,7 @@ import (
 
 // A static demo (rotari web --static-dir DIR --static-demo, which the
 // published demo uses and the CLI does not list) is a static export that also
-// shows pages the live server computes: Home, Usage, duration estimates,
+// shows pages the live server computes: Home, Usage, Host report, duration estimates,
 // stickies, the inbox, and example History searches. The export asks the read-only live handler for a
 // fixed list of read requests and keeps each answer; the pages' fetch shim
 // (web_static_bootstrap.js) answers those requests with them, and a read
@@ -88,6 +88,10 @@ var staticDemoUsageGroupings = [][]string{
 	{"project", "run-id"},
 }
 
+// staticDemoHostsWindows are the recorded Host report windows: the default
+// (no since) and the page's other choices.
+var staticDemoHostsWindows = []string{"", "1d", "30d"}
+
 // staticDemoUsageWindows are the recorded Usage windows: the default (no
 // since parameter, 30 days) and the page's other presets.
 var staticDemoUsageWindows = []string{"", "7d", "90d"}
@@ -125,6 +129,29 @@ func staticDemoRequests(basedirID string, state webprojection.State) []string {
 				requests = append(requests, usage(by, values))
 			}
 		}
+	}
+	// Host report, from the sidebar (no state directory) or with the page's
+	// state directory choice, for each window, and for each project.
+	hosts := func(values url.Values) string {
+		if len(values) == 0 {
+			return "/api/hosts"
+		}
+		return "/api/hosts?" + values.Encode()
+	}
+	for _, basedir := range []string{"", basedirID} {
+		for _, since := range staticDemoHostsWindows {
+			values := url.Values{}
+			if basedir != "" {
+				values.Set("basedir", basedir)
+			}
+			if since != "" {
+				values.Set("since", since)
+			}
+			requests = append(requests, hosts(values))
+		}
+	}
+	for _, queue := range state.Queues {
+		requests = append(requests, hosts(url.Values{"project": {queue.QueueName}}))
 	}
 	for _, queue := range state.Queues {
 		project := url.Values{"project_name": {queue.QueueName}}.Encode()

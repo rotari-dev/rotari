@@ -82,6 +82,9 @@ func TestStaticDemoRecordsLivePages(t *testing.T) {
 		"/api/project?project_name=train",
 		"/api/usage?attempts=true&by=project",
 		"/api/usage?attempts=true&by=project&project=train",
+		"/api/hosts",
+		"/api/hosts?since=30d",
+		"/api/hosts?project=train",
 		"/api/stickies",
 	} {
 		key, err := staticRecordingKey(target)
@@ -101,8 +104,8 @@ func TestStaticDemoRecordsLivePages(t *testing.T) {
 		}
 		response := httptest.NewRecorder()
 		live.baseHandler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, target, nil))
-		// Usage names the second it was computed, which the recording and
-		// this answer may fall either side of.
+		// Usage and Host report name the second they were computed, which
+		// the recording and this answer may fall either side of.
 		if withoutComputedAt(response.Body.String()) != withoutComputedAt(recorded.Body) {
 			t.Errorf("%s recorded\n%s\nbut the live server answers\n%s", target, recorded.Body, response.Body.String())
 		}
@@ -117,6 +120,7 @@ func TestStaticDemoRecordsLivePages(t *testing.T) {
 		"index.html":                         `<script src="static-recorded.js"></script>`,
 		"projects/index.html":                `<script src="../static-recorded.js"></script>`,
 		"usage/index.html":                   `<script src="../static-recorded.js"></script>`,
+		"hosts/index.html":                   `<script src="../static-recorded.js"></script>`,
 		"project/train/run/run-1/index.html": `<script src="../../../../static-recorded.js"></script>`,
 	} {
 		data, err := os.ReadFile(filepath.Join(outputDir, page))
@@ -134,7 +138,7 @@ func TestStaticDemoRecordsLivePages(t *testing.T) {
 	if err := siteFor(baseDir).generateStaticWeb(plainDir); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{staticRecordingsFile, "projects", "usage"} {
+	for _, name := range []string{staticRecordingsFile, "projects", "usage", "hosts"} {
 		if _, err := os.Stat(filepath.Join(plainDir, name)); !os.IsNotExist(err) {
 			t.Errorf("a plain export has %s (stat error %v)", name, err)
 		}
@@ -150,7 +154,7 @@ func TestStaticDemoRecordsLivePages(t *testing.T) {
 	// Every page of a demo says it is one, at the top of its body; a plain
 	// export's pages do not.
 	const banner = `<div class="static-demo-banner" role="note">`
-	for _, page := range []string{"index.html", "projects/index.html", "usage/index.html", "search/index.html", "activity/index.html", "project/train/run/run-1/index.html", "jobs/index.html"} {
+	for _, page := range []string{"index.html", "projects/index.html", "usage/index.html", "hosts/index.html", "search/index.html", "activity/index.html", "project/train/run/run-1/index.html", "jobs/index.html"} {
 		for dir, want := range map[string]bool{outputDir: true, plainDir: false} {
 			data, err := os.ReadFile(filepath.Join(dir, page))
 			if os.IsNotExist(err) && !want {
@@ -330,7 +334,7 @@ func TestStaticDemoRejectsExampleSearches(t *testing.T) {
 	}
 }
 
-// In a browser, a demo opens on Home, shows Usage, the stickies, and its
+// In a browser, a demo opens on Home, shows Usage, Host report, the stickies, and its
 // example History searches, and
 // answers every request its pages make on load from the recordings; a read
 // it did not record fails with the reason, and a write is refused.
@@ -408,10 +412,24 @@ async function open(page, query) {
   assert.match(usage.document.querySelector('#app').textContent, /Wall time by project/);
   assert.deepEqual(usage.failed, []);
 
+  // Host report shows the recorded report for each window, without the
+  // scheduled probes only a live server runs.
+  assert.equal(home.document.querySelector('.sidebar-hosts-link').hidden, false);
+  for (const query of ['', '?since=30d']) {
+    const hosts = await open('hosts/index.html', query);
+    assert.equal(hosts.document.getElementById('page-title').textContent, 'Host report');
+    assert.match(hosts.document.querySelector('.hosts-computed').textContent, /^\d+ hosts? in \d+ runs?, attempts from /);
+    assert.equal(hosts.document.querySelector('.hosts-error').textContent, '');
+    assert.equal(hosts.document.querySelector('.probe-hosts'), null);
+    assert.deepEqual(hosts.failed, []);
+  }
+
   // Recent jobs, which the server writes whole, has the same Views.
   const jobs = await open('jobs/index.html');
   assert.equal(jobs.document.querySelector('.sidebar-home-link').getAttribute('href'), '../');
   assert.equal(jobs.document.querySelector('.sidebar-usage-link').hidden, false);
+  assert.equal(jobs.document.querySelector('.sidebar-hosts-link').hidden, false);
+  assert.equal(jobs.document.querySelector('.sidebar-hosts-link').getAttribute('href'), '../hosts/');
   assert.equal(jobs.document.querySelector('.sidebar-search-link').hidden, false);
   assert.equal(jobs.document.querySelector('.sidebar-project-link').getAttribute('href'), '../projects/');
 
@@ -456,5 +474,9 @@ async function open(page, query) {
 var computedAtPattern = regexp.MustCompile(`"computed_at":"[^"]*"`)
 
 func withoutComputedAt(body string) string {
-	return computedAtPattern.ReplaceAllString(body, `"computed_at":""`)
+	body = computedAtPattern.ReplaceAllString(body, `"computed_at":""`)
+	// Host report's window ends at the time it was gathered.
+	return windowEndsPattern.ReplaceAllString(body, `"$1":""`)
 }
+
+var windowEndsPattern = regexp.MustCompile(`"(since|until)":"[^"]*"`)
