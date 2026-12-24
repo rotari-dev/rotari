@@ -99,6 +99,9 @@ cleanup() {
             if [[ "$executor" == slurm ]]; then
                 docker exec "$container" sh -c 'for log in /var/log/slurm/*.log; do echo "== tail of $log"; tail -n 100 "$log"; done' >&2 || true
             fi
+            if [[ "$executor" == pbs ]]; then
+                docker exec "$container" sh -c 'for log in /var/spool/pbs/*_logs/*; do echo "== tail of $log"; tail -n 100 "$log"; done' >&2 || true
+            fi
         fi
         # Container users own files in /state that the host user cannot remove.
         docker exec --user root "$container" find /state -mindepth 1 -delete >/dev/null 2>&1 || true
@@ -126,11 +129,14 @@ slurm)
     version='sinfo --version'
     ;;
 pbs)
+    # The published OpenPBS image, pulled by digest, or built here while it
+    # is not published yet.
+    image=$("$workspace/scripts/scheduler-image.sh" pbs)
     docker run --detach --name "$container" --cap-add SYS_RESOURCE \
-        --volume "$state_dir:/state" \
-        naoso5/test-openpbs:latest >/dev/null
+        --volume "$state_dir:/state" "$image" >/dev/null
     scheduler_user=testuser
-    ready='qstat -Bf'
+    ready="qstat -Bf >/dev/null && pbsnodes -a | grep -q 'state = free'"
+    version='qstat --version'
     ;;
 sge)
     # Pinned amd64 digest: the CentOS 7 image, last rebuilt in 2021, must not change under CI.
@@ -174,8 +180,7 @@ for attempt in {1..150}; do
         echo "the $executor container stopped with exit code $(docker container inspect --format '{{.State.ExitCode}}' "$container")" >&2
         exit 1
     fi
-    if [[ "$executor" != pbs || "$(docker container inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]] &&
-        timeout 30 docker exec --user "$scheduler_user" "$container" sh -lc "${scheduler_setup:+$scheduler_setup; }$ready" >/dev/null 2>&1; then
+    if timeout 30 docker exec --user "$scheduler_user" "$container" sh -lc "${scheduler_setup:+$scheduler_setup; }$ready" >/dev/null 2>&1; then
         break
     fi
     if [[ "$attempt" == 150 ]]; then

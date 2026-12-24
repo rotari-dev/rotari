@@ -1,0 +1,6 @@
+# OpenPBS versions the tests run against, newest first; the first entry is the
+# default. Columns: label, OpenPBS tag (github.com/openpbs/openpbs), base
+# image, and the published image pinned by digest, or - until it is published.
+# .github/workflows/scheduler-images.yml publishes them; scripts/scheduler-image.sh
+# pulls or builds them.
+23.06 v23.06.06 rockylinux/rockylinux:8 -
