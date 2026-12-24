@@ -26,16 +26,6 @@ var slurmUsableStates = map[string]bool{
 	"comp": true, "completing": true, "plnd": true, "planned": true,
 }
 
-// ListNodes lists, for the scheduler of executorName, the nodes of group (a
-// Slurm partition), or the named hosts, with their state, in name order.
-func ListNodes(executorName, group string, hosts []string) ([]NodeState, error) {
-	switch executorName {
-	case "slurm":
-		return SlurmNodes(group, hosts)
-	}
-	return nil, fmt.Errorf("the %s executor has no scheduler that lists nodes", executorName)
-}
-
 // SlurmNodes lists the nodes of partition, or the named hosts, with their
 // state, as sinfo reports them, in name order. A host sinfo does not report
 // is returned with the state "unknown" and is not usable.

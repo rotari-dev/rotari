@@ -107,7 +107,7 @@ Each job runs this rotari binary's probe by its absolute path, so rotari must be
 | --- | --- | --- | --- |
 | `--config` | `FILE` | `CLI only` | config file to use |
 | `-b` / `--basedir` | `DIR` | `ROTARI_BASEDIR` | state directory whose probe-hosts project records the round |
-| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | submit the probe jobs with this executor: slurm, ssh, or local (default: the configured executor, else local) (choices: local, ssh, slurm) |
+| `-e` / `--executor` | `EXECUTOR` | `ROTARI_EXECUTOR` | submit the probe jobs with this executor: slurm, ssh, or local (default: the configured executor, else local) (choices: local, lsf, pbs, sge, slurm, ssh) |
 | `--hosts` | `HOST,... (repeatable)` | `CLI only` | probe these hosts; comma-separated, may be repeated; not with --partition; needed with ssh |
 | `--partition` | `PARTITION,...` | `CLI only` | probe every usable node of these Slurm partitions, as sinfo lists them; comma-separated, a node in several submitted to the first; not with --hosts |
 | `--exclude-hosts` | `HOST,... (repeatable)` | `CLI only` | leave these hosts out of those --partition or --hosts lists, listed as skipped; comma-separated, may be repeated; each must be listed |

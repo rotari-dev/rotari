@@ -195,7 +195,7 @@ func TestProbeHostsRefusesWhatItCannotHonor(t *testing.T) {
 		{[]string{"--executor", "ssh"}, "give --hosts HOST,... for the ssh executor"},
 		{[]string{"--executor", "ssh", "--partition", "gpu"}, "--partition is for slurm, not the ssh executor"},
 		{[]string{"--executor", "ssh", "--hosts", "gpu01", "--pending-limit", "5m"}, "--pending-limit is not for the ssh executor"},
-		{[]string{"--executor", "ssh", "--hosts", "gpu01", "--executor-option", "-p 22"}, `invalid --executor-option "-p 22"`},
+		{[]string{"--executor", "ssh", "--hosts", "gpu01", "--executor-option", "other-host"}, `invalid --executor-option "other-host"`},
 		{[]string{"--executor", "local", "--hosts", "gpu01"}, "--hosts is not for the local executor"},
 		{[]string{"--executor", "local", "--executor-option", "-x"}, "--executor-option is not for the local executor"},
 		{[]string{"--executor", "nosuch"}, "nosuch"},
@@ -338,5 +338,126 @@ func TestProbeHostsRunsLocallyAndOverSSH(t *testing.T) {
 	if shown := e.MustRotari("show", "-p", "probe-hosts", round.RunID).Stdout; !strings.Contains(shown, "probe-node-a.invalid") ||
 		!strings.Contains(shown, "ssh (node-a.invalid -oConnectTimeout=3)") || !strings.Contains(shown, "failed: 1") {
 		t.Errorf("show of the ssh round:\n%s", shown)
+	}
+}
+
+// probeHostsSchedulers are fake PBS, LSF, and Grid Engine node listings,
+// each in a directory of its own (PBS and Grid Engine both have a qstat):
+// in queue gpu, n1 takes jobs, n2 does not, and n3 is in another queue.
+func probeHostsSchedulers(t *testing.T) map[string]string {
+	t.Helper()
+	dirs := map[string]string{}
+	for executorName, scripts := range map[string]map[string]string{
+		"pbs": {"pbsnodes": `printf 'n1\n     state = free\n     resources_available.Qlist = gpu\n\nn2\n     state = offline\n     queue = gpu\n\nn3\n     state = free\n     queue = cpu\n'`},
+		"lsf": {
+			"bhosts":  `printf 'HOST_NAME STATUS JL/U MAX NJOBS RUN SSUSP USUSP RSV\nn1 ok - 8 0 0 0 0 0\nn2 unavail - 8 0 0 0 0 0\nn3 ok - 8 0 0 0 0 0\n'`,
+			"bqueues": `[ "$*" = "-l gpu" ] || { echo "bqueues: unexpected $*" >&2; exit 1; }; printf 'QUEUE: gpu\n\nHOSTS:  n1 gpus/\n'`,
+			"bmgroup": `printf 'GROUP_NAME HOSTS\ngpus n2\n'`,
+		},
+		"sge": {"qstat": `[ "$*" = "-f -q gpu" ] || { echo "qstat: unexpected $*" >&2; exit 1; }; printf 'queuename qtype resv/used/tot. load_avg arch states\n----\ngpu@n1 BIP 0/0/8 0.01 lx-amd64\n----\ngpu@n2 BIP 0/0/8 -NA- lx-amd64 au\n'`},
+	} {
+		dir := t.TempDir()
+		for name, script := range scripts {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dirs[executorName] = dir
+	}
+	return dirs
+}
+
+// On PBS, LSF, and Grid Engine, --queue lists the queue's hosts with their
+// states, and each job is pinned to its host in the scheduler's own options
+// with its time limit, and given add's pending limit, which rotari enforces.
+func TestProbeHostsOnPBSLSFAndSGE(t *testing.T) {
+	covers(t, "CLI-63")
+	e := support.NewEnv(t)
+	dirs := probeHostsSchedulers(t)
+	for _, test := range []struct {
+		executor string
+		options  string
+		skipped  string
+	}{
+		{"pbs", "-l select=1:host=n1:ncpus=1:mem=1gb:ngpus=1 -l walltime=00:05:00 -q gpu", "n2 offline"},
+		{"lsf", "-m n1 -n 1 -W 5 -q gpu -gpu num=1", "n2 unavail"},
+		{"sge", "-l h_rt=0:5:0 -q gpu@n1", "n2 au"},
+	} {
+		scheduler := e.WithVar("PATH", dirs[test.executor]+string(os.PathListSeparator)+os.Getenv("PATH"))
+		preview := scheduler.MustRotari("probe-hosts", "-e", test.executor, "--queue", "gpu", "--require-gpus", "1", "--dry-run", "--json")
+		var plan struct {
+			Executor     string `json:"executor"`
+			Queue        string `json:"queue"`
+			PendingLimit string `json:"pending_limit"`
+			Jobs         []struct {
+				Host            string   `json:"host"`
+				Queue           string   `json:"queue"`
+				ExecutorOptions []string `json:"executor_options"`
+			} `json:"jobs"`
+			Skipped []struct {
+				Host  string `json:"host"`
+				State string `json:"state"`
+			} `json:"skipped"`
+		}
+		if err := json.Unmarshal([]byte(preview.Stdout), &plan); err != nil {
+			t.Fatalf("%s: %v\n%s", test.executor, err, preview.Stdout)
+		}
+		if plan.Executor != test.executor || plan.Queue != "gpu" || plan.PendingLimit != "10m0s" || len(plan.Jobs) != 1 || plan.Jobs[0].Host != "n1" || plan.Jobs[0].Queue != "gpu" ||
+			strings.Join(plan.Jobs[0].ExecutorOptions, " ") != test.options || len(plan.Skipped) != 1 || plan.Skipped[0].Host+" "+plan.Skipped[0].State != test.skipped {
+			t.Errorf("%s plan = %+v, want n1 with %q and %s skipped", test.executor, plan, test.options, test.skipped)
+		}
+		if result := scheduler.Rotari("probe-hosts", "-e", test.executor, "--partition", "gpu"); result.Code != 1 || !strings.Contains(result.Stderr, "--partition is for slurm") {
+			t.Errorf("%s --partition = %d %q", test.executor, result.Code, result.Stderr)
+		}
+	}
+	if result := e.Rotari("probe-hosts", "-e", "slurm", "--queue", "gpu"); result.Code != 1 || !strings.Contains(result.Stderr, "--queue is for pbs, lsf, and sge") {
+		t.Errorf("slurm --queue = %d %q", result.Code, result.Stderr)
+	}
+
+	// A PBS round: each job is added with the pending limit, so a probe the
+	// scheduler never starts is cancelled by rotari. qstat keeps the job
+	// queued and moves its recorded submission back past the limit.
+	pbs := dirs["pbs"]
+	deleted := filepath.Join(pbs, "qdel.log")
+	for name, script := range map[string]string{
+		"qsub": `echo "$*" > '` + pbs + `/qsub.log'
+for arg; do last=$arg; done
+dirname "$last" > '` + pbs + `/jobdir'
+echo 7.server`,
+		"qstat": `if [ -s '` + deleted + `' ]; then
+  case "$1" in
+  -xf) printf 'job_state = F\nsubstate = 91\n' ;;
+  *) echo "qstat: Unknown Job Id $2" >&2; exit 153 ;;
+  esac
+  exit 0
+fi
+job=$(cat '` + pbs + `/jobdir')/job.json
+if [ -f "$job" ]; then
+  sed 's/"submitted_at": "[^"]*"/"submitted_at": "2000-01-01T00:00:00Z"/' "$job" > "$job.tmp" && mv "$job.tmp" "$job"
+fi
+printf 'job_state = Q\n'`,
+		"qdel": `echo "$*" >> '` + deleted + `'`,
+	} {
+		if err := os.WriteFile(filepath.Join(pbs, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cluster := e.WithVar("PATH", pbs+string(os.PathListSeparator)+os.Getenv("PATH"))
+	started := cluster.MustRotari("probe-hosts", "-e", "pbs", "--hosts", "n1", "--pending-limit", "2m", "--json")
+	var round struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal([]byte(started.Stdout), &round); err != nil {
+		t.Fatalf("probe-hosts --json: %v\n%s", err, started.Stdout)
+	}
+	cluster.Rotari("wait", "-p", "probe-hosts", round.RunID)
+	if data, err := os.ReadFile(filepath.Join(pbs, "qsub.log")); err != nil || !strings.Contains(string(data), "select=1:host=n1:ncpus=1:mem=1gb") {
+		t.Errorf("qsub ran with %q (%v), want the job pinned to n1", data, err)
+	}
+	if data, err := os.ReadFile(deleted); err != nil || strings.TrimSpace(string(data)) != "7.server" {
+		t.Errorf("qdel ran with %q (%v), want the queued probe cancelled", data, err)
+	}
+	if shown := e.MustRotari("show", "-p", "probe-hosts", "--failed", round.RunID).Stdout; !strings.Contains(shown, "pending limit of 2m") {
+		t.Errorf("the probe is not failed by its pending limit:\n%s", shown)
 	}
 }

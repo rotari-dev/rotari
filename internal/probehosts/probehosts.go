@@ -65,6 +65,8 @@ type Request struct {
 	// Executor submits the jobs: one of Executors.
 	Executor string
 	Hosts    []string
+	// Queue is one PBS, LSF, or Grid Engine queue or several, as Partition.
+	Queue string
 	// Partition is one Slurm partition or several, comma-separated; a node
 	// in several is probed once, in the first of them.
 	Partition string
@@ -89,7 +91,9 @@ type Job struct {
 	Host string `json:"host"`
 	// Partition is the partition the job is submitted to, "" for hosts
 	// named without one.
-	Partition       string   `json:"partition,omitempty"`
+	Partition string `json:"partition,omitempty"`
+	// Queue is the queue the job is submitted to, as Partition.
+	Queue           string   `json:"queue,omitempty"`
 	ExecutorOptions []string `json:"executor_options"`
 }
 
@@ -99,6 +103,7 @@ type Plan struct {
 	Project      string    `json:"project"`
 	Executor     string    `json:"executor"`
 	Partition    string    `json:"partition,omitempty"`
+	Queue        string    `json:"queue,omitempty"`
 	Command      []string  `json:"command"`
 	Jobs         []Job     `json:"jobs"`
 	Skipped      []Skipped `json:"skipped"`
@@ -156,26 +161,28 @@ func (request Request) Validate() error {
 	switch {
 	case request.Partition != "" && spec.group != "partition":
 		return fmt.Errorf("--partition is for slurm, not the %s executor: %s", request.Executor, spec.need())
+	case request.Queue != "" && spec.group != "queue":
+		return fmt.Errorf("--queue is for pbs, lsf, and sge, not the %s executor: %s", request.Executor, spec.need())
 	case len(request.Hosts) > 0 && !spec.hosts:
 		return fmt.Errorf("--hosts is not for the %s executor, which probes the host rotari runs on", request.Executor)
 	case len(request.ExcludeHosts) > 0 && !spec.hosts:
 		return fmt.Errorf("--exclude-hosts is not for the %s executor, which probes the host rotari runs on", request.Executor)
 	case len(request.ExecutorOptions) > 0 && spec.options == "":
 		return fmt.Errorf("--executor-option is not for the %s executor, which takes no options", request.Executor)
-	case request.Partition != "" && len(request.Hosts) > 0:
-		return errors.New("give --hosts or --partition, not both")
-	case spec.hosts && request.Partition == "" && len(request.Hosts) == 0:
+	case request.group() != "" && len(request.Hosts) > 0:
+		return fmt.Errorf("give --hosts or --%s, not both", spec.group)
+	case spec.hosts && request.group() == "" && len(request.Hosts) == 0:
 		return fmt.Errorf("%s for the %s executor", spec.need(), request.Executor)
 	}
 	seen := map[string]bool{}
-	for _, partition := range splitPartitions(request.Partition) {
-		if !hostName.MatchString(partition) {
-			return fmt.Errorf("invalid --partition %q: want partitions of letters, digits, '.', '_', or '-', separated by commas", request.Partition)
+	for _, group := range splitPartitions(request.group()) {
+		if !hostName.MatchString(group) {
+			return fmt.Errorf("invalid --%s %q: want %ss of letters, digits, '.', '_', or '-', separated by commas", spec.group, request.group(), spec.group)
 		}
-		if seen[partition] {
-			return fmt.Errorf("invalid --partition %q: %s is given twice", request.Partition, partition)
+		if seen[group] {
+			return fmt.Errorf("invalid --%s %q: %s is given twice", spec.group, request.group(), group)
 		}
-		seen[partition] = true
+		seen[group] = true
 	}
 	for _, host := range request.Hosts {
 		if !hostName.MatchString(host) {
@@ -188,13 +195,21 @@ func (request Request) Validate() error {
 		}
 	}
 	for _, option := range request.ExecutorOptions {
-		// Each option is one word, so none can take the place of another's
-		// value, such as a host.
-		if !strings.HasPrefix(option, "-") || strings.ContainsAny(option, " \t\n") {
-			return fmt.Errorf("invalid --executor-option %q: want an option such as %s, one word each (a %s)", option, spec.example(), spec.options)
+		// Each option begins with an option name, so none can take the
+		// place of another's value, such as an ssh target.
+		words, err := executor.ExpandShellOptions([]string{option})
+		if err != nil || len(words) == 0 || !strings.HasPrefix(words[0], "-") || strings.ContainsAny(option, "\n\r") {
+			return fmt.Errorf("invalid --executor-option %q: want an option such as %s (a %s)", option, spec.example(), spec.options)
 		}
-		if slices.Contains(spec.owned, optionName(option)) {
-			return fmt.Errorf("--executor-option %s is set by probe-hosts itself: each probe job is pinned to its host, with a %s time limit and the --pending-limit", optionName(option), TimeLimit)
+		for _, word := range words {
+			if strings.HasPrefix(word, "-") && slices.Contains(spec.owned, optionName(word)) {
+				return fmt.Errorf("--executor-option %s is set by probe-hosts itself: each probe job is pinned to its host, with a %s time limit and the --pending-limit", optionName(word), TimeLimit)
+			}
+			for _, text := range spec.ownedText {
+				if strings.Contains(word, text) {
+					return fmt.Errorf("--executor-option %q sets %s, which probe-hosts sets itself: each probe job is pinned to its host, with a %s time limit", option, strings.TrimSuffix(text, "="), TimeLimit)
+				}
+			}
 		}
 	}
 	if request.Concurrency < 1 || request.Concurrency > model.MaxRequireCount {
@@ -301,7 +316,7 @@ func Prepare(request Request, rotariPath string, list NodeLister) (Plan, error) 
 		return Plan{}, fmt.Errorf("excluded %s not among the hosts listed: %s", pluralHosts(len(missing)), strings.Join(missing, ", "))
 	}
 	plan := Plan{
-		BaseDir: request.BaseDir, Project: Project, Executor: request.Executor, Partition: request.Partition,
+		BaseDir: request.BaseDir, Project: Project, Executor: request.Executor, Partition: request.Partition, Queue: request.Queue,
 		Command: append([]string{rotariPath, "probe"}, args...), Jobs: []Job{}, Skipped: []Skipped{},
 		Concurrency: request.Concurrency, Checks: request.Checks,
 	}
@@ -321,7 +336,13 @@ func Prepare(request Request, rotariPath string, list NodeLister) (Plan, error) 
 		case !node.Usable:
 			plan.Skipped = append(plan.Skipped, Skipped{Host: node.Name, State: node.State})
 		default:
-			plan.Jobs = append(plan.Jobs, Job{Host: node.Name, Partition: node.partition, ExecutorOptions: spec.jobOptions(request, node.Name, node.partition)})
+			job := Job{Host: node.Name, ExecutorOptions: spec.jobOptions(request, node.Name, node.partition)}
+			if spec.group == "queue" {
+				job.Queue = node.partition
+			} else {
+				job.Partition = node.partition
+			}
+			plan.Jobs = append(plan.Jobs, job)
 		}
 	}
 	if len(plan.Jobs) == 0 {
@@ -359,7 +380,7 @@ func listNodes(request Request, spec target, list NodeLister) ([]listedNode, err
 		}
 		return listed, nil
 	}
-	if request.Partition == "" {
+	if request.group() == "" {
 		nodes, err := list(request.Executor, "", request.Hosts)
 		listed := make([]listedNode, 0, len(nodes))
 		for _, node := range nodes {
@@ -369,7 +390,7 @@ func listNodes(request Request, spec target, list NodeLister) ([]listedNode, err
 	}
 	var listed []listedNode
 	seen := map[string]bool{}
-	for _, partition := range splitPartitions(request.Partition) {
+	for _, partition := range splitPartitions(request.group()) {
 		nodes, err := list(request.Executor, partition, nil)
 		if err != nil {
 			return nil, err
@@ -382,6 +403,14 @@ func listNodes(request Request, spec target, list NodeLister) ([]listedNode, err
 		}
 	}
 	return listed, nil
+}
+
+// group is the request's partitions or queues, whichever it names.
+func (request Request) group() string {
+	if request.Partition != "" {
+		return request.Partition
+	}
+	return request.Queue
 }
 
 // splitPartitions is the partitions of a comma-separated list, none for "".
@@ -422,12 +451,14 @@ func (plan Plan) note() string {
 	if plan.Schedule != "" {
 		text = fmt.Sprintf("rotari probe-hosts schedule %s: %d %s", plan.Schedule, len(plan.Jobs), noun)
 	}
-	if plan.Partition != "" {
-		noun := "partition"
-		if strings.Contains(plan.Partition, ",") {
-			noun = "partitions"
+	for _, group := range []struct{ noun, value string }{{"partition", plan.Partition}, {"queue", plan.Queue}} {
+		if group.value != "" {
+			noun := group.noun
+			if strings.Contains(group.value, ",") {
+				noun += "s"
+			}
+			text += " of " + noun + " " + group.value
 		}
-		text += " of " + noun + " " + plan.Partition
 	}
 	if len(plan.Skipped) > 0 {
 		text += "; skipped " + skippedText(plan.Skipped)
@@ -499,6 +530,10 @@ func submit(plan Plan, rotariPath string, paths state.ProjectPaths) (Round, erro
 		args := []string{"add", "--basedir", plan.BaseDir, "--project-name", Project, "--executor", plan.Executor, "--job-name", JobNamePrefix + job.Host, "--tag", "host=" + job.Host, "--working-directory", plan.BaseDir, "--quiet"}
 		if plan.Timeout != "" {
 			args = append(args, "--timeout", plan.Timeout)
+		}
+		if targets[plan.Executor].addsPendingLimit {
+			// No scheduler option removes a job still queued; rotari cancels it.
+			args = append(args, "--pending-limit", plan.PendingLimit)
 		}
 		if plan.Schedule != "" {
 			args = append(args, "--tag", "schedule="+plan.Schedule)

@@ -255,10 +255,10 @@ CLI_SCHEMA: dict[str, Any] = {
         },
         {
             "description": "submit rotari probe to each usable host of Slurm "
-            "partitions or a list, one job pinned to each host, or "
-            "with ssh to each listed host, or locally to this host, "
-            "as a run of the state directory's probe-hosts project, "
-            "and print the run ID",
+            "partitions, PBS, LSF, or Grid Engine queues, or a list, "
+            "one job pinned to each host, or with ssh to each listed "
+            "host, or locally to this host, as a run of the state "
+            "directory's probe-hosts project, and print the run ID",
             "flags": [
                 {
                     "command_line_only": True,
@@ -276,8 +276,9 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "submit the probe jobs with this executor: "
-                    "slurm, ssh, or local (default: the "
-                    "configured executor, else local)",
+                    "slurm, pbs, lsf, sge, ssh, or local "
+                    "(default: the configured executor, else "
+                    "local)",
                     "environment": "ROTARI_EXECUTOR",
                     "name": "executor",
                     "short": "e",
@@ -301,6 +302,16 @@ CLI_SCHEMA: dict[str, Any] = {
                     "to the first; not with --hosts",
                     "name": "partition",
                     "value_name": "PARTITION,...",
+                },
+                {
+                    "command_line_only": True,
+                    "description": "probe every usable host of these PBS, LSF, "
+                    "or Grid Engine queues, as pbsnodes, bqueues "
+                    "and bhosts, or qstat -f list them; "
+                    "comma-separated, a host in several submitted "
+                    "to the first; not with --hosts",
+                    "name": "queue",
+                    "value_name": "QUEUE,...",
                 },
                 {
                     "command_line_only": True,
@@ -372,8 +383,8 @@ CLI_SCHEMA: dict[str, Any] = {
                     "value_name": "N",
                 },
                 {
-                    "description": "remove a probe job that Slurm has not "
-                    "started this long after its submission "
+                    "description": "remove a probe job that the scheduler has "
+                    "not started this long after its submission "
                     "(default 10m, from 1m to 24h); not with ssh "
                     "or local",
                     "environment": "ROTARI_PROBE_HOSTS_PENDING_LIMIT",
@@ -409,19 +420,28 @@ CLI_SCHEMA: dict[str, Any] = {
             "defaults, but not where the job runs or how long it may wait "
             "or run. A Slurm job not started within --pending-limit of its "
             "submission is removed by Slurm (--deadline) and fails with no "
-            "host, so it counts against no host. With ssh, each --hosts "
-            "host gets a job whose ssh target it is; no state is checked "
-            "first, so an unreachable host fails its probe; "
-            "--executor-option adds ssh options, and --require-gpus checks "
-            "every GPU the host has. local probes this host alone and "
-            "takes no hosts or options. An ssh or local job is stopped "
-            "after 5 minutes (add --timeout), and --pending-limit is not "
-            "for them. --probe-concurrency is the probe-hosts project's "
-            "shared limit ([concurrency.project] total in its config.toml, "
-            "which each round rewrites), so rounds started together share "
-            "it; jobs past it wait in rotari, not in Slurm's queue. Each "
-            "job is named probe-HOST; the run is named probe-hosts and its "
-            "note lists the skipped hosts.",
+            "host, so it counts against no host. On PBS, LSF, and Grid "
+            "Engine, --queue lists a queue's hosts (pbsnodes, bqueues -l "
+            "with bhosts and bmgroup, qstat -f) and skips those not taking "
+            "jobs; each job is pinned to its host (PBS -l "
+            "select=1:host=HOST:ncpus=1:mem=1gb, LSF -m HOST -n 1, Grid "
+            "Engine -q QUEUE@HOST or -l hostname=HOST) with a 5-minute "
+            "limit (walltime, -W, h_rt), asks PBS (ngpus) or LSF (-gpu) "
+            "for the GPUs --require-gpus requires, and is added with add "
+            "--pending-limit, so rotari cancels one still queued past it. "
+            "With ssh, each --hosts host gets a job whose ssh target it "
+            "is; no state is checked first, so an unreachable host fails "
+            "its probe; --executor-option adds ssh options, and "
+            "--require-gpus checks every GPU the host has. local probes "
+            "this host alone and takes no hosts or options. An ssh or "
+            "local job is stopped after 5 minutes (add --timeout), and "
+            "--pending-limit is not for them. --probe-concurrency is the "
+            "probe-hosts project's shared limit ([concurrency.project] "
+            "total in its config.toml, which each round rewrites), so "
+            "rounds started together share it; jobs past it wait in "
+            "rotari, not in Slurm's queue. Each job is named probe-HOST; "
+            "the run is named probe-hosts and its note lists the skipped "
+            "hosts.",
         },
         {
             "description": "discard the current, not-yet-run queue",

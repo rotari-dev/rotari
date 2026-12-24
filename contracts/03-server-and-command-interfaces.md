@@ -458,9 +458,24 @@ does not promise to detect a lost remote client.
   prints the run ID; `--dry-run` lists the hosts, the skipped hosts, the
   command, and each job's options without submitting. A request it cannot
   honor, or with no host left to probe, exits 1 before submitting.
+  With `pbs`, `lsf`, or `sge`, `--queue` (several, comma-separated, as
+  `--partition`) or `--hosts` names the hosts: PBS lists `pbsnodes -a`
+  nodes whose `queue` or `resources_available.Qlist` names the queue
+  (free, job-busy, job-exclusive, job-sharing, and resv-exclusive take
+  jobs), LSF the `HOSTS:` of `bqueues -l` (host groups through `bmgroup`,
+  `all` for every host, `~` exclusions) with `bhosts -w` states (ok,
+  closed_Full, closed_Excl), and Grid Engine the `qstat -f` instances of
+  the queue, whose state letters, other than `a`, make them unusable. Each
+  job is pinned with `-l select=1:host=HOST:ncpus=1:mem=1gb` (plus
+  `:ngpus=N`) and `-l walltime=00:05:00` on PBS, `-m HOST -n 1 -W 5` (plus
+  `-gpu num=N`) on LSF, and `-l h_rt=0:5:0` with `-q QUEUE@HOST`, or
+  `-l hostname=HOST` for a named host, on Grid Engine, which asks for no
+  GPUs; `-q QUEUE` on PBS and LSF. Options or resources that set these are
+  refused. Each is added with `add --pending-limit` of `--pending-limit`
+  (RUN-55). `--partition` is refused off Slurm, and `--queue` on it.
   With `ssh`, each `--hosts` host, less the `--exclude-hosts`, gets a job
   whose first executor option, the ssh target, is the host, followed by
-  the `--executor-option`s, each one word starting with `-`; no state is
+  the `--executor-option`s, each starting with `-`; no state is
   checked, so an unreachable host fails its probe, and `--require-gpus`
   passes no `--allocated-gpus`. With `local`, one job probes the host
   rotari runs on, named by its hostname. ssh and local jobs are added with
@@ -471,8 +486,8 @@ does not promise to detect a lost remote client.
   `executor.ListNodes`; covered by
   `TestProbeHostsSubmitsOneProbePerUsableHost`,
   `TestProbeHostsTakesSeveralPartitionsAndExclusions`,
-  `TestProbeHostsRefusesWhatItCannotHonor`, and
-  `TestProbeHostsRunsLocallyAndOverSSH` in
+  `TestProbeHostsRefusesWhatItCannotHonor`,
+  `TestProbeHostsRunsLocallyAndOverSSH`, and `TestProbeHostsOnPBSLSFAndSGE` in
   [`conformance/03-interfaces/probe_hosts_test.go`](../conformance/03-interfaces/probe_hosts_test.go).
 - **CLI-64** `rotari config --probe-hosts` writes the commented template of
   `probe-hosts.toml`, the schedules of scheduled host probes (WEB-96), into

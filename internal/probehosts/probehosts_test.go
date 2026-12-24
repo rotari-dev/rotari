@@ -232,3 +232,58 @@ func TestEnsureLimitWritesOnlyItsOwnFile(t *testing.T) {
 		t.Errorf("err = %v, want config.yaml named", err)
 	}
 }
+
+// Each scheduler pins a job to its host in its own options, with its time
+// limit, GPUs where it allocates them, and a queue's job to that queue.
+func TestPreparePinsJobsOnEveryScheduler(t *testing.T) {
+	node := listing(executor.NodeState{Name: "n1", State: "free", Usable: true})
+	for _, test := range []struct {
+		executor, queue string
+		options         []string
+		want            []string
+		allocated       bool
+	}{
+		{"pbs", "gpu", []string{"-A lab"}, []string{"-l", "select=1:host=n1:ncpus=1:mem=1gb:ngpus=2", "-l", "walltime=00:05:00", "-q", "gpu", "-A lab"}, true},
+		{"lsf", "", nil, []string{"-m", "n1", "-n", "1", "-W", "5", "-gpu", "num=2"}, true},
+		{"sge", "all.q", []string{"-l gpu=2"}, []string{"-l", "h_rt=0:5:0", "-q", "all.q@n1", "-l gpu=2"}, false},
+		{"sge", "", nil, []string{"-l", "h_rt=0:5:0", "-l", "hostname=n1"}, false},
+	} {
+		hosts := []string(nil)
+		if test.queue == "" {
+			hosts = []string{"n1"}
+		}
+		plan, err := Prepare(request(func(r *Request) {
+			r.Executor, r.Partition, r.Queue, r.Hosts, r.ExecutorOptions = test.executor, "", test.queue, hosts, test.options
+			r.Checks = Checks{RequireGPUs: "2"}
+		}), "rotari", node)
+		if err != nil {
+			t.Fatalf("%s: %v", test.executor, err)
+		}
+		if len(plan.Jobs) != 1 || !reflect.DeepEqual(plan.Jobs[0].ExecutorOptions, test.want) || plan.Jobs[0].Queue != test.queue {
+			t.Errorf("%s jobs = %+v, want options %q in queue %q", test.executor, plan.Jobs, test.want, test.queue)
+		}
+		if allocated := slices.Contains(plan.Command, "--allocated-gpus"); allocated != test.allocated || plan.PendingLimit == "" || plan.Timeout != "" {
+			t.Errorf("%s plan = %+v, want allocated GPUs %v, a pending limit, and no rotari timeout", test.executor, plan, test.allocated)
+		}
+	}
+	for _, test := range []struct {
+		executor string
+		options  []string
+		want     string
+	}{
+		{"pbs", []string{"-l walltime=1:00:00"}, "sets walltime"},
+		{"pbs", []string{"-q", "other"}, "--executor-option -q is set by probe-hosts"},
+		{"lsf", []string{"-m other"}, "--executor-option -m is set by probe-hosts"},
+		{"sge", []string{"-l hostname=other"}, "sets hostname"},
+	} {
+		_, err := Prepare(request(func(r *Request) {
+			r.Executor, r.Partition, r.Queue, r.ExecutorOptions = test.executor, "", "q", test.options
+		}), "rotari", node)
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s %q = %v, want an error naming %q", test.executor, test.options, err, test.want)
+		}
+	}
+	if _, err := Prepare(request(func(r *Request) { r.Executor = "pbs" }), "rotari", node); err == nil || !strings.Contains(err.Error(), "--partition is for slurm") {
+		t.Errorf("pbs with a partition = %v", err)
+	}
+}

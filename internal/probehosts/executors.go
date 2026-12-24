@@ -25,8 +25,12 @@ type target struct {
 	// options is the name of the executor options in messages.
 	options string
 	// owned are executor options a probe job sets itself: where it runs and
-	// how long it may wait and run.
-	owned []string
+	// how long it may wait and run; ownedText are resources it sets, refused
+	// in any word of an option, such as walltime= in PBS's -l.
+	owned, ownedText []string
+	// addsPendingLimit reports that rotari enforces the pending limit
+	// (add --pending-limit), for a scheduler with no option that does.
+	addsPendingLimit bool
 	// defaults are the small request, each kept unless the request's
 	// executor options set the same option.
 	defaults [][]string
@@ -41,7 +45,7 @@ type target struct {
 
 // Executors are the executors probe-hosts submits with, in the order help
 // lists them.
-var Executors = []string{"local", "ssh", "slurm"}
+var Executors = []string{"local", "ssh", "slurm", "pbs", "lsf", "sge"}
 
 var targets = map[string]target{
 	"slurm": {
@@ -64,6 +68,50 @@ var targets = map[string]target{
 		},
 		gpus:  func(count int) []string { return []string{"--gres=gpu:" + strconv.Itoa(count)} },
 		given: []string{"--gres", "--gpus", "-G"},
+	},
+	// PBS takes the host and the small request in one select, and the GPUs
+	// there too.
+	"pbs": {
+		group: "queue", hosts: true, listed: true, pendingLimit: true, addsPendingLimit: true, allocates: true, options: "PBS option",
+		owned: []string{"-q"}, ownedText: []string{"select=", "host=", "walltime="},
+		pin: func(request Request, host, queue string) []string {
+			selection := "select=1:host=" + host + ":ncpus=1:mem=1gb"
+			if count := request.Checks.gpus(); count > 0 {
+				selection += ":ngpus=" + strconv.Itoa(count)
+			}
+			options := []string{"-l", selection, "-l", "walltime=00:" + twoDigits(int(TimeLimit.Minutes())) + ":00"}
+			if queue != "" {
+				options = append(options, "-q", queue)
+			}
+			return options
+		},
+	},
+	"lsf": {
+		group: "queue", hosts: true, listed: true, pendingLimit: true, addsPendingLimit: true, allocates: true, options: "LSF option",
+		owned: []string{"-m", "-q", "-W", "-n"},
+		pin: func(_ Request, host, queue string) []string {
+			options := []string{"-m", host, "-n", "1", "-W", strconv.Itoa(int(TimeLimit.Minutes()))}
+			if queue != "" {
+				options = append(options, "-q", queue)
+			}
+			return options
+		},
+		gpus:  func(count int) []string { return []string{"-gpu", "num=" + strconv.Itoa(count)} },
+		given: []string{"-gpu"},
+	},
+	// Grid Engine pins a queue's job to its instance on the host, and
+	// another to the host; GPUs are a site's own resource, so a probe job
+	// asks for none unless --executor-option does.
+	"sge": {
+		group: "queue", hosts: true, listed: true, pendingLimit: true, addsPendingLimit: true, options: "Grid Engine option",
+		owned: []string{"-q"}, ownedText: []string{"hostname=", "h_rt="},
+		pin: func(_ Request, host, queue string) []string {
+			options := []string{"-l", "h_rt=0:" + strconv.Itoa(int(TimeLimit.Minutes())) + ":0"}
+			if queue != "" {
+				return append(options, "-q", queue+"@"+host)
+			}
+			return append(options, "-l", "hostname="+host)
+		},
 	},
 	// ssh runs each job on its host, the executor's first option; nothing
 	// reports the hosts' states, so an unreachable host fails its probe.
@@ -119,8 +167,15 @@ func (spec target) need() string {
 
 // example is an executor option, for messages.
 func (spec target) example() string {
-	if spec.options == "ssh option" {
+	switch spec.options {
+	case "ssh option":
 		return "-oConnectTimeout=10"
+	case "PBS option":
+		return "-A NAME"
+	case "LSF option":
+		return "-P NAME"
+	case "Grid Engine option":
+		return "-l gpu=1"
 	}
 	return "--account=NAME"
 }
@@ -129,4 +184,9 @@ func (spec target) example() string {
 // queue, so a round's pending limit applies to them.
 func TakesPendingLimit(executor string) bool {
 	return targets[executor].pendingLimit
+}
+
+// twoDigits is n with a leading zero below 10.
+func twoDigits(n int) string {
+	return fmt.Sprintf("%02d", n)
 }

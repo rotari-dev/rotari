@@ -1008,11 +1008,14 @@ else `local`:
 rotari probe-hosts -e slurm --partition gpu --require-gpus 1 --path /tmp --dry-run
 rotari probe-hosts -e slurm --partition gpu --require-gpus 1 --path /tmp
 rotari probe-hosts -e slurm --hosts gpu01,gpu07 --require-free /scratch=50G
+rotari probe-hosts -e pbs --queue gpu --require-gpus 1
 rotari probe-hosts -e ssh --hosts ws01,ws02 --executor-option=-oConnectTimeout=10
 rotari probe-hosts -e local
 ```
 
-The rest of this section is about Slurm until [ssh and local](#probing-over-ssh-or-locally).
+The rest of this section is about Slurm until
+[PBS, LSF, and Grid Engine](#probing-on-pbs-lsf-or-grid-engine) and
+[ssh and local](#probing-over-ssh-or-locally).
 
 ```text
 Probing 2 hosts: gpu01, gpu02
@@ -1063,11 +1066,31 @@ attempts like any probe's, so the run's page, `rotari show`, and
 project's queue must be empty when a round starts, since its run would
 execute queued jobs too.
 
+##### Probing on PBS, LSF, or Grid Engine
+
+These take `--queue` where Slurm takes `--partition` (several,
+comma-separated, a host in more than one probed in the first), or
+`--hosts`:
+
+| Executor | A queue's hosts | Usable states | Each job |
+| --- | --- | --- | --- |
+| `pbs` | `pbsnodes -a` nodes whose `queue` or `resources_available.Qlist` names it | free, job-busy, job-exclusive, job-sharing, resv-exclusive | `-l select=1:host=HOST:ncpus=1:mem=1gb[:ngpus=N] -l walltime=00:05:00 -q QUEUE` |
+| `lsf` | `HOSTS:` of `bqueues -l QUEUE` (groups with `bmgroup`), states from `bhosts -w` | ok, closed_Full, closed_Excl | `-m HOST -n 1 -W 5 -q QUEUE [-gpu num=N]` |
+| `sge` | instances `QUEUE@HOST` of `qstat -f -q QUEUE` | no state letter but `a` | `-l h_rt=0:5:0 -q QUEUE@HOST`, or `-l hostname=HOST` |
+
+A PBS queue that no node names is refused: PBS does not otherwise say
+which hosts it uses, so name them with `--hosts`. Grid Engine's GPUs are a
+site's own resource, so a job asks for none unless `--executor-option`
+does, such as `-l gpu=1`, and `--require-gpus` then checks every GPU the
+host has. None of these schedulers removes a job still queued by itself,
+so each job is added with `add --pending-limit` and rotari cancels one
+not started in time ([Pending limits](#pending-limits)).
+
 ##### Probing over ssh or locally
 
 With `-e ssh`, each `--hosts` host (less `--exclude-hosts`) gets one job
-whose ssh target it is; `--executor-option` adds ssh options, one word
-each, such as `-oConnectTimeout=10`. Nothing reports these hosts' states
+whose ssh target it is; `--executor-option` adds ssh options, such as
+`-oConnectTimeout=10`. Nothing reports these hosts' states
 first, so an unreachable host fails its probe, which `host-report` shows
 on that host. With `-e local`, one job probes the host rotari runs on, and
 `--hosts`, `--exclude-hosts`, and `--executor-option` are refused. ssh and

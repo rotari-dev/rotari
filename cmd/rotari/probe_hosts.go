@@ -27,6 +27,7 @@ func cmdProbeHosts(args []string) int {
 	var hosts, excludeHosts, executorOptions, requireFree, requireWritable, paths stringSliceFlag
 	cliValue(fs, &hosts, "hosts")
 	partition := cliString(fs, "partition", "")
+	queue := cliString(fs, "queue", "")
 	cliValue(fs, &excludeHosts, "exclude-hosts")
 	cliValue(fs, &executorOptions, "executor-option")
 	requireGPUs := cliString(fs, "require-gpus", "")
@@ -59,7 +60,7 @@ func cmdProbeHosts(args []string) int {
 		limit = 0
 	}
 	request := probehosts.Request{
-		BaseDir: baseDir, Executor: *executorName, Hosts: splitHostList(hosts), Partition: *partition, ExcludeHosts: splitHostList(excludeHosts), ExecutorOptions: executorOptions,
+		BaseDir: baseDir, Executor: *executorName, Hosts: splitHostList(hosts), Partition: *partition, Queue: *queue, ExcludeHosts: splitHostList(excludeHosts), ExecutorOptions: executorOptions,
 		Checks: probehosts.Checks{
 			RequireGPUs: *requireGPUs, RequireCUDA: *requireCUDA,
 			RequireFree: requireFree, RequireWritable: requireWritable, Paths: paths,
