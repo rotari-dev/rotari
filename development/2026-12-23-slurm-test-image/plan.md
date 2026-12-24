@@ -1,8 +1,7 @@
 # Plan: Slurm test images built from source
 
 Created: 2026-12-23 (before implementation)
-Status: Phases 1–4 done 2026-12-24 (see [work-log.md](work-log.md)). Phase 5
-(D3's revisit: publish to GHCR) started 2026-12-24 at the user's request.
+Status: Done 2026-12-24 (phases 1–5; see [work-log.md](work-log.md)).
 
 ## Purpose
 
@@ -73,7 +72,8 @@ and `examples.yml`:
   10 GB, and a rebuild then installs the base packages current at that
   time, so the image can change under an unchanged Dockerfile. Building once
   into GHCR and pinning the test to the digest removes that; revisit after
-  phase 2.
+  phase 2. Revisited in phase 5 (2026-12-24): the images are published to
+  GHCR and the tests pull them by digest (D6–D9).
 - **D4 Stating versions.** Decided 2026-12-24 (user): `docs/EXECUTORS.md` lists the Slurm
   versions CI tests; versions outside the list are untested, not refused.
   No contract change.
@@ -125,7 +125,7 @@ and `examples.yml`:
 5. Publish the images to GHCR and pin the tests to digests (D3's revisit,
    D6–D9). The promo video pipeline stays on `giovtorres/...`: its
    `slurm-up.sh` and setgroups shim are built around that CentOS 7 image run
-   unprivileged under singularity, so switching it is a plan of its own.
+   unprivileged under singularity, so switching it is a plan of its own. Done 2026-12-24.
 
 ## Validation
 
