@@ -767,7 +767,13 @@ on the same node as the rest, and so does one whose wrapper predates that
 record of the node's name and wrote only its hostname, named by the node
 Slurm's accounting gives it. A host gets the suggestion when at least two jobs failed there
 within 60 seconds and none succeeded or ran longer, while jobs on other
-hosts did; a run whose jobs all ran on one host has nothing to compare. For
+hosts did; a run whose jobs all ran on one host has nothing to compare. A
+failure with the same cause and exit code as one on a host where jobs did
+succeed or run longer is taken for the job's own, such as a bug in its
+script, and does not count towards the two. The same cause on several hosts
+where nothing worked, as when they lose the same file system, still points
+at each of them, and so does a Slurm job that failed at startup without
+logs. For
 Slurm jobs the suggestion names `--exclude` with the node's Slurm name, as
 for the `unreadable_path` group above, and for other executors it asks you
 to check the host.

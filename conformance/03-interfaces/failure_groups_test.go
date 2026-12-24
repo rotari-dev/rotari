@@ -538,6 +538,85 @@ esac`,
 	}
 }
 
+// TestFailuresByNodeLeaveOutTheJobsOwnFailures runs arrays whose tasks fake
+// Slurm commands report on different nodes: a cause that also failed on a node
+// where jobs work is the job's own, while two nodes where nothing works do not
+// clear each other. host-report flags the same nodes.
+func TestFailuresByNodeLeaveOutTheJobsOwnFailures(t *testing.T) {
+	covers(t, "CLI-48", "CLI-62")
+	for _, test := range []struct {
+		name string
+		// tasks are sacct's answers for the array's tasks: state, exit
+		// code, node, and elapsed seconds.
+		tasks     []string
+		suggested []string
+	}{
+		{"same cause on a working node", []string{"FAILED|3:0|gpu12|30", "FAILED|3:0|gpu12|31", "FAILED|3:0|gpu07|32", "COMPLETED|0:0|gpu07|300"}, nil},
+		{"another cause on a working node", []string{"FAILED|3:0|gpu12|30", "FAILED|3:0|gpu12|31", "FAILED|1:0|gpu07|32", "COMPLETED|0:0|gpu07|300"}, []string{"gpu12"}},
+		{"same cause on two nodes where nothing works", []string{"FAILED|3:0|gpu12|30", "FAILED|3:0|gpu12|31", "FAILED|3:0|gpu13|30", "FAILED|3:0|gpu13|31", "COMPLETED|0:0|gpu07|300"}, []string{"gpu12", "gpu13"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bin := t.TempDir()
+			var sacct strings.Builder
+			sacct.WriteString("case \"$*\" in\n")
+			for index, answer := range test.tasks {
+				fields := strings.SplitN(answer, "|", 3)
+				fmt.Fprintf(&sacct, "*12345_%d*) state='%s|%s'; node='%s' ;;\n", index+1, fields[0], fields[1], fields[2])
+			}
+			sacct.WriteString("esac\ncase \"$*\" in\n*NodeList,ElapsedRaw*) echo \"$state|$node\" ;;\n*) echo \"$state\" ;;\nesac")
+			for name, script := range map[string]string{"sbatch": "echo 12345", "squeue": "exit 0", "sacct": sacct.String()} {
+				if err := os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e := support.NewEnv(t).WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			const project = "own"
+			e.MustRotari("add", "-p", project, "-e", "slurm", "--array", fmt.Sprintf("1-%d", len(test.tasks)), "--", "train")
+			if result := e.RotariRun("run", "-p", project, "--quiet"); result.Code != 1 {
+				t.Fatalf("expected failed array: %s", result)
+			}
+			var lineage struct {
+				Nodes nodeFailuresView `json:"nodes"`
+			}
+			if err := json.Unmarshal([]byte(e.MustRotari("lineage", "-p", project, "--json", e.LastRunID(project)).Stdout), &lineage); err != nil {
+				t.Fatal(err)
+			}
+			var suggested []string
+			for _, node := range lineage.Nodes {
+				if node.Suggestion != "" {
+					suggested = append(suggested, node.Host)
+				}
+				if node.Host == "gpu12" && node.QuickFailed != 2 {
+					t.Errorf("gpu12 counts %d quick failures, want both", node.QuickFailed)
+				}
+			}
+			slices.Sort(suggested)
+			if !slices.Equal(suggested, test.suggested) {
+				t.Errorf("lineage suggests %v, want %v: %+v", suggested, test.suggested, lineage.Nodes)
+			}
+			var report struct {
+				Hosts []struct {
+					Host  string            `json:"host"`
+					Flags []json.RawMessage `json:"flags"`
+				} `json:"hosts"`
+			}
+			if err := json.Unmarshal([]byte(e.MustRotari("host-report", "--json").Stdout), &report); err != nil {
+				t.Fatal(err)
+			}
+			var flagged []string
+			for _, host := range report.Hosts {
+				if len(host.Flags) > 0 {
+					flagged = append(flagged, host.Host)
+				}
+			}
+			slices.Sort(flagged)
+			if !slices.Equal(flagged, test.suggested) {
+				t.Errorf("host-report flags %v, want %v", flagged, test.suggested)
+			}
+		})
+	}
+}
+
 // TestSchedulerTimeLimitIsNotRotarisTimeout runs a job that fake Slurm commands
 // report as TIMEOUT, as sacct does for a job stopped at its --time. It has the
 // failure kind timeout, but rotari did not stop it, so its group does not advise

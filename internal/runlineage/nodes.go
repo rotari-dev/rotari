@@ -46,7 +46,11 @@ type NodeFailure struct {
 // A host gets a suggestion to exclude it when at least two jobs failed there
 // within QuickFailure and none succeeded or ran longer, while a job on
 // another host did: a node that cannot see a file system fails every job at
-// once, whereas a job's own bug fails it on every host.
+// once, whereas a job's own bug fails it on every host. A quick failure whose
+// cause also failed a job on a working host, one where a job succeeded or ran
+// longer, is taken for the job's own and not counted for the suggestion (see
+// jobsOwnFailure); the same cause only on hosts where nothing worked is not,
+// since several nodes can lose the same file system.
 func NodeFailures(run Run) []NodeFailure {
 	type tally struct {
 		NodeFailure
@@ -59,6 +63,9 @@ func NodeFailures(run Run) []NodeFailure {
 		// slurmNode is Slurm's name for the host, from the first of its
 		// jobs that recorded one; see excludeName.
 		slurmNode string
+		// failures are the jobs that failed on the host, and quick those
+		// that did within QuickFailure.
+		failures, quick []Job
 	}
 	tallies := make(map[string]*tally)
 	order := make([]string, 0)
@@ -94,7 +101,9 @@ func NodeFailures(run Run) []NodeFailure {
 			current.ran = current.ran || !quick
 		case StatusFailed:
 			current.Failed++
+			current.failures = append(current.failures, job)
 			if quick {
+				current.quick = append(current.quick, job)
 				current.QuickFailed++
 				current.ownOptions = current.ownOptions || len(job.Spec.ExecutorOptions) > 0
 				current.other = current.other || (job.Result.Slurm == nil && job.Spec.Executor != slurmExecutor)
@@ -107,9 +116,14 @@ func NodeFailures(run Run) []NodeFailure {
 		return []NodeFailure{}
 	}
 	ranHosts := 0
+	workingCauses := make(map[nodeFailureCause]bool)
 	for _, host := range order {
-		if tallies[host].ran {
-			ranHosts++
+		if !tallies[host].ran {
+			continue
+		}
+		ranHosts++
+		for _, job := range tallies[host].failures {
+			workingCauses[causeOnNode(job)] = true
 		}
 	}
 	nodes := make([]NodeFailure, 0)
@@ -118,7 +132,13 @@ func NodeFailures(run Run) []NodeFailure {
 		if current.Failed == 0 {
 			continue
 		}
-		if current.QuickFailed >= minQuickFailures && !current.ran && ranHosts > 0 {
+		suspect := 0
+		for _, job := range current.quick {
+			if !jobsOwnFailure(job, workingCauses) {
+				suspect++
+			}
+		}
+		if suspect >= minQuickFailures && !current.ran && ranHosts > 0 {
 			exclude := excludeName(host, current.slurmNode)
 			current.Suggestion = nodeExcludeHint(host, exclude, current.QuickFailed, current.ownOptions, !current.other)
 			if !current.other {
@@ -139,6 +159,28 @@ func NodeFailures(run Run) []NodeFailure {
 		return left.Host < right.Host
 	})
 	return nodes
+}
+
+// nodeFailureCause is what NodeFailures compares between hosts: the cause
+// FailureGroups groups a failure under, and its exit code, which tells
+// failures without a more specific cause apart.
+type nodeFailureCause struct {
+	kind, cause string
+	exitCode    int
+}
+
+func causeOnNode(job Job) nodeFailureCause {
+	failure, _ := Failure(job)
+	return nodeFailureCause{kind: failure.Kind, cause: failure.Cause, exitCode: job.Result.ExitCode}
+}
+
+// jobsOwnFailure reports that a quick failure is the job's own rather than its
+// host's: its cause is among workingCauses, those of jobs that failed on
+// hosts where other jobs worked. A Slurm job that failed at startup without
+// logs never is: it shows no sign that its command ran, and its cause, a bare
+// exit code, matches unrelated failures.
+func jobsOwnFailure(job Job, workingCauses map[nodeFailureCause]bool) bool {
+	return job.Result.StartupFailureNode() == "" && workingCauses[causeOnNode(job)]
 }
 
 // slurmExecutor names the executor whose --exclude option nodeExcludeHint

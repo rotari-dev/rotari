@@ -1,8 +1,8 @@
 # Plan: Host flags that follow the evidence
 
 Created: 2026-12-24 (before implementation)
-Status: Decision A accepted 2026-12-24, so phase 1 can start; B–D are open.
-Nothing is implemented.
+Status: Phase 1 implemented 2026-12-24 (see As built); decisions B–D are open
+and phases 2–3 not started.
 
 ## Purpose
 
@@ -120,6 +120,19 @@ examined. Only `ks600` and `kg2103` are still without a success since.
    check the logs of each. Settle B on that result.
 3. The across-run rule in `hostreport`, then text, `--json`, MCP
    `rotari_host_report`, the Python client, and the Web Host report page.
+
+## As built: phase 1 (2026-12-24)
+
+- The rule is in `runlineage.NodeFailures` (CLI-48), comparing kind, cause,
+  and exit code (`nodeFailureCause`, `jobsOwnFailure`).
+- **One exception added while implementing:** a Slurm job that failed at
+  startup without logs (`JobResult.StartupFailureNode`, which `show` already
+  reports as a possible node issue) always counts. The existing CLI-48
+  conformance test showed the need: its bad node's three startup failures
+  were cleared by an unrelated `error` with exit code 1 on a working node.
+- **Real data:** the 90-day report of the Evidence section, repeated with the
+  new binary, went from 12 flags to 3: `ks201`, `kg2301`, and `ks610`. The 9
+  that went are the 9 expected.
 
 ## Tests and validation for completion
 

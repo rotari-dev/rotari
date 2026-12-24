@@ -23,17 +23,49 @@ func ranOn(task int, host string, elapsed time.Duration, status string) Job {
 
 func TestNodeFailuresSuggestExcludingAHostWhereJobsOnlyFailQuickly(t *testing.T) {
 	quick, slow := 5*time.Second, 2*time.Minute
+	exits := func(job Job, code int) Job {
+		job.Result.ExitCode = code
+		return job
+	}
+	startup := func(job Job) Job {
+		elapsed := int64(1)
+		job.Result.NoLog = true
+		job.Result.Slurm = &model.SlurmEvidence{
+			Source: "sacct", Sacct: &model.SchedulerObservation{State: "failed"},
+			SlurmAllocation: model.SlurmAllocation{NodeList: job.Ran.Hosts[0], ElapsedSeconds: &elapsed},
+		}
+		return job
+	}
 	tests := []struct {
 		name string
 		jobs []Job
-		// suggested is the host with a suggestion, empty for none.
+		// suggested are the hosts with a suggestion, separated by spaces.
 		suggested string
 	}{
 		{"quick failures on one host, successes on another", []Job{
 			ranOn(1, "gpu12", quick, StatusFailed), ranOn(2, "gpu12", quick, StatusFailed), ranOn(3, "gpu07", slow, StatusSuccess),
 		}, "gpu12"},
 		{"a slow failure elsewhere also ran", []Job{
+			ranOn(1, "gpu12", quick, StatusFailed), ranOn(2, "gpu12", quick, StatusFailed), exits(ranOn(3, "gpu07", slow, StatusFailed), 3),
+		}, "gpu12"},
+		{"the same cause on a host that ran longer", []Job{
 			ranOn(1, "gpu12", quick, StatusFailed), ranOn(2, "gpu12", quick, StatusFailed), ranOn(3, "gpu07", slow, StatusFailed),
+		}, ""},
+		{"the same cause on a host where another job succeeded", []Job{
+			ranOn(1, "gpu12", quick, StatusFailed), ranOn(2, "gpu12", quick, StatusFailed), ranOn(3, "gpu07", quick, StatusFailed), ranOn(4, "gpu07", slow, StatusSuccess),
+		}, ""},
+		{"the same cause on two hosts where nothing worked", []Job{
+			ranOn(1, "gpu12", quick, StatusFailed), ranOn(2, "gpu12", quick, StatusFailed),
+			ranOn(3, "gpu13", quick, StatusFailed), ranOn(4, "gpu13", quick, StatusFailed), ranOn(5, "gpu07", slow, StatusSuccess),
+		}, "gpu12 gpu13"},
+		{"one of the host's two failures is the job's own", []Job{
+			ranOn(1, "gpu12", quick, StatusFailed), exits(ranOn(2, "gpu12", quick, StatusFailed), 3), ranOn(3, "gpu07", slow, StatusFailed),
+		}, ""},
+		{"two failures remain beside the job's own", []Job{
+			ranOn(1, "gpu12", quick, StatusFailed), exits(ranOn(2, "gpu12", quick, StatusFailed), 3), exits(ranOn(3, "gpu12", quick, StatusFailed), 3), ranOn(4, "gpu07", slow, StatusFailed),
+		}, "gpu12"},
+		{"startup failures without logs are not the job's own", []Job{
+			startup(ranOn(1, "gpu12", quick, StatusFailed)), startup(ranOn(2, "gpu12", quick, StatusFailed)), ranOn(3, "gpu07", slow, StatusFailed),
 		}, "gpu12"},
 		{"a job still running past the threshold elsewhere ran", []Job{
 			ranOn(1, "gpu12", quick, StatusFailed), ranOn(2, "gpu12", quick, StatusFailed), ranOn(3, "gpu07", slow, StatusUnfinished),
@@ -62,18 +94,14 @@ func TestNodeFailuresSuggestExcludingAHostWhereJobsOnlyFailQuickly(t *testing.T)
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			suggested := ""
+			var suggested []string
 			for _, node := range NodeFailures(Run{Jobs: test.jobs}) {
-				if node.Suggestion == "" {
-					continue
+				if node.Suggestion != "" {
+					suggested = append(suggested, node.Host)
 				}
-				if suggested != "" {
-					t.Fatalf("second suggestion for %s: %q", node.Host, node.Suggestion)
-				}
-				suggested = node.Host
 			}
-			if suggested != test.suggested {
-				t.Fatalf("suggested host = %q, want %q", suggested, test.suggested)
+			if got := strings.Join(suggested, " "); got != test.suggested {
+				t.Fatalf("suggested hosts = %q, want %q", got, test.suggested)
 			}
 		})
 	}

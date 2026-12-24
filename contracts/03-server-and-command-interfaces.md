@@ -838,7 +838,13 @@ does not promise to detect a lost remote client.
   cancellations, and jobs on several hosts or with no host or start are left
   out, and a run whose counted jobs all ran on one host lists none. A host
   where two or more jobs failed within 60 seconds and none succeeded or ran
-  longer, while a job on another host did, gets a `suggestion`: for Slurm
+  longer, while a job on another host did, gets a `suggestion`. A quick
+  failure does not count among those two when a job failed with the same
+  cause (as `lineage` groups it) and exit code on a working host, one where
+  a job succeeded or ran longer: it is the job's own. The same cause only on
+  hosts where nothing worked leaves each its suggestion, and a Slurm job that
+  failed at startup without logs always counts. The host's counts include
+  every failure. The suggestion is for Slurm
   jobs to exclude it, with `exclude_option` `--exclude=NODE`, where NODE is
   the host's Slurm node name as RES-40 decides it from its failed jobs, and
   for other executors to check it. For jobs with their own executor options it says
@@ -856,7 +862,8 @@ does not promise to detect a lost remote client.
   and commands are in
   [`cmd/rotari/failure_groups.go`](../cmd/rotari/failure_groups.go)
   (`writeNodeFailures`, `nodeFailureHints`). Tested by
-  [`TestFailuresByNodeSuggestExcludingANodeWhereJobsFailedQuickly`](../conformance/03-interfaces/failure_groups_test.go).
+  [`TestFailuresByNodeSuggestExcludingANodeWhereJobsFailedQuickly`](../conformance/03-interfaces/failure_groups_test.go)
+  and `TestFailuresByNodeLeaveOutTheJobsOwnFailures` in the same file.
 - **CLI-51** `lineage RUN` prints the run's `Lifecycle:` as `show` does
   (`runLifecycleText` in [`cmd/rotari/show.go`](../cmd/rotari/show.go)): for
   an interrupted run, the coordinator's recorded stop (the signal, time,
