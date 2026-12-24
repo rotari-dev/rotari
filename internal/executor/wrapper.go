@@ -574,6 +574,7 @@ slurm_node_json=
 if [ -n "${SLURMD_NODENAME:-}" ]; then
     slurm_node_json=',"slurm_node":"'$(printf '%s' "$SLURMD_NODENAME" | tr -d '\000-\037' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')'"'
 fi
+` + nodeLoadShell("/proc") + `node_start_json=
 finish_logs() { :; }
 write_status() {
     phase=$1
@@ -581,15 +582,20 @@ write_status() {
     error=${3:-}
     tmp="${status_path}.tmp.$$"
     now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    node_load
     # The finished record keeps the start, so each attempt's start time
     # outlives its running record.
     if [ "$phase" = "running" ]; then
 	started_at=$now
-	printf '{"phase":"running","hosts":["%s"]%s,"started_at":"%s"%s%s}\n' "$hostname_json" "$slurm_node_json" "$now" "$gpus_json" "$cpus_json" > "$tmp"
+	[ -z "$node_json" ] || node_start_json=",\"node_at_start\":$node_json"
+	node_json=
+	printf '{"phase":"running","hosts":["%s"]%s,"started_at":"%s"%s%s%s%s}\n' "$hostname_json" "$slurm_node_json" "$now" "$gpus_json" "$cpus_json" "$node_start_json" "$node_json" > "$tmp"
     elif [ -n "$error" ]; then
-	printf '{"phase":"%s","hosts":["%s"]%s,"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname_json" "$slurm_node_json" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
+	[ -z "$node_json" ] || node_json=",\"node_at_finish\":$node_json"
+	printf '{"phase":"%s","hosts":["%s"]%s,"exit_code":%s,"error":"%s","started_at":"%s","finished_at":"%s"%s%s%s%s}\n' "$phase" "$hostname_json" "$slurm_node_json" "$code" "$error" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" "$node_start_json" "$node_json" > "$tmp"
     else
-	printf '{"phase":"%s","hosts":["%s"]%s,"exit_code":%s,"started_at":"%s","finished_at":"%s"%s%s}\n' "$phase" "$hostname_json" "$slurm_node_json" "$code" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" > "$tmp"
+	[ -z "$node_json" ] || node_json=",\"node_at_finish\":$node_json"
+	printf '{"phase":"%s","hosts":["%s"]%s,"exit_code":%s,"started_at":"%s","finished_at":"%s"%s%s%s%s}\n' "$phase" "$hostname_json" "$slurm_node_json" "$code" "${started_at:-}" "$now" "$gpus_json" "$cpus_json" "$node_start_json" "$node_json" > "$tmp"
     fi
     mv -f "$tmp" "$status_path"
 }
@@ -725,6 +731,39 @@ else
 	write_status finished "$code"
 fi
 exit "$code"
+`
+}
+
+// nodeLoadShell defines node_load, which sets node_json to the node's
+// model.NodeLoad as a JSON object, read from the files of proc, or to nothing
+// when none can be read. One awk reads them all, and only values of the
+// expected form are written, so status.json stays valid whatever they hold.
+func nodeLoadShell(proc string) string {
+	return `node_load() {
+    node_json=
+    set --
+    for node_file in loadavg stat meminfo; do
+        node_file=` + ShellQuote(proc) + `/$node_file
+        [ ! -r "$node_file" ] || set -- "$@" "$node_file"
+    done
+    [ "$#" -gt 0 ] || return 0
+    node_json=$(awk '
+        FILENAME ~ /loadavg$/ && $1 ~ /^[0-9]+[.][0-9]+$/ && $2 ~ /^[0-9]+[.][0-9]+$/ && $3 ~ /^[0-9]+[.][0-9]+$/ {
+            load = "\"load\":{\"one\":" $1 ",\"five\":" $2 ",\"fifteen\":" $3 "}"
+        }
+        FILENAME ~ /stat$/ && /^cpu[0-9]/ { cpus++ }
+        FILENAME ~ /meminfo$/ && $2 ~ /^[0-9]+$/ && $3 == "kB" {
+            if ($1 == "MemTotal:") total = $2
+            if ($1 == "MemAvailable:") available = $2
+        }
+        END {
+            out = load
+            if (cpus) out = out (out == "" ? "" : ",") "\"cpus\":" cpus
+            if (total != "" && available != "")
+                out = out (out == "" ? "" : ",") sprintf("\"memory_available_bytes\":%.0f,\"memory_total_bytes\":%.0f", available * 1024, total * 1024)
+            if (out != "") print "{" out "}"
+        }' "$@" </dev/null 2>/dev/null) || node_json=
+}
 `
 }
 

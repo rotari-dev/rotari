@@ -244,3 +244,22 @@ func TestNodeFailuresTargetAProbeAtASuggestedHost(t *testing.T) {
 		t.Errorf("without a Slurm name: %+v, want a suggestion and no probe", nodes[0])
 	}
 }
+
+// A suggested host carries its load at the busiest of its quick failures,
+// which changes no suggestion.
+func TestNodeFailuresGiveTheHighestLoadOfASuggestedHost(t *testing.T) {
+	loaded := func(job Job, one float64) Job {
+		job.Ran.NodeAtFinish = &model.NodeLoad{Load: &model.LoadAverage{One: one}, CPUs: 32}
+		return job
+	}
+	nodes := NodeFailures(Run{Jobs: []Job{
+		loaded(ranOn(1, "gpu12", time.Second, StatusFailed), 5), loaded(ranOn(2, "gpu12", time.Second, StatusFailed), 180), ranOn(3, "gpu12", time.Second, StatusFailed),
+		loaded(ranOn(4, "gpu07", 2*time.Minute, StatusSuccess), 900), loaded(func() Job { job := ranOn(5, "gpu07", time.Second, StatusFailed); job.Result.ExitCode = 9; return job }(), 950),
+	}})
+	if len(nodes) != 2 || nodes[0].Host != "gpu12" || nodes[0].Suggestion == "" || nodes[0].HighestLoad == nil || nodes[0].HighestLoad.Load.One != 180 {
+		t.Fatalf("nodes = %+v, want gpu12 with the load 180", nodes)
+	}
+	if nodes[1].Suggestion != "" || nodes[1].HighestLoad != nil {
+		t.Errorf("gpu07 = %+v, want neither a suggestion nor a load", nodes[1])
+	}
+}

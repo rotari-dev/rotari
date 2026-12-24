@@ -882,7 +882,10 @@ does not promise to detect a lost remote client.
   whatever became of the run since, which works as printed and records the
   probe in the run's state directory. A host known only by its hostname, as
   one of another executor's jobs, has none. The agent tool `rotari_run_summary`
-  leaves `probe_target` out. The Web run page shows each suggestion under
+  leaves `probe_target` out. A suggested host also gives `highest_load`, its
+  node's load (RES-42) at the quick failure with the highest one-minute load
+  average, in text as `at its busiest failure:`; it plays no part in the
+  suggestion. The Web run page shows each suggestion under
   Failure causes, with a Probe now button (WEB-97). Counted by `NodeFailures` in
   [`internal/runlineage/nodes.go`](../internal/runlineage/nodes.go), from the
   attempt measured by `jobstatus.Execution` in

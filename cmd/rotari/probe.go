@@ -165,6 +165,9 @@ func writeProbeReport(w io.Writer, report hostprobe.Report) {
 	fmt.Fprintf(w, "host: %s\n", host)
 	fmt.Fprintf(w, "cpus: %s\n", probeCPUText(report.CPUs))
 	fmt.Fprintf(w, "memory: %s\n", probeMemoryText(report.Memory))
+	if report.Node != nil {
+		fmt.Fprintf(w, "node: %s\n", report.Node)
+	}
 	fmt.Fprintf(w, "gpus: %s\n", probeGPUText(report.GPUs))
 	for _, gpu := range report.GPUs.Devices {
 		fmt.Fprintf(w, "  %s  %s  %s MiB  driver %s  %s\n", gpu.Index, gpu.Name, gpu.MemoryTotalMiB, gpu.DriverVersion, gpu.UUID)

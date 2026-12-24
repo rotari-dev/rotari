@@ -1,8 +1,8 @@
 # Plan: A node's load and free memory beside a failure
 
 Created: 2026-12-24 (before implementation)
-Status: Proposed; the direction is agreed with the user, decisions A–C below
-are open. Nothing is implemented.
+Status: Implemented 2026-12-24 with decisions A–C as proposed, which the user
+has not confirmed yet; not in `main`.
 
 ## Purpose
 

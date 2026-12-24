@@ -367,6 +367,7 @@ func loadAttempts(store state.Store, runDir string, jobSpec model.JobSpec, measu
 		fact := facts[index]
 		attempt := Attempt{
 			ID: fact.ID, Number: fact.Number, Result: fact.Result, ExecutionStatus: fact.Status, Hosts: fact.Hosts, GPUs: fact.GPUs, GPUsSource: fact.GPUsSource, CPUs: fact.CPUs, CPUsSource: fact.CPUsSource,
+			NodeAtStart: fact.NodeAtStart, NodeAtFinish: fact.NodeAtFinish,
 			SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, SchedulerState: fact.Outcome.SchedulerState,
 			Label: fact.Label,
 		}

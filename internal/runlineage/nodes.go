@@ -38,6 +38,10 @@ type NodeFailure struct {
 	// ProbeTarget is, for a host with a suggestion whose Slurm name is
 	// known, the probe that looks at it now for what its failed jobs needed.
 	ProbeTarget *ProbeTarget `json:"probe_target,omitempty"`
+	// HighestLoad is, for a host with a suggestion, how busy it was at the
+	// one of its quick failures with the highest load. It plays no part in
+	// the suggestion.
+	HighestLoad *model.NodeLoad `json:"highest_load,omitempty"`
 }
 
 // NodeFailures counts, per host, how the run's own jobs ended there, for
@@ -149,6 +153,12 @@ func NodeFailures(run Run) []NodeFailure {
 			if !current.other {
 				current.ExcludeOption = "--exclude=" + exclude
 				current.OwnExecutorOptions = current.ownOptions
+			}
+			for _, job := range current.quick {
+				node := job.Ran.NodeAtFinish
+				if node != nil && node.Load != nil && (current.HighestLoad == nil || node.Load.One > current.HighestLoad.Load.One) {
+					current.HighestLoad = node
+				}
 			}
 			current.ProbeTarget = NewProbeTarget(current.slurmNode, needs)
 		}

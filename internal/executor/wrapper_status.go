@@ -28,6 +28,10 @@ type WrapperStatus struct {
 	// CPUs is the attempt's CPU count from scheduler detection or assumption.
 	CPUs       *int   `json:"cpus,omitempty"`
 	CPUsSource string `json:"cpus_source,omitempty"`
+	// NodeAtStart and NodeAtFinish are how busy the wrapper's node was at
+	// StartedAt and FinishedAt, nil where it could not be read.
+	NodeAtStart  *model.NodeLoad `json:"node_at_start,omitempty"`
+	NodeAtFinish *model.NodeLoad `json:"node_at_finish,omitempty"`
 }
 
 func LoadWrapperStatus(store state.Store, path string) (WrapperStatus, bool) {

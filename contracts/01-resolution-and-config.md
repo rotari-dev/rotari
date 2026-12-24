@@ -392,6 +392,27 @@ tests: [unit](../internal/executor/probe_prestart_test.go) and
 [built-binary conformance](../conformance/02-lifecycle/require_probe_test.go)
 (`TestJobRequirementsAreCheckedByProbeBeforeTheCommand`).
 
+**RES-42** Each attempt's `status.json` records how busy the wrapper's node
+was as `node_at_start`, in every record from the first, and `node_at_finish`,
+in the final one, however the attempt ends in the wrapper: success, failure,
+timeout, cancellation, or a failed check before the command. Each has the
+node's `load` averages (`one`, `five`, `fifteen`), its online `cpus`, and
+`memory_available_bytes` with `memory_total_bytes`, from `/proc/loadavg`,
+`/proc/stat`, and `/proc/meminfo`. A file that is missing or malformed, as on
+macOS, leaves its values out, and none of them changes the exit code, status,
+failure kind or cause, a suggestion, or a flag. `show JOB` prints
+`Node at start:` and `Node at failure:` for a failed attempt only;
+`show --json` and `/api/run` give both for each attempt that recorded them,
+and the Web run page shows the second under a failed job's hosts. Results
+recorded before have neither. `rotari probe` reports the same values of the
+node it runs on as `node`, which no requirement reads. Implementation:
+`nodeLoadShell` in [wrapper.go](../internal/executor/wrapper.go),
+[node_load.go](../internal/model/node_load.go), and
+[hostprobe](../internal/hostprobe/node_load.go); tests:
+[unit](../internal/executor/node_load_test.go) and
+[built-binary conformance](../conformance/01-resolution/node_load_test.go)
+(`TestAttemptsRecordTheirNodesLoad`).
+
 **RES-28** A basedir that does not exist is told apart from one that exists
 without projects, once, by `state.ProjectNames`; each reader decides what a
 missing basedir means for it:

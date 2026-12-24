@@ -82,7 +82,7 @@ func hostMemoryTotal(env Env) (uint64, Source) {
 		source.Status, source.Detail = StatusFailed, Sanitize(err.Error())
 		return 0, source
 	}
-	total, err := parseMemTotal(data)
+	total, err := parseMeminfo(data, "MemTotal")
 	if err != nil {
 		source.Status, source.Detail = StatusFailed, err.Error()
 		return 0, source
@@ -90,18 +90,19 @@ func hostMemoryTotal(env Env) (uint64, Source) {
 	return total, source
 }
 
-func parseMemTotal(data []byte) (uint64, error) {
+// parseMeminfo is the bytes of the field name of /proc/meminfo.
+func parseMeminfo(data []byte, name string) (uint64, error) {
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
-		if len(fields) < 2 || fields[0] != "MemTotal:" {
+		if len(fields) < 2 || fields[0] != name+":" {
 			continue
 		}
 		value, err := strconv.ParseUint(fields[1], 10, 64)
 		if err != nil || len(fields) != 3 || fields[2] != "kB" {
-			return 0, fmt.Errorf("unexpected MemTotal line %q", Sanitize(scanner.Text()))
+			return 0, fmt.Errorf("unexpected %s line %q", name, Sanitize(scanner.Text()))
 		}
 		return value * 1024, nil
 	}
-	return 0, fmt.Errorf("no MemTotal line")
+	return 0, fmt.Errorf("no %s line", name)
 }

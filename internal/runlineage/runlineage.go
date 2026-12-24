@@ -72,6 +72,9 @@ type Execution struct {
 	Elapsed time.Duration
 	// GPUs reports that the attempt was given GPUs or its job asked for them.
 	GPUs bool
+	// NodeAtFinish is how busy the host was as the attempt finished, nil when
+	// not recorded.
+	NodeAtFinish *model.NodeLoad
 }
 
 // Run is a loaded run to compare.

@@ -1915,6 +1915,18 @@ func showJobAttemptInPhase(writer io.Writer, paths state.ProjectPaths, phase pro
 		}
 		fmt.Fprintf(writer, "%s %s\n", cyan("Hosts:"), hosts)
 	}
+	// A failed attempt shows how busy its node was, for the reader to weigh.
+	if result, ok := resolved.Result(jobSpec); ok && !neverRan && result.ExitCode != 0 && resolved.Attempt.HasWrapper {
+		wrapper := resolved.Attempt.Wrapper
+		for _, moment := range []struct {
+			label string
+			node  *model.NodeLoad
+		}{{"Node at start:", wrapper.NodeAtStart}, {"Node at failure:", wrapper.NodeAtFinish}} {
+			if moment.node != nil && moment.node.String() != "" {
+				fmt.Fprintf(writer, "%s %s\n", cyan(moment.label), moment.node)
+			}
+		}
+	}
 	// The attempt's own record names its GPU count; before the wrapper
 	// records one, a job given --assume-gpus has that fallback count.
 	if gpus, source := attemptGPUs(resolved.Attempt, jobSpec); gpus != nil {

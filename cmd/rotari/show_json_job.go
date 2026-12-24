@@ -48,20 +48,24 @@ type showJSONJob struct {
 // it.
 type showJSONAttempt struct {
 	machineAttempt
-	ID          string   `json:"id"`
-	Number      int      `json:"attempt_number"`
-	Status      string   `json:"status"`
-	Hosts       []string `json:"hosts,omitempty"`
-	GPUs        *int     `json:"gpus,omitempty"`
-	GPUsSource  string   `json:"gpus_source,omitempty"`
-	CPUs        *int     `json:"cpus,omitempty"`
-	CPUsSource  string   `json:"cpus_source,omitempty"`
-	SubmittedAt string   `json:"submitted_at,omitempty"`
-	StartedAt   string   `json:"started_at,omitempty"`
-	FinishedAt  string   `json:"finished_at,omitempty"`
-	WallSeconds *float64 `json:"wall_seconds,omitempty"`
-	CPUHours    *float64 `json:"cpu_hours"`
-	GPUHours    *float64 `json:"gpu_hours"`
+	ID         string   `json:"id"`
+	Number     int      `json:"attempt_number"`
+	Status     string   `json:"status"`
+	Hosts      []string `json:"hosts,omitempty"`
+	GPUs       *int     `json:"gpus,omitempty"`
+	GPUsSource string   `json:"gpus_source,omitempty"`
+	CPUs       *int     `json:"cpus,omitempty"`
+	CPUsSource string   `json:"cpus_source,omitempty"`
+	// NodeAtStart and NodeAtFinish are how busy the attempt's node was as it
+	// started and finished, absent when not recorded.
+	NodeAtStart  *model.NodeLoad `json:"node_at_start,omitempty"`
+	NodeAtFinish *model.NodeLoad `json:"node_at_finish,omitempty"`
+	SubmittedAt  string          `json:"submitted_at,omitempty"`
+	StartedAt    string          `json:"started_at,omitempty"`
+	FinishedAt   string          `json:"finished_at,omitempty"`
+	WallSeconds  *float64        `json:"wall_seconds,omitempty"`
+	CPUHours     *float64        `json:"cpu_hours"`
+	GPUHours     *float64        `json:"gpu_hours"`
 	// EndEstimated marks wall time measured up to the run's end, and
 	// UsageError why a started attempt cannot be measured.
 	EndEstimated bool             `json:"end_estimated,omitempty"`
@@ -88,7 +92,7 @@ func showJSONAttempts(runDir string, measure *jobstatus.RunUsage, spec model.Job
 	attempts := make([]showJSONAttempt, 0, len(facts))
 	usages := make([]jobstatus.AttemptUsage, 0, len(facts))
 	for _, fact := range facts {
-		attempt := showJSONAttempt{ID: fact.ID, Number: fact.Number, Status: fact.Status, Hosts: fact.Hosts, GPUs: fact.GPUs, GPUsSource: fact.GPUsSource, CPUs: fact.CPUs, CPUsSource: fact.CPUsSource, SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, Result: fact.Result}
+		attempt := showJSONAttempt{ID: fact.ID, Number: fact.Number, Status: fact.Status, Hosts: fact.Hosts, GPUs: fact.GPUs, GPUsSource: fact.GPUsSource, CPUs: fact.CPUs, CPUsSource: fact.CPUsSource, NodeAtStart: fact.NodeAtStart, NodeAtFinish: fact.NodeAtFinish, SubmittedAt: fact.SubmittedAt, StartedAt: fact.StartedAt, FinishedAt: fact.FinishedAt, Result: fact.Result}
 		dir, err := state.SpecificAttemptJobDir(runDir, spec.ID, fact.ID)
 		if err != nil {
 			return nil, nil, err

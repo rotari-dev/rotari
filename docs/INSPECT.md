@@ -1000,6 +1000,26 @@ shown attempt's count. `show --json` gives the same rows as `attempts` (with
 `finished_at`, and the attempt's [`source`](#which-code-a-run-executed)),
 and `/api/run` gives them newest first.
 
+A failed attempt also shows how busy its node was, from the node's own
+`/proc` as the job's wrapper started and as it recorded the failure:
+
+```text
+Node at start: load 175.0 (32 CPUs), memory 190.2 of 251.6 GiB available
+Node at failure: load 182.4 (32 CPUs), memory 3.1 of 251.6 GiB available
+```
+
+A load (the one-minute average) far above the CPU count, or little memory
+left, can point to other users' work or a stuck file system: on Linux the
+load also counts processes waiting on I/O, and it includes the job's own. It
+is something to weigh, not a cause: rotari decides no failure cause, node
+suggestion, or `--exclude` by it. The second line is measured after the
+command has exited, so memory that ran out may look free again; an attempt
+killed with its wrapper, or lost with its node, has only the first. In a
+container the values may be the container's. macOS has neither. For a host
+with a possible node issue, `lineage` prints the values at its busiest quick
+failure. `show --json` and `/api/run` give them for every attempt, failed or
+not, as `node_at_start` and `node_at_finish`.
+
 When the shown attempt ran [`rotari probe`](RUNNING.md#saved-probe-reports),
 `show JOB` adds a `Probe:` line with its verdict and a line for each report:
 

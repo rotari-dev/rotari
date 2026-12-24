@@ -131,7 +131,8 @@ func Execution(attempt jobstatus.Attempt, spec model.JobSpec, finishedAt string)
 	some := func(count *int) bool { return count != nil && *count > 0 }
 	return &runlineage.Execution{
 		Hosts: hosts, Hostname: jobstatus.Hostname(attempt), Elapsed: elapsed,
-		GPUs: some(attempt.Wrapper.GPUs) || some(spec.GPUs) || some(spec.RequireGPUs),
+		GPUs:         some(attempt.Wrapper.GPUs) || some(spec.GPUs) || some(spec.RequireGPUs),
+		NodeAtFinish: attempt.Wrapper.NodeAtFinish,
 	}
 }
 

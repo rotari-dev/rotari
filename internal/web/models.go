@@ -190,15 +190,19 @@ type Attempt struct {
 	Hosts []string `json:"hosts,omitempty"`
 	// GPUs is the GPU count this attempt recorded, and GPUsSource where it
 	// came from (jobstatus.AttemptFacts).
-	GPUs           *int   `json:"gpus,omitempty"`
-	GPUsSource     string `json:"gpus_source,omitempty"`
-	CPUs           *int   `json:"cpus,omitempty"`
-	CPUsSource     string `json:"cpus_source,omitempty"`
-	StartedAt      string `json:"started_at,omitempty"`
-	SubmittedAt    string `json:"submitted_at,omitempty"`
-	FinishedAt     string `json:"finished_at,omitempty"`
-	Elapsed        string `json:"elapsed,omitempty"`
-	SchedulerState string `json:"scheduler_state,omitempty"`
+	GPUs       *int   `json:"gpus,omitempty"`
+	GPUsSource string `json:"gpus_source,omitempty"`
+	CPUs       *int   `json:"cpus,omitempty"`
+	CPUsSource string `json:"cpus_source,omitempty"`
+	// NodeAtStart and NodeAtFinish are how busy the attempt's node was as it
+	// started and finished, absent when not recorded.
+	NodeAtStart    *model.NodeLoad `json:"node_at_start,omitempty"`
+	NodeAtFinish   *model.NodeLoad `json:"node_at_finish,omitempty"`
+	StartedAt      string          `json:"started_at,omitempty"`
+	SubmittedAt    string          `json:"submitted_at,omitempty"`
+	FinishedAt     string          `json:"finished_at,omitempty"`
+	Elapsed        string          `json:"elapsed,omitempty"`
+	SchedulerState string          `json:"scheduler_state,omitempty"`
 	// Label is the attempt's own label, and LabelError why its file
 	// cannot be read.
 	Label      string `json:"label,omitempty"`

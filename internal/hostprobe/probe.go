@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/rotari-dev/rotari/internal/model"
 )
 
 // SchemaVersion is the version of the Report document, as rotari probe
@@ -134,9 +136,12 @@ type Report struct {
 	Host          string    `json:"host"`
 	CPUs          CPUs      `json:"cpus"`
 	Memory        Memory    `json:"memory"`
-	GPUs          GPUs      `json:"gpus"`
-	Disks         []Disk    `json:"disks"`
-	Requirements  []Verdict `json:"requirements"`
+	// Node is how busy the node was, whoever's work that is; nil where it is
+	// not read.
+	Node         *model.NodeLoad `json:"node,omitempty"`
+	GPUs         GPUs            `json:"gpus"`
+	Disks        []Disk          `json:"disks"`
+	Requirements []Verdict       `json:"requirements"`
 	// Met is whether every requirement was met; true without requirements.
 	Met bool `json:"met"`
 }
@@ -209,6 +214,7 @@ func Probe(ctx context.Context, env Env, options Options) Report {
 	cpuQuota, memoryLimit := readCgroupLimits(env)
 	report.CPUs = probeCPUs(env, cpuQuota)
 	report.Memory = probeMemory(env, memoryLimit)
+	report.Node = probeNodeLoad(env)
 	report.GPUs = probeGPUs(ctx, env, timeout)
 	report.Disks = probeDisks(env, options, timeout)
 	report.Requirements = options.Requirements.check(report, options.WorkingDirectory)

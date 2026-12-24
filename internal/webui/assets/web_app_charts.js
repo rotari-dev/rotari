@@ -845,6 +845,11 @@ function failureCausesSection(run, runID, latest) {
         hostLinkHTML(node.host) +
         ": " +
         esc(node.suggestion) +
+        (node.highest_load
+          ? '<div class="failure-node-load">At its busiest failure: ' +
+            esc(nodeLoadText(node.highest_load)) +
+            "</div>"
+          : "") +
         (node.probe_target
           ? probeRoundHTML(usageBasedir(state.base_dir), node.probe_target)
           : "");

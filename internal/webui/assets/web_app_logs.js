@@ -313,6 +313,7 @@ function probeReportText(report) {
         ? " (cgroup limit " + formatBytes(memory.cgroup_limit_bytes) + ")"
         : ""),
   );
+  if (report.node) lines.push("Node: " + nodeLoadText(report.node));
   const gpus = report.gpus || {};
   lines.push(
     "GPUs: " +

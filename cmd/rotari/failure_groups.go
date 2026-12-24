@@ -198,7 +198,7 @@ func failureLabelsText(members []runlineage.FailureMember) string {
 const nodeFailureLimit = 10
 
 // writeNodeFailures prints, per host where jobs failed, how the run's jobs
-// ended there, the host's suggestion, from hints the commands that keep the
+// ended there, the host's suggestion and how busy it was, from hints the commands that keep the
 // host's failed jobs off it, and the command that probes a suggested host
 // now, recorded in baseDir, whatever became of the run since.
 func writeNodeFailures(writer io.Writer, baseDir string, nodes []runlineage.NodeFailure, hints func(runlineage.NodeFailure) []string) {
@@ -218,6 +218,9 @@ func writeNodeFailures(writer io.Writer, baseDir string, nodes []runlineage.Node
 		fmt.Fprintln(writer, line)
 		if node.Suggestion != "" {
 			fmt.Fprintf(writer, "    fix: %s\n", node.Suggestion)
+		}
+		if node.HighestLoad != nil {
+			fmt.Fprintf(writer, "    at its busiest failure: %s\n", node.HighestLoad)
 		}
 		if hints != nil {
 			for _, hint := range hints(node) {

@@ -17,13 +17,17 @@ type AttemptFacts struct {
 	Hosts []string
 	// GPUs is the GPU count the attempt's wrapper recorded, nil when
 	// unknown, and GPUsSource where the count came from (executor.GPUsFrom*).
-	GPUs        *int
-	GPUsSource  string
-	CPUs        *int
-	CPUsSource  string
-	SubmittedAt string
-	StartedAt   string
-	FinishedAt  string
+	GPUs       *int
+	GPUsSource string
+	CPUs       *int
+	CPUsSource string
+	// NodeAtStart and NodeAtFinish are how busy the attempt's node was then
+	// (executor.WrapperStatus), nil when not recorded.
+	NodeAtStart  *model.NodeLoad
+	NodeAtFinish *model.NodeLoad
+	SubmittedAt  string
+	StartedAt    string
+	FinishedAt   string
 	// Status is the attempt's display status, as an older attempt shows it.
 	Status string
 	// Result is the attempt's own outcome once it finished.
@@ -71,6 +75,7 @@ func ListAttempts(store state.Store, runDir string, job model.JobSpec) []Attempt
 			fact.Hosts = outcome.Wrapper.Hosts
 			fact.GPUs, fact.GPUsSource = outcome.Wrapper.GPUs, outcome.Wrapper.GPUsSource
 			fact.CPUs, fact.CPUsSource = outcome.Wrapper.CPUs, outcome.Wrapper.CPUsSource
+			fact.NodeAtStart, fact.NodeAtFinish = outcome.Wrapper.NodeAtStart, outcome.Wrapper.NodeAtFinish
 			fact.StartedAt = outcome.Wrapper.StartedAt
 			if fact.FinishedAt == "" && outcome.Finished() {
 				fact.FinishedAt = outcome.Wrapper.FinishedAt

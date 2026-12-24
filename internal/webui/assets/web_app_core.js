@@ -3365,7 +3365,8 @@ function runJobCells(q, run, runID, j) {
     hosts: {
       html: hosts.length
         ? hosts.map(hostLinkHTML).join(",") +
-          copyButtonHTML(hosts.join(","), "hosts")
+          copyButtonHTML(hosts.join(","), "hosts") +
+          failedNodeLoadHTML(j)
         : "-",
     },
     executor: plain(j.executor || "default"),
@@ -3428,6 +3429,43 @@ function attemptGPUs(j) {
       (attempt.gpus_source ? " (" + attempt.gpus_source + ")" : "")
     );
   return j.gpus != null ? j.gpus + " (assumed)" : "";
+}
+// nodeLoadText is how busy a node was (model.NodeLoad), as show -j prints it.
+function nodeLoadText(node) {
+  const parts = [];
+  if (node.load)
+    parts.push(
+      "load " +
+        node.load.one.toFixed(1) +
+        (node.cpus ? " (" + node.cpus + " CPUs)" : ""),
+    );
+  if (node.memory_available_bytes != null && node.memory_total_bytes != null)
+    parts.push(
+      "memory " +
+        (node.memory_available_bytes / 2 ** 30).toFixed(1) +
+        " of " +
+        (node.memory_total_bytes / 2 ** 30).toFixed(1) +
+        " GiB available",
+    );
+  return parts.join(", ");
+}
+// failedNodeLoadHTML is, under a failed job's hosts, how busy its node was at
+// the failure, with the start in its title.
+function failedNodeLoadHTML(j) {
+  const attempt = shownAttempt(j);
+  const node = attempt?.node_at_finish;
+  if (!node || !attempt.result?.exit_code) return "";
+  const start = attempt.node_at_start;
+  return (
+    '<div class="meta node-load" title="' +
+    esc(
+      "At the failure" +
+        (start ? "; at the start: " + nodeLoadText(start) : ""),
+    ) +
+    '">' +
+    esc(nodeLoadText(node)) +
+    "</div>"
+  );
 }
 // shownAttempt is the attempt a job row shows, if it ran in this run.
 function shownAttempt(j) {

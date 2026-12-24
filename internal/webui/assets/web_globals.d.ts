@@ -87,6 +87,13 @@ interface WebFailureGroup {
   hosts?: { host: string; count: number }[];
   jobs: { id: string; name?: string; array_task_id?: number; carried?: boolean }[];
 }
+// WebNodeLoad is model.NodeLoad.
+interface WebNodeLoad {
+  load?: { one: number; five: number; fifteen: number };
+  cpus?: number;
+  memory_available_bytes?: number;
+  memory_total_bytes?: number;
+}
 // WebProbeTarget is runlineage.ProbeTarget.
 interface WebProbeTarget {
   executor: string;
@@ -105,6 +112,7 @@ interface WebNodeFailure {
   exclude_option?: string;
   own_executor_options?: boolean;
   probe_target?: WebProbeTarget;
+  highest_load?: WebNodeLoad;
 }
 interface WebRun {
   run_id: string;

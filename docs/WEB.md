@@ -311,6 +311,9 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   executor, Slurm, PBS, LSF, Grid Engine, ssh, or local, and shows only
   the fields that executor takes, with a description under each. They run only on a server started with
   `--allow-probe-hosts`, which the section says otherwise.
+- **How busy the node was:** a failed job's Hosts cell on a run page gives its
+  node's load and available memory at the failure, with the start in its
+  tooltip, as [`rotari show`](INSPECT.md) prints them.
 - **Why jobs wait:** On an active run's page, a `Waiting` card counts the
   jobs that have not started by kind (rotari limit, dependency, busy cluster,
   account limit, blocked in scheduler, ...) and shows each executor's
