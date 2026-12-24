@@ -576,7 +576,9 @@ class Rotari:
         """Summarize per host how job attempts ended there across runs."""
 
         if "all" in options:
-            raise TypeError("host_report() lists every host; all applies to text output only")
+            raise TypeError(
+                "host_report() lists every host; all applies to text output only"
+            )
         return self._json_object("host-report", options)
 
     def runs(self, **options: object) -> list[dict[str, object]]:
