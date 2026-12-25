@@ -19,3 +19,16 @@
   `d47ebe15`. pre-commit does not run in a jj workspace, so prettier and gofmt
   were run directly.
 - **Remaining:** bookmarks, to be decided separately.
+
+## 2026-12-26 06:52:13 +0900 — `859d57c9` — Icons
+
+- **Change:** each entry has its project's and run's identicon. `idIconHTML`
+  moved from `web_app_core.js` to `web_app_id_icon.js`, which Recent jobs loads
+  too.
+- **Reason:** the user asked for icons in the list.
+- **Plan impact:** none.
+- **Validation:** `go vet`, the type check, all of `internal/webui`,
+  `conformance`, and `conformance/05-web` with its browser tests in headless
+  Chrome, and the Web tests of `cmd/rotari`; screenshots of History search and
+  Recent jobs. A comment in `web_shell.css` was corrected after them.
+- **Remaining:** bookmarks, to be decided separately.
