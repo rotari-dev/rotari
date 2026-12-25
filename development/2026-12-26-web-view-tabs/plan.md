@@ -20,6 +20,11 @@ keep together with the run they came from. Show them as tabs inside one Web UI p
   Settings can make that the default.
 - **Closing a tab does not stop its app**, as closing a browser tab did not. The page in
   it may ask first (`beforeunload`).
+  The `+` menu lists running apps, which can be stopped there, apart from closed tabs,
+  which can be opened again or removed. A Table viewer is not an app: nothing of it runs on.
+- **A tab's right-click menu** acts on that tab without showing it.
+- **An app's tab has the app's own icon**, taken from its page, only from this server or a
+  `data:` address.
 - **Tabs belong to the browser tab** (`sessionStorage`), and the address names the page,
   so a reload restores them. A restored tab loads when first shown.
 - **Windows are opened by the outer page**, so that reloading it does not look, to the
