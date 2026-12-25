@@ -9,6 +9,7 @@
   },
   "files": [
     "assets/web_globals.d.ts",
+    "assets/web_app_id_icon.js",
     "assets/web_app_core.js",
     "assets/web_app_actions.js",
     "assets/web_app_logs.js",

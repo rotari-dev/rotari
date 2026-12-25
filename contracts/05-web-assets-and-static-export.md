@@ -629,7 +629,8 @@ run pages last opened in this browser, newest first, so the first is the one
 opened before the page shown, which is left out. Opening a listed page again
 moves it to the front rather than listing it twice; a refresh of the page does
 not. Pages of every basedir are listed together, one of a basedir other than
-the page's own labelled with it, but only basedirs in the page's own list, so
+the page's own labelled with it and each with its project's and run's
+identicon, but only basedirs in the page's own list, so
 servers that share an address do not link into each other's. The list
 shows five until **Show all** and keeps 30, in the browser's local storage
 only: the server neither receives nor stores it. A run or project page that

@@ -84,6 +84,9 @@ var webAppHomeJS string
 //go:embed assets/web_app_stickies.js
 var webAppStickiesJS string
 
+//go:embed assets/web_app_id_icon.js
+var webAppIDIconJS string
+
 //go:embed assets/web_app_recent_views.js
 var webAppRecentViewsJS string
 
@@ -325,7 +328,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 	basedirJSON, _ := json.Marshal(basedirs)
 	webAppJS := strings.Join([]string{
 		"const diagnosisGuidance = " + string(diagnosisGuidanceJSON) + ";",
-		webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppHomeJS, webAppStickiesJS, webAppRecentViewsJS, webAppBootstrapJS,
+		webAppIDIconJS, webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppHomeJS, webAppStickiesJS, webAppRecentViewsJS, webAppBootstrapJS,
 	}, "\n")
 	// The scripts go in first, since they hold placeholders of their own. A
 	// Replacer does not search what it inserts, so a value that contains the
@@ -485,7 +488,7 @@ func jobsPage(page livePage, view jobsView) string {
 		recentViews = recentViewsHTML
 		// composeInfoHTML does not search the script it inserts, so the
 		// script's own placeholder is filled first.
-		controlsScript = strings.NewReplacer("__ROTARI_BASEDIRS__", jobsBasedirsJSON(view.basedirs)).Replace(jobsPageControlsJS) + "\n" + webAppStickiesJS + "\n" + webAppRecentViewsJS
+		controlsScript = strings.NewReplacer("__ROTARI_BASEDIRS__", jobsBasedirsJSON(view.basedirs)).Replace(jobsPageControlsJS) + "\n" + webAppStickiesJS + "\n" + webAppIDIconJS + "\n" + webAppRecentViewsJS
 	}
 	var crumbs strings.Builder
 	if !view.live {

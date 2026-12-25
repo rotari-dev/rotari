@@ -129,8 +129,20 @@ function recentViewLink(view, entry, elsewhere) {
     project.prepend(
       span("sidebar-recent-basedir", (entry.parent || entry.name) + " / "),
     );
+  // The same icons as the page's breadcrumbs.
+  const icon = (kind, ...parts) =>
+    document
+      .createRange()
+      .createContextualFragment(
+        idIconHTML(kind, basedirIconKey(entry), ...parts),
+      );
+  project.prepend(icon("project", view.project));
   link.append(project, span("sidebar-recent-age", recentViewAge(view.at)));
-  if (view.run) link.append(span("sidebar-recent-run", view.name || view.run));
+  if (view.run) {
+    const run = span("sidebar-recent-run", view.name || view.run);
+    run.prepend(icon("run", view.project, view.run));
+    link.append(run);
+  }
   return link;
 }
 /** Draws the section: the pages of the basedirs this page lists, without itself. */

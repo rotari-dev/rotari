@@ -2926,7 +2926,7 @@ html.terminal-open .output-panel.terminal-launch {
   background: transparent;
 }
 
-/* An identicon (idIconHTML in web_app_core.js) just before the name of a
+/* An identicon (idIconHTML in web_app_id_icon.js) just before the name of a
    basedir, project, or run. */
 .id-icon {
   display: inline-block;

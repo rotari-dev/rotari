@@ -14,7 +14,7 @@ var idIconOutlines = map[string]string{
 }
 
 // idIconHTML is the identicon the Web UI's script draws before a basedir,
-// project, or run's name (idIconHTML in web_app_core.js): a mirrored 5x5
+// project, or run's name (idIconHTML in web_app_id_icon.js): a mirrored 5x5
 // pattern and a hue, both fixed by a hash of kind and parts. A basedir's parts
 // are its key (basedirIconKey); a project's are its basedir's key and its
 // name, and a run's those and its ID. Pages the server renders use it so that

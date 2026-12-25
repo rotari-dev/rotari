@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -16,11 +15,6 @@ import (
 func TestIDIconIsTheSameInGoAndScript(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
-	}
-	start := strings.Index(webAppCoreJS, "const idIconCache = new Map();")
-	end := strings.Index(webAppCoreJS, "// idIconSelectHTML wraps")
-	if start < 0 || end <= start {
-		t.Fatal("idIconHTML was not found in web_app_core.js")
 	}
 	type icon struct {
 		Kind  string
@@ -42,7 +36,7 @@ func TestIDIconIsTheSameInGoAndScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := webAppCoreJS[start:end] + `
+	script := webAppIDIconJS + `
 const icons = JSON.parse(process.argv[2]);
 process.stdout.write(JSON.stringify(icons.map((icon) => idIconHTML(icon.Kind, ...icon.Parts))));
 `

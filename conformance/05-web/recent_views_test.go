@@ -18,6 +18,7 @@ const [base, token, otherID, alphaRun, betaRun] = process.argv.slice(1);
 const key = 'rotari-recent-views';
 const headers = { 'X-Rotari-Token': token };
 let kept = null; // the browser's storage, carried from page to page
+let betaIcon = '';
 const errors = [];
 const until = async (check, what) => {
   for (const deadline = Date.now() + 15000; Date.now() < deadline; ) {
@@ -69,6 +70,7 @@ const betaRunPage = '/_basedir/' + otherID + '/project/beta/run/' + encodeURICom
   await visit(betaRunPage, betaRun, async (d) => {
     await crumb(d, betaRun);
     assert.deepEqual(links(d), [alphaRunPage, alpha]);
+    betaIcon = d.querySelector('.crumb-here .id-icon-run').outerHTML;
     assert.ok(d.querySelector('.sidebar-recent-basedir'), 'another basedir is not named');
   });
   // The run opened last is first on a page that is not listed itself, and on Recent jobs.
@@ -78,6 +80,10 @@ const betaRunPage = '/_basedir/' + otherID + '/project/beta/run/' + encodeURICom
       assert.equal(d.getElementById('sidebar-recent').hidden, false);
       assert.equal(d.querySelector('.sidebar-recent-run').textContent, betaRun);
       assert.equal(d.querySelector('.sidebar-recent-age').textContent, 'now');
+      assert.deepEqual([...d.querySelectorAll('.sidebar-recent')].map((link) => link.querySelectorAll('.id-icon-project').length + ',' + link.querySelectorAll('.id-icon-run').length),
+        ['1,1', '1,1', '1,0'], route);
+      // An icon is the one the page's breadcrumbs had.
+      assert.equal(d.querySelector('.sidebar-recent .id-icon-run').outerHTML, betaIcon);
     });
   // Opened again, a page moves to the front and is listed once.
   await visit(alpha, 'alpha', (d) => crumb(d, 'alpha'));
