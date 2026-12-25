@@ -61,7 +61,7 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
     for (const deadline = Date.now() + 30000; Date.now() < deadline; await sleep(100)) {
       try { if (await target.evaluate(expression)) return; } catch {}
     }
-    const state = await target.evaluate('JSON.stringify({ address: location.href, tabs: [...document.querySelectorAll(".views-tab")].map((tab) => tab.textContent + (tab.className.includes("selected") ? "*" : "")), frames: [...document.querySelectorAll("iframe")].map((frame) => frame.src), note: document.getElementById("views-note")?.textContent, stored: sessionStorage.getItem("rotari-views") })').catch((error) => String(error));
+    const state = await target.evaluate('JSON.stringify({ address: location.href, tabs: [...document.querySelectorAll(".views-tab")].map((tab) => tab.textContent + (tab.className.includes("selected") ? "*" : "")), frames: [...document.querySelectorAll("iframe")].map((frame) => frame.src), note: document.getElementById("views-note")?.textContent, menu: document.getElementById("views-menu")?.innerText, menuHidden: document.getElementById("views-menu")?.hidden, stored: sessionStorage.getItem("rotari-views") })').catch((error) => String(error));
     throw new Error('timed out waiting for ' + what + ': ' + state);
   };
   const check = async (what, expression) => { if (!(await page.evaluate(expression))) throw new Error(what); };
@@ -166,8 +166,8 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await click('[...document.querySelectorAll(".views-close")][0]');
   await until('no views', tabs([], 0));
   await click('document.getElementById("views-more")');
-  await until('the running app in the menu', '[...document.querySelectorAll(".views-menu button")].some((item) => item.textContent === "Viewer · data")');
-  await click('[...document.querySelectorAll(".views-menu button")].find((item) => item.textContent === "Viewer · data")');
+  await until('the running app in the menu', '[...document.querySelectorAll("#views-menu button")].some((item) => item.textContent === "Viewer · data")');
+  await click('[...document.querySelectorAll("#views-menu button")].find((item) => item.textContent === "Viewer · data")');
   await until('the app from the menu', tabs(['Viewer · data'], 1));
 
   // Settings can choose browser tabs, and an address elsewhere is never opened.
@@ -181,13 +181,51 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   for (const address of ['https://example.test/', '//example.test/', 'javascript:alert(1)', '/_views/'])
     await check('opened ' + address, 'window.rotariViews.open({ href: ' + JSON.stringify(address) + ', name: "x" }) === false');
 
+  // A right click gives the actions of that tab, whichever is shown.
+  const at = async (expression) => JSON.parse(await page.evaluate('(() => { const box = ' + expression + '.getBoundingClientRect(); return JSON.stringify([box.x + box.width / 2, box.y + box.height / 2]); })()'));
+  const tabMenu = async (index, labels) => {
+    const [x, y] = await at(tab(index));
+    for (const type of ['mousePressed', 'mouseReleased'])
+      await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'right', clickCount: 1 });
+    await until('the menu of tab ' + index, '!document.getElementById("views-tab-menu").hidden && JSON.stringify([...document.querySelectorAll("#views-tab-menu button")].map((item) => item.textContent)) === ' + JSON.stringify(JSON.stringify(labels)));
+  };
+  const choose = (label) => click('[...document.querySelectorAll("#views-tab-menu button")].find((item) => item.textContent === ' + JSON.stringify(label) + ')');
+  const both = ['Reload', 'Open in a new browser tab'];
+  const stops = ['Stop app', 'Stop app and close tab'];
+  for (const name of ['a', 'b'])
+    await page.evaluate('window.rotariViews.open({ href: "/jobs/?view=' + name + '", name: "' + name + '" })');
+  await until('three views', 'document.querySelectorAll(".views-tab").length === 4 && [...document.querySelectorAll("iframe")].every((frame) => frame.contentWindow.location.href !== "about:blank" && frame.contentDocument.readyState === "complete")');
+  await tabMenu(0, [...both, 'Close other tabs', 'Close tabs to the right']);
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await until('the menu closed', 'document.getElementById("views-tab-menu").hidden && document.activeElement === ' + tab(0));
+  await page.evaluate('document.querySelectorAll("iframe")[2].contentWindow.kept = 1');
+  await tabMenu(2, [...both, 'Close', 'Close other tabs', 'Close tabs to the right']);
+  await choose('Reload');
+  await until('the reloaded tab', 'document.querySelectorAll("iframe")[2].contentWindow.kept === undefined && document.querySelectorAll("iframe")[2].contentDocument.readyState === "complete"');
+  await tabMenu(2, [...both, 'Close', 'Close other tabs', 'Close tabs to the right']);
+  await choose('Close tabs to the right');
+  await until('the right tab closed', 'document.querySelectorAll(".views-tab").length === 3');
+  await tabMenu(1, [...both, ...stops, 'Close', 'Close other tabs', 'Close tabs to the right']);
+  await choose('Close other tabs');
+  await until('the app tab alone', tabs(['Viewer · data'], 1));
+  await tabMenu(1, [...both, ...stops, 'Close']);
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  // The closed pages are not what the next part looks at.
+  await click('document.getElementById("views-more")');
+  await until('the closed pages', 'document.querySelectorAll(".views-menu-forget").length === 3');
+  for (const left of [2, 1]) {
+    await click('document.querySelector(".views-menu-forget")');
+    await until('a page removed', 'document.querySelectorAll(".views-menu-forget").length === ' + left);
+  }
+  await click('document.getElementById("views-more")');
+
   // A closed app runs on, is listed once, and can be stopped from the menu.
-  const menuItems = (labels) => 'JSON.stringify([...document.querySelectorAll(".views-menu button")].map((item) => item.textContent)) === ' + JSON.stringify(JSON.stringify(labels)) + ' && !document.getElementById("views-menu").hidden';
+  const menuItems = (labels) => 'JSON.stringify([...document.querySelectorAll("#views-menu button")].map((item) => item.textContent)) === ' + JSON.stringify(JSON.stringify(labels)) + ' && !document.getElementById("views-menu").hidden';
   await click('document.querySelector(".views-close")');
   await until('no views again', tabs([], 0));
   await click('document.getElementById("views-more")');
   await until('the closed app listed once, as running', menuItems(['Viewer · data', 'Stop', 'data/n.txt', '×']));
-  const headings = (labels) => 'JSON.stringify([...document.querySelectorAll(".views-menu h2")].map((item) => item.textContent)) === ' + JSON.stringify(JSON.stringify(labels));
+  const headings = (labels) => 'JSON.stringify([...document.querySelectorAll("#views-menu h2")].map((item) => item.textContent)) === ' + JSON.stringify(JSON.stringify(labels));
   await check('the menu parts', headings(['Running apps', 'Reopen a closed tab']));
   const confirming = page.waitFor('Page.javascriptDialogOpening');
   const stopping = click('document.querySelector(".views-menu-stop")');
@@ -196,7 +234,7 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await stopping;
   await until('the stopped app gone from the menu', menuItems(['data/n.txt', '×']));
   await check('a part with no running app', headings(['Reopen a closed tab']));
-  await click('document.querySelector(".views-menu button")');
+  await click('document.querySelector("#views-menu button")');
   await until('the table reopened', tabs(['data/n.txt'], 1));
   await click('document.getElementById("views-more")');
   await until('an empty menu', '!document.getElementById("views-menu").hidden && document.getElementById("views-menu").textContent === "No running apps or closed tabs."');

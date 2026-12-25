@@ -14,6 +14,7 @@
   const strip = byID("views-tabs");
   const area = byID("views-area");
   const menu = byID("views-menu");
+  const tabMenu = byID("views-tab-menu");
   const more = byID("views-more");
   const stop = byID("views-stop");
   const outside = byID("views-outside");
@@ -398,7 +399,7 @@
     draw();
   };
 
-  // stopApp asks first, and says whether it went ahead.
+  // stopApp asks first, and says whether the app was stopped.
   const stopApp = async (id, label) => {
     if (!confirm("Stop " + label + "? It ends for every tab that shows it."))
       return false;
@@ -418,22 +419,27 @@
     }
     if (problem) showNote("Could not stop " + label + ": " + problem);
     await refreshLaunches();
-    return true;
+    return !problem;
   };
   stop.addEventListener("click", () =>
     stopApp(launchOf(selected.address), labelOf(selected)),
   );
-  byID("views-reload").addEventListener("click", () => {
-    const tab = selected;
+  const reload = (tab) => {
+    if (!tab.frame) {
+      select(tab);
+      return;
+    }
     try {
       currentWindow(tab).location.reload();
     } catch {
       tab.frame.src = tab.href;
     }
-  });
+  };
+  byID("views-reload").addEventListener("click", () => reload(selected));
 
   const closeMenu = () => {
     menu.hidden = true;
+    tabMenu.hidden = true;
     more.setAttribute("aria-expanded", "false");
   };
   const menuText = (tag, text) => {
@@ -536,23 +542,117 @@
     more.setAttribute("aria-expanded", "true");
     (menu.querySelector("button") || more).focus();
   };
+  // The menu of one tab, for a right click or the keyboard's menu key.
+  let menuTab = null;
+  const showTabMenu = (tab, x, y) => {
+    closeMenu();
+    menuTab = tab;
+    const index = tabs.indexOf(tab);
+    const id = launchOf(tab.address);
+    const others = tabs.filter((other) => !other.page && other !== tab);
+    const right = tabs.slice(index + 1);
+    const closeAll = (list) => {
+      for (const other of list) closeTab(other);
+    };
+    const groups = [
+      [
+        ["Reload", () => reload(tab)],
+        [
+          "Open in a new browser tab",
+          () => window.open(tab.href, "_blank", "noopener"),
+        ],
+      ],
+      launches?.get(id)?.state === "running"
+        ? [
+            ["Stop app", () => stopApp(id, labelOf(tab))],
+            [
+              "Stop app and close tab",
+              async () => {
+                if (await stopApp(id, labelOf(tab))) closeTab(tab);
+              },
+            ],
+          ]
+        : [],
+      [
+        !tab.page && ["Close", () => closeTab(tab)],
+        others.length && ["Close other tabs", () => closeAll(others)],
+        right.length && ["Close tabs to the right", () => closeAll(right)],
+      ].filter(Boolean),
+    ];
+    tabMenu.replaceChildren();
+    tabMenu.setAttribute("aria-label", "Actions for " + labelOf(tab));
+    for (const group of groups) {
+      if (!group.length) continue;
+      if (tabMenu.childElementCount)
+        tabMenu.append(document.createElement("hr"));
+      for (const [label, act] of group) {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.textContent = label;
+        item.addEventListener("click", () => {
+          closeMenu();
+          act();
+        });
+        tabMenu.append(item);
+      }
+    }
+    tabMenu.hidden = false;
+    const box = tabMenu.getBoundingClientRect();
+    tabMenu.style.left =
+      Math.max(0, Math.min(x, innerWidth - box.width)) + "px";
+    tabMenu.style.top =
+      Math.max(0, Math.min(y, innerHeight - box.height)) + "px";
+    tabMenu.querySelector("button").focus();
+  };
+  strip.addEventListener("contextmenu", (event) => {
+    const tab = tabs.find((item) => item.element.contains(event.target));
+    if (!tab) return;
+    event.preventDefault();
+    const box = tab.element.getBoundingClientRect();
+    // A key press gives no useful place.
+    const pointed = event.button === 2;
+    showTabMenu(
+      tab,
+      pointed ? event.clientX : box.left,
+      pointed ? event.clientY : box.bottom,
+    );
+  });
+  tabMenu.addEventListener("contextmenu", (event) => event.preventDefault());
+  tabMenu.addEventListener("keydown", (event) => {
+    const items = [...tabMenu.querySelectorAll("button")];
+    const index = items.indexOf(event.target);
+    const to = {
+      ArrowUp: (index + items.length - 1) % items.length,
+      ArrowDown: (index + 1) % items.length,
+      Home: 0,
+      End: items.length - 1,
+    }[event.key];
+    if (event.key === "Tab") closeMenu();
+    if (to === undefined) return;
+    event.preventDefault();
+    items[to].focus();
+  });
+
   more.addEventListener("click", async () => {
     if (!menu.hidden) {
       closeMenu();
       return;
     }
+    closeMenu();
     await refreshLaunches();
     showMenu();
   });
   addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || menu.hidden) return;
+    if (event.key !== "Escape" || (menu.hidden && tabMenu.hidden)) return;
+    const back = menu.hidden ? menuTab.button : more;
     closeMenu();
-    more.focus();
+    back.focus();
   });
   addEventListener("click", (event) => {
     // A button in the menu may have redrawn it, and be in it no longer.
     const path = event.composedPath();
-    if (!path.includes(menu) && !path.includes(more)) closeMenu();
+    if (![menu, tabMenu, more].some((part) => path.includes(part))) closeMenu();
   });
   // A click in a tab's page reaches only that page, but takes the focus there.
   addEventListener("blur", closeMenu);

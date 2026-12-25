@@ -171,6 +171,18 @@ body {
   background: var(--surface);
   box-shadow: var(--shadow-pop);
 }
+.views-tab-menu {
+  position: fixed;
+  right: auto;
+  width: max-content;
+  min-width: 180px;
+  padding: 4px;
+}
+.views-tab-menu hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
 .views-menu h2 {
   margin: 6px 8px 4px;
   color: var(--muted);

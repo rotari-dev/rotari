@@ -3054,8 +3054,9 @@ viewer's **Open table** does so when it is already in a tab. The fragment names 
 rotari page; the tabs are in session storage and load when first shown. The same address,
 or the same launch, has one tab. Closing a tab navigates its iframe away first, so a page
 with unsaved work can ask. A running
-app stays in the `+` menu, where it can be stopped, and not among the closed tabs. An app's
-tab shows the icon its page names when that is on this
+app stays in the `+` menu, where it can be stopped, and not among the closed tabs. A tab's
+context menu acts on that tab, shown or not; closing several asks each page as closing one
+does. An app's tab shows the icon its page names when that is on this
 server or a `data:` image, and otherwise, as for the Table viewer, a drawn one. A page that
 refuses to be framed is reported. The terminal's own
 window is opened by the outer page, whose reload would otherwise look like its page

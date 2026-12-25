@@ -729,6 +729,8 @@ tab leaves the others as they are.
 - **Closing a tab** does not stop its app. **Stop app** does. `+` lists the
   running apps, each with **Stop**, and the other tabs you closed recently,
   which `×` there removes from the list.
+- **Right-click a tab** to reload it, open it in a browser tab, stop its app, or
+  close it, the other tabs, or those to its right.
 - **Reloading** restores the tabs; each loads again when you show it. The
   browser's own close shortcut closes the whole page, not one tab.
 - The first viewer or app you open reloads the rotari page into its tab, which
