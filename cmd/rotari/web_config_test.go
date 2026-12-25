@@ -168,11 +168,18 @@ func TestWebTrustedOptionsComeOnlyFromTrustedConfigs(t *testing.T) {
 			warns:  []string{`ignoring allowed-host = ["gpu01"] in basedir config`},
 		},
 		{
-			name:   "allowed hosts from the global config and the command line add up",
-			layers: []config.Loaded{configLayer("global", web(map[string]any{"allowed-host": "gpu01"}))},
-			args:   []string{"--allow-exec", "--allowed-host", "gpu02"},
+			name:   "allowed hosts from the global config apply without the option",
+			layers: []config.Loaded{configLayer("global", web(map[string]any{"allowed-host": []any{"gpu01", "gpu02"}}))},
 			check: func(flags webCommandFlags) bool {
 				return slices.Equal(flags.allowedHosts, []string{"gpu01", "gpu02"})
+			},
+		},
+		{
+			name:   "allowed hosts from the command line replace the global config's",
+			layers: []config.Loaded{configLayer("global", web(map[string]any{"allowed-host": "gpu01"}))},
+			args:   []string{"--allow-exec", "--allowed-host", "gpu02", "--allowed-host", "gpu03"},
+			check: func(flags webCommandFlags) bool {
+				return slices.Equal(flags.allowedHosts, []string{"gpu02", "gpu03"})
 			},
 		},
 		{

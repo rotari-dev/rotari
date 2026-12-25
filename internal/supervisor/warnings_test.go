@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/projectrun"
 	"github.com/rotari-dev/rotari/internal/server"
@@ -94,6 +97,48 @@ func TestSupervisorPanicIsLoggedWithItsRun(t *testing.T) {
 	}
 	if len(logs) != 1 || !strings.Contains(logs[0], "run run-1: supervisor panic: boom") || !strings.Contains(logs[0], "goroutine") {
 		t.Fatalf("server.log = %q; want the panic with the run and its stack", logs)
+	}
+}
+
+// panickingExecutor panics in the dispatcher goroutine that submits a job.
+type panickingExecutor struct{ executor.JobExecutor }
+
+func (panickingExecutor) Submit(string, model.JobSpec, []string) (executor.JobHandle, error) {
+	panic("submit exploded")
+}
+
+// TestDispatcherPanicIsLoggedWhicheverWayTheRunBegan checks that a panic in
+// a dispatcher goroutine is written to server.log with the run ID by the step
+// new and continued runs share, given a runner that has no handler of its
+// own, as a continuation's. Logf ends the goroutine here, so that the panic
+// does not end the test.
+func TestDispatcherPanicIsLoggedWhicheverWayTheRunBegan(t *testing.T) {
+	ops, paths := progressTestOperations(t)
+	if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "job-1", Command: []string{"true"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	logs := make(chan string, 1)
+	ops.Logf = func(format string, args ...any) {
+		logs <- fmt.Sprintf(format, args...)
+		runtime.Goexit()
+	}
+	started, err := ops.beginRun(server.Request{QueueName: "demo", LocalConcurrency: 1, CWD: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := started.runner
+	runner.Panicked = nil
+	runner.Executors = executor.Registry{"local": panickingExecutor{runner.Executors["local"]}}
+	go func() {
+		_, _ = ops.runWithAttachmentMonitor(runner, started.paths, started.runID, started.options, projectrun.Observer{})
+	}()
+	select {
+	case line := <-logs:
+		if !strings.Contains(line, "run run-1: supervisor panic in a dispatcher goroutine: submit exploded") || !strings.Contains(line, "goroutine") {
+			t.Fatalf("server.log = %q; want the panic with the run and its stack", line)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the panic was not logged")
 	}
 }
 

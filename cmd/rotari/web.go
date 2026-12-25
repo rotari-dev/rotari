@@ -209,7 +209,7 @@ func parseWebFlags(args []string) (webCommandFlags, int) {
 	terminalShell := fs.String("terminal-shell", configured.shell, webFlagUsage("terminal-shell"))
 	terminalIntegration := fs.Bool("terminal-shell-integration", configured.integration, webFlagUsage("terminal-shell-integration"))
 	allowedHosts := stringSliceFlag(configured.allowedHosts)
-	fs.Var(&allowedHosts, "allowed-host", webFlagUsage("allowed-host"))
+	fs.Var(&replacingValue{resettableValue: &allowedHosts}, "allowed-host", webFlagUsage("allowed-host"))
 	if err := cliParse(fs, args); err != nil {
 		return webCommandFlags{}, 1
 	}

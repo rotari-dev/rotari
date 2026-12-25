@@ -2940,7 +2940,7 @@ with `TestParseJobsFilter`, `TestJobsPageAcrossBasedirsShowsCauseAndFollowup`,
 
 **WEB-36** `--allow-terminal`, `--allow-exec`, `--allowed-host`, and the `--terminal-*` options of `rotari web` have
 environment variables (`ROTARI_WEB_ALLOW_TERMINAL` and so on) and config keys, at the top level or in `[web]`, as other
-options do. Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`
+options do; the command line's `--allowed-host` names replace those of the environment and config (CLI-3). Because they let other people reach this host, `--allow-terminal`, `--allow-exec`, and `--allowed-host`
 are read only from the command line, the environment, the global config, and a file named with `--config`; and so are
 `--host` and `--auth-token` on a live server with job control (the default, and required by the terminal and
 launchers), since whoever chooses the token controls jobs (WEB-84). The global config and a `--config` file are trusted
