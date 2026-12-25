@@ -88,7 +88,8 @@ func findGPUFault(jobs []Job) *GPUFault {
 // cause also failed a job on a working host, one where a job succeeded or ran
 // longer, is taken for the job's own and not counted for the suggestion (see
 // jobsOwnFailure); the same cause only on hosts where nothing worked is not,
-// since several nodes can lose the same file system.
+// since several nodes can lose the same file system. An unmet requirement that
+// every node shares (sharedScope) is not counted either.
 func NodeFailures(run Run) []NodeFailure {
 	type tally struct {
 		NodeFailure
@@ -217,24 +218,27 @@ func NodeFailures(run Run) []NodeFailure {
 
 // nodeFailureCause is what NodeFailures compares between hosts: the cause
 // FailureGroups groups a failure under, and its exit code, which tells
-// failures without a more specific cause apart.
+// failures without a more specific cause apart. scope keeps an unmet
+// requirement that every node shares apart from one of the node's own.
 type nodeFailureCause struct {
-	kind, cause string
-	exitCode    int
+	kind, cause, scope string
+	exitCode           int
 }
 
 func causeOnNode(job Job) nodeFailureCause {
 	failure, _ := Failure(job)
-	return nodeFailureCause{kind: failure.Kind, cause: failure.Cause, exitCode: job.Result.ExitCode}
+	return nodeFailureCause{kind: failure.Kind, cause: failure.Cause, scope: sharedScope(failure.Kind, job.Result), exitCode: job.Result.ExitCode}
 }
 
 // jobsOwnFailure reports that a quick failure is the job's own rather than its
-// host's: its cause is among workingCauses, those of jobs that failed on
-// hosts where other jobs worked. A Slurm job that failed at startup without
+// host's: it is an unmet requirement that every node shares, or its cause is
+// among workingCauses, those of jobs that failed on hosts where other jobs
+// worked. A Slurm job that failed at startup without
 // logs never is: it shows no sign that its command ran, and its cause, a bare
 // exit code, matches unrelated failures.
 func jobsOwnFailure(job Job, workingCauses map[nodeFailureCause]bool) bool {
-	return job.Result.StartupFailureNode() == "" && workingCauses[causeOnNode(job)]
+	cause := causeOnNode(job)
+	return cause.scope != "" || job.Result.StartupFailureNode() == "" && workingCauses[cause]
 }
 
 // OnNode is node with its host known by name instead, the Slurm node name

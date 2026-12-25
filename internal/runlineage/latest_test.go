@@ -62,11 +62,11 @@ func TestLatestFollowsEachJobToItsNewestRun(t *testing.T) {
 	result := Latest(start, later)
 	want := []LatestJob{
 		{Name: "ok", JobID: "ok-id", LatestRunID: "reuse", LatestJobID: "ok-v2-id", Status: StatusSuccess, MatchedBy: MatchedByOrigin},
-		{Name: "flaky", JobID: "flaky-id", LatestRunID: "run-4", LatestJobID: "flaky-id", Status: StatusUnfinished, MatchedBy: MatchedByOrigin},
-		{Name: "oom", JobID: "oom-id", LatestRunID: "run-3", LatestJobID: "oom-id", Status: StatusSuccess, MatchedBy: MatchedByName},
+		{Name: "flaky", JobID: "flaky-id", LatestRunID: "run-4", LatestJobID: "flaky-id", Status: StatusUnfinished, MatchedBy: MatchedByOrigin, FailedLater: true},
+		{Name: "oom", JobID: "oom-id", LatestRunID: "run-3", LatestJobID: "oom-id", Status: StatusSuccess, MatchedBy: MatchedByName, FailedLater: true},
 		{Name: "renamed", JobID: "renamed-id", LatestRunID: "run-4", LatestJobID: "renamed-v2-id", Status: StatusSuccess, MatchedBy: MatchedByOrigin},
-		{Name: "left", JobID: "left-id", LatestRunID: "branch", LatestJobID: "left-id", Status: StatusSuccess, MatchedBy: MatchedByName},
-		{Name: "unnamed-id", JobID: "unnamed-id", LatestRunID: "run-2", LatestJobID: "unnamed-id", Status: StatusFailed, MatchedBy: MatchedByOrigin},
+		{Name: "left", JobID: "left-id", LatestRunID: "branch", LatestJobID: "left-id", Status: StatusSuccess, MatchedBy: MatchedByName, FailedLater: true},
+		{Name: "unnamed-id", JobID: "unnamed-id", LatestRunID: "run-2", LatestJobID: "unnamed-id", Status: StatusFailed, MatchedBy: MatchedByOrigin, FailedLater: true},
 	}
 	if !reflect.DeepEqual(result.Jobs, want) {
 		t.Fatalf("jobs = %+v\nwant %+v", result.Jobs, want)

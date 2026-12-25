@@ -441,8 +441,10 @@ A failed job in `jobs --json` also has `failure_cause` (`kind` and `name`)
 and `followup` (`state`: `still_failing`, `fixed`, `failed_again`,
 `in_progress`, or `unknown`, with `latest_run_id` and `latest_job_id`).
 A state directory whose jobs cannot be read is named in a warning and the
-others are listed; `jobs` fails only when none can be read. A run that
-cannot be read for a follow-up is named the same way.
+others are listed; `jobs` fails only when none can be read. A run whose jobs
+cannot be read, or that cannot be read for a follow-up, is named the same way.
+A job that a later run failed again stays `failed_again` when newer runs only
+carry that failure on.
 
 ### Aggregate usage by tag
 
@@ -771,7 +773,9 @@ within 60 seconds and none succeeded or ran longer, while jobs on other
 hosts did; a run whose jobs all ran on one host has nothing to compare. A
 failure with the same cause and exit code as one on a host where jobs did
 succeed or run longer is taken for the job's own, such as a bug in its
-script, and does not count towards the two. The same cause on several hosts
+script, and does not count towards the two. Neither does a `--require-gpus`
+or `--require-free` requirement that no node could meet: GPUs beyond the job's
+allocation, or space on a shared file system. The same cause on several hosts
 where nothing worked, as when they lose the same file system, still points
 at each of them, and so does a Slurm job that failed at startup without
 logs. For

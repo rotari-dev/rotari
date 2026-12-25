@@ -2,6 +2,7 @@ package interfaces
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,5 +108,64 @@ func TestJobsShowsStateGroupsAndFailureCauses(t *testing.T) {
 	}
 	if result := e.Rotari("jobs", "--basedir", broken); result.Code == 0 || !strings.Contains(result.Stderr, broken) {
 		t.Errorf("jobs of the unreadable state directory alone: %s, want a failure naming it", result)
+	}
+}
+
+// TestJobsNamesAnUnreadableRunAndKeepsFailedAgain checks that a job a retry
+// failed again stays failed_again after a newer run that only carries that
+// failure on, and that a run whose job list cannot be read is named while the
+// other runs are listed.
+func TestJobsNamesAnUnreadableRunAndKeepsFailedAgain(t *testing.T) {
+	covers(t, "CLI-56")
+	e := support.NewEnv(t)
+	run := e.CreateFinishedRun()
+	if result := e.Rotari("retry", "-p", run.Project, "--quiet"); result.Code == 0 {
+		t.Fatalf("retry of a failing job should fail: %s", result)
+	}
+	retryRun := e.LastRunID(run.Project)
+	// Running only the successful job again carries the failure on.
+	e.Rotari("retry", "-p", run.Project, "--job-id", run.OKJob, "--quiet")
+	carryingRun := e.LastRunID(run.Project)
+	if carryingRun == retryRun {
+		t.Fatal("the second retry made no run")
+	}
+
+	followups := func() (map[string]string, string) {
+		t.Helper()
+		result := e.MustRotari("jobs", "--basedir", e.Base, "--json", "--show", "failed")
+		var jobs []struct {
+			RunID    string `json:"run_id"`
+			State    string `json:"state"`
+			Followup struct {
+				State       string `json:"state"`
+				LatestRunID string `json:"latest_run_id"`
+			} `json:"followup"`
+		}
+		if err := json.Unmarshal([]byte(result.Stdout), &jobs); err != nil {
+			t.Fatalf("jobs JSON is invalid: %v\n%s", err, result.Stdout)
+		}
+		states := map[string]string{}
+		for _, job := range jobs {
+			states[job.RunID] = job.State + " " + job.Followup.State + " " + job.Followup.LatestRunID
+		}
+		return states, result.Stderr
+	}
+	states, warnings := followups()
+	want := map[string]string{
+		run.RunID:   "failed failed_again " + carryingRun,
+		retryRun:    "failed still_failing " + carryingRun,
+		carryingRun: "failed (carried) still_failing " + carryingRun,
+	}
+	if !maps.Equal(states, want) || warnings != "" {
+		t.Errorf("follow-ups = %v, warnings %q, want %v without warnings", states, warnings, want)
+	}
+
+	commands := filepath.Join(e.Base, "projects", run.Project, "runs", retryRun, "commands.json")
+	if err := os.WriteFile(commands, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	states, warnings = followups()
+	if len(states) != 2 || states[retryRun] != "" || !strings.Contains(warnings, "could not list jobs of run "+retryRun) {
+		t.Errorf("with an unreadable run: follow-ups %v, warnings %q, want run %s named and the others listed", states, warnings, retryRun)
 	}
 }

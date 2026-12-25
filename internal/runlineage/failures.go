@@ -221,13 +221,20 @@ type hostPlacement struct {
 	scopes          map[string]bool
 }
 
+// sharedScope is the scope of a failure of kind that every node shares, or ""
+// for one that may be the node's own.
+func sharedScope(kind string, result model.JobResult) string {
+	if kind != model.FailureKindUnmetRequirement {
+		return ""
+	}
+	return model.UnmetRequirementScope(result.Error)
+}
+
 // add counts a failed result of kind.
 func (p *hostPlacement) add(kind string, result model.JobResult) {
-	if kind == model.FailureKindUnmetRequirement {
-		if scope := model.UnmetRequirementScope(result.Error); scope != "" {
-			p.scopes[scope] = true
-			return
-		}
+	if scope := sharedScope(kind, result); scope != "" {
+		p.scopes[scope] = true
+		return
 	}
 	p.hosts = append(p.hosts, result.Hosts...)
 	p.excludes = append(p.excludes, excludeNames(result)...)

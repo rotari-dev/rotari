@@ -27,7 +27,7 @@ func TestCollectAcrossProjectsIncludesRecentFinishedJobs(t *testing.T) {
 	writeTestJobsRun(t, baseDir, "report", "20260922-080000-00000002", "report-job", longRunningStarted.Add(time.Hour), recentFinished.Add(time.Hour), 0)
 	writeTestJobsRun(t, baseDir, "train", "20260920-090000-00000003", "old-job", oldFinished.Add(-time.Minute), oldFinished, 1)
 
-	rows, err := Collect(testStore(), baseDir, []string{"report", "train"}, now, 24*time.Hour)
+	rows, _, err := Collect(testStore(), baseDir, []string{"report", "train"}, now, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestCollectFinishedInListsJobsInsideAnySpan(t *testing.T) {
 	writeTestJobsRun(t, baseDir, "demo", "20260921-090000-00000003", "gap-job", day(-1).Add(9*time.Hour), day(-1).Add(10*time.Hour), 0)
 	writeTestJobsRun(t, baseDir, "demo", "20260922-090000-00000004", "second-job", day(0).Add(9*time.Hour), day(0).Add(10*time.Hour), 1)
 
-	rows, err := CollectFinishedIn(testStore(), baseDir, []string{"demo"}, now, []Interval{
+	rows, _, err := CollectFinishedIn(testStore(), baseDir, []string{"demo"}, now, []Interval{
 		{Start: day(-2), End: day(-1)},
 		{Start: day(0), End: day(1)},
 	})
@@ -189,7 +189,7 @@ func TestCollectInterruptedRunIncludesRecordedAndUnknownAttempts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rows, err := Collect(testStore(), baseDir, []string{"demo"}, now, 24*time.Hour)
+	rows, _, err := Collect(testStore(), baseDir, []string{"demo"}, now, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -36,6 +36,11 @@ func TestNodeFailuresSuggestExcludingAHostWhereJobsOnlyFailQuickly(t *testing.T)
 		}
 		return job
 	}
+	unmet := func(job Job, note string) Job {
+		job.Result.Error = model.UnmetRequirementErrorPrefix + " free space in /data at least 50G: 1.0 GiB free" + note
+		return job
+	}
+	sharedNote, allocationNote := model.UnmetSharedNote("nfs4"), model.UnmetAllocationNote(1)
 	tests := []struct {
 		name string
 		jobs []Job
@@ -69,6 +74,19 @@ func TestNodeFailuresSuggestExcludingAHostWhereJobsOnlyFailQuickly(t *testing.T)
 		}, "gpu12"},
 		{"a job still running past the threshold elsewhere ran", []Job{
 			ranOn(1, "gpu12", quick, StatusFailed), ranOn(2, "gpu12", quick, StatusFailed), ranOn(3, "gpu07", slow, StatusUnfinished),
+		}, "gpu12"},
+		{"requirements unmet on the node", []Job{
+			unmet(ranOn(1, "gpu12", quick, StatusFailed), ""), unmet(ranOn(2, "gpu12", quick, StatusFailed), ""), ranOn(3, "gpu07", slow, StatusSuccess),
+		}, "gpu12"},
+		{"requirements unmet on every node", []Job{
+			unmet(ranOn(1, "gpu12", quick, StatusFailed), sharedNote), unmet(ranOn(2, "gpu12", quick, StatusFailed), allocationNote), ranOn(3, "gpu07", slow, StatusSuccess),
+		}, ""},
+		{"one of the two requirements is unmet on every node", []Job{
+			unmet(ranOn(1, "gpu12", quick, StatusFailed), ""), unmet(ranOn(2, "gpu12", quick, StatusFailed), sharedNote), ranOn(3, "gpu07", slow, StatusSuccess),
+		}, ""},
+		{"a requirement unmet on every node does not excuse the node's own", []Job{
+			unmet(ranOn(1, "gpu12", quick, StatusFailed), ""), unmet(ranOn(2, "gpu12", quick, StatusFailed), ""),
+			unmet(ranOn(3, "gpu07", quick, StatusFailed), sharedNote), ranOn(4, "gpu07", slow, StatusSuccess),
 		}, "gpu12"},
 		{"exactly the threshold is quick", []Job{
 			ranOn(1, "gpu12", QuickFailure, StatusFailed), ranOn(2, "gpu12", QuickFailure, StatusFailed), ranOn(3, "gpu07", slow, StatusSuccess),

@@ -30,7 +30,10 @@ type Problem struct {
 	BaseDir string
 	Project string
 	RunID   string
-	Err     error
+	// Followup marks a run that only follow-ups leave out (AnnotateFailures),
+	// rather than one whose own jobs are missing from the listing.
+	Followup bool
+	Err      error
 }
 
 func (problem Problem) Error() string {
@@ -47,15 +50,17 @@ func (problem Problem) Error() string {
 // CollectAcross is CollectFinishedIn for each of baseDirs, for project or
 // every project when it is empty. A state directory that does not exist yet
 // (the default before its first run) adds nothing; one whose jobs cannot be
-// read is returned in problems and the others are still listed. Callers
+// read is returned in problems and the others are still listed, as is a run
+// whose jobs cannot be. Callers
 // report registered state directories that are gone themselves.
 //
 // The state directories are read concurrently, since each may be on a
 // network file system; rows and problems keep the order of baseDirs.
 func CollectAcross(store state.Store, baseDirs []string, project string, now time.Time, spans []Interval) (rows []Row, problems []Problem) {
 	type collected struct {
-		rows []Row
-		err  error
+		rows     []Row
+		problems []Problem
+		err      error
 	}
 	results := make([]collected, len(baseDirs))
 	state.ReadEach(len(baseDirs), func(index int) {
@@ -64,7 +69,7 @@ func CollectAcross(store state.Store, baseDirs []string, project string, now tim
 			return
 		}
 		if err == nil {
-			results[index].rows, err = CollectFinishedIn(store, baseDirs[index], projects, now, spans)
+			results[index].rows, results[index].problems, err = CollectFinishedIn(store, baseDirs[index], projects, now, spans)
 		}
 		results[index].err = err
 	})
@@ -75,6 +80,7 @@ func CollectAcross(store state.Store, baseDirs []string, project string, now tim
 			continue
 		}
 		rows = append(rows, result.rows...)
+		problems = append(problems, result.problems...)
 	}
 	return rows, problems
 }

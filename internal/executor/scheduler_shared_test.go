@@ -1003,6 +1003,50 @@ func TestWaitForSchedulerResultWaitsForTheWrapperAfterATerminalQueueState(t *tes
 	}
 }
 
+// TestWaitForSchedulerResultKeepsATerminalQueueStateTheQueueForgets checks
+// that a terminal queue state still settles the job when the queue purges it
+// before the accounting wait ends, that the evidence keeps that state, and
+// that a job the queue showed active again since does not end with it.
+func TestWaitForSchedulerResultKeepsATerminalQueueStateTheQueueForgets(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		states      []string
+		wantError   string
+		wantUnknown bool
+	}{
+		{name: "purged", states: []string{"running", "node_fail", ""}, wantError: "node_fail"},
+		{name: "requeued, then purged", states: []string{"node_fail", "running", ""}, wantError: "unavailable", wantUnknown: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			now := time.Date(2026, time.December, 26, 12, 0, 0, 0, time.UTC)
+			polls := 0
+			result := waitForSchedulerResult(testStore(), t.TempDir(), "job-1", []string{"train"}, schedulerPollingPolicy{
+				SlurmJobID: "123", AccountingWait: time.Minute, PollInterval: 10 * time.Second, UnavailableError: "unavailable",
+				JobState: func() schedulerQuery {
+					state := test.states[min(polls, len(test.states)-1)]
+					polls++
+					return schedulerQuery{State: state, Terminal: slurmTerminalStates[strings.ToUpper(state)]}
+				},
+				Accounting: func() schedulerAccounting { return schedulerAccounting{} },
+				Timing: schedulerTiming{
+					Now:    func() time.Time { return now },
+					Sleep:  func(delay time.Duration) { now = now.Add(delay) },
+					Jitter: func(delay time.Duration) time.Duration { return delay },
+				},
+			})
+			if result.ExitCode != 1 || result.Error != test.wantError || result.OutcomeUnknown != test.wantUnknown {
+				t.Fatalf("result = %+v, want error %q, unknown %t", result, test.wantError, test.wantUnknown)
+			}
+			if test.wantUnknown {
+				return
+			}
+			if result.Slurm == nil || result.Slurm.Source != "squeue" || result.Slurm.Squeue == nil || result.Slurm.Squeue.State != test.wantError {
+				t.Fatalf("evidence = %+v, want squeue's %s", result.Slurm, test.wantError)
+			}
+		})
+	}
+}
+
 // A job still queued past its pending limit, counted from its recorded
 // submission, is cancelled once and fails as not started; one that started
 // before the limit, or has no limit, is never cancelled.

@@ -214,3 +214,67 @@ func TestSelectByStateGroup(t *testing.T) {
 		t.Errorf("ParseGroups = %v, %v", groups, err)
 	}
 }
+
+// TestAnnotateFailuresKeepsAFailureAgainThroughCarryingRuns checks that a
+// job a later run failed again stays failed again once a run after that one
+// only carries the failure on, while one that was never run again stays still
+// failing.
+func TestAnnotateFailuresKeepsAFailureAgainThroughCarryingRuns(t *testing.T) {
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	origin := func(runID, jobID string) *model.JobOrigin {
+		return &model.JobOrigin{RunID: runID, JobID: jobID, Status: "failed"}
+	}
+	writeAcrossRun(t, store, base, "p", "run1", acrossNow.Add(-3*time.Hour), []acrossJob{
+		{id: "again", result: failedResult()}, {id: "carried", result: failedResult()},
+	})
+	writeAcrossRun(t, store, base, "p", "run2", acrossNow.Add(-2*time.Hour), []acrossJob{
+		{id: "again", origin: origin("run1", "again"), result: failedResult()},
+		{id: "carried", origin: origin("run1", "carried"), carried: true, result: failedResult()},
+	})
+	writeAcrossRun(t, store, base, "p", "run3", acrossNow.Add(-time.Hour), []acrossJob{
+		{id: "again", origin: origin("run2", "again"), carried: true, result: failedResult()},
+		{id: "carried", origin: origin("run2", "carried"), carried: true, result: failedResult()},
+	})
+	var rows []Row
+	for _, name := range []string{"run1/again", "run2/again", "run1/carried", "run2/carried"} {
+		runID, jobID, _ := strings.Cut(name, "/")
+		rows = append(rows, Row{State: "failed", BaseDir: base, Project: "p", RunID: runID, JobID: jobID})
+	}
+	if problems := AnnotateFailures(store, rows); len(problems) != 0 {
+		t.Fatalf("problems = %v", problems)
+	}
+	for index, want := range []string{FailedAgain, StillFailing, StillFailing, StillFailing} {
+		row := rows[index]
+		if row.Failure == nil || row.Failure.Followup != want || row.Failure.LatestRunID != "run3" {
+			t.Errorf("%s/%s: failure = %+v, want %s, latest in run3", row.RunID, row.JobID, row.Failure, want)
+		}
+	}
+}
+
+// TestCollectAcrossReportsAnUnreadableRun checks that a run whose job list
+// cannot be read is returned as a problem while the other runs are listed,
+// and that a run directory without one yet, as one being created, is not.
+func TestCollectAcrossReportsAnUnreadableRun(t *testing.T) {
+	store := state.NewStore(0o700, 0o600)
+	base := t.TempDir()
+	for _, runID := range []string{"run-good", "run-bad", "run-new"} {
+		writeAcrossRun(t, store, base, "p", runID, acrossNow.Add(-time.Hour), []acrossJob{{id: "a", result: failedResult()}})
+	}
+	runs := filepath.Join(base, "projects", "p", "runs")
+	if err := os.WriteFile(filepath.Join(runs, "run-bad", "commands.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"commands.json", "summary.json"} {
+		if err := os.Remove(filepath.Join(runs, "run-new", name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, problems := CollectAcross(store, []string{base}, "", acrossNow, []Interval{{Start: acrossNow.Add(-24 * time.Hour)}})
+	if len(rows) != 1 || rows[0].RunID != "run-good" {
+		t.Errorf("rows = %+v, want run-good's job alone", rows)
+	}
+	if len(problems) != 1 || problems[0].RunID != "run-bad" || problems[0].Project != "p" || problems[0].Followup {
+		t.Errorf("problems = %+v, want run-bad's jobs alone", problems)
+	}
+}

@@ -2349,8 +2349,11 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   such as `FAILED`, waits the same way: the wrapper's status or accounting,
   which keep the real exit code and hosts and which an NFS attribute cache
   or slurmdbd can delay, settles it when either appears within the wait,
-  and the squeue state only once the wait is over
-  (`TestWaitForSchedulerResultWaitsForTheWrapperAfterATerminalQueueState`). Covered by
+  and the squeue state only once the wait is over, even if squeue has
+  forgotten the job by then, unless it showed the job active again after
+  that state
+  (`TestWaitForSchedulerResultWaitsForTheWrapperAfterATerminalQueueState`,
+  `TestWaitForSchedulerResultKeepsATerminalQueueStateTheQueueForgets`). Covered by
   `TestWaitSlurmJobKeepsWaitingWhileAccountingReportsActive`,
   `TestWaitSlurmJobKeepsWaitingWhileSlurmCommandsFail`, and
   `TestSlurmJobStateReadsInvalidJobIDAsLeftQueue` in

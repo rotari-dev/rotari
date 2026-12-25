@@ -21,6 +21,9 @@ type LatestJob struct {
 	// such origin ties it to the job but it has the job's name (or,
 	// unnamed, its ID), and "" when no later run has the job.
 	MatchedBy string `json:"matched_by,omitempty"`
+	// FailedLater reports that a later run failed or blocked the job itself,
+	// whatever newer runs carried on or did with it.
+	FailedLater bool `json:"-"`
 }
 
 // LatestResult follows a run's jobs to the newest runs that have them.
@@ -98,6 +101,9 @@ func Latest(start Run, later []Run) LatestResult {
 			latest := &result.Jobs[index]
 			latest.LatestRunID, latest.LatestJobID = run.ID, job.Spec.ID
 			latest.Status, latest.Carried, latest.MatchedBy = job.Status, job.Carried, matchedBy[position]
+			if !job.Carried && (job.Status == StatusFailed || job.Status == StatusBlocked) {
+				latest.FailedLater = true
+			}
 		}
 		if len(matches) > 0 {
 			result.LaterRuns = append(result.LaterRuns, run.ID)

@@ -63,7 +63,7 @@ func TestRecentJobsSelectsFinishedJobsByRange(t *testing.T) {
 // across the registered state directories: every one by default, or one
 // chosen (a state directory's own address redirects to it), narrowed by
 // state group, with failed jobs' cause and follow-up, grouped by cause on
-// request, naming an unreadable state directory while listing the rest, and
+// request, naming an unreadable state directory and run while listing the rest, and
 // refusing unknown choices.
 func TestRecentJobsListsEveryBasedirByState(t *testing.T) {
 	covers(t, "WEB-93")
@@ -79,6 +79,12 @@ func TestRecentJobsListsEveryBasedirByState(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(broken, "projects", "q", "runs"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.MustRotari("add", "-p", "damaged", "--", "true")
+	e.MustRotari("run", "-p", "damaged", "--quiet")
+	damagedRun := e.LastRunID("damaged")
+	if err := os.WriteFile(filepath.Join(e.Base, "projects", "damaged", "runs", damagedRun, "commands.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	web := e.StartWeb()
@@ -102,7 +108,7 @@ func TestRecentJobsListsEveryBasedirByState(t *testing.T) {
 	}
 
 	all := e.RecentJobs(web + "/jobs/")
-	for _, want := range []string{run.BadAttempt, ">fine</a>", "<th data-sort=\"cause\">Cause</th>", ">error</td>", ">still failing</td>", "Jobs could not be listed for state directory " + broken} {
+	for _, want := range []string{run.BadAttempt, ">fine</a>", "<th data-sort=\"cause\">Cause</th>", ">error</td>", ">still failing</td>", "Jobs could not be listed for state directory " + broken, "Jobs could not be listed for run " + damagedRun + " of project damaged"} {
 		if all.Status != 200 || !strings.Contains(all.Body, want) {
 			t.Errorf("GET /jobs/: status %d, want 200 with %q", all.Status, want)
 		}

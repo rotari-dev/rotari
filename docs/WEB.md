@@ -233,8 +233,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   when the jobs finished with **1h**, **6h**, **24h**, or by dragging on
   the bar of runs below them. The page opens at once and shows a loading
   mark until its jobs are listed. A state directory
-  that is gone or cannot be read is named above the table, and the others
-  are listed.
+  that is gone or cannot be read, or a run whose jobs cannot be read, is
+  named above the table, and the others are listed.
 - **Icons for names:** each state directory, project, and run has a small
   patterned icon before its name in the sidebar, the page path, tables,
   search results, and the **History search** and **Usage** menus, both

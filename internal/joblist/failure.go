@@ -34,7 +34,8 @@ type Failure struct {
 	Cause string
 	// Followup is StillFailing, FailedAgain, Fixed, InProgress, or
 	// FollowupUnknown. LatestRunID and LatestJobID locate the job in the
-	// newest run that has it; they are the row's own for StillFailing.
+	// newest run that has it, which may only have carried its result on;
+	// they are the row's own when no later run has it.
 	Followup    string
 	LatestRunID string
 	LatestJobID string
@@ -73,7 +74,7 @@ func AnnotateFailures(store state.Store, rows []Row) []Problem {
 // loading each of its runs from the earliest of theirs on once.
 func annotateProject(store state.Store, baseDir, project string, rows []Row, indexes []int) []Problem {
 	problem := func(runID string, err error) Problem {
-		return Problem{BaseDir: baseDir, Project: project, RunID: runID, Err: err}
+		return Problem{BaseDir: baseDir, Project: project, RunID: runID, Followup: runID != "", Err: err}
 	}
 	paths, err := state.ResolveProjectPaths(baseDir, project)
 	if err != nil {
@@ -138,8 +139,8 @@ func annotateProject(store state.Store, baseDir, project string, rows []Row, ind
 			}
 			annotation.LatestRunID, annotation.LatestJobID = followed.LatestRunID, followed.LatestJobID
 			annotation.Followup = followupOf(followed.Status)
-			if followed.Carried && annotation.Followup == FailedAgain {
-				// A later run that carried the failure on did not run it.
+			if followed.Carried && annotation.Followup == FailedAgain && !followed.FailedLater {
+				// The later runs only carried the failure on.
 				annotation.Followup = StillFailing
 			}
 		}

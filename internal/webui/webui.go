@@ -2291,12 +2291,13 @@ func (s site) generateStaticWeb(outputDir string) error {
 	if err != nil {
 		return err
 	}
-	jobs, err := joblist.CollectFinishedIn(s.Store, baseDir, projects, now, selection.Spans)
+	jobs, unreadable, err := joblist.CollectFinishedIn(s.Store, baseDir, projects, now, selection.Spans)
 	if err != nil {
 		return err
 	}
 	joblist.Sort(jobs)
 	jobsView := newJobsView("../", projects, jobs, selection, false, s.Notifications, s.notificationSession, staticBaseDirs)
+	jobsView.problems = jobsProblemTexts(unreadable)
 	jobsView.demo = recordings != nil
 	jobsView.demoSearch = recordings != nil && len(recordings.searches) > 0
 	if err := writeStaticWebPage(filepath.Join(outputDir, "jobs", "index.html"), jobsPage(livePage{viewTabs: s.StaticDemo}, jobsView)); err != nil {

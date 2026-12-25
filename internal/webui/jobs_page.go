@@ -570,18 +570,24 @@ func (s site) serveRecentJobs(writer http.ResponseWriter, request *http.Request)
 	if filter.shows(joblist.GroupFailed) {
 		unreadable = append(unreadable, joblist.AnnotateFailures(s.Store, rows)...)
 	}
-	for _, problem := range unreadable {
-		if problem.RunID != "" {
-			problems = append(problems, "Cause and Since leave out "+problem.Error())
-			continue
-		}
-		problems = append(problems, "Jobs could not be listed for "+problem.Error())
-	}
-	view.rows, view.problems = rows, problems
+	view.rows, view.problems = rows, append(problems, jobsProblemTexts(unreadable)...)
 	var builder strings.Builder
 	writeJobsRows(&builder, view)
 	writer.Header().Set(headerContentType, "text/html; charset=utf-8")
 	_, _ = writer.Write([]byte(builder.String()))
+}
+
+// jobsProblemTexts words what a listing could not read for the page.
+func jobsProblemTexts(problems []joblist.Problem) []string {
+	texts := make([]string, 0, len(problems))
+	for _, problem := range problems {
+		if problem.Followup {
+			texts = append(texts, "Cause and Since leave out "+problem.Error())
+			continue
+		}
+		texts = append(texts, "Jobs could not be listed for "+problem.Error())
+	}
+	return texts
 }
 
 // jobsRowsPath is where the Recent jobs page asks for its rows, relative to

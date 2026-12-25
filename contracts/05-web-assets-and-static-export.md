@@ -2913,8 +2913,8 @@ answers with the rows alone and refuses what the page refuses, since
 listing every state directory's jobs can take seconds; one that cannot be
 loaded says why in their place. A static export has its rows in the page.
 A registered state directory that is gone, one whose jobs
-cannot be read, and a run a follow-up cannot read are named above the
-table, and the rest is listed. An unregistered or empty `basedir`, an
+cannot be read, a run whose job list cannot be, and a run a follow-up
+cannot read are named above the table, and the rest is listed. An unregistered or empty `basedir`, an
 unknown, repeated, or empty group, a `group` other than `cause`, and a
 repeated parameter answer 400. The range bar (WEB-23) draws the chosen
 state directory's runs, or every one's, and keeps these choices when it

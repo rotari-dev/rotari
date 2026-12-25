@@ -790,6 +790,10 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 	// onlyPending stays true while every state the queue or accounting
 	// reported for the job was pending.
 	onlyPending := true
+	// ended is the ended state the queue last reported for the job, until it
+	// reports the job active again. The queue can forget the job, as Slurm
+	// does after MinJobAge, before the accounting wait is over.
+	ended := ""
 	for {
 		if result, finished := wrapperJobResult(store, statusPath, jobID, command); finished {
 			return tracker.finishSlurmMemory(policy, "wrapper", result)
@@ -797,6 +801,12 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 		schedulerQueryGate.wait("query", 0)
 		query := policy.JobState()
 		tracker.queried("queue", query.State, query.Reason, query.Err, query.State != "")
+		if query.State != "" {
+			ended = ""
+			if query.Terminal {
+				ended = query.State
+			}
+		}
 		onlyPending = onlyPending && (query.State == "" || query.State == "pending")
 		queued = queued && (query.State == "" || queuedStates[query.State])
 		if limited && cancelled == "" && queued && queuedStates[query.State] {
@@ -825,7 +835,7 @@ func waitForSchedulerResult(store state.Store, jobDir, jobID string, command []s
 			failures = 0
 			accountingDeadline = time.Time{}
 		} else {
-			result, resolved, accountingFailed := policy.resolveMissingSchedulerState(store, jobDir, statusPath, jobID, command, timing, &accountingDeadline, &onlyPending, tracker, query)
+			result, resolved, accountingFailed := policy.resolveMissingSchedulerState(store, jobDir, statusPath, jobID, command, timing, &accountingDeadline, &onlyPending, tracker, query.Err == nil, ended)
 			if resolved {
 				return notStarted(result)
 			}
@@ -870,8 +880,7 @@ func wrapperJobResult(store state.Store, statusPath, jobID string, command []str
 
 // A failed queue query, unlike a successful empty answer, cannot establish
 // that a job disappeared. Only an answer may start or end the accounting wait.
-func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.Store, jobDir, statusPath, jobID string, command []string, timing schedulerTiming, accountingDeadline *time.Time, onlyPending *bool, tracker *schedulerTracker, lastQuery schedulerQuery) (model.JobResult, bool, bool) {
-	queueAnswered := lastQuery.Err == nil
+func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.Store, jobDir, statusPath, jobID string, command []string, timing schedulerTiming, accountingDeadline *time.Time, onlyPending *bool, tracker *schedulerTracker, queueAnswered bool, ended string) (model.JobResult, bool, bool) {
 	// Nudge NFS clients to discard stale cache entries before reading the
 	// scheduler-independent wrapper result a second time.
 	_, _ = os.ReadDir(jobDir)
@@ -928,10 +937,14 @@ func (policy schedulerPollingPolicy) resolveMissingSchedulerState(store state.St
 	// A terminal queue state settles the job only once the accounting wait
 	// is over: the wrapper's status or the accounting, which keep the real
 	// exit code and hosts, may still be delayed by an NFS attribute cache
-	// or the accounting daemon.
-	if queueAnswered && lastQuery.Terminal && timing.Now().After(*accountingDeadline) {
-		exitCode, _ := SchedulerStateExitCode(lastQuery.State)
-		return tracker.finish("queue", model.JobResult{ID: jobID, Command: command, ExitCode: exitCode, Error: lastQuery.State}), true, accountingFailed
+	// or the accounting daemon. It does so even if the queue has forgotten
+	// the job since.
+	if queueAnswered && ended != "" && timing.Now().After(*accountingDeadline) {
+		exitCode, _ := SchedulerStateExitCode(ended)
+		if evidence := tracker.snapshot.Slurm; evidence != nil {
+			evidence.Squeue = &model.SchedulerObservation{State: ended}
+		}
+		return tracker.finish("queue", model.JobResult{ID: jobID, Command: command, ExitCode: exitCode, Error: ended}), true, accountingFailed
 	}
 	if queueAnswered && timing.Now().After(*accountingDeadline) {
 		message := policy.UnavailableError

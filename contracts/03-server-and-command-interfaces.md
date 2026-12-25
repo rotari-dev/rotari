@@ -890,7 +890,9 @@ does not promise to detect a lost remote client.
   longer, while a job on another host did, gets a `suggestion`. A quick
   failure does not count among those two when a job failed with the same
   cause (as `lineage` groups it) and exit code on a working host, one where
-  a job succeeded or ran longer: it is the job's own. The same cause only on
+  a job succeeded or ran longer: it is the job's own. Neither does an unmet
+  requirement that every node shares (RES-41), which in turn is another
+  cause than one of the node's own. The same cause only on
   hosts where nothing worked leaves each its suggestion, and a Slurm job that
   failed at startup without logs always counts. The host's counts include
   every failure. The suggestion is for Slurm
@@ -1026,16 +1028,19 @@ does not promise to detect a lost remote client.
   `still_failing`, `fixed`, `failed_again`, `in_progress`, or `unknown`;
   `latest_run_id`, `latest_job_id`): its job followed through the
   project's later runs in start order (`runview.RunsByStart`) with
-  `runlineage.Latest`; a later run that only carried the failure on leaves
-  it still failing. With only failed jobs asked for (`--failed`, or `--show
+  `runlineage.Latest`; later runs that only carried the failure on leave
+  it still failing, and once a later run failed the job again it is
+  `failed_again` even if newer ones only carried that on. With only failed jobs asked for (`--failed`, or `--show
   failed`) the default table adds `CAUSE` and `SINCE`. A state directory
-  whose jobs cannot be read, or a run a follow-up cannot read, is named in a
+  whose jobs cannot be read, a run whose job list cannot be, or a run a
+  follow-up cannot read, is named in a
   warning and the rest is listed; the command fails only when no state
   directory could be read. Implemented in
   [`internal/joblist`](../internal/joblist/across.go) (`CollectAcross`,
   `Select`, `AnnotateFailures`) and
   [`cmd/rotari/jobs.go`](../cmd/rotari/jobs.go); covered by
-  `TestJobsShowsStateGroupsAndFailureCauses` in
+  `TestJobsShowsStateGroupsAndFailureCauses` and
+  `TestJobsNamesAnUnreadableRunAndKeepsFailedAgain` in
   [`conformance/03-interfaces/jobs_groups_test.go`](../conformance/03-interfaces/jobs_groups_test.go)
   and the tests in
   [`internal/joblist/across_test.go`](../internal/joblist/across_test.go).

@@ -201,26 +201,29 @@ func Projects(baseDir, requested string) ([]string, error) {
 // Collect lists unfinished attempts and jobs of projects in baseDir that
 // finished within window before now. Each job's status follows the
 // internal/jobstatus fallback chain.
-func Collect(store state.Store, baseDir string, projects []string, now time.Time, window time.Duration) ([]Row, error) {
+func Collect(store state.Store, baseDir string, projects []string, now time.Time, window time.Duration) ([]Row, []Problem, error) {
 	return CollectFinishedIn(store, baseDir, projects, now, []Interval{{Start: now.Add(-window)}})
 }
 
 // CollectFinishedIn is Collect for jobs that finished inside any of spans
 // rather than one window before now. Unfinished jobs are listed regardless.
-func CollectFinishedIn(store state.Store, baseDir string, projects []string, now time.Time, spans []Interval) ([]Row, error) {
+// A run whose jobs, or some of them, cannot be read is returned as a problem
+// and the rest is listed; one written by a newer rotari fails the listing.
+func CollectFinishedIn(store state.Store, baseDir string, projects []string, now time.Time, spans []Interval) ([]Row, []Problem, error) {
 	finished := intervals(spans)
 	rows := make([]Row, 0)
+	var problems []Problem
 	for _, projectName := range projects {
 		paths, err := state.ResolveProjectPaths(baseDir, projectName)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		runEntries, err := os.ReadDir(paths.RunsDir)
 		if err != nil {
 			if os.IsNotExist(err) {
 				continue
 			}
-			return nil, fmt.Errorf("failed to read runs for project %q: %w", projectName, err)
+			return nil, nil, fmt.Errorf("failed to read runs for project %q: %w", projectName, err)
 		}
 		runs := make([]os.DirEntry, 0, len(runEntries))
 		for _, entry := range runEntries {
@@ -231,7 +234,7 @@ func CollectFinishedIn(store state.Store, baseDir string, projects []string, now
 		sort.SliceStable(runs, func(left, right int) bool { return runs[left].Name() > runs[right].Name() })
 		inspection, err := project.Inspect(paths)
 		if err != nil {
-			return nil, fmt.Errorf("inspect project %q: %w", projectName, err)
+			return nil, nil, fmt.Errorf("inspect project %q: %w", projectName, err)
 		}
 		type runRows struct {
 			rows    []Row
@@ -247,18 +250,24 @@ func CollectFinishedIn(store state.Store, baseDir string, projects []string, now
 		})
 		// An older interrupted run can retain an unfinished attempt even
 		// after recovery and a later completed run, so every run is read.
-		for _, run := range collected {
+		for index, run := range collected {
+			if errors.Is(run.err, state.ErrNewerStateVersion) {
+				return nil, nil, run.err
+			}
 			if run.err != nil {
-				return nil, run.err
+				problems = append(problems, Problem{BaseDir: baseDir, Project: projectName, RunID: runs[index].Name(), Err: run.err})
 			}
 			if run.include {
 				rows = append(rows, run.rows...)
 			}
 		}
 	}
-	return rows, nil
+	return rows, problems, nil
 }
 
+// collectRun lists one run's jobs, reporting whether to include them and
+// whether the run finished before every span. An error beside rows names the
+// jobs they leave out.
 func collectRun(store state.Store, paths state.ProjectPaths, runID string, active bool, now time.Time, finished intervals) ([]Row, bool, bool, error) {
 	runDir := filepath.Join(paths.RunsDir, runID)
 	cutoff := finished.earliest(now)
@@ -292,10 +301,11 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, activ
 	summary := run.Summary
 	runQueue, err := run.Queue()
 	if err != nil {
-		return nil, false, false, nil
+		return nil, false, false, fmt.Errorf("read its job list: %w", err)
 	}
 	resultByID := jobstatus.RecordedResults(run)
 	rows := make([]Row, 0)
+	var jobErrs []error
 	for _, job := range model.QueueToJobs(runQueue.Commands) {
 		origin := runQueue.OriginOf(job.ID)
 		summaryResult, hasSummary := resultByID[job.ID]
@@ -304,6 +314,7 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, activ
 		}
 		latestAttemptID, jobDir, err := state.LatestAttempt(runDir, job.ID)
 		if err != nil {
+			jobErrs = append(jobErrs, fmt.Errorf("job %q: %w", job.ID, err))
 			continue
 		}
 		resolved := jobstatus.ReadJob(store, jobDir, summaryResult, hasSummary)
@@ -370,7 +381,7 @@ func collectRun(store state.Store, paths state.ProjectPaths, runID string, activ
 		rows = append(rows, Row{State: jobState, BaseDir: paths.BaseDir, Project: paths.ProjectName, RunID: runID, JobID: job.ID, AttemptID: attemptID, JobName: jobName, Command: command, FullCommand: fullCommand, SubmittedAt: submittedAt, StartedAt: startedAt, FinishedAt: finishedAt, Hosts: resolved.Hosts(), RunTime: runTime,
 			labelSource: labelSource{runsDir: paths.RunsDir, jobDir: jobDir, origin: origin, carried: carried}})
 	}
-	return rows, true, false, nil
+	return rows, true, false, errors.Join(jobErrs...)
 }
 
 // ShortenText cuts value to at most maxLength terminal columns, between

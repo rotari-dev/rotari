@@ -511,7 +511,7 @@ func homeRelativePath(path string) string {
 // read; the rest of the listing stands.
 func warnJobsProblems(problems []joblist.Problem) {
 	for _, problem := range problems {
-		if problem.RunID != "" {
+		if problem.Followup {
 			printWarningf("WARNING: failure follow-up left out %s", problem.Error())
 			continue
 		}
