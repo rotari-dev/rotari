@@ -603,7 +603,8 @@ Implementation and tests for these rules:
 selected basedir → selected project. Workspace discovery reads only cwd
 `.rotari.toml`, never ancestors. Other scopes accept one `config.yaml`,
 `config.toml`, or `config.json`; duplicate formats and malformed/unreadable
-discovered files fail with scope/path diagnostics. Maps recurse, arrays and
+discovered files fail with scope/path diagnostics. A file removed between being
+found and being read is looked for again, not unreadable. Maps recurse, arrays and
 scalars replace, null is unspecified, and false/zero/empty strings are explicit.
 After merging, command sections override root values, including cross-scope
 conflicts. CLI/environment precedence remains CLI-3. `--config FILE` replaces

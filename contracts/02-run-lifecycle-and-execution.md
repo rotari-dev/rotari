@@ -2486,7 +2486,10 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `interrupted` claim, an `O_EXCL` file beside its list entry, records one
   `run.interrupted` event in its master directory's notification file and
   delivers it, and the entry and its claims are then removed, so neither a
-  later checker nor another master directory reports it again.
+  later checker nor another master directory reports it again. A checker
+  that finds the entry removed while it claims records and delivers the
+  event only if the notification file does not hold it for that coordinator
+  generation, so checkers racing at once neither lose nor repeat it.
   The event carries the run's identity, `run_status: interrupted`, and the
   recorded explanation and recovery hint of DUR-13, without execution
   probes or invented execution counts, exit codes, or success/failure
@@ -2514,7 +2517,9 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   `TestKilledCoordinatorIsReportedOnceAcrossCheckers`,
   `TestMCPServersReportKilledCoordinators`,
   `TestWebRecordsInterruptedRunsOnce`, and
-  `TestWebOnFreshBasedirDoesNotWarnAboutInterruptedRuns`.
+  `TestWebOnFreshBasedirDoesNotWarnAboutInterruptedRuns`, and runwatch's
+  `TestCheckerReportsADeadLocalCoordinatorOnce` and
+  `TestCheckerReportsARunRemovedBeforeItsClaim`.
 - **NOT-6** While a run is active, its coordinator rewrites `heartbeat.json`
   in the run directory when the run starts and every 30 seconds until it
   finishes: a sequence number that changes with every beat, the

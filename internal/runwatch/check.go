@@ -114,14 +114,17 @@ func (checker Checker) stopped(entry Entry, paths state.ProjectPaths) error {
 	}
 	claimed, err := checker.List.Claim(entry.RunID, interruptedClaim(event.Generation))
 	if errors.Is(err, ErrNotListed) {
-		return nil // another checker reported it and removed the entry
+		// Another checker removed the entry, having reported the run or
+		// having found this checker's claim before it was confirmed. The
+		// notification log tells which.
+		return checker.recordInterrupted(paths, event, false)
 	}
 	if err != nil {
 		return err
 	}
 	var errs []error
 	if claimed {
-		errs = append(errs, checker.record(paths, event))
+		errs = append(errs, checker.recordInterrupted(paths, event, true))
 	}
 	errs = append(errs, checker.List.Remove(entry.RunID))
 	return errors.Join(errs...)
@@ -219,6 +222,27 @@ func ignoreNotListed(err error) error {
 	return err
 }
 
+// recordInterrupted records event unless the log already has it for its
+// generation, and starts its delivery if this call recorded it. The claim
+// alone cannot decide this: the entry may be removed between a claim and its
+// confirmation, or before the claimant has recorded the event. A claimant
+// delivers even when the log cannot be written.
+func (checker Checker) recordInterrupted(paths state.ProjectPaths, event notification.Event, claimed bool) error {
+	baseDir, err := filepath.Abs(paths.BaseDir)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	added, err := checker.Log.AppendOnce(baseDir, event)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("record %s: %w", event.Kind, err))
+	}
+	if added || (claimed && err != nil) {
+		errs = append(errs, checker.deliver(paths, event))
+	}
+	return errors.Join(errs...)
+}
+
 // record keeps a claimed event for the Web inbox and starts its delivery.
 func (checker Checker) record(paths state.ProjectPaths, event notification.Event) error {
 	baseDir, err := filepath.Abs(paths.BaseDir)
@@ -229,12 +253,18 @@ func (checker Checker) record(paths state.ProjectPaths, event notification.Event
 	if err := checker.Log.Append(baseDir, []notification.Event{event}); err != nil {
 		errs = append(errs, fmt.Errorf("record %s: %w", event.Kind, err))
 	}
-	if checker.Deliver != nil {
-		if err := checker.Deliver(paths, event); err != nil {
-			errs = append(errs, fmt.Errorf("deliver %s: %w", event.Kind, err))
-		}
-	}
+	errs = append(errs, checker.deliver(paths, event))
 	return errors.Join(errs...)
+}
+
+func (checker Checker) deliver(paths state.ProjectPaths, event notification.Event) error {
+	if checker.Deliver == nil {
+		return nil
+	}
+	if err := checker.Deliver(paths, event); err != nil {
+		return fmt.Errorf("deliver %s: %w", event.Kind, err)
+	}
+	return nil
 }
 
 // inspectRun classifies runID of paths' project under the shared state

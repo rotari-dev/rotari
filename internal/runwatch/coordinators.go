@@ -191,7 +191,9 @@ func (list List) Remove(runID string) error {
 
 // Claim takes the named once-only claim of runID with an O_EXCL file beside
 // its entry. It reports false when another process claimed it first, and
-// ErrNotListed when the run has no claim directory.
+// ErrNotListed when the run has no claim directory, or lost it before the
+// claim was confirmed. ErrNotListed therefore does not say that another
+// process took the claim.
 func (list List) Claim(runID, name string) (bool, error) {
 	side, err := list.sideDir(runID)
 	if err != nil {

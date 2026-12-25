@@ -131,6 +131,48 @@ func TestCheckerReportsADeadLocalCoordinatorOnce(t *testing.T) {
 	}
 }
 
+// A checker whose claim finds the run already off the list, because another
+// checker removed the entry before the claim was confirmed, still reports the
+// run unless it was recorded: no order of checkers loses or repeats it.
+func TestCheckerReportsARunRemovedBeforeItsClaim(t *testing.T) {
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, recorded := range []bool{false, true} {
+		t.Run(fmt.Sprintf("recorded=%v", recorded), func(t *testing.T) {
+			baseDir, masterDir := t.TempDir(), t.TempDir()
+			writeProject(t, baseDir, "killed", "run-killed", 1<<30)
+			entry := listedEntry(t, OpenList(masterDir), baseDir, "killed", "run-killed", host, 1<<30)
+			paths, err := state.ResolveProjectPaths(baseDir, "killed")
+			if err != nil {
+				t.Fatal(err)
+			}
+			sink := &deliveries{}
+			now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
+			checker := testChecker(t, masterDir, sink, &now)
+			if recorded {
+				if err := checker.Check(); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := checker.List.Remove(entry.RunID); err != nil {
+				t.Fatal(err)
+			}
+			for range 2 {
+				if err := checker.stopped(entry, paths); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if kinds := sink.kinds(); len(kinds) != 1 || kinds[0] != notification.RunInterrupted {
+				t.Fatalf("deliveries = %v, want one run.interrupted", kinds)
+			}
+			if records, _, err := checker.Log.Records(); err != nil || len(records) != 1 {
+				t.Fatalf("records = %#v, %v; want one", records, err)
+			}
+		})
+	}
+}
+
 // A coordinator on another host is judged by its heartbeat, by the checking
 // host's own clock: unresponsive once it stayed unchanged for
 // ListedUnresponsiveAfter, responsive when it moves, and unresponsive again

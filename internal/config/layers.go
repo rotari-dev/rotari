@@ -42,8 +42,23 @@ func CheckPrivate(path string) error {
 	return file.Close()
 }
 
-// LoadScope loads at most one file, failing on invalid discovered files.
+// loadAttempts bounds how often LoadScope looks for a file that keeps
+// disappearing before it is read.
+const loadAttempts = 5
+
+// LoadScope loads at most one file, failing on invalid discovered files. A
+// file removed between being found and being read is looked for again, so a
+// removed config is no config and one replaced by another format is read.
 func LoadScope(scope, directory string) (Loaded, error) {
+	for attempt := 1; ; attempt++ {
+		loaded, err := loadScopeOnce(scope, directory)
+		if attempt == loadAttempts || !errors.Is(err, os.ErrNotExist) {
+			return loaded, err
+		}
+	}
+}
+
+func loadScopeOnce(scope, directory string) (Loaded, error) {
 	loaded := Loaded{Values: map[string]any{}}
 	var paths []string
 	if scope == "workspace" {

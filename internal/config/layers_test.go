@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRunEnvironmentRequiresModeEvenWithFlag(t *testing.T) {
@@ -162,5 +163,36 @@ func TestLoadScopeRecordsWhetherAFileIsPrivate(t *testing.T) {
 				t.Errorf("Private %v, NotPrivate %v; want %q", loaded.Private, loaded.NotPrivate, test.want)
 			}
 		})
+	}
+}
+
+// A config file removed while it is looked for and read is no config file,
+// not one that cannot be read, which would refuse jobs under a usage budget.
+func TestLoadScopeWhileItsFileIsRemoved(t *testing.T) {
+	for scope, name := range map[string]string{"project": "config.toml", "workspace": WorkspaceFile} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, name)
+		for round := range 1000 {
+			if err := os.WriteFile(path, []byte("[run]\nlocal-concurrency = 1\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			removed := make(chan error)
+			go func() {
+				time.Sleep(time.Duration(round%100) * time.Microsecond)
+				removed <- os.Remove(path)
+			}()
+			var err error
+			for range 10 {
+				if _, loadErr := LoadScope(scope, dir); loadErr != nil {
+					err = loadErr
+				}
+			}
+			if removeErr := <-removed; removeErr != nil {
+				t.Fatal(removeErr)
+			}
+			if err != nil {
+				t.Fatalf("round %d: %v", round, err)
+			}
+		}
 	}
 }
