@@ -41,10 +41,10 @@ keep together with the run they came from. Show them as tabs inside one Web UI p
 The demo had the Table viewer as a separate page, `tableview/`, which nothing in it
 linked to. `--static-demo` now writes a snapshot of each exported table under
 `tableview/N/` and the page of tabs under `_views/`, and the Artifacts view links the
-snapshots. The evaluation table with WAV files is an artifact of a demo job. The address
-`tableview/`, which the README and published versions link to, opens the demo with that
-table in a tab. Both are for the demo only: an ordinary export is unchanged, and views
-opened from disk (`file:`) stay browser tabs, as a page there may not look into another.
+snapshots. The evaluation table with WAV files is an artifact of a demo job. The separate
+page and the links to it are removed. Both are for the demo only: an ordinary export is
+unchanged, and views opened from disk (`file:`) stay browser tabs, as a page there may not
+look into another.
 
 ## Validation
 

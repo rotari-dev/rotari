@@ -797,9 +797,8 @@ The **Table viewer** opens tables (`.csv`, `.tsv`, `.jsonl`, `.scp`, and
 similar), Markdown, scripts, PDFs, images, audio, video, and directories,
 without `--allow-exec`. An image, audio, or video file opens as one row with
 the file open in a pane, and a cell that names one, or a PDF, opens it in a
-pane too. Try the
-[demo](https://rotari-dev.github.io/rotari/tableview/), a static snapshot in a tab
-of the web demo.
+pane too. To try it, open a table from the **Artifacts** of project `artifacts`'s
+job in the [web demo](https://rotari-dev.github.io/rotari/).
 
 - **Filters** must all match. The regex ones use
   [Go's syntax](https://pkg.go.dev/regexp/syntax), without lookaround or

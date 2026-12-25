@@ -313,9 +313,4 @@ echo "generating static pages in ${output_dir}..."
 # and the example searches, so those pages show in the export.
 env -u ROTARI_PROJECT_NAME "${binary}" web --static-dir "${output_dir}" \
     --static-artifact-contents --static-demo --static-demo-searches "${searches}"
-
-# tableview/, which other pages link to, opens the demo with that table in a tab. The
-# export numbers its snapshots, so find the one of utterances.csv.
-artifacts_run_id=$(find "${state_dir}/projects/artifacts/runs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | tail -n 1)
-python3 "${script_dir}/demo_tableview_link.py" "${output_dir}" "artifacts/run/${artifacts_run_id}" utterances.csv
 echo "done"
