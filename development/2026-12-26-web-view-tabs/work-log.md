@@ -38,3 +38,18 @@
   apps installed.
 - **Remaining:** no test opens the menu with the keyboard's menu key or moves in it with
   the arrow keys.
+
+## 2026-12-26 07:34 (a62913733): the published demo in tabs
+
+- **Change:** `--static-demo` writes `_views/` and a Table viewer snapshot of each
+  exported table; `web_views.js` and `view_tabs.js` work below a directory of a server;
+  the generator makes the evaluation table an artifact of a demo job and turns
+  `tableview/` into a link (`scripts/demo_tableview_link.py`).
+- **Reason:** the user asked for the Table viewer demo to be a tab of the web demo, as one.
+- **Plan impact:** the published demo is no longer a non-goal.
+- **Validation:** `TestStaticDemoOpensTablesInTabs` and the related tests of
+  `internal/webui` and `conformance/05-web` passed. The generated demo, served under
+  `/rotari/`, was used in Chrome: the former address, a table opened from Artifacts, and
+  moving to Home with the table left open.
+- **Remaining:** the demo on GitHub Pages changes with the next push to it, and was not
+  checked there.
