@@ -53,3 +53,13 @@
   moving to Home with the table left open.
 - **Remaining:** the demo on GitHub Pages changes with the next push to it, and was not
   checked there.
+
+## 2026-12-26 08:20 (80e9ebcba): no separate Table viewer demo
+
+- **Change:** the page at `tableview/`, its script, the README badge, and the guide's link
+  are removed; the guide says where the web demo has a table.
+- **Reason:** the user no longer wants the separate page.
+- **Plan impact:** the former address is not kept.
+- **Validation:** the demo was generated again and has the snapshots but no page at
+  `tableview/`; `doclinks` and the README check passed.
+- **Remaining:** links to the former address in published versions no longer work.
