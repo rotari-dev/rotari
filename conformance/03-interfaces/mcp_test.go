@@ -3,7 +3,6 @@ package interfaces
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -203,10 +202,7 @@ func TestMCPWarnsAndExplainsCoordinatorInterruption(t *testing.T) {
 	if err := syscall.Kill(context.Coordinator.PID, syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
-		_, alive, err := support.ProcessArgs(context.Coordinator.PID)
-		return err == nil && !alive, fmt.Sprintf("coordinator still alive: %v", err)
-	})
+	support.WaitProcessGone(t, context.Coordinator.PID, 15*time.Second)
 	for _, tool := range []string{"rotari_run_summary", "rotari_wait_run"} {
 		var output struct {
 			State        string `json:"state"`

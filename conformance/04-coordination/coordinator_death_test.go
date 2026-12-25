@@ -379,6 +379,7 @@ func TestCoordinatorNotificationHasTenSecondDeadline(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 10*time.Second {
 		t.Fatalf("coordinator exceeded its ten-second shutdown budget: %s", elapsed)
 	}
+	support.WaitProcessGone(t, pid, 10*time.Second)
 	log, err := os.ReadFile(filepath.Join(runDir, "notify-command.log"))
 	if err != nil || !strings.Contains(string(log), "coordinator shutdown deadline") {
 		t.Fatalf("notification timeout was not recorded: %s, %v", log, err)
@@ -429,10 +430,7 @@ func interruptedNoticeFixture(t *testing.T, commandTail ...string) (*support.Env
 func stopNoticeCoordinator(t *testing.T, runDir string, signal syscall.Signal) {
 	t.Helper()
 	pid := signalNoticeCoordinator(t, runDir, signal)
-	support.WaitUntil(t, 15*time.Second, func() (bool, string) {
-		_, alive, err := support.ProcessArgs(pid)
-		return err == nil && !alive, fmt.Sprintf("coordinator still alive: %v", err)
-	})
+	support.WaitProcessGone(t, pid, 15*time.Second)
 }
 
 func signalNoticeCoordinator(t *testing.T, runDir string, signal syscall.Signal) int {

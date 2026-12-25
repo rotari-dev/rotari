@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"testing"
+	"time"
 )
 
 // Process is one entry of the process table, as tests look at it from outside.
@@ -117,6 +119,17 @@ func ProcessArgs(pid int) ([]string, bool, error) {
 		}
 	}
 	return nil, false, nil
+}
+
+// WaitProcessGone waits until no process has pid, as rotari decides that a
+// coordinator is dead. ProcessArgs turns false earlier: an exiting process
+// loses its arguments first, and keeps its PID until its parent reaps it.
+func WaitProcessGone(t *testing.T, pid int, timeout time.Duration) {
+	t.Helper()
+	WaitUntil(t, timeout, func() (bool, string) {
+		err := syscall.Kill(pid, 0)
+		return errors.Is(err, syscall.ESRCH), fmt.Sprintf("process %d still exists: %v", pid, err)
+	})
 }
 
 // ProcessEnvironment returns pid's environment as NAME=VALUE entries: from
