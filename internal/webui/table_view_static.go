@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/rotari-dev/rotari/internal/launcher"
 	"github.com/rotari-dev/rotari/internal/tableview"
 )
 
@@ -50,6 +51,13 @@ type staticTableView struct {
 type StaticTableViewCopy struct {
 	Rows, MediaFiles int
 	MediaBytes       int64
+}
+
+// staticTableViewAccepts says whether a static snapshot takes the file at path: one the
+// Table viewer opens as a table, not as a document or media.
+func staticTableViewAccepts(path string) bool {
+	return len(viewersFor(launcher.TargetFile, filepath.Base(path))) > 0 &&
+		tableview.DocumentPreview(path) == "" && tableview.MediaKind(path) != "pdf" && !tableview.IsMediaFile(path)
 }
 
 // GenerateStaticTableView writes a static snapshot of the Table viewer for

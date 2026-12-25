@@ -19,14 +19,22 @@
       return false;
     }
   };
-  window.opensViewTabs = () => Boolean(choice()) && !inBrowserTabs();
+  // A page opened from disk may not look into another, so its views are browser tabs.
+  window.opensViewTabs = () =>
+    Boolean(choice()) && !inBrowserTabs() && location.protocol !== "file:";
+  // A static demo is not at the root of its server.
+  const root = () =>
+    typeof window.staticRootPath === "function"
+      ? window.staticRootPath().replace(/\/$/, "")
+      : "";
   // openViewTab opens a view of this server in a tab, and says whether it did.
   window.openViewTab = (href, name) => {
     if (!window.opensViewTabs()) return false;
     const outer = views();
     if (outer) return outer.open({ href, name });
     location.assign(
-      "/_views/#" +
+      root() +
+        "/_views/#" +
         new URLSearchParams({
           page: location.pathname + location.search + location.hash,
           open: href,

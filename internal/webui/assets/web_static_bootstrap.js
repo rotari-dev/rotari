@@ -334,6 +334,15 @@ function staticArtifactFileURL(params) {
   return copy ? staticRootPath().replace(/\/$/, "") + "/" + copy : "";
 }
 
+// staticTableViewURL is the Table viewer's snapshot of a listed table in a demo, or "".
+function staticTableViewURL(params) {
+  const tables = window.__ROTARI_STATIC_ARTIFACT_CONTENTS__.tables || {};
+  const snapshot = tables[staticArtifactEntryKey(params)];
+  return snapshot
+    ? staticRootPath().replace(/\/$/, "") + "/" + snapshot + "/"
+    : "";
+}
+
 function staticReportKey(project, run, job) {
   return [project, run, job || ""].join("/");
 }

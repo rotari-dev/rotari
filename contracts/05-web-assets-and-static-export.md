@@ -3079,7 +3079,8 @@ and script do not run and are reported.
 **WEB-98** `/_views/` holds a rotari page and the views opened from it, each in an
 iframe behind a tab, since every rotari link loads a new page and would reload a view
 inside it. Links to views carry `data-view`; `web_views.js` opens them there on a page
-that has the Settings choice (`#views-choice`), which only live pages have. The Table
+that has the Settings choice (`#views-choice`), which only live pages and
+the published demo have. The Table
 viewer's **Open table** does so when it is already in a tab. The fragment names the
 rotari page; the tabs are in session storage and load when first shown. The same address,
 or the same launch, has one tab. Closing a tab navigates its iframe away first, so a page

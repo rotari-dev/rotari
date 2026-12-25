@@ -126,18 +126,26 @@ async function fillArtifactLaunchButtons(container) {
     const entry = /^\d+$/.test(index) ? Number(index) : index;
     const child = holder.dataset.child;
     const match = targets[position] || { commands: [] };
+    const params = artifactParams(selectedArtifacts, { entry: index, child });
+    // A static demo has a snapshot of the viewer for each table instead.
+    const snapshot =
+      typeof staticTableViewURL === "function"
+        ? staticTableViewURL(params)
+        : "";
+    const viewers = snapshot
+      ? [{ name: "Table viewer", href: snapshot }]
+      : (match.viewers || []).map((viewer) => ({
+          name: viewer.name,
+          href: appURL(viewer.path) + "?" + params,
+        }));
     holder.innerHTML =
-      (match.viewers || [])
+      viewers
         .map(
           (viewer) =>
             '<a class="launch-viewer" target="_blank" rel="noopener" data-view="' +
             esc(viewer.name) +
             '" href="' +
-            esc(
-              appURL(viewer.path) +
-                "?" +
-                artifactParams(selectedArtifacts, { entry: index, child }),
-            ) +
+            esc(viewer.href) +
             '">' +
             esc(viewer.name) +
             "</a>",

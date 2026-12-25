@@ -170,6 +170,8 @@ PATH="${slurm_bin}:${PATH}" "${binary}" retry -p cluster --run-name "Retry witho
 workspace="${work_dir}/workspace"
 mkdir -p "${workspace}/conf"
 python3 "${script_dir}/demo_artifacts.py" "${workspace}"
+# An evaluation table whose cells name WAV files, for the Table viewer.
+python3 "${script_dir}/demo_tableview.py" "${workspace}/evaluation"
 cat >"${workspace}/conf/train.yaml" <<'YAML'
 data_path: data/train.csv
 output_dir: results
@@ -193,6 +195,7 @@ python3 evaluate.py
 SCRIPT
 "${binary}" add -p artifacts --job-name train --working-directory "${workspace}" \
     --env CACHE_DIR=results/checkpoints --output logs/train.log \
+    --artifact evaluation/utterances.csv \
     -- sh train.sh --config conf/train.yaml
 # The run expects an evaluation table the script does not write yet, so its
 # job table and Artifacts view show a missing-write warning; the job still
@@ -311,9 +314,8 @@ echo "generating static pages in ${output_dir}..."
 env -u ROTARI_PROJECT_NAME "${binary}" web --static-dir "${output_dir}" \
     --static-artifact-contents --static-demo --static-demo-searches "${searches}"
 
-# A Table viewer snapshot of an evaluation table whose cells name WAV files,
-# published at tableview/. It comes after the export, which replaces
-# output_dir.
-python3 "${script_dir}/demo_tableview.py" "${work_dir}/tableview"
-"${binary}" tableview --static-dir "${output_dir}/tableview" "${work_dir}/tableview/utterances.csv"
+# tableview/, which other pages link to, opens the demo with that table in a tab. The
+# export numbers its snapshots, so find the one of utterances.csv.
+artifacts_run_id=$(find "${state_dir}/projects/artifacts/runs" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | tail -n 1)
+python3 "${script_dir}/demo_tableview_link.py" "${output_dir}" "artifacts/run/${artifacts_run_id}" utterances.csv
 echo "done"

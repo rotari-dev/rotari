@@ -8,7 +8,11 @@
   "use strict";
   const storageKey = "rotari-views";
   const placeKey = "rotari-open-views";
-  const framePath = "/_views/";
+  // The server's root, or a static demo's, which is in a directory of its server.
+  const root = location.pathname.replace(/\/_views\/.*$/, "");
+  const framePath = root + "/_views/";
+  // A static demo has no server to ask about apps.
+  const isStatic = document.body.hasAttribute("data-static");
   const blank = "about:blank";
   const byID = (id) => document.getElementById(id);
   const strip = byID("views-tabs");
@@ -37,7 +41,7 @@
     if (typeof value !== "string" || !value) return "";
     let url;
     try {
-      url = new URL(value, location.origin);
+      url = new URL(value, location.href);
     } catch {
       return "";
     }
@@ -87,7 +91,9 @@
     app: "M2 3h12v10H2zM2 6h12M4.2 4.5h.1M6.2 4.5h.1",
   };
   const pageShape = (tab) =>
-    new URL(tab.address).pathname.startsWith("/tableview/") ? "table" : "app";
+    new URL(tab.address).pathname.startsWith(root + "/tableview/")
+      ? "table"
+      : "app";
   const mediaMatches = (link) => !link.media || matchMedia(link.media).matches;
   // rotariIcon follows the theme chosen in Settings, or the browser's.
   const rotariIcon = () => {
@@ -382,6 +388,10 @@
   // refreshLaunches asks which apps run. A server that does not launch has none; when it
   // cannot say, the tabs say so rather than showing the last answer.
   const refreshLaunches = async () => {
+    if (isStatic) {
+      launches = new Map();
+      return;
+    }
     try {
       const response = await fetch("/api/launches");
       if (response.status === 403) launches = new Map();
@@ -685,7 +695,7 @@
     const page =
       localAddress(asked.get("page")) ||
       localAddress(kept.page) ||
-      location.origin + "/";
+      location.origin + root + "/";
     addTab({ address: page, page: true });
     // A window's name is its identity to the Table viewer's other windows, so it is given
     // again only to the same browser tab, reloaded, and not to a copy of it.

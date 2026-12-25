@@ -34,7 +34,17 @@ keep together with the run they came from. Show them as tabs inside one Web UI p
 
 - Side-by-side panes. They can be added inside the outer page later.
 - A terminal shared by all tabs. It stays in the rotari tab.
-- Static exports and the standalone `rotari tableview`.
+- The standalone `rotari tableview`, and static exports other than the published demo.
+
+## The published demo
+
+The demo had the Table viewer as a separate page, `tableview/`, which nothing in it
+linked to. `--static-demo` now writes a snapshot of each exported table under
+`tableview/N/` and the page of tabs under `_views/`, and the Artifacts view links the
+snapshots. The evaluation table with WAV files is an artifact of a demo job. The address
+`tableview/`, which the README and published versions link to, opens the demo with that
+table in a tab. Both are for the demo only: an ordinary export is unchanged, and views
+opened from disk (`file:`) stay browser tabs, as a page there may not look into another.
 
 ## Validation
 

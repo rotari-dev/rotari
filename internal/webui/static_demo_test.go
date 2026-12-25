@@ -480,3 +480,70 @@ func withoutComputedAt(body string) string {
 }
 
 var windowEndsPattern = regexp.MustCompile(`"(since|until)":"[^"]*"`)
+
+// A demo opens each exported table in the Table viewer, as a tab of its own page of tabs,
+// wherever it is published. A plain export has neither.
+func TestStaticDemoOpensTablesInTabs(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	f := newArtifactFixture(t)
+	demo := staticDemoSite(t, f.baseDir)
+	demo.StaticArtifactContents = true
+	outputDir := filepath.Join(t.TempDir(), "site")
+	if err := demo.generateStaticWeb(outputDir); err != nil {
+		t.Fatal(err)
+	}
+	views, err := os.ReadFile(filepath.Join(outputDir, "_views", "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(views), `="/`) || strings.Contains(string(views), "__ROTARI_") {
+		t.Errorf("the page of tabs names files from the server's root, or has a slot left:\n%s", views)
+	}
+	script := `
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const [output, runID] = process.argv.slice(1);
+const open = (file, url, more) => new JSDOM(fs.readFileSync(output + file, 'utf8'), {
+  runScripts: 'dangerously', url: 'http://export.local/site' + url, virtualConsole: new VirtualConsole(),
+  beforeParse(window) { window.setInterval = () => 1; window.Response = Response; window.matchMedia = () => ({ matches: false, addEventListener() {} }); more?.(window); },
+}).window;
+(async () => {
+  const run = '/project/default/run/' + runID + '/';
+  const page = open('/index.html', run, (window) => window.eval(fs.readFileSync(output + '/static-recorded.js', 'utf8')));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(page.opensViewTabs(), true);
+  await page.showArtifacts('default', runID, 'job-1', '');
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const links = [...page.document.querySelectorAll('a.launch-viewer')];
+  assert.deepEqual(links.map((link) => link.getAttribute('href')), ['/site/tableview/0/', '/site/tableview/1/'].slice(0, links.length));
+  assert.ok(links.length > 0, 'no table has a Table viewer link');
+  assert.ok(links.every((link) => link.dataset.view === 'Table viewer'));
+  for (const link of links) assert.ok(fs.existsSync(output + link.getAttribute('href').slice('/site'.length) + 'index.html'));
+
+  const hash = '#' + new URLSearchParams({ page: '..' + run, open: '../tableview/0/', name: 'Table viewer' });
+  const tabs = open('/_views/index.html', '/_views/' + hash, (window) => { window.fetch = () => { throw new Error('a demo asked for its apps'); }; });
+  tabs.eval(fs.readFileSync(output + '/_views/view_tabs.js', 'utf8'));
+  assert.deepEqual([...tabs.document.querySelectorAll('iframe')].map((frame) => frame.src), ['http://export.local/site' + run, 'http://export.local/site/tableview/0/']);
+  assert.equal(tabs.document.querySelectorAll('.views-tab')[1].querySelector('svg path').getAttribute('d').startsWith('M2 3h12v10H2zM2 6.5'), true);
+  process.exit(0);
+})().catch((error) => { console.error(error); process.exit(1); });
+`
+	if output, err := exec.Command("node", "-e", script, outputDir, f.runID).CombinedOutput(); err != nil {
+		t.Fatalf("tabs of a demo: %v\n%s", err, output)
+	}
+
+	plain := siteFor(f.baseDir)
+	plain.StaticArtifactContents = true
+	plainDir := filepath.Join(t.TempDir(), "plain")
+	if err := plain.generateStaticWeb(plainDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"_views", staticTableViewDirectory} {
+		if _, err := os.Stat(filepath.Join(plainDir, name)); !os.IsNotExist(err) {
+			t.Errorf("a plain export has %s (%v)", name, err)
+		}
+	}
+}

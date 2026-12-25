@@ -2223,7 +2223,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 	json.HTMLEscape(&escapedArtifactData, artifactDataJSON)
 	json.HTMLEscape(&escapedActivity, activityJSON)
 	bootstrap := "<script>\n" + composeStaticBootstrap(escapedState.String(), escapedLogs.String(), escapedReports.String(), escapedConfigTargets.String(), escapedConfigs.String(), escapedWordClouds.String(), escapedArtifacts.String(), escapedArtifactData.String(), escapedActivity.String()) + "\n</script>"
-	baseTemplate := s.webPage(livePage{demo: s.StaticDemo}, bootstrap)
+	baseTemplate := s.webPage(livePage{demo: s.StaticDemo, viewTabs: s.StaticDemo}, bootstrap)
 	template := strings.Replace(baseTemplate, `href="/web_fonts.css"`, `href="web_fonts.css"`, 1)
 	template = strings.Replace(template, `href="/web_tokens.css"`, `href="web_tokens.css"`, 1)
 	template = strings.Replace(template, `href="/web_styles.css"`, `href="web_styles.css"`, 1)
@@ -2272,6 +2272,9 @@ func (s site) generateStaticWeb(outputDir string) error {
 		if err := writeStaticRecordings(outputDir, recordings); err != nil {
 			return err
 		}
+		if err := writeStaticViewTabs(outputDir); err != nil {
+			return err
+		}
 		topPages = append(topPages, "projects", "usage", "hosts")
 	}
 	for _, name := range topPages {
@@ -2296,7 +2299,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 	jobsView := newJobsView("../", projects, jobs, selection, false, s.Notifications, s.notificationSession, staticBaseDirs)
 	jobsView.demo = recordings != nil
 	jobsView.demoSearch = recordings != nil && len(recordings.searches) > 0
-	if err := writeStaticWebPage(filepath.Join(outputDir, "jobs", "index.html"), jobsPage(livePage{}, jobsView)); err != nil {
+	if err := writeStaticWebPage(filepath.Join(outputDir, "jobs", "index.html"), jobsPage(livePage{viewTabs: s.StaticDemo}, jobsView)); err != nil {
 		return err
 	}
 	if err := writeStaticStylesheet(outputDir, filepath.Join(outputDir, "jobs")); err != nil {

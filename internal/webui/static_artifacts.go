@@ -31,6 +31,8 @@ type staticArtifactData struct {
 	Pages map[string]json.RawMessage    `json:"pages,omitempty"`
 	Files map[string]string             `json:"files,omitempty"`
 	Meta  map[string]staticArtifactMeta `json:"meta,omitempty"`
+	// Tables maps an entry a demo shows in the Table viewer to its snapshot.
+	Tables map[string]string `json:"tables,omitempty"`
 }
 
 type staticArtifactMeta struct {
@@ -56,11 +58,13 @@ type staticArtifactCollector struct {
 	copies map[string]servedArtifact
 	byPath map[string]string
 	bytes  int64
+	// tables maps a table file to its snapshot's directory in the export.
+	tables map[string]string
 }
 
 func newStaticArtifactCollector(s site, baseDir string) *staticArtifactCollector {
-	return &staticArtifactCollector{site: s, baseDir: baseDir, copies: map[string]servedArtifact{}, byPath: map[string]string{},
-		data: staticArtifactData{Pages: map[string]json.RawMessage{}, Files: map[string]string{}, Meta: map[string]staticArtifactMeta{}}}
+	return &staticArtifactCollector{site: s, baseDir: baseDir, copies: map[string]servedArtifact{}, byPath: map[string]string{}, tables: map[string]string{},
+		data: staticArtifactData{Pages: map[string]json.RawMessage{}, Files: map[string]string{}, Meta: map[string]staticArtifactMeta{}, Tables: map[string]string{}}}
 }
 
 // collect embeds what previews of one attempt's listing need and marks
@@ -112,6 +116,12 @@ func (c *staticArtifactCollector) collectEntry(key string, served servedArtifact
 		c.bytes += info.Size()
 	}
 	c.data.Files[key] = copied
+	if c.site.StaticDemo && staticTableViewAccepts(source) {
+		if c.tables[source] == "" {
+			c.tables[source] = fmt.Sprintf("%s/%d", staticTableViewDirectory, len(c.tables))
+		}
+		c.data.Tables[key] = c.tables[source]
+	}
 	switch strings.ToLower(filepath.Ext(source)) {
 	case ".npy":
 		if array, err := readNumpyArray(file); err == nil {
@@ -170,6 +180,11 @@ func (c *staticArtifactCollector) write(outputDir string) (int, int64, error) {
 			return 0, 0, err
 		}
 		total += written
+	}
+	for source, directory := range c.tables {
+		if _, err := GenerateStaticTableView(source, filepath.Join(outputDir, filepath.FromSlash(directory))); err != nil {
+			return 0, 0, err
+		}
 	}
 	return len(c.copies), total, nil
 }

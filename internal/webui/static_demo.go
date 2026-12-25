@@ -18,7 +18,8 @@ import (
 // A static demo (rotari web --static-dir DIR --static-demo, which the
 // published demo uses and the CLI does not list) is a static export that also
 // shows pages the live server computes: Home, Usage, Host report, duration estimates,
-// stickies, the inbox, and example History searches. The export asks the read-only live handler for a
+// stickies, the inbox, and example History searches, and opens the
+// exported tables in the Table viewer, in tabs. The export asks the read-only live handler for a
 // fixed list of read requests and keeps each answer; the pages' fetch shim
 // (web_static_bootstrap.js) answers those requests with them, and a read
 // request that was not recorded with an error that says so. A plain static

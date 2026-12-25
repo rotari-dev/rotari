@@ -3,12 +3,16 @@ package webui
 import (
 	_ "embed"
 	"net/http"
+	"path/filepath"
 	"strings"
 )
 
 // viewTabsPrefix is the page that holds a rotari page, Table viewers, and launched
 // services as tabs. It belongs to the server, not to a basedir.
 const viewTabsPrefix = "/_views/"
+
+// staticTableViewDirectory holds the Table viewer snapshots of a static demo's tables.
+const staticTableViewDirectory = "tableview"
 
 //go:embed assets/view_tabs.html
 var viewTabsHTML string
@@ -28,6 +32,24 @@ func composeViewTabs(nonce string) string {
 		"__ROTARI_ICON_DARK__", faviconDataURL(webFaviconDarkSVG),
 		"__ROTARI_ICON_LIGHT__", faviconDataURL(webFaviconLightSVG),
 	).Replace(viewTabsHTML)
+}
+
+// writeStaticViewTabs writes the page of tabs into a static demo, which has no apps for
+// it to ask about.
+func writeStaticViewTabs(outputDir string) error {
+	directory := filepath.Join(outputDir, "_views")
+	page := strings.NewReplacer(
+		`href="/web_fonts.css"`, `href="../web_fonts.css"`,
+		`href="/web_tokens.css"`, `href="../web_tokens.css"`,
+		`"/_views/view_tabs.`, `"view_tabs.`,
+		"<body>", "<body data-static>",
+	).Replace(composeViewTabs(""))
+	for name, contents := range map[string]string{"index.html": page, "view_tabs.css": viewTabsCSS, "view_tabs.js": viewTabsJS} {
+		if err := writeStaticWebPage(filepath.Join(directory, name), contents); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // serveViewTabs serves the page and its two files. What the tabs show is in the page's

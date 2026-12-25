@@ -27,6 +27,8 @@ interface Window {
     names: { title?: string; label?: string; text?: string; after?: string },
   ): void;
   // web_views.js, which every page loads.
+  // web_static_bootstrap.js, in a static export only.
+  staticRootPath?(): string;
   opensViewTabs(): boolean;
   openViewTab(href: string, name: string): boolean;
   // Chrome and Edge only.
