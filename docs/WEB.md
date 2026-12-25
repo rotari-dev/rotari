@@ -201,6 +201,12 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   run list and on its page, which gives each job's PASS or FAIL with its
   cause, fix, and missing `expect_written` patterns, and links to the real
   run `--then-run` started or says why none started.
+- **Recently viewed:** the sidebar lists the run and project pages you opened
+  last, from any state directory, so you can go back to a run after looking at
+  **History search** or another page. The one before the current page is at the
+  top. It shows five, or up to 30 with **Show all**. The list stays in this
+  browser and is not sent to the server; another browser, or the same server at
+  another address or port, has its own (live server only).
 - **Several projects and state directories:** switch from the sidebar, where
   each state directory's name opens its All projects page and, expanded,
   lists its projects below it; or look

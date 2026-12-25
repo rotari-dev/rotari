@@ -84,6 +84,9 @@ var webAppHomeJS string
 //go:embed assets/web_app_stickies.js
 var webAppStickiesJS string
 
+//go:embed assets/web_app_recent_views.js
+var webAppRecentViewsJS string
+
 //go:embed assets/web_app_bootstrap.js
 var webAppBootstrapJS string
 
@@ -303,6 +306,10 @@ func (page livePage) terminalControl() string {
 	return `<button id="terminal-button" type="button" aria-pressed="false" data-action="toggleTerminalPanel">Terminal</button>`
 }
 
+// recentViewsHTML is the live sidebar's Recently viewed section, which
+// web_app_recent_views.js fills and shows once it has a page to list.
+const recentViewsHTML = `<div id="sidebar-recent" role="group" aria-label="Recently viewed" hidden><div class="sidebar-section-heading">Recently viewed</div><div class="sidebar-recent-list"></div><button class="sidebar-recent-more" type="button"></button></div>`
+
 // composeWebPage is the application page.
 func composeWebPage(page livePage, executors []string, notifications bool, bootstrap, notificationSession string, basedirLists ...[]webBaseDir) string {
 	executorJSON, _ := json.Marshal(executors)
@@ -318,7 +325,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 	basedirJSON, _ := json.Marshal(basedirs)
 	webAppJS := strings.Join([]string{
 		"const diagnosisGuidance = " + string(diagnosisGuidanceJSON) + ";",
-		webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppHomeJS, webAppStickiesJS, webAppBootstrapJS,
+		webAppCoreJS, webAppActionsJS, webAppLogsJS, highlightJS, webAppHighlightJS, webAppPreviewsJS, webAppMarkdownJS, webAppArtifactsJS, webAppLaunchesJS, webAppTablesJS, webAppChartsJS, webAppMatrixJS, webAppNotificationsJS, webAppSearchJS, webAppActivityJS, webAppUsageJS, webAppHostsJS, webAppProbeHostsJS, webAppHomeJS, webAppStickiesJS, webAppRecentViewsJS, webAppBootstrapJS,
 	}, "\n")
 	// The scripts go in first, since they hold placeholders of their own. A
 	// Replacer does not search what it inserts, so a value that contains the
@@ -342,6 +349,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 		"__ROTARI_NOTIFICATION_SESSION__", notificationSession,
 		"__ROTARI_STATIC_BOOTSTRAP__", bootstrap,
 		"__ROTARI_STICKIES_MENU__", stickiesMenuHTML,
+		"__ROTARI_RECENT_VIEWS__", recentViewsHTML,
 		"__ROTARI_DEMO_BANNER__", staticDemoBanner(page.demo),
 	).Replace(template)
 }
@@ -470,13 +478,14 @@ func jobsPage(page livePage, view jobsView) string {
 	}
 	scrollKey := currentBasedirScrollID(view.basedirs)
 	notificationControl := `<button id="notify-toggle" type="button" data-action="toggleJobsNotifications">Notification off</button>`
-	var toolbar, stickiesMenu, controlsScript string
+	var toolbar, stickiesMenu, recentViews, controlsScript string
 	if view.live {
 		toolbar = `<button id="launches-button" type="button" hidden>Launches</button><button id="refresh-button" type="button" data-action="reloadPage">Refresh</button>`
 		stickiesMenu = stickiesMenuHTML
+		recentViews = recentViewsHTML
 		// composeInfoHTML does not search the script it inserts, so the
 		// script's own placeholder is filled first.
-		controlsScript = strings.NewReplacer("__ROTARI_BASEDIRS__", jobsBasedirsJSON(view.basedirs)).Replace(jobsPageControlsJS) + "\n" + webAppStickiesJS
+		controlsScript = strings.NewReplacer("__ROTARI_BASEDIRS__", jobsBasedirsJSON(view.basedirs)).Replace(jobsPageControlsJS) + "\n" + webAppStickiesJS + "\n" + webAppRecentViewsJS
 	}
 	var crumbs strings.Builder
 	if !view.live {
@@ -507,6 +516,7 @@ func jobsPage(page livePage, view jobsView) string {
 		"__ROTARI_JOBS_TOOLBAR__", toolbar,
 		"__ROTARI_AUTH_LOGOUT__", page.logoutControl(),
 		"__ROTARI_STICKIES_MENU__", stickiesMenu,
+		"__ROTARI_RECENT_VIEWS__", recentViews,
 		"__ROTARI_JOBS_CONTROLS_SCRIPT__", controlsScript,
 		"__ROTARI_JOBS_LIVE__", strconv.FormatBool(view.live),
 		"__ROTARI_JOBS_USAGE__", strconv.FormatBool(view.live || view.demo),

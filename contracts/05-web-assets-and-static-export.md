@@ -600,7 +600,7 @@ the same indicator, as `Loading Home…`, until this server's facts and its
 basedirs first load, and shows its panels only then
 (`TestHomeShowsLoadingMarkUntilFirstLoad` in
 [home_loading_test.go](../internal/webui/home_loading_test.go)). The sidebar
-starts with Views (Home on a live server, then History search), then the basedir list. Below 760px wide the
+starts with Views (Home on a live server, then History search), then Recently viewed (WEB-99), then the basedir list. Below 760px wide the
 sidebar is a drawer opened from the top bar, and no page scrolls sideways.
 
 The basedir list is introduced by a `Registered basedirs` heading so the tree
@@ -622,6 +622,22 @@ position per basedir. A separator at the sidebar/content boundary is shown on
 hover and can be dragged to resize the sidebar; a label too long for the
 width ends with an ellipsis. These rules apply to both the application page
 and the server-rendered Recent jobs page.
+
+**WEB-99** Between Views and the basedir list, the sidebar of the live
+application pages and of Recent jobs has **Recently viewed**: the project and
+run pages last opened in this browser, newest first, so the first is the one
+opened before the page shown, which is left out. Opening a listed page again
+moves it to the front rather than listing it twice; a refresh of the page does
+not. Pages of every basedir are listed together, one of a basedir other than
+the page's own labelled with it, but only basedirs in the page's own list, so
+servers that share an address do not link into each other's. The list
+shows five until **Show all** and keeps 30, in the browser's local storage
+only: the server neither receives nor stores it. A run or project page that
+answers Not found is dropped. The section is absent until it has an entry, and
+a static export records and shows nothing. Implemented by
+[web_app_recent_views.js](../internal/webui/assets/web_app_recent_views.js);
+covered by `TestWebSidebarListsRecentlyViewedPages` in
+[conformance/05-web/recent_views_test.go](../conformance/05-web/recent_views_test.go).
 
 Each basedir row has a notification monitor checkbox, drawn as a bell. The selected basedir IDs
 are stored in browser local storage under a key scoped to the current Web

@@ -240,6 +240,7 @@ render = function () {
   const runtimeDetails = document.querySelector(".project-runtime details");
   if (runtimeDetails) projectRuntimeDetailsOpen = runtimeDetails.open;
   originalRender();
+  drawRecentViews();
   const parts = pageParts();
   if (
     ["search", "activity", "usage", "hosts"].includes(parts[0]) ||

@@ -141,6 +141,9 @@ flowchart LR
    ([web_app_home.js](../internal/webui/assets/web_app_home.js)) from
    `/api/activity` and each basedir's `/api/projects`; a basedir's All
    projects page is `/projects/` below its mount.
+   The sidebar's Recently viewed
+   ([web_app_recent_views.js](../internal/webui/assets/web_app_recent_views.js),
+   also on Recent jobs) is kept in the browser's local storage only.
    It lists registered basedirs and lightweight project/run metadata, checks
    project locks across the selected basedir, and loads a project's queue and
    run summaries only when that project is opened. Job/attempt details load

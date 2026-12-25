@@ -655,7 +655,7 @@ setTimeout(() => {
 	const historySearchLink = activityLink?.nextElementSibling;
 	const usageLink = historySearchLink?.nextElementSibling;
 	const hostsLink = usageLink?.nextElementSibling;
-	if (!activityLink || !activityLink.classList.contains('sidebar-activity-link') || activityLink.textContent.trim() !== 'Activity' || !historySearchLink || !historySearchLink.classList.contains('sidebar-search-link') || historySearchLink.textContent.trim() !== 'History search' || !usageLink || !usageLink.classList.contains('sidebar-usage-link') || usageLink.textContent.trim() !== 'Usage' || usageLink.hidden || !hostsLink || !hostsLink.classList.contains('sidebar-hosts-link') || hostsLink.textContent.trim() !== 'Host report' || hostsLink.getAttribute('href') !== '/hosts/' || hostsLink.hidden || hostsLink.nextElementSibling.textContent.trim() !== 'Registered basedirs') process.exit(36);
+	if (!activityLink || !activityLink.classList.contains('sidebar-activity-link') || activityLink.textContent.trim() !== 'Activity' || !historySearchLink || !historySearchLink.classList.contains('sidebar-search-link') || historySearchLink.textContent.trim() !== 'History search' || !usageLink || !usageLink.classList.contains('sidebar-usage-link') || usageLink.textContent.trim() !== 'Usage' || usageLink.hidden || !hostsLink || !hostsLink.classList.contains('sidebar-hosts-link') || hostsLink.textContent.trim() !== 'Host report' || hostsLink.getAttribute('href') !== '/hosts/' || hostsLink.hidden || hostsLink.nextElementSibling.id !== 'sidebar-recent' || hostsLink.nextElementSibling.nextElementSibling.textContent.trim() !== 'Registered basedirs') process.exit(36);
 	const settingsActions = dom.window.document.getElementById('settings-actions');
 	if (notificationConfigButtons[0].parentElement !== settingsActions || generateNotificationConfigButton.parentElement !== settingsActions) process.exit(37);
 	const toolbar = dom.window.document.querySelector('.topbar .toolbar');
@@ -2247,6 +2247,7 @@ func TestStylesAndScriptsTakeColoursFromTokens(t *testing.T) {
 		"web_app_notifications.js": webAppNotificationsJS,
 		"web_app_search.js":        webAppSearchJS,
 		"web_app_stickies.js":      webAppStickiesJS,
+		"web_app_recent_views.js":  webAppRecentViewsJS,
 		"web_app_bootstrap.js":     webAppBootstrapJS,
 	} {
 		for number, line := range strings.Split(stylesheet, "\n") {

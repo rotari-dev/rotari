@@ -2359,6 +2359,7 @@ function renderOverview(queues) {
       " -p NAME -- COMMAND</code> creates one.</div>";
 }
 function renderQueue(q) {
+  recordRecentView();
   setCrumbs(
     [
       ["All projects", overviewPath()],
@@ -2558,6 +2559,7 @@ function renderRun(q, runID) {
     renderMissing("Run not found");
     return;
   }
+  recordRecentView(run.run_name || "");
   setCrumbs(
     [
       [
@@ -3930,6 +3932,7 @@ document.addEventListener("pointerdown", (event) => {
   closePopupMenus(target && target.closest("details.popup-menu"));
 });
 function renderMissing(message) {
+  forgetRecentView();
   setCrumbs([["Not found"]], "");
   document.getElementById("page-title").textContent = "Not found";
   document.getElementById("summary").textContent = "";
