@@ -229,7 +229,7 @@ func writeNodeFailures(writer io.Writer, baseDir string, nodes []runlineage.Node
 				fmt.Fprintf(writer, "    %s\n", hint)
 			}
 		}
-		if node.ProbeTarget != nil {
+		if node.ProbeTarget != nil && !node.ProbeTarget.HostUnconfirmed {
 			fmt.Fprintf(writer, "    probe: %s\n", probeTargetHint(baseDir, *node.ProbeTarget))
 			writeProbeNotChecked(writer, "    ", *node.ProbeTarget)
 		}

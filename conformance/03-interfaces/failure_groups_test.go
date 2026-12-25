@@ -546,7 +546,9 @@ esac`,
 			Host   string `json:"host"`
 			Target *struct {
 				BaseDir         string   `json:"base_dir"`
+				Executor        string   `json:"executor"`
 				Host            string   `json:"host"`
+				HostUnconfirmed bool     `json:"host_unconfirmed"`
 				RequireGPUs     string   `json:"require_gpus"`
 				RequireWritable []string `json:"require_writable"`
 				NotChecked      []string `json:"not_checked"`
@@ -558,14 +560,14 @@ esac`,
 		t.Fatal(err)
 	}
 	// The flagged node's target is its flagging run's, not the probe's own,
-	// and a node nothing flagged has one too; the host of the local job, which
-	// has no Slurm name, has none.
+	// and a node nothing flagged has one too; that of the local job's host,
+	// which has no Slurm name, is unconfirmed and gives no command.
 	targets := 0
 	for _, host := range report.Hosts {
 		target := host.Target
 		if !strings.HasPrefix(host.Host, "gpu") {
-			if target != nil {
-				t.Errorf("host-report probe_target of the local host = %+v, want none", target)
+			if target == nil || target.Executor != "local" || target.Host != host.Host || !target.HostUnconfirmed || target.Command != "" {
+				t.Errorf("host-report probe_target of the local host = %+v, want an unconfirmed one for local without a command", target)
 			}
 			continue
 		}

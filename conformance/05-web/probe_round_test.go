@@ -45,6 +45,10 @@ func TestWebProbesOneHost(t *testing.T) {
 		{map[string]any{"basedir": "nosuch"}, "unknown basedir"},
 		{map[string]any{"partition": "big"}, "unknown field"},
 		{map[string]any{"not_checked": []string{"error"}}, "not_checked"},
+		{map[string]any{"host_unconfirmed": true}, "host_unconfirmed"},
+		{map[string]any{"executor": ""}, "executor is required"},
+		{map[string]any{"executor": "nosuch"}, "invalid executor"},
+		{map[string]any{"executor": "local", "host": "another-host"}, "not another-host"},
 	} {
 		if refused := e.HTTPPostJSON(base+path, body(test.change)); refused.Status != 400 || !strings.Contains(refused.Body, test.want) {
 			t.Errorf("%v answered %d %s, want 400 with %q", test.change, refused.Status, refused.Body, test.want)
@@ -73,4 +77,38 @@ func TestWebProbesOneHost(t *testing.T) {
 	if err != nil || strings.Count(string(args), "\n") != 1 || !strings.Contains(string(args), "--nodelist=gpu01") || !strings.Contains(string(args), "--partition=big") {
 		t.Errorf("sbatch = %q, %v; want one probe of gpu01 in partition big", args, err)
 	}
+}
+
+// The round takes the other executors too: ssh pins its job to the host, and
+// local probes the host the server runs on, which the request must name.
+func TestWebProbesOneHostWithAnotherExecutor(t *testing.T) {
+	covers(t, "WEB-97")
+	e := support.NewEnv(t)
+	base := e.StartWeb()
+	own, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type round struct {
+		RunID    string `json:"run_id"`
+		Executor string `json:"executor"`
+		Jobs     []struct {
+			Host    string   `json:"host"`
+			Options []string `json:"executor_options"`
+		} `json:"jobs"`
+	}
+	probe := func(executor, host string, dryRun bool) round {
+		t.Helper()
+		answer := e.HTTPPostJSON(base+"/api/probe-hosts/round", map[string]any{"basedir": basedirIDOf(t, e.Base), "executor": executor, "host": host, "require_writable": []string{e.Root}, "dry_run": dryRun})
+		var got round
+		if answer.Status != 200 || json.Unmarshal([]byte(answer.Body), &got) != nil || got.Executor != executor || len(got.Jobs) != 1 || got.Jobs[0].Host != host {
+			t.Fatalf("%s probe of %s = %d %s", executor, host, answer.Status, answer.Body)
+		}
+		return got
+	}
+	if planned := probe("ssh", "ws01.invalid", true); len(planned.Jobs[0].Options) != 1 || planned.Jobs[0].Options[0] != "ws01.invalid" || planned.RunID != "" {
+		t.Errorf("ssh plan = %+v, want one job on ws01.invalid", planned)
+	}
+	started := probe("local", own, false)
+	e.MustRotari("wait", "-p", "probe-hosts", started.RunID)
 }

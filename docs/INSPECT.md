@@ -896,8 +896,11 @@ excluded or cleared for you. In `--json` every host has it, flagged or not,
 as `probe_target`, with the ready `command`, the causes it does not check
 (`not_checked`), and the state directory that records the probe
 (`base_dir`): that of the newest run that flagged the host, else of the run
-that last failed there, else of the run that last ran there. Only Slurm
-nodes whose Slurm name your jobs recorded have one.
+that last failed there, else of the run that last ran there. The `command`
+is there only for Slurm nodes whose Slurm name your jobs recorded. Any other
+host is marked `host_unconfirmed`, since its `executor`, the one its jobs ran
+with, may know the host by another name than the hostname they recorded;
+**Probe now** in the [Web UI](WEB.md) can still try it.
 
 What ended a job can hide such a fault: a script that finds no GPU may go on
 and fail for want of a command. So for a flagged host, rotari also reads the

@@ -106,6 +106,9 @@ type Run struct {
 	// CWD is the directory the run was started in, where jobs without their
 	// own working directory run; "" when it was not recorded.
 	CWD string
+	// DefaultExecutor ran the jobs without their own executor; "" when it was
+	// not recorded.
+	DefaultExecutor string
 	// Error is why the run failed after it was accepted, before it could
 	// run or record its jobs; see runview.RunError.
 	Error string

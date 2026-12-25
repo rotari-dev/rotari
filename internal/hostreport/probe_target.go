@@ -10,11 +10,11 @@ import (
 )
 
 // ProbeTarget is the probe that looks at a host now, the state directory
-// that records it, and the command that submits it.
+// that records it, and the command that submits it, "" for an unconfirmed host.
 type ProbeTarget struct {
 	BaseDir string `json:"base_dir"`
 	runlineage.ProbeTarget
-	Command string `json:"command"`
+	Command string `json:"command,omitempty"`
 }
 
 // How a run stands as the one a host's probe is made for, the best last.
@@ -27,7 +27,7 @@ const (
 	flaggedHost
 )
 
-// probeTargets gives each host with a known Slurm name its probe: for the
+// probeTargets gives each host its probe: for the
 // newest run that flagged it, else the run that last failed there, else the
 // run that last ran there. That run's state directory records it, and its
 // attempts on the host, the failed ones where any failed, say what to check,
@@ -92,11 +92,15 @@ func probeTargets(runs []RunRecord, reports map[string][]hostprobe.Probed) map[s
 	}
 	targets := make(map[string]*ProbeTarget)
 	for host, choice := range chosen {
-		if !slurmNodes[host] {
-			continue
+		slurmNode := ""
+		if slurmNodes[host] {
+			slurmNode = host
 		}
-		target := *runlineage.NewProbeTarget(host, choice.needs, reports[host])
-		targets[host] = &ProbeTarget{BaseDir: choice.run.BaseDir, ProbeTarget: target, Command: target.Command(choice.run.BaseDir, executor.ShellQuote)}
+		target := &ProbeTarget{BaseDir: choice.run.BaseDir, ProbeTarget: *runlineage.NewHostProbeTarget(host, slurmNode, choice.needs, reports[host])}
+		if !target.HostUnconfirmed {
+			target.Command = target.ProbeTarget.Command(choice.run.BaseDir, executor.ShellQuote)
+		}
+		targets[host] = target
 	}
 	return targets
 }

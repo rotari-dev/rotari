@@ -1154,7 +1154,9 @@ state.projects.flatMap(project => project.runs).find(run => run.run_id === runID
     assert(retry(oom).endsWith("rotari retry -r '" + runID + "' --filter-failure-cause 'CUDA/GPU memory exhausted' --dry-run"), retry(oom));
     assert(retry(item('timeout')).endsWith(" --filter-failure-cause 'timeout' --dry-run"), retry(item('timeout')));
     assert(retry(item('error')).endsWith(" --filter-failure-cause 'error' --dry-run"), retry(item('error')));
-    assert.deepEqual([...section.querySelectorAll('.failure-node')].map(node => node.textContent), ['Node gpu12: ' + nodeHint + 'At its busiest failure: load 182.4 (32 CPUs), memory 3.0 of 251.0 GiB availableGPU fault in the log of job j1: <b>GPU is lostProbe now']);
+    assert.deepEqual([...section.querySelectorAll('.failure-node .probe-round-executor')].map(select => select.value), ['slurm']);
+    const withoutChoices = node => { const copy = node.cloneNode(true); copy.querySelectorAll('select').forEach(select => select.remove()); return copy.textContent.trimEnd(); };
+    assert.deepEqual([...section.querySelectorAll('.failure-node')].map(withoutChoices), ['Node gpu12: ' + nodeHint + 'At its busiest failure: load 182.4 (32 CPUs), memory 3.0 of 251.0 GiB availableGPU fault in the log of job j1: <b>GPU is lostProbe now']);
     let focused = '';
     dom.window.focusMatrixJob = id => { focused = id; };
     jobs[1].click();

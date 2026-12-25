@@ -36,8 +36,8 @@ type NodeFailure struct {
 	Suggestion         string `json:"suggestion,omitempty"`
 	ExcludeOption      string `json:"exclude_option,omitempty"`
 	OwnExecutorOptions bool   `json:"own_executor_options,omitempty"`
-	// ProbeTarget is, for a host with a suggestion whose Slurm name is
-	// known, the probe that looks at it now for what its failed jobs needed.
+	// ProbeTarget is, for a host with a suggestion, the probe that looks at
+	// it now for what its failed jobs needed.
 	ProbeTarget *ProbeTarget `json:"probe_target,omitempty"`
 	// HighestLoad is, for a host with a suggestion, how busy it was at the
 	// one of its quick failures with the highest load. It plays no part in
@@ -198,7 +198,7 @@ func NodeFailures(run Run) []NodeFailure {
 			if current.GPUFault = findGPUFault(current.quick); current.GPUFault != nil {
 				needs = append(needs, ProbeNeed{GPUs: true, GPUFault: true})
 			}
-			current.ProbeTarget = NewProbeTarget(current.slurmNode, needs, probes)
+			current.ProbeTarget = NewHostProbeTarget(host, current.slurmNode, needs, probes)
 		}
 		nodes = append(nodes, current.NodeFailure)
 	}
@@ -244,7 +244,7 @@ func (node NodeFailure) OnNode(name string) NodeFailure {
 	node.Host = name
 	if node.ProbeTarget != nil {
 		target := *node.ProbeTarget
-		target.Host = name
+		target.Executor, target.Host, target.HostUnconfirmed = slurmExecutor, name, false
 		node.ProbeTarget = &target
 	}
 	if node.Suggestion != "" {

@@ -65,6 +65,9 @@ func LoadRun(paths state.ProjectPaths, runID string, store state.Store) (runline
 		return runlineage.Run{}, fmt.Errorf("failed to load run %s context: %w", runID, err)
 	}
 	run.StartedBy, run.CWD = context.StartedBy, context.CWD
+	if context.Concurrency != nil {
+		run.DefaultExecutor = context.Concurrency.DefaultExecutor
+	}
 	specs := model.QueueToJobs(commands.Commands)
 	jobs := make([]runlineage.Job, len(specs))
 	errs := make([]error, len(specs))

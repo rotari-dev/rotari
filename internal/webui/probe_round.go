@@ -3,6 +3,7 @@ package webui
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/rotari-dev/rotari/internal/executor"
@@ -24,9 +25,14 @@ type webProbeRound struct {
 // defaults of `rotari probe-hosts`.
 func probeRoundRequest(baseDir string, target runlineage.ProbeTarget) probehosts.Request {
 	request := probehosts.Request{
-		BaseDir: baseDir, Executor: target.Executor, Hosts: []string{target.Host},
+		BaseDir: baseDir, Executor: target.Executor,
 		Checks:      probehosts.Checks{RequireGPUs: target.RequireGPUs, RequireCUDA: target.RequireCUDA, RequireCUDAInit: target.RequireCUDAInit, RequireFree: target.RequireFree, RequireWritable: target.RequireWritable, RequireReadable: target.RequireReadable},
 		Concurrency: probehosts.DefaultConcurrency,
+	}
+	// local takes no host: it probes the one this server runs on, which
+	// handleProbeRound compares with the target's.
+	if target.Executor != "local" {
+		request.Hosts = []string{target.Host}
 	}
 	if probehosts.TakesPendingLimit(target.Executor) {
 		request.PendingLimit = probehosts.DefaultPendingLimit
@@ -64,6 +70,10 @@ func (s site) handleProbeRound(writer http.ResponseWriter, request *http.Request
 		writeWebError(writer, errors.New("not_checked says what a probe leaves out and cannot be requested"))
 		return
 	}
+	if body.HostUnconfirmed {
+		writeWebError(writer, errors.New("host_unconfirmed says how the host is known and cannot be requested"))
+		return
+	}
 	baseDirs, err := s.usageBaseDirs(body.BaseDir)
 	if err != nil {
 		writeWebError(writer, err)
@@ -81,6 +91,10 @@ func (s site) handleProbeRound(writer http.ResponseWriter, request *http.Request
 	plan, err := probehosts.Prepare(probeRoundRequest(baseDirs[0], body.ProbeTarget), rotariPath, executor.ListNodes)
 	if err != nil {
 		writeWebError(writer, err)
+		return
+	}
+	if own := plan.Jobs[0].Host; own != body.Host {
+		writeWebError(writer, fmt.Errorf("the %s executor probes only the host this server runs on, %s, not %s: choose another executor", body.Executor, own, body.Host))
 		return
 	}
 	if body.DryRun {

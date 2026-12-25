@@ -91,7 +91,8 @@ probe report. It is what your jobs saw when they ran there, not the node's
 state now: a success after the newest flag suggests the node has recovered.
 To learn its state now, run the host's `probe_target.command` (`lineage`
 prints the same as `probe:`): it submits one short job to that node, which
-checks what the failed jobs needed. Then `rotari wait` for the run it names
+checks what the failed jobs needed. A target with `host_unconfirmed` has no
+command: only the hostname is known, not the name its executor uses. Then `rotari wait` for the run it names
 and read the host's `probe.checked`. A pass covers only those checks:
 `probe_target.not_checked` (`not checked:` in text) names the causes of the
 failures that it does not look at, which may still be there. `gpu_fault`

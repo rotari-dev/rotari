@@ -301,7 +301,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   link to the host's row. The server keeps what it read for a minute;
   **Refresh** reads it again. The page gives the `rotari host-report`
   command for the same choices.
-  **Probe now**, in the Probe column of each Slurm node, flagged or not, and
+  **Probe now**, in the Probe column of each host, flagged or not, and
   beside a possible node issue on a run page, sends one
   [`rotari probe`](RUNNING.md#probing-hosts-probe-hosts) job to that node to
   see its state now, checking again what an earlier probe there found not met.
@@ -312,6 +312,12 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   state directory records it, submits once you confirm, and links the run;
   when that has finished, **Refresh** shows what it found. It needs job
   control, but not `--allow-probe-hosts`.
+  The list beside the button chooses how the probe is submitted: Slurm, PBS,
+  LSF, Grid Engine, ssh, or local. It starts as Slurm for a node whose Slurm
+  name is known, else as the executor the host's jobs ran with. The host is
+  then named as your jobs recorded it; a scheduler or ssh that knows it by
+  another name refuses it or fails the probe. Local probes only the host the
+  server runs on.
   Above Jobs over time, **Scheduled probes**, folded to its count of
   schedules until you open it with **+**, lists the
   [scheduled probes](RUNNING.md#scheduled-probes) with their last round,

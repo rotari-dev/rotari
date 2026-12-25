@@ -134,8 +134,7 @@ type Host struct {
 	// they stand, a probe that did not check why the jobs failed.
 	ProbePassedAfterFlag string `json:"probe_passed_after_flag,omitempty"`
 	Probe                *Probe `json:"probe,omitempty"`
-	// ProbeTarget is the probe that looks at the host now, for a host whose
-	// Slurm name is known.
+	// ProbeTarget is the probe that looks at the host now.
 	ProbeTarget *ProbeTarget `json:"probe_target,omitempty"`
 }
 

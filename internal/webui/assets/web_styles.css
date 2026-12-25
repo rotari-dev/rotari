@@ -3817,6 +3817,9 @@ tr.artifact-row > td:first-child {
 .probe-round {
   margin-top: 4px;
 }
+.probe-round-executor {
+  font-size: 12px;
+}
 .probe-round .error {
   font-size: 12px;
 }

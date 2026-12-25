@@ -13,7 +13,7 @@ import (
 // A host's probe is made for the newest run that flagged it, else the one
 // that last failed there, else the one that last ran there: that run's state
 // directory and what its jobs needed. A probe-hosts run counts only where no
-// other ran, and a host without a Slurm name has no probe.
+// other ran, and a host without a Slurm name has no command.
 func TestBuildChoosesTheRunAHostsProbeIsFor(t *testing.T) {
 	at := func(hour int) time.Time { return base.Add(time.Duration(hour) * time.Hour) }
 	needing := func(attempt Attempt, dir string, gpus bool) Attempt {
@@ -35,7 +35,7 @@ func TestBuildChoosesTheRunAHostsProbeIsFor(t *testing.T) {
 	probeRun := run("/probes", "r9", 9, false, failed(9, "/probes"))
 	probeRun.Project = model.ProbeHostsProject
 	unnamed := failed(1, "/a")
-	unnamed.SlurmNode = false
+	unnamed.SlurmNode, unnamed.Need.Executor = false, "pbs"
 	for _, test := range []struct {
 		name string
 		runs []RunRecord
@@ -54,19 +54,20 @@ func TestBuildChoosesTheRunAHostsProbeIsFor(t *testing.T) {
 			run("/a", "r1", 1, false, ran(1, "/a/w")), run("/b", "r2", 2, false, ran(2, "/1"), ran(2, "/2"), ran(2, "/3"), ran(2, "/4")), probeRun,
 		}, "/b", "1", []string{"/1", "/2", "/3"}},
 		{"only a probe", []RunRecord{probeRun}, "/probes", "", []string{"/probes"}},
-		{"no Slurm name", []RunRecord{run("/a", "r1", 1, true, unnamed)}, "", "", nil},
+		{"no Slurm name", []RunRecord{run("/a", "r1", 1, true, unnamed)}, "/a", "", []string{"/a"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			host := Build(test.runs, at(0), at(10)).Hosts[0]
 			target := host.ProbeTarget
-			if test.base == "" {
-				if target != nil {
-					t.Fatalf("target = %+v, want none", target)
-				}
-				return
-			}
 			if target == nil || target.Host != "n1" || target.BaseDir != test.base || target.RequireGPUs != test.gpus || !reflect.DeepEqual(target.RequireWritable, test.dirs) {
-				t.Errorf("target = %+v, want base %s, gpus %q, dirs %v", target, test.base, test.gpus, test.dirs)
+				t.Fatalf("target = %+v, want base %s, gpus %q, dirs %v", target, test.base, test.gpus, test.dirs)
+			}
+			wantExecutor, unconfirmed := "slurm", test.name == "no Slurm name"
+			if unconfirmed {
+				wantExecutor = "pbs"
+			}
+			if target.Executor != wantExecutor || target.HostUnconfirmed != unconfirmed || (target.Command == "") != unconfirmed {
+				t.Errorf("target = %+v, want executor %s, unconfirmed and without a command %v", target, wantExecutor, unconfirmed)
 			}
 		})
 	}

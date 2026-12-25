@@ -23,10 +23,14 @@ const maxProbeUnmet = 10
 // `rotari probe-hosts` options, by name. A probe that meets them says only
 // that; one GPU does not stand for the node's others.
 type ProbeTarget struct {
-	// Executor is slurm: a probe is pinned only to a node whose Slurm name
-	// is known.
+	// Executor is slurm for a node whose Slurm name is known, else the
+	// executor of the jobs that ran there, "" when that was not recorded.
 	Executor string `json:"executor"`
 	Host     string `json:"host"`
+	// HostUnconfirmed reports that Host is only the hostname the jobs
+	// recorded, which Executor may not know the host by: such a target is no
+	// command to run as it stands.
+	HostUnconfirmed bool `json:"host_unconfirmed,omitempty"`
 	// RequireGPUs is "1" when one of the jobs had GPUs, or the GPUs an
 	// earlier probe missed.
 	RequireGPUs string `json:"require_gpus,omitempty"`
@@ -51,6 +55,8 @@ type ProbeTarget struct {
 // ProbeNeed is what one job needed of its host and, for one that failed
 // there, why.
 type ProbeNeed struct {
+	// Executor is what ran the job, "" when that was not recorded.
+	Executor         string
 	GPUs             bool
 	WorkingDirectory string
 	// Failure is empty for a job that did not fail.
@@ -66,13 +72,24 @@ type ProbeNeed struct {
 // Need is what an attempt of run's job, with that attempt's outcome, needed
 // of the host it ran on, ran being where it did.
 func (run Run) Need(job Job, ran Execution) ProbeNeed {
-	need := ProbeNeed{GPUs: ran.GPUs, WorkingDirectory: job.Spec.WorkingDirectory, Probes: ran.Probes}
+	need := ProbeNeed{Executor: run.executorOf(job), GPUs: ran.GPUs, WorkingDirectory: job.Spec.WorkingDirectory, Probes: ran.Probes}
 	need.Failure, _ = Failure(job)
 	need.Probes = append(slices.Clip(need.Probes), run.Unreadable(job, ran)...)
 	if need.WorkingDirectory == "" {
 		need.WorkingDirectory = run.CWD
 	}
 	return need
+}
+
+// executorOf is the executor that ran job: its own, else the run's.
+func (run Run) executorOf(job Job) string {
+	switch {
+	case job.Result.Slurm != nil:
+		return slurmExecutor
+	case job.Spec.Executor != "":
+		return job.Spec.Executor
+	}
+	return run.DefaultExecutor
 }
 
 // Unreadable is a report of the paths an attempt that failed because one of
@@ -99,14 +116,27 @@ func (run Run) Unreadable(job Job, ran Execution) []hostprobe.Probed {
 	return []hostprobe.Probed{hostprobe.Unreadable(ran.FinishedAt, paths)}
 }
 
+// NewHostProbeTarget is the probe of host, whose Slurm name is slurmNode.
+// When that is unknown it is unconfirmed, with the executor of the last of
+// needs that names one, since a hostname may be one that sbatch rejects.
+func NewHostProbeTarget(host, slurmNode string, needs []ProbeNeed, probes []hostprobe.Probed) *ProbeTarget {
+	if slurmNode != "" {
+		return NewProbeTarget(slurmNode, needs, probes)
+	}
+	target := NewProbeTarget(host, needs, probes)
+	target.Executor, target.HostUnconfirmed = "", true
+	for _, need := range needs {
+		if need.Executor != "" {
+			target.Executor = need.Executor
+		}
+	}
+	return target
+}
+
 // NewProbeTarget is the probe of slurmNode, a host by its Slurm name, for
 // what needs name and what probes, reports from that node, found not met and
-// did not since find met (hostprobe.StillUnmet); nil when the name is
-// unknown, since a hostname may be one that sbatch rejects.
+// did not since find met (hostprobe.StillUnmet).
 func NewProbeTarget(slurmNode string, needs []ProbeNeed, probes []hostprobe.Probed) *ProbeTarget {
-	if slurmNode == "" {
-		return nil
-	}
 	target := &ProbeTarget{Executor: slurmExecutor, Host: slurmNode}
 	var leftOut []hostprobe.Check
 	asked := 0

@@ -179,7 +179,8 @@ flowchart LR
    without the scheduler. `/api/probe-hosts/round`
    ([internal/webui/probe_round.go](../internal/webui/probe_round.go)) submits
    one host's `runlineage.ProbeTarget` through `probehosts`, the round whose
-   command (`ProbeTarget.Command`) `lineage` and `host-report` print.
+   command (`ProbeTarget.Command`) `lineage` and `host-report` print, with the
+   executor chosen on the page.
    The dedicated history-search API scans only the user-selected basedir,
    project, and run scopes, or every registered basedir when asked for all,
    without expanding the lightweight `/api/state` index.

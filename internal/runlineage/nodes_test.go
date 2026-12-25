@@ -219,8 +219,9 @@ func TestNodeFailuresExcludeAHostBySlurmName(t *testing.T) {
 	}
 }
 
-// A suggested host has a probe of what its failed jobs needed when Slurm's
-// name for it is known; a host without a suggestion has none.
+// A suggested host has a probe of what its failed jobs needed: with slurm
+// when Slurm's name for it is known, else unconfirmed, with the executor of
+// its jobs or their run's. A host without a suggestion has none.
 func TestNodeFailuresTargetAProbeAtASuggestedHost(t *testing.T) {
 	jobs := func(slurmNode string) []Job {
 		jobs := []Job{
@@ -240,8 +241,16 @@ func TestNodeFailuresTargetAProbeAtASuggestedHost(t *testing.T) {
 	if len(nodes) != 2 || !reflect.DeepEqual(nodes[0].ProbeTarget, want) || nodes[1].ProbeTarget != nil {
 		t.Errorf("nodes = %+v, want the probe %+v for gpu12 alone", nodes, want)
 	}
-	if nodes := NodeFailures(Run{Jobs: jobs("")}); nodes[0].Suggestion == "" || nodes[0].ProbeTarget != nil {
-		t.Errorf("without a Slurm name: %+v, want a suggestion and no probe", nodes[0])
+	for _, test := range []struct{ job, run, want string }{{"", "", ""}, {"", "pbs", "pbs"}, {"ssh", "pbs", "ssh"}} {
+		unnamed := jobs("")
+		for index := range unnamed {
+			unnamed[index].Spec.Executor = test.job
+		}
+		want := *want
+		want.Executor, want.HostUnconfirmed = test.want, true
+		if nodes := NodeFailures(Run{Jobs: unnamed, DefaultExecutor: test.run}); nodes[0].Suggestion == "" || !reflect.DeepEqual(nodes[0].ProbeTarget, &want) {
+			t.Errorf("without a Slurm name: %+v, want a suggestion and the probe %+v", nodes[0], want)
+		}
 	}
 }
 

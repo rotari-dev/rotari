@@ -427,9 +427,9 @@ does not promise to detect a lost remote client.
   newest report that had any are given apart, as `checked` (its time,
   attempt, `met`, and each requirement with what was found), and in text on
   a `probe checks` line, those not met first. They do not flag a host. Every
-  host whose Slurm node name is known has a `probe_target` as in CLI-48,
-  with the state directory that records it (`base_dir`) and the ready
-  `command`. It is made for the newest run that flagged the host, else the
+  host has a `probe_target` as in CLI-48,
+  with the state directory that records it (`base_dir`) and, unless it is
+  `host_unconfirmed`, the ready `command`. It is made for the newest run that flagged the host, else the
   run that last had a failure there, else the run that last ran there, a run
   of the `probe-hosts` project only when no other ran there: that run's state
   directory, and what its attempts on the host needed, the failed ones where
@@ -903,8 +903,8 @@ does not promise to detect a lost remote client.
   jobs with the option; once the run has finished as the project's last
   run, a `retry:` preview with `--filter-host HOST` and the option, unless
   the jobs have their own options; both work as printed, the resubmit after
-  its confirmation. A suggested host whose Slurm node name is recorded also
-  has a `probe_target`, the `probe-hosts` (CLI-63) options that look at it
+  its confirmation. A suggested host also has a `probe_target`; for one
+  whose Slurm node name is recorded, it is the `probe-hosts` (CLI-63) options that look at it
   now: `executor` `slurm`, `host`, `require_gpus` `1` when a job that failed
   quickly there had or asked for GPUs, and `require_writable`, at most three
   of the directories those jobs ran in. It also asks again, the newest ten,
@@ -931,7 +931,10 @@ does not promise to detect a lost remote client.
   line that shows a fault of the GPU or its driver; that line is the host's
   `gpu_fault` (`job_id`, `evidence`), in text `GPU fault in the log of job`,
   and changes neither the cause recorded for the job nor the suggestion. A host known only by its hostname, as
-  one of another executor's jobs, has none. The agent tool `rotari_run_summary`
+  one of another executor's jobs, has a `probe_target` with `host_unconfirmed`:
+  its `executor` is the jobs' own, else their run's, empty when neither was
+  recorded, and since that may not know the host by its hostname, text prints
+  no `probe:` command for it. The agent tool `rotari_run_summary`
   leaves `probe_target` out. A suggested host also gives `highest_load`, its
   node's load (RES-42) at the quick failure with the highest one-minute load
   average, in text as `at its busiest failure:`; it plays no part in the

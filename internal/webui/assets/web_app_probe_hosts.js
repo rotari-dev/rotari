@@ -478,7 +478,7 @@ function probeHostsRowHTML(key, label, control, hint, executors) {
     "</div></div>"
   );
 }
-// probeHostsExecutors are the executors a schedule can submit with.
+// probeHostsExecutors are the executors a probe can be submitted with.
 const probeHostsExecutors = [
   ["slurm", "Slurm"],
   ["pbs", "PBS"],
@@ -487,6 +487,22 @@ const probeHostsExecutors = [
   ["ssh", "ssh"],
   ["local", "local (this host)"],
 ];
+// probeHostsOptionsHTML is choices, each a value and its label, as the
+// options of a select with selected chosen.
+function probeHostsOptionsHTML(choices, selected) {
+  return choices
+    .map(
+      ([value, label]) =>
+        '<option value="' +
+        esc(value) +
+        '"' +
+        (value === selected ? " selected" : "") +
+        ">" +
+        esc(label) +
+        "</option>",
+    )
+    .join("");
+}
 // probeHostsExecutorHTML is the form's executor choice, keeping one the
 // file names that the page does not offer.
 function probeHostsExecutorHTML(executor) {
@@ -497,18 +513,7 @@ function probeHostsExecutorHTML(executor) {
     "executor",
     "Executor",
     '<select id="probe-hosts-executor" name="executor">' +
-      choices
-        .map(
-          ([value, label]) =>
-            '<option value="' +
-            esc(value) +
-            '"' +
-            (value === executor ? " selected" : "") +
-            ">" +
-            esc(label) +
-            "</option>",
-        )
-        .join("") +
+      probeHostsOptionsHTML(choices, executor) +
       "</select>",
     "how the probe jobs are submitted: to a scheduler, over ssh to each listed host, or on this host; the fields below follow it",
   );
@@ -791,7 +796,13 @@ function probeRoundHTML(entry, target) {
     "</div>"
   );
 }
+// probeRoundExecutor is what a round is submitted with: the viewer's choice,
+// else the executor its host's jobs ran with, "" when that is not known.
+function probeRoundExecutor(round) {
+  return round.executor ?? round.target.executor ?? "";
+}
 function probeRoundBodyHTML(round) {
+  const executor = probeRoundExecutor(round);
   let html =
     '<button type="button" class="probe-round-button" title="Submit rotari probe to ' +
     esc(round.target.host) +
@@ -799,7 +810,18 @@ function probeRoundBodyHTML(round) {
     (round.busy ? " disabled" : "") +
     ">" +
     (round.busy ? "Probing…" : "Probe now") +
-    "</button>";
+    '</button> <select class="probe-round-executor" aria-label="Executor of the probe of ' +
+    esc(round.target.host) +
+    '" title="How the probe job is submitted; local probes only the host this server runs on"' +
+    (round.busy ? " disabled" : "") +
+    ">" +
+    probeHostsOptionsHTML(
+      executor
+        ? probeHostsExecutors
+        : [["", "choose executor"], ...probeHostsExecutors],
+      executor,
+    ) +
+    "</select>";
   const notChecked = round.target.not_checked || [];
   if (notChecked.length)
     html +=
@@ -864,7 +886,8 @@ async function probeRoundSend(key) {
   if (!round || round.busy) return;
   // A page refreshed meanwhile may give the button another target: what is
   // submitted is what was planned and confirmed.
-  const { entry, target } = round;
+  const { entry } = round;
+  const target = { ...round.target, executor: probeRoundExecutor(round) };
   round.busy = true;
   round.error = "";
   probeRoundDraw(key);
@@ -904,8 +927,10 @@ async function probeRoundSend(key) {
             ? ".\nNot checked, though jobs failed for it: " +
               target.not_checked.join(", ")
             : "") +
-          ".\nOptions: " +
-          job.executor_options.join(" ") +
+          "." +
+          ((job.executor_options || []).length
+            ? "\nOptions: " + job.executor_options.join(" ")
+            : "") +
           "\nRecorded in project " +
           plan.project +
           " of " +
@@ -926,4 +951,11 @@ async function probeRoundSend(key) {
 document.addEventListener("click", (event) => {
   const button = event.target.closest?.(".probe-round-button");
   if (button) probeRoundSend(button.closest(".probe-round").dataset.key);
+});
+document.addEventListener("change", (event) => {
+  const select = event.target.closest?.(".probe-round-executor");
+  if (!select) return;
+  const key = select.closest(".probe-round").dataset.key;
+  probeRounds.get(key).executor = select.value;
+  probeRoundDraw(key);
 });
