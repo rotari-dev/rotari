@@ -1,6 +1,7 @@
 package jobcontrol
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -19,6 +20,8 @@ type fakeExecutor struct {
 	cancelled []string
 	// unmarked lists jobs cancelled before their cancel marker was written.
 	unmarked []string
+	// fail, when set, answers a cancel of the job directory.
+	fail func(jobDir string) error
 }
 
 func (fake *fakeExecutor) Name() string { return fake.name }
@@ -33,6 +36,9 @@ func (fake *fakeExecutor) Cancel(jobDir string) error {
 	fake.cancelled = append(fake.cancelled, filepath.Base(jobDir))
 	if _, err := os.Stat(filepath.Join(jobDir, "cancelled")); err != nil {
 		fake.unmarked = append(fake.unmarked, filepath.Base(jobDir))
+	}
+	if fake.fail != nil {
+		return fake.fail(jobDir)
 	}
 	return nil
 }
@@ -305,5 +311,101 @@ func TestSelectJobsReadsWhetherTheRunTookTheResult(t *testing.T) {
 				t.Fatalf("selectJobs() = %v, %v, want %s", got, err, test.want)
 			}
 		})
+	}
+}
+
+// cancelFixture writes a run of the named Slurm jobs, each with one attempt,
+// and returns its directory and the attempts' directories by job ID.
+func cancelFixture(t *testing.T, jobIDs ...string) (string, map[string]string) {
+	t.Helper()
+	runDir := filepath.Join(t.TempDir(), testRunID)
+	var commands []string
+	attempts := map[string]string{}
+	for _, id := range jobIDs {
+		commands = append(commands, fmt.Sprintf(`{"id":%q,"command":["true"]}`, id))
+		attempts[id] = filepath.Join(runDir, id, "attempts", state.MakeAttemptID(testRunID, id, 0))
+		writeJobJSON(t, attempts[id], "slurm")
+	}
+	if err := os.WriteFile(filepath.Join(runDir, "commands.json"), []byte(`{"commands":[`+strings.Join(commands, ",")+`]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return runDir, attempts
+}
+
+// TestCancelLeavesAFinishedAttemptsSchedulerJobAlone cancels jobs whose
+// attempt has ended, before the request or while the scheduler was asked,
+// and which wait out a retry delay. The scheduler no longer knows such a job
+// and fails its cancel; marking the job is enough to stop the retry.
+func TestCancelLeavesAFinishedAttemptsSchedulerJobAlone(t *testing.T) {
+	controller, slurm := testController()
+	runDir, attempts := cancelFixture(t, "ended", "ending")
+	finish := func(jobDir string) {
+		if err := os.WriteFile(filepath.Join(jobDir, "finished_at"), []byte("2026-12-26T00:00:00Z\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finish(attempts["ended"])
+	slurm.fail = func(jobDir string) error {
+		finish(jobDir)
+		return errors.New("invalid job id specified")
+	}
+	recorder := &cancelRecorder{}
+	message, err := controller.cancelJobs(runDir, "demo", testRunID, []string{"ended", "ending"}, recorder)
+	if err != nil || !strings.Contains(message, "Jobs: 2") {
+		t.Fatalf("cancelJobs() = %q, %v", message, err)
+	}
+	if len(slurm.cancelled) != 1 || slurm.cancelled[0] != filepath.Base(attempts["ending"]) {
+		t.Fatalf("cancelled through the scheduler = %v, want only the attempt that had not ended", slurm.cancelled)
+	}
+	for _, target := range recorder.record.Targets {
+		if target.Action != model.CancelByMarker || target.LatestAttemptState != model.CancelAttemptFinished || target.Error != "" {
+			t.Errorf("target = %+v, want a finished attempt's job marked", target)
+		}
+		if _, err := os.Stat(filepath.Join(runDir, target.JobID, "cancelled")); err != nil {
+			t.Errorf("job %s was not marked cancelled: %v", target.JobID, err)
+		}
+		if _, err := os.Stat(filepath.Join(attempts[target.JobID], "cancelled")); err != nil {
+			t.Errorf("job %s's ended attempt was not marked cancelled: %v", target.JobID, err)
+		}
+	}
+}
+
+// TestCancelReachesTheJobsAfterOneThatFails cancels jobs of which one cannot
+// be cancelled: the others are, and the error names the one. Once the
+// scheduler's command times out, its other jobs are marked without waiting
+// for it again.
+func TestCancelReachesTheJobsAfterOneThatFails(t *testing.T) {
+	controller, slurm := testController()
+	runDir, attempts := cancelFixture(t, "a", "b", "c")
+	slurm.fail = func(jobDir string) error {
+		if jobDir == attempts["a"] {
+			return errors.New("access denied")
+		}
+		return nil
+	}
+	recorder := &cancelRecorder{}
+	_, err := controller.cancelJobs(runDir, "demo", testRunID, []string{"a", "b", "c"}, recorder)
+	if err == nil || err.Error() != "cancel job a: access denied" {
+		t.Fatalf("cancelJobs() error = %v, want only job a's", err)
+	}
+	if len(slurm.cancelled) != 3 || len(recorder.record.Targets) != 3 || recorder.record.Targets[0].Error == "" || recorder.record.Targets[2].Action != model.CancelByExecutor {
+		t.Fatalf("cancelled %v, recorded %+v; want every job tried", slurm.cancelled, recorder.record.Targets)
+	}
+
+	controller, slurm = testController()
+	runDir, attempts = cancelFixture(t, "a", "b", "c")
+	slurm.fail = func(string) error { return fmt.Errorf("scancel %w after 30s", executor.ErrCommandTimeout) }
+	recorder = &cancelRecorder{}
+	_, err = controller.cancelJobs(runDir, "demo", testRunID, []string{"a", "b", "c"}, recorder)
+	if !errors.Is(err, executor.ErrCommandTimeout) || !strings.Contains(err.Error(), "job c") {
+		t.Fatalf("cancelJobs() error = %v, want the timeout and the jobs not asked for", err)
+	}
+	if len(slurm.cancelled) != 1 {
+		t.Fatalf("asked the scheduler %d times after it timed out", len(slurm.cancelled))
+	}
+	for id, attempt := range attempts {
+		if _, err := os.Stat(filepath.Join(attempt, "cancelled")); err != nil {
+			t.Errorf("job %s was not marked cancelled: %v", id, err)
+		}
 	}
 }

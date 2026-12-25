@@ -314,3 +314,40 @@ func TestWaitPBSJobUsesWrapperStatus(t *testing.T) {
 		t.Fatalf("result = %+v, want exit 7 and failed", result)
 	}
 }
+
+// TestSubmitPBSOneTaskArrayAsAJob submits an array of one task: qsub refuses
+// "-J 1-1", as a range must grow, so the task goes as a plain job.
+func TestSubmitPBSOneTaskArrayAsAJob(t *testing.T) {
+	binDir := t.TempDir()
+	argumentsPath := filepath.Join(t.TempDir(), "qsub-args")
+	writeExecutable(t, binDir, "qsub", fmt.Sprintf(`#!/bin/sh
+printf '%%s\n' "$@" > %q
+case " $* " in *" -J "*) echo 'fake qsub: the -J range must grow' >&2; exit 2 ;; esac
+printf '123.server\n'
+`, argumentsPath))
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	runDir := t.TempDir()
+	task := 3
+	jobs := []model.JobSpec{{ID: "array-3", ArrayGroup: "array", ArrayTaskID: &task, ArrayFirst: 3, ArrayLast: 3, Command: []string{"echo", "hello"}, Environment: []string{"ROTARI_ARRAY_TASK_ID=3", "ROTARI_JOB_DIR=" + filepath.Join(runDir, "array-3")}}}
+	pbs := NewPBS(testStore(), testLogf)
+	handles, err := pbs.SubmitArray(runDir, jobs, []string{"-q", "short"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(handles) != 1 || handles[0].Native != "123.server" || handles[0].Job.ID != "array-3" {
+		t.Fatalf("handles = %#v", handles)
+	}
+	if arguments, err := os.ReadFile(argumentsPath); err != nil || !strings.Contains(string(arguments), "-q\nshort\n") {
+		t.Fatalf("qsub arguments = %q, %v", arguments, err)
+	}
+	if metadata, err := readPBSMetadata(testStore(), filepath.Join(runDir, "array-3")); err != nil || metadata.PBSJobID != "123.server" {
+		t.Fatalf("job metadata = %+v, %v", metadata, err)
+	}
+	wrapper, err := os.ReadFile(filepath.Join(runDir, "array-3", "pbs-wrapper.sh"))
+	if err != nil || !strings.Contains(string(wrapper), "ROTARI_ARRAY_TASK_ID='3'") {
+		t.Fatalf("the wrapper does not set the task's environment (%v):\n%s", err, wrapper)
+	}
+	if _, err := pbs.SubmitArray(runDir, jobs, []string{"-J", "1-9"}); err == nil || !strings.Contains(err.Error(), "must not include -J") {
+		t.Fatalf("an array option: error = %v", err)
+	}
+}

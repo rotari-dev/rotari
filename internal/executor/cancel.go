@@ -9,6 +9,10 @@ import (
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
+// ErrCommandTimeout is in the error of a scheduler command that did not end
+// in time, as when the scheduler does not answer.
+var ErrCommandTimeout = errors.New("timed out")
+
 // RecordCancellation writes the marker that a job's wrapper and its final
 // result read as an explicit cancel.
 func RecordCancellation(jobDir string) error {

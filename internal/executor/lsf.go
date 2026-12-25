@@ -459,7 +459,7 @@ func runLSFCommandWithInput(input *bytes.Reader, args ...string) ([]byte, error)
 	}
 	output, err := command.CombinedOutput()
 	if ctx.Err() != nil {
-		return nil, fmt.Errorf("%s timed out after %s", args[0], lsfCommandTimeout)
+		return nil, fmt.Errorf("%s %w after %s", args[0], ErrCommandTimeout, lsfCommandTimeout)
 	}
 	return output, err
 }

@@ -83,3 +83,48 @@ func TestRecentReusesAReadWithinItsWindowUntilInvalidated(t *testing.T) {
 		t.Fatalf("ReadAll = %+v after %d reads, want the recent read", sources, reads)
 	}
 }
+
+// TestRecentReusesASlowRead reads a repository that takes longer to read
+// than the window: attempts submitted one after another, as an array's
+// tasks are, share the read instead of each waiting for its own, until as
+// long as it took has passed. An attempt that ended while it was being read
+// still makes the next call read again.
+func TestRecentReusesASlowRead(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	clock := time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC)
+	reads := 0
+	recent := NewRecent(time.Second)
+	recent.now = func() time.Time {
+		clock = clock.Add(time.Millisecond)
+		return clock
+	}
+	duringRead := func() {}
+	recent.read = func(readRoot, vcs string) model.SourceRevision {
+		reads++
+		clock = clock.Add(5 * time.Second)
+		duringRead()
+		return model.SourceRevision{Root: readRoot, VCS: vcs}
+	}
+	for range 10 {
+		recent.Read(root)
+		clock = clock.Add(100 * time.Millisecond)
+	}
+	if reads != 1 {
+		t.Fatalf("ten attempts submitted within a second made %d reads, want one", reads)
+	}
+	clock = clock.Add(5 * time.Second)
+	recent.Read(root)
+	if reads != 2 {
+		t.Fatalf("a call long after the slow read left %d reads, want another", reads)
+	}
+	clock = clock.Add(time.Minute)
+	duringRead = recent.Invalidate
+	recent.Read(root)
+	recent.Read(root)
+	if reads != 4 {
+		t.Fatalf("%d reads, want another after an attempt ended during the read", reads)
+	}
+}

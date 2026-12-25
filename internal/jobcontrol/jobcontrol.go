@@ -326,9 +326,10 @@ func (controller Controller) CancelJobs(runDir, project, runID string, jobIDs []
 }
 
 // cancelJobs cancels jobIDs in runDir through their owning executors. A job
-// that was never submitted is marked cancelled so the run skips it. What it
-// does to each job is added to recorder's targets, including the job it
-// stopped at with its error.
+// that was never submitted is marked cancelled so the run skips it. A job it
+// cannot cancel does not keep it from the others; the error then has every
+// such job's, up to maxCancelErrors. What it does to each job is added to
+// recorder's targets, with the job's error.
 func (controller Controller) cancelJobs(runDir, project, runID string, jobIDs []string, recorder *cancelRecorder) (string, error) {
 	requested := make(map[string]bool, len(jobIDs))
 	for _, jobID := range jobIDs {
@@ -344,24 +345,44 @@ func (controller Controller) cancelJobs(runDir, project, runID string, jobIDs []
 	}
 	carried := carriedJobs(runDir)
 	cancelled := 0
+	var failures []error
+	silent := silentExecutors{}
 	for _, jobID := range sortedKeys(requested) {
-		target, err := controller.cancelJob(runDir, runID, jobID, knownJobs, carried)
+		target, err := controller.cancelJob(runDir, runID, jobID, knownJobs, carried, silent)
 		if err != nil {
 			target.Error = err.Error()
+			failures = append(failures, err)
+		} else {
+			cancelled++
 		}
 		recorder.record.Targets = append(recorder.record.Targets, target)
-		if err != nil {
-			return "", err
-		}
-		cancelled++
+	}
+	if len(failures) > 0 {
+		return "", joinCancelErrors(failures)
 	}
 	return fmt.Sprintf("Cancel requested\n  Project: %s\n  Run: %s\n  Jobs: %d", project, runID, cancelled), nil
 }
 
+// maxCancelErrors is how many jobs' errors the error of a cancel lists; the
+// run's cancels.jsonl has each.
+const maxCancelErrors = 10
+
+func joinCancelErrors(failures []error) error {
+	if omitted := len(failures) - maxCancelErrors; omitted > 0 {
+		failures = append(failures[:maxCancelErrors:maxCancelErrors], fmt.Errorf("%d more job(s) were not cancelled", omitted))
+	}
+	return errors.Join(failures...)
+}
+
+// silentExecutors are the executors whose command timed out during one
+// cancel request, by name. Each of their other jobs would wait as long
+// again, so those are only marked cancelled and reported.
+type silentExecutors map[string]bool
+
 // cancelJob cancels one job and returns what it did: a model.CancelBy*
 // action, along with the latest attempt it observed and the action it had
 // taken when it failed.
-func (controller Controller) cancelJob(runDir, runID, jobID string, knownJobs map[string]bool, carried map[string]model.JobResult) (model.CancelTarget, error) {
+func (controller Controller) cancelJob(runDir, runID, jobID string, knownJobs map[string]bool, carried map[string]model.JobResult, silent silentExecutors) (model.CancelTarget, error) {
 	target := model.CancelTarget{JobID: jobID}
 	if !state.IsValidPathElement(jobID) {
 		return target, fmt.Errorf("invalid job ID %q", jobID)
@@ -378,7 +399,20 @@ func (controller Controller) cancelJob(runDir, runID, jobID string, knownJobs ma
 	if attemptID != "" {
 		target.LatestAttemptState = model.CancelAttemptUnfinished
 	}
-	if attemptID != "" && controller.jobFinished(jobDir) {
+	finished := attemptID != "" && controller.jobFinished(jobDir)
+	if !finished {
+		submitted, err := controller.cancelSubmitted(runDir, jobDir, jobID, silent)
+		// A scheduler may refuse to cancel an attempt that has just ended.
+		finished = err != nil && attemptID != "" && controller.jobFinished(jobDir)
+		if err != nil && !finished {
+			return target, err
+		}
+		if submitted {
+			target.Action = model.CancelByExecutor
+			return target, nil
+		}
+	}
+	if finished {
 		target.LatestAttemptState = model.CancelAttemptFinished
 		// A retry may be waiting in the run engine after its previous
 		// attempt finished. Mark the job directory so the next attempt's
@@ -389,14 +423,9 @@ func (controller Controller) cancelJob(runDir, runID, jobID string, knownJobs ma
 			return target, err
 		}
 	}
-	if submitted, err := controller.cancelSubmitted(runDir, jobDir, jobID); err != nil {
-		return target, err
-	} else if submitted {
-		target.Action = model.CancelByExecutor
-		return target, nil
-	}
-	// Job has no executor yet (Submit was never called): record the
-	// cancellation so the scheduler skips it once it would be submitted.
+	// No executor has the job now, as Submit was never called or its latest
+	// attempt has ended: record the cancellation so the scheduler skips it
+	// once it would be submitted.
 	if !knownJobs[jobID] {
 		return target, fmt.Errorf("job %q is not found", jobID)
 	}
@@ -409,20 +438,28 @@ func (controller Controller) cancelJob(runDir, runID, jobID string, knownJobs ma
 	}
 	// The run checks for this record once it has submitted a job, so
 	// a job it submitted before the record was written is cancelled here.
+	// An attempt that has ended is only marked, so its result reads as
+	// cancelled: the scheduler may have forgotten it and fail its cancel.
+	target.Action = model.CancelByMarker
 	if jobDir, err = state.LatestAttemptJobDir(runDir, jobID); err != nil {
-		target.Action = model.CancelByMarker
 		return target, err
 	}
-	submitted, err := controller.cancelSubmitted(runDir, jobDir, jobID)
+	if controller.jobFinished(jobDir) {
+		if err := executor.RecordCancellation(jobDir); err != nil {
+			return target, fmt.Errorf("record cancellation for job %s: %w", jobID, err)
+		}
+		return target, nil
+	}
+	submitted, err := controller.cancelSubmitted(runDir, jobDir, jobID, silent)
 	if err != nil {
-		target.Action = model.CancelByMarker
+		if controller.jobFinished(jobDir) {
+			return target, nil
+		}
 		return target, err
 	}
 	if submitted {
 		target.Action = model.CancelByMarkerAndExecutor
-		return target, nil
 	}
-	target.Action = model.CancelByMarker
 	return target, nil
 }
 
@@ -436,8 +473,9 @@ func sortedKeys(set map[string]bool) []string {
 }
 
 // cancelSubmitted cancels jobID through the executor that owns jobDir. It
-// reports false when no executor owns it yet.
-func (controller Controller) cancelSubmitted(runDir, jobDir, jobID string) (bool, error) {
+// reports false when no executor owns it yet. An executor in silent is not
+// asked, and one whose command times out is added to it.
+func (controller Controller) cancelSubmitted(runDir, jobDir, jobID string, silent silentExecutors) (bool, error) {
 	owner, err := controller.Executors.Owner(controller.Store, jobDir)
 	if err != nil {
 		return false, nil
@@ -449,7 +487,16 @@ func (controller Controller) cancelSubmitted(runDir, jobDir, jobID string) (bool
 	if !ok {
 		return false, fmt.Errorf("executor %q does not support cancel", owner.Name())
 	}
+	if silent[owner.Name()] {
+		if err := executor.RecordCancellation(jobDir); err != nil {
+			return false, fmt.Errorf("record cancellation for job %s: %w", jobID, err)
+		}
+		return false, fmt.Errorf("cancel job %s: not asked of %s, which did not answer for an earlier job", jobID, owner.Name())
+	}
 	if err := executor.CancelJob(jobDir, canceller); err != nil {
+		if errors.Is(err, executor.ErrCommandTimeout) {
+			silent[owner.Name()] = true
+		}
 		return false, fmt.Errorf("cancel job %s: %w", jobID, err)
 	}
 	return true, nil

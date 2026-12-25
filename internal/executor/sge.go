@@ -354,7 +354,7 @@ func runSGECommand(name string, args ...string) ([]byte, error) {
 	defer cancel()
 	output, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
 	if ctx.Err() != nil {
-		return nil, fmt.Errorf("%s timed out after %s", name, sgeCommandTimeout)
+		return nil, fmt.Errorf("%s %w after %s", name, ErrCommandTimeout, sgeCommandTimeout)
 	}
 	return output, err
 }

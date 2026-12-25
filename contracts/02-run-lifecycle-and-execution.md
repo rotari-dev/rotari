@@ -317,9 +317,12 @@
   git changes on the same commit both times, do not differ. A read is
   shared through `sourcerev.Recent`: each repository is read by one caller
   at a time, and a read is reused by attempts submitted less than
-  `sourcerev.RecentWindow` (one second) after it started and after the last
-  attempt of the run ended, so an attempt never takes a read from before a
-  job it depends on ended; the run's own reads seed it. An attempt that
+  `sourcerev.RecentWindow` (one second), or the time the read took if that
+  is longer, after it ended, when it started after the last attempt of the
+  run ended, so an attempt never takes a read from before a
+  job it depends on ended; the run's own reads seed it. A read never takes
+  git's index lock, so it does not fail a git command run beside it, and a
+  version-control command is given up after `sourcerev.Timeout`. An attempt that
   differs adds a run warning (RUN-36), `job J attempt A started from R2,
   the run recorded R1 in ROOT`, once per revision of a repository, and
   after ten revisions one last warning that later ones are not warned
@@ -690,14 +693,20 @@
   fresh preview of the same plan at the accepted revision, so the preview
   reports the next revision that no start has taken
   (`projectrun.RunRevision.Plan`); a synchronous start with an accepted
-  revision, its own or an async one's, is refused. Implemented in
+  revision, its own or an async one's, is refused. A smoke run never
+  changes the queue, and its start is recorded in the smoke project, whose
+  accepted revisions the preview passes over too, so a trial after a fix
+  outside the queue is a new one; the real run it starts still takes the
+  revision that was tried. Implemented in
   [`internal/supervisor/start_idempotency.go`](../internal/supervisor/start_idempotency.go)
   and recorded by [`projectrun.Begin`](../internal/projectrun/lifecycle.go).
   Covered by `TestAsyncRetryWithSameRevisionReturnsAcceptedRun`,
   `TestGuardedStartSurvivesLostSchedulerReply` and
   `TestFreshPreviewOfAnAcceptedPlanIsANewRequest`, and
   `TestSynchronousStartAppliesItsPreviewOnce` in
-  [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go)
+  [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go),
+  `TestPreviewAfterATrialIsANewRequest` in
+  [`conformance/02-lifecycle/smoke_test.go`](../conformance/02-lifecycle/smoke_test.go),
   and `TestMCPStartRunReplaysAcceptedRevision` in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
 - **RUN-52** `run` and `retry` previews and starts warn when a job selected
@@ -1843,7 +1852,13 @@ the request, on the host that owns the run.
   ends between the request and the signal is already stopped, so it does not
   fail the cancel; nor does a local job still being launched, with no process
   recorded yet, which the recorded cancel stops
-  (`TestLocalCancelAcceptsAJobBeingLaunched`). A cancelled job's wrapper sends SIGTERM to its command and
+  (`TestLocalCancelAcceptsAJobBeingLaunched`), nor a job waiting out a retry
+  delay, which is only marked, as its scheduler may no longer know the
+  attempt that ended (`TestWholeRunCancelPassesAJobTheSchedulerForgot`). A
+  job that cannot be cancelled fails the request but does not keep it from
+  the other jobs; once a scheduler's cancel command times out, that
+  scheduler's other jobs are marked cancelled and reported without asking it
+  again (jobcontrol's `TestCancelReachesTheJobsAfterOneThatFails`). A cancelled job's wrapper sends SIGTERM to its command and
   records the job cancelled only once the command has exited, so a command
   may clean up first; a command still running 30 seconds later is recorded
   cancelled and its process group killed. A command that exits sooner is
@@ -1942,8 +1957,10 @@ the request, on the host that owns the run.
   each job it acted on, in job ID order, the latest attempt ID it observed
   (when present) and its state (`none`, `unfinished`, or `finished`),
   `executor` (cancelled through its executor), `marker` (marked cancelled
-  before it was submitted), or `marker+executor` (marked cancelled and also
-  cancelled through its executor), with the error of the job it stopped at.
+  before it was submitted or after its latest attempt ended), or
+  `marker+executor` (marked cancelled and also
+  cancelled through its executor), with the error of each job it could not
+  cancel; the request's own error lists the first ten.
   A request that
   fails after its run is
   known, such as one refused for another host, is recorded with its error;

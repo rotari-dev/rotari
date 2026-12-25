@@ -7,11 +7,13 @@ package sourcerev
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -90,8 +92,10 @@ func readGit(revision *model.SourceRevision) error {
 	// Untracked files are listed in git's normal mode, whatever
 	// status.showUntrackedFiles says, an untracked directory as one path;
 	// listing every file in it could take a large data tree past Timeout
-	// and lose the whole record.
-	status, err := command(revision.Root, "git", "-C", revision.Root, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
+	// and lose the whole record. Without --no-optional-locks, status would
+	// refresh the index and hold its lock meanwhile, and a git command that
+	// a job or the user runs then would fail.
+	status, err := command(revision.Root, "git", "--no-optional-locks", "-C", revision.Root, "status", "--porcelain=v1", "-z", "--untracked-files=normal")
 	if err != nil {
 		return err
 	}
@@ -133,13 +137,31 @@ func parseGitStatus(output string) []gitStatusEntry {
 }
 
 func command(dir, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), Timeout)
+	return commandWithin(Timeout, dir, name, args...)
+}
+
+// leftoverWait is how long a command that ended may keep its output open
+// through a process it left behind.
+const leftoverWait = time.Second
+
+// commandWithin runs a command that ends within timeout, or kills it with
+// the processes it started. A process the command left running when it
+// ended, such as git's file system monitor, is not waited for.
+func commandWithin(timeout time.Duration, dir, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = leftoverWait
+	err := cmd.Run()
+	if ctx.Err() != nil && err != nil {
+		return "", fmt.Errorf("%s timed out after %s", name, timeout)
+	}
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		message := strings.TrimSpace(stderr.String())
 		if message == "" {
 			message = err.Error()

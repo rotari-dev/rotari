@@ -142,7 +142,8 @@ values.
 
 Array and matrix jobs are run semantics rather than executor features. The
 Slurm, PBS, and LSF executors may optimize a selected contiguous array range
-by submitting it as one native scheduler array. SGE, local, and SSH use
+by submitting it as one native scheduler array (PBS submits an array of one
+task as a plain job, since `qsub` takes no such range). SGE, local, and SSH use
 independent jobs. See [Array and matrix jobs](RUNNING.md#array-and-matrix-jobs).
 For individual scheduler jobs, the default job name starts with the job's
 `--job-name`, so a scheduler listing shows which job it is:

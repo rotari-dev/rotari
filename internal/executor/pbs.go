@@ -19,6 +19,10 @@ const pbsAccountingWait = 60 * time.Second
 const pbsCommandTimeout = 30 * time.Second
 const pbsMaxJobNameBytes = 15
 
+// pbsArrayFlags are the qsub options that make an array, in OpenPBS and
+// Torque, which rotari supplies itself.
+var pbsArrayFlags = []string{"-J", "-t"}
+
 // pbsJobName names a single PBS job after the job's name, or its job ID when
 // it has none, within PBS's 15 bytes.
 func pbsJobName(job model.JobSpec) string {
@@ -107,7 +111,19 @@ func (pbs PBS) Submit(runDir string, job model.JobSpec, options []string) (JobHa
 	return JobHandle{Job: job, Native: metadata.PBSJobID}, nil
 }
 
+// SubmitArray submits jobs as one PBS array. An array of one task goes as a
+// plain job, since qsub refuses a range that does not grow, such as -J 1-1.
 func (pbs PBS) SubmitArray(runDir string, jobs []model.JobSpec, options []string) ([]JobHandle, error) {
+	if len(jobs) == 1 && jobs[0].ArrayTaskID != nil && jobs[0].ArrayFirst == jobs[0].ArrayLast {
+		if err := RejectArraySchedulerOptions(options, pbsArrayFlags...); err != nil {
+			return nil, err
+		}
+		handle, err := pbs.Submit(runDir, jobs[0], options)
+		if err != nil {
+			return nil, err
+		}
+		return []JobHandle{handle}, nil
+	}
 	return submitPBSArrayWithPolicies(pbs.Store, pbs.Logf, runDir, jobs, options, pbs.SubmissionRetry, pbs.SubmissionSpacing, pbs.SubmissionInterval)
 }
 
@@ -266,7 +282,7 @@ func submitPBSArrayWithPolicies(store state.Store, logf func(string, ...any), ru
 			return nil, err
 		}
 	}
-	if err := RejectArraySchedulerOptions(executorOptions, "-J", "-t"); err != nil {
+	if err := RejectArraySchedulerOptions(executorOptions, pbsArrayFlags...); err != nil {
 		return nil, err
 	}
 	wrapperPath := filepath.Join(runDir, jobs[0].ArrayGroup+"-pbs-array-wrapper.sh")
@@ -455,7 +471,7 @@ func runPBSCommand(name string, args ...string) ([]byte, error) {
 	defer cancel()
 	output, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
 	if ctx.Err() != nil {
-		return nil, fmt.Errorf("%s timed out after %s", name, pbsCommandTimeout)
+		return nil, fmt.Errorf("%s %w after %s", name, ErrCommandTimeout, pbsCommandTimeout)
 	}
 	return output, err
 }

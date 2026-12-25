@@ -160,8 +160,8 @@ func TestCancelJobDuringRetryDelayPreventsRetry(t *testing.T) {
 				if len(cancelRecord.Targets) != 1 || cancelRecord.Targets[0].JobID != job ||
 					cancelRecord.Targets[0].LatestAttemptID != filepath.Base(attemptDirs[0]) ||
 					cancelRecord.Targets[0].LatestAttemptState != "finished" ||
-					cancelRecord.Targets[0].Action != "marker+executor" {
-					t.Fatalf("cancel target = %+v, want the finished attempt marked and passed to its executor", cancelRecord.Targets)
+					cancelRecord.Targets[0].Action != "marker" {
+					t.Fatalf("cancel target = %+v, want the finished attempt's job marked, without asking its executor", cancelRecord.Targets)
 				}
 
 				support.WaitUntil(t, 15*time.Second, func() (bool, string) {
@@ -606,5 +606,59 @@ func TestCancelSelectsAJobWaitingOutItsRetryDelay(t *testing.T) {
 				t.Errorf("show -j does not report the job as cancelled:\n%s", shown)
 			}
 		})
+	}
+}
+
+// TestWholeRunCancelPassesAJobTheSchedulerForgot cancels a run in which a
+// Slurm job waits out its retry delay after a failed attempt the scheduler no
+// longer knows, so scancel would fail: the cancel succeeds, and the local
+// jobs beside it stop.
+func TestWholeRunCancelPassesAJobTheSchedulerForgot(t *testing.T) {
+	covers(t, "CAN-1")
+	dir := t.TempDir()
+	bin := writeFakeSlurm(t, dir, "#!/bin/sh\n", "#!/bin/sh\necho 'FAILED|3:0'\n")
+	if err := os.WriteFile(filepath.Join(bin, "scancel"), []byte("#!/bin/sh\necho \"scancel: error: Kill job error on job id $1: Invalid job id specified\" >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e := support.NewEnv(t).WithVar("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	const project = "cancel-forgotten"
+	flaky := support.AddedJobID(t, e.MustRotari("add", "-p", project, "-e", "slurm", "--job-name", "flaky",
+		"--retry", "1", "--retry-delay", "10m", "--", "sh", "-c", "exit 3"))
+	var long []string
+	for range 4 {
+		long = append(long, support.AddedJobID(t, e.MustRotari("add", "-p", project, "-e", "local", "--", "sleep", "300")))
+	}
+	e.MustRotari("run", "-p", project, "--async", "--quiet")
+	t.Cleanup(func() { _ = e.Rotari(append([]string{"cancel", "-p", project, "--yes"}, long...)...) })
+	runDir := filepath.Join(e.Base, "projects", project, "runs", e.LastRunID(project))
+	support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+		found, err := filepath.Glob(filepath.Join(runDir, flaky, "attempts", "*", "status.json"))
+		if err != nil || len(found) != 1 {
+			return false, fmt.Sprintf("the Slurm job's first attempt has not ended: %v, %v", found, err)
+		}
+		if status, err := os.ReadFile(found[0]); err != nil || !strings.Contains(string(status), `"failed"`) {
+			return false, fmt.Sprintf("the Slurm job's first attempt has not failed: %s, %v", status, err)
+		}
+		for _, id := range long {
+			if support.JobProcesses(t, e.Base, id) == 0 {
+				return false, "local job " + id + " is not running"
+			}
+		}
+		return true, ""
+	})
+	if got := e.Rotari("cancel", "-p", project, "--yes"); got.Code != 0 {
+		t.Fatalf("cancel during the retry delay: %s", got)
+	}
+	support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+		_, err := os.Stat(filepath.Join(runDir, "summary.json"))
+		return err == nil, fmt.Sprintf("run summary not written: %v", err)
+	})
+	for _, id := range long {
+		if count := support.JobProcesses(t, e.Base, id); count != 0 {
+			t.Errorf("local job %s still has %d processes", id, count)
+		}
+	}
+	if attempts, err := filepath.Glob(filepath.Join(runDir, flaky, "attempts", "*")); err != nil || len(attempts) != 1 {
+		t.Errorf("attempts of the Slurm job = %v, %v; want no retry", attempts, err)
 	}
 }

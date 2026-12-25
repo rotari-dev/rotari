@@ -31,7 +31,7 @@ type CancelTarget struct {
 	LatestAttemptState string `json:"latest_attempt_state,omitempty"`
 	// Action is CancelByExecutor, CancelByMarker, or CancelByMarkerAndExecutor.
 	Action string `json:"action,omitempty"`
-	// Error is why acting on this job failed; the request stopped there.
+	// Error is why acting on this job failed; the request went on to the others.
 	Error string `json:"error,omitempty"`
 }
 
@@ -47,7 +47,7 @@ const (
 	// CancelByExecutor cancelled a submitted job through its executor.
 	CancelByExecutor = "executor"
 	// CancelByMarker wrote the job's cancelled marker before it was
-	// submitted, so the run skips it.
+	// submitted, or after its latest attempt ended, so the run skips it.
 	CancelByMarker = "marker"
 	// CancelByMarkerAndExecutor wrote the marker and also cancelled a
 	// submitted attempt through its executor.

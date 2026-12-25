@@ -5,8 +5,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func run(t *testing.T, dir, name string, args ...string) string {
@@ -267,4 +270,94 @@ func TestCheckFilesJJ(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("CheckFiles() = %+v, want %+v", got, want)
 	}
+}
+
+// TestReadGitLeavesTheIndexAlone reads a repository whose index is stale, as
+// after a file is written again with the same content. git status would
+// refresh the index and hold its lock meanwhile, and a git command of a job
+// or the user running then fails.
+func TestReadGitLeavesTheIndexAlone(t *testing.T) {
+	root := gitRepo(t)
+	index := filepath.Join(root, ".git", "index")
+	before, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().Add(-time.Hour)
+	tracked := strings.Fields(run(t, root, "git", "ls-files"))
+	for _, path := range tracked {
+		if err := os.Chtimes(filepath.Join(root, path), past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	revision, ok := Read(root)
+	if !ok || revision.Error != "" || revision.CommitID == "" || len(tracked) == 0 {
+		t.Fatalf("Read = %+v, %v with %d tracked files", revision, ok, len(tracked))
+	}
+	after, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(before, after) {
+		t.Fatal("reading the revision rewrote the repository's index")
+	}
+}
+
+// TestCommandDoesNotWaitForALeftoverChild runs a command that exits while a
+// process it started, such as a git file system monitor, still holds its
+// output, and one that hangs together with a child until its timeout.
+func TestCommandDoesNotWaitForALeftoverChild(t *testing.T) {
+	bin := t.TempDir()
+	pidFile := filepath.Join(bin, "pid")
+	write(t, filepath.Join(bin, "leaves"), "#!/bin/sh\nsleep 30 &\necho $! > '"+pidFile+"'\necho answer\n")
+	write(t, filepath.Join(bin, "hangs"), "#!/bin/sh\nsleep 30 &\necho $! > '"+pidFile+"'\nwait\n")
+	for _, name := range []string{"leaves", "hangs"} {
+		if err := os.Chmod(filepath.Join(bin, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	childPID := func() int {
+		data, err := os.ReadFile(pidFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pid
+	}
+
+	started := time.Now()
+	output, err := commandWithin(20*time.Second, bin, filepath.Join(bin, "leaves"))
+	if err != nil || output != "answer\n" {
+		t.Fatalf("a command that left a child = %q, %v", output, err)
+	}
+	if took := time.Since(started); took > 15*time.Second {
+		t.Fatalf("a command that left a child took %s", took)
+	}
+	_ = syscall.Kill(childPID(), syscall.SIGKILL)
+
+	started = time.Now()
+	if _, err := commandWithin(2*time.Second, bin, filepath.Join(bin, "hangs")); err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("a hanging command: error = %v, want a timeout", err)
+	}
+	if took := time.Since(started); took > 15*time.Second {
+		t.Fatalf("a hanging command took %s", took)
+	}
+	child := childPID()
+	for deadline := time.Now().Add(10 * time.Second); processRuns(child); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(child, syscall.SIGKILL)
+			t.Fatal("the hanging command's child outlived its timeout")
+		}
+	}
+}
+
+// processRuns reports whether pid is a process that has not ended; one that
+// ended may stay a zombie where nothing reaps orphans, as in a container.
+func processRuns(pid int) bool {
+	output, err := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+	state := strings.TrimSpace(string(output))
+	return err == nil && state != "" && !strings.HasPrefix(state, "Z")
 }

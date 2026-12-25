@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rotari-dev/rotari/conformance/support"
 )
@@ -208,5 +209,48 @@ func TestSmokeRunChecksWrittenFilesBeforeTheRealRun(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(response.Body), &page); response.Status != 200 || err != nil || page.Smoke.SourceProject != "solo" || !page.Smoke.Passed || page.Smoke.ThenRunID != realRun.RunID {
 		t.Fatalf("Web run API: %d %v\n%s", response.Status, err, response.Body)
+	}
+}
+
+// TestPreviewAfterATrialIsANewRequest tries a project whose job fails on a
+// file that is then fixed. The queue is unchanged, but the next preview names
+// another revision, so a trial started with it runs instead of returning the
+// failed one; a repeated start with the first revision still does return it,
+// and --then-run starts the real run at the revision that was tried.
+func TestPreviewAfterATrialIsANewRequest(t *testing.T) {
+	covers(t, "RUN-27", "RUN-49")
+	e := support.NewEnv(t)
+	script := filepath.Join(e.Root, "job.sh")
+	writeFile(t, script, "exit 3\n")
+	e.MustRotari("add", "-p", "exp", "--", "sh", script)
+	preview := func() string {
+		t.Helper()
+		return revisionLine(t, e.MustRotari("run", "-p", "exp", "--smoke", "--then-run", "--dry-run"))
+	}
+	start := func(revision string) string {
+		t.Helper()
+		e.MustRotari("run", "-p", "exp", "--smoke", "--async", "--quiet", "--if-revision", revision)
+		runID := e.LastRunID("exp.smoke")
+		support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+			_, err := os.Stat(filepath.Join(e.Base, "projects", "exp.smoke", "runs", runID, "summary.json"))
+			return err == nil, fmt.Sprintf("trial %s has no summary: %v", runID, err)
+		})
+		return runID
+	}
+	first := preview()
+	failed := start(first)
+	writeFile(t, script, "exit 0\n")
+	if again := start(first); again != failed || runCount(t, e, "exp.smoke") != 1 {
+		t.Fatalf("repeating the trial's start ran %s after %s, %d trials", again, failed, runCount(t, e, "exp.smoke"))
+	}
+	second := preview()
+	if second == first {
+		t.Fatalf("the preview after a trial repeats its revision %s", first)
+	}
+	if fixed := start(second); fixed == failed || runCount(t, e, "exp.smoke") != 2 {
+		t.Fatalf("a trial from a fresh preview ran %s after %s, %d trials", fixed, failed, runCount(t, e, "exp.smoke"))
+	}
+	if passed := e.RotariRun("run", "-p", "exp", "--smoke", "--then-run", "--if-revision", preview()); passed.Code != 0 || runCount(t, e, "exp") != 1 {
+		t.Fatalf("a passing --then-run after earlier trials: %d real runs, %s", runCount(t, e, "exp"), passed)
 	}
 }

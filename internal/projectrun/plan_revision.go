@@ -30,10 +30,14 @@ type RunRevision struct {
 	// queue_revision.
 	Queue    string
 	accepted map[string]model.AcceptedStart
+	// tried are the guarded starts of the project's smoke runs. The smoke
+	// project records them, at revisions of this project's previews.
+	tried map[string]model.AcceptedStart
 }
 
 // LoadRunRevision reads the project's RunRevision. The caller holds the
-// project's state lock.
+// project's state lock; the smoke project's metadata is read without its
+// own, so the two are never nested.
 func LoadRunRevision(paths state.ProjectPaths) (RunRevision, error) {
 	queue, err := project.QueueRevision(paths)
 	if err != nil {
@@ -43,20 +47,51 @@ func LoadRunRevision(paths state.ProjectPaths) (RunRevision, error) {
 	if err != nil {
 		return RunRevision{}, fmt.Errorf("failed to load metadata: %w", err)
 	}
-	return RunRevision{Queue: queue, accepted: meta.AcceptedStarts}, nil
+	smokePaths, err := state.ResolveProjectPaths(paths.BaseDir, paths.ProjectName+state.SmokeProjectSuffix)
+	if err != nil {
+		return RunRevision{}, err
+	}
+	smokeMeta, err := state.LoadMeta(smokePaths.MetaFile)
+	if err != nil {
+		return RunRevision{}, fmt.Errorf("failed to load metadata of project %q: %w", smokePaths.ProjectName, err)
+	}
+	return RunRevision{Queue: queue, accepted: meta.AcceptedStarts, tried: smokeMeta.AcceptedStarts}, nil
 }
 
 // Plan returns the revision a preview of planned reports: PlanRevision, or,
-// when a guarded start has already been accepted with that revision, the
-// next generation of it that has not. A fresh preview of a plan that an
-// accepted start did not consume, such as a retry of a saved run, so names
-// a new request rather than the accepted one, which a start with it would
-// replay (RUN-49).
+// when a guarded start, of the project or of a smoke run of it, has already
+// been accepted with that revision, the next generation of it that has not.
+// A fresh preview of a plan that an accepted start did not consume, such as
+// a retry of a saved run or any smoke run, so names a new request rather
+// than the accepted one, which a start with it would replay (RUN-49).
 func (revision RunRevision) Plan(planned PlannedRun) string {
 	for generation := 0; ; generation++ {
 		candidate := planRevision(revision.Queue, planned, generation)
-		if _, accepted := revision.accepted[candidate]; !accepted {
+		if !revision.taken(candidate) {
 			return candidate
+		}
+	}
+}
+
+func (revision RunRevision) taken(candidate string) bool {
+	_, accepted := revision.accepted[candidate]
+	_, tried := revision.tried[candidate]
+	return accepted || tried
+}
+
+// admits reports whether a start at ifRevision may run planned: it is what
+// Plan reports now or, when smoke runs have taken that since, what Plan
+// reported before them. The real run a smoke run starts comes at the
+// revision that was tried, as does a repeated start of the smoke run.
+func (revision RunRevision) admits(ifRevision string, planned PlannedRun) bool {
+	for generation := 0; ; generation++ {
+		candidate := planRevision(revision.Queue, planned, generation)
+		if candidate == ifRevision {
+			_, accepted := revision.accepted[candidate]
+			return !accepted
+		}
+		if !revision.taken(candidate) {
+			return false
 		}
 	}
 }
@@ -155,7 +190,7 @@ func CheckRunPlanRevision(ifRevision string, revision RunRevision, planned Plann
 	if !strings.Contains(ifRevision, planRevisionSeparator) {
 		return nil
 	}
-	if revision.Plan(planned) == ifRevision {
+	if revision.admits(ifRevision, planned) {
 		return nil
 	}
 	executed := make([]string, 0, len(planned.Plan.Execute))

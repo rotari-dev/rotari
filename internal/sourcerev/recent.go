@@ -7,19 +7,21 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 )
 
-// RecentWindow is how long Recent reuses a repository's read. Reading takes
-// tens of milliseconds (a jj snapshot of a few thousand files, or git's
-// HEAD and status), so reading for every task of a large array would hold
-// its submission for minutes; the window lets the tasks submitted together
-// share one read.
+// RecentWindow is how long after its end Recent reuses a repository's read;
+// one that took longer is reused for as long as it took. Reading takes tens
+// of milliseconds (a jj snapshot of a few thousand files, or git's HEAD and
+// status), or seconds on a slow file system, so reading for every task of a
+// large array would hold its submission for minutes; the window lets the
+// tasks submitted together share one read.
 const RecentWindow = time.Second
 
 // Recent reads revisions as Read does, for a run that reads one as each
 // attempt is submitted. Each repository is read by one caller at a time,
-// and a read is reused by a later caller when it started at most window
-// before that call and after the latest Invalidate, so an attempt never
-// takes a revision read before a job it depends on ended. An edit made by
-// anything else within the window may be recorded with a later attempt.
+// and a read is reused by a later caller when it ended at most window, or
+// the time it took if that is longer, before that call and started after the
+// latest Invalidate, so an attempt never takes a revision read before a job
+// it depends on ended. An edit made by anything else since the read started
+// may be recorded with a later attempt.
 // A failed read is kept with its error, like any other, so the record says
 // the code is unknown. The zero value is not usable; use NewRecent.
 type Recent struct {
@@ -36,6 +38,7 @@ type recentRoot struct {
 	mu       sync.Mutex
 	read     bool
 	started  time.Time
+	finished time.Time
 	revision model.SourceRevision
 }
 
@@ -63,11 +66,13 @@ func (recent *Recent) Read(dir string) (model.SourceRevision, time.Time, bool) {
 
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
-	if entry.read && entry.revision.VCS == vcs && entry.started.After(invalidated) && !entry.started.Before(called.Add(-recent.window)) {
+	window := max(recent.window, entry.finished.Sub(entry.started))
+	if entry.read && entry.revision.VCS == vcs && entry.started.After(invalidated) && !entry.finished.Before(called.Add(-window)) {
 		return entry.revision, entry.started, true
 	}
 	entry.started = recent.now()
 	entry.revision = recent.read(root, vcs)
+	entry.finished = recent.now()
 	entry.read = true
 	return entry.revision, entry.started, true
 }

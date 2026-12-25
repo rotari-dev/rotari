@@ -2,6 +2,7 @@ package projectrun
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -175,5 +176,75 @@ func TestCheckRunQueueRevision(t *testing.T) {
 	}
 	if _, err := CheckRunQueueRevision(paths, used); !errors.Is(err, project.ErrRevisionChanged) || !strings.Contains(err.Error(), "already started run first") {
 		t.Errorf("an accepted revision: error = %v, want it named as used", err)
+	}
+}
+
+// TestRunRevisionSkipsATrialsRevision has a smoke trial accepted with a
+// preview's revision: the next preview names another, so a second trial of
+// the same plan is not the first one replayed, while the real run the trial
+// starts still takes the revision that was tried.
+func TestRunRevisionSkipsATrialsRevision(t *testing.T) {
+	baseDir := t.TempDir()
+	paths, err := state.ResolveProjectPaths(baseDir, "exp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	trialPaths, err := state.ResolveProjectPaths(baseDir, "exp"+state.SmokeProjectSuffix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planned := plannedRun("r1", []string{"a"}, nil)
+	before, err := LoadRunRevision(paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tried := before.Plan(planned)
+	writeAccepted := func(paths state.ProjectPaths, revisions ...string) RunRevision {
+		t.Helper()
+		if err := os.MkdirAll(paths.ProjectDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		accepted := map[string]model.AcceptedStart{}
+		for _, revision := range revisions {
+			accepted[revision] = model.AcceptedStart{RunID: "run-of-" + revision}
+		}
+		if err := state.WriteJSON(paths.MetaFile, model.Meta{AcceptedStarts: accepted}); err != nil {
+			t.Fatal(err)
+		}
+		loaded, err := LoadRunRevision(paths)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return loaded
+	}
+	writeAccepted(trialPaths, tried)
+	current, err := CheckRunQueueRevision(paths, tried)
+	if err != nil {
+		t.Fatalf("the real run was refused the tried revision: %v", err)
+	}
+	if err := CheckRunPlanRevision(tried, current, planned); err != nil {
+		t.Errorf("the real run was refused the tried plan: %v", err)
+	}
+	fresh := current.Plan(planned)
+	if fresh == tried {
+		t.Fatalf("a preview after the trial repeats its revision %s", tried)
+	}
+	if err := CheckRunPlanRevision(fresh, current, planned); err != nil {
+		t.Errorf("the fresh preview was refused: %v", err)
+	}
+	if err := CheckRunPlanRevision(fresh, current, plannedRun("r1", []string{"a", "b"}, nil)); !errors.Is(err, ErrPlanChanged) {
+		t.Errorf("another plan: error = %v, want ErrPlanChanged", err)
+	}
+	// After the real run took the tried revision too, only the fresh one is
+	// left.
+	taken := writeAccepted(paths, tried)
+	if _, err := CheckRunQueueRevision(paths, tried); !errors.Is(err, project.ErrRevisionChanged) {
+		t.Errorf("the revision both took: error = %v, want ErrRevisionChanged", err)
+	}
+	if err := CheckRunPlanRevision(tried, taken, planned); !errors.Is(err, ErrPlanChanged) {
+		t.Errorf("the plan of the revision both took: error = %v, want ErrPlanChanged", err)
+	}
+	if got := taken.Plan(planned); got != fresh {
+		t.Errorf("preview = %s, want %s", got, fresh)
 	}
 }

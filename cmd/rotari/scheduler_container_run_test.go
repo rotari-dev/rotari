@@ -418,3 +418,52 @@ func TestSchedulerContainerRetriesOnlyFailedArrayTask(t *testing.T) {
 		t.Fatalf("task 1 attempts = %d, want 1 (only the failed task is retried)", attempts)
 	}
 }
+
+// TestSchedulerContainerRunsAOneTaskArray runs arrays of one task, which PBS
+// does not take as an array: "qsub -J 1-1" is refused.
+func TestSchedulerContainerRunsAOneTaskArray(t *testing.T) {
+	project := newContainerProject(t)
+	out := project.file("one-task")
+	project.add("--job-name", "single", "--array", "3-3", "--", "sh", "-c", fmt.Sprintf(`echo "$ROTARI_ARRAY_TASK_ID" > %s`, executor.ShellQuote(out)))
+	if code := project.run(); code != 0 {
+		t.Fatalf("run exit = %d, want the one task to succeed", code)
+	}
+	if output, _ := project.shell(30*time.Second, "cat "+executor.ShellQuote(out)); strings.TrimSpace(output) != "3" {
+		t.Fatalf("the task wrote %q, want its array task ID 3", output)
+	}
+	if attempts := project.attempts("*"); attempts != 1 {
+		t.Fatalf("attempts = %d, want 1", attempts)
+	}
+}
+
+// TestSchedulerContainerRunsAnArrayUpToItsBudget runs an array of which a
+// usage budget lets only two tasks start: those run on the scheduler, and
+// the third fails without being submitted.
+func TestSchedulerContainerRunsAnArrayUpToItsBudget(t *testing.T) {
+	project := newContainerProject(t)
+	marks := project.file("marks")
+	if output, code := project.shell(30*time.Second, fmt.Sprintf("mkdir -p %s && printf '[budget.basedir]\\nattempts = 2\\n' > %s", executor.ShellQuote(marks), executor.ShellQuote(project.file("config.toml")))); code != 0 {
+		t.Fatalf("write the budget: exit %d\n%s", code, output)
+	}
+	project.add("--job-name", "sweep", "--array", "1-3", "--", "sh", "-c", fmt.Sprintf(`touch %s/"$ROTARI_ARRAY_TASK_ID"`, executor.ShellQuote(marks)))
+	if code := project.run(); code == 0 {
+		t.Fatal("run exit = 0, want the task over the budget to fail it")
+	}
+	if output, _ := project.shell(30*time.Second, "ls "+executor.ShellQuote(marks)); len(strings.Fields(output)) != 2 {
+		t.Fatalf("tasks that ran = %q, want two", output)
+	}
+	succeeded, refused := 0, 0
+	for id, result := range project.results() {
+		switch {
+		case result.ExitCode == 0:
+			succeeded++
+		case strings.Contains(result.Error, "budget"):
+			refused++
+		default:
+			t.Errorf("task %s = %#v, want success or a budget failure", id, result)
+		}
+	}
+	if succeeded != 2 || refused != 1 {
+		t.Fatalf("%d tasks succeeded and %d were kept from starting, want 2 and 1", succeeded, refused)
+	}
+}
