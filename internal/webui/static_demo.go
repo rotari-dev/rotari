@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -453,15 +454,18 @@ func writeStaticRecordings(outputDir string, recordings *staticDemoRecordings) e
 	return os.WriteFile(filepath.Join(outputDir, staticRecordingsFile), []byte(script), 0o644)
 }
 
-// staticRecordingsScript is the tag that loads the recordings from a page in
-// directory, or "" when the export has none.
-func staticRecordingsScript(outputDir, directory string, recorded bool) (string, error) {
-	if !recorded {
-		return "", nil
-	}
+// staticPageScripts are the tags a page in directory has before the bootstrap:
+// its way to the export's root, which staticRootPath reads, and, when the
+// export recorded any, the recordings.
+func staticPageScripts(outputDir, directory string, recorded bool) (string, error) {
 	toRoot, err := filepath.Rel(directory, outputDir)
 	if err != nil {
 		return "", err
 	}
-	return `<script src="` + filepath.ToSlash(filepath.Join(toRoot, staticRecordingsFile)) + `"></script>`, nil
+	toRoot = filepath.ToSlash(toRoot)
+	scripts := `<script>window.__ROTARI_STATIC_ROOT__ = "` + toRoot + `";</script>`
+	if recorded {
+		scripts += `<script src="` + path.Join(toRoot, staticRecordingsFile) + `"></script>`
+	}
+	return scripts, nil
 }

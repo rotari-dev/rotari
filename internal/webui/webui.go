@@ -2243,14 +2243,15 @@ func (s site) generateStaticWeb(outputDir string) error {
 			return err
 		}
 	}
-	// writePage writes the page of directory, which in a demo loads the
-	// recordings before the bootstrap that answers with them.
+	// writePage writes the page of directory, which knows its way to
+	// the root and in a demo loads the recordings, before the bootstrap that
+	// uses both.
 	writePage := func(directory string) error {
-		script, err := staticRecordingsScript(outputDir, directory, recordings != nil)
+		scripts, err := staticPageScripts(outputDir, directory, recordings != nil)
 		if err != nil {
 			return err
 		}
-		page := template[:bootstrapAt] + script + template[bootstrapAt:]
+		page := template[:bootstrapAt] + scripts + template[bootstrapAt:]
 		if err := writeStaticWebPage(filepath.Join(directory, "index.html"), page); err != nil {
 			return err
 		}

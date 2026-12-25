@@ -65,7 +65,8 @@ function showDesktopNotification(item) {
   if (item.url)
     notification.onclick = () => {
       window.focus();
-      location.href = item.url;
+      location.href =
+        typeof staticPath === "function" ? staticPath(item.url) : item.url;
     };
 }
 updateNotifyToggleLabel();

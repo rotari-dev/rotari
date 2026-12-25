@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
 	"github.com/rotari-dev/rotari/internal/stickies"
 )
@@ -471,6 +473,67 @@ async function open(page, query) {
 	}
 }
 
+// An export works below directories and with projects named like its own
+// pages, and its links, a notification's included, stay in it.
+func TestStaticDemoLinksStayInTheExport(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	baseDir := t.TempDir()
+	day := time.Now().Add(-2 * time.Hour)
+	for _, project := range []string{"usage", "project"} {
+		writeActivityRun(t, baseDir, project, "run-1", "", day, day.Add(time.Hour))
+	}
+	demo := staticDemoSite(t, baseDir)
+	event := notification.NewRunEvent("usage", model.RunSummary{RunID: "run-1", ExitCode: 1, Results: []model.JobResult{{ExitCode: 1}}}, day)
+	if err := demo.NotificationLog.Append(baseDir, []notification.Event{event}); err != nil {
+		t.Fatal(err)
+	}
+	outputDir := filepath.Join(t.TempDir(), "site")
+	if err := demo.generateStaticWeb(outputDir); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const output = process.argv[1];
+const open = async (base, page) => {
+  const window = new JSDOM(fs.readFileSync(output + page + 'index.html', 'utf8'), {
+    runScripts: 'dangerously', url: 'http://export.local' + base + page, virtualConsole: new VirtualConsole(),
+    beforeParse(window) {
+      Object.assign(window, { Response, Request, Headers });
+      window.setInterval = () => 1;
+      window.eval(fs.readFileSync(output + '/static-recorded.js', 'utf8'));
+    },
+  }).window;
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  return window;
+};
+(async () => {
+  for (const base of ['', '/project/site', '/usage']) {
+    for (const page of ['/', '/usage/', '/project/usage/', '/project/project/run/run-1/']) {
+      const window = await open(base, page);
+      assert.equal(window.staticRootPath(), base, 'root of ' + base + page);
+      const links = [...window.document.querySelectorAll('a[href^="/"]')].map((link) => link.getAttribute('href'));
+      for (const href of links) {
+        const file = decodeURI(href.split(/[?#]/)[0]);
+        assert.ok(file.startsWith(base + '/') || file === base, base + page + ' links ' + href);
+        assert.ok(fs.existsSync(output + file.slice(base.length)), base + page + ' links ' + href + ', which the export lacks');
+      }
+      const inbox = window.document.querySelector('.notification-inbox-list a');
+      assert.ok(inbox, base + page + ' has no notification link');
+      assert.equal(inbox.getAttribute('href').split('?')[0], base + '/project/usage/run/run-1');
+    }
+  }
+  process.exit(0);
+})().catch((error) => { console.error(error); process.exit(1); });
+`
+	if output, err := exec.Command("node", "-e", script, outputDir).CombinedOutput(); err != nil {
+		t.Fatalf("links of a demo: %v\n%s", err, output)
+	}
+}
+
 var computedAtPattern = regexp.MustCompile(`"computed_at":"[^"]*"`)
 
 func withoutComputedAt(body string) string {
@@ -512,7 +575,7 @@ const open = (file, url, more) => new JSDOM(fs.readFileSync(output + file, 'utf8
 }).window;
 (async () => {
   const run = '/project/default/run/' + runID + '/';
-  const page = open('/index.html', run, (window) => window.eval(fs.readFileSync(output + '/static-recorded.js', 'utf8')));
+  const page = open(run + 'index.html', run, (window) => window.eval(fs.readFileSync(output + '/static-recorded.js', 'utf8')));
   await new Promise((resolve) => setTimeout(resolve, 300));
   assert.equal(page.opensViewTabs(), true);
   await page.showArtifacts('default', runID, 'job-1', '');

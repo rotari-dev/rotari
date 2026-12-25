@@ -102,6 +102,10 @@ The Activity page (`/activity/`, [web_app_activity.js](../internal/webui/assets/
 draws that response as a month calendar and one day's timeline. It sorts runs
 into the browser's days by each run's `ends_at` (the server's span end), and
 opens on today, or on the latest day with runs when today has none, saying so.
+Moving to another month selects its latest day with runs, as opening that
+month's address does. A day or month that cannot be loaded says why, and the
+page stays on what it last drew; an answer that a newer request overtook is not
+drawn (`TestActivityPageMovesBetweenMonths`).
 A day's lanes are one per (basedir, project), grouped by basedir and
 collapsible, newest first, with lanes past twelve folded behind a "more"
 button; bars are coloured by result and link to the run page. Each project is
@@ -1087,8 +1091,13 @@ when the UI initially displays redacted reports. Redaction is on by default.
 The ordinary Web UI and GitHub Pages static demo use the same JavaScript.
 `pageParts()` abstracts route parsing:
 
-`staticPath()` prefixes links with the repository base path, and
-`rewriteStaticLinks()` repairs dynamically created absolute links. Keep links in
+`staticPath()` prefixes links with the repository base path, dropping a
+`/_basedir/ID` mount, since an export holds one state directory at its root,
+and `rewriteStaticLinks()` repairs dynamically created absolute links, a
+notification's in a demo included. Each exported page is written with its
+relative way to the root (`staticPageScripts`), which `staticRootPath()`
+returns, so projects and parent directories may have any name
+(`TestStaticDemoLinksStayInTheExport`). Keep links in
 the HTML template relative where possible.
 
 Static export injects a bootstrap before the app script. The bootstrap provides
@@ -2906,6 +2915,7 @@ and `group=cause` puts the failed jobs under their causes, most still
 failing first, each with its counts by follow-up and the hosts its jobs
 ran on. A failed row's Cause and Since come from `joblist.AnnotateFailures`,
 as in `rotari jobs --json`; Since links the newest run that has the job.
+Elapsed sorts by time, unknown ones last (`TestJobsTableSortsElapsedByTimeInBrowser`).
 A state directory column appears when more than one is listed. The live
 page answers at once, without its rows: a loading mark stands where they
 go, and the page asks for them at `/jobs/rows` with the same query, which

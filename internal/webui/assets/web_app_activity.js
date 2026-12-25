@@ -8,8 +8,14 @@ const activityView = {
   day: null,
   data: null,
   loading: "",
-  // pending counts the month requests still waiting for an answer.
-  pending: 0,
+  // request numbers the month requests, so that only the newest one's answer
+  // is drawn, and waiting says that it has not come yet.
+  request: 0,
+  waiting: false,
+  // loaded is the month data holds, and shown the month, day, and fallback
+  // last drawn, which a failed request returns to.
+  loaded: null,
+  shown: null,
   fallback: false,
   busyHours: false,
   expanded: false,
@@ -180,7 +186,7 @@ function renderActivityPage() {
   page.querySelector(".activity-next-month").onclick = () =>
     activityShowMonth(1).catch(activityShowError);
   page.querySelector(".activity-today").onclick = () =>
-    activitySelectDay(new Date()).catch(activityShowError);
+    activityOpenDay(new Date());
   page.querySelector(".activity-actor-select").onchange = (event) => {
     const value = event.target.value;
     activityView.actor = value === "*" ? null : value === "-" ? "" : value;
@@ -199,6 +205,7 @@ function renderActivityPage() {
     activityView.month = new Date(y, m - 1, 1);
   }
   activityView.fallback = false;
+  activityView.shown = null;
   activityStart().catch(activityShowError);
 }
 // activityShowBusy marks the page busy while a month request waits; once a
@@ -207,7 +214,7 @@ function renderActivityPage() {
 function activityShowBusy() {
   const page = document.querySelector(".activity-page");
   if (!page) return;
-  const busy = activityView.pending > 0;
+  const busy = activityView.waiting;
   page.setAttribute("aria-busy", String(busy));
   page.classList.toggle("activity-busy", busy);
   page.querySelector(".activity-status").hidden = !busy;
@@ -222,6 +229,8 @@ function activityShowError(error) {
   const page = document.querySelector(".activity-page");
   if (!page) return;
   activityEndFirstLoad(page);
+  // Draw what the page went back to, in place of what could not be loaded.
+  activityDraw();
   page.querySelector(".activity-problems").innerHTML =
     '<div class="empty error">' + esc(error.message) + "</div>";
 }
@@ -237,28 +246,17 @@ async function activityStart() {
       activityView.day.getMonth(),
       1,
     );
-    await activityLoad();
+    if (!(await activityLoad())) return;
     return activityDraw();
   }
   if (activityView.month) {
-    await activityLoad();
-    const runs = activityRuns(activityView.data);
-    const last = activityLastDay(runs, activityView.month, today);
-    activityView.day =
-      last ||
-      (activityView.month.getMonth() === today.getMonth() &&
-      activityView.month.getFullYear() === today.getFullYear()
-        ? today
-        : new Date(
-            activityView.month.getFullYear(),
-            activityView.month.getMonth(),
-            1,
-          ));
+    if (!(await activityLoad())) return;
+    activityChooseDay();
     return activityDraw();
   }
   activityView.month = new Date(today.getFullYear(), today.getMonth(), 1);
   activityView.day = today;
-  await activityLoad();
+  if (!(await activityLoad())) return;
   if (activityOnDay(activityRuns(activityView.data), today).length)
     return activityDraw();
   const latest = activityView.data.latest_started_at
@@ -266,7 +264,7 @@ async function activityStart() {
     : null;
   if (latest) {
     activityView.month = new Date(latest.getFullYear(), latest.getMonth(), 1);
-    await activityLoad();
+    if (!(await activityLoad())) return;
     const runs = activityRuns(activityView.data);
     const last =
       activityLastDay(runs, activityView.month, today) ||
@@ -275,6 +273,19 @@ async function activityStart() {
     activityView.fallback = true;
   }
   activityDraw();
+}
+// activityChooseDay selects a day of the month just loaded: the latest with
+// runs, or else today or the month's first day.
+function activityChooseDay() {
+  const today = activityDayStart(new Date());
+  const month = activityView.month;
+  activityView.day =
+    activityLastDay(activityRuns(activityView.data), month, today) ||
+    (month.getMonth() === today.getMonth() &&
+    month.getFullYear() === today.getFullYear()
+      ? today
+      : new Date(month.getFullYear(), month.getMonth(), 1));
+  activityView.fallback = false;
 }
 // activityLastDay is the latest day of month, not after today, with a run.
 function activityLastDay(runs, month, today) {
@@ -286,24 +297,44 @@ function activityLastDay(runs, month, today) {
   }
   return null;
 }
+// activityLoad loads the month on show, and says whether to draw it: a newer
+// request takes the place of one still waiting. A failed one puts the page
+// back to the month its data holds.
 async function activityLoad() {
-  const grid = activityGrid(activityView.month);
+  const month = activityView.month;
+  const grid = activityGrid(month);
   const query =
     "from=" +
     encodeURIComponent(grid.start.toISOString().replace(/\.\d{3}Z$/, "Z")) +
     "&to=" +
     encodeURIComponent(grid.end.toISOString().replace(/\.\d{3}Z$/, "Z"));
-  if (activityView.loading === query && activityView.data) return;
-  activityView.pending++;
+  const request = ++activityView.request;
+  if (activityView.loading === query && activityView.data) {
+    activityView.waiting = false;
+    activityShowBusy();
+    return true;
+  }
+  activityView.waiting = true;
   activityShowBusy();
   try {
     const response = await fetch("/api/activity?" + query);
     if (!response.ok) throw new Error(await response.text());
-    activityView.data = await response.json();
+    const data = await response.json();
+    if (request !== activityView.request) return false;
+    activityView.data = data;
     activityView.loading = query;
+    activityView.loaded = month;
+    return true;
+  } catch (error) {
+    if (request !== activityView.request) return false;
+    if (activityView.shown) Object.assign(activityView, activityView.shown);
+    else if (activityView.loaded) activityView.month = activityView.loaded;
+    throw error;
   } finally {
-    activityView.pending--;
-    activityShowBusy();
+    if (request === activityView.request) {
+      activityView.waiting = false;
+      activityShowBusy();
+    }
   }
 }
 async function activityShowMonth(step) {
@@ -312,7 +343,9 @@ async function activityShowMonth(step) {
     activityView.month.getMonth() + step,
     1,
   );
-  await activityLoad();
+  if (!(await activityLoad())) return;
+  activityChooseDay();
+  activityView.expanded = false;
   activityDraw();
   history.replaceState(
     null,
@@ -326,11 +359,8 @@ async function activitySelectDay(day) {
   activityView.day = activityDayStart(day);
   activityView.fallback = false;
   activityView.expanded = false;
-  const month = new Date(day.getFullYear(), day.getMonth(), 1);
-  if (+month !== +activityView.month) {
-    activityView.month = month;
-    await activityLoad();
-  }
+  activityView.month = new Date(day.getFullYear(), day.getMonth(), 1);
+  if (!(await activityLoad())) return;
   activityDraw();
   history.replaceState(
     null,
@@ -338,10 +368,17 @@ async function activitySelectDay(day) {
     location.pathname + "?day=" + activityDayKey(activityView.day),
   );
 }
+// activityOpenDay is activitySelectDay for a click, showing its error.
+function activityOpenDay(day) {
+  activitySelectDay(day).catch(activityShowError);
+}
 
 function activityDraw() {
   const page = document.querySelector(".activity-page");
-  if (!page || !activityView.data) return;
+  // While a month loads, the data is another's; it is drawn once it is here.
+  if (!page || !activityView.data || activityView.waiting) return;
+  const { month, day, fallback } = activityView;
+  activityView.shown = { month, day, fallback };
   activityEndFirstLoad(page);
   const all = activityRuns(activityView.data);
   const runs =
@@ -542,7 +579,7 @@ function activityDrawCalendar(page, runs) {
     .forEach(
       (cell) =>
         (cell.onclick = () =>
-          activitySelectDay(new Date(Number(cell.dataset.day)))),
+          activityOpenDay(new Date(Number(cell.dataset.day)))),
     );
   // The legend names the selected day's projects, busiest first; the month's
   // others fold behind a button, so a busy month does not bury the day.
@@ -839,9 +876,9 @@ function activityDrawDay(page, runs) {
 }
 function activityBindDay(container, day) {
   container.querySelector(".activity-prev-day").onclick = () =>
-    activitySelectDay(activityAddDays(day, -1));
+    activityOpenDay(activityAddDays(day, -1));
   const next = container.querySelector(".activity-next-day");
-  if (next) next.onclick = () => activitySelectDay(activityAddDays(day, 1));
+  if (next) next.onclick = () => activityOpenDay(activityAddDays(day, 1));
   container.querySelector(".activity-zoom-full").onclick = () => {
     activityView.busyHours = false;
     activityDraw();
@@ -925,7 +962,7 @@ function activityDrawProjects(page, runs) {
     (row) =>
       (row.onclick = (event) => {
         if (event.target.closest("a")) return;
-        activitySelectDay(new Date(Number(row.dataset.day)));
+        activityOpenDay(new Date(Number(row.dataset.day)));
       }),
   );
 }

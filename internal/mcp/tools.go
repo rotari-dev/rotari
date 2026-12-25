@@ -315,7 +315,7 @@ func checkProject(masterDir string, input CheckProjectInput) (CheckProjectOutput
 		return CheckProjectOutput{}, err
 	}
 	output := CheckProjectOutput{BaseDirRef: input.BaseDirRef, Project: input.Project, State: result.State, Runnable: result.Runnable, Lock: result.Lock, RunID: result.RunID, Revision: result.Revision, QueueRevision: result.QueueRevision,
-		ActiveRuns: result.ActiveRuns, InterruptedRuns: result.InterruptedRuns, Warnings: result.Warnings}
+		ActiveRuns: result.ActiveRuns, InterruptedRuns: result.InterruptedRuns, Warnings: agentWarnings(result.Warnings, baseDir)}
 	if result.QueuedKnown {
 		output.Queued = &result.Queued
 	}

@@ -216,13 +216,14 @@ func TestCheckProjectReportsReadinessWithoutPaths(t *testing.T) {
 		t.Fatalf("check of an empty queue = %+v, %v", output, err)
 	}
 	if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{
-		{ID: "a", Command: []string{"true"}, ExpectWritten: []string{"results/*.csv"}},
-		{ID: "b", Command: []string{"true"}, RequireWritten: []string{"results/result.csv"}},
+		{ID: "a", Command: []string{"true"}, WorkingDirectory: f.secondBaseDir, ExpectWritten: []string{"results/*.csv"}},
+		{ID: "b", Command: []string{"true"}, WorkingDirectory: f.secondBaseDir, RequireWritten: []string{"results/result.csv"}},
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	if output, err := checkProject(f.masterDir, CheckProjectInput{BaseDirRef: secondRef, Project: "exp"}); err != nil || output.State != "ready" || !output.Runnable || *output.Queued != 2 ||
-		len(output.Warnings) == 0 || !strings.Contains(strings.Join(output.Warnings, "\n"), "may name the same output") {
+		len(output.Warnings) == 0 || !strings.Contains(strings.Join(output.Warnings, "\n"), "may name the same output") ||
+		strings.Contains(strings.Join(output.Warnings, "\n"), f.secondBaseDir) {
 		t.Fatalf("check of a ready queue = %+v, %v", output, err)
 	}
 	if err := state.WriteJSON(paths.QueueFile, model.Queue{Commands: []model.QueuedCommand{{ID: "a", Command: []string{"true"}, Executor: "nosuch"}}}); err != nil {

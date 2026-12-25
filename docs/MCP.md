@@ -530,8 +530,8 @@ there: it does not fall back to a default state directory or walk other
 directories. Results name a state directory by `basedir_ref`, a stable
 reference that does not reveal its path, and by `basedir_name`, the last
 element of its path; they contain no absolute paths, and errors write
-`BASEDIR` for a registered state directory's path. Reports and evidence
-lines redact paths and hostnames where detected; redaction is not guaranteed
+`BASEDIR` for a registered state directory's path. Reports, evidence
+lines, and warnings redact paths and hostnames where detected; redaction is not guaranteed
 to catch every secret. Queue edits other than import and reset, deleting
 history, and `gc` are not exposed. Like every reader, the server removes a
 stale lock left by a coordinator that died on its host; the run stays

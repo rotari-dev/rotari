@@ -210,6 +210,7 @@ func (tools writeTools) importPlan(input ImportInput, guard project.Guard) (work
 		Validate: func(queue model.Queue) error { return runner.ValidateQueue(queue, "", nil, nil) },
 		Register: basedirregistry.Open(tools.masterDir).Register,
 	}.Apply()
+	plan.Warnings = agentWarnings(plan.Warnings, baseDir)
 	return plan, err
 }
 
@@ -361,7 +362,7 @@ func (tools writeTools) previewRun(input RunInput) (RunPreviewOutput, error) {
 		Project: paths.ProjectName, Execute: []PlannedJob{}, Carried: len(planned.Plan.CarriedResults), CarriedJobs: carriedJobs,
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs, Revision: revision,
 		BypassedQueueJobs: planned.BypassedQueueJobs,
-		Warnings:          append(planned.Warnings, configured.Warnings...), UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
+		Warnings:          agentWarnings(append(planned.Warnings, configured.Warnings...), paths.BaseDir), UncommittedFiles: projectrun.UncommittedCode(planned, cwd), TotalEstimate: planned.TotalEstimate, Smoke: trial,
 		Options:   configured.Options,
 		CWDSource: cwdSource,
 	}
@@ -460,7 +461,7 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 		SourceRun: planned.SourceRunID, OmittedSourceJobs: planned.OmittedSourceJobs,
 		BypassedQueueJobs: response.BypassedQueueJobs,
 		InterruptedRuns:   response.InterruptedRuns,
-		Warnings:          append(response.Warnings, configured.Warnings...),
+		Warnings:          agentWarnings(append(response.Warnings, configured.Warnings...), baseDir),
 		Options:           configured.Options,
 		CWDSource:         cwdSource,
 	}, nil

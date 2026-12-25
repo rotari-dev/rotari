@@ -271,3 +271,95 @@ const ok = { ok: true, json: async () => activity };
 		t.Fatalf("activity loading check failed: %v\n%s", err, output)
 	}
 }
+
+// Moving to another month selects a day of it, as opening its address does,
+// so the day panel never reports a day outside the loaded runs as empty. A
+// day that cannot be loaded says why and leaves the page as it was, and an
+// answer that a newer request overtook is not drawn.
+func TestActivityPageMovesBetweenMonths(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	htmlPath := filepath.Join(t.TempDir(), "index.html")
+	if err := os.WriteFile(htmlPath, []byte(testSite().webHTML()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const run = (id, year, month, day) => {
+  const start = new Date(year, month - 1, day, 10);
+  const end = new Date(+start + 3600000).toISOString();
+  return { basedir_id: 'A', project_name: 'train', run_id: id, lifecycle: 'finished', exit_code: 0,
+    started_at: start.toISOString(), ends_at: end, finished_at: end, note_count: 0 };
+};
+const runs = [run('june', 2026, 6, 1), run('may', 2026, 5, 12), run('april', 2026, 4, 20)];
+const waiting = [];
+const errors = [];
+const virtualConsole = new VirtualConsole();
+virtualConsole.on('jsdomError', (error) => errors.push(error.stack || String(error)));
+const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
+  runScripts: 'dangerously', url: 'http://127.0.0.1/activity/?day=2026-06-01', virtualConsole,
+  beforeParse(window) {
+    window.setInterval = () => 1;
+    window.fetch = (url) => {
+      if (url === '/api/state') return Promise.resolve({ ok: true, json: async () => ({ base_dir: '/work', projects: [] }) });
+      if (!String(url).startsWith('/api/activity?')) throw new Error('unexpected fetch: ' + url);
+      const query = new URLSearchParams(String(url).split('?')[1]);
+      const from = new Date(query.get('from')), to = new Date(query.get('to'));
+      const data = { now: new Date().toISOString(), basedirs: [{ id: 'A', path: '/work', name: 'work', current: true }],
+        runs: runs.filter((item) => new Date(item.ends_at) > from && new Date(item.started_at) < to) };
+      return new Promise((resolve) => waiting.push({ ok: () => resolve({ ok: true, json: async () => data }), fail: () => resolve({ ok: false, text: async () => 'activity is unavailable' }) }));
+    };
+  },
+});
+process.on('unhandledRejection', (error) => { console.error('unhandled', error); process.exit(1); });
+const { document } = dom.window;
+const tick = () => new Promise((resolve) => setTimeout(resolve, 40));
+const click = async (selector) => { document.querySelector(selector).click(); await tick(); };
+const heading = () => document.querySelector('.activity-day h2').textContent;
+const title = () => document.querySelector('.activity-month-title').textContent;
+const day = () => document.querySelector('.activity-day').textContent;
+const problems = () => document.querySelector('.activity-problems').textContent;
+(async () => {
+  await tick(); waiting.shift().ok(); await tick();
+  assert.match(heading(), /June 1, 2026/);
+
+  await click('.activity-prev-month'); waiting.shift().ok(); await tick();
+  assert.match(title(), /May 2026/);
+  assert.match(heading(), /May 12, 2026/);
+  assert.doesNotMatch(day(), /No runs on this day/);
+
+  // May's first calendar cell is a day of April, which fails to load.
+  await click('.activity-cell');
+  assert.equal(waiting.length, 1, 'a day of April did not ask for April');
+  waiting.shift().fail(); await tick();
+  assert.match(problems(), /activity is unavailable/);
+  assert.match(title(), /May 2026/);
+  assert.match(heading(), /May 12, 2026/);
+  assert.doesNotMatch(day(), /No runs on this day/);
+
+  // Two steps back: the first answer comes last and is not drawn.
+  document.querySelector('.activity-next-month').click();
+  document.querySelector('.activity-prev-month').click();
+  document.querySelector('.activity-prev-month').click();
+  await tick();
+  const [june, april] = [waiting.shift(), waiting.pop()];
+  waiting.length = 0;
+  april.ok(); await tick();
+  assert.match(title(), /April 2026/);
+  assert.match(heading(), /April 20, 2026/);
+  june.ok(); await tick();
+  assert.match(title(), /April 2026/);
+  assert.match(heading(), /April 20, 2026/);
+  assert.equal(document.querySelector('.activity-page').getAttribute('aria-busy'), 'false');
+  assert.equal(problems(), '');
+  if (errors.length) throw new Error(errors.join('\n'));
+  process.exit(0);
+})().catch((error) => { console.error(error); process.exit(1); });
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
+		t.Fatalf("moving between months: %v\n%s", err, output)
+	}
+}

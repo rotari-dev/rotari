@@ -331,16 +331,14 @@ function staticArtifactEntryKey(params) {
 function staticArtifactFileURL(params) {
   const files = window.__ROTARI_STATIC_ARTIFACT_CONTENTS__.files || {};
   const copy = files[staticArtifactEntryKey(params)];
-  return copy ? staticRootPath().replace(/\/$/, "") + "/" + copy : "";
+  return copy ? staticRootPath() + "/" + copy : "";
 }
 
 // staticTableViewURL is the Table viewer's snapshot of a listed table in a demo, or "".
 function staticTableViewURL(params) {
   const tables = window.__ROTARI_STATIC_ARTIFACT_CONTENTS__.tables || {};
   const snapshot = tables[staticArtifactEntryKey(params)];
-  return snapshot
-    ? staticRootPath().replace(/\/$/, "") + "/" + snapshot + "/"
-    : "";
+  return snapshot ? staticRootPath() + "/" + snapshot + "/" : "";
 }
 
 function staticReportKey(project, run, job) {
@@ -355,30 +353,16 @@ function staticWordCloudKey(project, run) {
   return [project, run].join("/");
 }
 
+// staticRoot is the export's root as a path without a trailing slash, "" at a
+// server's root. The export writes each page's way there, since no name in the
+// path can tell: a project may be called usage, and so may a directory above.
+const staticRoot = new URL(
+  (window.__ROTARI_STATIC_ROOT__ || ".") + "/",
+  window.location.href,
+).pathname.replace(/\/$/, "");
+
 function staticRootPath() {
-  const pathname = window.location.pathname;
-  const parts = pathname.split("/").filter(Boolean);
-  // The export's top-level pages besides its root: /search/ and
-  // /activity/, and in a demo /projects/, /usage/, and /hosts/, each a
-  // directory of its own.
-  const page =
-    parts.at(-1) === "index.html" ? parts.length - 2 : parts.length - 1;
-  if (
-    page >= 0 &&
-    ["search", "activity", "projects", "usage", "hosts"].includes(parts[page])
-  )
-    return "/" + parts.slice(0, page).join("/");
-  const projectIndex = parts.indexOf("project");
-  if (projectIndex >= 0) {
-    return "/" + parts.slice(0, projectIndex).join("/");
-  }
-  if (pathname.endsWith("/index.html")) {
-    return "/" + parts.slice(0, -1).join("/");
-  }
-  if (pathname.endsWith("/")) {
-    return parts.length ? "/" + parts.join("/") : "";
-  }
-  return "/" + parts.slice(0, -1).join("/");
+  return staticRoot;
 }
 
 // routeParts names the page as the live server's path does. A page opened
@@ -393,8 +377,11 @@ function routeParts() {
   return parts;
 }
 
+// staticPath is the export's copy of a live server's path. The export holds
+// one state directory at its root, so a path below a mount loses the mount.
 function staticPath(path) {
-  const root = staticRootPath().replace(/\/$/, "");
+  const root = staticRootPath();
+  path = path.replace(/^\/_basedir\/[^/]+(?=\/)/, "");
   return path === root || path.startsWith(root + "/") ? path : root + path;
 }
 

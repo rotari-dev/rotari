@@ -290,6 +290,22 @@ func hideBaseDir(text, baseDir string) string {
 	return strings.ReplaceAll(text, baseDir, "BASEDIR")
 }
 
+// agentWarnings is warnings as the agent tools return them, without baseDir's
+// path or others detected in them, such as a declared output's.
+func agentWarnings(warnings []string, baseDir string) []string {
+	if warnings == nil {
+		return nil
+	}
+	hidden := make([]string, len(warnings))
+	for index, warning := range warnings {
+		// This one is recognized by its exact text, and its PATH is no secret.
+		if hidden[index] = warning; !isDefaultEnvironmentWarning(warning) {
+			hidden[index] = report.RedactPatterns(hideBaseDir(warning, baseDir))
+		}
+	}
+	return hidden
+}
+
 func boolPointer(value bool) *bool {
 	return &value
 }

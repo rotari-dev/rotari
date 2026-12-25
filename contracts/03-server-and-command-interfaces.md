@@ -1559,7 +1559,10 @@ as the CLI and hold no rules of their own.
   then `finished`, `interrupted`, or `ended`. A run that has not written its
   jobs yet is `running` with no jobs, not an error. No MCP tool's error
   names a state directory: each tool is added through one wrapper that
-  replaces registered basedirs with `BASEDIR`. `rotari_wait_run` waits for
+  replaces registered basedirs with `BASEDIR`. The `warnings` of the import,
+  check, preview, and start tools do so too and redact other paths and
+  hostnames where detected (`agentWarnings`, `TestRunToolsWarnWithoutPaths` in
+  [`internal/mcp/write_test.go`](../internal/mcp/write_test.go)). `rotari_wait_run` waits for
   at most `timeout_seconds` (1 to 300, default 30) until the run is no
   longer running (`settled`), or with `until_failure` until a job has failed
   with no retry left (`failure`, from `runview.FinalFailureGroups`, which

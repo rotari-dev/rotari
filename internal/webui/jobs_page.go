@@ -421,7 +421,12 @@ func writeJobsTable(builder *strings.Builder, view jobsView, rows []joblist.Row)
 		}
 		writeJobsTimeCell(builder, row.StartedAt)
 		writeJobsTimeCell(builder, row.FinishedAt)
-		builder.WriteString(`</td><td>`)
+		// Sorted by its seconds; "-" for an unknown one, which sorts last.
+		elapsed := "-"
+		if row.RunTime.Elapsed >= 0 {
+			elapsed = strconv.FormatInt(int64(row.RunTime.Elapsed/time.Second), 10)
+		}
+		builder.WriteString(`</td><td data-sort-value="` + elapsed + `">`)
 		builder.WriteString(html.EscapeString(joblist.FormatRunTime(row.RunTime)))
 		builder.WriteString(`</td></tr>`)
 	}

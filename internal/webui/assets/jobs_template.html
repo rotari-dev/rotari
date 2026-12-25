@@ -162,6 +162,8 @@
           const b =
             right.children[index].dataset.sortValue ||
             right.children[index].textContent.trim();
+          if (key === "elapsed" && (a === "-" || b === "-"))
+            return Number(a === "-") - Number(b === "-");
           return a.localeCompare(b, undefined, { numeric: true }) * direction;
         });
         rows.forEach((row) => table.querySelector("tbody").append(row));

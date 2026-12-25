@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/joblist"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 )
 
 // A Recent jobs row shows the command under the job name, as the run page
@@ -405,6 +406,36 @@ func TestJobsPageAcrossBasedirsShowsCauseAndFollowup(t *testing.T) {
 // Changing a choice reloads the page with it, keeping the range: the shown
 // groups as one show list (none when all are shown), grouping only while
 // failed jobs are shown, and the last group checked cannot be cleared.
+func TestJobsTableSortsElapsedByTimeInBrowser(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	htmlPath := filepath.Join(t.TempDir(), "jobs.html")
+	var rows []joblist.Row
+	for name, elapsed := range map[string]time.Duration{"hours": 2 * time.Hour, "minutes": 3 * time.Minute, "seconds": 42 * time.Second, "none": 0, "unknown": -1} {
+		rows = append(rows, joblist.Row{State: "success", Project: "p", RunID: "r", JobName: name, RunTime: jobstatus.RunTime{Elapsed: elapsed}})
+	}
+	if err := os.WriteFile(htmlPath, []byte(jobsHTML("/", nil, rows, jobsSelection{}, false, false)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const { JSDOM } = require('jsdom');
+const { document } = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), { url: 'http://localhost/jobs/', runScripts: 'dangerously' }).window;
+const header = document.querySelector('th[data-sort="elapsed"]');
+const order = () => [...document.querySelectorAll('.jobs-table tbody tr')].map((row) => row.querySelector('a[href*="/run/"]').textContent);
+header.click();
+assert.deepEqual(order(), ['none', 'seconds', 'minutes', 'hours', 'unknown']);
+header.click();
+assert.deepEqual(order(), ['hours', 'minutes', 'seconds', 'none', 'unknown']);
+process.exit(0);
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath).CombinedOutput(); err != nil {
+		t.Fatalf("elapsed order: %v\n%s", err, output)
+	}
+}
+
 func TestJobsFiltersInBrowser(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")

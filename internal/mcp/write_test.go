@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -325,5 +326,49 @@ func TestStartRunRefusesAnotherPlanThanItsPreview(t *testing.T) {
 	other.RunID = f.secondRun
 	if _, err := tools.startRun(StartRunInput{RunInput: other, IfRevision: preview.Revision}); !errors.Is(err, projectrun.ErrPlanChanged) || len(started) != 0 {
 		t.Fatalf("start of another plan: %v, requests %d; want ErrPlanChanged and no request", err, len(started))
+	}
+}
+
+// The import, preview, and start tools' warnings name no path, neither the
+// state directory's nor one a job declares, and the environment warning
+// keeps the text a session recognizes it by.
+func TestRunToolsWarnWithoutPaths(t *testing.T) {
+	f := newToolFixture(t)
+	var started []server.Request
+	tools := testWriteTools(f, &started)
+	tools.options.RunWarnings = []string{model.DefaultEnvironmentWarning, "config " + f.firstBaseDir + "/config.toml ignored"}
+	ref := basedirregistry.Ref(f.firstBaseDir)
+	manifest := "version: 1\njobs:\n" +
+		"  - name: a\n    command: [\"true\"]\n    expect_written: [\"/data/secret/out.csv\"]\n" +
+		"  - name: b\n    command: [\"true\"]\n    expect_written: [\"/data/secret/out.csv\"]\n"
+	check := func(tool string, warnings []string, collision bool) {
+		t.Helper()
+		text := strings.Join(warnings, "\n")
+		if strings.Contains(text, "/data/secret") || strings.Contains(text, f.firstBaseDir) {
+			t.Errorf("%s warnings name a path: %q", tool, warnings)
+		}
+		if collision && !strings.Contains(text, "same output") {
+			t.Errorf("%s warnings = %q, want the output collision", tool, warnings)
+		}
+	}
+	imported, err := tools.importManifest(ImportInput{BaseDirRef: ref, Project: "clash", Manifest: manifest, Detail: true}, project.Guard{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("import", imported.Warnings, true)
+	check("import plan", imported.Plan.Warnings, true)
+	input := RunInput{BaseDirRef: ref, Project: "clash"}
+	preview, err := tools.previewRun(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("preview", preview.Warnings, true)
+	start, err := tools.startRun(StartRunInput{RunInput: input, IfRevision: preview.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("start", start.Warnings, false)
+	if !slices.Contains(start.Warnings, model.DefaultEnvironmentWarning) || !slices.Contains(preview.Warnings, model.DefaultEnvironmentWarning) {
+		t.Errorf("preview %q or start %q lacks the environment warning as written", preview.Warnings, start.Warnings)
 	}
 }

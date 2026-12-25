@@ -45,7 +45,7 @@ const output = process.argv[1];
 const runID = process.argv[2];
 const entries = JSON.parse(process.argv[3]);
 const fail = (code, detail) => { console.error(code, detail || ''); process.exit(1); };
-const html = fs.readFileSync(output + '/index.html', 'utf8');
+const html = fs.readFileSync(output + '/project/default/run/' + runID + '/index.html', 'utf8');
 const dom = new JSDOM(html, {
   // A nested route of a site served under a path, as GitHub Pages serves it.
   runScripts: 'dangerously', url: 'http://export.local/site/project/default/run/' + runID + '/', virtualConsole: new VirtualConsole(),
