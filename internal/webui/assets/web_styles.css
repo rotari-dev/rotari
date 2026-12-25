@@ -3606,6 +3606,21 @@ tr.artifact-row > td:first-child {
 .hosts-page .command-guide-copy {
   padding: 6px;
 }
+/* Usage and Host report while they wait (reportShowLoading): the loading mark
+   in place of the panels until there is a report, and later the panels it will
+   replace dimmed, only once the wait is noticeable. */
+.usage-page:not(.report-pending) > .report-loading,
+.hosts-page:not(.report-pending) > .report-loading,
+.report-pending > .report-panel {
+  display: none;
+}
+.report-panel {
+  transition: opacity 0.2s ease-out;
+}
+.report-busy > .report-panel {
+  opacity: 0.55;
+  transition-delay: 0.15s;
+}
 .usage-chart {
   display: grid;
   grid-template-columns: minmax(6em, max-content) minmax(120px, 1fr) minmax(

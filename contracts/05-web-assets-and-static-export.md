@@ -215,14 +215,18 @@ window, red where the failure's run flagged the host and amber otherwise,
 with its success marks low and green beneath them, lists a
 host's newest failures, each linked to its job, when the host is expanded,
 keeps the rows of the hosts its `host` parameter names, asks with
-`refresh=true` on Refresh, and links each run page's node lines and each
-job's hosts to it; it and its sidebar link are on live pages and in the
+`refresh=true` on Refresh, shows "Reading runs…" while it waits, with the
+turning rotari mark in place of the timeline and table when it has no report
+to show and otherwise with the last report dimmed, and links each run page's
+node lines and each job's hosts to it; it and its sidebar link are on live pages and in the
 published demo export, which records the report for each window, state
 directory choice, and project and has no Scheduled probes section, but not
 in a plain static export.
 Implemented by `handleHosts` in [hosts.go](../internal/webui/hosts.go) and
 [web_app_hosts.js](../internal/webui/assets/web_app_hosts.js); covered by
 `TestHostsPage` in [hosts_page_test.go](../internal/webui/hosts_page_test.go),
+`TestReportPagesShowLoading` in
+[report_loading_test.go](../internal/webui/report_loading_test.go),
 `TestStaticDemoRecordsLivePages` and `TestStaticDemoPagesInBrowser` in
 [static_demo_test.go](../internal/webui/static_demo_test.go), and
 `TestHostsAPIMatchesTheCLI` in
@@ -362,10 +366,14 @@ failed, other). Unknown CPU/GPU counts and their wall time are shown beside
 the chart but are not plotted as resource-hours. A table repeats the CLI's
 columns and total, and a group expands to its attempts (`attempts=true`), each
 linked to its run page with the job selected. The page says when the report
-was computed, shows "Computing usage…" while it waits, offers Refresh
+was computed. While it waits it shows "Computing usage…": with the turning
+rotari mark in place of the chart and table when it has no report to show, and
+otherwise beside Refresh with the last report dimmed. It offers Refresh
 (`refresh=true`), names a registered basedir that no longer exists, and shows
 the `rotari usage` command for the same table. Covered by `TestUsagePage` in
-[usage_page_test.go](../internal/webui/usage_page_test.go).
+[usage_page_test.go](../internal/webui/usage_page_test.go) and
+`TestReportPagesShowLoading` in
+[report_loading_test.go](../internal/webui/report_loading_test.go).
 
 **WEB-79** The Usage page's `metric` URL parameter selects wall time (the
 default), CPU core-hours, or GPU hours; it is not sent to `/api/usage`.

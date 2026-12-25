@@ -108,8 +108,9 @@ function renderHostsPage() {
     (hostsHasServer()
       ? '<section class="probe-hosts" aria-label="Scheduled probes"></section>'
       : "") +
-    '<section class="hosts-timeline-panel" aria-label="Jobs over time"><div class="hosts-timeline"></div></section>' +
-    '<section class="hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +
+    pageLoadingHTML("Reading runs…", "report-loading") +
+    '<section class="report-panel hosts-timeline-panel" aria-label="Jobs over time"><div class="hosts-timeline"></div></section>' +
+    '<section class="report-panel hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +
     '<div class="hosts-command"></div>' +
     "</div>";
   const page = app.querySelector(".hosts-page");
@@ -264,7 +265,9 @@ function hostsDrawProblems(page) {
 function hostsDrawStatus(page) {
   const status = page.querySelector(".hosts-computed");
   const data = hostsView.data;
-  if (hostsView.loading) status.textContent = "Reading runs…";
+  reportShowLoading(page, hostsView.loading, Boolean(data));
+  // Without a report to show, the loading mark says what the page waits for.
+  if (hostsView.loading) status.textContent = data ? "Reading runs…" : "";
   else if (data)
     status.textContent =
       usageCount(data.hosts.length, "host") +

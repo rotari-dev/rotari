@@ -263,6 +263,14 @@ function pageLoadingHTML(text, className) {
     "</span></div>"
   );
 }
+// reportShowLoading shows that a report page (Usage, Host report) waits for its
+// report: the page's loading mark in place of the panels when it has no
+// report to show, or else the panels it will replace dimmed.
+function reportShowLoading(page, loading, hasReport) {
+  page.setAttribute("aria-busy", String(loading));
+  page.classList.toggle("report-pending", loading && !hasReport);
+  page.classList.toggle("report-busy", loading && hasReport);
+}
 // staticWithoutServer says whether the page is a static export without the
 // live server's answers for Home, Usage, duration estimates, stickies, and
 // the inbox. A demo export (staticDemo in web_static_bootstrap.js) recorded

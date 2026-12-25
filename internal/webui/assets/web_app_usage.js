@@ -294,9 +294,10 @@ function renderUsagePage() {
     '<div class="usage-status"><span class="usage-computed" role="status"></span>' +
     '<button type="button" class="usage-refresh">Refresh</button></div>' +
     '<div class="usage-error"></div>' +
-    '<section class="usage-chart-panel" aria-label="Usage by group"><div class="table-bar"><h2 class="usage-chart-title">Usage</h2></div>' +
+    pageLoadingHTML("Computing usage…", "report-loading") +
+    '<section class="report-panel usage-chart-panel" aria-label="Usage by group"><div class="table-bar"><h2 class="usage-chart-title">Usage</h2></div>' +
     '<div class="usage-chart"></div><div class="usage-legend"></div></section>' +
-    '<section class="usage-table-panel" aria-label="Usage table"><div class="usage-table"></div></section>' +
+    '<section class="report-panel usage-table-panel" aria-label="Usage table"><div class="usage-table"></div></section>' +
     '<div class="usage-command"></div></div>';
   const page = app.querySelector(".usage-page");
   usageView.data = null;
@@ -626,7 +627,9 @@ function usageDrawProblems(page) {
 function usageDrawStatus(page) {
   const status = page.querySelector(".usage-computed");
   const data = usageView.data;
-  if (usageView.loading) status.textContent = "Computing usage…";
+  reportShowLoading(page, usageView.loading, Boolean(data));
+  // Without a report to show, the loading mark says what the page waits for.
+  if (usageView.loading) status.textContent = data ? "Computing usage…" : "";
   else if (data)
     status.textContent =
       "Computed " +
