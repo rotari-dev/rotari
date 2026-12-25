@@ -436,16 +436,17 @@
     menu.hidden = true;
     more.setAttribute("aria-expanded", "false");
   };
-  const menuPart = (heading, items, none) => {
-    const title = document.createElement("h2");
-    title.textContent = heading;
-    menu.append(title);
-    if (!items.length) {
-      const empty = document.createElement("p");
-      empty.textContent = none;
-      menu.append(empty);
-    }
-    for (const { label, open, end } of items) {
+  const menuText = (tag, text) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    menu.append(element);
+  };
+  // menuPart lists items under a heading, and is left out when there is nothing to say.
+  const menuPart = (heading, items, about = "") => {
+    if (!items.length && !about) return;
+    menuText("h2", heading);
+    if (about) menuText("p", about);
+    for (const { label, open, end, forget } of items) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = button.title = label;
@@ -465,26 +466,39 @@
         ending.addEventListener("click", end);
         row.append(ending);
       }
+      if (forget) {
+        const forgetting = document.createElement("button");
+        forgetting.type = "button";
+        forgetting.className = "views-menu-forget";
+        forgetting.textContent = "×";
+        forgetting.title = "Remove from this list";
+        forgetting.setAttribute("aria-label", "Remove " + label);
+        forgetting.addEventListener("click", forget);
+        row.append(forgetting);
+      }
       menu.append(row);
     }
   };
   const showMenu = () => {
     menu.replaceChildren();
+    const running = [...(launches || new Map()).values()].filter(
+      (launch) => launch.mode === "service" && launch.state === "running",
+    );
+    let about = "";
+    if (!launches) about = "The server did not say which apps run.";
+    else if (running.length)
+      about = "Closing a tab does not stop its app. Use Stop.";
     menuPart(
-      "Running apps (still running after you close the tab)",
-      [...(launches || new Map()).values()]
-        .filter(
-          (launch) => launch.mode === "service" && launch.state === "running",
-        )
-        .map((launch) => ({
-          label: launchLabel(launch),
-          open: () =>
-            openView({ address: launch.base_path + "/", name: launch.name }),
-          end: async () => {
-            if (await stopApp(launch.id, launchLabel(launch))) showMenu();
-          },
-        })),
-      launches ? "None." : "The server did not say.",
+      "Running apps",
+      running.map((launch) => ({
+        label: launchLabel(launch),
+        open: () =>
+          openView({ address: launch.base_path + "/", name: launch.name }),
+        end: async () => {
+          if (await stopApp(launch.id, launchLabel(launch))) showMenu();
+        },
+      })),
+      about,
     );
     // A running app is listed above, and one that has ended has nothing to show again.
     const again = closed.filter((view) => {
@@ -492,16 +506,32 @@
       return !id || !launches || launches.get(id)?.state === "starting";
     });
     menuPart(
-      "Recently closed tabs",
+      "Reopen a closed tab",
       again.map((view) => ({
         label: view.name,
         open: () => {
           closed.splice(closed.indexOf(view), 1);
           openView(view);
         },
+        forget: () => {
+          closed.splice(closed.indexOf(view), 1);
+          showMenu();
+        },
       })),
-      "None since this page loaded.",
     );
+    if (again.length > 1) {
+      const clear = document.createElement("button");
+      clear.type = "button";
+      clear.className = "views-menu-clear";
+      clear.textContent = "Clear closed tabs";
+      clear.addEventListener("click", () => {
+        closed.length = 0;
+        showMenu();
+      });
+      menu.append(clear);
+    }
+    if (!menu.childElementCount)
+      menuText("p", "No running apps or closed tabs.");
     menu.hidden = false;
     more.setAttribute("aria-expanded", "true");
     (menu.querySelector("button") || more).focus();
@@ -520,8 +550,9 @@
     more.focus();
   });
   addEventListener("click", (event) => {
-    if (!menu.contains(event.target) && !more.contains(event.target))
-      closeMenu();
+    // A button in the menu may have redrawn it, and be in it no longer.
+    const path = event.composedPath();
+    if (!path.includes(menu) && !path.includes(more)) closeMenu();
   });
   // A click in a tab's page reaches only that page, but takes the focus there.
   addEventListener("blur", closeMenu);

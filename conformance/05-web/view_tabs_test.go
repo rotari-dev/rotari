@@ -186,13 +186,38 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), {
   await click('document.querySelector(".views-close")');
   await until('no views again', tabs([], 0));
   await click('document.getElementById("views-more")');
-  await until('the closed app listed once, as running', menuItems(['Viewer · data', 'Stop', 'data/n.txt']));
+  await until('the closed app listed once, as running', menuItems(['Viewer · data', 'Stop', 'data/n.txt', '×']));
+  const headings = (labels) => 'JSON.stringify([...document.querySelectorAll(".views-menu h2")].map((item) => item.textContent)) === ' + JSON.stringify(JSON.stringify(labels));
+  await check('the menu parts', headings(['Running apps', 'Reopen a closed tab']));
   const confirming = page.waitFor('Page.javascriptDialogOpening');
   const stopping = click('document.querySelector(".views-menu-stop")');
   await confirming;
   await page.send('Page.handleJavaScriptDialog', { accept: true });
   await stopping;
-  await until('the stopped app gone from the menu', menuItems(['data/n.txt']));
+  await until('the stopped app gone from the menu', menuItems(['data/n.txt', '×']));
+  await check('a part with no running app', headings(['Reopen a closed tab']));
+  await click('document.querySelector(".views-menu button")');
+  await until('the table reopened', tabs(['data/n.txt'], 1));
+  await click('document.getElementById("views-more")');
+  await until('an empty menu', '!document.getElementById("views-menu").hidden && document.getElementById("views-menu").textContent === "No running apps or closed tabs."');
+  await click('document.getElementById("views-more")');
+
+  // Closed tabs can be removed from the menu, one or all, without closing it.
+  await click('document.querySelector(".views-close")');
+  await until('the table closed', tabs([], 0));
+  for (const name of ['a', 'b'])  {
+    await page.evaluate('window.rotariViews.open({ href: "/jobs/?view=' + name + '", name: "' + name + '" })');
+    await until('the page ' + name, 'document.querySelectorAll("iframe")[1]?.contentDocument.readyState === "complete" && document.querySelectorAll("iframe")[1].contentWindow.location.pathname === "/jobs/"');
+    await click('document.querySelector(".views-close")');
+    await until('the page ' + name + ' closed', tabs([], 0));
+  }
+  const removals = (count) => 'document.querySelectorAll(".views-menu-forget").length === ' + count + ' && !document.getElementById("views-menu").hidden';
+  await click('document.getElementById("views-more")');
+  await until('three closed tabs', removals(3));
+  await click('document.querySelector(".views-menu-forget")');
+  await until('one removed', removals(2));
+  await click('document.querySelector(".views-menu-clear")');
+  await until('all removed', removals(0) + ' && document.getElementById("views-menu").textContent === "No running apps or closed tabs."');
   await check('the app still runs', 'fetch("/api/launches").then((answer) => answer.json()).then((answer) => answer.launches.every((launch) => launch.state !== "running"))');
 });
 } catch (error) {

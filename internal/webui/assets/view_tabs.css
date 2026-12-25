@@ -203,6 +203,14 @@ body {
   align-items: center;
   gap: 4px;
 }
+.views-menu .views-menu-forget {
+  flex: none;
+  width: auto;
+  color: var(--muted);
+}
+.views-menu .views-menu-clear {
+  color: var(--link);
+}
 .views-menu .views-menu-stop {
   flex: none;
   width: auto;
