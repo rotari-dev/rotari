@@ -258,6 +258,9 @@ so it could start any job definition. The user has no other use for it now,
 and chose to release probe-hosts as it is while leaving room for that.
 Nothing is renamed: a general scheduler can be added beside it.
 
+The [scheduled runs plan](../2026-12-26-scheduled-runs/plan.md), on hold,
+now holds the design; where it differs from the list below, it is the newer.
+
 If a concrete use appears:
 
 - Give it its own configuration file. `--allow-exec` covers it, as it does
