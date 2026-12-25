@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>rotari</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      media="(prefers-color-scheme: dark)"
+      href="__ROTARI_ICON_DARK__"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      media="(prefers-color-scheme: light)"
+      href="__ROTARI_ICON_LIGHT__"
+    />
+    <link rel="stylesheet" href="/web_fonts.css" />
+    <link rel="stylesheet" href="/web_tokens.css" />
+    <link rel="stylesheet" href="/_views/view_tabs.css" />
+  </head>
+  <body>
+    <header class="views-bar">
+      <div
+        id="views-tabs"
+        class="views-tabs"
+        role="tablist"
+        aria-label="Open views"
+      ></div>
+      <button
+        id="views-more"
+        class="views-button"
+        type="button"
+        title="Running apps and recently closed tabs"
+        aria-label="Running apps and recently closed tabs"
+        aria-expanded="false"
+        aria-controls="views-menu"
+      >
+        +
+      </button>
+      <span class="views-actions">
+        <button id="views-stop" class="views-button" type="button" hidden>
+          Stop app
+        </button>
+        <button
+          id="views-reload"
+          class="views-button"
+          type="button"
+          title="Reload this tab"
+          aria-label="Reload this tab"
+        >
+          ↻
+        </button>
+        <a
+          id="views-outside"
+          class="views-button"
+          target="_blank"
+          rel="noopener"
+          title="Open in a new browser tab"
+          aria-label="Open in a new browser tab"
+          >↗</a
+        >
+      </span>
+      <div id="views-menu" class="views-menu" hidden></div>
+    </header>
+    <p id="views-note" class="views-note" role="status" hidden></p>
+    <main id="views-area" class="views-area"></main>
+    <script __ROTARI_SCRIPT_NONCE__ src="/_views/view_tabs.js"></script>
+  </body>
+</html>

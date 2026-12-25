@@ -1,0 +1,242 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+// TestViewTabsPage checks what the server gives for the page of tabs. What it does in a
+// browser is TestViewTabsInBrowser.
+func TestViewTabsPage(t *testing.T) {
+	covers(t, "WEB-98")
+	e := support.NewEnv(t)
+	e.Setenv("ROTARI_WEB_AUTH_TOKEN", launchToken)
+	e.CreateFinishedRun()
+	live := e.StartWeb()
+	page := api(e, http.MethodGet, live+"/_views/", "")
+	if page.Status != http.StatusOK || !strings.Contains(page.Body, `role="tablist"`) {
+		t.Fatalf("page = (%d, %s)", page.Status, page.Body)
+	}
+	for path, status := range map[string]int{"view_tabs.js": http.StatusOK, "view_tabs.css": http.StatusOK, "other": http.StatusNotFound} {
+		if answer := api(e, http.MethodGet, live+"/_views/"+path, ""); answer.Status != status {
+			t.Errorf("%s: status %d, want %d", path, answer.Status, status)
+		}
+	}
+	for _, path := range []string{"/", "/jobs/", "/projects/"} {
+		if body := api(e, http.MethodGet, live+path, "").Body; !strings.Contains(body, `id="views-choice"`) {
+			t.Errorf("%s does not offer the choice in Settings", path)
+		}
+	}
+	// A static export has no server to hold the tabs.
+	export := filepath.Join(e.Root, "export")
+	e.MustRotari("web", "--static-dir", export)
+	index, err := os.ReadFile(filepath.Join(export, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(index), `id="views-choice"`) {
+		t.Error("a static export offers tabs")
+	}
+}
+
+const viewTabsBrowserCheck = `
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+const [helper, input] = process.argv.slice(1);
+const { launchChrome, withPage, sleep } = await import(pathToFileURL(helper));
+const { chrome, base, token, runID, jobID, launch } = JSON.parse(readFileSync(input, 'utf8'));
+const { cdp, close } = await launchChrome(chrome);
+let failure = '';
+const runPath = '/project/launch/run/' + runID;
+try {
+await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(runPath), { width: 1280, height: 900, settleMs: 200 }, async (page) => {
+  const until = async (what, expression, target = page) => {
+    for (const deadline = Date.now() + 30000; Date.now() < deadline; await sleep(100)) {
+      try { if (await target.evaluate(expression)) return; } catch {}
+    }
+    const state = await target.evaluate('JSON.stringify({ address: location.href, tabs: [...document.querySelectorAll(".views-tab")].map((tab) => tab.textContent + (tab.className.includes("selected") ? "*" : "")), frames: [...document.querySelectorAll("iframe")].map((frame) => frame.src), note: document.getElementById("views-note")?.textContent, stored: sessionStorage.getItem("rotari-views") })').catch((error) => String(error));
+    throw new Error('timed out waiting for ' + what + ': ' + state);
+  };
+  const check = async (what, expression) => { if (!(await page.evaluate(expression))) throw new Error(what); };
+  const click = (expression) => page.send('Runtime.evaluate', { expression: expression + '.click()', userGesture: true });
+  const tabs = (labels, selected) => '(() => { const tabs = [...document.querySelectorAll(".views-tab [role=tab]")]; return JSON.stringify(tabs.map((tab) => tab.textContent).slice(1)) === ' + JSON.stringify(JSON.stringify(labels)) + ' && tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true") === ' + selected + '; })()';
+  const inner = 'document.querySelector("iframe").contentWindow';
+  const tab = (index) => 'document.querySelectorAll(".views-tab [role=tab]")[' + index + ']';
+  const windows = async () => (await cdp.send('Target.getTargets')).targetInfos.filter((item) => item.type === 'page');
+  const table = 'a.launch-viewer[data-view="Table viewer"][href*="entry="]:not([href*="entry=wd"])';
+
+  await until('sign-in', 'document.querySelector("#password") !== null');
+  await page.evaluate('document.querySelector("#password").value = ' + JSON.stringify(token) + '; document.querySelector("form").submit()');
+  await until('the run page', 'typeof window.showArtifacts === "function" && document.querySelector("#settings-actions .config-button")');
+
+  // A viewer's link takes the page into the page of tabs, with the viewer beside it.
+  await page.evaluate('window.showArtifacts("launch", ' + JSON.stringify(runID) + ', ' + JSON.stringify(jobID) + ', "")');
+  await until('the viewer link', 'document.querySelector(' + JSON.stringify(table) + ')');
+  await click('document.querySelector(' + JSON.stringify(table) + ')');
+  await until('the page of tabs', 'location.pathname === "/_views/" && ' + tabs(['data/n.txt'], 1));
+  await until('the table', 'document.querySelectorAll("iframe")[1].contentDocument.querySelector("#tv-table tbody tr")');
+  await until('the run page in its tab', inner + '.location.pathname === ' + JSON.stringify(runPath));
+  await until('the page in the address', 'new URLSearchParams(location.hash.slice(1)).get("page") === ' + JSON.stringify(runPath) + ' && !location.hash.includes("open=")');
+
+  // An app opens in another tab, with its state, and again goes to the tab it has.
+  const app = '(() => { const link = ' + inner + '.document.createElement("a"); link.href = ' + JSON.stringify(launch + '/') + '; link.dataset.view = "Viewer"; link.target = "_blank"; link.rel = "noopener"; ' + inner + '.document.body.append(link); return link; })()';
+  await click(tab(0));
+  await click(app);
+  await until('the app', tabs(['data/n.txt', 'Viewer · data'], 2) + ' && document.querySelectorAll("iframe")[2].contentDocument.body.textContent.startsWith("path=")');
+  await until('its state', 'document.querySelectorAll(".views-tab")[2].querySelector(".views-state").dataset.state === "running" && !document.getElementById("views-stop").hidden');
+
+  // The rotari page moves on its own; what is in the other tabs stays loaded.
+  await page.evaluate('document.querySelectorAll("iframe")[1].contentWindow.kept = 1; document.querySelectorAll("iframe")[2].contentWindow.kept = 1');
+  await click(tab(0));
+  await page.evaluate(inner + '.location.assign("/jobs/")');
+  await until('Recent jobs', inner + '.location.pathname === "/jobs/" && ' + inner + '.document.readyState === "complete" && location.hash.includes("jobs")');
+  await check('a tab was reloaded', '[...document.querySelectorAll("iframe")].slice(1).every((frame) => frame.contentWindow.kept === 1)');
+  await click(app);
+  await until('the same app tab', tabs(['data/n.txt', 'Viewer · data'], 2));
+  await page.evaluate('history.back()');
+  await until('the page before', inner + '.location.pathname === ' + JSON.stringify(runPath));
+
+  // The terminal's own window keeps the page it came from when the tabs reload.
+  await click(tab(0));
+  await until('the terminal button', inner + '.document.getElementById("terminal-button")');
+  await click(inner + '.document.getElementById("terminal-button")');
+  await until('the terminal', inner + '.document.querySelector(".terminal-pane")?.terminalPane?.shown && ' + inner + '.document.querySelector(".terminal-status")?.hidden');
+  await click('[...' + inner + '.document.querySelectorAll(".terminal-bar button")].find((item) => item.getAttribute("aria-label") === "Panel position")');
+  await click('[...' + inner + '.document.querySelectorAll(".terminal-tab-menu button")].find((item) => item.textContent === "Window")');
+  let target;
+  for (const deadline = Date.now() + 30000; Date.now() < deadline && !target; await sleep(100))
+    target = (await windows()).find((item) => item.url.includes('/_terminal/window/'));
+  if (!target) throw new Error('the terminal window did not open');
+  const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+  const win = { evaluate: async (expression) => (await cdp.send('Runtime.evaluate', { expression, returnByValue: true, userGesture: true }, sessionId)).result.value };
+  await until('the window to know its page', 'window.opener.rotariViews && window.openerPage() === window.opener.frames[0]', win);
+
+  // A reload brings the tabs back, and loads one only when it is shown.
+  await click(tab(1));
+  await page.send('Page.reload');
+  await until('the tabs again', 'document.readyState === "complete" && ' + tabs(['data/n.txt', 'Viewer · data'], 1) + ' && document.querySelectorAll("iframe").length === 2');
+  await until('the table again', 'document.querySelectorAll("iframe")[1].contentDocument.querySelector("#tv-table tbody tr")');
+  await sleep(2500);
+  if (!(await windows()).some((item) => item.targetId === target.targetId)) throw new Error('reloading the tabs closed the terminal window');
+  await win.evaluate('[...document.querySelectorAll(".terminal-bar button")].find((item) => item.getAttribute("aria-label") === "Panel position").click()');
+  await win.evaluate('[...document.querySelectorAll(".terminal-tab-menu button")].find((item) => item.textContent === "Back to page").click()');
+  await until('the panel back in the page', inner + '.document.documentElement.classList.contains("terminal-open")');
+
+  // A page with unsaved work can keep its tab; closing does not stop an app.
+  const viewer = 'document.querySelectorAll("iframe")[1].contentWindow';
+  const [width, height] = JSON.parse(await page.evaluate('JSON.stringify([innerWidth, innerHeight])'));
+  for (const type of ['mousePressed', 'mouseReleased'])
+    await page.send('Input.dispatchMouseEvent', { type, x: width / 2, y: height - 20, button: 'left', clickCount: 1 });
+  await page.evaluate(viewer + '.onbeforeunload = (event) => { event.preventDefault(); return "x"; }');
+  const closeTable = '[...document.querySelectorAll(".views-close")][0]';
+  for (const accept of [false, true]) {
+    const asked = page.waitFor('Page.javascriptDialogOpening');
+    const closing = click(closeTable);
+    let timer;
+    await Promise.race([asked, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('the page was not asked before closing')), 15000); })]);
+    clearTimeout(timer);
+    await page.send('Page.handleJavaScriptDialog', { accept });
+    await closing;
+    if (accept) await until('the closed table', tabs(['Viewer · data'], 1));
+    else { await sleep(500); await check('a refused close closed the tab', 'document.querySelectorAll(".views-tab").length === 3'); }
+  }
+  await until('the app again', 'document.querySelectorAll("iframe")[1].contentDocument.body?.textContent.startsWith("path=")');
+
+  // An app's tab takes the icon its page names, from this server only.
+  const picture = (index) => 'document.querySelectorAll(".views-icon")[' + index + '].firstElementChild';
+  await check('the first tab lacks the rotari icon', picture(0) + '.src.startsWith("data:image/svg+xml") && ' + picture(0) + '.naturalWidth > 0');
+  await check('an app without an icon has none drawn', picture(1) + '.tagName === "svg"');
+  await page.evaluate('document.querySelectorAll("iframe")[1].src = ' + JSON.stringify(launch + '/with-icon?icon=https://example.test/icon.svg'));
+  await until('the page naming a foreign icon', 'document.querySelectorAll("iframe")[1].contentDocument.querySelector("link")?.href.startsWith("https://example.test/")');
+  await sleep(1500);
+  await check('a foreign icon was used', picture(1) + '.tagName === "svg"');
+  await page.evaluate('document.querySelectorAll("iframe")[1].src = ' + JSON.stringify(launch + '/with-icon?icon=icon.svg'));
+  await until('the app icon', picture(1) + '.src === location.origin + ' + JSON.stringify(launch + '/icon.svg') + ' && ' + picture(1) + '.naturalWidth === 16');
+
+  // A page that refuses to be framed is said, not left blank.
+  await page.evaluate('document.querySelectorAll("iframe")[1].src = ' + JSON.stringify(launch + '/unframed'));
+  await until('the refusal', '!document.getElementById("views-note").hidden && document.getElementById("views-note").textContent.includes("could not be shown")');
+  await click('[...document.querySelectorAll(".views-close")][0]');
+  await until('no views', tabs([], 0));
+  await click('document.getElementById("views-more")');
+  await until('the running app in the menu', '[...document.querySelectorAll(".views-menu button")].some((item) => item.textContent === "Viewer · data")');
+  await click('[...document.querySelectorAll(".views-menu button")].find((item) => item.textContent === "Viewer · data")');
+  await until('the app from the menu', tabs(['Viewer · data'], 1));
+
+  // Settings can choose browser tabs, and an address elsewhere is never opened.
+  await page.evaluate('localStorage.setItem("rotari-open-views", "browser")');
+  const before = (await windows()).length;
+  await click(tab(0));
+  await click(app);
+  for (const deadline = Date.now() + 15000; Date.now() < deadline && (await windows()).length === before; ) await sleep(100);
+  if ((await windows()).length !== before + 1) throw new Error('the choice of browser tabs was not followed');
+  await page.evaluate('localStorage.removeItem("rotari-open-views")');
+  for (const address of ['https://example.test/', '//example.test/', 'javascript:alert(1)', '/_views/'])
+    await check('opened ' + address, 'window.rotariViews.open({ href: ' + JSON.stringify(address) + ', name: "x" }) === false');
+
+  // A closed app runs on, is listed once, and can be stopped from the menu.
+  const menuItems = (labels) => 'JSON.stringify([...document.querySelectorAll(".views-menu button")].map((item) => item.textContent)) === ' + JSON.stringify(JSON.stringify(labels)) + ' && !document.getElementById("views-menu").hidden';
+  await click('document.querySelector(".views-close")');
+  await until('no views again', tabs([], 0));
+  await click('document.getElementById("views-more")');
+  await until('the closed app listed once, as running', menuItems(['Viewer · data', 'Stop', 'data/n.txt']));
+  const confirming = page.waitFor('Page.javascriptDialogOpening');
+  const stopping = click('document.querySelector(".views-menu-stop")');
+  await confirming;
+  await page.send('Page.handleJavaScriptDialog', { accept: true });
+  await stopping;
+  await until('the stopped app gone from the menu', menuItems(['data/n.txt']));
+  await check('the app still runs', 'fetch("/api/launches").then((answer) => answer.json()).then((answer) => answer.launches.every((launch) => launch.state !== "running"))');
+});
+} catch (error) {
+  failure = error.stack || String(error);
+}
+await close();
+console.log(JSON.stringify({ failure }));
+process.exit(0);
+`
+
+func TestViewTabsInBrowser(t *testing.T) {
+	covers(t, "WEB-98")
+	chrome, node, helper := browserCheckTools(t)
+	f := newLaunchFixture(t)
+	e := f.e
+	e.Setenv("ROTARI_CONFORMANCE_BIN", os.Args[0])
+	e.Setenv("SHELL", "/bin/sh")
+	writeLaunchers(t, e, launcherEntry("Viewer", launchServiceRole+`=1 exec "$ROTARI_CONFORMANCE_BIN"`, `"directory"`, "service"))
+	base, _, _ := startWebProcess(t, e, "--allow-exec", "--allow-terminal")
+	launch := decodeLaunch(t, api(e, http.MethodPost, base+"/api/launch", f.request("Viewer", "data", "", nil)))
+	if ready := waitLaunch(t, e, base, launch.ID, func(launch launchRecord) bool { return launch.State != "starting" }); ready.State != "running" {
+		t.Fatalf("service = %+v", ready)
+	}
+	input, err := json.Marshal(map[string]string{
+		"chrome": chrome, "base": base, "token": launchToken, "runID": f.runID, "jobID": f.jobID, "launch": launch.BasePath,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "input.json")
+	if err := os.WriteFile(path, input, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output, err := exec.Command(node, "--input-type=module", "-e", viewTabsBrowserCheck, helper, path).CombinedOutput()
+	if err != nil {
+		t.Fatalf("browser check: %v\n%s", err, output)
+	}
+	var result struct {
+		Failure string `json:"failure"`
+	}
+	if err := json.Unmarshal(output, &result); err != nil {
+		t.Fatalf("browser check output: %v\n%s", err, output)
+	}
+	if result.Failure != "" {
+		t.Error(result.Failure)
+	}
+}

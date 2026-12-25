@@ -17,9 +17,10 @@ import (
 //go:embed assets/web_editor.js
 var webEditorJS string
 
-// pageFrameJS is the script every page has in its head: Open in EDITOR and the page frame.
+// pageFrameJS is the script every page has in its head: Open in EDITOR, opening
+// views in tabs, and the page frame.
 func pageFrameJS() string {
-	return webEditorJS + "\n" + webShellJS
+	return webEditorJS + "\n" + webViewsJS + "\n" + webShellJS
 }
 
 // editorConnection is what a live page's Open in EDITOR starts from. Where the editor runs, and

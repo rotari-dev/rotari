@@ -430,7 +430,7 @@ func serveWebLoginPage(writer http.ResponseWriter, nextPath, message string) {
 
 func serveWebLoginPageStatus(writer http.ResponseWriter, nextPath, message string, status int) {
 	writer.Header().Set("Content-Type", "text/html; charset=utf-8")
-	writer.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+	writer.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'self'; base-uri 'none'")
 	writer.Header().Set("X-Content-Type-Options", "nosniff")
 	writer.Header().Set("Referrer-Policy", "same-origin")
 	noCacheAuthResponse(writer)

@@ -130,7 +130,9 @@ async function fillArtifactLaunchButtons(container) {
       (match.viewers || [])
         .map(
           (viewer) =>
-            '<a class="launch-viewer" target="_blank" rel="noopener" href="' +
+            '<a class="launch-viewer" target="_blank" rel="noopener" data-view="' +
+            esc(viewer.name) +
+            '" href="' +
             esc(
               appURL(viewer.path) +
                 "?" +
@@ -370,14 +372,16 @@ async function startArtifactLaunch(index, child, name, newInstance) {
     "</div>";
 }
 
-// launchOpenLink opens a ready service through the server's proxy, in a new
-// tab. A service that is starting or has ended has no link.
+// launchOpenLink opens a ready service through the server's proxy, in a tab
+// (web_views.js). A service that is starting or has ended has no link.
 function launchOpenLink(launch) {
   if (launch.mode !== "service" || launch.state !== "running") return "";
   return (
     '<a class="launch-open" href="' +
     esc(launch.base_path + "/") +
-    '" target="_blank" rel="noopener">Open</a>'
+    '" target="_blank" rel="noopener" data-view="' +
+    esc(launch.name) +
+    '">Open</a>'
   );
 }
 

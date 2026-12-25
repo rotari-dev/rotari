@@ -1,0 +1,238 @@
+/* The page that holds the rotari page, Table viewers, and launched apps as tabs. */
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px var(--font-sans);
+}
+.views-bar {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.views-tabs {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.views-tab {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 90px;
+  max-width: 260px;
+  border: 1px solid var(--tab-edge);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--tab);
+  color: var(--text-2);
+  transition:
+    background-color 0.12s,
+    box-shadow 0.12s;
+  --tab: var(--surface-2);
+  --tab-edge: color-mix(in srgb, var(--muted) 45%, var(--surface-2));
+}
+.views-tab.selected {
+  box-shadow: inset 0 2px var(--accent);
+  color: var(--text);
+  --tab: var(--surface);
+}
+.views-tab:not(.selected):hover {
+  box-shadow: inset 0 2px var(--link);
+  color: var(--text);
+  --tab: color-mix(in srgb, var(--link) 18%, var(--surface));
+  --tab-edge: var(--link);
+}
+.views-tab button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.views-tab [role="tab"] {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 7px 8px 7px 0;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.views-tab.selected [role="tab"] {
+  font-weight: 600;
+}
+.views-close {
+  margin-right: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--muted) !important;
+}
+.views-close:hover {
+  background: var(--line) !important;
+  color: var(--text) !important;
+}
+.views-tab :focus-visible,
+.views-button:focus-visible,
+.views-menu :focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.views-icon {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 7px 0 9px;
+  cursor: pointer;
+}
+.views-icon :is(img, svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.views-icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.3;
+}
+/* An app's state, at the corner of its icon. */
+.views-state {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--tab);
+  background: var(--s-off);
+}
+.views-state[data-state="running"] {
+  background: var(--s-ok);
+}
+.views-state[data-state="starting"],
+.views-state[data-state="stopping"] {
+  background: var(--s-warn);
+}
+.views-state[data-state="failed"] {
+  background: var(--s-bad);
+}
+.views-button {
+  flex: none;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.views-button:hover {
+  background: var(--line-soft);
+}
+.views-actions {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+.views-menu {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  right: 6px;
+  width: min(360px, calc(100vw - 12px));
+  max-height: 70vh;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+.views-menu h2 {
+  margin: 6px 8px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.views-menu p {
+  margin: 4px 8px;
+  color: var(--muted);
+}
+.views-menu button {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.views-menu button:hover {
+  background: var(--surface-2);
+}
+.views-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.views-menu .views-menu-stop {
+  flex: none;
+  width: auto;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  color: var(--text-2);
+}
+.views-note {
+  flex: none;
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--s-warn-bg);
+  color: var(--s-warn);
+}
+.views-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+/* A tab not shown keeps its size, so that what it draws still fits when shown. */
+.views-area iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--surface);
+  visibility: hidden;
+}
+.views-area iframe.selected {
+  visibility: visible;
+}

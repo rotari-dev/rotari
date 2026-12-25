@@ -26,6 +26,9 @@ interface Window {
     element: HTMLElement,
     names: { title?: string; label?: string; text?: string; after?: string },
   ): void;
+  // web_views.js, which every page loads.
+  opensViewTabs(): boolean;
+  openViewTab(href: string, name: string): boolean;
   // Chrome and Edge only.
   queryLocalFonts?(): Promise<{ family: string }[]>;
   // web_shell.js: the words of a line that may be paths.

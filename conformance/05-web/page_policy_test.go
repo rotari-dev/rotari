@@ -33,6 +33,7 @@ func TestLivePagesSendContentSecurityPolicy(t *testing.T) {
 	for name, address := range map[string]string{
 		"projects":     live + "/",
 		"recent jobs":  live + "/jobs/",
+		"view tabs":    live + "/_views/",
 		"Table viewer": e.StartTableView(table),
 	} {
 		t.Run(name, func(t *testing.T) {

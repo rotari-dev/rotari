@@ -717,6 +717,25 @@ stopping `rotari web` does.
 See [Launcher commands](CONFIGURATION.md#launcher-commands) and
 [Security model](SECURITY.md#launching-services-and-commands).
 
+### Viewers and apps in tabs
+
+The Table viewer and launched services open as tabs of one page, beside the
+rotari page you opened them from. Moving to another run or project in the first
+tab leaves the others as they are.
+
+- **Browser tabs instead:** Ctrl-, Cmd-, or middle-click a link for one, or
+  choose **Settings** > **Open viewers and apps in** > **Browser tabs** for all.
+  The choice is kept in this browser.
+- **Closing a tab** does not stop its app. **Stop app** does. `+` lists the
+  running apps, each with **Stop**, and the other tabs you closed recently.
+- **Reloading** restores the tabs; each loads again when you show it. The
+  browser's own close shortcut closes the whole page, not one tab.
+- The first viewer or app you open reloads the rotari page into its tab, which
+  closes an open dialog such as **Artifacts**.
+- An app's tab has the app's own icon once it has loaded, if it has one, with a
+  dot for its state. An app that refuses to be shown inside another
+  page says so; open it with `↗`.
+
 ### Opening files in your editor
 
 **Open in VS Code** opens a server's file or directory in the editor on the

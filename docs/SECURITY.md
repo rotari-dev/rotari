@@ -134,6 +134,10 @@ defense if a stored value ever became markup. It does not cover a static export,
 which has no response headers, or a launched service, which serves its own pages
 on the same origin.
 
+Viewers and launched services are shown in frames of the page at `/_views/`, which
+opens only addresses of the same server. Live pages, and the sign-in page, which a
+tab shows once a session has ended, can be framed by the same origin only.
+
 ## Artifact files and static exports
 
 `rotari run` reads the configuration files, shell scripts, and Python files a

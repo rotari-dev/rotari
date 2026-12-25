@@ -213,7 +213,10 @@ flowchart LR
    the launch and its readiness path answers, `/_launch/ID/`
    ([internal/webui/launch_proxy.go](../internal/webui/launch_proxy.go))
    forwards requests to it unchanged, checking ownership again for every new
-   upstream connection. Launches are not runs: they take no project lock and write
+   upstream connection. `/_views/` ([internal/webui/view_tabs.go](../internal/webui/view_tabs.go),
+   [view_tabs.js](../internal/webui/assets/view_tabs.js)) holds the rotari page, Table viewers, and services in an
+   iframe each, behind tabs, since each rotari link loads a new page;
+   [web_views.js](../internal/webui/assets/web_views.js) takes a page there. Launches are not runs: they take no project lock and write
    nothing under a basedir; their output lives in a private
    `$TMPDIR/rotari-web-launches-*` directory removed at shutdown, or by the
    next Web server if this one was killed.

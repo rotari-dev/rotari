@@ -1923,11 +1923,27 @@ function fileCell(row, index) {
             target: "_blank",
             rel: "noopener",
             title: "Open " + ref + " in a new Table viewer",
+            onclick: (event) => {
+              if (plainClick(event) && openInViewTab(event.currentTarget.href))
+                event.preventDefault();
+            },
           },
           "Open table",
         )
       : null,
   );
+}
+
+// openInViewTab opens another Table viewer beside this one when this page is in a tab of
+// the Web UI (view_tabs.js), and says whether it did.
+function openInViewTab(href) {
+  try {
+    if (window.parent === window || !window.parent.rotariViews) return false;
+    return window.parent.rotariViews.open({ href, name: "Table viewer" });
+  } catch {
+    // A page of another site holds this one.
+    return false;
+  }
 }
 
 // cellContent is a cell that names no media: a path of a stems view's

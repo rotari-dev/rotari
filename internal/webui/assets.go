@@ -194,6 +194,8 @@ type livePage struct {
 	updateCheck bool
 	// editor offers Open in EDITOR.
 	editor *editorConnection
+	// viewTabs offers opening viewers and apps in tabs of /_views/.
+	viewTabs bool
 	// logout offers Sign out, when the server requires a sign-in.
 	logout bool
 	// createBaseDir offers the sidebar's + to create a basedir.
@@ -327,7 +329,7 @@ func composeWebPage(page livePage, executors []string, notifications bool, boots
 		"__ROTARI_TERMINAL_CONTROL__", page.terminalControl(),
 		"__ROTARI_ABOUT__", page.aboutSection(),
 		"__ROTARI_MASTERDIRS__", page.masterMenu,
-		"__ROTARI_EDITOR__", page.editorControl(),
+		"__ROTARI_EDITOR__", page.viewsControl()+page.editorControl(),
 		"__ROTARI_STOP_SERVER__", page.stopServerControl(),
 		"__ROTARI_BASEDIRS__", string(basedirJSON),
 		"__ROTARI_CREATE_BASEDIR__", page.createBaseDirControl(),
@@ -491,7 +493,7 @@ func jobsPage(page livePage, view jobsView) string {
 		"__ROTARI_TERMINAL_CONTROL__", page.terminalControl(),
 		"__ROTARI_ABOUT__", page.aboutSection(),
 		"__ROTARI_MASTERDIRS__", page.masterMenu,
-		"__ROTARI_EDITOR__", page.editorControl(),
+		"__ROTARI_EDITOR__", page.viewsControl() + page.editorControl(),
 		"__ROTARI_STOP_SERVER__", page.stopServerControl(),
 		"__ROTARI_JOBS_PROJECTS__", sidebar.String(),
 		"__ROTARI_BRAND_PATH__", html.EscapeString(brandPath),

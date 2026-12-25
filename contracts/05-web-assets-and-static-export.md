@@ -428,6 +428,10 @@ Web assets live under `internal/webui/assets/`:
 internal/webui/assets/
 ├── web_template.html
 ├── web_tokens.css
+├── web_views.js
+├── view_tabs.html
+├── view_tabs.css
+├── view_tabs.js
 ├── web_shell.js
 ├── web_styles.css
 ├── web_shell.css
@@ -3041,6 +3045,26 @@ JSON in `data-args`, and `web_shell.js` runs only the actions it registers
 (`TestPageActionsAreRegistered`, `TestAssetsHaveNoInlineHandlers`).
 `TestPagePolicyBlocksPlantedScript` checks in headless Chrome that a planted handler
 and script do not run and are reported.
+
+**WEB-98** `/_views/` holds a rotari page and the views opened from it, each in an
+iframe behind a tab, since every rotari link loads a new page and would reload a view
+inside it. Links to views carry `data-view`; `web_views.js` opens them there on a page
+that has the Settings choice (`#views-choice`), which only live pages have. The Table
+viewer's **Open table** does so when it is already in a tab. The fragment names the
+rotari page; the tabs are in session storage and load when first shown. The same address,
+or the same launch, has one tab. Closing a tab navigates its iframe away first, so a page
+with unsaved work can ask. A running
+app stays in the `+` menu, where it can be stopped, and not among the closed tabs. An app's
+tab shows the icon its page names when that is on this
+server or a `data:` image, and otherwise, as for the Table viewer, a drawn one. A page that
+refuses to be framed is reported. The terminal's own
+window is opened by the outer page, whose reload would otherwise look like its page
+closing; it finds the rotari page with `openerPage`. Local storage `rotari-open-views` is
+`"browser"` for browser tabs. Implemented in `internal/webui/view_tabs.go`,
+[view_tabs.js](../internal/webui/assets/view_tabs.js), and
+[web_views.js](../internal/webui/assets/web_views.js); covered by
+[`TestViewTabsPage` and `TestViewTabsInBrowser`](../conformance/05-web/view_tabs_test.go),
+the second in headless Chrome.
 
 **WEB-28** Values recorded in state, logs, notes, and artifact files stay safe.
 They do not become executable markup when a live page, a static export page,

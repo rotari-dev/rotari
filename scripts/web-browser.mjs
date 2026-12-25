@@ -165,7 +165,8 @@ async function stopProcessGroup(pgid) {
 
 // withPage opens url at the given viewport and colour scheme, waits for the
 // load event and settleMs more, runs use(page), and closes the page.
-// page.send calls a protocol method on the page; page.evaluate returns the
+// page.send calls a protocol method on the page; page.waitFor waits for its next
+// event of a name; page.evaluate returns the
 // value of a JavaScript expression in it. beforeNavigate(page), if given, runs
 // before the page opens, to add a script or headers.
 export async function withPage(cdp, url, options, use) {
@@ -188,6 +189,7 @@ export async function withPage(cdp, url, options, use) {
   });
   const page = {
     send: (method, params) => cdp.send(method, params, sessionId),
+    waitFor: (method) => cdp.waitFor(method, sessionId),
     async evaluate(expression) {
       const result = await cdp.send(
         "Runtime.evaluate",

@@ -323,6 +323,7 @@ func (s site) handler() http.Handler {
 	})
 	mux.HandleFunc(launchProxyPrefix, s.serveLaunchProxy)
 	mux.HandleFunc(terminalPrefix, s.serveTerminal)
+	mux.HandleFunc(viewTabsPrefix, serveViewTabs)
 	mux.HandleFunc(serverShutdownPath, s.serveShutdown)
 	mux.HandleFunc(serverUpdateCheckPath, s.serveUpdateCheck)
 	mux.Handle("/", s.baseHandler())
@@ -471,7 +472,7 @@ func (s site) livePage(writer http.ResponseWriter) livePage {
 		nonce: setPagePolicy(writer), terminal: s.Terminal != nil, about: s.About,
 		stoppable: s.AllowControl && s.Shutdown != nil, updateCheck: s.UpdateCheck != nil,
 		editor: currentEditorConnection(), logout: s.AuthEnabled, masterMenu: s.masterMenu,
-		createBaseDir: s.AllowControl && s.CreateBaseDir != nil,
+		createBaseDir: s.AllowControl && s.CreateBaseDir != nil, viewTabs: true,
 	}
 }
 

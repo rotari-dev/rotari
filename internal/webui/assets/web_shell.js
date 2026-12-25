@@ -2196,6 +2196,7 @@ function shellWord(value) {
     link.href = launch.base_path + "/";
     link.target = "_blank";
     link.rel = "noopener";
+    link.dataset.view = launch.name;
     return link;
   };
   const showInLaunches = (id) =>
@@ -2637,8 +2638,8 @@ function shellWord(value) {
         // Navigate the opener before replacing this document. A posted message
         // can reach the page too late to be recognized as coming from us.
         try {
-          if (window.opener.goWithTerminal)
-            window.opener.goWithTerminal(window, path);
+          const page = window.openerPage();
+          if (page.goWithTerminal) page.goWithTerminal(window, path);
           else tellOpener({ type: "rotari-terminal-go", path });
         } catch (error) {
           console.warn("The terminal could not move its page:", error);
@@ -4852,8 +4853,10 @@ function shellWord(value) {
   // openTableViewer opens the Table viewer on what the request names, a path or a running
   // shell, whose directory is pinned.
   const openTableViewer = async (request, named) => {
-    // A tab opened only after the answer would be a pop-up to the browser, so it opens now.
-    const tab = window.open("about:blank", "_blank");
+    // A browser tab opened only after the answer would be a pop-up to the browser, so it
+    // opens now.
+    const inTab = window.opensViewTabs();
+    const tab = inTab ? null : window.open("about:blank", "_blank");
     if (tab) tab.opener = null;
     let response, answer;
     try {
@@ -4880,7 +4883,9 @@ function shellWord(value) {
       encodeURIComponent(answer.source) +
       (answer.child ? "&child=" + encodeURIComponent(answer.child) : "");
     // An about:blank tab has no address of its own to resolve a relative one against.
-    if (tab) tab.location.href = new URL(address, location.href).href;
+    const full = new URL(address, location.href).href;
+    if (inTab) window.openViewTab(full, "Table viewer");
+    else if (tab) tab.location.href = full;
     else
       showNote("The browser blocked the new tab for the Table viewer.", 6000);
   };
@@ -8943,7 +8948,7 @@ function shellWord(value) {
   const tellOpener = (message) => {
     try {
       if (window.opener && !window.opener.closed)
-        window.opener.postMessage(message, location.origin);
+        window.openerPage().postMessage(message, location.origin);
     } catch {}
   };
   // letGo gives up every pane's connection, saying nothing of it, and closes the panel
@@ -9045,7 +9050,11 @@ function shellWord(value) {
       (projectLinked ? projectPath() : terminalPath) +
       "#" +
       encodeURIComponent(JSON.stringify(handover));
-    const opened = window.open(address, windowID, "popup,width=900,height=600");
+    const opened = window.openWindowFromPage(
+      address,
+      windowID,
+      "popup,width=900,height=600",
+    );
     if (!opened) {
       showBriefly(
         focused,
@@ -9132,7 +9141,7 @@ function shellWord(value) {
       !inWindow ||
       event.origin !== location.origin ||
       !window.opener ||
-      event.source !== window.opener
+      event.source !== window.openerPage()
     )
       return;
     const { type, id, text, path, place } = event.data || {};

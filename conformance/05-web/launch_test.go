@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -73,6 +74,21 @@ func serveLaunchService() int {
 		if strings.HasSuffix(request.URL.Path, "/basic-auth") {
 			credentials := base64.StdEncoding.EncodeToString([]byte("rotari:" + os.Getenv("ROTARI_LAUNCHER_TOKEN")))
 			fmt.Fprintf(writer, "basic-auth-sent=%v", request.Header.Get("X-Launch-Basic") == "Basic "+credentials)
+			return
+		}
+		if strings.HasSuffix(request.URL.Path, "/with-icon") {
+			writer.Header().Set("Content-Type", "text/html")
+			fmt.Fprintf(writer, `<link rel="shortcut icon" href="%s"><p>icon`, html.EscapeString(request.URL.Query().Get("icon")))
+			return
+		}
+		if strings.HasSuffix(request.URL.Path, "/icon.svg") {
+			writer.Header().Set("Content-Type", "image/svg+xml")
+			fmt.Fprint(writer, `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>`)
+			return
+		}
+		if strings.HasSuffix(request.URL.Path, "/unframed") {
+			writer.Header().Set("X-Frame-Options", "DENY")
+			fmt.Fprint(writer, "not in a frame")
 			return
 		}
 		if strings.HasSuffix(request.URL.Path, "/forwarded") {
