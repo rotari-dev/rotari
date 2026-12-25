@@ -3,6 +3,7 @@ package interfaces
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -1023,5 +1024,57 @@ env = { STEPS = "2" }
 		if verdict.AttemptID == "" || len(verdict.Logs) != 1 || verdict.Logs[0] != want {
 			t.Errorf("%s: smoke job logs = %q, want %q", tool, verdict.Logs, want)
 		}
+	}
+}
+
+// TestMCPStartRunTakesTheCheckedQueueRevision starts runs at the queue
+// revision rotari_check_project reports, which its description says a start
+// takes, and repeats a smoke start after the real run it started used up
+// the queue, which returns the smoke run.
+func TestMCPStartRunTakesTheCheckedQueueRevision(t *testing.T) {
+	covers(t, "RUN-49", "MCP-1")
+	e := support.NewEnv(t)
+	const project = "checked-mcp"
+	e.MustRotari("add", "-p", project, "--", "true")
+	session := startMCP(t, e)
+	target := func(more map[string]any) map[string]any {
+		arguments := map[string]any{"basedir_ref": baseDirRef(t, session, project), "project": project}
+		for key, value := range more {
+			arguments[key] = value
+		}
+		return arguments
+	}
+	start := func(more map[string]any) string {
+		t.Helper()
+		var checked struct {
+			QueueRevision string `json:"queue_revision"`
+		}
+		if _, given := more["if_revision"]; !given {
+			if message := session.call("rotari_check_project", target(nil), &checked); message != "" || checked.QueueRevision == "" {
+				t.Fatalf("check: %q %+v", message, checked)
+			}
+			more["if_revision"] = checked.QueueRevision
+		}
+		var started struct {
+			RunID string `json:"run_id"`
+		}
+		if message := session.call("rotari_start_run", target(more), &started); message != "" || started.RunID == "" {
+			t.Fatalf("start %v: %q", more, message)
+		}
+		waitWithMCP(t, session, started.RunID, false)
+		return started.RunID
+	}
+	smoke := map[string]any{"smoke": true, "then_run": true}
+	trial := start(smoke)
+	support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+		found, err := filepath.Glob(filepath.Join(e.Base, "projects", project, "runs", "*", "summary.json"))
+		return len(found) == 1, fmt.Sprintf("the real run has not ended: %v %v", found, err)
+	})
+	if again := start(smoke); again != trial {
+		t.Fatalf("repeating the smoke start returned %s, want %s", again, trial)
+	}
+	first := start(map[string]any{"run_id": "latest"})
+	if second := start(map[string]any{"run_id": "latest"}); second == first {
+		t.Fatalf("a start at a freshly checked revision returned run %s again", first)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/model"
@@ -21,13 +22,16 @@ var ErrPlanChanged = errors.New("this run would execute other jobs than its prev
 // run preview's revision.
 const planRevisionSeparator = "."
 
+// queueGenerationSeparator joins the queue's revision and the generation of
+// it that RunRevision.QueueOnly reports after a start took the earlier ones.
+const queueGenerationSeparator = "-"
+
 // RunRevision is what a run's --if-revision is compared with: the project's
 // queue revision (project.QueueRevision) and the guarded starts the project
 // has already accepted (RUN-49). Other runs of the project starting or
 // ending change neither.
 type RunRevision struct {
-	// Queue is the queue's revision, which `check` reports as its
-	// queue_revision.
+	// Queue is the queue's revision; QueueOnly is what `check` reports.
 	Queue    string
 	accepted map[string]model.AcceptedStart
 	// tried are the guarded starts of the project's smoke runs. The smoke
@@ -65,9 +69,34 @@ func LoadRunRevision(paths state.ProjectPaths) (RunRevision, error) {
 // a retry of a saved run or any smoke run, so names a new request rather
 // than the accepted one, which a start with it would replay (RUN-49).
 func (revision RunRevision) Plan(planned PlannedRun) string {
+	return revision.next(planGenerations(revision.Queue, planned))
+}
+
+// QueueOnly returns the revision `check` reports as its queue_revision: the
+// queue's, without a plan, or, when a guarded start has already been
+// accepted with it, the next generation of it, as Plan does.
+func (revision RunRevision) QueueOnly() string {
+	return revision.next(queueGenerations(revision.Queue))
+}
+
+// planGenerations and queueGenerations give the revisions that Plan and
+// QueueOnly report in turn, as starts take them.
+func planGenerations(queueRevision string, planned PlannedRun) func(int) string {
+	return func(generation int) string { return planRevision(queueRevision, planned, generation) }
+}
+
+func queueGenerations(queueRevision string) func(int) string {
+	return func(generation int) string {
+		if generation == 0 {
+			return queueRevision
+		}
+		return queueRevision + queueGenerationSeparator + strconv.Itoa(generation)
+	}
+}
+
+func (revision RunRevision) next(generations func(int) string) string {
 	for generation := 0; ; generation++ {
-		candidate := planRevision(revision.Queue, planned, generation)
-		if !revision.taken(candidate) {
+		if candidate := generations(generation); !revision.taken(candidate) {
 			return candidate
 		}
 	}
@@ -79,13 +108,13 @@ func (revision RunRevision) taken(candidate string) bool {
 	return accepted || tried
 }
 
-// admits reports whether a start at ifRevision may run planned: it is what
-// Plan reports now or, when smoke runs have taken that since, what Plan
-// reported before them. The real run a smoke run starts comes at the
-// revision that was tried, as does a repeated start of the smoke run.
-func (revision RunRevision) admits(ifRevision string, planned PlannedRun) bool {
+// admits reports whether a start may take ifRevision of generations: it is
+// the next one now or, when smoke runs have taken that since, was before
+// them. The real run a smoke run starts comes at the revision that was
+// tried, as does a repeated start of the smoke run.
+func (revision RunRevision) admits(ifRevision string, generations func(int) string) bool {
 	for generation := 0; ; generation++ {
-		candidate := planRevision(revision.Queue, planned, generation)
+		candidate := generations(generation)
 		if candidate == ifRevision {
 			_, accepted := revision.accepted[candidate]
 			return !accepted
@@ -182,15 +211,15 @@ func queuePart(ifRevision string) string {
 // CheckRunPlanRevision refuses planned when ifRevision is a preview's revision
 // with another plan. A revision without a plan, such as the queue revision
 // `check` reports, guards only the queue, which CheckRunQueueRevision
-// checked.
+// checked, whatever options the start has.
 func CheckRunPlanRevision(ifRevision string, revision RunRevision, planned PlannedRun) error {
-	if options := planned.Request.OptionsRevision; options != "" && ifRevision != "" && !strings.HasSuffix(ifRevision, planRevisionSeparator+options) {
-		return fmt.Errorf("%w or use different execution options; preview the run again", ErrPlanChanged)
-	}
 	if !strings.Contains(ifRevision, planRevisionSeparator) {
 		return nil
 	}
-	if revision.admits(ifRevision, planned) {
+	if options := planned.Request.OptionsRevision; options != "" && !strings.HasSuffix(ifRevision, planRevisionSeparator+options) {
+		return fmt.Errorf("%w or use different execution options; preview the run again", ErrPlanChanged)
+	}
+	if revision.admits(ifRevision, planGenerations(revision.Queue, planned)) {
 		return nil
 	}
 	executed := make([]string, 0, len(planned.Plan.Execute))
@@ -234,8 +263,29 @@ func CheckRunQueueRevision(paths state.ProjectPaths, ifRevision string) (RunRevi
 	if !project.IsQueueRevision(planned) {
 		return RunRevision{}, fmt.Errorf("%w: %s is a project revision, which edits such as add and remove take; run and retry take the revision their own --dry-run prints, or the queue_revision check reports", project.ErrRevisionKind, ifRevision)
 	}
+	// A generation of the queue's own revision, without a plan.
+	if planned == ifRevision && revision.admits(ifRevision, queueGenerations(revision.Queue)) {
+		return revision, nil
+	}
 	if planned != revision.Queue {
 		return RunRevision{}, fmt.Errorf("%w: the queue was planned on %s, now %s; preview the run again", project.ErrRevisionChanged, planned, revision.Queue)
 	}
 	return revision, nil
+}
+
+// StartAccepted reports whether a guarded start of paths' project was
+// accepted with ifRevision. An asynchronous start repeated with it is for
+// the supervisor to answer, which returns the accepted run or refuses other
+// inputs (RUN-49): the queue or the runs it was planned from may have
+// changed since, so a client must not plan it again first.
+func StartAccepted(paths state.ProjectPaths, ifRevision string) (bool, error) {
+	if ifRevision == "" {
+		return false, nil
+	}
+	meta, err := state.LoadMeta(paths.MetaFile)
+	if err != nil {
+		return false, fmt.Errorf("failed to load metadata of project %q: %w", paths.ProjectName, err)
+	}
+	_, accepted := meta.AcceptedStarts[ifRevision]
+	return accepted, nil
 }

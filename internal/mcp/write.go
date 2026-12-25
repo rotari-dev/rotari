@@ -418,24 +418,26 @@ func (tools writeTools) startRun(input StartRunInput) (StartRunOutput, error) {
 	if err := model.ValidateReservedName("run name", start.RunName); err != nil {
 		return StartRunOutput{}, err
 	}
-	var planned projectrun.PlannedRun
 	if input.Smoke {
-		smokeTrial, previewErr := smoke.Plan(tools.runner(), paths, request, input.IfRevision, start.Smoke.Settings)
-		if previewErr != nil && !errors.Is(previewErr, project.ErrRevisionChanged) {
-			return StartRunOutput{}, previewErr
-		}
-		if previewErr == nil {
-			planned = smokeTrial.Planned
-		}
 		if runPaths, err = state.ResolveProjectPaths(baseDir, smoke.ProjectName(paths.ProjectName)); err != nil {
 			return StartRunOutput{}, err
 		}
+	}
+	repeated, err := projectrun.StartAccepted(runPaths, input.IfRevision)
+	if err != nil {
+		return StartRunOutput{}, errors.New(hideBaseDir(err.Error(), baseDir))
+	}
+	var planned projectrun.PlannedRun
+	var previewErr error
+	if input.Smoke {
+		var smokeTrial smoke.Trial
+		smokeTrial, previewErr = smoke.Plan(tools.runner(), paths, request, input.IfRevision, start.Smoke.Settings)
+		planned = smokeTrial.Planned
 	} else {
-		var previewErr error
 		planned, _, previewErr = tools.runner().PreviewRun(paths, nil, request, input.IfRevision)
-		if previewErr != nil && !errors.Is(previewErr, project.ErrRevisionChanged) {
-			return StartRunOutput{}, previewErr
-		}
+	}
+	if previewErr != nil && !repeated && !errors.Is(previewErr, project.ErrRevisionChanged) {
+		return StartRunOutput{}, previewErr
 	}
 	start.Op, start.QueueName, start.Async = server.OpRun, runPaths.ProjectName, true
 	start.Note, start.IfRevision = note, input.IfRevision

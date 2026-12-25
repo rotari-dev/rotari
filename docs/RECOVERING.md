@@ -762,7 +762,8 @@ that run becomes the latest; preview it again.
 The two kinds of revision are not interchangeable. `rotari check` prints
 both: `revision`, the project revision that edits take, and
 `queue_revision`, the queue revision without a plan hash, which guards only
-the queue for `run` and `retry`. An edit's revision covers the run history
+the queue for `run` and `retry`. Each starts one run: once a start used it,
+`check` prints another. An edit's revision covers the run history
 as well, so any run's start or end invalidates it. Given the other kind, a
 command refuses it and names the kind it takes.
 

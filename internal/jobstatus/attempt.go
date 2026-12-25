@@ -62,6 +62,11 @@ type Attempt struct {
 	// stands in for the run's result until the run writes its summary; see
 	// ResolveJob.
 	neverRan *model.JobResult
+	// neverStarted is the final result recorded in this attempt for the one
+	// that was to follow it and was cancelled before it started, such as
+	// while it waited for a slot. It is the job's result until the run writes
+	// its summary, which holds the same; see ResolveJob.
+	neverStarted *model.JobResult
 	// Wrapper is the attempt's `status.json`, valid when HasWrapper is set,
 	// whether or not its phase is terminal.
 	Wrapper        executor.WrapperStatus
@@ -89,6 +94,10 @@ type Attempt struct {
 	// Resubmitted marks a failed attempt that a resubmit request stopped;
 	// its job ran again in the same run.
 	Resubmitted bool
+	// Reopened marks an attempt whose final result a resubmit request
+	// discarded: its job runs again in the same run. Until its next attempt
+	// exists the job waits, unfinished, as one waiting out a retry delay.
+	Reopened bool
 	// awaitingFinal marks the latest attempt of a run that has not ended
 	// whose exit is recorded but whose final result the run has not: the run
 	// is still deciding on it (output check, retry, diagnosis) or will retry
@@ -172,6 +181,10 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 	}
 	if path, err := state.ValidatedStateFile(jobDir, state.FinalResultFileName); err == nil {
 		attempt.finalRecorded, attempt.finalRecordErr = statFinalRecord(path)
+		if attempt.HasAttempt && attempt.finalRecorded {
+			attempt.Reopened, attempt.finalRecordErr = statFinalRecord(filepath.Join(jobDir, ReopenedMarkerName))
+			attempt.finalRecorded = !attempt.Reopened
+		}
 	}
 	if path, err := state.ValidatedStateFile(jobDir, "status.json"); err == nil {
 		attempt.Wrapper, attempt.HasWrapper = executor.LoadWrapperStatus(store, path)
@@ -233,10 +246,32 @@ func ReadAttempt(store state.Store, jobDir string) Attempt {
 			attempt.Resubmitted = true
 		}
 	}
+	if attempt.HasAttempt && attempt.finalRecorded && attempt.Finished() && attempt.ExitCode != 0 {
+		attempt.neverStarted = cancelledNextAttempt(store, jobDir)
+	}
 	if attempt.HasAttempt && attempt.Finished() && !attempt.finalRecorded && attempt.finalRecordErr == nil && !attempt.Resubmitted {
 		attempt.awaitingFinal = awaitingFinal(store, jobDir)
 	}
 	return attempt
+}
+
+// cancelledNextAttempt returns the final result in attemptDir when a cancel
+// marked the attempt and the result names another one, nil otherwise.
+func cancelledNextAttempt(store state.Store, attemptDir string) *model.JobResult {
+	if marker, err := state.ValidatedStateFile(attemptDir, "cancelled"); err != nil {
+		return nil
+	} else if _, err := os.Stat(marker); err != nil {
+		return nil
+	}
+	path, err := state.ValidatedStateFile(attemptDir, state.FinalResultFileName)
+	if err != nil {
+		return nil
+	}
+	var result model.JobResult
+	if store.ReadJSON(path, &result) != nil || result.AttemptID == "" || result.AttemptID == filepath.Base(attemptDir) {
+		return nil
+	}
+	return &result
 }
 
 // awaitingFinal reports whether attemptDir, an attempt without a final
@@ -357,6 +392,12 @@ func applyOutputCheck(result *model.JobResult, check *model.OutputCheck) {
 // ResubmittedMarkerName is the file a run writes into an attempt that a
 // resubmit request stopped.
 const ResubmittedMarkerName = "resubmitted"
+
+// ReopenedMarkerName is the file a run writes into the latest attempt of a
+// job that has its final result and is to run again: a job a request
+// resubmits, or one that depends on it. The final result beside it no longer
+// counts as the job's; it stays as the attempt's own record.
+const ReopenedMarkerName = "reopened"
 
 // undispatched reports whether jobDir, a job's base directory in an existing
 // run directory, shows no dispatch: it is missing, or it holds nothing but

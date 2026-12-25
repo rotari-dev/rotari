@@ -26,10 +26,15 @@ type Job struct {
 
 // ResolveJob applies the job-level fallback chain to an attempt already read
 // with ReadAttempt and the job's summary result, if any. Without one, the
-// final result recorded for a job that never had an attempt takes its place.
+// final result recorded for a job that never had an attempt, or whose next
+// attempt was cancelled before it started, takes its place.
 func ResolveJob(attempt Attempt, summary model.JobResult, hasSummary bool) Job {
-	if !hasSummary && attempt.neverRan != nil {
-		summary, hasSummary = *attempt.neverRan, true
+	if !hasSummary {
+		for _, recorded := range []*model.JobResult{attempt.neverRan, attempt.neverStarted} {
+			if recorded != nil {
+				summary, hasSummary = *recorded, true
+			}
+		}
 	}
 	// A run that failed before starting a job records why, but the job has
 	// no outcome: it stays unfinished, so a rerun selects it as such.
@@ -58,6 +63,7 @@ func ResolveJob(attempt Attempt, summary model.JobResult, hasSummary bool) Job {
 // from its own files only and stays unfinished without a terminal state.
 func ResolveAttempt(attempt Attempt, latest bool, summary model.JobResult, hasSummary bool) Job {
 	if !latest {
+		attempt.neverStarted = nil
 		return ResolveJob(attempt, model.JobResult{}, false)
 	}
 	return ResolveJob(attempt, summary, hasSummary)
@@ -103,7 +109,8 @@ func DisplayLabel(status string, accepted, carried bool) string {
 const StatusNotStarted = "not started"
 
 // StatusPending is the display status of a job rotari has not dispatched
-// yet, such as one waiting for a dependency. A job queued by a scheduler is
+// yet, such as one waiting for a dependency, or for its next attempt after a
+// resubmit. A job queued by a scheduler is
 // "waiting (recorded)" instead.
 const StatusPending = "pending"
 
@@ -127,6 +134,9 @@ func (job Job) DisplayStatus(spec model.JobSpec) string {
 		return status
 	}
 	if job.Attempt.awaitingFinal && !job.HasSummary {
+		if job.Attempt.Reopened {
+			return StatusPending
+		}
 		return "running"
 	}
 	if state := recordedState(phase, schedulerState); state != "" {

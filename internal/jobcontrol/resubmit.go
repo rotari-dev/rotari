@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/resolve"
@@ -425,17 +426,7 @@ func hasFinalResult(runDir, jobID string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	path, err := state.ValidatedStateFile(jobDir, state.FinalResultFileName)
-	if err != nil {
-		return false, err
-	}
-	// codeql[go/path-injection]: path is returned by ValidatedStateFile for a fixed state file.
-	if _, err := os.Stat(path); err == nil {
-		return true, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
-		return false, err
-	}
-	return false, nil
+	return jobstatus.FinalRecorded(jobDir)
 }
 
 // ResubmitCommand returns the rotari resubmit command that appends

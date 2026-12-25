@@ -362,10 +362,11 @@ func infoRunJobLivenessWithAssessment(runDir string, assessment project.Executio
 		attempt := jobstatus.ReadAttempt(jsonStore(), attemptDir)
 		if attempt.Finished() {
 			var finalResult model.JobResult
-			if jsonStore().ReadJSON(filepath.Join(attemptDir, state.FinalResultFileName), &finalResult) == nil {
+			if !attempt.Reopened && jsonStore().ReadJSON(filepath.Join(attemptDir, state.FinalResultFileName), &finalResult) == nil {
 				result.countFinished(jobstatus.ResolveJob(attempt, finalResult, true))
 			} else {
-				// A finished attempt without a final result awaits a retry.
+				// A finished attempt without a final result awaits a retry,
+				// or, once resubmitted, its next attempt.
 				result.Pending++
 			}
 			continue

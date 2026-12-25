@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/rotari-dev/rotari/internal/model"
+	"github.com/rotari-dev/rotari/internal/state"
 )
 
 // OutcomeOrigin names the record an Outcome comes from.
@@ -188,8 +190,24 @@ func (job Job) Final() (bool, error) {
 	return false, job.Attempt.finalRecordErr
 }
 
-// statFinalRecord reports whether path, an attempt's final-result record,
-// exists.
+// FinalRecorded reports whether jobDir, a job's latest attempt or the
+// directory of a job without one, records the job's final result, as
+// Job.Final reads it.
+func FinalRecorded(jobDir string) (bool, error) {
+	path, err := state.ValidatedStateFile(jobDir, state.FinalResultFileName)
+	if err != nil {
+		return false, err
+	}
+	recorded, err := statFinalRecord(path)
+	if err != nil || !recorded {
+		return false, err
+	}
+	reopened, err := statFinalRecord(filepath.Join(jobDir, ReopenedMarkerName))
+	return !reopened, err
+}
+
+// statFinalRecord reports whether path, an attempt's final-result record or
+// the marker that it was discarded, exists.
 func statFinalRecord(path string) (bool, error) {
 	// codeql[go/path-injection]: path is restricted by ValidatedStateFile to the final-result file.
 	_, err := os.Stat(path)

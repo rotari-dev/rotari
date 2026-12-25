@@ -384,7 +384,14 @@ func runJobs(args []string, defaultSelection string) int {
 		return preview.previewRun(paths, nil, planRequest, *guard.ifRevision, request.RunName, note, *jsonOutput)
 	}
 	reportInterruptedProject(paths)
-	if sourceProject != "" {
+	repeated := false
+	if *async {
+		if repeated, err = projectrun.StartAccepted(paths, *guard.ifRevision); err != nil {
+			printError(err)
+			return 1
+		}
+	}
+	if sourceProject != "" && !repeated {
 		// Starting the run creates the destination, so reject a plan first.
 		if _, _, err := projectRunner().PreviewRun(paths, nil, planRequest, *guard.ifRevision); err != nil {
 			printError(err)
@@ -395,7 +402,7 @@ func runJobs(args []string, defaultSelection string) int {
 			return 1
 		}
 	}
-	if trial != nil {
+	if trial != nil && !repeated {
 		// Likewise for the smoke project, which must exist before its
 		// supervisor starts.
 		if _, err := planSmokeTrial(sourcePaths, planRequest, *guard.ifRevision, trial.Settings); err != nil {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/rotari-dev/rotari/internal/projectrun"
 	"github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -55,4 +56,18 @@ func findAcceptedStart(paths state.ProjectPaths, request server.Request, fingerp
 		return "", fmt.Errorf("previously accepted run %s is not a directory", accepted.RunID)
 	}
 	return accepted.RunID, nil
+}
+
+// repeatedStart reports whether request is an asynchronous start at a
+// revision its project has already accepted a start with, which
+// findAcceptedStart then answers under the project's state lock.
+func (ops Operations) repeatedStart(request server.Request) (bool, error) {
+	if !request.Async {
+		return false, nil
+	}
+	paths, err := state.ResolveProjectPaths(ops.BaseDir, request.QueueName)
+	if err != nil {
+		return false, err
+	}
+	return projectrun.StartAccepted(paths, request.IfRevision)
 }

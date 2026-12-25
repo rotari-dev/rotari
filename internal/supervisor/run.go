@@ -539,7 +539,11 @@ func (ops Operations) prepareRun(request server.Request) (preparedRun, error) {
 	if request.Smoke != nil {
 		trial, smokePlanErr = ops.planSmoke(request)
 		if smokePlanErr != nil && !errors.Is(smokePlanErr, project.ErrRevisionChanged) {
-			return preparedRun{}, smokePlanErr
+			// A repeated start is answered below with its accepted run,
+			// whatever became of the project it was planned from.
+			if repeated, err := ops.repeatedStart(request); err != nil || !repeated {
+				return preparedRun{}, errors.Join(smokePlanErr, err)
+			}
 		}
 	}
 	paths, err := state.ResolveProjectPaths(ops.BaseDir, request.QueueName)

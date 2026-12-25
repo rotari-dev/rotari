@@ -109,6 +109,13 @@ func buildResumePlan(store state.Store, runDir string, jobs []model.JobSpec, exe
 		if finalErr != nil {
 			return resumePlan{}, fmt.Errorf("check final result for job %s attempt %s: %w", job.ID, attemptID, finalErr)
 		}
+		if resolved.Attempt.Reopened {
+			// The run was to run the job again and had not started its next
+			// attempt, which does not use a retry.
+			counts.ResubmittedAttempts++
+			plan.AttemptCounts[job.ID] = counts
+			continue
+		}
 		if finished {
 			normalizeResumeResult(&result, job, attemptID)
 			if final && !result.NotStarted {

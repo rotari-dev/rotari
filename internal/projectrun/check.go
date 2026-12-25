@@ -27,7 +27,7 @@ type Check struct {
 	Lock        string
 	// Revision is the project's revision, for an edit's --if-revision.
 	Revision string
-	// QueueRevision is the queue's revision, for a run's --if-revision.
+	// QueueRevision is RunRevision.QueueOnly, for a run's --if-revision.
 	QueueRevision string
 	Warnings      []string
 }
@@ -50,12 +50,12 @@ func (runner Runner) Check(paths state.ProjectPaths, deep func(model.Queue) erro
 	if err != nil {
 		return Check{}, err
 	}
-	queueRevision, err := project.QueueRevision(paths)
+	runRevision, err := LoadRunRevision(paths)
 	if err != nil {
 		return Check{}, err
 	}
 	result := Check{
-		Lock: string(inspection.Lock), RunID: inspection.RunID, Revision: revision, QueueRevision: queueRevision,
+		Lock: string(inspection.Lock), RunID: inspection.RunID, Revision: revision, QueueRevision: runRevision.QueueOnly(),
 		ActiveRuns: []string{}, InterruptedRuns: []string{},
 	}
 	for _, current := range inspection.OpenRuns() {

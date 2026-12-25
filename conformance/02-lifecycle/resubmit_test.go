@@ -651,3 +651,57 @@ func TestResubmitGivesOptionsToJobsNotSubmittedYet(t *testing.T) {
 		}
 	}
 }
+
+// TestResubmittedJobWaitsUnfinished resubmits a failed job while another
+// holds the only slot: until its next attempt starts it reads as pending,
+// not as the failure being replaced, a cancel by name reaches it, and
+// otherwise it runs once the slot is free, its first attempt still failed.
+func TestResubmittedJobWaitsUnfinished(t *testing.T) {
+	covers(t, "CAN-10", "CAN-4")
+	for _, cancel := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cancel=%t", cancel), func(t *testing.T) {
+			e := support.NewEnv(t)
+			const project = "waits"
+			mark, release := filepath.Join(e.Root, "mark"), filepath.Join(e.Root, "release")
+			flaky := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "flaky", "--",
+				"sh", "-c", fmt.Sprintf("[ -f %q ] && exit 0; touch %q; exit 3", mark, mark)))
+			hold := support.AddedJobID(t, e.MustRotari("add", "-p", project, "--job-name", "hold", "--",
+				"sh", "-c", fmt.Sprintf("while [ ! -f %q ]; do sleep 0.1; done", release)))
+			e.MustRotari("run", "-p", project, "--quiet", "--async", "--local-concurrency", "1")
+			t.Cleanup(func() {
+				_ = os.WriteFile(release, nil, 0o600)
+				_ = e.Rotari("cancel", "-p", project, "--wait")
+			})
+			runID := waitForStatuses(t, e, project, map[string]string{flaky: "failed", hold: "running"})
+			e.MustRotari("resubmit", "-p", project, flaky)
+			if _, statuses := resubmitStatuses(t, e, project); !strings.HasPrefix(statuses[flaky], "pending") {
+				t.Fatalf("statuses while the resubmitted job waits = %v, want it pending", statuses)
+			}
+			if waited := e.Rotari("wait", "-p", project, "-j", flaky, "--timeout", "1s"); waited.Code == 0 || strings.Contains(waited.Stdout+waited.Stderr, "exit 3") {
+				t.Fatalf("wait for the resubmitted job took its replaced result: %s", waited)
+			}
+			want := "success"
+			if cancel {
+				want = "cancelled"
+				if got := e.Rotari("cancel", "-p", project, "--yes", "--job-name", "flaky"); got.Code != 0 || !strings.Contains(got.Stdout, "Jobs: 1\n") {
+					t.Fatalf("cancel by name of the waiting job: %s", got)
+				}
+				waitForStatuses(t, e, project, map[string]string{flaky: want, hold: "running"})
+			}
+			if err := os.WriteFile(release, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_ = e.Rotari("wait", "-p", project, "--run-id", runID, "--quiet")
+			if _, statuses := resubmitStatuses(t, e, project); !strings.HasPrefix(statuses[flaky], want) {
+				t.Fatalf("statuses at the end = %v, want %s", statuses, want)
+			}
+			attempts, err := filepath.Glob(filepath.Join(e.Base, "projects", project, "runs", runID, flaky, "attempts", "*"))
+			if count := map[bool]int{false: 2, true: 1}[cancel]; err != nil || len(attempts) != count {
+				t.Fatalf("attempts = %v, %v; want %d", attempts, err, count)
+			}
+			if shown := e.MustRotari("show", "-p", project, "-r", runID, "-j", flaky).Stdout; !cancel && !strings.Contains(shown, "failed (exit 3") {
+				t.Fatalf("the replaced attempt no longer reads as failed:\n%s", shown)
+			}
+		})
+	}
+}

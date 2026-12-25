@@ -764,3 +764,120 @@ func TestSynchronousStartAppliesItsPreviewOnce(t *testing.T) {
 		t.Fatalf("runs = %d, %v; want the source and one retry", len(runs), err)
 	}
 }
+
+// startedRunID starts a run with args, which must succeed, and returns the
+// run it reports.
+func startedRunID(t *testing.T, e *support.Env, args ...string) string {
+	t.Helper()
+	result := e.Rotari(args...)
+	var started struct {
+		RunID string `json:"run_id"`
+	}
+	if err := json.Unmarshal([]byte(result.Stdout), &started); result.Code != 0 || err != nil || started.RunID == "" {
+		t.Fatalf("start %v: %v: %s", args, err, result)
+	}
+	return started.RunID
+}
+
+// TestCheckedQueueRevisionStartsOneRunEach retries a saved run at the queue
+// revision check reports, which leaves the queue as it is: the next check
+// reports another revision, which starts another run, while each used one
+// replays its own.
+func TestCheckedQueueRevisionStartsOneRunEach(t *testing.T) {
+	covers(t, "CLI-7", "RUN-49")
+	e := support.NewEnv(t)
+	const project = "checked"
+	e.MustRotari("add", "-p", project, "--", "false")
+	if result := e.RotariRun("run", "-p", project, "--quiet"); result.Code == 0 {
+		t.Fatalf("initial run unexpectedly succeeded: %s", result)
+	}
+	checked := func() string {
+		t.Helper()
+		var answer struct {
+			QueueRevision string `json:"queue_revision"`
+		}
+		result := e.Rotari("check", project, "--json")
+		if err := json.Unmarshal([]byte(result.Stdout), &answer); err != nil || answer.QueueRevision == "" {
+			t.Fatalf("check --json: %v: %s", err, result)
+		}
+		return answer.QueueRevision
+	}
+	retry := func(revision string) string {
+		t.Helper()
+		runID := startedRunID(t, e, "retry", "-p", project, "--async", "--quiet", "--json", "--if-revision", revision)
+		_ = e.Rotari("wait", "-p", project, "--run-id", runID, "--quiet")
+		return runID
+	}
+	first := checked()
+	if checked() != first {
+		t.Fatal("two checks of an unchanged project report different revisions")
+	}
+	firstRun := retry(first)
+	second := checked()
+	if second == first {
+		t.Fatalf("check reports revision %s again after a start took it", first)
+	}
+	secondRun := retry(second)
+	if secondRun == firstRun {
+		t.Fatalf("a start with a fresh revision returned run %s", firstRun)
+	}
+	if again := retry(first); again != firstRun {
+		t.Fatalf("repeating the first start returned %s, want %s", again, firstRun)
+	}
+	if again := retry(second); again != secondRun {
+		t.Fatalf("repeating the second start returned %s, want %s", again, secondRun)
+	}
+	if result := e.Rotari("retry", "-p", project, "--async", "--if-revision", first+"-7"); result.Code == 0 || !strings.Contains(result.Stderr, "project changed") {
+		t.Fatalf("a revision check never reported: %s", result)
+	}
+	if result := e.Rotari("add", "-p", project, "--if-revision", second, "--", "true"); result.Code == 0 || !strings.Contains(result.Stderr, "is a run's revision") {
+		t.Fatalf("an edit given a queue revision: %s", result)
+	}
+}
+
+// TestRepeatedStartIntoAnotherProjectReturnsItsRun repeats guarded async
+// starts whose run belongs to another project than the one named, once the
+// run has ended: a retry into a new project, and a smoke run that started
+// the real run, which used up the queue. Each returns its run. A start at a
+// stale revision creates no project.
+func TestRepeatedStartIntoAnotherProjectReturnsItsRun(t *testing.T) {
+	covers(t, "RUN-49", "RUN-30")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "src", "--", "false")
+	if result := e.RotariRun("run", "-p", "src", "--quiet"); result.Code == 0 {
+		t.Fatalf("initial run unexpectedly succeeded: %s", result)
+	}
+	into := []string{"retry", "-p", "src", "--to-project", "dst"}
+	revision := revisionLine(t, e.MustRotari(append(into, "--dry-run")...))
+	if stale := e.Rotari("retry", "-p", "src", "--to-project", "new", "--async", "--if-revision", "q0000000000000000"); stale.Code == 0 {
+		t.Fatalf("a stale start: %s", stale)
+	}
+	if _, err := os.Stat(filepath.Join(e.Base, "projects", "new")); !os.IsNotExist(err) {
+		t.Fatalf("a refused start left its project: %v", err)
+	}
+	start := append(into, "--async", "--quiet", "--json", "--if-revision", revision)
+	first := startedRunID(t, e, start...)
+	_ = e.Rotari("wait", "-p", "dst", "--run-id", first, "--quiet")
+	if again := startedRunID(t, e, start...); again != first {
+		t.Fatalf("repeating the start into dst returned %s, want %s", again, first)
+	}
+	if result := e.Rotari(append(start, "--note", "other")...); result.Code == 0 || !strings.Contains(result.Stderr, "already accepted with different inputs") {
+		t.Fatalf("the same revision with different inputs: %s", result)
+	}
+
+	e.MustRotari("add", "-p", "exp", "--", "true")
+	smoke := []string{"run", "-p", "exp", "--smoke", "--then-run"}
+	revision = revisionLine(t, e.MustRotari(append(smoke, "--dry-run")...))
+	start = append(smoke, "--async", "--quiet", "--json", "--if-revision", revision)
+	first = startedRunID(t, e, start...)
+	support.WaitUntil(t, 60*time.Second, func() (bool, string) {
+		found, err := filepath.Glob(filepath.Join(e.Base, "projects", "exp", "runs", "*", "summary.json"))
+		return len(found) == 1, fmt.Sprintf("the real run has not ended: %v %v", found, err)
+	})
+	if again := startedRunID(t, e, start...); again != first {
+		t.Fatalf("repeating the smoke start returned %s, want %s", again, first)
+	}
+	if runCount(t, e, "exp") != 1 || runCount(t, e, "exp.smoke") != 1 || runCount(t, e, "dst") != 1 {
+		t.Fatalf("runs: exp %d, exp.smoke %d, dst %d; want one each", runCount(t, e, "exp"), runCount(t, e, "exp.smoke"), runCount(t, e, "dst"))
+	}
+}

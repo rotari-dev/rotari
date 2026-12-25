@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/executor"
+	"github.com/rotari-dev/rotari/internal/jobstatus"
 	"github.com/rotari-dev/rotari/internal/report"
 	"github.com/rotari-dev/rotari/internal/runview"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -24,7 +25,7 @@ var runStateFiles = []string{
 var attemptStateFiles = []string{
 	"command.json", "job.json", "status.json", "status", "scheduler_status.json",
 	state.SchedulerEventsFileName, "submitted_at", "finished_at", "pid", "cancelled",
-	"name", state.FinalResultFileName, state.ArtifactsFileName, state.AttemptSourceFileName,
+	"name", state.FinalResultFileName, jobstatus.ResubmittedMarkerName, jobstatus.ReopenedMarkerName, state.ArtifactsFileName, state.AttemptSourceFileName,
 }
 
 var outputFiles = []string{state.StdoutFileName, state.StderrFileName, "output"}

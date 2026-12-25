@@ -697,17 +697,27 @@
   changes the queue, and its start is recorded in the smoke project, whose
   accepted revisions the preview passes over too, so a trial after a fix
   outside the queue is a new one; the real run it starts still takes the
-  revision that was tried. Implemented in
+  revision that was tried. The `queue_revision` that `check` reports moves on
+  in the same way (`projectrun.RunRevision.QueueOnly`), with `-1`, `-2` and
+  so on after the queue's revision; it guards only the queue, so a start
+  takes it whatever its options, MCP's `rotari_start_run` included. A
+  repeated start is answered before its plan is checked, by the client too
+  (`projectrun.StartAccepted`), so it returns its run even when that run, or
+  the real run of a smoke run, has since changed the queue or the run it was
+  planned from. Implemented in
   [`internal/supervisor/start_idempotency.go`](../internal/supervisor/start_idempotency.go)
   and recorded by [`projectrun.Begin`](../internal/projectrun/lifecycle.go).
   Covered by `TestAsyncRetryWithSameRevisionReturnsAcceptedRun`,
   `TestGuardedStartSurvivesLostSchedulerReply` and
   `TestFreshPreviewOfAnAcceptedPlanIsANewRequest`, and
-  `TestSynchronousStartAppliesItsPreviewOnce` in
+  `TestSynchronousStartAppliesItsPreviewOnce`,
+  `TestCheckedQueueRevisionStartsOneRunEach` and
+  `TestRepeatedStartIntoAnotherProjectReturnsItsRun` in
   [`conformance/02-lifecycle/concurrent_runs_test.go`](../conformance/02-lifecycle/concurrent_runs_test.go),
   `TestPreviewAfterATrialIsANewRequest` in
   [`conformance/02-lifecycle/smoke_test.go`](../conformance/02-lifecycle/smoke_test.go),
-  and `TestMCPStartRunReplaysAcceptedRevision` in
+  and `TestMCPStartRunReplaysAcceptedRevision` and
+  `TestMCPStartRunTakesTheCheckedQueueRevision` in
   [`conformance/03-interfaces/mcp_test.go`](../conformance/03-interfaces/mcp_test.go).
 - **RUN-52** `run` and `retry` previews and starts warn when a job selected
   for execution shares its recorded source run ID and source job ID with
@@ -1986,12 +1996,18 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   including a cancelled one, is reopened: its jobs blocked by it wait for
   its new result instead of staying blocked, and the run's status and exit
   code follow the new results. A resubmitted attempt does not use up a
-  retry: the job keeps its full `--retry` for its later attempts. Array job
+  retry: the job keeps its full `--retry` for its later attempts. Until its
+  next attempt starts, such as while it waits for a slot, a reopened job, and
+  one that runs again because it depends on it, is unfinished and reads as
+  `pending`, not by the result being replaced, so `wait -j` waits for it, and
+  a cancel by name or filter reaches it (CAN-4); `continue` runs it again.
+  The replaced attempt keeps its own outcome and is marked `reopened`. Array job
   IDs stand for their tasks, and attempt IDs of the run for their jobs.
   Decided by the engine's `resubmit` in
   [internal/run/engine.go](../internal/run/engine.go); covered by
-  `TestResubmitUnblocksTheDependentsOfAFailedJob` and
-  `TestResubmitStopsAndRerunsARunningJob`.
+  `TestResubmitUnblocksTheDependentsOfAFailedJob`,
+  `TestResubmitStopsAndRerunsARunningJob` and
+  `TestResubmittedJobWaitsUnfinished`.
 - **CAN-11** A selected job that is running or has not started is skipped
   unless `--cancel` (the dialog's "Stop running jobs first") is given, or,
   with `--executor-option`, its next attempt has not been submitted yet

@@ -619,7 +619,15 @@ func (runner Runner) execute(paths state.ProjectPaths, options Options, observer
 				if err := os.MkdirAll(jobDir, state.DirectoryMode()); err != nil {
 					return err
 				}
-				return state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result)
+				if err := state.WriteJSON(filepath.Join(jobDir, state.FinalResultFileName), result); err != nil {
+					return err
+				}
+				// A resubmitted job that ends without another attempt, such
+				// as one cancelled while it waited, is final again.
+				if err := os.Remove(filepath.Join(jobDir, jobstatus.ReopenedMarkerName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+				return nil
 			})
 			if errors.Is(err, ErrCoordinatorStopped) {
 				return result
