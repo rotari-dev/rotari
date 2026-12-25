@@ -104,6 +104,9 @@ func (s site) handleNotifications(writer http.ResponseWriter, request *http.Requ
 		entry := inboxEntry{Cursor: rendered.Cursor, BaseDir: id, Title: rendered.Title, Body: rendered.Body}
 		if rendered.Link {
 			entry.URL = notification.WebBaseDirRoutePrefix + id + "/project/" + url.PathEscape(rendered.Project) + "/run/" + url.PathEscape(rendered.RunID)
+			if rendered.JobID != "" {
+				entry.URL += "?job_id=" + url.QueryEscape(rendered.JobID)
+			}
 		}
 		response.Entries = append(response.Entries, entry)
 	}

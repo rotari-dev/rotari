@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -111,6 +112,69 @@ func TestWebInboxShowsNotificationsRecordedWhileClosed(t *testing.T) {
 	}
 	if expired := getInbox(t, e, base, id); len(expired.Entries) != 0 {
 		t.Fatalf("an 11-day-old record is listed: %+v", expired.Entries)
+	}
+}
+
+// An entry about one job links to that job's row in its run page, for an array
+// to the task's own row; an entry about several jobs links to the run page.
+func TestWebInboxLinksASingleJobToItsRow(t *testing.T) {
+	covers(t, "WEB-21")
+	e := support.NewEnv(t)
+	const failSecondTask = `test "$ROTARI_ARRAY_TASK_ID" = 1`
+	for _, test := range []struct {
+		project string
+		jobs    [][]string
+	}{
+		{"plain", [][]string{{"--", "true"}, {"--", "false"}}},
+		{"array", [][]string{{"--array", "1-2", "--", "sh", "-c", failSecondTask}}},
+		{"several", [][]string{{"--", "false"}, {"--", "false"}}},
+	} {
+		for _, job := range test.jobs {
+			e.MustRotari(append([]string{"add", "-p", test.project}, job...)...)
+		}
+		if result := e.Rotari("run", "-p", test.project, "--quiet"); result.Code == 0 {
+			t.Fatalf("%s: run succeeded: %s", test.project, result)
+		}
+	}
+	// Browser settings apply when the inbox is read, so after the runs too.
+	if err := os.WriteFile(filepath.Join(e.Base, "notifications.toml"), []byte("[browser]\nrun_failure = false\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	base := e.StartWeb()
+	id := currentBasedirID(t, e, base)
+	links := map[string]string{}
+	for _, entry := range getInbox(t, e, base, id).Entries {
+		links[strings.Split(strings.TrimPrefix(entry.URL, "/_basedir/"+id+"/project/"), "/")[0]] = entry.URL
+	}
+	for project, failures := range map[string]int{"plain": 1, "array": 1, "several": 2} {
+		runID := e.LastRunID(project)
+		var page struct {
+			Jobs []struct {
+				ID     string `json:"id"`
+				Result struct {
+					ExitCode int `json:"exit_code"`
+				} `json:"result"`
+			} `json:"jobs"`
+		}
+		if err := json.Unmarshal([]byte(e.HTTPGet(base+"/api/run?project_name="+project+"&run_id="+url.QueryEscape(runID)).Body), &page); err != nil {
+			t.Fatal(err)
+		}
+		var failed []string
+		for _, job := range page.Jobs {
+			if job.Result.ExitCode != 0 {
+				failed = append(failed, job.ID)
+			}
+		}
+		if len(failed) != failures {
+			t.Fatalf("%s: failed rows = %v, want %d", project, failed, failures)
+		}
+		want := "/_basedir/" + id + "/project/" + project + "/run/" + runID
+		if failures == 1 {
+			want += "?job_id=" + url.QueryEscape(failed[0])
+		}
+		if links[project] != want {
+			t.Errorf("%s: link = %q, want %q", project, links[project], want)
+		}
 	}
 }
 

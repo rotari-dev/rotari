@@ -34,6 +34,35 @@ func TestNewBrowserMessageMergesARunsEvents(t *testing.T) {
 	}
 }
 
+// A message about one job names it for its link; one about several jobs, or
+// about the run, does not.
+func TestNewBrowserMessageNamesItsOnlyJob(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	job := func(id string, exitCode int) Event {
+		return NewJobEvent("demo", "run-1", "", model.JobSpec{ID: id}, model.JobResult{ID: id, ExitCode: exitCode}, now)
+	}
+	run := NewRunEvent("demo", model.RunSummary{RunID: "run-1", ExitCode: 1}, now)
+	settings := ChannelSettings{JobFailure: true, RunFailure: true, MaxJobs: 10, Fields: []string{"job_name", "link"}}
+	withSuccess := settings
+	withSuccess.JobSuccess = true
+	for name, test := range map[string]struct {
+		events   []Event
+		settings ChannelSettings
+		want     string
+	}{
+		"one job":             {[]Event{job("a", 1)}, settings, "a"},
+		"one selected job":    {[]Event{job("a", 0), job("b", 1)}, settings, "b"},
+		"failure and success": {[]Event{job("a", 0), job("b", 1)}, withSuccess, ""},
+		"two failures":        {[]Event{job("a", 1), job("b", 1)}, settings, ""},
+		"job and run":         {[]Event{job("a", 1), run}, settings, ""},
+	} {
+		message, ok := NewBrowserMessage(test.events, test.settings)
+		if !ok || message.JobID != test.want {
+			t.Errorf("%s: job ID = %q (rendered %t), want %q", name, message.JobID, ok, test.want)
+		}
+	}
+}
+
 func TestNewBrowserMessageAppliesSelection(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	job := func(id string, exitCode int) Event {

@@ -838,7 +838,10 @@ server answers the latest 50 entries, newest first, each after its basedir's
 cleared cursor, naming its basedir ID and rendered with its project's current
 `[browser]` settings by `notificationlog.Entries`, plus the read and cleared
 cursors of each requested basedir and a description of each record it could
-not read, which the inbox shows. A cursor is a record's creation time and ID;
+not read, which the inbox shows. With the `link` field, an entry's `url` is its
+run's page under its basedir, with `?job_id=` when the entry shows exactly one
+job and no run event, so the page focuses that job's row (an array task's own
+row); desktop notifications open the same URL. A cursor is a record's creation time and ID;
 each basedir has its own pair in `inbox-state.json`, and an entry after its
 basedir's read cursor is unread. Opening the inbox moves the read cursor of
 each basedir it shows to that basedir's newest shown entry, and **Clear
@@ -860,8 +863,9 @@ setting. Static exports have no inbox. Covered by
 `TestNotificationsListSelectedBasedirsWithProjectSettings` and
 `TestNotificationStateIsPerBasedirSharedAndNeedsControl` in
 [notifications_test.go](../internal/webui/notifications_test.go). The built
-binary is checked by `TestWebNotificationInboxWithoutDesktopPermission` and
-`TestWebInboxShowsNotificationsRecordedWhileClosed` in
+binary is checked by `TestWebNotificationInboxWithoutDesktopPermission`,
+`TestWebInboxShowsNotificationsRecordedWhileClosed`, and
+`TestWebInboxLinksASingleJobToItsRow` in
 [notifications_test.go](../conformance/05-web/notifications_test.go).
 
 `rotari web` and the run processes never talk to each other directly: runs

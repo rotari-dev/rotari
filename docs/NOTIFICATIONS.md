@@ -275,8 +275,10 @@ The defaults include `run_id`, `job_name`, and `attempt_id` so a notification
 identifies its run, job, and exact execution without repeating the job ID.
 Fields appear in the order listed, so the defaults lead with the project, job
 name, outcome, command, and start time and leave the IDs last. Those fields remain selectable. In
-browser notifications, the default `link` opens the exact run page; removing it
-disables click navigation.
+browser notifications, the default `link` opens the exact run page, and a
+notification about a single job also scrolls to that job's row and highlights
+it. One about several jobs, or about the run's completion, opens the run page
+alone. Removing `link` disables click navigation.
 
 Each basedir in the sidebar has a bell that selects it for notifications;
 every registered basedir starts selected. With several basedirs registered,
@@ -528,7 +530,8 @@ diagnosis fields. The event type, payload schema version, and creation time are
 always present in generic JSON.
 
 Browser and Webhook notifications share the following vocabulary. In browser
-notifications, `link` enables click navigation to a run. In Webhook
+notifications, `link` enables click navigation to a run, or to the job a
+single-job notification is about. In Webhook
 notifications, `link` includes the URL generated from `webhook.web_url` in the
 selected output fields.
 

@@ -38,6 +38,9 @@ type BrowserMessage struct {
 	// Link reports whether the message opens its run, which the "link" field
 	// selects.
 	Link bool `json:"link"`
+	// JobID is the job the link opens within the run: the only job of a
+	// message about one job. It is empty for several jobs or a run event.
+	JobID string `json:"job_id,omitempty"`
 }
 
 // NewBrowserMessage renders one run's events with browser settings. Selected
@@ -96,8 +99,13 @@ func NewBrowserMessage(events []Event, settings ChannelSettings) (BrowserMessage
 	default:
 		return BrowserMessage{}, false
 	}
-	sections := make([]string, 0, len(failed)+len(succeeded)+1)
-	for _, event := range append(append([]Event(nil), failed...), succeeded...) {
+	jobEvents := append(append([]Event(nil), failed...), succeeded...)
+	jobID := ""
+	if run == nil && len(jobEvents) == 1 && jobEvents[0].Job != nil {
+		jobID = jobEvents[0].Job.ID
+	}
+	sections := make([]string, 0, len(jobEvents)+1)
+	for _, event := range jobEvents {
 		if lines := browserLines(event, settings.Fields); len(lines) > 0 {
 			sections = append(sections, strings.Join(lines, "\n"))
 		}
@@ -128,7 +136,7 @@ func NewBrowserMessage(events []Event, settings ChannelSettings) (BrowserMessage
 	for _, name := range settings.Fields {
 		link = link || name == "link"
 	}
-	return BrowserMessage{Title: title, Body: string(body), Link: link}, true
+	return BrowserMessage{Title: title, Body: string(body), Link: link, JobID: jobID}, true
 }
 
 // NewStickyMessage renders a sticky note that was explicitly sent to the inbox.
