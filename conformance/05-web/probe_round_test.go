@@ -12,7 +12,7 @@ import (
 
 // POST /api/probe-hosts/round plans one host's probe for a dry run and
 // otherwise submits it as a run of the probe-hosts project, without
-// --allow-probe-hosts; it refuses a read-only server, a host the scheduler
+// --allow-exec; it refuses a read-only server, a host the scheduler
 // calls unusable, with its state, and an invalid request.
 func TestWebProbesOneHost(t *testing.T) {
 	covers(t, "WEB-97")

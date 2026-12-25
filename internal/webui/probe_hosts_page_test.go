@@ -90,7 +90,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(panel.querySelector('.probe-hosts-add'), null);
   opener.click();
   assert.equal(panel.querySelector('.probe-hosts-open').getAttribute('aria-expanded'), 'true');
-  assert(panel.querySelector('.probe-hosts-off').textContent.includes('rotari web --allow-probe-hosts'));
+  assert(panel.querySelector('.probe-hosts-off').textContent.includes('--allow-exec=false'));
   const blocks = [...panel.querySelectorAll('.probe-hosts-basedir')];
   // A state directory with no schedule is not listed.
   assert.deepEqual(blocks.map(block => block.dataset.basedir), [currentID]);

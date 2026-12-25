@@ -201,6 +201,11 @@ artifact roots limit what can be selected, not what a command does: a command
 has all your file permissions, and a path can change between the check and
 the command opening it.
 
+`--allow-exec` also lets `rotari web` submit
+[scheduled probes](RUNNING.md#scheduled-probes) as you: only `rotari probe`
+with the checks in a state directory's `probe-hosts.toml`, which rotari reads
+only when you own it and no one else can write it.
+
 Launching needs job control, so it always has a token. With launching enabled,
 `rotari web` applies the `Host` check to every request, `GET` included, and
 the `Origin` check to WebSocket handshakes as well as to every request that is

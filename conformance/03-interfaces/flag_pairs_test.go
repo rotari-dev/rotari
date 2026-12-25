@@ -54,7 +54,7 @@ var pairInventory = map[string]struct {
 	"retry":         {82, "da32d7cd2c6b4c5b"},
 	"continue":      {9, "a93b95d1d2e0b17f"},
 	"server":        {3, "1bc5f18bd9dd276d"},
-	"web":           {25, "3a9e4f4b1f735861"},
+	"web":           {24, "afeb6d829abd753a"},
 	"tableview":     {4, "b9b47c755d34b032"},
 	"mcp":           {10, "d3be1e56a9f7cba8"},
 	"completion":    {0, "e3b0c44298fc1c14"},

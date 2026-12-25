@@ -274,7 +274,7 @@ func TestConfigWritesTheProbeHostsTemplate(t *testing.T) {
 	covers(t, "CLI-64")
 	e := support.NewEnv(t)
 	printed := e.MustRotari("config", "--probe-hosts", "--output", "-").Stdout
-	for _, want := range []string{"[[schedule]]", "--allow-probe-hosts", "interval"} {
+	for _, want := range []string{"[[schedule]]", "--allow-exec=false", "interval"} {
 		if !strings.Contains(printed, want) {
 			t.Errorf("the template lacks %q:\n%s", want, printed)
 		}

@@ -25,7 +25,7 @@ implementation imports. The staged rollout is tracked in the
 
 ## Current layers
 
-- `TestCLIFlagPairInventory` enumerates all 14,426 unordered flag-name pairs
+- `TestCLIFlagPairInventory` enumerates all 14,402 unordered flag-name pairs
   from the command schema. Sorted flag-name fingerprints require an explicit
   coverage review when a command or flag is added, removed, or renamed. This
   is not exhaustive value coverage; changes to descriptions/types without a
@@ -145,7 +145,7 @@ implementation imports. The staged rollout is tracked in the
   signal. An alternate-registry witness proves config selection and explicit
   masterdir precedence in both orders. Shutdown and live lease behavior are
   still outside this adapter.
-- `TestCLIFlagPairWeb` executes all 300 `web` pairs in static-export mode, with
+- `TestCLIFlagPairWeb` executes all 276 `web` pairs in static-export mode, with
   generated output compared by relative asset paths and permissions in both
   orders. Server-only options such as `--add-masterdir`, `--allow-control`,
   and `--artifact-root` are explicitly rejected rather than silently ignored.
@@ -218,7 +218,7 @@ only robustness/order coverage; they do not claim a semantic ignore oracle.
 
 ## Deferred command adapters
 
-Every pair is inventoried. Of the 14,426 pairs, 13,762 have adapters and
+Every pair is inventoried. Of the 14,402 pairs, 13,738 have adapters and
 664 are deferred.
 
 | Commands | Pairs | Required next work |

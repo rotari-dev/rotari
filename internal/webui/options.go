@@ -67,7 +67,7 @@ type Options struct {
 	Launches *LaunchOptions
 	// Terminal is set when rotari web runs with --allow-terminal.
 	Terminal *terminal.Keeper
-	// ProbeHosts is set when rotari web runs with --allow-probe-hosts: it
+	// ProbeHosts is set when rotari web runs with --allow-exec: it
 	// submits the scheduled host probes of the listed state directories.
 	ProbeHosts *probehosts.Scheduler
 	// RotariPath finds the rotari binary that probe jobs run, for POST

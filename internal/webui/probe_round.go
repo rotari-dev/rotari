@@ -43,7 +43,7 @@ func probeRoundRequest(baseDir string, target runlineage.ProbeTarget) probehosts
 // handleProbeRound serves /api/probe-hosts/round: with job control, one
 // probe of one host as `rotari probe-hosts` submits it. It answers the plan
 // for a dry run and otherwise the submitted round with its run ID. It needs
-// no --allow-probe-hosts, which is for rounds nobody confirms.
+// no --allow-exec, which is for rounds nobody confirms.
 func (s site) handleProbeRound(writer http.ResponseWriter, request *http.Request) {
 	if request.Method != http.MethodPost {
 		methodNotAllowed(writer)

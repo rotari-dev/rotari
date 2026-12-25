@@ -311,7 +311,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   failed job's log that shows a fault of the GPU or its driver. It first shows what it would check and submit and which
   state directory records it, submits once you confirm, and links the run;
   when that has finished, **Refresh** shows what it found. It needs job
-  control, but not `--allow-probe-hosts`.
+  control, but not `--allow-exec`.
   The list beside the button chooses how the probe is submitted: Slurm, PBS,
   LSF, Grid Engine, ssh, or local. It starts as Slurm for a node whose Slurm
   name is known, else as the executor the host's jobs ran with. The host is
@@ -325,8 +325,9 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   turn one on or off, edit, add, or delete it. **Add schedule** opens a
   form that picks the state directory to keep the schedule in and the
   executor, Slurm, PBS, LSF, Grid Engine, ssh, or local, and shows only
-  the fields that executor takes, with a description under each. They run only on a server started with
-  `--allow-probe-hosts`, which the section says otherwise.
+  the fields that executor takes, with a description under each. A server started with
+  `--allow-exec=false` or `--allow-control=false` keeps them but runs none,
+  and the section says so.
 - **How busy the node was:** a failed job's Hosts cell on a run page gives its
   node's load and available memory at the failure, with the start in its
   tooltip, as [`rotari show`](INSPECT.md) prints them.

@@ -232,9 +232,10 @@ Implemented by `handleHosts` in [hosts.go](../internal/webui/hosts.go) and
 `TestHostsAPIMatchesTheCLI` in
 [conformance/05-web/hosts_test.go](../conformance/05-web/hosts_test.go).
 
-**WEB-96** `rotari web --allow-probe-hosts` (off by default; read only from
-the command line, the environment, the global config, or `--config`, never
-from a state directory's config) submits scheduled host probes. Each state
+**WEB-96** `rotari web` with `--allow-exec` (on by default, WEB-85; read
+only from the command line, the environment, the global config, or
+`--config`, though any config may turn it off) submits scheduled host
+probes. Each state
 directory the server lists, its startup one included, may hold
 `probe-hosts.toml` (CLI-64), a list of `[[schedule]]`s, each a round of
 `rotari probe-hosts` (CLI-63) with a `name`, an `executor` (`slurm`,
@@ -256,7 +257,10 @@ tagged `schedule=NAME` whose note names the schedule, and records it in the
 project's `schedules.json`. A round falling due while the schedule's
 previous round is still running or was interrupted is skipped, recorded
 with the reason, and counts as its last round; a round that could not be
-submitted is recorded with its error and tried again 10 minutes later.
+submitted is recorded with its error and tried again 10 minutes later. On
+a host without the scheduler's commands the round is not recorded as
+failed but stays due, for a server on a host that has them, and the API
+and the page say so as this server's problem.
 `GET /api/probe-hosts` answers whether the server submits them
 (`enabled`), whether the page may save them (`can_edit`), and for every
 registered state directory that exists its file's path, whether it exists,
@@ -273,7 +277,7 @@ when the file holds comments of its own and `drop_comments` is not set,
 with 400 for an invalid schedule, an unknown field, a missing `schedules`,
 or an unknown basedir, and with 403 without job control. A save is passed
 over at once when the server submits schedules. Without
-`--allow-probe-hosts` the schedules are listed and saved but none is
+`--allow-exec` the schedules are listed and saved but none is
 submitted, and the page says so. The Host report page's Scheduled probes
 section, above Jobs over time, starts folded to the count of
 schedules and opens with its + button; it lists them per state directory,
@@ -292,8 +296,7 @@ field; saving or cancelling it scrolls back to the section's top. An open
 form keeps what is typed while the section is folded, another schedule is
 saved, the page is refreshed, or a save fails, which the page says; a save
 refused because the file changed reads it again, and a schedule changed or
-removed since its form opened is saved over only once confirmed. `rotari
-web --static-dir` refuses `--allow-probe-hosts`. Implemented in
+removed since its form opened is saved over only once confirmed. Implemented in
 [`internal/probehosts`](../internal/probehosts/) (`schedule.go`,
 `scheduler.go`), `handleProbeHosts` in
 [probe_hosts.go](../internal/webui/probe_hosts.go),
@@ -316,7 +319,7 @@ It refuses `not_checked` and `host_unconfirmed`, which are no checks. Any
 executor of `probe-hosts` is taken; `local` probes the host the server runs
 on, so another `host` is refused.
 With `dry_run` it answers only the plan. It needs job control, a read-only
-server answering 403, but not `--allow-probe-hosts`, which is for rounds
+server answering 403, but not `--allow-exec`, which is for rounds
 nobody confirms. An unknown field, a missing or invalid one, an unknown
 basedir, and a host the scheduler reports unusable, named with its state, are
 refused with 400 and submit nothing. The Host report page shows Probe now for

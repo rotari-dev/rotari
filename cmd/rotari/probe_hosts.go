@@ -187,7 +187,7 @@ func writeProbeHostsTemplate(fs *flag.FlagSet, list, notifications, launchers bo
 		printErrorf("failed to write %s: %v", probehosts.Path(baseDir), err)
 		return 1
 	}
-	fmt.Fprintf(os.Stderr, "Wrote %s. Add a [[schedule]], or edit them on the Web UI's Host report page, and start rotari web --allow-probe-hosts.\n", probehosts.Path(baseDir))
+	fmt.Fprintf(os.Stderr, "Wrote %s. Add a [[schedule]], or edit them on the Web UI's Host report page, and keep rotari web running, without --allow-exec=false.\n", probehosts.Path(baseDir))
 	return 0
 }
 

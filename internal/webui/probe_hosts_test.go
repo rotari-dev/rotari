@@ -101,7 +101,7 @@ func TestProbeHostsAPI(t *testing.T) {
 	if got := decodeBody[listing](t, answer); got.CanEdit || len(got.BaseDirs[0].Schedules) != 1 {
 		t.Fatalf("read-only listing = %+v", got)
 	}
-	// With --allow-probe-hosts the server says it submits them.
+	// With --allow-exec the server says it submits them.
 	enabled := testOptions(baseDir, true)
 	enabled.ProbeHosts = probehosts.NewScheduler(func() []string { return nil }, "/bin/false", nil)
 	answer = serveJSON(t, Handler(enabled), http.MethodGet, "/api/probe-hosts", "")

@@ -41,9 +41,10 @@ esac`,
 type probeHostsListing struct {
 	Enabled  bool `json:"enabled"`
 	BaseDirs []struct {
-		Path      string `json:"path"`
-		Revision  string `json:"revision"`
-		Schedules []struct {
+		Path             string `json:"path"`
+		Revision         string `json:"revision"`
+		SchedulerProblem string `json:"scheduler_problem"`
+		Schedules        []struct {
 			Name        string `json:"name"`
 			RunID       string `json:"run_id"`
 			LastRoundAt string `json:"last_round_at"`
@@ -64,11 +65,12 @@ func probeHostsListingOf(t *testing.T, e *support.Env, base string) probeHostsLi
 	return listing
 }
 
-// rotari web --allow-probe-hosts submits each enabled schedule's round when
+// rotari web, with --allow-exec on by default, submits each enabled schedule's round when
 // it falls due, as a run of the probe-hosts project tagged and noted with
 // the schedule, records it, and skips a round while the previous one has
-// not ended. Without the option the schedules are saved but none is
-// submitted, and a static export refuses the option.
+// not ended. With --allow-exec=false the schedules are saved but none is
+// submitted, and a server without the scheduler's commands records no
+// failure that would hold back one that has them.
 func TestWebSubmitsScheduledProbes(t *testing.T) {
 	covers(t, "WEB-96")
 	e := support.NewEnv(t)
@@ -78,8 +80,8 @@ func TestWebSubmitsScheduledProbes(t *testing.T) {
 	}
 	schedule := []map[string]any{{"name": "gpu-nodes", "partition": "gpu", "interval": "10m", "pending_limit": "5m"}}
 
-	// Without --allow-probe-hosts a saved schedule submits nothing.
-	off := cluster.StartWeb()
+	// With --allow-exec=false a saved schedule submits nothing.
+	off := cluster.StartWeb("--allow-exec=false")
 	if listing := probeHostsListingOf(t, e, off); listing.Enabled || len(listing.BaseDirs[0].Schedules) != 0 {
 		t.Fatalf("listing before any schedule = %+v", listing)
 	}
@@ -88,20 +90,39 @@ func TestWebSubmitsScheduledProbes(t *testing.T) {
 	}
 	time.Sleep(2 * time.Second)
 	if _, err := os.Stat(submitted); !os.IsNotExist(err) {
-		t.Fatalf("a server without --allow-probe-hosts submitted: %v", err)
+		t.Fatalf("a server with --allow-exec=false submitted: %v", err)
 	}
 	if data, err := os.ReadFile(filepath.Join(e.Base, "probe-hosts.toml")); err != nil || !strings.Contains(string(data), `name = "gpu-nodes"`) {
 		t.Fatalf("probe-hosts.toml = %q, %v", data, err)
 	}
 
-	// With it, the due schedule is submitted when the server starts.
-	base := cluster.StartWeb("--allow-probe-hosts")
+	// A server on a host without Slurm leaves the round due, says so, and
+	// records nothing.
+	records := filepath.Join(e.Base, "projects", "probe-hosts", "schedules.json")
+	outside := e.WithVar("PATH", t.TempDir()).StartWeb()
 	var listing probeHostsListing
 	deadline := time.Now().Add(30 * time.Second)
 	for {
+		listing = probeHostsListingOf(t, e, outside)
+		if listing.BaseDirs[0].SchedulerProblem != "" || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if problem := listing.BaseDirs[0].SchedulerProblem; !strings.Contains(problem, "gpu-nodes is not submitted from this host") || listing.BaseDirs[0].Schedules[0].Error != "" {
+		t.Fatalf("listing on a host without sinfo = %+v", listing)
+	}
+	if _, err := os.Stat(records); !os.IsNotExist(err) {
+		t.Fatalf("a server without sinfo recorded the round: %v", err)
+	}
+
+	// The due schedule is submitted when a server that can starts.
+	base := cluster.StartWeb()
+	deadline = time.Now().Add(30 * time.Second)
+	for {
 		listing = probeHostsListingOf(t, e, base)
 		if !listing.Enabled {
-			t.Fatalf("listing with --allow-probe-hosts = %+v", listing)
+			t.Fatalf("listing with --allow-exec on = %+v", listing)
 		}
 		if listing.BaseDirs[0].Schedules[0].RunID != "" || time.Now().After(deadline) {
 			break
@@ -124,7 +145,6 @@ func TestWebSubmitsScheduledProbes(t *testing.T) {
 
 	// A round falling due while the previous one runs is skipped, and
 	// counts as the last round for the interval.
-	records := filepath.Join(e.Base, "projects", "probe-hosts", "schedules.json")
 	data, err := os.ReadFile(records)
 	if err != nil {
 		t.Fatal(err)
@@ -158,10 +178,5 @@ func TestWebSubmitsScheduledProbes(t *testing.T) {
 	e.MustRotari("wait", "-p", "probe-hosts", first.RunID)
 	if data, _ := os.ReadFile(submitted); strings.Count(string(data), "\n") != 2 {
 		t.Errorf("sbatch ran for other than one round of 2 hosts:\n%s", data)
-	}
-
-	// A static export has no server to submit from.
-	if result := e.Rotari("web", "--static-dir", filepath.Join(e.Root, "static"), "--allow-probe-hosts"); result.Code == 0 || !strings.Contains(result.Stderr, "--allow-probe-hosts") {
-		t.Errorf("web --static-dir --allow-probe-hosts = %d %s", result.Code, result.Stderr)
 	}
 }

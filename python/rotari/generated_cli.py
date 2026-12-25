@@ -87,8 +87,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "command_line_only": True,
                     "description": "generate probe-hosts.toml, the host probes "
-                    "rotari web --allow-probe-hosts runs on a "
-                    "schedule, in the state directory",
+                    "rotari web --allow-exec, on by default, runs "
+                    "on a schedule, in the state directory",
                     "name": "probe-hosts",
                 },
                 {
@@ -5370,7 +5370,10 @@ CLI_SCHEMA: dict[str, Any] = {
                 {
                     "description": "let the Web UI run the commands registered "
                     "in the global launchers.toml against "
-                    "artifacts; on by default since v0.1.37 "
+                    "artifacts, and submit, as you, the scheduled "
+                    "host probes of each registered state "
+                    "directory's probe-hosts.toml (rotari config "
+                    "--probe-hosts); on by default since v0.1.37 "
                     "(--allow-exec=false turns it off; "
                     "--allow-control=false and --static-dir turn "
                     "it off unless it is set); requires job "
@@ -5401,20 +5404,6 @@ CLI_SCHEMA: dict[str, Any] = {
                     "project config",
                     "environment": "ROTARI_WEB_ALLOW_TERMINAL",
                     "name": "allow-terminal",
-                },
-                {
-                    "description": "run the scheduled host probes of each "
-                    "registered state directory's "
-                    "probe-hosts.toml (rotari config "
-                    "--probe-hosts), submitting their rotari "
-                    "probe jobs as you; off by default; cannot be "
-                    "combined with --static-dir; read only from "
-                    "the command line, the environment, the "
-                    "global config, or --config FILE when no "
-                    "other user can change it, not from a "
-                    "workspace, basedir, or project config",
-                    "environment": "ROTARI_WEB_ALLOW_PROBE_HOSTS",
-                    "name": "allow-probe-hosts",
                 },
                 {
                     "description": "with --allow-terminal, end the shells this "
@@ -6973,13 +6962,6 @@ CLI_SCHEMA: dict[str, Any] = {
             "description": "Default for rotari web --allow-terminal.",
             "job": False,
             "name": "ROTARI_WEB_ALLOW_TERMINAL",
-        },
-        {
-            "array": False,
-            "cli_default": True,
-            "description": "Default for rotari web --allow-probe-hosts.",
-            "job": False,
-            "name": "ROTARI_WEB_ALLOW_PROBE_HOSTS",
         },
         {
             "array": False,

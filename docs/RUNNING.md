@@ -1120,8 +1120,8 @@ after 5 minutes (`add --timeout`). They are given no GPUs, so
 
 #### Scheduled probes
 
-`rotari web --allow-probe-hosts` submits probe-hosts rounds on a schedule,
-from inside the Web server, so no other process runs for it. The schedules
+`rotari web` submits probe-hosts rounds on a schedule, from inside the Web
+server, so no other process runs for it. The schedules
 of each state directory are in its `probe-hosts.toml`. Make it on the Host
 report page (**Scheduled probes**, **Add schedule**), or write the commented
 template with
@@ -1153,11 +1153,8 @@ PBS, LSF, and Grid Engine, or `hosts`; `exclude_hosts`,
 no less than `pending_limit` plus the probes' 5-minute time limit),
 `pending_limit` (default `10m`; not for ssh or local), `concurrency`
 (default 2), and `enabled`
-(default true). Then start the server with the option:
-
-```sh
-rotari web --allow-probe-hosts
-```
+(default true). A running `rotari web` picks the file up within a minute;
+no option is needed, as `--allow-exec`, which covers it, is on by default.
 
 - **When:** when the server starts and every minute, each enabled
   schedule whose interval has passed since its last round submits one, as
@@ -1170,22 +1167,23 @@ rotari web --allow-probe-hosts
   and why one was skipped or failed.
 - **One submitter:** rounds of a state directory are submitted under the
   `probe-hosts` project's lock, so two servers listing it, or a round you
-  start by hand, never submit together.
+  start by hand, never submit together. Any of your servers listing the
+  state directory may submit. One on a host without the scheduler's
+  commands leaves the round to the others, and its Host report page says
+  so. A `local` schedule probes the host of whichever server submits it.
 - **Which state directories:** those the server lists in its sidebar,
   including the one it started with.
 - **Who may change it:** rotari reads `probe-hosts.toml` only when it is a
   regular file you own that no one else can write, since it decides what
   runs as you. An unknown key or invalid value leaves the whole file
-  unread, and the Host report page says why. `--allow-probe-hosts` itself
-  is read only from the command line, the environment
-  (`ROTARI_WEB_ALLOW_PROBE_HOSTS`), the global config, or `--config`, never
-  from a state directory's or workspace's config.
+  unread, and the Host report page says why.
 - **Editing from the page** saves the file in the template's layout without
   comments of its own; the page asks first when the file holds some. A save
   is refused when the file changed since the page read it.
 
-Without `--allow-probe-hosts`, the schedules are kept and can be edited, but
-none is submitted.
+To stop them, turn a schedule off (`enabled = false`), or start the server
+with `--allow-exec=false`, which also turns off launching commands: the
+schedules are kept and can be edited, but none is submitted.
 
 ## Smoke runs
 

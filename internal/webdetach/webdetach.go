@@ -61,7 +61,6 @@ type Settings struct {
 	Notifications               bool     `json:"notifications"`
 	AllowExec                   bool     `json:"allow_exec"`
 	AllowTerminal               bool     `json:"allow_terminal"`
-	AllowProbeHosts             bool     `json:"allow_probe_hosts,omitempty"`
 	AllowedHosts                []string `json:"allowed_hosts"`
 	ArtifactRoots               []string `json:"artifact_roots"`
 	AdditionalMasterDirs        []string `json:"additional_masterdirs,omitempty"`
@@ -104,7 +103,6 @@ func (s Settings) Differences(want Settings, portExplicit bool) []string {
 	add(s.Notifications != want.Notifications, "notifications")
 	add(s.AllowExec != want.AllowExec, "allow-exec")
 	add(s.AllowTerminal != want.AllowTerminal, "allow-terminal")
-	add(s.AllowProbeHosts != want.AllowProbeHosts, "allow-probe-hosts")
 	add(!sameSet(s.AllowedHosts, want.AllowedHosts), "allowed-host")
 	add(!sameSet(s.ArtifactRoots, want.ArtifactRoots), "artifact-root")
 	add(!sameSet(s.AdditionalMasterDirs, want.AdditionalMasterDirs), "add-masterdir")

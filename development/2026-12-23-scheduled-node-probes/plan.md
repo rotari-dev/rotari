@@ -112,7 +112,8 @@ same day.
   the same state directory take a lease before a round, as the run
   coordinator does, so two servers never both submit it. The time of each
   schedule's last round lives in the state directory.
-- **H. Off by default:** `rotari web --allow-probe-hosts` enables the
+- **H. Off by default** (replaced 2026-12-26, see "Permission merged into
+  `--allow-exec`"): `rotari web --allow-probe-hosts` enables the
   scheduler; without it no schedule runs, whatever its `enabled` says, and
   the Web UI says so. Creating, editing, and switching schedules from the
   Web UI needs job control and its token, as other actions that start work.
@@ -234,7 +235,7 @@ as not supported yet.
   with defaults left out, mode 0600, and creates the state directory when
   nothing has written to it yet (found by the conformance test). A save
   triggers a pass at once when the scheduler runs.
-- **Off by default:** `--allow-probe-hosts` is in `webTrustedOptions`, read
+- **Off by default** (replaced 2026-12-26, see below): `--allow-probe-hosts` is in `webTrustedOptions`, read
   only from the command line, the environment, the global config, or
   `--config`; `--detach` compares it with a running server; `--static-dir`
   refuses it. Without it the page still lists and saves schedules and says
@@ -259,9 +260,8 @@ Nothing is renamed: a general scheduler can be added beside it.
 
 If a concrete use appears:
 
-- Give it its own configuration file and its own permission option.
-  `--allow-probe-hosts` must not come to allow scheduled runs of arbitrary
-  commands for someone who turned it on for probes.
+- Give it its own configuration file. `--allow-exec` covers it, as it does
+  the scheduled probes (2026-12-26; this said it needed its own option).
 - Take the shared parts out of `internal/probehosts` then, not before.
 - Settle what probes avoid: the environment and working directory (a
   scheduled run would otherwise inherit `rotari web`'s), a project of its
@@ -271,6 +271,19 @@ If a concrete use appears:
 - Comparing a round with the previous one, and notifying only on a change,
   is what would add most over cron. Event triggers, chains of runs, and
   backfill stay out of scope.
+
+## Permission merged into `--allow-exec` (2026-12-26)
+
+The user found `--allow-probe-hosts` unnecessary, and it is removed before
+any release had it. `--allow-exec`, on by default, lets the server run
+registered commands as the user, which is more than submitting `rotari
+probe` with fixed checks. A schedule's `enabled` and the file itself, which
+must be the user's own, still decide what runs.
+
+With the scheduler on in every `rotari web`, a server on a host without the
+scheduler's commands is likely to look at a due round first. It records no
+failure, which would hold the round back for 10 minutes for every server;
+it leaves the round due and reports the reason as its own problem.
 
 ## Tests and validation for completion
 

@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -138,7 +140,7 @@ func previousActive(paths state.ProjectPaths, runID string) string {
 }
 
 // Scheduler submits the due rounds of the enabled schedules of the state
-// directories it is given, as rotari web --allow-probe-hosts runs it. Rounds
+// directories it is given, as rotari web --allow-exec runs it. Rounds
 // of one state directory are decided and submitted under the probe-hosts
 // project's submit lock, so two servers reading it never both submit one.
 type Scheduler struct {
@@ -150,7 +152,7 @@ type Scheduler struct {
 	Logf func(format string, args ...any)
 	mu   sync.Mutex
 	// problems are, per state directory, why its schedules could not be
-	// read or decided at the last pass.
+	// read, decided, or submitted from this host at the last pass.
 	problems map[string]string
 }
 
@@ -196,8 +198,8 @@ func (scheduler *Scheduler) logf(format string, args ...any) {
 	}
 }
 
-// Problem is why baseDir's schedules could not be read or decided at the
-// last pass, "" when they could.
+// Problem is why baseDir's schedules could not be read, decided, or
+// submitted from this host at the last pass, "" when they could.
 func (scheduler *Scheduler) Problem(baseDir string) string {
 	scheduler.mu.Lock()
 	defer scheduler.mu.Unlock()
@@ -245,6 +247,8 @@ func (scheduler *Scheduler) pass(baseDir string) string {
 	if states, err = loadStates(paths); err != nil {
 		return err.Error()
 	}
+	changed := false
+	var notHere []string
 	for _, schedule := range schedules {
 		current := states[schedule.Name]
 		if !due(schedule, current, now) {
@@ -255,9 +259,17 @@ func (scheduler *Scheduler) pass(baseDir string) string {
 			// interval after this one would have started.
 			current.SkippedAt, current.Skipped = now, reason
 			states[schedule.Name] = current
+			changed = true
 			continue
 		}
 		plan, err := Prepare(schedule.Request(baseDir), scheduler.rotariPath, scheduler.list)
+		if errors.Is(err, exec.ErrNotFound) {
+			// This host lacks the scheduler's commands. Recording that as the
+			// schedule's failure would hold back a server on a host that has
+			// them, so the round stays due and only this server says why.
+			notHere = append(notHere, fmt.Sprintf("schedule %s is not submitted from this host, but by a rotari web on one with the %s commands: %v", schedule.Name, schedule.Executor, err))
+			continue
+		}
 		if err == nil {
 			plan.Schedule = schedule.Name
 			var round Round
@@ -274,11 +286,14 @@ func (scheduler *Scheduler) pass(baseDir string) string {
 			scheduler.logf("schedule %s of %s: %v", schedule.Name, baseDir, err)
 		}
 		states[schedule.Name] = current
+		changed = true
 	}
-	if err := saveStates(paths, states); err != nil {
-		return err.Error()
+	if changed {
+		if err := saveStates(paths, states); err != nil {
+			return err.Error()
+		}
 	}
-	return ""
+	return strings.Join(notHere, "; ")
 }
 
 // Status is a schedule with what the scheduler keeps of it.

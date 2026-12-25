@@ -177,7 +177,7 @@ The package map, process roles, and per-command walkthroughs are in
   `internal/probehosts` plans a `probe-hosts` round and submits it by
   running the rotari binary's own `add` and `run`, so it reimplements no
   queue or run rule; it imports no CLI or HTTP code. Its scheduler, which
-  `rotari web --allow-probe-hosts` runs, submits rounds the same way.
+  `rotari web --allow-exec` runs, submits rounds the same way.
   Executors implement job execution only.
 - Renderers do not read status files themselves: `show`, `jobs`, `report`,
   and the Web UI resolve outcomes through `internal/jobstatus` so they cannot

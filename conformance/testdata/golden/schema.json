@@ -3065,9 +3065,6 @@
           "name": "allow-terminal"
         },
         {
-          "name": "allow-probe-hosts"
-        },
-        {
           "name": "terminal-idle-timeout",
           "value_name": "DURATION"
         },

@@ -1,6 +1,6 @@
 // Scheduled probes on the Host report page: each registered state
 // directory's probe-hosts.toml, read and saved through /api/probe-hosts
-// (WEB-96). rotari web --allow-probe-hosts submits their rounds; without it
+// (WEB-96). rotari web --allow-exec, on by default, submits their rounds; without it
 // the schedules are kept and can be edited, but none runs. A save names the
 // revision the page read, so a file changed since is not overwritten, and
 // asks before dropping comments the file holds of its own.
@@ -176,7 +176,7 @@ function probeHostsDraw() {
   }
   if (!data.enabled)
     html +=
-      '<div class="usage-notice probe-hosts-off">This server does not submit scheduled probes: start <code>rotari web --allow-probe-hosts</code> to run them. The schedules below are kept as written.</div>';
+      '<div class="usage-notice probe-hosts-off">This server does not submit scheduled probes: start <code>rotari web</code> without <code>--allow-exec=false</code> or <code>--allow-control=false</code> to run them. The schedules below are kept as written.</div>';
   if (probeHostsView.message)
     html +=
       '<div class="probe-hosts-message" role="status">' +

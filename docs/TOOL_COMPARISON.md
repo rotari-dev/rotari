@@ -189,7 +189,7 @@ What separates rotari from all of them:
   agent starts them through the CLI, Python client, or API. The one thing it
   runs on a schedule is its own check of hosts
   ([scheduled probes](RUNNING.md#scheduled-probes)), from inside `rotari web`
-  and only when you turn it on.
+  and only when you add a schedule for it.
 - **No adaptive search.** Grid and random sweeps are a fixed set of jobs,
   which rotari's matrix and array jobs run. Searches such as Bayesian
   optimization, Hyperband, or early stopping decide the next trials from

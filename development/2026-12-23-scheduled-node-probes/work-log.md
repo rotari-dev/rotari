@@ -185,3 +185,22 @@
 - **Validation:** the diff was read and the linked heading in
   `docs/RUNNING.md` checked; no tests were run, as only documents changed.
 - **Remaining:** unchanged: phase 4, and MCP or Python access to schedules.
+
+## 2026-12-26 — `ktpkmvqw` (change ID) `--allow-probe-hosts` merged into `--allow-exec`
+
+- **Change:** `rotari web --allow-probe-hosts` and
+  `ROTARI_WEB_ALLOW_PROBE_HOSTS` are removed; the scheduler runs with
+  `--allow-exec`, on by default. On a host without the scheduler's commands
+  a due round is no longer recorded as failed: it stays due for a server on
+  a host that has them, and the Host report page says why.
+- **Reason:** the user found the option unnecessary; no release had it, and
+  `--allow-exec` already allows more than a probe with fixed checks.
+- **Plan impact:** replaces decision H; a general scheduler would also use
+  `--allow-exec`. See "Permission merged into `--allow-exec`" in the plan.
+- **Note:** a `probe-hosts.toml` written before this has the old header, so
+  the first save from the page asks before dropping its comments.
+- **Validation:** `TestWebSubmitsScheduledProbes` now covers
+  `--allow-exec=false`, a server without `sinfo`, and the default; the Go
+  suites, Python tests, vet, the type check, and the generated-file checks
+  passed. Not tried on a real cluster.
+- **Remaining:** unchanged: phase 4, and MCP or Python access to schedules.

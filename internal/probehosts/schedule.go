@@ -262,7 +262,7 @@ func formatDuration(value time.Duration) string {
 // header is the comment that opens every schedules file probe-hosts
 // writes.
 const header = `# Scheduled host probes of this state directory, which rotari web runs
-# when started with --allow-probe-hosts. Each [[schedule]] submits one
+# unless started with --allow-exec=false. Each [[schedule]] submits one
 # rotari probe job per host, as rotari probe-hosts does, every interval,
 # into the probe-hosts project here. The Web UI's Host report page edits
 # this file; it saves it in this layout, without comments of its own.

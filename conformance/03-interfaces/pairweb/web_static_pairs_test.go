@@ -36,8 +36,6 @@ func webArgs(t *testing.T, f pairFixture, output string, flags []pairFlag) []str
 			args = append(args, "--allow-exec")
 		case "allow-terminal":
 			args = append(args, "--allow-terminal")
-		case "allow-probe-hosts":
-			args = append(args, "--allow-probe-hosts")
 		case "detach":
 			args = append(args, "--detach")
 		case "shutdown":
@@ -118,7 +116,7 @@ func webServerOnlyFlags(flags []pairFlag) []string {
 	var names []string
 	for _, flag := range flags {
 		switch flag.Name {
-		case "add-masterdir", "allow-control", "allow-exec", "allow-probe-hosts", "allow-terminal", "allowed-host", "artifact-root", "auth-token", "detach", "disconnect-action", "host", "port", "terminal-idle-timeout", "terminal-max-shells", "terminal-max-shells-per-project", "terminal-replay-size", "terminal-shell", "terminal-shell-integration":
+		case "add-masterdir", "allow-control", "allow-exec", "allow-terminal", "allowed-host", "artifact-root", "auth-token", "detach", "disconnect-action", "host", "port", "terminal-idle-timeout", "terminal-max-shells", "terminal-max-shells-per-project", "terminal-replay-size", "terminal-shell", "terminal-shell-integration":
 			names = append(names, flag.Name)
 		}
 	}
@@ -219,7 +217,7 @@ func TestCLIFlagPairWeb(t *testing.T) {
 func TestCLIFlagPairWebStaticServerOptions(t *testing.T) {
 	covers(t, "WEB-3")
 	f := newPairFixture(t)
-	for _, name := range []string{"add-masterdir", "allow-control", "allow-exec", "allow-probe-hosts", "allow-terminal", "allowed-host", "artifact-root", "auth-token", "detach", "disconnect-action", "host", "port", "terminal-idle-timeout", "terminal-max-shells", "terminal-max-shells-per-project", "terminal-replay-size", "terminal-shell", "terminal-shell-integration"} {
+	for _, name := range []string{"add-masterdir", "allow-control", "allow-exec", "allow-terminal", "allowed-host", "artifact-root", "auth-token", "detach", "disconnect-action", "host", "port", "terminal-idle-timeout", "terminal-max-shells", "terminal-max-shells-per-project", "terminal-replay-size", "terminal-shell", "terminal-shell-integration"} {
 		t.Run(name, func(t *testing.T) {
 			result, _ := invokeStaticWeb(t, f, []pairFlag{{Name: name}}, filepath.Join(f.E.Root, "static-rejected"))
 			if !strings.Contains(result.Stderr, "only apply to the live web server") {

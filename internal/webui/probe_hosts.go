@@ -13,7 +13,7 @@ import (
 // submits scheduled host probes, whether this page may edit them, and each
 // registered state directory's probe-hosts.toml with its schedules' status.
 type webProbeHosts struct {
-	// Enabled reports that rotari web runs with --allow-probe-hosts; without
+	// Enabled reports that rotari web runs with --allow-exec; without
 	// it the schedules are kept but no round is submitted.
 	Enabled bool `json:"enabled"`
 	// CanEdit reports that this page may save the schedules.
