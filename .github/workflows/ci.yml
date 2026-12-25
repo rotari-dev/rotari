@@ -114,7 +114,8 @@ jobs:
           ROTARI_CONFORMANCE_COVERDIR: ${{ runner.temp }}/covdata-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           mkdir -p "$ROTARI_CONFORMANCE_COVERDIR"
-          gotestsum --format pkgname-and-test-fails -- -timeout 15m -coverpkg=./cmd/...,./internal/... -coverprofile=unit-coverage.out ./...
+          # conformance/05-web takes 12 to 15 minutes here, as in the race job.
+          gotestsum --format pkgname-and-test-fails -- -timeout 30m -coverpkg=./cmd/...,./internal/... -coverprofile=unit-coverage.out ./...
           dirs=$(find "$ROTARI_CONFORMANCE_COVERDIR" -mindepth 1 -maxdepth 1 -type d | paste -sd, -)
           go tool covdata textfmt -i="$dirs" -o binary-coverage.out
           python3 scripts/merge_coverprofiles.py -o coverage.out unit-coverage.out binary-coverage.out
