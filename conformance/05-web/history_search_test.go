@@ -271,9 +271,8 @@ func TestHistorySearchAllBasedirs(t *testing.T) {
 		e.MustRotari("add", "-b", item.baseDir, "-p", item.project, "--", "true")
 		e.MustRotari("run", "-b", item.baseDir, "-p", item.project, "--quiet")
 	}
-	if err := os.RemoveAll(gone); err != nil {
-		t.Fatal(err)
-	}
+	support.RemoveBaseDir(t, gone)
+	support.WaitForSupervisors(t, broken)
 	projects := filepath.Join(broken, "projects")
 	if err := os.RemoveAll(projects); err != nil {
 		t.Fatal(err)
@@ -350,9 +349,7 @@ func TestHistorySearchOfRemovedBasedirFails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(gone); err != nil {
-		t.Fatal(err)
-	}
+	support.RemoveBaseDir(t, gone)
 	id := base64.RawURLEncoding.EncodeToString([]byte(filepath.Clean(absolute)))
 	base := e.StartWeb()
 	for _, scope := range []map[string]string{

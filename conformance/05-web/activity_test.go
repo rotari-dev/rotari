@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/url"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -26,9 +25,7 @@ func TestActivityListsRunsAcrossRegisteredBasedirs(t *testing.T) {
 	e.MustRotari("run", "-b", other, "-p", "beta", "--quiet")
 	e.MustRotari("add", "-b", gone, "-p", "gamma", "--", "true")
 	e.MustRotari("run", "-b", gone, "-p", "gamma", "--quiet")
-	if err := os.RemoveAll(gone); err != nil {
-		t.Fatal(err)
-	}
+	support.RemoveBaseDir(t, gone)
 	base := e.StartWeb()
 	now := time.Now().UTC()
 	query := url.Values{"from": {now.Add(-time.Hour).Format(time.RFC3339)}, "to": {now.Add(time.Hour).Format(time.RFC3339)}}

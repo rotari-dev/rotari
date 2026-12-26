@@ -98,9 +98,7 @@ func TestRemovedRegisteredBasedirIsReported(t *testing.T) {
 		e.MustRotari("run", "-b", baseDir, "-p", filepath.Base(baseDir), "--quiet")
 	}
 	for _, baseDir := range []string{gone, goneAlso} {
-		if err := os.RemoveAll(baseDir); err != nil {
-			t.Fatal(err)
-		}
+		support.RemoveBaseDir(t, baseDir)
 	}
 	aggregate := e.Without("ROTARI_BASEDIR")
 	for _, command := range []string{"jobs", "projects", "runs", "notifications"} {

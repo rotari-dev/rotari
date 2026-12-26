@@ -1035,6 +1035,30 @@ func WaitForInterrupted(t *testing.T, e *Env, project string) {
 	})
 }
 
+// WaitForSupervisors waits until no supervisor writes to baseDir any more. `rotari
+// run` returns once its run's result is recorded, while its supervisor still logs
+// that it stopped; removing its instance directory is the last thing it does.
+func WaitForSupervisors(t *testing.T, baseDir string) {
+	t.Helper()
+	WaitUntil(t, 15*time.Second, func() (bool, string) {
+		left, err := filepath.Glob(filepath.Join(baseDir, "projects", "*", "supervisors", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(left) == 0, fmt.Sprintf("supervisors still running: %v", left)
+	})
+}
+
+// RemoveBaseDir removes a state directory whose runs have ended, once their
+// supervisors are done with it.
+func RemoveBaseDir(t *testing.T, baseDir string) {
+	t.Helper()
+	WaitForSupervisors(t, baseDir)
+	if err := os.RemoveAll(baseDir); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func JobProcesses(t *testing.T, root, job string) int {
 	t.Helper()
 	count := 0
