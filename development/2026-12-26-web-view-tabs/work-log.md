@@ -63,3 +63,16 @@
 - **Validation:** the demo was generated again and has the snapshots but no page at
   `tableview/`; `doclinks` and the README check passed.
 - **Remaining:** links to the former address in published versions no longer work.
+
+## 2026-12-26 09:27 (6c7318e31): the README's link opens both tabs
+
+- **Change:** `show=page` in the fragment of `/_views/` keeps the opened view behind the
+  rotari page; the README, Getting started, and the Web UI guide link to the demo's Home
+  with the evaluation table in a second tab; the generator fails if that table is not
+  `tableview/0/`.
+- **Reason:** the user could not find the Table viewer in the demo, and had expected the
+  README to link to it as a tab with Home in front.
+- **Plan impact:** none beyond the link.
+- **Validation:** `TestStaticDemoOpensTablesInTabs`, `TestViewTabs*`, `conformance`, and
+  `doclinks` passed; the link was opened in Chrome on a generated demo under `/rotari/`.
+- **Remaining:** the link works on GitHub Pages only once this is pushed.
