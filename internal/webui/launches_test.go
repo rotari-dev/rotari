@@ -522,7 +522,14 @@ func TestLaunchProxyServesReadyService(t *testing.T) {
 			break
 		}
 		if got := proxied(started.BasePath+"/", nil); got.Code != http.StatusServiceUnavailable {
-			t.Fatalf("proxy while %s = %d %q", launch.State, got.Code, got.Body.String())
+			// The service may have become ready since the state was read.
+			now, err := options.Launches.Manager.Get(started.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Code != http.StatusOK || now.State != launcher.StateRunning {
+				t.Fatalf("proxy while %s, then %s = %d %q", launch.State, now.State, got.Code, got.Body.String())
+			}
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("service did not become ready: %+v", launch)
