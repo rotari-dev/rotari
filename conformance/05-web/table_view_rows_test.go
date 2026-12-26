@@ -250,9 +250,35 @@ try {
     // Exercise animated scrolling explicitly even on a host that defaults to
     // instant. The keyboard move measures the table after scrolling its parent.
     await value('for (const el of document.querySelectorAll(".tv-main, .tv-scroll")) el.style.scrollBehavior = "smooth"');
+    // macOS CI has found the row out of view here for a cause not yet known, so
+    // a failure also says how each part moved from before the key on.
+    await value('(' + (() => {
+      const main = document.querySelector('.tv-main');
+      const span = (selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        return box ? box.top + '..' + box.bottom : 'none';
+      };
+      const start = performance.now();
+      const moves = [];
+      let last = '';
+      const note = () => {
+        const now = 'window ' + innerWidth + 'x' + innerHeight + ', header ' + span('.tv-header') + ', page ' + span('.tv-main') +
+          ' scrolled ' + main.scrollTop + ' of ' + (main.scrollHeight - main.clientHeight) + ', panes ' + span('#tv-panes') +
+          ', area ' + span('.tv-table-area') + ', table ' + span('.tv-scroll') + ', row ' + span('#tv-table tr.tv-row-current');
+        if (now === last) return;
+        last = now;
+        moves.push(Math.round(performance.now() - start) + ' ms: ' + now);
+      };
+      note();
+      const timer = setInterval(note, 5);
+      window.stopNotingMoves = () => { clearInterval(timer); note(); return moves.join('\n'); };
+    }).toString() + ')()');
     await press('ArrowDown');
     await until('row 26', current + ' === "26"');
-    if (!(await value(inView))) throw new Error('the current row is out of view in a short window: ' + await value(where));
+    const shortInView = await value(inView);
+    const shortWhere = await value(where);
+    const moves = await value('window.stopNotingMoves()');
+    if (!shortInView) throw new Error('the current row is out of view in a short window: ' + shortWhere + '\n' + moves);
     await value('for (const el of document.querySelectorAll(".tv-main, .tv-scroll")) el.style.scrollBehavior = ""');
 
     for (let times = 0; times < 21; times++) await press('ArrowUp');
