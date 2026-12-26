@@ -28,7 +28,7 @@ Agents without shell access can use the [MCP server](MCP.md).
 
 For example, after an overnight run:
 
-> **You:** 40 jobs failed overnight. Where should we start?
+> **You:** 40 jobs failed overnight. Where should we start?  
 > **Agent:** `rotari lineage` grouped the failures by cause. Of the 40 jobs,
 > 36 hit the same error. I'd start with the log excerpt rotari picked out
 > for that group.
