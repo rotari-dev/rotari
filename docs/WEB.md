@@ -294,7 +294,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   passed, are green and low beneath them, so a host that recovered shows
   green after its red. Hover a mark for how many and when. A host's name
   there, or the ▸ before it in the table, lists its newest failures (up to
-  20): when, the project, run, and job, linked, the cause, and how long it
+  20): when, the project, run, and job, linked, the cause, with the host's
+  load and free memory at the failure where recorded, and how long it
   ran, those of a possible node issue marked red. It
   is what jobs saw on each host when they ran there, not the host's current
   state. A run page's node lines under Failure causes and a job's Hosts cell

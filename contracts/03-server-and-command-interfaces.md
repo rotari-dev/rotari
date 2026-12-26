@@ -395,11 +395,14 @@ does not promise to detect a lost remote client.
   newest time of each. Each cause names its newest failure, and each host
   lists its newest failures (at most 20, newest first), each with its time,
   state directory, project, run, job, attempt, cause, how long it ran, and
-  whether its run flagged the host (`node_issue`); `failure_marks` give the
+  whether its run flagged the host (`node_issue`), and, where the attempt
+  recorded it, how busy the host was as it finished (`node_at_finish`,
+  RES-42), which counts, orders, and flags nothing; `failure_marks` give the
   time and `node_issue` of the newest 1000 for a timeline, and
   `success_marks` the times of the newest 1000 successes. The text shows
   each cause's newest time and the three newest failures, those whose run
-  flagged the host marked as a possible node issue and red on a terminal. An attempt counts once, on its single recorded host,
+  flagged the host marked as a possible node issue and red on a terminal, each
+  with its `node_at_finish` as `at failure:`. An attempt counts once, on its single recorded host,
   named as CLI-65 names it (Slurm's single node when its wrapper recorded
   no host or no Slurm node name), with the hostnames that differ in `hostnames`; carried results,
   cancelled and resubmitted attempts, attempts whose outcome is unknown, and
@@ -450,7 +453,8 @@ does not promise to detect a lost remote client.
   hides their paths. Gathered by `hostreport.Collect` and
   `hostreport.Build` in [`internal/hostreport`](../internal/hostreport/);
   covered by `TestHostReportGathersAttemptsPerHostAcrossRuns`,
-  `TestHostReportShowsWhatAProbeChecked`, and
+  `TestHostReportShowsWhatAProbeChecked`,
+  `TestHostReportShowsTheNodesLoadAtAFailure`, and
   `TestHostReportShowsTheNodeFactsOfProbeReports` in
   [`conformance/03-interfaces/host_report_test.go`](../conformance/03-interfaces/host_report_test.go).
 - **CLI-63** `rotari probe-hosts` submits one round of probes with

@@ -470,6 +470,18 @@ function hostsCausesHTML(host) {
     })
     .join("");
 }
+// hostsFailureLoadHTML is, under a failure's cause, how busy the host was as
+// the attempt finished, where that was recorded.
+function hostsFailureLoadHTML(failure) {
+  const text = failure.node_at_finish
+    ? nodeLoadText(failure.node_at_finish)
+    : "";
+  return text
+    ? '<div class="meta node-load" title="At the failure, not now">' +
+        esc(text) +
+        "</div>"
+    : "";
+}
 // hostsFailuresTable lists a host's newest failures, each linked to its job.
 function hostsFailuresTable(host) {
   const failures = host.recent_failures || [];
@@ -498,6 +510,7 @@ function hostsFailuresTable(host) {
           : esc(job)) +
         "</td><td>" +
         esc(failure.cause) +
+        hostsFailureLoadHTML(failure) +
         '</td><td class="usage-number">' +
         usageWall(failure.elapsed_seconds, false) +
         "</td></tr>"

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +33,7 @@ type hostReportHost struct {
 		NodeIssue bool   `json:"node_issue"`
 	} `json:"failure_marks"`
 	SuccessMarks []string `json:"success_marks"`
-	Flags []struct {
+	Flags        []struct {
 		Project string `json:"project_name"`
 		RunID   string `json:"run_id"`
 	} `json:"flags"`
@@ -341,5 +343,69 @@ func TestHostReportShowsWhatAProbeChecked(t *testing.T) {
 	text := e.MustRotari("host-report", project).Stdout
 	if !strings.Contains(text, ": NOT MET writable "+missing+": ") || !strings.Contains(text, "; met writable "+e.Root+"\n") {
 		t.Errorf("host-report text lacks the probe's checks:\n%s", text)
+	}
+}
+
+// Each listed failure has its host's load and memory as the attempt
+// finished, the same as show gives for it, in the text, JSON, the Web API,
+// and the agent MCP. It flags nothing.
+func TestHostReportShowsTheNodesLoadAtAFailure(t *testing.T) {
+	covers(t, "CLI-62", "WEB-95", "MCP-24", "RES-42")
+	if _, err := os.Stat("/proc/loadavg"); err != nil {
+		t.Skip("the node's load is read from /proc")
+	}
+	e := support.NewEnv(t)
+	const project = "load"
+	e.MustRotari("add", "-p", project, "--", "sh", "-c", "exit 3")
+	if run := e.RotariRun("run", "-p", project, "--quiet"); run.Code != 1 {
+		t.Fatalf("run with a failing job: %s", run)
+	}
+	var shown struct {
+		Jobs []struct {
+			Attempts []struct {
+				Node map[string]any `json:"node_at_finish"`
+			} `json:"attempts"`
+		} `json:"jobs"`
+	}
+	out := e.MustRotari("show", "-p", project, "--json", e.LastRunID(project)).Stdout
+	if err := json.Unmarshal([]byte(out), &shown); err != nil || len(shown.Jobs) != 1 || len(shown.Jobs[0].Attempts) != 1 || shown.Jobs[0].Attempts[0].Node["load"] == nil {
+		t.Fatalf("show --json lacks the attempt's node_at_finish: %v\n%s", err, out)
+	}
+	want := shown.Jobs[0].Attempts[0].Node
+
+	type loadReport struct {
+		Hosts []struct {
+			Flags          []any `json:"flags"`
+			RecentFailures []struct {
+				Node map[string]any `json:"node_at_finish"`
+			} `json:"recent_failures"`
+		} `json:"hosts"`
+	}
+	reports := map[string]loadReport{}
+	for source, body := range map[string]string{
+		"host-report --json": e.MustRotari("host-report", "--json", project).Stdout,
+		"/api/hosts":         e.HTTPGet(e.StartWeb() + "/api/hosts?project=" + project).Body,
+	} {
+		var report loadReport
+		if err := json.Unmarshal([]byte(body), &report); err != nil {
+			t.Fatalf("%s: %v\n%s", source, err, body)
+		}
+		reports[source] = report
+	}
+	var agent loadReport
+	if message := startMCP(t, e).call("rotari_host_report", map[string]any{"project": project}, &agent); message != "" {
+		t.Fatalf("rotari_host_report: %s", message)
+	}
+	reports["rotari_host_report"] = agent
+	for source, report := range reports {
+		if len(report.Hosts) != 1 || len(report.Hosts[0].RecentFailures) != 1 || len(report.Hosts[0].Flags) != 0 {
+			t.Errorf("%s = %+v, want one host with one failure and no flag", source, report)
+		} else if got := report.Hosts[0].RecentFailures[0].Node; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s node_at_finish = %v, want show's %v", source, got, want)
+		}
+	}
+	line := regexp.MustCompile(`(?m)^    .* run .* job .*; at failure: load [0-9.]+ \([0-9]+ CPUs\), memory [0-9.]+ of [0-9.]+ GiB available$`)
+	if text := e.MustRotari("host-report", project).Stdout; !line.MatchString(text) {
+		t.Errorf("host-report text lacks the load at the failure:\n%s", text)
 	}
 }

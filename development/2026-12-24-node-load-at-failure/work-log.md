@@ -28,3 +28,18 @@
   load (2.9, 56 CPUs) and the available memory (291.0 of 377.7 GiB). A
   `rotari probe` job there reported `node` too.
 - **Remaining:** nothing.
+
+## 2026-12-26 — The values beside `host-report`'s failures
+
+- **Change:** each failure `host-report` lists has its attempt's
+  `node_at_finish`, in text as `at failure:`, in JSON, on the Web Host report
+  page, and in both MCP tools and the Python client. CLI-62, WEB-95, MCP-24.
+- **Reason:** the user noticed that the report showed no load and agreed to
+  this form.
+- **Plan impact:** the non-goal, a load column per host, stands: old values
+  would read as the present. Beside a failure, its time says when they were.
+- **Validation:** `TestHostReportShowsTheNodesLoadAtAFailure`,
+  `TestHostsPage`, and all Go tests with and without `-race`; the first full
+  run failed only `TestContractStatus`, for test names missing from the
+  status table, which passed once they were added.
+- **Remaining:** nothing.

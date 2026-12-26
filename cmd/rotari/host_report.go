@@ -151,6 +151,9 @@ func writeHostReportHost(host hostreport.Host) {
 			job = name + " (" + failure.JobID + ")"
 		}
 		line := fmt.Sprintf("    %s %s run %s job %s: %s", hostReportTime(failure.At), failure.Project, failure.RunID, job, jobstatus.SanitizeText(failure.Cause, 200))
+		if node := failure.NodeAtFinish; node != nil && node.String() != "" {
+			line += "; at failure: " + node.String()
+		}
 		if failure.NodeIssue {
 			// Its run flagged this host, as the possible node issue line says.
 			line = red(line + "; possible node issue")

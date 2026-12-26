@@ -217,7 +217,8 @@ its order with each host's and each cause's newest failure time, a
 timeline, Jobs over time, of each listed host's failure marks over the
 window, red where the failure's run flagged the host and amber otherwise,
 with its success marks low and green beneath them, lists a
-host's newest failures, each linked to its job, when the host is expanded,
+host's newest failures, each linked to its job and with its `node_at_finish`
+under the cause, when the host is expanded,
 keeps the rows of the hosts its `host` parameter names, asks with
 `refresh=true` on Refresh, shows "Reading runs…" while it waits, with the
 turning rotari mark in place of the timeline and table when it has no report

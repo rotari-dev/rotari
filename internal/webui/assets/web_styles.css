@@ -3820,6 +3820,9 @@ tr.artifact-row > td:first-child {
 .hosts-failures-row .meta {
   margin: 6px 0 0;
 }
+.hosts-failures-row .node-load {
+  margin-top: 2px;
+}
 .hosts-flagged > td:first-child {
   box-shadow: inset 3px 0 0 var(--accent);
 }

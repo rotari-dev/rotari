@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/hostprobe"
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/runlineage"
 )
 
@@ -207,9 +208,13 @@ func TestBuildOrdersARecoveredFlaggedHostByItsFailures(t *testing.T) {
 // across runs, newest first and at most RecentFailures, each naming the run
 // and job it came from.
 func TestBuildKeepsWhenAndWhereFailuresHappened(t *testing.T) {
+	busy := &model.NodeLoad{CPUs: 32}
 	failure := func(run, job string, at time.Time, cause string) Attempt {
 		attempt := failedAttempt("gpu12", time.Minute, at, cause)
 		attempt.JobID, attempt.JobName, attempt.AttemptID = job, "name-"+job, run+"-"+job
+		if job == "kt" {
+			attempt.NodeAtFinish = busy
+		}
 		return attempt
 	}
 	older := RunRecord{BaseDir: "/b1", Project: "p1", RunID: "r1", StartedAt: base, Attempts: []Attempt{
@@ -231,7 +236,7 @@ func TestBuildKeepsWhenAndWhereFailuresHappened(t *testing.T) {
 	}
 	newest := host.RecentFailures[0]
 	want := Failure{At: base.Add(4*time.Hour + time.Duration(RecentFailures-1)*time.Minute).Format(time.RFC3339), BaseDir: "/b2", Project: "p2", RunID: "r2",
-		JobID: "kt", JobName: "name-kt", AttemptID: "r2-kt", Kind: "diagnosis", Cause: "out of memory", ElapsedSeconds: 60}
+		JobID: "kt", JobName: "name-kt", AttemptID: "r2-kt", Kind: "diagnosis", Cause: "out of memory", ElapsedSeconds: 60, NodeAtFinish: busy}
 	if newest != want {
 		t.Errorf("newest failure = %+v, want %+v", newest, want)
 	}

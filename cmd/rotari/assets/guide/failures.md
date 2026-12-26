@@ -85,7 +85,8 @@ the user raises it; report it with what `rotari status` shows under
 
 To see whether a node has failed jobs in other runs and projects too, run
 `rotari host-report --json` (`--since 7d` by default). Each host lists its
-failures by cause, the runs whose Failures by node flagged it with the
+failures by cause, its newest failures (`recent_failures`, with the node's
+load and memory at that time as `node_at_finish`), the runs whose Failures by node flagged it with the
 Slurm `exclude_option`, `last_succeeded`, and the node facts of its newest
 probe report. It is what your jobs saw when they ran there, not the node's
 state now: a success after the newest flag suggests the node has recovered.

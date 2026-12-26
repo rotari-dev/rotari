@@ -54,6 +54,9 @@ type Attempt struct {
 	At time.Time
 	// Failure is why a failed attempt failed (runlineage.Failure).
 	Failure runlineage.JobFailure
+	// NodeAtFinish is how busy the host was as the attempt finished, nil when
+	// not recorded.
+	NodeAtFinish *model.NodeLoad
 	// Probes are the readable reports rotari probe saved in the attempt,
 	// oldest first, and FewerGPUs reports that one saw fewer usable GPUs
 	// than the attempt was allocated (jobstatus.FewestGPUsSeen).
@@ -163,6 +166,9 @@ type Failure struct {
 	// NodeIssue reports that the failure's run flagged the host as a
 	// possible node issue (runlineage.NodeFailures).
 	NodeIssue bool `json:"node_issue,omitempty"`
+	// NodeAtFinish is how busy the host was as the attempt finished: that
+	// moment's, not the host's now. It decides nothing in the report.
+	NodeAtFinish *model.NodeLoad `json:"node_at_finish,omitempty"`
 }
 
 // FailureMark is when one failure on a host was, and whether its run
@@ -316,7 +322,7 @@ func Build(runs []RunRecord, since, until time.Time) Report {
 					At: formatTime(attempt.At), BaseDir: run.BaseDir, Project: run.Project, RunID: run.RunID,
 					JobID: attempt.JobID, JobName: attempt.JobName, AttemptID: attempt.AttemptID,
 					Kind: attempt.Failure.Kind, Cause: attempt.Failure.Cause, ElapsedSeconds: attempt.Elapsed.Seconds(),
-					NodeIssue: flagged[attempt.Host],
+					NodeIssue: flagged[attempt.Host], NodeAtFinish: attempt.NodeAtFinish,
 				}}
 				key := [2]string{attempt.Failure.Kind, attempt.Failure.Cause}
 				cause := current.causes[key]

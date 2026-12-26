@@ -32,7 +32,8 @@ const assert = require('node:assert/strict');
 const { JSDOM, VirtualConsole } = require('jsdom');
 const [, html, currentPath, currentID, otherPath, otherID] = process.argv;
 const newest = { at: '2026-12-22T10:00:00Z', base_dir: otherPath, project_name: 'asr', run_id: 'r 2',
-  job_id: 'j 1', job_name: 'train <x>', attempt_id: 'a9', kind: 'executor', cause: 'Slurm job failed', elapsed_seconds: 12, node_issue: true };
+  job_id: 'j 1', job_name: 'train <x>', attempt_id: 'a9', kind: 'executor', cause: 'Slurm job failed', elapsed_seconds: 12, node_issue: true,
+  node_at_finish: { load: { one: 182.44, five: 90, fifteen: 10 }, cpus: 32, memory_available_bytes: 3 * 2 ** 30, memory_total_bytes: 251 * 2 ** 30 } };
 const report = params => ({
   since: '2026-12-16T09:00:00Z', until: '2026-12-23T09:00:00Z', runs: 3,
   hosts: [
@@ -140,7 +141,9 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(failureRows.length, 2);
   // With several state directories, each failure names its own.
   const first = cells(failureRows[0]);
-  assert.deepEqual([first[0], ...first.slice(2)], [lastFailed, 'r 2', 'train <x>', 'Slurm job failed', '12s']);
+  assert.deepEqual([first[0], ...first.slice(2)], [lastFailed, 'r 2', 'train <x>', 'Slurm job failedload 182.4 (32 CPUs), memory 3.0 of 251.0 GiB available', '12s']);
+  // How busy the host was is under the cause, only where it was recorded.
+  assert.deepEqual(failureRows.map(row => row.querySelectorAll('.node-load').length), [1, 0]);
   assert(first[1].endsWith(' / asr') && first[1] !== ' / asr', first[1]);
   assert.equal(failureRows[0].querySelector('a').getAttribute('href'), '/_basedir/' + otherID + '/project/asr/run/r%202?job_id=j%201');
   assert.equal(failureRows[1].querySelector('a').getAttribute('href'), '/project/tts/run/r1?job_id=j2');

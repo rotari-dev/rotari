@@ -10,6 +10,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/hostreport"
 	"github.com/rotari-dev/rotari/internal/joblist"
+	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/report"
 	"github.com/rotari-dev/rotari/internal/resolve"
 	"github.com/rotari-dev/rotari/internal/runlineage"
@@ -82,6 +83,8 @@ type HostReportFailure struct {
 	Cause          string  `json:"cause"`
 	ElapsedSeconds float64 `json:"elapsed_seconds"`
 	NodeIssue      bool    `json:"node_issue,omitempty"`
+	// NodeAtFinish is how busy the host was as the attempt finished.
+	NodeAtFinish *model.NodeLoad `json:"node_at_finish,omitempty"`
 }
 
 func hostReportFailure(failure hostreport.Failure) HostReportFailure {
@@ -89,7 +92,7 @@ func hostReportFailure(failure hostreport.Failure) HostReportFailure {
 		At: failure.At, BaseDirRef: basedirregistry.Ref(failure.BaseDir), BaseDirName: filepath.Base(failure.BaseDir),
 		Project: failure.Project, RunID: failure.RunID, JobID: failure.JobID, JobName: failure.JobName,
 		AttemptID: failure.AttemptID, Kind: failure.Kind, Cause: failure.Cause, ElapsedSeconds: failure.ElapsedSeconds,
-		NodeIssue: failure.NodeIssue,
+		NodeIssue: failure.NodeIssue, NodeAtFinish: failure.NodeAtFinish,
 	}
 }
 
