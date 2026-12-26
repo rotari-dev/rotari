@@ -444,19 +444,15 @@ func (keeper *Keeper) attach(id string, rows, cols uint16, takeOver bool) (*Atta
 
 // redraw sets the size and tells the program even when the size is unchanged: the
 // system only signals a change, and replayed output alone may not restore a
-// full-screen program.
+// full-screen program. What changes for a moment is the width in pixels, which is
+// otherwise left unset, and not the rows or columns: Readline, in Bash's prompt, sets
+// again the size it has just read, so columns changed for a moment could come back
+// and stay.
 func redraw(session *Session, rows, cols uint16) error {
-	if rows == 0 || cols == 0 {
-		return session.Resize(rows, cols)
-	}
-	nudged := cols + 1
-	if nudged == 0 {
-		nudged = cols - 1
-	}
-	if err := session.Resize(rows, nudged); err != nil {
+	if err := session.resize(rows, cols, cols); err != nil {
 		return err
 	}
-	return session.Resize(rows, cols)
+	return session.resize(rows, cols, 0)
 }
 
 // pump reads the terminal for as long as it can, and then records the shell's end.

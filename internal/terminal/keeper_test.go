@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func newTestKeeper(t *testing.T, idle time.Duration, ring int) *Keeper {
@@ -396,6 +398,59 @@ func TestAttachMakesARunningProgramRedraw(t *testing.T) {
 	}
 	second.await(t, "winched")
 	second.run(t, `echo "size-$(stty size)"`, "size-24 80")
+}
+
+// Readline, in Bash's prompt, reads the terminal's size and sets what it read
+// again, so a size set for a moment to cause a redraw could come back afterwards.
+func TestRedrawNeverChangesTheSizeAProgramCanRead(t *testing.T) {
+	keeper := newTestKeeper(t, testIdle, 1<<16)
+	first := watch(t, keeper)
+	first.run(t, `echo "up-$((1+1))"`, "up-2")
+	session := first.shell.session
+	connection, err := session.terminal.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	var wrong *unix.Winsize
+	var ioctlErr error
+	go func() {
+		defer close(stopped)
+		for wrong == nil && ioctlErr == nil {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if err := connection.Control(func(descriptor uintptr) {
+				size, err := unix.IoctlGetWinsize(int(descriptor), unix.TIOCGWINSZ)
+				if err != nil {
+					ioctlErr = err
+					return
+				}
+				if size.Row != 24 || size.Col != 80 {
+					wrong = size
+				}
+				ioctlErr = unix.IoctlSetWinsize(int(descriptor), unix.TIOCSWINSZ, size)
+			}); err != nil {
+				ioctlErr = err
+			}
+		}
+	}()
+	for range 20000 {
+		if err := redraw(session, 24, 80); err != nil {
+			t.Error(err)
+			break
+		}
+	}
+	close(stop)
+	<-stopped
+	if ioctlErr != nil {
+		t.Fatal(ioctlErr)
+	}
+	if wrong != nil {
+		t.Errorf("a program read the size %dx%d during a redraw at 80x24", wrong.Col, wrong.Row)
+	}
 }
 
 func TestEndAndCloseEndTheShell(t *testing.T) {

@@ -144,6 +144,11 @@ func (session *Session) Write(input []byte) (int, error) {
 
 // Resize changes the terminal's size, which tells the running program.
 func (session *Session) Resize(rows, cols uint16) error {
+	return session.resize(rows, cols, 0)
+}
+
+// resize is Resize with the terminal's width in pixels, 0 for not known.
+func (session *Session) resize(rows, cols, pixelWidth uint16) error {
 	if rows == 0 || cols == 0 {
 		return fmt.Errorf("invalid terminal size %dx%d", cols, rows)
 	}
@@ -153,7 +158,7 @@ func (session *Session) Resize(rows, cols uint16) error {
 	}
 	var resizeErr error
 	if err := connection.Control(func(descriptor uintptr) {
-		resizeErr = unix.IoctlSetWinsize(int(descriptor), unix.TIOCSWINSZ, &unix.Winsize{Row: rows, Col: cols})
+		resizeErr = unix.IoctlSetWinsize(int(descriptor), unix.TIOCSWINSZ, &unix.Winsize{Row: rows, Col: cols, Xpixel: pixelWidth})
 	}); err != nil {
 		return err
 	}
