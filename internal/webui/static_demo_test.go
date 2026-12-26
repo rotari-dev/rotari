@@ -591,6 +591,14 @@ const open = (file, url, more) => new JSDOM(fs.readFileSync(output + file, 'utf8
   tabs.eval(fs.readFileSync(output + '/_views/view_tabs.js', 'utf8'));
   assert.deepEqual([...tabs.document.querySelectorAll('iframe')].map((frame) => frame.src), ['http://export.local/site' + run, 'http://export.local/site/tableview/0/']);
   assert.equal(tabs.document.querySelectorAll('.views-tab')[1].querySelector('svg path').getAttribute('d').startsWith('M2 3h12v10H2zM2 6.5'), true);
+
+  // The README's link offers the table behind Home, which loads when it is shown.
+  const both = open('/_views/index.html', '/_views/#page=../&open=../tableview/0/&name=Table%20viewer&show=page');
+  both.eval(fs.readFileSync(output + '/_views/view_tabs.js', 'utf8'));
+  assert.deepEqual([...both.document.querySelectorAll('.views-tab [role=tab]')].map((tab) => [tab.textContent, tab.getAttribute('aria-selected')]), [['rotari', 'true'], ['Table viewer', 'false']]);
+  assert.deepEqual([...both.document.querySelectorAll('iframe')].map((frame) => frame.src), ['http://export.local/site/']);
+  both.document.querySelectorAll('.views-tab [role=tab]')[1].click();
+  assert.equal(both.document.querySelectorAll('iframe')[1].src, 'http://export.local/site/tableview/0/');
   process.exit(0);
 })().catch((error) => { console.error(error); process.exit(1); });
 `

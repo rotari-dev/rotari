@@ -6,7 +6,7 @@
 
 ---
 
-[![web demo](https://img.shields.io/website?url=https%3A%2F%2Frotari-dev.github.io%2Frotari%2F&label=web%20demo&style=flat)](https://rotari-dev.github.io/rotari/) [![Documentation](https://img.shields.io/badge/docs-MkDocs%20Material-526CFE)](https://rotari-dev.github.io/rotari/docs/) [![codecov](https://codecov.io/gh/rotari-dev/rotari/graph/badge.svg)](https://codecov.io/gh/rotari-dev/rotari) [![SonarCloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=rotari-dev_rotari&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=rotari-dev_rotari)
+[![web demo](https://img.shields.io/website?url=https%3A%2F%2Frotari-dev.github.io%2Frotari%2F&label=web%20demo&style=flat)](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&show=page) [![Documentation](https://img.shields.io/badge/docs-MkDocs%20Material-526CFE)](https://rotari-dev.github.io/rotari/docs/) [![codecov](https://codecov.io/gh/rotari-dev/rotari/graph/badge.svg)](https://codecov.io/gh/rotari-dev/rotari) [![SonarCloud Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=rotari-dev_rotari&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=rotari-dev_rotari)
 
 
 **Rotari lets you queue shell commands, run them in parallel, and track the results.**
@@ -58,7 +58,7 @@ Agents without shell access can use the [MCP server](docs/MCP.md).
 
 For example, after an overnight run:
 
-> **You:** 40 jobs failed overnight. Where should we start?  
+> **You:** 40 jobs failed overnight. Where should we start?
 > **Agent:** `rotari lineage` grouped the failures by cause. Of the 40 jobs,
 > 36 hit the same error. I'd start with the log excerpt rotari picked out
 > for that group.
@@ -339,7 +339,7 @@ rotari web
 ssh -L 8787:127.0.0.1:8787 user@remote
 ```
 
-See the [web demo](https://rotari-dev.github.io/rotari/) for a read-only UI
+See the [web demo](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&show=page) for a read-only UI
 using generated example data. For remote access, authentication, and read-only
 mode, see the [Web UI guide](docs/WEB.md), the [FAQ](docs/FAQ.md#web-ui), and [Security model](docs/SECURITY.md).
 

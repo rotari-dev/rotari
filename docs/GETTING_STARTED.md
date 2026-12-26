@@ -28,7 +28,7 @@ Agents without shell access can use the [MCP server](MCP.md).
 
 For example, after an overnight run:
 
-> **You:** 40 jobs failed overnight. Where should we start?  
+> **You:** 40 jobs failed overnight. Where should we start?
 > **Agent:** `rotari lineage` grouped the failures by cause. Of the 40 jobs,
 > 36 hit the same error. I'd start with the log excerpt rotari picked out
 > for that group.
@@ -309,6 +309,6 @@ rotari web
 ssh -L 8787:127.0.0.1:8787 user@remote
 ```
 
-See the [web demo](https://rotari-dev.github.io/rotari/) for a read-only UI
+See the [web demo](https://rotari-dev.github.io/rotari/_views/#page=../&open=../tableview/0/&name=Table%20viewer&show=page) for a read-only UI
 using generated example data. For remote access, authentication, and read-only
 mode, see the [Web UI guide](WEB.md), the [FAQ](FAQ.md#web-ui), and [Security model](SECURITY.md).

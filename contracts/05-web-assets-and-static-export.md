@@ -3099,7 +3099,8 @@ inside it. Links to views carry `data-view`; `web_views.js` opens them there on 
 that has the Settings choice (`#views-choice`), which only live pages and
 the published demo have. The Table
 viewer's **Open table** does so when it is already in a tab. The fragment names the
-rotari page; the tabs are in session storage and load when first shown. The same address,
+rotari page, and a view to open on arrival, behind the page with `show=page`; the tabs are
+in session storage and load when first shown. The same address,
 or the same launch, has one tab. Closing a tab navigates its iframe away first, so a page
 with unsaved work can ask. A running
 app stays in the `+` menu, where it can be stopped, and not among the closed tabs. A tab's

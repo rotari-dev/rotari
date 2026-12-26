@@ -313,4 +313,9 @@ echo "generating static pages in ${output_dir}..."
 # and the example searches, so those pages show in the export.
 env -u ROTARI_PROJECT_NAME "${binary}" web --static-dir "${output_dir}" \
     --static-artifact-contents --static-demo --static-demo-searches "${searches}"
+# The README and the guides link to the demo with this table in a second tab.
+if ! grep -q '"info":{"name":"utterances.csv"' "${output_dir}/tableview/0/index.html"; then
+    echo "tableview/0/ is not utterances.csv, which the README's web demo link opens" >&2
+    exit 1
+fi
 echo "done"

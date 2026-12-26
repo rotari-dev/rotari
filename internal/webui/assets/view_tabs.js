@@ -3,7 +3,8 @@
 // reload anything inside it, so the rotari page is a tab like the others.
 //
 // The address's fragment names the rotari page, and, only when arriving, a view to open
-// (web_views.js writes it). The tabs are kept in session storage, for a reload.
+// (web_views.js writes it). With show=page the view's tab waits behind the page, for a
+// link that offers both. The tabs are kept in session storage, for a reload.
 (() => {
   "use strict";
   const storageKey = "rotari-views";
@@ -357,15 +358,21 @@
     return tab;
   };
 
-  // openView shows a view, in the tab that has it already if there is one.
-  const openView = ({ address, href = "", name = "" }) => {
+  // tabFor is the tab that has a view already, or a new one; null for an address elsewhere.
+  const tabFor = ({ address, href = "", name = "" }) => {
     const local = localAddress(address);
-    if (!local) return false;
-    const found = tabs.find(
-      (tab) => !tab.page && viewKey(tab.address) === viewKey(local),
+    if (!local) return null;
+    return (
+      tabs.find(
+        (tab) => !tab.page && viewKey(tab.address) === viewKey(local),
+      ) || addTab({ address: local, href: localAddress(href), name })
     );
-    select(found || addTab({ address: local, href: localAddress(href), name }));
-    return true;
+  };
+  // openView shows a view, and says whether it did.
+  const openView = (view) => {
+    const tab = tabFor(view);
+    if (tab) select(tab);
+    return Boolean(tab);
   };
 
   strip.addEventListener("keydown", (event) => {
@@ -714,11 +721,13 @@
     }
     arrived = true;
     load(tabs[0]);
-    if (
-      !asked.has("open") ||
-      !openView({ address: asked.get("open"), name: asked.get("name") || "" })
-    )
-      select((!asked.has("open") && tabs[kept.selected]) || tabs[0]);
+    const opened = tabFor({
+      address: asked.get("open"),
+      name: asked.get("name") || "",
+    });
+    if (asked.has("open"))
+      select((asked.get("show") !== "page" && opened) || tabs[0]);
+    else select(tabs[kept.selected] || tabs[0]);
     refreshLaunches();
   };
   start();
