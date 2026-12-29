@@ -83,6 +83,10 @@ func dispatch(args []string) int {
 	}
 	cliConfigCommand = args[0]
 	// Commands that parse no options of their own still answer --help.
+	if len(args) == 2 && isHelpArgument(args[1]) && args[0] == "--version" {
+		writeCommandHelp(os.Stdout, "version", nil)
+		return 0
+	}
 	if len(args) == 2 && isHelpArgument(args[1]) && (args[0] == "schema" || args[0] == "env" || args[0] == "version") {
 		writeCommandHelp(os.Stdout, args[0], nil)
 		return 0
@@ -95,8 +99,7 @@ func dispatch(args []string) int {
 		warnMissingGivenBaseDir(args[0], args[1:])
 	}
 	if args[0] == "--version" || args[0] == "version" {
-		printVersion()
-		return 0
+		return cmdVersion(args[1:])
 	}
 	// A CLI command prints commands for the user who ran it, so it omits an
 	// implicit --basedir (CLI-22). Servers print for readers elsewhere.

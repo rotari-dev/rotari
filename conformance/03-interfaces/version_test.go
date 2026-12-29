@@ -43,3 +43,22 @@ func TestVersionNamesTheInstallSource(t *testing.T) {
 		t.Errorf("rotari bug-report of a dev build, want its version and no install source:\n%s", got)
 	}
 }
+
+// TestVersionRejectsArguments checks that rotari version refuses an argument it does not
+// take instead of ignoring it, and still answers --help.
+func TestVersionRejectsArguments(t *testing.T) {
+	covers(t, "CLI-66")
+	e := support.NewEnv(t)
+	for _, command := range []string{"version", "--version"} {
+		for _, extra := range [][]string{{"--update"}, {"foo"}, {""}, {"--help", "foo"}} {
+			args := append([]string{command}, extra...)
+			result := e.Rotari(args...)
+			if result.Code != 1 || result.Stdout != "" || !strings.Contains(result.Stderr, "usage: rotari version") {
+				t.Errorf("rotari %q = exit %d, stdout %q, stderr %q; want exit 1 and the usage on stderr alone", args, result.Code, result.Stdout, result.Stderr)
+			}
+		}
+		if got := e.MustRotari(command, "--help").Stdout; !strings.Contains(got, "usage: rotari version") {
+			t.Errorf("rotari %s --help printed %q, want its usage", command, got)
+		}
+	}
+}

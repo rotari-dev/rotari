@@ -59,6 +59,15 @@ func goInstallVersion(info *debug.BuildInfo) string {
 	return info.Main.Version
 }
 
+func cmdVersion(args []string) int {
+	if len(args) != 0 {
+		printError("usage: " + cliUsage("version"))
+		return 1
+	}
+	printVersion()
+	return 0
+}
+
 // printVersion prints versionString, then for a release build the page of its release
 // notes, then what the binary was installed from; the first line is the same either way.
 func printVersion() {

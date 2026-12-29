@@ -577,8 +577,10 @@ does not promise to detect a lost remote client.
   what the binary was built for, not where the file is: a copy keeps it. A
   `go install MODULE@VERSION` build, which nothing stamps, is recognized by a
   module version without a commit, and reports that version, not `dev`.
+  Any argument but `--help` is an error: the command prints its usage on
+  stderr, no version, and exits 1.
   Implemented by [`version.go`](../cmd/rotari/version.go); covered by
-  `TestVersionNamesTheInstallSource` in
+  `TestVersionNamesTheInstallSource` and `TestVersionRejectsArguments` in
   [`conformance/03-interfaces/version_test.go`](../conformance/03-interfaces/version_test.go)
   and, for `go install`, by the unit test `TestGoInstallVersion`.
 - **CLI-67** `status` shows each usage budget (RUN-56) the config files set
