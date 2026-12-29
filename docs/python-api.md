@@ -20,6 +20,9 @@ function's value. `Rotari.map_function()` and
 security=True, **options)` returns a `DaskCluster`, a context manager with `run`,
 `dashboard_link`, `get_client()`, `wait_for_workers(count=1, timeout=None)`, and
 `close()`. See [Dask](PYTHON_FRAMEWORKS.md#dask).
+`Rotari.ray_cluster(num_workers=N, num_cpus=1, num_gpus=0, worker_args=(),
+host=None, **options)` returns a `RayCluster`, with the same members except
+`get_client()`. See [Ray](PYTHON_FRAMEWORKS.md#ray).
 
 `Rotari.list_runs()` and `Rotari.get_run(name=None)` return `Run` handles;
 `Rotari.list_jobs(run=None, failed=False)`, `Run.list_jobs(failed=False)`, and

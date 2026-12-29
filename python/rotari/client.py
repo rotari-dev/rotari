@@ -14,6 +14,7 @@ from .generated_cli import CLI_SCHEMA
 if TYPE_CHECKING:
     from .dask_cluster import DaskCluster
     from .functions import FunctionJob, FunctionJobs
+    from .ray_cluster import RayCluster
 
 JobT = TypeVar("JobT", bound="Job")
 
@@ -550,6 +551,33 @@ class Rotari:
 
         return DaskCluster(
             self, num_workers, num_threads, worker_args, host, security, options
+        )
+
+    def ray_cluster(
+        self,
+        *,
+        num_workers: int,
+        num_cpus: int = 1,
+        num_gpus: int = 0,
+        worker_args: Sequence[str] = (),
+        host: str | None = None,
+        **options: object,
+    ) -> RayCluster:
+        """Start Ray nodes as jobs, in a run of their own, and connect to them.
+
+        Use it in a ``with`` statement, which ends the nodes, and call ``ray`` as
+        usual inside. Ray's head runs in this process, so the jobs must be able to
+        connect to this host; ``host`` is its IP address if the default does not
+        suit. ``num_cpus`` and ``num_gpus`` are what Ray may use of each job: ask
+        the executor for as many. ``worker_args`` are further arguments of ``ray
+        start``. ``options`` are those of ``add()``, for each job. Needs ``ray``
+        2.61 or later.
+        """
+
+        from .ray_cluster import RayCluster
+
+        return RayCluster(
+            self, num_workers, num_cpus, num_gpus, worker_args, host, options
         )
 
     def run(self, **options: object) -> Run:

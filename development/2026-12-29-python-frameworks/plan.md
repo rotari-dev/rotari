@@ -1,7 +1,7 @@
 # Plan: Dask, Ray, and other Python frameworks on rotari
 
 Created: 2026-12-29
-Status: Phases 1 to 3 done on 2026-12-29. Phase 4 (Ray) is open.
+Status: All phases done on 2026-12-29.
 
 ## Purpose
 
@@ -93,7 +93,26 @@ helper of phase 3.
   not known. A nanny that was closed while starting also failed the job.
 - **`security=False`** turns TLS off, for networks where everyone is trusted.
 
+## Results of phase 4
+
+Ray 2.61.0 fits the same form, so `Rotari.ray_cluster()` shares its base with
+`dask_cluster()`:
+
+- **The head runs in the driver process**, from `ray.init()` with no CPUs, and the
+  jobs join it. Ray picks free ports itself: three clusters with ten nodes in all
+  ran on one host at once.
+- **A small runner starts `ray start` in each job.** Alone, it went on for 60
+  seconds after the head had ended and then failed. The runner asks the head's port
+  every 2 seconds, ends the node when it refuses twice, and removes the node's
+  temporary directory and any processes left.
+- **gRPC used the HTTP proxy** of `http_proxy` between the nodes, which would carry
+  the token through it and made a node take 18 seconds to stop instead of 1.
+  `no_grpc_proxy` with all IP addresses avoids it.
+- **The token is Ray's own**, on by default since 2.61, which is why older versions
+  are refused. TLS is left to Ray's environment variables.
+
 ## Tests
 
-The Python workflow installs `distributed` and tests the helper with local jobs.
-The scheduler container tests do not cover it. The documentation examples are run by hand and the versions noted.
+The Python workflow installs `distributed` and Ray and tests the helpers with
+local jobs, Ray in a step of its own, as it has no package for Python 3.15.
+The scheduler container tests do not cover them. The documentation examples are run by hand and the versions noted.

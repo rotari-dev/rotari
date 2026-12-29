@@ -12,6 +12,7 @@ readme = "README.md"
 [project.optional-dependencies]
 functions = ["cloudpickle>=3.0"]
 dask = ["distributed>=2024.8", "cryptography"]
+ray = ["ray[default]>=2.61"]
 docs = ["mkdocs-material>=9.5", "mkdocstrings[python]>=1.0.7"]
 
 [project.scripts]

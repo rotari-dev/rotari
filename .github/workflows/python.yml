@@ -55,6 +55,23 @@ jobs:
           ROTARI_TEST_BINARY="$RUNNER_TEMP/rotari" PYTHONPATH=python \
             python -m pytest python/tests
 
+      # Ray has no package for the newest Python yet.
+      - name: Set up Python for Ray
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          update-environment: false
+        id: ray-python
+
+      - name: Run Ray tests
+        env:
+          RAY_PYTHON: ${{ steps.ray-python.outputs.python-path }}
+        run: |
+          "$RAY_PYTHON" -m pip install pytest "ray[default]>=2.61"
+          "$RAY_PYTHON" -c "import ray"
+          ROTARI_TEST_BINARY="$RUNNER_TEMP/rotari" PYTHONPATH=python \
+            "$RAY_PYTHON" -m pytest python/tests/test_ray_cluster.py
+
       - name: Check generated Python CLI metadata
         run: |
           tmpdir=$(mktemp -d)

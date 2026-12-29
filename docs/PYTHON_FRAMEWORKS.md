@@ -53,6 +53,57 @@ the workers failed to start.
 Tried with Dask 2026.11.0 on Slurm, with the script on another host than the
 workers.
 
+## Ray
+
+[Ray](https://docs.ray.io/) also sends calls to workers that stay up, and keeps
+objects with state, called actors, on them. Libraries such as Ray Tune and Ray
+Train build on it. `ray_cluster()` starts Ray nodes as the jobs of one run,
+connects your script to them, and ends them after the `with` block. It needs
+`pip install "ray[default]"`, version 2.61 or later, for the jobs too:
+
+```python
+import ray
+
+from rotari import Rotari
+
+
+@ray.remote
+def square(x):
+    return x * x
+
+
+rotari = Rotari(project="ray")
+with rotari.ray_cluster(num_workers=4, executor="slurm") as cluster:
+    cluster.wait_for_workers()
+    print(sum(ray.get([square.remote(x) for x in range(1000)])))
+```
+
+Use `ray` as usual inside the block, without `ray.init()`. Calls also wait for
+nodes by themselves, but then Ray keeps printing that no node can run them.
+`cluster.wait_for_workers(4)` waits for all nodes, and raises the error if they
+failed to start.
+
+- `num_cpus` and `num_gpus` are what Ray may use of each job, by default one CPU
+  and no GPU. Ask the executor for as many, such as with
+  `num_gpus=1, executor_options=["--gres=gpu:1"]`.
+- The run holds the nodes, not the calls. `cluster.run` is that run, and
+  `cluster.dashboard_link` is Ray's page about the calls, open to this host only.
+- Ray's head runs in your script, so keep the script running, on a host that the
+  jobs can connect to. If it dies, the nodes end within seconds. Calls run on the
+  jobs only, except those with `num_cpus=0`.
+- The project's queue must be empty, as the nodes get a run of their own. A node
+  that dies is not started again.
+- Only holders of a token can use the cluster. Ray makes it in `~/.ray/auth_token`,
+  and rotari gives the jobs a copy that only you can read. Connections are not
+  encrypted; for that, set up
+  [TLS](https://docs.ray.io/en/latest/ray-core/configure.html) with Ray's own
+  environment variables.
+- Each node may keep objects in shared memory up to a share of the whole host's
+  memory. If a job has a memory limit, set less with
+  `worker_args=["--object-store-memory=2000000000"]`.
+
+Tried with Ray 2.61.0 on Slurm. Ray has no package for Python 3.15 yet.
+
 ## Optuna
 
 [Optuna](https://optuna.org/) searches for good parameters. Its workers share a

@@ -65,7 +65,7 @@ def test_workers_that_fail_to_start_raise(project):
 
 
 def test_unstarted_workers_are_cancelled(project, monkeypatch):
-    monkeypatch.setattr("rotari.dask_cluster._END_TIMEOUT", 1)
+    monkeypatch.setattr("rotari._workers._END_TIMEOUT", 1)
     monkeypatch.setenv("ROTARI_RUN_LOCAL_CONCURRENCY", "1")
     with (
         project.dask_cluster(
