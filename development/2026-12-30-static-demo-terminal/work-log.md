@@ -51,3 +51,21 @@
   and the new tests passed there, in Chrome too, and with directories of several lengths.
   The wrap has a test of its own. Not run: macOS itself.
 - **Remaining:** CI for this commit.
+
+## The terminal open from the start, and files in the Table viewer
+
+- **Commit:** `3d75a242`, 2026-12-30 07:56:27.000 +09:00
+- **Change:** the demo's panel is open until a visitor closes it. The Explorer's text and
+  media files open in Table viewer snapshot pages, as its tables did. The export joins
+  wrapped commands by the bytes that bash and zsh print there.
+- **Reason:** the user asked for the first two. CI failed for `458a097a` on Linux, since the
+  previous entry's wrap fix was a guess that its own test shared.
+- **Plan impact:** a file's page replaces the plain copies; `screenshot-web.mjs` closes the
+  panel.
+- **Validation:** all tests of `internal/webui`, `cmd/rotari`, `internal/terminal`, and
+  `conformance/05-web` (with Chrome 159) passed on Linux, as did the race detector on the
+  static demo's, `go vet`, and the type check. The wrap test holds echoes captured from bash
+  5.1 and zsh, and the recording test wraps where CI did. In the generated demo, a script,
+  a log, an image, and audio opened in Chrome without script errors. CI on macOS passed
+  for `458a097a`. Not run: `screenshot-web.sh`, the other packages' tests, and Pages.
+- **Remaining:** CI for this commit.
