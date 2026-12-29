@@ -96,9 +96,9 @@ checkpointing. Commands need wrapping in `CommandFunction`, and rerunning
 failures is up to the calling Python code.
 
 Rotari's Python client can also
-[run functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs)
-(experimental), with a similar interface: `result()`, `exception()`, and
-`done()` on each job. They differ in these ways:
+[run functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs) with a
+similar interface: `result()`, `exception()`, and `done()` on each job.
+They differ in these ways:
 
 - Rotari's function jobs run on any executor that shares the state directory,
   in the same queue as commands, which they can depend on. Their history,

@@ -589,7 +589,7 @@ Not necessarily. Rotari's `running` means submitted but unfinished, which includ
 
 ### Is there a Python API?
 
-Yes. The `python/` package is a thin subprocess wrapper around the `rotari` executable. Install it with `python3 -m pip install --no-deps ./python`. It can also run Python functions as jobs (experimental); see [Python functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs).
+Yes. The `python/` package is a thin subprocess wrapper around the `rotari` executable. Install it with `python3 -m pip install --no-deps ./python`. It can also run Python functions as jobs; see [Python functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs).
 
 ## Web UI
 

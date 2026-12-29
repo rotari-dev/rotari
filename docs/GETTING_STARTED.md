@@ -261,8 +261,8 @@ rotari.run()
 result = rotari.show()
 ```
 
-To run a Python function as a job and get the value it returns (experimental),
-put the function in a module, here `evaluate.py`:
+To run a Python function as a job and get the value it returns, put the
+function in a module, here `evaluate.py`:
 
 ```python
 from evaluate import evaluate

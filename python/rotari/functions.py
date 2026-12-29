@@ -1,4 +1,4 @@
-"""Python functions as rotari jobs (experimental)."""
+"""Python functions as rotari jobs."""
 
 from __future__ import annotations
 

@@ -494,7 +494,7 @@ class Rotari:
         kwargs: Mapping[str, object] | None = None,
         **options: object,
     ) -> FunctionJob:
-        """Add one function call to the queue (experimental).
+        """Add one function call to the queue.
 
         ``options`` are those of ``add()``, without arrays and matrices.
         """
@@ -515,7 +515,7 @@ class Rotari:
         """Add ``function(item)`` for every item, as at most ``num_jobs`` jobs.
 
         Jobs run side by side. Each calls the function for its share of the
-        items, ``num_workers`` at a time, in that many processes. Experimental; ``options`` are those of ``add_function()``.
+        items, ``num_workers`` at a time, in that many processes. ``options`` are those of ``add_function()``.
         """
 
         from .functions import map_function

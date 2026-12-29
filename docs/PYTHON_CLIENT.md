@@ -47,8 +47,6 @@ The options are those of `rotari add` and `rotari run`; see
 
 ## Python functions as jobs
 
-This feature is experimental: its methods and saved files may change.
-
 `add_function()` queues one call of a function, beside ordinary commands:
 
 ```python
@@ -340,15 +338,15 @@ as it is then, with `state` `running`, and does not raise if the time passes;
 | Method | Purpose |
 | --- | --- |
 | `add(command, **options)` | Add a command with an optional name, dependencies, array or matrix, and executor settings; return a `Job`. |
-| `add_function(function, args=(), kwargs=None, **options)` | Experimental: add one call of a Python function; return a `FunctionJob`, whose `result()` gives its value. |
-| `map_function(function, items, *, num_jobs, num_workers=1, **options)` | Experimental: add a call for every item, split over at most `num_jobs` jobs; return `FunctionJobs`, whose `results()` gives the values. |
+| `add_function(function, args=(), kwargs=None, **options)` | Add one call of a Python function; return a `FunctionJob`, whose `result()` gives its value. |
+| `map_function(function, items, *, num_jobs, num_workers=1, **options)` | Add a call for every item, split over at most `num_jobs` jobs; return `FunctionJobs`, whose `results()` gives the values. |
 | `change(target=None, *, command=None, **options)` | Edit queued jobs. A replacement argument list or `set_job_name` requires one job. |
 | `remove(target=None, **options)` | Remove a job, a list of jobs, or a CLI selection from the queue. |
 | `copy(target=None, **options)` | Copy jobs from a saved run into the queue. For a nonempty destination, choose `append=True` or `overwrite=True`; Python does not prompt. |
 | `run(**options)` / `retry(**options)` | Start a run (or retry selected work) and return a `Run`. `run_id=...` builds from that saved run without changing the next queue. Pass `async_=True` to return after starting it. |
 | `list_runs()` / `get_run(name=None)` | List the project's saved runs as `Run` handles, the last started first, or get one by ID or name (default: the last). |
 | `list_jobs(run=None, failed=False)` / `get_job(name, run=None)` | List a run's jobs, or without a run the queued ones, as `Job` handles, or get one by ID or name. |
-| `get_function_jobs(name, run=None)` | Experimental: get the jobs of one `map_function()` call by their common name. |
+| `get_function_jobs(name, run=None)` | Get the jobs of one `map_function()` call by their common name. |
 | `as_completed(jobs, timeout=None)` | Yield `Job` handles as the jobs end. |
 | `continue_run(target=None, **options)` | Continue an interrupted run under a replacement coordinator and return its existing `Run`; pass a run ID or `Run` as `target`. With `dry_run=True`, return the read-only preview as a `CommandResult`. |
 | `check(**options)` | Return a JSON readiness dict even when the project is not runnable. |
