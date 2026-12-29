@@ -1467,6 +1467,21 @@ does not promise to detect a lost remote client.
   Implemented in [`cmd/rotari/show.go`](../cmd/rotari/show.go), tested in
   [`cmd/rotari/show_no_logs_test.go`](../cmd/rotari/show_no_logs_test.go) and
   [`conformance/03-interfaces/show_no_logs_test.go`](../conformance/03-interfaces/show_no_logs_test.go).
+- **CLI-68** `show --log-only` prints the log of one job or attempt and nothing
+  else on stdout: no details, notes, or labels, also for an interrupted run or a
+  carried job, whose log is the one RES-27 names. The bytes are unchanged, except
+  that a newline separates stdout stored apart from stderr if stdout ends without
+  one. `--tail N` prints the last N lines of each stream. `--stream` selects a
+  stream stored apart, and is refused for a merged log rather than ignored. An
+  empty log succeeds; a job without a log fails and says why on stderr. A job
+  that is queued again has its log in the latest run. It does not follow a running
+  job. It rejects a project, run, or whole-array target and combinations with
+  `--logs`, `--failed-logs`, `--no-logs`, `--follow`, `--json`, `--report`,
+  `--artifacts`, `--wide`, or `--queue`. It has no environment variable, which
+  would break other views. The Python client's `Job.log()` returns its output.
+  Implemented in [`cmd/rotari/show_log_only.go`](../cmd/rotari/show_log_only.go),
+  tested in
+  [`conformance/03-interfaces/show_log_only_test.go`](../conformance/03-interfaces/show_log_only_test.go).
 - **CLI-36** `show -j` prints as `Status:` the outcome the shared chain
   resolved (`jobstatus.Job.Outcome`), never a wrapper's process exit that a
   later step overrode: a required-output miss reads as that failure (RUN-33).

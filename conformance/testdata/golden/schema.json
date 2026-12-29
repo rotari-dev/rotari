@@ -1431,6 +1431,9 @@
           "name": "no-logs"
         },
         {
+          "name": "log-only"
+        },
+        {
           "name": "stream",
           "value_name": "STREAM"
         },

@@ -175,6 +175,35 @@ func ResultAttemptDir(runsDir string, origin model.JobOrigin) (string, error) {
 	return dir, err
 }
 
+// LogAttemptDir returns the directory of the attempt whose log a job of runID
+// shows: its latest attempt in the run, or for a job carried into the run, the
+// attempt that produced its result, however many carries back
+// (ResultAttemptDir). For a job without an attempt it is the job's own
+// directory, which may not exist.
+func LogAttemptDir(runsDir, runID, jobID string) (string, error) {
+	runDir, err := state.SafeJoin(runsDir, runID)
+	if err != nil {
+		return "", err
+	}
+	if attemptID, err := state.LatestAttemptID(runDir, jobID); err == nil && attemptID != "" {
+		return state.LatestAttemptJobDir(runDir, jobID)
+	}
+	origin, err := state.LoadRunOrigin(runDir, jobID)
+	if err != nil {
+		return "", err
+	}
+	if origin != nil {
+		dir, err := ResultAttemptDir(runsDir, *origin)
+		if err != nil {
+			return "", err
+		}
+		if dir != "" {
+			return dir, nil
+		}
+	}
+	return state.LatestAttemptJobDir(runDir, jobID)
+}
+
 // ReadLog returns the log of an attempt for diagnosis: its merged output, or
 // else its stdout, or else its stderr. found is false when the attempt has
 // none of them; a log file that exists but cannot be read is an error.

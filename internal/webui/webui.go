@@ -2394,39 +2394,11 @@ func webLogPath(runsDir, runID, jobID, attemptID, stream string) (string, error)
 		}
 		return validatedLogPath(jobDir, stream)
 	}
-	jobDir, err := webLogJobDir(runsDir, runID, jobID)
+	jobDir, err := jobstatus.LogAttemptDir(runsDir, runID, jobID)
 	if err != nil {
 		return "", err
 	}
 	return validatedLogPath(jobDir, stream)
-}
-
-// webLogJobDir is the attempt whose log a job of runID shows: its latest
-// attempt in the run, or for a job carried into the run, the attempt that
-// produced its result, however many carries back
-// (jobstatus.ResultAttemptDir).
-func webLogJobDir(runsDir, runID, jobID string) (string, error) {
-	runDir, err := stateinternal.SafeJoin(runsDir, runID)
-	if err != nil {
-		return "", err
-	}
-	if attemptID, err := stateinternal.LatestAttemptID(runDir, jobID); err == nil && attemptID != "" {
-		return stateinternal.LatestAttemptJobDir(runDir, jobID)
-	}
-	origin, err := stateinternal.LoadRunOrigin(runDir, jobID)
-	if err != nil {
-		return "", err
-	}
-	if origin != nil {
-		dir, err := jobstatus.ResultAttemptDir(runsDir, *origin)
-		if err != nil {
-			return "", err
-		}
-		if dir != "" {
-			return dir, nil
-		}
-	}
-	return stateinternal.LatestAttemptJobDir(runDir, jobID)
 }
 
 func validatedLogPath(jobDir, stream string) (string, error) {

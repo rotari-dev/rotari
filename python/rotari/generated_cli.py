@@ -2466,6 +2466,13 @@ CLI_SCHEMA: dict[str, Any] = {
                     "name": "no-logs",
                 },
                 {
+                    "command_line_only": True,
+                    "description": "print only the log of one job or attempt, "
+                    "unchanged, for a pipe or a file; with "
+                    "--stream or --tail, that part of it",
+                    "name": "log-only",
+                },
+                {
                     "description": "show both streams or select stdout/stderr",
                     "environment": "ROTARI_SHOW_STREAM",
                     "name": "stream",
@@ -2473,8 +2480,8 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "description": "print only the last N lines of each log, "
-                    "with --logs, --failed-logs, or a job's "
-                    "output",
+                    "with --logs, --failed-logs, --log-only, or a "
+                    "job's output",
                     "environment": "ROTARI_SHOW_TAIL",
                     "name": "tail",
                     "value_name": "N",

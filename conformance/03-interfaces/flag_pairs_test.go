@@ -40,7 +40,7 @@ var pairInventory = map[string]struct {
 	"export":        {7, "36180bb4d09c2f4f"},
 	"import":        {7, "32eb87a68c1692c7"},
 	"remove":        {18, "a25913721d730dcf"},
-	"show":          {46, "5c7233b19b4806cd"},
+	"show":          {47, "b731e06fb754243a"},
 	"lineage":       {6, "5493b1b08a829857"},
 	"status":        {5, "71b101e4f090120b"},
 	"jobs":          {25, "7754cf475dfcb3fb"},

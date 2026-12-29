@@ -1000,6 +1000,22 @@ job), not a project, run, or whole array. It cannot be combined with `--logs`,
 `--failed-logs`, `--follow`, `--stream`, `--tail`, `--json`, `--report`,
 `--artifacts`, or `--wide`. Queued jobs still show their definition.
 
+To get a job or attempt's log and nothing else, for a pipe or a file, use
+`--log-only`:
+
+```sh
+rotari show JOB_ID --log-only | grep loss
+rotari show --job-name train --log-only --tail 100
+rotari show ATTEMPT_ID --log-only > attempt.log
+```
+
+The log is printed unchanged, and is that of the latest run even if the job is
+queued again. Stdout and stderr stored separately follow one another; choose one
+with `--stream`, which is an error for a merged log, as the two cannot be told
+apart there. A job without a log is an error that says why, on stderr. It never
+follows a running job: it prints the log so far. Like `--no-logs`, it takes one
+job, not a whole array.
+
 When output is a terminal, log views (including `--job-id/-j`) longer than 24
 lines open in `$PAGER` (or `less -R` by default). Use `--no-pager` to print
 directly; piped and redirected output is always printed directly.

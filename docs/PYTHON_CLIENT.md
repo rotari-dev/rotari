@@ -259,7 +259,7 @@ job failed.
 
 The text of a `JobError` includes the end of the job's log, and `exit_code` is
 its exit code, or `None` if it never started. A command's output is not
-returned; it is in the log.
+returned; it is in [the log](#reading-a-jobs-log).
 
 The methods work as those of Python's `concurrent.futures`:
 
@@ -314,6 +314,29 @@ These are not `concurrent.futures.Future` objects: a job starts with `run()`,
 not when it is added, and the `as_completed()` and `wait()` functions of that
 module do not accept them.
 
+## Reading a job's log
+
+`job.log()` returns what a job wrote, as a string. Use it to read the output of a
+command:
+
+```python
+job = rotari.add(["python", "count.py"], job_name="count")
+rotari.run()
+count = int(job.log())
+```
+
+| Call | Returns |
+| --- | --- |
+| `job.log()` | the whole log |
+| `job.log(tail=20)` | its last 20 lines |
+| `job.log(stream="stderr")` | only stderr, for a job added with `log_mode="separate"` |
+| `job.log(run=run)` | the log in that run, not the last one |
+
+It does not wait: for a running job it is the log so far. A job without a log, such as
+one that has not started, raises `RotariError`. For an array, read each task's log, from
+`run.list_jobs()`. A Python function's log also has [rotari's own
+lines](#what-the-log-shows); its value is `job.result()`.
+
 ## When a job fails
 
 `run()` and `retry()` without `async_=True` raise `RotariError` if a job failed, and
@@ -334,12 +357,7 @@ for job in run.list_jobs(failed=True):
     print(job.name, job.exception())  # with the end of the job's log
 ```
 
-For whole logs, call `rotari show`, whose text has the logs after some details:
-
-```python
-print(rotari.command("show", "--run-id", run.id, "--job-id", job.id).stdout)  # one job
-print(rotari.command("show", "--run-id", run.id, "--failed-logs").stdout)
-```
+For more of a log, see [Reading a job's log](#reading-a-jobs-log).
 
 If you fixed a script that the jobs run, run the failed and unfinished jobs again.
 Those that succeeded are kept:

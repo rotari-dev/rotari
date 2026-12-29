@@ -294,6 +294,27 @@ class Job(CommandResult):
     def show(self, *, run: Run | str | None = None) -> dict[str, object]:
         return self._project().show(self, run=run or self._run_id)
 
+    def log(
+        self,
+        *,
+        tail: int | None = None,
+        stream: str = "both",
+        run: Run | str | None = None,
+    ) -> str:
+        """Return what the job has written so far, without waiting for its end.
+
+        ``tail`` keeps only the last lines. ``stream`` is ``"both"``, or
+        ``"stdout"`` or ``"stderr"`` of a job added with ``log_mode="separate"``.
+        The log is of the job's last attempt in the run that ``result`` would use;
+        ``run`` names another. The text is unchanged, control characters included,
+        except that bytes that are not UTF-8 are replaced.
+
+        Raise ``RotariError`` if there is no log, such as before the job starts,
+        or for an array: use its tasks from ``Run.list_jobs``.
+        """
+
+        return self._project()._job_log(self, tail, stream, run or self._run_id)
+
     def done(self) -> bool:
         """Return whether the job has ended, with any result, and will not retry.
 
@@ -530,6 +551,39 @@ class Rotari:
         if check and result.returncode != 0:
             raise RotariError(result)
         return result
+
+    def _job_log(
+        self, job: Job, tail: int | None, stream: str, run: Run | str | None
+    ) -> str:
+        if tail is not None and (isinstance(tail, bool) or not isinstance(tail, int)):
+            raise TypeError("tail must be an integer")
+        if tail is not None and tail < 1:
+            raise ValueError("tail must be at least 1")
+        if job.id is None:
+            raise ValueError("a matrix has no single log; use the jobs of list_jobs()")
+        arguments = ["show", "--job-id", job.id, "--log-only", "--stream", stream]
+        # 0 is all lines, whatever ROTARI_SHOW_TAIL says.
+        arguments += ["--tail", str(tail or 0)]
+        if run is not None:
+            arguments += ["--run-id", run.id if isinstance(run, Run) else run]
+        argv = [self.executable, "show", *self._location_options(arguments)]
+        argv += arguments[1:]
+        # Text mode would turn a progress bar's carriage returns into newlines, and
+        # fail on other bytes than UTF-8.
+        process = subprocess.run(
+            argv,
+            cwd=self.cwd,
+            env=self._environment(argv),
+            capture_output=True,
+            check=False,
+        )
+        output = process.stdout.decode("utf-8", "replace")
+        if process.returncode != 0:
+            errors = process.stderr.decode("utf-8", "replace")
+            raise RotariError(
+                CommandResult(tuple(argv), process.returncode, output, errors)
+            )
+        return output
 
     def add(
         self,

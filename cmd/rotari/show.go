@@ -85,6 +85,7 @@ func cmdShow(args []string) int {
 	showLogs := cliBool(fs, "logs", false)
 	showFailedLogs := cliBool(fs, "failed-logs", false)
 	noLogs := cliBool(fs, "no-logs", false)
+	logOnly := cliBool(fs, "log-only", false)
 	followLogs := cliBool(fs, "follow", false)
 	streamOption := cliString(fs, "stream", "both")
 	tailLines := cliInt(fs, "tail", 0)
@@ -102,6 +103,10 @@ func cmdShow(args []string) int {
 	}
 	if *noLogs && (*showLogs || *showFailedLogs || *followLogs || cliOptionSet(fs, "stream") || cliOptionSet(fs, "tail") || *jsonOutput || *reportOutput || *artifactsOutput || *wide) {
 		printError("--no-logs cannot be combined with --logs, --failed-logs, --follow, --stream, --tail, --json, --report, --artifacts, or --wide")
+		return usageCode(*jsonOutput)
+	}
+	if *logOnly && (*showLogs || *showFailedLogs || *noLogs || *followLogs || *jsonOutput || *reportOutput || *artifactsOutput || *wide || *showQueueOption) {
+		printError("--log-only cannot be combined with --logs, --failed-logs, --no-logs, --follow, --json, --report, --artifacts, --wide, or --queue")
 		return usageCode(*jsonOutput)
 	}
 	if *wide && (*jsonOutput || *reportOutput || *showLogs || *showFailedLogs || *followLogs || *artifactsOutput) {
@@ -274,6 +279,10 @@ func cmdShow(args []string) int {
 		printError(noLogsJobError)
 		return 1
 	}
+	if *logOnly && *jobIDOption == "" {
+		printError(logOnlyJobError)
+		return 1
+	}
 	if *artifactsOutput {
 		if *jobIDOption == "" {
 			printError("--artifacts requires --job-id, a job selector, or an attempt ID")
@@ -321,6 +330,21 @@ func cmdShow(args []string) int {
 	if err != nil {
 		printErrorf("failed to resolve paths: %v", err)
 		return 1
+	}
+	if *logOnly {
+		reportInterruptedProject(paths)
+		runID, err := logOnlyRun(paths, *runIDOption, *jobIDOption, *showQueueOption)
+		if err != nil {
+			printError(err)
+			return 1
+		}
+		return showWithPager(!*noPager, func(writer io.Writer) int {
+			if err := writeJobLog(writer, paths, runID, *jobIDOption, attemptID, *streamOption, *tailLines); err != nil {
+				printError(err)
+				return 1
+			}
+			return 0
+		})
 	}
 	if *showQueueOption {
 		if cliOptionSet(fs, "stream") {

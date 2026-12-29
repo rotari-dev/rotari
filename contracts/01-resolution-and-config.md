@@ -566,7 +566,7 @@ Implemented by [internal/state/project_names.go](../internal/state/project_names
   `TestRelativeStateDirectoriesResolveAgainstTheWorkingDirectory`.
 - **RES-27** A job carried into a run shows the log of the attempt that
   produced its result, however many runs it was carried through: `show` for
-  the job, `show --logs`, `show --follow`, the Web API's `/api/log` and
+  the job, `show --logs`, `--log-only`, `show --follow`, the Web API's `/api/log` and
   output word cloud, and the run page's Log and Artifacts buttons, which ask
   for the job in the run being viewed. `show --logs`, `--follow`, and the Web
   find that attempt through `jobstatus.ResultAttemptDir` in

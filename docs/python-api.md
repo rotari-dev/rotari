@@ -42,6 +42,7 @@ wait may select concurrent runs and returns all their summaries (a dict for
 one, a list for several); later starts are not included. `Run`
 offers `wait()`, `results(timeout=None, return_exceptions=False)`, `show()`, and
 `cancel(wait=False)`; `Job` offers `show(run=None)`,
+`log(tail=None, stream="both", run=None)`,
 `result(timeout=None, run=None)`, `exception(timeout=None, run=None)`,
 `done()`, `running()`, `cancelled()`, `cancel()`, `suspend()`, and `resume()`.
 `Rotari.as_completed(jobs, timeout=None)` yields jobs as they end. A failed job
@@ -523,8 +524,9 @@ Show details for a project, run, job, or attempt.
 | `logs` | `bool` | print output logs for all jobs |
 | `failed_logs` | `bool` | print output logs for failed jobs |
 | `no_logs` | `bool` | show one job or attempt's details without logs or automatic following |
+| `log_only` | `bool` | print only the log of one job or attempt, unchanged, for a pipe or a file; with --stream or --tail, that part of it |
 | `stream` | `str` | show both streams or select stdout/stderr |
-| `tail` | `str` | print only the last N lines of each log, with --logs, --failed-logs, or a job's output |
+| `tail` | `str` | print only the last N lines of each log, with --logs, --failed-logs, --log-only, or a job's output |
 | `follow` | `bool` | follow one selected log stream until the run completes |
 | `no_pager` | `bool` | print logs directly instead of using a pager |
 | `report` | `bool` | print a Markdown report: notes, a job table, and each job's evidence |

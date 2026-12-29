@@ -48,6 +48,7 @@ func TestCarriedJobLogsFollowEveryCarry(t *testing.T) {
 	for name, args := range map[string][]string{
 		"show job":    {"show", "-p", "chain", "-r", shown.RunID, "-j", jobID, "--no-pager"},
 		"show --logs": {"show", "-p", "chain", "-r", shown.RunID, "--logs", "--no-pager"},
+		"--log-only":  {"show", "-p", "chain", "-r", shown.RunID, "-j", jobID, "--log-only"},
 		"--follow":    {"show", "-p", "chain", "-r", shown.RunID, "-j", jobID, "--follow", "--stream", "stdout"},
 	} {
 		if output := e.MustRotari(args...).Stdout; !strings.Contains(output, "zebra42fish") {
