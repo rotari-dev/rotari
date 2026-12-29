@@ -82,7 +82,7 @@ def test_command_result_follows_a_retry(project, tmp_path):
 
 def test_array_answers_for_all_its_tasks(project):
     script = ["sh", "-c", "sleep $((ROTARI_ARRAY_TASK_ID - 1)); exit $CODE"]
-    good = project.add(script, array="1-2", env=["CODE=0"])
+    good = project.add(script, array="1-2", env={"CODE": 0})
     bad = project.add(
         ["sh", "-c", "exit $((ROTARI_ARRAY_TASK_ID - 1))"], array="1-3", job_name="arr"
     )

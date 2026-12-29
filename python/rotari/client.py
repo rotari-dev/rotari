@@ -66,10 +66,38 @@ def _cli_option_name(name: str) -> str:
     return name.replace("_", "-")
 
 
+def _takes_mapping(flag: Mapping[str, object]) -> bool:
+    """Tell whether a flag's values are pairs, such as KEY=VALUE or DIR=SIZE."""
+
+    form = str(flag.get("value_name") or "")
+    return (
+        bool(flag.get("repeated")) and re.fullmatch("[A-Z]+=[A-Z]+", form) is not None
+    )
+
+
+def _mapping_values(
+    name: str, flag: Mapping[str, object], value: Mapping[object, object]
+) -> list[str]:
+    option = _python_option_name("", name)
+    if not _takes_mapping(flag):
+        raise TypeError(f"{option} does not take a dict")
+    for key, item in value.items():
+        if "=" in str(key):
+            raise ValueError(f"{option}: the key {key!r} contains '='")
+        if item is None or isinstance(item, bool):
+            raise TypeError(
+                f"{option}: the value of {key!r} is {item}; give it as text, such as "
+                '"1" or ""'
+            )
+    return [f"{key}={item}" for key, item in value.items()]
+
+
 def _append_flag_arguments(
     arguments: list[str], name: str, flag: Mapping[str, object], value: object
 ) -> None:
     prefix = f"--{name}"
+    if isinstance(value, Mapping):
+        value = _mapping_values(name, flag, value)
     values = (
         value
         if flag.get("repeated")

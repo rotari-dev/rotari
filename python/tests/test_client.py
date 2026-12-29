@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 from rotari import Job, Rotari, RotariError, Run
+from rotari.client import build_command_arguments
 
 
 def completed(stdout="", stderr="", returncode=0):
@@ -463,6 +464,47 @@ def test_run_passes_false_for_boolean_value_flag():
     argv = run.call_args.args[0]
     assert "--partial-array=false" in argv
     assert "false" not in argv
+
+
+@pytest.mark.parametrize(
+    ("command", "option", "value", "arguments"),
+    [
+        ("add", "env", {"LR": 0.1, "TOKEN": "a=b"}, ["LR=0.1", "TOKEN=a=b"]),
+        ("add", "env", {}, []),
+        ("add", "tag", {"idea": 1}, ["idea=1"]),
+        ("add", "require_free", {"/scratch": "50G"}, ["/scratch=50G"]),
+        ("change", "set_env", {"SEED": 1}, ["SEED=1"]),
+        ("show", "filter_tag", {"idea": 1}, ["idea=1"]),
+        ("run", "smoke_env", {"STEPS": 1}, ["STEPS=1"]),
+        ("run", "tag_concurrency", {"idea": 2}, ["idea=2"]),
+    ],
+)
+def test_options_of_pairs_take_a_dict(command, option, value, arguments):
+    flag = "--" + option.replace("_", "-")
+    expected = [word for item in arguments for word in (flag, item)]
+    assert build_command_arguments(command, {option: value}) == [command, *expected]
+
+
+@pytest.mark.parametrize(
+    ("command", "option", "value", "error", "message"),
+    [
+        ("add", "env", {"A": None}, TypeError, "env: the value of 'A' is None"),
+        ("add", "env", {"A": True}, TypeError, "env: the value of 'A' is True"),
+        ("add", "env", {"A=B": "1"}, ValueError, "contains '='"),
+        ("run", "env", {"A": "1"}, TypeError, "env does not take a dict"),
+        ("add", "matrix", {"LR": [1, 2]}, TypeError, "matrix does not take a dict"),
+        (
+            "add",
+            "executor_options",
+            {"--mem": "1G"},
+            TypeError,
+            "executor_options does not take a dict",
+        ),
+    ],
+)
+def test_unusable_dicts_are_refused(command, option, value, error, message):
+    with pytest.raises(error, match=message):
+        build_command_arguments(command, {option: value})
 
 
 def test_unknown_options_are_rejected_before_invoking_cli():

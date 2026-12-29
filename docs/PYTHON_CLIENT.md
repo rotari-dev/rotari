@@ -56,13 +56,15 @@ for each method.
 
 | Kind of option | Write | Example |
 | --- | --- | --- |
-| one that may be repeated | a list, or a string for a single value | `env=["LR=0.1", "SEED=1"]`, `depends_on="prepare"` |
+| one that may be repeated | a list, or a string for a single value | `depends_on=["prepare", "build"]`, `depends_on="prepare"` |
+| one of `KEY=VALUE` pairs | a dict, or a list of strings | `env={"LR": 0.1, "SEED": 1}`, `env=["LR=0.1", "SEED=1"]` |
 | a flag | `True` | `async_=True` |
 | a duration | text with a unit, or a number of seconds | `timeout="2h"`, `timeout=7200` |
 | an option of the scheduler | a string in `executor_options` | `executor_options=["--mem=16G", "--gres=gpu:1"]` |
 
-`None` leaves an option out. An unknown name raises `TypeError`. Environment
-variables are `KEY=VALUE` strings, not a dict.
+`None` leaves an option out. An unknown name raises `TypeError`. In a dict, a value
+is text or a number; `None`, `True`, and `False` are refused, as it is not clear
+what the job should see. `matrix` takes strings only.
 
 ### Arrays and matrices
 

@@ -76,14 +76,14 @@ Add a command to a queue.
 | `require_written` | `Sequence[str]` | fail this job when it does not write a file matching the pattern, which may use the job's --env and matrix variables, $ROTARI_ARRAY_TASK_ID, and $ROTARI_JOB_DIR; may be repeated |
 | `require_readable` | `Sequence[str]` | fail this job before its command starts when PATH is not readable on the node it runs on (a directory must also be searchable); PATH is literal, without ~ or variable expansion, and absolute or relative to the job's working directory; may be repeated |
 | `require_gpus` | `str` | fail this job before its command starts unless rotari probe finds at least N GPUs its process can use on the node, 0 to 100000 (see rotari probe; needs this rotari binary at the same path on the node); a profile's value is replaced; not part of the job's definition |
-| `require_free` | `Sequence[str]` | fail this job before its command starts unless rotari probe finds DIR writable with at least SIZE free on the node, such as /scratch=50G (K, M, G, T, P are powers of 1024; DIR is literal and absolute or relative to the job's working directory; needs this rotari binary at the same path on the node); may be repeated, once per DIR; replaces a profile's entry for the same DIR; not part of the job's definition |
+| `require_free` | `dict or Sequence[str]` | fail this job before its command starts unless rotari probe finds DIR writable with at least SIZE free on the node, such as /scratch=50G (K, M, G, T, P are powers of 1024; DIR is literal and absolute or relative to the job's working directory; needs this rotari binary at the same path on the node); may be repeated, once per DIR; replaces a profile's entry for the same DIR; not part of the job's definition |
 | `log_mode` | `str` | internal log mode (choices: merge, separate) |
 | `open_mode` | `str` | external output file mode (choices: append, truncate) |
 | `working_directory` | `str` | working directory for the job; by default, the directory where rotari run or retry is started |
-| `env` | `Sequence[str]` | environment variable for the job; may be repeated |
+| `env` | `dict or Sequence[str]` | environment variable for the job; may be repeated |
 | `job_name` | `str` | job name label |
 | `stage` | `str` | stage that contains the job |
-| `tag` | `Sequence[str]` | a KEY=VALUE tag on the job, shown by show and selected by --filter-tag; KEY is up to 64 letters, digits, '_', '-', or '.'; not part of the job's definition, so --filter-changed ignores it; may be repeated |
+| `tag` | `dict or Sequence[str]` | a KEY=VALUE tag on the job, shown by show and selected by --filter-tag; KEY is up to 64 letters, digits, '_', '-', or '.'; not part of the job's definition, so --filter-changed ignores it; may be repeated |
 | `assume_gpus` | `str` | fallback GPU count if the wrapper cannot detect one, 0 to 100000; does not reserve GPUs; detected counts take precedence; the job sees the resolved count as ROTARI_GPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
 | `assume_cpus` | `str` | fallback CPU core count if the wrapper cannot detect one, 1 to 100000; does not reserve CPUs; detected counts take precedence; the job sees the resolved count as ROTARI_CPU_COUNT; not part of the job's definition, so --filter-changed ignores it |
 | `depends_on` | `Sequence[str]` | a prerequisite that must succeed first: the name of a job, stage, array, or matrix, or a job ID (an array's ID stands for all its tasks); may be repeated |
@@ -131,8 +131,8 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `profile` | `str` | replace the jobs' executor and executor options with those of this executor profile, a [profiles.NAME] config table; not with --executor, --executor-option, --set-executor-option, or --clear-executor-options |
 | `working_directory` | `str` | working directory for the job; by default, the directory where rotari run or retry is started |
 | `clear_working_directory` | `bool` | clear the job working directory |
-| `env` | `Sequence[str]` | replace job environment variables; may be repeated |
-| `set_env` | `Sequence[str]` | add or replace one job environment variable without changing other variables; may be repeated; not with --env or --clear-env |
+| `env` | `dict or Sequence[str]` | replace job environment variables; may be repeated |
+| `set_env` | `dict or Sequence[str]` | add or replace one job environment variable without changing other variables; may be repeated; not with --env or --clear-env |
 | `clear_env` | `bool` | clear job environment variables |
 | `set_job_name` | `str` | replace job name |
 | `depends_on` | `Sequence[str]` | replace prerequisites, each a job, stage, array, or matrix name or a job ID; may be repeated |
@@ -153,9 +153,9 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `clear_require_readable` | `bool` | clear the paths that must be readable before the job's command starts |
 | `require_gpus` | `str` | replace the GPU count rotari probe checks on the node before the job's command starts (see add --require-gpus) |
 | `clear_require_gpus` | `bool` | remove the GPU count checked before the job's command starts |
-| `require_free` | `Sequence[str]` | replace the directories and free space rotari probe checks on the node before the job's command starts (see add --require-free); may be repeated |
+| `require_free` | `dict or Sequence[str]` | replace the directories and free space rotari probe checks on the node before the job's command starts (see add --require-free); may be repeated |
 | `clear_require_free` | `bool` | remove the free space checked before the job's command starts |
-| `tag` | `Sequence[str]` | set or replace one KEY=VALUE tag (see add --tag), keeping the job's other tags; may be repeated |
+| `tag` | `dict or Sequence[str]` | set or replace one KEY=VALUE tag (see add --tag), keeping the job's other tags; may be repeated |
 | `clear_tag` | `Sequence[str]` | remove the tag with this key; may be repeated |
 | `assume_gpus` | `str` | replace the fallback GPU count (see add --assume-gpus) |
 | `clear_assume_gpus` | `bool` | remove the fallback GPU count |
@@ -179,7 +179,7 @@ Change queued jobs, or with --run-id the jobs of that run, which replace the que
 | `clear_status` | `bool` | remove the job's status mark |
 | `quiet` | `bool` | suppress success output |
 | `filter_command` | `str` | select jobs whose argv matches this Go regexp |
-| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
+| `filter_tag` | `dict or Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
 | `filter_stage` | `str` | select jobs in this stage; same as --stage |
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -206,7 +206,7 @@ Remove queued jobs, or with --run-id jobs of that run, which replace the queue f
 | `all` | `bool` | remove every job |
 | `quiet` | `bool` | suppress success output |
 | `filter_command` | `str` | select jobs whose argv matches this Go regexp |
-| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
+| `filter_tag` | `dict or Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
 | `filter_stage` | `str` | select jobs in this stage; same as --stage |
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -253,7 +253,7 @@ Copy the latest run's jobs into the queue.
 | `filter_longer_than` | `str` | select jobs running at least this long |
 | `filter_shorter_than` | `str` | select jobs running less than this long |
 | `filter_command` | `str` | select jobs whose argv matches this Go regexp |
-| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
+| `filter_tag` | `dict or Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
 | `filter_stage` | `str` | select jobs in this stage; same as --stage |
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -281,7 +281,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
 | `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
-| `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
+| `tag_concurrency` | `dict or Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `retry_on` | `Sequence[str]` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `no_retry_on` | `Sequence[str]` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
@@ -307,7 +307,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `expect_written` | `Sequence[str]` | warn when a successful job wrote no file matching this pattern; relative to each job's working directory or absolute; requires --watch-dir, not supported for SSH; does not change success or retry selection; may be repeated |
 | `smoke` | `bool` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a time limit) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
 | `then_run` | `bool` | with --smoke, start the real run with the same selection and options once every job passed; when any failed, start nothing and exit non-zero |
-| `smoke_env` | `Sequence[str]` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |
+| `smoke_env` | `dict or Sequence[str]` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |
 | `smoke_executor_option` | `Sequence[str]` | with --smoke, give each job this executor option instead of its own and the [smoke] executor options; may be repeated |
 | `smoke_timeout` | `str` | with --smoke, each job's timeout instead of its own and the [smoke] timeout, such as 5m |
 | `ssh_concurrency` | `str` | SSH executor concurrency |
@@ -350,7 +350,7 @@ Execute queued commands, optionally selecting jobs from a run; jobs that depend 
 | `filter_longer_than` | `str` | select jobs running at least this long |
 | `filter_shorter_than` | `str` | select jobs running less than this long |
 | `filter_command` | `str` | select jobs whose argv matches this Go regexp |
-| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
+| `filter_tag` | `dict or Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
 | `filter_stage` | `str` | select jobs in this stage; same as --stage |
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -378,7 +378,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `local_concurrency` | `str` | most local jobs running at once; 0 or unset: no limit |
 | `batch_concurrency` | `str` | most jobs submitted at once to each other executor (SSH, Slurm, PBS, LSF, SGE, HTCondor) without its own --<executor>-concurrency; 0 or unset: no limit |
 | `total_concurrency` | `str` | most of the run's jobs running or submitted at once, on every executor; 0 or unset: no limit; to count the jobs of every run of a project, basedir, or masterdir, set total in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
-| `tag_concurrency` | `Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
+| `tag_concurrency` | `dict or Sequence[str]` | most of the run's jobs running or submitted at once with each value of tag KEY, such as idea=10; jobs without the tag are not limited; may be repeated; to count the jobs of every run of a project, basedir, or masterdir, set tag.KEY in the config table [concurrency.project], [concurrency.basedir], or [concurrency.global] |
 | `retry` | `str` | retry failed jobs up to N times; explicit cancellations are not retried |
 | `retry_on` | `Sequence[str]` | retry only failures matching one of these conditions: exit:N[,N...], kind:KIND, or cause:NAME; jobs with their own conditions keep them; may be repeated |
 | `no_retry_on` | `Sequence[str]` | never retry failures matching one of these conditions, checked before --retry-on; jobs with their own conditions keep them; may be repeated |
@@ -404,7 +404,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `expect_written` | `Sequence[str]` | warn when a successful job wrote no file matching this pattern; relative to each job's working directory or absolute; requires --watch-dir, not supported for SSH; does not change success or retry selection; may be repeated |
 | `smoke` | `bool` | instead, try each job the run would execute once, changed as the [smoke] config section says (such as a shorter size and a time limit) and with ROTARI_SMOKE=1, in the project PROJECT.smoke, leaving this project's queue and history unchanged; reports whether each job passed: exited 0 and wrote each expect_written file |
 | `then_run` | `bool` | with --smoke, start the real run with the same selection and options once every job passed; when any failed, start nothing and exit non-zero |
-| `smoke_env` | `Sequence[str]` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |
+| `smoke_env` | `dict or Sequence[str]` | with --smoke, set this variable in each job, over its own value and the [smoke] env; may be repeated |
 | `smoke_executor_option` | `Sequence[str]` | with --smoke, give each job this executor option instead of its own and the [smoke] executor options; may be repeated |
 | `smoke_timeout` | `str` | with --smoke, each job's timeout instead of its own and the [smoke] timeout, such as 5m |
 | `ssh_concurrency` | `str` | SSH executor concurrency |
@@ -447,7 +447,7 @@ Run failed and unfinished jobs; with --job-id, run those jobs; jobs that depend 
 | `filter_longer_than` | `str` | select jobs running at least this long |
 | `filter_shorter_than` | `str` | select jobs running less than this long |
 | `filter_command` | `str` | select jobs whose argv matches this Go regexp |
-| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
+| `filter_tag` | `dict or Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
 | `filter_stage` | `str` | select jobs in this stage; same as --stage |
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |
@@ -548,7 +548,7 @@ Show details for a project, run, job, or attempt.
 | `filter_longer_than` | `str` | select jobs running at least this long |
 | `filter_shorter_than` | `str` | select jobs running less than this long |
 | `filter_command` | `str` | select jobs whose argv matches this Go regexp |
-| `filter_tag` | `Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
+| `filter_tag` | `dict or Sequence[str]` | select jobs with this tag (see add --tag); when repeated, jobs with every one May be repeated. |
 | `filter_stage` | `str` | select jobs in this stage; same as --stage |
 | `filter_not_stage` | `Sequence[str]` | exclude jobs in this stage; may be repeated |
 | `filter_matrix` | `str` | select jobs of this matrix, named by its base job name; same as --matrix |

@@ -9,7 +9,12 @@ import pathlib
 import re
 from typing import Any
 
-from rotari.client import Rotari, _include_signature_flag, _python_option_name
+from rotari.client import (
+    Rotari,
+    _include_signature_flag,
+    _python_option_name,
+    _takes_mapping,
+)
 from rotari.generated_cli import CLI_SCHEMA
 
 BEGIN = "<!-- BEGIN GENERATED CLI OPTIONS -->"
@@ -39,6 +44,8 @@ COMMANDS = (
 
 
 def option_type(flag: dict[str, Any]) -> str:
+    if _takes_mapping(flag):
+        return "dict or Sequence[str]"
     if flag.get("repeated"):
         return "Sequence[str]"
     if "value_name" not in flag:
