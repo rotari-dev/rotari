@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1261,6 +1262,53 @@ func TestHistoryKeepsTheStartOfAShellMovedAtOnce(t *testing.T) {
 	seen := watch(t, keeper)
 	seen.run(t, `mkdir a && cd a && echo "moved-$((1+1))"`, "moved-2")
 	awaitHistory(t, keeper, "", filepath.Join(start, "a"), start)
+}
+
+// A cd that comes after the output has paused, as on a busy machine or a slow file system,
+// counts: the shell holds its own foreground meanwhile, so it looks as if at its prompt.
+func TestHistoryKeepsADirectoryReachedAfterAPause(t *testing.T) {
+	keeper := newTestKeeper(t, testIdle, 1<<16)
+	start, err := filepath.EvalSymlinks(keeper.DefaultDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := watch(t, keeper)
+	seen.run(t, `mkdir a && echo "made-$((1+1))"`, "made-2")
+	if _, err := io.WriteString(seen, `while [ ! -e go ]; do :; done; cd a; echo "moved-$((1+1))"`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(4 * dirSettle) // For the read after the echo, which finds the old directory.
+	if err := os.WriteFile(filepath.Join(start, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seen.await(t, "moved-2")
+	awaitHistory(t, keeper, "", filepath.Join(start, "a"), start)
+}
+
+// Typing the next line reads nothing more: finding a directory may run a program.
+func TestTypingAfterAReadEndsTheReads(t *testing.T) {
+	keeper := newTestKeeper(t, testIdle, 1<<16)
+	seen := watch(t, keeper)
+	seen.run(t, `echo "one-$((1+1))"`, "one-2")
+	state := func() (pending, settled bool) {
+		keeper.mu.Lock()
+		defer keeper.mu.Unlock()
+		shell := keeper.shells[0]
+		return shell.dirPending, shell.dirRead && !shell.dirDue
+	}
+	eventually(t, "the read at the prompt", func() (bool, string) {
+		_, settled := state()
+		return settled, "not read"
+	})
+	if pending, _ := state(); !pending {
+		t.Error("one read ended the reads, so a later cd would be missed")
+	}
+	if _, err := io.WriteString(seen, "e"); err != nil {
+		t.Fatal(err)
+	}
+	if pending, _ := state(); pending {
+		t.Error("typing after the read left the directory to be read again")
+	}
 }
 
 // A directory a command reached counts even when the next line comes before the prompt

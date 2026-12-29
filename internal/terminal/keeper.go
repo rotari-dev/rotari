@@ -218,11 +218,16 @@ type keptShell struct {
 	// attachment ended, and as output arrived.
 	busy     bool
 	finished chan struct{}
-	// dirPending says Enter was typed, or the shell started, and its directory has not
-	// been read since at its prompt; dirSerial counts those, so that a read begun before
-	// another Enter does not settle it. dir is the directory last read, and dirTimer
-	// waits for the prompt to settle.
+	// dirPending says Enter was typed, or the shell started, and a cd may still follow,
+	// so its directory is read whenever its output pauses at its prompt. dirRead says it
+	// has been read since; typing then ends dirPending, but one read does not, since a
+	// shell yet to run its cd also looks as if at its prompt. dirSerial counts the
+	// Enters, so that a read begun before another does not count for it. dirDue says
+	// output came that no read has followed. dir is the directory last read, and
+	// dirTimer waits for the prompt to settle.
 	dirPending bool
+	dirRead    bool
+	dirDue     bool
 	dirSerial  int
 	dir        string
 	dirTimer   *time.Timer
@@ -559,6 +564,7 @@ func signal(events chan struct{}) {
 // settleDir reads the shell's directory once its output has paused at its prompt; the
 // caller holds mu.
 func (keeper *Keeper) settleDir(shell *keptShell) {
+	shell.dirDue = true
 	if shell.dirTimer == nil {
 		shell.dirTimer = time.AfterFunc(dirSettle, func() { keeper.readDir(shell) })
 		return
@@ -567,12 +573,14 @@ func (keeper *Keeper) settleDir(shell *keptShell) {
 }
 
 // readDir puts the shell's directory at the front of its group's history when it has
-// moved. A command in the foreground leaves it pending, for the prompt after it.
+// moved, unless it has been read since the last output. A command in the foreground leaves
+// it to the prompt after it.
 func (keeper *Keeper) readDir(shell *keptShell) {
 	keeper.mu.Lock()
 	busy, err := shell.session.busy()
 	serial := shell.dirSerial
-	pending := shell.dirPending && err == nil && !busy && keeper.find(shell.info.ID) == shell
+	pending := shell.dirPending && (shell.dirDue || !shell.dirRead) && err == nil && !busy && keeper.find(shell.info.ID) == shell
+	shell.dirDue = false
 	keeper.mu.Unlock()
 	if !pending {
 		return
@@ -590,7 +598,7 @@ func (keeper *Keeper) readDir(shell *keptShell) {
 		return
 	}
 	if shell.dirSerial == serial {
-		shell.dirPending = false
+		shell.dirRead = true
 	}
 	keeper.enterDir(shell, dir)
 }
@@ -1063,7 +1071,11 @@ func (attachment *Attachment) Write(input []byte) (int, error) {
 	// Enter may run a cd, seen at the prompt that follows.
 	if enter {
 		attachment.shell.dirPending = true
+		attachment.shell.dirRead = false
 		attachment.shell.dirSerial++
+	} else if attachment.shell.dirRead && !attachment.shell.dirDue {
+		// The next line is being typed: its echo is no prompt, and needs no reads.
+		attachment.shell.dirPending = false
 	}
 	attachment.keeper.mu.Unlock()
 	return attachment.shell.session.Write(input)

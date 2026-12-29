@@ -95,9 +95,22 @@ func TestTerminalRecentDirectories(t *testing.T) {
 		t.Errorf("runs = %+v, runs_error %q; want %s started in %s", answer.Runs, answer.RunsError, run.RunID, runDir)
 	}
 
+	// A cd that comes only after the output has paused, as on a busy machine, is seen too.
+	late := filepath.Join(realElsewhere, "late")
+	if err := os.Mkdir(late, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	page.typeLine(`while [ ! -e go ]; do :; done; cd late && echo "late-$((1+1))"`)
+	time.Sleep(600 * time.Millisecond)
+	if err := os.WriteFile(filepath.Join(elsewhere, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	page.await("late-2")
+	awaitHistory(first, late, realElsewhere, realRunDir)
+
 	// Another shell of the project shares the history, where it starts moving to the front.
 	second, _ := start()
-	awaitHistory(second, realRunDir, realElsewhere)
+	awaitHistory(second, realRunDir, late, realElsewhere)
 
 	if status, body := terminalShellsRequest(t, http.MethodGet, base+"/_terminal/shells/77/dirs", headers); status != http.StatusNotFound {
 		t.Errorf("a shell not running: status %d: %s, want 404", status, body)
