@@ -628,3 +628,19 @@ def test_cli_signatures_are_generated_from_schema():
     assert "target" in export_signature.parameters
     assert "as_dict" in export_signature.parameters
     assert "manifest" in inspect.signature(Rotari.import_).parameters
+
+
+@pytest.mark.parametrize("name", ["first", "lr 0.1 (try 2)"])
+def test_real_cli_reports_the_id_of_a_named_run(tmp_path, name):
+    binary = os.environ.get("ROTARI_TEST_BINARY")
+    if binary is None:
+        pytest.skip("ROTARI_TEST_BINARY is not set")
+    env = {**os.environ, "ROTARI_MASTERDIR": str(tmp_path / "master")}
+    client = Rotari(
+        binary, basedir=tmp_path / "state", project="demo", cwd=tmp_path, env=env
+    )
+    client.add(["false"])
+    run = client.run(run_name=name, async_=True)
+    assert run.wait()["run_id"] == run.id
+    retried = client.retry(run_name=name, async_=True)
+    assert retried.wait()["run_id"] == retried.id != run.id

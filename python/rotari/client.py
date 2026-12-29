@@ -169,7 +169,8 @@ class CommandResult:
         match = re.search(r"(?m)^ {2}rotari show --run-id ([^\s]+)$", self.stdout)
         if match:
             return match.group(1)
-        match = re.search(r"(?m)^ {2}Run: ([^\s(]+)$", self.stdout)
+        # A named run is shown as "NAME (ID)", and the name may hold parentheses.
+        match = re.search(r"(?m)^ {2}Run: (?:.* \()?([^\s()]+)\)?$", self.stdout)
         return match.group(1) if match else None
 
     def _receipt_id(self, field: str) -> str | None:
