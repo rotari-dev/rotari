@@ -50,3 +50,23 @@
   passed. The commit then moved onto a newer `main`.
 - **Remaining:** a warning before a port is opened in a browser that does not
   resolve its name, and Firefox.
+
+## 2026-12-29 13:24:16 +09:00 — `cb77d03a` Open ports in tabs of the Web UI
+
+- **Change:** **Open** shows a port in a tab of `/_views/`, with a session,
+  cookies, and framing rules of its own there (`port_relay.go`); a browser tab
+  stays a modified click or the choice in Settings. Signing in on the way to a
+  port now leads there. WEB-103, the guides, and the release note follow.
+- **Reason:** "In a tab of the Web UI" of the [plan](plan.md).
+- **Plan impact:** none beyond that section.
+- **Validation:** the tests of `internal/webui`, `conformance/05-web`,
+  `cmd/rotari`, `internal/openedports`, `internal/archtest`,
+  `internal/doclinks`, and `conformance`, with `-race` on the port, sign-in,
+  and tab tests of `internal/webui`; the 15 browser tests in Chromium 161, of
+  which `TestStoredValuesStayTextInBrowser` hit an 8-minute limit and passed
+  with its two parts run apart; the Web UI type check, release note check, and
+  pre-commit. In the same Chromium, in tabs: JupyterLab with a kernel answering
+  over its WebSocket, and TensorBoard. The commit then moved onto a `main` with
+  newer documentation only.
+- **Remaining:** Gradio in a tab, which did not start here because of the
+  host's proxy settings; Safari and Firefox.
