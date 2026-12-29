@@ -449,8 +449,32 @@ returned in its attempt's directory, and `result()` reads it from there.
 `result()` gives the value of one `add_function()` job, and `results()` the list
 of values of all jobs of one `map_function()`.
 
-Both find the last run that has the job, such as a retry, and wait for that
-whole run to end. To read an earlier run instead, pass it: `job.result(run)`.
+They work as those of Python's `concurrent.futures`:
+
+| Call | If the job has not ended |
+| --- | --- |
+| `job.result()` | waits until it has |
+| `job.result(timeout=60)` | waits up to 60 seconds, then raises `TimeoutError` |
+| `job.result(timeout=0)` | raises `TimeoutError` at once |
+| `job.done()` | returns `False` at once |
+
+```python
+job = rotari.add_function(train, kwargs={"lr": 0.1})
+rotari.run(async_=True)  # returns at once; run() alone waits for the run
+
+while not job.done():
+    do_something_else()
+print(job.result())
+```
+
+They wait for this job, not for the whole run, and through its automatic
+retries. A timeout, or Ctrl-C while waiting, does not stop the job.
+`jobs.results(timeout=...)` and `jobs.done()` are for all jobs of a
+`map_function()`; `jobs.jobs` holds each one. A job that has not been run is not
+done, and its `result()` raises `ValueError`.
+
+The value is from the last run that has the job, such as a retry. To read an
+earlier run instead, pass it: `job.result(run=run)`.
 
 The script that added a job need not stay open. Another one gets the job by its
 name, or from [the run's list](#finding-runs-and-jobs-again):

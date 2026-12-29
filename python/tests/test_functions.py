@@ -2,8 +2,10 @@
 
 import functools
 import importlib
+import json
 import os
 import pathlib
+import signal
 import subprocess
 import sys
 import textwrap
@@ -37,7 +39,7 @@ def test_function_and_command_share_a_run(project, module):
     assert job.name.startswith("scale-")
     assert job.command[-1] == "scale(3, factor=2)"
     run = project.run(async_=True)
-    assert job.result(run) == 6
+    assert job.result(run=run) == 6
     assert job.result() == 6
 
 
@@ -50,14 +52,14 @@ def test_failures_raise_what_the_function_raised(project, module):
     )
     run = project.run(async_=True)
     with pytest.raises(ValueError, match="bad 1") as caught:
-        failing.result(run)
+        failing.result(run=run)
     assert "in fail" in str(caught.value.__cause__)
     with pytest.raises(FunctionJobError, match="Unloadable: one"):
-        unloadable.result(run)
+        unloadable.result(run=run)
     with pytest.raises(SystemExit):
-        leaving.result(run)
+        leaving.result(run=run)
     with pytest.raises(FunctionJobError, match="missing-file"):
-        unchecked.result(run)
+        unchecked.result(run=run)
 
 
 def test_map_splits_items_and_retries_only_failed_calls(project, module, tmp_path):
@@ -68,8 +70,8 @@ def test_map_splits_items_and_retries_only_failed_calls(project, module, tmp_pat
     ]
     run = project.run(async_=True)
     with pytest.raises(ValueError, match="odd 1"):
-        jobs.results(run)
-    values = jobs.results(run, return_exceptions=True)
+        jobs.results(run=run)
+    values = jobs.results(run=run, return_exceptions=True)
     assert [values[0], values[2], values[4]] == [0, 20, 40]
     assert [str(values[1]), str(values[3])] == ["odd 1", "odd 3"]
     calls = tmp_path / "calls.txt"
@@ -78,7 +80,7 @@ def test_map_splits_items_and_retries_only_failed_calls(project, module, tmp_pat
     calls.unlink()
     (tmp_path / "fixed").touch()
     retried = project.retry(run_id=run.id, async_=True)
-    assert jobs.results(retried) == [0, 10, 20, 30, 40]
+    assert jobs.results(run=retried) == [0, 10, 20, 30, 40]
     assert sorted(calls.read_text().split()) == ["1", "3"]
 
 
@@ -88,7 +90,7 @@ def test_result_of_a_carried_job(project, module):
     run = project.run(async_=True)
     run.wait()
     retried = project.retry(run_id=run.id, async_=True)
-    assert good.result(retried) == 3
+    assert good.result(run=retried) == 3
 
 
 def test_result_is_of_the_last_run_with_the_job(project, module, tmp_path):
@@ -112,11 +114,11 @@ def test_result_is_of_the_last_run_with_the_job(project, module, tmp_path):
     run_unrelated()
     assert jobs.results() == [10, 20]
     with pytest.raises(ValueError, match="odd 1"):
-        jobs.results(first)
+        jobs.results(run=first)
 
     project.add(["true"])
     with pytest.raises(ValueError, match="is not in run"):
-        jobs.results(project.run(async_=True))
+        jobs.results(run=project.run(async_=True))
 
 
 def test_result_follows_a_retry_in_the_same_second(project, module, tmp_path):
@@ -130,7 +132,7 @@ def test_result_follows_a_retry_in_the_same_second(project, module, tmp_path):
 def test_imported_function_runs_its_current_code(project, module):
     job = project.add_function(module.scale, (3,))
     edit(module, "return value * factor", "return 'edited'")
-    assert job.result(project.run(async_=True)) == "edited"
+    assert job.result(run=project.run(async_=True)) == "edited"
     log = project.command("show", "--logs", "--job-id", job.id).stdout
     assert "changed after the job was added; running its current code" in log
 
@@ -155,7 +157,7 @@ jobs = project.map_function(
     shift, [Box(1), Box(int(sys.argv[3]))], num_jobs=1, num_workers=int(sys.argv[4])
 )
 run = project.run(async_=True)
-values = jobs.results(run, return_exceptions=True)
+values = jobs.results(run=run, return_exceptions=True)
 print([value.value if type(value) is Box else str(value) for value in values])
 """
 
@@ -217,7 +219,7 @@ def test_script_function_without_cloudpickle_is_refused(project, tmp_path):
 def test_without_cloudpickle_imported_functions_work(project, module, monkeypatch):
     monkeypatch.setitem(sys.modules, "cloudpickle", None)
     job = project.add_function(functools.partial(module.scale, factor=2), (3,))
-    assert job.result(project.run(async_=True)) == 6
+    assert job.result(run=project.run(async_=True)) == 6
     with pytest.raises(TypeError, match="pip install cloudpickle"):
         project.add_function(lambda: 1)
 
@@ -384,7 +386,7 @@ def test_log_names_the_function_its_file_and_the_call(project, module):
     line = 1 + source.read_text().splitlines().index("@nothing()")
     job = project.add_function(module.decorated, ([0] * 1000,), {"flag": True})
     edit(module, "return len(values)", "return -1")
-    assert job.result(project.run(async_=True)) == -1
+    assert job.result(run=project.run(async_=True)) == -1
     log = job_log(project, job)
     origin = f"function jobcode.decorated, {source}:{line} (imported)"
     assert f"===== rotari: {origin} =====" in log
@@ -434,7 +436,7 @@ def test_workers_overlap_and_keep_each_items_output_together(
         parallel.meet, names, num_jobs=1, num_workers=2, log_mode=log_mode
     )
     run = project.run(async_=True)
-    assert jobs.results(run) == names
+    assert jobs.results(run=run) == names
     (attempt,) = pathlib.Path(run.show()["run_dir"]).glob("*/attempts/*")
     assert not (attempt / "items").exists()
     if log_mode == "merge":
@@ -455,13 +457,13 @@ def test_workers_overlap_and_keep_each_items_output_together(
 def test_failed_calls_in_workers_are_retried_alone(project, module, tmp_path):
     jobs = project.map_function(module.odd_fails, range(5), num_jobs=1, num_workers=3)
     run = project.run(async_=True)
-    values = jobs.results(run, return_exceptions=True)
+    values = jobs.results(run=run, return_exceptions=True)
     assert [values[0], values[2], values[4]] == [0, 20, 40]
     assert [str(values[1]), str(values[3])] == ["odd 1", "odd 3"]
     (tmp_path / "calls.txt").unlink()
     (tmp_path / "fixed").touch()
     retried = project.retry(run_id=run.id, async_=True)
-    assert jobs.results(retried) == [0, 10, 20, 30, 40]
+    assert jobs.results(run=retried) == [0, 10, 20, 30, 40]
     assert sorted((tmp_path / "calls.txt").read_text().split()) == ["1", "3"]
 
 
@@ -469,12 +471,12 @@ def test_dead_worker_fails_the_job_and_a_retry_finishes_it(project, parallel, tm
     jobs = project.map_function(parallel.die_once, range(6), num_jobs=1, num_workers=2)
     run = project.run(async_=True)
     with pytest.raises(FunctionJobError, match="worker process died"):
-        jobs.results(run)
+        jobs.results(run=run)
     log = job_log(project, jobs.jobs[0])
     assert "about to die" in log
     assert "a worker process died" in log
     (tmp_path / "fixed").touch()
-    assert jobs.results(project.retry(run_id=run.id, async_=True)) == list(range(6))
+    assert jobs.results(run=project.retry(run_id=run.id, async_=True)) == list(range(6))
 
 
 def test_workers_warn_about_shared_cpus_and_gpus(project, module):
@@ -490,3 +492,90 @@ def test_workers_warn_about_shared_cpus_and_gpus(project, module):
     log = job_log(project, job)
     assert "warning: 2 workers share the job's 1 CPUs" in log
     assert "warning: all 2 workers see the same 1 GPUs" in log
+
+
+@pytest.fixture
+def held(module):
+    """Add functions that wait for a file the test makes."""
+
+    path = pathlib.Path(module.__file__)
+    path.write_text(
+        path.read_text()
+        + textwrap.dedent(
+            """
+            import time
+
+            def hold(name):
+                deadline = time.time() + 60
+                while not pathlib.Path(name).exists():
+                    if time.time() > deadline:
+                        raise TimeoutError(name)
+                    time.sleep(0.01)
+                return name
+            """
+        )
+    )
+    return importlib.reload(module)
+
+
+def test_result_waits_for_its_job_only_as_long_as_asked(project, held, tmp_path):
+    quick = project.add_function(held.scale, (3,))
+    slow = project.add_function(held.hold, ("go",), job_name="slow")
+    both = project.map_function(held.hold, ["now", "go"], num_jobs=2)
+    assert not quick.done()
+    run = project.run(async_=True)
+    (tmp_path / "now").touch()
+
+    # The run goes on, but this job and this part have ended.
+    assert quick.result() == 3
+    assert quick.done()
+    assert both.jobs[0].result() == ["now"]
+    assert not slow.done()
+    assert not both.done()
+    for seconds in (0, 0.3):
+        start = time.monotonic()
+        with pytest.raises(TimeoutError, match="1 of 1 jobs have not ended: slow"):
+            slow.result(timeout=seconds)
+        assert time.monotonic() - start >= seconds
+    with pytest.raises(TimeoutError, match="1 of 2 jobs"):
+        both.results(timeout=0)
+
+    # A timeout leaves the job alone.
+    (tmp_path / "go").touch()
+    assert slow.result(timeout=60) == "go"
+    assert both.results() == ["now", "go"]
+    assert both.done()
+    assert run.wait()["state"] == "succeeded"
+
+
+def test_result_waits_for_an_automatic_retry(project, module, tmp_path):
+    job = project.add_function(module.odd_fails, (1,), retry=1, retry_delay="2s")
+    project.run(async_=True)
+    calls = tmp_path / "calls.txt"
+    while not calls.exists():
+        time.sleep(0.01)
+    time.sleep(0.5)
+    assert not job.done()
+    (tmp_path / "fixed").touch()
+    assert job.result(timeout=60) == 10
+
+
+def test_blocked_function_ends_without_a_result(project, module):
+    project.add(["false"], job_name="prep")
+    job = project.add_function(module.scale, (3,), depends_on="prep")
+    project.run(async_=True)
+    with pytest.raises(FunctionJobError, match="blocked"):
+        job.result(timeout=60)
+    assert job.done()
+
+
+def test_result_of_an_interrupted_run_raises(project, held, tmp_path):
+    job = project.add_function(held.hold, ("go",))
+    run = project.run(async_=True)
+    owner = pathlib.Path(project.basedir, "projects/demo/runs", run.id)
+    pid = json.loads((owner / "coordinator_owner.json").read_text())["pid"]
+    assert str(tmp_path) in pathlib.Path(f"/proc/{pid}/cmdline").read_text()
+    os.kill(pid, signal.SIGKILL)
+    with pytest.raises(FunctionJobError, match=r"(?s)was interrupted.*rotari continue"):
+        job.result(timeout=60)
+    (tmp_path / "go").touch()

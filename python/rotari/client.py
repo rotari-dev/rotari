@@ -215,6 +215,17 @@ class Job(CommandResult):
     def show(self, *, run: Run | str | None = None) -> dict[str, object]:
         return self._project().show(self, run=run or self._run_id)
 
+    def done(self) -> bool:
+        """Return whether the job has ended, with any result, and will not retry.
+
+        That is in the run it was listed from, or else in the last run with it.
+        A job that has not been run is not done.
+        """
+
+        from .handles import finished
+
+        return finished(self._project(), [self], self._run_id)
+
     def cancel(self) -> CommandResult:
         return self._project().cancel(self)
 

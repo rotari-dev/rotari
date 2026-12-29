@@ -15,8 +15,10 @@ from the rotari CLI schema.
 then. See [Finding runs and jobs again](PYTHON_CLIENT.md#finding-runs-and-jobs-again).
 
 `Rotari.add_function()` returns a `FunctionJob`, a `Job` with
-`result(run=None)`; `Rotari.map_function()` and `Rotari.get_function_jobs(name, run=None)` return `FunctionJobs`, with `name`, `jobs`,
-and `results(run=None, return_exceptions=False)`. See
+`result(timeout=None, run=None)`. `Rotari.map_function()` and
+`Rotari.get_function_jobs(name, run=None)` return `FunctionJobs`, with `name`,
+`jobs`, `done()`, and
+`results(timeout=None, run=None, return_exceptions=False)`. See
 [Python functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs).
 
 `Rotari.check(**options)` returns a JSON readiness dict even when the project
@@ -25,7 +27,7 @@ dict; a list of runs or jobs returns a list of dicts in input order. A project
 wait may select concurrent runs and returns all their summaries (a dict for
 one, a list for several); later starts are not included. `Run`
 offers `wait()`, `show()`, and `cancel(wait=False)`; `Job` offers `show(run=None)`,
-`cancel()`, `suspend()`, and `resume()`. These methods delegate to the creating
+`done()`, `cancel()`, `suspend()`, and `resume()`. These methods delegate to the creating
 client and invoke the CLI only when called. `Rotari.cancel()` cancels its
 project's unambiguous active run, while `Rotari.cancel(run)` and `Rotari.cancel(job)`
 select a specific run or job; job lists are accepted by `cancel`, `suspend`,

@@ -12,6 +12,7 @@ import pathlib
 import pickle
 import shutil
 import sys
+import time
 import types
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -52,16 +53,22 @@ class FunctionJob(Job):
     # The number of items a map_function job has, else None.
     _items: int | None = field(default=None, repr=False)
 
-    def result(self, run: Run | str | None = None) -> object:
-        """Wait for the run to end; return the function's value or raise its exception.
+    def result(
+        self, timeout: float | None = None, *, run: Run | str | None = None
+    ) -> object:
+        """Return the function's value, or raise its exception.
 
-        That is the run the job was listed from, or else the last run with this
-        job, such as a retry; ``run`` names another. A map_function job returns
-        the list of its items' values. Loading a result unpickles it, which can
-        run code: use only state directories you trust.
+        Wait until the job has ended, or for at most ``timeout`` seconds, and
+        then raise ``TimeoutError``; 0 does not wait. The job goes on.
+
+        The value is from the run the job was listed from, or else the last run
+        with this job, such as a retry; ``run`` names another. A map_function
+        job returns the list of its items' values. Loading a result unpickles
+        it, which can run code: use only state directories you trust.
         """
 
-        values = _outcomes(self._project(), [self], run or self._run_id, False)
+        run = run or self._run_id
+        values = _outcomes(self._project(), [self], run, timeout, False)
         return values[0] if self._items is None else values
 
     def saved_at(self) -> float:
@@ -78,17 +85,29 @@ class FunctionJobs:
     jobs: tuple[FunctionJob, ...]
     _client: Rotari = field(repr=False, compare=False)
 
-    def results(
-        self, run: Run | str | None = None, *, return_exceptions: bool = False
-    ) -> list[object]:
-        """Wait for the run to end; return every item's value, in order.
+    def done(self) -> bool:
+        """Return whether all the jobs have ended, with any result."""
 
-        The first failure is raised, unless ``return_exceptions=True`` puts
-        each exception in its item's place.
+        from .handles import finished
+
+        return finished(self._client, self.jobs, self.jobs[0]._run_id)
+
+    def results(
+        self,
+        timeout: float | None = None,
+        *,
+        run: Run | str | None = None,
+        return_exceptions: bool = False,
+    ) -> list[object]:
+        """Return every item's value, in order.
+
+        Wait until all the jobs have ended, as ``FunctionJob.result`` does. The
+        first failure is raised, unless ``return_exceptions=True`` puts each
+        exception in its item's place.
         """
 
         run = run or self.jobs[0]._run_id
-        return _outcomes(self._client, self.jobs, run, return_exceptions)
+        return _outcomes(self._client, self.jobs, run, timeout, return_exceptions)
 
     @classmethod
     def find(
@@ -428,24 +447,22 @@ def _outcomes(
     client: Rotari,
     jobs: Sequence[FunctionJob],
     run: Run | str | None,
+    timeout: float | None,
     return_exceptions: bool,
 ) -> list[object]:
-    if run is None:
-        from .handles import last_run_with
+    from .handles import last_run_with, wait_for
 
+    if run is None:
         run = last_run_with(client, jobs)
         if run is None:
             raise ValueError(
                 f"job {jobs[0].name} has not been run; start it with run()"
             )
     run_id = client._run_id("result", run)
-    client.wait([run_id])
-    shown = client._json_object("show", {"run_id": run_id})
+    shown = wait_for(client, jobs, run_id, timeout)
     items = {item["job_id"]: item for item in shown["jobs"]}
     values: list[object] = []
     for job in jobs:
-        if job.id not in items:
-            raise ValueError(f"job {job.name} is not in run {run_id}")
         for value, error in _job_outcomes(
             client, shown, items[job.id], job._items or 1
         ):
@@ -459,6 +476,11 @@ def _job_outcomes(
     client: Rotari, shown: Mapping, item: Mapping, count: int
 ) -> list[tuple[object, BaseException | None]]:
     path = _result_path(client, shown, item)
+    # NFS may show a file that the job's host wrote just now only after a while.
+    # The job has written it if it succeeded or exits as for a failed call.
+    deadline = time.monotonic() + (2 if item.get("exit_code") in (0, 1) else 0)
+    while path and not path.is_file() and time.monotonic() < deadline:
+        time.sleep(0.1)
     results = pickle.loads(path.read_bytes()) if path and path.is_file() else None
     succeeded = item["state"] == "succeeded"
     if results is None or (not succeeded and all(result[0] for result in results)):
