@@ -54,3 +54,20 @@
 - **Validation:** the `internal/doclinks` tests and the strict MkDocs build
   passed. DeepWiki was not asked again. Each question was asked once.
 - **Remaining:** ask `interrupted` and `ROTARI_ADD_ENV` again after the push.
+
+## 2026-12-30 01:38:13 +09:00 — `f32df154` Tell add --env from run --env, and say values are not expanded
+
+- **Change:** "Environment variables" in `docs/RUNNING.md` says that a job's
+  `--env` takes precedence, that rotari does not expand `$HOME`, and that
+  `--env` of `run` and `retry` is another option. `docs/EXECUTORS.md` mentions
+  `change --set-env` and links there.
+- **Reason:** a separate agent session read the library's benchmark through
+  Context7's Admin MCP server and compared the guides with the command.
+- **Plan impact:** the benchmark gives scores (average 89.25 of 55 answers) and
+  one gap, but not the questions, so the four other answers below 80 cannot be
+  traced to a page. Questions of our own, whose answers can be read, are more
+  useful. Some of the scored questions may be the ones asked in this check.
+- **Validation:** values with `=`, empty and repeated values, `$HOME`, invalid
+  names, and `run --env FOO=1` were tried in a throwaway state directory. The
+  `internal/doclinks` tests and the strict MkDocs build passed.
+- **Remaining:** the gap stays open on Context7 until it is scored again.
