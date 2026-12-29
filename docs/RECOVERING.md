@@ -102,6 +102,22 @@ rotari = "~/.local/bin/rotari"    # default "rotari"
 interval = "5m"
 ```
 
+### Jobs that a reboot stopped
+
+`continue` does not run a started job again. If a reboot of the host also
+stopped its local jobs, `continue` runs the jobs that had not started, and
+records each stopped one as `unknown`, because nothing recorded how it ended.
+Jobs that depend on it are blocked.
+
+`retry` leaves `unknown` jobs out, so that work that may have finished is not
+done twice. Check the job's log and outputs, then rerun it by its ID; the jobs
+that depend on it run too:
+
+```sh
+rotari show -p sweep                 # find jobs with status unknown
+rotari retry -p sweep -j JOB_ID
+```
+
 ### What continuing refuses
 
 Continuation refuses work whose status is unknown or whose executor cannot

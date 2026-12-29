@@ -297,7 +297,11 @@ stopped the retry. See
 
 ### I ran `rotari retry` — which jobs actually rerun?
 
-Failed and unfinished jobs rerun, while successful jobs carry their results forward. Add `--success` to rerun successful jobs too.
+Failed and unfinished jobs rerun, while successful jobs carry their results forward.
+`--success` reruns only the successful jobs instead; to rerun them besides the
+failed and unfinished ones, use `--failed --unfinished --success`. A job whose
+result is `unknown` reruns only when you name it with `-j JOB_ID`; see
+[Jobs that a reboot stopped](RECOVERING.md#jobs-that-a-reboot-stopped).
 When no job would rerun, `retry` exits 1 without starting a run and lists the
 jobs' results and failure causes.
 
@@ -379,6 +383,8 @@ reused or accepted job before importing.
 ### Does retrying an array job rerun every task?
 
 By default, only matching tasks rerun. Use `--partial-array=false` to rerun the entire array.
+To rerun one task, name it by the array's job ID and the task ID:
+`rotari retry -j JOB_ID-2`.
 
 ### Can I submit a matrix of jobs?
 
@@ -847,6 +853,21 @@ Stored times are UTC. Display uses the valid IANA timezone from `TZ`, or the sys
 ### A CLI option and its matching `ROTARI_*` environment variable are both set — which wins?
 
 The explicit CLI option takes precedence over the environment variable.
+
+### Why does my job not use my conda environment or see my variables?
+
+A job gets the environment of the shell that runs `rotari run` or
+`rotari retry`, not of the one that ran `rotari add`. Activate the environment
+in that shell first, or name it in the command, which works from any shell:
+
+```sh
+rotari add -- conda run -n train --no-capture-output python train.py
+```
+
+Two settings change this: runs started through MCP inherit nothing by default,
+and `PATH` under `[environment] set` in a config replaces your shell's.
+`rotari run --dry-run` prints the mode in use. See
+[Job environment](CONFIGURATION.md#job-environment).
 
 ### Which working directory and environment do my jobs run with?
 
