@@ -180,8 +180,10 @@ update scripts that look for it, such as `squeue --name=rotari-array`.
 Use `--env KEY=VALUE` with `add` to save environment variables on a job. They
 are exported for every executor, including local, SSH, Slurm, PBS, LSF, SGE, and
 HTCondor, and are preserved when the job is copied or retried. `rotari change --env KEY=VALUE`
-replaces the job's saved environment; repeat it for multiple variables, or use
-`--clear-env` to remove them. Rotari's own `ROTARI_*` context variables take
+replaces the job's saved environment; repeat it for multiple variables, use
+`--set-env KEY=VALUE` to change one and keep the others, or use
+`--clear-env` to remove them. See
+[Environment variables](RUNNING.md#environment-variables) for examples. Rotari's own `ROTARI_*` context variables take
 precedence over a same-named user value.
 
 `add` warns when a job does not set a variable that the earlier job of the

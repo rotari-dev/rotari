@@ -167,7 +167,12 @@ rotari change --job-name train --set-env LR=0.01   # keeps DATA
 
 They are saved with the job on every executor, and kept when it is copied or
 retried. `change --env` replaces all of the job's variables, and
-`change --clear-env` removes them.
+`change --clear-env` removes them. They take precedence over the environment
+the run gives its jobs. Rotari does not expand `$HOME` or `~` in a value: write
+`--env "DATA=$HOME/data"` to let your shell do it.
+
+`--env` of `run` and `retry` is a different option: it takes `ALL` or `NONE`,
+and says whether jobs inherit the environment of the shell that starts the run.
 
 `ROTARI_ADD_ENV` gives `add` a default for `--env`. It holds only one variable,
 because a comma is part of the value; for more, repeat `--env`. Any `--env` on
