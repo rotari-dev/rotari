@@ -29,6 +29,9 @@ import (
 // sign-in of rotari and cannot call its API, and its own paths need no prefix.
 
 const (
+	// portScheme starts every address of a relayed port, and of the Web UI that
+	// relays it.
+	portScheme = "http://" // NOSONAR: rotari web serves plain HTTP, and a port is relayed only over a direct loopback connection, where ssh -L ends as well.
 	// portHostSuffix follows pPORT in a relayed port's host name. Browsers
 	// resolve every name under localhost to the machine they run on.
 	portHostSuffix = ".localhost"
@@ -122,13 +125,16 @@ func relayedPort(host string) (int, bool) {
 // portAddress is a path of a relayed port as the browser that sent request
 // reaches it: at the port that brought it to the Web UI.
 func portAddress(request *http.Request, port int, path string) string {
-	return "http://" + withPortOf(request.Host, "p"+strconv.Itoa(port)+portHostSuffix) + path
+	return portScheme + withPortOf(request.Host, "p"+strconv.Itoa(port)+portHostSuffix) + path
 }
 
-// withPortOf is name with the port that host has.
+// withPortOf is name with the port that host has. Host may hold more than a
+// number there, such as 80@example.com, which would name another host.
 func withPortOf(host, name string) string {
 	if _, port, err := net.SplitHostPort(host); err == nil {
-		return net.JoinHostPort(name, port)
+		if _, err := strconv.ParseUint(port, 10, 16); err == nil {
+			return net.JoinHostPort(name, port)
+		}
 	}
 	return name
 }
@@ -149,7 +155,7 @@ func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request,
 		noCacheAuthResponse(writer)
 		if isHTMLNavigation(request) {
 			query := url.Values{"port": {strconv.Itoa(port)}, "next": {request.URL.RequestURI()}}
-			http.Redirect(writer, request, "http://"+withPortOf(request.Host, portHome(request))+portSignInPath+"?"+query.Encode(), http.StatusSeeOther)
+			http.Redirect(writer, request, portScheme+withPortOf(request.Host, portHome(request))+portSignInPath+"?"+query.Encode(), http.StatusSeeOther) // NOSONAR: always this host; portHome is one of two loopback names, and withPortOf adds only a number.
 			return
 		}
 		http.Error(writer, "authentication required", http.StatusUnauthorized)
@@ -181,7 +187,7 @@ func (relay *PortRelay) serve(writer http.ResponseWriter, request *http.Request,
 // browser's word that it is the same.
 func fromAnotherOrigin(request *http.Request) bool {
 	origin := request.Header.Get("Origin")
-	return origin != "" && !strings.EqualFold(origin, "http://"+request.Host) && request.Header.Get("Sec-Fetch-Site") != "same-origin"
+	return origin != "" && !strings.EqualFold(origin, portScheme+request.Host) && request.Header.Get("Sec-Fetch-Site") != "same-origin"
 }
 
 // fromAnotherSite reports a request, other than following a link, that a page of
@@ -402,7 +408,7 @@ func (relay *PortRelay) signIn(writer http.ResponseWriter, request *http.Request
 		goOnToPort(writer, port, target)
 		return
 	}
-	http.Redirect(writer, request, target, http.StatusSeeOther)
+	http.Redirect(writer, request, target, http.StatusSeeOther) // NOSONAR: target is pPORT.localhost, with a checked port, at a path of the relay's own.
 }
 
 // goOnToPort answers a page of the Web UI that leads on to target by itself.
@@ -521,10 +527,10 @@ func (relay *PortRelay) proxy(port int, framed bool) *httputil.ReverseProxy {
 	return &httputil.ReverseProxy{
 		Rewrite: func(out *httputil.ProxyRequest) {
 			out.Out.URL.Scheme, out.Out.URL.Host, out.Out.Host = "http", local, local
-			public := "http://" + out.In.Host
+			public := portScheme + out.In.Host
 			for _, name := range []string{"Origin", "Referer"} {
 				if rest, ok := strings.CutPrefix(out.In.Header.Get(name), public); ok && (rest == "" || rest[0] == '/') {
-					out.Out.Header.Set(name, "http://"+local+rest)
+					out.Out.Header.Set(name, portScheme+local+rest)
 				}
 			}
 			out.Out.Header.Set("X-Forwarded-Host", out.In.Host)
@@ -595,7 +601,7 @@ func allowInTab(header http.Header, public string) {
 			}
 		}
 	}
-	header.Add("Content-Security-Policy", "frame-ancestors 'self' http://"+withPortOf(public, "localhost")+" http://"+withPortOf(public, "127.0.0.1"))
+	header.Add("Content-Security-Policy", "frame-ancestors 'self' "+portScheme+withPortOf(public, "localhost")+" "+portScheme+withPortOf(public, "127.0.0.1"))
 	cookies := header.Values("Set-Cookie")
 	header.Del("Set-Cookie")
 	for _, cookie := range cookies {
