@@ -12,13 +12,23 @@ Rotari works with other tools in two ways:
 ## Integrations
 
 These are part of rotari's Python client. Each needs the tool's own package too.
+They do not make the tool faster or add to what it computes. Rotari submits its
+jobs and records them, so that they are in the same history and Web UI as your
+other jobs. If you do not need that, using the tool directly is often simpler; each
+section says when.
 
 ### submitit
 
 Code written for [submitit](https://github.com/facebookincubator/submitit) can run
-through rotari with one changed line. The jobs then appear in rotari's history and
-Web UI, with their logs, hosts, and usage. It needs `pip install submitit`, for
-the jobs too:
+through rotari with one changed line.
+
+- **What you gain:** the jobs appear in rotari's history and Web UI, with their
+  logs, hosts, and usage. The same code can also run on PBS, LSF, SGE, HTCondor, or
+  SSH hosts.
+- **When to use submitit directly:** you need only the results and logs in its
+  folder, submit many single calls quickly, or work with Slurm's job IDs.
+
+It needs `pip install submitit`, for the jobs too:
 
 ```python
 from rotari import submitit  # was: import submitit
@@ -74,6 +84,13 @@ calls that take minutes or more,
 [function jobs](PYTHON_CLIENT.md#python-functions-as-jobs) are simpler, and each
 job has its own log and can be retried.
 
+- **What you gain:** the workers' logs, hosts, and usage are kept as a run, and
+  the same code starts workers on any of rotari's executors, including SSH hosts.
+- **When to use Dask directly:** you have a cluster already, or
+  [Dask-Jobqueue](https://jobqueue.dask.org/) starts your workers and you do not
+  need their history. Dask-Jobqueue can also change the number of workers with the
+  load, which `dask_cluster()` cannot.
+
 `dask_cluster()` starts the workers as the jobs of one run, and ends them after
 the `with` block. It needs `pip install distributed cryptography`, for the jobs
 too:
@@ -127,8 +144,17 @@ workers.
 
 [Ray](https://docs.ray.io/) also sends calls to workers that stay up, and keeps
 objects with state, called actors, on them. Libraries such as Ray Tune and Ray
-Train build on it. `ray_cluster()` starts Ray nodes as the jobs of one run,
-connects your script to them, and ends them after the `with` block. It needs
+Train build on it.
+
+- **What you gain:** you need no batch script that starts a head and nodes,
+  connects them, and stops them. The nodes' logs, hosts, and usage are kept as a
+  run.
+- **When to use Ray directly:** one machine is enough, where `ray.init()` does it
+  all, or you have a cluster already, or need one that outlives your script or
+  changes its size with the load.
+
+`ray_cluster()` starts Ray nodes as the jobs of one run, connects your script to
+them, and ends them after the `with` block. It needs
 `pip install "ray[default]"`, version 2.61 or later, for the jobs too:
 
 ```python
