@@ -110,6 +110,8 @@ the `with` block. It needs `pip install distributed cryptography`, for the jobs
 too:
 
 ```python
+from distributed import Client
+
 from rotari import Rotari
 
 
@@ -118,8 +120,10 @@ def square(x):
 
 
 rotari = Rotari(project="dask")
-with rotari.dask_cluster(num_workers=4, executor="slurm") as cluster:
-    client = cluster.get_client()
+with (
+    rotari.dask_cluster(n_workers=4, executor="slurm") as cluster,
+    Client(cluster) as client,
+):
     cluster.wait_for_workers()
     print(sum(client.gather(client.map(square, range(1000)))))
 ```
@@ -131,8 +135,8 @@ without it, the calls would then wait forever. `cluster.wait_for_workers(4)` wai
 for all four.
 
 - Other options are those of `add()`, for each worker, such as
-  `executor_options=["--gres=gpu:1"]`. `num_threads` is how many calls a worker
-  makes at once; ask the executor for as many CPUs.
+  `executor_options=["--gres=gpu:1"]`. `threads_per_worker` is how many calls a
+  worker makes at once; ask the executor for as many CPUs.
 - The run holds the workers, not the calls. `cluster.run` is that run, and
   `cluster.dashboard_link` is Dask's page about the calls, open to this host only.
 - The workers run the Python that started them, by its path, and read files in the

@@ -19,7 +19,7 @@ def main() -> None:
     added = json.loads(search_path.read_text(encoding="utf-8"))  # NOSONAR
     sys.path[:] = [*added, *(path for path in sys.path if path not in added)]
 
-    # As Dask's nanny does: num_threads says how many threads a worker uses.
+    # As Dask's nanny does: threads_per_worker says how many threads a worker uses.
     for library in ("OMP", "MKL", "OPENBLAS"):
         os.environ.setdefault(f"{library}_NUM_THREADS", "1")
 

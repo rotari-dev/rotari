@@ -92,6 +92,10 @@ helper of phase 3.
   3.0.2, without TLS, or in a reproduction with only Python's `ssl`. The cause is
   not known. A nanny that was closed while starting also failed the job.
 - **`security=False`** turns TLS off, for networks where everyone is trusted.
+- **Names follow each tool**, by the user's decision on 2026-12-30: `n_workers` and
+  `threads_per_worker` as in Dask's `LocalCluster`, `num_cpus` and `num_gpus` as in
+  Ray. `Client(cluster)` works as with Dask's own clusters: Dask takes any object
+  with the attributes that it uses, which `DaskCluster` passes on.
 
 ## Results of phase 4
 

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import sys
-from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING
+from collections.abc import Generator, Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
 from ._workers import WorkerCluster, check_count
 from .client import Rotari
@@ -21,8 +22,8 @@ _DEATH_TIMEOUT = 60
 class DaskCluster(WorkerCluster):
     """Dask workers running as the jobs of one run, from ``Rotari.dask_cluster``.
 
-    ``get_client()`` returns a ``distributed.Client``. ``run`` is the workers'
-    ``Run``. Leaving the ``with`` block, or ``close()``, ends the workers.
+    Give it to ``distributed.Client``, as one of Dask's own clusters. ``run`` is the
+    workers' ``Run``. Leaving the ``with`` block, or ``close()``, ends the workers.
     """
 
     _name = "dask"
@@ -30,17 +31,18 @@ class DaskCluster(WorkerCluster):
     def __init__(
         self,
         client: Rotari,
-        num_workers: int,
-        num_threads: int,
+        n_workers: int,
+        threads_per_worker: int,
         worker_args: Sequence[str],
         host: str | None,
         security: bool,
         options: Mapping[str, object],
     ) -> None:
-        check_count("num_threads", num_threads)
+        check_count("n_workers", n_workers)
+        check_count("threads_per_worker", threads_per_worker)
         if not isinstance(security, bool):
             raise TypeError("security must be True or False")
-        super().__init__(client, num_workers, worker_args, options)
+        super().__init__(client, n_workers, worker_args, options)
         try:
             from distributed import LocalCluster
             from distributed.security import Security
@@ -71,7 +73,8 @@ class DaskCluster(WorkerCluster):
                     *(sys.executable, "-m", "rotari._dask_worker"),
                     self._save_secret("sys-path.json", search_path),
                     self._dask.scheduler_address,
-                    *("--nworkers", "1", "--nthreads", str(num_threads), "--no-nanny"),
+                    *("--nworkers", "1", "--nthreads", str(threads_per_worker)),
+                    "--no-nanny",
                     *("--no-dashboard", "--death-timeout", str(_DEATH_TIMEOUT)),
                     *(self._save_keys(keys) if keys else ()),
                     *worker_args,
@@ -100,12 +103,78 @@ class DaskCluster(WorkerCluster):
         return f"http://127.0.0.1:{port}/status" if port else ""
 
     def get_client(self) -> Client:
-        """Return a ``distributed.Client`` of the cluster."""
+        """Return the current ``distributed.Client`` of the cluster, or a new one."""
 
-        return self._dask.get_client()
+        from distributed import Client
+
+        with contextlib.suppress(ValueError):
+            current = Client.current()
+            if current.cluster is self:
+                return current
+        return Client(self)
+
+    def wait_for_workers(
+        self, n_workers: int = 1, timeout: float | None = None
+    ) -> None:
+        """Wait until ``n_workers`` workers are connected.
+
+        Raise a worker's error if so many have ended that ``n_workers`` are not left,
+        such as when their executor refused them, and ``TimeoutError`` after
+        ``timeout`` seconds.
+        """
+
+        super().wait_for_workers(n_workers, timeout)
+
+    def close(self) -> Any:
+        """End the workers, and cancel those that have not started."""
+
+        if self._dask.asynchronous:
+            # Client.shutdown() awaits this in Dask's event loop, which must not be
+            # blocked. The workers end with the scheduler; the rest is left to the
+            # end of the with block.
+            return self._dask.close()
+        return super().close()
+
+    # What distributed.Client uses of a cluster, beside the methods above.
+
+    @property
+    def scheduler_address(self) -> str:
+        """The address of Dask's scheduler."""
+
+        return self._dask.scheduler_address
+
+    @property
+    def scheduler(self) -> Any:
+        """Dask's scheduler, which runs in this process."""
+
+        return self._dask.scheduler
+
+    @property
+    def security(self) -> Any:
+        """The keys of the connections, a ``distributed.security.Security``."""
+
+        return self._dask.security
+
+    @property
+    def status(self) -> Any:
+        """The scheduler's ``distributed.Status``."""
+
+        return self._dask.status
+
+    @property
+    def loop(self) -> Any:
+        """The event loop of Dask's scheduler."""
+
+        return self._dask.loop
+
+    def __await__(self) -> Generator[Any, Any, Any]:
+        return self._dask.__await__()
+
+    def _repr_html_(self) -> str:
+        return self._dask._repr_html_()
 
     def _connected(self) -> int:
-        return len(self._dask.scheduler.workers)
+        return len(self.scheduler.workers)
 
     def _stop(self) -> None:
         self._dask.close()
@@ -115,4 +184,4 @@ class DaskCluster(WorkerCluster):
 
     def __repr__(self) -> str:
         run = self.run.id if self.run else None
-        return f"DaskCluster({self._dask.scheduler_address!r}, run={run!r})"
+        return f"DaskCluster({self.scheduler_address!r}, run={run!r})"

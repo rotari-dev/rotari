@@ -580,8 +580,8 @@ class Rotari:
     def dask_cluster(
         self,
         *,
-        num_workers: int,
-        num_threads: int = 1,
+        n_workers: int,
+        threads_per_worker: int = 1,
         worker_args: Sequence[str] = (),
         host: str | None = None,
         security: bool = True,
@@ -589,10 +589,11 @@ class Rotari:
     ) -> DaskCluster:
         """Start Dask workers as jobs, in a run of their own.
 
-        Use it in a ``with`` statement, which ends the workers. Dask's scheduler
-        runs in this process, so the jobs must be able to connect to this host;
-        ``host`` is the address to listen on if the default does not suit.
-        ``num_threads`` is how many calls a worker makes at once, and
+        Use it in a ``with`` statement, which ends the workers, and give it to
+        ``distributed.Client``. Dask's scheduler runs in this process, so the jobs
+        must be able to connect to this host; ``host`` is the address to listen on if
+        the default does not suit.
+        ``threads_per_worker`` is how many calls a worker makes at once, and
         ``worker_args`` are further arguments of ``dask worker``. Connections are
         encrypted and need a key that only you can read. ``security=False`` turns
         this off: anyone who can connect to this host can then run code as you.
@@ -603,7 +604,7 @@ class Rotari:
         from .dask_cluster import DaskCluster
 
         return DaskCluster(
-            self, num_workers, num_threads, worker_args, host, security, options
+            self, n_workers, threads_per_worker, worker_args, host, security, options
         )
 
     def ray_cluster(

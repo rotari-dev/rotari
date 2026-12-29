@@ -17,13 +17,15 @@ function's value. `Rotari.map_function()` and
 its jobs. See
 [Python functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs).
 
-`Rotari.dask_cluster(num_workers=N, num_threads=1, worker_args=(), host=None,
-security=True, **options)` returns a `DaskCluster`, a context manager with `run`,
-`dashboard_link`, `get_client()`, `wait_for_workers(count=1, timeout=None)`, and
-`close()`. See [Dask](PYTHON_FRAMEWORKS.md#dask).
+`Rotari.dask_cluster(n_workers=N, threads_per_worker=1, worker_args=(), host=None,
+security=True, **options)` returns a `DaskCluster`, a context manager that
+`distributed.Client` takes, with `run`, `dashboard_link`, `get_client()`,
+`wait_for_workers(n_workers=1, timeout=None)`, and `close()`. See
+[Dask](PYTHON_FRAMEWORKS.md#dask).
 `Rotari.ray_cluster(num_workers=N, num_cpus=1, num_gpus=0, worker_args=(),
-host=None, **options)` returns a `RayCluster`, with the same members except
-`get_client()`. See [Ray](PYTHON_FRAMEWORKS.md#ray).
+host=None, **options)` returns a `RayCluster`, with `run`, `dashboard_link`,
+`wait_for_workers(count=1, timeout=None)`, and `close()`. See
+[Ray](PYTHON_FRAMEWORKS.md#ray).
 
 `rotari.submitit` is submitit with an `AutoExecutor` that submits through rotari. See
 [submitit](PYTHON_FRAMEWORKS.md#submitit).
