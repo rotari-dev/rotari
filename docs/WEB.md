@@ -273,7 +273,8 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   a link shows the same table, and the page gives the `rotari usage` command
   for it. A project's page links to its usage. The server keeps what it read
   for a minute; **Refresh** reads it again.
-- **Host report:** **Host report** in the sidebar shows, per host, how job attempts
+- **Host report:** **Host report** in the sidebar is for finding faulty nodes, such as
+  one with a broken GPU or a missing mount. It shows, per host, how job attempts
   ended there across runs, projects, and state directories, as
   [`rotari host-report`](INSPECT.md#hosts-across-runs-host-report) does
   (live server only, read-only included): attempts, failures (and those

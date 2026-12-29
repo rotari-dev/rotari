@@ -83,7 +83,7 @@ function renderHostsPage() {
   setCrumbs([["Host report"]], "");
   document.getElementById("page-title").textContent = "Host report";
   document.getElementById("summary").textContent =
-    "How job attempts ended on each host across runs, projects, and state directories.";
+    "Find faulty nodes: how job attempts ended on each host, across runs, projects, and state directories.";
   const app = document.getElementById("app");
   if (app.querySelector(".hosts-page")) return;
   if (hostsIsStatic()) {

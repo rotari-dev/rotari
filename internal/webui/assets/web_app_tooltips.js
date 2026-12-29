@@ -38,7 +38,7 @@ const tooltipHelp = [
   ],
   [
     ".sidebar-hosts-link",
-    "How jobs ended on each host, to find a node on which they keep failing. A probe can check a node now.",
+    "Find faulty nodes: hosts on which jobs keep failing, whatever the run or project, and why. A probe can check a node now.",
     "Host report",
   ],
   [

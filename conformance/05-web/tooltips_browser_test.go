@@ -42,7 +42,7 @@ await withPage(cdp, base + '/_auth/login?next=' + encodeURIComponent(run), { wid
   await until('the run page', find('.delete-run') + ' !== null');
 
   for (const [name, selector, text] of [
-    ['sidebar', '.sidebar-hosts-link', 'on each host'],
+    ['sidebar', '.sidebar-hosts-link', 'Find faulty nodes'],
     ['settings', '#settings-button', 'Theme'],
     ['disabled', '.cancel-selected-jobs:disabled', 'No checked job is unfinished'],
     ['status', '#page-title .status-pill', 'ended without success'],
