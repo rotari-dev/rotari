@@ -462,7 +462,9 @@ and its GPU count from the `CUDA_VISIBLE_DEVICES` HTCondor sets.
 **Where to run rotari:** on a host where `condor_submit`, `condor_q`,
 `condor_history`, and `condor_rm` work. The attempt's `job.json` records the
 job ID and the schedd, so `continue`, `cancel`, `suspend`, and `resume` find
-the job also from another host of the pool.
+the job also from another host of the pool. That needs a schedd whose name has
+a domain: HTCondor does not accept a bare hostname from another host, so jobs
+of such a schedd can be followed only from its own host.
 
 **What is tested:** a pool of one machine, running HTCondor 26.0.3, with
 eviction and holds made by `condor_vacate_job` and `condor_hold`. Pools of

@@ -150,7 +150,7 @@ func (condor Condor) act(jobDir, command string) error {
 }
 
 func condorAct(command string, metadata condorJobMetadata) error {
-	if output, err := runCondorCommand(command, "-name", metadata.Schedd, metadata.CondorJobID); err != nil {
+	if output, err := runCondorCommand(command, append(condorScheddArguments(metadata.Schedd), metadata.CondorJobID)...); err != nil {
 		return fmt.Errorf("%s %s: %w", command, metadata.CondorJobID, SchedulerCommandHint(command, output, err))
 	}
 	return nil
@@ -431,11 +431,26 @@ func condorAccountingCommand(schedd, jobID string) []string {
 	return append(condorQueryCommand("condor_history", schedd, jobID), "-limit", "1")
 }
 
-func condorQueryCommand(command, schedd, jobID string) []string {
-	words := []string{command}
-	if schedd != "" {
-		words = append(words, "-name", schedd)
+// condorHostname is this host's name, a variable for tests.
+var condorHostname = os.Hostname
+
+// condorScheddArguments name schedd to a condor command. The schedd of a host
+// without a domain has the bare hostname, which -name refuses as an unknown
+// host, so on that host it is asked as the default one.
+func condorScheddArguments(schedd string) []string {
+	if schedd == "" {
+		return nil
 	}
+	if !strings.ContainsAny(schedd, ".@") {
+		if host, err := condorHostname(); err == nil && strings.EqualFold(host, schedd) {
+			return nil
+		}
+	}
+	return []string{"-name", schedd}
+}
+
+func condorQueryCommand(command, schedd, jobID string) []string {
+	words := append([]string{command}, condorScheddArguments(schedd)...)
 	return append(words, jobID, "-json", "-attributes", condorAttributes)
 }
 

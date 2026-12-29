@@ -202,6 +202,8 @@ On HTCondor 26.0.3 in the `htcondor/mini` image, one machine:
 - The job's ID is only in the file `_CONDOR_JOB_AD` names, so messages name
   its slot, `_CONDOR_SLOT`, instead.
 - stdout and stderr reach the attempt directory while the job runs.
+- `-name` refuses a hostname without a domain as an unknown host, although the
+  schedd of such a host has that name (found by the first CI run).
 
 ## Phases
 

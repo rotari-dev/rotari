@@ -934,7 +934,9 @@
   one that rotari sets or that would break this rule (`max_retries`,
   `on_exit_remove`, `periodic_release`, file transfer, and the like), stops
   the run before anything is submitted. Queries, removal, suspension, and
-  resumption name the schedd recorded in the attempt's `job.json`, and an ad
+  resumption name the schedd recorded in the attempt's `job.json`, except that this
+  host's own schedd, when named by a hostname without a domain, which
+  HTCondor's `-name` refuses, is asked as the default one, and an ad
   counts only when it carries the attempt's ID.
   Implemented in [internal/executor/condor.go](../internal/executor/condor.go),
   `condorWrapperScript` in

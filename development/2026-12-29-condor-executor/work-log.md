@@ -31,3 +31,19 @@
   `FILESYSTEM_DOMAIN`s, negotiated preemption, GPU slots, and other versions.
 - **Remaining:** one array run, one eviction, and one `continue` on a real
   pool, before the guide drops its "not tested" note.
+
+## 2026-12-29 13:53:46 +09:00 — Ask the schedd of a host without a domain as the default one
+
+- **Change:** `condorScheddArguments` leaves out `-name` when the recorded
+  schedd is this host's own bare hostname. RUN-58 and the user guide say so.
+- **Reason:** the first CI run of `scripts/scheduler-integration.sh condor`
+  ([Scheduler integration](https://github.com/rotari-dev/rotari/actions/runs/52446000008))
+  failed three tests with `unknown host 8dca3e1f0d76`: the container's
+  hostname has no domain. The private pool used before had a full hostname.
+- **Plan impact:** jobs of a schedd with a bare hostname can be followed only
+  from its own host (C6).
+- **Validation:** with the private pool's schedd renamed to that hostname, the
+  cancel test failed as in CI before the change, and it and the other two
+  passed after it; the whole container suite passed on a pool with a bare
+  hostname and the schedd `kamo@HOST`.
+- **Remaining:** the CI job's result with this change.

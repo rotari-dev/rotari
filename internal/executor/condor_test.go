@@ -2,6 +2,7 @@ package executor
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -294,5 +295,28 @@ func TestParseCondorMachines(t *testing.T) {
 	}
 	if _, err := parseCondorMachines([]byte("[")); err == nil {
 		t.Error("cut-off JSON was accepted")
+	}
+}
+
+// HTCondor refuses -name with a hostname that has no domain, which is the
+// name of the schedd on such a host.
+func TestCondorAsksItsOwnScheddWithoutADomainAsTheDefault(t *testing.T) {
+	original := condorHostname
+	t.Cleanup(func() { condorHostname = original })
+	condorHostname = func() (string, error) { return "login1", nil }
+	for schedd, want := range map[string]string{
+		"":                   "",
+		"login1":             "",
+		"login2":             "-name login2",
+		"me@login1":          "-name me@login1",
+		"login1.example.org": "-name login1.example.org",
+	} {
+		if got := strings.Join(condorScheddArguments(schedd), " "); got != want {
+			t.Errorf("arguments for %q = %q, want %q", schedd, got, want)
+		}
+	}
+	condorHostname = func() (string, error) { return "", errors.New("no hostname") }
+	if got := strings.Join(condorScheddArguments("login1"), " "); got != "-name login1" {
+		t.Errorf("arguments without a hostname = %q", got)
 	}
 }
