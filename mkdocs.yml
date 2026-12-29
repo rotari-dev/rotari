@@ -43,6 +43,7 @@ nav:
       - CLI reference: CLI_REFERENCE.md
       - Python client: PYTHON_CLIENT.md
       - Python API: python-api.md
+      - Other Python tools: PYTHON_FRAMEWORKS.md
       - Go API: go-api.md
 
 markdown_extensions:

@@ -224,8 +224,9 @@ What separates rotari from all of them:
   which rotari's matrix and array jobs run. Searches such as Bayesian
   optimization, Hyperband, or early stopping decide the next trials from
   earlier results, the same kind of decision a workflow engine makes; rotari
-  leaves it to the caller or to a tool such as W&B Sweeps or Polyaxon, which
-  also has DAGs and cron schedules on Kubernetes (see
+  leaves it to the caller or to a tool such as
+  [Optuna or W&B Sweeps](PYTHON_FRAMEWORKS.md), whose workers it can run, or
+  Polyaxon, which also has DAGs and cron schedules on Kubernetes (see
   [Experiment trackers](#experiment-trackers)).
 - **No service to operate** (also the difference from the orchestrators).
   There is no resident server or database, and on a cluster the site's
