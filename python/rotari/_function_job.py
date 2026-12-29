@@ -2,6 +2,11 @@
 
 A job runs ``python -m rotari._function_job DIRECTORY LABEL``. LABEL only makes
 the job's command readable.
+
+Sonar reports the use of DIRECTORY as path traversal and the loading of its
+pickle as unsafe. Both are intended, and marked NOSONAR: add_function() made
+DIRECTORY in the state directory and wrote it into the job's command, and whoever
+can change either can already make the job run any command.
 """
 
 from __future__ import annotations
@@ -56,10 +61,10 @@ def _started_by_earlier_run(directory: pathlib.Path) -> bool:
     run_id = os.environ.get("ROTARI_RUN_ID", "")
     marker = directory / "first-run"
     try:
-        with marker.open("x", encoding="utf-8") as stream:
+        with marker.open("x", encoding="utf-8") as stream:  # NOSONAR
             stream.write(run_id)
     except FileExistsError:
-        return marker.read_text(encoding="utf-8") != run_id
+        return marker.read_text(encoding="utf-8") != run_id  # NOSONAR
     return False
 
 
@@ -113,7 +118,7 @@ class _Calls:
         self.done = directory / "done"
         self.keep = len(self.calls) > 1 and os.environ.get("ROTARI_SMOKE") != "1"
         if self.keep:
-            self.done.mkdir(exist_ok=True)
+            self.done.mkdir(exist_ok=True)  # NOSONAR
 
     def item(self, index: int) -> str:
         return f"item {self.first_item + index}"
@@ -242,7 +247,7 @@ def main() -> int:
                 f"rotari: {path} is not on this host; function jobs need the state "
                 "directory on a filesystem shared with the host they run on"
             )
-    saved = pickle.loads((directory / CALL_FILE).read_bytes())
+    saved = pickle.loads((directory / CALL_FILE).read_bytes())  # NOSONAR
     _check_source(saved, directory, os.environ.get("ROTARI_SMOKE") == "1")
     calls = _Calls(directory, saved)
     if saved["by_value"]:
