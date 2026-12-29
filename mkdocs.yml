@@ -26,6 +26,8 @@ nav:
       - Inspecting: INSPECT.md
       - Web UI: WEB.md
       - Workflow manifests: WORKFLOW_MANIFESTS.md
+      - Python client: PYTHON_CLIENT.md
+      - Using rotari with other Python tools: PYTHON_FRAMEWORKS.md
       - Configuration: CONFIGURATION.md
       - Environment variables: ENVIRONMENT_VARIABLES.md
       - Notifications: NOTIFICATIONS.md
@@ -41,9 +43,7 @@ nav:
       - Architecture: ARCHITECTURE.md
   - API reference:
       - CLI reference: CLI_REFERENCE.md
-      - Python client: PYTHON_CLIENT.md
       - Python API: python-api.md
-      - Other Python tools: PYTHON_FRAMEWORKS.md
       - Go API: go-api.md
 
 markdown_extensions:

@@ -18,6 +18,9 @@ LSF, Sun Grid Engine, or HTCondor cluster while keeping commands, results, and l
 - [Inspecting runs and jobs](INSPECT.md): status, logs, run readiness, and history.
 - [Web UI](WEB.md): modes, remote access, and previewing what jobs write or
   opening TensorBoard and Jupyter Lab on it.
+- [Python client](PYTHON_CLIENT.md): installation and a short usage guide.
+- [Using rotari with other Python tools](PYTHON_FRAMEWORKS.md): submitit, Dask, Ray,
+  Optuna, and W&B Sweeps.
 
 The repository [README](https://github.com/rotari-dev/rotari) provides the
 project overview; installation and quick start instructions are maintained in
@@ -26,9 +29,7 @@ the [Getting started](GETTING_STARTED.md) guide.
 ## Reference
 
 - [CLI reference](CLI_REFERENCE.md): commands and common options.
-- [Python client](PYTHON_CLIENT.md): installation and a short usage guide.
 - [Python API](python-api.md)
-- [Other Python tools](PYTHON_FRAMEWORKS.md): submitit, Dask, Ray, Optuna, and W&B Sweeps on rotari.
 - [Go API](go-api.md)
 
 ## Asking an AI assistant about rotari
