@@ -28,3 +28,25 @@
   each loading everything from the relayed name.
 - **Remaining:** a real `ssh -L` with the user's browser, Firefox, Safari, and
   the lookup on a real macOS.
+
+## 2026-12-29 13:01:13 +09:00 — `0fab0813` List and edit ports from the Web UI's top bar
+
+- **Change:** the top bar's **Ports (N)** opens the list (`web_shell.js`),
+  where a port is added, running or not, and given a name and a path;
+  `/_terminal/ports/add` and `/edit`, and `internal/openedports`, keep them.
+  The panel's bar has the button only in the terminal's own window. WEB-102,
+  the guides, and the release note fragment follow.
+- **Reason:** "The list apart from the terminal" of the [plan](plan.md).
+- **Plan impact:** a full list drops ports without a name or path first.
+  What is known of Safari is under "Settled while building".
+- **Validation:** the tests of `internal/webui`, `conformance/05-web`,
+  `cmd/rotari`, `internal/openedports`, `internal/archtest`,
+  `internal/doclinks`, and `conformance`, with `-race` on the port and
+  terminal tests of `internal/webui` and on `internal/openedports`; the 15
+  browser tests in Chromium 161; the Web UI type check, release note check,
+  and pre-commit. `TestStoredValuesStayTextInBrowser` first hit an 8-minute
+  limit and passed with its two parts run apart. A split run of `cmd/rotari`
+  hung and failed in tests recorded in `ISSUES.md`; the package run whole
+  passed. The commit then moved onto a newer `main`.
+- **Remaining:** a warning before a port is opened in a browser that does not
+  resolve its name, and Firefox.
