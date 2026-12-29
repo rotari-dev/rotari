@@ -114,12 +114,14 @@ def main() -> int:
 
     signal.signal(signal.SIGTERM, end)
     # Not TMPDIR, which can be too long for the sockets that Ray makes there. One
-    # directory for each node, as others may use this host for Ray as well.
-    parent = environ.get("RAY_TMPDIR") or "/tmp"
+    # directory for each node, as others may use this host for Ray as well; mkdtemp
+    # makes a new one that only this user can open.
+    parent = environ.get("RAY_TMPDIR") or "/tmp"  # NOSONAR
     directory = tempfile.mkdtemp(prefix="rotari-ray-", dir=parent)
     environ[_NODE_VARIABLE] = directory
     try:
-        node = subprocess.Popen(
+        # The arguments are the job's own command, and no shell reads them.
+        node = subprocess.Popen(  # NOSONAR
             [
                 *(sys.executable, "-m", "ray.scripts.scripts", "start", "--block"),
                 *(f"--address={address}", f"--temp-dir={directory}"),

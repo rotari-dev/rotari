@@ -94,7 +94,8 @@ class RayCluster(WorkerCluster):
     def dashboard_link(self) -> str:
         """The URL of Ray's dashboard, open to this host only."""
 
-        return f"http://{self._dashboard}" if self._dashboard else ""
+        # Ray serves it over plain HTTP, here on 127.0.0.1.
+        return f"http://{self._dashboard}" if self._dashboard else ""  # NOSONAR
 
     def _connected(self) -> int:
         return sum(
