@@ -1122,8 +1122,8 @@ after 5 minutes (`add --timeout`). They are given no GPUs, so
 
 `rotari web` submits probe-hosts rounds on a schedule, from inside the Web
 server, so no other process runs for it. The schedules
-of each state directory are in its `probe-hosts.toml`. Make it on the Host
-report page (**Scheduled probes**, **Add schedule**), or write the commented
+of each state directory are in its `probe-hosts.toml`. Make it on the Web UI's
+**Scheduled** page (**Add node probe**), or write the commented
 template with
 
 ```sh
@@ -1163,20 +1163,20 @@ no option is needed, as `--allow-exec`, which covers it, is on by default.
   schedule's previous one is still running, or was interrupted, is skipped;
   continue or unlock that run to let the next one start. A round that could
   not be submitted, such as when `sinfo` fails, is tried again 10 minutes
-  later. The Host report page shows each schedule's last round, next round,
+  later. The Scheduled page shows each schedule's last round, next round,
   and why one was skipped or failed.
 - **One submitter:** rounds of a state directory are submitted under the
   `probe-hosts` project's lock, so two servers listing it, or a round you
   start by hand, never submit together. Any of your servers listing the
   state directory may submit. One on a host without the scheduler's
-  commands leaves the round to the others, and its Host report page says
+  commands leaves the round to the others, and its Scheduled page says
   so. A `local` schedule probes the host of whichever server submits it.
 - **Which state directories:** those the server lists in its sidebar,
   including the one it started with.
 - **Who may change it:** rotari reads `probe-hosts.toml` only when it is a
   regular file you own that no one else can write, since it decides what
   runs as you. An unknown key or invalid value leaves the whole file
-  unread, and the Host report page says why.
+  unread, and the Scheduled page says why.
 - **Editing from the page** saves the file in the template's layout without
   comments of its own; the page asks first when the file holds some. A save
   is refused when the file changed since the page read it.

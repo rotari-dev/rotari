@@ -1,4 +1,5 @@
-// Scheduled probes on the Host report page: each registered state
+// Scheduled probes, the kind of task the Scheduled page (web_app_scheduled.js)
+// lists, and the Probe now buttons of hosts: each registered state
 // directory's probe-hosts.toml, read and saved through /api/probe-hosts
 // (WEB-96). rotari web --allow-exec, on by default, submits their rounds; without it
 // the schedules are kept and can be edited, but none runs. A save names the
@@ -12,8 +13,6 @@ const probeHostsView = {
   // typed into that form, kept while the section is drawn again.
   editing: null,
   message: "",
-  // open is whether the section is expanded; it starts folded.
-  open: false,
 };
 // probeHostsSpecKeys are what a schedule is written as; the rest of a
 // listed schedule is what the scheduler records of it.
@@ -45,8 +44,7 @@ function probeHostsSpec(schedule) {
   return spec;
 }
 async function probeHostsLoad() {
-  const page = document.querySelector(".hosts-page");
-  if (!page || !hostsHasServer()) return;
+  if (!document.querySelector(".scheduled-page") || !hostsHasServer()) return;
   try {
     const response = await fetch("/api/probe-hosts");
     if (!response.ok)
@@ -75,7 +73,6 @@ function probeHostsTargets(schedule) {
 // probeHostsState is what became of a schedule's newest round.
 function probeHostsState(schedule) {
   const parts = [];
-  if (!schedule.enabled) parts.push("off");
   if (schedule.running) parts.push(schedule.running);
   if (schedule.skipped)
     parts.push(
@@ -132,71 +129,44 @@ function probeHostsRestoreDraft(form, editing) {
   editing.form = form;
 }
 function probeHostsDraw() {
-  const page = document.querySelector(".hosts-page");
-  const panel = page?.querySelector(".probe-hosts");
+  const panel = document.querySelector(".scheduled-page .probe-hosts");
   if (!panel) return;
   probeHostsKeepDraft();
   const data = probeHostsView.data;
-  const open = probeHostsView.open;
-  const count = (data?.basedirs || []).reduce(
-    (total, listed) => total + listed.schedules.length,
-    0,
-  );
-  let html =
-    '<div class="table-bar"><button type="button" class="probe-hosts-open" aria-expanded="' +
-    open +
-    '" aria-label="' +
-    (open ? "Fold" : "Open") +
-    ' scheduled probes">' +
-    (open ? "\u2212" : "+") +
-    "</button><h2>Scheduled probes</h2>" +
-    (data
-      ? '<span class="meta">' +
-        count +
-        (count === 1 ? " schedule" : " schedules") +
-        (data.enabled ? "" : ", not run by this server") +
-        "</span>"
-      : "") +
-    "</div>";
-  if (!open) {
-    if (probeHostsView.error)
-      html +=
-        '<div class="empty error">' + esc(probeHostsView.error) + "</div>";
-    panel.innerHTML = html;
-    if (probeHostsView.editing) probeHostsView.editing.form = null;
-    return;
-  }
-  html +=
-    '<p class="meta">Rounds of <code>rotari probe-hosts</code> submitted on a schedule into each state directory\'s <code>probe-hosts</code> project; their results show below as probe facts.</p>';
+  scheduledDrawStatus(data);
+  let html = "";
   if (probeHostsView.error)
     html += '<div class="empty error">' + esc(probeHostsView.error) + "</div>";
   if (!data) {
     panel.innerHTML = html;
     return;
   }
+  scheduledMark(data);
   if (!data.enabled)
     html +=
-      '<div class="usage-notice probe-hosts-off">This server does not submit scheduled probes: start <code>rotari web</code> without <code>--allow-exec=false</code> or <code>--allow-control=false</code> to run them. The schedules below are kept as written.</div>';
+      '<div class="usage-notice probe-hosts-off">This server runs no scheduled tasks: start <code>rotari web</code> without <code>--allow-exec=false</code> or <code>--allow-control=false</code> to run them. The tasks below are kept as written.</div>';
+  data.basedirs.forEach((listed) =>
+    [listed.problem, listed.scheduler_problem].forEach((problem) => {
+      if (problem)
+        html +=
+          '<div class="usage-notice">' +
+          basedirLabelHTML(listed.basedir) +
+          ": " +
+          esc(problem) +
+          "</div>";
+    }),
+  );
   if (probeHostsView.message)
     html +=
       '<div class="probe-hosts-message" role="status">' +
       esc(probeHostsView.message) +
       "</div>";
-  // Only state directories with schedules, or with a problem to tell,
-  // are listed.
-  const choices = hostsChoices();
-  const shown = data.basedirs.filter(
-    (listed) =>
-      (!choices.basedir || listed.basedir.id === choices.basedir) &&
-      (listed.schedules.length || listed.problem || listed.scheduler_problem),
-  );
-  shown.forEach((listed) => (html += probeHostsBaseDirHTML(data, listed)));
-  if (!shown.length) html += '<p class="meta">No schedules yet.</p>';
+  html += probeHostsTableHTML(data);
   const editable = probeHostsEditable(data);
   const editing = probeHostsView.editing;
   if (editing)
-    // The state directory being edited stays a choice though the page's
-    // choice or a problem would leave it out.
+    // The state directory being edited stays a choice though a problem would
+    // leave it out.
     html += probeHostsFormHTML(
       data.basedirs.filter(
         (listed) =>
@@ -207,56 +177,55 @@ function probeHostsDraw() {
     );
   else if (data.can_edit && editable.length)
     html +=
-      '<button type="button" class="probe-hosts-add">Add schedule</button>';
+      '<button type="button" class="probe-hosts-add">Add node probe</button>';
   panel.innerHTML = html;
   const form = panel.querySelector(".probe-hosts-form");
   if (form) probeHostsRestoreDraft(form, editing);
   syncIdIconSelects(panel);
   if (form) probeHostsShowExecutorFields(form);
 }
-// probeHostsScrollBack brings the section's top back into view once its
-// form closes, which leaves the page scrolled to what was below the form.
+// probeHostsScrollBack brings the list's top back into view once its form
+// closes, which leaves the page scrolled to what was below the form.
 function probeHostsScrollBack() {
   document
-    .querySelector(".hosts-page .probe-hosts")
+    .querySelector(".scheduled-page .probe-hosts")
     ?.scrollIntoView?.({ block: "start" });
 }
 // probeHostsEditable are the state directories a schedule can be saved
-// into: those the page shows whose file could be read.
+// into: those whose file could be read.
 function probeHostsEditable(data) {
-  const choices = hostsChoices();
-  return data.basedirs.filter(
-    (listed) =>
-      !listed.problem &&
-      (!choices.basedir || listed.basedir.id === choices.basedir),
-  );
+  return data.basedirs.filter((listed) => !listed.problem);
 }
-function probeHostsBaseDirHTML(data, listed) {
-  const id = listed.basedir.id;
-  let html =
-    '<div class="probe-hosts-basedir" data-basedir="' +
-    esc(id) +
-    '"><h3>' +
-    basedirLabelHTML(listed.basedir) +
-    "</h3>";
-  [listed.problem, listed.scheduler_problem].forEach((problem) => {
-    if (problem) html += '<div class="usage-notice">' + esc(problem) + "</div>";
-  });
-  if (listed.schedules.length) {
-    html +=
-      '<div class="table-wrap"><table class="probe-hosts-schedules"><thead><tr><th>Schedule</th><th>Hosts</th><th>Every</th><th>Last round</th><th>Next round</th><th>State</th>' +
-      (data.can_edit ? "<th></th>" : "") +
-      "</tr></thead><tbody>";
-    listed.schedules.forEach((schedule, index) => {
-      html +=
-        '<tr data-index="' +
+// probeHostsTableHTML lists every state directory's schedules in one table.
+function probeHostsTableHTML(data) {
+  const rows = data.basedirs.flatMap((listed) =>
+    listed.schedules.map((schedule, index) => {
+      const state = schedule.enabled ? "On" : "Off";
+      return (
+        '<tr data-basedir="' +
+        esc(listed.basedir.id) +
+        '" data-index="' +
         index +
         '"' +
         (schedule.enabled ? "" : ' class="probe-hosts-disabled"') +
         "><td>" +
+        (data.can_edit
+          ? '<button type="button" role="switch" class="probe-hosts-toggle" aria-checked="' +
+            schedule.enabled +
+            '" aria-label="' +
+            esc(schedule.name) +
+            '" title="Turn ' +
+            (schedule.enabled ? "off" : "on") +
+            '">' +
+            state +
+            "</button>"
+          : state) +
+        '</td><td><div class="scheduled-task">Node probe: ' +
         esc(schedule.name) +
-        "</td><td>" +
+        '</div><div class="meta">' +
         esc(probeHostsTargets(schedule)) +
+        "</div></td><td>" +
+        basedirLabelHTML(listed.basedir) +
         "</td><td>" +
         esc(schedule.interval) +
         "</td><td>" +
@@ -267,15 +236,20 @@ function probeHostsBaseDirHTML(data, listed) {
         probeHostsState(schedule) +
         "</td>" +
         (data.can_edit
-          ? '<td class="probe-hosts-actions"><button type="button" class="probe-hosts-toggle">' +
-            (schedule.enabled ? "Turn off" : "Turn on") +
-            '</button> <button type="button" class="probe-hosts-edit">Edit</button> <button type="button" class="probe-hosts-delete">Delete</button></td>'
+          ? '<td class="probe-hosts-actions"><button type="button" class="probe-hosts-edit">Edit</button> <button type="button" class="probe-hosts-delete">Delete</button></td>'
           : "") +
-        "</tr>";
-    });
-    html += "</tbody></table></div>";
-  }
-  return html + "</div>";
+        "</tr>"
+      );
+    }),
+  );
+  if (!rows.length) return '<p class="meta">No scheduled tasks yet.</p>';
+  return (
+    '<div class="table-wrap"><table class="scheduled-tasks"><thead><tr><th>On</th><th>Task</th><th>State directory</th><th>Every</th><th>Last round</th><th>Next round</th><th>State</th>' +
+    (data.can_edit ? "<th></th>" : "") +
+    "</tr></thead><tbody>" +
+    rows.join("") +
+    "</tbody></table></div>"
+  );
 }
 // probeHostsFormHTML is the form for schedule of the state directory
 // basedir, or for a new one, whose state directory is picked from editable;
@@ -322,7 +296,7 @@ function probeHostsFormHTML(editable, basedir, schedule) {
   );
   return (
     '<form class="probe-hosts-form">' +
-    '<p class="meta probe-hosts-form-intro">Each round submits one small <code>rotari probe</code> job to every host chosen here, which records the host\'s GPUs, driver, memory, and file systems and checks the requirements below; a host that fails a check is marked in the report below. Empty fields take their defaults.</p>' +
+    '<p class="meta probe-hosts-form-intro">Each round submits one small <code>rotari probe</code> job to every host chosen here, which records the host\'s GPUs, driver, memory, and file systems and checks the requirements below; a host that fails a check is marked in the Host report. Empty fields take their defaults.</p>' +
     probeHostsRowHTML(
       "basedir",
       "State directory",
@@ -682,16 +656,11 @@ function probeHostsBind(page) {
   const listedByID = (id) =>
     probeHostsView.data?.basedirs.find((item) => item.basedir.id === id);
   const listedOf = (element) =>
-    listedByID(element.closest(".probe-hosts-basedir")?.dataset.basedir);
+    listedByID(element.closest("tr")?.dataset.basedir);
   const indexOf = (element) => Number(element.closest("tr").dataset.index);
   panel.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
-    if (button.classList.contains("probe-hosts-open")) {
-      probeHostsView.open = !probeHostsView.open;
-      probeHostsDraw();
-      return;
-    }
     if (button.classList.contains("probe-hosts-add")) {
       const editable = probeHostsEditable(probeHostsView.data);
       if (!editable.length) return;

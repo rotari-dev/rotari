@@ -2,7 +2,6 @@ package probehosts
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,11 +11,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rotari-dev/rotari/internal/fileops"
 	"github.com/rotari-dev/rotari/internal/lease"
+	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/project"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -25,29 +24,13 @@ import (
 // rounds ran, so a restarted server does not start one early.
 const stateFileName = "schedules.json"
 
-// RetryAfterError is how soon a schedule whose round could not be started
-// tries again, however long its interval.
-const RetryAfterError = MinInterval
+// KindName is the name of scheduled host probes among the kinds of periodic
+// work.
+const KindName = "probe-hosts"
 
-// TickInterval is how often the scheduler looks for due rounds.
-const TickInterval = time.Minute
-
-// ScheduleState is what the scheduler keeps of one schedule.
-type ScheduleState struct {
-	// LastRoundAt is when its newest round was submitted, RunID that
-	// round's run.
-	LastRoundAt time.Time `json:"last_round_at,omitzero"`
-	RunID       string    `json:"run_id,omitempty"`
-	// LastTriedAt and Error are the newest attempt that could not submit a
-	// round and why; cleared by a round that is submitted.
-	LastTriedAt time.Time `json:"last_tried_at,omitzero"`
-	Error       string    `json:"error,omitempty"`
-	// SkippedAt and Skipped are the newest due round left out because the
-	// previous one had not ended; the next falls due an interval after it,
-	// as after a round. Cleared by a round that is submitted.
-	SkippedAt time.Time `json:"skipped_at,omitzero"`
-	Skipped   string    `json:"skipped,omitempty"`
-}
+// ScheduleState is what is kept of one schedule: RunID is its newest round's
+// run, and a round is skipped when the previous one had not ended.
+type ScheduleState = periodic.Record
 
 type stateFile struct {
 	Version   int                      `json:"version"`
@@ -83,22 +66,7 @@ func saveStates(paths state.ProjectPaths, states map[string]ScheduleState) error
 
 // due reports whether schedule's next round should be submitted at now.
 func due(schedule Schedule, current ScheduleState, now time.Time) bool {
-	if !schedule.Enabled {
-		return false
-	}
-	if current.Error != "" && now.Sub(current.LastTriedAt) < RetryAfterError {
-		return false
-	}
-	last := current.last()
-	return last.IsZero() || !now.Before(last.Add(schedule.Interval))
-}
-
-// last is when the schedule's newest round was submitted or left out.
-func (current ScheduleState) last() time.Time {
-	if current.SkippedAt.After(current.LastRoundAt) {
-		return current.SkippedAt
-	}
-	return current.LastRoundAt
+	return schedule.Enabled && current.Due(schedule.Interval, now)
 }
 
 // nextRound is when schedule's next round falls due, zero while it is off.
@@ -106,19 +74,7 @@ func nextRound(schedule Schedule, current ScheduleState, now time.Time) time.Tim
 	if !schedule.Enabled {
 		return time.Time{}
 	}
-	next := now
-	if last := current.last(); !last.IsZero() {
-		next = last.Add(schedule.Interval)
-	}
-	if current.Error != "" {
-		if retry := current.LastTriedAt.Add(RetryAfterError); retry.After(next) {
-			next = retry
-		}
-	}
-	if next.Before(now) {
-		next = now
-	}
-	return next
+	return current.Next(schedule.Interval, now)
 }
 
 // previousActive is why the round runID has not ended, "" when it has or
@@ -139,74 +95,55 @@ func previousActive(paths state.ProjectPaths, runID string) string {
 	return ""
 }
 
-// Scheduler submits the due rounds of the enabled schedules of the state
-// directories it is given, as rotari web --allow-exec runs it. Rounds
-// of one state directory are decided and submitted under the probe-hosts
-// project's submit lock, so two servers reading it never both submit one.
-type Scheduler struct {
+// Kind is scheduled host probes as periodic work: it submits the due rounds
+// of the enabled schedules of the state directories it is given. Rounds of
+// one state directory are decided and submitted under the probe-hosts
+// project's submit lock, so two schedulers reading it never both submit one.
+type Kind struct {
 	baseDirs   func() []string
 	rotariPath string
 	list       NodeLister
-	now        func() time.Time
 	// Logf, when set, says what a pass submitted or could not.
 	Logf func(format string, args ...any)
-	mu   sync.Mutex
-	// problems are, per state directory, why its schedules could not be
-	// read, decided, or submitted from this host at the last pass.
-	problems map[string]string
 }
 
-// NewScheduler returns a scheduler of the state directories baseDirs
-// lists at each pass, submitting with rotariPath's add and run and listing
+// NewKind returns the scheduled host probes of the state directories baseDirs
+// lists at each pass, submitted with rotariPath's add and run and listing
 // nodes through list.
-func NewScheduler(baseDirs func() []string, rotariPath string, list NodeLister) *Scheduler {
-	return &Scheduler{baseDirs: baseDirs, rotariPath: rotariPath, list: list, now: time.Now, problems: map[string]string{}}
+func NewKind(baseDirs func() []string, rotariPath string, list NodeLister) *Kind {
+	return &Kind{baseDirs: baseDirs, rotariPath: rotariPath, list: list}
 }
 
-// Run passes over the state directories now and every TickInterval until
-// ctx ends.
-func (scheduler *Scheduler) Run(ctx context.Context) {
-	ticker := time.NewTicker(TickInterval)
-	defer ticker.Stop()
-	for {
-		scheduler.Pass()
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
+// Name implements periodic.Kind.
+func (kind *Kind) Name() string { return KindName }
+
+// Scopes implements periodic.Kind: the state directories.
+func (kind *Kind) Scopes() []string { return kind.baseDirs() }
+
+// On implements periodic.Kind. A file that cannot be read has none on, as
+// none of its schedules is run.
+func (kind *Kind) On(baseDir string) int {
+	schedules, _, err := Load(baseDir)
+	if err != nil {
+		return 0
+	}
+	on := 0
+	for _, schedule := range schedules {
+		if schedule.Enabled {
+			on++
 		}
 	}
+	return on
 }
 
-// Pass submits every due round of every state directory once.
-func (scheduler *Scheduler) Pass() {
-	for _, baseDir := range scheduler.baseDirs() {
-		problem := scheduler.pass(baseDir)
-		scheduler.mu.Lock()
-		if problem == "" {
-			delete(scheduler.problems, baseDir)
-		} else {
-			scheduler.problems[baseDir] = problem
-		}
-		scheduler.mu.Unlock()
+func (kind *Kind) logf(format string, args ...any) {
+	if kind.Logf != nil {
+		kind.Logf(format, args...)
 	}
 }
 
-func (scheduler *Scheduler) logf(format string, args ...any) {
-	if scheduler.Logf != nil {
-		scheduler.Logf(format, args...)
-	}
-}
-
-// Problem is why baseDir's schedules could not be read, decided, or
-// submitted from this host at the last pass, "" when they could.
-func (scheduler *Scheduler) Problem(baseDir string) string {
-	scheduler.mu.Lock()
-	defer scheduler.mu.Unlock()
-	return scheduler.problems[baseDir]
-}
-
-func (scheduler *Scheduler) pass(baseDir string) string {
+// Pass implements periodic.Kind: it submits every due round of baseDir once.
+func (kind *Kind) Pass(baseDir string, now time.Time) string {
 	schedules, _, err := Load(baseDir)
 	if errors.Is(err, os.ErrNotExist) {
 		return ""
@@ -218,7 +155,6 @@ func (scheduler *Scheduler) pass(baseDir string) string {
 	if err != nil {
 		return err.Error()
 	}
-	now := scheduler.now()
 	states, err := loadStates(paths)
 	if err != nil {
 		return err.Error()
@@ -262,7 +198,7 @@ func (scheduler *Scheduler) pass(baseDir string) string {
 			changed = true
 			continue
 		}
-		plan, err := Prepare(schedule.Request(baseDir), scheduler.rotariPath, scheduler.list)
+		plan, err := Prepare(schedule.Request(baseDir), kind.rotariPath, kind.list)
 		if errors.Is(err, exec.ErrNotFound) {
 			// This host lacks the scheduler's commands. Recording that as the
 			// schedule's failure would hold back a server on a host that has
@@ -273,17 +209,17 @@ func (scheduler *Scheduler) pass(baseDir string) string {
 		if err == nil {
 			plan.Schedule = schedule.Name
 			var round Round
-			round, err = submit(plan, scheduler.rotariPath, paths)
+			round, err = submit(plan, kind.rotariPath, paths)
 			if err == nil {
 				current = ScheduleState{LastRoundAt: now, RunID: round.RunID}
-				scheduler.logf("schedule %s of %s started run %s on %d hosts", schedule.Name, baseDir, round.RunID, len(round.Jobs))
+				kind.logf("schedule %s of %s started run %s on %d hosts", schedule.Name, baseDir, round.RunID, len(round.Jobs))
 			} else if round.RunID != "" {
 				current.RunID = round.RunID
 			}
 		}
 		if err != nil {
 			current.LastTriedAt, current.Error = now, err.Error()
-			scheduler.logf("schedule %s of %s: %v", schedule.Name, baseDir, err)
+			kind.logf("schedule %s of %s: %v", schedule.Name, baseDir, err)
 		}
 		states[schedule.Name] = current
 		changed = true

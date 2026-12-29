@@ -557,6 +557,10 @@ function render() {
     renderHostsPage();
     return;
   }
+  if (parts[0] === "scheduled") {
+    renderScheduledPage();
+    return;
+  }
   if (isHomePage()) {
     renderHomePage();
     return;
@@ -1191,6 +1195,12 @@ function renderSidebar(queues) {
   if (hostsLink) {
     hostsLink.classList.toggle("active", parts[0] === "hosts");
     hostsLink.hidden = hostsIsStatic();
+  }
+  const scheduledLink = sidebar.querySelector(".sidebar-scheduled-link");
+  if (scheduledLink) {
+    scheduledLink.classList.toggle("active", parts[0] === "scheduled");
+    // An export lacks the page, so the link goes rather than hides.
+    if (!hostsHasServer()) scheduledLink.remove();
   }
   const activeProject =
     parts[0] === "project" ? decodeURIComponent(parts[1]) : "";

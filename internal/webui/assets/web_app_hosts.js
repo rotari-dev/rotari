@@ -24,8 +24,8 @@ const hostsDefaultSince = "7d";
 function hostsIsStatic() {
   return staticWithoutServer();
 }
-// hostsHasServer reports a live server, which alone runs and saves
-// scheduled probes; a demo export shows its recorded report without them.
+// hostsHasServer reports a live server, which alone submits probes and runs
+// scheduled tasks; a demo export shows its recorded report without them.
 function hostsHasServer() {
   return typeof rewriteStaticLinks !== "function";
 }
@@ -106,7 +106,9 @@ function renderHostsPage() {
     '<p class="meta hosts-caveat">What jobs saw on each host when they ran there, not the host\'s current state.</p>' +
     '<div class="hosts-error usage-error"></div>' +
     (hostsHasServer()
-      ? '<section class="probe-hosts" aria-label="Scheduled probes"></section>'
+      ? '<p class="meta hosts-scheduled">To probe hosts at an interval, add a node probe on the <a class="link basedir-switch" href="' +
+        esc(scheduledHref()) +
+        '">Scheduled</a> page.</p>'
       : "") +
     pageLoadingHTML("Reading runs…", "report-loading") +
     '<section class="report-panel hosts-timeline-panel" aria-label="Jobs over time"><div class="hosts-timeline"></div></section>' +
@@ -117,15 +119,9 @@ function renderHostsPage() {
   hostsView.data = null;
   hostsView.error = "";
   hostsView.expanded = new Set();
-  probeHostsView.data = null;
-  probeHostsView.error = "";
-  probeHostsView.editing = null;
-  probeHostsView.message = "";
   hostsBindControls(page);
-  probeHostsBind(page);
   hostsDrawControls(page);
   hostsLoad();
-  probeHostsLoad();
 }
 function hostsBindControls(page) {
   const update = (change, reload = true) => {
@@ -149,10 +145,7 @@ function hostsBindControls(page) {
         (choices.hosts = event.target.value.split(/[\s,]+/).filter(Boolean)),
       false,
     );
-  page.querySelector(".hosts-refresh").onclick = () => {
-    hostsLoad(true);
-    probeHostsLoad();
-  };
+  page.querySelector(".hosts-refresh").onclick = () => hostsLoad(true);
   page.querySelector(".hosts-timeline").addEventListener("click", (event) => {
     const button = event.target.closest(".hosts-timeline-host");
     if (!button) return;
@@ -209,8 +202,6 @@ function hostsDraw() {
   hostsDrawTimeline(page);
   hostsDrawTable(page);
   hostsDrawCommand(page);
-  // Drawing again would take the focus from an open schedule form.
-  if (!probeHostsView.editing) probeHostsDraw();
 }
 function hostsDrawControls(page) {
   const choices = hostsChoices();

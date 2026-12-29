@@ -8,7 +8,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/basedirregistry"
 	"github.com/rotari-dev/rotari/internal/jobcontrol"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
-	"github.com/rotari-dev/rotari/internal/probehosts"
+	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/queueops"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
 	"github.com/rotari-dev/rotari/internal/state"
@@ -67,9 +67,9 @@ type Options struct {
 	Launches *LaunchOptions
 	// Terminal is set when rotari web runs with --allow-terminal.
 	Terminal *terminal.Keeper
-	// ProbeHosts is set when rotari web runs with --allow-exec: it
-	// submits the scheduled host probes of the listed state directories.
-	ProbeHosts *probehosts.Scheduler
+	// Scheduler is set when rotari web runs with --allow-exec: it does the
+	// periodic work, the scheduled host probes of the listed state directories.
+	Scheduler *periodic.Scheduler
 	// RotariPath finds the rotari binary that probe jobs run, for POST
 	// /api/probe-hosts/round.
 	RotariPath func() (string, error)

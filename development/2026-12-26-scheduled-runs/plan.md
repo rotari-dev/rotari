@@ -4,6 +4,11 @@ Created: 2026-12-26 (before implementation)
 Status: On hold. The user asked for the plan only and will decide later;
 nothing is implemented, and no decision below marked "proposed" is agreed.
 
+Update 2026-12-29: the user rejected cron as the way to run periodic work, so
+"Who starts a due run" below must be rewritten before this is taken up.
+`rotari web` runs it, through what
+[periodic tasks](../2026-12-29-periodic-tasks/plan.md) shares.
+
 ## Purpose
 
 Run a job definition at an interval, such as a nightly evaluation, without

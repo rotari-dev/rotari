@@ -98,6 +98,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(document.getElementById('page-title').textContent, 'Host report');
   assert.equal(document.querySelector('.sidebar-hosts-link').textContent.trim(), 'Host report');
   assert(document.querySelector('.sidebar-hosts-link').classList.contains('active'));
+  assert.equal(page.querySelector('.hosts-scheduled a').getAttribute('href'), '/scheduled/');
   assert.deepEqual(requests, ['/api/hosts']);
   assert(page.textContent.includes("What jobs saw on each host when they ran there, not the host's current state."));
   assert.equal(page.querySelector('.hosts-computed').textContent,

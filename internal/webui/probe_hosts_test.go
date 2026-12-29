@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/probehosts"
 )
 
@@ -103,7 +104,7 @@ func TestProbeHostsAPI(t *testing.T) {
 	}
 	// With --allow-exec the server says it submits them.
 	enabled := testOptions(baseDir, true)
-	enabled.ProbeHosts = probehosts.NewScheduler(func() []string { return nil }, "/bin/false", nil)
+	enabled.Scheduler = periodic.New(probehosts.NewKind(func() []string { return nil }, "/bin/false", nil))
 	answer = serveJSON(t, Handler(enabled), http.MethodGet, "/api/probe-hosts", "")
 	if !strings.Contains(answer.Body.String(), `"enabled":true`) {
 		t.Fatalf("listing with the scheduler = %s", answer.Body)

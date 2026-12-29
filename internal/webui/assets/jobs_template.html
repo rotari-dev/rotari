@@ -51,6 +51,11 @@
         <a class="sidebar-link sidebar-hosts-link" href="__ROTARI_HOSTS_PATH__"
           >Host report</a
         >
+        <a
+          class="sidebar-link sidebar-scheduled-link"
+          href="__ROTARI_SCHEDULED_PATH__"
+          >Scheduled</a
+        >
         __ROTARI_RECENT_VIEWS__
         <div class="sidebar-section-heading basedir-heading">
           <span>Registered basedirs</span>__ROTARI_ALL_BASEDIRS_BELL__
@@ -700,6 +705,9 @@
         document
           .querySelector(".sidebar-hosts-link")
           ?.setAttribute("hidden", "");
+      // Only a live server runs scheduled tasks.
+      if (!jobsPageIsLive)
+        document.querySelector(".sidebar-scheduled-link")?.remove();
       const jobsNotificationsDefaultOn = __ROTARI_NOTIFICATION_DEFAULT__;
       const jobsNotificationIcon = "__ROTARI_NOTIFICATION_ICON__";
       const jobsNotificationsEnabledKey = "rotari-notifications-enabled";

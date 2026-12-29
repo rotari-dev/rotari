@@ -235,7 +235,11 @@ renderSidebar = function (...args) {
 };
 const originalRender = render;
 render = function () {
-  if (!["search", "activity", "usage", "hosts"].includes(pageParts()[0]))
+  if (
+    !["search", "activity", "usage", "hosts", "scheduled"].includes(
+      pageParts()[0],
+    )
+  )
     document.getElementById("page-title").closest(".page-head").hidden = false;
   const runtimeDetails = document.querySelector(".project-runtime details");
   if (runtimeDetails) projectRuntimeDetailsOpen = runtimeDetails.open;
@@ -243,7 +247,7 @@ render = function () {
   drawRecentViews();
   const parts = pageParts();
   if (
-    ["search", "activity", "usage", "hosts"].includes(parts[0]) ||
+    ["search", "activity", "usage", "hosts", "scheduled"].includes(parts[0]) ||
     isHomePage()
   ) {
     if (mountedMasterID) applyBasedirLinks();
@@ -276,3 +280,7 @@ loadLauncherAvailability().then(() => {
 window.addEventListener("popstate", () => refresh(true));
 refresh(true);
 setInterval(() => refresh(false), 2000);
+// The mark on the Scheduled link, and the page itself, once a minute, as the
+// server looks for due tasks.
+scheduledCheck();
+setInterval(scheduledTick, 60000);

@@ -7,8 +7,8 @@ import (
 	"testing"
 )
 
-// The Host report page's Scheduled probes section lists each state
-// directory's schedules with their newest round linked, says when the server
+// The Scheduled page lists each state
+// directory's node probes in one table with their newest round linked, says when the server
 // does not submit them, and saves the whole list on a toggle, an edit, an
 // addition, or a deletion, asking before it drops the file's own comments.
 func TestScheduledProbesSection(t *testing.T) {
@@ -47,14 +47,13 @@ const confirms = [];
 let confirmAnswer = true;
 const alerts = [];
 const dom = new JSDOM(fs.readFileSync(html, 'utf8'), {
-  runScripts: 'dangerously', url: 'http://127.0.0.1/hosts/', virtualConsole,
+  runScripts: 'dangerously', url: 'http://127.0.0.1/scheduled/', virtualConsole,
   beforeParse(window) {
     window.setInterval = () => 1;
     window.confirm = message => { confirms.push(message); return confirmAnswer; };
     window.alert = message => alerts.push(message);
     window.fetch = async (url, init) => {
       if (url === '/api/state') return { ok: true, json: async () => ({ base_dir: currentPath, projects: [] }) };
-      if (String(url).startsWith('/api/hosts')) return { ok: true, json: async () => ({ since: '2026-12-16T09:00:00Z', until: '2026-12-23T09:00:00Z', runs: 0, hosts: [], problems: [] }) };
       if (url === '/api/probe-hosts' && !init) return { ok: true, json: async () => listing };
       if (url === '/api/probe-hosts' && init.method === 'POST') {
         const body = JSON.parse(init.body);
@@ -77,37 +76,41 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   const window = dom.window, document = window.document;
   const scrolls = [];
   window.HTMLElement.prototype.scrollIntoView = function () { scrolls.push(this.className); };
-  const panel = document.querySelector('.hosts-page .probe-hosts');
-  assert(panel, 'no Scheduled probes section');
-  // The section sits above Jobs over time, folded to a count until its
-  // + button opens it.
-  assert(panel.compareDocumentPosition(document.querySelector('.hosts-timeline-panel')) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'Scheduled probes is not above Jobs over time');
-  const opener = panel.querySelector('.probe-hosts-open');
-  assert.equal(opener.getAttribute('aria-expanded'), 'false');
-  assert.equal(opener.textContent, '+');
-  assert(panel.querySelector('.table-bar').textContent.includes('2 schedules, not run by this server'), panel.querySelector('.table-bar').textContent);
-  assert.equal(panel.querySelector('.probe-hosts-basedir'), null);
-  assert.equal(panel.querySelector('.probe-hosts-add'), null);
-  opener.click();
-  assert.equal(panel.querySelector('.probe-hosts-open').getAttribute('aria-expanded'), 'true');
+  const panel = document.querySelector('.scheduled-page .probe-hosts');
+  assert(panel, 'no list of scheduled tasks');
+  assert.equal(document.getElementById('page-title').textContent, 'Scheduled');
+  assert(document.querySelector('.sidebar-scheduled-link').classList.contains('active'));
   assert(panel.querySelector('.probe-hosts-off').textContent.includes('--allow-exec=false'));
-  const blocks = [...panel.querySelectorAll('.probe-hosts-basedir')];
-  // A state directory with no schedule is not listed.
-  assert.deepEqual(blocks.map(block => block.dataset.basedir), [currentID]);
-  assert(!panel.textContent.includes('No schedules'), panel.textContent);
-  const rows = [...blocks[0].querySelectorAll('tbody tr')];
+  // A server that runs no task marks none as failing and says no time.
+  assert(!document.querySelector('.sidebar-scheduled-link').classList.contains('scheduled-failing'));
+  assert.equal(document.querySelector('.scheduled-looked').textContent, '');
+  const rows = [...panel.querySelectorAll('tbody tr')];
+  assert.deepEqual(rows.map(row => row.dataset.basedir), [currentID, currentID]);
   const cells = row => [...row.cells].map(cell => cell.textContent);
-  assert.deepEqual(cells(rows[0]).slice(0, 3), ['nightly', 'partition gpu', '6h']);
-  assert.equal(cells(rows[0])[3], window.formatDateTime('2026-12-23T03:00:00Z') + ' r 1');
-  assert.equal(rows[0].querySelector('a').getAttribute('href'), '/project/probe-hosts/run/r%201');
-  assert.equal(cells(rows[0])[4], window.formatDateTime('2026-12-23T09:00:00Z'));
-  assert(cells(rows[0])[5].includes('sinfo: not found'), cells(rows[0])[5]);
-  assert.deepEqual(cells(rows[1]).slice(0, 6), ['weekly', 'n1, n2', '7d', '-', '-', 'off']);
+  assert.deepEqual(cells(rows[0]).slice(0, 2), ['On', 'Node probe: nightlypartition gpu']);
+  assert.equal(cells(rows[0])[3], '6h');
+  assert.equal(cells(rows[0])[4], window.formatDateTime('2026-12-23T03:00:00Z') + ' r 1');
+  assert.equal(rows[0].querySelector('a[href*="/run/"]').getAttribute('href'), '/project/probe-hosts/run/r%201');
+  assert.equal(cells(rows[0])[5], window.formatDateTime('2026-12-23T09:00:00Z'));
+  assert(cells(rows[0])[6].includes('sinfo: not found'), cells(rows[0])[6]);
+  assert.deepEqual([0, 1, 3, 4, 5, 6].map(index => cells(rows[1])[index]), ['Off', 'Node probe: weeklyn1, n2', '7d', '-', '-', '-']);
+  assert.equal(rows[0].querySelector('.probe-hosts-toggle').getAttribute('aria-checked'), 'true');
+  assert.equal(rows[1].querySelector('.probe-hosts-toggle').getAttribute('aria-checked'), 'false');
   assert(rows[1].classList.contains('probe-hosts-disabled'));
+
+  // Once the server runs them, the page says when it last looked, and the
+  // sidebar marks the schedule that is on and failed.
+  listing = { ...listing, enabled: true, looked_at: '2026-12-23T08:59:00Z' };
+  document.querySelector('.scheduled-refresh').click();
+  await settle();
+  assert(document.querySelector('.scheduled-looked').textContent.includes(window.formatDateTime('2026-12-23T08:59:00Z')));
+  assert.equal(panel.querySelector('.probe-hosts-off'), null);
+  assert(document.querySelector('.sidebar-scheduled-link').classList.contains('scheduled-failing'));
+  assert.equal(document.querySelector('.sidebar-scheduled-link').title, '1 problem to look at');
 
   // Turning a schedule off saves the whole list with it off; the file's own
   // comments are dropped only after the user agrees.
-  rows[0].querySelector('.probe-hosts-toggle').click();
+  panel.querySelector('.probe-hosts-toggle').click();
   await settle();
   assert.equal(posts.length, 2);
   assert.equal(confirms.length, 1);
@@ -120,7 +123,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert(panel.querySelector('.probe-hosts-message').textContent.includes('Schedule nightly turned off.'));
   conflict = false;
 
-  // One Add schedule button opens a form whose state directory is picked
+  // One Add node probe button opens a form whose state directory is picked
   // from those listed; a new schedule takes what the form gives and leaves
   // the rest to defaults.
   assert.equal(panel.querySelectorAll('.probe-hosts-add').length, 1);
@@ -168,7 +171,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(posts[2].revision, 'rev3');
   assert.deepEqual(posts[2].schedules[2], { name: 'quick', enabled: true, executor: 'slurm', hosts: ['n3', 'n4'], exclude_hosts: ['n4'], require_cuda_init: true, require_readable: ['/shared a'], concurrency: 1 });
   assert.equal(posts[2].basedir, currentID);
-  assert.equal(panel.querySelectorAll('[data-basedir="' + currentID + '"] tbody tr')[2].cells[1].textContent, 'n3, n4 except n4');
+  assert.equal(panel.querySelectorAll('tbody tr')[2].querySelector('.meta').textContent, 'n3, n4 except n4');
   assert.equal(panel.querySelector('.probe-hosts-form'), null);
   // Closing the form scrolls back to the section's top.
   assert.deepEqual(scrolls, ['probe-hosts']);
@@ -207,7 +210,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
   await settle();
   assert.deepEqual(posts[5].schedules[2], { name: 'pbs-gpu', enabled: true, executor: 'pbs', queue: 'gpu', pending_limit: '20m' });
-  assert.equal(panel.querySelectorAll('[data-basedir="' + currentID + '"] tbody tr')[2].cells[1].textContent, 'queue gpu');
+  assert.equal(panel.querySelectorAll('tbody tr')[2].querySelector('.meta').textContent, 'queue gpu');
 
   // Cancel closes the form and scrolls back too.
   const scrolled = scrolls.length;
@@ -216,14 +219,13 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(panel.querySelector('.probe-hosts-form'), null);
   assert.equal(scrolls.length, scrolled + 1);
 
-  // The state directory chosen above keeps only its schedules; with none,
-  // the section says so once.
-  const basedir = document.querySelector('.hosts-basedir');
-  basedir.value = otherID;
-  basedir.dispatchEvent(new window.Event('change'));
+  // With no task left, the list says so and marks nothing.
+  listing = { ...listing, basedirs: listing.basedirs.map(listed => ({ ...listed, schedules: [] })) };
+  document.querySelector('.scheduled-refresh').click();
   await settle();
-  assert.equal(panel.querySelectorAll('.probe-hosts-basedir').length, 0);
-  assert(panel.textContent.includes('No schedules yet.'), panel.textContent);
+  assert.equal(panel.querySelector('table'), null);
+  assert(panel.textContent.includes('No scheduled tasks yet.'), panel.textContent);
+  assert(!document.querySelector('.sidebar-scheduled-link').classList.contains('scheduled-failing'));
   if (errors.length) throw new Error(errors.join('\n'));
   process.exit(0);
 })().catch(error => { console.error(error.stack || String(error)); process.exit(1); });
@@ -233,7 +235,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
 	}
 }
 
-// An open schedule form keeps what is typed while the section is folded,
+// An open schedule form keeps what is typed while
 // another schedule is saved, the page is refreshed, or a save fails, which the
 // page says; it is saved over a change made meanwhile only once confirmed.
 func TestScheduledProbesFormKeepsWhatIsTyped(t *testing.T) {
@@ -272,14 +274,13 @@ const confirms = [];
 let confirmAnswer = true;
 const alerts = [];
 const dom = new JSDOM(fs.readFileSync(html, 'utf8'), {
-  runScripts: 'dangerously', url: 'http://127.0.0.1/hosts/', virtualConsole,
+  runScripts: 'dangerously', url: 'http://127.0.0.1/scheduled/', virtualConsole,
   beforeParse(window) {
     window.setInterval = () => 1;
     window.confirm = message => { confirms.push(message); return confirmAnswer; };
     window.alert = message => alerts.push(message);
     window.fetch = async (url, init) => {
       if (url === '/api/state') return { ok: true, json: async () => ({ base_dir: currentPath, projects: [] }) };
-      if (String(url).startsWith('/api/hosts')) return { ok: true, json: async () => ({ since: '2026-12-16T09:00:00Z', until: '2026-12-23T09:00:00Z', runs: 0, hosts: [], problems: [] }) };
       if (url === '/api/probe-hosts' && !init) return { ok: true, json: async () => listing };
       if (url === '/api/probe-hosts' && init.method === 'POST') {
         const body = JSON.parse(init.body);
@@ -302,9 +303,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   const window = dom.window, document = window.document;
   const scrolls = [];
   window.HTMLElement.prototype.scrollIntoView = function () { scrolls.push(this.className); };
-  const panel = document.querySelector('.hosts-page .probe-hosts');
-  assert(panel, 'no Scheduled probes section');
-  panel.querySelector('.probe-hosts-open').click();
+  const panel = document.querySelector('.scheduled-page .probe-hosts');
+  assert(panel, 'no list of scheduled tasks');
   conflict = false;
   const serve = window.fetch;
   const form = () => panel.querySelector('.probe-hosts-form');
@@ -314,7 +314,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   const submit = async () => { form().dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); await settle(); };
   const toggle = async index => { panel.querySelectorAll('.probe-hosts-toggle')[index].click(); await settle(); };
 
-  // Folding the section, saving another schedule, and Refresh keep what is
+  // Saving another schedule and Refresh keep what is
   // typed, down to the fields the executor shows; cancelling drops it.
   add('typed');
   form().elements.executor.value = 'pbs';
@@ -325,15 +325,11 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
     assert.deepEqual([form().elements.name.value, form().elements.executor.value, form().elements.basedir.value, form().elements.enabled.checked, form().elements.queue.closest('.probe-hosts-row').hidden],
       ['typed', 'pbs', otherID, false, false], step);
   };
-  panel.querySelector('.probe-hosts-open').click();
-  assert.equal(form(), null);
-  panel.querySelector('.probe-hosts-open').click();
-  kept('folding');
   await toggle(1);
   assert.equal(posts.length, 1);
   assert.equal(panel.querySelector('.probe-hosts-message').textContent, 'Schedule weekly turned on.');
   kept('saving another schedule');
-  document.querySelector('.hosts-refresh').click();
+  document.querySelector('.scheduled-refresh').click();
   await settle();
   kept('Refresh');
   cancel();
@@ -374,7 +370,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   await submit();
   assert.equal(alerts.length, 2);
   assert(alerts[1].includes('nothing was saved'), alerts[1]);
-  assert.equal(panel.querySelectorAll('tbody tr')[0].cells[2].textContent, '3h');
+  assert.equal(panel.querySelectorAll('tbody tr')[0].cells[3].textContent, '3h');
   await submit();
   assert.equal(posts.length, 2);
   assert.equal(posts[1].revision, 'theirs');
@@ -404,7 +400,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   edit(1);
   listing = JSON.parse(JSON.stringify(listing));
   listing.basedirs[0].schedules.splice(1, 1);
-  document.querySelector('.hosts-refresh').click();
+  document.querySelector('.scheduled-refresh').click();
   await settle();
   await asks(true, 'Schedule typed is no longer in the file');
   assert.deepEqual(posts[1].schedules.map(spec => spec.name), ['weekly', 'typed']);

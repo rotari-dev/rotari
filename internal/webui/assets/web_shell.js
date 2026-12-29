@@ -1337,7 +1337,7 @@ function shellWord(value) {
   const pagePath = () =>
     inWindow ? location.pathname.slice(windowPath.length) : location.pathname;
   // pageOfPath is whose shells a page shows, as the application script routes it: a
-  // project's page or a run's belongs to the project; Activity, History search, Usage, and Hosts,
+  // project's page or a run's belongs to the project; Activity, History search, Usage, Hosts, and Scheduled,
   // which cover every basedir, to no project (global); and any other page, such as All projects
   // or Recent jobs, to its basedir. mounted is the basedir's ID, empty for the server's own.
   const pageOfPath = (path) => {
@@ -1350,7 +1350,9 @@ function shellWord(value) {
         project: parts[1],
         run: parts[2] === "run" ? parts[3] || "" : "",
       };
-    if (["activity", "search", "usage", "hosts"].includes(parts[0]))
+    if (
+      ["activity", "search", "usage", "hosts", "scheduled"].includes(parts[0])
+    )
       return { global: parts[0] };
     return { mounted };
   };
@@ -9563,6 +9565,28 @@ function shellWord(value) {
     signingOut = true;
     form.submit();
   };
+  // scheduledTasksNotice says how many scheduled tasks stopping the server leaves undone,
+  // empty when none is on or the server does not say within 2 seconds: a slow answer must
+  // not keep the server from being stopped.
+  const scheduledTasksNotice = async () => {
+    let on = 0;
+    try {
+      const response = await serverFetch("/api/probe-hosts");
+      if (!response.ok) return "";
+      const listing = await response.json();
+      if (!listing.enabled) return "";
+      for (const listed of listing.basedirs)
+        on += listed.schedules.filter((schedule) => schedule.enabled).length;
+    } catch {
+      return "";
+    }
+    if (!on) return "";
+    return (
+      on +
+      (on === 1 ? " scheduled task runs" : " scheduled tasks run") +
+      " only while the server does. "
+    );
+  };
   // Stop server asks, even with nothing running, since the page loses its server, then
   // sends the request and says what happened beside the button.
   const stopServer = async (button, offered) => {
@@ -9570,11 +9594,15 @@ function shellWord(value) {
     const say = (text) => {
       if (status) status.textContent = text;
     };
+    const tasks = await Promise.race([
+      scheduledTasksNotice(),
+      new Promise((resolve) => setTimeout(() => resolve(""), 2000)),
+    ]);
     const asked = await confirmEndingShells(
       "Stopping the server",
-      "Stop the rotari web server anyway?",
+      tasks + "Stop the rotari web server anyway?",
       offered,
-      "Stop the rotari web server? This page will lose its connection.",
+      tasks + "Stop the rotari web server? This page will lose its connection.",
     );
     if (!asked) return;
     button.disabled = true;

@@ -1,10 +1,12 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -176,6 +178,125 @@ func TestWebSubmitsScheduledProbes(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.MustRotari("wait", "-p", "probe-hosts", first.RunID)
+	if data, _ := os.ReadFile(submitted); strings.Count(string(data), "\n") != 2 {
+		t.Errorf("sbatch ran for other than one round of 2 hosts:\n%s", data)
+	}
+}
+
+// The periodic work needs no Web server: the internal scheduler command
+// submits a due round, submits none twice beside a server that runs the same
+// schedules, and ends at SIGTERM. Help and the schema do not name it.
+func TestSchedulerRunsWithoutTheWebUI(t *testing.T) {
+	covers(t, "WEB-96")
+	e := support.NewEnv(t)
+	cluster, submitted, _ := probeHostsWebCluster(t, e)
+	e.MustRotari("config", "--probe-hosts")
+	path := filepath.Join(e.Base, "probe-hosts.toml")
+	if err := os.WriteFile(path, []byte("[[schedule]]\nname = \"gpu-nodes\"\npartition = \"gpu\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	scheduler := cluster.Command("__scheduler")
+	var output bytes.Buffer
+	scheduler.Stdout, scheduler.Stderr = &output, &output
+	if err := scheduler.Start(); err != nil {
+		t.Fatal(err)
+	}
+	stopped := false
+	t.Cleanup(func() {
+		if !stopped {
+			_ = scheduler.Process.Kill()
+			_ = scheduler.Wait()
+		}
+	})
+	web := cluster.StartWeb()
+	var listing probeHostsListing
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		listing = probeHostsListingOf(t, e, web)
+		if schedules := listing.BaseDirs[0].Schedules; len(schedules) == 1 && schedules[0].RunID != "" || time.Now().After(deadline) {
+			break
+		}
+	}
+	if schedules := listing.BaseDirs[0].Schedules; len(schedules) != 1 || schedules[0].RunID == "" || schedules[0].Error != "" {
+		t.Fatalf("schedules = %+v", schedules)
+	}
+	e.MustRotari("wait", "-p", "probe-hosts", listing.BaseDirs[0].Schedules[0].RunID)
+	if err := scheduler.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	err := scheduler.Wait()
+	stopped = true
+	if err != nil {
+		t.Errorf("the scheduler at SIGTERM: %v\n%s", err, output.String())
+	}
+	if data, _ := os.ReadFile(submitted); strings.Count(string(data), "\n") != 2 {
+		t.Errorf("sbatch ran for other than one round of 2 hosts:\n%s", data)
+	}
+	for _, args := range [][]string{{"--help"}, {"schema", "--json"}} {
+		if shown := e.MustRotari(args...); strings.Contains(shown.Stdout, "__scheduler") {
+			t.Errorf("rotari %s names the internal command", strings.Join(args, " "))
+		}
+	}
+}
+
+// A server that stops says on stderr how many schedules that are on stop
+// with it.
+func TestWebSaysWhichSchedulesStopWithIt(t *testing.T) {
+	covers(t, "WEB-96")
+	e := support.NewEnv(t)
+	e.MustRotari("config", "--probe-hosts")
+	path := filepath.Join(e.Base, "probe-hosts.toml")
+	schedules := "[[schedule]]\nname = \"a\"\npartition = \"gpu\"\n[[schedule]]\nname = \"b\"\npartition = \"gpu\"\nenabled = false\n"
+	if err := os.WriteFile(path, []byte(schedules), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.Create(filepath.Join(t.TempDir(), "web.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	web := e.WithVar("PATH", t.TempDir()).WithVar("ROTARI_WEB_AUTH_TOKEN", support.WebToken).Command("web", "--port", "0")
+	web.Stdout, web.Stderr = log, log
+	if err := web.Start(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if data, _ := os.ReadFile(log.Name()); strings.Contains(string(data), "http://") {
+			break
+		}
+	}
+	_ = web.Process.Signal(syscall.SIGTERM)
+	waitErr := web.Wait()
+	data, _ := os.ReadFile(log.Name())
+	if waitErr != nil || !strings.Contains(string(data), "1 scheduled task that is on no longer runs here") {
+		t.Errorf("rotari web at SIGTERM (%v) printed:\n%s", waitErr, data)
+	}
+}
+
+// The scheduler command alone submits a due round.
+func TestSchedulerAloneSubmitsADueRound(t *testing.T) {
+	covers(t, "WEB-96")
+	e := support.NewEnv(t)
+	cluster, submitted, _ := probeHostsWebCluster(t, e)
+	e.MustRotari("config", "--probe-hosts")
+	path := filepath.Join(e.Base, "probe-hosts.toml")
+	if err := os.WriteFile(path, []byte("[[schedule]]\nname = \"gpu-nodes\"\npartition = \"gpu\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	scheduler := cluster.Command("__scheduler")
+	if err := scheduler.Start(); err != nil {
+		t.Fatal(err)
+	}
+	records := filepath.Join(e.Base, "projects", "probe-hosts", "schedules.json")
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+		if _, err := os.Stat(records); err == nil {
+			break
+		}
+	}
+	_ = scheduler.Process.Signal(syscall.SIGTERM)
+	if err := scheduler.Wait(); err != nil {
+		t.Errorf("the scheduler at SIGTERM: %v", err)
+	}
+	e.MustRotari("wait", "-p", "probe-hosts")
 	if data, _ := os.ReadFile(submitted); strings.Count(string(data), "\n") != 2 {
 		t.Errorf("sbatch ran for other than one round of 2 hosts:\n%s", data)
 	}

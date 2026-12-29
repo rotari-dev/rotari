@@ -225,7 +225,7 @@ turning rotari mark in place of the timeline and table when it has no report
 to show and otherwise with the last report dimmed, and links each run page's
 node lines and each job's hosts to it; it and its sidebar link are on live pages and in the
 published demo export, which records the report for each window, state
-directory choice, and project and has no Scheduled probes section, but not
+directory choice, and project and has no link to the Scheduled page, but not
 in a plain static export.
 Implemented by `handleHosts` in [hosts.go](../internal/webui/hosts.go) and
 [web_app_hosts.js](../internal/webui/assets/web_app_hosts.js); covered by
@@ -267,7 +267,8 @@ a host without the scheduler's commands the round is not recorded as
 failed but stays due, for a server on a host that has them, and the API
 and the page say so as this server's problem.
 `GET /api/probe-hosts` answers whether the server submits them
-(`enabled`), whether the page may save them (`can_edit`), and for every
+(`enabled`), when it last finished looking for due rounds (`looked_at`,
+absent before it has), whether the page may save them (`can_edit`), and for every
 registered state directory that exists its file's path, whether it exists,
 its content `revision`, whether it holds comments of its own, why it could
 not be read, why the scheduler's last pass over it failed, and each
@@ -283,35 +284,47 @@ with 400 for an invalid schedule, an unknown field, a missing `schedules`,
 or an unknown basedir, and with 403 without job control. A save is passed
 over at once when the server submits schedules. Without
 `--allow-exec` the schedules are listed and saved but none is
-submitted, and the page says so. The Host report page's Scheduled probes
-section, above Jobs over time, starts folded to the count of
-schedules and opens with its + button; it lists them per state directory,
-leaving out a state directory with no schedule and no problem to report,
-follows the page's state directory choice, and turns a schedule on or
-off, edits, adds, and deletes schedules, asking before it drops the
-file's own comments. One Add schedule button opens a form whose state
-directory is picked, each with its icon, from those listed that could be
-read, the page's
-choice when it made one; an edited schedule stays in its state directory.
+submitted, and the page says so. The live application's `/scheduled/` page, titled
+Scheduled, lists every state directory's schedules in one table, on or off,
+with what each probes, its interval, last round, next round, and why one was
+skipped or failed, above them why a state directory's file could not be read
+or run, and when the server last looked. It turns a schedule on or off,
+edits, adds, and deletes schedules, asking before it drops the file's own
+comments, and reads them again each minute unless a form is open. Its sidebar
+link, on every live application and Recent jobs page, is marked on
+application pages while a schedule that is on failed or was skipped, or a
+state directory has such a problem; a static export has neither page nor
+link. The Host report page links to it. One Add node probe button opens a
+form whose state directory is picked, each with its icon, from those whose
+file could be read; an edited schedule stays in its state directory.
 The form picks the executor (Slurm, PBS, LSF, Grid Engine, ssh, or
 local) and shows only the fields it takes, a partition for Slurm, a queue
 for the other schedulers, hosts and options for all but local, and a
 pending limit for the schedulers, saving none it hides, and describes each
-field; saving or cancelling it scrolls back to the section's top. An open
-form keeps what is typed while the section is folded, another schedule is
+field; saving or cancelling it scrolls back to the list's top. An open
+form keeps what is typed while another schedule is
 saved, the page is refreshed, or a save fails, which the page says; a save
 refused because the file changed reads it again, and a schedule changed or
-removed since its form opened is saved over only once confirmed. Implemented in
+removed since its form opened is saved over only once confirmed. A server
+that stops says on stderr how many schedules that are on it no longer runs,
+and Stop server (WEB-41) says so before it asks. The loop, when a round is
+due, and what is recorded of it are shared by any kind of periodic work and
+need no Web server: `rotari __scheduler`, an internal command, runs the same
+schedules of the default and registered state directories until SIGINT or
+SIGTERM, and beside a server submits no round twice. Implemented in
+[`internal/periodic`](../internal/periodic/),
 [`internal/probehosts`](../internal/probehosts/) (`schedule.go`,
 `scheduler.go`), `handleProbeHosts` in
 [probe_hosts.go](../internal/webui/probe_hosts.go),
+[web_app_scheduled.js](../internal/webui/assets/web_app_scheduled.js),
 [web_app_probe_hosts.js](../internal/webui/assets/web_app_probe_hosts.js),
-and `startProbeHostsScheduler` in
-[cmd/rotari/probe_hosts.go](../cmd/rotari/probe_hosts.go); covered by
+and [cmd/rotari/scheduler.go](../cmd/rotari/scheduler.go); covered by
 `TestProbeHostsAPI` in [probe_hosts_test.go](../internal/webui/probe_hosts_test.go),
 `TestScheduledProbesSection` and `TestScheduledProbesFormKeepsWhatIsTyped` in
 [probe_hosts_page_test.go](../internal/webui/probe_hosts_page_test.go), and
-`TestWebSubmitsScheduledProbes` in
+`TestWebSubmitsScheduledProbes`, `TestSchedulerRunsWithoutTheWebUI`,
+`TestSchedulerAloneSubmitsADueRound`, and
+`TestWebSaysWhichSchedulesStopWithIt` in
 [conformance/05-web/probe_hosts_test.go](../conformance/05-web/probe_hosts_test.go).
 
 **WEB-97** `POST /api/probe-hosts/round` with `basedir` (a registered
@@ -2693,7 +2706,8 @@ record. It needs job control (403 without), a JSON content type (415 otherwise, 
 and `POST` (405 otherwise); with a token, it needs the token as every route does. A server built without it, such as a
 static export, has no route (404). Live application and Recent jobs pages with job control show **Stop server** in
 the Settings menu, above the version. It asks first, as signing out does: it names what runs in each shell when the
-terminal is on, says when that could not be checked, and otherwise asks whether to stop the server at all. It then
+terminal is on, says when that could not be checked, and otherwise asks whether to stop the server at all; when
+scheduled tasks (WEB-96) are on, it says how many run only while the server does. It then
 sends the request and says beside the button that the server stopped, or why it did not, leaving the button usable
 again. Implemented in `internal/webui/shutdown.go`, the shutdown wiring of `serveWeb` in `cmd/rotari/web.go`, and
 `stopServer` in `web_shell.js`; covered by [`TestServerShutdownRoute`](../conformance/05-web/web_shutdown_test.go),

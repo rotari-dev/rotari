@@ -1,19 +1,16 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/probehosts"
 	"github.com/rotari-dev/rotari/internal/state"
-	"github.com/rotari-dev/rotari/internal/webui"
 )
 
 // cmdProbeHosts submits one round of `rotari probe` jobs, one pinned to each
@@ -187,7 +184,7 @@ func writeProbeHostsTemplate(fs *flag.FlagSet, list, notifications, launchers bo
 		printErrorf("failed to write %s: %v", probehosts.Path(baseDir), err)
 		return 1
 	}
-	fmt.Fprintf(os.Stderr, "Wrote %s. Add a [[schedule]], or edit them on the Web UI's Host report page, and keep rotari web running, without --allow-exec=false.\n", probehosts.Path(baseDir))
+	fmt.Fprintf(os.Stderr, "Wrote %s. Add a [[schedule]], or edit them on the Web UI's Scheduled page, and keep rotari web running, without --allow-exec=false.\n", probehosts.Path(baseDir))
 	return 0
 }
 
@@ -200,42 +197,4 @@ func probeHostsBinary() (string, error) {
 		path, err = filepath.EvalSymlinks(path)
 	}
 	return path, err
-}
-
-// startProbeHostsScheduler runs the scheduled host probes of every state
-// directory the registries list, and of their startup state directories,
-// until the returned stop is called; each registry's Web UI shows it.
-func startProbeHostsScheduler(registries []webui.Options) (func(), error) {
-	rotariPath, err := probeHostsBinary()
-	if err != nil {
-		return nil, fmt.Errorf("cannot find the rotari binary the probe jobs run: %w", err)
-	}
-	baseDirs := func() []string {
-		var all []string
-		for _, scope := range registries {
-			listed, err := scope.ReloadBaseDirs()
-			if err != nil {
-				listed = scope.BaseDirs
-			}
-			if scope.BaseDir != "" {
-				if current, err := filepath.Abs(scope.BaseDir); err == nil {
-					listed = append(listed, current)
-				}
-			}
-			for _, baseDir := range listed {
-				if !slices.Contains(all, baseDir) {
-					all = append(all, baseDir)
-				}
-			}
-		}
-		return all
-	}
-	scheduler := probehosts.NewScheduler(baseDirs, rotariPath, executor.ListNodes)
-	scheduler.Logf = func(format string, args ...any) { fmt.Printf("probe-hosts: "+format+"\n", args...) }
-	for index := range registries {
-		registries[index].ProbeHosts = scheduler
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	go scheduler.Run(ctx)
-	return cancel, nil
 }

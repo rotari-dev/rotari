@@ -3514,7 +3514,8 @@ tr.artifact-row > td:first-child {
 /* The Usage page (web_app_usage.js): GPU hours and wall time by group, as
    bars and as the rotari usage table, across registered basedirs. */
 .usage-page,
-.hosts-page {
+.hosts-page,
+.scheduled-page {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -3523,7 +3524,8 @@ tr.artifact-row > td:first-child {
   padding-top: 4px;
 }
 .usage-page > section,
-.hosts-page > section {
+.hosts-page > section,
+.scheduled-page > section {
   margin: 0;
 }
 .usage-problems {
@@ -3591,7 +3593,8 @@ tr.artifact-row > td:first-child {
   font-size: 12.5px;
 }
 .usage-page button,
-.hosts-page button {
+.hosts-page button,
+.scheduled-page button {
   min-height: 0;
   padding: 4px 11px;
   font-size: 12.5px;
@@ -3844,19 +3847,13 @@ tr.artifact-row > td:first-child {
 .hosts-flag-mark {
   white-space: nowrap;
 }
-.probe-hosts h2 {
-  margin: 8px 0 4px;
-  font-size: 16px;
+.sidebar-scheduled-link.scheduled-failing::after {
+  content: "\26A0";
+  margin-left: 6px;
+  color: var(--s-warn);
 }
-.probe-hosts-open {
-  width: 24px;
-  margin-right: 6px;
-  padding: 0;
+.probe-hosts-toggle[aria-checked="true"] {
   font-weight: 600;
-}
-.probe-hosts h3 {
-  margin: 12px 0 6px;
-  font-size: 14px;
 }
 .probe-hosts-disabled > td {
   color: var(--muted);

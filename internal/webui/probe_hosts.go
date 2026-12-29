@@ -16,6 +16,9 @@ type webProbeHosts struct {
 	// Enabled reports that rotari web runs with --allow-exec; without
 	// it the schedules are kept but no round is submitted.
 	Enabled bool `json:"enabled"`
+	// LookedAt is when this server last looked for due rounds, zero before
+	// it has or when it does not.
+	LookedAt time.Time `json:"looked_at,omitzero"`
 	// CanEdit reports that this page may save the schedules.
 	CanEdit  bool                   `json:"can_edit"`
 	BaseDirs []webProbeHostsBaseDir `json:"basedirs"`
@@ -85,10 +88,10 @@ func (s site) handleProbeHosts(allowControl bool) http.HandlerFunc {
 				writeWebError(writer, err)
 				return
 			}
-			if s.ProbeHosts != nil {
+			if s.Scheduler != nil {
 				// A schedule saved as due is submitted now rather than at the
 				// next minute's pass.
-				go s.ProbeHosts.Pass()
+				go s.Scheduler.Pass()
 			}
 			writeWebJSON(writer, s.probeHosts(allowControl, time.Now()))
 		default:
@@ -99,14 +102,17 @@ func (s site) handleProbeHosts(allowControl bool) http.HandlerFunc {
 
 // probeHosts gathers every registered state directory's schedules at now.
 func (s site) probeHosts(allowControl bool, now time.Time) webProbeHosts {
-	answer := webProbeHosts{Enabled: s.ProbeHosts != nil, CanEdit: allowControl, BaseDirs: []webProbeHostsBaseDir{}}
+	answer := webProbeHosts{Enabled: s.Scheduler != nil, CanEdit: allowControl, BaseDirs: []webProbeHostsBaseDir{}}
+	if s.Scheduler != nil {
+		answer.LookedAt = s.Scheduler.LookedAt()
+	}
 	for _, entry := range s.basedirEntries() {
 		if entry.Missing {
 			continue
 		}
 		listed := webProbeHostsBaseDir{BaseDir: entry, Overview: probehosts.Inspect(entry.Path, now)}
-		if s.ProbeHosts != nil {
-			listed.SchedulerProblem = s.ProbeHosts.Problem(entry.Path)
+		if s.Scheduler != nil {
+			listed.SchedulerProblem = s.Scheduler.Problem(probehosts.KindName, entry.Path)
 		}
 		answer.BaseDirs = append(answer.BaseDirs, listed)
 	}

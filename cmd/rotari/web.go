@@ -20,6 +20,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/model"
 	"github.com/rotari-dev/rotari/internal/notification"
 	"github.com/rotari-dev/rotari/internal/notificationlog"
+	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/runregistry"
 	"github.com/rotari-dev/rotari/internal/runwatch"
 	serverinternal "github.com/rotari-dev/rotari/internal/server"
@@ -447,13 +448,15 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 	for _, scope := range registries {
 		go watchInterruptedRuns(scope.MasterDir, *scope.NotificationLog, scope.BaseDir, scope.ReloadBaseDirs)
 	}
+	var scheduler *periodic.Scheduler
 	if flags.allowExec {
-		stop, err := startProbeHostsScheduler(registries)
+		started, stop, err := startWebScheduler(registries)
 		if err != nil {
-			printErrorf("cannot schedule host probes: %v%s", err, webDefaultOffHint(flags, "allow-exec"))
+			printErrorf("cannot run scheduled tasks: %v%s", err, webDefaultOffHint(flags, "allow-exec"))
 			return 1
 		}
 		defer stop()
+		scheduler = started
 	}
 	handler := webui.Handler(registries[0], registries[1:]...)
 	if flags.authToken != "" {
@@ -521,6 +524,11 @@ func serveWeb(flags webCommandFlags, baseDir string, options webui.Options) int 
 		select {
 		case <-interrupted:
 		case <-shutdownRequested:
+		}
+		if scheduler != nil {
+			if notice := stoppingSchedulesNotice(scheduler.On()); notice != "" {
+				fmt.Fprintln(os.Stderr, notice)
+			}
 		}
 		// Stop launches before the listener, so none starts meanwhile.
 		if options.Launches != nil {

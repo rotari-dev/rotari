@@ -163,6 +163,10 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
           const code = server.shutdownStatus || 202;
           return Promise.resolve({ ok: code < 300, status: code, text: async () => (code === 202 ? '{}' : 'refused') });
         }
+        if (address === '/api/probe-hosts') {
+          if (server.scheduled === 'held') return new Promise(() => {});
+          return Promise.resolve({ ok: true, status: 200, json: async () => server.scheduled || { enabled: false, basedirs: [] } });
+        }
         if (address === '/_server/update-check') {
           requests.push('GET ' + address);
           if (server.updateAnswer === 'unreachable') return Promise.reject(new TypeError('Failed to fetch'));
@@ -269,7 +273,7 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
           Promise.resolve().then(() => this.onload());
         }
       };
-      window.setInterval = (callback, delay) => { if (delay === 5000) polls.push(callback); if (delay === 60000) aliveTimers.push(callback); return 1; };
+      window.setInterval = (callback, delay) => { if (delay === 5000) polls.push(callback); if (delay === 60000 && callback.name === 'sayAlive') aliveTimers.push(callback); return 1; };
       window.confirm = () => true;
       window.ResizeObserver = class { constructor(callback) { server.observers.push(callback); } observe() {} disconnect() {} };
       window.matchMedia = (query) => ({ get matches() { return query.includes('min-width: 1000px') ? !server.tight : false; }, addEventListener(type, listener) { if (query.includes('min-width')) (server.mediaListeners ||= []).push(listener); } });
@@ -1226,6 +1230,21 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   idleStop.document.getElementById('stop-server-button').click();
   await wait(30);
   assert.deepEqual(idleAsked, ['Stop the rotari web server? This page will lose its connection.']);
+  // With scheduled tasks on, it says how many stop with the server.
+  const task = (enabled) => ({ name: 'n', enabled });
+  idleStop.server.scheduled = { enabled: true, basedirs: [{ schedules: [task(true), task(false)] }, { schedules: [task(true)] }] };
+  idleStop.document.getElementById('stop-server-button').click();
+  await wait(30);
+  assert.equal(idleAsked[1], '2 scheduled tasks run only while the server does. Stop the rotari web server? This page will lose its connection.');
+  idleStop.server.scheduled = { ...idleStop.server.scheduled, enabled: false };
+  idleStop.document.getElementById('stop-server-button').click();
+  await wait(30);
+  assert.equal(idleAsked[2], idleAsked[0], 'a server that runs no task counted some');
+  // One that does not say how many can still be stopped.
+  idleStop.server.scheduled = 'held';
+  idleStop.document.getElementById('stop-server-button').click();
+  await wait(2200);
+  assert.equal(idleAsked[3], idleAsked[0], 'waiting for the scheduled tasks kept Stop server from asking');
   const plainStop = load(process.argv[2]);
   await wait(50);
   const plainAsked = [];

@@ -87,7 +87,7 @@ func dispatch(args []string) int {
 		writeCommandHelp(os.Stdout, args[0], nil)
 		return 0
 	}
-	if args[0] != "__server" && args[0] != "init" && args[0] != "config" && args[0] != "schema" && args[0] != "guide" && args[0] != "probe" && args[0] != "--version" && args[0] != "version" {
+	if args[0] != "__server" && args[0] != schedulerCommand && args[0] != "init" && args[0] != "config" && args[0] != "schema" && args[0] != "guide" && args[0] != "probe" && args[0] != "--version" && args[0] != "version" {
 		if err := loadCLIConfigForCommand(args[0], args[1:]); err != nil {
 			printErrorf("failed to load config: %v", err)
 			return 1
@@ -100,7 +100,7 @@ func dispatch(args []string) int {
 	}
 	// A CLI command prints commands for the user who ran it, so it omits an
 	// implicit --basedir (CLI-22). Servers print for readers elsewhere.
-	if args[0] != "__server" && args[0] != "web" && args[0] != "mcp" && args[0] != "tableview" {
+	if args[0] != "__server" && args[0] != schedulerCommand && args[0] != "web" && args[0] != "mcp" && args[0] != "tableview" {
 		project.SetCommandLocation(hintLocation)
 	}
 
@@ -202,6 +202,8 @@ func dispatch(args []string) int {
 		return cmdComplete(args[1:])
 	case "__server":
 		return cmdServerProcess(args[1:])
+	case schedulerCommand:
+		return cmdScheduler(args[1:])
 	default:
 		return unknownSubcommand(args[0])
 	}
@@ -212,7 +214,7 @@ func dispatch(args []string) int {
 // needs the command's option metadata, which they do not have.
 func knownSubcommand(name string) bool {
 	switch name {
-	case "--version", "__complete", "__server":
+	case "--version", "__complete", "__server", schedulerCommand:
 		return true
 	}
 	return slices.Contains(cliCommandNames(), name)

@@ -319,16 +319,21 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   then named as your jobs recorded it; a scheduler or ssh that knows it by
   another name refuses it or fails the probe. Local probes only the host the
   server runs on.
-  Above Jobs over time, **Scheduled probes**, folded to its count of
-  schedules until you open it with **+**, lists the
-  [scheduled probes](RUNNING.md#scheduled-probes) with their last round,
-  linked, next round, and why one was skipped or failed; with job control,
-  turn one on or off, edit, add, or delete it. **Add schedule** opens a
+- **Scheduled:** **Scheduled** in the sidebar (live server only) lists what
+  `rotari web` runs at an interval: the
+  [scheduled probes](RUNNING.md#scheduled-probes) of every state directory,
+  each on or off, with its interval, last round, linked, next round, and why
+  one was skipped or failed. With job control, turn one on or off, edit, add,
+  or delete it. **Add node probe** opens a
   form that picks the state directory to keep the schedule in and the
   executor, Slurm, PBS, LSF, Grid Engine, ssh, or local, and shows only
-  the fields that executor takes, with a description under each. A server started with
-  `--allow-exec=false` or `--allow-control=false` keeps them but runs none,
-  and the section says so.
+  the fields that executor takes, with a description under each. The sidebar
+  marks the link with a warning sign while a schedule fails or is skipped.
+  Tasks run only while the server does: the page says when it last looked for
+  due ones, and stopping the server says how many it leaves. `rotari web
+  --detach` keeps it, and them, running. A server started with
+  `--allow-exec=false` or `--allow-control=false` keeps the schedules but runs
+  none, and the page says so.
 - **How busy the node was:** a failed job's Hosts cell on a run page gives its
   node's load and available memory at the failure, with the start in its
   tooltip, as [`rotari show`](INSPECT.md) prints them.
@@ -500,7 +505,7 @@ the window and the page.
 | A project's page | Where its latest run started |
 | A run's page | Where that run started |
 | Home (the startup state directory), Recent jobs, or a state directory's All projects | The workspace it belongs to, otherwise your home directory |
-| Activity, History search, Usage, or Host report | Your home directory |
+| Activity, History search, Usage, Host report, or Scheduled | Your home directory |
 
 A state directory belongs to a workspace when it is named `.rotari-state` or
 when the `.rotari.toml` beside it names it as `basedir`.
@@ -508,7 +513,7 @@ when the `.rotari.toml` beside it names it as `basedir`.
 `ROTARI_BASEDIR` and `ROTARI_PROJECT_NAME` are set in a project's shells, so
 `rotari show` needs no `-p`, wherever you `cd`. A state directory's own shells
 have only `ROTARI_BASEDIR`. A shell opened from Activity, History search,
-Usage, or Host report has neither, even if `rotari web` was started with them, so `rotari`
+Usage, Host report, or Scheduled has neither, even if `rotari web` was started with them, so `rotari`
 there uses the state directory and project of where you `cd`, or the options
 you give. Every other variable of the environment `rotari web` started in,
 other `ROTARI_*` defaults included, passes on to the shells, except the Web
@@ -865,7 +870,7 @@ them. Its filters are fixed and it has no export. `DIR` is replaced.
 offline. It contains the raw config sources and saved config snapshots of the
 runs, so share it only with readers you trust. It holds artifact paths only,
 unless `--static-artifact-contents` copies the previewable files in. Home, History
-search, Usage, Host report, duration estimates, launching, and control are not available
+search, Usage, Host report, Scheduled, duration estimates, launching, and control are not available
 in it; it opens on its state directory's All projects page. See the
 [Security model](SECURITY.md).
 
