@@ -10,7 +10,7 @@ function renderScheduledPage() {
   setCrumbs([["Scheduled"]], "");
   document.getElementById("page-title").textContent = "Scheduled";
   document.getElementById("summary").textContent =
-    "What rotari web runs at an interval, for as long as it runs.";
+    "What rotari web does for you at an interval, while it runs. It does only what you add here.";
   const app = document.getElementById("app");
   if (app.querySelector(".scheduled-page")) return;
   if (!hostsHasServer()) {
@@ -39,6 +39,17 @@ function renderScheduledPage() {
   };
   page.querySelector(".scheduled-refresh").onclick = load;
   load();
+}
+// scheduledAboutHTML heads a kind of task with what it is for, one paragraph
+// of HTML each, so that the page makes sense without the guides.
+function scheduledAboutHTML(title, paragraphs) {
+  return (
+    "<h3>" +
+    title +
+    '</h3><div class="scheduled-about">' +
+    paragraphs.map((text) => "<p>" + text + "</p>").join("") +
+    "</div>"
+  );
 }
 // scheduledDrawStatus says when the server last looked for due rounds, so a
 // server that was stopped or asleep is noticed.

@@ -3852,8 +3852,16 @@ tr.artifact-row > td:first-child {
   margin-left: 6px;
   color: var(--s-warn);
 }
+.probe-hosts > h3,
 .clusters > h3 {
   margin: 0;
+}
+.scheduled-about {
+  max-width: 85ch;
+  color: var(--text-2);
+}
+.scheduled-about p {
+  margin: 6px 0;
 }
 .clusters-command {
   overflow-wrap: anywhere;

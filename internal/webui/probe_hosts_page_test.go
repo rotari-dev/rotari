@@ -80,6 +80,10 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert(panel, 'no list of scheduled tasks');
   assert.equal(document.getElementById('page-title').textContent, 'Scheduled');
   assert(document.querySelector('.sidebar-scheduled-link').classList.contains('active'));
+  // Each kind of task says what it is for.
+  const about = section => document.querySelector('.scheduled-page ' + section + ' .scheduled-about').textContent;
+  assert(about('.probe-hosts').includes('Finds a broken node before your jobs do.'));
+  assert.equal(document.querySelector('.scheduled-page .probe-hosts .scheduled-about a').getAttribute('href'), '/hosts/');
   assert(panel.querySelector('.probe-hosts-off').textContent.includes('--allow-exec=false'));
   // A server that runs no task marks none as failing and says no time.
   assert(!document.querySelector('.sidebar-scheduled-link').classList.contains('scheduled-failing'));
@@ -224,7 +228,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   document.querySelector('.scheduled-refresh').click();
   await settle();
   assert.equal(panel.querySelector('table'), null);
-  assert(panel.textContent.includes('No scheduled tasks yet.'), panel.textContent);
+  assert(panel.textContent.includes('No node probes yet.'), panel.textContent);
   assert(!document.querySelector('.sidebar-scheduled-link').classList.contains('scheduled-failing'));
   if (errors.length) throw new Error(errors.join('\n'));
   process.exit(0);

@@ -67,8 +67,11 @@ function clustersDraw() {
   if (!panel || panel.querySelector("form")) return;
   const data = clustersView.data;
   const notice = (text) => '<div class="usage-notice">' + esc(text) + "</div>";
-  let html =
-    '<h3>Interrupted runs on clusters</h3><p class="meta">A cluster may end the process that manages a run. This server logs in with ssh at an interval and continues such runs (<code>rotari continue --all</code>).</p>';
+  let html = scheduledAboutHTML("Interrupted runs on clusters", [
+    "<b>Keeps a run going when the cluster ends rotari.</b> While a run is active, a rotari process stays on the host where you started it and submits the next jobs as others finish. Some clusters end such long-lived processes on their login nodes. Jobs already submitted keep running, but the rest of the run waits until someone logs in and runs <code>rotari continue</code>.",
+    "Add the cluster here and this server does that for you: at an interval it logs in with ssh, runs <code>rotari continue --all</code>, and logs out. The run keeps its ID, and jobs that finished are not run again. Runs you cancelled are not continued, and a run that cannot be continued safely is left alone, with the reason shown.",
+    "You do not need this on a cluster that leaves the process running. It does not cover this machine: continue a run interrupted here from the run's own page.",
+  ]);
   if (clustersView.error)
     html += '<div class="empty error">' + esc(clustersView.error) + "</div>";
   if (data) {

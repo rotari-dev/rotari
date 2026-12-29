@@ -63,6 +63,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 50));
   const rows = () => [...panel.querySelectorAll('tbody tr')];
   const state = row => row.children[5].textContent;
   assert.equal(rows().length, 3);
+  assert(panel.querySelector('.scheduled-about').textContent.includes('Keeps a run going when the cluster ends rotari.'));
   assert(state(rows()[0]).includes('left alone p r2: environment <b>differs</b> rotari continue --run-id r2 --dry-run'), state(rows()[0]));
   assert(state(rows()[0]).includes('Add login2 as another cluster'), state(rows()[0]));
   assert(state(rows()[0]).includes('continued p r1'), state(rows()[0]));

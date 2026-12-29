@@ -128,13 +128,23 @@ function probeHostsRestoreDraft(form, editing) {
   });
   editing.form = form;
 }
+function probeHostsAboutHTML() {
+  const report = mountedMasterID ? appURL("/hosts/") : "/hosts/";
+  return scheduledAboutHTML("Node probes", [
+    "<b>Finds a broken node before your jobs do.</b> A scheduler can list a node as usable while its GPU does not work, its disk is full, or a shared directory is missing, and every job sent there then fails.",
+    "At the interval you set, this server submits one small job to each host you choose. The job checks what you ask for, such as a working GPU or 10G free in /tmp, and ends. It waits in the scheduler's queue like any other job.",
+    'The <a class="link" href="' +
+      esc(report) +
+      '">Host report</a> marks a host that failed. Your jobs do not avoid it by themselves: leave it out in their options, such as <code>--exclude=NODE</code> on Slurm.',
+  ]);
+}
 function probeHostsDraw() {
   const panel = document.querySelector(".scheduled-page .probe-hosts");
   if (!panel) return;
   probeHostsKeepDraft();
   const data = probeHostsView.data;
   scheduledDrawStatus(data);
-  let html = "";
+  let html = probeHostsAboutHTML();
   if (probeHostsView.error)
     html += '<div class="empty error">' + esc(probeHostsView.error) + "</div>";
   if (!data) {
@@ -242,7 +252,7 @@ function probeHostsTableHTML(data) {
       );
     }),
   );
-  if (!rows.length) return '<p class="meta">No scheduled tasks yet.</p>';
+  if (!rows.length) return '<p class="meta">No node probes yet.</p>';
   return (
     '<div class="table-wrap"><table class="scheduled-tasks"><thead><tr><th>On</th><th>Task</th><th>State directory</th><th>Every</th><th>Last round</th><th>Next round</th><th>State</th>' +
     (data.can_edit ? "<th></th>" : "") +
