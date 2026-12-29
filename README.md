@@ -291,23 +291,28 @@ rotari.run()
 result = rotari.show()
 ```
 
-To run a Python function as a job and get the value it returns, put the
-function in a module, here `evaluate.py`:
+A Python function can also be a job, and gives back the value it returns. For a
+function defined in the script itself, as here, first run
+`python3 -m pip install cloudpickle`:
 
 ```python
-from evaluate import evaluate
 from rotari import Rotari
 
-rotari = Rotari(project="evaluate")
-job = rotari.add_function(evaluate, args=("model.pt",), executor="local")
+
+def add(a, b):
+    return a + b
+
+
+rotari = Rotari(project="functions")
+job = rotari.add_function(add, args=(5, 7), executor="local")
 rotari.run()
-print(job.result())
+print(job.result())  # 12
 ```
 
 Use `executor="slurm"` or another scheduler to run it on a cluster. See
 [Python functions as jobs](docs/PYTHON_CLIENT.md#python-functions-as-jobs) for
-calling a function on many items, waiting for results, and functions defined
-in a script or notebook.
+calling a function on many items, waiting for results, and functions imported
+from a module, which do not need cloudpickle.
 
 The client can also [exchange manifests as dictionaries](docs/PYTHON_CLIENT.md#workflow-manifests).
 See the [Python API reference](docs/python-api.md) for available methods and options.
