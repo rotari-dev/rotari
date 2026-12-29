@@ -279,7 +279,7 @@ Use `executor="slurm"` or another scheduler to run it on a cluster. See
 calling a function on many items, waiting for results, and functions defined
 in a script or notebook.
 
-The client can also [exchange manifests as dictionaries](PYTHON_CLIENT.md#usage).
+The client can also [exchange manifests as dictionaries](PYTHON_CLIENT.md#workflow-manifests).
 See the [Python API reference](python-api.md) for available methods and options.
 
 ## Examples

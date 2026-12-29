@@ -9,18 +9,17 @@ and `command`; `Run` has `id` and `name`. For a matrix addition, `Job.id` and
 return `CommandResult` unless otherwise noted. Command options are generated
 from the rotari CLI schema.
 
-`Rotari.list_runs()` and `Rotari.get_run(name=None)` return `Run` handles;
-`Rotari.list_jobs(run=None, failed=False)`, `Run.list_jobs(failed=False)`, and
-`Rotari.get_job(name, run=None)` return `Job` handles, with the `state` they had
-then. See [Finding runs and jobs again](PYTHON_CLIENT.md#finding-runs-and-jobs-again).
-
 `Rotari.add_function()` returns a `FunctionJob`, a `Job` whose `result()` is the
-function's value.
-`Rotari.map_function()` and
+function's value. `Rotari.map_function()` and
 `Rotari.get_function_jobs(name, run=None)` return `FunctionJobs`, with `name`,
 `jobs`, `done()`, and
 `results(timeout=None, run=None, return_exceptions=False)`. See
 [Python functions as jobs](PYTHON_CLIENT.md#python-functions-as-jobs).
+
+`Rotari.list_runs()` and `Rotari.get_run(name=None)` return `Run` handles;
+`Rotari.list_jobs(run=None, failed=False)`, `Run.list_jobs(failed=False)`, and
+`Rotari.get_job(name, run=None)` return `Job` handles, with the `state` they had
+then. See [Finding runs and jobs again](PYTHON_CLIENT.md#finding-runs-and-jobs-again).
 
 `Rotari.check(**options)` returns a JSON readiness dict even when the project
 is not runnable. `Rotari.wait(run)` and `Rotari.show(run_or_job)` return a JSON
@@ -29,7 +28,8 @@ wait may select concurrent runs and returns all their summaries (a dict for
 one, a list for several); later starts are not included. `Run`
 offers `wait()`, `results(timeout=None, return_exceptions=False)`, `show()`, and
 `cancel(wait=False)`; `Job` offers `show(run=None)`,
-`result(timeout=None, run=None)`, `exception(timeout=None, run=None)`, `done()`, `running()`, `cancelled()`, `cancel()`, `suspend()`, and `resume()`.
+`result(timeout=None, run=None)`, `exception(timeout=None, run=None)`,
+`done()`, `running()`, `cancelled()`, `cancel()`, `suspend()`, and `resume()`.
 `Rotari.as_completed(jobs, timeout=None)` yields jobs as they end. A failed job
 raises `JobError` from `result()`; see
 [Getting the result of a job](PYTHON_CLIENT.md#getting-the-result-of-a-job). These methods delegate to the creating
