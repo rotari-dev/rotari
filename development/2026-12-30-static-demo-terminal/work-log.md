@@ -37,3 +37,17 @@
   below a path, the Explorer, a table, and a link's menu worked without script errors. Not
   run: the other packages' tests, shfmt on the generator, macOS, and Pages.
 - **Remaining:** None.
+
+## Links across wrapped commands and symbolic links
+
+- **Commit:** `096a5b1b`, 2026-12-30 03:29:47.000 +09:00
+- **Change:** the export joins a command echoed across a wrap before it looks for links,
+  and records a shell's directory without symbolic links.
+- **Reason:** CI failed for `64701552`: on Linux a longer prompt wrapped the test's command
+  within a word, and on macOS the temporary directory is reached through a link, so no
+  path matched and the Explorer's folders did not open.
+- **Plan impact:** None.
+- **Validation:** the macOS failures were reproduced on Linux with `TMPDIR` behind a link,
+  and the new tests passed there, in Chrome too, and with directories of several lengths.
+  The wrap has a test of its own. Not run: macOS itself.
+- **Remaining:** CI for this commit.
