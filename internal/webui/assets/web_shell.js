@@ -249,6 +249,9 @@ function shellWord(value) {
   const inWindow = document.documentElement.hasAttribute(
     "data-terminal-window",
   );
+  // demo stands in for the server in a static demo, whose shells are recordings
+  // (web_static_terminal.js). What needs the server is then left out, or refused.
+  const demo = window.staticTerminal || null;
   const openKey = "rotari-terminal-open";
   const heightKey = "rotari-terminal-height";
   const widthKey = "rotari-terminal-width";
@@ -473,6 +476,7 @@ function shellWord(value) {
   // This script runs first.
   const rootFetch = window.fetch;
   const serverFetch = (path, ...args) => {
+    if (demo) return demo.fetch(path, ...args);
     // Terminal project lookups and links need the page's registry, even in
     // the separate terminal window where there is no application script.
     const mount = pagePath().match(/^\/_basedir\/[^/]+\.[^/]+/);
@@ -1139,7 +1143,7 @@ function shellWord(value) {
   const loadScript = (src) =>
     new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = src;
+      script.src = demo ? demo.asset(src) : src;
       script.nonce = scriptNonce;
       script.onload = resolve;
       script.onerror = () => reject(new Error("cannot load " + src));
@@ -1150,7 +1154,9 @@ function shellWord(value) {
     if (loaded) return loaded;
     const style = document.createElement("link");
     style.rel = "stylesheet";
-    style.href = "/_terminal/xterm.css";
+    style.href = demo
+      ? demo.asset("/_terminal/xterm.css")
+      : "/_terminal/xterm.css";
     document.head.append(style);
     loaded = (async () => {
       if (!window.Terminal) await loadScript("/_terminal/xterm.js");
@@ -1193,6 +1199,11 @@ function shellWord(value) {
     }
   };
   const send = (pane, data) => {
+    // Text is the page's own message, such as a new size; the rest is typed.
+    if (demo) {
+      if (typeof data !== "string") showBriefly(pane, demo.refusal);
+      return;
+    }
     if (pane.socket?.readyState === WebSocket.OPEN) pane.socket.send(data);
   };
   // Each project keeps its own last tab and panes, for this browser tab alone.
@@ -1347,8 +1358,12 @@ function shellWord(value) {
     }
     return layout.length ? { layout, focused: saved.focused } : null;
   };
-  const pagePath = () =>
-    inWindow ? location.pathname.slice(windowPath.length) : location.pathname;
+  const pagePath = () => {
+    if (demo) return demo.pagePath();
+    return inWindow
+      ? location.pathname.slice(windowPath.length)
+      : location.pathname;
+  };
   // pageOfPath is whose shells a page shows, as the application script routes it: a
   // project's page or a run's belongs to the project; Activity, History search, Usage, Hosts, and Scheduled,
   // which cover every basedir, to no project (global); and any other page, such as All projects
@@ -1903,7 +1918,7 @@ function shellWord(value) {
           place === "bottom" || wide,
           chosen === place,
         ])
-        .concat([["Window", popOut, true, false]]),
+        .concat(demo ? [] : [["Window", popOut, true, false]]),
     );
   };
   document.addEventListener("pointerdown", (event) => {
@@ -2073,6 +2088,10 @@ function shellWord(value) {
       close.setAttribute("aria-label", "End shell " + shell.number);
       close.textContent = "\u00d7";
       close.onclick = () => endShell(shell);
+      if (demo) {
+        tab.append(label);
+        return tab;
+      }
       tab.oncontextmenu = (event) => openTabMenu(event, shell);
       makeDraggable(tab, shell);
       tab.append(label, close);
@@ -3753,18 +3772,20 @@ function shellWord(value) {
     resetRecord(pane);
     resetTerm(term);
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    const current = new WebSocket(
-      scheme +
-        "//" +
-        location.host +
-        "/_terminal/ws?shell=" +
-        encodeURIComponent(pane.shown) +
-        "&rows=" +
-        term.rows +
-        "&cols=" +
-        term.cols +
-        (takeOver ? "" : "&takeover=0"),
-    );
+    const current = demo
+      ? demo.connect(pane.shown)
+      : new WebSocket(
+          scheme +
+            "//" +
+            location.host +
+            "/_terminal/ws?shell=" +
+            encodeURIComponent(pane.shown) +
+            "&rows=" +
+            term.rows +
+            "&cols=" +
+            term.cols +
+            (takeOver ? "" : "&takeover=0"),
+        );
     pane.socket = current;
     // How much of the replay was shown before, which the server says first if any was.
     let answered = 0;
@@ -4002,6 +4023,10 @@ function shellWord(value) {
     let shell =
       inGroup.slice(place + 1).find((item) => !paneShowing(item.id)) || free[0];
     if (!shell) {
+      if (demo) {
+        showBriefly(pane, "This demo has no other shell to show beside these.");
+        return;
+      }
       if (shellsHere().length >= groupLimit || shells.length >= shellLimit) {
         showBriefly(
           pane,
@@ -4630,9 +4655,9 @@ function shellWord(value) {
     hoverPath: "", // A closed folder held over while dragging.
   };
   try {
-    explorer.open = localStorage.getItem(explorerOpenKey) !== "0";
+    explorer.open = !demo && localStorage.getItem(explorerOpenKey) !== "0";
   } catch {
-    explorer.open = true;
+    explorer.open = !demo;
   }
   const explorerIcons = {
     explorer: ["M1.5 3.5h4.5l1.5 1.5h6.5v8h-12.5z", "M1.5 6.5h12.5"],
@@ -5485,6 +5510,7 @@ function shellWord(value) {
   // said it (OSC 7): relative paths are resolved there, none at all when it could not be
   // read, and where the shell is now when no shell said.
   const askLinks = async (id, asked, place = null) => {
+    if (demo) return null;
     const texts = place?.unknown
       ? asked.filter((text) => !relativePath(text))
       : asked;
@@ -7405,6 +7431,21 @@ function shellWord(value) {
     panesBox = document.createElement("div");
     panesBox.className = "terminal-panes";
     buildPane(focused);
+    if (demo)
+      for (const item of [
+        explorer.toggle,
+        groups,
+        projectLinkButton,
+        ownLabel,
+        add,
+        sharedAdd,
+        overviewButton,
+        viewerButton,
+        launchButton,
+        dirsButton,
+        clear,
+      ])
+        item.remove();
     // A window has the whole of itself, with nothing to resize, maximize, or hide it for.
     const body = buildExplorer();
     if (inWindow) {
@@ -7982,11 +8023,12 @@ function shellWord(value) {
         () => openShellInEditor(pane.shown),
         pane.shown !== null,
       ]);
-    choices.push([
-      "Open transcript",
-      () => openTranscript(pane),
-      pane.shown !== null && pane.record.end > pane.record.start,
-    ]);
+    if (!demo)
+      choices.push([
+        "Open transcript",
+        () => openTranscript(pane),
+        pane.shown !== null && pane.record.end > pane.record.start,
+      ]);
     // The sticky line's switch, for every pane, last.
     choices.push([
       "Keep the command at the top",
@@ -9720,6 +9762,12 @@ function shellWord(value) {
   };
   // openTerminalHere starts a new shell in this page's place, such as the run's directory.
   window.openTerminalHere = () => {
+    if (demo) {
+      startAsked = true;
+      setOpen(true);
+      showNote(demo.refusal, 6000);
+      return;
+    }
     if (terminalWindow) {
       terminalWindow.postMessage(
         {
@@ -9762,6 +9810,7 @@ function shellWord(value) {
   // and returns what stopped it, if anything. It starts no shell and takes none from
   // another browser tab: having a command to hand is no reason for either.
   window.sendToTerminal = async (text, { pasted = false } = {}) => {
+    if (demo) return demo.refusal;
     if (pasted) {
       text = pastableText(text);
       if (text.length > pasteLimit)
@@ -10174,9 +10223,12 @@ function shellWord(value) {
           childList: true,
           subtree: true,
         });
-      sayAlive();
-      setInterval(sayAlive, aliveInterval);
-      if (!inWindow) {
+      if (demo) refreshShells();
+      else {
+        sayAlive();
+        setInterval(sayAlive, aliveInterval);
+      }
+      if (!inWindow && !demo) {
         refreshPortCount();
         setInterval(() => {
           if (!document.hidden) refreshPortCount();

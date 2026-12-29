@@ -108,6 +108,9 @@ var webAppBootstrapJS string
 //go:embed assets/web_static_bootstrap.js
 var webStaticBootstrapJS string
 
+//go:embed assets/web_static_terminal.js
+var webStaticTerminalJS string
+
 //go:embed assets/jobs_template.html
 var jobsTemplateHTML string
 
@@ -221,6 +224,8 @@ type livePage struct {
 	// demo marks a static demo export (rotari web --static-demo) with the
 	// banner at the top of the page.
 	demo bool
+	// demoTerminal offers a demo's recorded shells (static_demo_terminal.go), without Ports.
+	demoTerminal bool
 }
 
 // staticDemoBanner is the strip across the top of every page of a static
@@ -315,10 +320,14 @@ const updateCheckHTML = `<div class="settings-update"><button id="update-check-b
 // terminalControl is the top bar's Terminal button, whose presence tells
 // web_shell.js the terminal is available, and Ports, which comes with it.
 func (page livePage) terminalControl() string {
+	const terminalButton = `<button id="terminal-button" type="button" aria-pressed="false" data-action="toggleTerminalPanel">Terminal</button>`
+	if page.demoTerminal {
+		return terminalButton
+	}
 	if !page.terminal {
 		return ""
 	}
-	return `<button id="terminal-button" type="button" aria-pressed="false" data-action="toggleTerminalPanel">Terminal</button><button id="ports-button" type="button" aria-haspopup="dialog" data-action="showPorts">Ports</button>`
+	return terminalButton + `<button id="ports-button" type="button" aria-haspopup="dialog" data-action="showPorts">Ports</button>`
 }
 
 // recentViewsHTML is the live sidebar's Recently viewed section, which

@@ -2230,7 +2230,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 	json.HTMLEscape(&escapedArtifactData, artifactDataJSON)
 	json.HTMLEscape(&escapedActivity, activityJSON)
 	bootstrap := "<script>\n" + composeStaticBootstrap(escapedState.String(), escapedLogs.String(), escapedReports.String(), escapedConfigTargets.String(), escapedConfigs.String(), escapedWordClouds.String(), escapedArtifacts.String(), escapedArtifactData.String(), escapedActivity.String()) + "\n</script>"
-	baseTemplate := s.webPage(livePage{demo: s.StaticDemo, viewTabs: s.StaticDemo}, bootstrap)
+	baseTemplate := s.webPage(livePage{demo: s.StaticDemo, demoTerminal: s.StaticDemoTerminal != "", viewTabs: s.StaticDemo}, bootstrap)
 	template := strings.Replace(baseTemplate, `href="/web_fonts.css"`, `href="web_fonts.css"`, 1)
 	template = strings.Replace(template, `href="/web_tokens.css"`, `href="web_tokens.css"`, 1)
 	template = strings.Replace(template, `href="/web_styles.css"`, `href="web_styles.css"`, 1)
@@ -2250,6 +2250,12 @@ func (s site) generateStaticWeb(outputDir string) error {
 			return err
 		}
 	}
+	var shells *staticTerminalRecording
+	if s.StaticDemoTerminal != "" {
+		if shells, err = s.recordStaticTerminal(state); err != nil {
+			return err
+		}
+	}
 	if contents != nil {
 		if err := checkStaticDemoApps(contents.apps); err != nil {
 			return err
@@ -2264,6 +2270,13 @@ func (s site) generateStaticWeb(outputDir string) error {
 			return err
 		}
 		page := template[:bootstrapAt] + scripts + template[bootstrapAt:]
+		if shells != nil {
+			toRoot, err := filepath.Rel(directory, outputDir)
+			if err != nil {
+				return err
+			}
+			page = withStaticTerminal(page, filepath.ToSlash(toRoot))
+		}
 		if err := writeStaticWebPage(filepath.Join(directory, "index.html"), page); err != nil {
 			return err
 		}
@@ -2277,6 +2290,11 @@ func (s site) generateStaticWeb(outputDir string) error {
 	}
 	if err := writeStaticFonts(outputDir); err != nil {
 		return err
+	}
+	if shells != nil {
+		if err := writeStaticTerminal(outputDir, shells); err != nil {
+			return err
+		}
 	}
 	// A demo's root is Home, as the live server's is, with All projects at
 	// projects/; a plain export opens on All projects.
@@ -2313,7 +2331,11 @@ func (s site) generateStaticWeb(outputDir string) error {
 	jobsView.problems = jobsProblemTexts(unreadable)
 	jobsView.demo = recordings != nil
 	jobsView.demoSearch = recordings != nil && len(recordings.searches) > 0
-	if err := writeStaticWebPage(filepath.Join(outputDir, "jobs", "index.html"), jobsPage(livePage{viewTabs: s.StaticDemo}, jobsView)); err != nil {
+	jobsHTML := jobsPage(livePage{demoTerminal: shells != nil, viewTabs: s.StaticDemo}, jobsView)
+	if shells != nil {
+		jobsHTML = withStaticTerminal(jobsHTML, "..")
+	}
+	if err := writeStaticWebPage(filepath.Join(outputDir, "jobs", "index.html"), jobsHTML); err != nil {
 		return err
 	}
 	if err := writeStaticStylesheet(outputDir, filepath.Join(outputDir, "jobs")); err != nil {

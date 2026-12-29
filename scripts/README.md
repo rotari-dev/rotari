@@ -18,7 +18,9 @@ are not part of the `rotari` command-line interface. Runnable samples are in
   `rotari web --static-demo`, which also records the live server's answers
   for Home, Usage, Scheduled, duration estimates, stickies, and the inbox, and, with
   `--static-demo-searches`, the script's example History searches, and, with
-  `--static-demo-apps`, a recorded TensorBoard. Needs a Python with the
+  `--static-demo-apps`, a recorded TensorBoard, and, with
+  `--static-demo-terminal`, two shells for the terminal panel, which run the
+  script's commands as the demo is exported. Needs a Python with the
   `tensorboard` package (`TENSORBOARD_PYTHON`, by default `python3`). Every
   page of the demo opens with a "Static demo" banner.
 - `screenshot-web.sh`: screenshot every page of the static web demo at desktop

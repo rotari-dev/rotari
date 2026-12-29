@@ -58,6 +58,9 @@ type Options struct {
 	// StaticDemoApps is a JSON file of recorded apps a demo opens where a live
 	// server launches them (staticDemoApp); empty has none.
 	StaticDemoApps string
+	// StaticDemoTerminal is a JSON file of the shells a demo runs and records for its
+	// terminal (staticDemoTerminal); empty has no terminal.
+	StaticDemoTerminal string
 	// StaticArtifactContents makes a static export copy the contents of
 	// previewable artifact candidates, so previews work without a server.
 	StaticArtifactContents bool

@@ -48,9 +48,20 @@ func TestWebStaticDemoFlag(t *testing.T) {
 	if code != 0 || flags.staticDemoApps != "apps.json" {
 		t.Errorf("web --static-demo-apps FILE = %d, staticDemoApps %q", code, flags.staticDemoApps)
 	}
+	code, stderr = captureStderr(t, func() int {
+		_, code := parseWebFlags([]string{"--static-dir", t.TempDir(), "--" + staticDemoTerminalFlag, "terminal.json"})
+		return code
+	})
+	if code == 0 || !strings.Contains(stderr, "--static-demo-terminal requires --static-demo") {
+		t.Errorf("web --static-demo-terminal without --static-demo = %d %q", code, stderr)
+	}
+	flags, code = parseWebFlags([]string{"--static-dir", t.TempDir(), "--" + staticDemoFlag, "--" + staticDemoTerminalFlag, "terminal.json"})
+	if code != 0 || flags.staticDemoTerminal != "terminal.json" {
+		t.Errorf("web --static-demo --static-demo-terminal FILE = %d, staticDemoTerminal %q", code, flags.staticDemoTerminal)
+	}
 	for _, command := range cliCommandSpecs {
 		for _, flag := range command.Flags {
-			if flag.Name == staticDemoFlag || flag.Name == staticDemoSearchesFlag || flag.Name == staticDemoAppsFlag {
+			if flag.Name == staticDemoFlag || flag.Name == staticDemoSearchesFlag || flag.Name == staticDemoAppsFlag || flag.Name == staticDemoTerminalFlag {
 				t.Errorf("rotari %s lists --%s in its CLI metadata", command.Name, flag.Name)
 			}
 		}

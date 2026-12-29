@@ -422,14 +422,48 @@ cat >"${apps}" <<JSON
 [{"name": "TensorBoard", "artifact": "${workspace}/results/tb", "directory": "${work_dir}/tensorboard"}]
 JSON
 
+# Two shells for the terminal panel, which run these commands as the demo is
+# exported and are recorded. Their environment is only what is given here, and
+# HOME is a directory of their own, so nothing of this account's shows.
+shell_home="${work_dir}/home"
+mkdir -p "${shell_home}/.local/bin"
+ln -sf "${binary}" "${shell_home}/.local/bin/rotari"
+cat >"${shell_home}/.bash_profile" <<'PROFILE'
+PS1='\[\e[32m\]demo\[\e[0m\]:\[\e[34m\]\W\[\e[0m\]$ '
+PROFILE
+# A copy, since train.sh writes to the files that the export copies.
+cp -a "${workspace}" "${shell_home}/experiment"
+terminal="${work_dir}/terminal.json"
+cat >"${terminal}" <<JSON
+{
+  "shell": "$(command -v bash)",
+  "env": {
+    "HOME": "${shell_home}",
+    "PATH": "${shell_home}/.local/bin:/usr/bin:/bin",
+    "USER": "demo", "LOGNAME": "demo", "HOSTNAME": "demo", "LC_ALL": "C.UTF-8",
+    "HISTFILE": "", "PAGER": "cat", "ROTARI_MASTERDIR": "${ROTARI_MASTERDIR}"
+  },
+  "shells": [
+    {"name": "runs", "dir": "${shell_home}/experiment",
+     "commands": ["rotari projects", "rotari show -p nightly",
+                  "rotari show -p shards --failed-logs"]},
+    {"name": "training", "dir": "${shell_home}/experiment",
+     "commands": ["ls --color=always", "cat conf/train.yaml", "sh train.sh --config conf/train.yaml",
+                  "grep -n accuracy results/eval.csv", "head -n 5 results/metrics.csv"]}
+  ]
+}
+JSON
+
 echo "generating static pages in ${output_dir}..."
 # Export every project, not only the one ROTARI_PROJECT_NAME selects.
 # --static-demo, which only this demo uses, also records the read-only live
 # server's answers for Home, Usage, Scheduled, duration estimates, stickies, the inbox,
 # and the example searches, so those pages show in the export.
-env -u ROTARI_PROJECT_NAME "${binary}" web --static-dir "${output_dir}" \
+# The shells' integration files go to the cache.
+env -u ROTARI_PROJECT_NAME XDG_CACHE_HOME="${work_dir}/cache" \
+    "${binary}" web --static-dir "${output_dir}" \
     --static-artifact-contents --static-demo --static-demo-searches "${searches}" \
-    --static-demo-apps "${apps}"
+    --static-demo-apps "${apps}" --static-demo-terminal "${terminal}"
 # The README and the guides link to the demo with this table in a second tab,
 # and with the only app, apps/0/, in a third.
 if ! grep -q '"info":{"name":"utterances.csv"' "${output_dir}/tableview/0/index.html"; then
