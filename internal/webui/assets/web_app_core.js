@@ -1199,8 +1199,8 @@ function renderSidebar(queues) {
   const scheduledLink = sidebar.querySelector(".sidebar-scheduled-link");
   if (scheduledLink) {
     scheduledLink.classList.toggle("active", parts[0] === "scheduled");
-    // An export lacks the page, so the link goes rather than hides.
-    if (!hostsHasServer()) scheduledLink.remove();
+    // A plain export lacks the page, so the link goes rather than hides.
+    if (staticWithoutServer()) scheduledLink.remove();
   }
   const activeProject =
     parts[0] === "project" ? decodeURIComponent(parts[1]) : "";

@@ -15,7 +15,7 @@ function renderScheduledPage() {
     "What rotari web does for you at set times, while it runs. It does only what you add.";
   const app = document.getElementById("app");
   if (app.querySelector(".scheduled-page")) return;
-  if (!hostsHasServer()) {
+  if (staticWithoutServer()) {
     app.innerHTML =
       '<div class="scheduled-page"><div class="empty">Scheduled tasks need the rotari web server; a static export has none.</div></div>';
     return;
@@ -294,10 +294,11 @@ function scheduledMark(kind, problems) {
     ? failing + (failing === 1 ? " problem" : " problems") + " to look at"
     : "";
 }
-// scheduledCheck reads the tasks for the mark alone, on any live page. A
+// scheduledCheck reads the tasks for the mark alone, on any other page. A
 // check that fails leaves the mark as it was; the page itself says why.
 async function scheduledCheck() {
-  if (!hostsHasServer() || document.querySelector(".scheduled-page")) return;
+  if (staticWithoutServer() || document.querySelector(".scheduled-page"))
+    return;
   try {
     for (const [kind, url] of [
       ["queues", "/api/schedules"],

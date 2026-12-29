@@ -2278,7 +2278,7 @@ func (s site) generateStaticWeb(outputDir string) error {
 		if err := writeStaticViewTabs(outputDir); err != nil {
 			return err
 		}
-		topPages = append(topPages, "projects", "usage", "hosts")
+		topPages = append(topPages, "projects", "usage", "hosts", "scheduled")
 	}
 	for _, name := range topPages {
 		if err := writePage(filepath.Join(outputDir, name)); err != nil {

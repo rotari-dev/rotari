@@ -48,7 +48,7 @@ type Options struct {
 	// whose recorded artifact candidates the live server may serve.
 	ArtifactRoots []string
 	// StaticDemo makes a static export also record the read-only live
-	// server's answers for Home, Usage, duration estimates, stickies, the
+	// server's answers for Home, Usage, Scheduled, duration estimates, stickies, the
 	// inbox, and StaticDemoSearches (static_demo.go). Only the published
 	// demo sets it.
 	StaticDemo bool
@@ -76,7 +76,7 @@ type Options struct {
 	// and the checks of Clusters.
 	Scheduler *periodic.Scheduler
 	// Clusters are the clusters whose interrupted runs the scheduler
-	// continues; the Scheduled page shows and edits them. Nil for a static
+	// continues; the Scheduled page shows and edits them. Nil for a plain static
 	// export.
 	Clusters *autocontinue.Kind
 	// RotariPath finds the rotari binary that probe jobs run, for POST

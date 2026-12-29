@@ -13,12 +13,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/rotari-dev/rotari/internal/periodic"
 	webprojection "github.com/rotari-dev/rotari/internal/web"
 )
 
 // A static demo (rotari web --static-dir DIR --static-demo, which the
 // published demo uses and the CLI does not list) is a static export that also
-// shows pages the live server computes: Home, Usage, Host report, duration estimates,
+// shows pages the live server computes: Home, Usage, Host report, Scheduled, duration estimates,
 // stickies, the inbox, and example History searches, and opens the
 // exported tables in the Table viewer, in tabs. The export asks the read-only live handler for a
 // fixed list of read requests and keeps each answer; the pages' fetch shim
@@ -107,6 +108,9 @@ func staticDemoRequests(basedirID string, state webprojection.State) []string {
 		"/api/notifications?" + url.Values{"basedirs": {basedirID}}.Encode(),
 		"/api/stickies",
 		"/api/stickies?all_basedirs=1",
+		"/api/schedules",
+		"/api/probe-hosts",
+		"/api/clusters",
 	}
 	usage := func(by []string, values url.Values) string {
 		query := url.Values{"attempts": {"true"}}
@@ -386,6 +390,10 @@ func (s site) recordStaticDemo(state webprojection.State) (*staticDemoRecordings
 	options.AllowControl = false
 	options.AuthEnabled = false
 	options.StaticDemo = false
+	// The Scheduled page shows its tasks as a server that runs them does; this
+	// scheduler has none to run and only says when it looked.
+	options.Scheduler = periodic.New()
+	options.Scheduler.Pass()
 	live := newSite(options)
 	live.notificationSession = s.notificationSession
 	var basedirID string

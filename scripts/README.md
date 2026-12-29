@@ -12,10 +12,11 @@ are not part of the `rotari` command-line interface. Runnable samples are in
   UI, and a namespaced Slurm cluster; see its README.
 - `generate-static-web.sh`: build the static web demo: runs that cover the
   Web UI's states (an active run with waiting jobs, an interrupted run, smoke
-  runs, missing expected writes, failures, a sweep, artifacts) and stickies,
+  runs, missing expected writes, failures, a sweep, artifacts), scheduled
+  tasks of each kind, whose first rounds it runs, and stickies,
   in a master directory of its own, exported with the hidden
   `rotari web --static-demo`, which also records the live server's answers
-  for Home, Usage, duration estimates, stickies, and the inbox, and, with
+  for Home, Usage, Scheduled, duration estimates, stickies, and the inbox, and, with
   `--static-demo-searches`, the script's example History searches. Every
   page of the demo opens with a "Static demo" banner.
 - `screenshot-web.sh`: screenshot every page of the static web demo at desktop

@@ -320,7 +320,7 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   then named as your jobs recorded it; a scheduler or ssh that knows it by
   another name refuses it or fails the probe. Local probes only the host the
   server runs on.
-- **Scheduled:** **Scheduled** in the sidebar (live server only) lists what
+- **Scheduled:** **Scheduled** in the sidebar (live server, and samples in the demo) lists what
   `rotari web` runs at set times, in one table: your
   [scheduled queues](RUNNING.md#run-a-queue-on-a-schedule), the
   [scheduled probes](RUNNING.md#scheduled-probes) of every state directory, and

@@ -45,7 +45,7 @@ function probeHostsSpec(schedule) {
   return spec;
 }
 async function probeHostsLoad() {
-  if (!document.querySelector(".scheduled-page") || !hostsHasServer()) return;
+  if (!document.querySelector(".scheduled-page")) return;
   try {
     const response = await fetch("/api/probe-hosts");
     if (!response.ok)

@@ -41,6 +41,10 @@ cleanup() {
         "${binary}" cancel -p resume >/dev/null 2>&1 || true
         "${binary}" cancel -p nightly >/dev/null 2>&1 || true
     fi
+    if [[ -n "${scheduler_pid:-}" ]]; then
+        kill "${scheduler_pid}" 2>/dev/null || true
+        wait "${scheduler_pid}" 2>/dev/null || true
+    fi
     if [[ -n "${demo_pids:-}" ]]; then
         # shellcheck disable=SC2086 # one PID per word
         kill -9 ${demo_pids} 2>/dev/null || true
@@ -67,6 +71,9 @@ export ROTARI_BASEDIR="${state_dir}"
 # shows only its own.
 export ROTARI_MASTERDIR="${work_dir}/master"
 export ROTARI_PROJECT_NAME=demo
+# A configuration directory of its own, so that the user's settings and the
+# clusters of their Scheduled page stay out of the demo.
+export XDG_CONFIG_HOME="${work_dir}/config"
 
 "${binary}" add --job-name prepare sh -c 'echo preparation complete'
 "${binary}" add --job-name train --depends-on prepare sh -c 'echo training complete'
@@ -218,6 +225,98 @@ mkdir -p "${eval_dir}"
     sh -c 'mkdir -p results && echo "accuracy 0.91" > results/scores.csv'
 "${binary}" run -p eval --smoke --then-run --run-name "Evaluation"
 
+# Tasks for the Scheduled page, one or more of each kind: a queue run every 6
+# hours, one that waits for its time of day, node probes, and a cluster whose
+# interrupted runs are continued. The scheduler that rotari web runs starts
+# their first rounds; fake Slurm commands and a fake ssh answer for the
+# cluster, whose node gpu03, where the shards failed, fails its probe too.
+"${binary}" add -p eval --job-name score --working-directory "${eval_dir}" \
+    sh -c 'echo "accuracy 0.91"'
+"${binary}" add -p eval --job-name plot --depends-on score --working-directory "${eval_dir}" \
+    sh -c 'echo plotted the score curves'
+mkdir -p "${state_dir}/schedules" "${XDG_CONFIG_HOME}/rotari"
+"${binary}" export -p eval --output "${state_dir}/schedules/checkpoint-eval.yaml"
+"${binary}" export -p eval --output "${state_dir}/schedules/nightly-eval.yaml"
+cat >"${state_dir}/schedules.toml" <<TOML
+[[schedule]]
+name = "checkpoint-eval"
+interval = "6h"
+directory = "${eval_dir}"
+from = "eval"
+
+[[schedule]]
+name = "nightly-eval"
+at = "02:00"
+directory = "${eval_dir}"
+notify = "always"
+from = "eval"
+TOML
+cat >"${state_dir}/probe-hosts.toml" <<'TOML'
+[[schedule]]
+name = "gpu-nodes"
+executor = "slurm"
+partition = "gpu"
+require_gpus = 1
+require_free = ["/tmp=10G"]
+interval = "12h"
+TOML
+cat >"${XDG_CONFIG_HOME}/rotari/clusters.toml" <<'TOML'
+[[cluster]]
+name = "university"
+host = "login1"
+interval = "10m"
+TOML
+chmod 600 "${state_dir}/schedules.toml" "${state_dir}/schedules"/*.yaml \
+    "${state_dir}/probe-hosts.toml" "${XDG_CONFIG_HOME}/rotari/clusters.toml"
+scheduler_bin="${work_dir}/fake-cluster"
+mkdir -p "${scheduler_bin}"
+printf '#!/bin/sh\nexit 0\n' >"${scheduler_bin}/squeue"
+printf '#!/bin/sh\nexit 0\n' >"${scheduler_bin}/scancel"
+printf '#!/bin/sh\nfor node in gpu01 gpu02 gpu03 gpu04 gpu05; do echo "$node|idle|gpu|up"; done\n' \
+    >"${scheduler_bin}/sinfo"
+cat >"${scheduler_bin}/sbatch" <<SBATCH
+#!/bin/sh
+for option; do
+    case "\$option" in --nodelist=*) echo "\${option#*=}" >'${scheduler_bin}/node-'\$\$ ;; esac
+done
+echo \$\$
+SBATCH
+cat >"${scheduler_bin}/sacct" <<SACCT
+#!/bin/sh
+job=\$(printf '%s\n' "\$*" | sed 's/.*--jobs[ =]\([0-9]*\).*/\1/')
+node=\$(cat '${scheduler_bin}/node-'"\$job")
+state='COMPLETED|0:0'
+[ "\$node" = gpu03 ] && state='FAILED|1:0'
+case "\$*" in
+*NodeList,ElapsedRaw*) echo "\$state|\$node|4" ;;
+*) echo "\$state" ;;
+esac
+SACCT
+continued_run_id="$(date -u -d '9 hours ago' +%Y%m%d-%H%M%S)-4f1c7a20"
+cat >"${scheduler_bin}/ssh" <<SSH
+#!/bin/sh
+echo '{"schema_version":1,"host":"login1","runs":[{"basedir":"/home/user/.local/state/rotari","project":"pretrain","run_id":"${continued_run_id}","status":"continued"}]}'
+SSH
+chmod +x "${scheduler_bin}"/*
+PATH="${scheduler_bin}:${PATH}" "${binary}" __scheduler &
+scheduler_pid=$!
+# A pass takes the clusters last, so their record says that it is over.
+for attempt in $(seq 1 300); do
+    grep -qs '"last_round_at"' "${ROTARI_MASTERDIR}/clusters.json" && break
+    sleep 0.1
+done
+if [[ ! -d "${state_dir}/projects/checkpoint-eval/runs" ||
+    ! -d "${state_dir}/projects/probe-hosts/runs" ||
+    ! -f "${ROTARI_MASTERDIR}/clusters.json" ]]; then
+    echo "the scheduler did not start the first rounds" >&2
+    exit 1
+fi
+"${binary}" wait -p checkpoint-eval >/dev/null
+"${binary}" wait -p probe-hosts >/dev/null || true # gpu03 fails
+kill "${scheduler_pid}"
+wait "${scheduler_pid}" || true
+scheduler_pid=""
+
 # descendants prints the PIDs below PID, deepest first.
 descendants() {
     local child
@@ -309,7 +408,7 @@ JSON
 echo "generating static pages in ${output_dir}..."
 # Export every project, not only the one ROTARI_PROJECT_NAME selects.
 # --static-demo, which only this demo uses, also records the read-only live
-# server's answers for Home, Usage, duration estimates, stickies, the inbox,
+# server's answers for Home, Usage, Scheduled, duration estimates, stickies, the inbox,
 # and the example searches, so those pages show in the export.
 env -u ROTARI_PROJECT_NAME "${binary}" web --static-dir "${output_dir}" \
     --static-artifact-contents --static-demo --static-demo-searches "${searches}"

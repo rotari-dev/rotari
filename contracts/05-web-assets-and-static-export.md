@@ -225,8 +225,7 @@ turning rotari mark in place of the timeline and table when it has no report
 to show and otherwise with the last report dimmed, and links each run page's
 node lines and each job's hosts to it; it and its sidebar link are on live pages and in the
 published demo export, which records the report for each window, state
-directory choice, and project and has no link to the Scheduled page, but not
-in a plain static export.
+directory choice, and project, but not in a plain static export.
 Implemented by `handleHosts` in [hosts.go](../internal/webui/hosts.go) and
 [web_app_hosts.js](../internal/webui/assets/web_app_hosts.js); covered by
 `TestHostsPage` in [hosts_page_test.go](../internal/webui/hosts_page_test.go),
@@ -294,8 +293,10 @@ edits, adds, and deletes schedules, asking before it drops the file's own
 comments, and reads them again each minute unless a form is open. Its sidebar
 link, on every live application and Recent jobs page, is marked on
 application pages while a schedule that is on failed or was skipped, or a
-state directory has such a problem; a static export has neither page nor
-link. The Host report page links to it. One Add node probe button opens a
+state directory has such a problem; a plain static export has neither page
+nor link, and the published demo has both, with the tasks recorded as they
+were when it was built and nothing to change them
+(`TestStaticDemoPagesInBrowser`). The Host report page links to it. One Add node probe button opens a
 form whose state directory is picked, each with its icon, from those whose
 file could be read; an edited schedule stays in its state directory.
 The form picks the executor (Slurm, PBS, LSF, Grid Engine, HTCondor,

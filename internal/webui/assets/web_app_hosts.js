@@ -24,8 +24,8 @@ const hostsDefaultSince = "7d";
 function hostsIsStatic() {
   return staticWithoutServer();
 }
-// hostsHasServer reports a live server, which alone submits probes and runs
-// scheduled tasks; a demo export shows its recorded report without them.
+// hostsHasServer reports a live server, which alone submits probes and
+// takes a queue's schedule; a demo export shows only what it recorded.
 function hostsHasServer() {
   return typeof rewriteStaticLinks !== "function";
 }
@@ -105,11 +105,9 @@ function renderHostsPage() {
     '<button type="button" class="hosts-refresh">Refresh</button></div>' +
     '<p class="meta hosts-caveat">What jobs saw on each host when they ran there, not the host\'s current state.</p>' +
     '<div class="hosts-error usage-error"></div>' +
-    (hostsHasServer()
-      ? '<p class="meta hosts-scheduled">To probe hosts at an interval, add a node probe on the <a class="link basedir-switch" href="' +
-        esc(scheduledHref()) +
-        '">Scheduled</a> page.</p>'
-      : "") +
+    '<p class="meta hosts-scheduled">To probe hosts at an interval, add a node probe on the <a class="link basedir-switch" href="' +
+    esc(scheduledHref()) +
+    '">Scheduled</a> page.</p>' +
     pageLoadingHTML("Reading runs…", "report-loading") +
     '<section class="report-panel hosts-timeline-panel" aria-label="Jobs over time"><div class="hosts-timeline"></div></section>' +
     '<section class="report-panel hosts-table-panel" aria-label="Hosts table"><div class="hosts-table"></div></section>' +

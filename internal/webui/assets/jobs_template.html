@@ -705,8 +705,8 @@
         document
           .querySelector(".sidebar-hosts-link")
           ?.setAttribute("hidden", "");
-      // Only a live server runs scheduled tasks.
-      if (!jobsPageIsLive)
+      // Only a live server runs scheduled tasks; a demo export recorded them.
+      if (!__ROTARI_JOBS_USAGE__)
         document.querySelector(".sidebar-scheduled-link")?.remove();
       const jobsNotificationsDefaultOn = __ROTARI_NOTIFICATION_DEFAULT__;
       const jobsNotificationIcon = "__ROTARI_NOTIFICATION_ICON__";

@@ -190,8 +190,8 @@ window.fetch = async function (input, init) {
 };
 
 // staticDemo says whether this export is a demo, which recorded the live
-// server's answers for Home, Usage, duration estimates, stickies, and the
-// inbox (internal/webui/static_demo.go) in static-recorded.js.
+// server's answers for Home, Usage, Scheduled, duration estimates, stickies,
+// and the inbox (internal/webui/static_demo.go) in static-recorded.js.
 function staticDemo() {
   return (
     typeof window.__ROTARI_STATIC_RECORDED__ === "object" &&

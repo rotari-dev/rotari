@@ -32,7 +32,7 @@ import (
 )
 
 // staticDemoFlag makes a static export a demo: it also records the read-only
-// live server's answers for Home, Usage, duration estimates, stickies, the
+// live server's answers for Home, Usage, Scheduled, duration estimates, stickies, the
 // inbox, and the example searches of staticDemoSearchesFlag
 // (internal/webui/static_demo.go). scripts/generate-static-web.sh
 // uses it for the published demo; it is not a user option and is left out of
@@ -82,6 +82,11 @@ func cmdWeb(args []string) int {
 			log := notificationlog.Open(masterDir)
 			options.MasterDir = masterDir
 			options.NotificationLog = &log
+			// Its Scheduled page shows the clusters of the global config.
+			if options.Clusters, err = newClusters(); err != nil {
+				printError(err)
+				return 1
+			}
 		}
 		options.StaticArtifactsCopied = func(files int, bytes int64) {
 			if files == 0 {
