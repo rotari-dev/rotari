@@ -31,3 +31,26 @@
   the FAQ short here, as it does for the published revision; the published
   site shows them whole.
 - **Remaining:** see whether the score changes after Context7 reads the change.
+
+## 2026-12-30 01:26:59 +09:00 — `093c58cc` Say where readers look that a reboot's jobs do not rerun
+
+- **Change:** the continue section of `docs/RECOVERING.md` and the FAQ entry on
+  a dead runner say that a reboot's local jobs need `retry -j`.
+  `docs/RUNNING.md` shows a working `ROTARI_ADD_ENV` value.
+- **Reason:** seven questions were asked again on Context7's chat after it had
+  read the first changes, about six minutes after the push ("Refresh on every
+  push" is on in the library's settings).
+
+  | Question | Second answer |
+  | --- | --- |
+  | success, edit, array | no longer say that `--success` adds successful jobs |
+  | env | now starts with the shell that runs `rotari run` |
+  | interrupted | still leaves out the jobs that do not rerun |
+  | `ROTARI_ADD_ENV` (new) | says it holds one variable, but its example gives two |
+
+- **Plan impact:** step 5 works. Correcting a wrong sentence changed the
+  answers; a new section was not found until the pages that readers reach
+  first point to it, which is likely true for people too.
+- **Validation:** the `internal/doclinks` tests and the strict MkDocs build
+  passed. DeepWiki was not asked again. Each question was asked once.
+- **Remaining:** ask `interrupted` and `ROTARI_ADD_ENV` again after the push.

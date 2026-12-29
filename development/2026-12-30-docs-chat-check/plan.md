@@ -1,7 +1,7 @@
 # Plan: check the documentation by asking AI chats about it
 
 Created: 2026-12-30
-Status: First round done on 2026-12-30. Whether to repeat it is undecided.
+Status: Two rounds done on 2026-12-30. Whether to repeat it is undecided.
 
 ## Purpose
 
@@ -86,7 +86,7 @@ blocked, and `retry` carried the `unknown` job instead of running it.
 
 ## Remaining
 
-- Ask the same questions again once Context7 has read the corrected pages, and
+- Ask the two questions that were still answered badly in the second round, and
   record whether the answers changed.
 - Then decide whether to repeat this, for example before a release, or to
   compare `--help` with the guides instead.
