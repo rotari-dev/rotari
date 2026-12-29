@@ -370,7 +370,8 @@ one before it is active is skipped, one that cannot start is tried again 10
 minutes later and leaves no jobs queued, one whose executor this host lacks
 stays due, and one is refused while the project's queue holds other jobs. A
 time of day missed while no server ran is made up for by one round; one that
-had passed when the schedule was made, turned on, or moved is not. The same
+had passed when the schedule was made, also again under the name of one
+deleted, turned on, or moved is not. The same
 `at` is taken by the schedules of WEB-96 and WEB-100, and `notify` by those of
 WEB-96.
 `GET /api/schedules` answers every registered state directory's schedules with
@@ -390,7 +391,8 @@ kinds in one table. Implemented in
 [internal/rounds](../internal/rounds/),
 [schedules.go](../internal/webui/schedules.go), and
 [web_app_scheduled_queues.js](../internal/webui/assets/web_app_scheduled_queues.js);
-covered by `TestWebRunsAScheduledQueue` and
+covered by `TestWebRunsAScheduledQueue`,
+`TestWebScheduleMadeAgainWaitsForItsTime`, and
 `TestWebSchedulesAQueueOnlyWithTheTerminal` in
 [schedules_test.go](../conformance/05-web/schedules_test.go),
 `TestSchedulingAQueue`, `TestTimeOfDayFallsDue`, and

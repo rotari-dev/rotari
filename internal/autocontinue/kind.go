@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -127,8 +128,8 @@ func recordOf(records map[string]record, cluster Cluster) record {
 	return record{Address: cluster.address()}
 }
 
-// settle notes in records since when each cluster has its time of day, and
-// says whether that changed any.
+// settle notes in records since when each cluster has its time of day,
+// forgets the clusters that are gone, and says whether that changed any.
 func settle(clusters []Cluster, records map[string]record, now time.Time) bool {
 	any := false
 	for _, cluster := range clusters {
@@ -137,6 +138,12 @@ func settle(clusters []Cluster, records map[string]record, now time.Time) bool {
 		if changed {
 			current.Record = settled
 			records[cluster.Name] = current
+			any = true
+		}
+	}
+	for name := range records {
+		if !slices.ContainsFunc(clusters, func(cluster Cluster) bool { return cluster.Name == name }) {
+			delete(records, name)
 			any = true
 		}
 	}

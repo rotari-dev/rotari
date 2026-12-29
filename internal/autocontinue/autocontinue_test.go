@@ -217,3 +217,27 @@ func TestCheckOverSSH(t *testing.T) {
 		})
 	}
 }
+
+// A cluster taken out of the file is forgotten: added again, it does not make
+// up for a time of day that passed meanwhile.
+func TestClusterTakenOutIsForgotten(t *testing.T) {
+	daily := "[[cluster]]\nname = \"c\"\nhost = \"c\"\nat = \"02:00\"\n"
+	kind, path := writeClusters(t, daily)
+	checks := 0
+	kind.check = func(context.Context, Cluster) (Report, error) {
+		checks++
+		return Report{SchemaVersion: reportVersion}, nil
+	}
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.Local)
+	for _, step := range []struct {
+		text       string
+		days, want int
+	}{{daily, 0, 0}, {daily, 1, 1}, {"", 2, 1}, {daily, 5, 1}, {daily, 6, 2}} {
+		if err := os.WriteFile(path, []byte(step.text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if problem := kind.Pass("", now.AddDate(0, 0, step.days)); problem != "" || checks != step.want {
+			t.Errorf("day %d: %d checks, %q; want %d", step.days, checks, problem, step.want)
+		}
+	}
+}

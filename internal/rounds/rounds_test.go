@@ -138,3 +138,28 @@ func TestSubmitKeepsToItsOwnJobs(t *testing.T) {
 		t.Errorf("the round's job was not taken back:\n%s", ran)
 	}
 }
+
+// A schedule taken out of the file is off: made again under its name, it does
+// not make up for a time of day that passed meanwhile.
+func TestScheduleTakenOutIsOff(t *testing.T) {
+	paths := projectPaths(t)
+	lockPath := filepath.Join(paths.ProjectDir, "test.lock")
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	started := 0
+	tasks := []Task{{Name: "nightly", On: true, When: periodic.When{At: "02:00"}, Start: func() (string, error) {
+		started++
+		return "r1", nil
+	}}}
+	pass := func(tasks []Task, after time.Duration, want int) {
+		t.Helper()
+		if problem := Pass(paths, lockPath, tasks, now.Add(after)); problem != "" || started != want {
+			t.Errorf("after %s: %d rounds, %q; want %d", after, started, problem, want)
+		}
+	}
+	day := 24 * time.Hour
+	pass(tasks, 0, 0)
+	pass(tasks, day, 1)
+	pass(nil, day+time.Hour, 1)
+	pass(tasks, 5*day, 1)
+	pass(tasks, 6*day, 2)
+}

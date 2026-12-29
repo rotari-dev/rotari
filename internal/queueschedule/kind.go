@@ -279,6 +279,10 @@ func Create(baseDir string, spec Spec, replace, dropComments bool) (warnings []s
 			if err := unusedProject(paths); err != nil {
 				return nil, err
 			}
+			// An earlier schedule of the name may have left its record.
+			if err := rounds.TurnOff(paths, lockPath(paths), time.Now(), lockWait); err != nil {
+				return nil, fmt.Errorf("cannot reset the record of the earlier schedule %s: %w", spec.Name, err)
+			}
 		}
 		if err := writePrivate(filepath.Join(baseDir, jobsDir), spec.Name+".yaml", jobs); err != nil {
 			return nil, err

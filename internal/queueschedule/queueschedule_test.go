@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rotari-dev/rotari/internal/periodic"
+	"github.com/rotari-dev/rotari/internal/rounds"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -139,5 +141,42 @@ func TestPassRefusesWhatItCannotTrustOrSubmit(t *testing.T) {
 	kind.Pass(baseDir, now)
 	if status := Inspect(baseDir, now).Schedules[0]; !strings.Contains(status.Error, "cannot read the schedule's jobs") || status.Problem == "" {
 		t.Errorf("jobs others may write = %+v", status)
+	}
+}
+
+// A daily schedule made again under a name used before, whether the page or
+// the user deleted the old one, waits for its time, and keeps the old rounds.
+func TestScheduleMadeAgainWaitsForItsTime(t *testing.T) {
+	now := time.Now()
+	for how, remove := range map[string]func(baseDir string) error{
+		"deleted":         func(baseDir string) error { return Delete(baseDir, "nightly", false) },
+		"removed by hand": func(baseDir string) error { return os.Remove(Path(baseDir)) },
+	} {
+		baseDir := t.TempDir()
+		queueOf(t, baseDir, "exp")
+		spec := Spec{Name: "nightly", Directory: baseDir, At: now.Add(-time.Hour).Format("15:04"), From: "exp"}
+		if _, err := Create(baseDir, spec, false, false); err != nil {
+			t.Fatal(err)
+		}
+		paths, err := state.ResolveProjectPaths(baseDir, "nightly")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(paths.ProjectDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		old := periodic.Record{LastRoundAt: now.AddDate(0, 0, -7), RunID: "r1", DailyAt: spec.At, DailySince: now.AddDate(0, 0, -9)}
+		if err := rounds.SaveRecords(paths, map[string]periodic.Record{"nightly": old}); err != nil {
+			t.Fatal(err)
+		}
+		if err := remove(baseDir); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Create(baseDir, spec, false, false); err != nil {
+			t.Fatal(err)
+		}
+		if again := Inspect(baseDir, now).Schedules[0]; !again.NextRoundAt.After(now) || again.RunID != "r1" {
+			t.Errorf("%s and made again = %+v, want its next round after %s", how, again, now)
+		}
 	}
 }

@@ -201,3 +201,44 @@ func TestWebSchedulesAQueueOnlyWithTheTerminal(t *testing.T) {
 		t.Errorf("failed = %+v", got)
 	}
 }
+
+// A daily schedule deleted and made again under its name waits for its time,
+// although its project still has the record of the old one's rounds.
+func TestWebScheduleMadeAgainWaitsForItsTime(t *testing.T) {
+	covers(t, "WEB-105")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "exp", "--", "true")
+	base := e.StartWeb("--allow-terminal")
+	create := change(e, "nightly", "create", map[string]any{"from": "exp", "directory": e.Root, "at": time.Now().Add(-time.Minute).Format("15:04")})
+	schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create))
+	records := filepath.Join(e.Base, "projects", "nightly", "schedules.json")
+	var data []byte
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		var err error
+		if data, err = os.ReadFile(records); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+	}
+	schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", change(e, "nightly", "delete", nil)))
+
+	// As if the old one had been on for days.
+	var file map[string]any
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
+	file["schedules"].(map[string]any)["nightly"].(map[string]any)["daily_since"] = time.Now().AddDate(0, 0, -9)
+	data, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(records, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again := schedulesOf(t, e.HTTPPostJSON(base+"/api/schedules", create))
+	if got := again.BaseDirs[0].Schedules[0]; !got.NextRoundAt.After(time.Now()) || got.RunID != "" {
+		t.Errorf("made again = %+v, want no round before its time", got)
+	}
+}

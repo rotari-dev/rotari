@@ -100,6 +100,42 @@ type NotHere struct{ Err error }
 func (problem NotHere) Error() string { return problem.Err.Error() }
 func (problem NotHere) Unwrap() error { return problem.Err }
 
+// settleGone notes in records that the schedules tasks no longer has are off,
+// and says whether that changed any: one made again under such a name has not
+// had its time of day since the old one did.
+func settleGone(records map[string]periodic.Record, tasks []Task, now time.Time) bool {
+	any := false
+	for name, record := range records {
+		if slices.ContainsFunc(tasks, func(task Task) bool { return task.Name == name }) {
+			continue
+		}
+		if settled, changed := record.Settle(periodic.When{}, false, now); changed {
+			records[name] = settled
+			any = true
+		}
+	}
+	return any
+}
+
+// TurnOff notes that every schedule recorded in paths' project is off. It is
+// for a project whose only schedule is gone, which no Pass looks at. It waits
+// up to wait for a pass that still holds lockPath.
+func TurnOff(paths state.ProjectPaths, lockPath string, now time.Time, wait time.Duration) error {
+	records, err := Records(paths)
+	if err != nil || !settleGone(records, nil, now) {
+		return err
+	}
+	lock, err := lease.Hold(lockPath, state.FileMode(), wait)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if records, err = Records(paths); err != nil || !settleGone(records, nil, now) {
+		return err
+	}
+	return SaveRecords(paths, records)
+}
+
 // Pass starts every due round of tasks, whose rounds all run in paths'
 // project, once: another server that holds lockPath is passing over them. It
 // says why the tasks could not be decided or started from this host, "" when
@@ -109,7 +145,7 @@ func Pass(paths state.ProjectPaths, lockPath string, tasks []Task, now time.Time
 	if err != nil {
 		return err.Error()
 	}
-	if !slices.ContainsFunc(tasks, func(task Task) bool {
+	if !settleGone(records, tasks, now) && !slices.ContainsFunc(tasks, func(task Task) bool {
 		_, changed := records[task.Name].Settle(task.When, task.On, now)
 		return changed || task.On && records[task.Name].Due(task.When, now)
 	}) {
@@ -132,7 +168,7 @@ func Pass(paths state.ProjectPaths, lockPath string, tasks []Task, now time.Time
 	if records, err = Records(paths); err != nil {
 		return err.Error()
 	}
-	changed := false
+	changed := settleGone(records, tasks, now)
 	var notHere []string
 	for _, task := range tasks {
 		current, settled := records[task.Name].Settle(task.When, task.On, now)
