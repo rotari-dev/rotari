@@ -1,59 +1,85 @@
-# Plan: Run your own command at an interval
+# Plan: Run a queue on a schedule, in one frame with probes and continuation
 
 Created: 2026-12-26 (before implementation)
 Status: Rewritten 2026-12-29 at the user's request; plan only, nothing is
-implemented. "Decided" holds what the user has agreed to; everything under
-"Proposed" is still to be agreed.
+implemented. "Decided" holds what the user has asked for or agreed to;
+everything under "Proposed" is still to be agreed.
 
 ## Purpose
 
 `rotari web` runs two kinds of periodic work, both rotari's own: node probes
-and the continuation of a cluster's runs. Let the user add a third kind, a
-command of their own, such as a nightly evaluation, so that periodic work is
-managed in one place and needs no cron.
+and the continuation of a cluster's runs. Let the user schedule their own jobs
+too, and make the three one mechanism with different contents, managed in one
+place and without cron.
 
-The shared part exists: [`internal/periodic`](../../internal/periodic/) holds
-the due times, the retry after an error, and the loop
-([plan](../2026-12-29-periodic-tasks/plan.md)). This plan adds a kind to it
-and shares more between that kind and the probes.
+The due times, the retry after an error, and the loop are already shared in
+[`internal/periodic`](../../internal/periodic/)
+([plan](../2026-12-29-periodic-tasks/plan.md)).
 
 ## Decided
 
 - `rotari web` runs it. No cron, and no new resident program.
 - It appears on the **Scheduled** page with the other kinds.
+- **Several jobs, from the queue.** The user fills a project's queue as always
+  and schedules it. Inside, the queue is written out once as a workflow
+  manifest, and each round reuses that. An earlier version took one command in
+  a form.
+- **Probes and continuation move into the same frame.**
 
 The first version of this plan proposed a command for cron to call. The user
 rejected cron on 2026-12-29.
 
 ## How it is used (proposed)
 
-On the Scheduled page, a third section, **Your commands**, with **Add
-command**:
+A project's queue gets a **Schedule…** button:
 
 ```text
-Name       nightly-eval
-Command    python eval.py --latest
-Directory  /data/me/project
-When       (o) every day at [02:00]   ( ) every [6h]
-Run on     local | Slurm | ...        options [--gres=gpu:1]
+Schedule these 5 jobs
+Name   nightly-eval
+When   (o) every day at [02:00]   ( ) every [6h]
 ```
+
+The Scheduled page then has one table for everything:
 
 ```text
-On    Command                   When             Last round             Next
-[ON ] nightly-eval              every day 02:00  today 02:00, success  tomorrow 02:00
-      python eval.py --latest
+On    Name          What                    When             Last round             Next
+[ON ] nightly-eval  5 jobs                  every day 02:00  today 02:00, success   tomorrow 02:00
+[ON ] gpu-nodes     probe partition gpu     every 6h         2h ago, 1 node failed  in 4h
+[ON ] cluster-a     continue stopped runs   every 5m         3m ago, nothing to do  in 2m
 ```
 
-Each round is an ordinary run of a project named after the task, with that one
-command as its job. Its log, history, usage, notifications, and diagnosis
-therefore work as for any run, and the last round links to it. A command that
-needs several jobs can be a script that starts them.
+A row opens to its details: the jobs, recent rounds, the full error, edit, and
+delete.
+
+## One frame, three contents (proposed)
+
+| | Jobs | Probe | Continue |
+| --- | --- | --- | --- |
+| Shared by all | name, on/off, when, last round, next, error, skip | same | same |
+| A round's work | the saved manifest | a manifest made from the nodes there are now | `rotari continue --all` over ssh |
+| Recorded as | a run | a run | the outcome alone |
+
+- **Jobs and probes submit the same way:** a manifest is imported into the
+  schedule's project and run. Today probes call `add` once per node. A probe's
+  manifest is made anew each round, since a saved one would miss nodes added
+  later.
+- **Continuation starts no run.** As a job it would leave one every 5 minutes,
+  288 a day, nearly all of them saying that there was nothing to do.
+- **Settings files stay apart:** `probe-hosts.toml` in a state directory and
+  `clusters.toml` for the user. They belong to different places, and one file
+  would break those that exist. A new `schedules.toml` holds the jobs' kind.
+- **A time of day** becomes possible for all three.
 
 ## Proposed
 
-- **One command, one job.** Not a job-definition file, which is what `import`
-  reads: it needs a file to be written and kept up to date before anything can
-  be scheduled. It can be added later as another choice beside the command.
+- **A copy, not a link.** Changing the queue later does not change the
+  schedule. **Edit** puts its jobs into a queue, where scheduling under the
+  same name replaces it. The queue stays as it is after scheduling.
+- **A project of its own**, named after the schedule, holds the rounds. In the
+  original project a round would replace the queue the user is working on, and
+  either would wait for the other's run.
+- **Every job runs in every round.** Nothing is carried from the round before,
+  unlike `rotari retry`.
 - **Daily at a time, or an interval.** An interval alone drifts with every
   restart, and "at night" is what is most often wanted. The time is that of
   the server's host. No weekdays, months, or cron expressions.
@@ -62,25 +88,21 @@ needs several jobs can be a script that starts them.
 - **Previous round still going:** the due round is skipped with the reason
   shown, as for probes. After an interrupted one, rounds stay skipped until it
   is continued or unlocked; the sidebar's mark says so.
-- **Environment:** that of `rotari web`, since the server submits the job. The
-  form says so, and that a conda environment is best named in the command, such
-  as `conda run -n myenv python eval.py`.
-- **Failures:** a command that fails is a failed run, reported by the
-  notifications already set up. Failing to submit is an error of the task,
+- **Environment:** what a manifest holds for each job, and otherwise that of
+  `rotari web`, since the server submits the jobs. The dialog says so.
+- **Failures:** a job that fails is a failed run, reported by the
+  notifications already set up. Failing to submit is an error of the schedule,
   tried again 10 minutes later.
 - **Old runs** are never deleted by rotari. The shortest interval is 10
   minutes, as for probes.
-- **Kept in** `schedules.toml` of a state directory, under the rules of
-  `probe-hosts.toml`: a regular file the user owns that no one else can write,
-  saved by revision. As with probes, the lock lies beside the runs, so two
-  servers that see one state directory submit a round once.
-- **Its project** holds nothing else. A round is refused, never merged, when
-  the queue has jobs of the user's.
+- **The files** follow the rules of `probe-hosts.toml`: regular files the user
+  owns that no one else can write, saved by revision. Two servers that see one
+  state directory submit a round once, by a lock beside the runs.
 
 ### Who may add one
 
-Launching runs only commands registered in a file on the host, but this form
-takes any command. A server started with `--allow-terminal=false` must not gain
+Launching runs only commands registered in a file on the host, but a queue
+holds any command. A server started with `--allow-terminal=false` must not gain
 a way to run arbitrary commands from the browser. So:
 
 | | Needs |
@@ -93,21 +115,20 @@ says that the file is edited by hand.
 
 ## Steps
 
-1. **Share what a round that is a run needs.** Probes and commands both keep
-   records in a project, decide again under a lock, skip while the previous run
-   is active, and leave a round due when this host lacks the scheduler's
-   commands. That part of
-   [`probehosts/scheduler.go`](../../internal/probehosts/scheduler.go) moves out
-   of the package. Continuation starts no run and stays as it is. No change in
-   behavior; the probe tests pass unmodified.
+1. **Submit from a manifest:** one path that imports a manifest into a
+   schedule's project and runs it, under a lock, skipping while the previous
+   run is active and leaving a round due when this host lacks the scheduler's
+   commands. Probes move onto it from
+   [`probehosts/scheduler.go`](../../internal/probehosts/scheduler.go). To
+   check first: that a manifest carries all a probe job has, its tags included.
 2. **A time of day** in `internal/periodic`, next to the interval.
-3. **The kind:** its file, a template from `rotari config`, submission, and
-   the API.
-4. **The section on the Scheduled page**, with what it is for, as the other
-   two have.
-5. **Contract and guides:** a WEB contract; `docs/WEB.md`, `docs/RUNNING.md`,
-   `docs/SECURITY.md`; and `docs/FAQ.md` and `docs/TOOL_COMPARISON.md`, which
-   say that rotari does not start users' jobs on a schedule.
+3. **The jobs' kind:** its files, submission, and the API.
+4. **The Scheduled page as one table**, with what each kind is for, and the
+   queue's **Schedule…**.
+5. **Contracts and guides:** a WEB contract, and WEB-95 and WEB-96;
+   `docs/WEB.md`, `docs/RUNNING.md`, `docs/SECURITY.md`; and `docs/FAQ.md` and
+   `docs/TOOL_COMPARISON.md`, which say that rotari does not start users' jobs
+   on a schedule.
 
 ## Known limit
 
@@ -122,19 +143,12 @@ missed, that is a real limit, and the form says so.
   missed round.
 - Workflow logic
   ([tool comparison](../../docs/TOOL_COMPARISON.md#workflow-engines)).
-- One settings file or one form for every kind.
+- One settings file for every kind.
 
 ## Later, if wanted
 
-- A job-definition file instead of one command.
-- A CLI command, MCP tool, and Python method to list and edit tasks.
+- A CLI command, MCP tool, and Python method to schedule a queue.
 - Comparing a round with the previous one, and notifying only on a change.
-
-## Open
-
-- A real command to try it with. None has been named yet, and the choices
-  above, one command and a daily time first of all, should be checked against
-  it before step 1.
 
 ## Validation
 
@@ -143,6 +157,6 @@ missed, that is a real limit, and the form says so.
 - Conformance through the binary: a round that is due, early, skipped, and not
   submittable; two servers submit one round; another user's file is refused; a
   queue with other jobs is left untouched; a page without the terminal cannot
-  add or edit a command.
-- The probe tests, unmodified after step 1.
+  schedule a queue.
+- The probe tests after step 1, unmodified but for how a round is submitted.
 - A page test of the form and list, and a look in a real browser.
