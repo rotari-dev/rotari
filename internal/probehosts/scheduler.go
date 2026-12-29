@@ -2,26 +2,17 @@ package probehosts
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
-	"strings"
 	"time"
 
-	"github.com/rotari-dev/rotari/internal/fileops"
-	"github.com/rotari-dev/rotari/internal/lease"
 	"github.com/rotari-dev/rotari/internal/periodic"
-	"github.com/rotari-dev/rotari/internal/project"
+	"github.com/rotari-dev/rotari/internal/rounds"
 	"github.com/rotari-dev/rotari/internal/schedulefile"
 	"github.com/rotari-dev/rotari/internal/state"
 )
-
-// stateFileName keeps, in the probe-hosts project, when each schedule's
-// rounds ran, so a restarted server does not start one early.
-const stateFileName = "schedules.json"
 
 // KindName is the name of scheduled host probes among the kinds of periodic
 // work.
@@ -31,41 +22,9 @@ const KindName = "probe-hosts"
 // run, and a round is skipped when the previous one had not ended.
 type ScheduleState = periodic.Record
 
-type stateFile struct {
-	Version   int                      `json:"version"`
-	Schedules map[string]ScheduleState `json:"schedules"`
-}
-
-func loadStates(paths state.ProjectPaths) (map[string]ScheduleState, error) {
-	data, err := os.ReadFile(filepath.Join(paths.ProjectDir, stateFileName))
-	if errors.Is(err, os.ErrNotExist) {
-		return map[string]ScheduleState{}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var file stateFile
-	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("%s: %w", filepath.Join(paths.ProjectDir, stateFileName), err)
-	}
-	if file.Schedules == nil {
-		file.Schedules = map[string]ScheduleState{}
-	}
-	return file.Schedules, nil
-}
-
-func saveStates(paths state.ProjectPaths, states map[string]ScheduleState) error {
-	data, err := json.MarshalIndent(stateFile{Version: 1, Schedules: states}, "", "  ")
-	if err != nil {
-		return err
-	}
-	_, err = fileops.Replace(paths.ProjectDir, stateFileName, bytes.NewReader(append(data, '\n')))
-	return err
-}
-
 // due reports whether schedule's next round should be submitted at now.
 func due(schedule Schedule, current ScheduleState, now time.Time) bool {
-	return schedule.Enabled && current.Due(schedule.Interval, now)
+	return schedule.Enabled && current.Due(schedule.When(), now)
 }
 
 // nextRound is when schedule's next round falls due, zero while it is off.
@@ -73,25 +32,7 @@ func nextRound(schedule Schedule, current ScheduleState, now time.Time) time.Tim
 	if !schedule.Enabled {
 		return time.Time{}
 	}
-	return current.Next(schedule.Interval, now)
-}
-
-// previousActive is why the round runID has not ended, "" when it has or
-// there is none.
-func previousActive(paths state.ProjectPaths, runID string) string {
-	if runID == "" {
-		return ""
-	}
-	phase, err := project.RunPhaseOf(paths, runID)
-	switch {
-	case err != nil:
-		return ""
-	case phase == project.RunPhaseRunning:
-		return fmt.Sprintf("the previous round, run %s, is still running", runID)
-	case phase == project.RunPhaseInterrupted:
-		return fmt.Sprintf("the previous round, run %s, was interrupted; rotari continue or unlock it in project %s", runID, Project)
-	}
-	return ""
+	return current.Next(schedule.When(), now)
 }
 
 // Kind is scheduled host probes as periodic work: it submits the due rounds
@@ -154,81 +95,32 @@ func (kind *Kind) Pass(baseDir string, now time.Time) string {
 	if err != nil {
 		return err.Error()
 	}
-	states, err := loadStates(paths)
+	tasks := make([]rounds.Task, len(schedules))
+	for index, schedule := range schedules {
+		tasks[index] = rounds.Task{Name: schedule.Name, On: schedule.Enabled, When: schedule.When(), Start: func() (string, error) {
+			return kind.start(baseDir, schedule, paths)
+		}}
+	}
+	return rounds.Pass(paths, submitLockPath(paths), tasks, now)
+}
+
+// start submits a round of schedule and returns its run.
+func (kind *Kind) start(baseDir string, schedule Schedule, paths state.ProjectPaths) (string, error) {
+	plan, err := Prepare(schedule.Request(baseDir), kind.rotariPath, kind.list)
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", rounds.NotHere{Err: fmt.Errorf("schedule %s is not submitted from this host, but by a rotari web on one with the %s commands: %w", schedule.Name, schedule.Executor, err)}
+	}
+	var round Round
+	if err == nil {
+		plan.Schedule, plan.Notify = schedule.Name, schedule.Notify
+		round, err = submit(plan, kind.rotariPath, paths)
+	}
 	if err != nil {
-		return err.Error()
+		kind.logf("schedule %s of %s: %v", schedule.Name, baseDir, err)
+		return "", err
 	}
-	anyDue := false
-	for _, schedule := range schedules {
-		anyDue = anyDue || due(schedule, states[schedule.Name], now)
-	}
-	if !anyDue {
-		return ""
-	}
-	if err := os.MkdirAll(paths.ProjectDir, state.DirectoryMode()); err != nil {
-		return err.Error()
-	}
-	lock, err := holdSubmitLock(paths, 0)
-	if errors.Is(err, lease.ErrHeld) {
-		// Another server, or a round started by hand, is submitting; the
-		// next pass decides again.
-		return ""
-	}
-	if err != nil {
-		return err.Error()
-	}
-	defer lock.Close()
-	// Decide again under the lock: another server may have submitted.
-	if states, err = loadStates(paths); err != nil {
-		return err.Error()
-	}
-	changed := false
-	var notHere []string
-	for _, schedule := range schedules {
-		current := states[schedule.Name]
-		if !due(schedule, current, now) {
-			continue
-		}
-		if reason := previousActive(paths, current.RunID); reason != "" {
-			// The round is left out, not delayed: the next is due an
-			// interval after this one would have started.
-			current.SkippedAt, current.Skipped = now, reason
-			states[schedule.Name] = current
-			changed = true
-			continue
-		}
-		plan, err := Prepare(schedule.Request(baseDir), kind.rotariPath, kind.list)
-		if errors.Is(err, exec.ErrNotFound) {
-			// This host lacks the scheduler's commands. Recording that as the
-			// schedule's failure would hold back a server on a host that has
-			// them, so the round stays due and only this server says why.
-			notHere = append(notHere, fmt.Sprintf("schedule %s is not submitted from this host, but by a rotari web on one with the %s commands: %v", schedule.Name, schedule.Executor, err))
-			continue
-		}
-		if err == nil {
-			plan.Schedule = schedule.Name
-			var round Round
-			round, err = submit(plan, kind.rotariPath, paths)
-			if err == nil {
-				current = ScheduleState{LastRoundAt: now, RunID: round.RunID}
-				kind.logf("schedule %s of %s started run %s on %d hosts", schedule.Name, baseDir, round.RunID, len(round.Jobs))
-			} else if round.RunID != "" {
-				current.RunID = round.RunID
-			}
-		}
-		if err != nil {
-			current.LastTriedAt, current.Error = now, err.Error()
-			kind.logf("schedule %s of %s: %v", schedule.Name, baseDir, err)
-		}
-		states[schedule.Name] = current
-		changed = true
-	}
-	if changed {
-		if err := saveStates(paths, states); err != nil {
-			return err.Error()
-		}
-	}
-	return strings.Join(notHere, "; ")
+	kind.logf("schedule %s of %s started run %s on %d hosts", schedule.Name, baseDir, round.RunID, len(round.Jobs))
+	return round.RunID, nil
 }
 
 // Status is a schedule with what the scheduler keeps of it.
@@ -277,7 +169,7 @@ func Inspect(baseDir string, now time.Time) Overview {
 	states := map[string]ScheduleState{}
 	paths, err := state.ResolveProjectPaths(baseDir, Project)
 	if err == nil {
-		states, err = loadStates(paths)
+		states, err = rounds.Records(paths)
 	}
 	if err != nil {
 		overview.Problem = err.Error()
@@ -286,7 +178,7 @@ func Inspect(baseDir string, now time.Time) Overview {
 		current := states[schedule.Name]
 		status := Status{Spec: schedule.Spec(), ScheduleState: current, NextRoundAt: nextRound(schedule, current, now)}
 		if err == nil {
-			status.Running = previousActive(paths, current.RunID)
+			status.Running = rounds.PreviousActive(paths, current.RunID)
 		}
 		overview.Schedules = append(overview.Schedules, status)
 	}

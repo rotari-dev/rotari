@@ -163,9 +163,9 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
           const code = server.shutdownStatus || 202;
           return Promise.resolve({ ok: code < 300, status: code, text: async () => (code === 202 ? '{}' : 'refused') });
         }
-        if (address === '/api/probe-hosts') {
+        if (address === '/api/schedules' || address === '/api/probe-hosts') {
           if (server.scheduled === 'held') return new Promise(() => {});
-          return Promise.resolve({ ok: true, status: 200, json: async () => server.scheduled || { enabled: false, basedirs: [] } });
+          return Promise.resolve({ ok: true, status: 200, json: async () => server.scheduled || { tasks_on: 0, enabled: false, basedirs: [] } });
         }
         if (address === '/_server/update-check') {
           requests.push('GET ' + address);
@@ -1396,12 +1396,11 @@ const load = (file, { opener = null, stubs = true, stored = '', height = '', hid
   await wait(30);
   assert.deepEqual(idleAsked, ['Stop the rotari web server? This page will lose its connection.']);
   // With scheduled tasks on, it says how many stop with the server.
-  const task = (enabled) => ({ name: 'n', enabled });
-  idleStop.server.scheduled = { enabled: true, basedirs: [{ schedules: [task(true), task(false)] }, { schedules: [task(true)] }] };
+  idleStop.server.scheduled = { tasks_on: 2 };
   idleStop.document.getElementById('stop-server-button').click();
   await wait(30);
   assert.equal(idleAsked[1], '2 scheduled tasks run only while the server does. Stop the rotari web server? This page will lose its connection.');
-  idleStop.server.scheduled = { ...idleStop.server.scheduled, enabled: false };
+  idleStop.server.scheduled = { tasks_on: 0 };
   idleStop.document.getElementById('stop-server-button').click();
   await wait(30);
   assert.equal(idleAsked[2], idleAsked[0], 'a server that runs no task counted some');

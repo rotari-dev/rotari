@@ -44,12 +44,13 @@ const dom = new JSDOM(fs.readFileSync(process.argv[1], 'utf8'), {
     window.alert = message => alerts.push(message);
     window.fetch = async (url, init) => {
       if (url === '/api/state') return { ok: true, json: async () => ({ base_dir: '/b', projects: [] }) };
+      if (url === '/api/schedules') return { ok: true, json: async () => ({ enabled: true, can_edit: true, basedirs: [] }) };
       if (url === '/api/probe-hosts') return { ok: true, json: async () => ({ enabled: true, can_edit: true, basedirs: [] }) };
       if (url === '/api/clusters' && !init) return { ok: true, json: async () => listing };
       if (url === '/api/clusters') {
         posts.push(JSON.parse(init.body));
         if (refusal) return refusal;
-        return { ok: true, json: async () => ({ ...listing, clusters: posts.at(-1).clusters.map(spec => ({ enabled: true, interval: '5m', ...spec })) }) };
+        return { ok: true, json: async () => ({ ...listing, clusters: posts.at(-1).clusters.map(spec => ({ enabled: true, ...(spec.at ? {} : { interval: '5m' }), ...spec })) }) };
       }
       throw new Error('unexpected fetch: ' + url);
     };
@@ -59,11 +60,11 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 50));
 (async () => {
   await settle();
   const window = dom.window, document = window.document;
-  const panel = document.querySelector('.scheduled-page .clusters');
+  const panel = document.querySelector('.scheduled-page');
   const rows = () => [...panel.querySelectorAll('tbody tr')];
-  const state = row => row.children[5].textContent;
+  const state = row => row.children[6].textContent;
   assert.equal(rows().length, 3);
-  assert(panel.querySelector('.scheduled-about').textContent.includes('Keeps a run going when the cluster ends rotari.'));
+  assert(panel.querySelector('.clusters .scheduled-about').textContent.includes('Keeps a run going when the cluster ends rotari.'));
   assert(state(rows()[0]).includes('left alone p r2: environment <b>differs</b> rotari continue --run-id r2 --dry-run'), state(rows()[0]));
   assert(state(rows()[0]).includes('Add login2 as another cluster'), state(rows()[0]));
   assert(state(rows()[0]).includes('continued p r1'), state(rows()[0]));
@@ -107,6 +108,20 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 50));
   submit();
   await settle();
   assert.deepEqual(posts.at(-1).clusters[1], { enabled: false, name: 'cpu', host: 'login3', rotari: 'rotari', interval: '1h' });
+  // A cluster can be checked at a time of day instead.
+  rows()[1].querySelector('.clusters-edit').click();
+  form = panel.querySelector('form');
+  form.elements.when.value = 'at';
+  form.elements.when.dispatchEvent(new window.Event('change', { bubbles: true }));
+  assert.deepEqual([form.elements.interval.hidden, form.elements.at.hidden, form.elements.notify], [true, false, undefined]);
+  submit();
+  await settle();
+  assert.equal(alerts.pop(), 'Choose the time of day.');
+  form.elements.at.value = '03:30';
+  submit();
+  await settle();
+  assert.deepEqual(posts.at(-1).clusters[1], { enabled: false, name: 'cpu', host: 'login3', rotari: 'rotari', at: '03:30' });
+  assert.equal(rows()[1].children[3].textContent, 'daily at 03:30');
   rows()[0].querySelector('.clusters-delete').click();
   await settle();
   assert.equal(confirms.length, 1);

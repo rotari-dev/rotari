@@ -145,7 +145,19 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:       "internal/probehosts",
 		reason:    "probehosts plans a round of probe jobs and submits it through the rotari binary's own add and run, so every rule of those commands applies, knowing nothing of HTTP",
-		allowed:   []string{"internal/model", "internal/state", "internal/executor", "internal/fileops", "internal/hostprobe", "internal/lease", "internal/periodic", "internal/project", "internal/queueops", "internal/schedulefile"},
+		allowed:   []string{"internal/model", "internal/state", "internal/executor", "internal/fileops", "internal/hostprobe", "internal/lease", "internal/periodic", "internal/rounds", "internal/schedulefile"},
+		forbidden: []string{"net/http"},
+	},
+	{
+		pkg:       "internal/queueschedule",
+		reason:    "queueschedule writes a queue out as a manifest and imports it for each round through the rotari binary, so every rule of those commands applies, knowing nothing of the CLI or HTTP",
+		allowed:   []string{"internal/fileops", "internal/lease", "internal/model", "internal/periodic", "internal/rounds", "internal/schedulefile", "internal/state", "internal/workflow"},
+		forbidden: []string{"net/http"},
+	},
+	{
+		pkg:       "internal/rounds",
+		reason:    "rounds starts periodic work's runs through the rotari binary and records them, knowing nothing of what fills the queue, the CLI, or HTTP",
+		allowed:   []string{"internal/fileops", "internal/lease", "internal/periodic", "internal/project", "internal/queueops", "internal/state"},
 		forbidden: []string{"net/http"},
 	},
 	{
@@ -157,8 +169,8 @@ var boundaryRules = []boundaryRule{
 	{
 		pkg:       "internal/schedulefile",
 		reason:    "schedulefile reads what the files of periodic work share, knowing nothing of what they schedule",
-		allowed:   []string{},
-		forbidden: fileAccess,
+		allowed:   []string{"internal/model", "internal/periodic"},
+		forbidden: []string{"net/http"},
 	},
 	{
 		pkg:       "internal/periodic",

@@ -54,6 +54,7 @@ const dom = new JSDOM(fs.readFileSync(html, 'utf8'), {
     window.alert = message => alerts.push(message);
     window.fetch = async (url, init) => {
       if (url === '/api/state') return { ok: true, json: async () => ({ base_dir: currentPath, projects: [] }) };
+      if (url === '/api/schedules') return { ok: true, json: async () => ({ enabled: listing.enabled, can_edit: true, basedirs: [] }) };
       if (url === '/api/probe-hosts' && !init) return { ok: true, json: async () => listing };
       if (url === '/api/probe-hosts' && init.method === 'POST') {
         const body = JSON.parse(init.body);
@@ -76,7 +77,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   const window = dom.window, document = window.document;
   const scrolls = [];
   window.HTMLElement.prototype.scrollIntoView = function () { scrolls.push(this.className); };
-  const panel = document.querySelector('.scheduled-page .probe-hosts');
+  const panel = document.querySelector('.scheduled-page');
   assert(panel, 'no list of scheduled tasks');
   assert.equal(document.getElementById('page-title').textContent, 'Scheduled');
   assert(document.querySelector('.sidebar-scheduled-link').classList.contains('active'));
@@ -84,7 +85,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   const about = section => document.querySelector('.scheduled-page ' + section + ' .scheduled-about').textContent;
   assert(about('.probe-hosts').includes('Finds a broken node before your jobs do.'));
   assert.equal(document.querySelector('.scheduled-page .probe-hosts .scheduled-about a').getAttribute('href'), '/hosts/');
-  assert(panel.querySelector('.probe-hosts-off').textContent.includes('--allow-exec=false'));
+  assert(panel.querySelector('.scheduled-off').textContent.includes('--allow-exec=false'));
+  assert.equal(panel.querySelector('.scheduled-off').hidden, false);
   // A server that runs no task marks none as failing and says no time.
   assert(!document.querySelector('.sidebar-scheduled-link').classList.contains('scheduled-failing'));
   assert.equal(document.querySelector('.scheduled-looked').textContent, '');
@@ -92,12 +94,12 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.deepEqual(rows.map(row => row.dataset.basedir), [currentID, currentID]);
   const cells = row => [...row.cells].map(cell => cell.textContent);
   assert.deepEqual(cells(rows[0]).slice(0, 2), ['On', 'Node probe: nightlypartition gpu']);
-  assert.equal(cells(rows[0])[3], '6h');
+  assert.equal(cells(rows[0])[3], 'every 6h');
   assert.equal(cells(rows[0])[4], window.formatDateTime('2026-12-23T03:00:00Z') + ' r 1');
   assert.equal(rows[0].querySelector('a[href*="/run/"]').getAttribute('href'), '/project/probe-hosts/run/r%201');
   assert.equal(cells(rows[0])[5], window.formatDateTime('2026-12-23T09:00:00Z'));
   assert(cells(rows[0])[6].includes('sinfo: not found'), cells(rows[0])[6]);
-  assert.deepEqual([0, 1, 3, 4, 5, 6].map(index => cells(rows[1])[index]), ['Off', 'Node probe: weeklyn1, n2', '7d', '-', '-', '-']);
+  assert.deepEqual([0, 1, 3, 4, 5, 6].map(index => cells(rows[1])[index]), ['Off', 'Node probe: weeklyn1, n2', 'every 7d', '-', '-', '-']);
   assert.equal(rows[0].querySelector('.probe-hosts-toggle').getAttribute('aria-checked'), 'true');
   assert.equal(rows[1].querySelector('.probe-hosts-toggle').getAttribute('aria-checked'), 'false');
   assert(rows[1].classList.contains('probe-hosts-disabled'));
@@ -108,7 +110,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   document.querySelector('.scheduled-refresh').click();
   await settle();
   assert(document.querySelector('.scheduled-looked').textContent.includes(window.formatDateTime('2026-12-23T08:59:00Z')));
-  assert.equal(panel.querySelector('.probe-hosts-off'), null);
+  assert.equal(panel.querySelector('.scheduled-off').hidden, true);
   assert(document.querySelector('.sidebar-scheduled-link').classList.contains('scheduled-failing'));
   assert.equal(document.querySelector('.sidebar-scheduled-link').title, '1 problem to look at');
 
@@ -124,7 +126,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(posts[1].basedir, currentID);
   assert.deepEqual(posts[1].schedules.map(spec => [spec.name, spec.enabled]), [['nightly', false], ['weekly', false]]);
   assert.equal(posts[1].schedules[0].run_id, undefined, 'a save sends what the scheduler recorded');
-  assert(panel.querySelector('.probe-hosts-message').textContent.includes('Schedule nightly turned off.'));
+  assert(panel.querySelector('.scheduled-message').textContent.includes('Schedule nightly turned off.'));
   conflict = false;
 
   // One Add node probe button opens a form whose state directory is picked
@@ -177,8 +179,8 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(posts[2].basedir, currentID);
   assert.equal(panel.querySelectorAll('tbody tr')[2].querySelector('.meta').textContent, 'n3, n4 except n4');
   assert.equal(panel.querySelector('.probe-hosts-form'), null);
-  // Closing the form scrolls back to the section's top.
-  assert.deepEqual(scrolls, ['probe-hosts']);
+  // Closing the form scrolls back to the table's top.
+  assert.deepEqual(scrolls, ['probe-hosts-form', 'scheduled-list']);
 
   // Editing keeps the schedule's place; cancelled deletion saves nothing.
   panel.querySelectorAll('.probe-hosts-edit')[1].click();
@@ -221,14 +223,14 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   panel.querySelector('.probe-hosts-add').click();
   panel.querySelector('.probe-hosts-cancel').click();
   assert.equal(panel.querySelector('.probe-hosts-form'), null);
-  assert.equal(scrolls.length, scrolled + 1);
+  assert.equal(scrolls.length, scrolled + 2);
 
   // With no task left, the list says so and marks nothing.
   listing = { ...listing, basedirs: listing.basedirs.map(listed => ({ ...listed, schedules: [] })) };
   document.querySelector('.scheduled-refresh').click();
   await settle();
-  assert.equal(panel.querySelector('table'), null);
-  assert(panel.textContent.includes('No node probes yet.'), panel.textContent);
+  assert.equal(panel.querySelector('.table-wrap').hidden, true);
+  assert.equal(panel.querySelector('.scheduled-none').hidden, false);
   assert(!document.querySelector('.sidebar-scheduled-link').classList.contains('scheduled-failing'));
   if (errors.length) throw new Error(errors.join('\n'));
   process.exit(0);
@@ -285,6 +287,7 @@ const dom = new JSDOM(fs.readFileSync(html, 'utf8'), {
     window.alert = message => alerts.push(message);
     window.fetch = async (url, init) => {
       if (url === '/api/state') return { ok: true, json: async () => ({ base_dir: currentPath, projects: [] }) };
+      if (url === '/api/schedules') return { ok: true, json: async () => ({ enabled: listing.enabled, can_edit: true, basedirs: [] }) };
       if (url === '/api/probe-hosts' && !init) return { ok: true, json: async () => listing };
       if (url === '/api/probe-hosts' && init.method === 'POST') {
         const body = JSON.parse(init.body);
@@ -307,7 +310,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   const window = dom.window, document = window.document;
   const scrolls = [];
   window.HTMLElement.prototype.scrollIntoView = function () { scrolls.push(this.className); };
-  const panel = document.querySelector('.scheduled-page .probe-hosts');
+  const panel = document.querySelector('.scheduled-page');
   assert(panel, 'no list of scheduled tasks');
   conflict = false;
   const serve = window.fetch;
@@ -331,7 +334,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   };
   await toggle(1);
   assert.equal(posts.length, 1);
-  assert.equal(panel.querySelector('.probe-hosts-message').textContent, 'Schedule weekly turned on.');
+  assert.equal(panel.querySelector('.scheduled-message').textContent, 'Schedule weekly turned on.');
   kept('saving another schedule');
   document.querySelector('.scheduled-refresh').click();
   await settle();
@@ -348,7 +351,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   await submit();
   assert.equal(alerts.length, 1);
   assert(alerts[0].includes('Failed to fetch'), alerts[0]);
-  assert.equal(panel.querySelector('.probe-hosts-message'), null);
+  assert.equal(panel.querySelector('.scheduled-message').textContent, '');
   assert.equal(form().elements.name.value, 'typed');
 
   // A file changed since is read again, so the kept form can be saved.
@@ -374,7 +377,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 100));
   await submit();
   assert.equal(alerts.length, 2);
   assert(alerts[1].includes('nothing was saved'), alerts[1]);
-  assert.equal(panel.querySelectorAll('tbody tr')[0].cells[3].textContent, '3h');
+  assert.equal(panel.querySelectorAll('tbody tr')[0].cells[3].textContent, 'every 3h');
   await submit();
   assert.equal(posts.length, 2);
   assert.equal(posts[1].revision, 'theirs');

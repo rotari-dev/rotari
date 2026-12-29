@@ -23,6 +23,7 @@ const BatchWindow = 10 * time.Second
 type pendingBatch struct {
 	runDir      string
 	baseDir     string
+	notify      string
 	settings    notification.WebhookSettings
 	command     notification.CommandSettings
 	commandRun  CommandRun
@@ -148,7 +149,7 @@ func (manager *Manager) add(paths state.ProjectPaths, runID string, event notifi
 			Warn(runDir, manager.Warnf, "cannot resolve basedir for notifications: %v", err)
 			return
 		}
-		pending = &pendingBatch{runDir: runDir, baseDir: baseDir}
+		pending = &pendingBatch{runDir: runDir, baseDir: baseDir, notify: state.RunNotify(store(), baseDir, paths.ProjectName, runID)}
 		var settings notification.Settings
 		settings, pending.settingsErr = LoadRunSettings(paths, runID)
 		if pending.settingsErr != nil {
@@ -166,6 +167,7 @@ func (manager *Manager) add(paths state.ProjectPaths, runID string, event notifi
 		manager.pending[key] = pending
 		pending.timer = manager.After(BatchWindow, func() { manager.flush(key) })
 	}
+	event.Notify = pending.notify
 	pending.events = append(pending.events, event)
 	if !flush {
 		manager.mu.Unlock()

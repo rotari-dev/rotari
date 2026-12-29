@@ -31,6 +31,17 @@ type Record struct {
 	// round that starts.
 	SkippedAt time.Time `json:"skipped_at,omitzero"`
 	Skipped   string    `json:"skipped,omitempty"`
+	// DailyAt is the time of day the task is on with, and DailySince when it
+	// was first seen on with it: a time of day that passed before then was no
+	// round of it. Settle keeps both.
+	DailyAt    string    `json:"daily_at,omitempty"`
+	DailySince time.Time `json:"daily_since,omitzero"`
+}
+
+// Started is the record once a round, the run runID when it is one, started at
+// now.
+func (record Record) Started(now time.Time, runID string) Record {
+	return Record{LastRoundAt: now, RunID: runID, DailyAt: record.DailyAt, DailySince: record.DailySince}
 }
 
 // last is when the newest round started or was left out.
@@ -41,21 +52,40 @@ func (record Record) last() time.Time {
 	return record.LastRoundAt
 }
 
-// Due reports whether a round of a task that is on should start at now.
-func (record Record) Due(interval time.Duration, now time.Time) bool {
-	if record.Error != "" && now.Sub(record.LastTriedAt) < RetryAfterError {
-		return false
+// Settle notes since when a task has had its time of day, and says whether
+// that changed the record, which must then be kept. Turning a task on, or
+// giving it another time, does not make up for a time already past.
+func (record Record) Settle(when When, on bool, now time.Time) (Record, bool) {
+	at := when.At
+	if !on {
+		at = ""
 	}
-	last := record.last()
-	return last.IsZero() || !now.Before(last.Add(interval))
+	if record.DailyAt == at {
+		return record, false
+	}
+	record.DailyAt, record.DailySince = at, time.Time{}
+	if at != "" {
+		record.DailySince = now
+	}
+	return record, true
+}
+
+// Due reports whether a round of a task that is on should start at now.
+func (record Record) Due(when When, now time.Time) bool {
+	return !record.Next(when, now).After(now)
 }
 
 // Next is when the next round of a task that is on falls due, never before
 // now.
-func (record Record) Next(interval time.Duration, now time.Time) time.Time {
+func (record Record) Next(when When, now time.Time) time.Time {
+	settled, _ := record.Settle(when, true, now)
+	last := settled.last()
+	if settled.DailySince.After(last) {
+		last = settled.DailySince
+	}
 	next := now
-	if last := record.last(); !last.IsZero() {
-		next = last.Add(interval)
+	if !last.IsZero() {
+		next = when.after(last, now)
 	}
 	if record.Error != "" {
 		if retry := record.LastTriedAt.Add(RetryAfterError); retry.After(next) {

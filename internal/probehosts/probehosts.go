@@ -5,13 +5,11 @@
 package probehosts
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -24,7 +22,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/hostprobe"
 	"github.com/rotari-dev/rotari/internal/lease"
 	"github.com/rotari-dev/rotari/internal/model"
-	"github.com/rotari-dev/rotari/internal/queueops"
+	"github.com/rotari-dev/rotari/internal/rounds"
 	"github.com/rotari-dev/rotari/internal/state"
 )
 
@@ -118,6 +116,8 @@ type Plan struct {
 	// Schedule names the schedule that submits the round, "" for a round
 	// started by hand.
 	Schedule string `json:"schedule,omitempty"`
+	// Notify is the Notify of the round's run.
+	Notify string `json:"notify,omitempty"`
 }
 
 // Round is a submitted round: its plan and the run that executes it.
@@ -515,108 +515,61 @@ func Start(plan Plan, rotariPath string) (Round, error) {
 // holdSubmitLock takes the project's submit lock, which every round's
 // submission and the scheduler's decisions hold.
 func holdSubmitLock(paths state.ProjectPaths, wait time.Duration) (*os.File, error) {
-	return lease.Hold(filepath.Join(paths.ProjectDir, "probe-hosts.lock"), state.FileMode(), wait)
+	return lease.Hold(submitLockPath(paths), state.FileMode(), wait)
+}
+
+func submitLockPath(paths state.ProjectPaths) string {
+	return filepath.Join(paths.ProjectDir, "probe-hosts.lock")
 }
 
 // submit is Start with the submit lock held.
 func submit(plan Plan, rotariPath string, paths state.ProjectPaths) (Round, error) {
-	queue, err := state.LoadQueue(paths.QueueFile)
-	if err != nil {
-		return Round{}, err
-	}
-	if len(queue.Commands) > 0 {
-		return Round{}, fmt.Errorf("the %s project's queue in %s already holds %d jobs, which a round's run would also execute; run or reset them first (rotari reset -b %s -p %s)", Project, plan.BaseDir, len(queue.Commands), plan.BaseDir, Project)
-	}
-	// The limit applies from the run's start; set it before any job is
-	// added, so a refusal leaves nothing queued.
-	if err := EnsureLimit(paths.ProjectDir, plan.Concurrency); err != nil {
-		return Round{}, err
-	}
 	round := Round{Plan: plan}
-	run := func(args ...string) ([]byte, error) {
-		command := exec.Command(rotariPath, args...)
-		var stdout, stderr bytes.Buffer
-		command.Stdout, command.Stderr = &stdout, &stderr
-		err := command.Run()
-		for _, line := range strings.Split(strings.TrimSpace(stderr.String()), "\n") {
-			// Every probe job has the same command and differs only in the
-			// host its options pin it to, which add does not compare.
-			if line != "" && err == nil && !strings.HasPrefix(line, queueops.DuplicateCommandWarning) {
-				round.Warnings = append(round.Warnings, line)
+	submission := rounds.Submission{RotariPath: rotariPath, Paths: paths, RunName: Project, Note: plan.note(), Notify: plan.Notify}
+	submission.Fill = func(rotari rounds.Rotari) (added []string, err error) {
+		// The limit applies from the run's start; set it before any job is
+		// added, so a refusal leaves nothing queued.
+		if err := EnsureLimit(paths.ProjectDir, plan.Concurrency); err != nil {
+			return nil, err
+		}
+		for _, job := range plan.Jobs {
+			args := append([]string{"add"}, submission.Location()...)
+			args = append(args, "--executor", plan.Executor, "--job-name", JobNamePrefix+job.Host, "--tag", "host="+job.Host, "--working-directory", plan.BaseDir, "--json")
+			// Where no scheduler gives the counts, these are what the probe
+			// takes; without them a usage budget could not be checked after it.
+			args = append(args, "--assume-gpus", strconv.Itoa(plan.Checks.gpus()), "--assume-cpus", "1")
+			if plan.Timeout != "" {
+				args = append(args, "--timeout", plan.Timeout)
 			}
-		}
-		if err != nil {
-			return nil, fmt.Errorf("rotari %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
-		}
-		return stdout.Bytes(), nil
-	}
-	var added []string
-	// withdraw takes the round's jobs back out of the queue after err, so
-	// that they do not keep every later round from being submitted.
-	withdraw := func(err error) error {
-		queued, loadErr := state.LoadQueue(paths.QueueFile)
-		args := []string{"remove", "--basedir", plan.BaseDir, "--project-name", Project, "--quiet"}
-		none := len(args)
-		for _, command := range queued.Commands {
-			if slices.Contains(added, command.ID) {
-				args = append(args, "--job-id", command.ID)
+			if targets[plan.Executor].addsPendingLimit {
+				// No scheduler option removes a job still queued; rotari cancels it.
+				args = append(args, "--pending-limit", plan.PendingLimit)
 			}
+			if plan.Schedule != "" {
+				args = append(args, "--tag", "schedule="+plan.Schedule)
+			}
+			for _, option := range job.ExecutorOptions {
+				args = append(args, "--executor-option", option)
+			}
+			output, err := rotari(nil, append(append(args, "--"), plan.Command...)...)
+			if err != nil {
+				return added, err
+			}
+			var reply struct {
+				JobID string `json:"job_id"`
+			}
+			if err := json.Unmarshal(output, &reply); err != nil || reply.JobID == "" {
+				return added, fmt.Errorf("rotari add did not report its job ID: %s", strings.TrimSpace(string(output)))
+			}
+			added = append(added, reply.JobID)
 		}
-		removeErr := loadErr
-		if loadErr == nil && len(args) > none {
-			_, removeErr = run(args...)
-		}
-		if removeErr != nil {
-			return fmt.Errorf("%w; the round's jobs may still be queued (%w): rotari reset -b %s -p %s removes them", err, removeErr, plan.BaseDir, Project)
-		}
-		return err
+		return added, nil
 	}
-	for _, job := range plan.Jobs {
-		args := []string{"add", "--basedir", plan.BaseDir, "--project-name", Project, "--executor", plan.Executor, "--job-name", JobNamePrefix + job.Host, "--tag", "host=" + job.Host, "--working-directory", plan.BaseDir, "--json"}
-		// Where no scheduler gives the counts, these are what the probe
-		// takes; without them a usage budget could not be checked after it.
-		args = append(args, "--assume-gpus", strconv.Itoa(plan.Checks.gpus()), "--assume-cpus", "1")
-		if plan.Timeout != "" {
-			args = append(args, "--timeout", plan.Timeout)
-		}
-		if targets[plan.Executor].addsPendingLimit {
-			// No scheduler option removes a job still queued; rotari cancels it.
-			args = append(args, "--pending-limit", plan.PendingLimit)
-		}
-		if plan.Schedule != "" {
-			args = append(args, "--tag", "schedule="+plan.Schedule)
-		}
-		for _, option := range job.ExecutorOptions {
-			args = append(args, "--executor-option", option)
-		}
-		args = append(append(args, "--"), plan.Command...)
-		output, err := run(args...)
-		if err != nil {
-			return round, withdraw(err)
-		}
-		var reply struct {
-			JobID string `json:"job_id"`
-		}
-		if err := json.Unmarshal(output, &reply); err != nil || reply.JobID == "" {
-			return round, withdraw(fmt.Errorf("rotari add did not report its job ID: %s", strings.TrimSpace(string(output))))
-		}
-		added = append(added, reply.JobID)
-	}
-	output, err := run("run", "--basedir", plan.BaseDir, "--project-name", Project, "--async", "--json", "--quiet", "--run-name", Project, "--note", plan.note())
-	if err != nil {
-		return round, withdraw(err)
-	}
-	var started struct {
-		RunID string `json:"run_id"`
-	}
-	if err := json.Unmarshal(output, &started); err != nil || started.RunID == "" {
-		return round, fmt.Errorf("rotari run did not report its run ID: %s", strings.TrimSpace(string(output)))
-	}
-	round.RunID = started.RunID
-	return round, nil
+	var err error
+	round.RunID, round.Warnings, err = submission.Submit()
+	return round, err
 }
 
-// limitHeader marks a project config file that probe-hosts writes.
 const limitHeader = "# Written by rotari probe-hosts."
 
 // EnsureLimit sets the probe-hosts project's shared limit (RUN-38) on jobs

@@ -1,5 +1,5 @@
 // Clusters, the kind of task the Scheduled page (web_app_scheduled.js) lists
-// below node probes: the hosts of clusters.toml on which rotari web runs
+// after node probes: the hosts of clusters.toml on which rotari web runs
 // rotari continue --all over ssh, read and saved through /api/clusters
 // (WEB-100).
 const clustersView = {
@@ -8,7 +8,6 @@ const clustersView = {
   // editing is the form open: the name of the cluster edited, "" for a new
   // one, and the cluster as it was read.
   editing: null,
-  message: "",
 };
 const clustersSpecKeys = [
   "name",
@@ -17,6 +16,7 @@ const clustersSpecKeys = [
   "rotari",
   "masterdir",
   "interval",
+  "at",
 ];
 function clustersSpec(cluster) {
   const spec = {};
@@ -63,9 +63,14 @@ async function clustersLoad() {
 }
 function clustersDraw() {
   const panel = document.querySelector(".scheduled-page .clusters");
-  // An open form keeps what is typed in it: it is drawn once.
-  if (!panel || panel.querySelector("form")) return;
+  if (!panel) return;
   const data = clustersView.data;
+  if (data) {
+    scheduledMark("clusters", clustersFailing(data));
+    scheduledDrawRows("clusters", clustersRows(data));
+  }
+  // An open form keeps what is typed in it: it is drawn once.
+  if (panel.querySelector("form")) return;
   const notice = (text) => '<div class="usage-notice">' + esc(text) + "</div>";
   let html = scheduledAboutHTML("Interrupted runs on clusters", [
     "<b>Keeps a run going when the cluster ends rotari.</b> While a run is active, a rotari process stays on the host where you started it and submits the next jobs as others finish. Some clusters end such long-lived processes on their login nodes. Jobs already submitted keep running, but the rest of the run waits until someone logs in and runs <code>rotari continue</code>.",
@@ -75,22 +80,19 @@ function clustersDraw() {
   if (clustersView.error)
     html += '<div class="empty error">' + esc(clustersView.error) + "</div>";
   if (data) {
-    scheduledMark("clusters", clustersFailing(data));
     if (data.problem) html += notice(data.problem);
     if (data.scheduler_problem && data.scheduler_problem !== data.problem)
       html += notice(data.scheduler_problem);
-    if (clustersView.message)
-      html +=
-        '<div class="probe-hosts-message" role="status">' +
-        esc(clustersView.message) +
-        "</div>";
-    html += clustersTableHTML(data);
     if (clustersView.editing)
       html += clustersFormHTML(clustersView.editing.cluster);
     else if (data.can_edit && !data.problem)
       html += '<button type="button" class="clusters-add">Add cluster</button>';
   }
   panel.innerHTML = html;
+  const form = panel.querySelector("form");
+  if (!form) return;
+  scheduledShowWhen(form);
+  form.scrollIntoView?.({ block: "nearest" });
 }
 // clustersStateHTML is what a cluster's checks found: what failed first,
 // then the runs left alone, then those continued.
@@ -149,53 +151,19 @@ function clustersStateHTML(cluster) {
     return cluster.report ? "no interrupted runs" : "not checked yet";
   return lines.map((line) => "<div>" + line + "</div>").join("");
 }
-function clustersTableHTML(data) {
-  if (!data.clusters.length) return '<p class="meta">No clusters yet.</p>';
-  const rows = data.clusters.map((cluster, index) => {
-    const state = cluster.enabled ? "On" : "Off";
-    return (
-      '<tr data-index="' +
-      index +
-      '"' +
-      (cluster.enabled ? "" : ' class="probe-hosts-disabled"') +
-      "><td>" +
-      (data.can_edit
-        ? '<button type="button" role="switch" class="probe-hosts-toggle" aria-checked="' +
-          cluster.enabled +
-          '" aria-label="' +
-          esc(cluster.name) +
-          '" title="Turn ' +
-          (cluster.enabled ? "off" : "on") +
-          '">' +
-          state +
-          "</button>"
-        : state) +
-      '</td><td><div class="scheduled-task">' +
-      esc(cluster.name) +
-      '</div><div class="meta">ssh ' +
-      esc(cluster.host) +
-      "</div></td><td>" +
-      esc(cluster.interval) +
-      "</td><td>" +
-      (cluster.last_round_at ? hostsTime(cluster.last_round_at) : "-") +
-      "</td><td>" +
-      (cluster.enabled ? hostsTime(cluster.next_round_at) : "-") +
-      "</td><td>" +
-      clustersStateHTML(cluster) +
-      "</td>" +
-      (data.can_edit
-        ? '<td class="probe-hosts-actions"><button type="button" class="clusters-edit">Edit</button> <button type="button" class="clusters-delete">Delete</button></td>'
-        : "") +
-      "</tr>"
-    );
-  });
-  return (
-    '<div class="table-wrap"><table class="scheduled-tasks"><thead><tr><th>On</th><th>Cluster</th><th>Every</th><th>Last check</th><th>Next check</th><th>State</th>' +
-    (data.can_edit ? "<th></th>" : "") +
-    "</tr></thead><tbody>" +
-    rows.join("") +
-    "</tbody></table></div>"
-  );
+function clustersRows(data) {
+  return data.clusters.map((cluster, index) => ({
+    task: cluster,
+    kind: "Cluster",
+    attributes: ' data-index="' + index + '"',
+    detail: "continue interrupted runs over ssh " + esc(cluster.host),
+    where: "-",
+    last: cluster.last_round_at ? hostsTime(cluster.last_round_at) : "-",
+    state: clustersStateHTML(cluster),
+    actions: data.can_edit
+      ? '<button type="button" class="clusters-edit">Edit</button> <button type="button" class="clusters-delete">Delete</button>'
+      : "",
+  }));
 }
 function clustersFormHTML(cluster) {
   const field = (key, label, hint, size = "wide") =>
@@ -233,11 +201,11 @@ function clustersFormHTML(cluster) {
       "Master directory",
       "ROTARI_MASTERDIR there, only if your runs use one",
     ) +
-    field(
-      "interval",
-      "Check every",
+    scheduledControlsHTML(
+      "clusters",
+      cluster,
       "e.g. 5m or 1h; default 5m, at least 1m",
-      "short",
+      false,
     ) +
     '<div class="probe-hosts-form-buttons"><button type="submit">Save</button> <button type="button" class="clusters-cancel">Cancel</button></div></form>'
   );
@@ -294,7 +262,7 @@ async function clustersSave(specs, message, closesForm) {
     return;
   }
   clustersView.data = answer.data;
-  clustersView.message = message;
+  scheduledSay(message);
   if (closesForm) clustersCloseForm();
   clustersDraw();
   // A cluster that is due is checked at once; show what came of it.
@@ -302,7 +270,10 @@ async function clustersSave(specs, message, closesForm) {
 }
 function clustersBind(page) {
   const panel = page.querySelector(".clusters");
-  panel.addEventListener("click", (event) => {
+  panel.addEventListener("change", (event) => {
+    if (event.target.name === "when") scheduledShowWhen(event.target.form);
+  });
+  scheduledListen(page, "clusters", (event) => {
     const button = event.target.closest("button");
     if (!button || !clustersView.data) return;
     const has = (name) => button.classList.contains(name);
@@ -318,7 +289,7 @@ function clustersBind(page) {
       clustersView.editing = {
         cluster: has("clusters-edit") ? clusters[index] : null,
       };
-      clustersView.message = "";
+      scheduledSay("");
       clustersDraw();
       return;
     }
@@ -350,10 +321,17 @@ function clustersBind(page) {
     const form = event.target;
     const edited = clustersView.editing?.cluster;
     const spec = edited ? { enabled: edited.enabled } : {};
-    ["name", "host", "rotari", "masterdir", "interval"].forEach((key) => {
+    ["name", "host", "rotari", "masterdir"].forEach((key) => {
       const text = form.elements[key].value.trim();
       if (text) spec[key] = text;
     });
+    try {
+      const when = scheduledWhen(form);
+      if (when.at || when.interval) Object.assign(spec, when);
+    } catch (failure) {
+      alert(failure.message);
+      return;
+    }
     const specs = clustersView.data.clusters.map(clustersSpec);
     const place = edited
       ? specs.findIndex((item) => item.name === edited.name)

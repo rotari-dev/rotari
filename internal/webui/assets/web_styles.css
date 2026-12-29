@@ -3854,6 +3854,7 @@ tr.artifact-row > td:first-child {
   margin-left: 6px;
   color: var(--s-warn);
 }
+.queue-schedules > h3,
 .probe-hosts > h3,
 .clusters > h3 {
   margin: 0;
@@ -3877,7 +3878,43 @@ tr.artifact-row > td:first-child {
 .probe-hosts-actions {
   white-space: nowrap;
 }
-.probe-hosts-message {
+.scheduled-tasks {
+  border-collapse: collapse;
+}
+.scheduled-tasks th,
+.scheduled-tasks td {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.scheduled-tasks tbody > tr > td {
+  border-top: 1px solid var(--line);
+}
+.scheduled-tasks details > summary {
+  cursor: pointer;
+}
+.scheduled-when {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.scheduled-when input {
+  width: 8rem;
+}
+.scheduled-when input[hidden] {
+  display: none;
+}
+.schedule-queue-dialog .probe-hosts-form {
+  grid-template-columns: 7rem minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.schedule-queue-error:empty,
+.scheduled-message:empty {
+  display: none;
+}
+.scheduled-message {
   margin: 6px 0;
   color: var(--text-2);
 }

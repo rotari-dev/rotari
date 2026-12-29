@@ -127,10 +127,26 @@ func recordOf(records map[string]record, cluster Cluster) record {
 	return record{Address: cluster.address()}
 }
 
+// settle notes in records since when each cluster has its time of day, and
+// says whether that changed any.
+func settle(clusters []Cluster, records map[string]record, now time.Time) bool {
+	any := false
+	for _, cluster := range clusters {
+		current := recordOf(records, cluster)
+		settled, changed := current.Settle(cluster.When(), cluster.Enabled, now)
+		if changed {
+			current.Record = settled
+			records[cluster.Name] = current
+			any = true
+		}
+	}
+	return any
+}
+
 func dueClusters(clusters []Cluster, records map[string]record, now time.Time) []Cluster {
 	var due []Cluster
 	for _, cluster := range clusters {
-		if cluster.Enabled && recordOf(records, cluster).Due(cluster.Interval, now) {
+		if cluster.Enabled && recordOf(records, cluster).Due(cluster.When(), now) {
 			due = append(due, cluster)
 		}
 	}
@@ -151,7 +167,7 @@ func (kind *Kind) Pass(_ string, now time.Time) string {
 	if err != nil {
 		return err.Error()
 	}
-	if len(dueClusters(clusters, records, now)) == 0 {
+	if !settle(clusters, records, now) && len(dueClusters(clusters, records, now)) == 0 {
 		return ""
 	}
 	if err := os.MkdirAll(kind.stateDir, 0o700); err != nil {
@@ -169,6 +185,7 @@ func (kind *Kind) Pass(_ string, now time.Time) string {
 	if records, err = kind.loadRecords(); err != nil {
 		return err.Error()
 	}
+	settle(clusters, records, now)
 	due := dueClusters(clusters, records, now)
 	checked := make([]record, len(due))
 	var wait sync.WaitGroup
@@ -202,7 +219,7 @@ func (kind *Kind) checkOne(cluster Cluster, current record, now time.Time) recor
 		kind.logf("cluster %s: %v", cluster.Name, err)
 		return current
 	}
-	current.Record = periodic.Record{LastRoundAt: now}
+	current.Record = current.Started(now, "")
 	current.Report = &report
 	var continued []Continued
 	for _, run := range report.Runs {
@@ -357,7 +374,7 @@ func (kind *Kind) Inspect(now time.Time) Overview {
 		current := recordOf(records, cluster)
 		status := Status{Spec: cluster.Spec(), record: current}
 		if cluster.Enabled {
-			status.NextRoundAt = current.Next(cluster.Interval, now)
+			status.NextRoundAt = current.Next(cluster.When(), now)
 		}
 		overview.Clusters = append(overview.Clusters, status)
 	}

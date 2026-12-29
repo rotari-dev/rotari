@@ -20,6 +20,8 @@
     closeResubmitDialog: () => closeResubmitDialog(),
     openCreateBasedirDialog: () => openCreateBasedirDialog(),
     closeCreateBasedirDialog: () => closeCreateBasedirDialog(),
+    openScheduleQueueDialog: (el) => openScheduleQueueDialog(el),
+    closeScheduleQueueDialog: () => closeScheduleQueueDialog(),
     updateResubmitPreview: () => updateResubmitPreview(),
     copyCommandGuide: (el) => copyCommandGuide(el.closest("pre"), el),
     sendToTerminal: (el) => sendButtonPressed(el),
@@ -10019,12 +10021,9 @@ function shellWord(value) {
   const scheduledTasksNotice = async () => {
     let on = 0;
     try {
-      const response = await serverFetch("/api/probe-hosts");
+      const response = await serverFetch("/api/schedules");
       if (!response.ok) return "";
-      const listing = await response.json();
-      if (!listing.enabled) return "";
-      for (const listed of listing.basedirs)
-        on += listed.schedules.filter((schedule) => schedule.enabled).length;
+      on = (await response.json()).tasks_on;
     } catch {
       return "";
     }

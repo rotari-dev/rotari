@@ -169,3 +169,26 @@ func TestSchedulesTakeEveryExecutor(t *testing.T) {
 		t.Errorf("ssh and local specs do not read back: %v", err)
 	}
 }
+
+// What a save writes is read back the same for every executor, also those
+// that take no pending limit.
+func TestSavedSchedulesAreReadBack(t *testing.T) {
+	for _, spec := range []Spec{
+		{Name: "a", Executor: "local"},
+		{Name: "a", Executor: "ssh", Hosts: []string{"n1"}, At: "02:00", Notify: "never"},
+		{Name: "a", Executor: "slurm", Partition: "gpu", PendingLimit: "20m", Interval: "1d"},
+	} {
+		dir := t.TempDir()
+		if err := SaveSpecs(dir, "", []Spec{spec}, false); err != nil {
+			t.Fatal(err)
+		}
+		overview := Inspect(dir, time.Now())
+		if overview.Problem != "" || len(overview.Schedules) != 1 {
+			t.Errorf("%s: read back as %+v", spec.Executor, overview)
+			continue
+		}
+		if got := overview.Schedules[0]; got.At != spec.At || got.Notify != spec.Notify || got.PendingLimit != spec.PendingLimit && spec.PendingLimit != "" {
+			t.Errorf("%s: read back as %+v", spec.Executor, got.Spec)
+		}
+	}
+}

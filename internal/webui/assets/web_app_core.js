@@ -4113,12 +4113,24 @@ function renderQueueCommands(queue) {
   const sourceDirectories = [
     ...new Set(origins.map((job) => job.origin.cwd).filter(Boolean)),
   ];
+  const directories = [
+    ...new Set(
+      commands.map((job) => job.origin && job.origin.cwd).filter(Boolean),
+    ),
+  ];
   section.innerHTML =
     '<div class="table-bar"><h2>Queue</h2><span class="meta">' +
     commands.length +
     (commands.length === 1 ? " job" : " jobs") +
     "</span>" +
     (commands.length ? menu : "") +
+    (commands.length && hostsHasServer()
+      ? '<button type="button" class="schedule-queue" data-project="' +
+        esc(queue.project_name) +
+        '" data-directory="' +
+        esc(directories.length === 1 ? directories[0] : "") +
+        '" data-action="openScheduleQueueDialog" title="Run these jobs every night, or every few hours">Schedule…</button>'
+      : "") +
     "</div>" +
     (origins.length
       ? '<p class="meta queue-source">Source run: ' +
@@ -4133,11 +4145,6 @@ function renderQueueCommands(queue) {
         queueEstimateTotalHTML(estimates) +
         "</p>"
       : "");
-  const directories = [
-    ...new Set(
-      commands.map((job) => job.origin && job.origin.cwd).filter(Boolean),
-    ),
-  ];
   const goToQueue =
     directories.length === 1 ? ["cd " + shellQuote(directories[0])] : [];
   const runQueue =

@@ -4194,6 +4194,17 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "always: notify how the run ended, whatever "
+                    "run_success and run_failure in "
+                    "notifications.toml select; never: notify "
+                    "nothing of this run (default: as "
+                    "notifications.toml says)",
+                    "name": "notify",
+                    "value_name": "WHEN",
+                    "values": ["always", "never"],
+                },
+                {
+                    "command_line_only": True,
                     "description": "job identity matching",
                     "name": "match-by",
                     "value_name": "MODE",
@@ -4870,6 +4881,17 @@ CLI_SCHEMA: dict[str, Any] = {
                 },
                 {
                     "command_line_only": True,
+                    "description": "always: notify how the run ended, whatever "
+                    "run_success and run_failure in "
+                    "notifications.toml select; never: notify "
+                    "nothing of this run (default: as "
+                    "notifications.toml says)",
+                    "name": "notify",
+                    "value_name": "WHEN",
+                    "values": ["always", "never"],
+                },
+                {
+                    "command_line_only": True,
                     "description": "job identity matching",
                     "name": "match-by",
                     "value_name": "MODE",
@@ -5460,8 +5482,9 @@ CLI_SCHEMA: dict[str, Any] = {
                     "description": "let the Web UI run the commands registered "
                     "in the global launchers.toml against "
                     "artifacts, and submit, as you, the scheduled "
-                    "host probes of each registered state "
-                    "directory's probe-hosts.toml (rotari config "
+                    "queues of each registered state directory's "
+                    "schedules.toml and the scheduled host probes "
+                    "of its probe-hosts.toml (rotari config "
                     "--probe-hosts), and continue the interrupted "
                     "runs of the clusters in the global "
                     "clusters.toml over ssh; on by default since "

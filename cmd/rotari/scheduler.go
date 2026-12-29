@@ -13,6 +13,7 @@ import (
 	"github.com/rotari-dev/rotari/internal/executor"
 	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/probehosts"
+	"github.com/rotari-dev/rotari/internal/queueschedule"
 	"github.com/rotari-dev/rotari/internal/state"
 	"github.com/rotari-dev/rotari/internal/webui"
 )
@@ -30,10 +31,12 @@ func newScheduler(baseDirs func() []string, clusters *autocontinue.Kind) (*perio
 		return nil, fmt.Errorf("cannot find the rotari binary the probe jobs run: %w", err)
 	}
 	probes := probehosts.NewKind(baseDirs, rotariPath, executor.ListNodes)
+	queues := queueschedule.NewKind(baseDirs, rotariPath, validateExecutorCommand)
+	queues.Logf = func(format string, args ...any) { fmt.Printf("queues: "+format+"\n", args...) }
 	probes.Logf = func(format string, args ...any) { fmt.Printf("probe-hosts: "+format+"\n", args...) }
 	clusters.Logf = func(format string, args ...any) { fmt.Printf("clusters: "+format+"\n", args...) }
-	// A cluster that does not answer takes a while, so the probes go first.
-	return periodic.New(probes, clusters), nil
+	// A cluster that does not answer takes a while, so the others go first.
+	return periodic.New(queues, probes, clusters), nil
 }
 
 // newClusters returns the clusters of the global config directory, whose

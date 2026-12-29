@@ -72,7 +72,7 @@ type Options struct {
 	// goes around the server's.
 	Ports *PortRelay
 	// Scheduler is set when rotari web runs with --allow-exec: it does the
-	// periodic work, the scheduled host probes of the listed state directories
+	// periodic work, the scheduled queues and host probes of the listed state directories
 	// and the checks of Clusters.
 	Scheduler *periodic.Scheduler
 	// Clusters are the clusters whose interrupted runs the scheduler

@@ -4,18 +4,17 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/BurntSushi/toml"
 
 	"github.com/rotari-dev/rotari/internal/fileops"
+	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/schedulefile"
 	"github.com/rotari-dev/rotari/internal/state"
 )
@@ -52,8 +51,12 @@ type Schedule struct {
 	ExecutorOptions []string      `json:"executor_options,omitempty"`
 	Checks          Checks        `json:"checks"`
 	Interval        time.Duration `json:"-"`
-	PendingLimit    time.Duration `json:"-"`
-	Concurrency     int           `json:"concurrency"`
+	// At is the time of day of a daily round, in place of Interval.
+	At string `json:"at,omitempty"`
+	// Notify is the Notify of its rounds' runs.
+	Notify       string        `json:"notify,omitempty"`
+	PendingLimit time.Duration `json:"-"`
+	Concurrency  int           `json:"concurrency"`
 }
 
 // Schedules are a file's schedules, in its order.
@@ -78,6 +81,8 @@ type Spec struct {
 	RequireReadable []string `toml:"require_readable" json:"require_readable,omitempty"`
 	Paths           []string `toml:"paths" json:"paths,omitempty"`
 	Interval        string   `toml:"interval" json:"interval,omitempty"`
+	At              string   `toml:"at" json:"at,omitempty"`
+	Notify          string   `toml:"notify" json:"notify,omitempty"`
 	PendingLimit    string   `toml:"pending_limit" json:"pending_limit,omitempty"`
 	Concurrency     *int     `toml:"concurrency" json:"concurrency,omitempty"`
 }
@@ -90,7 +95,7 @@ func (schedule Schedule) Spec() Spec {
 		Name: schedule.Name, Enabled: &enabled, Executor: schedule.Executor, Hosts: schedule.Hosts, Partition: schedule.Partition, Queue: schedule.Queue,
 		ExcludeHosts: schedule.ExcludeHosts, ExecutorOptions: schedule.ExecutorOptions, RequireCUDA: schedule.Checks.RequireCUDA, RequireCUDAInit: schedule.Checks.RequireCUDAInit, RequireFree: schedule.Checks.RequireFree,
 		RequireWritable: schedule.Checks.RequireWritable, RequireReadable: schedule.Checks.RequireReadable, Paths: schedule.Checks.Paths,
-		Interval: schedulefile.FormatDuration(schedule.Interval), Concurrency: &concurrency,
+		Interval: schedulefile.Interval(schedule.When()), At: schedule.At, Notify: schedule.Notify, Concurrency: &concurrency,
 	}
 	if schedule.PendingLimit > 0 {
 		spec.PendingLimit = schedulefile.FormatDuration(schedule.PendingLimit)
@@ -100,6 +105,14 @@ func (schedule Schedule) Spec() Spec {
 		spec.RequireGPUs = &count
 	}
 	return spec
+}
+
+// When is when the schedule has a round.
+func (schedule Schedule) When() periodic.When {
+	if schedule.At != "" {
+		return periodic.When{At: schedule.At}
+	}
+	return periodic.When{Every: schedule.Interval}
 }
 
 // FromSpecs reads written schedules with their defaults and validates them.
@@ -134,6 +147,15 @@ func (schedule Schedule) Validate() error {
 	}
 	if err := schedule.Request("-").Validate(); err != nil {
 		return err
+	}
+	if err := schedulefile.ValidateNotify(schedule.Notify); err != nil {
+		return err
+	}
+	if schedule.At != "" {
+		if schedule.PendingLimit+TimeLimit > 24*time.Hour {
+			return fmt.Errorf("a day is shorter than a round can take: the pending limit %s plus the %s time limit", schedulefile.FormatDuration(schedule.PendingLimit), schedulefile.FormatDuration(TimeLimit))
+		}
+		return periodic.ParseAt(schedule.At)
 	}
 	if schedule.Interval < MinInterval {
 		return fmt.Errorf("invalid interval %s: want at least %s", schedulefile.FormatDuration(schedule.Interval), schedulefile.FormatDuration(MinInterval))
@@ -193,11 +215,17 @@ func (entry Spec) schedule(index int) (Schedule, error) {
 			RequireCUDA: entry.RequireCUDA, RequireCUDAInit: entry.RequireCUDAInit, RequireFree: entry.RequireFree,
 			RequireWritable: entry.RequireWritable, RequireReadable: entry.RequireReadable, Paths: entry.Paths,
 		},
-		Interval: DefaultInterval, PendingLimit: DefaultPendingLimit, Concurrency: DefaultConcurrency,
+		At: entry.At, Notify: entry.Notify, Interval: DefaultInterval, PendingLimit: DefaultPendingLimit, Concurrency: DefaultConcurrency,
 	}
 	label := fmt.Sprintf("schedule %d", index+1)
 	if entry.Name != "" {
 		label = fmt.Sprintf("schedule %q", entry.Name)
+	}
+	if entry.At != "" {
+		if entry.Interval != "" {
+			return Schedule{}, fmt.Errorf("%s: give interval or at, not both", label)
+		}
+		schedule.Interval = 0
 	}
 	if schedule.Executor == "" {
 		// Files written before other executors meant Slurm.
@@ -258,7 +286,10 @@ const header = `# Scheduled host probes of this state directory, which rotari we
 #   require_writable  check these directories are writable
 #   require_readable  check these files or directories can be read
 #   paths             report these directories' file systems
-#   interval          from one round's start to the next (default "6h")
+#   interval          from one round's start to the next (default "6h"); or
+#   at                one round a day at this time of this host, "02:00"
+#   notify            "always" or "never" instead of what notifications.toml
+#                     selects of a round's end
 #   pending_limit     a probe not started by then is removed ("10m");
 #                     not for ssh or local
 #   concurrency       probe jobs of the project at once (default 2)
@@ -333,10 +364,16 @@ func Marshal(schedules Schedules) []byte {
 				fmt.Fprintf(&out, "%s = %s\n", key.name, list(key.values))
 			}
 		}
-		if schedule.Interval != DefaultInterval {
+		if schedule.At != "" {
+			fmt.Fprintf(&out, "at = %s\n", quote(schedule.At))
+		} else if schedule.Interval != DefaultInterval {
 			fmt.Fprintf(&out, "interval = %s\n", quote(schedulefile.FormatDuration(schedule.Interval)))
 		}
-		if schedule.PendingLimit != DefaultPendingLimit {
+		if schedule.Notify != "" {
+			fmt.Fprintf(&out, "notify = %s\n", quote(schedule.Notify))
+		}
+		// ssh and local take none, and refuse one when read.
+		if schedule.PendingLimit != DefaultPendingLimit && TakesPendingLimit(schedule.Executor) {
 			fmt.Fprintf(&out, "pending_limit = %s\n", quote(schedulefile.FormatDuration(schedule.PendingLimit)))
 		}
 		if schedule.Concurrency != DefaultConcurrency {
@@ -357,42 +394,9 @@ func Path(baseDir string) string {
 	return filepath.Join(baseDir, FileName)
 }
 
-// ReadFile reads baseDir's schedules file, refusing one that another OS
-// user could have written: it must be a regular file, not a link, owned by
-// the current user and not writable by group or others, since its rounds
-// are submitted as that user. A missing file returns an error satisfying
-// errors.Is(err, os.ErrNotExist).
+// ReadFile reads baseDir's schedules file as schedulefile.Read does.
 func ReadFile(baseDir string) ([]byte, error) {
-	path := Path(baseDir)
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		if errors.Is(err, syscall.ELOOP) {
-			return nil, fmt.Errorf("%s is a symbolic link; rotari reads only a regular file there", path)
-		}
-		return nil, err
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not a regular file", path)
-	}
-	if stat, ok := info.Sys().(*syscall.Stat_t); ok && int(stat.Uid) != os.Getuid() {
-		return nil, fmt.Errorf("%s is owned by another user (uid %d); its schedules would submit jobs as you", path, stat.Uid)
-	}
-	if info.Mode().Perm()&0o022 != 0 {
-		return nil, fmt.Errorf("%s can be written by other users (mode %04o); chmod go-w it", path, info.Mode().Perm())
-	}
-	data, err := io.ReadAll(io.LimitReader(file, maxFileSize+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(data) > maxFileSize {
-		return nil, fmt.Errorf("%s is larger than %d bytes", path, maxFileSize)
-	}
-	return data, nil
+	return schedulefile.Read(Path(baseDir), maxFileSize)
 }
 
 // Load reads and parses baseDir's schedules file.

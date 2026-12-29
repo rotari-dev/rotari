@@ -214,6 +214,11 @@ own `ssh`, to the clusters in the global `clusters.toml`, read under the rule
 for `launchers.toml`, and runs `rotari continue --all` there
 ([Continue runs of a cluster](RECOVERING.md#continue-runs-of-a-cluster-automatically)).
 Whoever holds the Web token of a server with job control can edit that list.
+It also runs your [scheduled queues](RUNNING.md#run-a-queue-on-a-schedule),
+whose files are read under the same rule as `probe-hosts.toml`. They hold any
+command, so the page makes one or changes its jobs only when the server also
+has `--allow-terminal`, which gives a shell anyway; without it, the page can
+still turn one on or off, move it, or delete it.
 
 Launching needs job control, so it always has a token. With launching enabled,
 `rotari web` applies the `Host` check to every request, `GET` included, and

@@ -15,6 +15,7 @@ import (
 	"github.com/BurntSushi/toml"
 
 	"github.com/rotari-dev/rotari/internal/fileops"
+	"github.com/rotari-dev/rotari/internal/periodic"
 	"github.com/rotari-dev/rotari/internal/schedulefile"
 	"github.com/rotari-dev/rotari/internal/trustedfile"
 )
@@ -52,6 +53,16 @@ type Cluster struct {
 	// MasterDir is ROTARI_MASTERDIR there, "" to leave it as ssh sets it.
 	MasterDir string
 	Interval  time.Duration
+	// At is the time of day of a daily check, in place of Interval.
+	At string
+}
+
+// When is when the cluster is checked.
+func (cluster Cluster) When() periodic.When {
+	if cluster.At != "" {
+		return periodic.When{At: cluster.At}
+	}
+	return periodic.When{Every: cluster.Interval}
 }
 
 // Spec is a cluster as written: a [[cluster]] table of the file, and what
@@ -63,12 +74,13 @@ type Spec struct {
 	Rotari    string `toml:"rotari" json:"rotari,omitempty"`
 	MasterDir string `toml:"masterdir" json:"masterdir,omitempty"`
 	Interval  string `toml:"interval" json:"interval,omitempty"`
+	At        string `toml:"at" json:"at,omitempty"`
 }
 
 // Spec is the cluster as written, every value given.
 func (cluster Cluster) Spec() Spec {
 	enabled := cluster.Enabled
-	return Spec{Name: cluster.Name, Enabled: &enabled, Host: cluster.Host, Rotari: cluster.Rotari, MasterDir: cluster.MasterDir, Interval: schedulefile.FormatDuration(cluster.Interval)}
+	return Spec{Name: cluster.Name, Enabled: &enabled, Host: cluster.Host, Rotari: cluster.Rotari, MasterDir: cluster.MasterDir, Interval: schedulefile.Interval(cluster.When()), At: cluster.At}
 }
 
 // address tells where a check goes, so that what an earlier one found is
@@ -80,7 +92,7 @@ func (cluster Cluster) address() string {
 func (entry Spec) cluster() (Cluster, error) {
 	cluster := Cluster{
 		Name: entry.Name, Enabled: entry.Enabled == nil || *entry.Enabled, Host: entry.Host,
-		Rotari: entry.Rotari, MasterDir: entry.MasterDir, Interval: DefaultInterval,
+		Rotari: entry.Rotari, MasterDir: entry.MasterDir,
 	}
 	if cluster.Rotari == "" {
 		cluster.Rotari = DefaultRotari
@@ -102,17 +114,9 @@ func (entry Spec) cluster() (Cluster, error) {
 	if cluster.MasterDir != "" && !strings.HasPrefix(cluster.MasterDir, "/") && !strings.HasPrefix(cluster.MasterDir, "~/") {
 		return cluster, fmt.Errorf("invalid masterdir %q: want an absolute path or one that starts with ~/", cluster.MasterDir)
 	}
-	if entry.Interval != "" {
-		interval, err := schedulefile.ParseDuration(entry.Interval)
-		if err != nil {
-			return cluster, fmt.Errorf("invalid interval %q: want a duration such as 5m or 1h", entry.Interval)
-		}
-		cluster.Interval = interval
-	}
-	if cluster.Interval < MinInterval {
-		return cluster, fmt.Errorf("invalid interval %s: want at least %s", schedulefile.FormatDuration(cluster.Interval), schedulefile.FormatDuration(MinInterval))
-	}
-	return cluster, nil
+	when, err := schedulefile.When(entry.Interval, entry.At, DefaultInterval, MinInterval)
+	cluster.Interval, cluster.At = when.Every, when.At
+	return cluster, err
 }
 
 // FromSpecs reads written clusters with their defaults and validates them.
@@ -168,7 +172,8 @@ const header = `# Clusters on which rotari web continues interrupted runs, unles
 #   rotari     the rotari command there (default "rotari"), such as
 #              "~/.local/bin/rotari" when ssh does not find it
 #   masterdir  ROTARI_MASTERDIR there, when your runs use one
-#   interval   from one check to the next (default "5m")
+#   interval   from one check to the next (default "5m"); or
+#   at         one check a day at this time of this host, "02:00"
 `
 
 // Marshal writes clusters in the layout the Web UI saves, defaults left out.
@@ -187,7 +192,9 @@ func Marshal(clusters []Cluster) []byte {
 		if cluster.MasterDir != "" {
 			fmt.Fprintf(&out, "masterdir = %s\n", strconv.Quote(cluster.MasterDir))
 		}
-		if cluster.Interval != DefaultInterval {
+		if cluster.At != "" {
+			fmt.Fprintf(&out, "at = %s\n", strconv.Quote(cluster.At))
+		} else if cluster.Interval != DefaultInterval {
 			fmt.Fprintf(&out, "interval = %s\n", strconv.Quote(schedulefile.FormatDuration(cluster.Interval)))
 		}
 	}

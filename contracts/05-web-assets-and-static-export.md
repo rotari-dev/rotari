@@ -247,9 +247,9 @@ directory the server lists, its startup one included, may hold
 the default for a schedule without one, `pbs`, `lsf`, `sge`, `condor`, `ssh`, or
 `local`), `partition` for Slurm or `queue` for PBS, LSF, and Grid Engine
 (one or several, comma-separated) or `hosts`, `exclude_hosts`,
-`executor_options`, its checks, `interval` (default 6h; at least 10m and
+`executor_options`, its checks, `at` or `interval` (WEB-105; default 6h; at least 10m and
 at least the pending limit plus the probes' 5-minute time limit),
-`pending_limit` (default 10m on a scheduler; refused for ssh and local,
+`notify` (WEB-105), `pending_limit` (default 10m on a scheduler; refused for ssh and local,
 which have none), `concurrency` (default 2), and `enabled` (default true),
 each refused where `probe-hosts` refuses it for that executor. rotari reads the file only when it is a regular file,
 not a link, owned by the server's user and writable by no one else; an
@@ -285,9 +285,10 @@ or an unknown basedir, and with 403 without job control. A save is passed
 over at once when the server submits schedules. Without
 `--allow-exec` the schedules are listed and saved but none is
 submitted, and the page says so. The live application's `/scheduled/` page, titled
-Scheduled, lists every state directory's schedules in one table, on or off,
-with what each probes, its interval, last round, next round, and why one was
-skipped or failed, above them why a state directory's file could not be read
+Scheduled, lists every state directory's schedules in one table with the other
+kinds of task (WEB-100, WEB-105), on or off,
+with what each probes, when it runs, last round, next round, and why one was
+skipped or failed, below them, with what each kind is for, why a state directory's file could not be read
 or run, and when the server last looked. It turns a schedule on or off,
 edits, adds, and deletes schedules, asking before it drops the file's own
 comments, and reads them again each minute unless a form is open. Its sidebar
@@ -301,7 +302,7 @@ The form picks the executor (Slurm, PBS, LSF, Grid Engine, HTCondor,
 ssh, or local) and shows only the fields it takes, a partition for Slurm, a queue
 for the other schedulers but HTCondor, hosts and options for all but local, and a
 pending limit for the schedulers, saving none it hides, and describes each
-field; saving or cancelling it scrolls back to the list's top. An open
+field; saving or cancelling it scrolls back to the table's top. An open
 form keeps what is typed while another schedule is
 saved, the page is refreshed, or a save fails, which the page says; a save
 refused because the file changed reads it again, and a schedule changed or
@@ -331,8 +332,8 @@ and [cmd/rotari/scheduler.go](../cmd/rotari/scheduler.go); covered by
 interrupted runs of clusters. `clusters.toml` in the global config directory,
 read only when no other OS user can write or replace it, lists `[[cluster]]`s:
 a `name`, a `host` as given to ssh, the `rotari` command there (default
-`rotari`), `masterdir` (`ROTARI_MASTERDIR` there), `interval` (default 5m, at
-least 1m), and `enabled` (default true). A `host` that ssh could read as an
+`rotari`), `masterdir` (`ROTARI_MASTERDIR` there), `at` (WEB-105) or `interval`
+(default 5m, at least 1m), and `enabled` (default true). A `host` that ssh could read as an
 option, an unknown key, or another invalid value makes the whole file unread,
 which the API reports. Each enabled cluster whose interval has passed is
 logged in to with the user's own `ssh` in batch mode, runs `rotari continue
@@ -353,6 +354,47 @@ counts a cluster that failed or left a run. Implemented in
 [clusters_test.go](../conformance/05-web/clusters_test.go) over a real ssh
 session, `TestScheduledClustersSection`, `TestPassChecksDueClusters`, and
 `TestCheckOverSSH`.
+
+**WEB-105** `rotari web` with `--allow-exec` (as WEB-96 says) runs queues on a
+schedule. A state directory's `schedules.toml` lists `[[schedule]]`s: a `name`,
+`at` (`HH:MM`, one round a day at that time of the server's host) or
+`interval` (at least 10m), `directory` (the absolute path the jobs run in),
+`notify` (`always` or `never`, NOT-12), `from`, and `enabled` (default true);
+the jobs of NAME are in `schedules/NAME.yaml`, a manifest as `rotari export`
+writes. Both are read under the rule for `probe-hosts.toml`. A due round
+imports the jobs into the project NAME and runs them there as `rotari run`
+would in `directory`, with the server's environment where a job has none of
+its own, and is recorded in that project's `schedules.json` under a lock, so
+that servers sharing the state directory start it once. A round due while the
+one before it is active is skipped, one that cannot start is tried again 10
+minutes later and leaves no jobs queued, one whose executor this host lacks
+stays due, and one is refused while the project's queue holds other jobs. A
+time of day missed while no server ran is made up for by one round; one that
+had passed when the schedule was made, turned on, or moved is not. The same
+`at` is taken by the schedules of WEB-96 and WEB-100, and `notify` by those of
+WEB-96.
+`GET /api/schedules` answers every registered state directory's schedules with
+their jobs and records, `can_schedule`, and `tasks_on`, the count of tasks of
+every kind that the server runs, and with `from` and `basedir` the directory
+that project's newest run ran in, which the button suggests. `POST` changes one schedule: `create` copies
+the queue of `from`, which stays as it is, and answers 409 with
+`X-Rotari-Schedules: exists` unless `replace` is set, and refuses a name whose
+project exists for something else; `change` sets `enabled`, the time, or
+`notify`; `delete` keeps the project and its runs; `edit` puts the jobs back in
+the empty queue of `from`. All need job control, and `create` and `edit` the
+terminal too, since a queue holds any command. Own comments are dropped only
+with `drop_comments`, as in WEB-96. A project's queue has a **Schedule…**
+button for `create`, and the Scheduled page lists the queues with the other
+kinds in one table. Implemented in
+[internal/queueschedule](../internal/queueschedule/),
+[internal/rounds](../internal/rounds/),
+[schedules.go](../internal/webui/schedules.go), and
+[web_app_scheduled_queues.js](../internal/webui/assets/web_app_scheduled_queues.js);
+covered by `TestWebRunsAScheduledQueue` and
+`TestWebSchedulesAQueueOnlyWithTheTerminal` in
+[schedules_test.go](../conformance/05-web/schedules_test.go),
+`TestSchedulingAQueue`, `TestTimeOfDayFallsDue`, and
+`TestSubmitKeepsToItsOwnJobs`.
 
 **WEB-101** With the terminal on, a program of this user that listens on a
 port of the server's host opens through the Web UI's own port, at

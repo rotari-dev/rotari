@@ -56,6 +56,8 @@ type Request struct {
 	ExecutorOptions []string             `json:"executor_options,omitempty"`
 	Environment     model.RunEnvironment `json:"environment"`
 	EnvironmentSet  []string             `json:"environment_set,omitempty"`
+	// Notify is the run's model.RunContext.Notify.
+	Notify string `json:"notify,omitempty"`
 	// SaveEnvironment keeps the inherited environment's values until the run
 	// is finished, for continuing it.
 	SaveEnvironment bool `json:"save_environment,omitempty"`

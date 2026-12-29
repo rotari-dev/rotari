@@ -19,6 +19,7 @@ func DeliverInterrupted(ctx context.Context, paths state.ProjectPaths, event not
 	if err != nil {
 		return err
 	}
+	event.Notify = state.RunNotify(store(), paths.BaseDir, paths.ProjectName, event.RunID)
 	events := []notification.Event{event}
 	var pending sync.WaitGroup
 	problems := make(chan error, 2)

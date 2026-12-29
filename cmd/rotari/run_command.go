@@ -79,6 +79,7 @@ func runJobs(args []string, defaultSelection string) int {
 	async := cliBool(fs, "async", false)
 	disconnectAction := cliString(fs, "disconnect-action", serverinternal.DisconnectActionDetach)
 	quiet := cliBool(fs, "quiet", false)
+	notify := cliString(fs, "notify", "")
 	envMode := cliString(fs, "env", model.EnvModeAll)
 	matchBy := cliString(fs, "match-by", model.MatchByIDAndFingerprint)
 	smokeOptions := cliSmokeFlags(fs)
@@ -119,6 +120,10 @@ func runJobs(args []string, defaultSelection string) int {
 	}
 	if *disconnectAction != serverinternal.DisconnectActionDetach && *disconnectAction != serverinternal.DisconnectActionCancel {
 		printErrorf("invalid disconnect action %q (choose detach or cancel)", *disconnectAction)
+		return usageCode(*jsonOutput)
+	}
+	if cliOptionSet(fs, "notify") && *notify != model.NotifyAlways && *notify != model.NotifyNever {
+		printErrorf("invalid --notify %q (choose always or never)", *notify)
 		return usageCode(*jsonOutput)
 	}
 	if err := model.ValidateWatchDirs(request.WatchDirs); err != nil {
@@ -449,7 +454,7 @@ func runJobs(args []string, defaultSelection string) int {
 	request.Op, request.QueueName = serverinternal.OpRun, destination
 	request.RetryOn, request.NoRetryOn = retryOn, noRetryOn
 	request.Async, request.DisconnectAction, request.Quiet = *async, *disconnectAction, *quiet
-	request.Note, request.CWD = note, cwd
+	request.Note, request.CWD, request.Notify = note, cwd, *notify
 	request.ConfigPath, request.FileConfig = cliConfigPath, fileConfig
 	request.Selection, request.JobIDs, request.Filter = selection, jobIDs, filter
 	request.ScopeStage, request.ScopeMatrix = scope.Stage, scope.Matrix

@@ -2747,6 +2747,15 @@ Covered by [conformance/02-lifecycle/cancel_test.go](../conformance/02-lifecycle
   [projectrun/context.go](../internal/projectrun/context.go), and
   [notifydelivery/settings.go](../internal/notifydelivery/settings.go);
   covered by `TestWebSetsButNeverRevealsTheNotificationCommand`.
+- **NOT-12** `run` and `retry` take `--notify always|never`, from the command
+  line alone, kept in the run's context, so that `continue` and a checker of
+  the run (NOT-4, NOT-6) follow it. `always` sends every event of the run
+  itself to the inbox, the Webhook when one is configured, and the `[command]`
+  when it is, whatever they select, and leaves job events to them; `never`
+  sends none of the run's or its jobs' events. Another value is refused.
+  Implemented in [notification/event.go](../internal/notification/event.go)
+  (`Includes`); covered by `TestRunNotifyOverridesTheSettings` in
+  [run_notify_test.go](../conformance/05-web/run_notify_test.go).
 - **NOT-7** A running run whose lock names another host or PID namespace,
   and whose heartbeat's own time is at least 6 minutes (NOT-6's 5, plus a
   minute for clock skew) before the reader's clock, is marked where its

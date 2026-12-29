@@ -186,7 +186,9 @@ func (log Log) Append(baseDir string, events []notification.Event) error {
 	created := log.now().UTC()
 	record := Record{SchemaVersion: recordSchemaVersion, ID: fmt.Sprintf("%s-%d", first.RunID, created.UnixNano()), CreatedAt: created.Format(timeLayout),
 		BaseDir: filepath.Clean(baseDir), Project: first.Project, RunID: first.RunID, RunName: first.RunName}
+	notify := state.RunNotify(state.NewStore(state.DirectoryMode(), state.FileMode()), record.BaseDir, first.Project, first.RunID)
 	for _, event := range events {
+		event.Notify = notify
 		if event.RunID != first.RunID || event.Project != first.Project {
 			return fmt.Errorf("notification record mixes runs %q and %q", first.Project+"/"+first.RunID, event.Project+"/"+event.RunID)
 		}

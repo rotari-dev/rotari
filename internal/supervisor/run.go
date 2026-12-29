@@ -380,7 +380,7 @@ func (ops Operations) beginRun(request server.Request) (startedRun, error) {
 	start := projectrun.Start{
 		RunID: runID, RunName: request.RunName, Note: request.Note, ClientStatus: clientStatus,
 		CWD: request.CWD, ConfigPath: request.ConfigPath, FileConfig: request.FileConfig,
-		LaunchOrigin: request.LaunchOrigin, StartedBy: request.StartedBy, Options: options,
+		LaunchOrigin: request.LaunchOrigin, StartedBy: request.StartedBy, Notify: request.Notify, Options: options,
 	}
 	if prepared.requestFingerprint != "" {
 		start.RequestRevision = request.IfRevision

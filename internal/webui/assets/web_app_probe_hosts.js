@@ -12,7 +12,6 @@ const probeHostsView = {
   // as it was read (null for a new one), the form drawn for it, and the draft
   // typed into that form, kept while the section is drawn again.
   editing: null,
-  message: "",
 };
 // probeHostsSpecKeys are what a schedule is written as; the rest of a
 // listed schedule is what the scheduler records of it.
@@ -33,6 +32,8 @@ const probeHostsSpecKeys = [
   "require_readable",
   "paths",
   "interval",
+  "at",
+  "notify",
   "pending_limit",
   "concurrency",
 ];
@@ -69,43 +70,6 @@ function probeHostsTargets(schedule) {
       : (schedule.hosts || []).join(", ");
   const excluded = schedule.exclude_hosts || [];
   return excluded.length ? targets + " except " + excluded.join(", ") : targets;
-}
-// probeHostsState is what became of a schedule's newest round.
-function probeHostsState(schedule) {
-  const parts = [];
-  if (schedule.running) parts.push(schedule.running);
-  if (schedule.skipped)
-    parts.push(
-      "skipped " +
-        formatDateTime(schedule.skipped_at) +
-        ": " +
-        schedule.skipped,
-    );
-  if (schedule.error)
-    parts.push(
-      "failed " +
-        formatDateTime(schedule.last_tried_at) +
-        ": " +
-        schedule.error +
-        "; tried again 10 minutes later",
-    );
-  if (!parts.length && schedule.run_id) parts.push("submitted");
-  return parts.length ? esc(parts.join("; ")) : "-";
-}
-function probeHostsRunLink(listed, schedule) {
-  if (!schedule.run_id) return "-";
-  const href = basedirURL(
-    listed.basedir.id,
-    "/project/probe-hosts/run/" + encodeURIComponent(schedule.run_id),
-  );
-  return (
-    hostsTime(schedule.last_round_at) +
-    ' <a class="link" href="' +
-    esc(href) +
-    '">' +
-    esc(schedule.run_id) +
-    "</a>"
-  );
 }
 // probeHostsKeepDraft reads what is typed in the open form before the section
 // is drawn again, and probeHostsRestoreDraft puts it back.
@@ -152,11 +116,8 @@ function probeHostsDraw() {
     return;
   }
   scheduledMark("probes", scheduledFailing(data));
-  if (!data.enabled)
-    html +=
-      '<div class="usage-notice probe-hosts-off">This server runs no scheduled tasks: start <code>rotari web</code> without <code>--allow-exec=false</code> or <code>--allow-control=false</code> to run them. The tasks below are kept as written.</div>';
   data.basedirs.forEach((listed) =>
-    [listed.problem, listed.scheduler_problem].forEach((problem) => {
+    new Set([listed.problem, listed.scheduler_problem]).forEach((problem) => {
       if (problem)
         html +=
           '<div class="usage-notice">' +
@@ -166,12 +127,7 @@ function probeHostsDraw() {
           "</div>";
     }),
   );
-  if (probeHostsView.message)
-    html +=
-      '<div class="probe-hosts-message" role="status">' +
-      esc(probeHostsView.message) +
-      "</div>";
-  html += probeHostsTableHTML(data);
+  scheduledDrawRows("probe-hosts", probeHostsRows(data));
   const editable = probeHostsEditable(data);
   const editing = probeHostsView.editing;
   if (editing)
@@ -192,13 +148,18 @@ function probeHostsDraw() {
   const form = panel.querySelector(".probe-hosts-form");
   if (form) probeHostsRestoreDraft(form, editing);
   syncIdIconSelects(panel);
-  if (form) probeHostsShowExecutorFields(form);
+  if (form) {
+    probeHostsShowExecutorFields(form);
+    scheduledShowWhen(form);
+    if (!editing.shown) form.scrollIntoView?.({ block: "nearest" });
+    editing.shown = true;
+  }
 }
-// probeHostsScrollBack brings the list's top back into view once its form
+// probeHostsScrollBack brings the table's top back into view once its form
 // closes, which leaves the page scrolled to what was below the form.
 function probeHostsScrollBack() {
   document
-    .querySelector(".scheduled-page .probe-hosts")
+    .querySelector(".scheduled-page .scheduled-list")
     ?.scrollIntoView?.({ block: "start" });
 }
 // probeHostsEditable are the state directories a schedule can be saved
@@ -206,59 +167,26 @@ function probeHostsScrollBack() {
 function probeHostsEditable(data) {
   return data.basedirs.filter((listed) => !listed.problem);
 }
-// probeHostsTableHTML lists every state directory's schedules in one table.
-function probeHostsTableHTML(data) {
-  const rows = data.basedirs.flatMap((listed) =>
-    listed.schedules.map((schedule, index) => {
-      const state = schedule.enabled ? "On" : "Off";
-      return (
-        '<tr data-basedir="' +
+// probeHostsRows are the table's rows of every state directory's schedules.
+function probeHostsRows(data) {
+  return data.basedirs.flatMap((listed) =>
+    listed.schedules.map((schedule, index) => ({
+      task: schedule,
+      kind: "Node probe",
+      attributes:
+        ' data-basedir="' +
         esc(listed.basedir.id) +
         '" data-index="' +
         index +
-        '"' +
-        (schedule.enabled ? "" : ' class="probe-hosts-disabled"') +
-        "><td>" +
-        (data.can_edit
-          ? '<button type="button" role="switch" class="probe-hosts-toggle" aria-checked="' +
-            schedule.enabled +
-            '" aria-label="' +
-            esc(schedule.name) +
-            '" title="Turn ' +
-            (schedule.enabled ? "off" : "on") +
-            '">' +
-            state +
-            "</button>"
-          : state) +
-        '</td><td><div class="scheduled-task">Node probe: ' +
-        esc(schedule.name) +
-        '</div><div class="meta">' +
-        esc(probeHostsTargets(schedule)) +
-        "</div></td><td>" +
-        basedirLabelHTML(listed.basedir) +
-        "</td><td>" +
-        esc(schedule.interval) +
-        "</td><td>" +
-        probeHostsRunLink(listed, schedule) +
-        "</td><td>" +
-        (schedule.enabled ? hostsTime(schedule.next_round_at) : "-") +
-        "</td><td>" +
-        probeHostsState(schedule) +
-        "</td>" +
-        (data.can_edit
-          ? '<td class="probe-hosts-actions"><button type="button" class="probe-hosts-edit">Edit</button> <button type="button" class="probe-hosts-delete">Delete</button></td>'
-          : "") +
-        "</tr>"
-      );
-    }),
-  );
-  if (!rows.length) return '<p class="meta">No node probes yet.</p>';
-  return (
-    '<div class="table-wrap"><table class="scheduled-tasks"><thead><tr><th>On</th><th>Task</th><th>State directory</th><th>Every</th><th>Last round</th><th>Next round</th><th>State</th>' +
-    (data.can_edit ? "<th></th>" : "") +
-    "</tr></thead><tbody>" +
-    rows.join("") +
-    "</tbody></table></div>"
+        '"',
+      detail: esc(probeHostsTargets(schedule)),
+      where: basedirLabelHTML(listed.basedir),
+      last: scheduledRunHTML(listed, "probe-hosts", schedule),
+      state: scheduledRoundState(schedule),
+      actions: data.can_edit
+        ? '<button type="button" class="probe-hosts-edit">Edit</button> <button type="button" class="probe-hosts-delete">Delete</button>'
+        : "",
+    })),
   );
 }
 // probeHostsFormHTML is the form for schedule of the state directory
@@ -373,10 +301,10 @@ function probeHostsFormHTML(editable, basedir, schedule) {
       ["slurm", "pbs", "lsf", "sge", "condor", "ssh"],
     ) +
     '<h4 class="probe-hosts-form-group">When and how</h4>' +
-    field(
-      "interval",
-      "Run every",
-      "time from one round's start to the next, e.g. 6h or 1d; default 6h, at least 10m",
+    scheduledControlsHTML(
+      "probe-hosts",
+      schedule,
+      "e.g. 6h or 1d; default 6h, at least 10m",
     ) +
     field(
       "pending_limit",
@@ -547,7 +475,8 @@ function probeHostsFormSpec(form) {
     require_writable: lines("require_writable"),
     require_readable: lines("require_readable"),
     paths: lines("paths"),
-    interval: text("interval"),
+    ...scheduledWhen(form),
+    notify: text("notify"),
     pending_limit: text("pending_limit"),
     concurrency: number("concurrency"),
   };
@@ -588,7 +517,7 @@ async function probeHostsSave(listed, specs, message, closesForm) {
     };
   };
   // What an earlier save did is not what became of this one.
-  probeHostsView.message = "";
+  scheduledSay("");
   let answer;
   try {
     answer = await send(false);
@@ -631,7 +560,7 @@ async function probeHostsSave(listed, specs, message, closesForm) {
   }
   probeHostsView.data = answer.data;
   if (closesForm) probeHostsView.editing = null;
-  probeHostsView.message = message;
+  scheduledSay(message);
   probeHostsDraw();
   if (closesForm) probeHostsScrollBack();
 }
@@ -663,13 +592,12 @@ function probeHostsPlace(specs, editing) {
 }
 function probeHostsBind(page) {
   const panel = page.querySelector(".probe-hosts");
-  if (!panel) return;
   const listedByID = (id) =>
     probeHostsView.data?.basedirs.find((item) => item.basedir.id === id);
   const listedOf = (element) =>
     listedByID(element.closest("tr")?.dataset.basedir);
   const indexOf = (element) => Number(element.closest("tr").dataset.index);
-  panel.addEventListener("click", (event) => {
+  scheduledListen(page, "probe-hosts", (event) => {
     const button = event.target.closest("button");
     if (!button) return;
     if (button.classList.contains("probe-hosts-add")) {
@@ -679,7 +607,7 @@ function probeHostsBind(page) {
         basedir: editable[0].basedir.id,
         schedule: null,
       };
-      probeHostsView.message = "";
+      scheduledSay("");
       probeHostsDraw();
       return;
     }
@@ -697,7 +625,7 @@ function probeHostsBind(page) {
         basedir: listed.basedir.id,
         schedule: listed.schedules[indexOf(button)],
       };
-      probeHostsView.message = "";
+      scheduledSay("");
       probeHostsDraw();
     } else if (button.classList.contains("probe-hosts-toggle")) {
       const spec = specs[indexOf(button)];
@@ -728,6 +656,7 @@ function probeHostsBind(page) {
   panel.addEventListener("change", (event) => {
     if (event.target.id === "probe-hosts-executor")
       probeHostsShowExecutorFields(event.target.form);
+    if (event.target.name === "when") scheduledShowWhen(event.target.form);
   });
   panel.addEventListener("submit", (event) => {
     event.preventDefault();

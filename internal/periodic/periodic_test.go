@@ -13,7 +13,7 @@ import (
 // RetryAfterError, however long the interval.
 func TestRecordFallsDue(t *testing.T) {
 	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
-	const interval = 6 * time.Hour
+	when := When{Every: 6 * time.Hour}
 	for _, test := range []struct {
 		name   string
 		record Record
@@ -27,10 +27,10 @@ func TestRecordFallsDue(t *testing.T) {
 		{"failed 5m ago", Record{LastTriedAt: now.Add(-5 * time.Minute), Error: "x"}, false, now.Add(5 * time.Minute)},
 		{"failed 10m ago", Record{LastTriedAt: now.Add(-10 * time.Minute), Error: "x"}, true, now},
 	} {
-		if got := test.record.Due(interval, now); got != test.due {
+		if got := test.record.Due(when, now); got != test.due {
 			t.Errorf("%s: due = %v, want %v", test.name, got, test.due)
 		}
-		if got := test.record.Next(interval, now); !got.Equal(test.next) {
+		if got := test.record.Next(when, now); !got.Equal(test.next) {
 			t.Errorf("%s: next = %v, want %v", test.name, got, test.next)
 		}
 	}

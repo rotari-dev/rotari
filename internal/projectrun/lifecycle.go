@@ -41,6 +41,8 @@ type Start struct {
 	LaunchOrigin *model.LaunchOrigin
 	// StartedBy is how the run was started, recorded in its context.
 	StartedBy *model.StartedBy
+	// Notify is recorded in the run's context.
+	Notify string
 	// RequestRevision and RequestFingerprint bind a guarded async start to
 	// its accepted request so a replay can return the original run.
 	RequestRevision    string

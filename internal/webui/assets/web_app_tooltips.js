@@ -43,7 +43,7 @@ const tooltipHelp = [
   ],
   [
     ".sidebar-scheduled-link",
-    "What this server runs at an interval: node probes, and continuing interrupted runs on clusters.",
+    "What this server runs at set times: your queues, node probes, and continuing interrupted runs on clusters.",
     "Scheduled",
   ],
   // Top bar.

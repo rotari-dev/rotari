@@ -36,6 +36,15 @@ does not inherit a global webhook destination. `ROTARI_WEBHOOK_URL` remains an
 explicit environment override. Notification snapshots are recorded separately
 from a run's merged command configuration.
 
+## Notify, or not, for one run
+
+`rotari run --notify always` (or `rotari retry`) notifies how that run ended
+whatever `run_success` and `run_failure` say, on each channel you have set up;
+job events stay as the settings say. `--notify never` notifies nothing of that
+run or its jobs. `rotari continue` keeps the choice. A
+[scheduled queue](RUNNING.md#run-a-queue-on-a-schedule) and a
+[scheduled probe](RUNNING.md#scheduled-probes) have the same choice.
+
 ## Browser notifications
 
 Each run records its job results, each explicit coordinator handover, and its

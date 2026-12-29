@@ -112,6 +112,7 @@ func DeliverCommand(ctx context.Context, paths state.ProjectPaths, event notific
 	if err != nil {
 		return err
 	}
+	event.Notify = state.RunNotify(store(), paths.BaseDir, paths.ProjectName, event.RunID)
 	batch := notification.NewBatch([]notification.Event{event}, settings.Command.ChannelSettings, time.Now())
 	if len(settings.Command.Argv) == 0 || batch.Empty() {
 		return nil

@@ -58,6 +58,9 @@ type Event struct {
 	// Message explains an unresponsive or responsive run: what was seen,
 	// that it proves nothing, and how to check.
 	Message string `json:"message,omitempty"`
+	// Notify is the run's model.RunContext.Notify, which goes before what a
+	// channel selects.
+	Notify string `json:"notify,omitempty"`
 }
 
 type Batch struct {
@@ -128,8 +131,15 @@ func NewResponsiveRunEvent(project string, run model.RunSummary, host, lastBeatA
 
 // Includes reports whether the channel delivers event. Continued runs follow
 // the run-success setting; interrupted, unresponsive, and responsive runs are
-// run failures, and a responsive run follows an unresponsive one.
+// run failures, and a responsive run follows an unresponsive one. The run's
+// own Notify goes before all of them.
 func (settings ChannelSettings) Includes(event Event) bool {
+	if event.Notify == model.NotifyNever {
+		return false
+	}
+	if event.Notify == model.NotifyAlways && IsRunKind(event.Kind) {
+		return true
+	}
 	if event.Kind == RunContinued {
 		return settings.RunSuccess
 	}

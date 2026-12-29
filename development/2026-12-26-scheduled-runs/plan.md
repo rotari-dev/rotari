@@ -1,9 +1,10 @@
 # Plan: Run a queue on a schedule, in one frame with probes and continuation
 
 Created: 2026-12-26 (before implementation)
-Status: Rewritten 2026-12-29 at the user's request; plan only, nothing is
-implemented. "Decided" holds what the user has asked for or agreed to;
-everything under "Proposed" is still to be agreed.
+Status: Implemented 2026-12-29 ([work log](work-log.md)), which says where the
+result differs from what is proposed here. The user agreed to the plan with a
+project of its own for each schedule, and asked for a notification choice per
+schedule.
 
 ## Purpose
 

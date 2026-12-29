@@ -994,7 +994,18 @@ type RunContext struct {
 	StartedLoad  *LoadAverage `json:"started_load,omitempty"`
 	FinishedLoad *LoadAverage `json:"finished_load,omitempty"`
 	LoadSamples  []LoadSample `json:"load_samples,omitempty"`
+	// Notify overrides which of the run's events the notification settings
+	// select: NotifyAlways, NotifyNever, or "" for as they say.
+	Notify string `json:"notify,omitempty"`
 }
+
+const (
+	// NotifyAlways reports how the run itself went, whatever it was; its
+	// jobs stay as the settings say.
+	NotifyAlways = "always"
+	// NotifyNever reports nothing of the run.
+	NotifyNever = "never"
+)
 
 // RunCoordinator identifies the supervisor independently of the removable run
 // lock. ManagementFinishedAt is informational, not evidence of process death.

@@ -29,7 +29,7 @@ func (runner Runner) WriteContext(paths state.ProjectPaths, start Start) error {
 		return fmt.Errorf("identify coordinator host: %w", err)
 	}
 	context := model.RunContext{
-		CWD: start.CWD, Hostname: hostname, LaunchOrigin: start.LaunchOrigin, StartedBy: start.StartedBy, StartedLoad: readLoadAverage(),
+		CWD: start.CWD, Hostname: hostname, LaunchOrigin: start.LaunchOrigin, StartedBy: start.StartedBy, StartedLoad: readLoadAverage(), Notify: start.Notify,
 		Concurrency: start.Concurrency, Environment: start.Environment,
 		Coordinator: &model.RunCoordinator{
 			Host: hostname, PID: os.Getpid(), Generation: runner.Generation, PIDNamespace: state.PIDNamespace(),

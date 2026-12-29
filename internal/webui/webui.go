@@ -570,6 +570,7 @@ func (s site) baseHandler() http.Handler {
 	mux.HandleFunc("/api/hosts", s.handleHosts)
 	mux.HandleFunc("/api/probe-hosts", s.handleProbeHosts(allowControl))
 	mux.HandleFunc("/api/probe-hosts/round", s.handleProbeRound)
+	mux.HandleFunc("/api/schedules", s.handleSchedules(allowControl))
 	mux.HandleFunc("/api/clusters", s.handleClusters(allowControl))
 	mux.HandleFunc("/api/queue-estimates", s.handleQueueEstimates)
 	mux.HandleFunc("/api/history-search", s.handleHistorySearch)

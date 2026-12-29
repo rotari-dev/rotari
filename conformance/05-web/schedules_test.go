@@ -1,0 +1,203 @@
+package web
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rotari-dev/rotari/conformance/support"
+)
+
+type schedulesListing struct {
+	Enabled     bool     `json:"enabled"`
+	CanSchedule bool     `json:"can_schedule"`
+	TasksOn     int      `json:"tasks_on"`
+	Warnings    []string `json:"warnings"`
+	Project     string   `json:"project"`
+	Directory   string   `json:"directory"`
+	BaseDirs    []struct {
+		SchedulerProblem string `json:"scheduler_problem"`
+		Problem          string `json:"problem"`
+		Schedules        []struct {
+			Name        string    `json:"name"`
+			Enabled     bool      `json:"enabled"`
+			At          string    `json:"at"`
+			Interval    string    `json:"interval"`
+			Notify      string    `json:"notify"`
+			JobCount    int       `json:"job_count"`
+			RunID       string    `json:"run_id"`
+			LastRoundAt time.Time `json:"last_round_at"`
+			NextRoundAt time.Time `json:"next_round_at"`
+			Skipped     string    `json:"skipped"`
+			Error       string    `json:"error"`
+		} `json:"schedules"`
+	} `json:"basedirs"`
+}
+
+func schedulesOf(t *testing.T, response support.HTTPResult) schedulesListing {
+	t.Helper()
+	var listing schedulesListing
+	if response.Status != 200 || json.Unmarshal([]byte(response.Body), &listing) != nil || len(listing.BaseDirs) != 1 {
+		t.Fatalf("/api/schedules = %d %s", response.Status, response.Body)
+	}
+	return listing
+}
+
+// waitForSchedule polls until the first schedule satisfies done.
+func waitForSchedule(t *testing.T, e *support.Env, base, what string, done func(schedulesListing) bool) schedulesListing {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		listing := schedulesOf(t, e.HTTPGet(base+"/api/schedules"))
+		if done(listing) {
+			return listing
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: schedules = %+v", what, listing)
+		}
+	}
+}
+
+func change(e *support.Env, name, action string, more map[string]any) map[string]any {
+	body := map[string]any{"basedir": basedirIDOf(e.T, e.Base), "name": name, "action": action}
+	for key, value := range more {
+		body[key] = value
+	}
+	return body
+}
+
+// A queue scheduled from the Web UI runs in a project of its own, from the
+// copy made then, in the directory its jobs were added in, once however many
+// servers run; the queue it came from stays as it is.
+func TestWebRunsAScheduledQueue(t *testing.T) {
+	covers(t, "WEB-105")
+	e := support.NewEnv(t)
+	out := filepath.Join(e.Root, "ran")
+	e.MustRotari("add", "-p", "exp", "--job-name", "eval", "--", "sh", "-c", `echo "$PWD" >> "$0"; [ ! -e "$0.hold" ] || sleep 60`, out)
+	first := e.StartWeb("--allow-terminal")
+	second := e.StartWeb()
+
+	created := schedulesOf(t, e.HTTPPostJSON(first+"/api/schedules", change(e, "often", "create", map[string]any{"from": "exp", "directory": e.Root, "interval": "10m", "notify": "never"})))
+	if !created.CanSchedule || created.TasksOn != 1 || created.BaseDirs[0].Schedules[0].JobCount != 1 {
+		t.Fatalf("created = %+v", created)
+	}
+	ran := waitForSchedule(t, e, second, "the first round", func(listing schedulesListing) bool { return listing.BaseDirs[0].Schedules[0].RunID != "" })
+	round := ran.BaseDirs[0].Schedules[0]
+	e.MustRotari("wait", "-p", "often", round.RunID)
+	if data, err := os.ReadFile(out); err != nil || strings.TrimSpace(string(data)) != e.Root {
+		t.Errorf("the job wrote %q, %v; want its own directory %s once", data, err, e.Root)
+	}
+	if next := round.NextRoundAt.Sub(round.LastRoundAt); next != 10*time.Minute {
+		t.Errorf("the next round is %s after the first", next)
+	}
+	if shown := e.MustRotari("show", "-p", "often", round.RunID).Stdout; !strings.Contains(shown, "scheduled round of often") {
+		t.Errorf("the run lacks the schedule's note:\n%s", shown)
+	}
+	if suggested := schedulesOf(t, e.HTTPGet(first+"/api/schedules?from=often&basedir="+basedirIDOf(t, e.Base))); suggested.Directory != e.Root {
+		t.Errorf("the directory suggested for the project is %q, want that of its last run", suggested.Directory)
+	}
+	if queue := e.MustRotari("show", "-p", "exp", "--queue").Stdout; !strings.Contains(queue, "eval") {
+		t.Errorf("scheduling took the queue's job:\n%s", queue)
+	}
+
+	// The jobs go back to an empty queue to be changed, never over others.
+	if refused := e.HTTPPostJSON(first+"/api/schedules", change(e, "often", "edit", nil)); refused.Status == 200 || !strings.Contains(refused.Body, "--overwrite") {
+		t.Errorf("edit over a queue in use = %d %s", refused.Status, refused.Body)
+	}
+	e.MustRotari("reset", "-p", "exp")
+	if edited := schedulesOf(t, e.HTTPPostJSON(first+"/api/schedules", change(e, "often", "edit", nil))); edited.Project != "exp" {
+		t.Errorf("edit = %+v", edited)
+	}
+	if queue := e.MustRotari("show", "-p", "exp", "--queue").Stdout; !strings.Contains(queue, "eval") {
+		t.Errorf("the job is not back in the queue:\n%s", queue)
+	}
+
+	// A due round is left out while the one before it runs.
+	if err := os.WriteFile(out+".hold", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	due := func() {
+		records := filepath.Join(e.Base, "projects", "often", "schedules.json")
+		data, err := os.ReadFile(records)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var file map[string]any
+		if err := json.Unmarshal(data, &file); err != nil {
+			t.Fatal(err)
+		}
+		file["schedules"].(map[string]any)["often"].(map[string]any)["last_round_at"] = time.Now().Add(-time.Hour)
+		if data, err = json.Marshal(file); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(records, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		// A change of the schedule makes the server look now.
+		schedulesOf(t, e.HTTPPostJSON(first+"/api/schedules", change(e, "often", "change", map[string]any{"enabled": true})))
+	}
+	due()
+	held := waitForSchedule(t, e, first, "the second round", func(listing schedulesListing) bool { return listing.BaseDirs[0].Schedules[0].RunID != round.RunID })
+	due()
+	skipped := waitForSchedule(t, e, first, "a round while one runs", func(listing schedulesListing) bool { return listing.BaseDirs[0].Schedules[0].Skipped != "" })
+	if got := skipped.BaseDirs[0].Schedules[0]; got.RunID != held.BaseDirs[0].Schedules[0].RunID || !strings.Contains(got.Skipped, "still running") {
+		t.Errorf("skipped = %+v", got)
+	}
+	e.MustRotari("cancel", "-p", "often", "--run-id", held.BaseDirs[0].Schedules[0].RunID)
+
+	// Deleting it keeps the runs.
+	if left := schedulesOf(t, e.HTTPPostJSON(first+"/api/schedules", change(e, "often", "delete", nil))); len(left.BaseDirs[0].Schedules) != 0 || left.TasksOn != 0 {
+		t.Errorf("after delete = %+v", left)
+	}
+	e.MustRotari("show", "-p", "often", round.RunID)
+}
+
+// Saying what a schedule runs needs the terminal, since a queue can hold any
+// command; its times can be changed with job control alone, and a daily
+// schedule does not make up for a time that had passed when it was made.
+func TestWebSchedulesAQueueOnlyWithTheTerminal(t *testing.T) {
+	covers(t, "WEB-105")
+	e := support.NewEnv(t)
+	e.MustRotari("add", "-p", "exp", "--", "true")
+	open := e.StartWeb("--allow-terminal")
+	plain := e.StartWeb("--allow-terminal=false")
+	readOnly := e.StartWeb("--allow-control=false")
+	passed := time.Now().Add(-time.Minute).Format("15:04")
+	create := change(e, "nightly", "create", map[string]any{"from": "exp", "directory": e.Root, "at": passed})
+	for _, base := range []string{plain, readOnly} {
+		if refused := e.HTTPPostJSON(base+"/api/schedules", create); refused.Status != 403 {
+			t.Errorf("create at a server that may not = %d %s", refused.Status, refused.Body)
+		}
+	}
+	created := schedulesOf(t, e.HTTPPostJSON(open+"/api/schedules", create))
+	if next := created.BaseDirs[0].Schedules[0].NextRoundAt; !next.After(time.Now()) {
+		t.Errorf("a time that had passed is due at %s", next)
+	}
+	if again := e.HTTPPostJSON(open+"/api/schedules", create); again.Status != 409 {
+		t.Errorf("a second schedule of the name = %d %s", again.Status, again.Body)
+	}
+	if listing := schedulesOf(t, e.HTTPGet(plain+"/api/schedules")); listing.CanSchedule {
+		t.Error("a server without the terminal offers to schedule a queue")
+	}
+	for _, action := range []string{"edit", "create"} {
+		if refused := e.HTTPPostJSON(plain+"/api/schedules", change(e, "nightly", action, map[string]any{"from": "exp", "at": "02:00", "replace": true})); refused.Status != 403 {
+			t.Errorf("%s without the terminal = %d %s", action, refused.Status, refused.Body)
+		}
+	}
+	changed := schedulesOf(t, e.HTTPPostJSON(plain+"/api/schedules", change(e, "nightly", "change", map[string]any{"enabled": false, "at": "03:30", "notify": "always"})))
+	if got := changed.BaseDirs[0].Schedules[0]; got.Enabled || got.At != "03:30" || got.Notify != "always" || got.RunID != "" {
+		t.Errorf("changed = %+v", got)
+	}
+
+	// Jobs that others could have written are refused.
+	if err := os.Chmod(filepath.Join(e.Base, "schedules", "nightly.yaml"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	schedulesOf(t, e.HTTPPostJSON(plain+"/api/schedules", change(e, "nightly", "change", map[string]any{"enabled": true, "interval": "1h"})))
+	failed := waitForSchedule(t, e, plain, "jobs others may write", func(listing schedulesListing) bool { return listing.BaseDirs[0].Schedules[0].Error != "" })
+	if got := failed.BaseDirs[0].Schedules[0]; got.RunID != "" || !strings.Contains(got.Error, "cannot read the schedule's jobs") {
+		t.Errorf("failed = %+v", got)
+	}
+}

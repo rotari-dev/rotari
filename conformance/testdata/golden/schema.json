@@ -2404,6 +2404,14 @@
           "name": "save-env"
         },
         {
+          "name": "notify",
+          "value_name": "WHEN",
+          "values": [
+            "always",
+            "never"
+          ]
+        },
+        {
           "name": "match-by",
           "value_name": "MODE",
           "values": [
@@ -2777,6 +2785,14 @@
         },
         {
           "name": "save-env"
+        },
+        {
+          "name": "notify",
+          "value_name": "WHEN",
+          "values": [
+            "always",
+            "never"
+          ]
         },
         {
           "name": "match-by",

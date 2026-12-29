@@ -1,0 +1,171 @@
+package webui
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+// The Schedule button of a project's queue makes a schedule of it, asking
+// before it replaces one, or says why it cannot; the Scheduled page lists
+// it beside the other kinds, edits its time and notifications, and puts its
+// jobs back in the queue.
+func TestSchedulingAQueue(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not installed")
+	}
+	current := t.TempDir()
+	htmlPath := filepath.Join(t.TempDir(), "index.html")
+	if err := os.WriteFile(htmlPath, []byte(siteFor(current).webHTML()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const [, html, currentPath, currentID] = process.argv;
+const basedir = { id: currentID, path: currentPath, current: true, parent: '', name: 'state' };
+const made = { name: 'nightly', enabled: true, at: '02:00', notify: 'never', from: 'exp', directory: '/work', job_count: 3, jobs: [{ name: 'train <b>', command: ['x'] }, { command: ['python', 'eval.py'] }],
+  last_round_at: '2026-12-28T02:00:00Z', run_id: 'r1', next_round_at: '2026-12-29T02:00:00Z', skipped: 'still running', skipped_at: '2026-12-29T01:00:00Z' };
+const listing = { enabled: true, can_edit: true, can_schedule: true, basedirs: [{ basedir, path: '/b/schedules.toml', schedules: [made] }] };
+const posts = [], alerts = [], confirms = [], errors = [];
+let refusals = [], confirmAnswer = true;
+const load = async (path) => {
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('jsdomError', error => { if (!String(error).includes('navigation')) errors.push(error.stack || String(error)); });
+  const dom = new JSDOM(fs.readFileSync(html, 'utf8'), {
+    runScripts: 'dangerously', url: 'http://127.0.0.1' + path, virtualConsole,
+    beforeParse(window) {
+      window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+      window.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+      window.setInterval = () => 1;
+      window.confirm = message => { confirms.push(message); return confirmAnswer; };
+      window.alert = message => alerts.push(message);
+      window.fetch = async (url, init) => {
+        const answer = value => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => JSON.parse(JSON.stringify(value)), text: async () => JSON.stringify(value) });
+        if (url === '/api/schedules' && !init) return answer(listing);
+        if (url === '/api/schedules?basedir=' + currentID + '&from=exp') return answer({ ...listing, directory: '/work' });
+        if (url === '/api/schedules') {
+          posts.push(JSON.parse(init.body));
+          const refusal = refusals.shift();
+          if (refusal) return { ok: false, status: 409, headers: { get: () => refusal }, text: async () => 'refused' };
+          return answer({ ...listing, project: 'exp', warnings: posts.at(-1).action === 'create' ? ['config.toml does not apply'] : undefined });
+        }
+        if (url.startsWith('/api/probe-hosts')) return answer({ enabled: true, can_edit: true, basedirs: [] });
+        if (url.startsWith('/api/clusters')) return answer({ enabled: true, can_edit: true, clusters: [] });
+        if (url.startsWith('/api/state')) return answer({ base_dir: currentPath, projects: [{ project_name: 'exp', queue: { commands: [{ id: 'j1', command: ['true'] }] }, runs: [] }] });
+        return answer({});
+      };
+    },
+  });
+  await settle();
+  return dom.window;
+};
+const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+const submit = async form => { form.dispatchEvent(new form.ownerDocument.defaultView.Event('submit', { bubbles: true, cancelable: true })); await settle(); };
+const choose = (field, value) => { field.value = value; field.dispatchEvent(new field.ownerDocument.defaultView.Event('change', { bubbles: true })); };
+(async () => {
+  // The queue's button.
+  let window = await load('/');
+  let document = window.document;
+  document.getElementById('app').replaceChildren(window.renderQueueCommands({ project_name: 'exp', queue: { commands: [{ id: 'j1', command: ['true'] }] }, runs: [] }));
+  const button = document.querySelector('.schedule-queue');
+  const open = async () => { button.click(); await settle(); return document.querySelector('.schedule-queue-dialog'); };
+  let dialog = await open();
+  let form = dialog.querySelector('form');
+  // A schedule made from this queue before fills the form in.
+  assert.deepEqual(['name', 'when', 'at', 'notify'].map(key => form.elements[key].value), ['nightly', 'at', '02:00', 'never']);
+  assert.equal(form.elements.interval.hidden, true);
+  refusals = ['exists'];
+  await submit(form);
+  assert(confirms.pop().includes('nightly exists already'));
+  assert.deepEqual(posts.map(post => post.replace), [undefined, true]);
+  assert.deepEqual(posts[0], { basedir: currentID, name: 'nightly', action: 'create', from: 'exp', directory: '/work', at: '02:00', notify: 'never' });
+  assert(dialog.textContent.includes('Scheduled as nightly.') && dialog.textContent.includes('config.toml does not apply'), dialog.textContent);
+  // A queue not scheduled before is suggested where the project last ran.
+  const schedules = listing.basedirs[0].schedules;
+  listing.basedirs[0].schedules = [];
+  form = (await open()).querySelector('form');
+  assert.deepEqual([form.elements.name.value, form.elements.directory.value], ['', '/work']);
+  listing.basedirs[0].schedules = schedules;
+  // A refusal keeps what is typed.
+  dialog = await open();
+  assert.equal(document.querySelectorAll('.schedule-queue-dialog').length, 1);
+  form = dialog.querySelector('form');
+  choose(form.elements.when, 'every');
+  form.elements.interval.value = '1m';
+  refusals = ['x'];
+  await submit(form);
+  assert.equal(dialog.querySelector('.schedule-queue-error').textContent, 'refused');
+  assert.equal(form.elements.interval.value, '1m');
+  assert.deepEqual([posts.at(-1).interval, posts.at(-1).at], ['1m', undefined]);
+  // Without the terminal, it says what the server needs.
+  listing.can_schedule = false;
+  dialog = await open();
+  assert(dialog.textContent.includes('--allow-terminal'), dialog.textContent);
+  assert.equal(dialog.querySelector('form'), null);
+  listing.can_schedule = true;
+
+  // The page's row.
+  posts.length = 0;
+  window = await load('/scheduled/');
+  document = window.document;
+  const row = () => document.querySelector('.queue-schedules-rows tr');
+  const cells = [...row().cells].map(cell => cell.textContent);
+  assert.equal(document.querySelector('.scheduled-none').hidden, true);
+  assert(cells[1].includes('Queue: nightly') && cells[1].includes('3 jobs of project exp') && cells[1].includes('train <b>') && cells[1].includes('python eval.py') && cells[1].includes('and 1 more'), cells[1]);
+  assert.equal(cells[3], 'daily at 02:00no notifications');
+  assert.equal(row().querySelector('a[href*="/run/"]').getAttribute('href'), '/project/nightly/run/r1');
+  assert(cells[6].includes('still running'));
+  assert.equal(document.querySelector('.sidebar-scheduled-link').title, '1 problem to look at');
+  // The jobs opened in a row stay open over a refresh.
+  row().querySelector('details').open = true;
+  document.querySelector('.scheduled-refresh').click();
+  await settle();
+  assert.equal(row().querySelector('details').open, true);
+
+  row().querySelector('.probe-hosts-toggle').click();
+  await settle();
+  assert.deepEqual(posts.pop(), { basedir: currentID, name: 'nightly', action: 'change', enabled: false });
+  assert.equal(document.querySelector('.scheduled-message').textContent, 'Schedule nightly turned off.');
+  row().querySelector('.queue-schedules-edit').click();
+  form = document.querySelector('.queue-schedules form');
+  choose(form.elements.when, 'every');
+  form.elements.interval.value = '6h';
+  form.elements.notify.value = 'always';
+  document.querySelector('.scheduled-refresh').click();
+  await settle();
+  assert.equal(form.isConnected && form.elements.interval.value, '6h', 'a refresh dropped what was typed');
+  refusals = ['own-comments'];
+  confirmAnswer = false;
+  await submit(form);
+  assert.equal(posts.length, 1);
+  assert(confirms.pop().includes('comments of its own'));
+  assert(form.isConnected, 'a declined save closed the form');
+  confirmAnswer = true;
+  await submit(form);
+  assert.deepEqual(posts.at(-1), { basedir: currentID, name: 'nightly', action: 'change', interval: '6h', notify: 'always' });
+  assert.equal(document.querySelector('.queue-schedules form'), null);
+
+  row().querySelector('.queue-schedules-jobs').click();
+  await settle();
+  assert.equal(posts.at(-1).action, 'edit');
+  row().querySelector('.queue-schedules-delete').click();
+  await settle();
+  assert.equal(posts.at(-1).action, 'delete');
+  assert(confirms.pop().includes('The runs in project nightly stay.'));
+  // A page that may not edit offers nothing to press.
+  listing.can_edit = listing.can_schedule = false;
+  document.querySelector('.scheduled-refresh').click();
+  await settle();
+  assert.equal(row().querySelector('button'), null);
+  assert.deepEqual(alerts, []);
+  assert.deepEqual(errors, []);
+  process.exit(0);
+})().catch(error => { console.error(error.stack || String(error)); process.exit(1); });
+`
+	if output, err := exec.Command("node", "-e", script, htmlPath, current, basedirID(current)).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+}

@@ -321,19 +321,21 @@ the [FAQ](FAQ.md#is-rotari-web-safe-to-expose-beyond-127001).
   another name refuses it or fails the probe. Local probes only the host the
   server runs on.
 - **Scheduled:** **Scheduled** in the sidebar (live server only) lists what
-  `rotari web` runs at an interval: the
-  [scheduled probes](RUNNING.md#scheduled-probes) of every state directory,
-  each on or off, with its interval, last round, linked, next round, and why
-  one was skipped or failed. With job control, turn one on or off, edit, add,
-  or delete it. **Add node probe** opens a
+  `rotari web` runs at set times, in one table: your
+  [scheduled queues](RUNNING.md#run-a-queue-on-a-schedule), the
+  [scheduled probes](RUNNING.md#scheduled-probes) of every state directory, and
+  the clusters on which it
+  [continues interrupted runs](RECOVERING.md#continue-runs-of-a-cluster-automatically).
+  Each is on or off, with when it runs, last round, linked, next round, and why
+  one was skipped or failed. With job control, turn one on or off, edit, or
+  delete it. A queue is scheduled with **Schedule…** above the queue of its
+  project. **Add node probe** opens a
   form that picks the state directory to keep the schedule in and the
   executor, Slurm, PBS, LSF, Grid Engine, ssh, or local, and shows only
   the fields that executor takes, with a description under each. The sidebar
   marks the link with a warning sign while a schedule fails or is skipped.
-  Below them, **Interrupted runs on clusters** lists the clusters on which
-  the server [continues interrupted runs](RECOVERING.md#continue-runs-of-a-cluster-automatically)
-  over ssh, with the last check, the runs continued, and those left and why;
-  the mark counts a cluster that failed or left a run.
+  A cluster's row gives the runs continued, and those left and why; the mark
+  counts a cluster that failed or left a run.
   Tasks run only while the server does: the page says when it last looked for
   due ones, and stopping the server says how many it leaves. `rotari web
   --detach` keeps it, and them, running. A server started with
