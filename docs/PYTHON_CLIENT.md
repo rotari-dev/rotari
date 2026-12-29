@@ -41,9 +41,10 @@ job.result()  # waits for this job, and raises an exception if it failed
 `result()` returns and other ways to wait, see
 [Getting the result of a job](#getting-the-result-of-a-job).
 
-The options are those of `rotari add` and `rotari run`; see
-[Options and output checks](#options-and-output-checks). `Rotari()` also takes
-`basedir=...` for a state directory other than the default.
+The options are those of `rotari add` and `rotari run`, with underscores, as in
+`job_name` for `--job-name`; the [Python API reference](python-api.md) lists
+them. `Rotari()` also takes `basedir=...` for a state directory other than the
+default.
 
 ## Python functions as jobs
 
@@ -266,69 +267,6 @@ after a retry. `runs()` and `jobs()` are different: they return the rows of the
 The rest of this page is about what the `rotari` command offers for managing
 queues, runs, and notes, called from Python. A script that only runs jobs and
 reads their results does not need it.
-
-## Options and output checks
-
-`add(**options)` accepts the CLI schema's flags as snake_case keyword
-arguments. For example, `rotari.add(["python", "train.py"], assume_cpus=8)`
-sets an accounting fallback; it does not reserve CPUs. See
-[CPU allocation and core-hours](RUNNING.md#cpu-allocation-and-core-hours).
-
-Per-job output declarations are available on `add()` and `change()`:
-
-```python
-job = rotari.add(
-    ["python", "train.py"],
-    expect_written=["results/metrics.csv"],
-    require_written=["results/summary.json"],
-)
-```
-
-`expect_written` on a job warns; `require_written` fails the attempt when the
-write is missing. In contrast, `run(expect_written=...)` and
-`retry(expect_written=...)` remain run-wide warnings applied to every
-executed job.
-
-`add(require_readable=[...])` checks on the node, before the command starts,
-that each path can be read, as `rotari add --require-readable` does;
-`change(require_readable=[...])` replaces the list and
-`change(clear_require_readable=True)` clears it. See
-[Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
-`add(require_gpus=1, require_free=["/scratch=50G"])` has `rotari probe`
-check those on the node first, and `change()` takes the same keys and
-`clear_require_gpus=True` and `clear_require_free=True`; see
-[Checking requirements before a job starts](RUNNING.md#checking-requirements-before-a-job-starts).
-
-`run()` and `retry()` accept the same optional output checks as the CLI:
-
-```python
-run = rotari.run(
-    watch_dir=["results"],
-    expect_written=["results/**/*.csv", "results/summary.json"],
-)
-```
-
-These are [warnings, not failures](RUNNING.md#expected-outputs-in-ordinary-runs):
-they do not raise `RotariError` or make a successful job retryable.
-`show()` retains `missing_written` and any `written_error` in job results.
-
-Command options are generated from the CLI schema. Unknown option names raise
-`TypeError` instead of being silently ignored. Boolean flags that support an
-explicit false value, such as `partial_array`, accept Python booleans; for
-example, `run(partial_array=False)` passes `--partial-array=false`. To inspect
-the complete schema and descriptions:
-
-```sh
-rotari schema --json
-```
-
-See the [Python API reference](python-api.md) for every client command and its
-schema-generated options.
-
-Durations, such as `timeout`, `retry_delay`, and `since`, are text such as
-`"5m"` or a number of seconds. `run.wait(timeout=60)` returns the run's summary
-as it is then, with `state` `running`, and does not raise if the time passes;
-`timeout=0` does not wait.
 
 ## Project operations
 
@@ -601,3 +539,66 @@ or the home page if no project is specified. Listing and appending work
 across pages of the basedir unless you pass `page=...`. Use
 `Rotari().stickies(all_basedirs=True)` without a bound basedir to list
 notes across directories. Reading `notifications()` does not mark them read.
+
+## Options and output checks
+
+`add(**options)` accepts the CLI schema's flags as snake_case keyword
+arguments. For example, `rotari.add(["python", "train.py"], assume_cpus=8)`
+sets an accounting fallback; it does not reserve CPUs. See
+[CPU allocation and core-hours](RUNNING.md#cpu-allocation-and-core-hours).
+
+Per-job output declarations are available on `add()` and `change()`:
+
+```python
+job = rotari.add(
+    ["python", "train.py"],
+    expect_written=["results/metrics.csv"],
+    require_written=["results/summary.json"],
+)
+```
+
+`expect_written` on a job warns; `require_written` fails the attempt when the
+write is missing. In contrast, `run(expect_written=...)` and
+`retry(expect_written=...)` remain run-wide warnings applied to every
+executed job.
+
+`add(require_readable=[...])` checks on the node, before the command starts,
+that each path can be read, as `rotari add --require-readable` does;
+`change(require_readable=[...])` replaces the list and
+`change(clear_require_readable=True)` clears it. See
+[Checking paths on the node before a job starts](RUNNING.md#checking-paths-on-the-node-before-a-job-starts).
+`add(require_gpus=1, require_free=["/scratch=50G"])` has `rotari probe`
+check those on the node first, and `change()` takes the same keys and
+`clear_require_gpus=True` and `clear_require_free=True`; see
+[Checking requirements before a job starts](RUNNING.md#checking-requirements-before-a-job-starts).
+
+`run()` and `retry()` accept the same optional output checks as the CLI:
+
+```python
+run = rotari.run(
+    watch_dir=["results"],
+    expect_written=["results/**/*.csv", "results/summary.json"],
+)
+```
+
+These are [warnings, not failures](RUNNING.md#expected-outputs-in-ordinary-runs):
+they do not raise `RotariError` or make a successful job retryable.
+`show()` retains `missing_written` and any `written_error` in job results.
+
+Command options are generated from the CLI schema. Unknown option names raise
+`TypeError` instead of being silently ignored. Boolean flags that support an
+explicit false value, such as `partial_array`, accept Python booleans; for
+example, `run(partial_array=False)` passes `--partial-array=false`. To inspect
+the complete schema and descriptions:
+
+```sh
+rotari schema --json
+```
+
+See the [Python API reference](python-api.md) for every client command and its
+schema-generated options.
+
+Durations, such as `timeout`, `retry_delay`, and `since`, are text such as
+`"5m"` or a number of seconds. `run.wait(timeout=60)` returns the run's summary
+as it is then, with `state` `running`, and does not raise if the time passes;
+`timeout=0` does not wait.
