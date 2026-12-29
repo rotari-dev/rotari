@@ -155,6 +155,30 @@ Ctrl-D always leaves work running, regardless of the disconnect setting. For
 multi-client behavior and disconnect detection details, see [Client control
 and job cancellation](FAQ.md#client-control-and-job-cancellation).
 
+## Environment variables
+
+Give a job its own environment variables with `--env KEY=VALUE`, once for each
+variable:
+
+```sh
+rotari add --job-name train --env LR=0.1 --env DATA=/data/v2 -- python train.py
+rotari change --job-name train --set-env LR=0.01   # keeps DATA
+```
+
+They are saved with the job on every executor, and kept when it is copied or
+retried. `change --env` replaces all of the job's variables, and
+`change --clear-env` removes them.
+
+`ROTARI_ADD_ENV` gives `add` a default for `--env`. It holds one variable:
+`ROTARI_ADD_ENV=A=1,B=2` sets `A` to `1,B=2`. Any `--env` on the command line
+replaces it.
+
+Jobs also get the environment of the shell that starts the run; see
+[Why does my job not use my conda environment or see my variables?](FAQ.md#why-does-my-job-not-use-my-conda-environment-or-see-my-variables)
+To set variables for every job of a run, use the
+[job environment](CONFIGURATION.md#job-environment). For the warning about a
+variable left out, see [Scheduler](EXECUTORS.md#scheduler).
+
 ## Array and matrix jobs
 
 <iframe src="https://www.youtube-nocookie.com/embed/i3qGGA4vKOY" title="A 12-run grid in three lines" style="width: 100%; aspect-ratio: 16 / 9; border: 0" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
