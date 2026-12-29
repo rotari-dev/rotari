@@ -5,14 +5,16 @@ import json
 import os
 import re
 import subprocess
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING, TypeVar, overload
 
 from .generated_cli import CLI_SCHEMA
 
 if TYPE_CHECKING:
     from .functions import FunctionJob, FunctionJobs
+
+JobT = TypeVar("JobT", bound="Job")
 
 _REQUIRE_OUTPUT = "--quiet=false"
 _JSON_COMMANDS = {
@@ -55,6 +57,9 @@ def _append_flag_arguments(
         if isinstance(item, bool):
             if item:
                 arguments.append(prefix)
+        elif flag.get("value_name") == "DURATION" and isinstance(item, (int, float)):
+            seconds = str(item) if isinstance(item, int) else f"{item:f}"
+            arguments.extend((prefix, f"{seconds}s"))
         elif flag.get("value_name"):
             arguments.extend((prefix, str(item)))
         else:
@@ -225,6 +230,21 @@ class Job(CommandResult):
         from .handles import finished
 
         return finished(self._project(), [self], self._run_id)
+
+    def running(self) -> bool:
+        """Return whether the job is running, or submitted to its scheduler."""
+
+        return self._current_state() == "running"
+
+    def cancelled(self) -> bool:
+        """Return whether the job ended by being cancelled."""
+
+        return self._current_state() == "cancelled"
+
+    def _current_state(self) -> str | None:
+        from .handles import current_state
+
+        return current_state(self._project(), self, self._run_id)
 
     def cancel(self) -> CommandResult:
         return self._project().cancel(self)
@@ -801,9 +821,16 @@ class Rotari:
         first of them ended; the others keep running. A project selector (or
         no selector) can match concurrent runs: one summary is returned as a
         dict, multiple summaries as a list. A Run object always returns a dict.
+
+        ``timeout`` is in seconds, where 0 does not wait, or text such as
+        ``"5m"``. When it passes, the summaries are of the runs as they are then.
         """
 
         _reject_managed_json_option("wait", options)
+        timeout = options.get("timeout")
+        if isinstance(timeout, (int, float)) and timeout == 0:
+            # For the command, 0 means no limit.
+            options["timeout"] = "1ms"
         if selector is not None and options.get("run_id") is not None:
             raise ValueError("selector and run_id cannot be used together")
         many = isinstance(selector, Sequence) and not isinstance(selector, str)
@@ -986,6 +1013,19 @@ class Rotari:
             or owner.env != self.env
         ):
             raise ValueError("target belongs to a different Rotari project context")
+
+    def as_completed(
+        self, jobs: Iterable[JobT], timeout: float | None = None
+    ) -> Iterator[JobT]:
+        """Yield jobs as they end, with any result, those that have ended first.
+
+        Raise ``TimeoutError`` if some have not ended ``timeout`` seconds after
+        the iteration began.
+        """
+
+        from .handles import as_completed
+
+        return as_completed(self, jobs, timeout)
 
     def cancel(
         self,

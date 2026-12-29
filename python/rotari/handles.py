@@ -3,10 +3,16 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 
-from .client import Job, Rotari, Run
-from .functions import FunctionJob, FunctionJobError, FunctionJobs, function_job
+from .client import Job, JobT, Rotari, Run
+from .functions import (
+    FunctionJob,
+    FunctionJobError,
+    FunctionJobs,
+    function_job,
+    function_jobs,
+)
 
 # rotari runs lists only recently finished runs unless told otherwise.
 _ALL_TIME = "876000h"
@@ -83,7 +89,7 @@ def get_job(client: Rotari, name: str, run: Run | str | None) -> Job:
 
 def get_function_jobs(client: Rotari, name: str, run: Run | str | None) -> FunctionJobs:
     for jobs in _searched(client, run):
-        parts = FunctionJobs.find(jobs, name, client)
+        parts = function_jobs(jobs, name, client)
         if parts is not None:
             return parts
     raise ValueError(f"no map_function jobs {name!r}{_where(run)}")
@@ -93,7 +99,7 @@ def last_run_with(client: Rotari, jobs: Sequence[Job]) -> str | None:
     oldest = ""
     if isinstance(jobs[0], FunctionJob):
         # Older runs cannot have the job; allow for clocks that differ.
-        since = time.gmtime(jobs[0].saved_at() - 3600)
+        since = time.gmtime(jobs[0]._saved_at() - 3600)
         oldest = time.strftime("%Y-%m-%dT%H:%M:%SZ", since)
     wanted = {job.id for job in jobs}
     for row in _run_rows(client):
@@ -113,6 +119,16 @@ def finished(client: Rotari, jobs: Sequence[Job], run_id: str | None) -> bool:
     return not _unfinished(shown, jobs)
 
 
+def current_state(client: Rotari, job: Job, run_id: str | None) -> str | None:
+    run_id = run_id or last_run_with(client, [job])
+    if run_id is None:
+        return None
+    for listed in list_jobs(client, run_id, failed=False):
+        if listed.id == job.id:
+            return listed.state
+    raise ValueError(f"job {job.name} is not in run {run_id}")
+
+
 def wait_for(
     client: Rotari, jobs: Sequence[Job], run_id: str, timeout: float | None
 ) -> dict[str, object]:
@@ -121,40 +137,91 @@ def wait_for(
     Unlike rotari wait, interrupting this does not cancel the run.
     """
 
-    deadline = None if timeout is None else time.monotonic() + timeout
-    pause = 0.1
+    clock = _Clock(timeout)
     while True:
-        shown = client._json_object("show", {"run_id": run_id})
-        unfinished = _unfinished(shown, jobs)
+        shown, unfinished = _poll(client, jobs, run_id)
         if not unfinished:
             return shown
-        if shown.get("lifecycle") != "running":
-            # The run has ended since, or was interrupted; wait then says how to
-            # continue it.
-            summary = client.wait([run_id])[0]
-            shown = client._json_object("show", {"run_id": run_id})
-            if summary.get("message") and _unfinished(shown, jobs):
-                raise FunctionJobError(summary["message"])
-            return shown
-        if deadline is not None:
-            left = deadline - time.monotonic()
+        clock.pause(unfinished, len(jobs))
+
+
+def as_completed(
+    client: Rotari, jobs: Iterable[JobT], timeout: float | None
+) -> Iterator[JobT]:
+    clock = _Clock(timeout)
+    jobs = list(jobs)
+    total = len(jobs)
+    waiting: dict[str, list[JobT]] = {}
+    # Usually one run has them all, and one search finds it.
+    pinned = any(job._run_id for job in jobs)
+    common = last_run_with(client, jobs) if jobs and not pinned else None
+    for job in jobs:
+        client._require_owner(job)
+        run_id = common or job._run_id or last_run_with(client, [job])
+        if run_id is None:
+            raise ValueError(f"job {job.name} has not been run; start it with run()")
+        waiting.setdefault(run_id, []).append(job)
+    while waiting:
+        left: list[Job] = []
+        for run_id, group in list(waiting.items()):
+            _, unfinished = _poll(client, group, run_id)
+            ended = [job for job in group if job not in unfinished]
+            if unfinished:
+                waiting[run_id] = [job for job in group if job in unfinished]
+                left += unfinished
+            else:
+                del waiting[run_id]
+            yield from ended
+        if left:
+            clock.pause(left, total)
+
+
+class _Clock:
+    """Space the polls of one wait, and end it at its timeout."""
+
+    def __init__(self, timeout: float | None) -> None:
+        self._deadline = None if timeout is None else time.monotonic() + timeout
+        self._pause = 0.1
+
+    def pause(self, unfinished: Sequence[Job], total: int) -> None:
+        if self._deadline is not None:
+            left = self._deadline - time.monotonic()
             if left <= 0:
+                names = ", ".join(str(job.name or job.id) for job in unfinished[:3])
+                more = ", ..." if len(unfinished) > 3 else ""
                 raise TimeoutError(
-                    f"{len(unfinished)} of {len(jobs)} jobs have not ended: "
-                    f"{', '.join(unfinished[:3])}{', ...' if unfinished[3:] else ''}"
+                    f"{len(unfinished)} of {total} jobs have not ended: {names}{more}"
                 )
-            pause = min(pause, left)
-        time.sleep(pause)
-        pause = min(pause * 1.5, 5)
+            self._pause = min(self._pause, left)
+        time.sleep(self._pause)
+        self._pause = min(self._pause * 1.5, 5)
 
 
-def _unfinished(shown: Mapping[str, object], jobs: Sequence[Job]) -> list[str]:
+def _poll(
+    client: Rotari, jobs: Sequence[JobT], run_id: str
+) -> tuple[dict[str, object], list[JobT]]:
+    """Return the run as show gives it, and the jobs it may still finish."""
+
+    shown = client._json_object("show", {"run_id": run_id})
+    unfinished = _unfinished(shown, jobs)
+    if not unfinished or shown.get("lifecycle") == "running":
+        return shown, unfinished
+    # The run has ended since, or was interrupted; wait then says how to
+    # continue it.
+    summary = client.wait([run_id])[0]
+    shown = client._json_object("show", {"run_id": run_id})
+    if summary.get("message") and _unfinished(shown, jobs):
+        raise FunctionJobError(summary["message"])
+    return shown, []
+
+
+def _unfinished(shown: Mapping[str, object], jobs: Sequence[JobT]) -> list[JobT]:
     items = shown.get("jobs") or ()
     done = {item["job_id"]: item.get("finished") for item in items}  # type: ignore[attr-defined]
     for job in jobs:
         if job.id not in done:
             raise ValueError(f"job {job.name} is not in run {shown['run_id']}")
-    return [job.name or str(job.id) for job in jobs if not done[job.id]]
+    return [job for job in jobs if not done[job.id]]
 
 
 def _searched(client: Rotari, run: Run | str | None) -> Iterator[Sequence[Job]]:

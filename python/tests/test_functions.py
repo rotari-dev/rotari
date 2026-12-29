@@ -1,5 +1,6 @@
 """Function jobs, run through the real binary where one is given."""
 
+import concurrent.futures
 import functools
 import importlib
 import json
@@ -579,3 +580,61 @@ def test_result_of_an_interrupted_run_raises(project, held, tmp_path):
     with pytest.raises(FunctionJobError, match=r"(?s)was interrupted.*rotari continue"):
         job.result(timeout=60)
     (tmp_path / "go").touch()
+
+
+def test_job_answers_like_a_future(project, held, tmp_path):
+    good = project.add_function(held.scale, (3,))
+    bad = project.add_function(held.fail, (1,))
+    part = project.map_function(held.odd_fails, [0, 1], num_jobs=1).jobs[0]
+    held_job = project.add_function(held.hold, ("never",))
+    waiting = project.add_function(held.scale, (1,), depends_on=held_job.name)
+    for job in (good, held_job):
+        assert not job.running()
+        assert not job.cancelled()
+    project.run(async_=True)
+
+    assert good.exception() is None
+    assert str(bad.exception()) == "bad 1"
+    assert str(part.exception()) == "odd 1"
+    assert not bad.cancelled()
+    while not held_job.running():
+        time.sleep(0.05)
+    with pytest.raises(TimeoutError):
+        held_job.exception(timeout=0)
+    held_job.cancel()
+    for ask in (held_job.result, held_job.exception):
+        with pytest.raises(concurrent.futures.CancelledError):
+            ask(timeout=60)
+    assert held_job.cancelled()
+    assert held_job.done()
+    assert not held_job.running()
+    assert isinstance(waiting.exception(timeout=60), FunctionJobError)
+
+
+def test_as_completed_yields_jobs_as_they_end(project, held, tmp_path):
+    with pytest.raises(ValueError, match="has not been run"):
+        list(project.as_completed([project.add_function(held.scale, (1,))]))
+    project.reset()
+    slow = project.add_function(held.hold, ("go",), job_name="slow")
+    project.run(async_=True)
+    # From another run, and one of them a command.
+    quick = project.add_function(held.scale, (3,))
+    command = project.add(["false"])
+    project.run(async_=True)
+
+    completed = project.as_completed([slow, quick, command], timeout=60)
+    assert {next(completed).id, next(completed).id} == {quick.id, command.id}
+    with pytest.raises(TimeoutError, match="1 of 1 jobs have not ended: slow"):
+        list(project.as_completed([slow], timeout=0))
+    (tmp_path / "go").touch()
+    assert [job.result() for job in completed] == ["go"]
+    assert list(project.as_completed([])) == []
+
+
+def test_run_wait_takes_seconds(project, held, tmp_path):
+    project.add_function(held.hold, ("go",), timeout=60)
+    run = project.run(async_=True)
+    for seconds in (0, 0.2):
+        assert run.wait(timeout=seconds)["state"] == "running"
+    (tmp_path / "go").touch()
+    assert run.wait(timeout=60)["state"] == "succeeded"

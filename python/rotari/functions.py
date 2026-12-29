@@ -16,6 +16,7 @@ import time
 import types
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import CancelledError
 from dataclasses import dataclass, field, fields
 
 from .client import Job, Rotari, Run
@@ -40,10 +41,16 @@ _NEEDS_CLOUDPICKLE = (
 )
 
 Call = tuple[Sequence[object], Mapping[str, object]]
+# The value of a call, or what it raised.
+Outcome = tuple[object, BaseException | None]
 
 
 class FunctionJobError(RuntimeError):
     """A function job left no result, or an exception that cannot be loaded."""
+
+
+class _JobCancelled(CancelledError):
+    """Tell a cancelled job from a function that raised CancelledError."""
 
 
 @dataclass(frozen=True)
@@ -65,13 +72,34 @@ class FunctionJob(Job):
         with this job, such as a retry; ``run`` names another. A map_function
         job returns the list of its items' values. Loading a result unpickles
         it, which can run code: use only state directories you trust.
+
+        A cancelled job raises ``concurrent.futures.CancelledError``, and one that
+        ended without a result otherwise raises ``FunctionJobError``.
         """
 
-        run = run or self._run_id
-        values = _outcomes(self._project(), [self], run, timeout, False)
+        values = []
+        for value, error in _outcomes(self._project(), [self], run, timeout):
+            if error is not None:
+                raise error
+            values.append(value)
         return values[0] if self._items is None else values
 
-    def saved_at(self) -> float:
+    def exception(
+        self, timeout: float | None = None, *, run: Run | str | None = None
+    ) -> BaseException | None:
+        """Return what ``result`` would raise, or None if the call succeeded.
+
+        Wait as ``result`` does. A cancelled job raises ``CancelledError``.
+        """
+
+        for _, error in _outcomes(self._project(), [self], run, timeout):
+            if isinstance(error, _JobCancelled):
+                raise error
+            if error is not None:
+                return error
+        return None
+
+    def _saved_at(self) -> float:
         """Return when the job's call was saved, in seconds since the epoch."""
 
         return pathlib.Path(self.command[3], CALL_FILE).stat().st_mtime
@@ -106,26 +134,30 @@ class FunctionJobs:
         exception in its item's place.
         """
 
-        run = run or self.jobs[0]._run_id
-        return _outcomes(self._client, self.jobs, run, timeout, return_exceptions)
+        values = []
+        for value, error in _outcomes(self._client, self.jobs, run, timeout):
+            if error is not None and not return_exceptions:
+                raise error
+            values.append(value if error is None else error)
+        return values
 
-    @classmethod
-    def find(
-        cls, jobs: Iterable[Job], name: str, client: Rotari
-    ) -> FunctionJobs | None:
-        """Collect the jobs of the map_function call with this name."""
 
-        parts = {}
-        for job in jobs:
-            details = _details(job) if isinstance(job, FunctionJob) else {}
-            if details.get("map_name") == name:
-                parts[details["part"]] = job
-                expected = details["parts"]
-        if not parts:
-            return None
-        if len(parts) != expected:
-            raise ValueError(f"only {len(parts)} of {expected} jobs of {name} are left")
-        return cls(name, tuple(parts[index] for index in sorted(parts)), client)
+def function_jobs(
+    jobs: Iterable[Job], name: str, client: Rotari
+) -> FunctionJobs | None:
+    """Collect the jobs of the map_function call with this name."""
+
+    parts = {}
+    for job in jobs:
+        details = _details(job) if isinstance(job, FunctionJob) else {}
+        if details.get("map_name") == name:
+            parts[details["part"]] = job
+            expected = details["parts"]
+    if not parts:
+        return None
+    if len(parts) != expected:
+        raise ValueError(f"only {len(parts)} of {expected} jobs of {name} are left")
+    return FunctionJobs(name, tuple(parts[index] for index in sorted(parts)), client)
 
 
 def function_job(job: Job) -> FunctionJob | None:
@@ -448,10 +480,10 @@ def _outcomes(
     jobs: Sequence[FunctionJob],
     run: Run | str | None,
     timeout: float | None,
-    return_exceptions: bool,
-) -> list[object]:
+) -> list[Outcome]:
     from .handles import last_run_with, wait_for
 
+    run = run or jobs[0]._run_id
     if run is None:
         run = last_run_with(client, jobs)
         if run is None:
@@ -461,20 +493,16 @@ def _outcomes(
     run_id = client._run_id("result", run)
     shown = wait_for(client, jobs, run_id, timeout)
     items = {item["job_id"]: item for item in shown["jobs"]}
-    values: list[object] = []
-    for job in jobs:
-        for value, error in _job_outcomes(
-            client, shown, items[job.id], job._items or 1
-        ):
-            if error is not None and not return_exceptions:
-                raise error
-            values.append(value if error is None else error)
-    return values
+    return [
+        outcome
+        for job in jobs
+        for outcome in _job_outcomes(client, shown, items[job.id], job._items or 1)
+    ]
 
 
 def _job_outcomes(
     client: Rotari, shown: Mapping, item: Mapping, count: int
-) -> list[tuple[object, BaseException | None]]:
+) -> list[Outcome]:
     path = _result_path(client, shown, item)
     # NFS may show a file that the job's host wrote just now only after a while.
     # The job has written it if it succeeded or exits as for a failed call.
@@ -487,7 +515,8 @@ def _job_outcomes(
         # Killed, never started, or failed by a check outside the function.
         reason = f": {item['message']}" if item.get("message") else ""
         text = f"job {item['job_id']} has no result ({item['status']}{reason}); see its log"
-        return [(None, FunctionJobError(text))] * count
+        kind = _JobCancelled if item["state"] == "cancelled" else FunctionJobError
+        return [(None, kind(text))] * count
     return [_load(*result) for result in results]
 
 
@@ -505,9 +534,7 @@ def _result_path(client: Rotari, shown: Mapping, item: Mapping) -> pathlib.Path 
     return directory / RESULT_FILE
 
 
-def _load(
-    succeeded: bool, data: bytes | None, text: str | None
-) -> tuple[object, BaseException | None]:
+def _load(succeeded: bool, data: bytes | None, text: str | None) -> Outcome:
     if succeeded:
         return pickle.loads(data or b""), None
     remote = FunctionJobError(f"the function failed in its job:\n{text}")

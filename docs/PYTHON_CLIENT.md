@@ -98,6 +98,7 @@ they do not raise `RotariError` or make a successful job retryable.
 | `list_runs()` / `get_run(name=None)` | List the project's saved runs as `Run` handles, the last started first, or get one by ID or name (default: the last). |
 | `list_jobs(run=None, failed=False)` / `get_job(name, run=None)` | List a run's jobs, or without a run the queued ones, as `Job` handles, or get one by ID or name. |
 | `get_function_jobs(name, run=None)` | Experimental: get the jobs of one `map_function()` call by their common name. |
+| `as_completed(jobs, timeout=None)` | Yield `Job` handles as the jobs end. |
 | `continue_run(target=None, **options)` | Continue an interrupted run under a replacement coordinator and return its existing `Run`; pass a run ID or `Run` as `target`. With `dry_run=True`, return the read-only preview as a `CommandResult`. |
 | `check(**options)` | Return a JSON readiness dict even when the project is not runnable. |
 | `reset(**options)` | Clear queued work for the next run without changing an active or interrupted run. |
@@ -363,6 +364,11 @@ rotari schema --json
 See the [Python API reference](python-api.md) for every client command and its
 schema-generated options.
 
+Durations, such as `timeout`, `retry_delay`, and `since`, are text such as
+`"5m"` or a number of seconds. `run.wait(timeout=60)` returns the run's summary
+as it is then, with `state` `running`, and does not raise if the time passes;
+`timeout=0` does not wait.
+
 ## Finding runs and jobs again
 
 A script that starts a long run can end; the jobs go on. A later one can list
@@ -456,7 +462,8 @@ They work as those of Python's `concurrent.futures`:
 | `job.result()` | waits until it has |
 | `job.result(timeout=60)` | waits up to 60 seconds, then raises `TimeoutError` |
 | `job.result(timeout=0)` | raises `TimeoutError` at once |
-| `job.done()` | returns `False` at once |
+| `job.exception(timeout=None)` | waits as `result()` does, then returns what it would raise, or `None` |
+| `job.done()`, `job.running()`, `job.cancelled()` | answer at once |
 
 ```python
 job = rotari.add_function(train, kwargs={"lr": 0.1})
@@ -466,6 +473,19 @@ while not job.done():
     do_something_else()
 print(job.result())
 ```
+
+To handle jobs as they end, of one or several runs:
+
+```python
+for job in rotari.as_completed(jobs.jobs, timeout=3600):
+    print(job.name, job.result())
+```
+
+These are not `concurrent.futures.Future` objects: a job starts with `run()`,
+not when it is added, and the `as_completed()` and `wait()` functions of that
+module do not accept them. `done()`, `running()`, `cancelled()`, and `rotari.as_completed()`
+also work for jobs that are commands. A job waiting in its scheduler's queue
+counts as running.
 
 They wait for this job, not for the whole run, and through its automatic
 retries. A timeout, or Ctrl-C while waiting, does not stop the job.
@@ -488,8 +508,10 @@ The second name is that of the `map_function()` jobs without the number at the
 end; `jobs.name` gives it too. One job of such a call, as in a run's list,
 returns the list of its own items' values.
 
-They raise what the function raised, with the job's traceback as its cause, or
-`FunctionJobError` when there is no result, such as after a timeout.
+They raise what the function raised, with the job's traceback as its cause;
+`concurrent.futures.CancelledError` if the job was cancelled; or
+`FunctionJobError` if there is no result otherwise, such as after the job's own
+time limit.
 `results(return_exceptions=True)` puts exceptions in the list instead.
 
 ### What the log shows

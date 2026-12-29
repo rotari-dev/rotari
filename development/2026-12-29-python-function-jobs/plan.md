@@ -40,8 +40,9 @@ and functions and commands in one run.
 - **`result()` finds the run itself**: the last started one with the job, so a
   retry from any interface counts. A job taken from a run's list keeps to that
   run.
-- **Waiting is as in `concurrent.futures`**: `result(timeout=None)` and
-  `done()`. The client polls `show --json`, at most every 0.1 to 5 seconds, since
+- **Jobs answer as in `concurrent.futures`**: `result()`, `exception()`,
+  `done()`, `running()`, `cancelled()`, `CancelledError`, and `as_completed()`.
+  `cancel()` keeps returning a `CommandResult`, for compatibility. The client polls `show --json`, at most every 0.1 to 5 seconds, since
   `rotari wait` selects whole runs and cancels them on Ctrl-C.
 - **`list_*` and `get_*` return handles** for commands and functions alike, so a
   value can be read after the script that added the job has ended. `runs()` and
@@ -55,5 +56,8 @@ on several nodes, asyncio, and submitit compatibility.
 
 ## Remaining
 
+- A real `concurrent.futures.Executor`, whose `submit()` starts a run at once and
+  returns a `Future`, for code written for that interface. It needs a plan of
+  its own.
 - Try it on PBS, LSF, or SGE.
 - Nothing removes old directories in `functions/`.
