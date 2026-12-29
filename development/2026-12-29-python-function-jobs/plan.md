@@ -54,10 +54,10 @@ and functions and commands in one run.
 `submit()`, passing one job's value to another, checkpoint and requeue, tasks
 on several nodes, asyncio, and submitit compatibility.
 
+A `concurrent.futures.Executor` whose `submit()` starts a run at once was
+considered and declined by the user on 2026-12-29.
+
 ## Remaining
 
-- A real `concurrent.futures.Executor`, whose `submit()` starts a run at once and
-  returns a `Future`, for code written for that interface. It needs a plan of
-  its own.
 - Try it on PBS, LSF, or SGE.
 - Nothing removes old directories in `functions/`.
