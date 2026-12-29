@@ -91,3 +91,5 @@ Load the matching skill for detailed procedures:
   bookmarks, and pushing.
 * `.claude/skills/watch-ci/SKILL.md` — waiting for CI after a push, and what
   its result can say.
+* `.claude/skills/release/SKILL.md` — preparing, tagging, and checking a
+  release.

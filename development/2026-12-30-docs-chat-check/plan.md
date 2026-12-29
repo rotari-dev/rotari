@@ -89,7 +89,7 @@ blocked, and `retry` carried the `unknown` job instead of running it.
 The user decided on 2026-12-30 to repeat this with about ten questions before a
 release, or when the way rotari is used changes much, and not for every change.
 It found real mistakes, but checking the answers takes work. The step is in
-[changes/README.md](../../changes/README.md#checking-the-documentation-with-an-ai-chat).
+the [release skill](../../.claude/skills/release/SKILL.md#checking-the-documentation-with-an-ai-chat).
 
 Comparing `--help` with the guides directly was not tried. The results of the
 later rounds are in the [work log](work-log.md).

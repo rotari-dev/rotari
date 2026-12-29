@@ -28,24 +28,6 @@ Tests, CI, refactoring, and internal documentation add no fragment.
 
 ## Releasing
 
-Before pushing a `vX.Y.Z` tag:
-
-```sh
-python3 scripts/release_notes.py collect vX.Y.Z   # writes the section, removes the fragments
-python3 scripts/release_notes.py extract vX.Y.Z   # shows what the release will say
-```
-
-Commit the result, and tag that commit. `collect` refuses a version that is not
-`vX.Y.Z`, not newer than the newest in the changelog, or with no fragments; it
-changes nothing when it refuses.
-
-### Checking the documentation with an AI chat
-
-Optional, for a release that changes how rotari is used, not for every release:
-ask the documentation site's chat about ten questions a user of the changed
-features would ask, and check the answers against `rotari COMMAND --help` or a
-run in a throwaway state directory. A wrong answer often means that a page is
-wrong, or that readers do not reach the right one. Ask twice where the answer
-matters, since answers vary. The chat reads a push some 5 to 20 minutes later.
-The [first trial](../development/2026-12-30-docs-chat-check/plan.md) has the
-method, the questions, and what it found.
+At release time, `python3 scripts/release_notes.py collect vX.Y.Z` turns the
+fragments into the changelog's section, and pushing the tag publishes it. The
+steps are in the [release skill](../.claude/skills/release/SKILL.md).
