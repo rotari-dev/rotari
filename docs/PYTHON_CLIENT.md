@@ -278,6 +278,16 @@ The methods work as those of Python's `concurrent.futures`:
 | `job.exception(timeout=None)` | waits as `result()` does, then returns what it would raise, or `None` |
 | `job.done()`, `job.running()`, `job.cancelled()` | answer at once |
 
+To get the results of all jobs of a run, in the order of `run.list_jobs()`:
+
+```python
+results = run.results(return_exceptions=True)
+```
+
+Each entry is what `job.result()` returns, or the exception that it would
+raise. Without `return_exceptions=True`, the first failure is raised. One job
+of a `map_function()` gives one entry, the list of its own items' values.
+
 To handle jobs as they end, of one or several runs:
 
 ```python
@@ -290,7 +300,7 @@ retries. A job waiting in its scheduler's queue counts as running. An array
 ends when all its tasks have, and raises for the first task that failed. A
 matrix has no single job: use those of `run.list_jobs()`.
 
-A timeout, or Ctrl-C while waiting, does not stop the job. This differs from
+A timeout, or Ctrl-C while waiting, does not stop the jobs. This differs from
 `run.wait()`, where Ctrl-C cancels the run, and a timeout returns a summary
 instead of raising.
 

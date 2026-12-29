@@ -93,10 +93,11 @@ class FunctionJobs:
         from .results import outcomes
 
         values = []
-        for value, error in outcomes(self._client, self.jobs, run, timeout):
-            if error is not None and not return_exceptions:
-                raise error
-            values.append(value if error is None else error)
+        for ended in outcomes(self._client, self.jobs, run, timeout):
+            for value, error in ended:
+                if error is not None and not return_exceptions:
+                    raise error
+                values.append(value if error is None else error)
         return values
 
 

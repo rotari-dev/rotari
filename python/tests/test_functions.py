@@ -495,30 +495,6 @@ def test_workers_warn_about_shared_cpus_and_gpus(project, module):
     assert "warning: all 2 workers see the same 1 GPUs" in log
 
 
-@pytest.fixture
-def held(module):
-    """Add functions that wait for a file the test makes."""
-
-    path = pathlib.Path(module.__file__)
-    path.write_text(
-        path.read_text()
-        + textwrap.dedent(
-            """
-            import time
-
-            def hold(name):
-                deadline = time.time() + 60
-                while not pathlib.Path(name).exists():
-                    if time.time() > deadline:
-                        raise TimeoutError(name)
-                    time.sleep(0.01)
-                return name
-            """
-        )
-    )
-    return importlib.reload(module)
-
-
 def test_result_waits_for_its_job_only_as_long_as_asked(project, held, tmp_path):
     quick = project.add_function(held.scale, (3,))
     slow = project.add_function(held.hold, ("go",), job_name="slow")

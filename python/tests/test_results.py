@@ -103,3 +103,31 @@ def test_matrix_names_no_single_job(project):
     with pytest.raises(ValueError, match="list_jobs"):
         matrix.result()
     assert [job.result(timeout=60) for job in run.list_jobs()] == [None, None]
+
+
+def test_run_results_are_in_job_order(project, held, tmp_path):
+    project.add(["true"], job_name="command")
+    project.add_function(held.hold, ("go",))
+    project.map_function(held.scale, [1, 2, 3], num_jobs=2)
+    project.add(["true"], array="1-2")
+    run = project.run(async_=True)
+    with pytest.raises(TimeoutError):
+        run.results(timeout=0)
+    (tmp_path / "go").touch()
+    assert run.results(timeout=60) == [None, "go", [1], [2, 3], None, None]
+    assert project.get_run(run.id).results() == run.results()
+
+
+def test_run_results_raise_or_hold_failures(project, module):
+    project.add_function(module.scale, (3,))
+    project.add_function(module.fail, (1,))
+    project.add(["false"])
+    project.map_function(module.odd_fails, [0, 1], num_jobs=1)
+    run = project.run(async_=True)
+    with pytest.raises(ValueError, match="bad 1"):
+        run.results(timeout=60)
+    value, raised, command, part = run.results(return_exceptions=True)
+    assert value == 3
+    assert str(raised) == "bad 1"
+    assert isinstance(command, JobError)
+    assert str(part) == "odd 1"

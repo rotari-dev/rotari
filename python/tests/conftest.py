@@ -1,6 +1,8 @@
 """Fixtures that run the real binary, where ROTARI_TEST_BINARY names one."""
 
+import importlib
 import os
+import pathlib
 import sys
 import textwrap
 
@@ -67,3 +69,27 @@ def module(tmp_path, monkeypatch):
 
     yield jobcode
     sys.modules.pop("jobcode", None)
+
+
+@pytest.fixture
+def held(module):
+    """Add functions that wait for a file the test makes."""
+
+    path = pathlib.Path(module.__file__)
+    path.write_text(
+        path.read_text()
+        + textwrap.dedent(
+            """
+            import time
+
+            def hold(name):
+                deadline = time.time() + 60
+                while not pathlib.Path(name).exists():
+                    if time.time() > deadline:
+                        raise TimeoutError(name)
+                    time.sleep(0.01)
+                return name
+            """
+        )
+    )
+    return importlib.reload(module)

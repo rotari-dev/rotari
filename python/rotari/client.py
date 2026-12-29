@@ -271,7 +271,7 @@ class Job(CommandResult):
         from .results import outcomes
 
         values = []
-        for value, error in outcomes(self._project(), [self], run, timeout):
+        for value, error in outcomes(self._project(), [self], run, timeout)[0]:
             if error is not None:
                 raise error
             values.append(value)
@@ -287,7 +287,7 @@ class Job(CommandResult):
 
         from .results import JobCancelled, outcomes
 
-        for _, error in outcomes(self._project(), [self], run, timeout):
+        for _, error in outcomes(self._project(), [self], run, timeout)[0]:
             if isinstance(error, JobCancelled):
                 raise error
             if error is not None:
@@ -342,7 +342,24 @@ class Run(CommandResult):
         return self.name
 
     def wait(self, **options: object) -> dict[str, object]:
+        """Wait for the run and return its summary, as ``Rotari.wait`` does."""
+
         return self._project().wait(self, **options)
+
+    def results(
+        self, timeout: float | None = None, *, return_exceptions: bool = False
+    ) -> list[object]:
+        """Return what ``Job.result`` gives for each job, in ``list_jobs`` order.
+
+        Wait until all the jobs have ended, or for at most ``timeout`` seconds,
+        and then raise ``TimeoutError``. The run goes on, also if the wait is
+        interrupted. The first failure is raised, unless
+        ``return_exceptions=True`` puts each exception in its job's place.
+        """
+
+        from .results import run_results
+
+        return run_results(self, timeout, return_exceptions)
 
     def show(self) -> dict[str, object]:
         return self._project().show(self)

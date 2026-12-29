@@ -28,8 +28,11 @@ def outcomes(
     jobs: Sequence[Job],
     run: Run | str | None,
     timeout: float | None,
-) -> list[Outcome]:
-    """Wait for the jobs; return one outcome for each call, array task, or command."""
+) -> list[list[Outcome]]:
+    """Wait for the jobs; return each one's outcomes.
+
+    A map_function job has one for each item, an array one for each task.
+    """
 
     run = run or jobs[0]._run_id
     if run is None:
@@ -41,11 +44,27 @@ def outcomes(
     run_id = client._run_id("result", run)
     shown = wait_for(client, jobs, run_id, timeout)
     return [
-        outcome
+        [
+            outcome
+            for item in items_of(shown, job)
+            for outcome in _item_outcomes(client, shown, item, job)
+        ]
         for job in jobs
-        for item in items_of(shown, job)
-        for outcome in _item_outcomes(client, shown, item, job)
     ]
+
+
+def run_results(run: Run, timeout: float | None, return_exceptions: bool) -> list:
+    jobs = run.list_jobs()
+    results: list[object] = []
+    for job, ended in zip(
+        jobs, outcomes(run._project(), jobs, run, timeout), strict=True
+    ):
+        error = next((error for _, error in ended if error is not None), None)
+        if error is not None and not return_exceptions:
+            raise error
+        values = [value for value, _ in ended]
+        results.append(job._value(values) if error is None else error)
+    return results
 
 
 def _item_outcomes(

@@ -27,7 +27,8 @@ is not runnable. `Rotari.wait(run)` and `Rotari.show(run_or_job)` return a JSON
 dict; a list of runs or jobs returns a list of dicts in input order. A project
 wait may select concurrent runs and returns all their summaries (a dict for
 one, a list for several); later starts are not included. `Run`
-offers `wait()`, `show()`, and `cancel(wait=False)`; `Job` offers `show(run=None)`,
+offers `wait()`, `results(timeout=None, return_exceptions=False)`, `show()`, and
+`cancel(wait=False)`; `Job` offers `show(run=None)`,
 `result(timeout=None, run=None)`, `exception(timeout=None, run=None)`, `done()`, `running()`, `cancelled()`, `cancel()`, `suspend()`, and `resume()`.
 `Rotari.as_completed(jobs, timeout=None)` yields jobs as they end. A failed job
 raises `JobError` from `result()`; see
